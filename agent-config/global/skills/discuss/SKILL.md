@@ -50,12 +50,16 @@ labels. Number turns so the newest round and the thread structure are obvious:
   decimal (`Q2.1`). Judge from content: does the comment continue the previous
   exchange or open a new subject? Placement is a hint — a comment sitting right
   under the last reply is usually a follow-up.
-- **Highlight what's new this pass** — first strip the `<mark>` off the previous
-  pass's replies, then wrap the `**A{n}**` marker of *every* reply you write this
-  pass in `<mark>…</mark>`. The marks then point at exactly what you just added —
-  one reply or several — and fade next time. Mark only the **A** marker: not the
-  question (the user's own text), not the whole reply block (a wall of yellow is
-  hard to scan).
+- **Highlight what's unread** — a `<mark>` on an `**A{n}**` marker means "the
+  user has not responded to this reply yet". At the start of a pass, strip the
+  `<mark>` only from replies that now have a user comment after them in their
+  thread (e.g. `A2` once `Q2.1` exists). Keep it on every reply with no response:
+  a big pass can take the user several rounds to work through, and dropping all
+  marks at once loses their place. Then wrap the `**A{n}**` marker of *every*
+  reply you write this pass in `<mark>…</mark>`. If the user says to mark all
+  as read, strip every `<mark>`. Mark only the **A** marker: not the question
+  (the user's own text), not the whole reply block (a wall of yellow is hard to
+  scan).
 - **You keep the books** — the user writes a bare `> their comment`. You add the
   `**Q{n}**` marker, the number, and the `<mark>` on your `**A{n}**`.
 
