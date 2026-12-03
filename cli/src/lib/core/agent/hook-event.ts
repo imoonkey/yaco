@@ -156,10 +156,11 @@ export function applyHookEvent(
       return next;
     case "PreCompact":
     case "PostCompact":
-      // Compaction in progress — agent is still processing. Also serves as
-      // error correction if Stop fired prematurely.
-      setStatus(next, "processing");
-      return next;
+      // Compaction carries no status. Inside a turn the agent is already
+      // `processing` and its Stop follows. Between turns (manual `/compact`,
+      // Claude's idle compaction) no Stop follows, so a status set here stays
+      // until the next turn — the agent waits on the user throughout.
+      return null;
     case "PermissionRequest":
       // Claude fires PermissionRequest for a question tool too (auto-approved,
       // so PreToolUse follows immediately). Classify by tool: a question tool is

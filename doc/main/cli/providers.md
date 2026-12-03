@@ -108,8 +108,8 @@ Hook is the **primary** status signal; screen scraping is fallback only (trust d
 | PostToolUse | Yes | Yes (Bash only) | → processing (error correction + mtime refresh) |
 | PostToolUseFailure | Yes | No | → processing |
 | PermissionRequest | Yes | Yes | → idle (waiting for user) |
-| PreCompact | Yes | Yes | → processing |
-| PostCompact | Yes | Yes | → processing |
+| PreCompact | Yes | Yes | no change |
+| PostCompact | Yes | Yes | no change |
 | Notification (`idle_prompt`/`permission_prompt`) | Yes | No | → idle |
 | SessionEnd | Yes | No | → idle |
 

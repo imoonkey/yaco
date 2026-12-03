@@ -119,7 +119,8 @@ Transitions:
   [waitForReady: screen idle, hook silent]  → idle (fallback)
   SessionStart         → idle        (guard: skip if already processing)
   UserPromptSubmit     → processing  (from starting or idle)
-  PreToolUse / PostToolUse / PreCompact / PostCompact → processing
+  PreToolUse / PostToolUse → processing
+  PreCompact / PostCompact → no change (a compaction between turns has no Stop after it)
   Notification (idle_prompt | permission_prompt) → idle
   PermissionRequest    → idle        (waiting for user approval)
   [yaco agent send]    → processing  (optimistic hint; hook overwrites)

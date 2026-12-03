@@ -197,14 +197,18 @@ describe("applyHookEvent", () => {
     expect(next?.status).toBe("processing");
   });
 
-  it("PreCompact sets status to processing", () => {
-    const next = applyHookEvent(makeState({ status: "idle" }), "PreCompact", "", true);
-    expect(next?.status).toBe("processing");
+  it.each(["PreCompact", "PostCompact"] as const)("%s keeps the current status", (event) => {
+    expect(applyHookEvent(makeState({ status: "idle" }), event, "", true)).toBeNull();
+    expect(applyHookEvent(makeState({ status: "processing" }), event, "", true)).toBeNull();
   });
 
-  it("PostCompact sets status to processing", () => {
-    const next = applyHookEvent(makeState({ status: "idle" }), "PostCompact", "", true);
-    expect(next?.status).toBe("processing");
+  it("compaction between turns leaves the agent idle", () => {
+    // Claude's idle compaction: PreCompact → PostCompact → SessionStart(compact), no Stop.
+    let state = makeState({ status: "idle" });
+    for (const event of ["PreCompact", "PostCompact", "SessionStart"] as const) {
+      state = applyHookEvent(state, event, "s1", true) ?? state;
+    }
+    expect(state.status).toBe("idle");
   });
 
   it("PermissionRequest sets status to blocked(permission)", () => {
