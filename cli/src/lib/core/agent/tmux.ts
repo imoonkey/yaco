@@ -391,13 +391,32 @@ export function getAgentPid(handle: string, preferredCommand?: string): number |
   return agentPid ?? (preferredCommand ? null : panePid);
 }
 
+const PASTE_CHUNK_CHARS = 500;
+
+/** Split text into pastes of at most one line and PASTE_CHUNK_CHARS characters.
+ *  Claude Code folds one paste of ~800 characters or 4 lines into a
+ *  `[Pasted text]` block, which the prompt receives wrapped in a tag: a slash
+ *  command in it does not run. Small pastes stay inline text. */
+export function pasteChunks(text: string): string[] {
+  return (text.match(/[^\n]*\n|[^\n]+/g) ?? []).flatMap((line) => {
+    const chars = Array.from(line);
+    const chunks: string[] = [];
+    for (let i = 0; i < chars.length; i += PASTE_CHUNK_CHARS) {
+      chunks.push(chars.slice(i, i + PASTE_CHUNK_CHARS).join(""));
+    }
+    return chunks;
+  });
+}
+
 export function sendKeys(handle: string, text: string): void {
   const bufferName = `multmux-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  execTmux(["load-buffer", "-b", bufferName, "-"], text);
   try {
     // Bracketed paste keeps Codex slash-command autocomplete from consuming
     // partial input before the submit key arrives.
-    execTmux(["paste-buffer", "-p", "-t", paneTargetValue(handle), "-b", bufferName]);
+    for (const chunk of pasteChunks(text)) {
+      execTmux(["load-buffer", "-b", bufferName, "-"], chunk);
+      execTmux(["paste-buffer", "-p", "-t", paneTargetValue(handle), "-b", bufferName]);
+    }
   } finally {
     try {
       execTmux(["delete-buffer", "-b", bufferName]);

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { detectDarkMode, resolveAgentPidFromProcesses } from "../src/lib/core/agent/tmux.ts";
+import { detectDarkMode, pasteChunks, resolveAgentPidFromProcesses } from "../src/lib/core/agent/tmux.ts";
 
 const src = readFileSync(join(__dirname, "..", "src", "lib", "core", "agent", "tmux.ts"), "utf-8");
 
@@ -40,8 +40,8 @@ describe("tmux exact-match safety", () => {
     expect(src).toContain("capture-pane -t ${paneTarget(");
   });
 
-  it("uses bracketed paste for text before submitting Enter", () => {
-    expect(src).toContain('execTmux(["load-buffer", "-b", bufferName, "-"], text);');
+  it("pastes the text in bracketed chunks before submitting Enter", () => {
+    expect(src).toContain('execTmux(["load-buffer", "-b", bufferName, "-"], chunk);');
     expect(src).toContain('execTmux(["paste-buffer", "-p", "-t", paneTargetValue(handle), "-b", bufferName]);');
     expect(src).toContain('execTmux(["send-keys", "-t", paneTargetValue(handle), "Enter"]);');
   });
@@ -179,5 +179,29 @@ describe("resolveAgentPidFromProcesses", () => {
     );
 
     expect(pid).toBeNull();
+  });
+});
+
+describe("pasteChunks", () => {
+  it("keeps a short single line as one paste", () => {
+    expect(pasteChunks("/compact")).toEqual(["/compact"]);
+  });
+
+  it("pastes each line separately so no paste folds into a [Pasted text] block", () => {
+    expect(pasteChunks("/compact Keep:\na\nb\n")).toEqual(["/compact Keep:\n", "a\n", "b\n"]);
+  });
+
+  it("splits a long line into pieces of at most 500 characters and loses nothing", () => {
+    const text = `/compact Keep: ${"x".repeat(1200)}\n${"é😀".repeat(400)}`;
+    const chunks = pasteChunks(text);
+    expect(chunks.join("")).toBe(text);
+    for (const chunk of chunks) expect(Array.from(chunk).length).toBeLessThanOrEqual(500);
+    expect(chunks[0]!.startsWith("/compact Keep: ")).toBe(true);
+    // A split never cuts a surrogate pair.
+    for (const chunk of chunks) expect(chunk).not.toMatch(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/);
+  });
+
+  it("returns no paste for empty text", () => {
+    expect(pasteChunks("")).toEqual([]);
   });
 });
