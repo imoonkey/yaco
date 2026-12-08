@@ -300,6 +300,8 @@ stream):
 | Surface | Shape | Server consumer |
 |---|---|---|
 | `yaco agent usage [provider] [--fresh] --json` | per-provider `{provider, plan?, windows[], checkedAt, error?}`; each window is `{window, scope?, percent, resetsAt?}` where `window` is the provider's own identity (Codex a duration — `"5h"`, `"7d"` — Claude a group — `"session"`, `"weekly"`) and `scope` names a model-scoped limit. A failed provider comes back as an entry with `error` and no windows; exit is non-zero only when no provider reported a window. Cached 120s per provider, bound to the credential file's mtime | app `/api/usage` proxy + desktop quota rail |
+| `yaco agent usage <provider> --account <name> --json` | the same entry plus `account`. A saved, inactive login is copied into a temporary provider home (mode 700), the provider CLI refreshes it there, and the rotated credential is written back to the profile. The live login is never copied. Each profile has one O_EXCL lock; a held lock fails with `LOCK`. Cached 120s per (provider, account), bound to the profile file's mtime | app `/api/usage?provider=&account=` + usage popover Accounts section |
+| `yaco agent account list\|save\|use ... --json` | `list`: per provider `{provider, live?{email, profile?}, accounts[{name, email, active}]}`; `save`/`use` mutate the profile store and the live credential files (atomic write, mode 600) | app `/api/accounts` routes |
 | `yaco agent output-cursor <h> --json` | opaque `{token,offset,sourceMtimeMs}` | pre-send reply cursor |
 | `yaco agent output-follow <h> --cursor <t> --offset <b> --json` | persistent NDJSON `event`/`end` stream | channel reply streaming (one subprocess per turn) |
 

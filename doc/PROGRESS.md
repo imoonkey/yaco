@@ -1,3 +1,15 @@
+## 2026-12-07: Saved subscription logins and manual account switch
+
+**What changed:**
+- `yaco agent account list|save|use` keeps more than one subscription login per provider (claude, codex) in `${YACO_HOME}/accounts/<provider>/<name>.json` and switches the machine-wide login between them. `use` saves the live login back to its own profile first, because the providers rotate refresh tokens.
+- `yaco agent usage <provider> --account <name>` reads the quota of a saved login that is not live: a temporary provider home, a refresh by the provider CLI, then a write-back of the rotated credential.
+- app: `/api/accounts` routes, `/api/usage?account=`, and an Accounts section in the usage popover with a **Use** button per saved login.
+- Codex keeps the old login in running agents and in `codex app-server` until they restart, so `use codex` tells the user to restart them. Claude sessions use the new login from their next request.
+
+**Why:** the user switches between subscription logins by hand when one runs low; a private script did this for Claude in a terminal only.
+
+**Verification:** cli unit suite (1550) with the new `account` and `usage-account` tests; app/server unit suite (932); app/ui `tsc -b` clean and the new `usage-accounts` e2e drives the real **Use** button. Deployed with `tools/install.sh`; on this desktop, 3 Claude logins migrated, and `usage claude --account <inactive>` reported quota and wrote the rotated credential back.
+
 ## 2026-11-15: Workflow skills restated around one cost rule
 
 **What changed:**

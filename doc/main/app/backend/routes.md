@@ -45,7 +45,17 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 | GET | `/api/usage` | Run `yaco agent usage --json`, validate and unwrap the CLI envelope to `ProviderUsage[]` |
 | POST | `/api/usage/refresh` | Run `yaco agent usage --fresh --json` to force both provider probes |
 
-Both routes preserve partial-provider results from the CLI and allow the probes' bounded 25-second runtime. A total CLI failure maps `USAGE`/`INVALID` → 400, `NOT_FOUND` → 404, `CONFLICT`/`LOCK` → 409, `RATE_LIMIT` → 429, and unknown failures → 500.
+| GET | `/api/usage?provider=<p>&account=<name>` | Run `yaco agent usage <p> --account <name> --json` for one saved login |
+
+### Accounts
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/accounts` | Run `yaco agent account list --json` |
+| POST | `/api/accounts/save` | Body `{provider, name}` (JSON content type required); run `yaco agent account save` |
+| POST | `/api/accounts/use` | Body `{provider, name}` (JSON content type required); run `yaco agent account use` |
+
+The usage routes preserve partial-provider results from the CLI and allow 120 seconds, so a saved login has time for a provider token refresh. A total CLI failure maps `USAGE`/`INVALID` → 400, `NOT_FOUND` → 404, `CONFLICT`/`LOCK` → 409, `RATE_LIMIT` → 429, and unknown failures → 500.
 
 ### Files
 
