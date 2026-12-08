@@ -7,12 +7,15 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { readUsage, usageProviderIds, type ProviderUsage, type UsageWindow } from "../../lib/core/agent/providers/usage.ts";
 
-export const USAGE_USAGE = `yaco agent usage [provider] [--fresh] [--json]
+export const USAGE_USAGE = `yaco agent usage [provider] [--account <name>] [--fresh] [--json]
 
 Reports how much of each signed-in subscription's quota is spent. With no
 provider, probes all of them: ${usageProviderIds().join(", ")}.
 
 Flags:
+  --account <name>  Report the saved account <name> (see \`yaco agent account\`);
+                    needs one provider. An inactive account is refreshed and
+                    probed in a temporary provider home.
   --fresh   Bypass the 120s cache and re-probe the providers
   --json    Emit the {ok:true,data} envelope
 
@@ -21,6 +24,7 @@ repeated polling. Exits non-zero only when no provider reported any window.`;
 
 export interface UsageArgs {
   providers: string[];
+  account?: string;
   fresh: boolean;
   json: boolean;
 }
@@ -28,8 +32,13 @@ export interface UsageArgs {
 export function parseUsageArgs(argv: string[]): UsageArgs {
   const args: UsageArgs = { providers: usageProviderIds(), fresh: false, json: false };
   const positional: string[] = [];
-  for (const arg of argv) {
-    if (arg === "--fresh") args.fresh = true;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg === "--account" || arg.startsWith("--account=")) {
+      const name = arg === "--account" ? argv[++i] : arg.slice("--account=".length);
+      if (!name || name.startsWith("-")) throw new CliError(ErrCode.USAGE, "--account needs a profile name");
+      args.account = name;
+    } else if (arg === "--fresh") args.fresh = true;
     else if (arg === "--json") args.json = true;
     else if (arg.startsWith("-")) throw new CliError(ErrCode.USAGE, `unknown flag: ${arg}`);
     else positional.push(arg);
@@ -46,6 +55,9 @@ export function parseUsageArgs(argv: string[]): UsageArgs {
       );
     }
     args.providers = [provider];
+  }
+  if (args.account !== undefined && provider === undefined) {
+    throw new CliError(ErrCode.USAGE, "--account needs exactly one provider: yaco agent usage <provider> --account <name>");
   }
   return args;
 }
@@ -67,7 +79,9 @@ export function requireReported(entries: ProviderUsage[]): ProviderUsage[] {
 }
 
 export async function runUsage(args: UsageArgs): Promise<ProviderUsage[]> {
-  return requireReported(await readUsage(args.providers, { fresh: args.fresh }));
+  return requireReported(
+    await readUsage(args.providers, { fresh: args.fresh, ...(args.account !== undefined ? { account: args.account } : {}) }),
+  );
 }
 
 // -- Rendering --
@@ -105,8 +119,9 @@ export function renderUsage(entries: ProviderUsage[], nowMs: number = Date.now()
     entries
       .map((entry) => {
         const age = relative(Date.parse(entry.checkedAt), nowMs);
+        const name = entry.account ? `${entry.provider} (${entry.account})` : entry.provider;
         const head = [
-          entry.plan ? `${entry.provider} · ${entry.plan}` : entry.provider,
+          entry.plan ? `${name} · ${entry.plan}` : name,
           age === "now" ? "just checked" : `checked ${age} ago`,
         ].join("   ");
 

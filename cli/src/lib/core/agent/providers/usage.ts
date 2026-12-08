@@ -14,11 +14,11 @@
 
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdirSync, renameSync, statSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Readable } from "node:stream";
 import { CliError, ErrCode } from "../../errors.ts";
 import { usageCacheFile } from "../../paths/yaco-home.ts";
+import { activeProfile, liveHome, profileFile, withProfileHome } from "../accounts.ts";
 
 export interface UsageWindow {
   /** The provider's own identity for this window: a duration when it publishes
@@ -43,6 +43,8 @@ export interface UsageWindow {
 
 export interface ProviderUsage {
   provider: string;
+  /** The saved account the numbers belong to, when one was asked for. */
+  account?: string;
   /** Provider-reported plan name, when it reports one. */
   plan?: string;
   /** Empty when the probe failed, or when the account genuinely has no limits. */
@@ -72,12 +74,6 @@ const STDERR_TAIL_BYTES = 4_096;
 /** How long to wait for the child's stderr to finish arriving before quoting
  *  whatever has already been drained. */
 const STDERR_DRAIN_GRACE_MS = 500;
-
-/** Honor $HOME at call time so provider paths track test home overrides. */
-function userHome(): string {
-  const env = process.env["HOME"];
-  return env && env.length > 0 ? env : homedir();
-}
 
 function toIso(ms: number): string {
   return new Date(ms).toISOString();
@@ -231,10 +227,10 @@ interface CodexProc {
   spawnError(): NodeJS.ErrnoException | undefined;
 }
 
-function spawnCodexAppServer(): CodexProc {
+function spawnCodexAppServer(home: string = liveHome("codex")): CodexProc {
   // Default stdio is a pipe on all three streams, which is both what the
   // JSON-RPC exchange needs and what narrows the streams to non-null.
-  const child = spawn("codex", ["app-server", "--listen", "stdio://"]);
+  const child = spawn("codex", ["app-server", "--listen", "stdio://"], { env: { ...process.env, CODEX_HOME: home } });
   let spawnFailure: NodeJS.ErrnoException | undefined;
   child.on("error", (error: NodeJS.ErrnoException) => { spawnFailure ??= error; });
   child.stdin.on("error", () => { /* observed so EPIPE cannot crash the command */ });
@@ -380,8 +376,8 @@ async function readRpcResponse(
   return { ok: false, reason: timedOut ? "timeout" : "exited" };
 }
 
-async function probeCodex(): Promise<Quota> {
-  const proc = spawnCodexAppServer();
+async function probeCodex(home: string): Promise<Quota> {
+  const proc = spawnCodexAppServer(home);
   const stderr = drainStderr(proc.child.stderr);
   /** The child's last words, once it has actually finished saying them. */
   const diagnosis = async (): Promise<string> => {
@@ -504,8 +500,8 @@ function readMacosKeychainCredentials(): string | undefined {
 
 /** Read the OAuth access token Claude Code stores locally. Returned to the
  *  caller for immediate use only — never persisted or rendered. */
-function readClaudeCredentials(): { token: string; plan?: string } {
-  const path = credentialFile("claude");
+function readClaudeCredentials(home: string): { token: string; plan?: string } {
+  const path = credentialFile("claude", home);
   let raw: string | undefined;
   try {
     raw = readFileSync(path, "utf8");
@@ -545,8 +541,8 @@ function readClaudeCredentials(): { token: string; plan?: string } {
   };
 }
 
-async function probeClaude(): Promise<Quota> {
-  const { token, plan } = readClaudeCredentials();
+async function probeClaude(home: string): Promise<Quota> {
+  const { token, plan } = readClaudeCredentials(home);
   let response: Response;
   try {
     response = await fetch(CLAUDE_USAGE_URL, {
@@ -578,16 +574,9 @@ async function probeClaude(): Promise<Quota> {
 
 // -- Cache --
 
-/** The credential store each provider authenticates from. Both CLIs let their
- *  config root be relocated — Claude by `CLAUDE_CONFIG_DIR` (which is also how
- *  multiple accounts are kept apart), Codex by `CODEX_HOME` — so the paths under
- *  `$HOME` are only defaults. */
-function credentialFile(provider: string): string {
-  const root = (override: string | undefined, fallback: string): string =>
-    override && override !== "" ? override : join(userHome(), fallback);
-  return provider === "claude"
-    ? join(root(process.env["CLAUDE_CONFIG_DIR"], ".claude"), ".credentials.json")
-    : join(root(process.env["CODEX_HOME"], ".codex"), "auth.json");
+/** The credential file each provider authenticates from, inside its home. */
+function credentialFile(provider: string, home: string): string {
+  return join(home, provider === "claude" ? ".credentials.json" : "auth.json");
 }
 
 /** The identity a cached entry is bound to: the mtime of the provider's
@@ -601,9 +590,9 @@ function credentialFile(provider: string): string {
  *  cannot be established in those setups, so the caller must neither read nor
  *  write the cache — a shared "generation 0" would let any account's numbers
  *  satisfy any other account's lookup. */
-function credentialGeneration(provider: string): number | undefined {
+function credentialGeneration(path: string): number | undefined {
   try {
-    return statSync(credentialFile(provider)).mtimeMs;
+    return statSync(path).mtimeMs;
   } catch {
     return undefined;
   }
@@ -663,10 +652,10 @@ function parseCacheEntry(raw: unknown): CacheEntry | undefined {
   };
 }
 
-function cachedUsage(provider: string, generation: number): ProviderUsage | undefined {
+function cachedUsage(provider: string, account: string | undefined, generation: number): ProviderUsage | undefined {
   let entry: CacheEntry | undefined;
   try {
-    entry = parseCacheEntry(JSON.parse(readFileSync(usageCacheFile(provider), "utf8")));
+    entry = parseCacheEntry(JSON.parse(readFileSync(usageCacheFile(provider, account), "utf8")));
   } catch {
     // Absent, torn, or unparseable cache is a miss, never a failure.
     return undefined;
@@ -682,11 +671,11 @@ function cachedUsage(provider: string, generation: number): ProviderUsage | unde
   return { provider, ...usage };
 }
 
-function writeCache(usage: ProviderUsage, generation: number): void {
+function writeCache(usage: ProviderUsage, account: string | undefined, generation: number): void {
   // Nothing useful to serve, and a transient empty answer must not be pinned
   // for the whole TTL.
   if (usage.windows.length === 0) return;
-  const path = usageCacheFile(usage.provider);
+  const path = usageCacheFile(usage.provider, account);
   const entry: CacheEntry = {
     credentialGeneration: generation,
     checkedAt: usage.checkedAt,
@@ -707,10 +696,44 @@ function writeCache(usage: ProviderUsage, generation: number): void {
 
 // -- Entry point --
 
-const PROBES: Record<string, () => Promise<Quota>> = {
+const PROBES: Record<string, (home: string) => Promise<Quota>> = {
   claude: probeClaude,
   codex: probeCodex,
 };
+
+const CLAUDE_REFRESH_TIMEOUT_MS = 30_000;
+
+/** Let Claude Code refresh the login in `home` itself (it rotates the refresh
+ *  token there); yaco never speaks the token-refresh protocol. Codex needs no
+ *  step: its app-server refreshes a near-expiry token before it answers. */
+function refreshClaude(home: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn("claude", ["auth", "status"], {
+      env: { ...process.env, CLAUDE_CONFIG_DIR: home },
+      stdio: "ignore",
+    });
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new CliError(ErrCode.TIMEOUT, `claude auth status did not finish within ${CLAUDE_REFRESH_TIMEOUT_MS}ms`));
+    }, CLAUDE_REFRESH_TIMEOUT_MS);
+    child.once("error", (error: NodeJS.ErrnoException) => {
+      clearTimeout(timer);
+      reject(
+        new CliError(
+          ErrCode.ENV,
+          error.code === "ENOENT" ? "claude CLI not found on PATH" : `could not start the claude CLI: ${error.message}`,
+        ),
+      );
+    });
+    // Its exit status does not matter: the probe judges the token it left behind.
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+const REFRESH: Record<string, (home: string) => Promise<void>> = { claude: refreshClaude };
 
 /** Provider ids that can report subscription quota. */
 export function usageProviderIds(): string[] {
@@ -725,6 +748,53 @@ function byWindowOrder(a: UsageWindow, b: UsageWindow): number {
   return (a.scope ?? "").localeCompare(b.scope ?? "");
 }
 
+/** One provider's quota: the live login, or the saved `account`.
+ *
+ *  The active account takes the live path. An inactive one is probed in a
+ *  throwaway home holding a copy of its profile (`withProfileHome`), never in
+ *  the live home, and its cache is bound to the profile file's mtime. */
+async function readOne(provider: string, opts: { fresh: boolean; account?: string }): Promise<ProviderUsage> {
+  const probe = PROBES[provider];
+  if (!probe) {
+    throw new CliError(ErrCode.INVALID, `provider does not report usage: ${provider}`);
+  }
+  const { account } = opts;
+  const tag = account !== undefined ? { account } : {};
+  try {
+    if (account !== undefined && credentialGeneration(profileFile(provider, account)) === undefined) {
+      throw new CliError(ErrCode.NOT_FOUND, `no ${provider} profile '${account}'`);
+    }
+    const inactive = account !== undefined && account !== activeProfile(provider) ? account : undefined;
+    const source = inactive ? profileFile(provider, inactive) : credentialFile(provider, liveHome(provider));
+    // Sampled before the probe: binding the result to the identity read
+    // afterwards would stamp account A's numbers with account B's generation
+    // if the user re-authenticated while the probe was in flight.
+    const generation = credentialGeneration(source);
+    if (!opts.fresh && generation !== undefined) {
+      const hit = cachedUsage(provider, inactive, generation);
+      if (hit) return { ...hit, ...tag };
+    }
+    const quota = inactive
+      ? await withProfileHome(provider, inactive, async (home) => {
+          await REFRESH[provider]?.(home);
+          return probe(home);
+        })
+      : await probe(liveHome(provider));
+    const usage: ProviderUsage = { provider, ...tag, ...quota, checkedAt: toIso(Date.now()) };
+    // An inactive profile was just written back under its lock, so its new
+    // mtime is the generation these numbers belong to.
+    const written = inactive ? credentialGeneration(source) : generation;
+    if (written !== undefined) writeCache(usage, inactive, written);
+    return usage;
+  } catch (thrown) {
+    const error =
+      thrown instanceof CliError
+        ? { code: thrown.code, message: thrown.message }
+        : { code: ErrCode.INTERNAL, message: thrown instanceof Error ? thrown.message : String(thrown) };
+    return { provider, ...tag, windows: [], checkedAt: toIso(Date.now()), error };
+  }
+}
+
 /** Probe every requested provider concurrently.
  *
  *  A provider that fails comes back as an entry with `error` set and no
@@ -732,38 +802,8 @@ function byWindowOrder(a: UsageWindow, b: UsageWindow): number {
  *  leaves the other provider's numbers visible. Only successes are cached. */
 export async function readUsage(
   providerIds: string[],
-  opts: { fresh: boolean },
+  opts: { fresh: boolean; account?: string },
 ): Promise<ProviderUsage[]> {
-  const entries = await Promise.all(
-    providerIds.map(async (provider): Promise<ProviderUsage> => {
-      // Sampled before the probe: binding the result to the identity read
-      // afterwards would stamp account A's numbers with account B's generation
-      // if the user re-authenticated while the probe was in flight.
-      const generation = credentialGeneration(provider);
-      if (!opts.fresh && generation !== undefined) {
-        const hit = cachedUsage(provider, generation);
-        if (hit) return hit;
-      }
-      const probe = PROBES[provider];
-      if (!probe) {
-        throw new CliError(ErrCode.INVALID, `provider does not report usage: ${provider}`);
-      }
-      try {
-        const usage: ProviderUsage = {
-          provider,
-          ...(await probe()),
-          checkedAt: toIso(Date.now()),
-        };
-        if (generation !== undefined) writeCache(usage, generation);
-        return usage;
-      } catch (thrown) {
-        const error =
-          thrown instanceof CliError
-            ? { code: thrown.code, message: thrown.message }
-            : { code: ErrCode.INTERNAL, message: thrown instanceof Error ? thrown.message : String(thrown) };
-        return { provider, windows: [], checkedAt: toIso(Date.now()), error };
-      }
-    }),
-  );
+  const entries = await Promise.all(providerIds.map((provider) => readOne(provider, opts)));
   return entries.map((entry) => ({ ...entry, windows: [...entry.windows].sort(byWindowOrder) }));
 }

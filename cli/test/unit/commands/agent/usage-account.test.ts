@@ -1,0 +1,252 @@
+/** `yaco agent usage <provider> --account <name>` — quota of a saved profile.
+ *
+ *  Hermetic: a temp root holds HOME, YACO_HOME, CLAUDE_CONFIG_DIR, CODEX_HOME
+ *  and TMPDIR, and fake `claude` / `codex` executables lead PATH. The fakes
+ *  "refresh" by copying a rotated login into the home they were pointed at,
+ *  and log that home and its mode, so a test can see where the probe ran.
+ */
+import { describe, it, expect, afterAll } from "vitest";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { spawn } from "node:child_process";
+import { CLI_ENTRY, runCli } from "../../../helpers/cli-process.ts";
+
+const TMP: string[] = [];
+afterAll(() => {
+  for (const dir of TMP) rmSync(dir, { recursive: true, force: true });
+});
+
+interface World {
+  root: string;
+  env: Record<string, string>;
+  tmp: string;
+  log: string;
+  store: string;
+}
+
+function idToken(email: string): string {
+  const part = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  return `${part({ alg: "none" })}.${part({ email })}.sig`;
+}
+
+const codexAuth = (who: string, rev = 1) => ({
+  auth_mode: "chatgpt",
+  tokens: {
+    id_token: idToken(`${who}@example.com`),
+    access_token: `cx-access-${who}-${rev}`,
+    refresh_token: `cx-refresh-${who}-${rev}`,
+    account_id: `acct-${who}`,
+  },
+  last_refresh: "2026-12-01T00:00:00Z",
+});
+
+const claudeProfile = (who: string, rev = 1, expiresAt = 4_102_444_800_000) => ({
+  claudeAiOauth: { accessToken: `sk-access-${who}-${rev}`, refreshToken: `sk-refresh-${who}-${rev}`, expiresAt },
+  oauthAccount: { accountUuid: `uuid-${who}`, emailAddress: `${who}@example.com` },
+});
+
+const RATE_LIMITS = JSON.stringify({
+  id: 2,
+  result: {
+    rateLimits: {
+      limitId: "codex",
+      primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1_900_000_000 },
+      planType: "plus",
+    },
+  },
+});
+
+/** A codex that logs its home, then "refreshes" (rotated.json → auth.json), then answers or dies. */
+function codexScript(w: World, answer: boolean): string {
+  return (
+    "#!/bin/sh\n" +
+    `echo "codex $CODEX_HOME $(stat -c %a "$CODEX_HOME")" >> ${w.log}\n` +
+    `case "$CODEX_HOME" in ${w.tmp}/*) cp ${w.root}/rotated-codex.json "$CODEX_HOME/auth.json";; esac\n` +
+    (answer
+      ? "read -r _line\n" + `echo '{"id":1,"result":{}}'\n` + `echo '${RATE_LIMITS}'\n` + "cat > /dev/null\n"
+      : "echo 'refresh blew up' >&2\nexit 1\n")
+  );
+}
+
+/** A claude whose `auth status` "refreshes" the temp home it was pointed at. */
+function claudeScript(w: World): string {
+  return (
+    "#!/bin/sh\n" +
+    `echo "claude $* $CLAUDE_CONFIG_DIR $(stat -c %a "$CLAUDE_CONFIG_DIR")" >> ${w.log}\n` +
+    `cp ${w.root}/rotated-claude.json "$CLAUDE_CONFIG_DIR/.credentials.json"\n`
+  );
+}
+
+function makeWorld(): World {
+  const root = mkdtempSync(join(tmpdir(), "yaco-usage-account-"));
+  TMP.push(root);
+  const bin = join(root, "bin");
+  const tmp = join(root, "tmp");
+  mkdirSync(bin);
+  mkdirSync(tmp);
+  const w: World = {
+    root,
+    tmp,
+    log: join(root, "calls.log"),
+    store: join(root, ".yaco", "accounts"),
+    env: {
+      ...(process.env as Record<string, string>),
+      NO_COLOR: "1",
+      HOME: root,
+      YACO_HOME: join(root, ".yaco"),
+      CODEX_HOME: join(root, "codex"),
+      CLAUDE_CONFIG_DIR: join(root, "claude"),
+      TMPDIR: tmp,
+      PATH: `${bin}:${process.env["PATH"] ?? ""}`,
+    },
+  };
+  fake(w, "codex", codexScript(w, true));
+  fake(w, "claude", claudeScript(w));
+  return w;
+}
+
+function fake(w: World, name: string, script: string): void {
+  const path = join(w.root, "bin", name);
+  writeFileSync(path, script);
+  chmodSync(path, 0o755);
+}
+
+function put(path: string, value: unknown): void {
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, JSON.stringify(value));
+}
+
+const profile = (w: World, provider: string, name: string) => join(w.store, provider, `${name}.json`);
+const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+const calls = (w: World) => (existsSync(w.log) ? readFileSync(w.log, "utf8").trim().split("\n") : []);
+
+function usage(w: World, args: string[]): { status: number | null; data: any; error: any } {
+  const r = runCli(["agent", "usage", ...args, "--json"], { env: w.env });
+  const out = (r.stdout ?? "") + (r.stderr ?? "");
+  expect(out).not.toMatch(/sk-(access|refresh)|cx-(access|refresh)/);
+  return {
+    status: r.status,
+    data: r.stdout ? JSON.parse(r.stdout).data : undefined,
+    error: r.stderr?.trim() ? JSON.parse(r.stderr.trim().split("\n").pop()!).error : undefined,
+  };
+}
+
+/** Live codex login `me` (saved) plus an inactive saved `friend`. */
+function codexWorld(): World {
+  const w = makeWorld();
+  put(join(w.env["CODEX_HOME"]!, "auth.json"), codexAuth("me"));
+  put(profile(w, "codex", "me"), codexAuth("me"));
+  put(profile(w, "codex", "friend"), codexAuth("friend", 1));
+  put(join(w.root, "rotated-codex.json"), codexAuth("friend", 2));
+  return w;
+}
+
+describe("inactive profile", () => {
+  it("probes in a private temp home, writes the rotated login back, and removes the home", () => {
+    const w = codexWorld();
+    const r = usage(w, ["codex", "--account", "friend"]);
+    expect(r.status).toBe(0);
+    expect(r.data).toEqual([
+      expect.objectContaining({ provider: "codex", account: "friend", plan: "plus", windows: [expect.objectContaining({ window: "5h", percent: 42 })] }),
+    ]);
+    const [call] = calls(w);
+    expect(call).toMatch(new RegExp(`^codex ${w.tmp}/yaco-account-codex-\\S+ 700$`));
+    expect(readJson(profile(w, "codex", "friend"))).toEqual(codexAuth("friend", 2));
+    expect(readdirSync(w.tmp)).toEqual([]);
+    expect(existsSync(`${profile(w, "codex", "friend")}.lock`)).toBe(false);
+    expect(readJson(join(w.env["CODEX_HOME"]!, "auth.json"))).toEqual(codexAuth("me"));
+  });
+
+  it("serves a per-account cache keyed by the profile's mtime", () => {
+    const w = codexWorld();
+    expect(usage(w, ["codex", "--account", "friend"]).status).toBe(0);
+    fake(w, "codex", codexScript(w, false));
+    const cached = usage(w, ["codex", "--account", "friend"]);
+    expect(cached.status).toBe(0);
+    expect(cached.data[0].account).toBe("friend");
+    expect(calls(w)).toHaveLength(1);
+
+    // The live account's cache is a different entry.
+    expect(usage(w, ["codex"]).error.code).toBe("ENV");
+
+    const future = new Date(Date.now() + 5_000);
+    utimesSync(profile(w, "codex", "friend"), future, future);
+    expect(usage(w, ["codex", "--account", "friend"]).error.code).toBe("ENV");
+  });
+
+  it("writes the rotated login back and removes the home when the probe fails", () => {
+    const w = codexWorld();
+    fake(w, "codex", codexScript(w, false));
+    const r = usage(w, ["codex", "--account", "friend"]);
+    expect(r.error.code).toBe("ENV");
+    expect(r.error.message).toContain("refresh blew up");
+    expect(readJson(profile(w, "codex", "friend"))).toEqual(codexAuth("friend", 2));
+    expect(readdirSync(w.tmp)).toEqual([]);
+  });
+
+  it("refreshes claude through `claude auth status` in the temp home before probing", () => {
+    const w = makeWorld();
+    put(join(w.env["CLAUDE_CONFIG_DIR"]!, ".credentials.json"), { claudeAiOauth: claudeProfile("me").claudeAiOauth });
+    put(join(w.env["CLAUDE_CONFIG_DIR"]!, ".claude.json"), { oauthAccount: claudeProfile("me").oauthAccount });
+    put(profile(w, "claude", "me"), claudeProfile("me"));
+    put(profile(w, "claude", "friend"), claudeProfile("friend", 1));
+    // The "refresh" yields an expired token, so the probe fails before any network call.
+    const rotated = claudeProfile("friend", 2, Date.now() - 60_000);
+    put(join(w.root, "rotated-claude.json"), { claudeAiOauth: rotated.claudeAiOauth });
+
+    const r = usage(w, ["claude", "--account", "friend"]);
+    expect(r.error.code).toBe("ENV");
+    expect(r.error.message).toContain("expired");
+    expect(calls(w)[0]).toMatch(new RegExp(`^claude auth status ${w.tmp}/yaco-account-claude-\\S+ 700$`));
+    expect(readJson(profile(w, "claude", "friend"))).toEqual(rotated);
+    expect(readdirSync(w.tmp)).toEqual([]);
+  });
+
+  it("fails with LOCK while the profile is locked, without probing", () => {
+    const w = codexWorld();
+    writeFileSync(`${profile(w, "codex", "friend")}.lock`, String(process.pid));
+    const r = usage(w, ["codex", "--account", "friend"]);
+    expect(r.status).toBe(4);
+    expect(r.error.code).toBe("LOCK");
+    expect(calls(w)).toEqual([]);
+  });
+});
+
+describe("signals", () => {
+  it("SIGTERM during a probe still writes back, removes the home and unlocks before exiting", async () => {
+    const w = codexWorld();
+    fake(w, "codex", codexScript(w, true).replace("read -r _line\n", "read -r _line\nsleep 1\n"));
+    const child = spawn(process.execPath, [CLI_ENTRY, "agent", "usage", "codex", "--account", "friend", "--json"], { env: w.env });
+    const exited = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
+    while (calls(w).length === 0) await new Promise((r) => setTimeout(r, 20));
+    child.kill("SIGTERM");
+    expect(await exited).toBe(143);
+    expect(readJson(profile(w, "codex", "friend"))).toEqual(codexAuth("friend", 2));
+    expect(readdirSync(w.tmp)).toEqual([]);
+    expect(existsSync(`${profile(w, "codex", "friend")}.lock`)).toBe(false);
+  });
+});
+
+describe("active profile", () => {
+  it("takes the live path: no temp home is created", () => {
+    const w = codexWorld();
+    const r = usage(w, ["codex", "--account", "me"]);
+    expect(r.status).toBe(0);
+    expect(r.data[0].account).toBe("me");
+    expect(calls(w)).toHaveLength(1);
+    expect(calls(w)[0]!.startsWith(`codex ${w.env["CODEX_HOME"]} `)).toBe(true);
+    expect(readdirSync(w.tmp)).toEqual([]);
+  });
+});
+
+describe("arguments", () => {
+  it("needs exactly one provider and a known profile", () => {
+    const w = codexWorld();
+    expect(usage(w, ["--account", "friend"]).error.code).toBe("USAGE");
+    expect(usage(w, ["codex", "--account"]).error.code).toBe("USAGE");
+    expect(usage(w, ["codex", "--account", "ghost"]).error.code).toBe("NOT_FOUND");
+    expect(usage(w, ["codex", "--account=friend"]).status).toBe(0);
+  });
+});

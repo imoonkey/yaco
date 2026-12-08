@@ -66,7 +66,7 @@ Usage:
   yaco agent history [--path <project-path>] [--since <iso>] [--limit <n>] [--json]
   yaco agent summaries --path <project-path> [--json]
   yaco agent providers [--json]
-  yaco agent usage [provider] [--fresh] [--json]
+  yaco agent usage [provider] [--account <name>] [--fresh] [--json]
   yaco agent account list [provider] | save <provider> <name> | use <provider> <name> [--json]
   yaco agent output-cursor <name> [--json]
   yaco agent output-follow <name> [--cursor <token>] [--offset <bytes>] [--json]
