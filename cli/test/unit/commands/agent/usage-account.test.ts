@@ -240,6 +240,15 @@ describe("active profile", () => {
     expect(readdirSync(w.tmp)).toEqual([]);
   });
 
+  it("discards the numbers when the provider signs in to another account mid-probe", () => {
+    const w = codexWorld();
+    put(join(w.root, "other.json"), codexAuth("other"));
+    fake(w, "codex", codexScript(w, true).replace("read -r _line\n", `cp ${w.root}/other.json "$CODEX_HOME/auth.json"\nread -r _line\n`));
+    const r = usage(w, ["codex", "--account", "me"]);
+    expect(r.error.code).toBe("CONFLICT");
+    expect(existsSync(join(w.env["YACO_HOME"]!, "cache", "usage-codex@me.json"))).toBe(false);
+  });
+
   it("holds the profile lock during the live probe, so a switch cannot slip in", () => {
     const w = codexWorld();
     writeFileSync(`${profile(w, "codex", "me")}.lock`, String(process.pid));

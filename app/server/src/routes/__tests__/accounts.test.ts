@@ -84,9 +84,19 @@ describe('POST /use and /save', () => {
     for (const body of [{ provider: 'claude' }, { provider: 'claude', name: '--json' }, { provider: '../x', name: 'a' }, 'x']) {
       expect((await post('/use', body)).status).toBe(400)
     }
-    const bad = await accountsRoutes.request('/use', { method: 'POST', body: '{not json' })
+    const bad = await accountsRoutes.request('/use', { method: 'POST', body: '{not json', headers: { 'content-type': 'application/json' } })
     expect(bad.status).toBe(400)
+    // A cross-site "simple" POST (no JSON media type) never reaches the CLI.
+    const simple = await accountsRoutes.request('/use', { method: 'POST', body: JSON.stringify({ provider: 'claude', name: 'me' }), headers: { 'content-type': 'text/plain' } })
+    expect(simple.status).toBe(415)
     expect(argv()).toBe('')
+  })
+
+  it('rejects a success payload that does not confirm the requested switch', async () => {
+    writeStub({ ok: true, data: { provider: 'claude', active: 'someone-else', changed: true } }, 0, 'stdout')
+    expect((await post('/use', { provider: 'claude', name: 'me' })).status).toBe(500)
+    writeStub({ ok: true, data: { provider: 'claude' } }, 0, 'stdout')
+    expect((await post('/save', { provider: 'claude', name: 'me' })).status).toBe(500)
   })
 
   it.each([

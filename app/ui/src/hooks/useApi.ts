@@ -218,14 +218,20 @@ export function useAccounts(): AccountsState {
   }, [load])
 
   const use = useCallback(async (provider: string, name: string) => {
-    const result = await postJson<AccountUseResult>('/accounts/use', { provider, name })
-    await load()
-    return result
+    try {
+      return await postJson<AccountUseResult>('/accounts/use', { provider, name })
+    } finally {
+      // Also after a failure: a timed-out switch may still have completed.
+      await load()
+    }
   }, [load])
 
   const save = useCallback(async (provider: string, name: string) => {
-    await postJson('/accounts/save', { provider, name })
-    await load()
+    try {
+      await postJson('/accounts/save', { provider, name })
+    } finally {
+      await load()
+    }
   }, [load])
 
   return { accounts, error, quotas, use, save }

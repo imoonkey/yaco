@@ -52,10 +52,16 @@ function isUsagePayload(payload: unknown): payload is ProviderUsage[] {
   })
 }
 
-async function respond(c: Parameters<typeof fail>[0], args: string[]): Promise<Response> {
+async function respond(
+  c: Parameters<typeof fail>[0],
+  args: string[],
+  only?: { provider: string, account: string },
+): Promise<Response> {
   try {
     const payload = await runYacoJson(args, YACO_AGENT_USAGE_TIMEOUT_MS)
-    if (!isUsagePayload(payload)) {
+    const matches = !only || (Array.isArray(payload) && payload.length === 1
+      && payload[0].provider === only.provider && payload[0].account === only.account)
+    if (!isUsagePayload(payload) || !matches) {
       return fail(c, 500, 'invalid yaco agent usage payload')
     }
     return c.json(payload)
@@ -83,7 +89,7 @@ app.get('/', async (c) => {
     ...(provider ? [provider] : []),
     ...(account ? ['--account', account] : []),
     '--json',
-  ])
+  ], provider && account ? { provider, account } : undefined)
 })
 
 app.post('/refresh', (c) => respond(c, ['agent', 'usage', '--fresh', '--json']))

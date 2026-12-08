@@ -89,6 +89,14 @@ describe('GET /?provider=&account= — one saved account', () => {
     expect(readFileSync(stubLog, 'utf-8').trim()).toBe('agent usage claude --account friend --json')
   })
 
+  it('rejects a payload that is not exactly the requested account', async () => {
+    const row = { provider: 'claude', checkedAt: '2026-07-25T12:00:00.000Z', windows: [] }
+    for (const data of [[], [{ ...row, account: 'other' }], [{ ...row, account: 'friend' }, { ...row, account: 'friend' }]]) {
+      writeStub({ ok: true, data }, 0, 'stdout')
+      expect((await usageRoutes.request('/?provider=claude&account=friend')).status).toBe(500)
+    }
+  })
+
   it('maps a held profile lock to 409 with the LOCK code', async () => {
     writeStub({ ok: false, error: { code: 'LOCK', message: 'in use' } }, 4, 'stderr')
     const res = await usageRoutes.request('/?provider=codex&account=friend')

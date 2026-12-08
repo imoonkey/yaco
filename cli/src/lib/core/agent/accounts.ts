@@ -521,6 +521,12 @@ export async function withProfile<T>(
     const live = readLive(provider);
     if (live && a.identity(live) === a.identity(profile)) {
       const value = await fn(liveHome(provider), true);
+      // A provider sign-in does not take our lock: make sure the numbers
+      // still belong to this account before they are tagged with its name.
+      const after = readLive(provider);
+      if (!after || a.identity(after) !== a.identity(profile)) {
+        throw new CliError(ErrCode.CONFLICT, `the ${provider} login changed while '${name}' was being probed — retry`);
+      }
       return { value, generation: statSync(path).mtimeMs };
     }
     const home = mkdtempSync(join(tmpdir(), `yaco-account-${provider}-`));
