@@ -1,24 +1,30 @@
 // The Accounts section of the usage popover: saved logins per provider, the
-// highest quota of each, and a Use button that switches the machine-wide login.
+// quota windows of each, and a Use button that switches the machine-wide login.
 import { useState, type FormEvent } from 'react'
 import { ProviderIcon } from './SessionIcons'
-import { remainingTime, tone } from './usageModel'
+import { compactGroups, remainingTime, tone } from './usageModel'
 import { useAccounts } from '../hooks/useApi'
 import type { ProviderAccounts, ProviderUsage, SavedAccount } from '../types'
 
 const NAME = /^[a-z0-9][a-z0-9_-]*$/
 
-/** Highest window first: the CLI sorts windows by percent, descending. */
+/** The same windows, labels and order as the quota rail; one reset time (the earliest). */
 function QuotaCell({ usage, nowMs }: { usage: ProviderUsage | null | undefined, nowMs: number }) {
   if (usage === undefined) return <span style={{ color: 'var(--sol-text-faint)' }}>…</span>
-  const top = usage?.windows[0]
-  if (!top) {
+  const metrics = usage ? compactGroups([usage])[0]?.metrics ?? [] : []
+  if (metrics.length === 0) {
     return <span title={usage?.error?.message ?? 'Quota unavailable'} style={{ color: 'var(--sol-text-faint)' }}>—</span>
   }
+  const resetsAt = metrics.map((item) => item.resetsAt).filter((value): value is string => value !== undefined).sort()[0]
   return (
-    <span className="tabular-nums" style={{ fontFamily: 'var(--font-mono)' }}>
-      <span className="font-semibold" style={{ color: tone(top.percent) }}>{Math.round(top.percent)}%</span>
-      <span style={{ color: 'var(--sol-text)' }}> · {remainingTime(top.resetsAt, nowMs)}</span>
+    <span className="flex items-center gap-2 whitespace-nowrap tabular-nums" style={{ fontFamily: 'var(--font-mono)' }}>
+      {metrics.map((item) => (
+        <span key={item.key} data-window={item.key}>
+          <span style={{ color: 'var(--sol-text)' }}>{item.label} </span>
+          <span className="font-semibold" style={{ color: tone(item.percent) }}>{Math.round(item.percent)}%</span>
+        </span>
+      ))}
+      <span style={{ color: 'var(--sol-text)' }}>· {remainingTime(resetsAt, nowMs)}</span>
     </span>
   )
 }

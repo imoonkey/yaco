@@ -3,5 +3,5 @@
 # with a fixed 42% five-hour window. It never reads or writes a credential.
 read -r _initialize
 echo '{"id":1,"result":{}}'
-echo '{"id":2,"result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":42,"windowDurationMins":300,"resetsAt":4102444800},"planType":"plus"}}}'
+echo '{"id":2,"result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":42,"windowDurationMins":10080,"resetsAt":4102444800},"planType":"plus"}}}'
 cat > /dev/null

@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, within } from '@testing-library/react'
+import type { ProviderAccounts, ProviderUsage } from '../../types'
+
+const NOW = Date.parse('2026-12-07T00:00:00Z')
+const RESET = '2026-12-10T08:00:00Z'
+
+const accounts: ProviderAccounts[] = [{
+  provider: 'claude',
+  live: { email: 'me@example.com', profile: 'me' },
+  accounts: [
+    { name: 'me', email: 'me@example.com', active: true },
+    { name: 'friend', email: 'friend@example.com', active: false },
+  ],
+}]
+
+const friendUsage: ProviderUsage = {
+  provider: 'claude',
+  checkedAt: '2026-12-07T00:00:00Z',
+  windows: [
+    { window: 'weekly', percent: 76, resetsAt: RESET },
+    { window: 'weekly', scope: 'Fable', percent: 3, resetsAt: RESET },
+  ],
+}
+
+vi.mock('../../hooks/useApi', () => ({
+  useAccounts: () => ({
+    accounts,
+    error: null,
+    quotas: { 'claude/me': null, 'claude/friend': friendUsage },
+    use: vi.fn(),
+    save: vi.fn(),
+  }),
+}))
+
+const { AccountList } = await import('../AccountList')
+
+afterEach(cleanup)
+
+describe('AccountList', () => {
+  it('shows every quota window of an account, labelled like the quota rail', () => {
+    const { container } = render(<AccountList nowMs={NOW} onSwitched={() => {}} />)
+    const row = container.querySelector<HTMLElement>('[data-account="friend"]')!
+    expect(within(row).getByText('Weekly', { exact: false }).nextSibling?.textContent).toBe('76%')
+    expect(within(row).getByText('Fable', { exact: false }).nextSibling?.textContent).toBe('3%')
+    expect(row.querySelectorAll('[data-window]')).toHaveLength(2)
+  })
+
+  it('shows a dash for an account whose quota is unavailable', () => {
+    const { container } = render(<AccountList nowMs={NOW} onSwitched={() => {}} />)
+    const row = container.querySelector<HTMLElement>('[data-account="me"]')!
+    expect(row.textContent).toContain('—')
+    expect(row.querySelectorAll('[data-window]')).toHaveLength(0)
+  })
+})
