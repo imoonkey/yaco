@@ -5,7 +5,7 @@
  *  case asserts that none of them reaches stdout or stderr.
  */
 import { describe, it, expect, afterAll } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -362,6 +362,21 @@ describe("profile lock", () => {
     expect(existsSync(`${profilePath(w, "claude", "me")}.lock`)).toBe(false);
   });
 
+  it("use and save fail with LOCK while the live login is locked", () => {
+    const w = switchWorld();
+    writeFileSync(join(w.store, "claude", ".live.lock"), String(process.pid));
+    expect(run(w, ["use", "claude", "yemin"]).error.code).toBe("LOCK");
+    expect(run(w, ["save", "claude", "me"]).error.code).toBe("LOCK");
+  });
+
+  it("does not remove a lock that another live process holds", () => {
+    const w = switchWorld();
+    const lock = `${profilePath(w, "claude", "yemin")}.lock`;
+    writeFileSync(lock, String(process.pid));
+    run(w, ["use", "claude", "yemin"]);
+    expect(readFileSync(lock, "utf8")).toBe(String(process.pid));
+  });
+
   it("releases both locks after a switch", () => {
     const w = switchWorld();
     expect(run(w, ["use", "claude", "yemin"]).status).toBe(0);
@@ -370,10 +385,50 @@ describe("profile lock", () => {
   });
 });
 
+describe("fail closed", () => {
+  it("refuses an incomplete target profile without touching the live login", () => {
+    const w = makeWorld();
+    seedProfile(w, "claude", "me", claudeProfile("me"));
+    seedProfile(w, "claude", "half", { oauthAccount: claudeAccount("half") });
+    loginClaude(w, "me");
+    expect(run(w, ["use", "claude", "half"]).error.code).toBe("ENV");
+    expect(readJson(join(w.claudeDir, ".credentials.json")).claudeAiOauth).toEqual(claudeOauth("me"));
+  });
+
+  it("refuses a codex keyring store even beside an old auth.json", () => {
+    const w = makeWorld();
+    seedProfile(w, "codex", "me", codexAuth("me"));
+    loginCodex(w, "me");
+    writeFileSync(join(w.codexDir, "config.toml"), "model = 'x'\ncli_auth_credentials_store = 'keyring'\n");
+    expect(run(w, ["use", "codex", "me"]).error.code).toBe("ENV");
+    expect(run(w, ["list", "codex"]).data[0].error.code).toBe("ENV");
+  });
+
+  it("re-asserts mode 700 on an existing store", () => {
+    const w = makeWorld();
+    mkdirSync(join(w.store, "claude"), { recursive: true, mode: 0o755 });
+    chmodSync(w.store, 0o755);
+    chmodSync(join(w.store, "claude"), 0o755);
+    loginClaude(w, "me");
+    expect(run(w, ["save", "claude", "me"]).status).toBe(0);
+    expect(mode(w.store)).toBe(0o700);
+    expect(mode(join(w.store, "claude"))).toBe(0o700);
+  });
+
+  it("rolls the credentials back when the claude config write fails", () => {
+    const w = makeWorld();
+    seedProfile(w, "claude", "me", claudeProfile("me"));
+    mkdirSync(w.claudeConfig, { recursive: true }); // unreadable as a file
+    expect(run(w, ["use", "claude", "me"]).status).not.toBe(0);
+    expect(existsSync(join(w.claudeDir, ".credentials.json"))).toBe(false);
+  });
+});
+
 describe("argument errors", () => {
   it("rejects an unknown provider and a missing name", () => {
     const w = makeWorld();
     expect(run(w, ["use", "gemini", "x"]).error.code).toBe("INVALID");
+    expect(run(w, ["use", "toString", "x"]).error.code).toBe("INVALID");
     expect(run(w, ["use", "claude"]).error.code).toBe("USAGE");
     expect(run(w, ["frob"]).error.code).toBe("USAGE");
   });

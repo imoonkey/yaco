@@ -4,13 +4,30 @@
  *  `<yacoHome>/accounts/<provider>/<name>.json`. The identity inside the
  *  material, not the profile name, decides which profile is live.
  *
- *  Every read-modify-write of a profile holds `<profile>.lock`, because two
- *  concurrent token refreshes of one refresh token can invalidate it.
+ *  Locks (O_EXCL files, never waited on — a held lock fails with LOCK):
+ *    - `<provider>/.live.lock` serializes every decision that reads the live
+ *      login and then writes from it (`save`, `use`);
+ *    - `<profile>.lock` makes each profile have one refresher at a time,
+ *      because two refreshes of one refresh token can invalidate it.
+ *  SIGTERM/SIGINT run the pending cleanups (write-back, lock release) first.
  *
  *  Token values are never logged or returned.
  */
 
-import { mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeSync, closeSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  fsyncSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CliError, ErrCode } from "../errors.ts";
@@ -23,6 +40,7 @@ interface Adapter {
   /** The live login in `home`, or undefined when logged out. */
   readLive(home: string): Material | undefined;
   writeLive(home: string, material: Material): void;
+  /** The account id; undefined when the material is not a complete login. */
   identity(material: Material): string | undefined;
   email(material: Material): string | undefined;
 }
@@ -55,7 +73,9 @@ const NAME = /^[a-z0-9][a-z0-9_-]*$/;
 const NOTICES: Record<string, string> = {
   claude:
     "Running sessions use the new account from their next request. The first request re-fills the prompt cache.",
-  codex: "Restart running Codex agents to use the new account.",
+  codex:
+    "Running Codex agents and codex app-server keep the previous account until they restart: restart them now. " +
+    "Continue a thread only under the account that created it.",
 };
 
 // -- File helpers --
@@ -69,22 +89,24 @@ function readJsonFile(path: string): Material | undefined {
     throw new CliError(ErrCode.ENV, `cannot read ${path}: ${(thrown as Error).message}`);
   }
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Material;
+    const parsed = object(JSON.parse(raw));
+    if (parsed) return parsed;
   } catch {
     // reported below
   }
   throw new CliError(ErrCode.ENV, `${path} is not a JSON object`);
 }
 
-/** Temp file + rename, mode 600; the parent is created 700 when missing. */
+/** Exclusive temp file (mode 600), full write, fsync, rename. */
 function writePrivate(path: string, value: unknown): void {
   mkdirSync(join(path, ".."), { recursive: true, mode: 0o700 });
   const temp = `${path}.${process.pid}.tmp`;
   try {
-    const fd = openSync(temp, "w", 0o600);
+    rmSync(temp, { force: true });
+    const fd = openSync(temp, "wx", 0o600);
     try {
-      writeSync(fd, JSON.stringify(value, null, 2) + "\n");
+      writeFileSync(fd, JSON.stringify(value, null, 2) + "\n");
+      fsyncSync(fd);
     } finally {
       closeSync(fd);
     }
@@ -112,47 +134,61 @@ function claudeConfigFile(home: string): string {
 
 const claude: Adapter = {
   readLive(home) {
-    const oauth = object(readJsonFile(join(home, ".credentials.json"))?.["claudeAiOauth"]);
-    if (!oauth) {
+    const credentials = readJsonFile(join(home, ".credentials.json"));
+    if (!credentials || !("claudeAiOauth" in credentials)) {
       if (process.platform === "darwin") {
         throw new CliError(ErrCode.ENV, "Claude credentials in the macOS keychain are not supported");
       }
       return undefined;
     }
-    return { claudeAiOauth: oauth, oauthAccount: readJsonFile(claudeConfigFile(home))?.["oauthAccount"] };
+    return {
+      claudeAiOauth: credentials["claudeAiOauth"],
+      oauthAccount: readJsonFile(claudeConfigFile(home))?.["oauthAccount"],
+    };
   },
   writeLive(home, material) {
     const credentials = join(home, ".credentials.json");
-    writePrivate(credentials, { ...readJsonFile(credentials), claudeAiOauth: material["claudeAiOauth"] });
     const config = claudeConfigFile(home);
-    writePrivate(config, { ...readJsonFile(config), oauthAccount: material["oauthAccount"] });
+    const before = readJsonFile(credentials);
+    writePrivate(credentials, { ...before, claudeAiOauth: material["claudeAiOauth"] });
+    try {
+      writePrivate(config, { ...readJsonFile(config), oauthAccount: material["oauthAccount"] });
+    } catch (thrown) {
+      // Never leave one account's tokens beside another account's identity.
+      if (before) writePrivate(credentials, before);
+      else rmSync(credentials, { force: true });
+      throw thrown;
+    }
   },
-  identity: (m) => text(object(m["oauthAccount"])?.["accountUuid"]),
+  identity: (m) =>
+    text(object(m["claudeAiOauth"])?.["refreshToken"]) ? text(object(m["oauthAccount"])?.["accountUuid"]) : undefined,
   email: (m) => text(object(m["oauthAccount"])?.["emailAddress"]),
 };
 
-const KEYRING_STORE = /^\s*cli_auth_credentials_store\s*=\s*"(keyring|auto)"/m;
+const KEYRING_STORE = /^\s*cli_auth_credentials_store\s*=\s*["'](keyring|auto)["']/m;
 
 const codex: Adapter = {
   readLive(home) {
-    const auth = readJsonFile(join(home, "auth.json"));
-    if (!auth) {
-      let config = "";
-      try {
-        config = readFileSync(join(home, "config.toml"), "utf8");
-      } catch {
-        // no config: file store
-      }
-      if (KEYRING_STORE.test(config)) {
-        throw new CliError(ErrCode.ENV, "Codex credentials in the OS keyring are not supported");
+    let config = "";
+    try {
+      config = readFileSync(join(home, "config.toml"), "utf8");
+    } catch (thrown) {
+      if ((thrown as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw new CliError(ErrCode.ENV, `cannot read ${join(home, "config.toml")}: ${(thrown as Error).message}`);
       }
     }
-    return auth;
+    if (KEYRING_STORE.test(config)) {
+      throw new CliError(ErrCode.ENV, "Codex credentials in the OS keyring are not supported");
+    }
+    return readJsonFile(join(home, "auth.json"));
   },
   writeLive(home, material) {
     writePrivate(join(home, "auth.json"), material);
   },
-  identity: (m) => text(object(m["tokens"])?.["account_id"]),
+  identity(m) {
+    const tokens = object(m["tokens"]);
+    return text(tokens?.["refresh_token"]) ? text(tokens?.["account_id"]) : undefined;
+  },
   email(m) {
     const payload = text(object(m["tokens"])?.["id_token"])?.split(".")[1];
     if (!payload) return undefined;
@@ -171,14 +207,13 @@ export function accountProviderIds(): string[] {
 }
 
 function adapter(provider: string): Adapter {
-  const found = ADAPTERS[provider];
-  if (!found) {
+  if (!Object.hasOwn(ADAPTERS, provider)) {
     throw new CliError(
       ErrCode.INVALID,
       `unknown account provider: ${provider}. Available: ${accountProviderIds().join(", ")}`,
     );
   }
-  return found;
+  return ADAPTERS[provider]!;
 }
 
 /** The provider home the provider CLI itself uses, from the environment. */
@@ -188,20 +223,32 @@ export function liveHome(provider: string): string {
   return override && override !== "" ? override : join(userHome(), fallback);
 }
 
-/** The live login, or undefined when logged out. A login without an identity is ENV. */
-function readLive(provider: string, home: string = liveHome(provider)): Material | undefined {
-  const a = adapter(provider);
-  const material = a.readLive(home);
-  if (material && a.identity(material) === undefined) {
-    throw new CliError(ErrCode.ENV, `the ${provider} login in ${home} has no account identity`);
+/** Material that must be a complete login, else ENV naming `where`. */
+function complete(provider: string, material: Material, where: string): Material {
+  if (adapter(provider).identity(material) === undefined) {
+    throw new CliError(ErrCode.ENV, `the ${provider} login in ${where} is incomplete (no account id or refresh token)`);
   }
   return material;
+}
+
+/** The live login, or undefined when logged out. */
+function readLive(provider: string, home: string = liveHome(provider)): Material | undefined {
+  const material = adapter(provider).readLive(home);
+  return material && complete(provider, material, home);
 }
 
 // -- Profile store --
 
 function storeDir(provider: string): string {
   return join(getYacoHome(), "accounts", provider);
+}
+
+/** Create the store (700), and re-assert 700 on a store that already exists. */
+function ensureStore(provider: string): void {
+  for (const dir of [join(getYacoHome(), "accounts"), storeDir(provider)]) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    chmodSync(dir, 0o700);
+  }
 }
 
 export function profileFile(provider: string, name: string): string {
@@ -212,28 +259,35 @@ export function profileFile(provider: string, name: string): string {
 }
 
 function profileNames(provider: string): string[] {
+  let files: string[];
   try {
-    return readdirSync(storeDir(provider))
-      .filter((file) => file.endsWith(".json"))
-      .map((file) => file.slice(0, -".json".length))
-      .filter((name) => NAME.test(name))
-      .sort();
-  } catch {
-    return [];
+    files = readdirSync(storeDir(provider));
+  } catch (thrown) {
+    if ((thrown as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw new CliError(ErrCode.IO, `cannot list ${storeDir(provider)}: ${(thrown as Error).message}`);
   }
+  return files
+    .filter((file) => file.endsWith(".json"))
+    .map((file) => file.slice(0, -".json".length))
+    .filter((name) => NAME.test(name))
+    .sort();
 }
 
 function readProfile(provider: string, name: string): Material | undefined {
-  return readJsonFile(profileFile(provider, name));
+  const path = profileFile(provider, name);
+  const material = readJsonFile(path);
+  return material && complete(provider, material, path);
+}
+
+function writeProfile(provider: string, name: string, material: Material): void {
+  ensureStore(provider);
+  writePrivate(profileFile(provider, name), material);
 }
 
 /** The profile name whose identity matches `material`. */
 function profileOf(provider: string, material: Material): string | undefined {
   const id = adapter(provider).identity(material);
-  return profileNames(provider).find((name) => {
-    const profile = readProfile(provider, name);
-    return profile !== undefined && adapter(provider).identity(profile) === id;
-  });
+  return profileNames(provider).find((name) => adapter(provider).identity(readProfile(provider, name) ?? {}) === id);
 }
 
 /** The profile that holds the live login, if any. */
@@ -242,9 +296,44 @@ export function activeProfile(provider: string): string | undefined {
   return live ? profileOf(provider, live) : undefined;
 }
 
-function ownerAlive(lock: string): boolean {
-  const pid = Number.parseInt(readFileSync(lock, "utf8"), 10);
-  if (!Number.isInteger(pid) || pid <= 0) return true;
+// -- Locks and signal-safe cleanup --
+
+const cleanups = new Set<() => void>();
+let signalsHooked = false;
+
+/** Register a synchronous cleanup that also runs on SIGTERM/SIGINT; returns its runner. */
+function onExit(cleanup: () => void): () => void {
+  if (!signalsHooked) {
+    signalsHooked = true;
+    for (const [signal, code] of [["SIGTERM", 143], ["SIGINT", 130]] as const) {
+      process.once(signal, () => {
+        for (const pending of [...cleanups].reverse()) {
+          try {
+            pending();
+          } catch {
+            // keep running the rest
+          }
+        }
+        process.exit(code);
+      });
+    }
+  }
+  cleanups.add(cleanup);
+  return () => {
+    if (cleanups.delete(cleanup)) cleanup();
+  };
+}
+
+function lockOwner(path: string): number | undefined {
+  try {
+    const pid = Number.parseInt(readFileSync(path, "utf8"), 10);
+    return Number.isInteger(pid) && pid > 0 ? pid : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
@@ -253,57 +342,77 @@ function ownerAlive(lock: string): boolean {
   }
 }
 
-function acquire(lock: string): void {
-  for (let attempt = 0; attempt < 2; attempt++) {
+/** Move away a lock whose owner is dead. If the file moved is not that lock
+ *  (a new owner replaced it meanwhile), give it back. */
+function reclaim(lock: string, deadPid: number): void {
+  const moved = `${lock}.${process.pid}.stale`;
+  try {
+    renameSync(lock, moved);
+  } catch {
+    return;
+  }
+  if (lockOwner(moved) !== deadPid) {
     try {
-      const fd = openSync(lock, "wx", 0o600);
-      writeSync(fd, String(process.pid));
-      closeSync(fd);
-      return;
-    } catch (thrown) {
-      if ((thrown as NodeJS.ErrnoException).code !== "EEXIST") throw thrown;
-      let alive = true;
-      try {
-        alive = ownerAlive(lock);
-      } catch {
-        // the owner released it between open and read: retry
-        alive = false;
-      }
-      if (alive) break;
-      rmSync(lock, { force: true });
+      linkSync(moved, lock);
+    } catch {
+      // the path was taken again; nothing to give back to
     }
+  }
+  rmSync(moved, { force: true });
+}
+
+/** Take the lock: the file appears with the owner pid already in it (link of a
+ *  written temp file), so a lock is never seen empty. */
+function acquire(lock: string): void {
+  const temp = `${lock}.${process.pid}.tmp`;
+  writeFileSync(temp, String(process.pid), { mode: 0o600 });
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        linkSync(temp, lock);
+        return;
+      } catch (thrown) {
+        if ((thrown as NodeJS.ErrnoException).code !== "EEXIST") throw thrown;
+      }
+      const owner = lockOwner(lock);
+      if (owner === undefined || alive(owner)) break;
+      reclaim(lock, owner);
+    }
+  } finally {
+    rmSync(temp, { force: true });
   }
   throw new CliError(ErrCode.LOCK, `account profile is in use by another yaco process: ${lock}`);
 }
 
-/** Lock every named profile (O_EXCL, no waiting); returns the release. */
-function lockProfiles(provider: string, names: string[]): () => void {
-  mkdirSync(storeDir(provider), { recursive: true, mode: 0o700 });
-  const held: string[] = [];
-  const release = () => held.forEach((lock) => rmSync(lock, { force: true }));
-  try {
-    for (const name of [...new Set(names)].sort()) {
-      const lock = `${profileFile(provider, name)}.lock`;
-      acquire(lock);
-      held.push(lock);
-    }
-  } catch (thrown) {
-    release();
-    throw thrown;
-  }
-  return release;
+function release(lock: string): void {
+  if (lockOwner(lock) === process.pid) rmSync(lock, { force: true });
 }
 
-function writeProfile(provider: string, name: string, material: Material): void {
-  mkdirSync(join(getYacoHome(), "accounts"), { recursive: true, mode: 0o700 });
-  writePrivate(profileFile(provider, name), material);
+/** Take every lock (sorted, no waiting) or none; returns the release. */
+function lock(provider: string, names: Array<string | undefined>): () => void {
+  ensureStore(provider);
+  const paths = [...new Set(names)].sort().map((name) =>
+    name === undefined ? join(storeDir(provider), ".live.lock") : `${profileFile(provider, name)}.lock`,
+  );
+  const held: string[] = [];
+  const releaseAll = () => held.forEach((path) => release(path));
+  try {
+    for (const path of paths) {
+      acquire(path);
+      held.push(path);
+    }
+  } catch (thrown) {
+    releaseAll();
+    throw thrown;
+  }
+  return onExit(releaseAll);
 }
 
 // -- Operations --
 
 export function listAccounts(provider: string): ProviderAccounts {
+  const a = adapter(provider);
   try {
-    const a = adapter(provider);
     const live = readLive(provider);
     const liveId = live ? a.identity(live) : undefined;
     const accounts = profileNames(provider).map((name): AccountEntry => {
@@ -319,7 +428,7 @@ export function listAccounts(provider: string): ProviderAccounts {
       accounts,
     };
   } catch (thrown) {
-    if (!(thrown instanceof CliError) || thrown.code === ErrCode.INVALID) throw thrown;
+    if (!(thrown instanceof CliError)) throw thrown;
     return { provider, accounts: [], error: { code: thrown.code, message: thrown.message } };
   }
 }
@@ -327,17 +436,16 @@ export function listAccounts(provider: string): ProviderAccounts {
 export function saveAccount(provider: string, name: string): { provider: string; name: string; email?: string } {
   const a = adapter(provider);
   profileFile(provider, name);
-  const live = readLive(provider);
-  if (!live) throw new CliError(ErrCode.NOT_FOUND, `no ${provider} login to save — sign in first`);
-  const id = a.identity(live);
-  const holder = profileOf(provider, live);
-  if (holder !== undefined && holder !== name) {
-    throw new CliError(ErrCode.CONFLICT, `this ${provider} login is already saved as '${holder}'`);
-  }
-  const release = lockProfiles(provider, [name]);
+  const unlock = lock(provider, [undefined, name]);
   try {
-    const existing = readProfile(provider, name);
-    if (existing && a.identity(existing) !== id) {
+    const live = readLive(provider);
+    if (!live) throw new CliError(ErrCode.NOT_FOUND, `no ${provider} login to save — sign in first`);
+    const holder = profileOf(provider, live);
+    if (holder !== undefined && holder !== name) {
+      throw new CliError(ErrCode.CONFLICT, `this ${provider} login is already saved as '${holder}'`);
+    }
+    const existing = readJsonFile(profileFile(provider, name));
+    if (existing && a.identity(existing) !== a.identity(live)) {
       throw new CliError(
         ErrCode.CONFLICT,
         `profile '${name}' holds a different ${provider} account (${a.email(existing) ?? "unknown"})`,
@@ -347,72 +455,96 @@ export function saveAccount(provider: string, name: string): { provider: string;
     const email = a.email(live);
     return { provider, name, ...(email ? { email } : {}) };
   } finally {
-    release();
+    unlock();
   }
 }
 
 export function useAccount(provider: string, name: string): UseResult {
   const a = adapter(provider);
-  const target = readProfile(provider, name);
-  if (!target) {
-    const names = profileNames(provider);
-    throw new CliError(
-      ErrCode.NOT_FOUND,
-      `no ${provider} profile '${name}'. Profiles: ${names.join(", ") || "none"}`,
-    );
-  }
-  const live = readLive(provider);
-  const previous = live ? profileOf(provider, live) : undefined;
-  if (live && previous === undefined) {
-    throw new CliError(
-      ErrCode.CONFLICT,
-      `the current ${provider} login (${a.email(live) ?? "unknown"}) has no profile — save the current login first: yaco agent account save ${provider} <name>`,
-    );
-  }
-  const email = a.email(target);
-  const result = { provider, active: name, ...(email ? { email } : {}) };
-  if (previous === name) return { ...result, changed: false };
-
-  const release = lockProfiles(provider, previous ? [previous, name] : [name]);
+  profileFile(provider, name);
+  const unlockLive = lock(provider, [undefined]);
   try {
-    // Re-read under the locks: the provider may have rotated tokens meanwhile.
-    const outgoing = readLive(provider);
-    if (outgoing && previous) writeProfile(provider, previous, outgoing);
-    a.writeLive(liveHome(provider), readProfile(provider, name) ?? target);
-    return { ...result, ...(previous ? { previous } : {}), changed: true, notice: NOTICES[provider]! };
+    const target = readProfile(provider, name);
+    if (!target) {
+      throw new CliError(
+        ErrCode.NOT_FOUND,
+        `no ${provider} profile '${name}'. Profiles: ${profileNames(provider).join(", ") || "none"}`,
+      );
+    }
+    const live = readLive(provider);
+    const previous = live ? profileOf(provider, live) : undefined;
+    if (live && previous === undefined) {
+      throw new CliError(
+        ErrCode.CONFLICT,
+        `the current ${provider} login (${a.email(live) ?? "unknown"}) has no profile — ` +
+          `save the current login first: yaco agent account save ${provider} <name>`,
+      );
+    }
+    const email = a.email(target);
+    const result = { provider, active: name, ...(email ? { email } : {}) };
+    if (previous === name) return { ...result, changed: false };
+
+    const unlockProfiles = lock(provider, previous ? [previous, name] : [name]);
+    try {
+      // Re-read under the profile locks: a probe may have just written back.
+      const outgoing = readLive(provider);
+      const incoming = readProfile(provider, name) ?? target;
+      if (outgoing && previous) writeProfile(provider, previous, outgoing);
+      a.writeLive(liveHome(provider), incoming);
+      return { ...result, ...(previous ? { previous } : {}), changed: true, notice: NOTICES[provider]! };
+    } finally {
+      unlockProfiles();
+    }
   } finally {
-    release();
+    unlockLive();
   }
 }
 
-/** Run `fn` against a throwaway provider home that holds a copy of profile
- *  `name`, then write the (possibly rotated) login back into the profile.
- *  The profile lock is held throughout; the temp home is always removed. */
+/** Run `fn` against a throwaway provider home that holds a copy of the
+ *  inactive profile `name`, then write the (possibly rotated) login back into
+ *  the profile. The profile lock is held throughout. The temp home is removed,
+ *  unless the write-back failed: then it is the only copy and is kept. */
 export async function withProfileHome<T>(
   provider: string,
   name: string,
   fn: (home: string) => Promise<T>,
 ): Promise<T> {
   const a = adapter(provider);
-  const release = lockProfiles(provider, [name]);
+  profileFile(provider, name);
+  const unlock = lock(provider, [name]);
   try {
     const profile = readProfile(provider, name);
     if (!profile) throw new CliError(ErrCode.NOT_FOUND, `no ${provider} profile '${name}'`);
+    const live = readLive(provider);
+    if (live && a.identity(live) === a.identity(profile)) {
+      throw new CliError(ErrCode.CONFLICT, `${provider} profile '${name}' is the live login`);
+    }
     const home = mkdtempSync(join(tmpdir(), `yaco-account-${provider}-`));
-    try {
-      a.writeLive(home, profile);
-      try {
-        return await fn(home);
-      } finally {
-        const after = readLive(provider, home);
-        if (after && a.identity(after) === a.identity(profile) && JSON.stringify(after) !== JSON.stringify(profile)) {
+    const finish = onExit(() => {
+      const after = adapter(provider).readLive(home);
+      if (after && a.identity(after) === a.identity(profile) && JSON.stringify(after) !== JSON.stringify(profile)) {
+        try {
           writeProfile(provider, name, after);
+        } catch (thrown) {
+          throw new CliError(
+            ErrCode.IO,
+            `could not save the refreshed ${provider} login back to '${name}'; it is kept in ${home}: ${(thrown as Error).message}`,
+          );
         }
       }
-    } finally {
       rmSync(home, { recursive: true, force: true });
+    });
+    let result: T;
+    try {
+      a.writeLive(home, profile);
+      result = await fn(home);
+    } catch (thrown) {
+      finish();
+      throw thrown;
     }
+    finish();
+    return result;
   } finally {
-    release();
+    unlock();
   }
 }
