@@ -404,6 +404,23 @@ describe("fail closed", () => {
     expect(run(w, ["list", "codex"]).data[0].error.code).toBe("ENV");
   });
 
+  it("refuses a codex profile with a truncated token set", () => {
+    const w = makeWorld();
+    const auth = codexAuth("half");
+    seedProfile(w, "codex", "half", { ...auth, tokens: { account_id: "acct-half", refresh_token: "cx-refresh-half-1" } });
+    expect(run(w, ["use", "codex", "half"]).error.code).toBe("ENV");
+    expect(existsSync(join(w.codexDir, "auth.json"))).toBe(false);
+  });
+
+  it("reads the store setting only from the top level, quoted key or not", () => {
+    const w = makeWorld();
+    loginCodex(w, "me");
+    writeFileSync(join(w.codexDir, "config.toml"), '"cli_auth_credentials_store" = "auto"\n');
+    expect(run(w, ["list", "codex"]).data[0].error.code).toBe("ENV");
+    writeFileSync(join(w.codexDir, "config.toml"), '[profiles.x]\ncli_auth_credentials_store = "keyring"\n');
+    expect(run(w, ["list", "codex"]).data[0].live).toEqual({ email: "me@example.com" });
+  });
+
   it("re-asserts mode 700 on an existing store", () => {
     const w = makeWorld();
     mkdirSync(join(w.store, "claude"), { recursive: true, mode: 0o755 });

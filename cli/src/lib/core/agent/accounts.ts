@@ -9,7 +9,9 @@
  *      login and then writes from it (`save`, `use`);
  *    - `<profile>.lock` makes each profile have one refresher at a time,
  *      because two refreshes of one refresh token can invalidate it.
- *  SIGTERM/SIGINT run the pending cleanups (write-back, lock release) first.
+ *  While a lock is held, SIGTERM/SIGINT are deferred: the operation (bounded by
+ *  its own child timeouts) finishes, writes back and unlocks, then the process
+ *  exits with the signal's code.
  *
  *  Token values are never logged or returned.
  */
@@ -97,7 +99,7 @@ function readJsonFile(path: string): Material | undefined {
   throw new CliError(ErrCode.ENV, `${path} is not a JSON object`);
 }
 
-/** Exclusive temp file (mode 600), full write, fsync, rename. */
+/** Exclusive temp file (mode 600), full write, fsync, rename, fsync of the directory. */
 function writePrivate(path: string, value: unknown): void {
   mkdirSync(join(path, ".."), { recursive: true, mode: 0o700 });
   const temp = `${path}.${process.pid}.tmp`;
@@ -111,6 +113,12 @@ function writePrivate(path: string, value: unknown): void {
       closeSync(fd);
     }
     renameSync(temp, path);
+    const dir = openSync(join(path, ".."), "r");
+    try {
+      fsyncSync(dir);
+    } finally {
+      closeSync(dir);
+    }
   } catch (thrown) {
     rmSync(temp, { force: true });
     throw new CliError(ErrCode.IO, `cannot write ${path}: ${(thrown as Error).message}`);
@@ -160,12 +168,20 @@ const claude: Adapter = {
       throw thrown;
     }
   },
-  identity: (m) =>
-    text(object(m["claudeAiOauth"])?.["refreshToken"]) ? text(object(m["oauthAccount"])?.["accountUuid"]) : undefined,
+  identity(m) {
+    const oauth = object(m["claudeAiOauth"]);
+    const complete = text(oauth?.["accessToken"]) && text(oauth?.["refreshToken"]);
+    return complete ? text(object(m["oauthAccount"])?.["accountUuid"]) : undefined;
+  },
   email: (m) => text(object(m["oauthAccount"])?.["emailAddress"]),
 };
 
-const KEYRING_STORE = /^\s*cli_auth_credentials_store\s*=\s*["'](keyring|auto)["']/m;
+const KEYRING_STORE = /^\s*["']?cli_auth_credentials_store["']?\s*=\s*["'](keyring|auto)["']/m;
+
+/** The top-level part of a TOML file: everything before the first table header. */
+function topLevel(toml: string): string {
+  return toml.split(/^\s*\[/m)[0] ?? "";
+}
 
 const codex: Adapter = {
   readLive(home) {
@@ -177,7 +193,7 @@ const codex: Adapter = {
         throw new CliError(ErrCode.ENV, `cannot read ${join(home, "config.toml")}: ${(thrown as Error).message}`);
       }
     }
-    if (KEYRING_STORE.test(config)) {
+    if (KEYRING_STORE.test(topLevel(config))) {
       throw new CliError(ErrCode.ENV, "Codex credentials in the OS keyring are not supported");
     }
     return readJsonFile(join(home, "auth.json"));
@@ -187,7 +203,8 @@ const codex: Adapter = {
   },
   identity(m) {
     const tokens = object(m["tokens"]);
-    return text(tokens?.["refresh_token"]) ? text(tokens?.["account_id"]) : undefined;
+    const complete = ["id_token", "access_token", "refresh_token"].every((key) => text(tokens?.[key]));
+    return complete ? text(tokens?.["account_id"]) : undefined;
   },
   email(m) {
     const payload = text(object(m["tokens"])?.["id_token"])?.split(".")[1];
@@ -296,31 +313,22 @@ export function activeProfile(provider: string): string | undefined {
   return live ? profileOf(provider, live) : undefined;
 }
 
-// -- Locks and signal-safe cleanup --
+// -- Locks --
 
-const cleanups = new Set<() => void>();
-let signalsHooked = false;
+let held = 0;
+let deferredExit: number | undefined;
+const SIGNALS = { SIGTERM: () => (deferredExit = 143), SIGINT: () => (deferredExit = 130) } as const;
 
-/** Register a synchronous cleanup that also runs on SIGTERM/SIGINT; returns its runner. */
-function onExit(cleanup: () => void): () => void {
-  if (!signalsHooked) {
-    signalsHooked = true;
-    for (const [signal, code] of [["SIGTERM", 143], ["SIGINT", 130]] as const) {
-      process.once(signal, () => {
-        for (const pending of [...cleanups].reverse()) {
-          try {
-            pending();
-          } catch {
-            // keep running the rest
-          }
-        }
-        process.exit(code);
-      });
-    }
-  }
-  cleanups.add(cleanup);
+/** Defer SIGTERM/SIGINT until the returned `done` has run for every hold. */
+function holdSignals(): () => void {
+  if (held++ === 0) for (const [signal, handler] of Object.entries(SIGNALS)) process.on(signal, handler);
+  let released = false;
   return () => {
-    if (cleanups.delete(cleanup)) cleanup();
+    if (released) return;
+    released = true;
+    if (--held > 0) return;
+    for (const [signal, handler] of Object.entries(SIGNALS)) process.off(signal, handler);
+    if (deferredExit !== undefined) process.exit(deferredExit);
   };
 }
 
@@ -388,24 +396,37 @@ function release(lock: string): void {
   if (lockOwner(lock) === process.pid) rmSync(lock, { force: true });
 }
 
-/** Take every lock (sorted, no waiting) or none; returns the release. */
+/** Take every lock (live lock first, then profiles sorted; no waiting) or
+ *  none; returns the release, which attempts every lock and rethrows the first failure. */
 function lock(provider: string, names: Array<string | undefined>): () => void {
   ensureStore(provider);
-  const paths = [...new Set(names)].sort().map((name) =>
-    name === undefined ? join(storeDir(provider), ".live.lock") : `${profileFile(provider, name)}.lock`,
-  );
-  const held: string[] = [];
-  const releaseAll = () => held.forEach((path) => release(path));
+  const paths = [...new Set(names)]
+    .map((name) => (name === undefined ? join(storeDir(provider), ".live.lock") : `${profileFile(provider, name)}.lock`))
+    .sort();
+  const owned: string[] = [];
+  const done = holdSignals();
+  const releaseAll = () => {
+    let failure: unknown;
+    for (const path of owned) {
+      try {
+        release(path);
+      } catch (thrown) {
+        failure ??= thrown;
+      }
+    }
+    done();
+    if (failure) throw failure;
+  };
   try {
     for (const path of paths) {
       acquire(path);
-      held.push(path);
+      owned.push(path);
     }
   } catch (thrown) {
     releaseAll();
     throw thrown;
   }
-  return onExit(releaseAll);
+  return releaseAll;
 }
 
 // -- Operations --
@@ -486,9 +507,14 @@ export function useAccount(provider: string, name: string): UseResult {
 
     const unlockProfiles = lock(provider, previous ? [previous, name] : [name]);
     try {
-      // Re-read under the profile locks: a probe may have just written back.
+      // Re-read under the profile locks: a probe may have just written back,
+      // and the provider may have signed in or out since the first read.
       const outgoing = readLive(provider);
-      const incoming = readProfile(provider, name) ?? target;
+      const incoming = readProfile(provider, name);
+      if (!incoming) throw new CliError(ErrCode.NOT_FOUND, `${provider} profile '${name}' was removed`);
+      if ((outgoing && a.identity(outgoing)) !== (live && a.identity(live))) {
+        throw new CliError(ErrCode.CONFLICT, `the ${provider} login changed during the switch — retry`);
+      }
       if (outgoing && previous) writeProfile(provider, previous, outgoing);
       a.writeLive(liveHome(provider), incoming);
       return { ...result, ...(previous ? { previous } : {}), changed: true, notice: NOTICES[provider]! };
@@ -520,7 +546,7 @@ export async function withProfileHome<T>(
       throw new CliError(ErrCode.CONFLICT, `${provider} profile '${name}' is the live login`);
     }
     const home = mkdtempSync(join(tmpdir(), `yaco-account-${provider}-`));
-    const finish = onExit(() => {
+    const finish = () => {
       const after = adapter(provider).readLive(home);
       if (after && a.identity(after) === a.identity(profile) && JSON.stringify(after) !== JSON.stringify(profile)) {
         try {
@@ -533,7 +559,7 @@ export async function withProfileHome<T>(
         }
       }
       rmSync(home, { recursive: true, force: true });
-    });
+    };
     let result: T;
     try {
       a.writeLive(home, profile);
