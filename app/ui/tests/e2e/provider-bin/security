@@ -1,0 +1,4 @@
+#!/bin/sh
+# e2e stand-in for macOS `security`: the keychain is never readable, so a
+# Claude probe can only see the fixture provider home.
+exit 44

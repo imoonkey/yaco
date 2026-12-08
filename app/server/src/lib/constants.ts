@@ -62,8 +62,8 @@ export const YACO_AGENT_COMMAND_TIMEOUT_MS = 5_000
 
 /** Usage probes may legitimately consume the providers' 15–20s timeouts, and
  *  a saved account's probe first lets `claude auth status` refresh its token
- *  (the CLI bounds a refresh at 60s). */
-export const YACO_AGENT_USAGE_TIMEOUT_MS = 90_000
+ *  (the CLI bounds a refresh at 90s). */
+export const YACO_AGENT_USAGE_TIMEOUT_MS = 120_000
 
 /** Timeout for `yaco agent start` command (ms) */
 export const YACO_AGENT_START_TIMEOUT_MS = 15_000

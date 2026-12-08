@@ -177,44 +177,51 @@ export function useUsage(): UsageState {
 export interface AccountsState {
   accounts: ProviderAccounts[] | null
   error: Error | null
-  /** Quota per inactive `provider/name`: undefined while loading, null when unavailable. */
+  /** Quota per `provider/name`: undefined while loading, null when unavailable. */
   quotas: Record<string, ProviderUsage | null>
   use: (provider: string, name: string) => Promise<AccountUseResult>
   save: (provider: string, name: string) => Promise<void>
 }
 
-/** Saved provider logins and the quota of each inactive one. Loads on mount
- *  (the usage popover mounts it on open), one quota request per profile. */
+/** Saved provider logins and the quota of each, fetched by account name (the
+ *  CLI answers the live one from the live login), one request per profile.
+ *  Loads on mount — the usage popover mounts it on open. A newer load or an
+ *  unmount makes the answers of an older one ignored. */
 export function useAccounts(): AccountsState {
   const [accounts, setAccounts] = useState<ProviderAccounts[] | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [quotas, setQuotas] = useState<Record<string, ProviderUsage | null>>({})
+  const generationRef = useRef(0)
 
   const load = useCallback(async () => {
+    const generation = ++generationRef.current
+    const current = () => generation === generationRef.current
     let list: ProviderAccounts[]
     try {
       list = await fetchJson<ProviderAccounts[]>('/accounts')
     } catch (e) {
-      setError(e instanceof Error ? e : new Error(String(e)))
+      if (current()) setError(e instanceof Error ? e : new Error(String(e)))
       return
     }
+    if (!current()) return
     setAccounts(list)
     setError(null)
     setQuotas({})
     for (const entry of list) {
-      for (const account of entry.accounts.filter((a) => !a.active)) {
+      for (const account of entry.accounts) {
         const key = `${entry.provider}/${account.name}`
         const query = `provider=${encodeURIComponent(entry.provider)}&account=${encodeURIComponent(account.name)}`
         fetchJson<ProviderUsage[]>(`/usage?${query}`)
-          .then((result) => setQuotas((q) => ({ ...q, [key]: result[0] ?? null })))
-          .catch(() => setQuotas((q) => ({ ...q, [key]: null })))
+          .then((result) => result[0] ?? null, () => null)
+          .then((quota) => { if (current()) setQuotas((q) => ({ ...q, [key]: quota })) })
       }
     }
   }, [])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load()
+    const generation = generationRef
+    return () => { generation.current++ }
   }, [load])
 
   const use = useCallback(async (provider: string, name: string) => {

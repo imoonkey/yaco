@@ -60,6 +60,8 @@ describe('GET /', () => {
   it('returns 500 on a malformed payload', async () => {
     writeStub({ ok: true, data: [{ provider: 'claude', accounts: [{ name: 'me' }] }] }, 0, 'stdout')
     expect((await accountsRoutes.request('/')).status).toBe(500)
+    writeStub({ ok: true, data: [{ provider: 'claude', live: [], accounts: [] }] }, 0, 'stdout')
+    expect((await accountsRoutes.request('/')).status).toBe(500)
   })
 })
 
@@ -71,6 +73,12 @@ describe('POST /use and /save', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual(data)
     expect(argv()).toBe('agent account use claude yemin --json')
+  })
+
+  it('accepts a JSON media type with parameters and any case', async () => {
+    writeStub({ ok: true, data: { provider: 'codex', name: 'work' } }, 0, 'stdout')
+    const res = await accountsRoutes.request('/save', { method: 'POST', body: JSON.stringify({ provider: 'codex', name: 'work' }), headers: { 'content-type': 'Application/JSON; charset=utf-8' } })
+    expect(res.status).toBe(200)
   })
 
   it('runs save', async () => {
@@ -89,6 +97,8 @@ describe('POST /use and /save', () => {
     // A cross-site "simple" POST (no JSON media type) never reaches the CLI.
     const simple = await accountsRoutes.request('/use', { method: 'POST', body: JSON.stringify({ provider: 'claude', name: 'me' }), headers: { 'content-type': 'text/plain' } })
     expect(simple.status).toBe(415)
+    const suffixed = await accountsRoutes.request('/use', { method: 'POST', body: JSON.stringify({ provider: 'claude', name: 'me' }), headers: { 'content-type': 'application/jsonx' } })
+    expect(suffixed.status).toBe(415)
     expect(argv()).toBe('')
   })
 

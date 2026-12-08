@@ -179,7 +179,7 @@ export function UsageQuotaRail({ state }: UsageQuotaRailProps) {
           )}
 
           <UsageCards groups={groups} className="mt-3 grid-cols-1 sm:grid-cols-2" />
-          <AccountList usage={data} nowMs={nowMs} onSwitched={() => { void refresh() }} />
+          <AccountList nowMs={nowMs} onSwitched={() => { void refresh() }} />
         </div>
       )}
     </div>

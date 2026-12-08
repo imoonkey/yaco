@@ -35,6 +35,9 @@ const refreshedUsage = initialUsage.map((provider) => provider.provider === 'cod
 
 test('quota rail stays visible and updates after the single global refresh', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
+  // The popover also lists saved accounts; keep it off the server's real ones
+  // (E2E_REUSE runs against the real ~/.yaco).
+  await page.route(/\/api\/accounts$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
   await page.route(/\/api\/usage(?:\/refresh)?$/, async (route) => {
     const payload = route.request().method() === 'POST' ? refreshedUsage : initialUsage
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) })

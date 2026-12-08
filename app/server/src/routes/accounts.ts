@@ -20,7 +20,7 @@ function isAccountsPayload(payload: unknown): payload is ProviderAccounts[] {
     const error = value.error as Record<string, unknown> | undefined
     return typeof value.provider === 'string'
       && (live === undefined || live === null
-        || (typeof live === 'object' && optional(live.email, 'string') && optional(live.profile, 'string')))
+        || (typeof live === 'object' && !Array.isArray(live) && optional(live.email, 'string') && optional(live.profile, 'string')))
       && (error === undefined || (typeof error === 'object' && error !== null
         && typeof error.code === 'string' && typeof error.message === 'string'))
       && Array.isArray(value.accounts)
@@ -57,7 +57,7 @@ for (const action of ['save', 'use'] as const) {
   app.post(`/${action}`, async (c) => {
     // A JSON media type forces a CORS preflight, so a page on another origin
     // cannot switch the login with a "simple" cross-site POST.
-    if (!c.req.header('content-type')?.startsWith('application/json')) {
+    if (c.req.header('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
       return fail(c, 415, 'content-type must be application/json')
     }
     let body: unknown

@@ -34,7 +34,8 @@ const apiServerEnv: Record<string, string> = {
 // The isolated server runs THIS checkout's CLI, and its provider homes and
 // provider CLIs are hermetic: CLAUDE_CONFIG_DIR / CODEX_HOME live inside the
 // ephemeral home, and `claude` / `codex` resolve to tests/e2e/provider-bin
-// stubs, so no spec can read or switch the real logins.
+// stubs (plus a `security` that never reads the macOS keychain), so no spec
+// can read or switch the real logins.
 const CLI_LAUNCHER = fileURLToPath(new URL('../../cli/bin/yaco.mjs', import.meta.url))
 const PROVIDER_BIN = fileURLToPath(new URL('./tests/e2e/provider-bin', import.meta.url))
 if (yacoHome) {

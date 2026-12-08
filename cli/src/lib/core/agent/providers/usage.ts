@@ -70,7 +70,7 @@ const CODEX_PROBE_TIMEOUT_MS = 20_000;
  *  after the provider consumed the old refresh token but before it wrote the new
  *  one loses the login, so this outlasts the provider's own refresh timeout
  *  (Codex: 45s). */
-const REFRESH_TIMEOUT_MS = 60_000;
+const REFRESH_TIMEOUT_MS = 90_000;
 const CLAUDE_PROBE_TIMEOUT_MS = 15_000;
 /** Grace between SIGTERM and SIGKILL for the app-server child. */
 const TERMINATE_GRACE_MS = 2_000;

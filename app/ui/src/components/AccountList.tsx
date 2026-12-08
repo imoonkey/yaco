@@ -23,12 +23,19 @@ function QuotaCell({ usage, nowMs }: { usage: ProviderUsage | null | undefined, 
   )
 }
 
-function SaveLiveForm({ entry, onSave }: { entry: ProviderAccounts, onSave: (name: string) => Promise<void> }) {
+interface SaveLiveFormProps {
+  entry: ProviderAccounts
+  disabled: boolean
+  /** Resolves true when the login was saved. */
+  onSave: (name: string) => Promise<boolean>
+}
+
+function SaveLiveForm({ entry, disabled, onSave }: SaveLiveFormProps) {
   const [name, setName] = useState('')
   const valid = NAME.test(name)
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (valid) void onSave(name).then(() => setName(''))
+    if (valid && !disabled) void onSave(name).then((saved) => { if (saved) setName('') })
   }
   return (
     <form onSubmit={submit} className="mt-1.5 flex items-center gap-1.5 text-ui-sm">
@@ -43,7 +50,7 @@ function SaveLiveForm({ entry, onSave }: { entry: ProviderAccounts, onSave: (nam
       />
       <button
         type="submit"
-        disabled={!valid}
+        disabled={!valid || disabled}
         className="rounded border px-2 py-0.5 cursor-pointer disabled:cursor-default disabled:opacity-50"
         style={{ borderColor: 'var(--sol-border)', color: 'var(--sol-text-dark)' }}
       >
@@ -54,25 +61,27 @@ function SaveLiveForm({ entry, onSave }: { entry: ProviderAccounts, onSave: (nam
 }
 
 interface AccountListProps {
-  /** The live usage, which already holds each active account's quota. */
-  usage: ProviderUsage[] | null
   nowMs: number
   /** Called after a switch so the live usage is fetched again. */
   onSwitched: () => void
 }
 
-export function AccountList({ usage, nowMs, onSwitched }: AccountListProps) {
+export function AccountList({ nowMs, onSwitched }: AccountListProps) {
   const { accounts, error, quotas, use, save } = useAccounts()
   const [message, setMessage] = useState<{ text: string, failed: boolean } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
 
-  const run = async (key: string, action: () => Promise<string | undefined>) => {
+  /** One mutation at a time; resolves true on success. */
+  const run = async (key: string, action: () => Promise<string | undefined>): Promise<boolean> => {
+    if (busy !== null) return false
     setBusy(key)
     try {
       const text = await action()
       setMessage(text ? { text, failed: false } : null)
+      return true
     } catch (e) {
       setMessage({ text: e instanceof Error ? e.message : String(e), failed: true })
+      return false
     } finally {
       setBusy(null)
     }
@@ -111,9 +120,7 @@ export function AccountList({ usage, nowMs, onSwitched }: AccountListProps) {
           )}
           {entry.accounts.map((account) => {
             const key = `${entry.provider}/${account.name}`
-            const quota = account.active
-              ? usage?.find((u) => u.provider === entry.provider && u.account === undefined) ?? null
-              : quotas[key]
+            const quota = quotas[key]
             return (
               <div key={key} data-account={account.name} className="mt-1 flex items-center gap-2 text-ui-md">
                 <span className="font-medium" style={{ color: 'var(--sol-text-dark)' }}>{account.name}</span>
@@ -144,6 +151,7 @@ export function AccountList({ usage, nowMs, onSwitched }: AccountListProps) {
           {entry.live && !entry.live.profile && (
             <SaveLiveForm
               entry={entry}
+              disabled={busy !== null}
               onSave={(name) => run(`${entry.provider}/save`, async () => {
                 await save(entry.provider, name)
                 return undefined

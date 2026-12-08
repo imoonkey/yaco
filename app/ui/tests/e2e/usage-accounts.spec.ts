@@ -50,7 +50,9 @@ test('Use in the usage popover switches the codex login', async ({ page }) => {
 
   await expect(me.getByText('Active', { exact: true })).toBeVisible()
   await expect(friend).toContainText('friend@example.com')
-  // The inactive profile's quota comes from the stub app-server via a temp home.
+  // Each row's quota is fetched by name: the live one from the live home, the
+  // inactive one from a temp home; both reach the stub app-server.
+  await expect(me).toContainText('42%')
   await expect(friend).toContainText('42%')
 
   await Promise.all([
