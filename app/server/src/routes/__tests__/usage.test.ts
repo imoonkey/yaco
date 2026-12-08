@@ -76,6 +76,35 @@ describe('GET / — cached usage', () => {
   })
 })
 
+describe('GET /?provider=&account= — one saved account', () => {
+  it('passes the provider and --account to the CLI', async () => {
+    const payload = {
+      ok: true,
+      data: [{ provider: 'claude', account: 'friend', checkedAt: '2026-07-25T12:00:00.000Z', windows: [{ window: 'session', percent: 3 }] }],
+    }
+    writeStub(payload, 0, 'stdout')
+    const res = await usageRoutes.request('/?provider=claude&account=friend')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual(payload.data)
+    expect(readFileSync(stubLog, 'utf-8').trim()).toBe('agent usage claude --account friend --json')
+  })
+
+  it('maps a held profile lock to 409 with the LOCK code', async () => {
+    writeStub({ ok: false, error: { code: 'LOCK', message: 'in use' } }, 4, 'stderr')
+    const res = await usageRoutes.request('/?provider=codex&account=friend')
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'in use', code: 'LOCK' })
+  })
+
+  it('rejects an account without a provider, and invalid names, without running the CLI', async () => {
+    writeStub({ ok: true, data: [] }, 0, 'stdout')
+    for (const query of ['?account=friend', '?provider=claude&account=--fresh', '?provider=../x']) {
+      expect((await usageRoutes.request(`/${query}`)).status).toBe(400)
+    }
+    expect(readFileSync(stubLog, 'utf-8').trim()).toBe('')
+  })
+})
+
 describe('POST /refresh — forced re-probe', () => {
   it('runs yaco agent usage --fresh --json', async () => {
     const payload = {

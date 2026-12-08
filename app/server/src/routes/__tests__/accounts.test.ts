@@ -1,0 +1,103 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'fs'
+import { join } from 'path'
+import { tmpdir } from 'os'
+
+vi.mock('../../lib/constants', async (original) => {
+  const actual = await original<typeof import('../../lib/constants')>()
+  return {
+    ...actual,
+    get YACO_PATH() { return stubScript },
+  }
+})
+
+vi.mock('../../lib/ssh-auth', () => ({
+  buildChildProcessEnv: () => ({ PATH: process.env.PATH ?? '' }),
+}))
+
+let stubScript = ''
+let stubLog = ''
+
+const { accountsRoutes } = await import('../accounts')
+
+function writeStub(envelope: object, exitCode: number, channel: 'stdout' | 'stderr'): void {
+  const body = JSON.stringify(envelope).replace(/'/g, `'\\''`)
+  const redirect = channel === 'stdout' ? '' : '1>&2'
+  writeFileSync(stubScript, `#!/usr/bin/env bash
+printf '%s\\n' '${body}' ${redirect}
+echo "$@" >> '${stubLog}'
+exit ${exitCode}
+`)
+  chmodSync(stubScript, 0o755)
+}
+
+const argv = () => readFileSync(stubLog, 'utf-8').trim()
+
+beforeEach(() => {
+  const stubDir = mkdtempSync(join(tmpdir(), 'yaco-accounts-route-stub-'))
+  stubScript = join(stubDir, 'yaco')
+  stubLog = join(stubDir, 'argv.log')
+  writeFileSync(stubLog, '')
+})
+
+afterEach(() => {
+  rmSync(join(stubScript, '..'), { recursive: true, force: true })
+})
+
+const post = (path: string, body: unknown) =>
+  accountsRoutes.request(path, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } })
+
+describe('GET /', () => {
+  it('returns the account list', async () => {
+    const data = [{ provider: 'claude', live: { email: 'a@x', profile: 'me' }, accounts: [{ name: 'me', email: 'a@x', active: true }] }]
+    writeStub({ ok: true, data }, 0, 'stdout')
+    const res = await accountsRoutes.request('/')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual(data)
+    expect(argv()).toBe('agent account list --json')
+  })
+
+  it('returns 500 on a malformed payload', async () => {
+    writeStub({ ok: true, data: [{ provider: 'claude', accounts: [{ name: 'me' }] }] }, 0, 'stdout')
+    expect((await accountsRoutes.request('/')).status).toBe(500)
+  })
+})
+
+describe('POST /use and /save', () => {
+  it('runs use with the validated provider and name', async () => {
+    const data = { provider: 'claude', active: 'yemin', previous: 'me', changed: true, notice: 'n' }
+    writeStub({ ok: true, data }, 0, 'stdout')
+    const res = await post('/use', { provider: 'claude', name: 'yemin' })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual(data)
+    expect(argv()).toBe('agent account use claude yemin --json')
+  })
+
+  it('runs save', async () => {
+    writeStub({ ok: true, data: { provider: 'codex', name: 'work' } }, 0, 'stdout')
+    expect((await post('/save', { provider: 'codex', name: 'work' })).status).toBe(200)
+    expect(argv()).toBe('agent account save codex work --json')
+  })
+
+  it('rejects invalid input without running the CLI', async () => {
+    writeStub({ ok: true, data: {} }, 0, 'stdout')
+    for (const body of [{ provider: 'claude' }, { provider: 'claude', name: '--json' }, { provider: '../x', name: 'a' }, 'x']) {
+      expect((await post('/use', body)).status).toBe(400)
+    }
+    const bad = await accountsRoutes.request('/use', { method: 'POST', body: '{not json' })
+    expect(bad.status).toBe(400)
+    expect(argv()).toBe('')
+  })
+
+  it.each([
+    ['CONFLICT', 409],
+    ['LOCK', 409],
+    ['NOT_FOUND', 404],
+    ['ENV', 500],
+  ])('maps CLI %s to HTTP %i and keeps the code', async (code, status) => {
+    writeStub({ ok: false, error: { code, message: 'nope' } }, 1, 'stderr')
+    const res = await post('/use', { provider: 'claude', name: 'me' })
+    expect(res.status).toBe(status)
+    expect(await res.json()).toEqual({ error: 'nope', code })
+  })
+})
