@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import type { Readable } from "node:stream";
 import { CliError, ErrCode } from "../../errors.ts";
 import { usageCacheFile } from "../../paths/yaco-home.ts";
-import { activeProfile, liveHome, profileFile, withProfileHome } from "../accounts.ts";
+import { liveHome, profileFile, withProfile } from "../accounts.ts";
 
 export interface UsageWindow {
   /** The provider's own identity for this window: a duration when it publishes
@@ -66,6 +66,11 @@ const UNSPECIFIED_WINDOW = "quota";
 const CACHE_TTL_MS = 120_000;
 
 const CODEX_PROBE_TIMEOUT_MS = 20_000;
+/** A saved account's token is refreshed during the probe. Killing the refresher
+ *  after the provider consumed the old refresh token but before it wrote the new
+ *  one loses the login, so this outlasts the provider's own refresh timeout
+ *  (Codex: 45s). */
+const REFRESH_TIMEOUT_MS = 60_000;
 const CLAUDE_PROBE_TIMEOUT_MS = 15_000;
 /** Grace between SIGTERM and SIGKILL for the app-server child. */
 const TERMINATE_GRACE_MS = 2_000;
@@ -376,7 +381,8 @@ async function readRpcResponse(
   return { ok: false, reason: timedOut ? "timeout" : "exited" };
 }
 
-async function probeCodex(home: string): Promise<Quota> {
+async function probeCodex(home: string, live: boolean): Promise<Quota> {
+  const timeoutMs = live ? CODEX_PROBE_TIMEOUT_MS : REFRESH_TIMEOUT_MS;
   const proc = spawnCodexAppServer(home);
   const stderr = drainStderr(proc.child.stderr);
   /** The child's last words, once it has actually finished saying them. */
@@ -396,12 +402,12 @@ async function probeCodex(home: string): Promise<Quota> {
       await proc.send(message);
     }
 
-    const outcome = await readRpcResponse(proc.child.stdout, 2, CODEX_PROBE_TIMEOUT_MS);
+    const outcome = await readRpcResponse(proc.child.stdout, 2, timeoutMs);
     if (!outcome.ok) {
       if (outcome.reason === "timeout") {
         throw new CliError(
           ErrCode.TIMEOUT,
-          `codex app-server did not report quota within ${CODEX_PROBE_TIMEOUT_MS}ms`,
+          `codex app-server did not report quota within ${timeoutMs}ms`,
         );
       }
       // Diagnose before asking why: it awaits the child, so a spawn failure the
@@ -500,15 +506,16 @@ function readMacosKeychainCredentials(): string | undefined {
 
 /** Read the OAuth access token Claude Code stores locally. Returned to the
  *  caller for immediate use only — never persisted or rendered. */
-function readClaudeCredentials(home: string): { token: string; plan?: string } {
+function readClaudeCredentials(home: string, live: boolean): { token: string; plan?: string } {
   const path = credentialFile("claude", home);
   let raw: string | undefined;
   try {
     raw = readFileSync(path, "utf8");
   } catch {
     // macOS keeps the credential blob in the login keychain instead of on
-    // disk; the file path is the Linux/Windows location.
-    raw = readMacosKeychainCredentials();
+    // disk; the file path is the Linux/Windows location. The keychain holds
+    // the live login only, never a saved account's.
+    raw = live ? readMacosKeychainCredentials() : undefined;
   }
   if (raw === undefined) {
     throw new CliError(
@@ -541,8 +548,8 @@ function readClaudeCredentials(home: string): { token: string; plan?: string } {
   };
 }
 
-async function probeClaude(home: string): Promise<Quota> {
-  const { token, plan } = readClaudeCredentials(home);
+async function probeClaude(home: string, live: boolean): Promise<Quota> {
+  const { token, plan } = readClaudeCredentials(home, live);
   let response: Response;
   try {
     response = await fetch(CLAUDE_USAGE_URL, {
@@ -696,12 +703,10 @@ function writeCache(usage: ProviderUsage, account: string | undefined, generatio
 
 // -- Entry point --
 
-const PROBES: Record<string, (home: string) => Promise<Quota>> = {
+const PROBES: Record<string, (home: string, live: boolean) => Promise<Quota>> = {
   claude: probeClaude,
   codex: probeCodex,
 };
-
-const CLAUDE_REFRESH_TIMEOUT_MS = 30_000;
 
 /** Let Claude Code refresh the login in `home` itself (it rotates the refresh
  *  token there); yaco never speaks the token-refresh protocol. Codex needs no
@@ -714,8 +719,8 @@ function refreshClaude(home: string): Promise<void> {
     });
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      reject(new CliError(ErrCode.TIMEOUT, `claude auth status did not finish within ${CLAUDE_REFRESH_TIMEOUT_MS}ms`));
-    }, CLAUDE_REFRESH_TIMEOUT_MS);
+      reject(new CliError(ErrCode.TIMEOUT, `claude auth status did not finish within ${REFRESH_TIMEOUT_MS}ms`));
+    }, REFRESH_TIMEOUT_MS);
     child.once("error", (error: NodeJS.ErrnoException) => {
       clearTimeout(timer);
       reject(
@@ -748,50 +753,55 @@ function byWindowOrder(a: UsageWindow, b: UsageWindow): number {
   return (a.scope ?? "").localeCompare(b.scope ?? "");
 }
 
-/** One provider's quota: the live login, or the saved `account`.
+/** The numbers for one provider's live login, or for its saved `account`.
  *
- *  The active account takes the live path. An inactive one is probed in a
- *  throwaway home holding a copy of its profile (`withProfileHome`), never in
- *  the live home, and its cache is bound to the profile file's mtime. */
+ *  A saved account is probed under its profile lock (`withProfile`): the live
+ *  path when it is the live login, otherwise a throwaway home holding a copy
+ *  of its profile, refreshed first. Its cache is bound to the profile file's
+ *  mtime — a profile only ever holds one identity, live or not. */
+async function quotaOf(
+  provider: string,
+  probe: (home: string, live: boolean) => Promise<Quota>,
+  opts: { fresh: boolean; account?: string },
+): Promise<ProviderUsage> {
+  const { account } = opts;
+  // Sampled before the probe: binding the result to the identity read
+  // afterwards would stamp account A's numbers with account B's generation
+  // if the user re-authenticated while the probe was in flight.
+  const generation = credentialGeneration(
+    account === undefined ? credentialFile(provider, liveHome(provider)) : profileFile(provider, account),
+  );
+  if (!opts.fresh && generation !== undefined) {
+    const hit = cachedUsage(provider, account, generation);
+    if (hit) return { ...hit, ...(account !== undefined ? { account } : {}) };
+  }
+  if (account === undefined) {
+    const usage: ProviderUsage = { provider, ...(await probe(liveHome(provider), true)), checkedAt: toIso(Date.now()) };
+    if (generation !== undefined) writeCache(usage, undefined, generation);
+    return usage;
+  }
+  const { value, generation: written } = await withProfile(provider, account, async (home, live) => {
+    if (!live) await REFRESH[provider]?.(home);
+    return probe(home, live);
+  });
+  const usage: ProviderUsage = { provider, account, ...value, checkedAt: toIso(Date.now()) };
+  writeCache(usage, account, written);
+  return usage;
+}
+
 async function readOne(provider: string, opts: { fresh: boolean; account?: string }): Promise<ProviderUsage> {
   const probe = PROBES[provider];
   if (!probe) {
     throw new CliError(ErrCode.INVALID, `provider does not report usage: ${provider}`);
   }
-  const { account } = opts;
-  const tag = account !== undefined ? { account } : {};
   try {
-    if (account !== undefined && credentialGeneration(profileFile(provider, account)) === undefined) {
-      throw new CliError(ErrCode.NOT_FOUND, `no ${provider} profile '${account}'`);
-    }
-    const inactive = account !== undefined && account !== activeProfile(provider) ? account : undefined;
-    const source = inactive ? profileFile(provider, inactive) : credentialFile(provider, liveHome(provider));
-    // Sampled before the probe: binding the result to the identity read
-    // afterwards would stamp account A's numbers with account B's generation
-    // if the user re-authenticated while the probe was in flight.
-    const generation = credentialGeneration(source);
-    if (!opts.fresh && generation !== undefined) {
-      const hit = cachedUsage(provider, inactive, generation);
-      if (hit) return { ...hit, ...tag };
-    }
-    const quota = inactive
-      ? await withProfileHome(provider, inactive, async (home) => {
-          await REFRESH[provider]?.(home);
-          return probe(home);
-        })
-      : await probe(liveHome(provider));
-    const usage: ProviderUsage = { provider, ...tag, ...quota, checkedAt: toIso(Date.now()) };
-    // An inactive profile was just written back under its lock, so its new
-    // mtime is the generation these numbers belong to.
-    const written = inactive ? credentialGeneration(source) : generation;
-    if (written !== undefined) writeCache(usage, inactive, written);
-    return usage;
+    return await quotaOf(provider, probe, opts);
   } catch (thrown) {
     const error =
       thrown instanceof CliError
         ? { code: thrown.code, message: thrown.message }
         : { code: ErrCode.INTERNAL, message: thrown instanceof Error ? thrown.message : String(thrown) };
-    return { provider, ...tag, windows: [], checkedAt: toIso(Date.now()), error };
+    return { provider, ...(opts.account !== undefined ? { account: opts.account } : {}), windows: [], checkedAt: toIso(Date.now()), error };
   }
 }
 

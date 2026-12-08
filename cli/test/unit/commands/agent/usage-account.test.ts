@@ -239,6 +239,13 @@ describe("active profile", () => {
     expect(calls(w)[0]!.startsWith(`codex ${w.env["CODEX_HOME"]} `)).toBe(true);
     expect(readdirSync(w.tmp)).toEqual([]);
   });
+
+  it("holds the profile lock during the live probe, so a switch cannot slip in", () => {
+    const w = codexWorld();
+    writeFileSync(`${profile(w, "codex", "me")}.lock`, String(process.pid));
+    expect(usage(w, ["codex", "--account", "me"]).error.code).toBe("LOCK");
+    expect(calls(w)).toEqual([]);
+  });
 });
 
 describe("arguments", () => {

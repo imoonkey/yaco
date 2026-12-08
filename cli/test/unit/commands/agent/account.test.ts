@@ -355,11 +355,14 @@ describe("profile lock", () => {
     expect(run(w, ["save", "claude", "me"]).error.code).toBe("LOCK");
   });
 
-  it("clears a lock whose owner process is gone", () => {
+  it("fails closed on a lock left by a dead process, naming it", () => {
     const w = switchWorld();
-    writeFileSync(`${profilePath(w, "claude", "me")}.lock`, "2147483646");
-    expect(run(w, ["use", "claude", "yemin"]).status).toBe(0);
-    expect(existsSync(`${profilePath(w, "claude", "me")}.lock`)).toBe(false);
+    const lock = `${profilePath(w, "claude", "me")}.lock`;
+    writeFileSync(lock, "2147483646");
+    const r = run(w, ["use", "claude", "yemin"]);
+    expect(r.error.code).toBe("LOCK");
+    expect(r.error.message).toContain(lock);
+    expect(existsSync(lock)).toBe(true);
   });
 
   it("use and save fail with LOCK while the live login is locked", () => {

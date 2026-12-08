@@ -4,7 +4,8 @@
  *  `<yacoHome>/accounts/<provider>/<name>.json`. The identity inside the
  *  material, not the profile name, decides which profile is live.
  *
- *  Locks (O_EXCL files, never waited on — a held lock fails with LOCK):
+ *  Locks (O_EXCL files, never waited on — a held lock fails with LOCK; a lock
+ *  left by a killed process is not reclaimed, the error names it):
  *    - `<provider>/.live.lock` serializes every decision that reads the live
  *      login and then writes from it (`save`, `use`);
  *    - `<profile>.lock` makes each profile have one refresher at a time,
@@ -28,6 +29,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -99,7 +101,7 @@ function readJsonFile(path: string): Material | undefined {
   throw new CliError(ErrCode.ENV, `${path} is not a JSON object`);
 }
 
-/** Exclusive temp file (mode 600), full write, fsync, rename, fsync of the directory. */
+/** Exclusive temp file (mode 600), full write, fsync, rename, then a best-effort fsync of the directory. */
 function writePrivate(path: string, value: unknown): void {
   mkdirSync(join(path, ".."), { recursive: true, mode: 0o700 });
   const temp = `${path}.${process.pid}.tmp`;
@@ -113,15 +115,20 @@ function writePrivate(path: string, value: unknown): void {
       closeSync(fd);
     }
     renameSync(temp, path);
+  } catch (thrown) {
+    rmSync(temp, { force: true });
+    throw new CliError(ErrCode.IO, `cannot write ${path}: ${(thrown as Error).message}`);
+  }
+  // Durability only: once the rename is done the write has happened.
+  try {
     const dir = openSync(join(path, ".."), "r");
     try {
       fsyncSync(dir);
     } finally {
       closeSync(dir);
     }
-  } catch (thrown) {
-    rmSync(temp, { force: true });
-    throw new CliError(ErrCode.IO, `cannot write ${path}: ${(thrown as Error).message}`);
+  } catch {
+    // best effort
   }
 }
 
@@ -307,12 +314,6 @@ function profileOf(provider: string, material: Material): string | undefined {
   return profileNames(provider).find((name) => adapter(provider).identity(readProfile(provider, name) ?? {}) === id);
 }
 
-/** The profile that holds the live login, if any. */
-export function activeProfile(provider: string): string | undefined {
-  const live = readLive(provider);
-  return live ? profileOf(provider, live) : undefined;
-}
-
 // -- Locks --
 
 let held = 0;
@@ -341,55 +342,23 @@ function lockOwner(path: string): number | undefined {
   }
 }
 
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (thrown) {
-    return (thrown as NodeJS.ErrnoException).code !== "ESRCH";
-  }
-}
-
-/** Move away a lock whose owner is dead. If the file moved is not that lock
- *  (a new owner replaced it meanwhile), give it back. */
-function reclaim(lock: string, deadPid: number): void {
-  const moved = `${lock}.${process.pid}.stale`;
-  try {
-    renameSync(lock, moved);
-  } catch {
-    return;
-  }
-  if (lockOwner(moved) !== deadPid) {
-    try {
-      linkSync(moved, lock);
-    } catch {
-      // the path was taken again; nothing to give back to
-    }
-  }
-  rmSync(moved, { force: true });
-}
-
 /** Take the lock: the file appears with the owner pid already in it (link of a
  *  written temp file), so a lock is never seen empty. */
 function acquire(lock: string): void {
   const temp = `${lock}.${process.pid}.tmp`;
   writeFileSync(temp, String(process.pid), { mode: 0o600 });
   try {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        linkSync(temp, lock);
-        return;
-      } catch (thrown) {
-        if ((thrown as NodeJS.ErrnoException).code !== "EEXIST") throw thrown;
-      }
-      const owner = lockOwner(lock);
-      if (owner === undefined || alive(owner)) break;
-      reclaim(lock, owner);
-    }
+    linkSync(temp, lock);
+  } catch (thrown) {
+    if ((thrown as NodeJS.ErrnoException).code !== "EEXIST") throw thrown;
+    throw new CliError(
+      ErrCode.LOCK,
+      `account profile is in use by process ${lockOwner(lock) ?? "?"}: ${lock} ` +
+        "(if that process is gone, remove the lock file)",
+    );
   } finally {
     rmSync(temp, { force: true });
   }
-  throw new CliError(ErrCode.LOCK, `account profile is in use by another yaco process: ${lock}`);
 }
 
 function release(lock: string): void {
@@ -526,24 +495,33 @@ export function useAccount(provider: string, name: string): UseResult {
   }
 }
 
-/** Run `fn` against a throwaway provider home that holds a copy of the
- *  inactive profile `name`, then write the (possibly rotated) login back into
- *  the profile. The profile lock is held throughout. The temp home is removed,
- *  unless the write-back failed: then it is the only copy and is kept. */
-export async function withProfileHome<T>(
+/** Run `fn` for saved account `name` while holding its profile lock, so no
+ *  switch can make it live or take it away meanwhile.
+ *
+ *  - Live account: `fn(liveHome, true)` — the live login is never copied,
+ *    because refreshing a copy would rotate the token away from running sessions.
+ *  - Inactive account: `fn(tempHome, false)` on a throwaway home (700) holding a
+ *    copy of the profile; the (possibly rotated) login is then written back.
+ *    The temp home is removed, unless the write-back failed: then it is the
+ *    only copy and is kept, and the error names it.
+ *
+ *  `generation` is the profile file's mtime after any write-back, read under
+ *  the lock. */
+export async function withProfile<T>(
   provider: string,
   name: string,
-  fn: (home: string) => Promise<T>,
-): Promise<T> {
+  fn: (home: string, live: boolean) => Promise<T>,
+): Promise<{ value: T; generation: number }> {
   const a = adapter(provider);
-  profileFile(provider, name);
+  const path = profileFile(provider, name);
   const unlock = lock(provider, [name]);
   try {
     const profile = readProfile(provider, name);
     if (!profile) throw new CliError(ErrCode.NOT_FOUND, `no ${provider} profile '${name}'`);
     const live = readLive(provider);
     if (live && a.identity(live) === a.identity(profile)) {
-      throw new CliError(ErrCode.CONFLICT, `${provider} profile '${name}' is the live login`);
+      const value = await fn(liveHome(provider), true);
+      return { value, generation: statSync(path).mtimeMs };
     }
     const home = mkdtempSync(join(tmpdir(), `yaco-account-${provider}-`));
     const finish = () => {
@@ -560,16 +538,16 @@ export async function withProfileHome<T>(
       }
       rmSync(home, { recursive: true, force: true });
     };
-    let result: T;
+    let value: T;
     try {
       a.writeLive(home, profile);
-      result = await fn(home);
+      value = await fn(home, false);
     } catch (thrown) {
       finish();
       throw thrown;
     }
     finish();
-    return result;
+    return { value, generation: statSync(path).mtimeMs };
   } finally {
     unlock();
   }
