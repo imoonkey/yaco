@@ -31,9 +31,19 @@ const apiServerEnv: Record<string, string> = {
   // Channels are off by default: they read ${YACO_HOME}/channels/enabled.json,
   // and each run gets a throwaway YACO_HOME where that file does not exist.
 }
+// The isolated server runs THIS checkout's CLI, and its provider homes and
+// provider CLIs are hermetic: CLAUDE_CONFIG_DIR / CODEX_HOME live inside the
+// ephemeral home, and `claude` / `codex` resolve to tests/e2e/provider-bin
+// stubs, so no spec can read or switch the real logins.
+const CLI_LAUNCHER = fileURLToPath(new URL('../../cli/bin/yaco.mjs', import.meta.url))
+const PROVIDER_BIN = fileURLToPath(new URL('./tests/e2e/provider-bin', import.meta.url))
 if (yacoHome) {
   apiServerEnv.YACO_HOME = yacoHome
   apiServerEnv.YACO_UI_DIST = E2E_UI_DIST
+  apiServerEnv.YACO_PATH = CLI_LAUNCHER
+  apiServerEnv.CLAUDE_CONFIG_DIR = `${yacoHome}/providers/claude`
+  apiServerEnv.CODEX_HOME = `${yacoHome}/providers/codex`
+  apiServerEnv.PATH = `${PROVIDER_BIN}:${process.env.PATH ?? ''}`
 }
 
 // Isolated mode boots its OWN server; reuse mode reuses the dev servers.
@@ -48,7 +58,7 @@ const reuseExistingServer = !isolated
 // here without entering ordinary production builds. The preclean reads YACO_HOME from the env (not
 // a shell-interpolated path) and validates it before any rm.
 const buildStep = isolated && !process.env.E2E_SKIP_BUILD
-  ? 'VITE_YACO_E2E_FAKE_CAPTURE=1 npx vite build --outDir dist-e2e && '
+  ? 'npm --prefix ../../cli run build:bundle && VITE_YACO_E2E_FAKE_CAPTURE=1 npx vite build --outDir dist-e2e && '
   : ''
 const apiCommand = isolated
   ? `${buildStep}node tests/e2e/preclean.mjs && npx tsx ../server/src/index.ts`

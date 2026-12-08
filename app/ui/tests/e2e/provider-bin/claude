@@ -1,0 +1,4 @@
+#!/bin/sh
+# e2e stand-in for the claude CLI: `claude auth status` does nothing, so a
+# saved account's quota probe fails locally (no network) and shows "—".
+exit 0

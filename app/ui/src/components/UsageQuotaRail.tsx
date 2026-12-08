@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ChevronDown, ChevronUp, RefreshCw } from 'lucide-react'
 import { ProviderIcon } from './SessionIcons'
 import { UsageCards } from './UsageCards'
+import { AccountList } from './AccountList'
 import {
   compactGroups, highestPercent, remainingTime, localTime, summaryLabel, tone, type UsageState,
 } from './usageModel'
@@ -178,6 +179,7 @@ export function UsageQuotaRail({ state }: UsageQuotaRailProps) {
           )}
 
           <UsageCards groups={groups} className="mt-3 grid-cols-1 sm:grid-cols-2" />
+          <AccountList usage={data} nowMs={nowMs} onSwitched={() => { void refresh() }} />
         </div>
       )}
     </div>

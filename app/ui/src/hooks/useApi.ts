@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
-import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage } from '../types'
+import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult } from '../types'
 import { useSSERefresh } from './useSSE'
 import { ApiError } from '../lib/apiError'
 
@@ -172,6 +172,63 @@ export function useUsage(): UsageState {
   }, [loadUsage])
 
   return { data, error, loading, refreshing, refresh: refreshUsage }
+}
+
+export interface AccountsState {
+  accounts: ProviderAccounts[] | null
+  error: Error | null
+  /** Quota per inactive `provider/name`: undefined while loading, null when unavailable. */
+  quotas: Record<string, ProviderUsage | null>
+  use: (provider: string, name: string) => Promise<AccountUseResult>
+  save: (provider: string, name: string) => Promise<void>
+}
+
+/** Saved provider logins and the quota of each inactive one. Loads on mount
+ *  (the usage popover mounts it on open), one quota request per profile. */
+export function useAccounts(): AccountsState {
+  const [accounts, setAccounts] = useState<ProviderAccounts[] | null>(null)
+  const [error, setError] = useState<Error | null>(null)
+  const [quotas, setQuotas] = useState<Record<string, ProviderUsage | null>>({})
+
+  const load = useCallback(async () => {
+    let list: ProviderAccounts[]
+    try {
+      list = await fetchJson<ProviderAccounts[]>('/accounts')
+    } catch (e) {
+      setError(e instanceof Error ? e : new Error(String(e)))
+      return
+    }
+    setAccounts(list)
+    setError(null)
+    setQuotas({})
+    for (const entry of list) {
+      for (const account of entry.accounts.filter((a) => !a.active)) {
+        const key = `${entry.provider}/${account.name}`
+        const query = `provider=${encodeURIComponent(entry.provider)}&account=${encodeURIComponent(account.name)}`
+        fetchJson<ProviderUsage[]>(`/usage?${query}`)
+          .then((result) => setQuotas((q) => ({ ...q, [key]: result[0] ?? null })))
+          .catch(() => setQuotas((q) => ({ ...q, [key]: null })))
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load()
+  }, [load])
+
+  const use = useCallback(async (provider: string, name: string) => {
+    const result = await postJson<AccountUseResult>('/accounts/use', { provider, name })
+    await load()
+    return result
+  }, [load])
+
+  const save = useCallback(async (provider: string, name: string) => {
+    await postJson('/accounts/save', { provider, name })
+    await load()
+  }, [load])
+
+  return { accounts, error, quotas, use, save }
 }
 
 export function useSessions(projectName?: string | null) {

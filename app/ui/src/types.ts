@@ -47,10 +47,35 @@ export interface UsageError {
 
 export interface ProviderUsage {
   provider: string
+  /** The saved account the numbers belong to, when one was asked for. */
+  account?: string
   plan?: string
   checkedAt: string
   windows: UsageWindow[]
   error?: UsageError
+}
+
+export interface SavedAccount {
+  name: string
+  email?: string
+  active: boolean
+}
+
+/** One provider's saved logins (`yaco agent account list`). */
+export interface ProviderAccounts {
+  provider: string
+  /** null when logged out; `profile` is absent when the live login is not saved. */
+  live?: { email?: string, profile?: string } | null
+  accounts: SavedAccount[]
+  error?: UsageError
+}
+
+export interface AccountUseResult {
+  provider: string
+  active: string
+  previous?: string
+  changed: boolean
+  notice?: string
 }
 
 export interface FileNode {

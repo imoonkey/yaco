@@ -1,0 +1,7 @@
+#!/bin/sh
+# e2e stand-in for the codex CLI: `codex app-server` answers the quota request
+# with a fixed 42% five-hour window. It never reads or writes a credential.
+read -r _initialize
+echo '{"id":1,"result":{}}'
+echo '{"id":2,"result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":42,"windowDurationMins":300,"resetsAt":4102444800},"planType":"plus"}}}'
+cat > /dev/null
