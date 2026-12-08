@@ -8,6 +8,7 @@
  *    status <name> [--reconcile]                          Inspect one session
  *    whoami                                                Print current agent handle
  *    usage [provider]                                     Report subscription quota
+ *    account list|save|use                                Saved provider logins
  *    kill <name> | --all                                  Kill a session
  *    rename <old> <new>                                   Rename an idle session
  *    hooks install                                        Install hook configs
@@ -37,6 +38,7 @@ import { HISTORY_USAGE, parseHistoryArgs, runHistory, renderHistory } from "./hi
 import { runSummaries } from "./summaries.ts";
 import { runProviders, renderProviders } from "./providers.ts";
 import { parseUsageArgs, runUsage, renderUsage, USAGE_USAGE } from "./usage.ts";
+import { runAccount, ACCOUNT_USAGE } from "./account.ts";
 import { runOutputCursor, runOutputFollow, parseOutputFollowArgs, OUTPUT_FOLLOW_USAGE } from "./output.ts";
 import { parseMessagesArgs, runMessages, renderMessages, MESSAGES_USAGE } from "./messages.ts";
 import {
@@ -65,6 +67,7 @@ Usage:
   yaco agent summaries --path <project-path> [--json]
   yaco agent providers [--json]
   yaco agent usage [provider] [--fresh] [--json]
+  yaco agent account list [provider] | save <provider> <name> | use <provider> <name> [--json]
   yaco agent output-cursor <name> [--json]
   yaco agent output-follow <name> [--cursor <token>] [--offset <bytes>] [--json]
   yaco agent messages <name> [--meta|--index <i>|--summary] [--role r] [--type t] [--range a..b] [--preview[=N]] [--ts] [--json]
@@ -554,6 +557,13 @@ export async function handleAgent(
       const json = args.json || opts.json;
       const entries = await runUsage(args);
       return dual(json, entries, () => renderUsage(entries));
+    }
+
+    case "account": {
+      if (rest.includes("--help") || rest.includes("-h")) {
+        return ok({ help: `${ACCOUNT_USAGE}\n` });
+      }
+      return runAccount(rest, opts.json);
     }
 
     case "output-cursor": {

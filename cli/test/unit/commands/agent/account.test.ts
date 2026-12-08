@@ -1,0 +1,380 @@
+/** `yaco agent account list|save|use` — the credential-profile store.
+ *
+ *  Hermetic: every case runs in its own temp root that holds HOME, YACO_HOME,
+ *  CLAUDE_CONFIG_DIR and CODEX_HOME. Tokens are fixed fake strings, and every
+ *  case asserts that none of them reaches stdout or stderr.
+ */
+import { describe, it, expect, afterAll } from "vitest";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { runCli } from "../../../helpers/cli-process.ts";
+
+const TMP: string[] = [];
+afterAll(() => {
+  for (const dir of TMP) rmSync(dir, { recursive: true, force: true });
+});
+
+interface World {
+  root: string;
+  env: Record<string, string>;
+  claudeDir: string;
+  claudeConfig: string;
+  codexDir: string;
+  store: string;
+}
+
+function makeWorld(opts: { defaultClaudeDir?: boolean } = {}): World {
+  const root = mkdtempSync(join(tmpdir(), "yaco-account-"));
+  TMP.push(root);
+  const env: Record<string, string> = {
+    ...(process.env as Record<string, string>),
+    NO_COLOR: "1",
+    HOME: root,
+    YACO_HOME: join(root, ".yaco"),
+    CODEX_HOME: join(root, "codex"),
+    CLAUDE_CONFIG_DIR: join(root, "claude"),
+  };
+  if (opts.defaultClaudeDir) delete env["CLAUDE_CONFIG_DIR"];
+  const claudeDir = opts.defaultClaudeDir ? join(root, ".claude") : join(root, "claude");
+  return {
+    root,
+    env,
+    claudeDir,
+    claudeConfig: opts.defaultClaudeDir ? join(root, ".claude.json") : join(claudeDir, ".claude.json"),
+    codexDir: join(root, "codex"),
+    store: join(root, ".yaco", "accounts"),
+  };
+}
+
+function writeJson(path: string, value: unknown): void {
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, JSON.stringify(value));
+}
+
+function readJson(path: string): Record<string, any> {
+  return JSON.parse(readFileSync(path, "utf8"));
+}
+
+const claudeOauth = (who: string, rev = 1) => ({
+  accessToken: `sk-access-${who}-${rev}`,
+  refreshToken: `sk-refresh-${who}-${rev}`,
+  expiresAt: 4_102_444_800_000,
+  subscriptionType: "max",
+});
+const claudeAccount = (who: string) => ({ accountUuid: `uuid-${who}`, emailAddress: `${who}@example.com` });
+const claudeProfile = (who: string, rev = 1) => ({ claudeAiOauth: claudeOauth(who, rev), oauthAccount: claudeAccount(who) });
+
+function loginClaude(w: World, who: string, rev = 1): void {
+  writeJson(join(w.claudeDir, ".credentials.json"), {
+    claudeAiOauth: claudeOauth(who, rev),
+    mcpOAuth: { server: "keep-me" },
+  });
+  writeJson(w.claudeConfig, { numStartups: 7, projects: { "/x": {} }, oauthAccount: claudeAccount(who) });
+}
+
+function idToken(email: string): string {
+  const part = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  return `${part({ alg: "none" })}.${part({ email })}.sig`;
+}
+
+const codexAuth = (who: string, rev = 1) => ({
+  auth_mode: "chatgpt",
+  OPENAI_API_KEY: null,
+  tokens: {
+    id_token: idToken(`${who}@example.com`),
+    access_token: `cx-access-${who}-${rev}`,
+    refresh_token: `cx-refresh-${who}-${rev}`,
+    account_id: `acct-${who}`,
+  },
+  last_refresh: "2026-12-01T00:00:00Z",
+});
+
+function loginCodex(w: World, who: string, rev = 1): void {
+  writeJson(join(w.codexDir, "auth.json"), codexAuth(who, rev));
+}
+
+function profilePath(w: World, provider: string, name: string): string {
+  return join(w.store, provider, `${name}.json`);
+}
+
+function seedProfile(w: World, provider: string, name: string, material: unknown): void {
+  mkdirSync(join(w.store, provider), { recursive: true });
+  writeFileSync(profilePath(w, provider, name), JSON.stringify(material));
+}
+
+const TOKEN = /sk-(access|refresh)|cx-(access|refresh)/;
+
+function run(w: World, args: string[]): { status: number | null; data: any; error: any; stdout: string } {
+  const r = runCli(["agent", "account", ...args, "--json"], { env: w.env });
+  const stdout = r.stdout ?? "";
+  const stderr = r.stderr ?? "";
+  expect(stdout + stderr).not.toMatch(TOKEN);
+  return {
+    status: r.status,
+    stdout,
+    data: stdout ? JSON.parse(stdout).data : undefined,
+    error: stderr.trim() ? JSON.parse(stderr.trim().split("\n").pop()!).error : undefined,
+  };
+}
+
+const mode = (path: string) => statSync(path).mode & 0o777;
+
+describe("save", () => {
+  it("copies the live claude login verbatim, mode 600 in a 700 directory", () => {
+    const w = makeWorld();
+    loginClaude(w, "me");
+    const r = run(w, ["save", "claude", "me"]);
+    expect(r.status).toBe(0);
+    expect(readJson(profilePath(w, "claude", "me"))).toEqual(claudeProfile("me"));
+    expect(mode(profilePath(w, "claude", "me"))).toBe(0o600);
+    expect(mode(join(w.store, "claude"))).toBe(0o700);
+    expect(mode(w.store)).toBe(0o700);
+  });
+
+  it("overwrites a profile that holds the same identity", () => {
+    const w = makeWorld();
+    seedProfile(w, "claude", "me", claudeProfile("me", 1));
+    loginClaude(w, "me", 2);
+    expect(run(w, ["save", "claude", "me"]).status).toBe(0);
+    expect(readJson(profilePath(w, "claude", "me"))).toEqual(claudeProfile("me", 2));
+  });
+
+  it("refuses a name that holds a different identity", () => {
+    const w = makeWorld();
+    seedProfile(w, "claude", "me", claudeProfile("me"));
+    loginClaude(w, "yemin");
+    const r = run(w, ["save", "claude", "me"]);
+    expect(r.error.code).toBe("CONFLICT");
+    expect(readJson(profilePath(w, "claude", "me"))).toEqual(claudeProfile("me"));
+  });
+
+  it("refuses to save one identity under a second name", () => {
+    const w = makeWorld();
+    seedProfile(w, "claude", "me", claudeProfile("me"));
+    loginClaude(w, "me");
+    const r = run(w, ["save", "claude", "other"]);
+    expect(r.error.code).toBe("CONFLICT");
+    expect(r.error.message).toContain("me");
+    expect(existsSync(profilePath(w, "claude", "other"))).toBe(false);
+  });
+
+  it("refuses an invalid name", () => {
+    const w = makeWorld();
+    loginClaude(w, "me");
+    for (const name of ["../x", "Me", "_a", "a.b"]) {
+      expect(run(w, ["save", "claude", name]).error.code).toBe("INVALID");
+    }
+  });
+
+  it("fails when there is no live login", () => {
+    const w = makeWorld();
+    expect(run(w, ["save", "claude", "me"]).error.code).toBe("NOT_FOUND");
+  });
+
+  it("copies the whole codex auth.json", () => {
+    const w = makeWorld();
+    loginCodex(w, "me");
+    expect(run(w, ["save", "codex", "me"]).status).toBe(0);
+    expect(readJson(profilePath(w, "codex", "me"))).toEqual(codexAuth("me"));
+  });
+});
+
+describe("list", () => {
+  it("marks the profile whose identity is live and shows emails", () => {
+    const w = makeWorld();
+    seedProfile(w, "claude", "me", claudeProfile("me"));
+    seedProfile(w, "claude", "yemin", claudeProfile("yemin"));
+    loginClaude(w, "yemin");
+    const r = run(w, ["list", "claude"]);
+    expect(r.data).toEqual([
+      {
+        provider: "claude",
+        live: { email: "yemin@example.com", profile: "yemin" },
+        accounts: [
+          { name: "me", email: "me@example.com", active: false },
+          { name: "yemin", email: "yemin@example.com", active: true },
+        ],
+      },
+    ]);
+  });
+
+  it("flags a live login that has no profile", () => {
+    const w = makeWorld();
+    seedProfile(w, "codex", "me", codexAuth("me"));
+    loginCodex(w, "new");
+    const [entry] = run(w, ["list", "codex"]).data;
+    expect(entry.live).toEqual({ email: "new@example.com" });
+    expect(entry.accounts).toEqual([{ name: "me", email: "me@example.com", active: false }]);
+  });
+
+  it("lists every provider, with a logged-out one as live: null", () => {
+    const w = makeWorld();
+    loginClaude(w, "me");
+    const r = run(w, ["list"]);
+    expect(r.data.map((e: any) => e.provider)).toEqual(["claude", "codex"]);
+    expect(r.data[1]).toEqual({ provider: "codex", live: null, accounts: [] });
+  });
+
+  it("reports an unreadable live login per provider without failing the list", () => {
+    const w = makeWorld();
+    writeJson(join(w.claudeDir, ".credentials.json"), {});
+    writeFileSync(join(w.claudeDir, ".credentials.json"), "{not json");
+    loginCodex(w, "me");
+    const r = run(w, ["list"]);
+    expect(r.status).toBe(0);
+    expect(r.data[0].error.code).toBe("ENV");
+    expect(r.data[1].live).toEqual({ email: "me@example.com" });
+  });
+});
+
+describe("use", () => {
+  it("is a no-op when the target is already live", () => {
+    const w = makeWorld();
+    seedProfile(w, "claude", "me", claudeProfile("me"));
+    loginClaude(w, "me");
+    const before = readFileSync(join(w.claudeDir, ".credentials.json"), "utf8");
+    const r = run(w, ["use", "claude", "me"]);
+    expect(r.status).toBe(0);
+    expect(r.data).toMatchObject({ provider: "claude", active: "me", changed: false });
+    expect(readFileSync(join(w.claudeDir, ".credentials.json"), "utf8")).toBe(before);
+  });
+
+  it("saves the live login back to its own profile, then writes the target live", () => {
+    const w = makeWorld();
+    seedProfile(w, "claude", "me", claudeProfile("me", 1));
+    seedProfile(w, "claude", "yemin", claudeProfile("yemin", 1));
+    loginClaude(w, "me", 2); // the provider rotated the live tokens
+    const r = run(w, ["use", "claude", "yemin"]);
+    expect(r.status).toBe(0);
+    expect(r.data).toMatchObject({ provider: "claude", active: "yemin", previous: "me", changed: true });
+    expect(r.data.notice).toContain("next request");
+
+    expect(readJson(profilePath(w, "claude", "me"))).toEqual(claudeProfile("me", 2));
+    const creds = readJson(join(w.claudeDir, ".credentials.json"));
+    expect(creds).toEqual({ claudeAiOauth: claudeOauth("yemin"), mcpOAuth: { server: "keep-me" } });
+    expect(readJson(w.claudeConfig)).toEqual({
+      numStartups: 7,
+      projects: { "/x": {} },
+      oauthAccount: claudeAccount("yemin"),
+    });
+    expect(mode(join(w.claudeDir, ".credentials.json"))).toBe(0o600);
+  });
+
+  it("uses ~/.claude.json when CLAUDE_CONFIG_DIR is unset", () => {
+    const w = makeWorld({ defaultClaudeDir: true });
+    seedProfile(w, "claude", "me", claudeProfile("me"));
+    seedProfile(w, "claude", "yemin", claudeProfile("yemin"));
+    loginClaude(w, "me");
+    expect(run(w, ["use", "claude", "yemin"]).status).toBe(0);
+    expect(readJson(join(w.root, ".claude.json")).oauthAccount).toEqual(claudeAccount("yemin"));
+    expect(readJson(join(w.root, ".claude.json")).numStartups).toBe(7);
+  });
+
+  it("refuses when the live login has no profile", () => {
+    const w = makeWorld();
+    seedProfile(w, "claude", "yemin", claudeProfile("yemin"));
+    loginClaude(w, "me");
+    const r = run(w, ["use", "claude", "yemin"]);
+    expect(r.error.code).toBe("CONFLICT");
+    expect(r.error.message).toContain("save");
+    expect(readJson(w.claudeConfig).oauthAccount).toEqual(claudeAccount("me"));
+  });
+
+  it("writes the target when logged out", () => {
+    const w = makeWorld();
+    seedProfile(w, "codex", "me", codexAuth("me"));
+    const r = run(w, ["use", "codex", "me"]);
+    expect(r.status).toBe(0);
+    expect(r.data).toMatchObject({ active: "me", changed: true });
+    expect(r.data.previous).toBeUndefined();
+    expect(readJson(join(w.codexDir, "auth.json"))).toEqual(codexAuth("me"));
+    expect(mode(join(w.codexDir, "auth.json"))).toBe(0o600);
+  });
+
+  it("fails with ENV on a corrupt live login", () => {
+    const w = makeWorld();
+    seedProfile(w, "codex", "me", codexAuth("me"));
+    mkdirSync(w.codexDir, { recursive: true });
+    writeFileSync(join(w.codexDir, "auth.json"), "{not json");
+    expect(run(w, ["use", "codex", "me"]).error.code).toBe("ENV");
+  });
+
+  it("fails with ENV on a live login without an identity", () => {
+    const w = makeWorld();
+    seedProfile(w, "codex", "me", codexAuth("me"));
+    writeJson(join(w.codexDir, "auth.json"), { auth_mode: "apikey", OPENAI_API_KEY: "x" });
+    expect(run(w, ["use", "codex", "me"]).error.code).toBe("ENV");
+  });
+
+  it("fails with NOT_FOUND on a missing target and lists the profiles", () => {
+    const w = makeWorld();
+    seedProfile(w, "claude", "me", claudeProfile("me"));
+    loginClaude(w, "me");
+    const r = run(w, ["use", "claude", "ghost"]);
+    expect(r.error.code).toBe("NOT_FOUND");
+    expect(r.error.message).toContain("me");
+  });
+
+  it("switches codex and saves the rotated live login back", () => {
+    const w = makeWorld();
+    seedProfile(w, "codex", "me", codexAuth("me", 1));
+    seedProfile(w, "codex", "yemin", codexAuth("yemin", 1));
+    loginCodex(w, "me", 3);
+    const r = run(w, ["use", "codex", "yemin"]);
+    expect(r.data).toMatchObject({ active: "yemin", previous: "me", changed: true });
+    expect(readJson(profilePath(w, "codex", "me"))).toEqual(codexAuth("me", 3));
+    expect(readJson(join(w.codexDir, "auth.json"))).toEqual(codexAuth("yemin", 1));
+  });
+});
+
+describe("profile lock", () => {
+  function switchWorld(): World {
+    const w = makeWorld();
+    seedProfile(w, "claude", "me", claudeProfile("me"));
+    seedProfile(w, "claude", "yemin", claudeProfile("yemin"));
+    loginClaude(w, "me");
+    return w;
+  }
+
+  for (const held of ["me", "yemin"]) {
+    it(`use fails with LOCK and changes nothing while '${held}' is locked`, () => {
+      const w = switchWorld();
+      writeFileSync(`${profilePath(w, "claude", held)}.lock`, String(process.pid));
+      const r = run(w, ["use", "claude", "yemin"]);
+      expect(r.error.code).toBe("LOCK");
+      expect(readJson(w.claudeConfig).oauthAccount).toEqual(claudeAccount("me"));
+      expect(existsSync(`${profilePath(w, "claude", held)}.lock`)).toBe(true);
+    });
+  }
+
+  it("save fails with LOCK while the profile is locked", () => {
+    const w = switchWorld();
+    writeFileSync(`${profilePath(w, "claude", "me")}.lock`, String(process.pid));
+    expect(run(w, ["save", "claude", "me"]).error.code).toBe("LOCK");
+  });
+
+  it("clears a lock whose owner process is gone", () => {
+    const w = switchWorld();
+    writeFileSync(`${profilePath(w, "claude", "me")}.lock`, "2147483646");
+    expect(run(w, ["use", "claude", "yemin"]).status).toBe(0);
+    expect(existsSync(`${profilePath(w, "claude", "me")}.lock`)).toBe(false);
+  });
+
+  it("releases both locks after a switch", () => {
+    const w = switchWorld();
+    expect(run(w, ["use", "claude", "yemin"]).status).toBe(0);
+    expect(existsSync(`${profilePath(w, "claude", "me")}.lock`)).toBe(false);
+    expect(existsSync(`${profilePath(w, "claude", "yemin")}.lock`)).toBe(false);
+  });
+});
+
+describe("argument errors", () => {
+  it("rejects an unknown provider and a missing name", () => {
+    const w = makeWorld();
+    expect(run(w, ["use", "gemini", "x"]).error.code).toBe("INVALID");
+    expect(run(w, ["use", "claude"]).error.code).toBe("USAGE");
+    expect(run(w, ["frob"]).error.code).toBe("USAGE");
+  });
+});
