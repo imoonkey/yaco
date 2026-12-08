@@ -55,7 +55,7 @@ export function EditorPanel() {
   const voice = useWorkspaceVoiceSurface()
   const actions = commands.actions
 
-  const { name: projectName, worktree } = env.project
+  const { name: projectName, worktree, effectivePath } = env.project
   const { isMobile } = env.viewport
   const tree = panelLayout.desktop
   // Which editor instance this pane is. Outside a PanelHost (isolation tests) there
@@ -161,6 +161,7 @@ export function EditorPanel() {
       editorInsert={myInsert}
       projectName={projectName}
       worktree={worktree}
+      rootPath={effectivePath}
       instanceId={instanceId}
       onSetView={(patch) => commands.setTabView(instanceId, patch)}
       onSaveFile={commands.saveFile}

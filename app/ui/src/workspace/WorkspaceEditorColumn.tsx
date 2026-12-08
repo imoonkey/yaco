@@ -30,6 +30,8 @@ export interface WorkspaceEditorColumnProps {
   editorInsert: { text: string; key: number } | null
   projectName: string
   worktree?: string | null
+  // Absolute root the file paths are relative to (the worktree, else the project).
+  rootPath: string
   compareContext?: CompareContext
   // Per-instance identity (design: §B). Stamps the in-editor self-jump so only this
   // pane consumes it.
@@ -54,7 +56,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
     activeTab, conflictTabs,
     files, layout, isMobile,
     activeDiff, editorDiffHunks, jumpRequest, editorInsert,
-    projectName, worktree, compareContext,
+    projectName, worktree, rootPath, compareContext,
     instanceId, onSetView,
     onSaveFile, onForceSave, onAcceptDisk, onUpdateDraft, onUpdateViewport,
     onSetJumpRequest, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab,
@@ -89,7 +91,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden min-w-0" style={{ backgroundColor: 'var(--sol-editor-bg)' }} onMouseDown={onFocusEditor}>
-      <WorkspaceBreadcrumbs activeTab={activeTab} onNavigateDir={onNavigateDir} />
+      <WorkspaceBreadcrumbs activeTab={activeTab} rootPath={rootPath} onNavigateDir={onNavigateDir} />
 
       <WorkspaceEditorArea
         activeTab={activeTab}
