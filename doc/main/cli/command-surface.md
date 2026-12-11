@@ -22,7 +22,7 @@ Outside the grid — the only agent command that isn't CRUD-shaped:
 
 - **agent**: `providers` ✅ — the static provider catalog.
 - **agent**: `usage [provider]` 📊 — subscription quota per provider (Codex via the local `codex app-server` JSON-RPC, Claude via its OAuth usage endpoint). Not CRUD-shaped: it reads an external account, not a YACO object. `--account <name>` reads a saved login (see `account`).
-- **agent**: `account list [provider] | save <provider> <name> | use <provider> <name>` — saved subscription logins per provider (claude, codex) in `${YACO_HOME}/accounts/<provider>/<name>.json`. A profile is the provider's own credential material, copied as-is. `use` saves the live login back to its own profile first, and refuses when the live login has no profile. The switch is always manual.
+- **agent**: `account list [provider] | save <provider> | use <provider> <name>` — saved subscription logins per provider (claude, codex) in `${YACO_HOME}/accounts/<provider>/<name>.json`. A profile is the provider's own credential material, copied as-is. The name is the login's email (the account id when there is no email), with `~<id prefix>` added when a different account already holds that name. `save` saves the live login to its own profile. `use` does the same first, then makes `<name>` live; it also takes a unique prefix of a name. The switch is always manual.
 - **agent**: `mark-crashed` — internal, called by the wrapper EXIT trap (not a user command): generation/sentinel-guarded rewrite of a session state file to `crashed` + `exitCode`. See [state-contract.md](state-contract.md#crash-contract-fail-closed-crashed-tombstone).
 
 A worktree is a git object, so YACO adds **no** worktree read command: `git

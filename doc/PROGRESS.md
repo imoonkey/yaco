@@ -1,3 +1,9 @@
+## 2026-12-10: Account profiles are named by email
+
+- `yaco agent account save <provider>` takes no name: a profile is named by the login's email (the account id when there is no email), plus `~<id prefix>` when a different account already holds that name.
+- `use` saves a live login that has no profile instead of refusing, and takes a unique prefix of a name.
+- app: `POST /api/accounts/save` takes `{provider}`; the Accounts section shows names (emails) and a **Save** button for an unsaved live login.
+
 ## 2026-12-07: Saved subscription logins and manual account switch
 
 **What changed:**

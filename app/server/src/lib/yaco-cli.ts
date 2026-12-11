@@ -6,8 +6,11 @@ import { YACO_PATH } from './constants'
 
 type StatusCode = 400 | 404 | 409 | 429 | 500
 
-/** The CLI's rule for provider ids and account names. */
+/** The CLI's rule for provider ids. */
 export const CLI_NAME = /^[a-z0-9][a-z0-9_-]*$/
+
+/** The CLI's rule for saved account names (an email, or a prefix of one). */
+export const ACCOUNT_NAME = /^[a-z0-9][a-z0-9._@+~-]*$/
 
 export interface CliFailure {
   code: string

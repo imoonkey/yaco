@@ -49,7 +49,7 @@ const post = (path: string, body: unknown) =>
 
 describe('GET /', () => {
   it('returns the account list', async () => {
-    const data = [{ provider: 'claude', live: { email: 'a@x', profile: 'me' }, accounts: [{ name: 'me', email: 'a@x', active: true }] }]
+    const data = [{ provider: 'claude', live: { email: 'a@x', profile: 'me' }, accounts: [{ name: 'me', active: true }] }]
     writeStub({ ok: true, data }, 0, 'stdout')
     const res = await accountsRoutes.request('/')
     expect(res.status).toBe(200)
@@ -76,20 +76,28 @@ describe('POST /use and /save', () => {
   })
 
   it('accepts a JSON media type with parameters and any case', async () => {
-    writeStub({ ok: true, data: { provider: 'codex', name: 'work' } }, 0, 'stdout')
-    const res = await accountsRoutes.request('/save', { method: 'POST', body: JSON.stringify({ provider: 'codex', name: 'work' }), headers: { 'content-type': 'Application/JSON; charset=utf-8' } })
+    writeStub({ ok: true, data: { provider: 'codex', name: 'work@x.com' } }, 0, 'stdout')
+    const res = await accountsRoutes.request('/save', { method: 'POST', body: JSON.stringify({ provider: 'codex' }), headers: { 'content-type': 'Application/JSON; charset=utf-8' } })
     expect(res.status).toBe(200)
   })
 
-  it('runs save', async () => {
-    writeStub({ ok: true, data: { provider: 'codex', name: 'work' } }, 0, 'stdout')
-    expect((await post('/save', { provider: 'codex', name: 'work' })).status).toBe(200)
-    expect(argv()).toBe('agent account save codex work --json')
+  it('runs save without a name', async () => {
+    writeStub({ ok: true, data: { provider: 'codex', name: 'work@x.com' } }, 0, 'stdout')
+    expect((await post('/save', { provider: 'codex', name: 'ignored' })).status).toBe(200)
+    expect(argv()).toBe('agent account save codex --json')
+  })
+
+  it('runs use with an email name, and accepts the full name for a prefix', async () => {
+    const data = { provider: 'claude', active: 'yemin.x+1@example.com~1a2b', changed: true }
+    writeStub({ ok: true, data }, 0, 'stdout')
+    expect((await post('/use', { provider: 'claude', name: 'yemin.x+1@example.com~1a2b' })).status).toBe(200)
+    expect((await post('/use', { provider: 'claude', name: 'yem' })).status).toBe(200)
+    expect(argv()).toBe('agent account use claude yemin.x+1@example.com~1a2b --json\nagent account use claude yem --json')
   })
 
   it('rejects invalid input without running the CLI', async () => {
     writeStub({ ok: true, data: {} }, 0, 'stdout')
-    for (const body of [{ provider: 'claude' }, { provider: 'claude', name: '--json' }, { provider: '../x', name: 'a' }, 'x']) {
+    for (const body of [{ provider: 'claude' }, { provider: 'claude', name: '--json' }, { provider: 'claude', name: '../x' }, { provider: '../x', name: 'a' }, 'x']) {
       expect((await post('/use', body)).status).toBe(400)
     }
     const bad = await accountsRoutes.request('/use', { method: 'POST', body: '{not json', headers: { 'content-type': 'application/json' } })
@@ -106,7 +114,7 @@ describe('POST /use and /save', () => {
     writeStub({ ok: true, data: { provider: 'claude', active: 'someone-else', changed: true } }, 0, 'stdout')
     expect((await post('/use', { provider: 'claude', name: 'me' })).status).toBe(500)
     writeStub({ ok: true, data: { provider: 'claude' } }, 0, 'stdout')
-    expect((await post('/save', { provider: 'claude', name: 'me' })).status).toBe(500)
+    expect((await post('/save', { provider: 'claude' })).status).toBe(500)
   })
 
   it.each([

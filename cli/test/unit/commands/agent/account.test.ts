@@ -122,62 +122,62 @@ function run(w: World, args: string[]): { status: number | null; data: any; erro
 const mode = (path: string) => statSync(path).mode & 0o777;
 
 describe("save", () => {
-  it("copies the live claude login verbatim, mode 600 in a 700 directory", () => {
+  it("copies the live claude login verbatim to a profile named by its email, mode 600 in a 700 directory", () => {
     const w = makeWorld();
     loginClaude(w, "me");
-    const r = run(w, ["save", "claude", "me"]);
+    const r = run(w, ["save", "claude"]);
     expect(r.status).toBe(0);
-    expect(readJson(profilePath(w, "claude", "me"))).toEqual(claudeProfile("me"));
-    expect(mode(profilePath(w, "claude", "me"))).toBe(0o600);
+    expect(r.data).toEqual({ provider: "claude", name: "me@example.com", email: "me@example.com" });
+    const path = profilePath(w, "claude", "me@example.com");
+    expect(readJson(path)).toEqual(claudeProfile("me"));
+    expect(mode(path)).toBe(0o600);
     expect(mode(join(w.store, "claude"))).toBe(0o700);
     expect(mode(w.store)).toBe(0o700);
   });
 
-  it("overwrites a profile that holds the same identity", () => {
+  it("updates the profile that holds the same identity, whatever its name", () => {
     const w = makeWorld();
     seedProfile(w, "claude", "me", claudeProfile("me", 1));
     loginClaude(w, "me", 2);
-    expect(run(w, ["save", "claude", "me"]).status).toBe(0);
+    expect(run(w, ["save", "claude"]).data.name).toBe("me");
     expect(readJson(profilePath(w, "claude", "me"))).toEqual(claudeProfile("me", 2));
+    expect(existsSync(profilePath(w, "claude", "me@example.com"))).toBe(false);
   });
 
-  it("refuses a name that holds a different identity", () => {
+  it("adds an account id suffix when another account holds the email's name", () => {
     const w = makeWorld();
-    seedProfile(w, "claude", "me", claudeProfile("me"));
-    loginClaude(w, "yemin");
-    const r = run(w, ["save", "claude", "me"]);
-    expect(r.error.code).toBe("CONFLICT");
-    expect(readJson(profilePath(w, "claude", "me"))).toEqual(claudeProfile("me"));
-  });
-
-  it("refuses to save one identity under a second name", () => {
-    const w = makeWorld();
-    seedProfile(w, "claude", "me", claudeProfile("me"));
+    const other = { claudeAiOauth: claudeOauth("other"), oauthAccount: { accountUuid: "uuid-other", emailAddress: "me@example.com" } };
+    seedProfile(w, "claude", "me@example.com", other);
     loginClaude(w, "me");
-    const r = run(w, ["save", "claude", "other"]);
-    expect(r.error.code).toBe("CONFLICT");
-    expect(r.error.message).toContain("me");
-    expect(existsSync(profilePath(w, "claude", "other"))).toBe(false);
+    expect(run(w, ["save", "claude"]).data.name).toBe("me@example.com~uuid-me");
+    expect(readJson(profilePath(w, "claude", "me@example.com"))).toEqual(other);
+    expect(readJson(profilePath(w, "claude", "me@example.com~uuid-me"))).toEqual(claudeProfile("me"));
   });
 
-  it("refuses an invalid name", () => {
+  it("lowercases the email and replaces characters a name cannot hold", () => {
     const w = makeWorld();
-    loginClaude(w, "me");
-    for (const name of ["../x", "Me", "_a", "a.b"]) {
-      expect(run(w, ["save", "claude", name]).error.code).toBe("INVALID");
-    }
+    writeJson(join(w.claudeDir, ".credentials.json"), { claudeAiOauth: claudeOauth("me") });
+    writeJson(w.claudeConfig, { oauthAccount: { accountUuid: "uuid-me", emailAddress: "Me.X+1'@Example.com" } });
+    expect(run(w, ["save", "claude"]).data.name).toBe("me.x+1_@example.com");
+  });
+
+  it("names a login without an email by its account id", () => {
+    const w = makeWorld();
+    const auth = codexAuth("me");
+    writeJson(join(w.codexDir, "auth.json"), { ...auth, tokens: { ...auth.tokens, id_token: "x.e30.sig" } });
+    expect(run(w, ["save", "codex"]).data.name).toBe("acct-me");
   });
 
   it("fails when there is no live login", () => {
     const w = makeWorld();
-    expect(run(w, ["save", "claude", "me"]).error.code).toBe("NOT_FOUND");
+    expect(run(w, ["save", "claude"]).error.code).toBe("NOT_FOUND");
   });
 
   it("copies the whole codex auth.json", () => {
     const w = makeWorld();
     loginCodex(w, "me");
-    expect(run(w, ["save", "codex", "me"]).status).toBe(0);
-    expect(readJson(profilePath(w, "codex", "me"))).toEqual(codexAuth("me"));
+    expect(run(w, ["save", "codex"]).status).toBe(0);
+    expect(readJson(profilePath(w, "codex", "me@example.com"))).toEqual(codexAuth("me"));
   });
 });
 
@@ -193,8 +193,8 @@ describe("list", () => {
         provider: "claude",
         live: { email: "yemin@example.com", profile: "yemin" },
         accounts: [
-          { name: "me", email: "me@example.com", active: false },
-          { name: "yemin", email: "yemin@example.com", active: true },
+          { name: "me", active: false },
+          { name: "yemin", active: true },
         ],
       },
     ]);
@@ -206,7 +206,7 @@ describe("list", () => {
     loginCodex(w, "new");
     const [entry] = run(w, ["list", "codex"]).data;
     expect(entry.live).toEqual({ email: "new@example.com" });
-    expect(entry.accounts).toEqual([{ name: "me", email: "me@example.com", active: false }]);
+    expect(entry.accounts).toEqual([{ name: "me", active: false }]);
   });
 
   it("lists every provider, with a logged-out one as live: null", () => {
@@ -272,14 +272,32 @@ describe("use", () => {
     expect(readJson(join(w.root, ".claude.json")).numStartups).toBe(7);
   });
 
-  it("refuses when the live login has no profile", () => {
+  it("saves a live login that has no profile under its email, then switches", () => {
     const w = makeWorld();
     seedProfile(w, "claude", "yemin", claudeProfile("yemin"));
     loginClaude(w, "me");
     const r = run(w, ["use", "claude", "yemin"]);
-    expect(r.error.code).toBe("CONFLICT");
-    expect(r.error.message).toContain("save");
-    expect(readJson(w.claudeConfig).oauthAccount).toEqual(claudeAccount("me"));
+    expect(r.data).toMatchObject({ active: "yemin", previous: "me@example.com", changed: true });
+    expect(readJson(profilePath(w, "claude", "me@example.com"))).toEqual(claudeProfile("me"));
+    expect(readJson(w.claudeConfig).oauthAccount).toEqual(claudeAccount("yemin"));
+  });
+
+  it("takes a unique prefix of a name", () => {
+    const w = makeWorld();
+    seedProfile(w, "claude", "me@example.com", claudeProfile("me"));
+    seedProfile(w, "claude", "yemin@example.com", claudeProfile("yemin"));
+    loginClaude(w, "me");
+    expect(run(w, ["use", "claude", "yem"]).data).toMatchObject({ active: "yemin@example.com", changed: true });
+  });
+
+  it("refuses a prefix that matches more than one name", () => {
+    const w = makeWorld();
+    seedProfile(w, "claude", "me1", claudeProfile("me"));
+    seedProfile(w, "claude", "me2", claudeProfile("yemin"));
+    loginClaude(w, "me");
+    const r = run(w, ["use", "claude", "me"]);
+    expect(r.error.code).toBe("INVALID");
+    expect(r.error.message).toContain("me1, me2");
   });
 
   it("writes the target when logged out", () => {
@@ -352,7 +370,7 @@ describe("profile lock", () => {
   it("save fails with LOCK while the profile is locked", () => {
     const w = switchWorld();
     writeFileSync(`${profilePath(w, "claude", "me")}.lock`, String(process.pid));
-    expect(run(w, ["save", "claude", "me"]).error.code).toBe("LOCK");
+    expect(run(w, ["save", "claude"]).error.code).toBe("LOCK");
   });
 
   it("fails closed on a lock left by a dead process, naming it", () => {
@@ -369,7 +387,7 @@ describe("profile lock", () => {
     const w = switchWorld();
     writeFileSync(join(w.store, "claude", ".live.lock"), String(process.pid));
     expect(run(w, ["use", "claude", "yemin"]).error.code).toBe("LOCK");
-    expect(run(w, ["save", "claude", "me"]).error.code).toBe("LOCK");
+    expect(run(w, ["save", "claude"]).error.code).toBe("LOCK");
   });
 
   it("does not remove a lock that another live process holds", () => {
@@ -430,7 +448,7 @@ describe("fail closed", () => {
     chmodSync(w.store, 0o755);
     chmodSync(join(w.store, "claude"), 0o755);
     loginClaude(w, "me");
-    expect(run(w, ["save", "claude", "me"]).status).toBe(0);
+    expect(run(w, ["save", "claude"]).status).toBe(0);
     expect(mode(w.store)).toBe(0o700);
     expect(mode(join(w.store, "claude"))).toBe(0o700);
   });
@@ -450,6 +468,8 @@ describe("argument errors", () => {
     expect(run(w, ["use", "gemini", "x"]).error.code).toBe("INVALID");
     expect(run(w, ["use", "toString", "x"]).error.code).toBe("INVALID");
     expect(run(w, ["use", "claude"]).error.code).toBe("USAGE");
+    expect(run(w, ["save", "claude", "me"]).error.code).toBe("USAGE");
+    expect(run(w, ["use", "claude", "../x"]).error.code).toBe("INVALID");
     expect(run(w, ["frob"]).error.code).toBe("USAGE");
   });
 });

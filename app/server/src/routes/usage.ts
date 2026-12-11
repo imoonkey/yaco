@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { fail } from '../lib/response'
 import { YACO_AGENT_USAGE_TIMEOUT_MS } from '../lib/constants'
-import { CLI_NAME, failFromCliError, runYacoJson } from '../lib/yaco-cli'
+import { ACCOUNT_NAME, CLI_NAME, failFromCliError, runYacoJson } from '../lib/yaco-cli'
 
 interface UsageError {
   code: string
@@ -76,10 +76,8 @@ const app = new Hono()
 app.get('/', async (c) => {
   const provider = c.req.query('provider')
   const account = c.req.query('account')
-  for (const value of [provider, account]) {
-    if (value !== undefined && !CLI_NAME.test(value)) {
-      return fail(c, 400, `provider and account must match ${CLI_NAME.source}`)
-    }
+  if ((provider !== undefined && !CLI_NAME.test(provider)) || (account !== undefined && !ACCOUNT_NAME.test(account))) {
+    return fail(c, 400, `provider must match ${CLI_NAME.source} and account ${ACCOUNT_NAME.source}`)
   }
   if (account !== undefined && provider === undefined) {
     return fail(c, 400, 'account needs a provider')

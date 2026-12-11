@@ -52,7 +52,7 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/accounts` | Run `yaco agent account list --json` |
-| POST | `/api/accounts/save` | Body `{provider, name}` (JSON content type required); run `yaco agent account save` |
+| POST | `/api/accounts/save` | Body `{provider}` (JSON content type required); run `yaco agent account save` |
 | POST | `/api/accounts/use` | Body `{provider, name}` (JSON content type required); run `yaco agent account use` |
 
 The usage routes preserve partial-provider results from the CLI and allow 120 seconds, so a saved login has time for a provider token refresh. A total CLI failure maps `USAGE`/`INVALID` → 400, `NOT_FOUND` → 404, `CONFLICT`/`LOCK` → 409, `RATE_LIMIT` → 429, and unknown failures → 500.

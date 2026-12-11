@@ -31,13 +31,12 @@ function writePrivate(path: string, value: unknown): void {
   chmodSync(path, 0o600)
 }
 
-test('Use in the usage popover switches the codex login', async ({ page }) => {
+test('Save and Use in the usage popover save and switch the codex login', async ({ page }) => {
   const home = ephemeralYacoHome()
   test.skip(!home, 'needs the isolated e2e server (its provider homes are fixtures)')
   const liveAuth = join(home!, 'providers', 'codex', 'auth.json')
   writePrivate(liveAuth, codexLogin('me'))
-  writePrivate(join(home!, 'accounts', 'codex', 'me.json'), codexLogin('me'))
-  writePrivate(join(home!, 'accounts', 'codex', 'friend.json'), codexLogin('friend'))
+  writePrivate(join(home!, 'accounts', 'codex', 'friend@example.com.json'), codexLogin('friend'))
 
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/')
@@ -45,11 +44,15 @@ test('Use in the usage popover switches the codex login', async ({ page }) => {
 
   const accounts = page.getByRole('region', { name: 'Usage details' }).getByRole('region', { name: 'Accounts' })
   const codex = accounts.locator('[data-provider="codex"]')
-  const me = codex.locator('[data-account="me"]')
-  const friend = codex.locator('[data-account="friend"]')
+  const me = codex.locator('[data-account="me@example.com"]')
+  const friend = codex.locator('[data-account="friend@example.com"]')
 
+  // The live login is not saved yet: Save names its profile by its email.
+  await expect(friend).toBeVisible()
+  await expect(me).toHaveCount(0)
+  await codex.getByRole('button', { name: 'Save the current codex login' }).click()
   await expect(me.getByText('Active', { exact: true })).toBeVisible()
-  await expect(friend).toContainText('friend@example.com')
+  await expect(codex.getByRole('button', { name: 'Save the current codex login' })).toHaveCount(0)
   // Each row's quota is fetched by name: the live one from the live home, the
   // inactive one from a temp home; both reach the stub app-server.
   await expect(me).toContainText('42%')
@@ -57,11 +60,11 @@ test('Use in the usage popover switches the codex login', async ({ page }) => {
 
   await Promise.all([
     page.waitForResponse((response) => response.url().endsWith('/api/accounts/use') && response.status() === 200),
-    friend.getByRole('button', { name: 'Use codex account friend' }).click(),
+    friend.getByRole('button', { name: 'Use codex account friend@example.com' }).click(),
   ])
 
   await expect(friend.getByText('Active', { exact: true })).toBeVisible()
-  await expect(me.getByRole('button', { name: 'Use codex account me' })).toBeVisible()
+  await expect(me.getByRole('button', { name: 'Use codex account me@example.com' })).toBeVisible()
   await expect(accounts.getByRole('status')).toContainText('restart')
   expect(JSON.parse(readFileSync(liveAuth, 'utf8')).tokens.account_id).toBe('acct-friend')
 })

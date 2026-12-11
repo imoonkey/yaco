@@ -10,8 +10,8 @@ const accounts: ProviderAccounts[] = [{
   provider: 'claude',
   live: { email: 'me@example.com', profile: 'me' },
   accounts: [
-    { name: 'me', email: 'me@example.com', active: true },
-    { name: 'friend', email: 'friend@example.com', active: false },
+    { name: 'me', active: true },
+    { name: 'friend', active: false },
   ],
 }]
 

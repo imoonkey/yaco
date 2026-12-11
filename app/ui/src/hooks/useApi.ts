@@ -180,7 +180,7 @@ export interface AccountsState {
   /** Quota per `provider/name`: undefined while loading, null when unavailable. */
   quotas: Record<string, ProviderUsage | null>
   use: (provider: string, name: string) => Promise<AccountUseResult>
-  save: (provider: string, name: string) => Promise<void>
+  save: (provider: string) => Promise<void>
 }
 
 /** Saved provider logins and the quota of each, fetched by account name (the
@@ -233,9 +233,9 @@ export function useAccounts(): AccountsState {
     }
   }, [load])
 
-  const save = useCallback(async (provider: string, name: string) => {
+  const save = useCallback(async (provider: string) => {
     try {
-      await postJson('/accounts/save', { provider, name })
+      await postJson('/accounts/save', { provider })
     } finally {
       await load()
     }

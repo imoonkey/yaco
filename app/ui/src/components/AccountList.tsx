@@ -1,12 +1,10 @@
 // The Accounts section of the usage popover: saved logins per provider, the
 // quota windows of each, and a Use button that switches the machine-wide login.
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { ProviderIcon } from './SessionIcons'
 import { compactGroups, remainingTime, tone } from './usageModel'
 import { useAccounts } from '../hooks/useApi'
 import type { ProviderAccounts, ProviderUsage, SavedAccount } from '../types'
-
-const NAME = /^[a-z0-9][a-z0-9_-]*$/
 
 /** The same windows, labels and order as the quota rail; one reset time (the earliest). */
 function QuotaCell({ usage, nowMs }: { usage: ProviderUsage | null | undefined, nowMs: number }) {
@@ -29,40 +27,29 @@ function QuotaCell({ usage, nowMs }: { usage: ProviderUsage | null | undefined, 
   )
 }
 
-interface SaveLiveFormProps {
+interface SaveLiveProps {
   entry: ProviderAccounts
   disabled: boolean
-  /** Resolves true when the login was saved. */
-  onSave: (name: string) => Promise<boolean>
+  onSave: () => void
 }
 
-function SaveLiveForm({ entry, disabled, onSave }: SaveLiveFormProps) {
-  const [name, setName] = useState('')
-  const valid = NAME.test(name)
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    if (valid && !disabled) void onSave(name).then((saved) => { if (saved) setName('') })
-  }
+function SaveLive({ entry, disabled, onSave }: SaveLiveProps) {
   return (
-    <form onSubmit={submit} className="mt-1.5 flex items-center gap-1.5 text-ui-sm">
-      <span style={{ color: 'var(--sol-text)' }}>Save current login{entry.live?.email ? ` (${entry.live.email})` : ''} as</span>
-      <input
-        value={name}
-        onChange={(event) => setName(event.target.value.trim())}
-        placeholder="name"
-        aria-label={`Name for the current ${entry.provider} login`}
-        className="w-24 rounded border px-1.5 py-0.5"
-        style={{ borderColor: 'var(--sol-border)', color: 'var(--sol-text-dark)', background: 'transparent' }}
-      />
+    <div className="mt-1.5 flex items-center gap-1.5 text-ui-sm">
+      <span className="min-w-0 truncate" style={{ color: 'var(--sol-text)' }}>
+        Current login{entry.live?.email ? ` ${entry.live.email}` : ''} is not saved
+      </span>
       <button
-        type="submit"
-        disabled={!valid || disabled}
+        type="button"
+        onClick={onSave}
+        disabled={disabled}
+        aria-label={`Save the current ${entry.provider} login`}
         className="rounded border px-2 py-0.5 cursor-pointer disabled:cursor-default disabled:opacity-50"
         style={{ borderColor: 'var(--sol-border)', color: 'var(--sol-text-dark)' }}
       >
         Save
       </button>
-    </form>
+    </div>
   )
 }
 
@@ -129,8 +116,7 @@ export function AccountList({ nowMs, onSwitched }: AccountListProps) {
             const quota = quotas[key]
             return (
               <div key={key} data-account={account.name} className="mt-1 flex items-center gap-2 text-ui-md">
-                <span className="font-medium" style={{ color: 'var(--sol-text-dark)' }}>{account.name}</span>
-                <span className="min-w-0 flex-1 truncate text-ui-sm" style={{ color: 'var(--sol-text)' }}>{account.email ?? ''}</span>
+                <span className="min-w-0 flex-1 truncate font-medium" style={{ color: 'var(--sol-text-dark)' }}>{account.name}</span>
                 <QuotaCell usage={quota} nowMs={nowMs} />
                 {account.active ? (
                   <span
@@ -155,13 +141,15 @@ export function AccountList({ nowMs, onSwitched }: AccountListProps) {
             )
           })}
           {entry.live && !entry.live.profile && (
-            <SaveLiveForm
+            <SaveLive
               entry={entry}
               disabled={busy !== null}
-              onSave={(name) => run(`${entry.provider}/save`, async () => {
-                await save(entry.provider, name)
-                return undefined
-              })}
+              onSave={() => {
+                void run(`${entry.provider}/save`, async () => {
+                  await save(entry.provider)
+                  return undefined
+                })
+              }}
             />
           )}
         </div>

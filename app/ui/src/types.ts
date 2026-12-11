@@ -56,8 +56,8 @@ export interface ProviderUsage {
 }
 
 export interface SavedAccount {
+  /** The login's email (its account id when it has none). */
   name: string
-  email?: string
   active: boolean
 }
 

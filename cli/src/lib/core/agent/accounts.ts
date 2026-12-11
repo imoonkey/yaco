@@ -1,7 +1,9 @@
 /** Saved provider logins ("accounts") and the machine-wide switch between them.
  *
  *  A profile is the provider's own credential material, copied verbatim into
- *  `<yacoHome>/accounts/<provider>/<name>.json`. The identity inside the
+ *  `<yacoHome>/accounts/<provider>/<name>.json`. The name comes from the login:
+ *  its email (its account id when it has no email), plus `~<id prefix>` when a
+ *  different account already holds that name. The identity inside the
  *  material, not the profile name, decides which profile is live.
  *
  *  Locks (O_EXCL files, never waited on — a held lock fails with LOCK; a lock
@@ -51,7 +53,6 @@ interface Adapter {
 
 export interface AccountEntry {
   name: string;
-  email?: string;
   active: boolean;
 }
 
@@ -72,7 +73,7 @@ export interface UseResult {
   notice?: string;
 }
 
-const NAME = /^[a-z0-9][a-z0-9_-]*$/;
+const NAME = /^[a-z0-9][a-z0-9._@+~-]*$/;
 
 const NOTICES: Record<string, string> = {
   claude:
@@ -314,6 +315,36 @@ function profileOf(provider: string, material: Material): string | undefined {
   return profileNames(provider).find((name) => adapter(provider).identity(readProfile(provider, name) ?? {}) === id);
 }
 
+/** The profile name of a complete login: its existing profile, else a name
+ *  made from its email (or account id), suffixed with `~<id prefix>` when a
+ *  different account already holds that name. */
+function nameFor(provider: string, material: Material): string {
+  const a = adapter(provider);
+  const saved = profileOf(provider, material);
+  if (saved !== undefined) return saved;
+  const id = a.identity(material)!;
+  const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9._@+-]/g, "_");
+  const base = slug(a.email(material) ?? id);
+  for (const name of [base, `${base}~${slug(id).slice(0, 8)}`]) {
+    if (!readJsonFile(profileFile(provider, name))) return name;
+  }
+  throw new CliError(ErrCode.CONFLICT, `no free profile name for the ${provider} login ${base}`);
+}
+
+/** Resolve a profile name or a unique prefix of one. */
+function resolveName(provider: string, query: string): string {
+  profileFile(provider, query);
+  const names = profileNames(provider);
+  if (names.includes(query)) return query;
+  const matches = names.filter((name) => name.startsWith(query));
+  if (matches.length === 1) return matches[0]!;
+  throw new CliError(
+    matches.length === 0 ? ErrCode.NOT_FOUND : ErrCode.INVALID,
+    `${matches.length === 0 ? "no" : "more than one"} ${provider} profile matches '${query}'. ` +
+      `Profiles: ${names.join(", ") || "none"}`,
+  );
+}
+
 // -- Locks --
 
 let held = 0;
@@ -405,11 +436,12 @@ export function listAccounts(provider: string): ProviderAccounts {
   try {
     const live = readLive(provider);
     const liveId = live ? a.identity(live) : undefined;
-    const accounts = profileNames(provider).map((name): AccountEntry => {
-      const profile = readProfile(provider, name) ?? {};
-      const email = a.email(profile);
-      return { name, ...(email ? { email } : {}), active: liveId !== undefined && a.identity(profile) === liveId };
-    });
+    const accounts = profileNames(provider).map(
+      (name): AccountEntry => ({
+        name,
+        active: liveId !== undefined && a.identity(readProfile(provider, name) ?? {}) === liveId,
+      }),
+    );
     const profile = accounts.find((entry) => entry.active)?.name;
     const email = live ? a.email(live) : undefined;
     return {
@@ -423,53 +455,37 @@ export function listAccounts(provider: string): ProviderAccounts {
   }
 }
 
-export function saveAccount(provider: string, name: string): { provider: string; name: string; email?: string } {
-  const a = adapter(provider);
-  profileFile(provider, name);
-  const unlock = lock(provider, [undefined, name]);
+/** Save the live login to its own profile, created on the first save. */
+export function saveAccount(provider: string): { provider: string; name: string; email?: string } {
+  const unlockLive = lock(provider, [undefined]);
   try {
     const live = readLive(provider);
     if (!live) throw new CliError(ErrCode.NOT_FOUND, `no ${provider} login to save — sign in first`);
-    const holder = profileOf(provider, live);
-    if (holder !== undefined && holder !== name) {
-      throw new CliError(ErrCode.CONFLICT, `this ${provider} login is already saved as '${holder}'`);
+    const name = nameFor(provider, live);
+    const unlockProfile = lock(provider, [name]);
+    try {
+      writeProfile(provider, name, live);
+    } finally {
+      unlockProfile();
     }
-    const existing = readJsonFile(profileFile(provider, name));
-    if (existing && a.identity(existing) !== a.identity(live)) {
-      throw new CliError(
-        ErrCode.CONFLICT,
-        `profile '${name}' holds a different ${provider} account (${a.email(existing) ?? "unknown"})`,
-      );
-    }
-    writeProfile(provider, name, live);
-    const email = a.email(live);
+    const email = adapter(provider).email(live);
     return { provider, name, ...(email ? { email } : {}) };
   } finally {
-    unlock();
+    unlockLive();
   }
 }
 
-export function useAccount(provider: string, name: string): UseResult {
+/** Save the live login to its own profile (created when it has none), then
+ *  make profile `query` (a name or a unique prefix of one) live. */
+export function useAccount(provider: string, query: string): UseResult {
   const a = adapter(provider);
-  profileFile(provider, name);
   const unlockLive = lock(provider, [undefined]);
   try {
+    const name = resolveName(provider, query);
     const target = readProfile(provider, name);
-    if (!target) {
-      throw new CliError(
-        ErrCode.NOT_FOUND,
-        `no ${provider} profile '${name}'. Profiles: ${profileNames(provider).join(", ") || "none"}`,
-      );
-    }
+    if (!target) throw new CliError(ErrCode.NOT_FOUND, `no ${provider} profile '${name}'`);
     const live = readLive(provider);
-    const previous = live ? profileOf(provider, live) : undefined;
-    if (live && previous === undefined) {
-      throw new CliError(
-        ErrCode.CONFLICT,
-        `the current ${provider} login (${a.email(live) ?? "unknown"}) has no profile — ` +
-          `save the current login first: yaco agent account save ${provider} <name>`,
-      );
-    }
+    const previous = live ? nameFor(provider, live) : undefined;
     const email = a.email(target);
     const result = { provider, active: name, ...(email ? { email } : {}) };
     if (previous === name) return { ...result, changed: false };

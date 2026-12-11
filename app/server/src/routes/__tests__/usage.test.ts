@@ -80,13 +80,13 @@ describe('GET /?provider=&account= — one saved account', () => {
   it('passes the provider and --account to the CLI', async () => {
     const payload = {
       ok: true,
-      data: [{ provider: 'claude', account: 'friend', checkedAt: '2026-07-25T12:00:00.000Z', windows: [{ window: 'session', percent: 3 }] }],
+      data: [{ provider: 'claude', account: 'me+1@x.com', checkedAt: '2026-07-25T12:00:00.000Z', windows: [{ window: 'session', percent: 3 }] }],
     }
     writeStub(payload, 0, 'stdout')
-    const res = await usageRoutes.request('/?provider=claude&account=friend')
+    const res = await usageRoutes.request('/?provider=claude&account=me%2B1%40x.com')
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual(payload.data)
-    expect(readFileSync(stubLog, 'utf-8').trim()).toBe('agent usage claude --account friend --json')
+    expect(readFileSync(stubLog, 'utf-8').trim()).toBe('agent usage claude --account me+1@x.com --json')
   })
 
   it('rejects a payload that is not exactly the requested account', async () => {
