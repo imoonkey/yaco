@@ -387,8 +387,63 @@ export function getAgentPid(handle: string, preferredCommand?: string): number |
   const panePid = getPanePid(handle);
   if (panePid === null) return null;
 
-  const agentPid = resolveAgentPidFromProcesses(listProcesses(), panePid, preferredCommand);
+  return agentPidUnderPane(listProcesses(), panePid, preferredCommand);
+}
+
+function agentPidUnderPane(
+  processes: readonly ProcessInfo[],
+  panePid: number,
+  preferredCommand?: string,
+): number | null {
+  const agentPid = resolveAgentPidFromProcesses(processes, panePid, preferredCommand);
   return agentPid ?? (preferredCommand ? null : panePid);
+}
+
+/** The tmux and process facts that resolving a session needs. */
+export interface TmuxProbe {
+  /** true = alive, false = confirmed gone, null = uncertain (see checkSessionAlive). */
+  alive(handle: string): boolean | null;
+  agentPid(handle: string, preferredCommand?: string): number | null;
+}
+
+/** Map every tmux session to its first pane pid in one call. An empty map means
+ *  no server (exit 1, as has-session reports it); null means uncertain. */
+function readPanePids(): Map<string, number> | null {
+  try {
+    const output = execFileSync("tmux", ["list-panes", "-a", "-F", "#{session_name} #{pane_pid}"], {
+      encoding: "utf-8",
+      stdio: ["pipe", "pipe", "pipe"],
+      timeout: EXEC_TIMEOUT_MS,
+    });
+    const panePids = new Map<string, number>();
+    for (const line of output.split("\n")) {
+      const sep = line.lastIndexOf(" ");
+      const pid = parseInt(line.slice(sep + 1), 10);
+      const name = line.slice(0, sep);
+      if (sep > 0 && !Number.isNaN(pid) && !panePids.has(name)) panePids.set(name, pid);
+    }
+    return panePids;
+  } catch (e: unknown) {
+    const status = typeof e === "object" && e !== null && "status" in e ? (e as { status: number }).status : null;
+    return status === 1 ? new Map() : null;
+  }
+}
+
+/** Read tmux panes and the process table once, for a command that resolves
+ *  many sessions. The cost is at most two spawns, whatever the session count;
+ *  the process table is read only when a pane needs it. */
+export function snapshotTmuxProbe(): TmuxProbe {
+  const panePids = readPanePids();
+  let processes: ProcessInfo[] | undefined;
+  return {
+    alive: (handle) => (panePids ? panePids.has(handle) : null),
+    agentPid: (handle, preferredCommand) => {
+      const panePid = panePids?.get(handle);
+      if (panePid === undefined) return null;
+      processes ??= listProcesses();
+      return agentPidUnderPane(processes, panePid, preferredCommand);
+    },
+  };
 }
 
 const PASTE_CHUNK_CHARS = 500;

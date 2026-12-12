@@ -1,3 +1,9 @@
+## 2026-12-12: `agent list` reads tmux and ps once, not once per session
+
+- `list` takes one `snapshotTmuxProbe()`: one `tmux list-panes -a` for liveness and pane pids, and one `ps` (only when a pane needs it). Single-session commands keep the per-call probe. The `TmuxProbe` parameter replaces `cachedAlive` on `resolveSession` / `reconcileSession`.
+- **Why:** each session cost one `ps` of the whole machine and two tmux calls, so with 32 sessions one `list --reconcile --all` took 4.2 s. The app server runs it every 8 s while an agent works, which kept the server busy about half the time (~52% of one core).
+- **Verification:** `list --all --json` on this desktop, 30 sessions: 3.5 s → 0.17 s, identical rows. cli unit suite; tmux-path-scope and crash-contract integration suites, with a new test that the snapshot answers as the per-call checks do by exact name (a prefix-match mutant fails it).
+
 ## 2026-12-10: Account profiles are named by email
 
 - `yaco agent account save <provider>` takes no name: a profile is named by the login's email (the account id when there is no email), plus `~<id prefix>` when a different account already holds that name.

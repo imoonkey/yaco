@@ -9,9 +9,12 @@ import { send } from "../../src/commands/agent/send.ts";
 import { list } from "../../src/commands/agent/status.ts";
 import {
   capturePane,
+  checkSessionAlive,
   createSession,
+  getAgentPid,
   hasSession,
   isTmuxAvailable,
+  snapshotTmuxProbe,
 } from "../../src/lib/core/agent/tmux.ts";
 import { writeState, deleteState, listByPath, type SessionState } from "../../src/lib/core/agent/session-state.ts";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -250,6 +253,27 @@ describe("tmux global handles", () => {
       killTmuxSession(handle);
       deleteState(handle);
       rmSync(projectPath, { recursive: true, force: true });
+    }
+  });
+
+  tmuxIt("a snapshot probe answers as the per-call checks do, by exact name", async () => {
+    const h = `${testPrefix}-probe`;
+    const prefixOnly = `${testPrefix}-pro`;
+    try {
+      // A pane process with no children keeps the process tree still between reads.
+      createSession(h, "sleep 60", tmpdir());
+      await waitFor(() => hasSession(h));
+
+      const probe = snapshotTmuxProbe();
+      expect(probe.alive(h)).toBe(true);
+      expect(probe.alive(prefixOnly)).toBe(false);
+      expect(probe.alive(prefixOnly)).toBe(checkSessionAlive(prefixOnly));
+      expect(probe.agentPid(h)).not.toBeNull();
+      expect(probe.agentPid(h)).toBe(getAgentPid(h));
+      expect(probe.agentPid(h, "no-such-cmd")).toBeNull();
+      expect(probe.agentPid(prefixOnly)).toBeNull();
+    } finally {
+      killTmuxSession(h);
     }
   });
 });

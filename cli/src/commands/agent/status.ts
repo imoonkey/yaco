@@ -1,4 +1,4 @@
-import { capturePane, isTmuxAvailable, checkSessionAlive, getAgentPid, isProcessAlive } from "../../lib/core/agent/tmux.ts";
+import { capturePane, isTmuxAvailable, checkSessionAlive, getAgentPid, isProcessAlive, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
 import { isIdle } from "../../lib/core/agent/providers/idle.ts";
 import { turnStateFromTranscript, type TranscriptTurnState } from "../../lib/core/agent/providers/output.ts";
 import { getProvider, hasProvider, listProviders } from "../../lib/core/agent/providers/index.ts";
@@ -39,6 +39,12 @@ function readStateStamp(handle: string): StateStamp | null {
   }
 }
 
+/** Probe tmux per call — for a command that resolves one session. */
+const liveTmuxProbe: TmuxProbe = {
+  alive: (handle) => checkSessionAlive(handle),
+  agentPid: (handle, preferredCommand) => getAgentPid(handle, preferredCommand),
+};
+
 function sameStamp(a: StateStamp | null, b: StateStamp | null): boolean {
   return !!a && !!b && a.mtimeMs === b.mtimeMs && a.ino === b.ino;
 }
@@ -46,13 +52,13 @@ function sameStamp(a: StateStamp | null, b: StateStamp | null): boolean {
 /** Backfill PID/sessionId from the live process tree and local provider files.
  *  PURE: mutates the passed-in `state` object in memory only and reports whether
  *  anything changed. It never touches disk. */
-function backfillStateMetadata(state: SessionState, handle: string): BackfillResult {
+function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxProbe): BackfillResult {
   let changed = false;
   // Preferred process command is the provider executable, which the contract
   // separates from the provider id. Synthetic "unknown" sessions have no
   // adapter, so leave preferredCommand undefined and fall back to pane pid.
   const preferredCommand = hasProvider(state.provider) ? getProvider(state.provider).executable : undefined;
-  const agentPid = getAgentPid(handle, preferredCommand);
+  const agentPid = probe.agentPid(handle, preferredCommand);
 
   if (agentPid && agentPid !== state.pid) {
     state.pid = agentPid;
@@ -90,8 +96,8 @@ function backfillStateMetadata(state: SessionState, handle: string): BackfillRes
 }
 
 /** Synthesize a minimal state for sessions with no state file */
-function synthesizeState(handle: string): RuntimeSessionState {
-  const pid = getAgentPid(handle) ?? 0;
+function synthesizeState(handle: string, probe: TmuxProbe): RuntimeSessionState {
+  const pid = probe.agentPid(handle) ?? 0;
   return {
     handle,
     provider: "unknown",
@@ -146,10 +152,10 @@ function stateDrifted(from: SessionState, to: SessionState, changed: boolean): b
  *  stale or missing status) captures the pane to derive a display status. The
  *  returned `persist` describes what a mutating caller could write; the pure
  *  callers ignore it. */
-async function resolveDetail(handle: string, cachedAlive?: boolean | null): Promise<ResolveDetail> {
+async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveDetail> {
   // Liveness. tmux has-session is socket-scoped, so a session is only dead when
   // tmux says gone AND the recorded process is gone (see confirmedDead).
-  const tmuxAlive = cachedAlive === undefined ? checkSessionAlive(handle) : cachedAlive;
+  const tmuxAlive = probe.alive(handle);
   const initialStamp = readStateStamp(handle);
   const state = readState(handle);
   const stamp = state ? initialStamp ?? readStateStamp(handle) : null;
@@ -170,11 +176,11 @@ async function resolveDetail(handle: string, cachedAlive?: boolean | null): Prom
     const invalidStatus = (state.status as string) === "stopped";
     if (!stale && !invalidStatus) {
       // Valid non-stale state — backfill metadata in memory and return.
-      const { state: backfilled, changed } = backfillStateMetadata(state, handle);
+      const { state: backfilled, changed } = backfillStateMetadata(state, handle, probe);
       return { dead: false, state: backfilled, persist: changed ? backfilled : null, stamp };
     }
 
-    const { state: backfilled, changed } = backfillStateMetadata(state, handle);
+    const { state: backfilled, changed } = backfillStateMetadata(state, handle, probe);
 
     if (stale && state.status === "blocked") {
       if (state.blockReason === "permission" || state.blockReason === "question") {
@@ -208,7 +214,7 @@ async function resolveDetail(handle: string, cachedAlive?: boolean | null): Prom
     const output = capturePane(handle, 15);
     const capturedStatus = isIdle(output) ? "idle" : "processing";
     if (state) {
-      const { state: backfilled, changed } = backfillStateMetadata(state, handle);
+      const { state: backfilled, changed } = backfillStateMetadata(state, handle, probe);
       // Capture can only derive idle|processing (never blocked), so any stale
       // blockReason must not survive the correction — setStatus drops it when
       // writing a non-blocked status.
@@ -224,14 +230,14 @@ async function resolveDetail(handle: string, cachedAlive?: boolean | null): Prom
         || backfilled.idleReason !== corrected.idleReason;
       return { dead: false, state: corrected, persist: drift ? corrected : null, stamp };
     }
-    return { dead: false, state: { ...synthesizeState(handle), status: capturedStatus }, persist: null, stamp };
+    return { dead: false, state: { ...synthesizeState(handle, probe), status: capturedStatus }, persist: null, stamp };
   } catch {
     // Can't capture — return whatever state we have.
     if (state) {
-      const { state: backfilled, changed } = backfillStateMetadata(state, handle);
+      const { state: backfilled, changed } = backfillStateMetadata(state, handle, probe);
       return { dead: false, state: backfilled, persist: changed ? backfilled : null, stamp };
     }
-    return { dead: false, state: synthesizeState(handle), persist: null, stamp };
+    return { dead: false, state: synthesizeState(handle, probe), persist: null, stamp };
   }
 }
 
@@ -239,10 +245,10 @@ async function resolveDetail(handle: string, cachedAlive?: boolean | null): Prom
  *  Used by `list` (default), `status`, `whoami`, and all polling callers.
  *  Returns the resolved runtime view, or null when the session is confirmed
  *  dead/not found. Performs NO writes and NO deletes: it never persists status
- *  corrections nor GCs tombstones. `cachedAlive` skips the per-session tmux
- *  has-session call when the caller already checked liveness. */
-export async function resolveSession(handle: string, cachedAlive?: boolean | null): Promise<RuntimeSessionState | null> {
-  return (await resolveDetail(handle, cachedAlive)).state;
+ *  corrections nor GCs tombstones. A caller that resolves many sessions passes
+ *  one `snapshotTmuxProbe()` so tmux and ps run once, not once per session. */
+export async function resolveSession(handle: string, probe: TmuxProbe = liveTmuxProbe): Promise<RuntimeSessionState | null> {
+  return (await resolveDetail(handle, probe)).state;
 }
 
 /** MUTATING reconcile wrapper — the only resolver that writes. It runs the pure
@@ -250,16 +256,16 @@ export async function resolveSession(handle: string, cachedAlive?: boolean | nul
  *  `confirmedDead` inside resolveDetail), and persists any backfill / stale
  *  status correction the pure pass computed. Used by `list --reconcile` and the
  *  app server's 60s reconcile loop. */
-export async function reconcileSession(handle: string, cachedAlive?: boolean | null): Promise<RuntimeSessionState | null> {
+export async function reconcileSession(handle: string, probe: TmuxProbe = liveTmuxProbe): Promise<RuntimeSessionState | null> {
   const before = readState(handle);
-  const detail = await resolveDetail(handle, cachedAlive);
+  const detail = await resolveDetail(handle, probe);
   if (detail.dead) {
     if (isTmuxAvailable()) deleteState(handle);
     return null;
   }
   if (detail.persist) {
     if (detail.stamp && !sameStamp(detail.stamp, readStateStamp(handle))) {
-      return resolveSession(handle, cachedAlive);
+      return resolveSession(handle, probe);
     }
     writeState(detail.persist);
     if (!isResolvedSessionId(before?.sessionId) && isResolvedSessionId(detail.persist.sessionId)) {
@@ -353,14 +359,8 @@ export async function list(options: ListOptions = {}): Promise<string> {
     ? listByPath(filterPath)
     : listStateHandles().map(h => readState(h)).filter(Boolean) as SessionState[];
 
-  // Cache liveness results — checkSessionAlive spawns a process per call, and
-  // we need the result for the dead-filter and the resolver. One check per session.
-  const aliveCache = new Map<string, boolean | null>();
-  if (isTmuxAvailable()) {
-    for (const session of sessions) {
-      aliveCache.set(session.handle, checkSessionAlive(session.handle));
-    }
-  }
+  // One tmux + ps read serves the dead-filter and every resolver below.
+  const probe = snapshotTmuxProbe();
 
   // GC + breadcrumb cleanup ONLY in the mutating path. The PID guard makes
   // deletion socket-safe: a `list` run on the wrong tmux socket sees every
@@ -368,7 +368,7 @@ export async function list(options: ListOptions = {}): Promise<string> {
   if (options.reconcile) {
     for (const session of sessions) {
       // Never GC a crashed tombstone — it is dead-but-retained until observed.
-      if (session.status !== "crashed" && confirmedDead(aliveCache.get(session.handle) ?? null, session.pid)) {
+      if (session.status !== "crashed" && confirmedDead(probe.alive(session.handle), session.pid)) {
         deleteState(session.handle);
       }
     }
@@ -379,16 +379,15 @@ export async function list(options: ListOptions = {}): Promise<string> {
   // dead). A crashed tombstone is dead-but-retained, so it always survives the
   // filter. The pure path does this WITHOUT deleting their files.
   const liveSessions = sessions.filter(
-    s => s.status === "crashed" || !confirmedDead(aliveCache.get(s.handle) ?? null, s.pid),
+    s => s.status === "crashed" || !confirmedDead(probe.alive(s.handle), s.pid),
   );
 
   const projects = readProjects();
   const rows: AgentSessionRow[] = [];
   for (const session of liveSessions) {
-    const alive = aliveCache.get(session.handle);
     const resolved = options.reconcile
-      ? await reconcileSession(session.handle, alive)
-      : await resolveSession(session.handle, alive);
+      ? await reconcileSession(session.handle, probe)
+      : await resolveSession(session.handle, probe);
     if (!resolved) continue;
     const row = toSessionRow(resolved, deriveProject(resolved.sessionPath, projects));
     if (row) rows.push(row);

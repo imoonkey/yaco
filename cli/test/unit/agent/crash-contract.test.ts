@@ -13,6 +13,7 @@ import { tmpdir } from "os";
 import { writeState, readState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 import { markCrashed } from "../../../src/commands/agent/mark-crashed.ts";
 import { resolveSession, reconcileSession } from "../../../src/commands/agent/status.ts";
+import type { TmuxProbe } from "../../../src/lib/core/agent/tmux.ts";
 import {
   writeKillSentinel,
   removeKillSentinel,
@@ -100,9 +101,11 @@ describe("markCrashed", () => {
 });
 
 describe("crashed tombstone is dead-but-retained (resolve/reconcile)", () => {
+  const tmuxGone: TmuxProbe = { alive: () => false, agentPid: () => null };
+
   it("resolveSession returns a crashed tombstone even with tmux dead + dead pid", async () => {
     writeState(makeState("h", { status: "crashed", exitCode: 7, statusEnteredAt: CREATED_AT }));
-    const resolved = await resolveSession("h", /* cachedAlive */ false);
+    const resolved = await resolveSession("h", tmuxGone);
     expect(resolved).not.toBeNull();
     expect(resolved!.status).toBe("crashed");
     expect(resolved!.exitCode).toBe(7);
@@ -110,12 +113,12 @@ describe("crashed tombstone is dead-but-retained (resolve/reconcile)", () => {
 
   it("a non-crashed dead session resolves to null (GC candidate) — control", async () => {
     writeState(makeState("h", { status: "processing" }));
-    expect(await resolveSession("h", false)).toBeNull();
+    expect(await resolveSession("h", tmuxGone)).toBeNull();
   });
 
   it("reconcileSession never deletes a crashed tombstone", async () => {
     writeState(makeState("h", { status: "crashed", exitCode: 7, statusEnteredAt: CREATED_AT }));
-    const resolved = await reconcileSession("h", false);
+    const resolved = await reconcileSession("h", tmuxGone);
     expect(resolved).not.toBeNull();
     expect(resolved!.status).toBe("crashed");
     expect(existsSync(join(dir, "h.json"))).toBe(true); // not GC'd

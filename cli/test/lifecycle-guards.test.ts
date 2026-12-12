@@ -100,9 +100,14 @@ function resetMocks(): void {
   m.responderCaptures = [];
 }
 
-/** The two tmux behaviors the factory needs twice: the `hasSession` sequence
+/** The tmux behaviors the factory needs twice: the liveness sequences
  *  and the `sendKeys` state snapshot. Hoisted with the state they read. */
-const { nextHasSession, captureSendKeys } = vi.hoisted(() => ({
+const { nextHasSession, nextCheckSessionAlive, captureSendKeys } = vi.hoisted(() => ({
+  nextCheckSessionAlive: (): boolean | null => {
+    const idx = Math.min(m.checkAliveIdx, m.config.checkSessionAlive.length - 1);
+    m.checkAliveIdx++;
+    return m.config.checkSessionAlive[idx]!;
+  },
   nextHasSession: (): boolean => {
     const idx = Math.min(m.hasSessionIdx, m.config.hasSession.length - 1);
     m.hasSessionIdx++;
@@ -127,11 +132,7 @@ const { nextHasSession, captureSendKeys } = vi.hoisted(() => ({
 vi.mock("../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/core/agent/tmux.ts")>()),
   hasSession: nextHasSession,
-  checkSessionAlive: () => {
-    const idx = Math.min(m.checkAliveIdx, m.config.checkSessionAlive.length - 1);
-    m.checkAliveIdx++;
-    return m.config.checkSessionAlive[idx]!;
-  },
+  checkSessionAlive: nextCheckSessionAlive,
   sendKeys: captureSendKeys,
   // The real `sendKeysWhenInputEmpty` is `hasSession` → `isPaneInputEmpty` →
   // `sendKeys`, and those are calls to tmux.ts's own top-level bindings. Bun's
@@ -149,6 +150,7 @@ vi.mock("../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
   capturePane: () => m.config.captureOutput,
   createSession: () => {},
   getAgentPid: () => m.config.agentPid,
+  snapshotTmuxProbe: () => ({ alive: nextCheckSessionAlive, agentPid: () => m.config.agentPid }),
   sendRawKeys: (handle: string, key: string) => {
     m.rawKeyCaptures.push({ handle, key });
   },
