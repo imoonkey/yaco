@@ -1,3 +1,9 @@
+## 2026-12-16: The worktree list no longer stalls the server
+
+- `GET /api/worktrees/:project` (and the tasks route's worktree statuses) take ahead/behind vs main for every branch from one `git for-each-ref --format=%(ahead-behind:main)`; only a detached worktree still runs its own `rev-list`. The git calls in `lib/worktree.ts` run at most 4 at a time.
+- **Why:** each spawn blocks the event loop while the kernel copies the ~900 MB server process (measured 54 ms per spawn at that size). The route ran 2 git calls per worktree, all at once: with 77 worktrees in one project, a project switch froze every request, `/api/health` included, for about 4 s. The UI refetches this list on every `filetree` event, so the stall repeated while agents wrote files.
+- **Verification:** server suite; a route test that a branch worktree and a detached one give the same ahead/behind (an ahead/behind swap fails it); a unit test that peak git concurrency is 4 (an unlimited mutant fails it).
+
 ## 2026-12-12: `agent list` reads tmux and ps once, not once per session
 
 - `list` takes one `snapshotTmuxProbe()`: one `tmux list-panes -a` for liveness and pane pids, and one `ps` (only when a pane needs it). Single-session commands keep the per-call probe. The `TmuxProbe` parameter replaces `cachedAlive` on `resolveSession` / `reconcileSession`.

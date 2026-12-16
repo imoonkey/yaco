@@ -120,4 +120,27 @@ describe('GET /:project — worktrees', () => {
     expect(ext.ahead).toBe(1)                           // one commit ahead of main, via the route
     expect(ext.behind).toBe(0)
   })
+
+  it('counts ahead/behind the same way for a branch worktree and a detached one', async () => {
+    const branchPath = join(externalParent, 'on-branch')
+    const detachedPath = join(externalParent, 'detached')
+    git(['worktree', 'add', '-q', '-b', 'side', branchPath], testProjectPath)
+    git(['worktree', 'add', '-q', '--detach', detachedPath], testProjectPath)
+    // main moves on: both worktrees are now one commit behind.
+    await writeFile(join(testProjectPath, 'next.md'), 'next\n')
+    git(['add', '-A'], testProjectPath)
+    git(['commit', '-qm', 'main moves'], testProjectPath)
+    // Each worktree adds one commit of its own: one ahead.
+    for (const dir of [branchPath, detachedPath]) {
+      await writeFile(join(dir, 'own.md'), 'own\n')
+      git(['add', '-A'], dir)
+      git(['commit', '-qm', 'own work'], dir)
+    }
+
+    const wts = await fetchWorktrees()
+    const side = wts.find(w => w.branch === 'side')!
+    const detached = wts.find(w => w.branch === '(detached)')!
+    expect({ ahead: side.ahead, behind: side.behind }).toEqual({ ahead: 1, behind: 1 })
+    expect({ ahead: detached.ahead, behind: detached.behind }).toEqual({ ahead: 1, behind: 1 })
+  })
 })

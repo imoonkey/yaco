@@ -364,3 +364,31 @@ describe('getWorktreeStatuses', () => {
     expect(result.has('shared')).toBe(true)
   })
 })
+
+// --- git spawn concurrency ---
+
+describe('git concurrency', () => {
+  it('never runs more than 4 git processes at once across many worktrees', async () => {
+    const slugs = Array.from({ length: 12 }, (_, i) => `wt${i}`)
+    existsSyncMock.mockReturnValue(true)
+    let running = 0
+    let peak = 0
+    execFileMock.mockImplementation((_cmd: string, args: string[], _opts: unknown, cb: Function) => {
+      running++
+      peak = Math.max(peak, running)
+      setTimeout(() => {
+        running--
+        if (args[0] === 'worktree') {
+          cb(null, ['worktree /p', '', ...slugs.flatMap(s => [`worktree /p/.yaco/worktrees/${s}`, ''])].join('\n'), '')
+        } else cb(null, '', '')
+      }, 5)
+    })
+
+    const tasks = Object.fromEntries(slugs.map(s => [s, { worktree: s }]))
+    const results = await getWorktreeStatuses('/p', tasks)
+
+    expect(results.size).toBe(12)
+    expect([...results.values()].every(r => r.active)).toBe(true)
+    expect(peak).toBe(4)
+  })
+})

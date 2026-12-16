@@ -18,16 +18,35 @@ export interface WorktreeEntry {
   isPrimary: boolean // the main working tree (git always lists it first)
 }
 
-function git(cwd: string, args: string[]): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile('git', args, { cwd, timeout: 5000 }, (err, stdout) => {
-      if (err) return reject(err)
-      resolve(stdout)
-    })
-  })
+export interface AheadBehind {
+  ahead: number
+  behind: number
 }
 
-function parseAheadBehind(output: string): { ahead: number; behind: number } {
+// Each spawn blocks the event loop while the kernel copies this large process,
+// so a fan-out over many worktrees must not start every git call at once.
+const GIT_CONCURRENCY = 4
+let gitRunning = 0
+const gitWaiting: Array<() => void> = []
+
+async function git(cwd: string, args: string[]): Promise<string> {
+  if (gitRunning < GIT_CONCURRENCY) gitRunning++
+  else await new Promise<void>(resolve => gitWaiting.push(resolve)) // slot handed over by the finisher
+  try {
+    return await new Promise((resolve, reject) => {
+      execFile('git', args, { cwd, timeout: 5000 }, (err, stdout) => {
+        if (err) return reject(err)
+        resolve(stdout)
+      })
+    })
+  } finally {
+    const next = gitWaiting.shift()
+    if (next) next()
+    else gitRunning--
+  }
+}
+
+function parseAheadBehind(output: string): AheadBehind {
   const parts = output.trim().split('\t')
   return {
     behind: parseInt(parts[0], 10) || 0,
@@ -94,14 +113,37 @@ function inactive(branch: string): WorktreeStatus {
   return { active: false, dirty: false, branch, ahead: 0, behind: 0 }
 }
 
+/** Ahead/behind vs main of every local branch, from one git call. Empty when
+ *  the repo has no `main`. */
+export async function branchAheadBehind(primaryRoot: string): Promise<Map<string, AheadBehind>> {
+  const counts = new Map<string, AheadBehind>()
+  try {
+    const out = await git(primaryRoot, ['for-each-ref', '--format=%(refname) %(ahead-behind:main)', 'refs/heads'])
+    for (const line of out.split('\n')) {
+      const [ref, ahead, behind] = line.split(' ')
+      if (ref && ahead !== undefined && behind !== undefined) {
+        counts.set(ref.replace(/^refs\/heads\//, ''), { ahead: parseInt(ahead, 10) || 0, behind: parseInt(behind, 10) || 0 })
+      }
+    }
+  } catch { /* no main: callers fall back per worktree */ }
+  return counts
+}
+
 /** Resolve the working-tree status (dirty + ahead/behind vs main) of a single
- *  registered worktree. The caller guarantees `absPath` is a live worktree. */
-export async function worktreeStatus(absPath: string, branch: string): Promise<WorktreeStatus> {
+ *  registered worktree. The caller guarantees `absPath` is a live worktree.
+ *  `branchCounts` (from `branchAheadBehind`) saves the per-worktree rev-list;
+ *  a branch not in it (detached HEAD) is counted from the worktree. */
+export async function worktreeStatus(
+  absPath: string,
+  branch: string,
+  branchCounts: ReadonlyMap<string, AheadBehind> = new Map(),
+): Promise<WorktreeStatus> {
+  const known = branchCounts.get(branch)
   const [dirty, aheadBehind] = await Promise.all([
     git(absPath, ['status', '--porcelain'])
       .then(out => out.trim().length > 0)
       .catch(() => false),
-    git(absPath, ['rev-list', '--count', '--left-right', `main...HEAD`])
+    known ?? git(absPath, ['rev-list', '--count', '--left-right', `main...HEAD`])
       .then(parseAheadBehind)
       .catch(() => ({ ahead: 0, behind: 0 })),
   ])
@@ -145,7 +187,11 @@ export async function getWorktreeStatuses(
   const results = new Map<string, WorktreeStatus>()
   if (slugs.size === 0) return results
 
-  const registered = registeredPaths(await listRegisteredWorktrees(projectPath))
+  const [entries, branchCounts] = await Promise.all([
+    listRegisteredWorktrees(projectPath),
+    branchAheadBehind(projectPath),
+  ])
+  const registered = registeredPaths(entries)
 
   await Promise.all(
     [...slugs].map(async (slug) => {
@@ -155,7 +201,7 @@ export async function getWorktreeStatuses(
         results.set(slug, inactive(branch))
         return
       }
-      results.set(slug, await worktreeStatus(dir, branch))
+      results.set(slug, await worktreeStatus(dir, branch, branchCounts))
     }),
   )
   return results
