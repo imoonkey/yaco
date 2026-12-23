@@ -293,6 +293,7 @@ describe("a record without a field that its item needs", () => {
     expect(claude({ type: "unknown", subtype: "compact_boundary" })).toEqual([]);
     expect(codexItem({ type: "CommandExecution", command: ["ls"], exit_code: 0 })).toEqual([]);
     expect(codexItem({ type: "CommandExecution", id: "x" })).toEqual([]);
+    expect(codexItem({ type: "CommandExecution", id: "x", command: [] })).toEqual([]);
     expect(codexItem({ type: "Extension", id: "x" })).toEqual([]);
     expect(codexItem({ type: "McpToolCall", id: "x" })).toEqual([]);
   });

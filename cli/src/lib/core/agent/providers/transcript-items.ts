@@ -234,6 +234,7 @@ function claudeContents(e: Json): ChatContent[] {
 
 function codexCommand(command: Json): string {
   const argv = (command as Json[]).map(required);
+  required(argv[0]);
   const isShell = argv.length === 3 && /(^|\/)(ba|da|z)?sh$/.test(argv[0]!) && /^-l?c$/.test(argv[1]!);
   return isShell ? argv[2]! : argv.join(" ");
 }

@@ -42,7 +42,7 @@ export interface ChatPage {
  *  since. Neither asks for the newest page. */
 export type ChatCursor = { before: number } | { after: number };
 
-const OPEN_BRACE = 0x7b;
+const SPACE = 0x20;
 const CHUNK_BYTES = 256 * 1024;
 const PAGE_ITEMS = 60;
 const PAGE_SCAN_BYTES = 8 * 1024 * 1024;
@@ -76,9 +76,8 @@ async function readBytes(file: FileHandle, from: number, to: number): Promise<Bu
 }
 
 function itemsOf(record: Buffer, offset: number, parseLine: LineParser): ChatItem[] {
-  // Every record is a JSON object. A failed parse for each line that is not one
-  // would add up to seconds in a run of blank lines.
-  if (record[0] !== OPEN_BRACE) return [];
+  // A failed JSON parse per blank line would add up to seconds in a run of them.
+  if (!record.some((byte) => byte > SPACE)) return [];
   const { ts, contents } = parseLine(record.toString("utf-8"));
   return contents.map((content, n) => ({ key: `${offset}:${n}`, ts, ...content }));
 }

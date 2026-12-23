@@ -140,6 +140,12 @@ describe("unusual logs", () => {
     expect(all.items).toEqual(tail.items);
   });
 
+  it("leading whitespace does not hide a record", async () => {
+    writeFileSync(log, `${user("a")} ${user("b")}\t${user("c")}`);
+    expect(texts((await read()).items)).toEqual(["a", "b", "c"]);
+    expect((await read({ after: 0 })).items).toEqual((await read()).items);
+  });
+
   it("a record with 130 000 blocks reads the same forward and backward", async () => {
     const content = Array.from({ length: 130_000 }, () => ({ type: "text", text: "x" }));
     writeFileSync(log, `${JSON.stringify({ type: "assistant", message: { content } })}\n`);
