@@ -192,17 +192,18 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
       expect(recorded("keys")).toEqual(keys(pastes));
     });
 
-    it("presses no more key when a dialog opens during the wait for a mark", async () => {
-      // The mark comes, but the look that would see it finds the dialog, or its hook.
+    it("presses no more key when a dialog opens during the wait for a mark, also when it closes again", async () => {
+      const marked = holding("look [Image #1]");
+      // After the paste of the image: a look at the box, one at the dialog, then the mark.
+      ["box", "dialog", "marked"].forEach((name, i) => writeFileSync(at(name), [holding("look"), dialog, marked][i]!));
       showAfter("paste-1", holding("look"));
-      showAfter("paste-2", holding("look"));
-      writeFileSync(at("dialog"), dialog);
-      const fake = readFileSync(at("tmux"), "utf-8");
-      const waiting = "[ \"$(grep -c paste keys)\" = 2 ] && [ -e waited ]";
-      writeFileSync(at("tmux"), fake.replace("cat screen; next capture", `cat screen; next capture; ${waiting} && cp dialog screen; [ "$(grep -c paste keys)" = 2 ] && touch waited`));
-      await expect(sendExclusive("worker", "look", { images: ["/u/a.png"] })).rejects.toEqual(CONFLICT);
-      expect(existsSync(at("waited"))).toBe(true);
-      expect(readFileSync(at("screen"), "utf-8")).toBe(dialog);
+      writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("cat screen;", `if [ "$(grep -c paste keys)" = 2 ]; then
+    echo look >> looks
+    case $(grep -c look looks) in 1) cp box screen ;; 2) cp dialog screen ;; *) cp marked screen ;; esac
+  fi
+  cat screen;`));
+      await expect(sendExclusive("worker", "look", { images: ["/u/a.png"] })).rejects.toThrow("a dialog can be open there");
+      expect(recorded("looks")).toHaveLength(2);
       expect(recorded("keys")).toEqual(keys(2));
     });
 

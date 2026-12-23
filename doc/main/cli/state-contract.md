@@ -174,7 +174,7 @@ The status does not say what is on the screen. With two subagents that ask at on
 
 - **One writer.** All of them hold the lock `.send-<handle>.lock.d` in the sessions directory from the first look to the last key.
 - **`assertInputOpen` before each paste and before the Enter** (or the Escape). It reads the screen, then the state: the [input box](providers.md#input-box) is open, the status is one that the caller accepts, and `createdAt` is that of the session that had the name before the wait for the lock. Before the first paste the box is also empty, of image marks too. Else `CONFLICT`. It looks again for up to 1.5 s, because a repaint can hide the box.
-- **Images.** Each path of `send --image` is a paste behind the same look. After a path, the look also needs the mark of that image, and waits for it for up to 20 s. A dialog or a new status in that time stops the send. The look that finds the mark is the look that allows the next key. -> See: [providers.md](providers.md#images)
+- **Images.** Each path of `send --image` is a paste behind the same look. After a path, the look also needs the mark of that image, and waits for it for up to 20 s. A look without the box, or with a status that is not accepted, stops the send at once, also when the dialog closes again: in 1,900 looks at both providers no repaint hid the box during this wait. The look that finds the mark is the look that allows the next key. -> See: [providers.md](providers.md#images)
 - **A slash command never fails for this**: a detached helper tries again for up to 5 minutes.
 - A refusal after the first paste leaves text in the terminal, and its message says so.
 

@@ -49,7 +49,8 @@ export interface InputCheck {
   /** Also refuse while the box holds typed text: a paste would join it. */
   empty?: boolean;
   /** Wait until the box shows so many image marks. Before that Claude drops an Enter, and
-   *  images get their places in the order in which they are read. */
+   *  images get their places in the order in which they are read. A dialog that opens in
+   *  this long wait ends it, also when it closes again: no repaint hides the box here. */
   marks?: number;
   waitMs?: number;
 }
@@ -75,7 +76,7 @@ export function assertInputOpen(target: InputTarget, {
     // A draft of Codex that starts with blank lines reads as empty; its marks do not.
     const occupied = empty && (shown > 0 || hasTypedInput(screen, target.provider));
     if (open && !occupied && shown >= marks) return state;
-    if (Date.now() >= deadline) {
+    if (Date.now() >= deadline || (!open && marks > 0)) {
       throw new CliError(ErrCode.CONFLICT, !open
         ? "the terminal does not show its input box; a dialog can be open there"
         : occupied
