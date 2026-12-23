@@ -49,7 +49,7 @@ describe("cgroupEscapePrefix — the scope belongs to the server, not to a sessi
     expect(CGROUP_ESCAPE_PREFIX).toMatch(
       new RegExp(
         `^systemd-run --user --scope --unit=${ESCAPE_UNIT_PREFIX}[0-9a-f]{8} ` +
-          "--property=ManagedOOMPreference=avoid --collect --quiet " +
+          "--property=ManagedOOMPreference=avoid --property=OOMPolicy=continue --collect --quiet " +
           '--description="yaco tmux server \\(hosts every agent session\\)" $',
       ),
     );
@@ -66,6 +66,11 @@ describe("cgroupEscapePrefix — the scope belongs to the server, not to a sessi
     // Under slice-wide pressure oomd kills by size, and every agent session lives
     // here; the thrasher that caused the pressure is a different, smaller unit.
     expect(CGROUP_ESCAPE_PREFIX).toContain("--property=ManagedOOMPreference=avoid");
+  });
+
+  it("keeps the scope when the kernel OOM-kills one process in it", () => {
+    // systemd's default, OOMPolicy=stop, stops every session in the scope.
+    expect(CGROUP_ESCAPE_PREFIX).toContain("--property=OOMPolicy=continue");
   });
 });
 

@@ -20,13 +20,18 @@ export const ESCAPE_UNIT_PREFIX = "yaco-tmux-server-";
 /** `ManagedOOMPreference=avoid`: when the user slice is under memory pressure,
  *  systemd-oomd kills the LARGEST cgroup in it — not the one thrashing — and
  *  the scope hosting every agent session is always the largest. `avoid` makes
- *  it the last candidate rather than the first. */
+ *  it the last candidate rather than the first.
+ *
+ *  `OOMPolicy=continue`: when the kernel OOM killer takes one process in the
+ *  scope, the default (`stop`) makes systemd stop the whole scope, and every
+ *  agent session with it. `continue` limits the loss to that one process. */
 function escapeFlags(): string[] {
   return [
     "--user",
     "--scope",
     `--unit=${ESCAPE_UNIT_PREFIX}${randomUUID().slice(0, 8)}`,
     "--property=ManagedOOMPreference=avoid",
+    "--property=OOMPolicy=continue",
     "--collect",
     "--quiet",
   ];

@@ -136,7 +136,9 @@ caused it. Two fleet-wide session losses (2026-08-26, 2026-08-28) were exactly t
 `yaco-server` at `MemoryHigh=2G` + `MemorySwapMax=0` thrashing reclaim on a box with
 38 GB free, oomd taking the 10 GB agent scope first. The scope is additionally
 founded with `ManagedOOMPreference=avoid` (see `cli/src/lib/core/agent/tmux-escape.ts`),
-so under genuine memory shortage it is the last candidate, not the first.
+so under genuine memory shortage it is the last candidate, not the first. It also has
+`OOMPolicy=continue`: when the kernel OOM killer takes one process in the scope, systemd
+leaves the other sessions running. The default (`stop`) stops the whole scope.
 
 The runaway guard for the JS heap is V8's own `--max-old-space-size=1536` in
 `app/server/package.json`: it exits with a clean OOM trace, pressures nothing, and

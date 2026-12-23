@@ -1,3 +1,9 @@
+## 2026-12-23: One OOM kill no longer ends every agent session
+
+- The tmux server's scope is founded with `OOMPolicy=continue` (`cli/src/lib/core/agent/tmux-escape.ts`). It applies to a scope at its creation; a scope that is already running keeps its policy.
+- **Why:** on 2026-09-20 and 2026-12-16 the kernel OOM killer took one runaway python process that an agent had started. The systemd default, `OOMPolicy=stop`, then stopped the whole scope and every session in it.
+- **Verification:** two 200 MB probe scopes, each with a `sleep` and a python process that allocates 600 MB. With `stop` the scope ended; with `continue` only python died and the scope stayed active. cli unit suite and typecheck.
+
 ## 2026-12-16: The worktree list no longer stalls the server
 
 - `GET /api/worktrees/:project` (and the tasks route's worktree statuses) take ahead/behind vs main for every branch from one `git for-each-ref --format=%(ahead-behind:main)`; only a detached worktree still runs its own `rev-list`. The git calls in `lib/worktree.ts` run at most 4 at a time.
