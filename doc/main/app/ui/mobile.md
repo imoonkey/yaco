@@ -167,7 +167,7 @@ iOS Safari auto-zooms the viewport when an editable element receives focus if it
 
 ## Toasts
 
-On a narrow screen, toasts sit 96px above the bottom edge (`mobileOffset` in `ui/src/App.tsx`), so that they do not cover Stop and Send of the chat composer.
+In the mobile layouts, toasts sit 96px above the bottom edge (`MOBILE_TOAST_OFFSET` in `ui/src/App.tsx`), so that they do not cover Stop and Send of the chat composer.
 
 ## Overscroll
 

@@ -84,7 +84,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
       }))
     } catch (e) {
       // A request can fail after its text arrived, but a refusal comes before it.
-      const refused = e instanceof ApiError && e.status === 409
+      const refused = e instanceof ApiError && e.status < 500
       const delivered = !refused && getChatSession(name).sent.some(m => m.id === id && m.seen)
       updateChatSession(name, s => ({
         sent: s.sent.filter(m => m.id !== id), draft: delivered ? s.draft : joinDraft(draft, s.draft),

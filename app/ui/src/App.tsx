@@ -21,6 +21,7 @@ import type { WorkspaceVisibilityReport, AttachSessionIntent } from './workspace
 import type { Project } from './types'
 
 const STORAGE_KEY = 'yaco-ui-state'
+const MOBILE_TOAST_OFFSET = { bottom: 'calc(96px + env(safe-area-inset-bottom))' }
 
 function loadProject(): string {
   try {
@@ -484,7 +485,8 @@ function App() {
       <Toaster
         position="bottom-right"
         // Above the chat composer, whose Stop and Send are at the bottom of a phone.
-        mobileOffset={{ bottom: 'calc(96px + env(safe-area-inset-bottom))' }}
+        offset={isMobile ? MOBILE_TOAST_OFFSET : undefined}
+        mobileOffset={MOBILE_TOAST_OFFSET}
         toastOptions={{
           style: {
             background: 'var(--sol-editor-bg)',

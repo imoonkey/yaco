@@ -201,13 +201,14 @@ describe('sending', () => {
   })
   it.each([
     ['arrives', 'next', undefined],
-    ['is refused', 'continue\nnext', 'Not sent: waits for an answer'],
+    ['is refused with 409', 'continue\nnext', 'Not sent: waits for an answer'],
+    ['is refused with 404', 'continue\nnext', 'Not sent: waits for an answer'],
     ['fails after it arrived', 'next', undefined],
   ])('a record with the same text settles nothing until the request %s', async (outcome, text, alert) => {
     let settle = () => {}
     api.sendToSession.mockReturnValueOnce(new Promise<void>((resolve, reject) => {
       settle = outcome === 'arrives' ? resolve
-        : () => reject(outcome === 'is refused' ? new ApiError(409, { error: 'waits for an answer' }) : new Error('timeout'))
+        : () => reject(outcome.startsWith('is refused') ? new ApiError(Number(outcome.slice(-3)), { error: 'waits for an answer' }) : new Error('timeout'))
     }))
     mount()
     await tick()
