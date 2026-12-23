@@ -140,10 +140,11 @@ Returns session history for the History tab via the CLI, in the UI-facing shape.
 
 SSE broadcast registry + push helpers. The osascript desktop sink and the inbox `dispatch()` are gone.
 
-**Exports**: `broadcastAttention()`, `broadcastChange()`, `emitRefresh()`, `addSSEClient()`, `removeSSEClient()`
+**Exports**: `broadcastAttention()`, `broadcastChange()`, `broadcastChat()`, `emitRefresh()`, `addSSEClient()`, `removeSSEClient()`
 
 - `broadcastAttention(snapshot)` — pushes the projected `AttentionSnapshot` as an `attention` SSE event (handled client-side directly, so hidden tabs still get it)
 - `broadcastChange('ui-state:changed')` — typed re-fetch signal for other devices (ack/clear/pin mutations)
+- `broadcastChat(handle)` — there is something new to read in the chat of `handle`; no content
 - `emitRefresh(channel)` — lightweight channel-only refresh signal
 - `addSSEClient` / `removeSSEClient` — registry for `/api/notifications/stream`
 - No `emitNotification`, no per-item `notification` event, no `notifications:changed` event
@@ -210,6 +211,16 @@ Per-project filesystem watcher (chokidar) + global session/projects watchers.
 - Per-project `.gitignore` drives both OS-level watch pruning (above) and a defense-in-depth SSE filter via `gitignore.ts`. A pruned dir that a later `.gitignore` edit unignores is not retroactively watched until the next restart.
 - `.gitignore` changes trigger pattern reload + filetree refresh
 - `startProjectWatchers()` is async (primes the agent session path cache and loads gitignore patterns at startup)
+
+### chat-watch.ts (~80 lines)
+
+Watches the provider logs that a visible Chat reads now.
+
+**Exports**: `watchChatLog()`, `stopChatWatches()`, `LEASE_MS`, `JOIN_MS`
+
+- `watchChatLog(handle, path)` — called by each `/chat` read, before the log is read. It sets or renews one `fs.watch` on that file for 10 s, never on a folder. Another file (device and inode) moves the watch.
+- Changes of 50 ms are joined into one `broadcastChat(handle)`. The window is fixed, so steady writes do not hold it back.
+- A watch that cannot be set (`ENOSPC`) or fails is logged; the poll of the chat goes on. -> See: [../ui/chat-view.md](../ui/chat-view.md#transcript)
 
 ### worktree.ts (160 lines)
 

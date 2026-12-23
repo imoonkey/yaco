@@ -261,6 +261,21 @@ describe("log lookup", () => {
     expect(texts(page.items)).toEqual(["after the rewind"]);
   });
 
+  it("gives `onLog` the path, and reads what was appended while it waited", async () => {
+    writeFileSync(log, user("one"));
+    const paths: (string | null)[] = [];
+    const page = await readChatPage(session(), undefined, async (path) => {
+      paths.push(path);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      appendFileSync(log, user("two"));
+    });
+    expect(paths).toEqual([log]);
+    expect(page.ok && texts(page.value.items)).toEqual(["one", "two"]);
+
+    await readChatPage(session({ sessionId: PENDING_SESSION_ID }), undefined, async (path) => { paths.push(path); });
+    expect(paths).toEqual([log, null]);
+  });
+
   it("fails INVALID for a provider without a reader, and has one for every registered provider", async () => {
     expect(await readChatPage(session({ provider: "toString" }))).toMatchObject({ ok: false, code: "INVALID" });
     for (const provider of listProviderIds()) {

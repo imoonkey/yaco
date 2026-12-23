@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { serverHome } from './cleanup'
@@ -59,6 +59,17 @@ export class FakeSession {
   /** Columns and rows of its tmux window. */
   windowSize(): string {
     return execFileSync('tmux', ['display-message', '-p', '-t', `=${this.name}:`, '#{window_width}x#{window_height}'], { encoding: 'utf-8' }).trim()
+  }
+
+  /** How many inotify watches of the server are on its log. Linux only. */
+  watches(): number {
+    const mark = ` ino:${statSync(this.log).ino.toString(16)} `
+    const read = (path: string): string => { try { return readFileSync(path, 'utf-8') } catch { return '' } } // It ended.
+    const list = (path: string): string[] => { try { return readdirSync(path) } catch { return [] } }
+    return readdirSync('/proc')
+      .filter(pid => /^\d+$/.test(pid) && read(`/proc/${pid}/cmdline`).includes('server/src/index.ts'))
+      .flatMap(pid => list(`/proc/${pid}/fdinfo`).flatMap(fd => read(`/proc/${pid}/fdinfo/${fd}`).split('\n')))
+      .filter(line => line.startsWith('inotify ') && line.includes(mark)).length
   }
 
   setStatus(status: SeedSessionOpts['status'], extra: Partial<SeedSessionOpts> = {}): void {
