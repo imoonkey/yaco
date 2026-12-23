@@ -7,6 +7,8 @@
 import { isResolvedSessionId, recordOriginIfResolved } from "./origin.ts";
 import { readState, writeState } from "./session-state.ts";
 import { hasSession } from "./tmux.ts";
+import { applyToolEvent } from "./live-store.ts";
+import { keyArgument } from "./tool-input.ts";
 import { resolveWhoamiMatch } from "./whoami.ts";
 import { sleepSync } from "../sleep.ts";
 import { clampNotice, openTurn, PENDING_SESSION_ID, setStatus, type HookEvent, type SessionState } from "./model.ts";
@@ -48,6 +50,8 @@ export interface HookInput {
    *  provider-specific keys (`command`/`file_path`/`cmd`) for a permission tool.
    *  Narrowed by the pure notice extractors, never trusted structurally. */
   tool_input?: unknown;
+  /** Absent on a PermissionRequest. The log of the provider has the same id. */
+  tool_use_id?: string;
   /** The turn of the event: Claude, then Codex. */
   prompt_id?: string;
   turn_id?: string;
@@ -68,30 +72,12 @@ function questionNotice(toolInput: unknown): string | undefined {
   return typeof first?.question === "string" && first.question.trim() ? first.question : undefined;
 }
 
-/** A string or string[] argument rendered as one line, or undefined when neither. */
-function argString(value: unknown): string | undefined {
-  if (typeof value === "string" && value.trim()) return value;
-  if (Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === "string")) {
-    return (value as string[]).join(" ");
-  }
-  return undefined;
-}
-
 /** Extract the line-2 detail for a `blocked(permission)` edge: `${tool}: ${arg}`.
- *  Provider-aware key pick — Claude `command` (Bash) / `file_path` (Edit/Write),
- *  Codex `cmd` (`exec_command`) — falling back to the first string-ish arg. Pure
- *  `tool_input`-derived: returns undefined when there is no arg to show, so a
+ *  Pure `tool_input`-derived: returns undefined when there is no arg to show, so a
  *  payload-less re-affirmation never overwrites a richer existing notice. The
  *  bare tool name is handled by the caller (fills only an empty notice). */
 function permissionNotice(toolName: string | undefined, toolInput: unknown): string | undefined {
-  const ti = toolInput && typeof toolInput === "object" ? (toolInput as Record<string, unknown>) : {};
-  let keyArg = argString(ti.command) ?? argString(ti.cmd) ?? argString(ti.file_path);
-  if (!keyArg) {
-    for (const value of Object.values(ti)) {
-      keyArg = argString(value);
-      if (keyArg) break;
-    }
-  }
+  const keyArg = keyArgument(toolInput);
   if (!keyArg) return undefined;
   return toolName ? `${toolName}: ${keyArg}` : keyArg;
 }
@@ -282,7 +268,7 @@ export function processHookEvent(
   );
 }
 
-/** Read-apply-write loop for a known handle, with Stop debounce. Extracted
+/** Apply an event to a known handle: its status, then the tools that run. Extracted
  *  from runHookEvent so tests can drive the debounce without needing a live
  *  tmux session backing deriveHandle. Async because the Claude idle path reads
  *  the Stop transcript tail to fill the "Your turn" notice. */
@@ -291,8 +277,16 @@ export async function runHookEventForHandle(
   eventName: string,
   input: HookInput,
 ): Promise<void> {
-  let state = readState(handle);
+  const state = readState(handle);
   if (!state) return;
+  await changeState(handle, state, eventName, input);
+  // Also for an event that is late for the status: it ends only its own tool.
+  const turn = turnOf(input);
+  if (turn) applyToolEvent(handle, eventName as HookEvent, turn, input);
+}
+
+/** Read-apply-write loop, with Stop debounce. */
+async function changeState(handle: string, state: SessionState, eventName: string, input: HookInput): Promise<void> {
 
   // Stop/StopFailure debounce: a late Stop for turn N can race with the
   // UserPromptSubmit for turn N+1. Pause briefly, then re-read; if the state

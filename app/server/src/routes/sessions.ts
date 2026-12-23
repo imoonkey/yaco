@@ -12,9 +12,10 @@ import { fail } from '../lib/response'
 import { extractWorktreeSlug } from '../lib/worktree'
 import { isPathDescendantOrEqual } from '../lib/agent'
 import { emitRefresh } from '../lib/notify'
-import { watchChatLog } from '../lib/chat-watch'
+import { watchChat } from '../lib/chat-watch'
 import { readComposer } from 'yaco-cli/core/agent/composer'
 import { hasTypedInput, suggestedReply, suggestsReplies } from 'yaco-cli/core/agent/input-box'
+import { readLiveTurn, runningToolsDir, type LiveTurn } from 'yaco-cli/core/agent/live'
 import { readChatPage, type ChatCursor } from 'yaco-cli/core/agent/transcript'
 import { WORKTREES_DIR } from 'yaco-cli/core/paths'
 import { join } from 'node:path'
@@ -167,8 +168,9 @@ function parseChatCursor(before: string[] = [], after: string[] = []): ChatCurso
   return before.length > 0 ? { before: offset } : { after: offset }
 }
 
-/** One page of an agent session's chat, read from its provider log. A read also keeps
- *  the watch on that log alive, which signals what comes next. */
+/** One page of an agent session's chat, read from its provider log, and what the agent
+ *  does right now. A read also keeps the watches on both alive, which signal what comes
+ *  next. */
 app.get('/:handle/chat', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
@@ -176,8 +178,16 @@ app.get('/:handle/chat', async (c) => {
   if (cursor === null) return fail(c, 400, 'give at most one of before and after, as a byte offset')
   const state = await readSessionState(handle)
   if (!state) return fail(c, 404, `no agent session named "${handle}"`)
-  const page = await readChatPage(state, cursor, path => watchChatLog(handle, path))
-  return page.ok ? c.json(page.value) : fail(c, 500, page.message)
+  let live: LiveTurn | null = null
+  const page = await readChatPage(state, cursor, async (log) => {
+    await Promise.all([watchChat(handle, 'log', log), watchChat(handle, 'tools', runningToolsDir(handle))])
+    // Before the log: a call that ends in between has its result in the page.
+    live = await readLiveTurn(state).catch((e: unknown) => {
+      console.warn(`[sessions] cannot read the running tools of ${handle}:`, e)
+      return null
+    })
+  })
+  return page.ok ? c.json({ ...page.value, live }) : fail(c, 500, page.message)
 })
 
 /** What a message to the agent can name: its skills and commands, and their tokens. */

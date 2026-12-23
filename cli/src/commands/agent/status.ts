@@ -3,7 +3,7 @@ import { isIdle, showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { turnStateFromTranscript, type TranscriptTurnState } from "../../lib/core/agent/providers/output.ts";
 import { getProvider, hasProvider, listProviders } from "../../lib/core/agent/providers/index.ts";
 import { isResolvedSessionId, recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
-import { readState, writeState, isStale, deleteState, cleanupOrphanBreadcrumbs, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
+import { readState, writeState, isStale, deleteState, cleanupOrphans, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
 import { validateName, setStatus, PENDING_SESSION_ID, type SessionState, type RuntimeSessionState } from "../../lib/core/agent/model.ts";
 import { resolveProjectForPath, toSessionRow, type AgentSessionRow, type ProjectRef } from "../../lib/core/agent/index.ts";
 import { readProjects } from "../../lib/core/paths/index.ts";
@@ -375,7 +375,7 @@ export async function list(options: ListOptions = {}): Promise<string> {
   // One tmux + ps read serves the dead-filter and every resolver below.
   const probe = snapshotTmuxProbe();
 
-  // GC + breadcrumb cleanup ONLY in the mutating path. The PID guard makes
+  // GC + orphan cleanup ONLY in the mutating path. The PID guard makes
   // deletion socket-safe: a `list` run on the wrong tmux socket sees every
   // session as dead via has-session, but must not wipe state for live processes.
   if (options.reconcile) {
@@ -385,7 +385,7 @@ export async function list(options: ListOptions = {}): Promise<string> {
         deleteState(session.handle);
       }
     }
-    if (isTmuxAvailable()) cleanupOrphanBreadcrumbs();
+    if (isTmuxAvailable()) cleanupOrphans();
   }
 
   // Filter confirmed-dead sessions out of the view (keep anything not confirmed

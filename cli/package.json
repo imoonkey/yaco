@@ -81,6 +81,11 @@
       "types": "./dist/lib/core/agent/providers/summary-read.d.ts",
       "default": "./dist/lib/core/agent/providers/summary-read.js"
     },
+    "./core/agent/live": {
+      "development": "./src/lib/core/agent/live.ts",
+      "types": "./dist/lib/core/agent/live.d.ts",
+      "default": "./dist/lib/core/agent/live.js"
+    },
     "./core/agent/transcript": {
       "development": "./src/lib/core/agent/providers/transcript.ts",
       "types": "./dist/lib/core/agent/providers/transcript.d.ts",

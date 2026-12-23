@@ -16,6 +16,8 @@ const page = (start: number, end: number, items: ChatItem[], logId: string | nul
 
 const held = (...args: Parameters<typeof page>): Transcript => ({ ...page(...args), epoch: 7 })
 
+const NONE: ReadonlySet<string> = new Set()
+
 describe('page merge', () => {
   const now = held(100, 200, [user(100)])
 
@@ -60,17 +62,33 @@ describe('tool groups', () => {
       tools.map(([action, summary], i) => ({
         tool: tool(i, `c${i}`, action, summary) as ToolCall['tool'], result: result(i, `c${i}`) as ToolCall['result'],
       }))
-    expect(toolGroupLabel(calls(['run', 'ls']))).toBe('Ran 1 command')
-    expect(toolGroupLabel(calls(['edit', 'a.ts'], ['run', 'x'], ['edit', 'a.ts'], ['run', 'y'])))
+    expect(toolGroupLabel(calls(['run', 'ls']), NONE)).toBe('Ran 1 command')
+    expect(toolGroupLabel(calls(['edit', 'a.ts'], ['run', 'x'], ['edit', 'a.ts'], ['run', 'y']), NONE))
       .toBe('Ran 2 commands, made 2 edits')
-    expect(toolGroupLabel(calls(['read', 'x'], ['other', 'y']))).toBe('Looked up 1 item, used 1 tool')
+    expect(toolGroupLabel(calls(['read', 'x'], ['other', 'y']), NONE)).toBe('Looked up 1 item, used 1 tool')
+  })
+})
+
+describe('a call that runs', () => {
+  const label = (running: string[], ...items: ChatItem[]) => {
+    const [block] = toBlocks(items)
+    return block?.kind === 'tools' ? toolGroupLabel(block.steps, new Set(running)) : null
+  }
+  it('is said to run, after what is done', () => {
+    expect(label(['a'], tool(1, 'a'))).toBe('Running 1 command')
+    expect(label(['c'], tool(1, 'a'), result(2, 'a'), tool(3, 'b'), result(4, 'b'), tool(5, 'c'))).toBe('Ran 2 commands, running 1')
+    expect(label(['b', 'c'], tool(1, 'a'), result(2, 'a'), tool(3, 'b', 'edit'), tool(4, 'c', 'read'))).toBe('Ran 1 command, making 1 edit, looking up 1 item')
+    expect(label(['b'], tool(1, 'a', 'edit'), result(2, 'a'), tool(3, 'b'), tool(4, 'c'))).toBe('Made 1 edit, running 1 command, requested 1 command')
+  })
+  it('does not run any more when it has a result', () => {
+    expect(label(['a'], tool(1, 'a'), result(2, 'a'))).toBe('Ran 1 command')
   })
 })
 
 describe('a call with no result', () => {
   const label = (...items: ChatItem[]) => {
     const [block] = toBlocks(items)
-    return block?.kind === 'tools' ? toolGroupLabel(block.steps) : null
+    return block?.kind === 'tools' ? toolGroupLabel(block.steps, NONE) : null
   }
   it('is not said to be done', () => {
     expect(label(tool(1, 'a'))).toBe('Requested 1 command')
@@ -94,11 +112,11 @@ describe('thoughts', () => {
   it('do not part a run of calls, and count as none', () => {
     const blocks = toBlocks([tool(1, 'a'), result(2, 'a'), thought(3), tool(4, 'b'), result(5, 'b')])
     expect(blocks).toHaveLength(1)
-    expect(blocks[0]!.kind === 'tools' && [blocks[0]!.steps.length, toolGroupLabel(blocks[0]!.steps)]).toEqual([3, 'Ran 2 commands'])
+    expect(blocks[0]!.kind === 'tools' && [blocks[0]!.steps.length, toolGroupLabel(blocks[0]!.steps, NONE)]).toEqual([3, 'Ran 2 commands'])
   })
   it('alone say what they are', () => {
     const [block] = toBlocks([user(1), thought(2)]).slice(1)
-    expect(block!.kind === 'tools' && toolGroupLabel(block!.steps)).toBe('Thought')
+    expect(block!.kind === 'tools' && toolGroupLabel(block!.steps, NONE)).toBe('Thought')
   })
 })
 

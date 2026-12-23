@@ -199,17 +199,17 @@ export const NOTICE_MAX = 2000;
 
 /** Sanitize + clamp line-2 content for `SessionState.notice`. Strips ANSI / C0 /
  *  C1 controls (via stripAnsi), collapses all whitespace + newlines to single
- *  spaces, trims, and cuts to NOTICE_MAX chars with a trailing ellipsis. Pure —
+ *  spaces, trims, and cuts to `max` chars with a trailing ellipsis. Pure —
  *  no tmux/hook deps — so it lives here and is re-exported for app/server. */
-export function clampNotice(text: string): string {
+export function clampNotice(text: string, max = NOTICE_MAX): string {
   const cleaned = stripAnsi(text).replace(/\s+/g, " ").trim();
   // Count + slice by Unicode codepoints (not UTF-16 code units), so the bound is
   // consistent for non-BMP text (emoji, CJK-ext) and a char at the boundary is
   // never split into a lone surrogate — the notice is durable in events.jsonl,
   // where a lone surrogate would be invalid UTF-8.
   const cps = [...cleaned];
-  if (cps.length <= NOTICE_MAX) return cleaned;
-  return `${cps.slice(0, NOTICE_MAX).join("")}…`;
+  if (cps.length <= max) return cleaned;
+  return `${cps.slice(0, max).join("")}…`;
 }
 
 export function shortHash(): string {

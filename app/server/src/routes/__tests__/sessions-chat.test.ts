@@ -99,7 +99,7 @@ describe('GET /:handle/chat', () => {
     expect(older).toMatchObject({ start: 0, end: second, items: [{ text: 'one' }] })
 
     const poll = await (await sessionRoutes.request(`/reader/chat?after=${page.end}`)).json()
-    expect(poll).toEqual({ logId: 'id-reader', items: [], start: page.end, end: page.end })
+    expect(poll).toEqual({ logId: 'id-reader', items: [], start: page.end, end: page.end, live: null })
   })
 
   it('a read makes the next change of the log signal its session', async () => {
@@ -115,11 +115,44 @@ describe('GET /:handle/chat', () => {
     removeSSEClient(client)
   })
 
+  it('tells what the agent does now, and signals when that changes', async () => {
+    const signals: string[] = []
+    const client = (event: string, data: string) => { if (event === 'chat') signals.push(data) }
+    addSSEClient(client)
+    const turn = { id: 'A', startedAt: '2026-12-23T10:00:00.000Z' }
+    writeState('busy', 'processing', { turn })
+    const dir = join(home, 'yaco', 'running', 'busy')
+    mkdirSync(dir, { recursive: true })
+    const live = async () => (await (await sessionRoutes.request('/busy/chat')).json()).live
+    expect(await live()).toEqual({ turn: 'A', startedAt: turn.startedAt, tools: [] })
+
+    const tool = { id: 't1', tool: 'Bash', detail: 'sleep 8', startedAt: turn.startedAt }
+    writeFileSync(join(dir, 'A.t1.json'), JSON.stringify(tool))
+    await vi.waitFor(() => expect(signals).toEqual(['busy']))
+    expect((await live()).tools).toEqual([tool])
+
+    writeState('busy', 'idle', { turn })
+    expect(await live()).toBeNull()
+    removeSSEClient(client)
+  })
+
+  it('answers with the page also when the running tools cannot be read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    writeState('reader', 'processing', { turn: { id: 'A', startedAt: '2026-12-23T10:00:00.000Z' } })
+    mkdirSync(join(home, 'yaco', 'running', 'reader', 'A.t1.json'), { recursive: true })
+    const res = await sessionRoutes.request('/reader/chat')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ logId: 'id-reader', live: null })
+    expect(warn).toHaveBeenCalledOnce()
+    warn.mockRestore()
+    writeState('reader', 'idle')
+  })
+
   it('returns an empty page for a session that has no log', async () => {
     writeState('fresh', 'starting')
     const res = await sessionRoutes.request('/fresh/chat')
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ logId: null, items: [], start: 0, end: 0 })
+    expect(await res.json()).toEqual({ logId: null, items: [], start: 0, end: 0, live: null })
   })
 
   it.each(['before=-1', 'after=1.5', 'before=x', 'after=', 'after=1e3', 'before=99999999999999999999', 'before=1&after=1', 'after=0&after=bad', 'before=0&before=0'])(

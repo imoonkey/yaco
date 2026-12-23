@@ -9,6 +9,7 @@ export {
   getYacoHome,
   projectsFile,
   sessionsDir,
+  runningDir,
   originsDir,
   uiStateDir,
   webPushFile,

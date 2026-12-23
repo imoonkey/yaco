@@ -29,6 +29,7 @@ ${YACO_HOME:-~/.yaco}/
     <id>/
       events.jsonl           # append-only event stream (yc-events-jsonl)
   sessions/                  # yaco agent session state: <handle>.json
+  running/<handle>/          # the tool calls that run now, one file each (mode 0600)
   shell-sessions/            # workflow-managed tmux shell sessions: <id>.json
   ui-state/                  # cross-device shared UI state
     pinned-sessions.json     # per-project ordered session pins

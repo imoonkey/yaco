@@ -102,6 +102,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "originsDir",
         "projectEventsFile",
         "projectsFile",
+        "runningDir",
         "sessionsDir",
         "shellSessionsDir",
         "uiStateDir",
@@ -417,6 +418,25 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "readInputBox",
         "suggestedReply",
         "suggestsReplies",
+      ],
+    },
+  },
+  // What runs in a session now. The writer is `live-store.ts`, which no export reaches.
+  "./core/agent/live": {
+    files: [
+      "src/lib/core/agent/live.ts",
+      "src/lib/core/paths/yaco-home.ts",
+    ],
+    externals: ["node:fs/promises", "node:os", "node:path"],
+    names: {
+      "src/lib/core/agent/live.ts": [
+        "LiveTurn",
+        "RunningTool",
+        "isOfTurn",
+        "readLiveTurn",
+        "runningToolsDir",
+        "runningToolsRoot",
+        "toolFile",
       ],
     },
   },

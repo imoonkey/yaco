@@ -56,6 +56,27 @@ Hooks are separate processes and an interrupted turn has no `Stop`, so an event 
 
 An event with no turn id, with one that does not match `[A-Za-z0-9_-]{1,128}`, or of a subagent (`agent_id`) keeps the last-event rule.
 
+### Running tools
+
+```
+${YACO_HOME:-~/.yaco}/running/<handle>/<turn>.<call>.json    { id, tool, detail, startedAt }
+```
+
+One small file for each call that runs, written by the same hooks (`live-store.ts`) and read by `readLiveTurn` (`live.ts`). `id` is the id of the call in the provider log. `detail` is its command, file, pattern or query in one line of at most 300 characters; for a patch of Codex, the files in it.
+
+| Event | Action |
+|---|---|
+| `UserPromptSubmit` | make the folder, delete the files of other turns |
+| `PreToolUse` | write the file |
+| `PostToolUse`, `PostToolUseFailure` | delete the file |
+| `Stop`, `StopFailure` | delete the files of its own turn |
+
+- **It is not in the state file.** A `Stop` gives up when that file changed in its pause, and each change of it wakes the attention engine. So a tool cannot hold back the idle state or cause a notification.
+- **A file for each call**, so two hooks that run at the same time never touch the same one, and a late event touches only its own turn. A reader takes only the files of the open `turn`, and none while the session is not `processing` or `blocked`.
+- Events of a subagent, with no turn id, or with a call id that does not match `[A-Za-z0-9_-]{1,128}` write nothing.
+- A call that was interrupted or declined gets no `PostToolUse`, in both providers. Its file stays until the next prompt. So a reader that knows the log also checks it for a result.
+- A command can hold a secret: the folder is 0700, the files are 0600. The folder goes with the state file (`kill`, reconcile), moves with a `rename`, and `list --reconcile` deletes one that has no session.
+
 ### Session Lineage (`spawnedBy` / `parentSession`)
 
 Captured once at `start()` before the first state write, derived from the
@@ -154,7 +175,7 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 
 - Collection view of live sessions. Default scope is the cwd subtree; `--all` spans every project; `--path <path>` scopes to an explicit subtree. `--all` and `--path` are mutually exclusive — passing both exits non-zero (`USAGE`).
 - **Default is a PURE READ.** It resolves each session read-only (`resolveSession`): liveness check (for the dead/visible verdict only), state read, capture-based status refinement **for display**, and in-memory metadata backfill. It **never** deletes a state file and **never** persists a status/backfill correction. Confirmed-dead sessions are filtered out of the returned rows, but their files are left untouched.
-- **`--reconcile` is the single mutation point.** Only this path performs side effects: it GCs confirmed-dead tombstones (`deleteState`), cleans orphan breadcrumbs, and persists stale-status / metadata corrections (`writeState`) via `reconcileSession`. A `crashed` tombstone is **never** GC'd here — `resolveDetail` short-circuits it as dead-but-retained so the app can observe the crash. The app server's 60s session-reconciler loop is the intended caller; everything else (UI display reads, polling) uses the pure default.
+- **`--reconcile` is the single mutation point.** Only this path performs side effects: it GCs confirmed-dead tombstones (`deleteState`), cleans orphan breadcrumbs and running tools, and persists stale-status / metadata corrections (`writeState`) via `reconcileSession`. A `crashed` tombstone is **never** GC'd here — `resolveDetail` short-circuits it as dead-but-retained so the app can observe the crash. The app server's 60s session-reconciler loop is the intended caller; everything else (UI display reads, polling) uses the pure default.
 - **GC is socket-safe.** `tmux has-session` is scoped to one tmux socket and yaco pins none, so a `list` whose `$TMUX` points at the wrong tmux server would see every live session as "dead". Even under `--reconcile`, deletion is gated on `confirmedDead()` = tmux reports gone **AND** the recorded PID is not running (`isProcessAlive`, a socket-independent `process.kill(pid, 0)` probe). A live process is never GC'd, regardless of which socket the caller can see. The pure default never deletes at all.
 - Returns an array of `AgentSessionRow` (not raw state): each row adds the resolved `project`/`projectPath` (longest-prefix match against the project registry; basename fallback for unregistered paths) to the session fields, and passes through valid `spawnedBy`/`parentSession`. Text mode renders a `name  status  project` table.
 - **Row order is ascending by `name`** and is part of the contract, not an accident of the directory read. -> See: [architecture.md#read-ordering](architecture.md#read-ordering).

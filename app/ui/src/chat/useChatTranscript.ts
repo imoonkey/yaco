@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { fetchChatPage } from '../hooks/useApi'
 import { addSSEListener } from '../hooks/useSSE'
+import type { LiveTurn } from './live'
 import { mergeNewer, mergeOlder, type Transcript } from './transcript'
 
 const BUSY_POLL_MS = 1000
@@ -37,6 +38,8 @@ export interface TranscriptOptions {
 export function useChatTranscript(handle: string, { cached, visible, busy, wantOlder, onRead }: TranscriptOptions): {
   /** Null until the first page arrives, if there is no cached one. */
   page: Transcript | null
+  /** What the agent did at the last read; null while the page is not current. */
+  live: LiveTurn | null
   /** The page was read since the pane is on screen, and is not known to be of an old log.
    *  If not, the log can be longer or another one. */
   current: boolean
@@ -44,12 +47,16 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
   failed: boolean
 } {
   const [page, setPage] = useState(cached)
+  const [live, setLive] = useState<LiveTurn | null>(null)
   const [current, setCurrent] = useState(false)
   const [failed, setFailed] = useState(false)
   const held = useRef(cached)
   const documentVisible = useDocumentVisible()
   const polling = visible && documentVisible
-  if (current && !polling) setCurrent(false)
+  if (current && !polling) {
+    setCurrent(false)
+    setLive(null)
+  }
 
   useEffect(() => {
     if (!polling) return
@@ -87,10 +94,11 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
     }
     const readNewer = async (): Promise<void> => {
       const current = held.current
-      const newer = await fetchChatPage(handle, current && !stale ? { after: current.end } : null, abort.signal)
+      const { live: now, ...newer } = await fetchChatPage(handle, current && !stale ? { after: current.end } : null, abort.signal)
       if (abort.signal.aborted) return
       stale = false
       hold(mergeNewer(current, newer))
+      setLive(shown => (JSON.stringify(shown) === JSON.stringify(now) ? shown : now))
       setCurrent(true)
     }
     // Two steps with a failure each: history that cannot be read must not hold up
@@ -126,5 +134,5 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
     }
   }, [handle, polling, busy, wantOlder, onRead])
 
-  return { page, current, failed }
+  return { page, live, current, failed }
 }

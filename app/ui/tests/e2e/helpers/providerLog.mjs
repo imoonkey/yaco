@@ -21,6 +21,8 @@ export const RECORDS = {
       claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command, description: 'Run it' } }]),
       claudeRecord(n, 'user', [{ type: 'tool_result', tool_use_id: `toolu_${n}`, content: failed ? `Exit code 1\n${output}` : output, is_error: failed }]),
     ],
+    /** What the log has of a command while it runs: Codex logs it only at its end. */
+    running: (n, command) => [claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command, description: 'Run it' } }])],
     edit: (n, path, before, after) => [
       claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Edit', input: { file_path: path, old_string: before, new_string: after } }]),
       {
@@ -43,6 +45,7 @@ export const RECORDS = {
       parsed_cmd: [{ type: 'unknown', cmd: command }], source: 'unified_exec_startup',
       status: failed ? 'failed' : 'completed', aggregated_output: output, exit_code: failed ? 1 : 0, duration: { secs: 1, nanos: 0 },
     })],
+    running: () => [],
     edit: (n, path, before, after) => [codexItem(n, {
       type: 'FileChange', status: 'completed', stdout: 'Success. Updated the following files.', stderr: '',
       changes: { [path]: { type: 'update', unified_diff: `@@ -1 +1 @@\n-${before}\n+${after}\n`, move_path: null } },

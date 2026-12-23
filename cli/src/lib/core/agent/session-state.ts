@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync, statSync } from "fs";
 import { join } from "path";
 import { sessionsDir } from "../paths/yaco-home.ts";
+import { deleteRunningTools, moveRunningTools, runningToolsHandles } from "./live-store.ts";
 import type { SessionState } from "./model.ts";
 
 export type { SessionState, SessionStatus } from "./model.ts";
@@ -52,6 +53,7 @@ export function readState(handle: string): SessionState | null {
 export function deleteState(handle: string): void {
   const path = statePath(handle);
   if (existsSync(path)) unlinkSync(path);
+  deleteRunningTools(handle);
   cleanupBreadcrumbs(handle);
 }
 
@@ -109,8 +111,12 @@ function cleanupBreadcrumbs(handle: string): void {
   } catch { /* best effort */ }
 }
 
-/** Remove breadcrumbs whose target state file no longer exists (post-crash cleanup). */
-export function cleanupOrphanBreadcrumbs(): void {
+/** Remove running tools and breadcrumbs whose state file no longer exists: a clean exit
+ *  deletes only the state file, and a crash leaves them too. */
+export function cleanupOrphans(): void {
+  for (const handle of runningToolsHandles()) {
+    if (!existsSync(statePath(handle))) deleteRunningTools(handle);
+  }
   const dir = sessionsRoot();
   if (!existsSync(dir)) return;
   try {
@@ -170,6 +176,7 @@ export function renameState(
   // deletes old file between tmux rename and state rename, leaving no file.
   state.handle = newHandle;
   writeState(state);
+  moveRunningTools(oldHandle, newHandle);
 
   // Delete old file (may already be gone if GC raced us — that's fine)
   const oldPath = statePath(oldHandle);

@@ -1,0 +1,208 @@
+/** The tools that run now: the files that the hooks of a session leave, and their read. */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runHookEventForHandle, type HookInput } from "../src/lib/core/agent/hook-event.ts";
+import { readLiveTurn, runningToolsDir } from "../src/lib/core/agent/live.ts";
+import { setStatus, type SessionState } from "../src/lib/core/agent/model.ts";
+import {
+  cleanupOrphans, deleteState, readState, renameState, statePath, writeState,
+} from "../src/lib/core/agent/session-state.ts";
+
+const H = "live-test";
+const ORIGINAL = process.env["YACO_AGENT_SESSIONS_DIR"];
+let root: string;
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "yaco-live-"));
+  process.env["YACO_AGENT_SESSIONS_DIR"] = root;
+  writeState({
+    handle: H, provider: "claude", sessionPath: "/tmp/whatever", pid: 0, sessionId: "s", status: "idle",
+    createdAt: "2026-06-01T00:00:00.000Z",
+  });
+});
+afterEach(() => {
+  if (ORIGINAL === undefined) delete process.env["YACO_AGENT_SESSIONS_DIR"];
+  else process.env["YACO_AGENT_SESSIONS_DIR"] = ORIGINAL;
+  rmSync(root, { recursive: true, force: true });
+});
+
+const hook = (event: string, turn: string, input: HookInput = {}) => runHookEventForHandle(H, event, { prompt_id: turn, ...input });
+const call = (id: string, command = `cmd ${id}`): HookInput => ({ tool_name: "Bash", tool_use_id: id, tool_input: { command } });
+const files = () => (existsSync(runningToolsDir(H)) ? readdirSync(runningToolsDir(H)).sort() : []);
+const live = () => readLiveTurn(readState(H) as SessionState);
+const ids = async () => (await live())?.tools.map((tool) => tool.id);
+
+describe("a turn", () => {
+  it("shows each call from its start to its end, also when several run", async () => {
+    await hook("UserPromptSubmit", "A");
+    expect((await live())!.tools).toEqual([]);
+    await hook("PreToolUse", "A", call("t1", "sleep 8;\n seq 1 30"));
+    await hook("PreToolUse", "A", call("t2"));
+    expect(await live()).toMatchObject({
+      turn: "A", startedAt: readState(H)!.turn!.startedAt,
+      tools: [{ id: "t1", tool: "Bash", detail: "sleep 8; seq 1 30" }, { id: "t2" }],
+    });
+    await hook("PostToolUse", "A", call("t1"));
+    expect(await ids()).toEqual(["t2"]);
+    await hook("PostToolUseFailure", "A", call("t2"));
+    expect(await ids()).toEqual([]);
+  });
+
+  it("keeps its clock and its tools over a permission and a queued prompt", async () => {
+    await hook("UserPromptSubmit", "A");
+    await hook("PreToolUse", "A", call("t1"));
+    const before = await live();
+    await hook("PermissionRequest", "A", call("t1"));
+    expect(readState(H)!.status).toBe("blocked");
+    expect(await live()).toEqual(before);
+    await hook("UserPromptSubmit", "A");
+    expect(await live()).toEqual(before);
+  });
+
+  it("leaves no tool after its Stop, also not of a call with no end", async () => {
+    await hook("UserPromptSubmit", "A");
+    await hook("PreToolUse", "A", call("t1"));
+    await hook("Stop", "A");
+    expect(await live()).toBeNull();
+    expect(files()).toEqual([]);
+  });
+
+  it("that a background task starts has no prompt event", async () => {
+    await hook("PreToolUse", "A", call("t1"));
+    expect(await ids()).toEqual(["t1"]);
+  });
+
+  it("is over when something else than a hook says so", async () => {
+    await hook("UserPromptSubmit", "A");
+    await hook("PreToolUse", "A", call("t1"));
+    for (const status of ["idle", "crashed"] as const) {
+      const state = readState(H)!;
+      setStatus(state, status);
+      expect(await readLiveTurn(state)).toBeNull();
+    }
+    // The fallback of the wrapper writes the status only.
+    expect(await readLiveTurn({ ...readState(H)!, status: "crashed" })).toBeNull();
+  });
+});
+
+describe("two turns", () => {
+  it("an interrupted turn, which has no Stop, leaves nothing to the next one", async () => {
+    for (const status of ["processing", "idle"]) {
+      await hook("UserPromptSubmit", `A-${status}`);
+      await hook("PreToolUse", `A-${status}`, call("t1"));
+      if (status === "idle") {
+        const state = readState(H)!;
+        setStatus(state, "idle");
+        writeState(state);
+        setStatus(state, "processing"); // The hint of a send.
+        expect(await readLiveTurn(state)).toBeNull();
+      }
+      await hook("UserPromptSubmit", `B-${status}`);
+      expect(await live()).toMatchObject({ turn: `B-${status}`, tools: [] });
+      expect(files()).toEqual([]);
+    }
+  });
+
+  it("late events of the turn before touch neither the tools nor the clock", async () => {
+    await hook("UserPromptSubmit", "A");
+    await hook("PreToolUse", "A", call("t1"));
+    await hook("UserPromptSubmit", "B");
+    await hook("PreToolUse", "B", call("t2"));
+    const before = await live();
+    await hook("Stop", "A");
+    await hook("PostToolUse", "A", call("t2"));
+    await hook("PreToolUse", "A", call("t3"));
+    expect(await live()).toEqual(before);
+  });
+
+  it("a PostToolUse after the Stop makes no folder and no turn", async () => {
+    await hook("PostToolUse", "A", call("t1"));
+    expect(existsSync(runningToolsDir(H))).toBe(false);
+    await hook("UserPromptSubmit", "A");
+    await hook("Stop", "A");
+    await hook("PostToolUse", "A", call("t1"));
+    expect(await live()).toBeNull();
+  });
+});
+
+it("a call that starts or ends in the pause of a Stop does not hold the idle state back", async () => {
+  await hook("UserPromptSubmit", "A");
+  await hook("PreToolUse", "A", call("t1"));
+  const stop = hook("Stop", "A"); // It has read the state when this returns.
+  await hook("PostToolUse", "A", call("t1"));
+  await stop;
+  expect(readState(H)!.status).toBe("idle");
+});
+
+describe("what is written", () => {
+  beforeEach(() => hook("UserPromptSubmit", "A"));
+
+  it.each([
+    ["a subagent", { ...call("t1"), agent_id: "s1" }],
+    ["a bad call id", call("../../x")],
+    ["a call id with a dot", call("a.b")],
+    ["no call id", { tool_name: "Bash" }],
+    ["a bad turn id", { ...call("t1"), prompt_id: "../A" }],
+  ])("is nothing for %s", async (_, input) => {
+    await hook("PreToolUse", "A", input);
+    expect(files()).toEqual([]);
+  });
+
+  it("only its user can read", async () => {
+    await hook("PreToolUse", "A", call("t1"));
+    expect(statSync(runningToolsDir(H)).mode & 0o777).toBe(0o700);
+    expect(files()).toEqual(["A.t1.json"]);
+    expect(statSync(join(runningToolsDir(H), "A.t1.json")).mode & 0o777).toBe(0o600);
+  });
+
+  it.each([
+    [{ command: "\u001b[31mrg\u001b[0m x" }, "rg x"],
+    [{ file_path: "/r/a.ts", old_string: "x" }, "/r/a.ts"],
+    [{ pattern: "TODO", path: "src" }, "TODO"],
+    [{ command: "*** Begin Patch\n*** Update File: a.ts\n@@\n-x\n+y\n*** Add File: b.ts\n+z\n*** End Patch" }, "a.ts, b.ts"],
+    [{ timeout_ms: 5 }, ""],
+    [{ command: "x".repeat(5000) }, `${"x".repeat(300)}…`],
+  ])("names the call %#", async (tool_input, detail) => {
+    await hook("PreToolUse", "A", { ...call("t1"), tool_input });
+    expect((await live())!.tools[0]!.detail).toBe(detail);
+  });
+
+  it("is not in the state file, which a tool does not change", async () => {
+    const before = readFileSync(statePath(H), "utf-8");
+    await hook("PreToolUse", "A", call("t1"));
+    expect(readFileSync(statePath(H), "utf-8")).toBe(before);
+  });
+});
+
+describe("the folder", () => {
+  beforeEach(async () => {
+    await hook("UserPromptSubmit", "A");
+    await hook("PreToolUse", "A", call("t1"));
+  });
+
+  it("goes with the session", () => {
+    deleteState(H);
+    expect(existsSync(runningToolsDir(H))).toBe(false);
+  });
+
+  it("moves with its name", async () => {
+    renameState(H, "live-next");
+    expect((await readLiveTurn(readState("live-next")!))!.tools).toHaveLength(1);
+    expect(existsSync(runningToolsDir(H))).toBe(false);
+  });
+
+  it("is cleaned when its session ended by itself, and only then", () => {
+    cleanupOrphans();
+    expect(files()).toHaveLength(1);
+    unlinkSync(statePath(H));
+    cleanupOrphans();
+    expect(existsSync(runningToolsDir(H))).toBe(false);
+  });
+
+  it("can hold a file that goes away or is not finished during a read", async () => {
+    writeFileSync(join(runningToolsDir(H), "A.t2.json.tmp"), "{");
+    expect(await ids()).toEqual(["t1"]);
+  });
+});

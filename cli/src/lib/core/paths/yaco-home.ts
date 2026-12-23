@@ -30,6 +30,11 @@ export function sessionsDir(): string {
   return join(getYacoHome(), "sessions");
 }
 
+/** ${YACO_HOME}/running — the tool calls that run now, one folder for each session. */
+export function runningDir(): string {
+  return join(getYacoHome(), "running");
+}
+
 /** ${YACO_HOME}/agent/origins — durable per-provider-session origin records. */
 export function originsDir(): string {
   return join(getYacoHome(), "agent", "origins");

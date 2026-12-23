@@ -212,13 +212,13 @@ Per-project filesystem watcher (chokidar) + global session/projects watchers.
 - `.gitignore` changes trigger pattern reload + filetree refresh
 - `startProjectWatchers()` is async (primes the agent session path cache and loads gitignore patterns at startup)
 
-### chat-watch.ts (~80 lines)
+### chat-watch.ts (~90 lines)
 
-Watches the provider logs that a visible Chat reads now.
+Watches what a visible Chat reads now: the provider log and the folder of the running tools.
 
-**Exports**: `watchChatLog()`, `stopChatWatches()`, `LEASE_MS`, `JOIN_MS`
+**Exports**: `watchChat()`, `stopChatWatches()`, `LEASE_MS`, `JOIN_MS`
 
-- `watchChatLog(handle, path)` — called by each `/chat` read, before the log is read. It sets or renews one `fs.watch` on that file for 10 s, never on a folder. Another file (device and inode) moves the watch.
+- `watchChat(handle, what, path)` — called by each `/chat` read for `log` and for `tools`, before they are read. It sets or renews one `fs.watch` on that path for 10 s, never on the folder of a log. Another file (device and inode) moves the watch.
 - Changes of 50 ms are joined into one `broadcastChat(handle)`. The window is fixed, so steady writes do not hold it back.
 - A watch that cannot be set (`ENOSPC`) or fails is logged; the poll of the chat goes on. -> See: [../ui/chat-view.md](../ui/chat-view.md#transcript)
 

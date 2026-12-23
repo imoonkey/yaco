@@ -6,6 +6,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 - The chat/terminal setting of a device and its toggle
 - Transcript reads (signal and poll), page merge, tool groups, diffs, folds, copy, file paths, scroll behaviour
+- The clock and the running command
 - The composer, the life of a sent message, Stop, the blocked card, the suggested reply
 - The `@`, `/` and `$` pickers and the prompt history
 - Dictation into the draft
@@ -20,7 +21,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -46,9 +47,9 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 
 `useChatTranscript` reads `GET /api/sessions/:handle/chat` when the server signals new log content, and also polls it: each second while the session is `processing` or a sent message waits, else each 4 s. It stops while the pane or the document is hidden, and reads at once when it is visible again. A pane has one request at a time. A failed request keeps the items, shows "Reconnecting…" and is tried again after 4 s; an older page at the first read after that. Older pages are read while the start of the list is near; each round reads the new items too, so a history that cannot be read does not hold up the replies.
 
-**Signal.** The server watches only the logs that a Chat reads now (`chat-watch.ts`). It joins the changes of 50 ms and sends the SSE event `chat` with the session handle and no content. The client then reads after its offset, as a poll does; a signal during a read gives one more read after it. Append to screen, local, 40 samples for each provider and layout: p50 about 85 ms, p95 97 to 116 ms, and up to 171 ms on a machine under load. Two live sessions, 34 messages each: p95 107 ms (Claude) and 104 ms (Codex).
+**Signal.** The server watches only what a Chat reads now: the log, and the folder of the running tools (`chat-watch.ts`). It joins the changes of 50 ms and sends the SSE event `chat` with the session handle and no content. The client then reads after its offset, as a poll does; a signal during a read gives one more read after it. Append to screen, local, 40 samples for each provider and layout: p50 about 85 ms, p95 97 to 116 ms, and up to 171 ms on a machine under load. Two live sessions, 34 messages each: p95 107 ms (Claude) and 104 ms (Codex).
 
-- **Lease.** Each `/chat` read keeps the watch of its session for 10 s. A closed or hidden chat and a closed tab read no more, so the watch ends without a goodbye. All readers of a session share one watch.
+- **Lease.** Each `/chat` read keeps the two watches of its session for 10 s. A closed or hidden chat and a closed tab read no more, so they end without a goodbye. All readers of a session share them.
 - **Which file.** Each read compares the file that the reader resolved with the watched one, by device and inode. So the watch follows a `/clear`, the new rollout of a Codex rewind, and a replaced file, and the other clients get a signal. The first look at a new file is a poll: 1 s while busy, 4 s while idle. A log that does not exist has no watch until a read finds it.
 - **Fallback.** The poll does not depend on the state of SSE or of the watch. When a signal is lost, the next read starts at most 4 s after the answer to the last one. Signals do not shorten the 4 s after a failed read.
 
@@ -62,6 +63,8 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 
 **A call that may not have run** is not said to be done: the group says "Requested 1 command", not "Ran". That is a call with no result, and a failed one with no exit code: it can have been declined, blocked or invalid. A call with no result says "No result yet" while its turn goes on, and "No result" after that. Some calls never get one: Codex logs `ImageView` and `clock.sleep` with none.
 
+**A call that runs** is "Running 1 command", or "Ran 2 commands, running 1". The log cannot tell this: the ids come from [what the agent does now](#what-the-agent-does-now).
+
 **Edits.** `ToolDiff` draws the diff of the result in place of the input, in the colors of the diff view and with the signs. The row has the file name, then the folder, then the counts, so that a narrow row cuts the folder. A group of one call has them in its own row. A failed edit shows its error too.
 
 **Events.** `info` (a line beside the conversation) and `turn_end` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. `turn_end` is drawn as "Worked for 2m 14s · 14:05" from 10 s on.
@@ -73,6 +76,21 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 **File paths.** Inline code, a link and the path of a tool call open a file when they name one in the folder of the session (`filePaths.ts`). The rule is lexical: a text with a scheme or a space, or a path that leaves the folder, is no file. A name without a folder needs a known extension, because `session.status` looks like a file too. `useChatFiles` opens it as the explorer does, at its line if it has one, and gives a message when it is missing. The editor shows one checkout: while another one than that of the session is open, a path is text, and a link shows its label and its path.
 
 **Markdown.** Agent text can quote fetched web pages, so it is untrusted. `chatMarkdown.ts` uses its own `Marked` instance with the HTML tokenizers off: a tag in the source is text. Links open in a new tab and only for `http`, `https` and `mailto`; one that cannot open shows its label and its target. The copy and path controls in the HTML have no handlers: `MessageList` reads their `data-copy` and `data-path`. Text that nests too deep to parse is shown as it is. An image is shown as a link, because its URL would otherwise load without a click. Standard markdown does not end a bold text between punctuation and a letter, which Chinese writes without a space (`**完成。**下一步`); an inline rule accepts it next to CJK punctuation.
+
+## What the agent does now
+
+The foot row says `Working 1:23 · npm test +1`: the time of the turn, the newest call that runs, and how many others run. The time comes first, so that a phone cuts the command. A call with no command, file, pattern or query shows the name of its tool.
+
+The data is `live` in the answer to each `/chat` read: `{ turn, startedAt, tools: [{ id, tool, detail, startedAt }] }`, or null with no open turn. The hooks of the agent write it. -> See: [state-contract.md](../../cli/state-contract.md#running-tools)
+
+- **It is no part of the transcript.** `useChatTranscript` holds it next to `page`. Each read of newer items sets it, also when the log has nothing new and also to null; a read of older pages does not. It is not in the page cache, so a switch starts without it.
+- **It shows only while the agent works.** An interrupt has no hook, so its call stays in the data until the next prompt. The interrupt in the log ends it on the screen.
+- **A result in the log ends a call too** (`runningTools`). No hook follows a call that was declined.
+- **The clock** starts with the turn. It goes on over a permission and a queued prompt. The end of a turn can be read before the status says it, and the clock does not jump then. For a session whose hooks name no turn, it counts from the status.
+- Codex logs a command only at its end, so only the foot row shows it while it runs.
+- While a permission is open, the row is empty. No hook tells that the user approved, so the status stays `blocked` until the call ends.
+
+Hook to screen, live: 137 ms (Claude, desktop size) and 34 ms (Codex, phone size), one sample each.
 
 ## Scroll
 
@@ -86,7 +104,7 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 
 | Session status | Foot row | Input |
 |---|---|---|
-| `processing` | Working… and Stop; nothing after a Stop until a message is sent | enabled, the agent queues the text |
+| `processing` | the clock, the running command and Stop; nothing after a Stop until a message is sent | enabled, the agent queues the text |
 | `idle` | the suggested reply, or empty | enabled |
 | `blocked` | empty; a card above shows the reason and "Open Terminal" | disabled |
 | `starting` | Starting… | disabled |

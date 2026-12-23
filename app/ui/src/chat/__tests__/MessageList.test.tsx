@@ -19,7 +19,7 @@ const onOpenFile = vi.fn()
 function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
   const view = (p: Partial<MessageListProps>) => (
     <MessageList
-      page={{ logId: 'l', start: 0, end: 999, items }} sent={[]} busy={false} turnOpen={false} folder="/r"
+      page={{ logId: 'l', start: 0, end: 999, items }} sent={[]} busy={false} turnOpen={false} running={new Set()} folder="/r"
       onOpenFile={onOpenFile} onNearStart={() => {}} onDismiss={() => {}} {...p}
     />
   )
@@ -49,6 +49,14 @@ describe('tool calls', () => {
     expect(screen.getByText('the output')).toBeTruthy()
     update(page(call, result(2), bash(3, 'd')))
     expect(button('Ran 1 command, requested 1 command')).toBeTruthy()
+  })
+  it('marks the call that runs, in its group and in its row', () => {
+    const { update } = mount([bash(1), result(2), bash(3, 'd'), bash(4, 'e')], { turnOpen: true, running: new Set(['d']) })
+    click('Ran 1 command, running 1, requested 1 command')
+    expect(screen.getAllByRole('button', { name: /^Bash/ }).map(row => row.textContent!.includes('running'))).toEqual([false, true, false])
+    update({ running: new Set() })
+    expect(button('Ran 1 command, requested 2 commands')).toBeTruthy()
+    expect(screen.queryByText('running')).toBeNull()
   })
   it('a call of a turn that was interrupted does not wait in the next one', () => {
     mount([bash(1), item(2, { kind: 'interrupted' }), item(3, { kind: 'user', text: 'again' })], { turnOpen: true })
