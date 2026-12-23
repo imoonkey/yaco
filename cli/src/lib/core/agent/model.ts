@@ -49,6 +49,16 @@ export interface SessionState {
    *  by `setStatus` (cleared on every status/reason edge) + the hook handler
    *  (filled from the event payload). Sanitized + clamped via `clampNotice`. */
   notice?: string;
+  /** The turn that is open, as the hook payloads name it. Present only when they do, and
+   *  never while the session is `idle` or `crashed`. */
+  turn?: SessionTurn;
+  /** The id of the turn that ended or was replaced last: its late hooks change nothing. */
+  lastTurn?: string;
+}
+
+export interface SessionTurn {
+  id: string;
+  startedAt: string;
 }
 
 /** SessionState extended with runtime-only status values (never persisted). */
@@ -63,6 +73,8 @@ type StatusWritable = {
   idleReason?: IdleReason;
   statusEnteredAt?: string;
   notice?: string;
+  turn?: SessionTurn;
+  lastTurn?: string;
 };
 
 /** Write status and blockReason atomically, preserving the invariant
@@ -96,6 +108,21 @@ export function setStatus<T extends StatusWritable>(
     delete state.blockReason;
   }
   if (status !== "idle") delete state.idleReason;
+  if (status === "idle" || status === "crashed") endTurn(state);
+}
+
+function endTurn(state: StatusWritable): void {
+  if (state.turn) state.lastTurn = state.turn.id;
+  delete state.turn;
+}
+
+/** Make `id` the open turn. A turn that is open already keeps its start: a prompt that is
+ *  queued during a turn names that turn. */
+export function openTurn(state: SessionState, id: string): void {
+  if (state.turn?.id === id) return;
+  endTurn(state);
+  if (state.lastTurn === id) delete state.lastTurn;
+  state.turn = { id, startedAt: new Date().toISOString() };
 }
 
 /** Sentinel sessionId written before the hook reports the real one. */

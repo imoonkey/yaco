@@ -9,7 +9,7 @@ import { readState, writeState } from "./session-state.ts";
 import { hasSession } from "./tmux.ts";
 import { resolveWhoamiMatch } from "./whoami.ts";
 import { sleepSync } from "../sleep.ts";
-import { clampNotice, PENDING_SESSION_ID, setStatus, type HookEvent, type SessionState } from "./model.ts";
+import { clampNotice, openTurn, PENDING_SESSION_ID, setStatus, type HookEvent, type SessionState } from "./model.ts";
 import {
   claudeOutput,
   codexOutput,
@@ -48,6 +48,11 @@ export interface HookInput {
    *  provider-specific keys (`command`/`file_path`/`cmd`) for a permission tool.
    *  Narrowed by the pure notice extractors, never trusted structurally. */
   tool_input?: unknown;
+  /** The turn of the event: Claude, then Codex. */
+  prompt_id?: string;
+  turn_id?: string;
+  /** Subagents only: they share the session id of their parent. */
+  agent_id?: string;
   /** Stop-hook transcript path (Claude). Read tail-only to fill the idle notice. */
   transcript_path?: string;
 }
@@ -100,6 +105,33 @@ function fillNotice(next: SessionState, raw: string | undefined): void {
   if (notice) next.notice = notice;
 }
 
+const TURN_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** The turn of the main agent that an event belongs to. */
+export function turnOf(input: HookInput): string | undefined {
+  const id = input.prompt_id ?? input.turn_id;
+  return !input.agent_id && typeof id === "string" && TURN_ID.test(id) ? id : undefined;
+}
+
+/** The event is of a turn that is over, so it must not change the status of what came
+ *  after it. Hooks are separate processes, and an interrupted turn has no `Stop`. */
+function isLate(state: SessionState, event: HookEvent, turn: string | undefined): boolean {
+  if (turn === undefined || turn !== state.lastTurn) return false;
+  switch (event) {
+    case "PostToolUse":
+    case "PostToolUseFailure":
+      return true;
+    case "Stop":
+    case "StopFailure":
+      return state.status !== "idle";
+    case "PreToolUse":
+      // With no other turn open it goes on: a Stop hook of the user can demand that.
+      return state.turn !== undefined;
+    default:
+      return false;
+  }
+}
+
 /** Apply a hook event to a session state. Returns the next state, or null when
  *  no write is required (guard hit, or terminal end on a dead session).
  *
@@ -115,7 +147,9 @@ export function applyHookEvent(
   toolInput?: unknown,
   /** The agent process of this session ran the hook itself. */
   fromAgent = false,
+  turn?: string,
 ): SessionState | null {
+  if (isLate(state, event, turn)) return null;
   const next: SessionState = { ...state };
   const isQuestionTool = toolName !== undefined && QUESTION_TOOLS.has(toolName);
 
@@ -138,6 +172,7 @@ export function applyHookEvent(
       return next;
     case "UserPromptSubmit":
       setStatus(next, "processing");
+      if (turn) openTurn(next, turn);
       if ((!next.sessionId || next.sessionId === PENDING_SESSION_ID) && sessionId) {
         next.sessionId = sessionId;
       }
@@ -145,10 +180,12 @@ export function applyHookEvent(
     case "Stop":
     case "StopFailure":
       setStatus(next, "idle");
+      if (turn) next.lastTurn = turn; // Also of a turn that nothing opened.
       return next;
     case "PreToolUse":
       // A question tool pauses the agent on the user; any other tool means work
-      // is in progress.
+      // is in progress. A turn that a background task starts has no prompt event.
+      if (turn) openTurn(next, turn);
       if (isQuestionTool) {
         setStatus(next, "blocked", "question");
         fillNotice(next, questionNotice(toolInput));
@@ -241,6 +278,7 @@ export function processHookEvent(
     input.tool_name,
     input.tool_input,
     process.ppid === state.pid,
+    turnOf(input),
   );
 }
 

@@ -29,6 +29,8 @@ interface StateFile {
   createdAt: string                           // ISO 8601
   spawnedBy?: "user:web" | "user:terminal" | "agent"  // spawn source, captured once at start
   parentSession?: string                      // parent handle; present only when spawnedBy === "agent"
+  turn?: { id: string; startedAt: string }    // the open turn; never present when idle or crashed
+  lastTurn?: string                           // id of the turn that ended or was replaced last
 }
 ```
 
@@ -39,6 +41,20 @@ generation id from, so re-seeing the same edge never re-notifies. `setStatus`
 also clears transient edge fields (`notice`, `blockReason` when leaving blocked,
 and `idleReason` when leaving idle / entering a new edge) so an interrupt-derived
 silent idle can never bleed into a later normal idle.
+
+### Turns (`turn` / `lastTurn`)
+
+A hook payload names its turn: `prompt_id` in Claude, `turn_id` in Codex. `UserPromptSubmit` opens the turn, and `PreToolUse` too, because a turn that a background task starts has no prompt event. A prompt that is queued during a turn names that turn, so `startedAt` stays. `setStatus` ends the turn on `idle` and `crashed`, whoever writes that.
+
+Hooks are separate processes and an interrupted turn has no `Stop`, so an event can come after its turn is over. An event of `lastTurn` is **late** and changes nothing:
+
+| Event | Late when its turn is `lastTurn` and |
+|---|---|
+| `Stop`, `StopFailure` | the session is not `idle`: it would end the work that came after it |
+| `PostToolUse`, `PostToolUseFailure` | always: it would set `processing` after `idle`, or hide what the next turn asks |
+| `PreToolUse` | another turn is open. If none is, the same turn goes on: a Stop hook of the user can demand that |
+
+An event with no turn id, with one that does not match `[A-Za-z0-9_-]{1,128}`, or of a subagent (`agent_id`) keeps the last-event rule.
 
 ### Session Lineage (`spawnedBy` / `parentSession`)
 
@@ -191,7 +207,7 @@ A dialog that opens between the last look and the key (about 10-25 ms) still get
 
 State files are kept in sync with runtime status through two mechanisms:
 
-1. **Hooks (real-time)** — provider hooks fire on `UserPromptSubmit` (→processing), `Stop`/`StopFailure` (→idle), `SessionStart` (→idle, guarded). The hook handler (`applyHookEvent`) also drives the `blocked` status via `setStatus`: a `PreToolUse` on a question tool (`QUESTION_TOOLS = {AskUserQuestion, request_user_input}`) → `blocked(question)`, its `PostToolUse`/`PostToolUseFailure` → processing (answer received, cancelled, or failed); `PermissionRequest` → `blocked(question)` when its `tool_name` is a question tool, else `blocked(permission)`; `Notification(permission_prompt)` → `blocked(permission)` **unless already `blocked(question)`**. The last two guards exist because Claude fires `PermissionRequest`+`Notification(permission_prompt)` for `AskUserQuestion` too (the notification has no `tool_name`); both must classify as a question, never downgrade it to permission. `blocked` is cleared implicitly by the next processing/idle event (last-event-wins). The `SessionStart` guard is widened: it clears `starting`/`idle`/`blocked(trust)` → idle but never clobbers the status of a mid-session-active state (`processing` or `blocked(permission|question)`). In such a state it can still change `sessionId`, when the agent process of the session ran the hook itself (`process.ppid` is the `pid` of the state): a Codex thread opened by `/new` names itself at its first prompt, after `agent send` has set `processing`. An agent that runs inside the pane (`codex exec`) has a process of its own and changes nothing. Updates are near-instant.
+1. **Hooks (real-time)** — provider hooks fire on `UserPromptSubmit` (→processing), `Stop`/`StopFailure` (→idle), `SessionStart` (→idle, guarded). The hook handler (`applyHookEvent`) also drives the `blocked` status via `setStatus`: a `PreToolUse` on a question tool (`QUESTION_TOOLS = {AskUserQuestion, request_user_input}`) → `blocked(question)`, its `PostToolUse`/`PostToolUseFailure` → processing (answer received, cancelled, or failed); `PermissionRequest` → `blocked(question)` when its `tool_name` is a question tool, else `blocked(permission)`; `Notification(permission_prompt)` → `blocked(permission)` **unless already `blocked(question)`**. The last two guards exist because Claude fires `PermissionRequest`+`Notification(permission_prompt)` for `AskUserQuestion` too (the notification has no `tool_name`); both must classify as a question, never downgrade it to permission. `blocked` is cleared implicitly by the next processing/idle event (last-event-wins, except the [late events](#turns-turn--lastturn) of a turn that is over). The `SessionStart` guard is widened: it clears `starting`/`idle`/`blocked(trust)` → idle but never clobbers the status of a mid-session-active state (`processing` or `blocked(permission|question)`). In such a state it can still change `sessionId`, when the agent process of the session ran the hook itself (`process.ppid` is the `pid` of the state): a Codex thread opened by `/new` names itself at its first prompt, after `agent send` has set `processing`. An agent that runs inside the pane (`codex exec`) has a process of its own and changes nothing. Updates are near-instant.
 2. **Reconcile correction (background)** — the app server runs `yaco agent list --reconcile --all --json` on an adaptive loop: 60s while idle, ~8s while any session is `processing`. When the reconcile pass detects a stale active state file, it writes the correction to disk and GCs confirmed-dead tombstones. This is the **only** place corrections and GC happen — read commands never write.
 
 Resolution splits into a pure read and a mutating wrapper:
