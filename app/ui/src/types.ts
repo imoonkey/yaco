@@ -55,6 +55,8 @@ export interface AgentSession {
   // ISO time the current status was entered (status-edge generation key).
   statusEnteredAt?: string
   project: string
+  // The folder the session runs in.
+  sessionPath?: string
   summary: string
   worktree?: string
   // Lineage is best-effort: legacy/state files may omit these. `parentSession`

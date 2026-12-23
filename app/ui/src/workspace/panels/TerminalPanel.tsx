@@ -30,6 +30,7 @@ import { lazy, Suspense, useState } from 'react'
 import { AgentViewToggle } from '../../chat/AgentViewToggle'
 import { hasChat, showsChat, useAgentView } from '../../chat/agentView'
 import { ChatView } from '../../chat/ChatView'
+import { useChatFiles } from '../../chat/useChatFiles'
 import { VoiceControl } from '../../components/VoiceControl'
 import { ProviderIcon } from '../../components/SessionIcons'
 import {
@@ -76,6 +77,7 @@ export function TerminalPanel() {
 
   const bound = selection.terminalBindings[instanceId] ?? ''
   const sessionInfo = data.sessions.projectSessions.find(s => s.name === bound) ?? null
+  const chatFiles = useChatFiles(sessionInfo?.sessionPath)
 
   // The screen routes `terminalSend` with the target instanceId frozen at record
   // start. Consume it IFF it targets THIS pane — read structurally, like
@@ -167,6 +169,7 @@ export function TerminalPanel() {
             visible={visible}
             focused={focused}
             voice={voice.chat}
+            files={chatFiles}
           />
         ) : <Placeholder>Loading session…</Placeholder>)}
       </div>
