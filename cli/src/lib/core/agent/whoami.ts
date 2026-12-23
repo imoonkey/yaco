@@ -56,7 +56,8 @@ function defaultTmuxSessionNameFromPane(pane: string): string | null {
 
 function readProcesses(): WhoamiProcessInfo[] {
   try {
-    const output = execFileSync("ps", ["-eo", "pid=,ppid=,args="], {
+    // -ww: args must not be cut at $COLUMNS, or an app-server is not recognized.
+    const output = execFileSync("ps", ["-ww", "-eo", "pid=,ppid=,args="], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
       timeout: 5000,

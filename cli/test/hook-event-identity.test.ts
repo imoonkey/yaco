@@ -74,11 +74,16 @@ function writeTmuxShim(dir: string): void {
   chmodSync(path, 0o755);
 }
 
-/** ps, reduced to this process and its ancestors. The runner's real ones must
+/** ps, reduced to this process and its ancestors. Like the real one, it cuts a
+ *  line at 80 columns unless `-ww` asks for all of it. The runner's real ones must
  *  not count: it can itself run inside a Codex daemon. */
 function writePsShim(dir: string, parentArgs: string): void {
   const path = join(dir, "ps");
-  writeFileSync(path, `#!/bin/bash\necho "${process.pid} 7 node hook"\necho "7 1 ${parentArgs}"\n`);
+  writeFileSync(path, [
+    "#!/bin/bash",
+    'width=80; [[ " $* " == *" -ww "* ]] && width=10000',
+    `printf '%s\\n' "${process.pid} 7 node hook" "7 1 ${parentArgs}" | cut -c1-$width`,
+  ].join("\n") + "\n");
   chmodSync(path, 0o755);
 }
 
@@ -196,7 +201,7 @@ describe("hook-event session identity", () => {
 
   it("ignores an unowned hook of a shared daemon that inherited a live pane", async () => {
     process.env["TMUX_PANE"] = OWN_PANE;
-    writePsShim(join(root, "bin"), "/opt/codex app-server --managed-daemon");
+    writePsShim(join(root, "bin"), `/opt/${"long-path/".repeat(10)}codex app-server --managed-daemon`);
     setFixtureStatus(HANDLES[1], "idle");
     const before = HANDLES.map((handle) => readFileSync(statePathOf(handle), "utf-8"));
 
