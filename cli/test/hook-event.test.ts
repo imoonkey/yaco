@@ -172,6 +172,16 @@ describe("applyHookEvent", () => {
     expect(next).toBeNull();
   });
 
+  it("takes the id of a new thread while processing, only from the agent's own process", () => {
+    const state = makeState({ status: "processing", sessionId: "old" });
+    const start = (id: string, fromAgent: boolean) =>
+      applyHookEvent(state, "SessionStart", id, true, undefined, undefined, undefined, fromAgent);
+    expect(start("new", true)).toEqual({ ...state, sessionId: "new" });
+    expect(start("new", false)).toBeNull();
+    expect(start("old", true)).toBeNull();
+    expect(start("", true)).toBeNull();
+  });
+
   it("transitions idle → processing on UserPromptSubmit", () => {
     const next = applyHookEvent(makeState({ status: "idle" }), "UserPromptSubmit", "", true);
     expect(next?.status).toBe("processing");

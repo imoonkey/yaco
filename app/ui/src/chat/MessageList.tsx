@@ -7,7 +7,7 @@ import { flushSync } from 'react-dom'
 import { ArrowDown, X } from 'lucide-react'
 import { renderChatMarkdown } from './chatMarkdown'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
+import { isCommand, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
 
 /** Within this distance the user is at the bottom and follows the tail. */
 const BOTTOM_PX = 32
@@ -147,14 +147,14 @@ function SentBubble({ message, waits, onDismiss }: { message: SentMessage; waits
   const unconfirmed = message.state === 'unconfirmed'
   const hint = [
     message.state === 'pending' && waits && 'Queued',
-    !unconfirmed && message.text.startsWith('/') && 'Menus open in Terminal',
+    !unconfirmed && isCommand(message) && 'Menus open in Terminal',
   ].filter(Boolean).join(' · ')
   return (
     <div className="flex flex-col items-end gap-1" data-testid="chat-sent" data-state={message.state}>
       <div className="chat-bubble" style={{ opacity: 0.6 }}>{message.text}</div>
       {unconfirmed && (
         <div className="flex items-center gap-1 text-ui-sm" style={{ color: 'var(--sol-text)' }}>
-          Not confirmed. Check Terminal.
+          {isCommand(message) ? 'Sent. See Terminal for the result.' : 'Not confirmed. Check Terminal.'}
           <button type="button" aria-label="Dismiss message" className="p-1 cursor-pointer" onClick={() => onDismiss(message.id)}>
             <X size={12} aria-hidden="true" />
           </button>

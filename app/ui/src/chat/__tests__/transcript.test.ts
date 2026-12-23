@@ -96,10 +96,20 @@ describe('sent messages', () => {
   it('settles all messages that the agent took as one', () => {
     const waiting = [sent(1, '/compact'), sent(2, 'one'), sent(3, 'two\nlines'), sent(4, 'three', 250)]
     const log = page(0, 300, [user(200, 'one\ntwo\nlines')])
-    expect(ids(unsettled(waiting, log))).toEqual([1, 4])
+    expect(ids(unsettled(waiting, log))).toEqual([4])
     // Not a record from before the last of them, and not one with a message left out.
     expect(ids(unsettled([sent(1, 'one'), sent(2, 'two\nlines', 250)], log))).toEqual([1, 2])
     expect(ids(unsettled([sent(1, 'one'), sent(2, 'x'), sent(3, 'two\nlines')], log))).toEqual([1, 2, 3])
+  })
+  it('settles a command on any later record, but not on those of the turn it waits for', () => {
+    const compacted = page(0, 200, [{ key: '120:0', ts: null, kind: 'notice', text: 'Conversation compacted' }])
+    const command = sent(1, '/compact')
+    expect(ids(unsettled([command], compacted))).toEqual([])
+    expect(ids(unsettled([{ ...command, state: 'unconfirmed' }], compacted))).toEqual([])
+    expect(ids(unsettled([{ ...command, after: 150 }], compacted))).toEqual([1])
+    expect(ids(unsettled([{ ...command, queued: true }], compacted))).toEqual([1])
+    expect(ids(unsettled([{ ...command, state: 'sending' }], compacted))).toEqual([1])
+    expect(ids(unsettled([sent(1, 'go')], compacted))).toEqual([1])
   })
   it('drops all messages when the log changes', () => {
     expect(ids(unsettled([sent(1, '/clear')], page(0, 10, [], 'next')))).toEqual([])

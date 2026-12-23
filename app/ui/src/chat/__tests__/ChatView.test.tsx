@@ -268,18 +268,21 @@ describe('sending', () => {
     expect(screen.getByRole('alert').textContent).toBe('Not sent: waits for an answer')
     expect(screen.queryByTestId('chat-sent')).toBeNull()
   })
-  it('is unconfirmed after 15 s of idle, not while the agent works, and can be dismissed', async () => {
+  it.each([
+    ['run the tests', 'Queued', 'Not confirmed. Check Terminal.'],
+    ['/model', 'Queued · Menus open in Terminal', 'Sent. See Terminal for the result.'],
+  ])('%j is unconfirmed after 15 s of idle, not while the agent works, and can be dismissed', async (text, waiting, given) => {
     const { update } = mount({ status: 'processing' })
     await tick()
-    type('/model')
+    type(text)
     fireEvent.click(button('Send'))
     await tick(20_000)
-    expect(screen.getByText('Queued · Menus open in Terminal')).toBeTruthy()
+    expect(screen.getByText(waiting)).toBeTruthy()
     update({ status: 'idle' })
     await tick(14_000)
-    expect(screen.queryByText(/Not confirmed/)).toBeNull()
+    expect(screen.queryByText(given)).toBeNull()
     await tick(1000)
-    expect(screen.getByText(/Not confirmed/)).toBeTruthy()
+    expect(screen.getByText(given)).toBeTruthy()
     fireEvent.click(button('Dismiss message'))
     expect(screen.queryByTestId('chat-sent')).toBeNull()
   })

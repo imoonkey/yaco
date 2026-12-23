@@ -143,6 +143,8 @@ export const isCovered = (message: SentMessage, page: ChatPage): boolean =>
   || (message.logId !== null && message.logId !== page.logId)
   || message.after >= page.start
 
+export const isCommand = (message: SentMessage): boolean => message.text.startsWith('/')
+
 const normalized = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 /** The sent messages that `page` does not show. A logged message settles one sent
@@ -152,7 +154,9 @@ const normalized = (text: string) => text.replace(/\s+/g, ' ').trim()
  *  about it, but not one that is still on its way: its text may have to come back.
  *  A message sent before there was a log belongs to the first one. A waiting message is
  *  not matched before the log is read back to where it was sent, and neither are those
- *  after it: they could take each other's record. */
+ *  after it: they could take each other's record.
+ *  Codex does not log a slash command, so any later record settles one, unless it
+ *  waits behind a turn that writes records of its own. */
 export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
   let floor = 0
   /** Messages before this index are settled by a record of several. */
@@ -181,6 +185,8 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
       joined = end + 1
       return []
     }
+    const waits = message.queued && message.state === 'pending'
+    if (isCommand(message) && !sending && !waits && page.items.some(item => offsetOf(item) >= after)) return []
     return [after === message.after && message.logId === page.logId ? message : { ...message, after, logId: page.logId }]
   })
   return open.length === sent.length && open.every((message, i) => message === sent[i]) ? sent : open

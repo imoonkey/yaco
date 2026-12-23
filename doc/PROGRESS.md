@@ -1,3 +1,9 @@
+## 2026-12-23: Codex slash commands in Chat; dark mode stays after a reload
+
+- After `/new` in Codex, sent from Chat or `yaco agent send`, the session takes the id of the new thread at its first prompt. Before, Chat and the notices stayed on the old thread. A `codex exec` that the agent runs still changes nothing.
+- `/compact` and other Codex commands no longer say "Not confirmed" in Chat.
+- `index.html` read the theme from a storage key of an earlier app name, so each reload was light.
+
 ## 2026-12-23: `verify.sh` takes 2 minutes, not 6
 
 - The `project move` unit tests read the real provider logs under `$HOME` (read-only), 34 s for each plan on a machine with 26 GB of them. They have their own `HOME` now.

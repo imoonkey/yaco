@@ -113,6 +113,8 @@ export function applyHookEvent(
   notificationType?: string,
   toolName?: string,
   toolInput?: unknown,
+  /** The agent process of this session ran the hook itself. */
+  fromAgent = false,
 ): SessionState | null {
   const next: SessionState = { ...state };
   const isQuestionTool = toolName !== undefined && QUESTION_TOOLS.has(toolName);
@@ -123,7 +125,14 @@ export function applyHookEvent(
       // mid-session block (`permission`/`question`). A late/duplicate
       // SessionStart only clears `starting`, `idle`, and `blocked(trust)`
       // (boot finished after the user granted trust).
-      if (isMidSessionActive(next)) return null;
+      if (isMidSessionActive(next)) {
+        // A Codex thread that `/new` opens names itself at its first prompt, when a
+        // `send` has already set `processing`. An agent that this one runs
+        // (`codex exec`) names itself too, but from a process of its own.
+        if (!fromAgent || !sessionId || sessionId === next.sessionId) return null;
+        next.sessionId = sessionId;
+        return next;
+      }
       setStatus(next, "idle");
       if (sessionId) next.sessionId = sessionId;
       return next;
@@ -231,6 +240,7 @@ export function processHookEvent(
     input.notification_type,
     input.tool_name,
     input.tool_input,
+    process.ppid === state.pid,
   );
 }
 
