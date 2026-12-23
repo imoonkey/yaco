@@ -84,8 +84,8 @@ The foot row says `Working 1:23 · npm test +1`: the time of the turn, the newes
 The data is `live` in the answer to each `/chat` read: `{ turn, startedAt, tools: [{ id, tool, detail, startedAt }] }`, or null with no open turn. The hooks of the agent write it. -> See: [state-contract.md](../../cli/state-contract.md#running-tools)
 
 - **It is no part of the transcript.** `useChatTranscript` holds it next to `page`. Each read of newer items sets it, also when the log has nothing new and also to null; a read of older pages does not. It is not in the page cache, so a switch starts without it.
-- **It shows only while the agent works.** An interrupt has no hook, so its call stays in the data until the next prompt. The interrupt in the log ends it on the screen.
-- **A result in the log ends a call too** (`runningTools`). No hook follows a call that was declined.
+- **It shows only while the agent works.** An interrupt has no hook, so its call stays in the data until the next prompt. An interrupt in the log that is newer than the start of the turn ends it on the screen, also after the next send (`openTurn`).
+- **A result in the log ends a call too** (`runningTools`). No hook follows a call that was declined. When the page does not reach back to the start of a call, older pages are read first, and the call is not shown until then.
 - **The clock** starts with the turn. It goes on over a permission and a queued prompt. The end of a turn can be read before the status says it, and the clock does not jump then. For a session whose hooks name no turn, it counts from the status.
 - Codex logs a command only at its end, so only the foot row shows it while it runs.
 - While a permission is open, the row is empty. No hook tells that the user approved, so the status stays `blocked` until the call ends.

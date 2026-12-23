@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { fetchChatPage } from '../hooks/useApi'
 import { addSSEListener } from '../hooks/useSSE'
-import type { LiveTurn } from './live'
+import { needsOlder, type LiveTurn } from './live'
 import { mergeNewer, mergeOlder, type Transcript } from './transcript'
 
 const BUSY_POLL_MS = 1000
@@ -51,6 +51,8 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
   const [current, setCurrent] = useState(false)
   const [failed, setFailed] = useState(false)
   const held = useRef(cached)
+  /** The turn of the last read, for the next one. */
+  const turn = useRef<LiveTurn | null>(null)
   const documentVisible = useDocumentVisible()
   const polling = visible && documentVisible
   if (current && !polling) {
@@ -80,7 +82,7 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
     /** True when an older page was added. */
     const readOlder = async (): Promise<boolean> => {
       const current = held.current
-      if (!wantOlder || !current || current.start === 0 || Date.now() < olderRetryAt) return false
+      if (!current || current.start === 0 || !(wantOlder || needsOlder(turn.current, current)) || Date.now() < olderRetryAt) return false
       const older = await fetchChatPage(handle, { before: current.start }, abort.signal)
       if (abort.signal.aborted) return false
       const joined = mergeOlder(current, older)
@@ -98,6 +100,7 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
       if (abort.signal.aborted) return
       stale = false
       hold(mergeNewer(current, newer))
+      turn.current = now
       setLive(shown => (JSON.stringify(shown) === JSON.stringify(now) ? shown : now))
       setCurrent(true)
     }

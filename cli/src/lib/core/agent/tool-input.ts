@@ -21,10 +21,15 @@ export function keyArgument(toolInput: unknown): string | undefined {
 }
 
 const PATCH_FILE = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm;
+/** The fields that name what a call works on, the most telling first. Any other field can
+ *  hold content, as the keys that Codex types into a process. */
+const SUBJECT_FIELDS = ["command", "cmd", "file_path", "notebook_path", "pattern", "query", "url", "path", "description", "task_name"];
 
-/** What a call works on. An edit of Codex is a patch, so its files name it. */
+/** What a call works on, or "" when no known field says it. An edit of Codex is a patch, so
+ *  its files name it. */
 export function toolSubject(toolInput: unknown): string {
-  const arg = keyArgument(toolInput) ?? "";
-  if (!arg.startsWith("*** Begin Patch")) return arg;
-  return [...arg.matchAll(PATCH_FILE)].map(([, file]) => file).join(", ");
+  const input = (toolInput ?? {}) as Record<string, unknown>;
+  const subject = SUBJECT_FIELDS.map((field) => argString(input[field])).find((arg) => arg !== undefined) ?? "";
+  if (!subject.startsWith("*** Begin Patch")) return subject;
+  return [...subject.matchAll(PATCH_FILE)].map(([, file]) => file).join(", ");
 }

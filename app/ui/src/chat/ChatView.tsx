@@ -9,7 +9,7 @@ import type { AgentSession, BlockReason, SessionStatus } from '../types'
 import { setAgentView } from './agentView'
 import { Composer } from './Composer'
 import { dictate } from './dictation'
-import { runningTools } from './live'
+import { openTurn, runningTools } from './live'
 import { MessageList } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
 import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
@@ -79,7 +79,8 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
   // sent since then is new work, also when the log does not show it, as a `/compact`.
   const stopped = (lastItem?.kind === 'interrupted' || returned) && !sent.some(m => m.state === 'pending')
   const working = page !== null && status === 'processing' && !stopped
-  const tools = useMemo(() => runningTools(working ? live : null, page), [working, live, page])
+  const turn = useMemo(() => (working ? openTurn(live, page) : null), [working, live, page])
+  const tools = useMemo(() => runningTools(turn, page), [turn, page])
   const running = useMemo(() => new Set(tools.map(tool => tool.id)), [tools])
 
   // --- Send -----------------------------------------------------------------
@@ -202,7 +203,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
             ? <SuggestedReply text={suggestion} onTake={takeSuggestion} tabKey={!isMobile} />
             : <StatusLine
                 session={session} reconnecting={failed && page !== null}
-                work={working ? { turnStart: live?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
+                work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
               />}
           enterSends={!isMobile}
           focused={visible && focused && !isMobile && page !== null}

@@ -11,7 +11,7 @@ import { applyToolEvent } from "./live-store.ts";
 import { keyArgument } from "./tool-input.ts";
 import { resolveWhoamiMatch } from "./whoami.ts";
 import { sleepSync } from "../sleep.ts";
-import { clampNotice, openTurn, PENDING_SESSION_ID, setStatus, type HookEvent, type SessionState } from "./model.ts";
+import { clampNotice, endTurn, openTurn, PENDING_SESSION_ID, setStatus, type HookEvent, type SessionState } from "./model.ts";
 import {
   claudeOutput,
   codexOutput,
@@ -102,7 +102,7 @@ export function turnOf(input: HookInput): string | undefined {
 /** The event is of a turn that is over, so it must not change the status of what came
  *  after it. Hooks are separate processes, and an interrupted turn has no `Stop`. */
 function isLate(state: SessionState, event: HookEvent, turn: string | undefined): boolean {
-  if (turn === undefined || turn !== state.lastTurn) return false;
+  if (turn === undefined || !state.pastTurns?.includes(turn)) return false;
   switch (event) {
     case "PostToolUse":
     case "PostToolUseFailure":
@@ -111,8 +111,8 @@ function isLate(state: SessionState, event: HookEvent, turn: string | undefined)
     case "StopFailure":
       return state.status !== "idle";
     case "PreToolUse":
-      // With no other turn open it goes on: a Stop hook of the user can demand that.
-      return state.turn !== undefined;
+      // The last turn goes on if no other is open: a Stop hook of the user can demand that.
+      return state.turn !== undefined || turn !== state.pastTurns.at(-1);
     default:
       return false;
   }
@@ -166,7 +166,7 @@ export function applyHookEvent(
     case "Stop":
     case "StopFailure":
       setStatus(next, "idle");
-      if (turn) next.lastTurn = turn; // Also of a turn that nothing opened.
+      if (turn) endTurn(next, turn); // Also one that nothing opened.
       return next;
     case "PreToolUse":
       // A question tool pauses the agent on the user; any other tool means work
@@ -278,7 +278,7 @@ export async function runHookEventForHandle(
   input: HookInput,
 ): Promise<void> {
   const state = readState(handle);
-  if (!state) return;
+  if (!state || state.status === "crashed") return; // A hook of the agent that died.
   await changeState(handle, state, eventName, input);
   // Also for an event that is late for the status: it ends only its own tool.
   const turn = turnOf(input);

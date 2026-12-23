@@ -1,9 +1,10 @@
 /** The tools that run now: the files that the hooks of a session leave, and their read. */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runHookEventForHandle, type HookInput } from "../src/lib/core/agent/hook-event.ts";
+import { runHookEventForHandle, STOP_DEBOUNCE_MS, type HookInput } from "../src/lib/core/agent/hook-event.ts";
 import { readLiveTurn, runningToolsDir } from "../src/lib/core/agent/live.ts";
 import { setStatus, type SessionState } from "../src/lib/core/agent/model.ts";
 import {
@@ -127,13 +128,40 @@ describe("two turns", () => {
   });
 });
 
-it("a call that starts or ends in the pause of a Stop does not hold the idle state back", async () => {
+it("calls that start and end in the pause of a Stop do not hold the idle state back", async () => {
   await hook("UserPromptSubmit", "A");
   await hook("PreToolUse", "A", call("t1"));
-  const stop = hook("Stop", "A"); // It has read the state when this returns.
-  await hook("PostToolUse", "A", call("t1"));
-  await stop;
+  // The pause blocks this thread, so the other hooks run in a process of their own. It is
+  // loaded before the Stop comes.
+  const module = new URL("../src/lib/core/agent/hook-event.ts", import.meta.url).href;
+  const child = spawn(process.execPath, ["--input-type=module", "-e", `
+    const { runHookEventForHandle: run } = await import(${JSON.stringify(module)});
+    process.stdin.once("data", async () => {
+      await run("${H}", "PreToolUse", ${JSON.stringify({ prompt_id: "A", ...call("t2") })});
+      await run("${H}", "PostToolUse", ${JSON.stringify({ prompt_id: "A", ...call("t1") })});
+      console.log(Date.now());
+      process.exit();
+    });
+    console.log("ready");`], { stdio: ["pipe", "pipe", "inherit"] });
+  const line = () => new Promise<string>((resolve) => { child.stdout.once("data", (data) => resolve(String(data).trim())); });
+  expect(await line()).toBe("ready");
+  const done = line();
+  const start = Date.now();
+  child.stdin.write("go\n");
+  await hook("Stop", "A");
+  expect(Number(await done) - start).toBeLessThan(STOP_DEBOUNCE_MS);
   expect(readState(H)!.status).toBe("idle");
+  expect(files()).toEqual([]);
+});
+
+it("a hook of an agent that crashed brings nothing back", async () => {
+  await hook("UserPromptSubmit", "A");
+  const state = readState(H)!;
+  setStatus(state, "crashed");
+  writeState(state);
+  for (const event of ["PreToolUse", "UserPromptSubmit", "Stop"]) await hook(event, "A", call("t1"));
+  expect(readState(H)).toEqual(state);
+  expect(files()).toEqual([]);
 });
 
 describe("what is written", () => {
@@ -162,7 +190,9 @@ describe("what is written", () => {
     [{ file_path: "/r/a.ts", old_string: "x" }, "/r/a.ts"],
     [{ pattern: "TODO", path: "src" }, "TODO"],
     [{ command: "*** Begin Patch\n*** Update File: a.ts\n@@\n-x\n+y\n*** Add File: b.ts\n+z\n*** End Patch" }, "a.ts, b.ts"],
+    [{ path: "src", pattern: "TODO" }, "TODO"],
     [{ timeout_ms: 5 }, ""],
+    [{ session_id: 7, chars: "my password" }, ""],
     [{ command: "x".repeat(5000) }, `${"x".repeat(300)}…`],
   ])("names the call %#", async (tool_input, detail) => {
     await hook("PreToolUse", "A", { ...call("t1"), tool_input });

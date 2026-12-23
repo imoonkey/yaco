@@ -764,6 +764,21 @@ describe("late events of a turn that is over", () => {
     }
   });
 
+  it("holds after the next turn has ended too", () => {
+    const ended = play(["UserPromptSubmit", "A"], ["PreToolUse", "A"], ["UserPromptSubmit", "B"], ["Stop", "B"]);
+    for (const late of ["PostToolUse", "PostToolUseFailure", "PreToolUse"]) {
+      expect(processHookEvent("h", ended, late, { prompt_id: "A", tool_name: "Bash" })).toBeNull();
+    }
+    const asks: [string, string][] = [["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["Stop", "B"], ["UserPromptSubmit", "C"], ["PermissionRequest", "C"]];
+    for (const late of ["PostToolUse", "PreToolUse", "Stop"]) expect(play(...asks, [late, "A"]).status).toBe("blocked");
+  });
+
+  it("keeps a bounded number of turns", () => {
+    const state = play(...Array.from({ length: 30 }, (_, n): [string, string] => ["UserPromptSubmit", `T${n}`]));
+    expect(state.pastTurns).toHaveLength(8);
+    expect(state.pastTurns!.at(-1)).toBe("T28");
+  });
+
   it("reads the turn of Codex too", () => {
     const codex = (turn: string) => ({ turn_id: turn, prompt_id: undefined });
     expect(play(["UserPromptSubmit", "", codex("A")], ["UserPromptSubmit", "", codex("B")], ["Stop", "", codex("A")]).status).toBe("processing");
@@ -810,7 +825,7 @@ describe("late events of a turn that is over", () => {
       const state = play(["UserPromptSubmit", "A"]);
       setStatus(state, status);
       expect(state.turn).toBeUndefined();
-      expect(state.lastTurn).toBe("A");
+      expect(state.pastTurns).toEqual(["A"]);
     }
   });
 });

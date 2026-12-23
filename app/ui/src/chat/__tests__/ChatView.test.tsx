@@ -1130,4 +1130,36 @@ describe('what the agent does now', () => {
     expect(button('Requested 1 command')).toBeTruthy()
     expect(screen.queryByText(/npm test/)).toBeNull()
   })
+
+  it('does not bring back the command of an interrupted turn with the next message', async () => {
+    log = { ...log, end: 30, items: [user(0, 'hello'), call(10, 'a'), { ...item(20, { kind: 'interrupted' }), ts: ago(2) }] }
+    live = turn(60, run('a', 'npm test'))
+    mount(busy)
+    await tick()
+    type('/compact')
+    enter()
+    await tick()
+    expect(row()).toBe('Working 0:05')
+    live = { ...turn(1, run('b', 'npm run build')), turn: 'B' }
+    signal('a-1')
+    await tick()
+    expect(row()).toBe('Working 0:01· npm run build')
+  })
+
+  it('reads back to the start of a call before it says that the call runs', async () => {
+    const at = (seconds: number, entry: ChatItem) => ({ ...entry, ts: ago(seconds) })
+    const all = [at(60, user(0, 'hello')), at(50, call(10, 'a')), at(49, item(20, { kind: 'tool_result', callId: 'a', text: 'no', isError: true })), at(9, user(30, 'more'))]
+    log = { ...log, start: 30, end: 40, items: all }
+    live = turn(60, { ...run('a', 'npm test'), startedAt: ago(50) }, { ...run('b', 'sleep 8'), startedAt: ago(8) })
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => {
+      if (cursor && 'before' in cursor) await new Promise(resolve => { setTimeout(resolve, 500) })
+      return servePage(name, cursor)
+    })
+    mount(busy)
+    await tick()
+    expect(row()).toBe('Working 1:00· sleep 8')
+    await tick(2000)
+    expect(api.fetchChatPage.mock.calls.filter(([, cursor]) => cursor && 'before' in cursor)).toHaveLength(1)
+    expect(row()).toBe('Working 1:02· sleep 8')
+  })
 })

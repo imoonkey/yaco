@@ -52,8 +52,9 @@ export interface SessionState {
   /** The turn that is open, as the hook payloads name it. Present only when they do, and
    *  never while the session is `idle` or `crashed`. */
   turn?: SessionTurn;
-  /** The id of the turn that ended or was replaced last: its late hooks change nothing. */
-  lastTurn?: string;
+  /** The ids of the turns that ended or were replaced, the last one at the end: their late
+   *  hooks change nothing. */
+  pastTurns?: string[];
 }
 
 export interface SessionTurn {
@@ -74,7 +75,7 @@ type StatusWritable = {
   statusEnteredAt?: string;
   notice?: string;
   turn?: SessionTurn;
-  lastTurn?: string;
+  pastTurns?: string[];
 };
 
 /** Write status and blockReason atomically, preserving the invariant
@@ -111,9 +112,13 @@ export function setStatus<T extends StatusWritable>(
   if (status === "idle" || status === "crashed") endTurn(state);
 }
 
-function endTurn(state: StatusWritable): void {
-  if (state.turn) state.lastTurn = state.turn.id;
-  delete state.turn;
+/** A hook comes seconds late, not turns; this bounds the state file. */
+const PAST_TURNS = 8;
+
+/** `id` is over: the open turn, or one that no hook opened. */
+export function endTurn(state: StatusWritable, id = state.turn?.id): void {
+  if (state.turn?.id === id) delete state.turn;
+  if (id) state.pastTurns = [...(state.pastTurns ?? []).filter((past) => past !== id), id].slice(-PAST_TURNS);
 }
 
 /** Make `id` the open turn. A turn that is open already keeps its start: a prompt that is
@@ -121,7 +126,7 @@ function endTurn(state: StatusWritable): void {
 export function openTurn(state: SessionState, id: string): void {
   if (state.turn?.id === id) return;
   endTurn(state);
-  if (state.lastTurn === id) delete state.lastTurn;
+  state.pastTurns = state.pastTurns?.filter((past) => past !== id);
   state.turn = { id, startedAt: new Date().toISOString() };
 }
 
