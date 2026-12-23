@@ -8,12 +8,21 @@
 
 import { stripAnsi } from "../model.ts";
 import { formatQuestion, type ClaudeQuestion } from "./output.ts";
+import { diffOf, signedLines, toolText, type Diff } from "./transcript-diff.ts";
+
+export type { Diff } from "./transcript-diff.ts";
 
 export type ToolAction = "run" | "edit" | "read" | "other";
 
+/** `thought` is reasoning that the provider shows. `info` is something beside the
+ *  conversation: it starts, ends and answers nothing. */
+type TextKind = "user" | "assistant" | "notice" | "recap" | "thought" | "info";
+
 export type ChatContent =
-  | { kind: "user" | "assistant" | "notice" | "recap"; text: string }
+  | { kind: TextKind; text: string }
   | { kind: "interrupted" }
+  /** The turn before it is over, after `durationMs` of work. */
+  | { kind: "turn_end"; durationMs: number }
   | {
       kind: "tool";
       callId: string;
@@ -21,8 +30,18 @@ export type ChatContent =
       name: string;
       summary: string;
       input: string;
+      /** The one file of an edit or a read. */
+      path?: string;
     }
-  | { kind: "tool_result"; callId: string; text: string; isError: boolean };
+  | ({ kind: "tool_result"; callId: string; text: string; isError: boolean } & ResultFacts);
+
+/** What a log can say about a result apart from its text. */
+interface ResultFacts {
+  /** What an edit changed. */
+  diff?: Diff;
+  exitCode?: number;
+  durationMs?: number;
+}
 
 export interface LineContent {
   ts: string | null;
@@ -31,7 +50,6 @@ export interface LineContent {
 
 export type LineParser = (line: string) => LineContent;
 
-const TOOL_TEXT_MAX = 4000;
 const SUMMARY_MAX = 160;
 const COMPACTED: ChatContent = { kind: "notice", text: "Conversation compacted" };
 
@@ -65,19 +83,12 @@ function clip(text: string, max: number): string {
   return text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
 }
 
-function toolText(raw: string): string {
-  const text = stripAnsi(raw);
-  if (text.length <= TOOL_TEXT_MAX) return text;
-  const kept = clip(text, TOOL_TEXT_MAX);
-  return `${kept}\n… [${text.length - kept.length} more characters]`;
-}
-
 function oneLine(raw: string): string {
   const text = stripAnsi(raw).replace(/\s+/g, " ").trim();
   return text.length <= SUMMARY_MAX ? text : `${clip(text, SUMMARY_MAX - 1)}…`;
 }
 
-function message(kind: "user" | "assistant" | "notice" | "recap", text: string): ChatContent[] {
+function message(kind: TextKind, text: string): ChatContent[] {
   const trimmed = text.trim();
   return trimmed ? [{ kind, text: trimmed }] : [];
 }
@@ -88,6 +99,7 @@ function toolCall(
   name: Json,
   summary: string,
   input: string,
+  path?: Json,
 ): ChatContent {
   return {
     kind: "tool",
@@ -96,11 +108,16 @@ function toolCall(
     name: required(name),
     summary: oneLine(summary),
     input: toolText(input),
+    ...(typeof path === "string" && { path }),
   };
 }
 
-function toolResult(callId: Json, text: string, isError: boolean): ChatContent {
-  return { kind: "tool_result", callId: required(callId), text: toolText(text), isError };
+function toolResult(callId: Json, text: string, isError: boolean, facts: ResultFacts = {}): ChatContent {
+  return { kind: "tool_result", callId: required(callId), text: toolText(text), isError, ...facts };
+}
+
+function turnEnd(durationMs: Json): ChatContent[] {
+  return typeof durationMs === "number" ? [{ kind: "turn_end", durationMs }] : [];
 }
 
 /** Text of a content value: a string, or blocks of which only text has any. A
@@ -194,9 +211,63 @@ function claudeToolUse(block: Json): ChatContent[] {
     name,
     fieldSummary(input),
     name === "Bash" ? String(input?.command ?? "") : fieldLines(input),
+    input?.file_path ?? input?.notebook_path,
   );
   if (name !== "AskUserQuestion" || !Array.isArray(input?.questions)) return [call];
   return [...message("assistant", formatQuestion(input.questions as ClaudeQuestion[])), call];
+}
+
+/** The hunks of an edit. A new file has none: its content is the input of the call. */
+function claudeDiff(patch: Json): ResultFacts {
+  if (!Array.isArray(patch) || patch.length === 0) return {};
+  return {
+    diff: diffOf(patch.flatMap((h) => [`@@ -${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@`, ...h.lines])),
+  };
+}
+
+/** The part of the banner that is for a person: which lines of which file. The rest
+ *  tells the model what to do. */
+function truncatedRead(banner: string): ChatContent[] {
+  return message("info", banner.replace(/^\[|\]$/g, "").split(/ \(\d|\. Call /)[0]!);
+}
+
+function claudeToolResult(block: Json, toolUseResult: Json): ChatContent {
+  const text = blockText(block.content);
+  const isError = block.is_error === true;
+  // The first line of a command that ran and failed. Other errors say why it did not run.
+  const exitCode = isError ? /^Exit code (\d+)(?:\n|$)/.exec(text)?.[1] : undefined;
+  return toolResult(block.tool_use_id, text, isError, {
+    ...claudeDiff(toolUseResult?.structuredPatch),
+    ...(exitCode && { exitCode: Number(exitCode) }),
+  });
+}
+
+function claudeAttachment(attachment: Json): ChatContent[] {
+  switch (attachment?.type) {
+    case "queued_command":
+      return attachment.isMeta ? [] : claudeUserText(blockText(attachment.prompt));
+    case "read_truncation_notice":
+      return truncatedRead(required(attachment.banner));
+    default:
+      return [];
+  }
+}
+
+function claudeSystem(e: Json): ChatContent[] {
+  switch (e.subtype) {
+    case "away_summary":
+      return message("recap", blockText(e.content));
+    case "local_command":
+      return claudeUserText(blockText(e.content));
+    case "informational":
+      return message("info", stripAnsi(blockText(e.content)));
+    case "scheduled_task_fire":
+      return message("notice", blockText(e.content));
+    case "turn_duration":
+      return turnEnd(e.durationMs);
+    default:
+      return [];
+  }
 }
 
 function claudeContents(e: Json): ChatContent[] {
@@ -210,25 +281,25 @@ function claudeContents(e: Json): ChatContent[] {
       const results = Array.isArray(content) ? content.filter((b) => b?.type === "tool_result") : [];
       const typed = Array.isArray(content) ? content.filter((b) => b?.type !== "tool_result") : content;
       return [
-        ...results.map((b) => toolResult(b.tool_use_id, blockText(b.content), b.is_error === true)),
+        // `toolUseResult` is of the record, and a record with an edit has one result.
+        ...results.map((b) => claudeToolResult(b, e.toolUseResult)),
         ...claudeUserText(blockText(typed)),
       ];
     }
     case "assistant":
       return (Array.isArray(content) ? content : []).flatMap((block: Json) => {
-        if (block?.type === "text") return message("assistant", block.text);
+        if (block?.type === "text") return message(e.isApiErrorMessage ? "notice" : "assistant", block.text);
         if (block?.type === "tool_use") return claudeToolUse(block);
-        // What the terminal shows between tool calls ("· summary"). Other thinking
-        // is hidden there too.
-        if (block?.type === "thinking" && e.thinkingDisplay === "updates") return message("assistant", block.thinking ?? "");
+        // An update is what the terminal shows between tool calls ("· summary").
+        if (block?.type === "thinking") {
+          return message(e.thinkingDisplay === "updates" ? "assistant" : "thought", block.thinking ?? "");
+        }
         return [];
       });
     case "attachment":
-      if (e.attachment?.type !== "queued_command" || e.attachment.isMeta) return [];
-      return claudeUserText(blockText(e.attachment.prompt));
+      return claudeAttachment(e.attachment);
     case "system":
-      if (e.subtype === "away_summary") return message("recap", blockText(e.content));
-      return e.subtype === "local_command" ? claudeUserText(blockText(e.content)) : [];
+      return claudeSystem(e);
     default:
       return [];
   }
@@ -243,17 +314,66 @@ function codexCommand(command: Json): string {
   return isShell ? argv[2]! : argv.join(" ");
 }
 
+/** Codex gives a path as it is or as a `file:` URL. */
+function localPath(path: string): string {
+  return path.startsWith("file://") ? decodeURIComponent(new URL(path).pathname) : path;
+}
+
+/** The changes of all files, each under a heading. An added or a deleted file has its
+ *  content in place of hunks. */
 function codexFileChange(item: Json): ChatContent[] {
-  const changes: [string, Json][] = Object.entries(item.changes ?? {});
-  const names = changes.map(([path]) => path.slice(path.lastIndexOf("/") + 1));
-  const diffs = changes.map(([path, change]) => {
-    const target = change.move_path ? `${path} → ${change.move_path}` : path;
-    return `${change.type} ${target}\n${change.unified_diff ?? change.content ?? ""}`;
-  });
+  const changes = Object.entries<Json>(item.changes ?? {}).map(([path, change]) => ({ ...change, path: localPath(path) }));
+  const names = changes.map(({ path }) => path.slice(path.lastIndexOf("/") + 1));
+  const lines = changes.flatMap(({ type, path, move_path: target, unified_diff: hunks, content }) => [
+    `${type} ${target ? `${path} → ${localPath(target)}` : path}`,
+    ...(typeof hunks === "string"
+      ? signedLines(hunks, "")
+      : signedLines(content ?? "", type === "delete" ? "-" : "+")),
+  ]);
+  const only = changes.length === 1 ? changes[0]! : null;
   return [
-    toolCall(item.id, "edit", "Edit", names.join(", "), diffs.join("\n")),
-    toolResult(item.id, item.stdout || item.stderr || "", item.status !== "completed"),
+    toolCall(item.id, "edit", "Edit", names.join(", "), "", only && localPath(only.move_path ?? only.path)),
+    toolResult(item.id, [item.stdout, item.stderr].filter(Boolean).join("\n"), item.status !== "completed", { diff: diffOf(lines) }),
   ];
+}
+
+function codexCommandRun(item: Json): ChatContent[] {
+  const command = codexCommand(item.command);
+  const { exit_code: exitCode, duration } = item;
+  return [
+    toolCall(item.id, "run", "Shell", command, command),
+    // A declined command has no output, exit code or duration: its status says why.
+    toolResult(item.id, item.aggregated_output ?? item.status ?? "", exitCode !== 0, {
+      ...(typeof exitCode === "number" && { exitCode }),
+      ...(duration && { durationMs: Math.round(duration.secs * 1000 + duration.nanos / 1e6) }),
+    }),
+  ];
+}
+
+/** `interacted` is talk between the agents, and would cut each tool group. */
+function codexSubAgent({ kind, agent_path: path }: Json): ChatContent[] {
+  if (kind === "interacted") return [];
+  return message("info", `Sub-agent ${required(path).split("/").at(-1)} ${required(kind)}`);
+}
+
+const QUESTION_REPLY = /^<send_user_message_question_reply>([\s\S]*)<\/send_user_message_question_reply>$/;
+
+/** The answers in `text`, or none when a user typed something that only looks like them. */
+function codexAnswers(text: string): string[] {
+  const json = QUESTION_REPLY.exec(text.trim())?.[1];
+  if (json === undefined) return [];
+  try {
+    return (JSON.parse(json) as Json[]).map((reply) => required(reply.answer));
+  } catch {
+    return [];
+  }
+}
+
+function codexUserText(text: string): ChatContent[] {
+  const answers = codexAnswers(text);
+  return answers.length > 0
+    ? message("info", answers.map((answer) => `Answered: ${answer}`).join("\n"))
+    : message("user", text);
 }
 
 function codexMcpCall(item: Json): ChatContent[] {
@@ -284,30 +404,33 @@ function codexCollabCall(item: Json): ChatContent[] {
 function codexItem(item: Json): ChatContent[] {
   switch (item?.type) {
     case "UserMessage":
-      return message("user", blockText(item.content));
+      return codexUserText(blockText(item.content));
     case "AgentMessage":
       return message("assistant", blockText(item.content));
-    case "CommandExecution": {
-      const command = codexCommand(item.command);
-      return [
-        toolCall(item.id, "run", "Shell", command, command),
-        toolResult(item.id, item.aggregated_output ?? "", item.exit_code !== 0),
-      ];
-    }
+    case "Plan":
+      return message("assistant", item.text);
+    case "Reasoning":
+      return message("thought", (item.summary_text ?? []).join("\n\n"));
+    case "CommandExecution":
+      return codexCommandRun(item);
     case "FileChange":
       return codexFileChange(item);
     case "McpToolCall":
       return codexMcpCall(item);
     case "Extension":
       return codexExtension(item);
-    case "ImageView":
-      return [toolCall(item.id, "read", "View image", item.path, item.path)];
+    case "ImageView": {
+      const path = localPath(item.path);
+      return [toolCall(item.id, "read", "View image", path, path, path)];
+    }
+    case "SubAgentActivity":
+      return codexSubAgent(item);
     case "CollabAgentToolCall":
       return codexCollabCall(item);
     case "ContextCompaction":
       return [COMPACTED];
     default:
-      return [];
+      return message("info", `Not shown: ${required(item?.type)}`);
   }
 }
 
@@ -317,6 +440,8 @@ function codexContents(e: Json): ChatContent[] {
   switch (payload?.type) {
     case "item_completed":
       return codexItem(payload.item);
+    case "task_complete":
+      return turnEnd(payload.duration_ms);
     case "turn_aborted":
       return payload.reason === "interrupted"
         ? [{ kind: "interrupted" }]

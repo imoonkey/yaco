@@ -5,7 +5,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 ## Owns
 
 - The chat/terminal setting of a device and its toggle
-- Transcript reads (signal and poll), page merge, tool groups, scroll behaviour
+- Transcript reads (signal and poll), page merge, tool groups, diffs, folds, copy, file paths, scroll behaviour
 - The composer, the life of a sent message, Stop, the blocked card, the suggested reply
 - The `@`, `/` and `$` pickers and the prompt history
 - Dictation into the draft
@@ -20,7 +20,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -58,16 +58,28 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 
 A cached page can be old: the log can be longer now, or another one. So Send, Stop and the 15 s of a sent message wait until the log was read once since the pane is on screen, and again when an older page shows that the log is another one. Each of them notes the log and its end, and an old end would let an older record settle a new message. Text and focus do not wait.
 
-**Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". Closed, it is grey and gives only the counts. It opens to its calls, and a call opens to its input and result. A group of one call opens directly to them. Open rows are kept by call, because an older page can extend a group at its top. A result is matched to its call by id, and is dropped if the call is not loaded.
+**Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". Closed, it is grey and gives only the counts. It opens to its calls, and a call opens to its input and result, with the exit code and duration when the log has them. A group of one call opens directly to them. A `thought` is a closed row of the group and does not part it. Open rows are kept by call, because an older page can extend a group at its top. A group draws again only when its calls, results or open rows change, because each new item draws the list again. A result is matched to its call by id, and is dropped if the call is not loaded.
 
-**Markdown.** Agent text can quote fetched web pages, so it is untrusted. `chatMarkdown.ts` uses its own `Marked` instance with the HTML tokenizers off: a tag in the source is text. Links open in a new tab and only for `http`, `https` and `mailto`; others show their label. Text that nests too deep to parse is shown as it is. An image is shown as a link, because its URL would otherwise load without a click.
+**A call that may not have run** is not said to be done: the group says "Requested 1 command", not "Ran". That is a call with no result, and a failed one with no exit code: it can have been declined, blocked or invalid. A call with no result says "No result yet" while its turn goes on, and "No result" after that. Some calls never get one: Codex logs `ImageView` and `clock.sleep` with none.
+
+**Edits.** `ToolDiff` draws the diff of the result in place of the input, in the colors of the diff view and with the signs. The row has the file name, then the folder, then the counts, so that a narrow row cuts the folder. A group of one call has them in its own row. A failed edit shows its error too.
+
+**Events.** `info` (a line beside the conversation) and `turn_end` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. `turn_end` is drawn as "Worked for 2m 14s · 14:05" from 10 s on.
+
+**Long prompts.** A user message above 600 characters or 8 lines is clipped to 8 drawn lines, with "Show all". The rule reads only the text, so the first layout is final. A sent bubble has the same rule.
+
+**Copy.** One button for each assistant message (its markdown source) and one for each code block. They are always visible on touch, and on hover or focus elsewhere. The button of a message is in the gap below it and adds no height.
+
+**File paths.** Inline code, a link and the path of a tool call open a file when they name one in the folder of the session (`filePaths.ts`). The rule is lexical: a text with a scheme or a space, or a path that leaves the folder, is no file. A name without a folder needs a known extension, because `session.status` looks like a file too. `useChatFiles` opens it as the explorer does, at its line if it has one, and gives a message when it is missing. The editor shows one checkout: while another one than that of the session is open, a path is text, and a link shows its label and its path.
+
+**Markdown.** Agent text can quote fetched web pages, so it is untrusted. `chatMarkdown.ts` uses its own `Marked` instance with the HTML tokenizers off: a tag in the source is text. Links open in a new tab and only for `http`, `https` and `mailto`; one that cannot open shows its label and its target. The copy and path controls in the HTML have no handlers: `MessageList` reads their `data-copy` and `data-path`. Text that nests too deep to parse is shown as it is. An image is shown as a link, because its URL would otherwise load without a click. Standard markdown does not end a bold text between punctuation and a letter, which Chinese writes without a space (`**完成。**下一步`); an inline rule accepts it next to CJK punctuation.
 
 ## Scroll
 
 The scroller is a reversed column (`flex-direction: column-reverse`) with one child that holds the items in normal order. The browser then holds the bottom, and an older page added at the top moves nothing.
 
 - **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". A tap on it, or a scroll to the bottom, ends the freeze.
-- **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only taps write it: the pill, and a tool row, which stays where it is and opens downward, also when that is below the visible area.
+- **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only taps write it: the pill, and a disclosure (a tool row, a folded prompt), whose top stays where it is while it opens downward, also when that is below the visible area.
 - **The foot row of the composer has a constant height.** It shows the status or a take, Stop, the mic and Send. A row that comes and goes would move the text that the user reads.
 
 ## Composer
@@ -87,7 +99,7 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 - Stop sends one Escape, but not while a dialog is open: then the reason is shown. It is then disabled until the status or the last item changes, or 3 s pass. A double Escape opens the rewind dialog of Claude.
 - The root carries `data-terminal-surface`, so that the keyboard shrinks the layout as it does for the terminal. -> See: [mobile.md](mobile.md#virtual-keyboard)
 
-**Sent messages.** One message at a time goes to the terminal: two sends would type into one input box. Send and Stop wait for each other too: an Escape must not fall between a paste and its Enter. A sent message is a dimmed bubble until a newer `user` item has the same text, whitespace aside. Each `user` item settles one message, but not before the answer to its request: another client can have sent the same text. If the server refuses the send (4xx), the text returns to the draft with the error. A send that fails in another way (a timeout, a lost connection) can still have arrived: its text returns too, unless the log shows it. If the agent is idle for 15 s and does not log it, the bubble says "Not confirmed. Check Terminal." and can be dismissed; the 15 s start again when the chat is mounted again. A message that starts with `/` also says that menus open in Terminal, because a TUI menu gives no `blocked` status. Codex does not log slash commands: any later record settles one that did not wait behind a turn, and one without a record says "Sent. See Terminal for the result." in place of "Not confirmed".
+**Sent messages.** One message at a time goes to the terminal: two sends would type into one input box. Send and Stop wait for each other too: an Escape must not fall between a paste and its Enter. A sent message is a dimmed bubble until a newer `user` item has the same text, whitespace aside. Each `user` item settles one message, but not before the answer to its request: another client can have sent the same text. If the server refuses the send (4xx), the text returns to the draft with the error. A send that fails in another way (a timeout, a lost connection) can still have arrived: its text returns too, unless the log shows it. If the agent is idle for 15 s and does not log it, the bubble says "Not confirmed. Check Terminal." and can be dismissed; the 15 s start again when the chat is mounted again. A message that starts with `/` also says that menus open in Terminal, because a TUI menu gives no `blocked` status. Codex does not log slash commands: any later event settles one that did not wait behind a turn, and one without a record says "Sent. See Terminal for the result." in place of "Not confirmed".
 
 **Messages that wait.** A message sent while the agent works says "Queued" until the log shows it. The log cannot give the waiting text after a reload: Codex does not log it, and Claude logs none during `/compact`. So the sent messages come from localStorage, and only the device that sent one shows it. When the newest page starts after the oldest waiting message, older pages are read until that offset is covered. Before that, no record settles a waiting message, and its 15 s do not start.
 

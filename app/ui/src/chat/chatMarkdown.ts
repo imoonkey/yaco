@@ -3,43 +3,99 @@
 // Agent text can quote fetched web pages, so it is untrusted. The HTML tokenizers
 // are off: a tag in the source is ordinary text and is escaped like any other. An
 // image would load a URL that the text chose, so it is drawn as a link.
-import { Marked, Renderer, type Tokens } from 'marked'
+//
+// The HTML has two controls, which `MessageList` handles: `data-copy` copies the code
+// block around it, `data-path` opens a file.
+import { Marked, Renderer, type TokenizerAndRendererExtension, type Tokens } from 'marked'
 import { escapeHtml, renderCodeBlock } from '../workspace/markdown'
+import { fileRef } from './filePaths'
 
 const ALLOWED_LINK = /^(https?:\/\/|mailto:)/i
 
-/** Wrap `label` (HTML) in a link, or leave it alone when `href` is not an absolute
- *  URL of an allowed scheme: a file path has no page to open. */
-function linkTo(href: string, label: string): string {
-  if (!ALLOWED_LINK.test(href)) return label
-  return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+/** The `Copy` icon of lucide, for HTML that React does not draw. */
+const COPY_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
+
+/** `**` does not end a bold text between punctuation and a letter, which CJK writes with
+ *  no space: `**重要（注意）**后面`. This takes the bold texts with such an edge. */
+const EDGE_STRONG = /^\*\*(?![\s*])((?:`[^`]*`|\\[\s\S]|\*(?!\*)|[^`*\\])+?)\*\*(?!\*)/
+const CJK_MARK = '[\\u2014\\u2018-\\u201d\\u2026\\u3001-\\u303f\\uff01-\\uff0f\\uff1a-\\uff20\\uff3b-\\uff40\\uff5b-\\uff65]'
+const CJK_EDGE = new RegExp(`^${CJK_MARK}|${CJK_MARK}$`)
+
+const cjkStrong: TokenizerAndRendererExtension = {
+  name: 'cjkStrong',
+  level: 'inline',
+  tokenizer(src) {
+    const match = EDGE_STRONG.exec(src)
+    if (!match || !CJK_EDGE.test(match[1]!)) return undefined
+    return { type: 'strong', raw: match[0], text: match[1]!, tokens: this.lexer.inlineTokens(match[1]!) }
+  },
 }
 
-const marked = new Marked({
-  breaks: true,
-  tokenizer: {
-    html: () => undefined,
-    tag: () => undefined,
-  },
-  renderer: {
-    html: ({ text }: Tokens.HTML | Tokens.Tag) => escapeHtml(text),
-    code: ({ text, lang }: Tokens.Code) => renderCodeBlock(text, lang),
-    link({ href, tokens }: Tokens.Link) {
-      return linkTo(href, this.parser.parseInline(tokens))
-    },
-    image: ({ href, text }: Tokens.Image) => linkTo(href, escapeHtml(text || href)),
-    table(token: Tokens.Table) {
-      return `<div class="table-scroll">${Renderer.prototype.table.call(this, token)}</div>`
-    },
-  },
-})
-
-export function renderChatMarkdown(text: string): string {
+function decoded(href: string): string {
   try {
-    return marked.parse(text, { async: false })
+    return decodeURIComponent(href)
   } catch {
-    // The parser recurses, and deep enough nesting exhausts the stack. One message
-    // must not take the pane down with it.
-    return `<pre><code>${escapeHtml(text)}</code></pre>`
+    return href // A `%` of the path itself.
+  }
+}
+
+/** The renderer of a session. A path is a control when it names a file in `folder`. */
+export function chatMarkdown(folder: string | undefined): (text: string) => string {
+  /** Inside the label of a link, where another control cannot be. */
+  let inLabel = false
+
+  /** `label` (HTML) as a control that opens the file `text` names, or null. */
+  function fileControl(text: string, label: string): string | null {
+    const file = folder === undefined || inLabel ? null : fileRef(folder, text)
+    if (!file) return null
+    const line = file.line === undefined ? '' : ` data-line="${file.line}"`
+    return `<a href="#" role="button" class="chat-path" data-path="${escapeHtml(file.path)}"${line}>${label}</a>`
+  }
+
+  /** `label` (HTML) as a link. One that cannot open shows where it goes. */
+  function linkTo(href: string, label: string): string {
+    if (ALLOWED_LINK.test(href)) return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+    const target = decoded(href)
+    const shown = escapeHtml(target)
+    return fileControl(target, label) ?? (label === shown ? label : `${label} (${shown})`)
+  }
+
+  const marked = new Marked({
+    breaks: true,
+    extensions: [cjkStrong],
+    tokenizer: {
+      html: () => undefined,
+      tag: () => undefined,
+    },
+    renderer: {
+      html: ({ text }: Tokens.HTML | Tokens.Tag) => escapeHtml(text),
+      code: ({ text, lang }: Tokens.Code) =>
+        `<div class="chat-code">${renderCodeBlock(text, lang)}<button type="button" class="chat-copy" data-copy aria-label="Copy code">${COPY_ICON}</button></div>`,
+      codespan({ text }: Tokens.Codespan) {
+        const label = `<code>${escapeHtml(text)}</code>`
+        return fileControl(text, label) ?? label
+      },
+      link({ href, tokens }: Tokens.Link) {
+        inLabel = true
+        const label = this.parser.parseInline(tokens)
+        inLabel = false
+        return linkTo(href, label)
+      },
+      image: ({ href, text }: Tokens.Image) => linkTo(href, escapeHtml(text || href)),
+      table(token: Tokens.Table) {
+        return `<div class="table-scroll">${Renderer.prototype.table.call(this, token)}</div>`
+      },
+    },
+  })
+
+  return (text) => {
+    try {
+      return marked.parse(text, { async: false })
+    } catch {
+      // The parser recurses, and deep enough nesting exhausts the stack. One message
+      // must not take the pane down with it.
+      inLabel = false
+      return `<pre><code>${escapeHtml(text)}</code></pre>`
+    }
   }
 }

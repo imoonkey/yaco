@@ -12,9 +12,10 @@ import { dictate } from './dictation'
 import { MessageList } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
 import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
-import { isAnswered, isCovered, unsettled, type ChatItem, type Transcript } from './transcript'
+import { isAnswered, isCovered, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
+import type { ChatFiles } from './useChatFiles'
 import type { ChatVoice } from './VoiceTake'
 
 const CONFIRM_MS = 15_000
@@ -44,9 +45,10 @@ export interface ChatViewProps {
   /** This pane has the workspace focus. */
   focused: boolean
   voice: ChatVoice
+  files: ChatFiles
 }
 
-export function ChatView({ session, isMobile, visible, focused, voice }: ChatViewProps) {
+export function ChatView({ session, isMobile, visible, focused, voice, files }: ChatViewProps) {
   const { name, status } = session
   const { draft, sent, page: lastRead, stoppedAt, stopping, held } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
@@ -68,7 +70,7 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
     onRead: settle,
   })
 
-  const lastItem = page?.items.at(-1)
+  const lastItem = page ? lastEvent(page) : undefined
   // The prompt came back unanswered: Claude logs no interrupt, and stays `processing`.
   const returned = held?.status === (session.statusEnteredAt ?? '') && lastItem?.kind === 'user'
   // After an interrupt the hooks can report `processing` for another minute. A message
@@ -157,7 +159,12 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
   return (
     <div data-terminal-surface data-testid="chat-view" className="chat-view h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
       {page
-        ? <MessageList key={page.epoch} page={page} sent={sent} busy={status === 'processing'} onNearStart={setNearStart} onDismiss={dismiss} />
+        ? (
+          <MessageList
+            key={page.epoch} page={page} sent={sent} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
+            folder={files.folder} onOpenFile={files.open} onNearStart={setNearStart} onDismiss={dismiss}
+          />
+        )
         : (
           <div className="flex-1 flex items-center justify-center text-ui-md" style={{ color: 'var(--sol-text)' }}>
             {failed ? 'Cannot load the chat. Trying again…' : 'Loading chat…'}

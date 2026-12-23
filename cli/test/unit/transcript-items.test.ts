@@ -104,7 +104,11 @@ describe("claude records", () => {
     const result = (fields: object) => claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", ...fields }]);
     expect(result({ content: "done", is_error: false }))
       .toEqual([{ kind: "tool_result", callId: "toolu_1", text: "done", isError: false }]);
-    expect(result({ content: "exit 1", is_error: true })).toMatchObject([{ isError: true }]);
+    expect(result({ content: "Exit code 3\nbad", is_error: true })).toMatchObject([{ isError: true, exitCode: 3 }]);
+    expect(result({ content: "Permission for this command was denied", is_error: true })[0]).not.toHaveProperty("exitCode");
+    expect(result({ content: "Exit code 3", is_error: true })).toMatchObject([{ exitCode: 3 }]);
+    expect(result({ content: "Exit code 3 is required by policy", is_error: true })[0]).not.toHaveProperty("exitCode");
+    expect(result({ content: "Exit code 3\nis what it prints" })[0]).not.toHaveProperty("exitCode");
     expect(result({ content: [{ type: "text", text: "shot" }, { type: "image", source: {} }] }))
       .toMatchObject([{ text: "shot\n[image]", isError: false }]);
     expect(result({ content: [{ type: "tool_reference", tool_name: "WebFetch" }] }))
@@ -116,7 +120,68 @@ describe("claude records", () => {
       claude({ type: "assistant", thinkingDisplay, message: { role: "assistant", content: [{ type: "thinking", thinking, signature: "s" }] } });
     expect(update("I read the parser first.\n\n", "updates")).toEqual([{ kind: "assistant", text: "I read the parser first." }]);
     expect(update("", "updates")).toEqual([]);
-    expect(update("private")).toEqual([]);
+  });
+
+  it("other thinking, when the log has its text", () => {
+    expect(claudeAssistant({ type: "thinking", thinking: "The parser is the cause.\n", signature: "s" }))
+      .toEqual([{ kind: "thought", text: "The parser is the cause." }]);
+    expect(claudeAssistant({ type: "thinking", thinking: "", signature: "s" })).toEqual([]);
+  });
+
+  const edited = (toolUseResult: object, isError = false) =>
+    claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", content: "updated", is_error: isError }], { toolUseResult });
+
+  it("edit: the hunks as a diff on the result, with counts", () => {
+    expect(edited({
+      filePath: "/r/a.md", oldString: "b", newString: "c", originalFile: "a\nb\n", replaceAll: false,
+      structuredPatch: [
+        { oldStart: 1, oldLines: 2, newStart: 1, newLines: 3, lines: [" a", "-b", "+c", "+d"] },
+        { oldStart: 9, oldLines: 1, newStart: 10, newLines: 1, lines: ["-x", "+y"] },
+      ],
+    })).toEqual([{
+      kind: "tool_result", callId: "toolu_1", text: "updated", isError: false,
+      diff: { text: "@@ -1,2 +1,3 @@\n a\n-b\n+c\n+d\n@@ -9,1 +10,1 @@\n-x\n+y", added: 3, removed: 2 },
+    }]);
+  });
+
+  it("new file: no diff, because it has no hunks", () => {
+    const [result] = edited({ type: "create", filePath: "/r/n.md", content: "x", structuredPatch: [], originalFile: null });
+    expect(result).toEqual({ kind: "tool_result", callId: "toolu_1", text: "updated", isError: false });
+  });
+
+  const system = (subtype: string, fields: object) => claude({ type: "system", subtype, isMeta: false, ...fields });
+
+  it("a message of Claude Code to the user is info, and one without text nothing", () => {
+    expect(system("informational", { level: "warning", content: "Backgrounding after the current tool finishes…" }))
+      .toEqual([{ kind: "info", text: "Backgrounding after the current tool finishes…" }]);
+    expect(system("informational", { level: "info", content: "", pluginRow: { plugin: "p", name: "state:kept" } })).toEqual([]);
+  });
+
+  it("a scheduled task, which starts a turn", () => {
+    expect(system("scheduled_task_fire", { content: "Claude resuming /loop wakeup (Dec 9 5:16am)", prompt: "Check it" }))
+      .toEqual([{ kind: "notice", text: "Claude resuming /loop wakeup (Dec 9 5:16am)" }]);
+  });
+
+  it("the end of a turn, with its duration", () => {
+    expect(system("turn_duration", { durationMs: 134_000, messageCount: 9 })).toEqual([{ kind: "turn_end", durationMs: 134_000 }]);
+    expect(system("turn_duration", {})).toEqual([]);
+  });
+
+  it("a read that was cut: the lines, without what it tells the model", () => {
+    expect(claude({
+      type: "attachment",
+      attachment: {
+        type: "read_truncation_notice", toolUseID: "toolu_1",
+        banner: "[Truncated: PARTIAL view — /r/big.txt: showing lines 1-518 of 613 total (25120 tokens, cap 25000). Call Read with offset=519 limit=518 for the next page.]",
+      },
+    })).toEqual([{ kind: "info", text: "Truncated: PARTIAL view — /r/big.txt: showing lines 1-518 of 613 total" }]);
+  });
+
+  it("an API error is not a reply", () => {
+    expect(claude({
+      type: "assistant", isApiErrorMessage: true, error: "authentication_failed",
+      message: { model: "<synthetic>", role: "assistant", content: [{ type: "text", text: "Login expired · Please run /login" }] },
+    })).toEqual([{ kind: "notice", text: "Login expired · Please run /login" }]);
   });
 
   it("the recap after an absence", () => {
@@ -124,9 +189,8 @@ describe("claude records", () => {
       .toEqual([{ kind: "recap", text: "Tests pass." }]);
   });
 
-  it("assistant text, and nothing for thinking", () => {
+  it("assistant text", () => {
     expect(claudeAssistant({ type: "text", text: "Done." })).toEqual([{ kind: "assistant", text: "Done." }]);
-    expect(claudeAssistant({ type: "thinking", thinking: "hmm", signature: "s" })).toEqual([]);
   });
 
   it("tool_use: each action, with its summary and input", () => {
@@ -136,9 +200,11 @@ describe("claude records", () => {
     }]);
     expect(use("Edit", { file_path: "/r/a.ts", old_string: "a\nb", new_string: "c", replace_all: false })).toEqual([{
       kind: "tool", callId: "toolu_1", action: "edit", name: "Edit", summary: "/r/a.ts",
-      input: "file_path: /r/a.ts\nold_string: a\nb\nnew_string: c\nreplace_all: false",
+      input: "file_path: /r/a.ts\nold_string: a\nb\nnew_string: c\nreplace_all: false", path: "/r/a.ts",
     }]);
-    expect(use("Read", { file_path: "/r/a.ts" })).toMatchObject([{ action: "read", summary: "/r/a.ts" }]);
+    expect(use("Read", { file_path: "/r/a.ts" })).toMatchObject([{ action: "read", summary: "/r/a.ts", path: "/r/a.ts" }]);
+    expect(use("NotebookEdit", { notebook_path: "/r/a.ipynb", new_source: "x" })).toMatchObject([{ path: "/r/a.ipynb" }]);
+    expect(use("Grep", { pattern: "x", path: "/r" })[0]).not.toHaveProperty("path");
     expect(use("mcp__app__wait", { seconds: 5 })).toMatchObject([{ action: "other", summary: "seconds: 5" }]);
     expect(use("mcp__app__tabs", {})).toMatchObject([{ action: "other", summary: "", input: "" }]);
   });
@@ -168,7 +234,7 @@ describe("claude records", () => {
 
   it("nothing from other, malformed and surprising records", () => {
     expect(claude({ type: "attachment", attachment: { type: "environment" } })).toEqual([]);
-    expect(claude({ type: "system", subtype: "turn_duration", durationMs: 5 })).toEqual([]);
+    expect(claude({ type: "system", subtype: "stop_hook_summary", hookCount: 1 })).toEqual([]);
     expect(claude({ type: "queue-operation", operation: "enqueue", content: "queued text" })).toEqual([]);
     for (const line of ["", "{not json", "null", "[]", '{"type":"assistant","message":{"content":[null]}}']) {
       expect(parseClaudeLine(line).contents).toEqual([]);
@@ -205,30 +271,60 @@ describe("codex records", () => {
   it("command, without the shell wrapper", () => {
     expect(command({})).toEqual([
       { kind: "tool", callId: "call_1", action: "run", name: "Shell", summary: "make | tail -1", input: "make | tail -1" },
-      { kind: "tool_result", callId: "call_1", text: "ok\n", isError: false },
+      { kind: "tool_result", callId: "call_1", text: "ok\n", isError: false, exitCode: 0, durationMs: 1000 },
     ]);
     expect(command({ command: ["git", "status"] })[0]).toMatchObject({ input: "git status" });
     expect(command({ command: ["python", "-c", "print(1)"] })[0]).toMatchObject({ input: "python -c print(1)" });
-    expect(command({ status: "failed", exit_code: 2 })[1]).toMatchObject({ isError: true });
+    expect(command({ status: "failed", exit_code: 2, duration: { secs: 7, nanos: 938_644_009 } })[1])
+      .toMatchObject({ isError: true, exitCode: 2, durationMs: 7939 });
   });
 
-  it("file change: update, move, add, delete, failure", () => {
-    const change = (changes: object, fields: object = {}) =>
-      codexItem({ type: "FileChange", id: "call_2", changes, status: "completed", stdout: "Success.", stderr: "", ...fields });
-    expect(change({
-      "/r/src/a.ts": { type: "update", unified_diff: "@@ -1 +1 @@\n-a\n+b\n", move_path: null },
-      "/r/src/new.ts": { type: "add", content: "hello\n" },
-    })).toEqual([
+  it("command that the user declined: its status, with no exit code or duration", () => {
+    expect(codexItem({ type: "CommandExecution", id: "call_1", command: ["/bin/bash", "-lc", "rm x"], source: "agent", status: "declined" })[1])
+      .toEqual({ kind: "tool_result", callId: "call_1", text: "declined", isError: true });
+  });
+
+  const change = (changes: object, fields: object = {}) =>
+    codexItem({ type: "FileChange", id: "call_2", changes, status: "completed", stdout: "Success.", stderr: "", ...fields });
+
+  it("file change: the diff of one file, and its path", () => {
+    expect(change({ "/r/src/a.ts": { type: "update", unified_diff: "@@ -1,2 +1,2 @@\n x\n-a\n+b\n", move_path: null } })).toEqual([
+      { kind: "tool", callId: "call_2", action: "edit", name: "Edit", summary: "a.ts", input: "", path: "/r/src/a.ts" },
       {
-        kind: "tool", callId: "call_2", action: "edit", name: "Edit", summary: "a.ts, new.ts",
-        input: "update /r/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n\nadd /r/src/new.ts\nhello\n",
+        kind: "tool_result", callId: "call_2", text: "Success.", isError: false,
+        diff: { text: "update /r/src/a.ts\n@@ -1,2 +1,2 @@\n x\n-a\n+b", added: 1, removed: 1 },
       },
-      { kind: "tool_result", callId: "call_2", text: "Success.", isError: false },
     ]);
-    expect(change({ "/r/a": { type: "update", unified_diff: "", move_path: "/r/b" } })[0])
-      .toMatchObject({ input: "update /r/a → /r/b\n" });
-    expect(change({ "/r/a": { type: "delete", content: "x" } }, { status: "failed", stdout: "", stderr: "no" })[1])
-      .toMatchObject({ text: "no", isError: true });
+  });
+
+  it("file change: several files, each with a heading; added and deleted ones count all their lines", () => {
+    const [call, result] = change({
+      "/r/a.ts": { type: "update", unified_diff: "@@ -1 +1 @@\n-a\n+b\n", move_path: null },
+      "/r/new.ts": { type: "add", content: "one\n\n- two\n" },
+      "/r/old.ts": { type: "delete", content: "x\ny" },
+      "/r/empty.ts": { type: "add", content: "" },
+    });
+    expect(call).toMatchObject({ summary: "a.ts, new.ts, old.ts, empty.ts" });
+    expect(call).not.toHaveProperty("path");
+    expect(result).toMatchObject({
+      diff: {
+        text: "update /r/a.ts\n@@ -1 +1 @@\n-a\n+b\nadd /r/new.ts\n+one\n+\n+- two\ndelete /r/old.ts\n-x\n-y\nadd /r/empty.ts",
+        added: 4, removed: 3,
+      },
+    });
+  });
+
+  it("file change: a move has the new path", () => {
+    const [call, result] = change({ "/r/a": { type: "update", unified_diff: "", move_path: "/r/b" } });
+    expect(call).toMatchObject({ path: "/r/b" });
+    expect(result).toMatchObject({ diff: { text: "update /r/a → /r/b", added: 0, removed: 0 } });
+  });
+
+  it("file change that failed: the error, and what it tried", () => {
+    expect(change({ "/r/a": { type: "add", content: "x\n" } }, { status: "failed", stdout: "", stderr: "no such folder" })[1])
+      .toMatchObject({ text: "no such folder", isError: true, diff: { text: "add /r/a\n+x" } });
+    expect(change({ "/r/a": { type: "add", content: "x\n" } }, { status: "failed", stdout: "progress", stderr: "error" })[1])
+      .toMatchObject({ text: "progress\nerror" });
   });
 
   it("MCP call: result, error, neither", () => {
@@ -261,8 +357,9 @@ describe("codex records", () => {
 
   it("image view", () => {
     expect(codexItem({ type: "ImageView", id: "call_4", path: "/r/shot.png" })).toEqual([
-      { kind: "tool", callId: "call_4", action: "read", name: "View image", summary: "/r/shot.png", input: "/r/shot.png" },
+      { kind: "tool", callId: "call_4", action: "read", name: "View image", summary: "/r/shot.png", input: "/r/shot.png", path: "/r/shot.png" },
     ]);
+    expect(codexItem({ type: "ImageView", id: "call_4", path: "file:///r/my%20shot.png" })).toMatchObject([{ path: "/r/my shot.png" }]);
   });
 
   it("collab agent call, with a result when agents reported a state", () => {
@@ -290,10 +387,48 @@ describe("codex records", () => {
       .toEqual([{ kind: "notice", text: "stream disconnected" }]);
   });
 
-  it("nothing from reasoning, sub-agents, bookkeeping and response items", () => {
-    expect(codexItem({ type: "Reasoning", id: "r", summary_text: ["x"], raw_content: [] })).toEqual([]);
-    expect(codexItem({ type: "SubAgentActivity", id: "s", kind: "started", agent_path: "/a" })).toEqual([]);
+  it("reasoning, when it has a summary", () => {
+    expect(codexItem({ type: "Reasoning", id: "r", summary_text: ["**Check the parser**", "It drops lines."], raw_content: [] }))
+      .toEqual([{ kind: "thought", text: "**Check the parser**\n\nIt drops lines." }]);
+    expect(codexItem({ type: "Reasoning", id: "r", summary_text: [], raw_content: [] })).toEqual([]);
+  });
+
+  it("plan", () => {
+    expect(codexItem({ type: "Plan", id: "p", text: "1. Fix it" })).toEqual([{ kind: "assistant", text: "1. Fix it" }]);
+  });
+
+  it("sub-agent: its start and end, not the talk with it", () => {
+    const activity = (kind: string) => codexItem({ type: "SubAgentActivity", id: "s", kind, agent_thread_id: "t-2", agent_path: "/root/walls" });
+    expect(activity("started")).toEqual([{ kind: "info", text: "Sub-agent walls started" }]);
+    expect(activity("completed")).toEqual([{ kind: "info", text: "Sub-agent walls completed" }]);
+    expect(activity("interrupted")).toEqual([{ kind: "info", text: "Sub-agent walls interrupted" }]);
+    expect(activity("interacted")).toEqual([]);
+  });
+
+  it("an item of a type that is not known says so", () => {
+    expect(codexItem({ type: "Hologram", id: "h" })).toEqual([{ kind: "info", text: "Not shown: Hologram" }]);
+  });
+
+  it("the answer to a question of the agent", () => {
+    const text = '<send_user_message_question_reply>\n[{"answer":"the second","question":"Which one?","questionItemId":"q"}]\n</send_user_message_question_reply>';
+    expect(codexItem({ type: "UserMessage", content: [{ type: "text", text }] })).toEqual([{ kind: "info", text: "Answered: the second" }]);
+  });
+
+  it("a text of the user that only looks like such an answer", () => {
+    for (const inside of ["example", "[]", '[{"question":"Which one?"}]']) {
+      const text = `<send_user_message_question_reply>${inside}</send_user_message_question_reply>`;
+      expect(codexItem({ type: "UserMessage", content: [{ type: "text", text }] })).toEqual([{ kind: "user", text }]);
+    }
+  });
+
+  it("the end of a turn, with its duration", () => {
+    expect(codexEvent({ type: "task_complete", turn_id: "n-1", last_agent_message: "Done.", duration_ms: 19_953 }))
+      .toEqual([{ kind: "turn_end", durationMs: 19_953 }]);
     expect(codexEvent({ type: "task_complete", last_agent_message: "Done." })).toEqual([]);
+  });
+
+  it("nothing from bookkeeping and response items", () => {
+    expect(codexEvent({ type: "token_count", info: {} })).toEqual([]);
     const injected = { type: "message", role: "user", content: [{ type: "input_text", text: "<environment_context>" }] };
     expect(parseCodexLine(JSON.stringify({ timestamp: TS, type: "response_item", payload: injected })).contents).toEqual([]);
   });
@@ -315,15 +450,60 @@ describe("a record without a field that its item needs", () => {
 describe("limits", () => {
   const bash = (input: string) => claudeAssistant({ type: "tool_use", id: "t", name: "Bash", input: { command: input } })[0]!;
 
-  it("caps tool input and result at 4000 characters with a mark", () => {
-    const [result] = claudeUser([{ type: "tool_result", tool_use_id: "t", content: "x".repeat(5000) }]);
-    expect(result).toMatchObject({ text: `${"x".repeat(4000)}\n… [1000 more characters]` });
-    expect(bash("y".repeat(4001))).toMatchObject({ input: `${"y".repeat(4000)}\n… [1 more characters]` });
+  it("keeps the start and the end of a long tool text, with the count of what is missing", () => {
+    const text = `${"a".repeat(2500)}${"b".repeat(1000)}${"c".repeat(1494)}ERROR!`;
+    const kept = `${"a".repeat(2500)}\n… [1000 characters not shown]\n${"c".repeat(1494)}ERROR!`;
+    expect(claudeUser([{ type: "tool_result", tool_use_id: "t", content: text }])[0]).toMatchObject({ text: kept });
+    expect(bash(text)).toMatchObject({ input: kept });
     expect(bash("y".repeat(4000))).toMatchObject({ input: "y".repeat(4000) });
   });
 
-  it("does not split a surrogate pair at the cap", () => {
-    expect(bash(`${"y".repeat(3999)}😀z`)).toMatchObject({ input: `${"y".repeat(3999)}\n… [3 more characters]` });
+  it("does not split a surrogate pair at a cut", () => {
+    const { input } = bash(`${"y".repeat(2499)}😀${"m".repeat(500)}😀${"z".repeat(1499)}`) as { input: string };
+    expect(input).toBe(`${"y".repeat(2499)}\n… [504 characters not shown]\n${"z".repeat(1499)}`);
+  });
+
+  it("cuts a long diff at line ends, and counts its lines before", () => {
+    const lines = Array.from({ length: 300 }, (_, i) => `+line ${i} ${"x".repeat(20)}`);
+    const [, result] = codexItem({
+      type: "FileChange", id: "c", status: "completed",
+      changes: { "/r/a": { type: "update", unified_diff: `@@ -0,0 +1,300 @@\n${lines.join("\n")}\n` } },
+    });
+    const { diff } = result as { diff: { text: string; added: number } };
+    expect(diff.added).toBe(300);
+    expect(diff.text.length).toBeLessThan(4100);
+    const [heading, hunk, ...rest] = diff.text.split("\n");
+    expect([heading, hunk]).toEqual(["update /r/a", "@@ -0,0 +1,300 @@"]);
+    const drawn = new Set(lines);
+    expect(rest.filter((line) => !drawn.has(line))).toEqual([expect.stringMatching(/^… \[\d+ characters not shown\]$/)]);
+    expect(rest.at(-1)).toBe(lines.at(-1));
+  });
+
+  const added = (content: string) => (codexItem({
+    type: "FileChange", id: "c", status: "completed", changes: { "/r/a": { type: "add", content } },
+  })[1] as { diff: object }).diff;
+
+  it("keeps the sign and both ends of one huge line of a diff", () => {
+    expect(added(`${"z".repeat(90_000)}END`)).toEqual({
+      text: `add /r/a\n+${"z".repeat(259)}… [89644 characters not shown]${"z".repeat(97)}END`, added: 1, removed: 0,
+    });
+  });
+
+  it("counts what is missing in the original lines, also when the lines were cut too", () => {
+    const lines = Array.from({ length: 15 }, (_, i) => `${String(i).padStart(2, "0")}${"x".repeat(997)}`);
+    const drawn = (added(lines.join("\n")) as { text: string }).text.split("\n").slice(1);
+    const gap = drawn.findIndex((line) => line.startsWith("…"));
+    const after = drawn.length - gap - 1;
+    expect(drawn[gap - 1]).toMatch(new RegExp(`^\\+0${gap - 1}x`));
+    expect(drawn.at(-1)).toMatch(/^\+14x+… \[640 characters not shown\]x+$/);
+    // 1000 characters with the sign, and a line end between two.
+    const missing = 15 - gap - after;
+    expect(drawn[gap]).toBe(`… [${missing * 1000 + missing - 1} characters not shown]`);
+  });
+
+  it("does not cut a long line of a diff that fits", () => {
+    const line = `${"z".repeat(1000)}END`;
+    expect(added(line)).toEqual({ text: `add /r/a\n+${line}`, added: 1, removed: 0 });
   });
 
   it("keeps the summary on one line of at most 160 characters", () => {
