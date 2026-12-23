@@ -1,0 +1,34 @@
+[48;5;254m  [38;5;16m还是一个可以滚动的长页面？", options [39m
+  [38;5;16m"两栏布局，左边有列表" (description [39m
+  [38;5;16m"左边显示所有分区的列表，右边显示当前分区的[39m
+  [38;5;16m字段，适合大屏幕") and "One [38;5;27mlong[38;5;16m page" [39m
+  [38;5;16m(description "All [1mfields[0m[38;5;16m[48;5;254m in one column that[39m
+  [38;5;16mscrolls, read-only at first"). (2) header [39m
+  [38;5;16m"Extras", question "Which extras?", options[39m
+  [38;5;16m"Lid" (description "D"), "Bag" [39m
+  [38;5;16m(description "B"); multi select if your [39m
+  [38;5;16mtool has it. (3) header "Size", question [39m
+  [38;5;16m"Which size?", options "Small" (description[39m
+  [38;5;16m"S"), "Large" (description "L"). After the[39m
+  [38;5;16manswers reply only DONE and the answers.[39m
+
+[49m──────────────────────────────────────────────
+  [1mAsk [0m Layout ✔  [1;7m Extras [0m  Size   Submit
+
+  Which extras?
+  [38;5;27m❯ [38;5;240m1. [39m[ ] [38;5;27mLid[39m
+           [38;5;240mD[39m
+    [38;5;240m2. [39m[ ] Bag
+           [38;5;240mB[39m
+    [38;5;240m3. [39m[ ] [38;5;240mType something else[39m
+[38;5;240m       [1m[39mNext[0m
+
+  [38;5;240mspace to toggle · esc to cancel[39m
+
+
+
+
+
+
+
+

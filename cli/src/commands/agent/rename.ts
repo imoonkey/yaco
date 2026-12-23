@@ -25,6 +25,9 @@ export interface RenameOutcome {
   warnings: string[];
 }
 
+/** One order for all, so that two renames never wait for each other. */
+const inOrder = (a: string, b: string) => [a, b].sort() as [string, string];
+
 function renameSessionAndState(target: InputTarget, newName: string): SessionState {
   const oldName = target.handle;
   const state = readState(oldName);
@@ -37,8 +40,14 @@ function renameSessionAndState(target: InputTarget, newName: string): SessionSta
   if (hasSession(oldName)) {
     renameSession(oldName, newName);
   }
-  renameState(oldName, newName, state);
-  return state;
+  // tmux can take a while, so only the move has the state locks. A hook can have written
+  // since the first read.
+  const [first, second] = inOrder(oldName, newName);
+  return withStateLock(first, () => withStateLock(second, () => {
+    const current = readState(oldName) ?? state;
+    renameState(oldName, newName, current);
+    return current;
+  }));
 }
 
 export async function rename(oldName: string, newName: string): Promise<RenameOutcome> {
@@ -47,12 +56,11 @@ export async function rename(oldName: string, newName: string): Promise<RenameOu
 
   const target = inputTarget(oldName);
   if (oldName === newName) throw new Error(`Session "${newName}" already exists`);
-  // Under the locks of both names, in one order for all renames. A send that fails takes
+  // Under the send locks of both names. A send that fails takes
   // its `processing` hint back under the old name, so the state must not move in between.
-  const [first, second] = [oldName, newName].sort() as [string, string];
+  const [first, second] = inOrder(oldName, newName);
   const state = await withSendLock(first, "yaco agent rename", () =>
-    withSendLock(second, "yaco agent rename", () =>
-      withStateLock(first, () => withStateLock(second, () => renameSessionAndState(target, newName)))));
+    withSendLock(second, "yaco agent rename", () => renameSessionAndState(target, newName)));
 
   // Best-effort: send the adapter's in-TUI rename inputs so the agent updates
   // its internal title. Providers without native rename return no inputs.

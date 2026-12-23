@@ -16,9 +16,24 @@ export interface ChatSession {
   stopping: boolean
   /** A Stop left text in the input box of the terminal. Over when the agent answers again. */
   held: HeldInput | null
+  /** What the user chose so far in the open question. */
+  choices: PromptChoices | null
 }
 
-const EMPTY: ChatSession = { draft: '', sent: [], page: null, stoppedAt: null, stopping: false, held: null }
+/** For one prompt: a choice for each of its questions. */
+export interface PromptChoices {
+  id: string
+  list: PromptChoice[]
+}
+
+export interface PromptChoice {
+  options: number[]
+  /** "Something else" is chosen. */
+  other: boolean
+  text: string
+}
+
+const EMPTY: ChatSession = { draft: '', sent: [], page: null, stoppedAt: null, stopping: false, held: null, choices: null }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()
 

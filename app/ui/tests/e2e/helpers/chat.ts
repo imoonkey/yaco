@@ -4,10 +4,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { serverHome } from './cleanup'
 import { RECORDS, toLines, type Provider } from './providerLog.mjs'
+import type { PromptQuestion } from '../../../src/types'
 import { requireEphemeralHome, runTag, seedSession, type FixtureProject, type SeedSessionOpts } from './workspace'
 
 export type { Provider } from './providerLog.mjs'
 
+const CLI = fileURLToPath(new URL('../../../../../cli/bin/yaco.mjs', import.meta.url))
 const FAKE_AGENT = fileURLToPath(new URL('./fakeAgent.mjs', import.meta.url))
 
 type EventName = keyof (typeof RECORDS)['claude']
@@ -68,6 +70,18 @@ export class FakeSession {
     })
   }
 
+  /** Open a question in the terminal, with the hook that an agent sends for it. */
+  ask(questions: PromptQuestion[], from: { agent_id?: string; agent_type?: string } = {}): void {
+    this.setStatus('processing')
+    const tool = this.provider === 'claude' ? 'AskUserQuestion' : 'request_user_input'
+    execFileSync(process.execPath, [CLI, 'agent', 'hook-event', 'PreToolUse'], {
+      env: { ...process.env, YACO_HOME: requireEphemeralHome() },
+      input: JSON.stringify({ session_id: this.sessionId, tool_name: tool, tool_input: { questions }, tool_use_id: `call-${this.n++}`, ...from }),
+    })
+    this.press('-l', `ask:${JSON.stringify(questions)}`)
+    this.press('Enter')
+  }
+
   /** Press keys in the terminal, as a user there does. */
   press(...keys: string[]): void {
     execFileSync('tmux', ['send-keys', '-t', `=${this.name}:`, ...keys])
@@ -82,6 +96,7 @@ export class FakeSession {
   dispose(): void {
     execFileSync('tmux', ['kill-session', '-t', `=${this.name}`])
     rmSync(join(requireEphemeralHome(), 'sessions', `${this.name}.json`), { force: true })
+    rmSync(join(requireEphemeralHome(), 'prompts', this.name), { recursive: true, force: true })
     for (const log of this.logs) rmSync(log, { force: true })
   }
 }

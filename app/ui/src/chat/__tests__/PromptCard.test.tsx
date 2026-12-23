@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+//
+// The card of a blocked session over a stubbed API: which answers it sends, and when it
+// sends none. The real keys are in the e2e spec.
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AgentSession, ChatPrompt } from '../../types'
+import { ApiError } from '../../lib/apiError'
+import { PromptCard } from '../PromptCard'
+import { updateChatSession } from '../sessionStore'
+
+const api = vi.hoisted(() => ({ fetchPrompt: vi.fn(), answerPrompt: vi.fn() }))
+vi.mock('../../hooks/useApi', () => api)
+
+const session: AgentSession = {
+  name: 'a-1', provider: 'claude', status: 'blocked', blockReason: 'question', notice: 'Which size?', statusEnteredAt: 't0', project: 'p', summary: '',
+}
+const options = ['Small', 'Large'].map(label => ({ label, description: `about ${label}` }))
+const prompt = (extra: Partial<ChatPrompt> = {}): ChatPrompt => ({
+  id: 'p1', questions: [{ header: 'Size', question: 'Which size?', options, multiSelect: false }], answerable: true, ...extra,
+})
+const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
+const send = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Send answer' })
+const choose = (name: string) => fireEvent.click(screen.getByRole(/^S|^L/.test(name) ? 'radio' : 'checkbox', { name: new RegExp(name) }))
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  updateChatSession('a-1', () => ({ choices: null }))
+  api.fetchPrompt.mockReset().mockResolvedValue(prompt())
+  api.answerPrompt.mockReset().mockResolvedValue(undefined)
+})
+afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
+
+async function mount(visible = true) {
+  const utils = render(<PromptCard session={session} visible={visible} />)
+  await tick()
+  return utils
+}
+
+it('sends the chosen option for this prompt, then waits without a card', async () => {
+  await mount()
+  await tick(600)
+  expect(send().disabled).toBe(true)
+  choose('Large')
+  fireEvent.click(send())
+  await tick()
+  expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p1', [{ options: [1] }])
+  expect(screen.queryByTestId('chat-question')).toBeNull()
+})
+
+it('takes no tap for 600 ms after another prompt appears', async () => {
+  await mount()
+  await tick(600)
+  choose('Large')
+  expect(send().disabled).toBe(false)
+  api.fetchPrompt.mockResolvedValue(prompt({ id: 'p2' }))
+  await tick(1400)
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: /Large/ }).checked).toBe(false)
+  choose('Large')
+  await tick(500)
+  fireEvent.click(send())
+  expect(api.answerPrompt).not.toHaveBeenCalled()
+  await tick(100)
+  fireEvent.click(send())
+  expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p2', [{ options: [1] }])
+})
+
+it('own words take the place of an option in a single select, and join them in a multi select', async () => {
+  api.fetchPrompt.mockResolvedValue(prompt({
+    questions: [
+      { header: 'Size', question: 'Which size?', options, multiSelect: false },
+      { header: 'Extras', question: 'Which extras?', options: [{ label: 'Bag', description: '' }], multiSelect: true },
+    ],
+  }))
+  await mount()
+  await tick(600)
+  choose('Small')
+  const [first, second] = screen.getAllByPlaceholderText('Something else')
+  fireEvent.change(first!, { target: { value: ' tiny ' } })
+  choose('Bag')
+  fireEvent.change(second!, { target: { value: 'box' } })
+  fireEvent.click(send())
+  expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p1', [{ options: [], text: 'tiny' }, { options: [0], text: 'box' }])
+})
+
+it('says why it was not sent, and keeps the choice', async () => {
+  api.answerPrompt.mockRejectedValue(new ApiError(409, { error: 'another send is at work' }))
+  await mount()
+  await tick(600)
+  choose('Large')
+  fireEvent.click(send())
+  await tick()
+  expect(screen.getByRole('status').textContent).toBe('Not sent: another send is at work')
+  expect(send().disabled).toBe(false)
+})
+
+it('an answer that is not confirmed leaves only Open Terminal', async () => {
+  api.answerPrompt.mockRejectedValue(new ApiError(500, { error: 'x', unknown: true }))
+  await mount()
+  await tick(600)
+  choose('Large')
+  api.fetchPrompt.mockResolvedValue(prompt({ answerable: false, reason: 'Not confirmed. Check Terminal.' }))
+  fireEvent.click(send())
+  await tick()
+  expect(screen.getByRole('status').textContent).toBe('Not confirmed. Check Terminal.')
+  expect(screen.getAllByRole('button').map(b => b.textContent?.trim())).toEqual(['Open Terminal'])
+})
+
+it('a prompt that is not known shows the notice of the session', async () => {
+  api.fetchPrompt.mockResolvedValue({ answerable: false, reason: 'It is not certain which question the terminal shows.' })
+  await mount()
+  expect(screen.getByRole('alert').textContent).toContain('Which size?It is not certain')
+})
+
+it('looks each 2 s, but not while the pane is hidden', async () => {
+  const { rerender } = await mount()
+  await tick(4000)
+  expect(api.fetchPrompt).toHaveBeenCalledTimes(3)
+  rerender(<PromptCard session={session} visible={false} />)
+  await tick(4000)
+  expect(api.fetchPrompt).toHaveBeenCalledTimes(3)
+})

@@ -49,6 +49,7 @@ beforeAll(async () => {
   stub(join(bin, 'yaco'), `
     printf '%s\\n' "$@" > '${calls}/yaco.argv'
     cat > '${calls}/yaco.stdin'
+    [ -e '${calls}/error' ] && { cat '${calls}/error' >&2; exit 1; }
     [ -e '${calls}/typed' ] && { echo '{"ok":false,"error":{"code":"CONFLICT","message":"the box holds text"}}' >&2; exit 1; }
     [ -e '${calls}/locked' ] && { echo '{"ok":false,"error":{"code":"LOCK","message":"another send is at work"}}' >&2; exit 1; }
     [ -e '${calls}/fail' ] && { echo '{"ok":false,"error":{"code":"INTERNAL","message":"no pane"}}' >&2; exit 5; }
@@ -269,6 +270,83 @@ describe('GET /:handle/suggestion', () => {
     expect((await get('bad%2Fname')).status).toBe(400)
     writeState('worker', 'idle')
     expect((await get('worker')).status).toBe(500)
+  })
+})
+
+describe('GET /:handle/prompt and POST /:handle/answer', () => {
+  const fixtures = join(import.meta.dirname, '../../../../../cli/test/fixtures')
+  const questions = (JSON.parse(readFileSync(join(fixtures, 'prompt-hooks/claude-three.json'), 'utf-8')) as { questions: unknown[] }).questions
+  const show = (name: string) => writeFileSync(join(calls, 'screen'), readFileSync(join(fixtures, `screens/dialog/${name}.ansi`)))
+  const get = async (handle = 'worker') => {
+    const res = await sessionRoutes.request(`/${handle}/prompt`)
+    return { status: res.status, body: await res.json() }
+  }
+  const writeFiles = (extra: object = {}, results: object[] = []) => {
+    const dir = join(home, 'yaco', 'prompts', 'worker')
+    rmSync(dir, { recursive: true, force: true })
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, '_main.json'), JSON.stringify({
+      id: 'p1', session: new Date(0).toISOString(), at: new Date().toISOString(), tool: 'AskUserQuestion', input: { questions },
+      cwd: CWD, call: 'c', toolUseId: 't', open: true, ...extra,
+    }))
+    writeFileSync(join(dir, '_results.json'), JSON.stringify(results))
+  }
+  beforeEach(() => {
+    writeState('worker', 'blocked', { blockReason: 'question' })
+    writeFiles()
+  })
+
+  it('returns the question that the screen shows', async () => {
+    show('claude-three-1-narrow')
+    expect(await get()).toEqual({ status: 200, body: { prompt: { id: 'p1', questions, answerable: true } } })
+    expect(recorded('tmux.argv')).toBe('capture-pane -p -e -t =worker:\n')
+  })
+
+  it.each([
+    ['a question that has an answer', 'claude-three-2-narrow', {}, [], 'began to answer'],
+    ['another dialog', 'claude-perm-bash', {}, [], 'does not show this question'],
+    ['a prompt of an earlier session', 'claude-three-1-narrow', { session: 'old' }, [], 'does not know'],
+    ['a prompt for Terminal only', 'claude-three-1-narrow', { terminalOnly: true }, [], 'not certain'],
+    ['an answer that is not confirmed', 'claude-three-1-narrow', {}, [{ id: 'p1', answers: [], state: 'unknown' }], 'Not confirmed'],
+  ])('%s is not answerable', async (_, screen, extra, results, reason) => {
+    show(screen)
+    writeFiles(extra, results)
+    expect((await get()).body).toEqual({ prompt: expect.objectContaining({ answerable: false, reason: expect.stringContaining(reason) }) })
+  })
+
+  it('is null and spawns nothing when the session is not blocked; 404 and 500 as for the others', async () => {
+    writeState('worker', 'processing')
+    expect(await get()).toEqual({ status: 200, body: { prompt: null } })
+    expect(recorded('tmux.argv')).toBeNull()
+    expect((await get('ghost')).status).toBe(404)
+    writeState('worker', 'blocked')
+    expect((await get()).status).toBe(500)
+  })
+
+  it('gives the answer to the CLI, and nothing else', async () => {
+    const answers = [{ options: [1], text: '-x' }]
+    const res = await post('/worker/answer', { id: 'p1', answers, other: 1 })
+    expect(res.status).toBe(200)
+    expect(recorded('yaco.argv')).toBe('agent\nanswer\nworker\n--stdin\n--json\n')
+    expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p1', answers })
+  })
+
+  it.each([
+    ['CONFLICT', '{}', 409, {}],
+    ['CONFLICT', '{"partial":true}', 409, { partial: true }],
+    ['LOCK', '{}', 409, {}],
+    ['INTERNAL', '{"unknown":true}', 500, { unknown: true }],
+    ['USAGE', '{}', 400, {}],
+  ])('%s %s is a %i', async (code, details, status, extra) => {
+    writeFileSync(join(calls, 'error'), `{"ok":false,"error":{"code":"${code}","message":"why","details":${details}}}`)
+    const res = await post('/worker/answer', { id: 'p1', answers: [] })
+    expect(res.status).toBe(status)
+    expect(await res.json()).toEqual({ error: 'why', ...extra })
+  })
+
+  it('answers 404 for an unknown session and 400 without a body', async () => {
+    expect((await post('/ghost/answer', { id: 'p1', answers: [] })).status).toBe(404)
+    expect((await post('/worker/answer', 'x')).status).toBe(400)
   })
 })
 

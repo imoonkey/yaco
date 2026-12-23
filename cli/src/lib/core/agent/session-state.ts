@@ -87,9 +87,15 @@ export function deleteState(handle: string): void {
 }
 
 /** Delete the state of this same session, and never of a later one that took its name. */
-export function deleteSession({ handle, createdAt }: Pick<SessionState, "handle" | "createdAt">): void {
+export function deleteSession(
+  { handle, createdAt }: Pick<SessionState, "handle" | "createdAt">,
+  { keepCrashed = false } = {},
+): void {
   withStateLock(handle, () => {
-    if (readState(handle)?.createdAt === createdAt) deleteState(handle);
+    const current = readState(handle);
+    if (current && current.createdAt !== createdAt) return;
+    if (keepCrashed && current?.status === "crashed") return;
+    deleteState(handle); // Also with no state file: the wrapper deletes only that one.
   });
 }
 
@@ -151,7 +157,9 @@ function cleanupBreadcrumbs(handle: string): void {
  *  deletes only the state file, and a crash leaves them too. */
 export function cleanupOrphans(): void {
   if (existsSync(promptsRoot())) {
-    for (const handle of readdirSync(promptsRoot())) if (!existsSync(statePath(handle))) deletePrompts(handle);
+    for (const handle of readdirSync(promptsRoot())) {
+      withStateLock(handle, () => { if (!existsSync(statePath(handle))) deletePrompts(handle); });
+    }
   }
   const dir = sessionsRoot();
   if (!existsSync(dir)) return;

@@ -2,6 +2,7 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { assertInputOpen, inputTarget, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { closePopup } from "../../lib/core/agent/providers/input-box.ts";
 import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
+import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { readState, updateState } from "../../lib/core/agent/session-state.ts";
 import { validateName, setStatus, type SessionState, type SessionStatus } from "../../lib/core/agent/model.ts";
 
@@ -59,6 +60,9 @@ function writeProcessingHint(before: SessionState): SessionState | null {
   if (before.status !== "idle" && before.blockReason !== "question") return null;
   return updateState(before, (current) => {
     if (current.statusEnteredAt !== before.statusEnteredAt || current.status !== before.status) return null; // A hook knows better.
+    // One message can answer only the first of several questions: the hook says when the
+    // dialog is gone.
+    if (readOpenPromptsSync(current.handle, current.createdAt).open.length > 0) return null;
     const hint = { ...current };
     setStatus(hint, "processing");
     return hint;

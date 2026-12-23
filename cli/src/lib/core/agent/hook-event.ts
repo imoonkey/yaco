@@ -7,7 +7,7 @@
 import { isResolvedSessionId, recordOriginIfResolved } from "./origin.ts";
 import { applyPromptEvent, readOpenPromptsSync } from "./prompt-store.ts";
 import { QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
-import { readState, updateState } from "./session-state.ts";
+import { readState, resolveRenamedHandle, updateState } from "./session-state.ts";
 import { hasSession } from "./tmux.ts";
 import { resolveWhoamiMatch } from "./whoami.ts";
 import { sleepSync } from "../sleep.ts";
@@ -290,14 +290,19 @@ export async function runHookEventForHandle(
   const closing = isStop ? await idleFinalMessage(before, input) : null;
   const sessionAlive = eventName !== "SessionEnd" || hasSession(handle);
 
-  const written = updateState(before, (state) => {
+  const change = (state: SessionState): SessionState | null => {
+    if (state.status === "crashed") return null; // A hook of the agent that died.
     // A late Stop for turn N can race with the UserPromptSubmit for turn N+1. Any change
     // since the Stop came means that a fresher event already won.
-    if (isStop && JSON.stringify(state) !== JSON.stringify(before)) return null;
+    if (isStop && JSON.stringify({ ...state, handle }) !== JSON.stringify(before)) return null;
     const next = nextState(state, eventName, input, sessionAlive);
     if (next?.status === "idle") fillNotice(next, closing ?? undefined);
     return next;
-  });
+  };
+  let written = updateState(before, change);
+  // A rename can move the state while the hook waits.
+  const moved = resolveRenamedHandle(handle);
+  if (!written && moved !== handle) written = updateState({ ...before, handle: moved }, change);
   if (written && !isResolvedSessionId(before.sessionId) && (eventName === "SessionStart" || eventName === "UserPromptSubmit")) {
     recordOriginIfResolved(written);
   }

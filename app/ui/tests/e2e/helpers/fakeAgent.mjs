@@ -4,7 +4,10 @@
 // with "wait:" is queued and logged only after an Escape. The screen ends with an input
 // box with a hint in it, drawn as the provider draws it; Ctrl+U clears it. Ctrl+G opens a
 // permission dialog in its place: Enter logs "APPROVED" and Escape logs "DENIED".
+// "ask:<questions as JSON>" opens a question dialog that takes the keys of the provider;
+// its answers go to the log.
 import { appendFileSync } from 'node:fs'
+import { FakeDialog } from '../../../../../cli/test/helpers/fake-dialog.ts'
 import { RECORDS, toLines } from './providerLog.mjs'
 
 const [provider, log] = process.argv.slice(2)
@@ -14,13 +17,24 @@ let input = ''
 let pasting = false
 let queue = []
 let dialog = false
+let asked = null
 const RULE = '─'.repeat(40)
 const [glyph, hint] = provider === 'claude' ? ['❯\u00a0', 'Run the tests.'] : ['\x1b[1m›\x1b[0m ', 'Ask anything']
 const box = () => [RULE, `${glyph}${input.split('\n').join('\r\n  ') || `\x1b[2m${hint}\x1b[0m`}`, RULE, '  status line']
 const question = () => provider === 'claude'
   ? [RULE, ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', ' esc to cancel', RULE]
   : ['  Would you like to run it?', '\x1b[1;7m› 1. Yes, proceed (y)\x1b[0m', '  2. No', '  Press enter to confirm']
-const draw = () => process.stdout.write(`\x1b[H\x1b[J${['FAKE AGENT READY', ...(dialog ? question() : box())].join('\r\n')}`)
+const draw = () => process.stdout.write(`\x1b[H\x1b[J${asked ? asked.screen().replaceAll('\n', '\r\n') : ['FAKE AGENT READY', ...(dialog ? question() : box())].join('\r\n')}`)
+const KEYS = { '\x1b[A': 'Up', '\x1b[B': 'Down', '\t': 'Tab', ' ': 'Space', '\r': 'Enter' }
+function answer(data) {
+  for (const [part, pasted] of data.matchAll(/\x1b\[200~([^]*?)\x1b\[201~|\x1b\[[AB]|[^]/g)) {
+    if (pasted !== undefined) asked.paste(pasted.replaceAll('\r', '\n'))
+    else if (KEYS[part]) asked.press(KEYS[part])
+  }
+  if (asked.open) return
+  append(records.user(n++, `ANSWERED ${asked.submitted.join(' | ')}`))
+  asked = null
+}
 const append = (made) => appendFileSync(log, toLines(made))
 
 process.stdin.setRawMode(true)
@@ -28,6 +42,10 @@ process.stdin.setEncoding('utf-8')
 process.stdout.write('\x1b[?2004h') // Bracketed paste, so a pasted newline is not Enter.
 draw()
 process.stdin.on('data', (data) => {
+  if (asked) {
+    answer(data)
+    return draw()
+  }
   for (const part of data.split(/(\x1b\[200~|\x1b\[201~|\x1b(?!\[)|\r|\x15|\x07)/)) {
     if (part === '\x1b[200~' || part === '\x1b[201~') pasting = part === '\x1b[200~'
     else if (part === '\x07') dialog = true
@@ -37,7 +55,8 @@ process.stdin.on('data', (data) => {
       dialog = false
     } else if (pasting) input += part.replaceAll('\r', '\n') // tmux pastes a newline as CR.
     else if (part === '\r') {
-      if (input.startsWith('wait:')) queue.push(input)
+      if (input.startsWith('ask:')) asked = new FakeDialog(provider, JSON.parse(input.slice(4)), process.stdout.columns)
+      else if (input.startsWith('wait:')) queue.push(input)
       else if (input.trim()) append(records.user(n++, input))
       input = ''
     } else if (part === '\x15') input = ''

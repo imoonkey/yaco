@@ -2,7 +2,7 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { checkSessionAlive, killSession } from "../../lib/core/agent/tmux.ts";
 import { withSendLockSync } from "../../lib/core/agent/guarded-input.ts";
 import { deleteSession, listByPath, readState } from "../../lib/core/agent/session-state.ts";
-import { validateName } from "../../lib/core/agent/model.ts";
+import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { removeKillSentinel, writeKillSentinel } from "../../lib/core/agent/kill-sentinel.ts";
 
 interface KillOptions {
@@ -22,13 +22,12 @@ function safeKillSession(handle: string): void {
   }
 }
 
-function killOne(name: string): void {
-  // Before the wait for the lock: a start can take the name of a session that ended.
-  const state = readState(name);
+/** `state` is the session that the caller chose, before the wait for the lock: a start or
+ *  a rename can give its name to another one meanwhile. */
+function killOne(name: string, state: SessionState | null): void {
   withSendLockSync(name, "yaco agent kill", () => {
-    const now = readState(name);
-    if (state && now && now.createdAt !== state.createdAt) {
-      throw new CliError(ErrCode.CONFLICT, `session "${name}" was replaced by a new one`);
+    if (readState(name)?.createdAt !== state?.createdAt) {
+      throw new CliError(ErrCode.CONFLICT, `session "${name}" ended or was replaced`);
     }
     const alive = checkSessionAlive(name);
     if (alive === null) {
@@ -54,7 +53,7 @@ export function kill(name?: string, options: KillOptions = {}): void {
   if (options.all) {
     for (const session of listByPath(process.cwd())) {
       try {
-        killOne(session.handle);
+        killOne(session.handle, session);
       } catch (error) {
         // Uncertain, busy or replaced: its state stays, and the others still go.
         console.error(`not killed: ${session.handle}: ${(error as Error).message}`);
@@ -66,5 +65,5 @@ export function kill(name?: string, options: KillOptions = {}): void {
     throw new Error("Session name is required unless --all is set");
   }
   validateName(name);
-  killOne(name);
+  killOne(name, readState(name));
 }

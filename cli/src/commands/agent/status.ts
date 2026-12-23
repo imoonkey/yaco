@@ -135,7 +135,7 @@ interface ResolveDetail {
   state: RuntimeSessionState | null;
   persist: SessionState | null;
   stamp: StateStamp | null;
-  /** The prompts that were open before the screen showed that no dialog is. */
+  /** The prompts that were open before two looks showed that no dialog is. */
   answered?: OpenPrompts;
 }
 
@@ -195,7 +195,7 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
       // call a session idle while a subagent asks. Only the screen shows a closed dialog.
       const asks = state.blockReason === "permission" || state.blockReason === "question";
       const before = asks ? readOpenPromptsSync(handle, state.createdAt) : null;
-      if (before && isInputOpen(state)) {
+      if (before && isInputOpenTwice(state)) {
         const ts = await turnStateFromTranscript(backfilled);
         const corrected = applyTranscriptState(backfilled, ts ?? { status: isPaneBusy(handle) ? "processing" : "idle" });
         return { dead: false, state: corrected, persist: corrected, stamp, answered: before };
@@ -256,6 +256,13 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
   }
 }
 
+/** A repaint can show the box for a moment before the next dialog. */
+function isInputOpenTwice(state: SessionState): boolean {
+  if (!isInputOpen(state)) return false;
+  sleepSync(SECOND_LOOK_MS);
+  return isInputOpen(state);
+}
+
 function isInputOpen({ handle, provider }: Pick<SessionState, "handle" | "provider">): boolean {
   try {
     return inputBoxOpen(captureScreen(handle), provider);
@@ -291,16 +298,11 @@ export async function reconcileSession(handle: string, probe: TmuxProbe = liveTm
   const before = readState(handle);
   const detail = await resolveDetail(handle, probe);
   if (detail.dead) {
-    if (before && isTmuxAvailable()) deleteSession(before);
+    if (before && isTmuxAvailable()) deleteSession(before, { keepCrashed: true });
     return null;
   }
   const { persist, stamp, answered } = detail;
   if (persist) {
-    if (answered) {
-      // A repaint can show the box for a moment before the next dialog.
-      sleepSync(SECOND_LOOK_MS);
-      if (!isInputOpen(persist)) return before;
-    }
     const written = updateState(persist, () => {
       if (stamp && !sameStamp(stamp, readStateStamp(handle))) return null;
       if (answered) {
@@ -413,7 +415,7 @@ export async function list(options: ListOptions = {}): Promise<string> {
     for (const session of sessions) {
       // Never GC a crashed tombstone — it is dead-but-retained until observed.
       if (session.status !== "crashed" && confirmedDead(probe.alive(session.handle), session.pid)) {
-        deleteSession(session);
+        deleteSession(session, { keepCrashed: true });
       }
     }
     if (isTmuxAvailable()) cleanupOrphans();

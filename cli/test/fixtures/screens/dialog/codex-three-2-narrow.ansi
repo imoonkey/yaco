@@ -1,0 +1,34 @@
+[48;2;68;68;68m  [38;2;238;238;238m我用两栏布局（左边是分区列表，右边是字段）[39m
+  [38;2;238;238;238m还是一个可以滚动的长页面？", options "两栏[39m
+  [38;2;238;238;238m布局，左边有列表" (description "左边显示所[39m
+  [38;2;238;238;238m有分区的列表，右边显示当前分区的字段，适合[39m
+  [38;2;238;238;238m大屏幕") and "One [38;2;99;168;248mlong[38;2;238;238;238m page" (description[39m
+  [38;2;238;238;238m"All [1mfields[0m[38;2;238;238;238m[48;2;68;68;68m in one column that scrolls,[39m
+  [38;2;238;238;238mread-only at first"). (2) header "Extras",[39m
+  [38;2;238;238;238mquestion "Which extras?", options[39m
+  [38;2;238;238;238m"Lid" (description "D"), "Bag" (description[39m
+  [38;2;238;238;238m"B"); multi select if your tool has it. (3)[39m
+  [38;2;238;238;238mheader "Size", question "Which size?",[39m
+  [38;2;238;238;238moptions "Small" (description "S"),[39m
+  [38;2;238;238;238m"Large" (description "L"). After the[39m
+  [38;2;238;238;238manswers reply only DONE and the answers.[39m
+[38;2;238;238;238m
+[39m[49m
+[2m• [0mI’ll check which question tool supports the
+  requested fields and send all three
+  questions together.
+
+
+  [2mQuestion 2/3 (2 unanswered)[0m
+  [38;2;99;168;248mWhich extras?[39m
+
+  [1;7m› 1. Lid                [0;7mD[1m                 [0m
+    2. Bag                [2mB[0m
+    3. None of the above  [2mOptionally, add[0m
+                          [2mdetails in notes[0m
+                          [2m(tab)[0m
+
+  [1mtab[0m to add notes[2m | [0;1menter[0m to submit answer
+  [1m←/→[0m to navigate questions
+  [1mesc[0m to interrupt
+

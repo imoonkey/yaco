@@ -1,0 +1,34 @@
+[48;2;68;68;68m  [38;2;238;238;238manswers reply only DONE and the answers.[39m
+[38;2;238;238;238m
+[39m[49m
+[2m• [0mI’ll check which question tool supports the
+  requested fields and send all three
+  questions together.
+
+
+  [2mQuestion 1/3 (3 unanswered)[0m
+  [38;2;99;168;248m请选择设置页面的布局方式：你希望我用两栏布[39m
+  [38;2;99;168;248m局（左边是分区列表，右边是字段）还是一个可[39m
+  [38;2;99;168;248m以滚动的长页面？[39m
+
+    1. 两栏布局，左边有列表  [2m左边显示所有分[0m
+                             [2m区的列表，右边[0m
+                             [2m显示当前分区的[0m
+                             [2m字段，适合大屏[0m
+                             [2m幕[0m
+    2. One `long` page       [2mAll **fields**[0m
+                             [2min one column[0m
+                             [2mthat scrolls,[0m
+                             [2mread-only at[0m
+                             [2mfirst[0m
+  [1;7m› 3. None of the above     [0;7mOptionally, add[0m
+  [1;7m                           [0;7mdetails in[1m     [0m
+  [1;7m                           [0;7mnotes (tab)[1m    [0m
+  [38;2;128;128;128m──────────────────────────────────────────[39m
+  [1m›[0m my own 布局 text that is long enough to
+    wrap on a narrow phone screen, yes
+    second line
+  [38;2;128;128;128m──────────────────────────────────────────[39m
+  [1mtab[0;2m or [0;1mesc[0;2m to clear notes[0m
+  [1menter[0m to submit answer
+

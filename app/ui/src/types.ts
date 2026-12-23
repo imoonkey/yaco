@@ -13,6 +13,33 @@ export interface Project {
 
 export type SpawnedBy = 'user:web' | 'user:terminal' | 'agent'
 
+export interface PromptQuestion {
+  header: string
+  question: string
+  options: { label: string; description: string }[]
+  multiSelect: boolean
+}
+
+/** What a `blocked` agent asks, as `GET /sessions/:handle/prompt` returns it. */
+export interface ChatPrompt {
+  /** Absent when it is not known which prompt the terminal shows. */
+  id?: string
+  questions?: PromptQuestion[]
+  /** The kind of the subagent that asks. */
+  agentType?: string
+  answerable: boolean
+  /** Why it is not answerable. */
+  reason?: string
+  /** What the user must know before the answer. */
+  note?: string
+}
+
+/** The answer to one question: options by index, and the text of the user. */
+export interface PromptAnswer {
+  options: number[]
+  text?: string
+}
+
 export interface AgentSession {
   name: string
   provider: string

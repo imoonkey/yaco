@@ -11,7 +11,7 @@ import {
   type OpenPrompts, type PromptRecord, type PromptResult,
 } from "./prompts.ts";
 
-const MAX_INPUT_CHARS = 64 * 1024;
+const MAX_INPUT_BYTES = 64 * 1024;
 /** A call asks within a second of its PreToolUse, or not at all. */
 const CLOSED_MAX_AGE_MS = 60_000;
 const KEPT_RESULTS = 20;
@@ -40,14 +40,15 @@ function callHash(tool: string, input: unknown): string {
   return createHash("sha256").update(JSON.stringify([tool, command ?? file_path ?? input])).digest("hex");
 }
 
-const isTooLarge = (input: unknown) => (JSON.stringify(input) ?? "").length > MAX_INPUT_CHARS;
+const keptInput = (input: unknown): Pick<PromptRecord, "input" | "terminalOnly"> =>
+  (Buffer.byteLength(JSON.stringify(input) ?? "") > MAX_INPUT_BYTES ? { terminalOnly: true } : { input });
 
 function newRecord(event: PromptEvent, session: string, open: boolean): PromptRecord {
   const { tool = "", input, toolUseId, agentType, cwd = "" } = event;
   return {
     id: randomUUID(), session, at: new Date().toISOString(), tool, cwd, open,
     call: callHash(tool, input),
-    ...(isTooLarge(input) ? { terminalOnly: true as const } : { input }),
+    ...keptInput(input),
     ...(toolUseId ? { toolUseId } : {}),
     ...(agentType ? { agentType } : {}),
   };
@@ -75,7 +76,7 @@ export function nextRecord(current: PromptRecord | null, event: PromptEvent, ses
       if (isQuestion) return current; // Its PreToolUse opened the record.
       if (current?.open) return isMarker(current) ? current : marker(event, session);
       if (current?.call !== callHash(event.tool ?? "", event.input)) return marker(event, session);
-      return { ...current, open: true, cwd: event.cwd ?? current.cwd, ...(current.terminalOnly ? {} : { input: event.input }) };
+      return { ...current, input: undefined, ...keptInput(event.input), open: true, cwd: event.cwd ?? current.cwd };
     }
     case "PostToolUse":
     case "PostToolUseFailure":
@@ -93,6 +94,16 @@ function readRecordFiles(dir: string): string[] {
   return existsSync(dir) ? recordFiles(readdirSync(dir)) : [];
 }
 
+/** Null when the file is gone: a reader without the lock can lose it to a hook. */
+function readIfPresent(path: string): string | null {
+  try {
+    return readFileSync(path, "utf-8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 function writeAtomically(dir: string, file: string, value: unknown): void {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const tmp = join(dir, `${file}.${process.pid}.tmp`);
@@ -102,13 +113,10 @@ function writeAtomically(dir: string, file: string, value: unknown): void {
 
 export function readOpenPromptsSync(handle: string, session: string): OpenPrompts {
   const dir = promptDir(handle);
-  try {
-    const files = readRecordFiles(dir);
-    if (files.length > MAX_PROMPT_FILES) return { open: [], complete: false };
-    return openPrompts(files.map((file) => readFileSync(join(dir, file), "utf-8")), session);
-  } catch {
-    return { open: [], complete: false };
-  }
+  const files = readRecordFiles(dir);
+  const contents = files.map((file) => readIfPresent(join(dir, file))).filter((raw) => raw !== null);
+  const { open, complete } = openPrompts(contents, session);
+  return { open, complete: complete && files.length <= MAX_PROMPT_FILES };
 }
 
 /** Apply a hook event that the session accepted. */
@@ -118,7 +126,8 @@ export function applyPromptEvent(handle: string, session: string, event: PromptE
   if (event.event === "UserPromptSubmit") dropOldClosedRecords(dir);
   const file = `${agentKey(event.agentId)}.json`;
   const path = join(dir, file);
-  const held = existsSync(path) ? parseRecord(readFileSync(path, "utf-8")) ?? marker(event, session) : null;
+  const raw = readIfPresent(path);
+  const held = raw === null ? null : parseRecord(raw) ?? marker(event, session);
   const current = held?.session === session ? held : null;
   const next = nextRecord(current, event, session);
   if (next === current) return;
@@ -159,8 +168,8 @@ export function movePrompts(oldHandle: string, newHandle: string): void {
 }
 
 export function readResultsSync(handle: string): PromptResult[] {
-  const path = join(promptDir(handle), RESULTS_FILE);
-  return existsSync(path) ? parseResults(readFileSync(path, "utf-8")) : [];
+  const raw = readIfPresent(join(promptDir(handle), RESULTS_FILE));
+  return raw === null ? [] : parseResults(raw);
 }
 
 /** Set the result of one prompt, or remove it. The results of open prompts are all kept. */

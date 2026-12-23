@@ -67,15 +67,12 @@ function sessionIdPriority(sessionId: string): number {
 }
 
 function syncStateAfterStart(
-  handle: string,
+  target: Pick<SessionState, "handle" | "createdAt">,
   pid: number | null,
   ready: boolean,
   sessionId: string,
 ): SessionState | null {
-  const held = readState(handle);
-  if (!held) return null;
-
-  const written = updateState(held, (state) => {
+  const written = updateState(target, (state) => {
     const current = { ...state };
     if (pid !== null && pid > 0) current.pid = pid;
     // Status progression: starting→idle only. The hook is the authority for the rest.
@@ -83,7 +80,9 @@ function syncStateAfterStart(
     if (sessionIdPriority(sessionId) > sessionIdPriority(current.sessionId)) current.sessionId = sessionId;
     return JSON.stringify(current) === JSON.stringify(state) ? null : current;
   });
-  return written ?? readState(handle);
+  if (written) return written;
+  const current = readState(target.handle);
+  return current?.createdAt === target.createdAt ? current : null;
 }
 
 /** Outcome of one interstitial-handling poll:
@@ -432,6 +431,8 @@ export function start(provider: string, passthroughArgs: string[] | string, name
     ...lineage,
   };
   withStateLock(resolvedName, () => {
+    // The state file reserves the name: another start can have chosen it too.
+    if (readState(resolvedName)) throw new CliError(ErrCode.CONFLICT, `Session "${resolvedName}" already exists`);
     deletePrompts(resolvedName);
     writeState(state);
   });
@@ -467,7 +468,7 @@ export function start(provider: string, passthroughArgs: string[] | string, name
     sleepSync(200);
   }
   if (pid !== null) {
-    syncStateAfterStart(resolvedName, pid, false, resumeId ?? "");
+    syncStateAfterStart(state, pid, false, resumeId ?? "");
   }
 
   const pane: StartupPane = { handle: resolvedName, prov, sessionPath: cwd, createdAt, handled: new Set() };
@@ -493,7 +494,7 @@ export function start(provider: string, passthroughArgs: string[] | string, name
     }
   }
 
-  const synced = syncStateAfterStart(resolvedName, pid, ready, sessionId);
+  const synced = syncStateAfterStart(state, pid, ready, sessionId);
   if (synced) recordOriginIfResolved(synced);
 
   // G9: If session died during bootstrap, throw instead of returning phantom state
@@ -507,5 +508,5 @@ export function start(provider: string, passthroughArgs: string[] | string, name
     throw new Error(bootstrapDeathMessage(resolvedName, prov.executable, report));
   }
 
-  return synced ?? (readState(resolvedName) ?? { ...state, pid: pid ?? 0, sessionId });
+  return synced ?? { ...state, pid: pid ?? 0, sessionId };
 }
