@@ -24,6 +24,7 @@ import {
 } from "../src/lib/core/agent/lifecycle.ts";
 import { handleStartupInterstitial } from "../src/commands/agent/start.ts";
 import { getProvider } from "../src/lib/core/agent/providers/index.ts";
+import { isIdle } from "../src/lib/core/agent/providers/idle.ts";
 import { writeState, readState, deleteState, listStateHandles } from "../src/lib/core/agent/session-state.ts";
 import type { StartupInterstitial } from "../src/lib/core/agent/providers/types.ts";
 import type { SessionState } from "../src/lib/core/agent/model.ts";
@@ -325,7 +326,18 @@ describe("claude trust-folder interstitial wiring", () => {
 // Guard path — a failed gate writes blocked(trust) and sends NO keys
 // ===========================================================================
 
-const HOOK_REVIEW_SCREEN = ["Hooks need review", "", "› Review hooks", "  Trust all and continue"].join("\n");
+/** Real Codex hooks-review menu, as captured from the pane. `›` marks the cursor. */
+const HOOK_REVIEW_SCREEN = [
+  "  Hooks need review",
+  "  1 hook is new or changed.",
+  "  Hooks can run outside the sandbox after you trust them.",
+  "",
+  "› 1. Review hooks",
+  "  2. Trust all and continue",
+  "  3. Continue without trusting (hooks won't run)",
+  "",
+  "  enter confirm · esc skip",
+].join("\n");
 
 function startingState(handle: string, sessionPath: string): SessionState {
   return {
@@ -359,6 +371,35 @@ describe("handleStartupInterstitial guard path", () => {
     const state = readState(handle);
     expect(state?.status).toBe("blocked");
     expect(state?.blockReason).toBe("trust");
+  });
+
+  it("a stale trust-folder heading does not send Enter past the hooks guard", () => {
+    writeHooksJson(home, { SessionStart: [commandGroup(FOREIGN)] });
+    const handle = "tg-stale-folder";
+    writeState(startingState(handle, projectDir));
+    const menu = HOOK_REVIEW_SCREEN.replace("› 1.", "  1.").replace("  2.", "› 2.");
+    const interstitials = getProvider("codex").command.startupInterstitials ?? [];
+
+    expect(handleStartupInterstitial(handle, `Trust this folder?\n${menu}`, interstitials, new Set<string>(), projectDir)).toBe("blocked");
+    expect(readState(handle)?.blockReason).toBe("trust");
+  });
+
+  it.each([
+    ["a heading with no menu", "Trust this folder?"],
+    ["a closed dialog", "Trust this folder?\n› 1. Trust and continue\n  2. Back"],
+    ["a heading, and it starts as the option does,", "Trust this folder?", "› 1. Trust and continue with other tasks"],
+    ["other output, and it quotes the dialog,", "", "› Explain Trust this folder? › 1. Trust and continue"],
+  ])("a numbered draft below %s gets no keys", (_name, stale, draft = "› 1. list tasks") => {
+    const interstitials = getProvider("codex").command.startupInterstitials ?? [];
+    expect(handleStartupInterstitial("tg-draft", `${stale}\n${draft}`, interstitials, new Set<string>(), projectDir)).toBe("none");
+  });
+
+  it("leaves the hooks menu alone when a human moved the cursor to its last row", () => {
+    const menu = HOOK_REVIEW_SCREEN.replace("› 1.", "  1.").replace("  3.", "› 3.");
+    const interstitials = getProvider("codex").command.startupInterstitials ?? [];
+
+    expect(handleStartupInterstitial("tg-last-row", menu, interstitials, new Set<string>(), projectDir)).toBe("none");
+    expect(isIdle(menu)).toBe(false);
   });
 
   it("does not re-handle an already-blocked interstitial on the next poll", () => {

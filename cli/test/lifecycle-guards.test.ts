@@ -997,6 +997,36 @@ describe("start --json contract guarantees", () => {
     expect(m.resolveSessionIdCalls).toBe(0);
   });
 
+  it("accepts the Codex trust-folder dialog before it reports the session ready", () => {
+    const handle = `${TEST_PREFIX}-codex-trust-folder`;
+    trackHandle(handle);
+
+    m.config.checkSessionAlive = [true];
+    m.config.hasSession = [false, false, true, false];
+    m.config.captureOutput = readFileSync(new URL("./fixtures/codex-trust-dialog.txt", import.meta.url), "utf-8");
+    m.config.agentPid = 42006;
+
+    const state = start("codex", ["--name", handle]);
+
+    expect(m.rawKeyCaptures).toEqual([{ handle, key: "Enter" }]);
+    expect(state.status).toBe("starting");
+  });
+
+  it("does not replay the trust-folder key when the prompt is already active", () => {
+    const handle = `${TEST_PREFIX}-codex-trust-stale`;
+    trackHandle(handle);
+
+    m.config.checkSessionAlive = [true];
+    m.config.hasSession = [false, false, true, true, true];
+    const dialog = readFileSync(new URL("./fixtures/codex-trust-dialog.txt", import.meta.url), "utf-8");
+    m.config.captureOutput = `${dialog.trimEnd()}\n\n› Ask Codex to do anything`;
+    m.config.agentPid = 42007;
+
+    start("codex", ["--name", handle]);
+
+    expect(m.rawKeyCaptures).toEqual([]);
+  });
+
   it("does not replay Codex hook-review keys when the slash prompt is already active", async () => {
     const handle = `${TEST_PREFIX}-codex-slash-prompt`;
     trackHandle(handle);

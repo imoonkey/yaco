@@ -514,7 +514,7 @@ apply displays apply counts (matching the historical plan-vs-apply split).
 
 | # | Assumption | Source | Code Location | Guard Test | If Violated |
 |---|-----------|--------|---------------|------------|-------------|
-| X1 | idle prompt is `›` (U+203A) | TUI observation | `src/lib/core/agent/providers/codex.ts` | agent-lifecycle: start→idle | waitForReady timeout |
+| X1 | idle prompt is `›` (U+203A); a selected menu row is `› <n>. ` | TUI observation (0.180.0) | `src/lib/core/agent/providers/codex.ts` | agent-lifecycle: start→idle; `providers.test.ts`: Codex menu cursor (captured pane) | waitForReady timeout, or a startup dialog reported as `idle` |
 | X2 | does not accept `--name` flag | tested | `src/lib/core/agent/providers/codex.ts` | codex name sync: /rename verification | stripNameFlag harmless but redundant |
 | X3 | accepts `/rename <name>` when delivered via input-gated bracketed paste + Enter | tested | `src/commands/agent/start.ts`, `src/commands/agent/rename.ts`, `src/lib/core/agent/tmux.ts` | explicit rename integration verifies "Thread renamed"; `providers.test.ts` covers empty-input detection; `tmux.test.ts` enforces bracketed paste | provider title may lag or remain unsynced; YACO handle remains authoritative |
 | X4 | hooks in `~/.codex/hooks.json` | Codex docs + source (codex-rs/hooks) | `src/lib/core/agent/lifecycle.ts#ensureCodexHooks` | agent-lifecycle: processing transition | hooks inactive |

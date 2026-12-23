@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "fs";
 import {
   getProvider,
   listProviders,
@@ -78,6 +79,27 @@ describe("isIdle", () => {
     ].join("\n");
 
     expect(isIdle(output)).toBe(false);
+  });
+});
+
+describe("Codex menu cursor", () => {
+  const dialog = readFileSync(new URL("./fixtures/codex-trust-dialog.txt", import.meta.url), "utf-8");
+
+  it("does not read a menu's selected row as an idle prompt", () => {
+    expect(isIdle(dialog)).toBe(false);
+  });
+
+  it("does not read a prompt above an open menu as idle", () => {
+    expect(isIdle(`› \n${dialog}`)).toBe(false);
+  });
+
+  it("reads the prompt below a menu as idle", () => {
+    expect(isIdle(`${dialog.trimEnd()}\n\n› Ask Codex to do anything`)).toBe(true);
+  });
+
+  it("reads an open menu as occupied input, even below an empty prompt", () => {
+    expect(isInputEmpty(dialog, "codex")).toBe(false);
+    expect(isInputEmpty(`› \n${dialog}`, "codex")).toBe(false);
   });
 });
 

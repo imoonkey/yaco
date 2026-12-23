@@ -247,6 +247,17 @@ attached to the interstitial as `guard` + `blockReason: "trust"`
 (`providers/codex.ts`). The guard runs **after** the interstitial's
 `skipWhenPattern` skip, so only a genuinely-current dialog is gated.
 
+Codex draws `›` before its input prompt and also before the selected row of a
+menu (`› 1. Trust and continue`). The last `›` on the screen is the live one:
+
+- The trust-folder pattern matches the dialog through its own selected row. A
+  `›` after that row means that the dialog is closed, and yaco sends no key.
+- `idlePatterns` rejects a `›` that is, or stands above, a numbered row. A
+  numbered draft in the composer (`› 1. …`) looks the same as a menu row, so the
+  screen fallback does not read it as idle either.
+- `inputPromptPatterns` matches each `›`. An open menu thus counts as occupied
+  input, and `/rename` waits for it to close.
+
 - **guard passes** → YACO accounts for the entire effective hook set as its own
   → auto-press the keys; the session boots to `idle` as before.
 - **guard fails** → `handleStartupInterstitial` writes `setStatus(state,
@@ -259,7 +270,8 @@ attached to the interstitial as `guard` + `blockReason: "trust"`
   `SessionStart` hook clears `blocked(trust)` → `idle` (the widened SessionStart
   guard — see [state-contract.md](state-contract.md)).
 
-The **trust-FOLDER** interstitial (`trust this folder / Yes, I trust`) is a
+The **trust-FOLDER** interstitial (`Trust this folder?` with
+`› 1. Trust and continue` selected) is a
 separate per-path mechanism with no foreign-content notion and stays
 **unguarded** (pure auto-Enter).
 
