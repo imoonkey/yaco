@@ -29,6 +29,7 @@ import { lazy, Suspense } from 'react'
 import { AgentViewToggle } from '../../chat/AgentViewToggle'
 import { hasChat, showsChat, useAgentView } from '../../chat/agentView'
 import { ChatView } from '../../chat/ChatView'
+import { useOpenFile } from '../../chat/useOpenFile'
 import { VoiceControl } from '../../components/VoiceControl'
 import { ProviderIcon } from '../../components/SessionIcons'
 import {
@@ -64,6 +65,7 @@ export function TerminalPanel() {
   const { name: projectName } = env.project
   const { isMobile } = env.viewport
   const agentView = useAgentView()
+  const openFile = useOpenFile()
   // Singleton/home terminal id outside a PanelHost (isolation tests) is 'terminal'.
   const instance = usePanelInstance()
   const instanceId = instance?.instanceId ?? 'terminal'
@@ -151,6 +153,7 @@ export function TerminalPanel() {
             visible={visible}
             focused={selection.focusedPane.kind === 'terminal' && selection.focusedPane.instanceId === instanceId}
             voice={voice.chat}
+            onOpenFile={openFile}
           />
         ) : <Placeholder>Loading session…</Placeholder>}
       </div>

@@ -2,12 +2,17 @@
 // itself holds the bottom: new items need no scroll, and an older page added at the
 // top moves nothing. No scroll or touch handler writes `scrollTop` — that would end
 // the momentum of a touch scroll on iOS. Only taps do.
-import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowDown, X } from 'lucide-react'
-import { renderChatMarkdown } from './chatMarkdown'
+import { ArrowDown, Copy, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { writeTextToClipboard } from '../lib/clipboard'
+import { chatMarkdown } from './chatMarkdown'
+import { formatDuration } from './duration'
+import type { FileRef } from './filePaths'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { isCommand, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
+import { isCommand, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
+import { UserText } from './UserText'
 
 /** Within this distance the user is at the bottom and follows the tail. */
 const BOTTOM_PX = 32
@@ -19,6 +24,11 @@ export interface MessageListProps {
   sent: SentMessage[]
   /** The agent is at work, so a queued message still waits. */
   busy: boolean
+  /** The last turn has not ended: a call with no result can still get one. */
+  turnOpen: boolean
+  /** Of the session: what a path in the text is relative to. */
+  folder?: string
+  onOpenFile: (file: FileRef) => void
   /** The start of what is loaded is near: older pages are wanted while this holds. */
   onNearStart: (near: boolean) => void
   onDismiss: (id: number) => void
@@ -26,7 +36,7 @@ export interface MessageListProps {
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of
  *  one content. */
-export function MessageList({ page, sent, busy, onNearStart, onDismiss }: MessageListProps) {
+export function MessageList({ page, sent, busy, turnOpen, folder, onOpenFile, onNearStart, onDismiss }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const [frozen, setFrozen] = useState<FrozenTail | null>(null)
@@ -34,18 +44,18 @@ export function MessageList({ page, sent, busy, onNearStart, onDismiss }: Messag
   const tail = useMemo(() => visibleTail(page, sent, frozen), [page, sent, frozen])
   const blocks = useMemo(() => toBlocks(tail.items), [tail.items])
   const hasOlder = page.start > 0
+  const render = useMemo(() => chatMarkdown(folder), [folder])
+  const pendingFrom = turnOpen ? openTurnStart(page.items) : Infinity
 
-  const disclosures: Disclosures = {
-    open: openRows,
-    set: (ids, open) => setOpenRows(rows => {
-      const next = new Set(rows)
-      for (const id of ids) {
-        if (open) next.add(id)
-        else next.delete(id)
-      }
-      return next
-    }),
-  }
+  const setRows = useCallback((ids: string[], open: boolean) => setOpenRows((rows) => {
+    const next = new Set(rows)
+    for (const id of ids) {
+      if (open) next.add(id)
+      else next.delete(id)
+    }
+    return next
+  }), [])
+  const disclosures: Disclosures = { open: openRows, set: setRows }
 
   const onScroll = () => {
     const atBottom = scrollerRef.current!.scrollTop > -BOTTOM_PX
@@ -78,7 +88,10 @@ export function MessageList({ page, sent, busy, onNearStart, onDismiss }: Messag
         data-testid="chat-scroller"
         className="chat-scroller h-full flex flex-col-reverse overflow-y-auto overflow-x-hidden"
         onScroll={onScroll}
-        onClick={(e) => holdDisclosure(e, scrollerRef.current!)}
+        onClick={(e) => {
+          holdDisclosure(e, scrollerRef.current!)
+          runTextControl(e, onOpenFile)
+        }}
       >
         <div className="chat-column flex flex-col gap-3 px-3 py-3 mb-auto">
           {hasOlder && (
@@ -87,13 +100,18 @@ export function MessageList({ page, sent, busy, onNearStart, onDismiss }: Messag
             </div>
           )}
           {blocks.map(block => (
-            <div key={block.key} className="chat-block">
+            <div key={block.key} className="chat-block" data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}>
               {block.kind === 'tools'
-                ? <ToolGroup calls={block.calls} disclosures={disclosures} />
-                : <Message item={block.item} />}
+                ? <ToolGroup steps={block.steps} disclosures={disclosures} pendingFrom={pendingFrom} folder={folder} render={render} />
+                : <Message item={block.item} render={render} open={openRows.has(block.key)} onToggle={setRows} />}
             </div>
           ))}
-          {tail.sent.map(message => !message.seen && <SentBubble key={message.id} message={message} waits={busy && message.queued} onDismiss={onDismiss} />)}
+          {tail.sent.map(message => !message.seen && (
+            <SentBubble
+              key={message.id} message={message} waits={busy && message.queued} onDismiss={onDismiss}
+              open={openRows.has(sentRow(message))} onToggle={setRows}
+            />
+          ))}
           {blocks.length === 0 && tail.sent.length === 0 && !hasOlder && (
             <p className="py-8 text-center text-ui-lg" style={{ color: 'var(--sol-text)' }}>No messages yet</p>
           )}
@@ -112,10 +130,25 @@ export function MessageList({ page, sent, busy, onNearStart, onDismiss }: Messag
   )
 }
 
+async function copy(text: string): Promise<void> {
+  if (await writeTextToClipboard(text)) toast.success('Copied')
+  else toast.error('Copy failed')
+}
+
+/** A tap on a control in the text: that is HTML of `chatMarkdown`, with no handlers. */
+function runTextControl(e: MouseEvent, onOpenFile: (file: FileRef) => void): void {
+  const control = (e.target as Element).closest<HTMLElement>('[data-copy], [data-path]')
+  if (!control) return
+  e.preventDefault()
+  const { path, line } = control.dataset
+  if (path === undefined) void copy(control.parentElement!.querySelector('code')!.textContent)
+  else onOpenFile(line === undefined ? { path } : { path, line: Number(line) })
+}
+
 /** A disclosure opens downward, but the scroller holds the bottom, so everything from
- *  the tapped row up would jump by the height of what it opened. Hold the row. */
+ *  its top up would jump by the height of what it opened. Hold the top. */
 function holdDisclosure(e: MouseEvent, scroller: HTMLElement): void {
-  const row = (e.target as Element).closest('[data-disclosure] > [aria-expanded]')
+  const row = (e.target as Element).closest('[data-disclosure] > [aria-expanded]')?.parentElement
   if (!row) return
   const before = row.getBoundingClientRect().top
   // The click handler of the row has run; draw its result now, to measure it.
@@ -123,14 +156,23 @@ function holdDisclosure(e: MouseEvent, scroller: HTMLElement): void {
   scroller.scrollTop += row.getBoundingClientRect().top - before
 }
 
-const Message = memo(function Message({ item }: { item: MessageItem }) {
+const Message = memo(function Message({ item, render, open, onToggle }: {
+  item: MessageItem
+  render: (text: string) => string
+  /** The whole text of a long user message is shown. */
+  open: boolean
+  onToggle: (ids: string[], open: boolean) => void
+}) {
   switch (item.kind) {
     case 'user':
-      return <div className="chat-bubble" data-chat-kind="user">{item.text}</div>
+      return <UserText id={item.key} text={item.text} open={open} onToggle={onToggle} />
     case 'assistant':
-      return <AssistantText text={item.text} />
+      return <AssistantText text={item.text} render={render} />
     case 'notice':
-      return <div className="chat-notice" data-chat-kind="notice">{item.text}</div>
+    case 'info':
+      return <div className="chat-notice" data-chat-kind={item.kind}>{item.text}</div>
+    case 'turn_end':
+      return <div className="chat-notice" data-chat-kind="turn_end">Worked for {formatDuration(item.durationMs)}{item.ts && ` · ${clockTime(item.ts)}`}</div>
     case 'recap':
       return <div className="chat-recap" data-chat-kind="recap"><span aria-hidden="true">※ </span><b>Recap</b> <i>{item.text}</i></div>
     case 'interrupted':
@@ -138,12 +180,26 @@ const Message = memo(function Message({ item }: { item: MessageItem }) {
   }
 })
 
-const AssistantText = memo(function AssistantText({ text }: { text: string }) {
-  const html = useMemo(() => renderChatMarkdown(text), [text])
-  return <div className="markdown-preview chat-markdown" data-chat-kind="assistant" dangerouslySetInnerHTML={{ __html: html }} />
+const clockTime = (ts: string): string => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+
+const AssistantText = memo(function AssistantText({ text, render }: { text: string; render: (text: string) => string }) {
+  const html = useMemo(() => render(text), [render, text])
+  return (
+    <>
+      <div className="markdown-preview chat-markdown" data-chat-kind="assistant" dangerouslySetInnerHTML={{ __html: html }} />
+      <button type="button" className="chat-copy" aria-label="Copy message" onClick={() => void copy(text)}>
+        <Copy size={13} aria-hidden="true" />
+      </button>
+    </>
+  )
 })
 
-function SentBubble({ message, waits, onDismiss }: { message: SentMessage; waits: boolean; onDismiss: (id: number) => void }) {
+const sentRow = (message: SentMessage): string => `sent ${message.id}`
+
+function SentBubble({ message, waits, onDismiss, open, onToggle }: {
+  message: SentMessage; waits: boolean; onDismiss: (id: number) => void
+  open: boolean; onToggle: (ids: string[], open: boolean) => void
+}) {
   const unconfirmed = message.state === 'unconfirmed'
   const hint = [
     message.state === 'pending' && waits && 'Queued',
@@ -151,7 +207,7 @@ function SentBubble({ message, waits, onDismiss }: { message: SentMessage; waits
   ].filter(Boolean).join(' · ')
   return (
     <div className="flex flex-col items-end gap-1" data-testid="chat-sent" data-state={message.state}>
-      <div className="chat-bubble" style={{ opacity: 0.6 }}>{message.text}</div>
+      <UserText id={sentRow(message)} text={message.text} open={open} onToggle={onToggle} dimmed />
       {unconfirmed && (
         <div className="flex items-center gap-1 text-ui-sm" style={{ color: 'var(--sol-text)' }}>
           {isCommand(message) ? 'Sent. See Terminal for the result.' : 'Not confirmed. Check Terminal.'}

@@ -17,6 +17,8 @@ vi.mock('../../hooks/useApi', () => api)
 
 const item = (offset: number, content: object) => ({ key: `${offset}:0`, ts: null, ...content }) as ChatItem
 const user = (offset: number, text: string) => item(offset, { kind: 'user', text })
+const INFO = { kind: 'info', text: 'A line beside it' }
+const TURN_END = { kind: 'turn_end', durationMs: 20_000 }
 let log: { items: ChatItem[]; start: number; end: number; logId: string | null }
 
 /** The server's rule, over `log`. */
@@ -37,7 +39,7 @@ const session = (fields: Partial<AgentSession> = {}): AgentSession =>
 
 function mount(fields: Partial<AgentSession> = {}, props: Partial<ChatViewProps> = {}) {
   const view = (f: Partial<AgentSession>, p: Partial<ChatViewProps>) =>
-    <ChatView session={session(f)} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} {...p} />
+    <ChatView session={session(f)} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} onOpenFile={() => {}} {...p} />
   const utils = render(view(fields, props))
   return { ...utils, update: (f: Partial<AgentSession>, p: Partial<ChatViewProps> = props) => utils.rerender(view(f, p)) }
 }
@@ -99,6 +101,22 @@ describe('session status', () => {
     await tick(1000)
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
     expect(input().disabled).toBe(false)
+  })
+  it('an interrupt stays the last event when lines beside the conversation follow it', async () => {
+    log = { ...log, items: [...log.items, item(10, { kind: 'interrupted' }), item(20, INFO), item(30, TURN_END)], end: 40 }
+    mount({ status: 'processing' })
+    await tick()
+    expect(screen.getByText('A line beside it')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+  })
+  it('a line beside the conversation does not end the lock of Stop', async () => {
+    mount({ status: 'processing' })
+    await tick()
+    fireEvent.click(button('Stop'))
+    log = { ...log, items: [...log.items, item(10, INFO)], end: 20 }
+    await tick(1000)
+    expect(screen.getByText('A line beside it')).toBeTruthy()
+    expect(button('Stop').disabled).toBe(true)
   })
   it('Stop sends one Escape until something changes or 3 s pass', async () => {
     const { update } = mount({ status: 'processing' })
@@ -358,7 +376,7 @@ describe('a message that waits its turn', () => {
 
     vi.resetModules() // A reload: the memory is gone, localStorage stays.
     const reloaded = await import('../ChatView')
-    const view = render(<reloaded.ChatView session={session({ status: 'processing' })} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} />)
+    const view = render(<reloaded.ChatView session={session({ status: 'processing' })} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} onOpenFile={() => {}} />)
     await tick()
     expect(sentText()).toBe('then run itQueued')
     view.unmount()
@@ -366,7 +384,7 @@ describe('a message that waits its turn', () => {
     vi.resetModules()
     const later = await import('../ChatView')
     log = { ...log, items: [user(10, 'then run it'), user(500, 'newest')], start: 500, end: 600 }
-    render(<later.ChatView session={session()} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} />)
+    render(<later.ChatView session={session()} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} onOpenFile={() => {}} />)
     await tick()
     expect(screen.queryByTestId('chat-sent')).toBeNull()
     expect(screen.getByText('newest')).toBeTruthy()
@@ -405,7 +423,7 @@ describe('a message that waits its turn', () => {
     await tick()
     expect(screen.getByRole('alert').textContent).toMatch(/input box in Terminal holds unsent text/)
     expect(screen.queryByText('Working…')).toBeNull()
-    log = { ...log, items: [...log.items, user(10, 'write a poem')], end: 20 } // Logged after the Stop.
+    log = { ...log, items: [...log.items, user(10, 'write a poem'), item(12, INFO), item(14, TURN_END)], end: 20 } // Logged after the Stop.
     await tick(4000)
     expect(screen.getByText('write a poem')).toBeTruthy()
     expect(screen.queryByText('Working…')).toBeNull()

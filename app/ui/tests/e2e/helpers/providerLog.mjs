@@ -23,8 +23,15 @@ export const RECORDS = {
     ],
     edit: (n, path, before, after) => [
       claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Edit', input: { file_path: path, old_string: before, new_string: after } }]),
-      claudeRecord(n, 'user', [{ type: 'tool_result', tool_use_id: `toolu_${n}`, content: `The file ${path} has been updated.` }]),
+      {
+        ...claudeRecord(n, 'user', [{ type: 'tool_result', tool_use_id: `toolu_${n}`, content: `The file ${path} has been updated.` }]),
+        toolUseResult: {
+          filePath: path, oldString: before, newString: after, originalFile: before, userModified: false, replaceAll: false,
+          structuredPatch: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: [`-${before}`, `+${after}`] }],
+        },
+      },
     ],
+    turnEnd: (n, durationMs) => [{ ...claudeRecord(n, 'user', ''), type: 'system', message: undefined, subtype: 'turn_duration', durationMs, isMeta: false }],
     recap: (n, text) => [{ ...claudeRecord(n, 'user', ''), type: 'system', message: undefined, subtype: 'away_summary', content: text, isMeta: false }],
     interrupted: (n) => [claudeRecord(n, 'user', [{ type: 'text', text: '[Request interrupted by user]' }])],
   },
@@ -40,6 +47,7 @@ export const RECORDS = {
       type: 'FileChange', status: 'completed', stdout: 'Success. Updated the following files.', stderr: '',
       changes: { [path]: { type: 'update', unified_diff: `@@ -1 +1 @@\n-${before}\n+${after}\n`, move_path: null } },
     })],
+    turnEnd: (n, durationMs) => [codexEvent(n, { type: 'task_complete', turn_id: `turn-${n}`, last_agent_message: null, duration_ms: durationMs })],
     interrupted: (n) => [codexEvent(n, { type: 'turn_aborted', turn_id: `turn-${n}`, reason: 'interrupted' })],
   },
 }

@@ -1,55 +1,87 @@
-// A run of tool calls: one collapsed row, then its calls, then a call's input and
-// result.
+// A run of tool calls: one collapsed row, then its calls and the thoughts between them,
+// then a call's input and result.
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { toolGroupLabel, type ToolCall } from './transcript'
+import { formatDuration } from './duration'
+import { fileIn } from './filePaths'
+import { DiffCounts, ToolDiff } from './ToolDiff'
+import { callsOf, offsetOf, toolGroupLabel, type ToolCall, type ToolStep } from './transcript'
 
-/** The open rows of a list, by call. It lives above the groups, because an older
+/** The open rows of a list, by step. It lives above the groups, because an older
  *  page can extend a group at its top, and the row the user reads must stay open. */
 export interface Disclosures {
   open: ReadonlySet<string>
   set: (ids: string[], open: boolean) => void
 }
 
-const groupId = (call: ToolCall) => `group ${call.tool.key}`
-const callId = (call: ToolCall) => `call ${call.tool.key}`
+const keyOf = (step: ToolStep) => ('tool' in step ? step.tool.key : step.thought.key)
+const groupId = (step: ToolStep) => `group ${keyOf(step)}`
+const stepId = (step: ToolStep) => `call ${keyOf(step)}`
 
-export function ToolGroup({ calls, disclosures }: { calls: ToolCall[]; disclosures: Disclosures }) {
-  const failed = calls.filter(call => call.result?.isError).length
-  const only = calls.length === 1 ? calls[0] : null
+const FAILED = <span className="shrink-0" style={{ color: 'var(--sol-status-error)' }}>failed</span>
+
+interface DetailProps {
+  /** A call from this offset on can still get a result. */
+  pendingFrom: number
+  folder?: string
+  render: (markdown: string) => string
+}
+
+export function ToolGroup({ steps, disclosures, ...detail }: { steps: ToolStep[]; disclosures: Disclosures } & DetailProps) {
+  const failed = callsOf(steps).filter(call => call.result?.isError).length
+  const only = steps.length === 1 ? steps[0]! : null
   return (
     <Disclosure
       testId="chat-tool-group"
-      // A group of one opens straight to its call.
-      ids={only ? [groupId(only), callId(only)] : calls.map(groupId)}
+      // A group of one opens straight to its step.
+      ids={only ? [groupId(only), stepId(only)] : steps.map(groupId)}
       disclosures={disclosures}
       label={(
         <>
-          <span className="shrink-0">{toolGroupLabel(calls)}</span>
+          <span className="shrink-0">{toolGroupLabel(steps)}</span>
           {failed > 0 && <span className="shrink-0" style={{ color: 'var(--sol-status-error)' }}>{failed} failed</span>}
         </>
       )}
     >
       {only
-        ? <CallDetail call={only} />
-        : calls.map(call => (
+        ? <StepDetail step={only} {...detail} />
+        : steps.map(step => (
           <Disclosure
-            key={call.tool.key}
+            key={keyOf(step)}
             testId="chat-tool-call"
-            ids={[callId(call)]}
+            ids={[stepId(step)]}
             disclosures={disclosures}
-            label={(
-              <>
-                <span className="shrink-0">{call.tool.name}</span>
-                <Summary text={call.tool.summary} />
-                {call.result?.isError && <span className="shrink-0" style={{ color: 'var(--sol-status-error)' }}>failed</span>}
-              </>
-            )}
+            label={<StepLabel step={step} />}
           >
-            <CallDetail call={call} />
+            <StepDetail step={step} {...detail} />
           </Disclosure>
         ))}
     </Disclosure>
+  )
+}
+
+function StepLabel({ step }: { step: ToolStep }) {
+  if ('thought' in step) {
+    return <><span className="shrink-0">Thought</span><Summary text={step.thought.text.split('\n')[0]!.replaceAll('**', '')} /></>
+  }
+  const { tool, result } = step
+  return (
+    <>
+      <span className="shrink-0">{tool.name}</span>
+      {tool.path ? <PathSummary path={tool.path} /> : <Summary text={tool.summary} />}
+      {result?.diff && <DiffCounts diff={result.diff} />}
+      {result?.isError && FAILED}
+    </>
+  )
+}
+
+/** The name first: on a phone the end of the row is cut off. */
+function PathSummary({ path }: { path: string }) {
+  const cut = path.lastIndexOf('/') + 1
+  return (
+    <span className="min-w-0 truncate text-ui-sm" style={{ fontFamily: 'var(--font-mono)' }}>
+      <span style={{ color: 'var(--sol-text)' }}>{path.slice(cut)}</span> {path.slice(0, cut)}
+    </span>
   )
 }
 
@@ -80,13 +112,40 @@ function Disclosure({ ids, disclosures, label, testId, children }: {
   )
 }
 
-function CallDetail({ call: { tool, result } }: { call: ToolCall }) {
+function StepDetail({ step, pendingFrom, folder, render }: { step: ToolStep } & DetailProps) {
   return (
     <div className="flex flex-col gap-1.5 pt-1 pb-2">
-      {tool.input && <pre className="chat-tool-text" aria-label="Input">{tool.input}</pre>}
-      {result
-        ? <pre className="chat-tool-text" aria-label="Result" data-error={result.isError || undefined}>{result.text || '(no output)'}</pre>
-        : <span className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>No result yet</span>}
+      {'thought' in step
+        ? <div className="markdown-preview chat-markdown chat-thought" dangerouslySetInnerHTML={{ __html: render(step.thought.text) }} />
+        : <CallDetail call={step} pending={offsetOf(step.tool) >= pendingFrom} folder={folder} />}
     </div>
   )
+}
+
+function CallDetail({ call: { tool, result }, pending, folder }: { call: ToolCall; pending: boolean; folder?: string }) {
+  const diff = result?.diff
+  const facts = [
+    result?.exitCode !== undefined && `exit ${result.exitCode}`,
+    result?.durationMs !== undefined && formatDuration(result.durationMs),
+  ].filter(Boolean).join(' · ')
+  return (
+    <>
+      {tool.path && <FilePath path={tool.path} folder={folder} />}
+      {diff && <ToolDiff diff={diff} />}
+      {/* The diff says what the input of an edit says. */}
+      {!diff && tool.input && tool.input !== tool.path && <pre className="chat-tool-text" aria-label="Input">{tool.input}</pre>}
+      {facts && <span className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>{facts}</span>}
+      {!result && <span className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>{pending ? 'No result yet' : 'No result'}</span>}
+      {result && (!diff || result.isError) && (
+        <pre className="chat-tool-text" aria-label="Result" data-error={result.isError || undefined}>{result.text || '(no output)'}</pre>
+      )}
+    </>
+  )
+}
+
+/** The list opens it, as it does for a path in a text. */
+function FilePath({ path, folder }: { path: string; folder?: string }) {
+  const text = <code className="chat-file-path text-ui-sm">{path}</code>
+  if (folder === undefined || fileIn(folder, path) === null) return <div>{text}</div>
+  return <div><a href="#" role="button" className="chat-path" data-path={path}>{text}</a></div>
 }

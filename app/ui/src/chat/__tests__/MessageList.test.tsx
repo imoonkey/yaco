@@ -1,0 +1,139 @@
+// @vitest-environment jsdom
+//
+// What the list draws of each item, and its controls. Layout is in the e2e spec.
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MessageList, type MessageListProps } from '../MessageList'
+import type { ChatItem, SentMessage } from '../transcript'
+
+const clipboard = vi.hoisted(() => ({ writeTextToClipboard: vi.fn() }))
+vi.mock('../../lib/clipboard', () => clipboard)
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
+const item = (offset: number, content: object): ChatItem => ({ key: `${offset}:0`, ts: null, ...content }) as ChatItem
+const bash = (offset: number, callId = 'c') => item(offset, { kind: 'tool', callId, action: 'run', name: 'Bash', summary: 'make', input: 'make' })
+const result = (offset: number, facts: object = {}, callId = 'c') =>
+  item(offset, { kind: 'tool_result', callId, text: 'the output', isError: false, ...facts })
+
+const onOpenFile = vi.fn()
+function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
+  const view = (p: Partial<MessageListProps>) => (
+    <MessageList
+      page={{ logId: 'l', start: 0, end: 999, items }} sent={[]} busy={false} turnOpen={false} folder="/r"
+      onOpenFile={onOpenFile} onNearStart={() => {}} onDismiss={() => {}} {...p}
+    />
+  )
+  const utils = render(view(props))
+  return { update: (p: Partial<MessageListProps>) => utils.rerender(view(p)) }
+}
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const click = (name: string | RegExp) => fireEvent.click(button(name))
+
+beforeEach(() => { onOpenFile.mockReset(); clipboard.writeTextToClipboard.mockReset().mockResolvedValue(true) })
+afterEach(cleanup)
+
+describe('tool calls', () => {
+  it('a call with no result says so, and waits for one only while its turn goes on', () => {
+    const { update } = mount([bash(1)], { turnOpen: true })
+    click('Started 1 command')
+    expect(screen.getByText('No result yet')).toBeTruthy()
+    update({ turnOpen: false })
+    expect(screen.getByText('No result')).toBeTruthy()
+  })
+  it('a call of a turn that was interrupted does not wait in the next one', () => {
+    mount([bash(1), item(2, { kind: 'interrupted' }), item(3, { kind: 'user', text: 'again' })], { turnOpen: true })
+    click('Started 1 command')
+    expect(screen.getByText('No result')).toBeTruthy()
+  })
+  it('shows the exit code and the duration when the log has them', () => {
+    mount([bash(1), result(2, { isError: true, exitCode: 3, durationMs: 7939 })])
+    click(/Ran 1 command/)
+    expect(screen.getByText('exit 3 · 7.9 s')).toBeTruthy()
+  })
+
+  const edit = (offset: number, callId: string, path: string) =>
+    item(offset, { kind: 'tool', callId, action: 'edit', name: 'Edit', summary: path, input: 'old_string: a\nnew_string: b', path })
+  const diff = { text: '@@ -1 +1 @@\n x\n-a\n+b', added: 1, removed: 2 }
+
+  it('an edit has the name first and the counts in its row, then its diff in place of the input', () => {
+    mount([edit(1, 'a', '/r/src/notes.md'), result(2, { diff }, 'a'), bash(3), result(4)])
+    click('Ran 1 command, made 1 edit')
+    const row = button(/^Edit/)
+    expect(row.textContent).toBe('Editnotes.md /r/src/+1 −2')
+    fireEvent.click(row)
+    const lines = [...screen.getByLabelText('Diff').children].map(line => [line.getAttribute('data-line'), line.textContent])
+    expect(lines).toEqual([['hunk', '@@ -1 +1 @@'], ['context', ' x'], ['removed', '-a'], ['added', '+b']])
+    expect(screen.queryByLabelText('Input')).toBeNull()
+    expect(screen.queryByText('the output')).toBeNull()
+  })
+  it('a failed edit shows its error too, and one without a diff its input', () => {
+    mount([edit(1, 'a', '/r/a'), result(2, { diff, isError: true }, 'a')])
+    click(/Made 1 edit/)
+    expect(screen.getByLabelText('Diff')).toBeTruthy()
+    expect(screen.getByLabelText('Result').textContent).toBe('the output')
+    cleanup()
+    mount([edit(1, 'a', '/r/a'), result(2, {}, 'a')])
+    click(/Made 1 edit/)
+    expect(screen.getByLabelText('Input')).toBeTruthy()
+  })
+  it('opens the file of a call, unless it is outside of the folder', () => {
+    mount([edit(1, 'a', '/r/src/a.ts'), result(2, {}, 'a')])
+    click('Made 1 edit')
+    click('/r/src/a.ts')
+    expect(onOpenFile).toHaveBeenCalledWith({ path: '/r/src/a.ts' })
+    cleanup()
+    mount([edit(1, 'a', '/tmp/a.ts'), result(2, {}, 'a')])
+    click('Made 1 edit')
+    expect(screen.getByText('/tmp/a.ts')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '/tmp/a.ts' })).toBeNull()
+  })
+  it('a thought is a closed row of the group', () => {
+    mount([bash(1), result(2), item(3, { kind: 'thought', text: '**Check it**\nIt drops lines.' })])
+    click('Ran 1 command')
+    expect(screen.queryByText(/It drops lines/)).toBeNull()
+    click(/^Thought.*Check it$/)
+    expect(screen.getByText(/It drops lines/)).toBeTruthy()
+  })
+})
+
+describe('messages', () => {
+  it('says how long a turn took', () => {
+    mount([{ ...item(1, { kind: 'turn_end', durationMs: 134_000 }), ts: new Date(2026, 11, 23, 14, 5).toISOString() }])
+    expect(screen.getByText('Worked for 2m 14s · 14:05')).toBeTruthy()
+  })
+
+  const LONG = 'x'.repeat(601)
+  it.each([['601 characters', LONG], ['9 lines', '1\n2\n3\n4\n5\n6\n7\n8\n9']])('folds a user message of %s', (_name, text) => {
+    mount([item(1, { kind: 'user', text })])
+    const shown = () => document.querySelector('.chat-bubble > div')!
+    expect(shown().className).toBe('chat-fold')
+    click('Show all')
+    expect(shown().className).toBe('')
+    click('Show less')
+    expect(shown().className).toBe('chat-fold')
+  })
+  it.each(['x'.repeat(600), '1\n2\n3\n4\n5\n6\n7\n8'])('does not fold a shorter one', (text) => {
+    mount([item(1, { kind: 'user', text })])
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+  it('folds a message that is on its way too', () => {
+    const sent: SentMessage = { id: 1, text: LONG, state: 'pending', queued: false, logId: 'l', after: 0 }
+    mount([], { sent: [sent] })
+    fireEvent.click(within(screen.getByTestId('chat-sent')).getByRole('button', { name: 'Show all' }))
+    expect(button('Show less')).toBeTruthy()
+  })
+
+  it('copies the source of a message, and the text of a code block', () => {
+    const text = 'A **b**:\n\n```ts\nconst a = "<b>"\n```'
+    mount([item(1, { kind: 'assistant', text })])
+    click('Copy message')
+    expect(clipboard.writeTextToClipboard).toHaveBeenLastCalledWith(text)
+    click('Copy code')
+    expect(clipboard.writeTextToClipboard).toHaveBeenLastCalledWith('const a = "<b>"')
+  })
+  it('opens a file that the text names, at its line', () => {
+    mount([item(1, { kind: 'assistant', text: 'See `src/a.ts:12`.' })])
+    click('src/a.ts:12')
+    expect(onOpenFile).toHaveBeenCalledWith({ path: '/r/src/a.ts', line: 12 })
+  })
+})
