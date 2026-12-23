@@ -145,7 +145,8 @@ export const isCovered = (message: SentMessage, page: ChatPage): boolean =>
   || (message.logId !== null && message.logId !== page.logId)
   || message.after >= page.start
 
-export const isCommand = (message: SentMessage): boolean => message.text.startsWith('/')
+/** With an image it is a message, maybe about a path: only its own record settles it. */
+export const isCommand = ({ text, images }: SentMessage): boolean => text.startsWith('/') && !images?.length
 
 /** What the log has in the text for each image. */
 export const IMAGE_MARK = /(\[Image #\d+\])/

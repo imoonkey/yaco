@@ -92,12 +92,18 @@ export function updateChatSession(handle: string, change: (session: ChatSession)
   const session = getChatSession(handle)
   const next = { ...session, ...change(session) }
   if ((Object.keys(next) as (keyof ChatSession)[]).every(key => next[key] === session[key])) return
-  if (next.images !== session.images && !save(imagesKey(handle), toJson(next.images))) {
-    next.imageError = 'The storage of the browser is full: a reload loses the images.'
+  if (next.draft !== session.draft || next.sent !== session.sent || next.images !== session.images) {
+    // All of them each time, so that the warning stays until all are kept.
+    const kept = [
+      save(sentKey(handle), toJson(next.sent)),
+      save(imagesKey(handle), toJson(next.images)),
+      save(draftKey(handle), next.draft),
+    ]
+    if (kept.includes(false) && [next, ...next.sent].some(holder => holder.images?.length)) {
+      next.imageError = 'The storage of the browser is full: a reload loses the images.'
+    }
   }
   sessions.set(handle, next)
-  if (next.draft !== session.draft) save(draftKey(handle), next.draft)
-  if (next.sent !== session.sent) save(sentKey(handle), toJson(next.sent))
   if (next.uploading !== session.uploading) save(uploadingKey(handle), next.uploading > 0 ? '1' : '')
   for (const listener of listeners) listener()
 }

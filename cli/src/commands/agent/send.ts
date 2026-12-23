@@ -37,9 +37,12 @@ export function sendExclusive(name: string, message: string, opts: SendOptions =
 
 /** Refuse to send while the input box holds text that somebody typed: the paste
  *  would join it, and the Enter would submit both as one message. */
-function assertNoTypedInput(name: string, providerId: string): void {
+function assertNoTypedInput(name: string, providerId: string, withImages: boolean): void {
   const deadline = Date.now() + TYPED_INPUT_WAIT_MS;
-  while (hasTypedInput(capturePane(name, 80, true), providerId)) {
+  // A mark can be in a draft of Codex that reads as empty. It would count as an image.
+  const isHeld = (pane: string) =>
+    hasTypedInput(pane, providerId) || (withImages && inputImageMarks(pane, providerId) > 0);
+  while (isHeld(capturePane(name, 80, true))) {
     if (Date.now() >= deadline) {
       throw new CliError(
         ErrCode.CONFLICT,
@@ -87,7 +90,7 @@ export function send(name: string, message: string, { ifReady = false, images = 
   if (images.length > 0) ifReady = true;
   // A `blocked` or `starting` screen shows a dialog, whose rows look like input.
   if (state && takesText(state)) {
-    assertNoTypedInput(name, state.provider);
+    assertNoTypedInput(name, state.provider, images.length > 0);
     // The look takes time, and Enter would accept a dialog that opened meanwhile.
     state = readState(name);
     ifReady = true;

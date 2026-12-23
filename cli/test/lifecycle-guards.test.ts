@@ -740,6 +740,15 @@ describe("G10: send optimistic processing hint", () => {
     expect(m.enters).toBe(0);
   });
 
+  it("attaches no image to a draft that has one, also when the draft reads as empty", () => {
+    const handle = `${TEST_PREFIX}-g10-images-draft`;
+    trackHandle(handle);
+    writeState(makeState({ handle, provider: "codex" }));
+    m.config.captureOutput = "› \n\n  old [Image #1]\n\n  probe · main";
+    expect(() => send(handle, "look", { images: ["/u/a.png"] })).toThrow(expect.objectContaining({ code: "CONFLICT" }));
+    expect(m.sendKeysCaptures).toHaveLength(0);
+  });
+
   it("never answers a question with an image", () => {
     const handle = `${TEST_PREFIX}-g10-images-question`;
     trackHandle(handle);

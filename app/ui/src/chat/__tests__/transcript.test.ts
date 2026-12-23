@@ -110,6 +110,8 @@ describe('sent messages', () => {
     // Another client sent the words alone.
     expect(ids(unsettled([photo(1, 'look')], log('look')))).toEqual([1])
     expect(ids(unsettled([sent(1, 'look')], log('look [Image #1]')))).toEqual([1])
+    // A path at the start is no command, which any record settles.
+    expect(ids(unsettled([photo(1, '/tmp/a is the original')], log('other')))).toEqual([1])
     // What waited, as one message.
     expect(ids(unsettled([photo(1, 'look'), photo(2, '')], log('look [Image #1]\n [Image #2]')))).toEqual([])
     expect(ids(unsettled([photo(1, 'one'), photo(2, ''), sent(3, 'two')], log('one [Image #1]\n [Image #2]\ntwo')))).toEqual([])
