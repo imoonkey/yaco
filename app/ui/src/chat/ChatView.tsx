@@ -10,7 +10,7 @@ import { setAgentView } from './agentView'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
-import { isCovered, unsettled, type Transcript } from './transcript'
+import { isAnswered, isCovered, unsettled, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
 
@@ -46,11 +46,13 @@ export interface ChatViewProps {
 
 export function ChatView({ session, isMobile, visible, focused, insertText, insertKey }: ChatViewProps) {
   const { name, status } = session
-  const { draft, sent, page: lastRead, stoppedAt, stopping, heldAt } = useChatSession(name)
+  const { draft, sent, page: lastRead, stoppedAt, stopping, held } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
   const settle = useCallback((page: Transcript) => {
-    updateChatSession(name, s => ({ sent: unsettled(s.sent, page), page }))
+    updateChatSession(name, s => ({
+      sent: unsettled(s.sent, page), page, held: s.held && isAnswered(page, s.held.end) ? null : s.held,
+    }))
   }, [name])
   // A visited chat does not hold its history in memory, unless a message waits for it.
   useEffect(() => () => updateChatSession(name, s => (s.sent.length > 0 ? {} : { page: null })), [name])
@@ -64,7 +66,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
 
   const lastItem = page?.items.at(-1)
   // The prompt came back unanswered: Claude logs no interrupt, and stays `processing`.
-  const returned = heldAt === (session.statusEnteredAt ?? '') && lastItem?.kind === 'user'
+  const returned = held?.status === (session.statusEnteredAt ?? '') && lastItem?.kind === 'user'
   // After an interrupt the hooks can report `processing` for another minute. A message
   // sent since then is new work, also when the log does not show it, as a `/compact`.
   const stopped = (lastItem?.kind === 'interrupted' || returned) && !sent.some(m => m.state === 'pending')
@@ -81,7 +83,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
     const id = nextId++
     setError(null)
     updateChatSession(name, s => ({
-      heldAt: null, draft: '', sent: [...s.sent, { id, text: draft, state: 'sending', queued: working, logId: page.logId, after: page.end }],
+      held: null, draft: '', sent: [...s.sent, { id, text: draft, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
     /** What is open when the message itself has its answer. */
     const answered = (s: ChatSession) => {
@@ -126,7 +128,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
       if (!inputHeld) return
       // What waited can be in that box now. If not, the log settles it.
       updateChatSession(name, s => ({
-        heldAt: session.statusEnteredAt ?? '',
+        held: { status: session.statusEnteredAt ?? '', end: s.page?.end ?? 0 },
         sent: s.sent.map(m => (m.state === 'pending' ? { ...m, state: 'unconfirmed' } : m)),
       }))
     } catch (e) {
@@ -167,7 +169,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
         {error && (
           <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>{error}</p>
         )}
-        {heldAt !== null && (
+        {held !== null && (
           <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-warning)' }}>
             Stopped. The input box in Terminal holds unsent text. Send or delete it there.
           </p>

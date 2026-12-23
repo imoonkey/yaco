@@ -57,7 +57,7 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   })
-  updateChatSession('a-1', () => ({ draft: '', sent: [], page: null, stoppedAt: null, stopping: false, heldAt: null }))
+  updateChatSession('a-1', () => ({ draft: '', sent: [], page: null, stoppedAt: null, stopping: false, held: null }))
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
   api.sendToSession.mockReset().mockResolvedValue(undefined)
@@ -414,6 +414,23 @@ describe('a message that waits its turn', () => {
     await tick()
     expect(screen.queryByRole('alert')).toBeNull()
   })
+})
+
+it('the note about returned text ends when the agent answers again, also without a send from here', async () => {
+  api.interruptSession.mockResolvedValue({ inputHeld: true })
+  log = { items: [user(0, 'hello'), item(5, { kind: 'assistant', text: 'an old answer' })], start: 0, end: 10, logId: 'log' }
+  const { unmount } = mount({ status: 'processing' })
+  await tick()
+  fireEvent.click(button('Stop'))
+  await tick()
+  log = { ...log, items: [...log.items, item(10, { kind: 'assistant', text: 'half' }), item(12, { kind: 'interrupted' })], end: 20 }
+  await tick(1000)
+  expect(screen.getByRole('alert')).toBeTruthy()
+  unmount()
+  log = { ...log, items: [...log.items, user(20, 'sent there'), item(25, { kind: 'assistant', text: 'done' })], end: 30 }
+  mount()
+  await tick()
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 it('a joined record that is read before the answer to the last send settles both', async () => {

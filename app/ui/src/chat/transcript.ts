@@ -27,6 +27,12 @@ export interface ChatPage {
 
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)
 
+/** The log ends with work of the agent that is newer than `after`. */
+export function isAnswered(page: ChatPage, after: number): boolean {
+  const last = page.items.at(-1)
+  return last !== undefined && offsetOf(last) >= after && last.kind !== 'user' && last.kind !== 'interrupted'
+}
+
 // --- Pages ------------------------------------------------------------------
 
 /** The pages read so far, joined. `epoch` changes when a page replaces them: view
