@@ -223,7 +223,7 @@ describe("the files", () => {
     saveResult(HANDLE, STATE.createdAt, id, result(id));
     for (let i = 0; i < 25; i++) saveResult(HANDLE, STATE.createdAt, `r${i}`, result(`r${i}`));
     const ids = readResultsSync(HANDLE).map((held) => held.id);
-    expect(ids).toHaveLength(22);
+    expect(ids).toHaveLength(21); // And the one of the open prompt.
     expect(ids).toContain(id);
     expect(ids).toContain("r24");
     expect(ids).not.toContain("r3");

@@ -45,6 +45,8 @@ export interface HookInput {
    *  provider-specific keys (`command`/`file_path`/`cmd`) for a permission tool.
    *  Narrowed by the pure notice extractors, never trusted structurally. */
   tool_input?: unknown;
+  /** What the tool gave back: the answers of a question. */
+  tool_response?: unknown;
   /** Absent on a PermissionRequest. */
   tool_use_id?: string;
   /** Subagents only: they share the session id of their parent. */
@@ -259,7 +261,7 @@ function nextState(state: SessionState, eventName: string, input: HookInput, ses
   const [oldest] = readOpenPromptsSync(state.handle, state.createdAt).open;
   if (accepted) {
     applyPromptEvent(state.handle, state.createdAt, {
-      event: eventName as HookEvent, tool: input.tool_name, input: input.tool_input,
+      event: eventName as HookEvent, tool: input.tool_name, input: input.tool_input, response: input.tool_response,
       toolUseId: input.tool_use_id, agentId: input.agent_id, agentType: input.agent_type, cwd: input.cwd,
     });
   }
@@ -291,7 +293,9 @@ export async function runHookEventForSession(
   const closing = isStop ? await idleFinalMessage(before, input) : null;
   const sessionAlive = eventName !== "SessionEnd" || hasSession(before.handle);
 
+  let found = false;
   const change = (state: SessionState): SessionState | null => {
+    found = true;
     if (state.status === "crashed") return null; // A hook of the agent that died.
     // A late Stop for turn N can race with the UserPromptSubmit for turn N+1. Any change
     // since the Stop came means that a fresher event already won.
@@ -305,8 +309,8 @@ export async function runHookEventForSession(
   };
   let written = updateState(before, change);
   // A rename can move the state while the hook waits.
-  const moved = written ? null : followSession(before);
-  if (moved && moved.handle !== before.handle) written = updateState(moved, change);
+  const moved = found ? null : followSession(before);
+  if (moved) written = updateState(moved, change);
   if (written && !isResolvedSessionId(before.sessionId) && (eventName === "SessionStart" || eventName === "UserPromptSubmit")) {
     recordOriginIfResolved(written);
   }

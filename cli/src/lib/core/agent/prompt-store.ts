@@ -10,6 +10,7 @@ import {
   MAX_PROMPT_FILES, openPrompts, parseRecord, parseResults, promptDir, QUESTION_TOOLS, recordFiles, RESULTS_FILE,
   type OpenPrompts, type PromptRecord, type PromptResult,
 } from "./prompts.ts";
+import { hasAnswers } from "./providers/question-response.ts";
 
 const MAX_INPUT_BYTES = 64 * 1024;
 /** A call asks within a second of its PreToolUse, or not at all. */
@@ -25,6 +26,8 @@ export interface PromptEvent {
   event: HookEvent;
   tool?: string;
   input?: unknown;
+  /** Of a call that is done. */
+  response?: unknown;
   toolUseId?: string;
   agentId?: string;
   agentType?: string;
@@ -132,16 +135,14 @@ export function applyPromptEvent(handle: string, session: string, event: PromptE
   const next = nextRecord(current, event, session);
   if (next === current) return;
   if (next) return writeAtomically(dir, file, next);
-  // The call took an answer. After a failure, a cancel or a crash it is not known.
-  if (event.event === "PostToolUse" && current) confirmResult(handle, session, current.id);
+  if (current) confirmResult(handle, session, current.id, event);
   rmSync(path, { force: true });
 }
 
-/** Only while the answer waits for it: later, somebody can have answered in the terminal. */
-function confirmResult(handle: string, session: string, id: string): void {
+/** Somebody can have answered in the terminal, so the provider must report the same answers. */
+function confirmResult(handle: string, session: string, id: string, { input, response }: PromptEvent): void {
   const held = readResultsSync(handle).find((result) => result.id === id);
-  if (!held || Date.now() > (held.waitsUntil ?? 0)) return;
-  saveResult(handle, session, id, { id, answers: held.answers, state: "confirmed" });
+  if (held && hasAnswers(input, response, held.answers)) saveResult(handle, session, id, { ...held, state: "confirmed" });
 }
 
 /** The call that the main agent made last, while it is not known to be done. */
@@ -195,8 +196,7 @@ export function readResultsSync(handle: string): PromptResult[] {
 /** Set the result of one prompt, or remove it. The results of open prompts are all kept. */
 export function saveResult(handle: string, session: string, id: string, result: PromptResult | null): void {
   const openIds = new Set(readOpenPromptsSync(handle, session).open.map((record) => record.id));
-  const others = readResultsSync(handle).filter((held) => held.id !== id);
-  const oldest = others.filter((held) => !openIds.has(held.id)).slice(0, -KEPT_RESULTS);
-  const kept = others.filter((held) => !oldest.includes(held));
-  writeAtomically(promptDir(handle), RESULTS_FILE, result ? [...kept, result] : kept);
+  const all = [...readResultsSync(handle).filter((held) => held.id !== id), ...(result ? [result] : [])];
+  const oldest = all.filter((held) => !openIds.has(held.id)).slice(0, -KEPT_RESULTS);
+  writeAtomically(promptDir(handle), RESULTS_FILE, all.filter((held) => !oldest.includes(held)));
 }

@@ -253,7 +253,7 @@ const CODEX_TITLE = /^ {2}Question (\d+)\/(\d+) \((\d+) unanswered\)(?: · (.+))
 const CODEX_COUNTDOWN = "auto-resolves in ";
 const CODEX_HINT = /^(tab to add notes|tab or esc to clear notes|enter to submit (answer|all)|←\/→ to navigate questions|esc to interrupt)$/;
 const CODEX_ROW = /^ {2}([› ]) (\d)\. \S/;
-const CODEX_TEXT_ROW = "None of the above";
+export const CODEX_TEXT_ROW = "None of the above";
 const CODEX_TEXT_HELP = "Optionally, add details in notes (tab)";
 const CODEX_EMPTY_NOTE = "Add notes";
 /** It draws rules around an open note when it does not know the background colour. */

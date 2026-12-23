@@ -14,7 +14,11 @@ import { deleteSession, readState, renameState, updateState, withStateLock, writ
 import { readStates } from "../../../src/lib/core/agent/whoami.ts";
 import { acquireLock } from "../../../src/lib/core/task/lock.ts";
 
-const m = vi.hoisted(() => ({ alive: true as boolean | null, killed: [] as string[], onSend: () => {}, afterLook: () => {} }));
+const m = vi.hoisted(() => ({ alive: true as boolean | null, killed: [] as string[], onSend: () => {}, afterLook: () => {}, afterUnlock: () => {} }));
+vi.mock("../../../src/lib/core/task/lock.ts", async (original) => {
+  const real = await original<typeof import("../../../src/lib/core/task/lock.ts")>();
+  return { ...real, withLockSync: (...args: Parameters<typeof real.withLockSync>) => { const value = real.withLockSync(...args); m.afterUnlock(); return value; } };
+});
 vi.mock("../../../src/lib/core/agent/providers/input-box.ts", async (original) => ({
   ...(await original<typeof import("../../../src/lib/core/agent/providers/input-box.ts")>()),
   inputBoxOpen: () => true,
@@ -42,7 +46,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "yaco-writers-"));
   delete process.env["YACO_AGENT_SESSIONS_DIR"];
   process.env["YACO_HOME"] = dir;
-  Object.assign(m, { alive: true, killed: [], onSend: () => {}, afterLook: () => {} });
+  Object.assign(m, { alive: true, killed: [], onSend: () => {}, afterLook: () => {}, afterUnlock: () => {} });
   writeState(STATE);
 });
 afterEach(() => {
@@ -132,6 +136,16 @@ describe("a hook", () => {
     applyPromptEvent("worker", STATE.createdAt, { event: "PostToolUse", ...call });
     await stop;
     expect(readState("worker")?.status).toBe("idle");
+  });
+
+  it("runs once, also when a rename comes right after it", async () => {
+    for (const event of ["PreToolUse", "PermissionRequest"] as const) {
+      await runHookEventForSession(STATE, event, { tool_name: "Bash", tool_input: { command: "ls" }, tool_use_id: "0", agent_id: "a1" });
+    }
+    m.afterUnlock = () => { m.afterUnlock = () => {}; renameState("worker", "other", readState("worker")!); };
+    await runHookEventForSession(STATE, "PreToolUse", { tool_name: "AskUserQuestion", tool_input: { questions: [] }, tool_use_id: "1" });
+    const records = readOpenPromptsSync("other", STATE.createdAt).open;
+    expect(records.map((record) => record.toolUseId)).toEqual(["0", "1"]);
   });
 
   it("the end of a subagent keeps the prompt of its own", async () => {

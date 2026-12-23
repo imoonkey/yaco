@@ -27,7 +27,7 @@ export interface PromptView {
   note?: string;
 }
 
-/** At its end Codex closes the dialog itself, and that looks as if the answer was taken. */
+/** At its end Codex closes the dialog itself, and a key would go to what comes next. */
 const MIN_SECONDS_LEFT = 3;
 
 const secondsLeft = (dialog: Dialog) => (dialog.kind === "question" ? dialog.secondsLeft : null);

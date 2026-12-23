@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { serverHome } from './cleanup'
 import { RECORDS, toLines, type Provider } from './providerLog.mjs'
 import type { PromptQuestion } from '../../../src/types'
+import { FakeDialog } from '../../../../../cli/test/helpers/fake-dialog.ts'
 import { requireEphemeralHome, runTag, seedSession, type FixtureProject, type SeedSessionOpts } from './workspace'
 
 export type { Provider } from './providerLog.mjs'
@@ -81,15 +82,19 @@ export class FakeSession {
     })
   }
 
-  /** Open a question in the terminal, with the hook that an agent sends for it. */
-  ask(questions: PromptQuestion[], from: { agent_id?: string; agent_type?: string } = {}): void {
+  /** Open a question in the terminal, with the hooks that an agent sends before and after
+   *  it. Without `reports` the one after it is lost. */
+  ask(questions: PromptQuestion[], { reports = true } = {}): void {
     this.setStatus('processing')
     const tool = this.provider === 'claude' ? 'AskUserQuestion' : 'request_user_input'
-    execFileSync(process.execPath, [CLI, 'agent', 'hook-event', 'PreToolUse'], {
-      env: { ...process.env, YACO_HOME: requireEphemeralHome() },
-      input: JSON.stringify({ session_id: this.sessionId, tool_name: tool, tool_input: { questions }, tool_use_id: `call-${this.n++}`, ...from }),
-    })
-    this.press('-l', `ask:${JSON.stringify(questions)}`)
+    const home = requireEphemeralHome()
+    const args = (event: string) => [CLI, 'agent', 'hook-event', event]
+    const payload = {
+      session_id: this.sessionId, tool_name: tool, tool_input: new FakeDialog(this.provider, questions).input, tool_use_id: `call-${this.n++}`,
+    }
+    execFileSync(process.execPath, args('PreToolUse'), { env: { ...process.env, YACO_HOME: home }, input: JSON.stringify(payload) })
+    const hook = reports ? { args: args('PostToolUse'), home, payload } : null
+    this.press('-l', `ask:${JSON.stringify({ questions, hook })}`)
     this.press('Enter')
   }
 

@@ -65,6 +65,20 @@ export class FakeDialog {
     this.submitted = this.chosen.map((_, i) => this.answerText(i));
   }
 
+  /** The input of the tool call: Codex gives each question an id. */
+  get input(): object {
+    return { questions: this.provider === "codex" ? this.questions.map((q) => ({ id: q.header, ...q })) : this.questions };
+  }
+
+  /** What the tool gives back after the last key. */
+  get response(): unknown {
+    if (this.provider === "claude") return { answers: Object.fromEntries(this.questions.map((q, i) => [q.question, this.answerText(i)])) };
+    return JSON.stringify({ answers: Object.fromEntries(this.questions.map((q, i) => {
+      const { text } = this.chosen[i]!;
+      return [q.header, { answers: text ? ["None of the above", `user_note: ${text}`] : [this.answerText(i)] }];
+    })) });
+  }
+
   private answerText(i: number): string {
     const { options, text } = this.chosen[i]!;
     return [...options.map((o) => this.questions[i]!.options[o]!.label), ...(text ? [text] : [])].join(", ");

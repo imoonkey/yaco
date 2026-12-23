@@ -7,15 +7,13 @@
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { inputTarget, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
-import { withOpenPrompts } from "../../lib/core/agent/hook-event.ts";
-import { setStatus, validateName } from "../../lib/core/agent/model.ts";
-import { deleteOpenRecords, readOpenPromptsSync, readResultsSync, saveResult } from "../../lib/core/agent/prompt-store.ts";
+import { validateName } from "../../lib/core/agent/model.ts";
+import { readOpenPromptsSync, readResultsSync, saveResult } from "../../lib/core/agent/prompt-store.ts";
 import type { PromptQuestion, PromptResult, QuestionAnswer } from "../../lib/core/agent/prompts.ts";
 import { matchPrompt, REASONS, type PromptMatch } from "../../lib/core/agent/prompt-view.ts";
-import { isPlaceholderText, isUntouched } from "../../lib/core/agent/providers/dialog.ts";
+import { isPlaceholderText, isUntouched, type Dialog } from "../../lib/core/agent/providers/dialog.ts";
 import { nextKey, type DialogStep } from "../../lib/core/agent/providers/dialog-keys.ts";
-import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
-import { readState, updateState } from "../../lib/core/agent/session-state.ts";
+import { readState } from "../../lib/core/agent/session-state.ts";
 import { captureScreen, pasteText, sendRawKeys } from "../../lib/core/agent/tmux.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 
@@ -30,12 +28,12 @@ const SECOND_LOOK_MS = 300;
 /** A key goes out only this soon after the look that allows it. */
 const LOOK_MAX_AGE_MS = 100;
 const EFFECT_WAIT_MS = 1000;
-const CLOSE_WAIT_MS = 2000;
-/** From the write of `unknown` to the last key, on a machine that is not too slow. */
-const LAST_LOOK_MS = 500;
+/** A hook is a process of its own, and slow on a busy machine. */
+const CONFIRM_WAIT_MS = 5000;
 const POLL_MS = 20;
-/** Less than a caller waits before it stops this process. */
-const TOTAL_MS = 20_000;
+/** With the waits for the lock and the hook, less than a caller waits before it stops this
+ *  process. */
+const TOTAL_MS = 18_000;
 
 /** All but the line break and the joiner of an emoji. */
 const HIDDEN_CHARACTER = /(?![\n\u200d])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
@@ -110,6 +108,9 @@ function repeat(held: PromptResult, { answers }: AnswerRequest): false {
   return false;
 }
 
+/** The review comes after the last question. */
+const pageOf = (dialog: Dialog): number => (dialog.kind === "review" ? dialog.total : dialog.index);
+
 interface Look extends PromptMatch {
   at: number;
 }
@@ -117,6 +118,8 @@ interface Look extends PromptMatch {
 /** One answer on its way, under the send lock. */
 class Answering {
   private touched = false;
+  /** The question that our own keys reached. */
+  private page = 0;
   private readonly deadline = Date.now() + TOTAL_MS;
 
   constructor(private readonly target: InputTarget, private readonly request: AnswerRequest) {}
@@ -131,15 +134,14 @@ class Answering {
       this.save(this.touched ? "partial" : null);
       throw this.touched ? partial() : error;
     }
-    // From here on the result is `unknown` until the dialog is seen to close: also a key
-    // that failed can have arrived.
+    // From here on the result is `unknown` until a hook confirms it: also a key that failed
+    // can have arrived.
     try {
       sendRawKeys(this.target.handle, "Enter");
-      if (!this.waitUntilClosed()) throw unknown();
     } catch {
       throw unknown();
     }
-    this.confirm();
+    if (!this.isConfirmed()) throw unknown();
   }
 
   private look(): Look {
@@ -161,6 +163,7 @@ class Answering {
   }
 
   private nextStep({ dialog, questions }: Look): DialogStep {
+    if (pageOf(dialog) !== this.page) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
     const step = nextKey(dialog, questions, this.request.answers);
     if (!step) throw new CliError(ErrCode.CONFLICT, REASONS.notShown);
     return step;
@@ -208,7 +211,10 @@ class Answering {
     const until = Date.now() + EFFECT_WAIT_MS;
     while (true) {
       const seen = this.lookOrNull();
-      if (seen && step.isDone(seen.dialog)) return;
+      if (seen && step.isDone(seen.dialog)) {
+        this.page = pageOf(seen.dialog);
+        return;
+      }
       if (Date.now() >= until) throw new CliError(ErrCode.CONFLICT, "the terminal did not take a key");
       sleepSync(POLL_MS);
     }
@@ -224,41 +230,19 @@ class Answering {
     }
   }
 
-  /** The input box is back, or the hook of this call confirmed the result. A screen that is
-   *  not clear, or a record that is gone, is not enough. */
-  private waitUntilClosed(): boolean {
-    const { handle, provider } = this.target;
-    const until = Date.now() + CLOSE_WAIT_MS;
+  /** The hook of the call compares what the provider took with the result, and also closes
+   *  the record and sets the status. The screen proves nothing: a cancel closes the dialog too. */
+  private isConfirmed(): boolean {
+    const until = Date.now() + CONFIRM_WAIT_MS;
     while (Date.now() < until) {
       sleepSync(POLL_MS);
-      if (inputBoxOpen(captureScreen(handle), provider)) return true;
-      if (readResultsSync(handle).some(({ id, state }) => id === this.request.id && state === "confirmed")) return true;
+      if (readResultsSync(this.target.handle).some(({ id, state }) => id === this.request.id && state === "confirmed")) return true;
     }
     return false;
   }
 
-  /** The result first: it decides what a retry gets. The rest a hook does too. */
-  private confirm(): void {
-    const { handle, createdAt } = this.target;
-    this.save("confirmed");
-    try {
-      updateState(this.target, (state) => {
-        deleteOpenRecords(handle, readOpenPromptsSync(handle, createdAt).open.filter((record) => record.id === this.request.id));
-        if (state.status !== "blocked") return null; // A hook was faster.
-        // An answer always lets the turn go on.
-        const next = { ...state };
-        setStatus(next, "processing");
-        return withOpenPrompts(next, readOpenPromptsSync(handle, createdAt).open);
-      });
-    } catch (error) {
-      console.error(`answered, but the state of ${handle} is not updated: ${(error as Error).message}`);
-    }
-  }
-
   private save(state: PromptResult["state"] | null): void {
     const { id, answers } = this.request;
-    saveResult(this.target.handle, this.target.createdAt, id, state && {
-      id, answers, state, ...(state === "unknown" ? { waitsUntil: Date.now() + LAST_LOOK_MS + CLOSE_WAIT_MS } : {}),
-    });
+    saveResult(this.target.handle, this.target.createdAt, id, state && { id, answers, state });
   }
 }

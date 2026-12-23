@@ -58,7 +58,11 @@ let dir: string;
 let tui: FakeDialog;
 
 const ask = (questions: PromptQuestion[], agentId?: string, id = "call-1") => runHookEventForSession(readState("worker")!, "PreToolUse", {
-  tool_name: TOOL[tui.provider], tool_input: { questions }, tool_use_id: id, agent_id: agentId,
+  tool_name: TOOL[tui.provider], tool_input: new FakeDialog(tui.provider, questions).input, tool_use_id: id, agent_id: agentId,
+});
+/** The hook of the call after the last key. */
+const report = (event = "PostToolUse", id = "call-1") => void runHookEventForSession(readState("worker")!, event, {
+  tool_name: TOOL[tui.provider], tool_input: tui.input, tool_response: tui.response, tool_use_id: id,
 });
 const open = () => readOpenPromptsSync("worker", STATE.createdAt).open;
 const send = (answers: QuestionAnswer[], id = open()[0]!.id) => answer("worker", { id, answers });
@@ -66,7 +70,10 @@ const send = (answers: QuestionAnswer[], id = open()[0]!.id) => answer("worker",
 async function show(provider: "claude" | "codex", questions: PromptQuestion[]): Promise<void> {
   tui = new FakeDialog(provider, questions);
   m.screen = () => tui.screen();
-  m.press = (key) => tui.press(key);
+  m.press = (key) => {
+    tui.press(key);
+    if (key === "Enter" && tui.submitted) report();
+  };
   m.paste = (text) => tui.paste(text);
   writeState({ ...STATE, provider });
   applyPromptEvent("worker", STATE.createdAt, { event: "SessionStart" }); // Of the dialog before it.
@@ -190,6 +197,14 @@ describe.each(LONG)("a change on the way, %s", (provider, questions, answers, to
     }
   });
 
+  it("somebody who answers the first question in the terminal stops it", async () => {
+    let looks = 0;
+    const { screen } = m;
+    m.screen = () => { if (++looks === 3) tui.press("Enter"); return screen(); };
+    await expect(send(answers)).rejects.toThrow("began to answer in Terminal");
+    expect(tui.keys).toEqual(["Enter"]); // Of that person.
+  });
+
   it("a key that does nothing stops it", async () => {
     m.press = (key) => { tui.keys.push(key); };
     await expect(send(answers)).rejects.toEqual(conflict({ partial: true }));
@@ -308,14 +323,15 @@ describe("the last key", () => {
   beforeEach(() => show("claude", [question("A")]));
   const goal = [{ options: [0] }];
 
-  it("one that fails, or a dialog that stays, is `unknown` and never sent again", async () => {
+  it("one that fails, or has no effect, is `unknown` and never sent again", async () => {
     for (const press of [() => { throw new Error("tmux"); }, (key: string) => { tui.keys.push(key); }]) {
       await show("claude", [question("A")]);
       const { id } = open()[0]!;
+      const works = m.press;
       m.press = press;
       await expect(send(goal)).rejects.toEqual(UNKNOWN);
       const count = tui.keys.length;
-      m.press = (key) => tui.press(key);
+      m.press = works;
       await expect(send(goal, id)).rejects.toEqual(UNKNOWN);
       expect(tui.keys).toHaveLength(count);
     }
@@ -329,44 +345,31 @@ describe("the last key", () => {
     await expect(send(goal)).rejects.toEqual(UNKNOWN);
   });
 
-  it("a key with no effect is not confirmed by a screen that is not clear, a marker, a failure or a crash", async () => {
-    const effects = [
-      () => { m.screen = () => "half a repaint"; },
-      () => applyPromptEvent("worker", STATE.createdAt, { event: "PreToolUse", tool: "Bash", input: { command: "ls" }, toolUseId: "call-2" }),
-      () => applyPromptEvent("worker", STATE.createdAt, { event: "PostToolUseFailure", toolUseId: "call-1" }),
-      () => deletePrompts("worker"), // As after a crash.
-    ];
-    for (const effect of effects) {
-      await show("claude", [question("A")]);
-      m.press = (key) => { tui.keys.push(key); effect(); };
-      await expect(send(goal)).rejects.toEqual(UNKNOWN);
-    }
-  });
-
-  it("the hook of the call confirms it, also when the next dialog is open", async () => {
-    m.press = () => {
-      applyPromptEvent("worker", STATE.createdAt, { event: "PostToolUse", toolUseId: "call-1" });
-      m.screen = () => new FakeDialog("claude", [question("Z")]).screen();
-    };
-    expect(await send(goal)).toBe(true);
-  });
-
-  it("a hook that comes after the wait does not confirm it: somebody can have answered in the terminal", async () => {
-    const { id } = open()[0]!;
-    m.press = (key) => { tui.keys.push(key); };
+  it.each<[string, () => void]>([
+    ["a screen that is not clear", () => { m.screen = () => "half a repaint"; }],
+    ["a dialog that a cancel closed", () => { tui.open = false; report("PostToolUseFailure"); }],
+    ["a dialog that closed with no hook", () => { tui.open = false; }],
+    ["a marker in place of the record", () => void ask([question("A")], undefined, "call-2")],
+    ["a crash", () => { deletePrompts("worker"); }],
+    ["another answer from the terminal", () => { tui.press("Down"); tui.press("Enter"); report(); }],
+  ])("%s does not confirm it", async (_, effect) => {
+    m.press = effect;
     await expect(send(goal)).rejects.toEqual(UNKNOWN);
-    m.slept += 1000;
-    applyPromptEvent("worker", STATE.createdAt, { event: "PostToolUse", toolUseId: "call-1" });
-    await expect(send(goal, id)).rejects.toEqual(UNKNOWN);
+  });
+
+  it("a hook that comes after the wait confirms it for a retry", async () => {
+    const { id } = open()[0]!;
+    m.press = (key) => tui.press(key);
+    await expect(send(goal)).rejects.toEqual(UNKNOWN);
+    report();
+    expect(await send(goal, id)).toBe(false);
     expect(tui.keys).toEqual(["Enter"]);
   });
 
-  it("a session that ends with the key keeps the result", async () => {
-    const { id } = open()[0]!;
+  it("the hook confirms it also when the next dialog is open", async () => {
     const { press } = m;
-    m.press = (key) => { press(key); rmSync(join(dir, "sessions", "worker.json")); };
+    m.press = (key) => { press(key); m.screen = () => new FakeDialog("claude", [question("Z")]).screen(); };
     expect(await send(goal)).toBe(true);
-    expect(readResultsSync("worker")).toEqual([{ id, answers: goal, state: "confirmed" }]);
   });
 
   it("Codex that is about to go on by itself gets no key", async () => {
@@ -399,7 +402,7 @@ describe("the last key", () => {
   it("a retry after the hook deleted the record gets the result, and no key", async () => {
     const { id } = open()[0]!;
     await send(goal);
-    await runHookEventForSession(readState("worker")!, "PostToolUse", { tool_name: TOOL.claude, tool_use_id: "call-1" });
+    expect(open()).toEqual([]);
     expect(await send(goal, id)).toBe(false);
     await expect(send([{ options: [1] }], id)).rejects.toThrow("Already answered");
     expect(tui.keys).toEqual(["Enter"]);

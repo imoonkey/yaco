@@ -114,7 +114,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
       test('a dialog that changed since the last look gets no key', async ({ page }) => {
         await openChat(page, project, session, device)
-        session.ask([question('Size', false, ['Small', 'Large'])])
+        session.ask([question('Size', false, ['Small', 'Large'])], { reports: false })
         await card(page).getByText('The large one').click()
         await expect(send(page)).toBeEnabled()
         // The card keeps what it shows: no look comes before the tap.

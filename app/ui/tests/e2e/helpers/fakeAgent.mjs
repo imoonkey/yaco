@@ -4,8 +4,9 @@
 // with "wait:" is queued and logged only after an Escape. The screen ends with an input
 // box with a hint in it, drawn as the provider draws it; Ctrl+U clears it. Ctrl+G opens a
 // permission dialog in its place: Enter logs "APPROVED" and Escape logs "DENIED".
-// "ask:<questions as JSON>" opens a question dialog that takes the keys of the provider;
-// its answers go to the log.
+// "ask:<JSON>" opens a question dialog that takes the keys of the provider; its answers go
+// to the log and to the hook of the call.
+import { spawn } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { FakeDialog } from '../../../../../cli/test/helpers/fake-dialog.ts'
 import { RECORDS, toLines } from './providerLog.mjs'
@@ -18,6 +19,7 @@ let pasting = false
 let queue = []
 let dialog = false
 let asked = null
+let hook = null
 const RULE = '─'.repeat(40)
 const [glyph, hint] = provider === 'claude' ? ['❯\u00a0', 'Run the tests.'] : ['\x1b[1m›\x1b[0m ', 'Ask anything']
 const box = () => [RULE, `${glyph}${input.split('\n').join('\r\n  ') || `\x1b[2m${hint}\x1b[0m`}`, RULE, '  status line']
@@ -33,6 +35,11 @@ function answer(data) {
   }
   if (asked.open) return
   append(records.user(n++, `ANSWERED ${asked.submitted.join(' | ')}`))
+  if (hook) {
+    const { args, home, payload } = hook
+    const child = spawn(process.execPath, args, { env: { ...process.env, YACO_HOME: home }, stdio: ['pipe', 'ignore', 'ignore'] })
+    child.stdin.end(JSON.stringify({ ...payload, tool_response: asked.response }))
+  }
   asked = null
 }
 const append = (made) => appendFileSync(log, toLines(made))
@@ -55,7 +62,11 @@ process.stdin.on('data', (data) => {
       dialog = false
     } else if (pasting) input += part.replaceAll('\r', '\n') // tmux pastes a newline as CR.
     else if (part === '\r') {
-      if (input.startsWith('ask:')) asked = new FakeDialog(provider, JSON.parse(input.slice(4)), process.stdout.columns)
+      if (input.startsWith('ask:')) {
+        const request = JSON.parse(input.slice(4))
+        asked = new FakeDialog(provider, request.questions, process.stdout.columns)
+        hook = request.hook
+      }
       else if (input.startsWith('wait:')) queue.push(input)
       else if (input.trim()) append(records.user(n++, input))
       input = ''

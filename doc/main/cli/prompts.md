@@ -2,7 +2,7 @@
 
 > The question or permission request that an agent has open: the records of the hooks, the parser that compares them with the screen, and `yaco agent answer`.
 
-Last updated: 2026-12-23 · Code: `cli/src/lib/core/agent/{prompts,prompt-store,prompt-view,prompt-read}.ts`, `providers/{dialog,dialog-keys}.ts`, `commands/agent/answer.ts` · Parent: [README.md](README.md)
+Last updated: 2026-12-23 · Code: `cli/src/lib/core/agent/{prompts,prompt-store,prompt-view,prompt-read}.ts`, `providers/{dialog,dialog-keys,question-response}.ts`, `commands/agent/answer.ts` · Parent: [README.md](README.md)
 
 The state file says that a session is `blocked`. It does not say on what: with two agents that ask at once, it has the last hook and the screen shows the first. So an answer needs both: the **record** has the full text, and only the **screen** says which prompt is open.
 
@@ -51,7 +51,7 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 
 ## Which prompt
 
-`matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. Permission requests stay in Terminal too. So does a Codex question with less than 3 s left, or with a countdown that a narrow pane cuts off: Codex would close it itself, and that looks like an answer.
+`matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. Permission requests stay in Terminal too. So does a Codex question with less than 3 s left, or with a countdown that a narrow pane cuts off: Codex would close it itself, and the last key would go to what comes next.
 
 `readPromptView` is the exported read for `GET /api/sessions/:handle/prompt`. It uses the same function, so Chat offers only what the command accepts.
 
@@ -66,9 +66,9 @@ One answer for each question: option indexes, and up to 500 characters of text w
 
 1. A result for this id exists: give that, with no key.
 2. Two looks, 300 ms apart: the record has this id, is the only match, and nobody began to answer.
-3. One key for each round. `nextKey` decides it from a fresh look, it goes out at most 100 ms after that look (when to load a text takes longer, the command looks again), and the screen must then show its effect within 1 s. A text goes in line by line, each line as a round of its own.
+3. One key for each round. `nextKey` decides it from a fresh look, it goes out at most 100 ms after that look (when to load a text takes longer, the command looks again), and the screen must then show its effect within 1 s. A question that the own keys did not reach stops it: somebody answered in the terminal. A text goes in line by line, each line as a round of its own.
 4. The result `unknown` is written, then one more look, then the last key.
-5. Within 2 s the input box is back, or the `PostToolUse` of the call confirms the result (a failure, or a hook after the wait, does not): the result is `confirmed`, the record is deleted, and the status is `processing`, or `blocked` when another prompt is open.
+5. The proof is the `PostToolUse` of the call. That hook compares the answers that the provider reports (`hasAnswers`) with the result, and makes it `confirmed` only when they are equal. It also removes the record and sets the status. The command waits 5 s for it. The screen is no proof: a cancel closes the dialog too.
 
 | Result | Exit |
 |---|---|
@@ -76,9 +76,9 @@ One answer for each question: option indexes, and up to 500 characters of text w
 | the same answer again | `{"already": true}`, no key |
 | not the prompt on the screen, or somebody began in the terminal | `CONFLICT`, no key |
 | stopped after some keys | `CONFLICT` with `details.partial` |
-| the last key failed, or it is not certain that the dialog closed | `INTERNAL` with `details.unknown` |
+| the last key failed, or no hook confirmed the answer | `INTERNAL` with `details.unknown` |
 
-A prompt with a `partial` or `unknown` result never gets a key again. Results stay after their record: a retry can come after the hook deleted it.
+A prompt with a `partial` or `unknown` result never gets a key again. Results stay after their record (the last 20): a retry can come after the hook deleted it, and a late hook can still confirm it.
 
 ### Keys
 

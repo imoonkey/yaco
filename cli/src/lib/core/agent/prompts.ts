@@ -44,8 +44,6 @@ export interface PromptResult {
   id: string;
   answers: QuestionAnswer[];
   state: "confirmed" | "unknown" | "partial";
-  /** With `unknown`: until then the hook of the call can confirm it. */
-  waitsUntil?: number;
 }
 
 export interface PromptQuestion {
