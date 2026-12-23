@@ -433,6 +433,17 @@ it('the note about returned text ends when the agent answers again, also without
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
+it('the note ends also when the newest page starts after the message that was answered', async () => {
+  updateChatSession('a-1', () => ({ held: { status: 't0', logId: 'log', end: 10 } }))
+  log = {
+    items: [user(0, 'hello'), user(10, 'sent there'), item(500, { kind: 'assistant', text: 'done' })],
+    start: 500, end: 600, logId: 'log',
+  }
+  mount()
+  await tick()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 it('a joined record that is read before the answer to the last send settles both', async () => {
   mount({ status: 'processing' })
   await tick()

@@ -59,8 +59,10 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
   const { page, failed } = useChatTranscript(name, {
     visible,
     busy: status === 'processing' || sent.some(m => m.state !== 'unconfirmed'),
-    // A message can be logged while the page is away, further back than the newest page.
-    wantOlder: nearStart || sent.some(m => lastRead !== null && !isCovered(m, lastRead)),
+    // What settles a message or the note after a Stop can be logged while the page is
+    // away, further back than the newest page.
+    wantOlder: nearStart || (lastRead !== null
+      && (sent.some(m => !isCovered(m, lastRead)) || (held !== null && lastRead.start > held.end))),
     onRead: settle,
   })
 
