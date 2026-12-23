@@ -186,6 +186,15 @@ export function cleanupOrphans(): void {
   } catch { /* best effort */ }
 }
 
+/** The name that the last session with this one was renamed to. */
+function renamedTo(handle: string): string | null {
+  try {
+    return readFileSync(join(sessionsRoot(), `.renamed-${handle}`), "utf-8").trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Resolve a possibly-stale handle to its current name by following the
  *  `.renamed-<old>` breadcrumb chain. A renamed parent process keeps the old
  *  handle in its env (env can't be mutated post-rename), so start capture walks
@@ -195,32 +204,27 @@ export function cleanupOrphans(): void {
  *  even if a stale breadcrumb of the same name lingers from a reused name).
  *  Bounded by a visited set so a breadcrumb cycle cannot loop forever. */
 export function resolveRenamedHandle(handle: string): string {
-  const dir = sessionsRoot();
   let current = handle;
   const visited = new Set<string>();
   while (!visited.has(current)) {
     visited.add(current);
     if (existsSync(statePath(current))) return current;
-    const crumb = join(dir, `.renamed-${current}`);
-    if (!existsSync(crumb)) break;
-    try {
-      const next = readFileSync(crumb, "utf-8").trim();
-      if (!next || visited.has(next)) break;
-      current = next;
-    } catch {
-      break;
-    }
+    const next = renamedTo(current);
+    if (!next || visited.has(next)) break;
+    current = next;
   }
   return current;
 }
 
-/** The state of this same session now, also when it was renamed or another one has its old
- *  name. A rename writes the new file first, so when the old one is gone the list has it. */
-export function followSession(session: SessionState): SessionState | null {
-  const isSame = (state: SessionState | null) =>
-    state?.createdAt === session.createdAt && state.provider === session.provider && state.sessionPath === session.sessionPath;
-  const held = readState(session.handle);
-  return isSame(held) ? held : listStateHandles().map(readState).find(isSame) ?? null;
+/** The state of this same session now, also when it was renamed and another one has its old
+ *  name. */
+export function followSession({ handle, createdAt }: Pick<SessionState, "handle" | "createdAt">): SessionState | null {
+  const isSame = (state: SessionState | null) => state?.createdAt === createdAt;
+  const held = readState(handle);
+  if (isSame(held)) return held;
+  const newName = renamedTo(handle);
+  const moved = newName === null ? null : readState(newName);
+  return isSame(moved) ? moved : null;
 }
 
 /** Rename a session's state file and update its contents. Call it under both state locks. */

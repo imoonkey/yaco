@@ -168,8 +168,8 @@ function Question({ question: { header, question, options, multiSelect }, withHe
         <label key={i} className="chat-question-row flex items-start gap-2.5">
           <input type={type} name={name} checked={choice.options.includes(i)} onChange={() => toggle(i)} />
           <span className="min-w-0">
-            <span className="block text-ui-lg" style={{ color: 'var(--sol-text-dark)' }}>{showHidden(label)}</span>
-            {description && <span className="block text-ui-md" style={{ color: 'var(--sol-text)' }}>{showHidden(description)}</span>}
+            <span className="chat-question-text block text-ui-lg" style={{ color: 'var(--sol-text-dark)' }}>{showHidden(label)}</span>
+            {description && <span className="chat-question-text block text-ui-md" style={{ color: 'var(--sol-text)' }}>{showHidden(description)}</span>}
           </span>
         </label>
       ))}

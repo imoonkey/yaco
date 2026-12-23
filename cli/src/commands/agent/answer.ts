@@ -31,6 +31,8 @@ const SECOND_LOOK_MS = 300;
 const LOOK_MAX_AGE_MS = 100;
 const EFFECT_WAIT_MS = 1000;
 const CLOSE_WAIT_MS = 2000;
+/** From the write of `unknown` to the last key, on a machine that is not too slow. */
+const LAST_LOOK_MS = 500;
 const POLL_MS = 20;
 /** Less than a caller waits before it stops this process. */
 const TOTAL_MS = 20_000;
@@ -70,7 +72,7 @@ function parseAnswer(value: unknown): QuestionAnswer {
   if (!typed) throw invalid("text is empty");
   if ([...typed].length > MAX_TEXT_CHARS) throw invalid(`text is longer than ${MAX_TEXT_CHARS} characters`);
   if (HIDDEN_CHARACTER.test(typed)) throw invalid("text has a character that does not show");
-  if (isPlaceholderText(typed)) throw invalid("the terminal shows this text in an empty field; use other words");
+  if (isPlaceholderText(typed.split("\n")[0]!)) throw invalid("the terminal shows this text in an empty field; use other words");
   return { options: sorted, text: typed };
 }
 
@@ -222,16 +224,15 @@ class Answering {
     }
   }
 
-  /** The input box is back, or the hook of this call removed the record. Not enough: a
-   *  screen that is not clear, and a marker in the place of the record. */
+  /** The input box is back, or the hook of this call confirmed the result. A screen that is
+   *  not clear, or a record that is gone, is not enough. */
   private waitUntilClosed(): boolean {
-    const { handle, createdAt, provider } = this.target;
+    const { handle, provider } = this.target;
     const until = Date.now() + CLOSE_WAIT_MS;
     while (Date.now() < until) {
       sleepSync(POLL_MS);
       if (inputBoxOpen(captureScreen(handle), provider)) return true;
-      const { open, complete } = readOpenPromptsSync(handle, createdAt);
-      if (complete && !open.some((record) => record.terminalOnly || record.id === this.request.id)) return true;
+      if (readResultsSync(handle).some(({ id, state }) => id === this.request.id && state === "confirmed")) return true;
     }
     return false;
   }
@@ -256,6 +257,8 @@ class Answering {
 
   private save(state: PromptResult["state"] | null): void {
     const { id, answers } = this.request;
-    saveResult(this.target.handle, this.target.createdAt, id, state && { id, answers, state });
+    saveResult(this.target.handle, this.target.createdAt, id, state && {
+      id, answers, state, ...(state === "unknown" ? { waitsUntil: Date.now() + LAST_LOOK_MS + CLOSE_WAIT_MS } : {}),
+    });
   }
 }

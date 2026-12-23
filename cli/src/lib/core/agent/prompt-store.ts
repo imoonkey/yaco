@@ -131,8 +131,24 @@ export function applyPromptEvent(handle: string, session: string, event: PromptE
   const current = held?.session === session ? held : null;
   const next = nextRecord(current, event, session);
   if (next === current) return;
-  if (next) writeAtomically(dir, file, next);
-  else rmSync(path, { force: true });
+  if (next) return writeAtomically(dir, file, next);
+  // The call took an answer. After a failure, a cancel or a crash it is not known.
+  if (event.event === "PostToolUse" && current) confirmResult(handle, session, current.id);
+  rmSync(path, { force: true });
+}
+
+/** Only while the answer waits for it: later, somebody can have answered in the terminal. */
+function confirmResult(handle: string, session: string, id: string): void {
+  const held = readResultsSync(handle).find((result) => result.id === id);
+  if (!held || Date.now() > (held.waitsUntil ?? 0)) return;
+  saveResult(handle, session, id, { id, answers: held.answers, state: "confirmed" });
+}
+
+/** The call that the main agent made last, while it is not known to be done. */
+export function readMainRecordId(handle: string, session: string): string | null {
+  const raw = readIfPresent(join(promptDir(handle), `${MAIN}.json`));
+  const record = raw === null ? null : parseRecord(raw);
+  return record?.session === session ? record.id : null;
 }
 
 /** A subagent that ends with a call that a rule denied leaves its closed record. */

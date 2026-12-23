@@ -5,7 +5,7 @@
  *  wires stdin / live tmux into this function — everything testable lives here.
  */
 import { isResolvedSessionId, recordOriginIfResolved } from "./origin.ts";
-import { applyPromptEvent, readOpenPromptsSync } from "./prompt-store.ts";
+import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
 import { QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
 import { followSession, updateState } from "./session-state.ts";
 import { hasSession } from "./tmux.ts";
@@ -286,6 +286,7 @@ export async function runHookEventForSession(
   if (!before) return;
 
   const isStop = eventName === "Stop" || eventName === "StopFailure";
+  const lastCall = readMainRecordId(before.handle, before.createdAt);
   if (isStop) sleepSync(STOP_DEBOUNCE_MS);
   const closing = isStop ? await idleFinalMessage(before, input) : null;
   const sessionAlive = eventName !== "SessionEnd" || hasSession(before.handle);
@@ -295,6 +296,9 @@ export async function runHookEventForSession(
     // A late Stop for turn N can race with the UserPromptSubmit for turn N+1. Any change
     // since the Stop came means that a fresher event already won.
     if (isStop && JSON.stringify({ ...state, handle: before.handle }) !== JSON.stringify(before)) return null;
+    // The prompt of a subagent keeps the state the same, so a new call counts too.
+    const call = readMainRecordId(state.handle, state.createdAt);
+    if (isStop && call !== null && call !== lastCall) return null;
     const next = nextState(state, eventName, input, sessionAlive);
     if (next?.status === "idle") fillNotice(next, closing ?? undefined);
     return next;

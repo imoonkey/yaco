@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { answer, parseAnswerRequest } from "../../../src/commands/agent/answer.ts";
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
 import { runHookEventForSession } from "../../../src/lib/core/agent/hook-event.ts";
-import { applyPromptEvent, readOpenPromptsSync, readResultsSync } from "../../../src/lib/core/agent/prompt-store.ts";
+import { applyPromptEvent, deletePrompts, readOpenPromptsSync, readResultsSync } from "../../../src/lib/core/agent/prompt-store.ts";
 import type { PromptQuestion, QuestionAnswer } from "../../../src/lib/core/agent/prompts.ts";
 import { viewPrompt } from "../../../src/lib/core/agent/prompt-view.ts";
 import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
@@ -329,10 +329,12 @@ describe("the last key", () => {
     await expect(send(goal)).rejects.toEqual(UNKNOWN);
   });
 
-  it("a key with no effect is not confirmed by a screen that is not clear, or by a marker", async () => {
+  it("a key with no effect is not confirmed by a screen that is not clear, a marker, a failure or a crash", async () => {
     const effects = [
       () => { m.screen = () => "half a repaint"; },
       () => applyPromptEvent("worker", STATE.createdAt, { event: "PreToolUse", tool: "Bash", input: { command: "ls" }, toolUseId: "call-2" }),
+      () => applyPromptEvent("worker", STATE.createdAt, { event: "PostToolUseFailure", toolUseId: "call-1" }),
+      () => deletePrompts("worker"), // As after a crash.
     ];
     for (const effect of effects) {
       await show("claude", [question("A")]);
@@ -347,6 +349,16 @@ describe("the last key", () => {
       m.screen = () => new FakeDialog("claude", [question("Z")]).screen();
     };
     expect(await send(goal)).toBe(true);
+  });
+
+  it("a hook that comes after the wait does not confirm it: somebody can have answered in the terminal", async () => {
+    const { id } = open()[0]!;
+    m.press = (key) => { tui.keys.push(key); };
+    await expect(send(goal)).rejects.toEqual(UNKNOWN);
+    m.slept += 1000;
+    applyPromptEvent("worker", STATE.createdAt, { event: "PostToolUse", toolUseId: "call-1" });
+    await expect(send(goal, id)).rejects.toEqual(UNKNOWN);
+    expect(tui.keys).toEqual(["Enter"]);
   });
 
   it("a session that ends with the key keeps the result", async () => {
@@ -417,7 +429,7 @@ describe("the request", () => {
   it.each([
     [[{ options: [-1] }]], [[{ options: ["0"] }]], [[{ options: [0, 0] }]], [[{ text: "a" }]], [[]], [[{ options: [], text: "  " }]],
     [[{ options: [], text: "a\tb" }]], [[{ options: [], text: "a\u001bb" }]], [[{ options: [], text: "a\u202eb" }]],
-    [[{ options: [], text: "x".repeat(501) }]], [[{ options: [], text: "Type something else" }]],
+    [[{ options: [], text: "x".repeat(501) }]], [[{ options: [], text: "Type something else" }]], [[{ options: [], text: "Add notes\nto it" }]],
   ])("%j is refused", (answers) => {
     expect(() => parse(answers)).toThrow(expect.objectContaining({ code: "USAGE" }));
   });

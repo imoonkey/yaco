@@ -26,7 +26,7 @@ flowchart LR
 | `PermissionRequest` of the same call (tool and `command`, `file_path` or input) | `open`, with the input of this event |
 | `PreToolUse` or `PermissionRequest` of another call while one is open, or a `PermissionRequest` with no record | a **marker**: open, for Terminal only, and no hook of a call removes it |
 | `PostToolUse`, `PostToolUseFailure` | removed when the `tool_use_id` is equal |
-| `UserPromptSubmit`, `Stop`, `StopFailure` of the main agent | its record is removed |
+| `UserPromptSubmit`, `Stop`, `StopFailure` of the main agent | its record is removed; a `Stop` that waited while a new call came does nothing |
 | `SessionStart` that the session accepts | all are removed |
 
 An open record keeps the session `blocked`, with the reason and notice of the oldest one, whatever the other agents do. A denial in the terminal sends no hook. Its record goes at the end of the turn, or when reconcile sees an open input box in two looks (a `blocked` state older than 15 s).
@@ -68,7 +68,7 @@ One answer for each question: option indexes, and up to 500 characters of text w
 2. Two looks, 300 ms apart: the record has this id, is the only match, and nobody began to answer.
 3. One key for each round. `nextKey` decides it from a fresh look, it goes out at most 100 ms after that look (when to load a text takes longer, the command looks again), and the screen must then show its effect within 1 s. A text goes in line by line, each line as a round of its own.
 4. The result `unknown` is written, then one more look, then the last key.
-5. Within 2 s the input box is back, or the hook of the call removed the record: the result is `confirmed`, the record is deleted, and the status is `processing`, or `blocked` when another prompt is open.
+5. Within 2 s the input box is back, or the `PostToolUse` of the call confirms the result (a failure, or a hook after the wait, does not): the result is `confirmed`, the record is deleted, and the status is `processing`, or `blocked` when another prompt is open.
 
 | Result | Exit |
 |---|---|

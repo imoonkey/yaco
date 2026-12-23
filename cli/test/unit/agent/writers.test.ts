@@ -95,9 +95,12 @@ describe("a hook", () => {
   it("follows a rename, before its first read and while it waits", async () => {
     renameState("worker", "other", { ...STATE });
     writeState(LATER); // Another session has the old name already.
+    const twin = { ...STATE, handle: "alpha" }; // Started in the same millisecond.
+    writeState(twin);
     await runHookEventForSession(STATE, "Stop", {});
     expect(readState("other")?.status).toBe("idle");
     expect(readState("worker")).toEqual(LATER);
+    expect(readState("alpha")).toEqual(twin);
 
     writeState({ ...STATE, handle: "other" });
     const waiting = runHookEventForSession(readState("other")!, "StopFailure", {}); // It has read the state.
@@ -109,6 +112,25 @@ describe("a hook", () => {
   it("a Stop counts from the state at its start, not from the one that named the session", async () => {
     writeState({ ...STATE, notice: "written meanwhile" });
     await runHookEventForSession(STATE, "Stop", {});
+    expect(readState("worker")?.status).toBe("idle");
+  });
+
+  it("a Stop that waits does not delete the question of the next turn, also behind a subagent", async () => {
+    for (const event of ["PreToolUse", "PermissionRequest"] as const) {
+      await runHookEventForSession(STATE, event, { tool_name: "Bash", tool_input: { command: "ls" }, tool_use_id: "0", agent_id: "a1" });
+    }
+    const stop = runHookEventForSession(STATE, "StopFailure", {}); // It has read the state.
+    applyPromptEvent("worker", STATE.createdAt, { event: "PreToolUse", tool: "AskUserQuestion", input: { questions: [] }, toolUseId: "1" });
+    await stop;
+    expect(readOpenPromptsSync("worker", STATE.createdAt).open.map((record) => record.toolUseId)).toEqual(["0", "1"]);
+  });
+
+  it("the late end of the last call does not stop a Stop", async () => {
+    const call = { tool: "Bash", input: { command: "ls" }, toolUseId: "1" };
+    applyPromptEvent("worker", STATE.createdAt, { event: "PreToolUse", ...call });
+    const stop = runHookEventForSession(STATE, "StopFailure", {});
+    applyPromptEvent("worker", STATE.createdAt, { event: "PostToolUse", ...call });
+    await stop;
     expect(readState("worker")?.status).toBe("idle");
   });
 
