@@ -42,7 +42,7 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 
 ## Transcript
 
-`useChatTranscript` reads `GET /api/sessions/:handle/chat` when the server signals new log content, and also polls it: each second while the session is `processing` or a sent message waits, else each 4 s. It stops while the pane or the document is hidden, and reads at once when it is visible again. A pane has one request at a time. A failed request keeps the items, shows "Reconnecting…" and is tried again after 4 s. Older pages are read while the start of the list is near; each round reads the new items too, so a history that cannot be read does not hold up the replies.
+`useChatTranscript` reads `GET /api/sessions/:handle/chat` when the server signals new log content, and also polls it: each second while the session is `processing` or a sent message waits, else each 4 s. It stops while the pane or the document is hidden, and reads at once when it is visible again. A pane has one request at a time. A failed request keeps the items, shows "Reconnecting…" and is tried again after 4 s; an older page at the first read after that. Older pages are read while the start of the list is near; each round reads the new items too, so a history that cannot be read does not hold up the replies.
 
 **Signal.** The server watches only the logs that a Chat reads now (`chat-watch.ts`). It joins the changes of 50 ms and sends the SSE event `chat` with the session handle and no content. The client then reads after its offset, as a poll does; a signal during a read gives one more read after it. Append to screen, local, 40 samples for each provider and layout: p50 85 ms, p95 93 ms.
 
