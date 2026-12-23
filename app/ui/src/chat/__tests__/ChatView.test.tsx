@@ -418,6 +418,19 @@ describe('a message that waits its turn', () => {
   })
 })
 
+it('has no note about returned text when the agent answered before the Stop did', async () => {
+  let answer = (_: object) => {}
+  api.interruptSession.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+  mount({ status: 'processing' })
+  await tick()
+  fireEvent.click(button('Stop'))
+  log = { ...log, items: [...log.items, user(10, 'go'), item(20, { kind: 'assistant', text: 'done' })], end: 30 }
+  await tick(1000)
+  answer({ inputHeld: true })
+  await tick()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 it('the note about returned text ends when the agent answers again, also without a send from here', async () => {
   api.interruptSession.mockResolvedValue({ inputHeld: true })
   log = { items: [user(0, 'hello'), item(5, { kind: 'assistant', text: 'an old answer' })], start: 0, end: 10, logId: 'log' }
@@ -536,6 +549,49 @@ describe('a chat that opens again', () => {
     await tick()
     expect(screen.queryByText('hello')).toBeNull()
     expect(screen.getByText('fresh start')).toBeTruthy()
+  })
+  it('keeps the old page on screen until the new log is read, also when an older page is asked for first', async () => {
+    log = { items: [user(500, 'hello')], start: 500, end: 510, logId: 'log' }
+    await visit()
+    log = { items: [user(600, 'fresh start')], start: 600, end: 700, logId: 'other' }
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => {
+      if (!cursor || 'after' in cursor) await held
+      return servePage(name, cursor)
+    })
+    mount()
+    act(() => nearStart(true))
+    await tick()
+    expect(api.fetchChatPage.mock.calls.some(([, cursor]) => cursor && 'before' in cursor)).toBe(true)
+    expect(screen.getByText('hello')).toBeTruthy()
+    expect(input().disabled).toBe(false)
+    act(() => nearStart(false))
+    release()
+    await tick()
+    expect(screen.queryByText('hello')).toBeNull()
+    expect(screen.getByText('fresh start')).toBeTruthy()
+  })
+  it.each(['arrives', 'is refused'])('keeps no long history when a send %s after it closed', async (outcome) => {
+    log = { items: Array.from({ length: 100 }, (_, n) => user(n * 10, `m${n}`)), start: 0, end: 1000, logId: 'log' }
+    let settle = () => {}
+    api.sendToSession.mockReturnValueOnce(new Promise<void>((resolve, reject) => {
+      settle = outcome === 'arrives' ? resolve : () => reject(new ApiError(409, { error: 'busy' }))
+    }))
+    const { unmount } = mount()
+    await tick()
+    type('one')
+    enter()
+    if (outcome === 'arrives') {
+      log = { ...log, items: [...log.items, user(1000, 'one')], end: 1010 }
+      await tick(1000)
+    }
+    unmount()
+    expect(getChatSession('a-1').page!.items.length).toBeGreaterThanOrEqual(100)
+    settle()
+    await tick()
+    expect(getChatSession('a-1').sent).toEqual([])
+    expect(getChatSession('a-1').page!.items).toHaveLength(60)
   })
   it.each(['mounted', 'shown'])('sends nothing until it has read the log since it was %s: older records settle no new message', async (how) => {
     let release: () => Promise<void>

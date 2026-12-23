@@ -46,7 +46,7 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 
 **Merge rule.** A page is appended when its `logId` is that of the page held and its `start` is the offset that was asked for. If not, it replaces everything, and the list starts new: scroll, freeze and open rows are those of one content. This one rule covers `/clear`, a resume, a truncated log and a long sleep.
 
-**Page cache.** `pageCache.ts` keeps what a closed chat read last, in memory. The chat shows it at once when it opens again, and then reads what is newer; the merge rule decides if that is appended or replaces it. The cache holds the newest 60 items of each chat, about one page of the server, for the 10 chats that closed last. The cut is between two log records, so `start` stays the start of a line and an older page joins there. A page that a sent message waits on stays whole and is not dropped.
+**Page cache.** `pageCache.ts` keeps what a closed chat read last, in memory. The chat shows it at once when it opens again, and then reads what is newer; the merge rule decides if that is appended or replaces it. The cache holds about the newest 60 items of each chat, one page of the server, for the 10 chats that closed last. The cut is between two log records, so `start` stays the start of a line and an older page joins there. A page that a sent message waits on stays whole and is not dropped until the message is settled.
 
 A cached page can be old: the log can be longer now, or another one. So Send, Stop and the 15 s of a sent message wait until the log was read once since the pane is on screen. Each of them notes the log and its end, and an old end would let an older record settle a new message. Text and focus do not wait.
 

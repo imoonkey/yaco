@@ -53,25 +53,31 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
     if (!polling) return
     const abort = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
-    const hold = (next: Transcript | null) => {
+    // What is held is another log now. It stays on screen until its replacement is read.
+    let stale = false
+    const hold = (next: Transcript) => {
       if (next === held.current) return
       held.current = next
       setPage(next)
-      if (next) onRead(next)
+      onRead(next)
     }
 
-    /** True when a page was read. */
+    /** True when an older page was added. */
     const readOlder = async (): Promise<boolean> => {
       const current = held.current
       if (!wantOlder || !current || current.start === 0) return false
       const older = await fetchChatPage(handle, { before: current.start }, abort.signal)
-      if (!abort.signal.aborted) hold(mergeOlder(current, older))
-      return true
+      if (abort.signal.aborted) return false
+      const joined = mergeOlder(current, older)
+      stale = joined === null
+      if (joined) hold(joined)
+      return joined !== null
     }
     const readNewer = async (): Promise<void> => {
       const current = held.current
-      const newer = await fetchChatPage(handle, current && { after: current.end }, abort.signal)
+      const newer = await fetchChatPage(handle, current && !stale ? { after: current.end } : null, abort.signal)
       if (abort.signal.aborted) return
+      stale = false
       hold(mergeNewer(current, newer))
       setCurrent(true)
     }

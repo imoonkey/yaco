@@ -20,15 +20,22 @@ export function newestPart(page: Transcript): Transcript {
   return items.length === page.items.length ? page : { ...page, items, start }
 }
 
-/** Hold the whole page of `handle` while its chat is open. Returns the release. A page
- *  that a sent message waits on stays whole. */
+/** Bring the closed chats down to what they may keep. A page that a sent message waits
+ *  on stays whole, so call this also when a message can have ended behind a closed chat. */
+export function trimClosedPages(): void {
+  const settled = closed.filter(handle => getChatSession(handle).sent.length === 0)
+  const dropped = settled.slice(0, -KEPT_CHATS)
+  for (const handle of settled) {
+    updateChatSession(handle, ({ page }) => ({ page: page && !dropped.includes(handle) ? newestPart(page) : null }))
+  }
+  closed = closed.filter(handle => !dropped.includes(handle))
+}
+
+/** Hold the whole page of `handle` while its chat is open. Returns the release. */
 export function holdPage(handle: string): () => void {
   closed = closed.filter(other => other !== handle)
   return () => {
-    updateChatSession(handle, s => (s.page && s.sent.length === 0 ? { page: newestPart(s.page) } : {}))
     closed = [...closed.filter(other => other !== handle), handle]
-    const dropped = closed.filter(other => getChatSession(other).sent.length === 0).slice(0, -KEPT_CHATS)
-    for (const other of dropped) updateChatSession(other, () => ({ page: null }))
-    closed = closed.filter(other => !dropped.includes(other))
+    trimClosedPages()
   }
 }

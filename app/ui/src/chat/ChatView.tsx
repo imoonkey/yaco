@@ -10,7 +10,7 @@ import { setAgentView } from './agentView'
 import { Composer } from './Composer'
 import { dictate } from './dictation'
 import { MessageList } from './MessageList'
-import { holdPage } from './pageCache'
+import { holdPage, trimClosedPages } from './pageCache'
 import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
 import { isAnswered, isCovered, unsettled, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
@@ -110,6 +110,8 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
         sent: open.filter(m => m.id !== id), draft: delivered ? s.draft : joinDraft(draft, s.draft),
       }))
       if (!delivered) setError(`Not sent: ${errorText(e)}`)
+    } finally {
+      trimClosedPages()
     }
   }
   const dismiss = useCallback((id: number) => {
@@ -131,8 +133,9 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
       const { inputHeld } = await interruptSession(name)
       if (!inputHeld) return
       // What waited can be in that box now. If not, the log settles it.
+      const left = { status: session.statusEnteredAt ?? '', logId: page?.logId ?? null, end: page?.end ?? 0 }
       updateChatSession(name, s => ({
-        held: { status: session.statusEnteredAt ?? '', logId: page?.logId ?? null, end: page?.end ?? 0 },
+        held: s.page && isAnswered(s.page, left) ? null : left,
         sent: s.sent.map(m => (m.state === 'pending' ? { ...m, state: 'unconfirmed' } : m)),
       }))
     } catch (e) {

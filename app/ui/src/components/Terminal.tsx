@@ -479,7 +479,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       }
       imeInputHandled = false
       setTimeout(() => {
-        if (!imeInputHandled && ie.data && wsRef.current?.readyState === WebSocket.OPEN) {
+        if (!imeInputHandled && visibleRef.current && ie.data && wsRef.current?.readyState === WebSocket.OPEN) {
           onInteractRef.current?.() // CJK/IME input → pin a previewed terminal
           const mods = modifiersRef.current
           if (mods.ctrl || mods.shift || mods.meta) {
@@ -513,7 +513,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         event.stopPropagation()
         file.arrayBuffer().then((buf) => {
           const ws = wsRef.current
-          if (ws?.readyState !== WebSocket.OPEN) return
+          if (!visibleRef.current || ws?.readyState !== WebSocket.OPEN) return // The user left the pane.
           const u8 = new Uint8Array(buf)
           let binary = ''
           const chunkSize = 0x8000
@@ -645,9 +645,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       }
 
       ws.onclose = (event) => {
-        if (stableTimer) { clearTimeout(stableTimer); stableTimer = null }
         // A pane that was hidden and shown again can have its next socket already.
         if (disposed || wsRef.current !== ws) return
+        if (stableTimer) { clearTimeout(stableTimer); stableTimer = null }
         // 4001 = PTY exited (session ended) — detach immediately, no reconnect
         if (event.code === 4001) {
           onDisconnectRef.current?.()
