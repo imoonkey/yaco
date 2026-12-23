@@ -4,8 +4,8 @@
 // Reads YACO_HOME from the ENVIRONMENT (never a shell-interpolated path, so a
 // quote/space in the path can't break `rm`) and refuses to touch anything that
 // is not under the ephemeral e2e root. Wipes + recreates it for a clean slate.
-import { mkdirSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 
 const home = process.env.YACO_HOME
@@ -18,3 +18,11 @@ if (!home || !(home === root || home.startsWith(root + '/'))) {
 
 rmSync(home, { recursive: true, force: true })
 mkdirSync(home, { recursive: true })
+
+// The server's HOME (playwright.config.ts) holds nothing of the user's except their
+// own tools: a launcher in ~/.local/bin can find its payload through $HOME. Its own
+// HOME is this one already, so take the user's from the password database.
+const serverHome = join(home, 'home')
+mkdirSync(serverHome)
+const userTools = join(userInfo().homedir, '.local')
+if (existsSync(userTools)) symlinkSync(userTools, join(serverHome, '.local'))

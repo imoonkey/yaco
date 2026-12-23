@@ -14,7 +14,7 @@
 //   - no DESKTOP mic (global voice control owns it); MOBILE keeps a slim header
 //     (provider icon + session name + the per-pane mic), no group tab bar there
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { TerminalPanel, terminalPanelDef } from '../TerminalPanel'
 import { PanelInstanceProvider } from '../../panelInstance'
@@ -26,6 +26,12 @@ import {
   type WorkspaceData, type WorkspaceCommands,
   type WorkspaceVoiceSurface, type InsertRequest,
 } from '../../context'
+
+vi.mock('../../../chat/ChatView', () => ({
+  ChatView: (props: { session: { name: string }; insertText?: string }) => (
+    <div data-testid="mock-chat" data-session={props.session.name} data-inserttext={props.insertText ?? ''} />
+  ),
+}))
 
 // Stub the lazy, xterm-backed Terminal so the panel mounts in jsdom. The stub
 // surfaces its props/callbacks so the test can assert the panel wires them.
@@ -55,6 +61,9 @@ vi.mock('../../../components/Terminal', () => ({
     </div>
   ),
 }))
+
+// jsdom has no matchMedia; the agent view asks it for the viewport class.
+vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
 
 afterEach(cleanup)
 
@@ -94,6 +103,7 @@ function renderTerminalPanel(opts: MockOpts = {}) {
   } as unknown as WorkspaceEnv
   const selection = {
     terminalBindings: bound ? { [instanceId]: bound } : {},
+    focusedPane: { kind: 'editor', instanceId: 'editor' },
   } as unknown as WorkspaceSelection
   const data = { sessions: { projectSessions: sessions } } as unknown as WorkspaceData
   const commands = { closePane, focusPane, pinTab } as unknown as WorkspaceCommands
@@ -230,5 +240,35 @@ describe('terminalPanelDef', () => {
     expect(terminalPanelDef.Component).toBe(TerminalPanel)
     // Unframed panels own their chrome — no framed header hook.
     expect(terminalPanelDef.useHeader).toBeUndefined()
+  })
+})
+
+describe('TerminalPanel — agent view', () => {
+  beforeEach(() => localStorage.setItem('yaco-agent-view', 'chat'))
+  afterEach(() => localStorage.clear())
+
+  it.each(['claude', 'codex'])('shows the chat of a %s session and mounts no terminal', (provider) => {
+    renderTerminalPanel({ sessions: [{ name: 'claude-1', provider }], terminalSend: { text: 'hi', key: 1, instanceId: 'terminal:2' } })
+    expect(screen.getByTestId('mock-chat').getAttribute('data-inserttext')).toBe('hi')
+    expect(screen.queryByTestId('mock-terminal')).toBeNull()
+  })
+
+  it('shows the terminal of a shell session, without a toggle', async () => {
+    renderTerminalPanel({ sessions: [{ name: 'claude-1', provider: 'shell' }], isMobile: true })
+    await screen.findByTestId('mock-terminal')
+    expect(screen.queryByRole('button', { name: /^Show / })).toBeNull()
+  })
+
+  it('attaches nothing while the session is not in the list yet', () => {
+    renderTerminalPanel({ sessions: [], isMobile: true })
+    expect(screen.getByText('Loading session…')).toBeTruthy()
+    expect(screen.queryByTestId('mock-terminal')).toBeNull()
+  })
+
+  it('the mobile header toggle opens the terminal', async () => {
+    renderTerminalPanel({ isMobile: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Show terminal' }))
+    await screen.findByTestId('mock-terminal')
+    expect(screen.queryByTestId('mock-chat')).toBeNull()
   })
 })

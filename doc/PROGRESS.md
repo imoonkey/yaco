@@ -1,3 +1,12 @@
+## 2026-12-23: Chat view for agent sessions
+
+- A Claude or Codex session has a second view: Chat, native text from its provider log with a composer (`app/ui/src/chat/`). It is the default on a phone; Terminal stays the default on a desktop. A toggle in the pane header or tab bar changes all agent panes of the device.
+- A pane in Chat holds no tmux client, so a phone no longer resizes the TUI under a desktop viewer.
+- The composer is disabled while the session is `blocked`, because a send ends with Enter and Enter approves a permission dialog. A card opens the terminal.
+- The e2e server has its own `HOME`, for the provider logs that the specs write.
+- **Why:** an agent TUI keeps its own scroll history, so each scroll step on a phone was a network round trip without momentum.
+- **Verification:** ui unit suite; `chat-view.spec.ts` at phone and desktop size with a log of each provider, against the real server, parser and `yaco agent send`. -> See: `doc/main/app/ui/chat-view.md`
+
 ## 2026-12-23: Chat transcript read and session chat routes (no UI yet)
 
 - `readChatPage` (`cli/src/lib/core/agent/providers/transcript.ts`, exported as `yaco-cli/core/agent/transcript`) reads the chat of a live Claude or Codex session from its log, in pages with byte-offset cursors.

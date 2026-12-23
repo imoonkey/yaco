@@ -32,14 +32,15 @@ const apiServerEnv: Record<string, string> = {
   // and each run gets a throwaway YACO_HOME where that file does not exist.
 }
 // The isolated server runs THIS checkout's CLI, and its provider homes and
-// provider CLIs are hermetic: CLAUDE_CONFIG_DIR / CODEX_HOME live inside the
-// ephemeral home, and `claude` / `codex` resolve to tests/e2e/provider-bin
+// provider CLIs are hermetic: HOME (session logs) and CLAUDE_CONFIG_DIR /
+// CODEX_HOME (logins) live inside the ephemeral home, and `claude` / `codex` resolve to tests/e2e/provider-bin
 // stubs (plus a `security` that never reads the macOS keychain), so no spec
 // can read or switch the real logins.
 const CLI_LAUNCHER = fileURLToPath(new URL('../../cli/bin/yaco.mjs', import.meta.url))
 const PROVIDER_BIN = fileURLToPath(new URL('./tests/e2e/provider-bin', import.meta.url))
 if (yacoHome) {
   apiServerEnv.YACO_HOME = yacoHome
+  apiServerEnv.HOME = `${yacoHome}/home`
   apiServerEnv.YACO_UI_DIST = E2E_UI_DIST
   apiServerEnv.YACO_PATH = CLI_LAUNCHER
   apiServerEnv.CLAUDE_CONFIG_DIR = `${yacoHome}/providers/claude`

@@ -1,0 +1,10 @@
+export type Provider = 'claude' | 'codex'
+type Records = object[]
+export const RECORDS: Record<Provider, {
+  user(n: number, text: string): Records
+  assistant(n: number, text: string): Records
+  run(n: number, command: string, output: string, failed?: boolean): Records
+  edit(n: number, path: string, before: string, after: string): Records
+  interrupted(n: number): Records
+}>
+export function toLines(records: Records): string

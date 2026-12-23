@@ -1,0 +1,64 @@
+# Chat View
+
+The chat of a live agent session: its provider log as native text, and a composer that types into the same tmux session.
+
+## Owns
+
+- The chat/terminal setting of a device and its toggle
+- Transcript polling, page merge, tool groups, scroll behaviour
+- The composer, the life of a sent message, Stop, the blocked card
+
+## Does Not Own
+
+- The log parser and its record tables (see [../../cli/providers.md](../../cli/providers.md#chat-transcript))
+- The routes (see [../backend/routes.md](../backend/routes.md))
+- The terminal view (see [workspace/sessions-and-terminal.md](workspace/sessions-and-terminal.md))
+
+## Related Code
+
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `ui/tests/e2e/chat-view.spec.ts`
+
+## View Setting
+
+`localStorage['yaco-agent-view']` holds `chat` or `terminal` for the device. If it is not set, a mobile layout shows Chat and a desktop layout shows Terminal. All agent panes change together.
+
+The toggle is in the pane header on mobile and at the end of the group tab bar on desktop. A shell session has no chat, so it has no toggle and is always a terminal.
+
+Only one of the two views is mounted. A pane in Chat has no tmux client, so a phone does not resize the TUI under a desktop viewer. For the same reason, a pane in Chat waits for the session list before it mounts a view: it does not know yet if the session is a shell.
+
+## Transcript
+
+`useChatTranscript` polls `GET /api/sessions/:handle/chat`: each second while the session is `processing` or a sent message waits, else each 4 s. It stops while the pane or the document is hidden, and reads at once when it is visible again. A pane has one request at a time. A failed request keeps the items, shows "Reconnecting…" and is tried again after 4 s.
+
+**Merge rule.** A page is appended when its `logId` is that of the page held and its `start` is the offset that was asked for. If not, it replaces everything. This one rule covers `/clear`, a resume, a truncated log and a long sleep.
+
+**Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, edited 3 files". It opens to its calls, and a call opens to its input and result. A group of one call opens directly to them. A result is matched to its call by id, and is dropped if the call is not loaded.
+
+**Markdown.** Agent text can quote fetched web pages, so it is untrusted. `chatMarkdown.ts` uses its own `Marked` instance with the HTML tokenizers off: a tag in the source is text. Links open in a new tab and only for `http`, `https` and `mailto`; others show their label. An image is shown as a link, because its URL would otherwise load without a click.
+
+## Scroll
+
+The scroller is a reversed column (`flex-direction: column-reverse`) with one child that holds the items in normal order. The browser then holds the bottom, and an older page added at the top moves nothing.
+
+- **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". A tap on it, or a scroll to the bottom, ends the freeze.
+- **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only taps write it: the pill, and a tool row, which must stay in view when it opens.
+- **The foot row of the composer has a constant height.** It shows the status, Stop and Send. A row that comes and goes would move the text that the user reads.
+
+## Composer
+
+| Session status | Foot row | Input |
+|---|---|---|
+| `processing` | Working… and Stop; nothing if the last item is an interrupt | enabled, the agent queues the text |
+| `idle` | empty | enabled |
+| `blocked` | empty; a card above shows the reason and "Open Terminal" | disabled |
+| `starting` | Starting… | disabled |
+| `crashed` | Crashed (exit code) | disabled |
+
+**The input is disabled while `blocked` as a safety rule.** A send ends with Enter, and in a permission dialog Enter approves the request. The server refuses such a send too (409).
+
+- Desktop: Enter sends, Shift+Enter is a new line. Mobile: Enter is a new line. Enter during IME composition never sends.
+- Drafts are held in memory by session, so a change of view or tab keeps them. Dictated text is added to the draft and is not sent.
+- Stop sends one Escape and is then disabled until the status or the last item changes, or 3 s pass. A double Escape opens the rewind dialog of Claude.
+- The root carries `data-terminal-surface`, so that the keyboard shrinks the layout as it does for the terminal. -> See: [mobile.md](mobile.md#virtual-keyboard)
+
+**Sent messages.** A sent message is a dimmed bubble until a newer `user` item has the same text, whitespace aside. If the send fails, the text returns to the draft with the error. If an idle agent does not log it for 15 s, the bubble says "Not confirmed. Check Terminal." and can be dismissed. A message that starts with `/` also says that menus open in Terminal, because a TUI menu gives no `blocked` status.

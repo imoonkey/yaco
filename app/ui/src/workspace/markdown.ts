@@ -73,6 +73,11 @@ function renderHighlightedCode(text: string, lang: string | undefined): string {
   return html
 }
 
+export function renderCodeBlock(text: string, lang: string | undefined): string {
+  const languageClass = lang ? ` class="language-${escapeHtml(lang)}"` : ''
+  return `<pre><code${languageClass}>${renderHighlightedCode(text, lang)}</code></pre>`
+}
+
 function slugify(text: string): string {
   return text.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-')
 }
@@ -208,8 +213,7 @@ function createMarkdownRenderer() {
     if (lang?.toLowerCase() === 'mermaid') {
       return `<div class="mermaid">${escapeHtml(text)}</div>`
     }
-    const languageClass = lang ? ` class="language-${escapeHtml(lang)}"` : ''
-    return `<pre><code${languageClass}>${renderHighlightedCode(text, lang)}</code></pre>`
+    return renderCodeBlock(text, lang)
   }
 
   renderer.table = (token: Tokens.Table) => {

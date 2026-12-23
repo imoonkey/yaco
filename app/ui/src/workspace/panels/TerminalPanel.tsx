@@ -13,6 +13,10 @@
 //     detaches; the underlying session KEEPS RUNNING (no kill).
 //   - mousedown / terminal interaction → `focusPane('terminal', instanceId)`.
 //
+// An agent session has two views of one tmux session: `Terminal` (xterm) and
+// `ChatView` (its provider log). Exactly one is mounted. A pane in Chat thus holds
+// no tmux client, and a phone does not resize the TUI under a desktop viewer.
+//
 // Voice is the SINGLE screen-level surface (one `useVoice` + one `ComposeTray`),
 // not a panel-private machine. On DESKTOP the global voice control owns the mic, so
 // the body renders no chrome at all; on MOBILE there is no group tab bar, so the
@@ -21,6 +25,9 @@
 // frozen at record start; this pane consumes it IFF that id matches — the same
 // per-instance gate as `jumpRequest`.
 import { lazy, Suspense } from 'react'
+import { AgentViewToggle } from '../../chat/AgentViewToggle'
+import { hasChat, useAgentView } from '../../chat/agentView'
+import { ChatView } from '../../chat/ChatView'
 import { VoiceControl } from '../../components/VoiceControl'
 import { ProviderIcon } from '../../components/SessionIcons'
 import {
@@ -38,11 +45,13 @@ const LazyTerminal = lazy(() =>
   import('../../components/Terminal').then(m => ({ default: m.Terminal })),
 )
 
-const TerminalFallback = (
-  <div className="flex items-center justify-center h-full text-ui-md" style={{ color: 'var(--sol-text)' }}>
-    Connecting terminal…
-  </div>
-)
+function Placeholder({ children }: { children: string }) {
+  return (
+    <div className="flex items-center justify-center h-full text-ui-md" style={{ color: 'var(--sol-text)' }}>
+      {children}
+    </div>
+  )
+}
 
 export function TerminalPanel() {
   const env = useWorkspaceEnv()
@@ -53,6 +62,7 @@ export function TerminalPanel() {
 
   const { name: projectName } = env.project
   const { isMobile } = env.viewport
+  const agentView = useAgentView()
   // Singleton/home terminal id outside a PanelHost (isolation tests) is 'terminal'.
   const instance = usePanelInstance()
   const instanceId = instance?.instanceId ?? 'terminal'
@@ -86,13 +96,11 @@ export function TerminalPanel() {
     commands.pinTab(instanceId)
   }
 
-  if (!bound) {
-    return (
-      <div className="flex items-center justify-center h-full text-ui-md" style={{ color: 'var(--sol-text)' }}>
-        Select a session to attach terminal
-      </div>
-    )
-  }
+  if (!bound) return <Placeholder>Select a session to attach terminal</Placeholder>
+
+  // Which of the two an unlisted session gets is not known yet. A terminal would
+  // attach to tmux, so in the chat view it waits for the list.
+  const showChat = agentView === 'chat' && (!sessionInfo || hasChat(sessionInfo.provider))
 
   return (
     <>
@@ -103,6 +111,7 @@ export function TerminalPanel() {
         <div className="h-7 flex items-center gap-2 px-2 text-ui-md shrink-0" style={{ backgroundColor: 'var(--sol-header-bg)', borderBottom: '1px solid var(--sol-border)', color: 'var(--sol-text-brown)' }}>
           {sessionInfo && <ProviderIcon provider={sessionInfo.provider} className="w-4 h-4 shrink-0" />}
           <span className="truncate flex-1 font-semibold">{bound}</span>
+          {hasChat(sessionInfo?.provider) && <AgentViewToggle />}
           <VoiceControl
             capability={voice.terminal.capability}
             state={voice.terminal.state}
@@ -112,25 +121,38 @@ export function TerminalPanel() {
         </div>
       )}
       <div
-        className="flex-1 overflow-hidden p-[3px] select-text"
+        className={`flex-1 min-h-0 overflow-hidden select-text ${showChat ? '' : 'p-[3px]'}`}
         style={{ userSelect: 'text', WebkitUserSelect: 'text', backgroundColor: 'var(--sol-editor-bg)' }}
         onMouseDown={interactTerminal}
+        onFocusCapture={showChat ? focusTerminal : undefined}
       >
-        <Suspense fallback={TerminalFallback}>
-          <LazyTerminal
-            sessionName={bound}
-            projectName={projectName}
-            provider={sessionInfo?.provider}
+        {!showChat ? (
+          <Suspense fallback={<Placeholder>Connecting terminal…</Placeholder>}>
+            <LazyTerminal
+              sessionName={bound}
+              projectName={projectName}
+              provider={sessionInfo?.provider}
+              visible={visible}
+              onInteract={interactTerminal}
+              onFocus={focusTerminal}
+              onCloseRequest={() => commands.closePane(instanceId)}
+              onDisconnect={() => commands.closePane(instanceId)}
+              sendText={mySend?.text}
+              sendTextKey={mySend?.key}
+              onOpenCompose={voice.terminal.onOpen}
+            />
+          </Suspense>
+        ) : sessionInfo ? (
+          <ChatView
+            key={bound}
+            session={sessionInfo}
+            isMobile={isMobile}
             visible={visible}
-            onInteract={interactTerminal}
-            onFocus={focusTerminal}
-            onCloseRequest={() => commands.closePane(instanceId)}
-            onDisconnect={() => commands.closePane(instanceId)}
-            sendText={mySend?.text}
-            sendTextKey={mySend?.key}
-            onOpenCompose={voice.terminal.onOpen}
+            focused={selection.focusedPane.kind === 'terminal' && selection.focusedPane.instanceId === instanceId}
+            insertText={mySend?.text}
+            insertKey={mySend?.key}
           />
-        </Suspense>
+        ) : <Placeholder>Loading session…</Placeholder>}
       </div>
     </>
   )

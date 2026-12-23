@@ -21,6 +21,9 @@ import type { GroupTab } from '../../hooks/workspaceTypes'
 // The dragged-pane identity is a module singleton (WorkspaceDragContext) — clear
 // it between tests via the window-level dragend fallback so a stale payload never
 // leaks across cases.
+// jsdom has no matchMedia; the agent view asks it for the viewport class.
+vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
+
 afterEach(() => { cleanup(); window.dispatchEvent(new Event('dragend')) })
 
 const EDITOR = (instanceId: string, tabId: string, extra: Partial<GroupTab> = {}): GroupTab =>

@@ -11,6 +11,7 @@ Session list, terminal emulation, attach/detach, clipboard, and touch scrolling.
 
 ## Does Not Own
 
+- The chat view of an agent session, and the toggle to it (see [../chat-view.md](../chat-view.md))
 - Attention / idle-edge detection pipeline (see [../notifications.md](../notifications.md))
 - Session API endpoints (see [../../backend/routes.md](../../backend/routes.md))
 - Mobile pane switching (see [../mobile.md](../mobile.md))
@@ -250,6 +251,6 @@ Custom fit calculation:
 See [../mobile.md](../mobile.md) for full touch handling details. Summary:
 
 - Touch events converted to synthetic WheelEvent on xterm's screen element
-- Goes through xterm's normal wheel pipeline into tmux mouse handling/copy-mode history
+- Goes through xterm's normal wheel pipeline to tmux, which forwards it to a program that takes mouse input (an agent TUI) and else scrolls its own history
 - `stopPropagation()` prevents xterm v6's document-level gesture stealing
 - `touchcancel` handler for iOS interruptions

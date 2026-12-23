@@ -22,6 +22,9 @@ export interface AgentSession {
   blockReason?: BlockReason
   // Present only when `status === 'crashed'`: the agent process exit code.
   exitCode?: number
+  // What the session waits on or last said, captured by the CLI for the current
+  // status: the permission request, the question, the end of the final message.
+  notice?: string
   // ISO time the current status was entered (status-edge generation key).
   statusEnteredAt?: string
   project: string
