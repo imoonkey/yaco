@@ -6,7 +6,7 @@ export type ToolAction = 'run' | 'edit' | 'read' | 'other'
 
 /** `key` is `<byte offset of the log record>:<n>`, the same in every read. */
 export type ChatItem = { key: string; ts: string | null } & (
-  | { kind: 'user' | 'assistant' | 'notice'; text: string }
+  | { kind: 'user' | 'assistant' | 'notice' | 'recap'; text: string }
   | { kind: 'interrupted' }
   | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; input: string }
   | { kind: 'tool_result'; callId: string; text: string; isError: boolean }

@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test'
+import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { resolveDevPorts } from './e2ePorts'
+import { e2eTmuxDir, resolveDevPorts } from './e2ePorts'
 
 // e2e runs ISOLATED by default: its own port + an ephemeral YACO_HOME, never the
 // real ~/.yaco. Crucially, the isolated server serves the PRODUCTION BUILD of
@@ -39,6 +40,13 @@ const apiServerEnv: Record<string, string> = {
 const CLI_LAUNCHER = fileURLToPath(new URL('../../cli/bin/yaco.mjs', import.meta.url))
 const PROVIDER_BIN = fileURLToPath(new URL('./tests/e2e/provider-bin', import.meta.url))
 if (yacoHome) {
+  // A tmux server of its own: the default one hosts the user's sessions, and a
+  // crash or a leak there ends them. The specs and the server inherit this
+  // environment; TMUX would override it.
+  process.env.TMUX_TMPDIR = e2eTmuxDir(yacoHome)
+  delete process.env.TMUX
+  delete process.env.TMUX_PANE
+  mkdirSync(process.env.TMUX_TMPDIR, { recursive: true, mode: 0o700 })
   apiServerEnv.YACO_HOME = yacoHome
   apiServerEnv.HOME = `${yacoHome}/home`
   apiServerEnv.YACO_UI_DIST = E2E_UI_DIST

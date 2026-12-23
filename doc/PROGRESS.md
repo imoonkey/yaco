@@ -1,3 +1,9 @@
+## 2026-12-23: E2E has its own tmux server; a new shell stays in the list
+
+- The Playwright suite no longer uses the default tmux server, which hosts the user's sessions. That server (3.5a) crashed during a suite run and ended all of them; the crash needs a client whose session is just destroyed, which the suite does all the time.
+- `startShellSession` writes the state file after tmux has the session. Before, a session list in between took the new shell for a dead one and deleted its state, so it never showed.
+- **Verification:** the server unit test fails on the old order; no session of the suite shows on the default server during a run.
+
 ## 2026-12-23: Dictation in the composer of Chat
 
 - A mic next to Send records in place: time, Cancel and Finish in the foot row, errors inline. The text goes into the draft at the caret and is not sent. The phone header mic, the top bar mic and F5 do the same for a pane in Chat; Terminal and the editor keep the compose tray.
@@ -8,7 +14,8 @@
 ## 2026-12-23: Chat shows Claude's updates and recap, and keeps the draft
 
 - Claude logs the text it shows between tool calls as `thinking` with `thinkingDisplay: "updates"`. Chat now shows it; it was missing. Thinking that the terminal hides stays hidden.
-- The recap after an absence (`away_summary`) is a notice.
+- The recap after an absence (`away_summary`) has its own item kind: "※ **Recap**" and italic text.
+- A closed tool row is grey and gives only the counts, not the command.
 - The unsent draft of a session is in localStorage, so a reload keeps it.
 
 ## 2026-12-23: A tool row of Chat opens in place
@@ -20,7 +27,8 @@
 
 - `useKeyboardViewport` moves `#root` by `visualViewport.pageTop` while the keyboard is open, for Chat and the terminal.
 - **Why:** iOS pans the page up to show the focused field, and the hook also shrank the page by the keyboard height. The composer of Chat is at the bottom, so its field was always panned; the terminal was panned only for some cursor positions.
-- **Verification:** unit and e2e tests with a simulated iOS viewport. Not tested on a real iPhone.
+- A tap on the input is focused with `preventScroll`, so that iOS does not pan and the title bar stays still.
+- **Verification:** unit and e2e tests with a simulated iOS viewport. The gap is confirmed fixed on an iPhone; the still title bar is not tested there yet.
 
 ## 2026-12-23: A Codex hook updates its own session
 

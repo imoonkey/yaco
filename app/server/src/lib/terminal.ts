@@ -385,13 +385,6 @@ export async function startShellSession(cwd: string, project: string, requestedN
     throw new Error(`Session already exists: ${name}`)
   }
 
-  writeShellState({
-    name,
-    project,
-    cwd,
-    createdAt: new Date().toISOString(),
-  })
-
   const shell = process.env.SHELL ?? 'bash'
   // Strip npm_config_*, npm_lifecycle_*, npm_package_* from the session env.
   // tmux server caches its initial env, so vars leaked by `npm run` persist
@@ -406,20 +399,22 @@ export async function startShellSession(cwd: string, project: string, requestedN
   const shellCmd =
     `unset $(env | awk -F= '/^npm_(config|lifecycle|package)_/{print $1}'); ` +
     `exec ${shellQuote(shell)} -li`
-  try {
-    await newTmuxSession([
-      'new-session',
-      '-d',
-      '-s',
-      name,
-      '-c',
-      cwd,
-      shellCmd,
-    ], buildChildProcessEnv())
-  } catch (e) {
-    removeShellState(name)
-    throw e
-  }
+  await newTmuxSession([
+    'new-session',
+    '-d',
+    '-s',
+    name,
+    '-c',
+    cwd,
+    shellCmd,
+  ], buildChildProcessEnv())
+  // After tmux has the session: a session list removes a state without one.
+  writeShellState({
+    name,
+    project,
+    cwd,
+    createdAt: new Date().toISOString(),
+  })
 
   await configureShellTmuxSession(name)
   onSessionChange?.()

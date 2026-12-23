@@ -121,7 +121,7 @@ describe("claude records", () => {
 
   it("the recap after an absence", () => {
     expect(claude({ type: "system", subtype: "away_summary", content: "Tests pass.", isMeta: false }))
-      .toEqual([{ kind: "notice", text: "Recap: Tests pass." }]);
+      .toEqual([{ kind: "recap", text: "Tests pass." }]);
   });
 
   it("assistant text, and nothing for thinking", () => {

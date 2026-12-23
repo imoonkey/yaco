@@ -26,7 +26,6 @@ export function ToolGroup({ calls, disclosures }: { calls: ToolCall[]; disclosur
       label={(
         <>
           <span className="shrink-0">{toolGroupLabel(calls)}</span>
-          {only && <Summary text={only.tool.summary} />}
           {failed > 0 && <span className="shrink-0" style={{ color: 'var(--sol-status-error)' }}>{failed} failed</span>}
         </>
       )}

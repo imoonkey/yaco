@@ -25,6 +25,7 @@ export const RECORDS = {
       claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Edit', input: { file_path: path, old_string: before, new_string: after } }]),
       claudeRecord(n, 'user', [{ type: 'tool_result', tool_use_id: `toolu_${n}`, content: `The file ${path} has been updated.` }]),
     ],
+    recap: (n, text) => [{ ...claudeRecord(n, 'user', ''), type: 'system', message: undefined, subtype: 'away_summary', content: text, isMeta: false }],
     interrupted: (n) => [claudeRecord(n, 'user', [{ type: 'text', text: '[Request interrupted by user]' }])],
   },
   codex: {
