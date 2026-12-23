@@ -1,3 +1,7 @@
+## 2026-12-23: Cmd+J switches between Chat and Terminal
+
+- It has the effect of the toggle button, and the focus goes to the message box or the terminal. No effect when the active session is a shell.
+
 ## 2026-12-23: Queued chat messages are safe, and Chat offers Claude's suggested reply
 
 - A message sent while the agent works says "Queued", also after a reload. Sent messages are in localStorage.

@@ -27,6 +27,7 @@ const GROUPS: readonly Group[] = [
       { keys: `${META} B`, label: 'Toggle left sidebar' },
       { keys: `${META} ⇧ B`, label: 'Toggle right panel' },
       { keys: `${META} ⇧ T`, label: 'Toggle tasks' },
+      { keys: `${META} J`, label: 'Switch chat / terminal' },
       { keys: `${META} \\`, label: 'Split focused group' },
       { keys: `${META} K ${META} \\`, label: 'Split on other axis' },
       { keys: `${META} W`, label: 'Close focused tab / group' },

@@ -2,6 +2,7 @@ import { useEffect, useCallback, useRef } from 'react'
 import type { UseVoiceReturn } from '../hooks/useVoice'
 import type { FileNode } from '../types'
 import { writeTextToClipboard } from '../lib/clipboard'
+import { hasChat, toggleAgentView } from '../chat/agentView'
 import { splitSideFromGeometry, orthogonalSide } from './panelInstance'
 import { editorTabsInGroup, tabsInGroup, editorTabView } from './panelLayoutModel'
 import type { LayoutNode } from '../hooks/workspaceTypes'
@@ -225,6 +226,15 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
         e.preventDefault()
         e.stopPropagation()
         toggleDock()
+        return
+      }
+      // Cmd+J: chat or terminal, for all agent panes. A shell has no chat.
+      if (e.metaKey && !e.shiftKey && !e.ctrlKey && !e.altKey && key === 'j') {
+        e.preventDefault()
+        e.stopPropagation()
+        if (!e.repeat && hasChat(orderedSessions.find(s => s.name === activeSession)?.provider)) {
+          toggleAgentView(isMobile)
+        }
         return
       }
       if (e.metaKey && !e.shiftKey && !e.ctrlKey && !e.altKey && key === 'p') {

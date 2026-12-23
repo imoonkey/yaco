@@ -226,6 +226,18 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(scroller(page).getByText('and one more')).toBeInViewport()
       })
 
+      test('Cmd+J switches the view and moves the focus with it', async ({ page }) => {
+        test.skip(device !== 'desktop', 'a phone has no Cmd key')
+        await openChat(page, project, session.name, device)
+        await composer(page).fill('a draft')
+        await page.keyboard.press('Meta+j')
+        await expect(chat(page)).toHaveCount(0)
+        await expect(page.locator('.xterm-helper-textarea')).toBeFocused()
+        await page.keyboard.press('Meta+j')
+        await expect(composer(page)).toBeFocused()
+        await expect(composer(page)).toHaveValue('a draft')
+      })
+
       test('keeps the draft over a reload, until it is sent', async ({ page }) => {
         await openChat(page, project, session.name, device)
         await composer(page).fill('a long draft')
@@ -405,6 +417,8 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(xterm(page)).toBeVisible()
         if (device === 'desktop') await expect(groupTab(page, name)).toBeVisible()
         await expect(page.getByRole('button', { name: /^Show (chat|terminal)$/ })).toHaveCount(0)
+        await page.keyboard.press('Meta+j')
+        expect(await page.evaluate(() => localStorage.getItem('yaco-agent-view'))).toBe('chat')
       } finally {
         await request.post(`/api/sessions/${name}/close`)
         await project.dispose()

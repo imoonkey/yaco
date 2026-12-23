@@ -34,6 +34,7 @@ Complete keyboard shortcut reference.
 | `Cmd+K Cmd+\` | Workspace (editor/terminal/tasks focused) | Split the active group along the **orthogonal** axis |
 | `Cmd+Enter` | Workspace (explorer file focused) | Split an empty group beside the active one and open the focused file there (`openToSide`) |
 | `Cmd+Shift+T` | Workspace | Toggle the Tasks tab — absent → open + focus the task graph; focused → close; present but unfocused → focus it |
+| `Cmd+J` | Workspace (the active session is an agent) | Switch all agent panes between Chat and Terminal. The focus goes to the message box or the terminal. No effect for a shell |
 | `Cmd+P` | Workspace | Open file search modal |
 | `Cmd+W` | Workspace (editor focused) | Close the focused editor tab; closing the last tab in a **non-last** group removes the now-empty group (the final group stays, empty) |
 | `Cmd+W` | Workspace (terminal focused) | Close the focused terminal tab (`closePane`) — the session keeps running |

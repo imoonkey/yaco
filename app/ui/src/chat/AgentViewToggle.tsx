@@ -11,7 +11,7 @@ export function AgentViewToggle() {
       type="button"
       onClick={() => setAgentView(next)}
       aria-label={label}
-      title={label}
+      title={`${label} (⌘J)`}
       className="agent-view-toggle inline-flex items-center justify-center shrink-0 cursor-pointer rounded"
     >
       <Icon size={14} aria-hidden="true" />

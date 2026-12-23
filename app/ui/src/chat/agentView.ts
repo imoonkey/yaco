@@ -22,12 +22,18 @@ export function setAgentView(view: AgentView): void {
   for (const listener of listeners) listener()
 }
 
-/** The view of every agent pane. Until the user picks one, a phone shows the chat
- *  and a desktop the terminal. */
+/** Until the user picks one, a phone shows the chat and a desktop the terminal. */
+const defaultView = (isMobile: boolean): AgentView => (isMobile ? 'chat' : 'terminal')
+
+export function toggleAgentView(isMobile: boolean): void {
+  setAgentView((storedView() ?? defaultView(isMobile)) === 'chat' ? 'terminal' : 'chat')
+}
+
+/** The view of every agent pane. */
 export function useAgentView(): AgentView {
   const stored = useSyncExternalStore(subscribe, storedView)
   const isMobile = useIsMobile()
-  return stored ?? (isMobile ? 'chat' : 'terminal')
+  return stored ?? defaultView(isMobile)
 }
 
 /** A shell has no transcript, so it is always a terminal. */
