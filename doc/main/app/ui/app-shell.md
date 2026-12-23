@@ -84,9 +84,9 @@ CSS animation (`rhythm-pulse` keyframe in `index.css`) animates opacity for smoo
 The app is installable as an iPhone home-screen web app:
 
 - `ui/public/manifest.webmanifest` — app name, icons, display mode
-- `apple-touch-icon.png` — 180×180 iOS home screen icon (YACO mark on `#003642`)
+- `apple-touch-icon.png` — 180×180 iOS home screen icon (YACO mark on `#e3f2e7`)
 - `icon-192.png`, `icon-512.png` — standard PWA icons (same style)
-- Render `favicon.svg` at each PNG size with a solid `#003642` background. This fills the transparent corners before iOS applies its mask.
+- Render `favicon.svg` at each PNG size with a solid `#e3f2e7` background. This fills the transparent corners before iOS applies its mask.
 - `apple-mobile-web-app-capable` and `apple-mobile-web-app-status-bar-style` meta tags
 - `viewport-fit=cover` in viewport meta tag — enables `env(safe-area-inset-*)` for notch/gesture-zone padding
 - Theme color matches Solarized Light base3 (`#FDF6E3`)
