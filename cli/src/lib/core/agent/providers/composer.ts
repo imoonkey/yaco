@@ -62,6 +62,15 @@ const OPEN_FILES = 32;
 
 // -- Files --
 
+/** A few at a time: each one can hold a file open. */
+async function inBatches<T, R>(items: readonly T[], run: (item: T) => Promise<R[]>): Promise<R[]> {
+  const results: R[] = [];
+  for (let i = 0; i < items.length; i += OPEN_FILES) {
+    results.push(...(await Promise.all(items.slice(i, i + OPEN_FILES).map(run))).flat());
+  }
+  return results;
+}
+
 /** The start of a regular file; a pipe would never end. Null when there is none or it
  *  cannot be read: the provider then loads nothing too. */
 async function readStart(path: string, maxBytes: number): Promise<string | null> {
@@ -153,16 +162,19 @@ interface Found {
 /** Every folder is read once, also when links lead to it again. */
 async function findEntries(root: SkillRoot): Promise<Found[]> {
   const seen = new Set<string>();
+  const isEntry = (name: string) => (root.commandFiles ? name.endsWith(".md") : name === "SKILL.md");
   const visit = async (dir: string, prefix: string, depth: number): Promise<Found[]> => {
     const real = await realpath(dir).catch(() => null);
     if (real === null || seen.has(real) || seen.size >= MAX_DIRS) return [];
     seen.add(real);
-    const entries = await listDir(dir);
+    // A skill can have a folder with thousands of other files.
+    const entries = (await listDir(dir)).filter((entry) => isEntry(entry.name) || !entry.isFile());
     const found = await Promise.all(entries.map(async (entry): Promise<Found[]> => {
       const path = join(dir, entry.name);
       if (await isDirectory(path, entry)) return depth > 0 ? visit(path, `${prefix}${entry.name}:`, depth - 1) : [];
-      if (!root.commandFiles) return entry.name === "SKILL.md" ? [{ file: path, name: basename(dir), namespace: root.namespace }] : [];
-      return entry.name.endsWith(".md") ? [{ file: path, name: prefix + entry.name.slice(0, -3), namespace: root.namespace }] : [];
+      if (!isEntry(entry.name)) return [];
+      const name = root.commandFiles ? prefix + entry.name.slice(0, -3) : basename(dir);
+      return [{ file: path, name, namespace: root.namespace }];
     }));
     return found.flat();
   };
@@ -182,16 +194,6 @@ async function readEntry({ file, name, namespace }: Found, nameOf: ComposerRules
     description: (front.get("description") ?? "").slice(0, DESCRIPTION_MAX),
     file: await realpath(file).catch(() => file),
   }];
-}
-
-/** A few at a time: each one holds a file open. */
-async function readEntries(found: Found[], nameOf: ComposerRules["nameOf"]): Promise<Entry[]> {
-  const entries: Entry[] = [];
-  for (let i = 0; i < Math.min(found.length, MAX_SKILLS); i += OPEN_FILES) {
-    const batch = found.slice(i, i + OPEN_FILES).map((one) => readEntry(one, nameOf));
-    entries.push(...(await Promise.all(batch)).flat());
-  }
-  return entries;
 }
 
 // -- Claude --
@@ -245,20 +247,18 @@ async function codexPluginRoots(config: Json): Promise<SkillRoot[]> {
   const loaded = marketplaces.includes(CODEX_REMOTE_MARKETPLACE)
     ? marketplaces.filter((name) => name !== "openai-curated")
     : marketplaces;
-  const roots = await Promise.all(loaded.map(async (marketplace) => {
-    const plugins = await listDir(join(cache, marketplace));
-    return Promise.all(plugins.map(async ({ name }): Promise<SkillRoot[]> => {
-      const enabled = config.plugins?.[`${name}@${marketplace}`]?.enabled ?? marketplace === CODEX_REMOTE_MARKETPLACE;
-      if (!enabled) return [];
-      const versions = (await listDir(join(cache, marketplace, name))).map((entry) => entry.name);
-      const newest = versions.sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
-      if (!newest) return [];
-      const plugin = join(cache, marketplace, name, newest);
-      const { skills } = await readConfig(join(plugin, ".codex-plugin", "plugin.json"));
-      return strings(skills ?? "skills").map((path) => ({ path: resolve(plugin, path), depth: NESTED_DEPTH, namespace: name }));
-    }));
-  }));
-  return roots.flat(2);
+  const plugins = await inBatches(loaded, async (marketplace) =>
+    (await listDir(join(cache, marketplace))).map(({ name }) => ({ marketplace, name })));
+  return inBatches(plugins, async ({ marketplace, name }): Promise<SkillRoot[]> => {
+    const enabled = config.plugins?.[`${name}@${marketplace}`]?.enabled ?? marketplace === CODEX_REMOTE_MARKETPLACE;
+    if (!enabled) return [];
+    const versions = (await listDir(join(cache, marketplace, name))).map((entry) => entry.name);
+    const newest = versions.sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
+    if (!newest) return [];
+    const plugin = join(cache, marketplace, name, newest);
+    const { skills } = await readConfig(join(plugin, ".codex-plugin", "plugin.json"));
+    return strings(skills ?? "skills").map((path) => ({ path: resolve(plugin, path), depth: NESTED_DEPTH, namespace: name }));
+  });
 }
 
 // -- Providers --
@@ -324,7 +324,7 @@ export async function readComposer(providerId: string, cwd: string): Promise<Com
   if (!rules) return null;
   const [roots, hidden] = await Promise.all([rules.roots(cwd), rules.hidden(cwd)]);
   const found = (await Promise.all(roots.map(findEntries))).flat();
-  const entries = await readEntries(found, rules.nameOf);
+  const entries = await inBatches(found.slice(0, MAX_SKILLS), (one) => readEntry(one, rules.nameOf));
 
   const files = new Set<string>();
   // A provider keeps its own command when a skill has the same name and prefix.

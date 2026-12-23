@@ -95,6 +95,12 @@ describe("claude", () => {
     expect(await names("claude")).toEqual(["one"]);
   });
 
+  it("lists at most 2000", async () => {
+    mkdirSync(join(home, ".claude/commands"), { recursive: true });
+    for (let i = 0; i < 2010; i++) writeFileSync(join(home, `.claude/commands/c${i}.md`), "x");
+    expect(await names("claude")).toHaveLength(2000);
+  });
+
   it("does not fail on a settings file that does not parse", async () => {
     skill(join(home, ".claude/skills/a"), "description: x");
     write(join(home, ".claude/settings.json"), "{ bad");
