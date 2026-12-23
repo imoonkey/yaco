@@ -122,9 +122,9 @@ Paste, drop or choose an image. On a phone the button offers the photo library a
 - **Limits.** PNG, JPEG, GIF and WebP, known by the content; 10 MB for each image; 5 for each message. The error says what was refused, and the draft stays. The file input names these types, so that an iPhone converts its HEIC photos to JPEG.
 - **Where they are.** An image goes to the server when it is attached (`POST /api/uploads`), and the draft keeps its name there. **The server deletes it after 24 hours.** A send with a deleted image is refused and says so. An image that was sent is in the log of the agent by then.
 - **How the agent gets them.** The terminal gets the path of each file as a paste of its own, and the TUI makes an image of it. This needs no clipboard and no graphical login, unlike a paste in the terminal view. -> See: [../../cli/providers.md](../../cli/providers.md#images)
-- **Reload.** The images of the draft and of the sent messages stay (`yaco-chat-images:<handle>`). A reload during an upload loses that image, and Chat says so.
+- **Reload.** The images of the draft and of the sent messages stay (`yaco-chat-images:<handle>`). A reload during an upload loses that image, and Chat says so. If the storage of the browser is full, Chat says that a reload loses the images.
 - **Send.** Send waits for the uploads. If a send fails, text and images return to the draft. If the agent did not take an image in 20 s, the message can also be in the input box of the terminal; the next send says so.
-- **In the transcript.** The log has a mark such as `[Image #3]` in the text for each image. The transcript shows it as a label, without the picture. A sent message settles, and the prompt history recalls it, without the marks.
+- **In the transcript.** The log has a mark such as `[Image #3]` in the text for each image. The transcript shows it as a label, without the picture. A sent message settles on a record with the same words and as many marks. One that starts with `/` and has an image is not a command. The prompt history recalls a prompt without the marks.
 - **Paste of a table cell or rich text** often has a picture too. Chat takes the text.
 - **Drop.** The whole chat is the target. While the input is disabled, a drop does nothing.
 
