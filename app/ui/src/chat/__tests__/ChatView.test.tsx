@@ -965,6 +965,14 @@ describe('images', () => {
     expect(warning()).toBe('')
     expect(localStorage.getItem('yaco-chat-sent:a-1')).toContain('srv-a')
   })
+  it('typing in one tab keeps the images that another tab saved', async () => {
+    updateChatSession('a-1', () => ({ draft: 'old' }))
+    localStorage.setItem('yaco-chat-images:a-1', '["srv-other"]')
+    localStorage.setItem('yaco-chat-sent:a-1', '[{"id":1}]')
+    updateChatSession('a-1', () => ({ draft: 'new' }))
+    expect(localStorage.getItem('yaco-chat-images:a-1')).toBe('["srv-other"]')
+    expect(localStorage.getItem('yaco-chat-sent:a-1')).toBe('[{"id":1}]')
+  })
   it('takes a pasted or dropped image, but the text of a cell', async () => {
     mount()
     await tick()

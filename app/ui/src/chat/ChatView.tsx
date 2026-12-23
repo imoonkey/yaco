@@ -49,7 +49,7 @@ export interface ChatViewProps {
 
 export function ChatView({ session, isMobile, visible, focused, voice }: ChatViewProps) {
   const { name, status } = session
-  const { draft, images, uploading, imageError, sent, page: lastRead, stoppedAt, stopping, held } = useChatSession(name)
+  const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
   const settle = useCallback((page: Transcript) => {
@@ -159,7 +159,7 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
 
   const disabled = !page || !ACCEPTS_TEXT.has(status)
   const drop = useImageDrop(name, !disabled)
-  const alert = error ?? imageError
+  const alert = error ?? imageError ?? (imagesUnsaved ? 'The storage of the browser is full: a reload loses the images.' : null)
 
   return (
     <div {...drop} data-terminal-surface data-testid="chat-view" className="chat-view h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>

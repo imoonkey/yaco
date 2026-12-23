@@ -13,6 +13,8 @@ export interface ChatSession {
   uploading: number
   /** Why an image is not there. */
   imageError: string | null
+  /** The browser does not keep the images: a reload loses them. */
+  imagesUnsaved: boolean
   sent: SentMessage[]
   /** What was read last of the log; `sent` is checked against it. */
   page: Transcript | null
@@ -24,7 +26,7 @@ export interface ChatSession {
   held: HeldInput | null
 }
 
-const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, stoppedAt: null, stopping: false, held: null }
+const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, imagesUnsaved: false, sent: [], page: null, stoppedAt: null, stopping: false, held: null }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()
 
@@ -74,15 +76,17 @@ export function getChatSession(handle: string): ChatSession {
   return session
 }
 
-/** False when the browser did not keep it. */
-function save(key: string, value: string): boolean {
+/** Keys whose last write failed. */
+const unsaved = new Set<string>()
+
+function save(key: string, value: string): void {
   try {
     if (value) localStorage.setItem(key, value)
     else localStorage.removeItem(key)
-    return true
+    unsaved.delete(key)
   } catch (e) {
     console.warn(`[chat] cannot save ${key}:`, e) // The storage is full; typing goes on.
-    return false
+    unsaved.add(key)
   }
 }
 
@@ -92,17 +96,15 @@ export function updateChatSession(handle: string, change: (session: ChatSession)
   const session = getChatSession(handle)
   const next = { ...session, ...change(session) }
   if ((Object.keys(next) as (keyof ChatSession)[]).every(key => next[key] === session[key])) return
-  if (next.draft !== session.draft || next.sent !== session.sent || next.images !== session.images) {
-    // All of them each time, so that the warning stays until all are kept.
-    const kept = [
-      save(sentKey(handle), toJson(next.sent)),
-      save(imagesKey(handle), toJson(next.images)),
-      save(draftKey(handle), next.draft),
-    ]
-    if (kept.includes(false) && [next, ...next.sent].some(holder => holder.images?.length)) {
-      next.imageError = 'The storage of the browser is full: a reload loses the images.'
-    }
+  // Only what changed: another tab of the browser can have written the rest.
+  const write = (key: string, changed: boolean, value: string) => {
+    if (changed || unsaved.has(key)) save(key, value)
   }
+  write(draftKey(handle), next.draft !== session.draft, next.draft)
+  write(sentKey(handle), next.sent !== session.sent, toJson(next.sent))
+  write(imagesKey(handle), next.images !== session.images, toJson(next.images))
+  next.imagesUnsaved = (next.images.length > 0 && unsaved.has(imagesKey(handle)))
+    || (next.sent.some(m => m.images?.length) && unsaved.has(sentKey(handle)))
   sessions.set(handle, next)
   if (next.uploading !== session.uploading) save(uploadingKey(handle), next.uploading > 0 ? '1' : '')
   for (const listener of listeners) listener()
