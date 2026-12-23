@@ -265,8 +265,10 @@ describe("codex hooks-review interstitial wiring", () => {
     expect(i?.blockReason).toBe("trust");
   });
 
-  it("guards the 'Press t to trust all' overlay → blocked(trust)", () => {
-    const i = find(/Press t to trust all/);
+  it("guards the 't trust all' overlay → blocked(trust)", () => {
+    const i = find(/t trust all/);
+    expect(i?.pattern.test("› PreToolUse   1   0   1\n\n  t trust all · enter review · esc close")).toBe(true);
+    expect(i?.keys).toEqual(["t", "Escape"]);
     expect(i?.guard).toBe(codexHooksAllYacoOwned);
     expect(i?.blockReason).toBe("trust");
   });

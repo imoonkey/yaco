@@ -74,12 +74,21 @@ function writeTmuxShim(dir: string): void {
   chmodSync(path, 0o755);
 }
 
+/** ps, reduced to this process and its ancestors. The runner's real ones must
+ *  not count: it can itself run inside a Codex daemon. */
+function writePsShim(dir: string, parentArgs: string): void {
+  const path = join(dir, "ps");
+  writeFileSync(path, `#!/bin/bash\necho "${process.pid} 7 node hook"\necho "7 1 ${parentArgs}"\n`);
+  chmodSync(path, 0o755);
+}
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "yaco-hook-identity-"));
   const bin = join(root, "bin");
   mkdirSync(bin);
   mkdirSync(join(root, "sessions"));
   writeTmuxShim(bin);
+  writePsShim(bin, "claude");
 
   for (const handle of HANDLES) {
     writeFileSync(
@@ -183,6 +192,18 @@ describe("hook-event session identity", () => {
     await runHookEvent("UserPromptSubmit", { session_id: "after-clear" });
 
     expect(stateOf(HANDLES[1])).toMatchObject({ sessionId: "after-clear", status: "processing" });
+  });
+
+  it("ignores an unowned hook of a shared daemon that inherited a live pane", async () => {
+    process.env["TMUX_PANE"] = OWN_PANE;
+    writePsShim(join(root, "bin"), "/opt/codex app-server --managed-daemon");
+    setFixtureStatus(HANDLES[1], "idle");
+    const before = HANDLES.map((handle) => readFileSync(statePathOf(handle), "utf-8"));
+
+    await runHookEvent("SessionStart", { session_id: FOREIGN_ID });
+    await runHookEvent("PermissionRequest", { session_id: FOREIGN_ID, tool_name: "Bash" });
+
+    expect(HANDLES.map((handle) => readFileSync(statePathOf(handle), "utf-8"))).toEqual(before);
   });
 
   it("ignores a hook whose pane belongs to no live agent", async () => {

@@ -25,6 +25,7 @@ describe("resolveWhoamiMatch", () => {
       states: [
         makeState({ handle: "claude-live", provider: "claude", sessionId: "claude-session" }),
       ],
+      processes: [],
       tmuxSessionNameFromPane: () => "claude-live",
     });
 
@@ -34,6 +35,7 @@ describe("resolveWhoamiMatch", () => {
   it("falls back to provider session id when TMUX_PANE is unavailable", () => {
     const match = resolveWhoamiMatch({
       env: { CODEX_THREAD_ID: "codex-session" },
+      processes: [],
       states: [makeState()],
       tmuxSessionNameFromPane: () => null,
     });
@@ -44,6 +46,7 @@ describe("resolveWhoamiMatch", () => {
   it("supports Claude's official session id environment name", () => {
     const match = resolveWhoamiMatch({
       env: { CLAUDE_CODE_SESSION_ID: "claude-session" },
+      processes: [],
       states: [
         makeState({ handle: "claude-live", provider: "claude", sessionId: "claude-session" }),
       ],
@@ -56,6 +59,7 @@ describe("resolveWhoamiMatch", () => {
   it("does not rely on unverified Claude session id environment names", () => {
     const match = resolveWhoamiMatch({
       env: { CLAUDE_SESSION_ID: "claude-session" },
+      processes: [],
       states: [
         makeState({ handle: "claude-live", provider: "claude", sessionId: "claude-session" }),
       ],
@@ -113,7 +117,7 @@ describe("resolveWhoamiMatch", () => {
       expect(match).toEqual({ handle: "other", source: "session-id" });
     });
 
-    it.each([DAEMON, "node /opt/bin/codex app-server"])("drops an unowned id under %s", (args) => {
+    it.each([DAEMON, "node /opt/bin/codex app-server", "/home/x/Codex Home/bin/codex app-server --managed-daemon"])("drops an unowned id under %s", (args) => {
       const match = resolveWhoamiMatch({
         ...inPaneOf("starter"),
         // The daemon also keeps the thread id of the shell that started it.
@@ -156,17 +160,30 @@ describe("resolveWhoamiMatch", () => {
       const match = resolveWhoamiMatch({
         ...inPaneOf("starter"),
         hookSessionId: "starter-id",
-        processes: [],
+        processes: daemonOf(100, "/opt/codex --no-daemon"),
         states: [starter, { ...starter, handle: "resuming", pid: 0, createdAt: "2026-06-06T00:00:00.000Z" }],
       });
       expect(match?.handle).toBe("starter");
     });
 
-    it("drops an unowned id when the process table cannot be read", () => {
+    it("does not trust the daemon's pane when the starter holds a stolen id", () => {
+      const match = resolveWhoamiMatch({
+        ...inPaneOf("starter"),
+        hookSessionId: "other-id",
+        processes: daemonOf(100, DAEMON),
+        states: [{ ...starter, sessionId: "other-id" }, { ...other, createdAt: "2026-06-06T00:00:00.000Z" }],
+      });
+      expect(match?.handle).toBe("other");
+    });
+
+    it.each([
+      ["no process is listed", []],
+      ["a parent is missing", [{ pid: 300, ppid: 200, args: "node yaco" }]],
+    ])("drops an unowned id when %s", (_case, processes) => {
       const match = resolveWhoamiMatch({
         ...inPaneOf("starter"),
         hookSessionId: "unowned-id",
-        processes: [],
+        processes,
         states: [starter],
       });
       expect(match).toBeNull();

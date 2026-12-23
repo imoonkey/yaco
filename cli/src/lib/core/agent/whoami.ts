@@ -112,8 +112,9 @@ function ancestorDistances(
 
 /** A Codex app-server runs the threads of many TUIs in one process, so its
  *  environment and its ancestors name the session that started it, not the
- *  session that an event or a tool call belongs to. */
-const CODEX_APP_SERVER = /^(?:\S*node\s+)?\S*\bcodex(?:\.js)?\s+app-server\b/;
+ *  session that an event or a tool call belongs to. The subcommand comes before
+ *  the first option; after it, the same words are a prompt. */
+const CODEX_APP_SERVER = /^(?:(?! -).)*\bcodex(?:\.js)?\s+app-server\b/;
 
 /** The live sessions that hold this provider session id, newest first. A crashed
  *  tombstone keeps its id after the thread is resumed under another handle. */
@@ -130,7 +131,7 @@ function sessionOwners(states: readonly SessionState[], sessionId: string): Sess
  *  newest. An id that no session holds is a new one in the same pane (`/clear`,
  *  `/new`), and then the process identity decides: pane, session-id env, ancestor
  *  pid. Under a shared Codex app-server only the session id is evidence, and a
- *  hook whose ancestors cannot be read counts as one. */
+ *  hook whose ancestors cannot all be read counts as under one. */
 export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMatch | null {
   const env = options.env ?? process.env;
   const states = options.states ?? readStates();
@@ -142,20 +143,25 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
 
   const { hookSessionId } = options;
   const owners = hookSessionId ? sessionOwners(states, hookSessionId) : [];
-  if (owners.length > 0) {
-    const inPane = owners.length > 1 ? paneHandle() : null;
-    const owner = owners.find(({ handle }) => handle === inPane) ?? owners[0]!;
-    return { handle: owner.handle, source: "session-id" };
-  }
+  if (owners.length === 1) return { handle: owners[0]!.handle, source: "session-id" };
 
   const currentPid = options.currentPid ?? process.pid;
   const processes = options.processes ?? readProcesses();
   const distances = ancestorDistances(processes, currentPid);
-  const inAppServer = processes.some(
-    ({ pid, args }) => distances.has(pid) && CODEX_APP_SERVER.test(args ?? ""),
-  );
-  const ancestryKnown = processes.some(({ pid }) => pid === currentPid);
-  if (hookSessionId !== undefined && (inAppServer || !ancestryKnown)) return null;
+  const ancestors = processes.filter(({ pid }) => distances.has(pid));
+  const inAppServer = ancestors.some(({ args }) => CODEX_APP_SERVER.test(args ?? ""));
+
+  if (hookSessionId !== undefined) {
+    const listed = new Set(ancestors.map(({ pid }) => pid));
+    // pid 1 is hidden from other users on some machines
+    const ownProcess = !inAppServer && [...distances.keys()].every((pid) => pid === 1 || listed.has(pid));
+    if (owners.length > 1) {
+      const inPane = ownProcess ? paneHandle() : null;
+      const owner = owners.find(({ handle }) => handle === inPane) ?? owners[0]!;
+      return { handle: owner.handle, source: "session-id" };
+    }
+    if (!ownProcess) return null;
+  }
 
   const handle = inAppServer ? null : paneHandle();
   if (handle && byHandle.has(handle)) return { handle, source: "tmux-pane" };

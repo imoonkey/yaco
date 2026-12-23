@@ -242,7 +242,7 @@ sequenceDiagram
 
 `waitForReady` auto-answers provider `startupInterstitials` by sending their
 declared keys. Codex's two **hooks-review** screens (`Hooks need review … Trust
-all and continue` and the `Press t to trust all` overlay) are gated behind a
+all and continue` and the `t trust all` overlay) are gated behind a
 fail-closed predicate `codexHooksAllYacoOwned(sessionPath)` (`lifecycle.ts`),
 attached to the interstitial as `guard` + `blockReason: "trust"`
 (`providers/codex.ts`). The guard runs **after** the interstitial's

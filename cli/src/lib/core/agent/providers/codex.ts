@@ -34,7 +34,7 @@ const IDLE_PROMPT_PATTERN = /^\s*›(?!(?:[\s\S]*^\s*›)?[ \t]*\d+\.\s)/m;
 // so Enter can only confirm that row.
 const TRUST_PATTERN = /trust this folder[^›]*^[ \t]*›[ \t]*1\.[ \t]*Trust and continue[ \t]*$/im;
 const HOOK_REVIEW_PATTERN = /Hooks need review[\s\S]*Trust all and continue/i;
-const HOOK_TRUST_OVERLAY_PATTERN = /Press t to trust all/i;
+const HOOK_TRUST_OVERLAY_PATTERN = /^\s*t trust all · enter review\b/im;
 
 function envPrefix(env: Record<string, string>): string[] {
   return Object.entries(env).map(([k, v]) => `${k}=${v}`);
@@ -86,7 +86,8 @@ export const codexProvider: TuiProvider = {
       // otherwise the session goes blocked(trust) and waits for a human.
       // Cursor starts on "Review hooks"; Down + Enter picks "Trust all and continue".
       { pattern: HOOK_REVIEW_PATTERN, keys: ["Down", "Enter"], settleMs: 100, skipWhenPattern: CURSOR_PATTERN, guard: codexHooksAllYacoOwned, blockReason: "trust" },
-      { pattern: HOOK_TRUST_OVERLAY_PATTERN, keys: ["t"], skipWhenPattern: CURSOR_PATTERN, guard: codexHooksAllYacoOwned, blockReason: "trust" },
+      // The overlay behind "Review hooks", which an Enter that reaches the menu opens.
+      { pattern: HOOK_TRUST_OVERLAY_PATTERN, keys: ["t", "Escape"], settleMs: 300, skipWhenPattern: CURSOR_PATTERN, guard: codexHooksAllYacoOwned, blockReason: "trust" },
     ],
   },
 
