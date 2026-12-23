@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import type { Readable } from "node:stream";
 import { CliError, ErrCode } from "../../errors.ts";
 import { usageCacheFile } from "../../paths/yaco-home.ts";
-import { liveHome, profileFile, withProfile } from "../accounts.ts";
+import { autosaveAccount, credentialFile, liveHome, profileFile, withProfile } from "../accounts.ts";
 
 export interface UsageWindow {
   /** The provider's own identity for this window: a duration when it publishes
@@ -52,10 +52,18 @@ export interface ProviderUsage {
   /** ISO 8601 time the numbers were fetched — older than now when cached. */
   checkedAt: string;
   error?: { code: ErrCode; message: string };
+  /** Why the live login could not be saved to its account profile. */
+  saveError?: { code: ErrCode; message: string };
 }
 
 /** A probe's payload before it is stamped with provider/time. */
 type Quota = Pick<ProviderUsage, "plan" | "windows">;
+
+function failure(thrown: unknown): { code: ErrCode; message: string } {
+  return thrown instanceof CliError
+    ? { code: thrown.code, message: thrown.message }
+    : { code: ErrCode.INTERNAL, message: thrown instanceof Error ? thrown.message : String(thrown) };
+}
 
 /** Window name used when a provider reports a limit with no duration and no
  *  group — permitted by Codex's schema, where both fields are nullable. */
@@ -581,11 +589,6 @@ async function probeClaude(home: string, live: boolean): Promise<Quota> {
 
 // -- Cache --
 
-/** The credential file each provider authenticates from, inside its home. */
-function credentialFile(provider: string, home: string): string {
-  return join(home, provider === "claude" ? ".credentials.json" : "auth.json");
-}
-
 /** The identity a cached entry is bound to: the mtime of the provider's
  *  credential file. Signing in as someone else — or refreshing a token —
  *  rewrites that file, so entries fetched under the old account stop matching,
@@ -797,11 +800,20 @@ async function readOne(provider: string, opts: { fresh: boolean; account?: strin
   try {
     return await quotaOf(provider, probe, opts);
   } catch (thrown) {
-    const error =
-      thrown instanceof CliError
-        ? { code: thrown.code, message: thrown.message }
-        : { code: ErrCode.INTERNAL, message: thrown instanceof Error ? thrown.message : String(thrown) };
-    return { provider, ...(opts.account !== undefined ? { account: opts.account } : {}), windows: [], checkedAt: toIso(Date.now()), error };
+    const account = opts.account !== undefined ? { account: opts.account } : {};
+    return { provider, ...account, windows: [], checkedAt: toIso(Date.now()), error: failure(thrown) };
+  }
+}
+
+/** Read the live login's quota, then autosave that login: also after a cache
+ *  hit or a failed probe, and after the probe because it can refresh the tokens. */
+async function readLiveUsage(provider: string, fresh: boolean): Promise<ProviderUsage> {
+  const usage = await readOne(provider, { fresh });
+  try {
+    autosaveAccount(provider);
+    return usage;
+  } catch (thrown) {
+    return { ...usage, saveError: failure(thrown) };
   }
 }
 
@@ -809,11 +821,14 @@ async function readOne(provider: string, opts: { fresh: boolean; account?: strin
  *
  *  A provider that fails comes back as an entry with `error` set and no
  *  windows rather than rejecting the whole read, so one broken login still
- *  leaves the other provider's numbers visible. Only successes are cached. */
+ *  leaves the other provider's numbers visible. Only successes are cached.
+ *  A read of the live logins also autosaves them. */
 export async function readUsage(
   providerIds: string[],
   opts: { fresh: boolean; account?: string },
 ): Promise<ProviderUsage[]> {
-  const entries = await Promise.all(providerIds.map((provider) => readOne(provider, opts)));
+  const entries = await Promise.all(
+    providerIds.map((provider) => (opts.account === undefined ? readLiveUsage(provider, opts.fresh) : readOne(provider, opts))),
+  );
   return entries.map((entry) => ({ ...entry, windows: [...entry.windows].sort(byWindowOrder) }));
 }

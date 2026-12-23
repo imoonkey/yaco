@@ -34,7 +34,7 @@ Top bar (hidden on mobile via `useIsMobile()` conditional rendering, 40px height
 
 ### Usage Quota Rail
 
-The desktop rail consumes only the normalized provider/window contract from `yaco agent usage`: Claude Session, Weekly, and Fable plus Codex Weekly stay visible; scoped Codex Spark remains in the details popover. Each visible cell is a left-to-right percentage fill, while the details view preserves every reported window, plan, provider error, check time, and exact reset time. Under the usage cards, an **Accounts** section lists the saved logins of each provider by email, with an active badge and the same quota windows as the rail; **Use** switches the machine-wide login, and **Save** shows when the live login has no profile. The mobile usage sheet has no Accounts section.
+The desktop rail consumes only the normalized provider/window contract from `yaco agent usage`: Claude Session, Weekly, and Fable plus Codex Weekly stay visible; scoped Codex Spark remains in the details popover. Each visible cell is a left-to-right percentage fill, while the details view preserves every reported window, plan, provider error, check time, and exact reset time. Under the usage cards, an **Accounts** section lists the saved logins of each provider by email, with an active badge and the same quota windows as the rail; **Use** switches the machine-wide login, and **Save** shows when the live login has no profile. An open page polls the quota every 60 seconds, and each poll saves a changed live login; a usage card shows the reason when that save fails. The mobile usage sheet has no Accounts section.
 
 The rail loads cached usage on mount, polls every 60 seconds, and exposes one global refresh that forces both providers. A manual refresh owns its result epoch: an overlapping poll cannot replace the fresh result or make the previous quota disappear while refresh is in flight. -> See: [frontend hooks](../frontend/hooks.md#useapits-536-lines) and [usage routes](../backend/routes.md#usage).
 
@@ -84,9 +84,9 @@ CSS animation (`rhythm-pulse` keyframe in `index.css`) animates opacity for smoo
 The app is installable as an iPhone home-screen web app:
 
 - `ui/public/manifest.webmanifest` — app name, icons, display mode
-- `apple-touch-icon.png` — 180×180 iOS home screen icon (centered bolt on `#eee8d5` background)
+- `apple-touch-icon.png` — 180×180 iOS home screen icon (YACO mark on `#003642`)
 - `icon-192.png`, `icon-512.png` — standard PWA icons (same style)
-- Icons generated from `favicon.svg` via `rsvg-convert` with `--page-width/height` + `--background-color` to center and scale the bolt (~65% of canvas). iOS renders transparent areas as white, so a solid background is required.
+- Render `favicon.svg` at each PNG size with a solid `#003642` background. This fills the transparent corners before iOS applies its mask.
 - `apple-mobile-web-app-capable` and `apple-mobile-web-app-status-bar-style` meta tags
 - `viewport-fit=cover` in viewport meta tag — enables `env(safe-area-inset-*)` for notch/gesture-zone padding
 - Theme color matches Solarized Light base3 (`#FDF6E3`)

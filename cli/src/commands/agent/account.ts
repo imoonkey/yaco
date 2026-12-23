@@ -21,7 +21,8 @@ login between them. <name> is the login's email; \`use\` also takes a unique
 prefix of it.
 
   list   Show the saved accounts; * marks the live one
-  save   Save the live login to its own profile
+  save   Save the live login to its own profile now (\`yaco agent usage\`,
+         which an open app page polls, also does this)
   use    Save the live login to its own profile, then make <name> live`;
 
 function renderList(entries: ProviderAccounts[]): string {

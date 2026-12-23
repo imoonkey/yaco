@@ -30,6 +30,11 @@ export function UsageCards({ groups, className = '' }: { groups: UsageGroup[]; c
               {group.usage.error.message}
             </div>
           )}
+          {group.usage.saveError && (
+            <div className="mt-1 text-ui-xs" style={{ color: 'var(--sol-red)' }}>
+              Login not saved: {group.usage.saveError.message}
+            </div>
+          )}
           {group.usage.windows.length === 0 && !group.usage.error && (
             <div className="mt-1 text-ui-xs" style={{ color: 'var(--sol-text-faint)' }}>No quota windows reported</div>
           )}
