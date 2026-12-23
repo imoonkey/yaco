@@ -388,6 +388,7 @@ describe("handleStartupInterstitial guard path", () => {
     ["a heading with no menu", "Trust this folder?"],
     ["a closed dialog", "Trust this folder?\n› 1. Trust and continue\n  2. Back"],
     ["a heading, and it starts as the option does,", "Trust this folder?", "› 1. Trust and continue with other tasks"],
+    ["other output, and it quotes the dialog,", "", "› Explain Trust this folder? › 1. Trust and continue"],
   ])("a numbered draft below %s gets no keys", (_name, stale, draft = "› 1. list tasks") => {
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
     expect(handleStartupInterstitial("tg-draft", `${stale}\n${draft}`, interstitials, new Set<string>(), projectDir)).toBe("none");

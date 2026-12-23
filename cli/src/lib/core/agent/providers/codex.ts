@@ -32,7 +32,7 @@ const IDLE_PROMPT_PATTERN = /^\s*›(?!(?:[\s\S]*^\s*›)?[ \t]*\d+\.\s)/m;
 // Trust-folder dialog plus the two hook-review screens Codex shows when the
 // installed hook commands change. The folder match ends at its own selected row,
 // so Enter can only confirm that row.
-const TRUST_PATTERN = /trust this folder[^›]*›[ \t]*1\.[ \t]*Trust and continue[ \t]*$/im;
+const TRUST_PATTERN = /trust this folder[^›]*^[ \t]*›[ \t]*1\.[ \t]*Trust and continue[ \t]*$/im;
 const HOOK_REVIEW_PATTERN = /Hooks need review[\s\S]*Trust all and continue/i;
 const HOOK_TRUST_OVERLAY_PATTERN = /Press t to trust all/i;
 
