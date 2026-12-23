@@ -101,6 +101,10 @@ describe('an open list', () => {
     key('Escape')
     await type('@a')
     expect(options()).toEqual(['a.ts'])
+    await type('/rev')
+    key('Escape')
+    await type('/com')
+    expect(options()).toEqual(['compact'])
   })
 
   it.each(['ctrlKey', 'metaKey', 'altKey'])('Enter with %s sends nothing either', async (modifier) => {

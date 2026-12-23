@@ -133,6 +133,8 @@ describe("codex", () => {
     write(join(home, ".codex/skills/long/SKILL.md"), `---\ndescription: x\n---\n${"a".repeat(100_000)}`);
     mkdirSync(join(home, ".codex/skills/pipe"));
     execFileSync("mkfifo", [join(home, ".codex/skills/pipe/SKILL.md")]);
+    write(join(home, ".codex/skills/endless/SKILL.md"), `---\ndescription: x\nfiller: ${"a".repeat(20_000)}\n---\n`);
+    execFileSync("mkfifo", [join(home, ".codex/config.toml")]);
     expect(await names("codex")).toEqual(["long"]);
   }, 2000);
 
@@ -140,6 +142,19 @@ describe("codex", () => {
     for (const name of ["on", "by-name", "by-path"]) skill(join(home, ".codex/skills", name), "description: x");
     write(join(home, ".codex/config.toml"), `[[skills.config]]\nname = "by-name"\nenabled = false\n[[skills.config]]\npath = "${join(home, ".codex/skills/by-path/SKILL.md")}"\nenabled = false\n[[skills.config]]\nname = "on"\nenabled = true\n`);
     expect(await names("codex")).toEqual(["on"]);
+
+    const byName = 'name = "on"\nenabled = false';
+    const byPath = `path = "${join(home, ".codex/skills/on/SKILL.md")}"\nenabled = true`;
+    for (const [rules, listed] of [[[byName, byPath], true], [[byPath, byName], false]] as const) {
+      write(join(home, ".codex/config.toml"), rules.map((rule) => `[[skills.config]]\n${rule}\n`).join(""));
+      expect((await names("codex")).includes("on")).toBe(listed);
+    }
+  });
+
+  it("lists a skill inside the folder of another one", async () => {
+    skill(join(home, ".codex/skills/group"), "description: x");
+    skill(join(home, ".codex/skills/group/child"), "description: x");
+    expect(await names("codex")).toEqual(["child", "group"]);
   });
 
   it("uses the root markers of the config", async () => {
@@ -175,5 +190,7 @@ describe("codex", () => {
 it("reads plain, quoted and folded front matter", () => {
   const front = readFrontMatter('---\nname: a\ndescription: >-\n  one\n  two: three\nquoted: "say \\"hi\\""\nsingle: \'it\'\'s\'\nlong: starts\n  and ends\n---\nname: body\n');
   expect(Object.fromEntries(front)).toEqual({ name: "a", description: "one two: three", quoted: 'say "hi"', single: "it's", long: "starts and ends" });
+  expect(readFrontMatter("---\nd: >-\n  #1 choice\n  for reports\nplain: a#b # c\n---").get("d")).toBe("#1 choice for reports");
+  expect(readFrontMatter("---\nplain: a#b # c\n---").get("plain")).toBe("a#b");
   expect(readFrontMatter("no front matter").size).toBe(0);
 });

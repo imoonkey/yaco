@@ -7,7 +7,7 @@
  *  -> See: `doc/main/cli/providers.md#composer`. */
 
 import type { Dirent } from "node:fs";
-import { access, open, readdir, readFile, realpath, stat } from "node:fs/promises";
+import { access, open, readdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { userHome } from "./provider-home.ts";
@@ -45,32 +45,32 @@ interface ComposerRules extends Omit<Composer, "skills"> {
   /** The name that the provider takes, or null when the user cannot call it.
    *  `place` is the name from its place in the root. */
   nameOf(front: Map<string, string>, place: string): string | null;
-  /** Names, and real paths of `SKILL.md` files, that the user turned off. */
-  hidden(cwd: string): Promise<Set<string>>;
+  /** Tells what the user turned off, by name or by the real path of the file. */
+  hidden(cwd: string): Promise<(name: string, file: string) => boolean>;
 }
 
 type Json = any;
 
 /** A row shows less. Some descriptions are a page long. */
 const DESCRIPTION_MAX = 200;
-const HEAD_BYTES = 16 * 1024;
-/** Folders read in one root. */
+const FRONT_MATTER_BYTES = 16 * 1024;
+const CONFIG_BYTES = 4 * 1024 * 1024;
+/** Folders read in one root, and skills of one catalog. */
 const MAX_DIRS = 2000;
+const MAX_SKILLS = 2000;
+const OPEN_FILES = 32;
 
 // -- Files --
 
-/** Null when it is not there, or cannot be read: the provider then loads nothing too. */
-async function readText(path: string): Promise<string | null> {
-  return readFile(path, "utf-8").catch(() => null);
-}
-
-/** The start of a regular file: a skill can be long, and a pipe never ends. */
-async function readHead(path: string): Promise<string | null> {
+/** The start of a regular file; a pipe would never end. Null when there is none or it
+ *  cannot be read: the provider then loads nothing too. */
+async function readStart(path: string, maxBytes: number): Promise<string | null> {
   try {
-    if (!(await stat(path)).isFile()) return null;
+    const info = await stat(path);
+    if (!info.isFile()) return null;
     const file = await open(path);
     try {
-      const { buffer, bytesRead } = await file.read(Buffer.alloc(HEAD_BYTES), 0, HEAD_BYTES, 0);
+      const { buffer, bytesRead } = await file.read(Buffer.alloc(Math.min(info.size, maxBytes)));
       return buffer.toString("utf-8", 0, bytesRead);
     } finally {
       await file.close();
@@ -82,7 +82,7 @@ async function readHead(path: string): Promise<string | null> {
 
 /** `{}` for a file that is not there or does not parse. */
 async function readConfig(path: string, parse: (text: string) => Json = JSON.parse): Promise<Json> {
-  const text = await readText(path);
+  const text = await readStart(path, CONFIG_BYTES);
   if (text === null) return {};
   try {
     return parse(text) ?? {};
@@ -118,17 +118,20 @@ async function projectDirs(cwd: string, markers: readonly string[] = [".git"]): 
 export function readFrontMatter(text: string): Map<string, string> {
   const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? "";
   const values = new Map<string, string>();
+  const blocks = new Set<string>();
   let key: string | undefined;
   for (const line of block.split(/\r?\n/)) {
     const start = /^([\w-]+):\s*(.*)$/.exec(line);
     if (start) {
       key = start[1]!;
-      values.set(key, start[2]!.replace(/^[>|][+-]?\d?$/, ""));
+      const isBlock = /^[>|][+-]?\d?$/.test(start[2]!.trim());
+      if (isBlock) blocks.add(key);
+      values.set(key, isBlock ? "" : start[2]!);
     } else if (key !== undefined && /^\s+\S/.test(line)) {
       values.set(key, `${values.get(key)} ${line.trim()}`);
     }
   }
-  for (const [name, value] of values) values.set(name, scalar(value.trim()));
+  for (const [name, value] of values) values.set(name, blocks.has(name) ? value.trim() : scalar(value.trim()));
   return values;
 }
 
@@ -144,6 +147,7 @@ interface Found {
   file: string;
   /** From its place in the root. */
   name: string;
+  namespace?: string;
 }
 
 /** Every folder is read once, also when links lead to it again. */
@@ -154,33 +158,40 @@ async function findEntries(root: SkillRoot): Promise<Found[]> {
     if (real === null || seen.has(real) || seen.size >= MAX_DIRS) return [];
     seen.add(real);
     const entries = await listDir(dir);
-    if (!root.commandFiles && entries.some((entry) => entry.name === "SKILL.md")) {
-      return [{ file: join(dir, "SKILL.md"), name: basename(dir) }];
-    }
     const found = await Promise.all(entries.map(async (entry): Promise<Found[]> => {
       const path = join(dir, entry.name);
       if (await isDirectory(path, entry)) return depth > 0 ? visit(path, `${prefix}${entry.name}:`, depth - 1) : [];
-      return root.commandFiles && entry.name.endsWith(".md") ? [{ file: path, name: prefix + entry.name.slice(0, -3) }] : [];
+      if (!root.commandFiles) return entry.name === "SKILL.md" ? [{ file: path, name: basename(dir), namespace: root.namespace }] : [];
+      return entry.name.endsWith(".md") ? [{ file: path, name: prefix + entry.name.slice(0, -3), namespace: root.namespace }] : [];
     }));
     return found.flat();
   };
   return visit(root.path, "", root.depth);
 }
 
-async function readRoot(root: SkillRoot, nameOf: ComposerRules["nameOf"]): Promise<(ComposerEntry & { file: string })[]> {
-  const entries = await Promise.all((await findEntries(root)).map(async ({ file, name }) => {
-    const text = await readHead(file);
-    if (text === null) return [];
-    const front = readFrontMatter(text);
-    const own = nameOf(front, name);
-    if (own === null) return [];
-    return [{
-      name: root.namespace ? `${root.namespace}:${own}` : own,
-      description: (front.get("description") ?? "").slice(0, DESCRIPTION_MAX),
-      file: await realpath(file).catch(() => file),
-    }];
-  }));
-  return entries.flat();
+type Entry = ComposerEntry & { file: string };
+
+async function readEntry({ file, name, namespace }: Found, nameOf: ComposerRules["nameOf"]): Promise<Entry[]> {
+  const text = await readStart(file, FRONT_MATTER_BYTES);
+  if (text === null) return [];
+  const front = readFrontMatter(text);
+  const own = nameOf(front, name);
+  if (own === null) return [];
+  return [{
+    name: namespace ? `${namespace}:${own}` : own,
+    description: (front.get("description") ?? "").slice(0, DESCRIPTION_MAX),
+    file: await realpath(file).catch(() => file),
+  }];
+}
+
+/** A few at a time: each one holds a file open. */
+async function readEntries(found: Found[], nameOf: ComposerRules["nameOf"]): Promise<Entry[]> {
+  const entries: Entry[] = [];
+  for (let i = 0; i < Math.min(found.length, MAX_SKILLS); i += OPEN_FILES) {
+    const batch = found.slice(i, i + OPEN_FILES).map((one) => readEntry(one, nameOf));
+    entries.push(...(await Promise.all(batch)).flat());
+  }
+  return entries;
 }
 
 // -- Claude --
@@ -271,7 +282,7 @@ const COMPOSER_RULES = new Map<string, ComposerRules>([
     ],
     hidden: async (cwd) => {
       const overrides = await claudeSetting(cwd, "skillOverrides");
-      return new Set(Object.keys(overrides).filter((name) => overrides[name] === "off"));
+      return (name) => overrides[name] === "off";
     },
   }],
   ["codex", {
@@ -296,13 +307,13 @@ const COMPOSER_RULES = new Map<string, ComposerRules>([
       ];
       return [...paths.map((path) => ({ path, depth: NESTED_DEPTH })), ...await codexPluginRoots(config)];
     },
+    // The last rule that names the skill decides.
     hidden: async () => {
-      const rules = [(await codexConfig()).skills?.config ?? []].flat().filter((rule: Json) => rule?.enabled === false);
-      const paths = strings(rules.map((rule: Json) => rule.path));
-      return new Set([
-        ...strings(rules.map((rule: Json) => rule.name)),
-        ...await Promise.all(paths.map((path) => realpath(path).catch(() => path))),
-      ]);
+      const rules = [(await codexConfig()).skills?.config ?? []].flat().filter((rule: Json) => rule);
+      const files = await Promise.all(rules.map(({ path }: Json) =>
+        (typeof path === "string" ? realpath(path).catch(() => path) : null)));
+      return (name, file) =>
+        rules.findLast((rule: Json, i: number) => rule.name === name || files[i] === file)?.enabled === false;
     },
   }],
 ]);
@@ -312,13 +323,14 @@ export async function readComposer(providerId: string, cwd: string): Promise<Com
   const rules = COMPOSER_RULES.get(providerId);
   if (!rules) return null;
   const [roots, hidden] = await Promise.all([rules.roots(cwd), rules.hidden(cwd)]);
-  const found = (await Promise.all(roots.map((root) => readRoot(root, rules.nameOf)))).flat();
+  const found = (await Promise.all(roots.map(findEntries))).flat();
+  const entries = await readEntries(found, rules.nameOf);
 
   const files = new Set<string>();
   // A provider keeps its own command when a skill has the same name and prefix.
   const names = new Set(rules.skillPrefix === "/" ? rules.commands.map((command) => command.name) : []);
-  const skills = found.filter(({ name, file }) => {
-    if (hidden.has(name) || hidden.has(file) || /\s/.test(name) || names.has(name) || files.has(file)) return false;
+  const skills = entries.filter(({ name, file }) => {
+    if (hidden(name, file) || /\s/.test(name) || names.has(name) || files.has(file)) return false;
     names.add(name);
     files.add(file);
     return true;

@@ -24,6 +24,13 @@ const readFiles = async (handle: string, signal: AbortSignal) => toFileIndex(awa
 
 const NONE: SearchEntry[] = []
 
+/** `text` starts with the word, longer or shorter than it was. Not so when another word
+ *  replaced it, or the draft was sent. */
+function isSameWord(word: string, text: string): boolean {
+  const now = /^\S*/.exec(text)![0]
+  return now !== '' && (now.startsWith(word) || word.startsWith(now))
+}
+
 export const optionId = (listId: string, index: number) => `${listId}-${index}`
 
 export interface Picker {
@@ -35,8 +42,8 @@ export interface Picker {
 export function usePicker(handle: string, draft: string, enabled: boolean) {
   const [focused, setFocused] = useState(false)
   const [typed, setTyped] = useState<{ text: string; caret: number } | null>(null)
-  /** The word whose list the user closed: its start and its sign. */
-  const [closed, setClosed] = useState<{ start: number; sign: string } | null>(null)
+  /** The word whose list the user closed. */
+  const [closed, setClosed] = useState<{ start: number; word: string } | null>(null)
   const [selected, setSelected] = useState(0)
 
   const catalog = useRefreshed(handle, focused && enabled, fetchComposerCatalog)
@@ -64,7 +71,7 @@ export function usePicker(handle: string, draft: string, enabled: boolean) {
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
     if (step !== 0) setSelected((active + step + items.length) % items.length)
     else if (e.key === 'Enter' || e.key === 'Tab') choose(items[active]!)
-    else if (e.key === 'Escape') setClosed({ start: trigger!.start, sign: draft[trigger!.start]! })
+    else if (e.key === 'Escape') setClosed({ start: trigger!.start, word: draft.slice(trigger!.start, trigger!.end) })
     else return false
     e.preventDefault()
     e.stopPropagation()
@@ -83,8 +90,7 @@ export function usePicker(handle: string, draft: string, enabled: boolean) {
       const { text, caret } = read(e)
       setTyped({ text, caret })
       setSelected(0) // Another query starts at its best match.
-      // The closed word is gone, or it was in a draft that is sent.
-      if (closed && [draft, text].some(value => value[closed.start] !== closed.sign)) setClosed(null)
+      if (closed && ![draft, text].every(value => isSameWord(closed.word, value.slice(closed.start)))) setClosed(null)
     },
     /** The caret moved: the list follows it, or closes. */
     onCaret: (e: SyntheticEvent<HTMLTextAreaElement>) => {
