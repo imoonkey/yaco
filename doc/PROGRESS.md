@@ -4,6 +4,7 @@
 - app: `GET /api/sessions/:handle/chat`, `POST …/send` (409 while `blocked`), `POST …/interrupt` (409 unless `processing`).
 - `sendToSession` passes the message through stdin, for the channels too: a message that starts with `-` no longer parses as a flag. Its timeout is 30 s, was 5 s.
 - `resolveCodexLogPath` returns the newest rollout of a day, was the first. Codex opens a new file for the same session when the user rewinds, so after a rewind on the same day the reply stream, `agent messages` and the turn-state check read the abandoned file. Session labels still use the first.
+- `output-follow` answers `CONFLICT` for a cursor whose log the session has left, and the channels keep a consumed offset only for its own log.
 - **Verification:** cli and server unit suites; the parser over 440 real logs (no leaked tags, no result without its call); a live Claude and a live Codex session through the routes: multi-line send with a leading `-`, a message queued mid-turn (one item), interrupt. Tail page of a 461 MB log: 12 ms with a cold cache.
 
 ## 2026-12-23: One OOM kill no longer ends every agent session
