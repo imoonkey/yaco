@@ -11,17 +11,27 @@ const POLL_MS = 4000
 
 const chat = (page: Page) => page.getByTestId('chat-view')
 
-/** Notes when a text `mark-<n>` was first drawn, in ms of the clock that Node has too. */
+/** Notes when a text `mark-<n>` was first drawn in view, in ms of the clock that Node has too. */
 async function noteMarks(page: Page): Promise<(n: number) => Promise<number>> {
   await page.evaluate(() => {
     const shown: Record<string, number> = {}
     ;(window as unknown as { shown: typeof shown }).shown = shown
+    const inView = (mark: string) => {
+      const scroller = document.querySelector('[data-testid="chat-scroller"]')!
+      const view = scroller.getBoundingClientRect()
+      const row = [...scroller.querySelectorAll('p')].find(p => p.textContent === mark)?.getBoundingClientRect()
+      return !!row && row.height > 0 && row.top >= Math.max(view.top, 0) && row.bottom <= Math.min(view.bottom, innerHeight)
+    }
     new MutationObserver(() => {
       for (const [mark] of document.body.textContent!.matchAll(/mark-\d+(?!\d)/g)) {
         if (mark in shown) continue
         shown[mark] = 0
-        // The second frame begins after the first one, with the text, was drawn.
-        requestAnimationFrame(() => requestAnimationFrame(() => { shown[mark] = performance.timeOrigin + performance.now() }))
+        // The frame after one that has it in view: that one was drawn.
+        const look = () => requestAnimationFrame(() => {
+          if (inView(mark)) requestAnimationFrame(() => { shown[mark] = performance.timeOrigin + performance.now() })
+          else look()
+        })
+        look()
       }
     }).observe(document.body, { childList: true, subtree: true, characterData: true })
   })
@@ -76,8 +86,8 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
           delays.push(await shownAt(n) - written)
         }
         delays.sort((a, b) => a - b)
-        const at = (part: number) => Math.round(delays[Math.ceil(delays.length * part) - 1]!)
-        const result = `p50 ${at(0.5)} ms, p95 ${at(0.95)} ms, max ${at(1)} ms`
+        const at = (part: number) => delays[Math.ceil(delays.length * part) - 1]!
+        const result = `p50 ${at(0.5).toFixed()} ms, p95 ${at(0.95).toFixed()} ms, max ${at(1).toFixed()} ms`
         console.log(`append to screen, ${provider}, ${phone ? 'phone' : 'desktop'}: ${result}`)
         expect(at(0.95), result).toBeLessThanOrEqual(300)
       })

@@ -57,7 +57,8 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
     let timer: ReturnType<typeof setTimeout> | undefined
     // What is held is another log now. It stays on screen until its replacement is read.
     let stale = false
-    let reading = false
+    /** A signal waits for the next run: one is at work, or the last one failed. */
+    let holdSignals = false
     /** A signal came after the read of newer items began, so that read can have missed it. */
     let signaled = false
     const hold = (next: Transcript) => {
@@ -93,23 +94,24 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
     // Two steps with a failure each: history that cannot be read must not hold up
     // the replies.
     const run = async (): Promise<void> => {
-      reading = true
+      holdSignals = true
       const [older] = await Promise.allSettled([readOlder()])
       if (abort.signal.aborted) return
       signaled = false
       const [newer] = await Promise.allSettled([readNewer()])
       if (abort.signal.aborted) return
-      const anyFailed = older.status === 'rejected' || newer.status === 'rejected'
+      const newerFailed = newer.status === 'rejected'
+      const anyFailed = older.status === 'rejected' || newerFailed
       setFailed(anyFailed)
-      reading = false
+      holdSignals = newerFailed
       const pause = busy ? BUSY_POLL_MS : IDLE_POLL_MS
       const readMore = older.status === 'fulfilled' && older.value
-      timer = setTimeout(run, signaled ? 0 : anyFailed ? IDLE_POLL_MS : readMore ? OLDER_PAUSE_MS : pause)
+      timer = setTimeout(run, signaled && !newerFailed ? 0 : anyFailed ? IDLE_POLL_MS : readMore ? OLDER_PAUSE_MS : pause)
     }
     const unlisten = addSSEListener('chat', ({ data }) => {
       if (data !== handle) return
       signaled = true
-      if (reading) return
+      if (holdSignals) return
       clearTimeout(timer)
       void run()
     })

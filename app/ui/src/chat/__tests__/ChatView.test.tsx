@@ -862,6 +862,23 @@ describe('polling', () => {
     expect(screen.getByText('just missed')).toBeTruthy()
     expect(api.fetchChatPage).toHaveBeenCalledTimes(2)
   })
+  it('signals do not shorten the wait after a failed read', async () => {
+    mount()
+    await tick()
+    let fail = () => {}
+    api.fetchChatPage.mockClear().mockImplementation(() => new Promise((_, reject) => { fail = () => reject(new Error('500')) }))
+    signal('a-1')
+    await tick()
+    signal('a-1') // During the read that fails.
+    fail()
+    await tick()
+    await tick(2000)
+    signal('a-1') // During the wait.
+    await tick(1999)
+    expect(api.fetchChatPage).toHaveBeenCalledTimes(1)
+    await tick(1)
+    expect(api.fetchChatPage).toHaveBeenCalledTimes(2)
+  })
   it('a hidden or closed chat reads nothing on a signal', async () => {
     const { update, unmount } = mount()
     await tick()

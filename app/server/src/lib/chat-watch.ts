@@ -16,9 +16,9 @@ export const LEASE_MS = 10_000
 export const JOIN_MS = 50
 
 interface Lease {
-  /** The file: a new log has another one, and so has a replaced log of the same name.
-   *  Null when it was moved or deleted, because the next file can get its number. */
-  ino: number | null
+  /** The device and inode: a new log has others, and so has a replaced log of the same
+   *  name. Null when it was moved or deleted, because the next file can get its number. */
+  file: string | null
   watcher: FSWatcher
   expiry: NodeJS.Timeout
   signal?: NodeJS.Timeout
@@ -38,22 +38,22 @@ function release(handle: string): void {
 /** Keep a watch on `path`, the log that `handle` has now, for `LEASE_MS`. A log that is
  *  another file than before, also under the same name, is watched in its place. */
 export async function watchChatLog(handle: string, path: string | null): Promise<void> {
-  const ino = path && await stat(path).then(file => file.ino, () => null)
+  const file = path && await stat(path).then(({ dev, ino }) => `${dev}:${ino}`, () => null)
   // No await from here on: two reads at once must not both add a watch.
   const held = leases.get(handle)
-  if (held?.ino && held.ino === ino) {
+  if (held?.file && held.file === file) {
     held.expiry.refresh()
     return
   }
   // A second client still shows the log before this one.
   if (held) broadcastChat(handle)
   release(handle)
-  if (!path || !ino) return
+  if (!path || !file) return
   try {
     const watcher = watch(path, { persistent: false }, (event) => {
       const lease = leases.get(handle)
       if (lease?.watcher !== watcher) return
-      if (event === 'rename') lease.ino = null
+      if (event === 'rename') lease.file = null
       lease.signal ??= setTimeout(() => {
         lease.signal = undefined
         broadcastChat(handle)
@@ -63,7 +63,7 @@ export async function watchChatLog(handle: string, path: string | null): Promise
       console.warn(`[chat-watch] the watch on ${path} failed:`, err)
       if (leases.get(handle)?.watcher === watcher) release(handle)
     })
-    leases.set(handle, { ino, watcher, expiry: setTimeout(() => release(handle), LEASE_MS).unref() })
+    leases.set(handle, { file, watcher, expiry: setTimeout(() => release(handle), LEASE_MS).unref() })
   } catch (err) {
     console.warn(`[chat-watch] cannot watch ${path}:`, err)
   }

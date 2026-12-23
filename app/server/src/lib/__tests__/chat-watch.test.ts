@@ -26,7 +26,7 @@ vi.mock('node:fs', async (original) => {
 const sameInode = vi.hoisted(() => ({ on: false }))
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>()
-  return { ...fs, stat: async (path: string) => { const file = await fs.stat(path); return sameInode.on ? { ...file, ino: 7 } : file } }
+  return { ...fs, stat: async (path: string) => { const file = await fs.stat(path); return sameInode.on ? { ...file, ino: 7, dev: path.includes('mount') ? 2 : 1 } : file } }
 })
 
 import { addSSEClient, removeSSEClient } from '../notify'
@@ -114,6 +114,18 @@ describe('the watched file', () => {
     appendFileSync(next, 'new\n')
     await settle()
     expect(signals).toEqual(['a', 'a'])
+  })
+
+  it('moves to a log on another device that has the same inode number', async () => {
+    sameInode.on = true
+    const next = join(dir, 'mount.jsonl')
+    writeFileSync(next, '')
+    await watchChatLog('a', log)
+    await watchChatLog('a', next)
+    signals = []
+    appendFileSync(next, 'new\n')
+    await settle()
+    expect(signals).toEqual(['a'])
   })
 
   it.each([

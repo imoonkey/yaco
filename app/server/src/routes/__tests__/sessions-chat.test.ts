@@ -103,9 +103,12 @@ describe('GET /:handle/chat', () => {
     const signals: string[] = []
     const client = (event: string, data: string) => { if (event === 'chat') signals.push(data) }
     addSSEClient(client)
-    await sessionRoutes.request('/reader/chat')
-    appendFileSync(join(home, '.claude', 'projects', CWD.replace(/[^a-zA-Z0-9-]/g, '-'), 'id-reader.jsonl'), '{}\n')
-    await vi.waitFor(() => expect(signals).toEqual(['reader']))
+    writeState('watched', 'idle')
+    const log = join(home, '.claude', 'projects', CWD.replace(/[^a-zA-Z0-9-]/g, '-'), 'id-watched.jsonl')
+    writeFileSync(log, '')
+    await sessionRoutes.request('/watched/chat')
+    appendFileSync(log, '{}\n')
+    await vi.waitFor(() => expect(signals).toEqual(['watched']))
     removeSSEClient(client)
   })
 

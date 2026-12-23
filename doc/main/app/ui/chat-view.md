@@ -47,8 +47,8 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 **Signal.** The server watches only the logs that a Chat reads now (`chat-watch.ts`). It joins the changes of 50 ms and sends the SSE event `chat` with the session handle and no content. The client then reads after its offset, as a poll does; a signal during a read gives one more read after it. Append to screen, local, 40 samples for each provider and layout: p50 85 ms, p95 93 ms.
 
 - **Lease.** Each `/chat` read keeps the watch of its session for 10 s. A closed or hidden chat and a closed tab read no more, so the watch ends without a goodbye. All readers of a session share one watch.
-- **Which file.** Each read compares the file that the reader resolved with the watched one, by inode. So the watch follows a `/clear`, the new rollout of a Codex rewind, and a replaced file, and the other clients get a signal. The first look at a new file is a poll: 1 s while busy, 4 s while idle. A log that does not exist has no watch until a read finds it.
-- **Fallback.** The poll does not depend on the state of SSE or of the watch. A lost signal is at most 4 s late.
+- **Which file.** Each read compares the file that the reader resolved with the watched one, by device and inode. So the watch follows a `/clear`, the new rollout of a Codex rewind, and a replaced file, and the other clients get a signal. The first look at a new file is a poll: 1 s while busy, 4 s while idle. A log that does not exist has no watch until a read finds it.
+- **Fallback.** The poll does not depend on the state of SSE or of the watch. When a signal is lost, the next read starts at most 4 s after the answer to the last one. After a failed read, signals wait for the retry.
 
 **Merge rule.** A page is appended when its `logId` is that of the page held and its `start` is the offset that was asked for. If not, it replaces everything, and the list starts new: scroll, freeze and open rows are those of one content. This one rule covers `/clear`, a resume, a truncated log and a long sleep.
 

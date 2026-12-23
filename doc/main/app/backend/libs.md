@@ -213,7 +213,7 @@ Watches the provider logs that a visible Chat reads now.
 
 **Exports**: `watchChatLog()`, `stopChatWatches()`, `LEASE_MS`, `JOIN_MS`
 
-- `watchChatLog(handle, path)` — called by each `/chat` read, before the log is read. It sets or renews one `fs.watch` on that file for 10 s, never on a folder. Another inode moves the watch.
+- `watchChatLog(handle, path)` — called by each `/chat` read, before the log is read. It sets or renews one `fs.watch` on that file for 10 s, never on a folder. Another file (device and inode) moves the watch.
 - Changes of 50 ms are joined into one `broadcastChat(handle)`. The window is fixed, so steady writes do not hold it back.
 - A watch that cannot be set (`ENOSPC`) or fails is logged; the poll of the chat goes on. -> See: [../ui/chat-view.md](../ui/chat-view.md#transcript)
 
