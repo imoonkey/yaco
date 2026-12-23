@@ -2,10 +2,10 @@
 
 > What `yaco-cli` may publish for in-process use, and the audit that decides it.
 
-Last updated: 2026-12-23 (`core/agent/transcript`, the chat page read; prior: 2026-09-17 yaco-dir-layout: `core/paths` publishes the fixed-layout constants, `core/worktree`'s closure gains `paths/project.ts`; prior history-read-land) · Code: `cli/test/unit/export-audit.test.ts`, `cli/test/helpers/export-closure.ts`, `cli/test/bench/{history,summary}-stall.ts` · Parent: [README.md](README.md)
+Last updated: 2026-12-23 (`core/agent/input-box`, the input box parser; prior: `core/agent/transcript`, the chat page read; prior: 2026-09-17 yaco-dir-layout: `core/paths` publishes the fixed-layout constants, `core/worktree`'s closure gains `paths/project.ts`; prior history-read-land) · Code: `cli/test/unit/export-audit.test.ts`, `cli/test/helpers/export-closure.ts`, `cli/test/bench/{history,summary}-stall.ts` · Parent: [README.md](README.md)
 
 `app/server` imports all exported subpaths in process today —
-`core/paths`, `core/task`, `core/agent`, `core/agent/messages`,
+`core/paths`, `core/task`, `core/agent`, `core/agent/input-box`, `core/agent/messages`,
 `core/agent/summaries`, `core/agent/transcript`, `core/agent/tmux-escape`,
 `core/worktree`, and the `core/result` / `core/errors`
 failure vocabulary that shared reads answer in. Each import is a piece of the
@@ -130,6 +130,10 @@ the message read reaches `output.ts` for provider log paths. The tailer is now
   `history.ts`, whose provider scans are unbounded, nor `session-state.ts`,
   which is a mutation module: the sessions are explicit inputs.
   -> See: [providers.md](providers.md#session-summaries)
+
+- **`core/agent/input-box`** publishes the input box parser. It is pure: the caller
+  makes the pane capture, so a tmux process stays on the app's own async helper.
+  -> See: [providers.md](providers.md#input-box)
 
 - **`core/agent/transcript`** publishes one verb, `readChatPage`, and the shape of
   its cursor, page and items. The record parsers (`providers/transcript-items.ts`)

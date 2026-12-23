@@ -102,6 +102,8 @@ Pick the form by situation:
   `yaco agent start <provider> "prompt" --name <handle> --wait`.
 - **Follow-up turn**:
   `yaco agent send <handle> "message" --wait`.
+  `CONFLICT` means that the TUI input box holds unsent text, or that a dialog
+  opened: nothing was sent. `capture` it, and leave the text to its author.
 
 `start --wait` and `send --wait` resolve the correct provider-log origin
 internally (from-start for a new session, a pre-send cursor for a follow-up, the

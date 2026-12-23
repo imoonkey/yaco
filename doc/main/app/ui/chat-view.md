@@ -6,7 +6,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 - The chat/terminal setting of a device and its toggle
 - Transcript polling, page merge, tool groups, scroll behaviour
-- The composer, the life of a sent message, Stop, the blocked card
+- The composer, the life of a sent message, Stop, the blocked card, the suggested reply
 
 ## Does Not Own
 
@@ -48,8 +48,8 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 
 | Session status | Foot row | Input |
 |---|---|---|
-| `processing` | Working… and Stop; nothing if the last item is an interrupt | enabled, the agent queues the text |
-| `idle` | empty | enabled |
+| `processing` | Working… and Stop; nothing after a Stop until a message is sent | enabled, the agent queues the text |
+| `idle` | the suggested reply, or empty | enabled |
 | `blocked` | empty; a card above shows the reason and "Open Terminal" | disabled |
 | `starting` | Starting… | disabled |
 | `crashed` | Crashed (exit code) | disabled |
@@ -57,8 +57,21 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 **The input is enabled only while `idle` or `processing`, as a safety rule.** A send ends with Enter, and Enter accepts an open permission or startup dialog. The server refuses such a send too (409).
 
 - Desktop: Enter sends, Shift+Enter is a new line. Mobile: Enter is a new line. Enter during IME composition never sends.
-- The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. The draft is also in localStorage (`yaco-chat-draft:<handle>`), so a reload keeps it. Dictated text is added to the draft and is not sent.
+- The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. The draft and the sent messages are also in localStorage (`yaco-chat-draft:<handle>`, `yaco-chat-sent:<handle>`), so a reload keeps them. Dictated text is added to the draft and is not sent.
 - Stop sends one Escape and is then disabled until the status or the last item changes, or 3 s pass. A double Escape opens the rewind dialog of Claude.
 - The root carries `data-terminal-surface`, so that the keyboard shrinks the layout as it does for the terminal. -> See: [mobile.md](mobile.md#virtual-keyboard)
 
-**Sent messages.** One message at a time goes to the terminal: two sends would type into one input box. A sent message is a dimmed bubble until a newer `user` item has the same text, whitespace aside. Each `user` item settles one message, but not before the answer to its request: another client can have sent the same text. If the server refuses the send (4xx), the text returns to the draft with the error. A send that fails in another way (a timeout, a lost connection) can still have arrived: its text returns too, unless the log shows it. If the agent is idle for 15 s and does not log it, the bubble says "Not confirmed. Check Terminal." and can be dismissed; the 15 s start again when the chat is mounted again. A message that starts with `/` also says that menus open in Terminal, because a TUI menu gives no `blocked` status.
+**Sent messages.** One message at a time goes to the terminal: two sends would type into one input box. Send and Stop wait for each other too: an Escape must not fall between a paste and its Enter. A sent message is a dimmed bubble until a newer `user` item has the same text, whitespace aside. Each `user` item settles one message, but not before the answer to its request: another client can have sent the same text. If the server refuses the send (4xx), the text returns to the draft with the error. A send that fails in another way (a timeout, a lost connection) can still have arrived: its text returns too, unless the log shows it. If the agent is idle for 15 s and does not log it, the bubble says "Not confirmed. Check Terminal." and can be dismissed; the 15 s start again when the chat is mounted again. A message that starts with `/` also says that menus open in Terminal, because a TUI menu gives no `blocked` status.
+
+**Messages that wait.** A message sent while the agent works says "Queued" until the log shows it. The log cannot give the waiting text after a reload: Codex does not log it, and Claude logs none during `/compact`. So the sent messages come from localStorage, and only the device that sent one shows it. When the newest page starts after the oldest waiting message, older pages are read until that offset is covered. Before that, no record settles a waiting message, and its 15 s do not start.
+
+| Case | Claude Code 2.1.357 | Codex 0.180.0 |
+|---|---|---|
+| Sent during a turn | waits for the end of a tool call or of the turn | logged at once |
+| Sent during `/compact` | waits; then each is its own message | waits; then all are ONE message, which settles all their bubbles |
+| Stop while messages wait | they are sent at once, each on its own | during a turn: they are in the log, with no reply. During `/compact`: all go into the TUI input box as one text |
+| Stop before the first output | the prompt can go back into the TUI input box | the prompt stays in the log |
+
+**Text in the input box of the terminal.** A send would join it. `yaco agent send` refuses instead (409), and the text returns to the draft with the reason. After a Stop, the server looks at the box once. If it holds text, Chat says so, and all messages that waited say "Not confirmed. Check Terminal.": they can be in that box. The user sends or deletes the text in Terminal.
+
+**Suggested reply.** Claude Code can show a next prompt as dim text in its empty input box. It is only on the screen. `useSuggestion` asks for it 1, 3 and 8 s after the session became idle, for a visible chat only, and three times at most for each idle period: each look is a tmux process. The foot row shows it while the draft is empty. A tap, or Tab in the input, puts it in the draft; it is never sent by itself. A pane that is too narrow cuts it off, and then there is none. Codex has no such feature.

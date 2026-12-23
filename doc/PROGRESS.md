@@ -1,3 +1,12 @@
+## 2026-12-23: Queued chat messages are safe, and Chat offers Claude's suggested reply
+
+- A message sent while the agent works says "Queued", also after a reload. Sent messages are in localStorage.
+- A send does not join text that is in the TUI input box: `yaco agent send` refuses with `CONFLICT`, and the text returns to the Chat draft. A Stop that puts text back into that box says so.
+- A Claude session stays `processing` during a long `/compact`. Before, it became `idle` after 15 s.
+- The next prompt that Claude suggests is in the foot row of the composer. A tap or Tab puts it in the draft.
+- **Why:** a waiting message was visible nowhere after a reload, and text from two places became one message.
+- **Verification:** live Claude and Codex sessions at phone and desktop size: two waiting messages, Stop, `/compact`, reload, text typed in the terminal.
+
 ## 2026-12-23: Chat shows Claude's updates and recap, and keeps the draft
 
 - Claude logs the text it shows between tool calls as `thinking` with `thinkingDisplay: "updates"`. Chat now shows it; it was missing. Thinking that the terminal hides stays hidden.

@@ -54,7 +54,7 @@ Adapter responsibilities, by capability:
 | Capability | Required? | Owns |
 |---|---|---|
 | `command` | yes | launch command (`build`), resume canonicalization (`normalizeResumeArgs`), name-flag policy (`normalizeStartArgs`/`postStartInputs`), live rename (`renameInputs`), trust/review prompts (`startupInterstitials` — each may carry a fail-closed `guard`+`blockReason`; see [lifecycle.md](lifecycle.md#startup-trust-gating-codex-hooks-review)) |
-| `detection` | yes | `idlePatterns` / `busyPatterns` for screen-scrape status fallback; `inputPromptPatterns` / `inputEmptyPatterns` / `inputPlaceholderStylePatterns` for safe internal slash-command delivery |
+| `detection` | yes | `idlePatterns` / `busyPatterns` for screen-scrape status fallback. The input box has its own rules: [Input Box](#input-box) |
 | `sessionId` | yes | pending sentinel, session-id env keys, start-resolution strategy, `resolve` from provider storage |
 | `hooks` | optional | hook events, install/merge, config path, install probe (drives `install` + `doctor`) |
 | `terminal` | optional | provider-runtime / headless-PTY terminal compatibility (see below) |
@@ -372,6 +372,23 @@ to the implementation this replaces).
 `node:sqlite` admission), [read-path.md](read-path.md) (what this cutover
 measured and how to roll it back), `test/bench/summary-stall.ts` (the starvation
 bound and the query's own measurement).
+
+## Input Box
+
+`providers/input-box.ts` reads what the input box of a TUI holds from a pane capture
+with its escape sequences. The last prompt glyph on the screen is the live one. Text
+that the TUI shows in an empty box differs from typed text only in style, which is
+read at the first character of the text: dim or gray for Claude, dim for Codex, whose
+typed text has an explicit colour.
+
+| Function | Answer | Consumer |
+|---|---|---|
+| `isInputEmpty` | a box is visible and holds no typed text | internal slash commands, `agent start` |
+| `hasTypedInput` | a box is visible and holds typed text | `agent send`, the app after a Stop |
+| `suggestedReply` | the next prompt that Claude suggests; not `Try "…"`, not the queue hint, not a text cut off with `…` | the app |
+
+A screen with no box is neither empty nor typed. Codex draws no border, so a draft
+that starts with two blank lines reads as empty.
 
 ## Chat Transcript
 

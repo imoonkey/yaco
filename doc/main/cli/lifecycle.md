@@ -256,8 +256,8 @@ menu (`› 1. Trust and continue`). The last `›` on the screen is the live one
 - `idlePatterns` rejects a `›` that is, or stands above, a numbered row. A
   numbered draft in the composer (`› 1. …`) looks the same as a menu row, so the
   screen fallback does not read it as idle either.
-- `inputPromptPatterns` matches each `›`. An open menu thus counts as occupied
-  input, and `/rename` waits for it to close.
+- The input box rules match each `›`. An open menu thus counts as occupied input,
+  and `/rename` waits for it to close.
 
 - **guard passes** → YACO accounts for the entire effective hook set as its own
   → auto-press the keys; the session boots to `idle` as before.
