@@ -27,7 +27,7 @@ import { getProvider } from "../../lib/core/agent/providers/index.ts";
 import { validateName } from "../../lib/core/agent/model.ts";
 import { waitForInputEmptyThenSend } from "../../lib/core/agent/tmux.ts";
 import { start, extractResume, requireProviderExecutable } from "./start.ts";
-import { send } from "./send.ts";
+import { sendExclusive } from "./send.ts";
 import { capture } from "./capture.ts";
 import { kill } from "./kill.ts";
 import { markCrashed } from "./mark-crashed.ts";
@@ -368,11 +368,11 @@ export async function handleAgent(
         // turn); it fails rather than risk replaying an old final answer when a
         // resolved session's cursor is only momentarily unresolved.
         const origin = await resolveSendWaitOrigin(name);
-        send(name, message);
+        await sendExclusive(name, message);
         const result = await waitForAgentCompletion(name, origin, { timeoutMs: parsed.options.timeoutMs });
         return dual(parsed.options.json || opts.json, result, () => result.text);
       }
-      send(name, message);
+      await sendExclusive(name, message);
       return dual(
         parsed.options.json || opts.json,
         { sent: { name, length: message.length } },

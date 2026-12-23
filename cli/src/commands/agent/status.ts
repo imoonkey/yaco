@@ -195,6 +195,11 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
 
     if (stale && state.status === "processing") {
       const ts = await turnStateFromTranscript(backfilled);
+      // Claude logs a `/compact` only when it is done: until then the log ends with the
+      // turn before it, and only the screen shows the work.
+      if (ts?.status === "idle" && !ts.idleReason && isPaneBusy(handle)) {
+        return { dead: false, state: backfilled, persist: changed ? backfilled : null, stamp };
+      }
       if (ts) {
         const corrected = applyTranscriptState(backfilled, ts);
         return {
@@ -238,6 +243,14 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
       return { dead: false, state: backfilled, persist: changed ? backfilled : null, stamp };
     }
     return { dead: false, state: synthesizeState(handle, probe), persist: null, stamp };
+  }
+}
+
+function isPaneBusy(handle: string): boolean {
+  try {
+    return !isIdle(capturePane(handle, 15));
+  } catch {
+    return false; // No screen to contradict the log.
   }
 }
 

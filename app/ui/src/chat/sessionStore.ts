@@ -10,11 +10,13 @@ export interface ChatSession {
   sent: SentMessage[]
   /** The log that was read last; `sent` is checked against it. */
   logId: string | null
+  /** How far back that log was read. */
+  readFrom: number
   /** The state of the session in which Stop was tapped; null when it can be again. */
   stoppedAt: string | null
 }
 
-const EMPTY: ChatSession = { draft: '', sent: [], logId: null, stoppedAt: null }
+const EMPTY: ChatSession = { draft: '', sent: [], logId: null, readFrom: 0, stoppedAt: null }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()
 
@@ -29,8 +31,8 @@ const sentKey = (handle: string) => `yaco-chat-sent:${handle}`
 function loadSent(handle: string): SentMessage[] {
   try {
     const sent = JSON.parse(localStorage.getItem(sentKey(handle)) ?? '[]') as SentMessage[]
-    // The answer to a request that was out at the reload never comes.
-    return sent.map(m => (m.state === 'sending' ? { ...m, state: 'pending' } : m))
+    // The answer to a request that was out at the reload never comes: the log decides.
+    return sent.filter(m => !m.seen).map(m => (m.state === 'sending' ? { ...m, state: 'pending' } : m))
   } catch (e) {
     console.warn('[chat] cannot read the sent messages:', e)
     return []

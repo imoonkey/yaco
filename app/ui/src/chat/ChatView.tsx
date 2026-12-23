@@ -46,33 +46,29 @@ export interface ChatViewProps {
 
 export function ChatView({ session, isMobile, visible, focused, insertText, insertKey }: ChatViewProps) {
   const { name, status } = session
-  const { draft, sent, stoppedAt } = useChatSession(name)
+  const { draft, sent, readFrom, stoppedAt } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
   const settle = useCallback((page: Transcript) => {
-    updateChatSession(name, s => ({ sent: unsettled(s.sent, page), logId: page.logId }))
-  }, [name])
-  // A message can be logged while the page is away, further back than the newest page.
-  const firstAfter = useCallback(() => {
-    const waiting = getChatSession(name).sent.filter(m => m.logId !== null)
-    return waiting.length > 0 ? Math.min(...waiting.map(m => m.after)) : null
+    updateChatSession(name, s => ({ sent: unsettled(s.sent, page), logId: page.logId, readFrom: page.start }))
   }, [name])
   const { page, failed } = useChatTranscript(name, {
     visible,
     busy: status === 'processing' || sent.some(m => m.state !== 'unconfirmed'),
-    wantOlder: nearStart,
+    // A message can be logged while the page is away, further back than the newest page.
+    wantOlder: nearStart || sent.some(m => m.state === 'pending' && m.after < readFrom),
     onRead: settle,
-    firstAfter,
   })
 
   const lastItem = page?.items.at(-1)
-  // One value for each state of the session.
-  const stateKey = `${session.statusEnteredAt} ${lastItem?.key}`
-  /** The state in which a Stop left text in the input box of the terminal. */
+  /** The status in which a Stop left text in the input box of the terminal. */
   const [heldAt, setHeldAt] = useState<string | null>(null)
-  // After an interrupt the hooks can report `processing` for another minute, and
-  // after one that gave the prompt back, for ever.
-  const working = page !== null && status === 'processing' && lastItem?.kind !== 'interrupted' && heldAt !== stateKey
+  // The prompt came back unanswered: Claude logs no interrupt, and stays `processing`.
+  const returned = heldAt === (session.statusEnteredAt ?? '') && lastItem?.kind === 'user'
+  // After an interrupt the hooks can report `processing` for another minute. A message
+  // sent since then is new work, also when the log does not show it, as a `/compact`.
+  const stopped = (lastItem?.kind === 'interrupted' || returned) && !sent.some(m => m.state === 'pending')
+  const working = page !== null && status === 'processing' && !stopped
 
   // --- Send -----------------------------------------------------------------
 
@@ -115,6 +111,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
 
   // One Escape for each state of the session: a second one opens the rewind dialog
   // of Claude.
+  const stateKey = `${session.statusEnteredAt} ${lastItem?.key}`
   const stop = async () => {
     setError(null)
     updateChatSession(name, () => ({ stoppedAt: stateKey }))
@@ -123,7 +120,12 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
     })), STOP_LOCK_MS)
     try {
       const { inputHeld } = await interruptSession(name)
-      if (inputHeld) setHeldAt(stateKey)
+      if (!inputHeld) return
+      setHeldAt(session.statusEnteredAt ?? '')
+      // What waited can be in that box now. If not, the log settles it.
+      updateChatSession(name, s => ({
+        sent: s.sent.map(m => (m.state === 'pending' ? { ...m, state: 'unconfirmed' } : m)),
+      }))
     } catch (e) {
       // 409: the turn ended before the tap arrived.
       if (!(e instanceof ApiError && e.status === 409)) setError(`Could not stop: ${errorText(e)}`)

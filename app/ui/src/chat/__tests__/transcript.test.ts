@@ -81,6 +81,14 @@ describe('sent messages', () => {
     expect(ids(unsettled([...second, sent(3, 'other')], now))).toEqual([2, 3])
     expect(ids(unsettled(second, page(0, 300, [user(120, 'go'), user(200, 'go')])))).toEqual([])
   })
+  it('settles all messages that the agent took as one', () => {
+    const waiting = [sent(1, '/compact'), sent(2, 'one'), sent(3, 'two\nlines'), sent(4, 'three', 250)]
+    const log = page(0, 300, [user(200, 'one\ntwo\nlines')])
+    expect(ids(unsettled(waiting, log))).toEqual([1, 4])
+    // Not a record from before the last of them, and not one with a message left out.
+    expect(ids(unsettled([sent(1, 'one'), sent(2, 'two\nlines', 250)], log))).toEqual([1, 2])
+    expect(ids(unsettled([sent(1, 'one'), sent(2, 'x'), sent(3, 'two\nlines')], log))).toEqual([1, 2, 3])
+  })
   it('drops all messages when the log changes', () => {
     expect(ids(unsettled([sent(1, '/clear')], page(0, 10, [], 'next')))).toEqual([])
   })

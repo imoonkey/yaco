@@ -20,6 +20,9 @@ interface Style {
 
 interface BoxRules {
   prompt: RegExp;
+  /** The first line below the box. Codex draws no border, so a draft of it that
+   *  starts with two blank lines reads as empty. */
+  end: RegExp;
   isPlaceholder(style: Style): boolean;
   /** Placeholders that suggest no reply. Null: the TUI suggests none at all. */
   fixedHints: RegExp | null;
@@ -28,12 +31,13 @@ interface BoxRules {
 const BOX_RULES = new Map<string, BoxRules>([
   ["claude", {
     prompt: /^❯/,
+    end: /^[^ ]/,
     isPlaceholder: (style) => style.dim || style.gray,
     fixedHints: /^(Try "|Press up to edit queued )/,
   }],
   // Its typed text has an explicit colour of the terminal theme, which can be gray.
   // A menu row (`› 1. Yes`) reads as typed text, so an open menu is an occupied box.
-  ["codex", { prompt: /^\s*›/, isPlaceholder: (style) => style.dim, fixedHints: null }],
+  ["codex", { prompt: /^\s*›/, end: /^$/, isPlaceholder: (style) => style.dim, fixedHints: null }],
 ]);
 
 /** The live screen: a prompt further up is history. */
@@ -77,11 +81,11 @@ export function readInputBox(rawPane: string, providerId: string): InputBox | nu
   const at = lines.findLastIndex((line) => rules.prompt.test(line));
   if (at === -1) return null;
 
-  const after = lines.slice(at + 1);
-  const end = after.findIndex((line) => !/^ {2,}\S/.test(line));
-  const text = [lines[at]!.replace(rules.prompt, ""), ...after.slice(0, end === -1 ? undefined : end)]
+  const below = lines.slice(at + 1).findIndex((line) => rules.end.test(line.trimEnd()));
+  const end = below === -1 ? lines.length : at + 1 + below;
+  const text = [lines[at]!.replace(rules.prompt, ""), ...lines.slice(at + 1, end)]
     .map((line) => line.trim()).join("\n").trim();
-  const beforeText = /^(?:\x1b\[[\d;]*m|[\s❯›])*/.exec(rawLines[at]!)![0];
+  const beforeText = /^(?:\x1b\[[\d;]*m|[\s❯›])*/.exec(rawLines.slice(at, end).join("\n"))![0];
   return { text, placeholder: text !== "" && rules.isPlaceholder(styleAfter(beforeText)) };
 }
 

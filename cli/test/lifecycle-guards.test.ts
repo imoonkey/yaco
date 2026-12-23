@@ -8,7 +8,6 @@ import { tmpdir } from "os";
 import { stateDir } from "../src/lib/core/agent/session-state.ts";
 import { encodeClaudeCwd } from "../src/lib/core/project/encode.ts";
 import { isInputEmpty } from "../src/lib/core/agent/providers/input-box.ts";
-import { stripAnsi } from "../src/lib/core/agent/model.ts";
 
 // Redirect the session-state dir to a tmp fixture for this suite so a clean
 // CI box (no YACO_AGENT_SESSIONS_DIR / YACO_HOME set) doesn't drop test state into
@@ -204,7 +203,8 @@ vi.mock("../src/lib/core/agent/session-id.ts", async (importOriginal) => ({
 // Real imports (depend on mocked modules above)
 // ---------------------------------------------------------------------------
 
-import { send } from "../src/commands/agent/send.ts";
+import { send, sendExclusive } from "../src/commands/agent/send.ts";
+import { acquireLock } from "../src/lib/core/task/lock.ts";
 import { list, reconcileSession, resolveSession, status } from "../src/commands/agent/status.ts";
 import { start } from "../src/commands/agent/start.ts";
 import {
@@ -376,6 +376,22 @@ describe("G8: reconcile stale-detection consistency", () => {
     expect(result).not.toBeNull();
     expect(result!.status).toBe("processing");
     expect(readState(handle)?.status).toBe("processing");
+  });
+
+  it.each([
+    ["processing", "✢ Compacting conversation… (45s · ↓ 2.1k tokens)\n\n❯\u00a0Press up to edit queued messages\n  esc to interrupt"],
+    ["idle", "● Done\n\n❯\u00a0"],
+  ])("reads a stale Claude session as %s when its log says idle and its screen is %j", async (expected, screen) => {
+    const handle = `${TEST_PREFIX}-g8-compact-${expected}`;
+    trackHandle(handle);
+    const state = makeState({ handle, provider: "claude", status: "processing", sessionId: `claude-${handle}` });
+    writeState(state);
+    writeClaudeTranscript(state, [claudeAssistantLine("end_turn")]);
+    utimesSync(statePath(handle), new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+    m.config.captureOutput = screen;
+
+    expect((await reconcileSession(handle))?.status).toBe(expected);
+    expect(readState(handle)?.status).toBe(expected);
   });
 
   it("falls back to capture-idle for stale processing state", async () => {
@@ -675,6 +691,36 @@ describe("G10: send optimistic processing hint", () => {
     Object.defineProperty(m.config, "captureOutput", { get: () => screens.shift() ?? "❯\u00a0" });
 
     send(handle, "second");
+    expect(m.sendKeysCaptures).toHaveLength(1);
+  });
+
+  it("refuses when a dialog opens during the look at the input box, and keeps its status", () => {
+    const handle = `${TEST_PREFIX}-g10-dialog`;
+    trackHandle(handle);
+    writeState(makeState({ handle, status: "idle" }));
+    Object.defineProperty(m.config, "captureOutput", {
+      get: () => {
+        writeState(makeState({ handle, status: "blocked", blockReason: "permission" }));
+        return "Allow this command?";
+      },
+    });
+
+    expect(() => send(handle, "test")).toThrow(expect.objectContaining({ code: "CONFLICT" }));
+    expect(m.sendKeysCaptures).toHaveLength(0);
+    expect(readState(handle)?.status).toBe("blocked");
+  });
+
+  it("waits for another sender of the same session", async () => {
+    const handle = `${TEST_PREFIX}-g10-lock`;
+    trackHandle(handle);
+    writeState(makeState({ handle, status: "idle" }));
+    const other = await acquireLock(join(stateDir(), `.send-${handle}`));
+
+    const sent = sendExclusive(handle, "test");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(m.sendKeysCaptures).toHaveLength(0);
+    other.release();
+    await sent;
     expect(m.sendKeysCaptures).toHaveLength(1);
   });
 

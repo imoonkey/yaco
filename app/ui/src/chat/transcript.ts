@@ -124,22 +124,36 @@ const normalized = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 /** The sent messages that `page` does not show. A logged message settles one sent
  *  message, and those sent after it can only match later records, so the same text
- *  sent twice waits for two. A new log drops them, because their offsets say nothing
+ *  sent twice waits for two. It settles several when it is their texts in a row: Codex
+ *  submits what waited during a `/compact` as one message. A new log drops them, because their offsets say nothing
  *  about it, but not one that is still on its way: its text may have to come back.
  *  A message sent before there was a log belongs to the first one. */
 export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
   let floor = 0
-  const open = sent.flatMap(message => {
+  /** Messages before this index are settled by a record of several. */
+  let joined = 0
+  const recordOf = (text: string, after: number) => page.items.find(item =>
+    item.kind === 'user' && offsetOf(item) >= after && normalized(item.text) === text)
+
+  const open = sent.flatMap((message, i) => {
+    if (i < joined) return []
     const sending = message.state === 'sending'
     if (message.logId !== null && message.logId !== page.logId) return sending ? [message] : []
     if (message.seen) return [message]
     const after = Math.max(message.after, floor)
     const text = normalized(message.text)
-    const match = page.items.find(item =>
-      item.kind === 'user' && offsetOf(item) >= after && normalized(item.text) === text)
+    const match = recordOf(text, after)
     if (match) {
       floor = offsetOf(match) + 1
       return sending ? [{ ...message, seen: true as const }] : []
+    }
+    for (let end = i + 1, row = text; !sending && end < sent.length && sent[end]!.state !== 'sending'; end++) {
+      row += ` ${normalized(sent[end]!.text)}`
+      const record = recordOf(row, Math.max(sent[end]!.after, floor))
+      if (!record) continue
+      floor = offsetOf(record) + 1
+      joined = end + 1
+      return []
     }
     return [after === message.after && message.logId === page.logId ? message : { ...message, after, logId: page.logId }]
   })

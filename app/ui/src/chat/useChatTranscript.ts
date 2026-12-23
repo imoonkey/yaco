@@ -25,15 +25,12 @@ export interface TranscriptOptions {
   wantOlder: boolean
   /** Called with the transcript after each read that changed it. Must be stable. */
   onRead: (transcript: Transcript) => void
-  /** Offset that the first read must reach back to, or null for the newest page.
-   *  Must be stable. */
-  firstAfter: () => number | null
 }
 
 /** Reads `handle` while `visible`. A change of an option starts the loop again at
  *  once and drops a request in flight. The state is one session's: key the component
  *  that calls this by handle. */
-export function useChatTranscript(handle: string, { visible, busy, wantOlder, onRead, firstAfter }: TranscriptOptions): {
+export function useChatTranscript(handle: string, { visible, busy, wantOlder, onRead }: TranscriptOptions): {
   /** Null until the first page arrives. */
   page: Transcript | null
   /** The last request failed; what was read stays. */
@@ -66,8 +63,7 @@ export function useChatTranscript(handle: string, { visible, busy, wantOlder, on
     }
     const readNewer = async (): Promise<void> => {
       const current = held.current
-      const after = current ? current.end : firstAfter()
-      const newer = await fetchChatPage(handle, after === null ? null : { after }, abort.signal)
+      const newer = await fetchChatPage(handle, current && { after: current.end }, abort.signal)
       if (!abort.signal.aborted) hold(mergeNewer(current, newer))
     }
     // Two steps with a failure each: history that cannot be read must not hold up
@@ -88,7 +84,7 @@ export function useChatTranscript(handle: string, { visible, busy, wantOlder, on
       abort.abort()
       clearTimeout(timer)
     }
-  }, [handle, polling, busy, wantOlder, onRead, firstAfter])
+  }, [handle, polling, busy, wantOlder, onRead])
 
   return { page, failed }
 }

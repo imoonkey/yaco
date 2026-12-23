@@ -1,13 +1,28 @@
+import { join } from "node:path";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { hasTypedInput } from "../../lib/core/agent/providers/input-box.ts";
 import { capturePane, sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
-import { readState, writeState } from "../../lib/core/agent/session-state.ts";
-import { validateName, setStatus } from "../../lib/core/agent/model.ts";
+import { readState, stateDir, writeState } from "../../lib/core/agent/session-state.ts";
+import { validateName, setStatus, type SessionState } from "../../lib/core/agent/model.ts";
+import { withLock } from "../../lib/core/task/lock.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 
 /** The TUI can still show the message that was sent just before this one. */
 const TYPED_INPUT_WAIT_MS = 1500;
 const TYPED_INPUT_POLL_MS = 150;
+const SEND_LOCK_TIMEOUT_MS = 5000;
+
+const takesText = (state: SessionState | null) => state?.status === "idle" || state?.status === "processing";
+
+/** One sender at a time for each session, over all processes: the look at the input
+ *  box, the paste and the Enter are several steps. */
+export function sendExclusive(name: string, message: string): Promise<void> {
+  validateName(name);
+  return withLock(join(stateDir(), `.send-${name}`), () => send(name, message), {
+    timeoutMs: SEND_LOCK_TIMEOUT_MS,
+    command: "yaco agent send",
+  });
+}
 
 /** Refuse to send while the input box holds text that somebody typed: the paste
  *  would join it, and the Enter would submit both as one message. */
@@ -37,10 +52,15 @@ export function send(name: string, message: string): void {
   // blocked(trust): sending text neither grants a permission nor approves a
   // trust screen, so flipping those would hide a real "needs you" state — they
   // clear only via a real hook / startup transition.
-  const state = readState(name);
+  let state = readState(name);
   // A `blocked` or `starting` screen shows a dialog, whose rows look like input.
-  if (state?.status === "idle" || state?.status === "processing") {
+  if (state && takesText(state)) {
     assertNoTypedInput(name, state.provider);
+    // The look takes time, and Enter would accept a dialog that opened meanwhile.
+    state = readState(name);
+    if (!takesText(state)) {
+      throw new CliError(ErrCode.CONFLICT, `the session is now ${state?.status ?? "gone"}`);
+    }
   }
   const previousStatus = state?.status;
   const previousReason = state?.blockReason;

@@ -44,6 +44,9 @@ describe("typed text", () => {
     ["claude", claude("\x1b[39m❯\u00a0\x1b[38;5;210mu\x1b[38;5;216ml\x1b[38;5;222mtrathink\x1b[39m"), "ultrathink"],
     ["claude", claude("\x1b[39m❯\u00a0line one\n  line two"), "line one\nline two"],
     ["claude", claude("\x1b[39m❯\u00a0\n  line two"), "line two"],
+    ["claude", claude("\x1b[39m❯\u00a0\n\n  after two blank lines"), "after two blank lines"],
+    // The box is gray while Claude works; the typed text on its second line is not.
+    ["claude", claude("\x1b[38;5;240m❯\u00a0\n  \x1b[39mtyped below"), "typed below"],
     ["codex", codex(`${CODEX_GLYPH}K-one: reply GAMMA.\n  K-two: reply DELTA.`), "K-one: reply GAMMA.\nK-two: reply DELTA."],
     // A theme whose text colour is a pure gray.
     ["codex", codex("\x1b[1m›\x1b[0m\x1b[38;2;90;90;90m typed"), "typed"],
