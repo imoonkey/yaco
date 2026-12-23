@@ -2,7 +2,7 @@ import { execFileSync, execSync, spawn } from "child_process";
 import { readFileSync } from "fs";
 import { cgroupEscapePrefix, cgroupLeaf, needsCgroupEscape } from "./tmux-escape.ts";
 import { listProviders } from "./providers/index.ts";
-import { isInputEmpty } from "./providers/idle.ts";
+import { isInputEmpty } from "./providers/input-box.ts";
 import { stripAnsi } from "./model.ts";
 import { sleepSync } from "../sleep.ts";
 import { yacoExecutable } from "../../../package-root.ts";
@@ -485,8 +485,7 @@ export type InputGatedSendResult = "sent" | "queued" | "timeout" | "missing";
 
 export function isPaneInputEmpty(handle: string, providerId: string): boolean {
   try {
-    const raw = capturePane(handle, 80, true);
-    return isInputEmpty(stripAnsi(raw), providerId, raw);
+    return isInputEmpty(capturePane(handle, 80, true), providerId);
   } catch {
     return false;
   }

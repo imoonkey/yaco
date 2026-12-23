@@ -1,19 +1,21 @@
 import { Hono } from 'hono'
 import { PENDING_SESSION_ID } from '../lib/constants'
 import { getHistory } from '../lib/history'
-import { closeAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, startAgentSession } from '../lib/agent'
+import { closeAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, startAgentSession, YacoCommandError } from '../lib/agent'
 import { loadProjects } from '../lib/projects'
 import { invalidateSummaryCache, resolveSessionSummaries } from '../lib/session-summary'
-import { captureSessionText, closeShellSession, listShellSessions, sendEscapeToSession, startShellSession } from '../lib/terminal'
+import { captureSessionScreen, captureSessionText, closeShellSession, listShellSessions, sendEscapeToSession, startShellSession } from '../lib/terminal'
 import { SESSION_NAME_RE } from '../lib/session-names'
 import { readSessionState } from '../lib/session-state'
 import { fail } from '../lib/response'
 import { extractWorktreeSlug } from '../lib/worktree'
 import { isPathDescendantOrEqual } from '../lib/agent'
 import { emitRefresh } from '../lib/notify'
+import { hasTypedInput, suggestedReply, suggestsReplies } from 'yaco-cli/core/agent/input-box'
 import { readChatPage, type ChatCursor } from 'yaco-cli/core/agent/transcript'
 import { WORKTREES_DIR } from 'yaco-cli/core/paths'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 const app = new Hono()
 
@@ -191,9 +193,41 @@ app.post('/:handle/send', async (c) => {
     await sendToSession(handle, text)
     return c.json({})
   } catch (e) {
+    // Text that somebody typed waits in the input box; nothing was sent.
+    if (e instanceof YacoCommandError && e.code === 'CONFLICT') return fail(c, 409, e.reason)
     return fail(c, 500, e instanceof Error ? e.message : String(e))
   }
 })
+
+/** The reply that the TUI suggests in its empty input box, or null. It is only on the
+ *  screen, so this costs one tmux process: ask for it seldom. */
+app.get('/:handle/suggestion', async (c) => {
+  const handle = c.req.param('handle')
+  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
+  const state = await readSessionState(handle)
+  if (!state) return fail(c, 404, `no agent session named "${handle}"`)
+  if (state.status !== 'idle' || !suggestsReplies(state.provider)) return c.json({ text: null })
+  try {
+    return c.json({ text: suggestedReply(await captureSessionScreen(handle), state.provider) })
+  } catch (e) {
+    return fail(c, 500, e instanceof Error ? e.message : String(e))
+  }
+})
+
+/** Time for the TUI to put a stopped prompt back into its input box. */
+const INPUT_RETURN_MS = 500
+
+/** True when the input box holds text after a Stop: a TUI can put a prompt that it
+ *  did not start, or that waited, back there. */
+async function inputHeldAfterStop(handle: string, provider: string): Promise<boolean> {
+  await sleep(INPUT_RETURN_MS)
+  try {
+    return hasTypedInput(await captureSessionScreen(handle), provider)
+  } catch (e) {
+    console.warn(`[sessions] cannot read the input box of ${handle} after a stop:`, e)
+    return false // The stop itself worked, and the next send looks again.
+  }
+}
 
 app.post('/:handle/interrupt', async (c) => {
   const handle = c.req.param('handle')
@@ -203,7 +237,7 @@ app.post('/:handle/interrupt', async (c) => {
   if (state.status !== 'processing') return fail(c, 409, 'session is not processing')
   try {
     await sendEscapeToSession(handle)
-    return c.json({})
+    return c.json({ inputHeld: await inputHeldAfterStop(handle, state.provider) })
   } catch (e) {
     return fail(c, 500, e instanceof Error ? e.message : String(e))
   }

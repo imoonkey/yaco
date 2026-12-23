@@ -307,6 +307,16 @@ export async function sendEscapeToSession(sessionName: string): Promise<void> {
   await runTmux(['send-keys', '-t', tmuxPaneTarget(sessionName), 'Escape'])
 }
 
+/** The visible screen of a session's pane, with its colour and style escapes. */
+export async function captureSessionScreen(sessionName: string): Promise<string> {
+  const result = await tmux(['capture-pane', '-p', '-e', '-t', tmuxPaneTarget(sessionName)])
+  if (result.error) throw result.error
+  if (result.status !== 0) {
+    throw new Error(`tmux capture-pane failed: ${result.stderr.trim() || `exit ${result.status}`}`)
+  }
+  return result.stdout
+}
+
 /** Plain text of a session's pane: the last `lines` lines of scrollback plus the
  *  visible screen, soft-wrapped lines joined back together (`-J`) so copied text
  *  reads as the program wrote it, trailing blank lines dropped. */

@@ -7,7 +7,7 @@ import { join } from "path";
 import { tmpdir } from "os";
 import { stateDir } from "../src/lib/core/agent/session-state.ts";
 import { encodeClaudeCwd } from "../src/lib/core/project/encode.ts";
-import { isInputEmpty } from "../src/lib/core/agent/providers/idle.ts";
+import { isInputEmpty } from "../src/lib/core/agent/providers/input-box.ts";
 import { stripAnsi } from "../src/lib/core/agent/model.ts";
 
 // Redirect the session-state dir to a tmp fixture for this suite so a clean
@@ -153,7 +153,7 @@ vi.mock("../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
       m.sendKeysCaptures.push({ handle, stateAtCallTime: null });
       return "queued";
     }
-    if (!isInputEmpty(stripAnsi(m.config.captureOutput), providerId, m.config.captureOutput)) return "queued";
+    if (!isInputEmpty(m.config.captureOutput, providerId)) return "queued";
     captureSendKeys(handle, text);
     return "sent";
   },
@@ -654,6 +654,38 @@ describe("G10: send optimistic processing hint", () => {
 
     // State file still processing after send
     expect(readState(handle)?.status).toBe("processing");
+  });
+
+  it.each(["idle", "processing"] as const)("refuses while %s when the input box holds typed text, and changes nothing", (status) => {
+    const handle = `${TEST_PREFIX}-g10-typed-${status}`;
+    trackHandle(handle);
+    writeState(makeState({ handle, status }));
+    m.config.captureOutput = "❯\u00a0half a thought";
+
+    expect(() => send(handle, "test")).toThrow(expect.objectContaining({ code: "CONFLICT" }));
+    expect(m.sendKeysCaptures).toHaveLength(0);
+    expect(readState(handle)?.status).toBe(status);
+  });
+
+  it("sends when the text of the message before it leaves the box", () => {
+    const handle = `${TEST_PREFIX}-g10-leaves`;
+    trackHandle(handle);
+    writeState(makeState({ handle, status: "processing" }));
+    const screens = ["❯\u00a0first", "❯\u00a0first"];
+    Object.defineProperty(m.config, "captureOutput", { get: () => screens.shift() ?? "❯\u00a0" });
+
+    send(handle, "second");
+    expect(m.sendKeysCaptures).toHaveLength(1);
+  });
+
+  it("answers a question whose selected row looks like typed text", () => {
+    const handle = `${TEST_PREFIX}-g10-row`;
+    trackHandle(handle);
+    writeState(makeState({ handle, status: "blocked", blockReason: "question" }));
+    m.config.captureOutput = "❯ 1. Red\n  2. Blue";
+
+    send(handle, "1");
+    expect(m.sendKeysCaptures).toHaveLength(1);
   });
 
   it("reverts optimistic hint on sendKeys failure", async () => {

@@ -1,6 +1,28 @@
-import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
+import { CliError, ErrCode } from "../../lib/core/errors.ts";
+import { hasTypedInput } from "../../lib/core/agent/providers/input-box.ts";
+import { capturePane, sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
 import { readState, writeState } from "../../lib/core/agent/session-state.ts";
 import { validateName, setStatus } from "../../lib/core/agent/model.ts";
+import { sleepSync } from "../../lib/core/sleep.ts";
+
+/** The TUI can still show the message that was sent just before this one. */
+const TYPED_INPUT_WAIT_MS = 1500;
+const TYPED_INPUT_POLL_MS = 150;
+
+/** Refuse to send while the input box holds text that somebody typed: the paste
+ *  would join it, and the Enter would submit both as one message. */
+function assertNoTypedInput(name: string, providerId: string): void {
+  const deadline = Date.now() + TYPED_INPUT_WAIT_MS;
+  while (hasTypedInput(capturePane(name, 80, true), providerId)) {
+    if (Date.now() >= deadline) {
+      throw new CliError(
+        ErrCode.CONFLICT,
+        "the input box of the terminal holds unsent text; send or delete it there first",
+      );
+    }
+    sleepSync(TYPED_INPUT_POLL_MS);
+  }
+}
 
 export function send(name: string, message: string): void {
   validateName(name);
@@ -16,6 +38,10 @@ export function send(name: string, message: string): void {
   // trust screen, so flipping those would hide a real "needs you" state — they
   // clear only via a real hook / startup transition.
   const state = readState(name);
+  // A `blocked` or `starting` screen shows a dialog, whose rows look like input.
+  if (state?.status === "idle" || state?.status === "processing") {
+    assertNoTypedInput(name, state.provider);
+  }
   const previousStatus = state?.status;
   const previousReason = state?.blockReason;
   const createdAt = state?.createdAt;

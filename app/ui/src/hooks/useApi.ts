@@ -491,8 +491,14 @@ export async function sendToSession(name: string, text: string): Promise<void> {
   await postJson(`/sessions/${encodeURIComponent(name)}/send`, { text })
 }
 
-export async function interruptSession(name: string): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/interrupt`)
+/** `inputHeld`: the input box of the terminal holds text after the stop. */
+export function interruptSession(name: string): Promise<{ inputHeld: boolean }> {
+  return postJson(`/sessions/${encodeURIComponent(name)}/interrupt`)
+}
+
+/** The reply that the agent's TUI suggests now, or null. */
+export async function fetchSuggestion(name: string, signal: AbortSignal): Promise<string | null> {
+  return (await fetchJson<{ text: string | null }>(`/sessions/${encodeURIComponent(name)}/suggestion`, signal)).text
 }
 
 export async function closeSession(name: string): Promise<void> {

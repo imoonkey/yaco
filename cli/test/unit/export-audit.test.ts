@@ -379,6 +379,27 @@ const EXPECTED: Record<string, ExpectedExport> = {
       ],
     },
   },
+  // Pure: it parses a pane capture that the caller made, and spawns nothing.
+  "./core/agent/input-box": {
+    files: [
+      "src/lib/core/agent/model.ts",
+      "src/lib/core/agent/providers/input-box.ts",
+      "src/lib/core/agent/words.ts",
+      "src/lib/core/errors.ts",
+      "src/lib/core/result.ts",
+    ],
+    externals: ["node:crypto"],
+    names: {
+      "src/lib/core/agent/providers/input-box.ts": [
+        "InputBox",
+        "hasTypedInput",
+        "isInputEmpty",
+        "readInputBox",
+        "suggestedReply",
+        "suggestsReplies",
+      ],
+    },
+  },
   // The one chat-transcript read. It pages by byte offset, so its cost follows
   // the page and not the log. Its closure is the provider log-path half of
   // `providers/output.ts` plus the line parser; the record parsers stay module

@@ -1,6 +1,7 @@
 // What the user has under way in a session: the unsent draft, the messages that the
 // log does not show yet, and the Stop lock. It lives outside the pane, so a switch
-// of view or tab keeps it. The draft is also in localStorage, so a reload keeps it.
+// of view or tab keeps it. The draft and the sent messages are also in localStorage,
+// so a reload keeps them: a message that waits in the TUI may be in no log.
 import { useCallback, useSyncExternalStore } from 'react'
 import type { SentMessage } from './transcript'
 
@@ -23,22 +24,33 @@ function subscribe(listener: () => void): () => void {
 }
 
 const draftKey = (handle: string) => `yaco-chat-draft:${handle}`
+const sentKey = (handle: string) => `yaco-chat-sent:${handle}`
+
+function loadSent(handle: string): SentMessage[] {
+  try {
+    const sent = JSON.parse(localStorage.getItem(sentKey(handle)) ?? '[]') as SentMessage[]
+    // The answer to a request that was out at the reload never comes.
+    return sent.map(m => (m.state === 'sending' ? { ...m, state: 'pending' } : m))
+  } catch (e) {
+    console.warn('[chat] cannot read the sent messages:', e)
+    return []
+  }
+}
 
 export function getChatSession(handle: string): ChatSession {
   const held = sessions.get(handle)
   if (held) return held
-  const draft = localStorage.getItem(draftKey(handle))
-  const session = draft ? { ...EMPTY, draft } : EMPTY
+  const session = { ...EMPTY, draft: localStorage.getItem(draftKey(handle)) ?? '', sent: loadSent(handle) }
   sessions.set(handle, session)
   return session
 }
 
-function saveDraft(handle: string, draft: string): void {
+function save(key: string, value: string): void {
   try {
-    if (draft) localStorage.setItem(draftKey(handle), draft)
-    else localStorage.removeItem(draftKey(handle))
+    if (value) localStorage.setItem(key, value)
+    else localStorage.removeItem(key)
   } catch (e) {
-    console.warn('[chat] cannot save the draft:', e) // The storage is full; typing goes on.
+    console.warn(`[chat] cannot save ${key}:`, e) // The storage is full; typing goes on.
   }
 }
 
@@ -47,7 +59,8 @@ export function updateChatSession(handle: string, change: (session: ChatSession)
   const next = { ...session, ...change(session) }
   if ((Object.keys(next) as (keyof ChatSession)[]).every(key => next[key] === session[key])) return
   sessions.set(handle, next)
-  if (next.draft !== session.draft) saveDraft(handle, next.draft)
+  if (next.draft !== session.draft) save(draftKey(handle), next.draft)
+  if (next.sent !== session.sent) save(sentKey(handle), next.sent.length > 0 ? JSON.stringify(next.sent) : '')
   for (const listener of listeners) listener()
 }
 

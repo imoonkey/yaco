@@ -48,9 +48,12 @@ beforeAll(async () => {
   stub(join(bin, 'yaco'), `
     printf '%s\\n' "$@" > '${calls}/yaco.argv'
     cat > '${calls}/yaco.stdin'
+    [ -e '${calls}/typed' ] && { echo '{"ok":false,"error":{"code":"CONFLICT","message":"the box holds text"}}' >&2; exit 1; }
     [ -e '${calls}/fail' ] && { echo '{"ok":false,"error":{"code":"INTERNAL","message":"no pane"}}' >&2; exit 5; }
     echo '{"ok":true,"data":{}}'`)
-  stub(join(bin, 'tmux'), `printf '%s\\n' "$*" >> '${calls}/tmux.argv'`)
+  stub(join(bin, 'tmux'), `printf '%s\\n' "$*" >> '${calls}/tmux.argv'
+    [ "$1" = capture-pane ] && { [ -e '${calls}/screen' ] || exit 1; cat '${calls}/screen'; }
+    exit 0`)
   process.env.HOME = home
   process.env.YACO_HOME = join(home, 'yaco')
   process.env.YACO_PATH = join(bin, 'yaco')
@@ -143,6 +146,14 @@ describe('POST /:handle/send', () => {
     expect(recorded('yaco.argv')).toBeNull()
   })
 
+  it('answers 409 with the reason when the input box holds typed text', async () => {
+    writeState('worker', 'idle')
+    writeFileSync(join(calls, 'typed'), '')
+    const res = await post('/worker/send', { text: 'hi' })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'the box holds text' })
+  })
+
   it('answers 404 for an unknown session and 500 with the reason when the send fails', async () => {
     expect((await post('/ghost/send', { text: 'hi' })).status).toBe(404)
     writeState('worker', 'idle')
@@ -167,11 +178,27 @@ describe('POST /:handle/resume', () => {
   })
 })
 
+const GHOST = '\x1b[39m❯\u00a0\x1b[38;5;240mRun the tests.\x1b[39m\n'
+
 describe('POST /:handle/interrupt', () => {
-  it('presses Escape once', async () => {
+  it.each([
+    ['a returned prompt', '❯\u00a0write a poem\n', true],
+    ['an empty box', '❯\u00a0\n', false],
+    ['a hint', GHOST, false],
+  ])('presses Escape once, then reports %s', async (_what, screen, inputHeld) => {
     writeState('worker', 'processing')
-    expect((await post('/worker/interrupt')).status).toBe(200)
-    expect(recorded('tmux.argv')).toBe('send-keys -t =worker: Escape\n')
+    writeFileSync(join(calls, 'screen'), screen)
+    const res = await post('/worker/interrupt')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ inputHeld })
+    expect(recorded('tmux.argv')).toBe('send-keys -t =worker: Escape\ncapture-pane -p -e -t =worker:\n')
+  })
+
+  it('is a success when only the look at the input box fails', async () => {
+    writeState('worker', 'processing')
+    const res = await post('/worker/interrupt')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ inputHeld: false })
   })
 
   it.each(['idle', 'blocked', 'starting', 'crashed'])('refuses with 409 while %s, and presses nothing', async (status) => {
@@ -182,5 +209,34 @@ describe('POST /:handle/interrupt', () => {
 
   it('answers 404 for an unknown session', async () => {
     expect((await post('/ghost/interrupt')).status).toBe(404)
+  })
+})
+
+describe('GET /:handle/suggestion', () => {
+  const get = async (handle: string) => {
+    const res = await sessionRoutes.request(`/${handle}/suggestion`)
+    return { status: res.status, body: await res.json() }
+  }
+
+  it('reads the suggested reply of an idle session from one capture', async () => {
+    writeState('worker', 'idle')
+    writeFileSync(join(calls, 'screen'), GHOST)
+    expect(await get('worker')).toEqual({ status: 200, body: { text: 'Run the tests.' } })
+    expect(recorded('tmux.argv')).toBe('capture-pane -p -e -t =worker:\n')
+  })
+
+  it.each([['processing', 'claude'], ['blocked', 'claude'], ['idle', 'codex']])(
+    'is null and spawns nothing for a %s %s session', async (status, provider) => {
+      writeState('worker', status, { provider })
+      writeFileSync(join(calls, 'screen'), GHOST)
+      expect(await get('worker')).toEqual({ status: 200, body: { text: null } })
+      expect(recorded('tmux.argv')).toBeNull()
+    })
+
+  it('answers 404 for an unknown session, 400 for a bad name, 500 without a pane', async () => {
+    expect((await get('ghost')).status).toBe(404)
+    expect((await get('bad%2Fname')).status).toBe(400)
+    writeState('worker', 'idle')
+    expect((await get('worker')).status).toBe(500)
   })
 })

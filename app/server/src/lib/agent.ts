@@ -175,6 +175,19 @@ function parseFailureEnvelope(tail: string): { code: string; message: string } |
   return null
 }
 
+/** A `yaco` command that failed with its own error envelope. */
+export class YacoCommandError extends Error {
+  readonly code: string
+  /** The message of the CLI, without the command around it. */
+  readonly reason: string
+
+  constructor(what: string, failure: { code: string; message: string }) {
+    super(`yaco ${what} failed [${failure.code}]: ${failure.message}`)
+    this.code = failure.code
+    this.reason = failure.message
+  }
+}
+
 /** Spawn `yaco agent <args> --json` and return the unwrapped `data`.
  *  Throws with the structured CLI error message on `{ok:false}` envelopes
  *  or non-zero exit. Per app↔CLI contract, every spawn from app/server
@@ -197,7 +210,7 @@ async function runYacoAgentJson(args: string[], timeoutMs: number, what: string,
     // caller saw the opaque `exit <code>: <stderr>` and the translation was
     // dead code for as long as it has existed.
     const failure = tail ? parseFailureEnvelope(tail) : null
-    if (failure) throw new Error(`yaco ${what} failed [${failure.code}]: ${failure.message}`)
+    if (failure) throw new YacoCommandError(what, failure)
     throw e
   }
   return parseYacoEnvelope(raw, what)

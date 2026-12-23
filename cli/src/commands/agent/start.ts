@@ -9,7 +9,8 @@ import {
   startOscColorQueryResponder,
 } from "../../lib/core/agent/tmux.ts";
 import { getProvider } from "../../lib/core/agent/providers/index.ts";
-import { isIdle, isInputEmpty } from "../../lib/core/agent/providers/idle.ts";
+import { isIdle } from "../../lib/core/agent/providers/idle.ts";
+import { isInputEmpty } from "../../lib/core/agent/providers/input-box.ts";
 import type { StartupInterstitial, TuiProvider } from "../../lib/core/agent/providers/types.ts";
 import {
   buildDefaultSessionName,
@@ -210,7 +211,7 @@ function waitForInputTaken(pane: StartupPane): boolean {
   return pollStartup(
     pane,
     (status) => status === "blocked",
-    (output, raw) => isInputEmpty(output, pane.prov.id, raw),
+    (_output, raw) => isInputEmpty(raw, pane.prov.id),
   );
 }
 

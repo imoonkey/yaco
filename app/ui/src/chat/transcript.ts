@@ -110,6 +110,8 @@ export interface SentMessage {
   id: number
   text: string
   state: 'sending' | 'pending' | 'unconfirmed'
+  /** The agent was at work when it was sent, so it waits its turn. */
+  queued: boolean
   /** The log and its end when the message was sent: it is recorded after that. */
   logId: string | null
   after: number

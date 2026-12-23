@@ -10,7 +10,7 @@ import { ChatView, type ChatViewProps } from '../ChatView'
 import { updateChatSession } from '../sessionStore'
 import type { ChatItem, ChatPage } from '../transcript'
 
-const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn() }))
+const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn() }))
 vi.mock('../../hooks/useApi', () => api)
 
 const item = (offset: number, content: object) => ({ key: `${offset}:0`, ts: null, ...content }) as ChatItem
@@ -61,9 +61,10 @@ beforeEach(() => {
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
   api.sendToSession.mockReset().mockResolvedValue(undefined)
-  api.interruptSession.mockReset().mockResolvedValue(undefined)
+  api.interruptSession.mockReset().mockResolvedValue({ inputHeld: false })
+  api.fetchSuggestion.mockReset().mockResolvedValue(null)
 })
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
+afterEach(() => { vi.resetModules(); localStorage.clear(); cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('session status', () => {
   it('a blocked session takes no text and points to the terminal', async () => {
@@ -270,7 +271,7 @@ describe('sending', () => {
     type('/model')
     fireEvent.click(button('Send'))
     await tick(20_000)
-    expect(screen.getByText('Menus open in Terminal')).toBeTruthy()
+    expect(screen.getByText('Queued · Menus open in Terminal')).toBeTruthy()
     update({ status: 'idle' })
     await tick(14_000)
     expect(screen.queryByText(/Not confirmed/)).toBeNull()
@@ -302,6 +303,123 @@ describe('sending', () => {
     update({}, { insertText: 'the parser', insertKey: 2 })
     expect(input().value).toBe('look at\nthe parser')
     expect(api.sendToSession).not.toHaveBeenCalled()
+  })
+})
+
+describe('a message that waits its turn', () => {
+  const sentText = () => screen.getByTestId('chat-sent').textContent
+
+  it('is Queued while the agent works, and a message to an idle agent is not', async () => {
+    const { update } = mount({ status: 'processing' })
+    await tick()
+    type('then run it')
+    enter()
+    await tick()
+    expect(sentText()).toBe('then run itQueued')
+    await tick(60_000)
+    expect(sentText()).toBe('then run itQueued')
+    log = { ...log, items: [...log.items, user(10, 'then run it')], end: 20 }
+    await tick(1000)
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+
+    update({ status: 'idle' })
+    type('and now this')
+    enter()
+    await tick()
+    update({ status: 'processing', statusEnteredAt: 't1' })
+    expect(sentText()).toBe('and now this')
+  })
+
+  it('is there after a reload, and settles on a record older than the newest page', async () => {
+    const first = mount({ status: 'processing' })
+    await tick()
+    type('then run it')
+    enter()
+    await tick()
+    first.unmount()
+
+    vi.resetModules() // A reload: the memory is gone, localStorage stays.
+    const reloaded = await import('../ChatView')
+    const view = render(<reloaded.ChatView session={session({ status: 'processing' })} isMobile={false} visible focused={false} />)
+    await tick()
+    expect(sentText()).toBe('then run itQueued')
+    view.unmount()
+
+    vi.resetModules()
+    const later = await import('../ChatView')
+    log = { ...log, items: [user(10, 'then run it'), user(500, 'newest')], start: 500, end: 600 }
+    render(<later.ChatView session={session()} isMobile={false} visible focused={false} />)
+    await tick()
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+    expect(screen.getByText('newest')).toBeTruthy()
+    expect(localStorage.getItem('yaco-chat-sent:a-1')).toBeNull()
+  })
+
+  it('a send that was out at a reload waits for the log', async () => {
+    api.sendToSession.mockReturnValue(new Promise(() => {}))
+    mount()
+    await tick()
+    type('run it')
+    enter()
+    vi.resetModules()
+    const { getChatSession } = await import('../sessionStore')
+    expect(getChatSession('a-1').sent).toMatchObject([{ text: 'run it', state: 'pending' }])
+  })
+
+  it('a Stop that leaves text in the terminal says so and ends Working', async () => {
+    api.interruptSession.mockResolvedValue({ inputHeld: true })
+    const { update } = mount({ status: 'processing' })
+    await tick()
+    fireEvent.click(button('Stop'))
+    await tick()
+    expect(screen.getByRole('alert').textContent).toMatch(/input box in Terminal holds unsent text/)
+    expect(screen.queryByText('Working…')).toBeNull()
+    update({ status: 'processing', statusEnteredAt: 't1' })
+    expect(screen.getByText('Working…')).toBeTruthy()
+    type('go on')
+    enter()
+    await tick()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('suggested reply', () => {
+  const suggestion = () => screen.queryByTestId('chat-suggestion')
+  const tab = (fields: object = {}) => fireEvent.keyDown(input(), { key: 'Tab', ...fields })
+
+  it('a tap or Tab puts it in the draft and sends nothing', async () => {
+    api.fetchSuggestion.mockResolvedValue('Run the tests.')
+    mount()
+    await tick(1000)
+    fireEvent.click(suggestion()!)
+    expect(input().value).toBe('Run the tests.')
+    expect(suggestion()).toBeNull()
+    expect(tab()).toBe(true) // Not taken: the browser moves the focus.
+    type('')
+    expect(tab({ shiftKey: true })).toBe(true)
+    expect(input().value).toBe('')
+    expect(tab()).toBe(false)
+    expect(input().value).toBe('Run the tests.')
+    expect(api.sendToSession).not.toHaveBeenCalled()
+  })
+
+  it('looks three times for each idle period, stops at the first hit, and never while busy or hidden', async () => {
+    const { update } = mount({ status: 'processing' })
+    await tick(20_000)
+    update({ status: 'idle' }, { visible: false })
+    await tick(20_000)
+    expect(api.fetchSuggestion).not.toHaveBeenCalled()
+    update({ status: 'idle' }, { visible: true })
+    await tick(60_000)
+    expect(api.fetchSuggestion).toHaveBeenCalledTimes(3)
+
+    api.fetchSuggestion.mockResolvedValue('Next.')
+    update({ status: 'idle', statusEnteredAt: 't1' }, { visible: true })
+    await tick(60_000)
+    expect(api.fetchSuggestion).toHaveBeenCalledTimes(4)
+    expect(suggestion()!.textContent).toContain('Next.')
+    update({ status: 'processing', statusEnteredAt: 't2' }, { visible: true })
+    expect(suggestion()).toBeNull()
   })
 })
 

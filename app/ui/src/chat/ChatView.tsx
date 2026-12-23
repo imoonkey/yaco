@@ -2,7 +2,7 @@
 // composer that types into the same tmux session. Key it by session.
 // -> See: doc/main/app/ui/chat-view.md
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { SquareTerminal } from 'lucide-react'
+import { CornerDownLeft, SquareTerminal } from 'lucide-react'
 import { ApiError } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
 import type { AgentSession, BlockReason, SessionStatus } from '../types'
@@ -12,6 +12,7 @@ import { MessageList } from './MessageList'
 import { getChatSession, joinDraft, updateChatSession, useChatSession } from './sessionStore'
 import { unsettled, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
+import { useSuggestion } from './useSuggestion'
 
 const CONFIRM_MS = 15_000
 const STOP_LOCK_MS = 3000
@@ -26,7 +27,8 @@ const BLOCK_TITLE: Record<BlockReason, string> = {
  *  Enter, and in a permission dialog Enter approves the request. */
 const ACCEPTS_TEXT = new Set<SessionStatus>(['processing', 'idle'])
 
-let nextId = 0
+/** Unique over reloads too, because sent messages outlive them. */
+let nextId = Date.now()
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -50,16 +52,27 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
   const settle = useCallback((page: Transcript) => {
     updateChatSession(name, s => ({ sent: unsettled(s.sent, page), logId: page.logId }))
   }, [name])
+  // A message can be logged while the page is away, further back than the newest page.
+  const firstAfter = useCallback(() => {
+    const waiting = getChatSession(name).sent.filter(m => m.logId !== null)
+    return waiting.length > 0 ? Math.min(...waiting.map(m => m.after)) : null
+  }, [name])
   const { page, failed } = useChatTranscript(name, {
     visible,
     busy: status === 'processing' || sent.some(m => m.state !== 'unconfirmed'),
     wantOlder: nearStart,
     onRead: settle,
+    firstAfter,
   })
 
   const lastItem = page?.items.at(-1)
-  // After an interrupt the hooks can report `processing` for another minute.
-  const working = page !== null && status === 'processing' && lastItem?.kind !== 'interrupted'
+  // One value for each state of the session.
+  const stateKey = `${session.statusEnteredAt} ${lastItem?.key}`
+  /** The state in which a Stop left text in the input box of the terminal. */
+  const [heldAt, setHeldAt] = useState<string | null>(null)
+  // After an interrupt the hooks can report `processing` for another minute, and
+  // after one that gave the prompt back, for ever.
+  const working = page !== null && status === 'processing' && lastItem?.kind !== 'interrupted' && heldAt !== stateKey
 
   // --- Send -----------------------------------------------------------------
 
@@ -70,8 +83,9 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
     if (!page || sending) return
     const id = nextId++
     setError(null)
+    setHeldAt(null)
     updateChatSession(name, s => ({
-      draft: '', sent: [...s.sent, { id, text: draft, state: 'sending', logId: page.logId, after: page.end }],
+      draft: '', sent: [...s.sent, { id, text: draft, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
     try {
       await sendToSession(name, draft)
@@ -101,20 +115,26 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
 
   // One Escape for each state of the session: a second one opens the rewind dialog
   // of Claude.
-  const stopKey = `${session.statusEnteredAt} ${lastItem?.key}`
   const stop = async () => {
     setError(null)
-    updateChatSession(name, () => ({ stoppedAt: stopKey }))
+    updateChatSession(name, () => ({ stoppedAt: stateKey }))
     setTimeout(() => updateChatSession(name, s => ({
-      stoppedAt: s.stoppedAt === stopKey ? null : s.stoppedAt,
+      stoppedAt: s.stoppedAt === stateKey ? null : s.stoppedAt,
     })), STOP_LOCK_MS)
     try {
-      await interruptSession(name)
+      const { inputHeld } = await interruptSession(name)
+      if (inputHeld) setHeldAt(stateKey)
     } catch (e) {
       // 409: the turn ended before the tap arrived.
       if (!(e instanceof ApiError && e.status === 409)) setError(`Could not stop: ${errorText(e)}`)
     }
   }
+
+  // --- Suggested reply -------------------------------------------------------
+
+  const suggested = useSuggestion(name, visible && status === 'idle' ? session.statusEnteredAt ?? '' : null)
+  const suggestion = draft === '' && sent.length === 0 && !failed ? suggested : null
+  const takeSuggestion = suggestion === null ? null : () => updateChatSession(name, () => ({ draft: suggestion }))
 
   // --- Dictation ------------------------------------------------------------
 
@@ -128,7 +148,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
   return (
     <div data-terminal-surface data-testid="chat-view" className="h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
       {page
-        ? <MessageList key={page.epoch} page={page} sent={sent} onNearStart={setNearStart} onDismiss={dismiss} />
+        ? <MessageList key={page.epoch} page={page} sent={sent} busy={status === 'processing'} onNearStart={setNearStart} onDismiss={dismiss} />
         : (
           <div className="flex-1 flex items-center justify-center text-ui-md" style={{ color: 'var(--sol-text)' }}>
             {failed ? 'Cannot load the chat. Trying again…' : 'Loading chat…'}
@@ -140,16 +160,24 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
         {error && (
           <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>{error}</p>
         )}
+        {heldAt !== null && (
+          <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-warning)' }}>
+            Stopped. The input box in Terminal holds unsent text. Send or delete it there.
+          </p>
+        )}
         <Composer
           draft={draft}
           onDraftChange={text => { setError(null); updateChatSession(name, () => ({ draft: text })) }}
           onSend={() => void send()}
           onStop={working ? () => void stop() : null}
-          stopDisabled={stoppedAt === stopKey}
+          onTab={takeSuggestion}
+          stopDisabled={stoppedAt === stateKey}
           disabled={!page || !ACCEPTS_TEXT.has(status)}
           sending={sending}
           placeholder={status === 'blocked' ? 'Answer in Terminal first' : 'Message'}
-          status={<StatusLine session={session} working={working} reconnecting={failed && page !== null} />}
+          status={suggestion !== null && takeSuggestion
+            ? <SuggestedReply text={suggestion} onTake={takeSuggestion} tabKey={!isMobile} />
+            : <StatusLine session={session} working={working} reconnecting={failed && page !== null} />}
           enterSends={!isMobile}
           focused={visible && focused && !isMobile && page !== null}
         />
@@ -187,6 +215,26 @@ function StatusText({ color, text, pulse = false }: { color: string; text: strin
       <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ${pulse ? 'status-pulse' : ''}`} style={{ backgroundColor: color }} />
       <span className="truncate" style={{ color: 'var(--sol-text)' }}>{text}</span>
     </>
+  )
+}
+
+/** It fills the draft and never sends. It sits in the foot row, which is empty while
+ *  the agent is idle, so it moves nothing. */
+function SuggestedReply({ text, onTake, tabKey }: { text: string; onTake: () => void; tabKey: boolean }) {
+  return (
+    <button
+      type="button"
+      data-testid="chat-suggestion"
+      title={text}
+      aria-label={`Use suggested reply: ${text}`}
+      onMouseDown={e => e.preventDefault()} // The input keeps the focus.
+      onClick={onTake}
+      className="chat-suggestion min-w-0 h-8 flex items-center gap-1.5 text-ui-md cursor-pointer"
+    >
+      <CornerDownLeft size={13} className="shrink-0" aria-hidden="true" />
+      <span className="truncate">{text}</span>
+      {tabKey && <kbd className="shrink-0 px-1 text-ui-sm font-medium">Tab</kbd>}
+    </button>
   )
 }
 

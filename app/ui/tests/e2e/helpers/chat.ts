@@ -42,6 +42,11 @@ export class FakeSession {
     })
   }
 
+  /** Press keys in the terminal, as a user there does. */
+  press(...keys: string[]): void {
+    execFileSync('tmux', ['send-keys', '-t', `=${this.name}:`, ...keys])
+  }
+
   /** Append one event to the log, as the agent would. */
   write<E extends EventName>(event: E, ...args: Parameters<(typeof RECORDS)['claude'][E]> extends [number, ...infer Rest] ? Rest : never): void {
     const make = RECORDS[this.provider][event] as (n: number, ...rest: unknown[]) => object[]

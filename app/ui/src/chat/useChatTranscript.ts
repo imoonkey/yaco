@@ -13,6 +13,10 @@ function subscribeVisibility(listener: () => void): () => void {
   return () => document.removeEventListener('visibilitychange', listener)
 }
 
+export function useDocumentVisible(): boolean {
+  return useSyncExternalStore(subscribeVisibility, () => !document.hidden)
+}
+
 export interface TranscriptOptions {
   visible: boolean
   /** Something is about to be logged: poll faster. */
@@ -21,12 +25,15 @@ export interface TranscriptOptions {
   wantOlder: boolean
   /** Called with the transcript after each read that changed it. Must be stable. */
   onRead: (transcript: Transcript) => void
+  /** Offset that the first read must reach back to, or null for the newest page.
+   *  Must be stable. */
+  firstAfter: () => number | null
 }
 
 /** Reads `handle` while `visible`. A change of an option starts the loop again at
  *  once and drops a request in flight. The state is one session's: key the component
  *  that calls this by handle. */
-export function useChatTranscript(handle: string, { visible, busy, wantOlder, onRead }: TranscriptOptions): {
+export function useChatTranscript(handle: string, { visible, busy, wantOlder, onRead, firstAfter }: TranscriptOptions): {
   /** Null until the first page arrives. */
   page: Transcript | null
   /** The last request failed; what was read stays. */
@@ -35,7 +42,7 @@ export function useChatTranscript(handle: string, { visible, busy, wantOlder, on
   const [page, setPage] = useState<Transcript | null>(null)
   const [failed, setFailed] = useState(false)
   const held = useRef<Transcript | null>(null)
-  const documentVisible = useSyncExternalStore(subscribeVisibility, () => !document.hidden)
+  const documentVisible = useDocumentVisible()
   const polling = visible && documentVisible
 
   useEffect(() => {
@@ -59,7 +66,8 @@ export function useChatTranscript(handle: string, { visible, busy, wantOlder, on
     }
     const readNewer = async (): Promise<void> => {
       const current = held.current
-      const newer = await fetchChatPage(handle, current && { after: current.end }, abort.signal)
+      const after = current ? current.end : firstAfter()
+      const newer = await fetchChatPage(handle, after === null ? null : { after }, abort.signal)
       if (!abort.signal.aborted) hold(mergeNewer(current, newer))
     }
     // Two steps with a failure each: history that cannot be read must not hold up
@@ -80,7 +88,7 @@ export function useChatTranscript(handle: string, { visible, busy, wantOlder, on
       abort.abort()
       clearTimeout(timer)
     }
-  }, [handle, polling, busy, wantOlder, onRead])
+  }, [handle, polling, busy, wantOlder, onRead, firstAfter])
 
   return { page, failed }
 }

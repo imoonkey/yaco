@@ -17,6 +17,8 @@ const OLDER_MARGIN = '800px 0px 0px 0px'
 export interface MessageListProps {
   page: ChatPage
   sent: SentMessage[]
+  /** The agent is at work, so a queued message still waits. */
+  busy: boolean
   /** The start of what is loaded is near: older pages are wanted while this holds. */
   onNearStart: (near: boolean) => void
   onDismiss: (id: number) => void
@@ -24,7 +26,7 @@ export interface MessageListProps {
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of
  *  one content. */
-export function MessageList({ page, sent, onNearStart, onDismiss }: MessageListProps) {
+export function MessageList({ page, sent, busy, onNearStart, onDismiss }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const [frozen, setFrozen] = useState<FrozenTail | null>(null)
@@ -91,7 +93,7 @@ export function MessageList({ page, sent, onNearStart, onDismiss }: MessageListP
                 : <Message item={block.item} />}
             </div>
           ))}
-          {tail.sent.map(message => !message.seen && <SentBubble key={message.id} message={message} onDismiss={onDismiss} />)}
+          {tail.sent.map(message => !message.seen && <SentBubble key={message.id} message={message} waits={busy && message.queued} onDismiss={onDismiss} />)}
           {blocks.length === 0 && tail.sent.length === 0 && !hasOlder && (
             <p className="py-8 text-center text-ui-lg" style={{ color: 'var(--sol-text)' }}>No messages yet</p>
           )}
@@ -139,8 +141,12 @@ const AssistantText = memo(function AssistantText({ text }: { text: string }) {
   return <div className="markdown-preview chat-markdown" data-chat-kind="assistant" dangerouslySetInnerHTML={{ __html: html }} />
 })
 
-function SentBubble({ message, onDismiss }: { message: SentMessage; onDismiss: (id: number) => void }) {
+function SentBubble({ message, waits, onDismiss }: { message: SentMessage; waits: boolean; onDismiss: (id: number) => void }) {
   const unconfirmed = message.state === 'unconfirmed'
+  const hint = [
+    message.state === 'pending' && waits && 'Queued',
+    !unconfirmed && message.text.startsWith('/') && 'Menus open in Terminal',
+  ].filter(Boolean).join(' · ')
   return (
     <div className="flex flex-col items-end gap-1" data-testid="chat-sent" data-state={message.state}>
       <div className="chat-bubble" style={{ opacity: 0.6 }}>{message.text}</div>
@@ -152,9 +158,7 @@ function SentBubble({ message, onDismiss }: { message: SentMessage; onDismiss: (
           </button>
         </div>
       )}
-      {!unconfirmed && message.text.startsWith('/') && (
-        <div className="text-ui-sm" style={{ color: 'var(--sol-text)' }}>Menus open in Terminal</div>
-      )}
+      {hint && <div className="text-ui-sm" style={{ color: 'var(--sol-text)' }}>{hint}</div>}
     </div>
   )
 }

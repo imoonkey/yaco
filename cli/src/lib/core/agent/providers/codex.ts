@@ -93,16 +93,6 @@ export const codexProvider: TuiProvider = {
 
   detection: {
     idlePatterns: [IDLE_PROMPT_PATTERN],
-    // Menu rows included: a row is never empty, so an open menu reads as occupied
-    // input and an internal slash command waits for it.
-    inputPromptPatterns: [CURSOR_PATTERN],
-    inputEmptyPatterns: [
-      /^\s*›\s*$/,
-      /^\s*›\s*Write tests for @filename\s*$/,
-    ],
-    inputPlaceholderStylePatterns: [
-      /\x1b\[2m/,
-    ],
   },
 
   terminal: {

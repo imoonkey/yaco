@@ -64,7 +64,7 @@ describe('tool groups', () => {
 
 describe('sent messages', () => {
   const sent = (id: number, text: string, after = 100, logId: string | null = 'log'): SentMessage =>
-    ({ id, text, state: 'pending', logId, after })
+    ({ id, text, state: 'pending', queued: false, logId, after })
   const ids = (messages: SentMessage[]) => messages.map(m => m.id)
 
   it('settles a message on a newer user item with the same text, whitespace aside', () => {
@@ -94,7 +94,7 @@ describe('sent messages', () => {
 })
 
 describe('frozen tail', () => {
-  const sent: SentMessage[] = [{ id: 1, text: 'x', state: 'pending', logId: 'log', after: 200 }]
+  const sent: SentMessage[] = [{ id: 1, text: 'x', state: 'pending', queued: false, logId: 'log', after: 200 }]
   const now = page(100, 300, [user(100), user(200)])
 
   it('hides what arrived after the freeze and says so', () => {

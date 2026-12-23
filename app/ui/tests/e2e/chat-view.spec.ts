@@ -268,6 +268,59 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(chat(page).getByRole('button', { name: 'Stop' })).toHaveCount(0)
       })
 
+      test('a message that waits is Queued, also after a reload, until the log has it', async ({ page }) => {
+        session.write('user', 'Build it')
+        session.setStatus('processing')
+        await openChat(page, project, session.name, device)
+        await expect(chat(page).getByRole('status')).toHaveText('Working…')
+        await composer(page).fill('wait: then run it')
+        await send(page).click()
+        const waiting = page.getByTestId('chat-sent')
+        await expect(waiting).toHaveText('wait: then run itQueued')
+        await page.reload()
+        await expect(waiting).toHaveText('wait: then run itQueued')
+        await expect(page.getByText('Not confirmed', { exact: false })).toHaveCount(0)
+
+        await chat(page).getByRole('button', { name: 'Stop' }).click()
+        await expect(scroller(page).locator('[data-chat-kind="user"]').last()).toHaveText('wait: then run it')
+        await expect(waiting).toHaveCount(0)
+      })
+
+      test('a send does not join text that is typed in the terminal', async ({ page }) => {
+        await openChat(page, project, session.name, device)
+        session.press('-l', 'half a thought')
+        await composer(page).fill('run it')
+        await send(page).click()
+        await expect(chat(page).getByRole('alert')).toContainText('input box of the terminal holds unsent text')
+        await expect(composer(page)).toHaveValue('run it')
+        await expect(page.getByTestId('chat-sent')).toHaveCount(0)
+
+        session.press('C-u')
+        await send(page).click()
+        await expect(scroller(page).locator('[data-chat-kind="user"]')).toHaveText(['run it'], { timeout: 15_000 })
+      })
+
+      test('offers the reply that Claude suggests, and only fills the draft with it', async ({ page }) => {
+        session.write('assistant', 'Fixed.')
+        await openChat(page, project, session.name, device)
+        const suggestion = page.getByTestId('chat-suggestion')
+        if (provider === 'codex') {
+          const asked = await page.waitForResponse('**/suggestion')
+          expect(await asked.json()).toEqual({ text: null })
+          await expect(suggestion).toHaveCount(0)
+          return
+        }
+        await expect(suggestion).toContainText('Run the tests.')
+        if (device === 'phone') await suggestion.tap()
+        else {
+          await composer(page).click()
+          await page.keyboard.press('Tab')
+        }
+        await expect(composer(page)).toHaveValue('Run the tests.')
+        await expect(suggestion).toHaveCount(0)
+        await expect(scroller(page).locator('[data-chat-kind="user"]')).toHaveCount(0)
+      })
+
       test('a blocked session takes no text; its card opens the terminal', async ({ page }) => {
         session.write('user', 'Clean the build folder')
         await openChat(page, project, session.name, device)

@@ -13,6 +13,8 @@ export interface ComposerProps {
   onSend: () => void
   /** Null when there is nothing to stop. */
   onStop: (() => void) | null
+  /** Takes the Tab key; null leaves it to the browser. */
+  onTab: (() => void) | null
   stopDisabled: boolean
   disabled: boolean
   /** A message is on its way to the terminal; typing goes on. */
@@ -26,7 +28,7 @@ export interface ComposerProps {
 }
 
 export function Composer({
-  draft, onDraftChange, onSend, onStop, stopDisabled, disabled, sending, placeholder, status, enterSends, focused,
+  draft, onDraftChange, onSend, onStop, onTab, stopDisabled, disabled, sending, placeholder, status, enterSends, focused,
 }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const canSend = !disabled && !sending && draft.trim() !== ''
@@ -49,6 +51,11 @@ export function Composer({
   const onKeyDown = (e: KeyboardEvent) => {
     // An IME uses Enter to accept its candidate; 229 is Safari's word for it.
     const composing = e.nativeEvent.isComposing || e.keyCode === 229
+    if (e.key === 'Tab' && !e.shiftKey && !composing && onTab) {
+      e.preventDefault()
+      onTab()
+      return
+    }
     if (e.key !== 'Enter' || e.shiftKey || composing || !enterSends) return
     e.preventDefault()
     if (canSend) onSend()
