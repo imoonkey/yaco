@@ -84,6 +84,9 @@ const m = vi.hoisted(() => ({
   sendKeysCaptures: [] as Array<{ handle: string; text?: string; stateAtCallTime: unknown }>,
   duringPaste: null as (() => void) | null,
   enters: 0,
+  /** Pasted image paths, and the input they make. */
+  pasted: [] as string[],
+  onPaste: null as (() => void) | null,
   rawKeyCaptures: [] as Array<{ handle: string; key: string }>,
   responderCaptures: [] as Array<{ handle: string; stateAtCallTime: unknown }>,
 }));
@@ -105,6 +108,8 @@ function resetMocks(): void {
   m.sendKeysCaptures = [];
   m.duringPaste = null;
   m.enters = 0;
+  m.pasted = [];
+  m.onPaste = null;
   m.rawKeyCaptures = [];
   m.responderCaptures = [];
 }
@@ -154,6 +159,7 @@ vi.mock("../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
   hasSession: nextHasSession,
   checkSessionAlive: nextCheckSessionAlive,
   sendKeys: captureSendKeys,
+  pasteText: (_handle: string, text: string) => { m.pasted.push(text); m.onPaste?.(); },
   // The real `sendKeysWhenInputEmpty` is `hasSession` → `isPaneInputEmpty` →
   // `sendKeys`, and those are calls to tmux.ts's own top-level bindings. Bun's
   // `mock.module` rewrote them; `vi.mock` replaces the module's exports and
@@ -688,6 +694,50 @@ describe("G10: send optimistic processing hint", () => {
     writeState(makeState({ handle, provider, status, ...(status === "blocked" && { blockReason: "question" }) }));
     send(handle, "$review");
     expect(m.sendKeysCaptures.map((sent) => sent.text)).toEqual([typed]);
+  });
+
+  it.each(["claude", "codex"] as const)("attaches images to %s one at a time, and presses Enter after the last mark", (provider) => {
+    const handle = `${TEST_PREFIX}-g10-images-${provider}`;
+    trackHandle(handle);
+    writeState(makeState({ handle, provider }));
+    const glyph = provider === "claude" ? "❯\u00a0" : "› ";
+    let looks = 0;
+    m.onPaste = () => { looks = 0; };
+    // The mark of an image comes at the third look after its paste.
+    Object.defineProperty(m.config, "captureOutput", { get: () => {
+      const shown = m.pasted.length - (++looks < 3 ? 1 : 0);
+      if (m.pasted.length > 1 && shown < m.pasted.length) expect(shown).toBe(1);
+      return m.pasted.length === 0 ? glyph : `${glyph}look [Image #1] ${Array.from({ length: shown }, (_, i) => `[Image #${i + 4}] `).join("")}`;
+    } });
+    send(handle, "look [Image #1]", { images: ["/u/a.png", "/u/b.png"] });
+    expect(m.sendKeysCaptures.map((sent) => sent.text)).toEqual(["look [Image #1] "]);
+    expect(m.pasted).toEqual(["/u/a.png", "/u/b.png"]);
+    expect(looks).toBe(3);
+    expect(m.enters).toBe(1);
+  });
+
+  it("does not press Enter when the agent does not take an image, or a dialog opens meanwhile", () => {
+    const handle = `${TEST_PREFIX}-g10-images-refused`;
+    trackHandle(handle);
+    writeState(makeState({ handle }));
+    expect(() => send(handle, "look", { images: ["/u/a.png"] })).toThrow(expect.objectContaining({ code: "CONFLICT" }));
+    expect(m.enters).toBe(0);
+    expect(readState(handle)?.status).toBe("idle");
+
+    m.onPaste = () => {
+      m.config.captureOutput = "❯ look [Image #1]";
+      writeState(makeState({ handle, status: "blocked", blockReason: "permission" }));
+    };
+    expect(() => send(handle, "look", { images: ["/u/a.png"] })).toThrow(expect.objectContaining({ code: "CONFLICT" }));
+    expect(m.enters).toBe(0);
+  });
+
+  it("never answers a question with an image", () => {
+    const handle = `${TEST_PREFIX}-g10-images-question`;
+    trackHandle(handle);
+    writeState(makeState({ handle, status: "blocked", blockReason: "question" }));
+    expect(() => send(handle, "look", { images: ["/u/a.png"] })).toThrow(expect.objectContaining({ code: "CONFLICT" }));
+    expect(m.sendKeysCaptures).toHaveLength(0);
   });
 
   it("does not downgrade already-processing state", async () => {

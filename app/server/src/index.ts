@@ -8,6 +8,7 @@ import { extname, join, resolve, sep } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { projectRoutes } from './routes/projects.js'
 import { sessionRoutes } from './routes/sessions.js'
+import { uploadRoutes } from './routes/uploads.js'
 import { fileRoutes } from './routes/files.js'
 import { gitRoutes } from './routes/git.js'
 import { notificationRoutes } from './routes/notifications.js'
@@ -49,6 +50,8 @@ import {
   type AttachedSession,
 } from './lib/terminal.js'
 import { writeImageToClipboard, ClipboardWriteError } from './lib/clipboard-write.js'
+import { UPLOAD_SWEEP_INTERVAL_MS } from './lib/constants.js'
+import { sweepUploads } from './lib/uploads.js'
 import { PtyCapacityError, sweep, PTY_SWEEP_INTERVAL_MS } from './lib/pty-capacity.js'
 import { SESSION_NAME_RE } from './lib/session-names.js'
 import { DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS, WS_PING_INTERVAL_MS } from './lib/constants.js'
@@ -190,6 +193,7 @@ app.use('*', cors({
 
 app.route('/api/projects', projectRoutes)
 app.route('/api/sessions', sessionRoutes)
+app.route('/api/uploads', uploadRoutes)
 app.route('/api/files', fileRoutes)
 app.route('/api/git', gitRoutes)
 app.route('/api/notifications', notificationRoutes)
@@ -223,6 +227,8 @@ async function startRuntime(): Promise<void> {
   // Attention engine (Facet B): boot reconciliation + change-driven edges.
   // Started after the watchers so their notify hooks reach a live engine.
   await startAttentionEngine()
+  deleteOldUploads()
+  setInterval(deleteOldUploads, UPLOAD_SWEEP_INTERVAL_MS).unref()
   setShellSessionChangeCallback(() => emitRefresh('sessions'))
 
   const channels = readChannelEnabled()
@@ -236,6 +242,10 @@ async function startRuntime(): Promise<void> {
     // becomes available immediately; status route reports progress.
     void initWhatsApp()
   }
+}
+
+function deleteOldUploads(): void {
+  sweepUploads().catch((err) => console.error('[uploads] cannot delete old images:', err))
 }
 
 // Bootstrap the YACO runtime dir before binding the HTTP port.

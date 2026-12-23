@@ -1,12 +1,18 @@
 // What the user has under way in a session: the unsent draft, the messages that the
 // log does not show yet, and the Stop lock. It lives outside the pane, so a switch
-// of view or tab keeps it. The draft and the sent messages are also in localStorage,
+// of view or tab keeps it. Draft, images and sent messages are also in localStorage,
 // so a reload keeps them: a message that waits in the TUI may be in no log.
 import { useCallback, useSyncExternalStore } from 'react'
 import type { HeldInput, SentMessage, Transcript } from './transcript'
 
 export interface ChatSession {
   draft: string
+  /** Names on the server of the images that go with the draft. */
+  images: string[]
+  /** Images on their way to the server. */
+  uploading: number
+  /** Why an image is not there. */
+  imageError: string | null
   sent: SentMessage[]
   /** What was read last of the log; `sent` is checked against it. */
   page: Transcript | null
@@ -18,7 +24,7 @@ export interface ChatSession {
   held: HeldInput | null
 }
 
-const EMPTY: ChatSession = { draft: '', sent: [], page: null, stoppedAt: null, stopping: false, held: null }
+const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, stoppedAt: null, stopping: false, held: null }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()
 
@@ -30,21 +36,40 @@ function subscribe(listener: () => void): () => void {
 const draftKey = (handle: string) => `yaco-chat-draft:${handle}`
 const sentKey = (handle: string) => `yaco-chat-sent:${handle}`
 
-function loadSent(handle: string): SentMessage[] {
+const imagesKey = (handle: string) => `yaco-chat-images:${handle}`
+/** There while an upload runs. */
+const uploadingKey = (handle: string) => `yaco-chat-uploading:${handle}`
+
+function loadList<T>(key: string): T[] {
   try {
-    const sent = JSON.parse(localStorage.getItem(sentKey(handle)) ?? '[]') as SentMessage[]
-    // The answer to a request that was out at the reload never comes: the log decides.
-    return sent.filter(m => !m.seen).map(m => (m.state === 'sending' ? { ...m, state: 'pending' } : m))
+    return JSON.parse(localStorage.getItem(key) ?? '[]') as T[]
   } catch (e) {
-    console.warn('[chat] cannot read the sent messages:', e)
+    console.warn(`[chat] cannot read ${key}:`, e)
     return []
   }
+}
+
+/** The answer to a request that was out at the reload never comes: the log decides. */
+const loadSent = (handle: string): SentMessage[] =>
+  loadList<SentMessage>(sentKey(handle)).filter(m => !m.seen).map(m => (m.state === 'sending' ? { ...m, state: 'pending' } : m))
+
+/** The reload ended an upload: the image is lost, and the user must know. */
+function loadImageError(handle: string): string | null {
+  if (localStorage.getItem(uploadingKey(handle)) === null) return null
+  save(uploadingKey(handle), '')
+  return 'The reload stopped an upload. Attach the image again.'
 }
 
 export function getChatSession(handle: string): ChatSession {
   const held = sessions.get(handle)
   if (held) return held
-  const session = { ...EMPTY, draft: localStorage.getItem(draftKey(handle)) ?? '', sent: loadSent(handle) }
+  const session = {
+    ...EMPTY,
+    draft: localStorage.getItem(draftKey(handle)) ?? '',
+    images: loadList<string>(imagesKey(handle)),
+    imageError: loadImageError(handle),
+    sent: loadSent(handle),
+  }
   sessions.set(handle, session)
   return session
 }
@@ -58,13 +83,17 @@ function save(key: string, value: string): void {
   }
 }
 
+const toJson = (list: unknown[]) => (list.length > 0 ? JSON.stringify(list) : '')
+
 export function updateChatSession(handle: string, change: (session: ChatSession) => Partial<ChatSession>): void {
   const session = getChatSession(handle)
   const next = { ...session, ...change(session) }
   if ((Object.keys(next) as (keyof ChatSession)[]).every(key => next[key] === session[key])) return
   sessions.set(handle, next)
   if (next.draft !== session.draft) save(draftKey(handle), next.draft)
-  if (next.sent !== session.sent) save(sentKey(handle), next.sent.length > 0 ? JSON.stringify(next.sent) : '')
+  if (next.sent !== session.sent) save(sentKey(handle), toJson(next.sent))
+  if (next.images !== session.images) save(imagesKey(handle), toJson(next.images))
+  if (next.uploading !== session.uploading) save(uploadingKey(handle), next.uploading > 0 ? '1' : '')
   for (const listener of listeners) listener()
 }
 

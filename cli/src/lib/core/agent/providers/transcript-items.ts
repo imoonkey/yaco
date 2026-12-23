@@ -127,6 +127,13 @@ function fieldText(value: Json): string {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
+/** The text of a user message. For an image, both TUIs put a mark in the text itself. */
+function userText(content: Json): string {
+  const text = blockText(content);
+  if (!Array.isArray(content) || !/\[Image #\d+\]/.test(text)) return text;
+  return blockText(content.filter((block) => !/image/.test(block?.type ?? "")));
+}
+
 /** Tool arguments as `name: value` lines, strings verbatim — JSON would show a
  *  multi-line argument as one line of escapes. */
 function fieldLines(fields: Json): string {
@@ -211,7 +218,7 @@ function claudeContents(e: Json): ChatContent[] {
       const typed = Array.isArray(content) ? content.filter((b) => b?.type !== "tool_result") : content;
       return [
         ...results.map((b) => toolResult(b.tool_use_id, blockText(b.content), b.is_error === true)),
-        ...claudeUserText(blockText(typed)),
+        ...claudeUserText(userText(typed)),
       ];
     }
     case "assistant":
@@ -225,7 +232,7 @@ function claudeContents(e: Json): ChatContent[] {
       });
     case "attachment":
       if (e.attachment?.type !== "queued_command" || e.attachment.isMeta) return [];
-      return claudeUserText(blockText(e.attachment.prompt));
+      return claudeUserText(userText(e.attachment.prompt));
     case "system":
       if (e.subtype === "away_summary") return message("recap", blockText(e.content));
       return e.subtype === "local_command" ? claudeUserText(blockText(e.content)) : [];
@@ -284,7 +291,7 @@ function codexCollabCall(item: Json): ChatContent[] {
 function codexItem(item: Json): ChatContent[] {
   switch (item?.type) {
     case "UserMessage":
-      return message("user", blockText(item.content));
+      return message("user", userText(item.content));
     case "AgentMessage":
       return message("assistant", blockText(item.content));
     case "CommandExecution": {

@@ -125,6 +125,8 @@ export function toolGroupLabel(calls: ToolCall[]): string {
 export interface SentMessage {
   id: number
   text: string
+  /** Names of its images on the server. */
+  images?: string[]
   state: 'sending' | 'pending' | 'unconfirmed'
   /** The agent was at work when it was sent, so it waits its turn. */
   queued: boolean
@@ -145,7 +147,12 @@ export const isCovered = (message: SentMessage, page: ChatPage): boolean =>
 
 export const isCommand = (message: SentMessage): boolean => message.text.startsWith('/')
 
-const normalized = (text: string) => text.replace(/\s+/g, ' ').trim()
+/** What the log has in the text for each image. */
+export const IMAGE_MARK = /(\[Image #\d+\])/
+/** The text as the user typed it. */
+export const withoutImages = (text: string) => text.replace(new RegExp(IMAGE_MARK, 'g'), '').trim()
+
+const normalized = (text: string) => withoutImages(text).replace(/\s+/g, ' ')
 
 /** The sent messages that `page` does not show. A logged message settles one sent
  *  message, and those sent after it can only match later records, so the same text
@@ -178,7 +185,7 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
       return sending ? [{ ...message, seen: true as const }] : []
     }
     for (let end = i + 1, row = text; !sending && end < sent.length && sent[end]!.state !== 'sending'; end++) {
-      row += ` ${normalized(sent[end]!.text)}`
+      row = normalized(`${row} ${sent[end]!.text}`)
       const record = recordOf(row, Math.max(sent[end]!.after, floor))
       if (!record) continue
       floor = offsetOf(record) + 1

@@ -45,6 +45,11 @@ export function shellSessionsDir(): string {
   return join(getYacoHome(), "shell-sessions");
 }
 
+/** ${YACO_HOME}/uploads — images that chat messages attach, for a day. */
+export function uploadsDir(): string {
+  return join(getYacoHome(), "uploads");
+}
+
 /** ${YACO_HOME}/cache/usage-<provider>[@<account>].json — TTL cache for one provider's
  *  quota probe. One file per provider so concurrent probes never read-modify-
  *  write the same file. */

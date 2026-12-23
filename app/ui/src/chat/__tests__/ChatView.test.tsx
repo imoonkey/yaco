@@ -12,7 +12,7 @@ import { dictate } from '../dictation'
 import { getChatSession, updateChatSession } from '../sessionStore'
 import type { ChatItem, ChatPage } from '../transcript'
 
-const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn() }))
+const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadUrl: (name: string) => `/u/${name}` }))
 vi.mock('../../hooks/useApi', () => api)
 
 const item = (offset: number, content: object) => ({ key: `${offset}:0`, ts: null, ...content }) as ChatItem
@@ -59,10 +59,11 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   })
-  updateChatSession('a-1', () => ({ draft: '', sent: [], page: null, stoppedAt: null, stopping: false, held: null }))
+  updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, stoppedAt: null, stopping: false, held: null }))
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
   api.sendToSession.mockReset().mockResolvedValue(undefined)
+  api.uploadImage.mockReset().mockImplementation(async (file: File) => `srv-${file.name}`)
   api.interruptSession.mockReset().mockResolvedValue({ inputHeld: false })
   api.fetchSuggestion.mockReset().mockResolvedValue(null)
   api.fetchComposerCatalog.mockReset().mockResolvedValue({ skillPrefix: '/', filePrefix: '@', commands: [], skills: [] })
@@ -181,7 +182,7 @@ describe('sending', () => {
     arrive()
     await tick()
     enter()
-    expect(api.sendToSession).toHaveBeenLastCalledWith('a-1', 'second')
+    expect(api.sendToSession).toHaveBeenLastCalledWith('a-1', 'second', [])
   })
   it.each(['fails', 'arrives'])('holds a message on its way over a change of log, until it %s', async (outcome) => {
     let settle = () => {}
@@ -862,5 +863,110 @@ describe('polling', () => {
     await tick()
     expect(screen.getByRole('button', { name: 'Ran 2 commands' })).toBeTruthy()
     expect(screen.getByText('out b')).toBeTruthy()
+  })
+})
+
+describe('images', () => {
+  const file = (name: string, size = 4, type = 'image/png') => Object.defineProperty(new File(['x'], name, { type }), 'size', { value: size })
+  const thumbs = () => screen.queryAllByRole('img').map(img => img.getAttribute('src'))
+  const choose = async (...files: File[]) => {
+    fireEvent.change(screen.getByTestId('chat-image-input'), { target: { files } })
+    await tick()
+  }
+  const paste = (files: File[], types: string[]) => fireEvent.paste(input(), { clipboardData: { files, types } })
+
+  it('shows chosen images, removes one, and sends the others with the text', async () => {
+    mount()
+    await tick()
+    await choose(file('a'), file('b'))
+    expect(thumbs()).toEqual(['/u/srv-a', '/u/srv-b'])
+    fireEvent.click(button('Remove image 1'))
+    expect(thumbs()).toEqual(['/u/srv-b'])
+    type('look')
+    enter()
+    expect(api.sendToSession).toHaveBeenCalledWith('a-1', 'look', ['srv-b'])
+    await tick()
+    expect(getChatSession('a-1').images).toEqual([])
+    expect(screen.getByTestId('chat-sent').querySelector('img')!.getAttribute('src')).toBe('/u/srv-b')
+    log = { ...log, items: [...log.items, user(10, 'look [Image #3]')], end: 20 }
+    await tick(1000)
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
+  it('sends an image without text, but not while one is on its way', async () => {
+    let arrive = (_name: string) => {}
+    api.uploadImage.mockReturnValueOnce(new Promise<string>((resolve) => { arrive = resolve }))
+    mount()
+    await tick()
+    await choose(file('a'))
+    type('look')
+    expect(screen.getByRole('status', { name: 'Uploading image' })).toBeTruthy()
+    enter()
+    expect(api.sendToSession).not.toHaveBeenCalled()
+    arrive('srv-a')
+    await tick()
+    type('')
+    fireEvent.click(button('Send'))
+    expect(api.sendToSession).toHaveBeenCalledWith('a-1', '', ['srv-a'])
+  })
+  it('gives text and images back when the send is refused', async () => {
+    api.sendToSession.mockRejectedValueOnce(new ApiError(409, { error: 'busy' }))
+    mount()
+    await tick()
+    await choose(file('a'))
+    type('look')
+    enter()
+    await tick()
+    expect(input().value).toBe('look')
+    expect(thumbs()).toEqual(['/u/srv-a'])
+    expect(screen.getByRole('alert').textContent).toContain('busy')
+  })
+  it('says why an image is not attached, and keeps the others', async () => {
+    api.uploadImage.mockRejectedValueOnce(new ApiError(415, { error: 'not a PNG' }))
+    mount()
+    await tick()
+    await choose(file('bad'), file('b'))
+    expect(screen.getByRole('alert').textContent).toContain('not a PNG')
+    expect(thumbs()).toEqual(['/u/srv-b'])
+    await choose(file('large', 10 * 1024 * 1024 + 1))
+    expect(screen.getByRole('alert').textContent).toContain('larger than 10 MB')
+    expect(api.uploadImage).toHaveBeenCalledTimes(2)
+    await choose(...['1', '2', '3', '4', '5'].map(name => file(name)))
+    expect(screen.getByRole('alert').textContent).toContain('at most 5')
+    expect(thumbs()).toHaveLength(5)
+  })
+  it('takes a pasted or dropped image, but the text of a cell', async () => {
+    mount()
+    await tick()
+    expect(paste([file('a')], ['Files', 'text/html'])).toBe(false) // The browser pastes nothing too.
+    expect(paste([file('cell')], ['text/plain', 'text/html', 'Files'])).toBe(true)
+    expect(paste([], ['text/plain'])).toBe(true)
+    const dataTransfer = { files: [file('b')], types: ['Files'], dropEffect: '' }
+    expect(fireEvent.dragOver(screen.getByTestId('chat-view'), { dataTransfer })).toBe(false)
+    fireEvent.drop(screen.getByTestId('chat-view'), { dataTransfer })
+    await tick()
+    expect(thumbs()).toEqual(['/u/srv-a', '/u/srv-b'])
+  })
+  it('a blocked session takes no image, and a drop does not leave the app', async () => {
+    mount({ status: 'blocked' })
+    await tick()
+    expect(button('Attach images').disabled).toBe(true)
+    const dataTransfer = { files: [file('b')], types: ['Files'], dropEffect: '' }
+    expect(fireEvent.drop(screen.getByTestId('chat-view'), { dataTransfer })).toBe(false)
+    expect(api.uploadImage).not.toHaveBeenCalled()
+  })
+  it('keeps the images over a reload, and says when it stopped an upload', async () => {
+    updateChatSession('a-1', () => ({ images: ['srv-a'], uploading: 1 }))
+    vi.resetModules()
+    const reloaded = await import('../sessionStore')
+    expect(reloaded.getChatSession('a-1')).toMatchObject({ images: ['srv-a'], uploading: 0, imageError: expect.stringContaining('Attach the image again') })
+    vi.resetModules()
+    expect((await import('../sessionStore')).getChatSession('a-1').imageError).toBeNull()
+  })
+  it('Up brings back a prompt without the marks of its images', async () => {
+    log = { ...log, items: [user(0, 'look [Image #1]'), user(5, '[Image #2]')] }
+    mount()
+    await tick()
+    fireEvent.keyDown(input(), { key: 'ArrowUp' })
+    expect(input().value).toBe('look')
   })
 })

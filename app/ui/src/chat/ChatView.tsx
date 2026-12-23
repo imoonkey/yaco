@@ -9,6 +9,7 @@ import type { AgentSession, BlockReason, SessionStatus } from '../types'
 import { setAgentView } from './agentView'
 import { Composer } from './Composer'
 import { dictate } from './dictation'
+import { useImageDrop } from './images'
 import { MessageList } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
 import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
@@ -48,7 +49,7 @@ export interface ChatViewProps {
 
 export function ChatView({ session, isMobile, visible, focused, voice }: ChatViewProps) {
   const { name, status } = session
-  const { draft, sent, page: lastRead, stoppedAt, stopping, held } = useChatSession(name)
+  const { draft, images, uploading, imageError, sent, page: lastRead, stoppedAt, stopping, held } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
   const settle = useCallback((page: Transcript) => {
@@ -88,7 +89,7 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
     const id = nextId++
     setError(null)
     updateChatSession(name, s => ({
-      held: null, draft: '', sent: [...s.sent, { id, text: draft, state: 'sending', queued: working, logId: page.logId, after: page.end }],
+      held: null, draft: '', images: [], imageError: null, sent: [...s.sent, { id, text: draft, images, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
     /** What is open when the message itself has its answer. */
     const answered = (s: ChatSession) => {
@@ -96,7 +97,7 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
       return s.page ? unsettled(open, s.page) : open
     }
     try {
-      await sendToSession(name, draft)
+      await sendToSession(name, draft, images)
       updateChatSession(name, s => ({ sent: answered(s) }))
     } catch (e) {
       // A request can fail after its text arrived, but a refusal comes before it. A new
@@ -108,7 +109,8 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
       const open = refused || !sameLog ? now.sent : answered(now)
       const delivered = !open.some(m => m.id === id)
       updateChatSession(name, s => ({
-        sent: open.filter(m => m.id !== id), draft: delivered ? s.draft : joinDraft(draft, s.draft),
+        sent: open.filter(m => m.id !== id),
+        ...(!delivered && { draft: joinDraft(draft, s.draft), images: [...images, ...s.images] }),
       }))
       if (!delivered) setError(`Not sent: ${errorText(e)}`)
     } finally {
@@ -151,12 +153,16 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
 
   const suggested = useSuggestion(name, visible && status === 'idle' ? session.statusEnteredAt ?? '' : null)
   // A take has the foot row, where the suggestion would be.
-  const suggestion = draft === '' && sent.length === 0 && !failed && voice.session === null ? suggested : null
+  const suggestion = draft === '' && images.length + uploading === 0 && sent.length === 0 && !failed && voice.session === null ? suggested : null
   // As dictated text, so that the caret goes to its end.
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
+  const disabled = !page || !ACCEPTS_TEXT.has(status)
+  const drop = useImageDrop(name, !disabled)
+  const alert = error ?? imageError
+
   return (
-    <div data-terminal-surface data-testid="chat-view" className="chat-view h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
+    <div {...drop} data-terminal-surface data-testid="chat-view" className="chat-view h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
       {page
         ? <MessageList key={page.epoch} page={page} sent={sent} busy={status === 'processing'} onNearStart={setNearStart} onDismiss={dismiss} />
         : (
@@ -167,8 +173,8 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
       {status === 'idle' && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
         {status === 'blocked' && <BlockedCard session={session} />}
-        {error && (
-          <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>{error}</p>
+        {alert && (
+          <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>{alert}</p>
         )}
         {held !== null && (
           <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-warning)' }}>
@@ -179,13 +185,15 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
           handle={name}
           voice={voice}
           draft={draft}
-          onDraftChange={text => { setError(null); updateChatSession(name, () => ({ draft: text })) }}
+          onDraftChange={text => { setError(null); updateChatSession(name, () => ({ draft: text, imageError: null })) }}
+          images={images}
+          uploading={uploading}
           items={page?.items ?? NO_ITEMS}
           onSend={() => void send()}
           onStop={working ? () => void stop() : null}
           onTab={takeSuggestion}
           stopDisabled={!current || sending || stopping || stoppedAt === stateKey}
-          disabled={!page || !ACCEPTS_TEXT.has(status)}
+          disabled={disabled}
           sending={!current || sending || stopping}
           placeholder={status === 'blocked' ? 'Answer in Terminal first' : 'Message'}
           status={suggestion !== null && takeSuggestion

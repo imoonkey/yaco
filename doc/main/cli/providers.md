@@ -385,6 +385,7 @@ typed text has an explicit colour.
 |---|---|---|
 | `isInputEmpty` | a box is visible and holds no typed text | internal slash commands, `agent start` |
 | `hasTypedInput` | a box is visible and holds typed text | `agent send`, the app after a Stop |
+| `attachedImages` | how many image marks stand in a row at the end of the input | `agent send --image` |
 | `suggestedReply` | the next prompt that Claude suggests; not `Try "…"`, not the queue hint, not a text cut off with `…` | the app |
 
 A screen with no box is neither empty nor typed. Codex draws no border, so a draft
@@ -412,6 +413,18 @@ that starts with two blank lines reads as empty.
 - A settings file that does not parse counts as absent.
 
 **Popups of the TUI.** `agent send` pastes the text and presses Enter. In Codex, a text that ends in a `$` or `@` word opens a popup also for a paste. The popup takes the Enter, and the message stays in the input box. For a session that is `idle` or `processing`, `agent send` adds one space after such a word (`closePopup`), which closes the popup. The log does not have the space. An answer to a question is sent as it is.
+
+## Images
+
+`agent send --image <path>` attaches image files after the text. Measured with Claude Code 2.1.357 and Codex 0.180.0:
+
+- A TUI makes an image of a path only when the path is a bracketed paste of its own. A path in a longer paste stays text.
+- When it has read the file, it puts the mark `[Image #n]` in the input. Codex needs less than 0.1 s, Claude up to 9 s for 10 MB.
+- Before that, Claude drops an Enter, and two images get their marks in the order in which they are ready.
+
+So `send` pastes the text and one space, then one path at a time, and waits for each mark for up to 20 s. Without the mark it presses no Enter and fails with `CONFLICT`; the message is then in the input box. The text is first, so that a `/command` or `$skill` stays at the start.
+
+Both logs have the marks in the text of the message.
 
 ## Chat Transcript
 
@@ -449,7 +462,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 
 | Record | Items |
 |---|---|
-| `user` string / text blocks | `user`; image blocks → `[image]`; `<pasted_content>` tags removed |
+| `user` string / text blocks | `user`; image blocks → `[image]`, or nothing when the text has a mark `[Image #n]`; `<pasted_content>` tags removed |
 | `user` with `isMeta` or `isCompactSummary` | none |
 | `user` starting `<command-name>` or `<command-message>` | `user` `/x <args>` |
 | `user` starting `<local-command-stdout>` | `notice`, ANSI stripped; none if empty |

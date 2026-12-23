@@ -101,6 +101,13 @@ describe('sent messages', () => {
     expect(ids(unsettled([sent(1, 'one'), sent(2, 'two\nlines', 250)], log))).toEqual([1, 2])
     expect(ids(unsettled([sent(1, 'one'), sent(2, 'x'), sent(3, 'two\nlines')], log))).toEqual([1, 2, 3])
   })
+  it('settles a message with images, whose record has a mark for each', () => {
+    expect(ids(unsettled([sent(1, 'look')], page(0, 300, [user(200, 'look [Image #3] [Image #4]')])))).toEqual([])
+    expect(ids(unsettled([sent(1, '')], page(0, 300, [user(200, ' [Image #1]')])))).toEqual([])
+    const both = page(0, 300, [user(200, 'one [Image #1]\n [Image #2]\ntwo')])
+    expect(ids(unsettled([sent(1, 'one'), sent(2, ''), sent(3, 'two')], both))).toEqual([])
+    expect(ids(unsettled([sent(1, '')], page(0, 300, [user(200, 'other')])))).toEqual([1])
+  })
   it('settles a command on any later record, but not on those of the turn it waits for', () => {
     const compacted = page(0, 200, [{ key: '120:0', ts: null, kind: 'notice', text: 'Conversation compacted' }])
     const command = sent(1, '/compact')

@@ -1,3 +1,10 @@
+## 2026-12-23: Images in the Chat composer
+
+- Paste, drop or choose up to 5 images of 10 MB (PNG, JPEG, GIF, WebP). They show as thumbnails and go to Claude and Codex as files, so no graphical login is needed.
+- `yaco agent send --image <path>` attaches an image and waits until the TUI has read it. Claude drops an Enter that comes before.
+- The server keeps the files private and deletes them after 24 hours.
+- **Verification:** live Claude 2.1.357 and Codex 0.180.0 sessions described test images: one, three in order, one of 10 MB, one sent during a turn, one without text. Playwright at phone and desktop size for both providers.
+
 ## 2026-12-23: Chat lists files, skills and commands, and recalls prompts
 
 - `@` lists the files of the session, `/` its commands and skills, and `$` the skills in Codex. A choice inserts the token that the agent takes and does not send. Up in an empty draft brings back earlier prompts.

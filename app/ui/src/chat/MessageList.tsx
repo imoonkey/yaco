@@ -4,10 +4,11 @@
 // the momentum of a touch scroll on iOS. Only taps do.
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowDown, X } from 'lucide-react'
+import { ArrowDown, Image, X } from 'lucide-react'
 import { renderChatMarkdown } from './chatMarkdown'
+import { ImageStrip } from './ImageStrip'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { isCommand, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
+import { IMAGE_MARK, isCommand, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
 
 /** Within this distance the user is at the bottom and follows the tail. */
 const BOTTOM_PX = 32
@@ -126,7 +127,7 @@ function holdDisclosure(e: MouseEvent, scroller: HTMLElement): void {
 const Message = memo(function Message({ item }: { item: MessageItem }) {
   switch (item.kind) {
     case 'user':
-      return <div className="chat-bubble" data-chat-kind="user">{item.text}</div>
+      return <div className="chat-bubble" data-chat-kind="user"><UserText text={item.text} /></div>
     case 'assistant':
       return <AssistantText text={item.text} />
     case 'notice':
@@ -137,6 +138,13 @@ const Message = memo(function Message({ item }: { item: MessageItem }) {
       return <div className="chat-notice" data-chat-kind="interrupted">Interrupted</div>
   }
 })
+
+/** The log has a mark in the text where an image was. */
+function UserText({ text }: { text: string }) {
+  return text.split(IMAGE_MARK).map((part, i) => (i % 2 === 0
+    ? part
+    : <span key={i} className="chat-image-mark"><Image size={12} aria-hidden="true" />{part.slice(1, -1)}</span>))
+}
 
 const AssistantText = memo(function AssistantText({ text }: { text: string }) {
   const html = useMemo(() => renderChatMarkdown(text), [text])
@@ -151,7 +159,8 @@ function SentBubble({ message, waits, onDismiss }: { message: SentMessage; waits
   ].filter(Boolean).join(' · ')
   return (
     <div className="flex flex-col items-end gap-1" data-testid="chat-sent" data-state={message.state}>
-      <div className="chat-bubble" style={{ opacity: 0.6 }}>{message.text}</div>
+      <ImageStrip images={message.images ?? []} />
+      {message.text.trim() && <div className="chat-bubble" style={{ opacity: 0.6 }}>{message.text}</div>}
       {unconfirmed && (
         <div className="flex items-center gap-1 text-ui-sm" style={{ color: 'var(--sol-text)' }}>
           {isCommand(message) ? 'Sent. See Terminal for the result.' : 'Not confirmed. Check Terminal.'}

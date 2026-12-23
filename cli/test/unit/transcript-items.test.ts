@@ -46,6 +46,10 @@ describe("claude records", () => {
   it("user image block", () => {
     const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } };
     expect(claudeUser([{ type: "text", text: "look" }, image])).toEqual([{ kind: "user", text: "look\n[image]" }]);
+    // The TUI has put a mark in the text for it.
+    const marked = [{ type: "text", text: "look [Image #4]" }, image];
+    expect(claudeUser(marked)).toEqual([{ kind: "user", text: "look [Image #4]" }]);
+    expect(queued({ prompt: marked })).toEqual([{ kind: "user", text: "look [Image #4]" }]);
   });
 
   it("user text that the TUI folded into a paste tag", () => {
@@ -187,6 +191,8 @@ describe("codex records", () => {
     })).toEqual([{ kind: "user", text: "run $qa now" }]);
     expect(codexItem({ type: "UserMessage", content: [{ type: "local_image", path: "/p.png" }] }))
       .toEqual([{ kind: "user", text: "[image]" }]);
+    expect(codexItem({ type: "UserMessage", content: [{ type: "local_image", path: "/p.png" }, { type: "text", text: "[Image #1] look" }] }))
+      .toEqual([{ kind: "user", text: "[Image #1] look" }]);
   });
 
   it("agent message, commentary and final answer", () => {

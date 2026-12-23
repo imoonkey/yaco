@@ -12,6 +12,7 @@ export {
   originsDir,
   uiStateDir,
   shellSessionsDir,
+  uploadsDir,
   channelsDir,
   channelScopeDir,
   projectEventsFile,

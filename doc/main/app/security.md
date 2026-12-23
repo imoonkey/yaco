@@ -37,6 +37,12 @@ The file content endpoint (`PUT /api/files/:project/content`) validates the targ
 
 **Code path**: `server/src/lib/eventsLog.ts`, `server/src/routes/files.ts`
 
+## Uploads
+
+Images for chat messages are private files: folder `${YACO_HOME}/uploads` 0700, files 0600. The server makes each name (a random UUID and the extension of the type), and a request can name only such a file. The type comes from the content: PNG, JPEG, GIF or WebP, no SVG. An answer has `nosniff`. The body must be `application/octet-stream`, so a page of another origin needs a preflight, which fails. The limit is 10 MB for each image. The server deletes files older than 24 hours when it starts and each hour.
+
+**Code path**: `server/src/lib/uploads.ts`, `server/src/routes/uploads.ts`
+
 ## CORS and Origin Validation
 
 The server validates the `Origin` header on both HTTP requests (via Hono CORS middleware) and WebSocket upgrades.

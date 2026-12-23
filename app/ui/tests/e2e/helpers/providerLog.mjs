@@ -15,6 +15,10 @@ const codexItem = (n, item) => codexEvent(n, {
 /** Each function takes a record number and gives the records of one event. */
 export const RECORDS = {
   claude: {
+    /** `text` has a mark for each image. */
+    userWithImages: (n, text, paths) => [claudeRecord(n, 'user', [
+      { type: 'text', text }, ...paths.map(() => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } })),
+    ])],
     user: (n, text) => [claudeRecord(n, 'user', text)],
     assistant: (n, text) => [claudeRecord(n, 'assistant', [{ type: 'text', text }])],
     run: (n, command, output, failed = false) => [
@@ -29,6 +33,9 @@ export const RECORDS = {
     interrupted: (n) => [claudeRecord(n, 'user', [{ type: 'text', text: '[Request interrupted by user]' }])],
   },
   codex: {
+    userWithImages: (n, text, paths) => [codexItem(n, { type: 'UserMessage', client_id: `c-${n}`, content: [
+      ...paths.map(path => ({ type: 'local_image', path })), { type: 'text', text, text_elements: [] },
+    ] })],
     user: (n, text) => [codexItem(n, { type: 'UserMessage', client_id: `c-${n}`, content: [{ type: 'text', text, text_elements: [] }] })],
     assistant: (n, text) => [codexItem(n, { type: 'AgentMessage', content: [{ type: 'Text', text }], phase: 'final_answer' })],
     run: (n, command, output, failed = false) => [codexItem(n, {

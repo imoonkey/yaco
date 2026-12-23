@@ -2,7 +2,7 @@
  *  0.180.0 with `tmux capture-pane -e`. */
 
 import { describe, expect, it } from "vitest";
-import { closePopup, hasTypedInput, isInputEmpty, readInputBox, suggestedReply } from "../../src/lib/core/agent/providers/input-box.ts";
+import { attachedImages, typedMarks, closePopup, hasTypedInput, isInputEmpty, readInputBox, suggestedReply } from "../../src/lib/core/agent/providers/input-box.ts";
 
 const RULE = "\x1b[38;5;244m──────────\x1b[39m";
 const claude = (box: string) => [
@@ -104,4 +104,26 @@ it.each([
 ])("closes the popup of Codex that takes the Enter: %j", (message, typed) => {
   expect(closePopup(message, "codex")).toBe(typed);
   expect(closePopup(message, "claude")).toBe(message);
+});
+
+describe("attached images", () => {
+  const RULE = "─".repeat(20);
+  it.each([
+    ["none", "❯ look", 0],
+    ["two", "❯ look [Image #3] [Image #4]", 2],
+    ["a mark that a line breaks", "❯ look [Image #3] [Image\n  #4]", 2],
+    ["those of the input, not of the text before them", "❯ [Image #1] and [Image #2]\n  look [Image #3]", 1],
+    ["not those of history", "❯ [Image #1] [Image #2]\n  ⎿  [Image #1]\n● ok\n❯ look", 0],
+  ])("counts %s", (_what, screen, count) => {
+    expect(attachedImages(`${screen}\n${RULE}\n  status`, "claude")).toBe(count);
+  });
+
+  it("counts below a blank line, which ends the box of Codex", () => {
+    expect(attachedImages("› one\n\n  two [Image #1]\n\n  probe · main", "codex")).toBe(1);
+  });
+
+  it("knows the marks that a message ends with", () => {
+    expect(typedMarks("a [Image #1] b")).toBe(0);
+    expect(typedMarks("a [Image #1] [Image #2]\n")).toBe(2);
+  });
 });

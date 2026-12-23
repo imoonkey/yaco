@@ -16,10 +16,10 @@ let handle = ''
 let n = 0
 
 function Harness({ voice, focused, working }: { voice: ChatVoice; focused: boolean; working: boolean }) {
-  const { draft } = useChatSession(handle)
+  const { draft, images, uploading } = useChatSession(handle)
   return (
     <Composer
-      handle={handle} voice={voice} draft={draft}
+      handle={handle} voice={voice} draft={draft} images={images} uploading={uploading}
       onDraftChange={text => updateChatSession(handle, () => ({ draft: text }))}
       items={[]} onSend={() => {}} onTab={null} onStop={working ? () => {} : null} stopDisabled={false} disabled={false} sending={false}
       placeholder="" status="Working…" enterSends focused={focused}

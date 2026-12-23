@@ -105,6 +105,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "sessionsDir",
         "shellSessionsDir",
         "uiStateDir",
+        "uploadsDir",
       ],
     },
   },
@@ -409,12 +410,14 @@ const EXPECTED: Record<string, ExpectedExport> = {
     names: {
       "src/lib/core/agent/providers/input-box.ts": [
         "InputBox",
+        "attachedImages",
         "closePopup",
         "hasTypedInput",
         "isInputEmpty",
         "readInputBox",
         "suggestedReply",
         "suggestsReplies",
+        "typedMarks",
       ],
     },
   },
