@@ -140,9 +140,12 @@ const ACTION_TEXT: Record<ToolAction, { verb: string; noun: string }> = {
   other: { verb: 'used', noun: 'tool' },
 }
 
+/** The exit code of a command. An error text of another call can start as if it had one. */
+export const exitCodeOf = ({ tool, result }: ToolCall): number | undefined => (tool.action === 'run' ? result?.exitCode : undefined)
+
 /** The log proves that the call was carried out. One with no result can still run or be
  *  lost, and one that failed can have been declined, unless it has an exit code. */
-const isDone = ({ result }: ToolCall): boolean => result !== undefined && (!result.isError || result.exitCode !== undefined)
+const isDone = (call: ToolCall): boolean => call.result !== undefined && (!call.result.isError || exitCodeOf(call) !== undefined)
 
 /** "Ran 6 commands, made 3 edits". It counts calls: how many files one touched is
  *  not in the data of both providers. */

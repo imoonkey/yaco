@@ -30,18 +30,26 @@ export function toolText(raw: string): string {
   return text.length <= TEXT_MAX ? text : cut(text, HEAD_MAX, text.length - TAIL_MAX, "\n");
 }
 
-/** Cut at line ends, so that each line keeps its sign. A long line is cut first, and is
- *  then shorter than each part. */
+/** How many of `lines` fit into `max` characters. */
+function fitting(lines: string[], max: number): number {
+  let size = 0;
+  const over = lines.findIndex((line) => (size += line.length + 1) > max);
+  return over === -1 ? lines.length : over;
+}
+
+/** The first and the last lines, so that each keeps its sign. Long lines are cut first,
+ *  and are then shorter than each part. The count is that of the original lines. */
 function diffText(lines: string[]): string {
   const whole = lines.join("\n");
   if (whole.length <= TEXT_MAX) return whole;
-  const text = lines
-    .map((line) => (line.length <= LINE_HEAD_MAX + LINE_TAIL_MAX + 40
-      ? line
-      : cut(line, LINE_HEAD_MAX, line.length - LINE_TAIL_MAX, "")))
-    .join("\n");
-  if (text.length <= TEXT_MAX) return text;
-  return cut(text, text.lastIndexOf("\n", HEAD_MAX), text.indexOf("\n", text.length - TAIL_MAX) + 1, "\n");
+  const shown = lines.map((line) => (line.length <= LINE_HEAD_MAX + LINE_TAIL_MAX + 40
+    ? line
+    : cut(line, LINE_HEAD_MAX, line.length - LINE_TAIL_MAX, "")));
+  if (shown.join("\n").length <= TEXT_MAX) return shown.join("\n");
+  const head = fitting(shown, HEAD_MAX);
+  const tail = lines.length - fitting(shown.toReversed(), TAIL_MAX);
+  const missing = lines.slice(head, tail).join("\n").length;
+  return [...shown.slice(0, head), `… [${missing} characters not shown]`, ...shown.slice(tail)].join("\n");
 }
 
 /** A diff of `lines`, each with its sign. A heading or `@@` line has another first

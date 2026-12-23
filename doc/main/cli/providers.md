@@ -436,7 +436,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `user` starting `<local-command-stdout>` | `notice`, ANSI stripped; none if empty |
 | `user` starting `<task-notification>` | `notice` with its `<summary>` |
 | `user` starting `[Request interrupted by user` | `interrupted` |
-| `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file has none: its content is the input of the call. `exitCode` when an error starts with "Exit code N" |
+| `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file has none: its content is the input of the call. `exitCode` when the first line of an error is "Exit code N" |
 | `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else `thought`; none without text, which is most of it. With `isApiErrorMessage`, text is a `notice`. `AskUserQuestion` gives the formatted question as `assistant`, then the `tool` |
 | `attachment` / `queued_command` | as a `user` record with that text; none with `isMeta` (a peer's message). A message taken up mid-turn is logged **only** here; one that waits for the end of the turn is logged only as `user` |
 | `system` / `local_command` | as a `user` record with that text |

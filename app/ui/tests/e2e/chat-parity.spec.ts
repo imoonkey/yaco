@@ -125,6 +125,23 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         expect(await height()).toBe(withButton)
       })
 
+      test('a file at the end of a full last line opens, and is not copied', async ({ page }) => {
+        // Of many lengths: at one of them the name ends at the right edge.
+        for (let n = 40; n < 150; n += 2) session.write('assistant', `\`src/${'x'.repeat(n)}.ts\``)
+        await openChat(page, project, session, device)
+        // The last lines whose end is above the button.
+        const taken = await scroller(page).evaluate(el => [...el.querySelectorAll('.chat-block')].flatMap((block) => {
+          block.scrollIntoView({ block: 'center' })
+          const text = [...block.querySelector('[data-path]')!.getClientRects()].at(-1)!
+          const button = block.querySelector('.chat-copy')!.getBoundingClientRect()
+          if (text.right < button.left + 4) return []
+          const hit = document.elementFromPoint(Math.min(text.right, button.right) - 3, text.bottom - 3)
+          return [hit?.closest('[data-path]') !== null]
+        }))
+        expect(taken.length).toBeGreaterThan(0)
+        expect(taken).not.toContain(false)
+      })
+
       test('copies a message and a code block', async ({ page }) => {
         const text = 'Run **this**:\n\n```sh\nnpm test -- --run\n```\n\nThen look.'
         session.write('assistant', text)

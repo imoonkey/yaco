@@ -80,6 +80,7 @@ describe('a call with no result', () => {
   it('is not said to be done when it was declined, but is when it ran and failed', () => {
     expect(label(tool(1, 'a'), result(2, 'a', true))).toBe('Requested 1 command')
     expect(label(tool(1, 'a'), { ...result(2, 'a', true), exitCode: 2 } as ChatItem)).toBe('Ran 1 command')
+    expect(label(tool(1, 'a', 'edit'), { ...result(2, 'a', true), exitCode: 2 } as ChatItem)).toBe('Requested 1 edit')
   })
   it('can still get one after the end of the last finished turn only', () => {
     expect(openTurnStart([user(1), tool(2, 'a')])).toBe(0)

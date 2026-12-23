@@ -6,7 +6,7 @@ import { formatDuration } from './duration'
 import { fileIn } from './filePaths'
 import { MarkdownText } from './MarkdownText'
 import { DiffCounts, ToolDiff } from './ToolDiff'
-import { callsOf, offsetOf, toolGroupLabel, type ToolCall, type ToolStep } from './transcript'
+import { callsOf, exitCodeOf, offsetOf, toolGroupLabel, type ToolCall, type ToolStep } from './transcript'
 
 /** The open rows of a list, by step. It lives above the groups, because an older
  *  page can extend a group at its top, and the row the user reads must stay open. */
@@ -129,10 +129,12 @@ function StepDetail({ step, pendingFrom, folder, render }: { step: ToolStep } & 
   )
 }
 
-function CallDetail({ call: { tool, result }, pending, folder }: { call: ToolCall; pending: boolean; folder?: string }) {
+function CallDetail({ call, pending, folder }: { call: ToolCall; pending: boolean; folder?: string }) {
+  const { tool, result } = call
+  const exitCode = exitCodeOf(call)
   const diff = result?.diff
   const facts = [
-    result?.exitCode !== undefined && `exit ${result.exitCode}`,
+    exitCode !== undefined && `exit ${exitCode}`,
     result?.durationMs !== undefined && formatDuration(result.durationMs),
   ].filter(Boolean).join(' · ')
   return (

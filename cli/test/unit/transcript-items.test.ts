@@ -106,7 +106,9 @@ describe("claude records", () => {
       .toEqual([{ kind: "tool_result", callId: "toolu_1", text: "done", isError: false }]);
     expect(result({ content: "Exit code 3\nbad", is_error: true })).toMatchObject([{ isError: true, exitCode: 3 }]);
     expect(result({ content: "Permission for this command was denied", is_error: true })[0]).not.toHaveProperty("exitCode");
-    expect(result({ content: "Exit code 3 is what it prints" })[0]).not.toHaveProperty("exitCode");
+    expect(result({ content: "Exit code 3", is_error: true })).toMatchObject([{ exitCode: 3 }]);
+    expect(result({ content: "Exit code 3 is required by policy", is_error: true })[0]).not.toHaveProperty("exitCode");
+    expect(result({ content: "Exit code 3\nis what it prints" })[0]).not.toHaveProperty("exitCode");
     expect(result({ content: [{ type: "text", text: "shot" }, { type: "image", source: {} }] }))
       .toMatchObject([{ text: "shot\n[image]", isError: false }]);
     expect(result({ content: [{ type: "tool_reference", tool_name: "WebFetch" }] }))
@@ -485,6 +487,18 @@ describe("limits", () => {
     expect(added(`${"z".repeat(90_000)}END`)).toEqual({
       text: `add /r/a\n+${"z".repeat(259)}… [89644 characters not shown]${"z".repeat(97)}END`, added: 1, removed: 0,
     });
+  });
+
+  it("counts what is missing in the original lines, also when the lines were cut too", () => {
+    const lines = Array.from({ length: 15 }, (_, i) => `${String(i).padStart(2, "0")}${"x".repeat(997)}`);
+    const drawn = (added(lines.join("\n")) as { text: string }).text.split("\n").slice(1);
+    const gap = drawn.findIndex((line) => line.startsWith("…"));
+    const after = drawn.length - gap - 1;
+    expect(drawn[gap - 1]).toMatch(new RegExp(`^\\+0${gap - 1}x`));
+    expect(drawn.at(-1)).toMatch(/^\+14x+… \[640 characters not shown\]x+$/);
+    // 1000 characters with the sign, and a line end between two.
+    const missing = 15 - gap - after;
+    expect(drawn[gap]).toBe(`… [${missing * 1000 + missing - 1} characters not shown]`);
   });
 
   it("does not cut a long line of a diff that fits", () => {

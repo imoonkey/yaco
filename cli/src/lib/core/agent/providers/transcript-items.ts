@@ -234,8 +234,8 @@ function truncatedRead(banner: string): ChatContent[] {
 function claudeToolResult(block: Json, toolUseResult: Json): ChatContent {
   const text = blockText(block.content);
   const isError = block.is_error === true;
-  // Only a command that ran has one: a call can also be blocked, denied or invalid.
-  const exitCode = isError ? /^Exit code (\d+)/.exec(text)?.[1] : undefined;
+  // The first line of a command that ran and failed. Other errors say why it did not run.
+  const exitCode = isError ? /^Exit code (\d+)(?:\n|$)/.exec(text)?.[1] : undefined;
   return toolResult(block.tool_use_id, text, isError, {
     ...claudeDiff(toolUseResult?.structuredPatch),
     ...(exitCode && { exitCode: Number(exitCode) }),
@@ -360,8 +360,10 @@ const QUESTION_REPLY = /^<send_user_message_question_reply>([\s\S]*)<\/send_user
 
 /** The answers in `text`, or none when a user typed something that only looks like them. */
 function codexAnswers(text: string): string[] {
+  const json = QUESTION_REPLY.exec(text.trim())?.[1];
+  if (json === undefined) return [];
   try {
-    return (JSON.parse(QUESTION_REPLY.exec(text.trim())![1]!) as Json[]).map((reply) => required(reply.answer));
+    return (JSON.parse(json) as Json[]).map((reply) => required(reply.answer));
   } catch {
     return [];
   }
