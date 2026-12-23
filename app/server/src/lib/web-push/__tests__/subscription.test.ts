@@ -1,8 +1,9 @@
+import { createECDH } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { isPushServiceEndpoint, parseSubscription } from '../subscription'
 
 const keys = {
-  p256dh: Buffer.concat([Buffer.from([0x04]), Buffer.alloc(64, 7)]).toString('base64url'),
+  p256dh: createECDH('prime256v1').generateKeys('base64url'),
   auth: Buffer.alloc(16, 9).toString('base64url'),
 }
 const endpoint = 'https://fcm.googleapis.com/fcm/send/abc:def'
@@ -46,5 +47,8 @@ describe('parseSubscription', () => {
     [{ endpoint, keys: { ...keys, auth: 'AAAA' } }],
     [{ endpoint, keys: { ...keys, p256dh: Buffer.alloc(65, 7).toString('base64url') } }],
     [{ endpoint, keys: { ...keys, p256dh: 42 } }],
+    // The right size and prefix, but not on the curve: no message could be encrypted.
+    [{ endpoint, keys: { ...keys, p256dh: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 7)]).toString('base64url') } }],
+    [{ endpoint, keys: { ...keys, auth: `${keys.auth}==` } }],
   ])('refuses %j', (body) => expect(parseSubscription(body)).toBeNull())
 })

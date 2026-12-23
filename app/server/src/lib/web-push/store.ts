@@ -5,9 +5,9 @@
  *  The key pair is made once. A subscription is bound to it, so a file that cannot
  *  be read is an error to repair, never a reason to make new keys. */
 
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { chmod, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { generateVAPIDKeys, type VapidKeys } from 'web-push'
-import type { PushSubscription } from './subscription'
+import { decodeKey, isPublicKey, parseSubscription, type PushSubscription } from './subscription'
 
 /** One user has a few devices; the cap only bounds the file and the fan-out. */
 export const MAX_SUBSCRIPTIONS = 20
@@ -20,14 +20,16 @@ interface PushState {
 
 function isPushState(value: unknown): value is PushState {
   const state = value as Partial<PushState> | null
-  return typeof state?.vapid?.publicKey === 'string'
-    && typeof state.vapid.privateKey === 'string'
-    && Array.isArray(state.subscriptions)
+  return isPublicKey(state?.vapid?.publicKey)
+    && decodeKey(state?.vapid?.privateKey)?.length === 32
+    && Array.isArray(state?.subscriptions)
+    && state.subscriptions.every((s) => parseSubscription(s) !== null)
 }
 
 async function readState(file: string): Promise<PushState | null> {
   let raw: string
   try {
+    await chmod(file, 0o600) // a restored copy can be readable by others
     raw = await readFile(file, 'utf-8')
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
@@ -91,7 +93,9 @@ export class PushStore {
 
   private async save(state: PushState): Promise<void> {
     const tmp = `${this.file}.tmp`
-    await writeFile(tmp, JSON.stringify(state, null, 2), { mode: 0o600 })
+    // `mode` applies only to a file that this call makes, so none may be there.
+    await rm(tmp, { force: true })
+    await writeFile(tmp, JSON.stringify(state, null, 2), { mode: 0o600, flag: 'wx', flush: true })
     await rename(tmp, this.file)
     this.state = state
   }

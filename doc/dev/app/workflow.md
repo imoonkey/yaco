@@ -237,9 +237,11 @@ server. No configuration: the server makes its keys at the first use.
 
 1. Open the HTTPS address of the app in Safari. Share → **Add to Home Screen**.
 2. Open the app from the new icon ("Workflow"), not from Safari.
-3. Tap the bell, then **Off** next to "Push notifications". Allow notifications.
-4. The switch says **On**. Close the app, and let an agent finish: the notification
-   comes after approximately 7 seconds. A tap opens that session.
+3. Tap the bell. iOS can ask for permission now or at the next tap: allow it. Then tap
+   **Off** next to "Push notifications".
+4. The switch says **On**. Close the app, and let a session that you started finish a
+   task: the notification comes after approximately 7 seconds. A tap opens that session.
+   (A session that an agent started sends no "finished" notification, unless you pin it.)
 
 **Android and desktop.** Open the HTTPS address in the browser and do step 3. Installing
 the app is optional.

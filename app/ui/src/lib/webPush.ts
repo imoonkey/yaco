@@ -10,6 +10,8 @@ export type PushState =
   /** iOS gives push only to an app on the Home Screen. */
   | 'needs-install'
   | 'unsupported'
+  /** The server did not answer, so the subscription cannot be checked. */
+  | 'unknown'
 
 function isIos(): boolean {
   // An iPad reports itself as a Mac; only the touch points tell them apart.
@@ -58,10 +60,15 @@ function usesKey(subscription: PushSubscription, key: string): boolean {
 export async function syncPush(): Promise<PushState> {
   const blocked = blocker()
   if (blocked) return blocked
-  const subscription = await currentSubscription()
-  if (!subscription || !usesKey(subscription, await serverKey())) return 'off'
-  await post('subscribe', subscription)
-  return 'on'
+  try {
+    const subscription = await currentSubscription()
+    if (!subscription || !usesKey(subscription, await serverKey())) return 'off'
+    await post('subscribe', subscription)
+    return 'on'
+  } catch (err) {
+    console.warn('[webPush] sync failed:', err)
+    return 'unknown'
+  }
 }
 
 /** Turn push on. Call it directly from a tap: iOS asks for permission only then. */

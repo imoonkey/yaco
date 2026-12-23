@@ -2,7 +2,7 @@
  *  (RFC 8291) and the signature (RFC 8292); the request is ours, so that it can
  *  refuse redirects. */
 
-import { createHash } from 'node:crypto'
+import { createHmac } from 'node:crypto'
 import { generateRequestDetails, type VapidKeys } from 'web-push'
 import type { AttentionItem } from '../attention-projection'
 import type { PushSubscription } from './subscription'
@@ -47,7 +47,8 @@ export async function sendPush(subscription: PushSubscription, message: PushMess
     urgency: 'high',
     // The service keeps only the newest undelivered message of a topic, so an
     // offline device does not get the old states of a session.
-    topic: createHash('sha256').update(`${message.project}::${message.session}`).digest('base64url').slice(0, 32),
+    // The key stops the service from testing guessed names against the topic.
+    topic: createHmac('sha256', vapid.privateKey).update(`${message.project}::${message.session}`).digest('base64url').slice(0, 32),
   })
   const response = await fetch(request.endpoint, {
     method: request.method,

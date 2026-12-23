@@ -18,16 +18,21 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>
 }
 
+/** Sends `item` to every device whose endpoint is not in `shownOn`. The set is live:
+ *  it can still grow while `deliver` prepares. */
+type Deliver = (item: PushItem, shownOn: ReadonlySet<string>) => Promise<void>
+
 function isPushItem(item: AttentionItem): item is PushItem {
   return item.type === 'session_blocked' || item.type === 'session_idle'
 }
 
 export class PushQueue {
   private readonly pending = new Map<string, Pending>()
-  private readonly deliver: (item: PushItem, shownOn: ReadonlySet<string>) => void
+  private readonly readSnapshot: () => Promise<AttentionSnapshot>
+  private readonly deliver: Deliver
 
-  /** `deliver` sends `item` to every device whose endpoint is not in `shownOn`. */
-  constructor(deliver: (item: PushItem, shownOn: ReadonlySet<string>) => void) {
+  constructor(readSnapshot: () => Promise<AttentionSnapshot>, deliver: Deliver) {
+    this.readSnapshot = readSnapshot
     this.deliver = deliver
   }
 
@@ -43,7 +48,9 @@ export class PushQueue {
     }
     for (const [generation, item] of actionable) {
       if (!item.interrupt || this.pending.has(generation)) continue
-      const timer = setTimeout(() => this.fire(generation), PUSH_DELAY_MS)
+      const timer = setTimeout(() => {
+        this.fire(generation).catch((err: Error) => console.error(`[web-push] ${err.message}`))
+      }, PUSH_DELAY_MS)
       timer.unref()
       this.pending.set(generation, { item, shownOn: new Set(), timer })
     }
@@ -58,11 +65,15 @@ export class PushQueue {
     for (const [generation, entry] of this.pending) this.drop(generation, entry)
   }
 
-  private fire(generation: string): void {
-    const entry = this.pending.get(generation)
-    if (!entry) return
-    this.pending.delete(generation)
-    this.deliver(entry.item, entry.shownOn)
+  private async fire(generation: string): Promise<void> {
+    try {
+      // An answer or a read can be saved while the engine has not projected it yet.
+      this.onSnapshot(await this.readSnapshot())
+      const entry = this.pending.get(generation)
+      if (entry) await this.deliver(entry.item, entry.shownOn)
+    } finally {
+      this.pending.delete(generation)
+    }
   }
 
   private drop(generation: string, entry: Pending): void {

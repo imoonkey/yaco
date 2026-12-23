@@ -9,6 +9,7 @@ import { MobileUsageIndicator } from './components/MobileUsageIndicator'
 import { NotificationBell } from './components/NotificationBell'
 import { ChannelsHeaderButton } from './components/WeChatLoginDialog'
 import { useAttention, type AttentionItem } from './hooks/useAttention'
+import { syncPush } from './lib/webPush'
 import { usePushNavigation } from './hooks/usePushNavigation'
 import { useVoice } from './hooks/useVoice'
 import { dictate } from './chat/dictation'
@@ -235,6 +236,7 @@ function App() {
     openSession(s.project, s.kind === 'session' ? s.sessionName : s.sessionNames[0])
   }, [openSession])
   usePushNavigation(openSession)
+  useEffect(() => { void syncPush() }, [])
 
   // The active-viewing target (visible + focused + attached session) whose
   // interrupts useAttention suppresses and auto-acks. Derived from the

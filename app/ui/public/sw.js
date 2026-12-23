@@ -18,11 +18,14 @@ self.addEventListener('notificationclick', (event) => {
 })
 
 async function openSession({ project, session }) {
-  const [page] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-  if (page) {
-    page.postMessage({ type: 'open-session', project, session })
-    await page.focus()
-  } else {
-    await self.clients.openWindow(`/?${new URLSearchParams({ project, session })}`)
+  const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  const app = pages.find((page) => new URL(page.url).pathname === '/')
+  if (app) {
+    app.postMessage({ type: 'open-session', project, session })
+    try {
+      await app.focus()
+      return
+    } catch { /* it closed in the meantime */ }
   }
+  await self.clients.openWindow(`/?${new URLSearchParams({ project, session })}`)
 }

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, createElement } from 'react'
 import { toast } from 'sonner'
 import { SquareTerminal, ListChecks } from 'lucide-react'
-import { addSSEListener } from './useSSE'
+import { addSSEListener, useSSERefresh } from './useSSE'
 import { ApiError } from '../lib/apiError'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { identityKey, stateLabel, noticeDisplay } from '../lib/attentionContent'
@@ -432,6 +432,9 @@ export function useAttention(
     loadFeed(undefined, ctrl.signal)
     return () => ctrl.abort()
   }, [loadFeed])
+
+  // The stream was away: a snapshot that it missed can hold an interrupt.
+  useSSERefresh('attention', loadFeed)
 
   const nextBeforeRef = useRef(nextBefore)
   useEffect(() => { nextBeforeRef.current = nextBefore }, [nextBefore])

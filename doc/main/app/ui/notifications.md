@@ -260,14 +260,17 @@ engine snapshot ──► PushQueue.onSnapshot ──► SSE `attention` ──�
                        │ holds 5 s                                │ toast, or `show` event
                        │ ◄──────── POST /api/push/shown ──────────┘ of its Notification
                        ├─ not actionable any more (answered, read, dismissed) → dropped
-                       └─ timer → each subscription that did not report → push service
+                       └─ timer → fresh read of the disk: still actionable? → each subscription that did not report → push service
 ```
 
 - A visible page reports an interrupt when it makes the toast, and all actionable
-  items when it loads the feed (the page was opened, or came back). A hidden page
+  items when it loads the feed (the page was opened, came back, or lost the SSE
+  stream for a time). A hidden page
   reports from the `show` event of its `Notification`.
 - A page that is closed or frozen cannot report, so its device gets the push. The
   server has no presence state that could be wrong.
+- At the end of the 5 s the queue projects the state again from the disk: an answer or a
+  read can be saved while the engine has not projected it yet.
 - The queue gets the snapshot before the SSE clients. A report thus finds its item.
 - A lost report gives a repeat, never a miss. `tag` = generation, so a second push
   for a generation replaces the first.
@@ -277,12 +280,14 @@ engine snapshot ──► PushQueue.onSnapshot ──► SSE `attention` ──�
 and no cache, so it cannot serve an old app. Each push shows a notification, because
 iOS cancels a subscription that gets pushes without one. A tap sends `open-session`
 to an open page and focuses it, or opens `/?project=…&session=…`;
-`usePushNavigation` handles both, also for a session of another project.
+`usePushNavigation` handles both, also for a session of another project. A page that
+comes back from the background can have an old session list, so the attach intent waits
+up to 10 s for the session to appear.
 
-**States.** `on`, `off`, `denied`, `needs-install` (iOS outside a Home Screen app) and
-`unsupported` (no HTTPS, or no Web Push). A subscription made with another server key
-is `off`. When the panel opens and push is on, the page gives its subscription to the
-server again.
+**States.** `on`, `off`, `denied`, `needs-install` (iOS outside a Home Screen app),
+`unsupported` (no HTTPS, or no Web Push) and `unknown` (the server did not answer). A
+subscription made with another server key is `off`. When the app starts and when the
+panel opens, a device with push on gives its subscription to the server again.
 
 **Server (`lib/web-push/`).**
 
@@ -297,12 +302,15 @@ server again.
 - 404 or 410 from the push service removes the subscription. There is no retry. Without
   outbound internet the send fails with a warning, and the app works as before.
 - `/api/push/*` refuses a foreign `Origin`. Without that, any web site could subscribe
-  its own browser with a plain cross-site POST and read the notices.
+  its own browser with a plain cross-site POST and read the notices. The trusted origins
+  are those of the terminal WebSocket: loopback, `.local`, private-LAN addresses and
+  `YACO_ALLOWED_HOSTNAMES`; `WORKFLOW_CORS_ORIGINS` limits them to an exact list.
 - The log never has an endpoint, a key or a payload.
 
 **Privacy.** A push goes through the push service of the browser vendor (Apple, Google,
 Mozilla, Microsoft). The content is encrypted for the device, so the vendor cannot read
-it, but the vendor sees the IP address of the server, the time and the size. The
+it, but the vendor sees the IP address of the server, the time, the size, and an opaque
+code (`Topic`) that is the same for all pushes of one session. The
 content is the session name, its state and one line of the notice (120 characters at
 most), and the project name and event id that route the tap. The contact in the
 signature is a fixed neutral address, not the user.

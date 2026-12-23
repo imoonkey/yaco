@@ -3,9 +3,10 @@
  *  machine could subscribe a device of its own with a plain cross-site POST. */
 
 import { Hono, type Context } from 'hono'
+import { pushQueue } from '../lib/attention-runtime'
 import { createOriginGuard } from '../lib/origin'
 import { fail } from '../lib/response'
-import { pushQueue, pushStore } from '../lib/web-push'
+import { pushStore } from '../lib/web-push'
 import { parseSubscription } from '../lib/web-push/subscription'
 
 const isAllowedOrigin = createOriginGuard(process.env)

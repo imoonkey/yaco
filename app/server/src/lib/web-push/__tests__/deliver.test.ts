@@ -9,6 +9,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { PUSH_DELAY_MS, PushQueue } from '../queue'
 import type { PushItem } from '../send'
 
 const home = await mkdtemp(join(tmpdir(), 'web-push-deliver-'))
@@ -92,7 +93,34 @@ describe('deliverPush', () => {
     })
     expect([...message.body]).toHaveLength(120)
     expect(received[0].headers).toMatchObject({ 'content-encoding': 'aes128gcm', urgency: 'high', ttl: '14400' })
-    expect(received[0].headers.topic).toMatch(/^[\w-]{32}$/)
+  })
+
+  it('gives each session its own topic, and the same one for all its generations', async () => {
+    await subscribe('/201/phone')
+    const other = (project: string, sessionName: string) => ({ ...item, subject: { kind: 'session' as const, project, sessionName } })
+    for (const i of [item, { ...item, generation: 'later' }, other('proj', 'two'), other('proj2', 'worker')]) await deliverPush(i, new Set())
+    const topics = received.map((r) => r.headers.topic)
+    expect(topics[0]).toMatch(/^[\w-]{32}$/)
+    expect(topics[1]).toBe(topics[0])
+    expect(new Set(topics).size).toBe(3)
+  })
+
+  it('from the snapshot to the wire: only the device that did not report gets the push', async () => {
+    const laptop = await subscribe('/201/laptop')
+    await subscribe('/201/phone')
+    const snapshot = { needsYou: [item], ready: [], recent: [], badgesByProject: {}, badgesBySession: {}, global: { count: 1, color: null } }
+    const queue = new PushQueue(async () => snapshot, deliverPush)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      queue.onSnapshot(snapshot)
+      queue.markShown(laptop.endpoint, [item.generation])
+      vi.advanceTimersByTime(PUSH_DELAY_MS)
+    } finally {
+      vi.useRealTimers()
+    }
+    await vi.waitFor(() => expect(received).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(received.map((r) => r.path)).toEqual(['/201/phone'])
   })
 
   it('signs with the kept key and a neutral contact', async () => {

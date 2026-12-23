@@ -1,7 +1,6 @@
 /** Web Push: notifications for a device on which no page of the app is open. */
 
 import { webPushFile } from 'yaco-cli/core/paths'
-import { PushQueue } from './queue'
 import { messageFor, sendPush, type PushItem, type PushMessage } from './send'
 import { PushStore } from './store'
 import type { PushSubscription } from './subscription'
@@ -21,11 +20,8 @@ async function sendTo(subscription: PushSubscription, message: PushMessage): Pro
 }
 
 export async function deliverPush(item: PushItem, shownOn: ReadonlySet<string>): Promise<void> {
-  const targets = (await pushStore.subscriptions()).filter((s) => !shownOn.has(s.endpoint))
+  const subscriptions = await pushStore.subscriptions()
+  const targets = subscriptions.filter((s) => !shownOn.has(s.endpoint))
   const message = messageFor(item)
   await Promise.all(targets.map((subscription) => sendTo(subscription, message)))
 }
-
-export const pushQueue = new PushQueue((item, shownOn) => {
-  deliverPush(item, shownOn).catch((err: Error) => console.error(`[web-push] ${err.message}`))
-})

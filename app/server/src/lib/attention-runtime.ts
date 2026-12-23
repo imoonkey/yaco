@@ -18,7 +18,8 @@ import { loadProjects } from './projects'
 import { readAllSessionsFromStateFiles } from './agent'
 import { getPinnedSessions, getUnreadWatermarks, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
 import { broadcastAttention } from './notify'
-import { pushQueue } from './web-push'
+import { deliverPush } from './web-push'
+import { PushQueue } from './web-push/queue'
 import { readEvents, type YacoEvent } from './eventsLog'
 import { AttentionEngine } from './attention-engine'
 import { projectAttention, type AttentionSnapshot, type LiveSession, type LiveTask, type ProjectionInput, type Watermarks } from './attention-projection'
@@ -131,6 +132,8 @@ export async function currentAttentionSnapshot(): Promise<AttentionSnapshot> {
 }
 
 let engine: AttentionEngine | null = null
+
+export const pushQueue = new PushQueue(currentAttentionSnapshot, deliverPush)
 
 /** Construct + boot the singleton attention engine (called from startRuntime). */
 export async function startAttentionEngine(): Promise<void> {

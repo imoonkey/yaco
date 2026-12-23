@@ -1,3 +1,4 @@
+import { createECDH } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,7 +7,8 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 const home = await mkdtemp(join(tmpdir(), 'push-routes-'))
 vi.stubEnv('YACO_HOME', home)
 const { pushRoutes } = await import('../push')
-const { pushQueue, pushStore } = await import('../../lib/web-push')
+const { pushStore } = await import('../../lib/web-push')
+const { pushQueue } = await import('../../lib/attention-runtime')
 
 afterAll(async () => {
   vi.unstubAllEnvs()
@@ -16,7 +18,7 @@ afterAll(async () => {
 const subscription = {
   endpoint: 'https://web.push.apple.com/QGuQ',
   keys: {
-    p256dh: Buffer.concat([Buffer.from([0x04]), Buffer.alloc(64, 7)]).toString('base64url'),
+    p256dh: createECDH('prime256v1').generateKeys('base64url'),
     auth: Buffer.alloc(16, 9).toString('base64url'),
   },
 }

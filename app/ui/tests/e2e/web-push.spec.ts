@@ -1,6 +1,7 @@
+import { createECDH } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, expect, type Page, type APIRequestContext } from '@playwright/test'
+import { test, expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
 import {
   activeBoundSession,
   createFixtureProject,
@@ -53,8 +54,18 @@ const boundSession = async (page: Page, project: string) => {
   return state ? activeBoundSession(state) : ''
 }
 
+/** Tap a notification: the event goes to the real worker, which finds the open page. */
+async function tap(page: Page, context: BrowserContext, project: string, session: string) {
+  await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready })
+  const [worker] = context.serviceWorkers()
+  await worker.evaluate((data) => {
+    self.dispatchEvent(Object.assign(new ExtendableEvent('notificationclick'), { notification: { data, close() {} } }))
+  }, { project, session })
+}
+
 async function fakePushService(page: Page, endpoint: string) {
-  await page.addInitScript((endpoint) => {
+  const p256dh = createECDH('prime256v1').generateKeys('base64url')
+  await page.addInitScript(({ endpoint, p256dh }) => {
     Object.defineProperty(Notification, 'permission', { value: 'granted' })
     Notification.requestPermission = async () => 'granted'
     const read = () => {
@@ -65,7 +76,7 @@ async function fakePushService(page: Page, endpoint: string) {
         endpoint,
         options: { applicationServerKey: bytes.buffer },
         unsubscribe: async () => { localStorage.removeItem('fake-push-key'); return true },
-        toJSON: () => ({ endpoint, keys: { p256dh: `B${'A'.repeat(86)}`, auth: 'A'.repeat(22) } }),
+        toJSON: () => ({ endpoint, keys: { p256dh, auth: 'A'.repeat(22) } }),
       }
     }
     PushManager.prototype.getSubscription = async () => read() as unknown as PushSubscription
@@ -73,7 +84,7 @@ async function fakePushService(page: Page, endpoint: string) {
       localStorage.setItem('fake-push-key', options!.applicationServerKey as string)
       return read() as unknown as PushSubscription
     }
-  }, endpoint)
+  }, { endpoint, p256dh })
 }
 
 const savedEndpoints = () => {
@@ -128,12 +139,28 @@ for (const [device, use] of Object.entries(DEVICES)) {
       const { there, session } = await seedElsewhere(page, request, device)
       await page.reload()
       await waitForAppReady(page)
-      await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready })
-      const [worker] = context.serviceWorkers()
-      await worker.evaluate((data) => {
-        self.dispatchEvent(Object.assign(new ExtendableEvent('notificationclick'), { notification: { data, close() {} } }))
-      }, { project: there.name, session: session.name })
+      await tap(page, context, there.name, session.name)
       await expect.poll(() => boundSession(page, there.name)).toBe(session.name)
+    })
+
+    test('a tap opens a session that is newer than the list of the open page', async ({ page, context, request }) => {
+      const { there } = await seedElsewhere(page, request, device)
+      await page.evaluate((project) => localStorage.setItem('yaco-ui-state', JSON.stringify({ project })), there.name)
+      // The list stays old until the page is awake, as after a time in the background.
+      let awake = false
+      await page.route(/\/api\/sessions(\?|$)/, (route) => (awake ? route.continue() : route.fulfill({ json: [] })))
+      const loaded = page.waitForResponse(/\/api\/sessions\?/)
+      await page.reload()
+      await waitForAppReady(page)
+      await loaded
+      const newer = new FakeSession(there, PROVIDERS[device])
+      sessions.push(newer)
+      await tap(page, context, there.name, newer.name)
+      await page.waitForTimeout(500)
+      expect(await boundSession(page, there.name)).toBe('')
+      awake = true
+      newer.setStatus('idle')
+      await expect.poll(() => boundSession(page, there.name)).toBe(newer.name)
     })
   })
 }

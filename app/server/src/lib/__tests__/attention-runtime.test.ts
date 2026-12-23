@@ -37,8 +37,12 @@ vi.mock('../projects', () => ({
 
 vi.mock('../agent', () => ({ readAllSessionsFromStateFiles: async () => [] }))
 vi.mock('../notify', () => ({ broadcastAttention: () => state.received.push('pages') }))
-vi.mock('../web-push', () => ({
-  pushQueue: { onSnapshot: () => state.received.push('push queue'), stop: () => {} },
+vi.mock('../web-push', () => ({ deliverPush: vi.fn() }))
+vi.mock('../web-push/queue', () => ({
+  PushQueue: class {
+    onSnapshot() { state.received.push('push queue') }
+    stop() {}
+  },
 }))
 vi.mock('../ui-state', () => ({
   getPinnedSessions: async () => [],

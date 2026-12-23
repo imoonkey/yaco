@@ -8,6 +8,7 @@ const DETAIL: Record<PushState, string> = {
   off: 'Get a notification on this device when YACO is closed.',
   denied: 'Blocked. Allow notifications for YACO in the device or browser settings.',
   'needs-install': 'Add YACO to the Home Screen first, and open it from there.',
+  unknown: 'The server did not answer. Close this panel and open it again.',
   unsupported: 'Not supported. Push needs HTTPS and a browser with Web Push.',
 }
 
@@ -18,9 +19,7 @@ export function PushToggle() {
 
   useEffect(() => {
     let active = true
-    syncPush()
-      .catch((err): PushState => { console.warn('[push] sync failed:', err); return 'off' })
-      .then((next) => { if (active) setState(next) })
+    void syncPush().then((next) => { if (active) setState(next) })
     return () => { active = false }
   }, [])
 
@@ -33,6 +32,7 @@ export function PushToggle() {
       setState(await (state === 'on' ? disablePush() : enablePush()))
     } catch (err) {
       toast.error(`Push notifications: ${err instanceof Error ? err.message : err}`)
+      setState(await syncPush()) // the browser part can have succeeded
     } finally {
       setBusy(false)
     }

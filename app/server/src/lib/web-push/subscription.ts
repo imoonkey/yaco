@@ -3,6 +3,8 @@
  *  use are accepted, and nothing else in the URL is free for the client to choose
  *  a target with. */
 
+import { ECDH } from 'node:crypto'
+
 export interface PushSubscription {
   endpoint: string
   keys: { p256dh: string; auth: string }
@@ -26,17 +28,28 @@ export function isPushServiceEndpoint(endpoint: string): boolean {
 }
 
 /** Decode an unpadded base64url value, or null when it is not one. */
-function decodeKey(value: unknown): Buffer | null {
-  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value) ? Buffer.from(value, 'base64url') : null
+export function decodeKey(value: unknown): Buffer | null {
+  if (typeof value !== 'string') return null
+  const bytes = Buffer.from(value, 'base64url')
+  return bytes.toString('base64url') === value ? bytes : null
+}
+
+/** An uncompressed point that is on the P-256 curve. */
+export function isPublicKey(value: unknown): value is string {
+  const bytes = decodeKey(value)
+  if (bytes?.length !== 65 || bytes[0] !== 0x04) return false
+  try {
+    ECDH.convertKey(bytes, 'prime256v1')
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** The subscription in `body`, or null when any part of it is not acceptable. */
 export function parseSubscription(body: unknown): PushSubscription | null {
   const { endpoint, keys } = (body ?? {}) as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } | null }
   if (typeof endpoint !== 'string' || !isPushServiceEndpoint(endpoint)) return null
-  const p256dh = decodeKey(keys?.p256dh)
-  const auth = decodeKey(keys?.auth)
-  // An uncompressed P-256 point, and the 16-byte secret (RFC 8291).
-  if (p256dh?.length !== 65 || p256dh[0] !== 0x04 || auth?.length !== 16) return null
+  if (!isPublicKey(keys?.p256dh) || decodeKey(keys?.auth)?.length !== 16) return null
   return { endpoint, keys: { p256dh: keys!.p256dh as string, auth: keys!.auth as string } }
 }

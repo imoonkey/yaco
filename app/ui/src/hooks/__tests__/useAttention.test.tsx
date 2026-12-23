@@ -7,11 +7,13 @@ import type { AttentionItem, AttentionSnapshot } from '../useAttention'
 // Capture the 'attention' SSE listener so a test can push a snapshot, exactly as
 // the engine would over EventSource (hidden-safe — delivered even when hidden).
 const sseListeners = new Map<string, (e: MessageEvent) => void>()
+const sseReconnect = new Map<string, () => void>()
 vi.mock('../useSSE', () => ({
   addSSEListener: (event: string, cb: (e: MessageEvent) => void) => {
     sseListeners.set(event, cb)
     return () => { sseListeners.delete(event) }
   },
+  useSSERefresh: (channel: string, callback: () => void) => { sseReconnect.set(channel, callback) },
 }))
 
 vi.mock('../../lib/apiError', () => ({
@@ -630,6 +632,17 @@ describe('useAttention', () => {
       expect(reportShown).not.toHaveBeenCalled()
       pushAttention(makeSnapshot({ needsYou: [crashItem()] }))
       expect(reportShown.mock.calls).toEqual([[['session_crashed:proj::sess:100']]])
+    })
+
+    it('a page that missed the interrupt while the stream was away reports after the reconnect', async () => {
+      installNotification('granted')
+      const calls = installFetchStub()
+      renderHook(() => useAttention(null))
+      await settleInitialFeed(calls, makeSnapshot())
+      calls.length = 0
+      act(() => sseReconnect.get('attention')!())
+      await settleInitialFeed(calls, makeSnapshot({ needsYou: [crashItem({ interrupt: false })] }))
+      expect(reportShown).toHaveBeenLastCalledWith(['session_crashed:proj::sess:100'])
     })
 
     it('a hidden page that loads the feed reports nothing', async () => {

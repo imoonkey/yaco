@@ -65,6 +65,12 @@ describe('syncPush', () => {
     expect(calls.some((c) => c.url.endsWith('/subscribe'))).toBe(false)
   })
 
+  it('is unknown, not off, when the server does not answer', async () => {
+    subscription = makeSubscription()
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
+    expect(await (await load()).syncPush()).toBe('unknown')
+  })
+
   it('is denied when the user blocked notifications', async () => {
     permission = 'denied'
     expect(await (await load()).syncPush()).toBe('denied')
