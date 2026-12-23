@@ -879,6 +879,31 @@ describe('polling', () => {
     await tick(1)
     expect(api.fetchChatPage).toHaveBeenCalledTimes(2)
   })
+  it('signals bring new items, but no other try of a history that failed', async () => {
+    log = { ...log, items: [user(50, 'recent')], start: 50, end: 60 }
+    mount()
+    await tick()
+    let tries = 0
+    api.fetchChatPage.mockImplementation((name: string, cursor: Cursor) => {
+      if (!cursor || !('before' in cursor)) return servePage(name, cursor)
+      tries++
+      return Promise.reject(new Error('500'))
+    })
+    act(() => nearStart(true))
+    await tick()
+    for (const n of [1, 2, 3]) {
+      log = { ...log, items: [...log.items, user(50 + 10 * n, `new ${n}`)], end: 60 + 10 * n }
+      signal('a-1')
+      await tick(1000)
+      expect(screen.getByText(`new ${n}`)).toBeTruthy()
+      expect(screen.getByRole('status').textContent).toBe('Reconnecting…')
+    }
+    expect(tries).toBe(1)
+    await tick(1000)
+    signal('a-1')
+    await tick()
+    expect(tries).toBe(2)
+  })
   it('a hidden or closed chat reads nothing on a signal', async () => {
     const { update, unmount } = mount()
     await tick()

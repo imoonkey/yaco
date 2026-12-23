@@ -61,6 +61,8 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
     let holdSignals = false
     /** A signal came after the read of newer items began, so that read can have missed it. */
     let signaled = false
+    /** An older page that failed is not asked for again before this time. */
+    let olderRetryAt = 0
     const hold = (next: Transcript) => {
       if (next === held.current) return
       held.current = next
@@ -71,7 +73,7 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
     /** True when an older page was added. */
     const readOlder = async (): Promise<boolean> => {
       const current = held.current
-      if (!wantOlder || !current || current.start === 0) return false
+      if (!wantOlder || !current || current.start === 0 || Date.now() < olderRetryAt) return false
       const older = await fetchChatPage(handle, { before: current.start }, abort.signal)
       if (abort.signal.aborted) return false
       const joined = mergeOlder(current, older)
@@ -97,11 +99,12 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
       holdSignals = true
       const [older] = await Promise.allSettled([readOlder()])
       if (abort.signal.aborted) return
+      if (older.status === 'rejected') olderRetryAt = Date.now() + IDLE_POLL_MS
       signaled = false
       const [newer] = await Promise.allSettled([readNewer()])
       if (abort.signal.aborted) return
       const newerFailed = newer.status === 'rejected'
-      const anyFailed = older.status === 'rejected' || newerFailed
+      const anyFailed = newerFailed || Date.now() < olderRetryAt
       setFailed(anyFailed)
       holdSignals = newerFailed
       const pause = busy ? BUSY_POLL_MS : IDLE_POLL_MS
