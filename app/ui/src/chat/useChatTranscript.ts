@@ -1,6 +1,8 @@
-// The live transcript of one session: a single request loop over its chat pages.
+// The live transcript of one session: a single request loop over its chat pages. The
+// server signals new log content; the poll finds what a lost signal did not tell.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { fetchChatPage } from '../hooks/useApi'
+import { addSSEListener } from '../hooks/useSSE'
 import { mergeNewer, mergeOlder, type Transcript } from './transcript'
 
 const BUSY_POLL_MS = 1000
@@ -55,6 +57,9 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
     let timer: ReturnType<typeof setTimeout> | undefined
     // What is held is another log now. It stays on screen until its replacement is read.
     let stale = false
+    let reading = false
+    /** A signal came after the read of newer items began, so that read can have missed it. */
+    let signaled = false
     const hold = (next: Transcript) => {
       if (next === held.current) return
       held.current = next
@@ -88,18 +93,29 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
     // Two steps with a failure each: history that cannot be read must not hold up
     // the replies.
     const run = async (): Promise<void> => {
+      reading = true
       const [older] = await Promise.allSettled([readOlder()])
       if (abort.signal.aborted) return
+      signaled = false
       const [newer] = await Promise.allSettled([readNewer()])
       if (abort.signal.aborted) return
       const anyFailed = older.status === 'rejected' || newer.status === 'rejected'
       setFailed(anyFailed)
+      reading = false
       const pause = busy ? BUSY_POLL_MS : IDLE_POLL_MS
       const readMore = older.status === 'fulfilled' && older.value
-      timer = setTimeout(run, anyFailed ? IDLE_POLL_MS : readMore ? OLDER_PAUSE_MS : pause)
+      timer = setTimeout(run, signaled ? 0 : anyFailed ? IDLE_POLL_MS : readMore ? OLDER_PAUSE_MS : pause)
     }
+    const unlisten = addSSEListener('chat', ({ data }) => {
+      if (data !== handle) return
+      signaled = true
+      if (reading) return
+      clearTimeout(timer)
+      void run()
+    })
     void run()
     return () => {
+      unlisten()
       abort.abort()
       clearTimeout(timer)
     }

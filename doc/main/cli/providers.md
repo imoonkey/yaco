@@ -392,7 +392,7 @@ that starts with two blank lines reads as empty.
 
 ## Chat Transcript
 
-`readChatPage(session, cursor?)` in `providers/transcript.ts` reads the chat of a
+`readChatPage(session, cursor?, onLog?)` in `providers/transcript.ts` reads the chat of a
 live session as `ChatItem`s: `user`, `assistant`, `notice`, `interrupted`, `tool`,
 `tool_result`. `app/server` calls it in process through
 `yaco-cli/core/agent/transcript`. Provider differences end in
@@ -409,6 +409,9 @@ An item's `key` is `<record offset>:<n>`, the same in every read.
 |---|---|
 | no cursor, `before` | backward in 256 KB chunks until 60 items, byte 0, or 8 MB. A page has at least one record, so a record of any size is passed. `start === 0`: nothing older |
 | `after` | everything appended since. Past the end, more than 4 MB behind, or not a line boundary → the newest page. The caller appends when `logId` is unchanged and `start === after`, and replaces all it has otherwise |
+
+`onLog` gets the resolved path (or null) and is awaited before the read, so that a
+watch set there misses nothing after the page. The app uses it for its log watch.
 
 A last line without its newline is not consumed. `logId` is the log file's name
 without `.jsonl`; offsets of two different ids do not compare. It is null, with no

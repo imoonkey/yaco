@@ -4,10 +4,12 @@
  *  `tmux` are stubs that record their argv and stdin, so the tests see exactly
  *  what would reach the agent's pane. */
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { addSSEClient, removeSSEClient } from '../../lib/notify'
+import { stopChatWatches } from '../../lib/chat-watch'
 
 const originalEnv = { ...process.env }
 const CWD = '/tmp/yaco-app-chat'
@@ -68,6 +70,7 @@ beforeEach(() => {
 
 afterAll(() => {
   process.env = originalEnv
+  stopChatWatches()
   rmSync(home, { recursive: true, force: true })
 })
 
@@ -94,6 +97,16 @@ describe('GET /:handle/chat', () => {
 
     const poll = await (await sessionRoutes.request(`/reader/chat?after=${page.end}`)).json()
     expect(poll).toEqual({ logId: 'id-reader', items: [], start: page.end, end: page.end })
+  })
+
+  it('a read makes the next change of the log signal its session', async () => {
+    const signals: string[] = []
+    const client = (event: string, data: string) => { if (event === 'chat') signals.push(data) }
+    addSSEClient(client)
+    await sessionRoutes.request('/reader/chat')
+    appendFileSync(join(home, '.claude', 'projects', CWD.replace(/[^a-zA-Z0-9-]/g, '-'), 'id-reader.jsonl'), '{}\n')
+    await vi.waitFor(() => expect(signals).toEqual(['reader']))
+    removeSSEClient(client)
   })
 
   it('returns an empty page for a session that has no log', async () => {

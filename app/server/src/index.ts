@@ -33,6 +33,7 @@ import {
 } from './lib/codex-voice-stream.js'
 import { startSessionReconciler, stopSessionReconciler } from './lib/session-reconciler.js'
 import { startProjectWatchers, stopProjectWatchers } from './lib/project-watcher.js'
+import { stopChatWatches } from './lib/chat-watch.js'
 import { startAttentionEngine, stopAttentionEngine } from './lib/attention-runtime.js'
 import { emitRefresh } from './lib/notify.js'
 import { fail } from './lib/response.js'
@@ -544,6 +545,7 @@ function cleanupTerminalResources(): void {
   stopSessionReconciler()
   stopAttentionEngine()
   stopProjectWatchers()
+  stopChatWatches()
   shutdownWeChat()
   for (const ws of [...connections.keys()]) {
     cleanupConnection(ws)

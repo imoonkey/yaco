@@ -182,7 +182,7 @@ Behavior:
 - On reconnect: fires all registered refresh callbacks immediately (catch-up)
 - Per-channel trailing-edge debounce (150ms) on `refresh` events — prevents fetch cascades during rapid file changes (server already debounces at 200ms)
 - Routes the `attention` event (server-projected `AttentionSnapshot`, Facet B) **directly** to listeners — not via the document-hidden-gated polling path — so a backgrounded tab still receives it and can fire OS interrupts
-- Routes `refresh` and `ui-state:changed` events to channel-specific / typed listeners (refresh debounced)
+- Routes `ui-state:changed` and `chat` events to their listeners at once too; `refresh` events go to the callbacks of their channel, debounced
 - **Sleep/wake recovery**: module-level `visibilitychange` listener forces `closeSource()` + `getSource()` when page becomes visible — kills zombie EventSource connections that survive sleep without firing `onerror`, then cascades refresh to all polling hooks via the `open` handler
 
 ## useAttention.ts (~516 lines)

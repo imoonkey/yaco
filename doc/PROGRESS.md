@@ -1,3 +1,8 @@
+## 2026-12-23: Chat shows new log content at once
+
+- The server watches the logs that a visible Chat reads and signals each change on the SSE stream. Append to screen is p95 93 ms, Claude and Codex, phone and desktop size. Before, a turn that started in Terminal could be 4 s late.
+- A watch ends 10 s after the last read, so a closed tab leaves none. The poll stays as it was and finds what a lost signal did not tell.
+
 ## 2026-12-23: A switch between Chat and Terminal shows no loading
 
 - Chat opens with what it read last and then reads what is newer. Before, each switch showed "Loading chat…". Send and Stop wait for that read.

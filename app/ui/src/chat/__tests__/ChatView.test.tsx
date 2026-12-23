@@ -15,6 +15,17 @@ import type { ChatItem, ChatPage } from '../transcript'
 const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn() }))
 vi.mock('../../hooks/useApi', () => api)
 
+const signals = vi.hoisted(() => new Set<(event: { data: string }) => void>())
+vi.mock('../../hooks/useSSE', () => ({
+  addSSEListener: (event: string, listener: (event: { data: string }) => void) => {
+    if (event !== 'chat') throw new Error(`no such event: ${event}`)
+    signals.add(listener)
+    return () => { signals.delete(listener) }
+  },
+}))
+/** What the server sends when the log of `handle` changes. */
+const signal = (handle: string) => { for (const listener of signals) listener({ data: handle }) }
+
 const item = (offset: number, content: object) => ({ key: `${offset}:0`, ts: null, ...content }) as ChatItem
 const user = (offset: number, text: string) => item(offset, { kind: 'user', text })
 let log: { items: ChatItem[]; start: number; end: number; logId: string | null }
@@ -811,6 +822,58 @@ describe('polling', () => {
     update({ status: 'idle' }, { visible: true })
     await tick()
     expect(api.fetchChatPage).toHaveBeenCalledTimes(1)
+  })
+  it('reads at once when the server signals its log, then polls as before', async () => {
+    mount()
+    await tick()
+    api.fetchChatPage.mockClear()
+    signal('a-2')
+    await tick()
+    expect(api.fetchChatPage).not.toHaveBeenCalled()
+    log = { ...log, items: [...log.items, user(10, 'from the terminal')], end: 20 }
+    signal('a-1')
+    await tick()
+    expect(screen.getByText('from the terminal')).toBeTruthy()
+    expect(api.fetchChatPage).toHaveBeenCalledTimes(1)
+    await tick(3999)
+    expect(api.fetchChatPage).toHaveBeenCalledTimes(1)
+    await tick(1)
+    expect(api.fetchChatPage).toHaveBeenCalledTimes(2)
+  })
+  it('signals during a read give one more read after it, never two at a time', async () => {
+    mount()
+    await tick()
+    let answer = () => {}
+    api.fetchChatPage.mockClear().mockImplementationOnce(async (name: string, cursor: Cursor) => {
+      const page = await servePage(name, cursor)
+      await new Promise<void>(resolve => { answer = resolve })
+      return page
+    })
+    signal('a-1')
+    await tick()
+    log = { ...log, items: [...log.items, user(10, 'just missed')], end: 20 }
+    signal('a-1')
+    signal('a-1')
+    await tick()
+    expect(api.fetchChatPage).toHaveBeenCalledTimes(1)
+    answer()
+    await tick()
+    await tick()
+    expect(screen.getByText('just missed')).toBeTruthy()
+    expect(api.fetchChatPage).toHaveBeenCalledTimes(2)
+  })
+  it('a hidden or closed chat reads nothing on a signal', async () => {
+    const { update, unmount } = mount()
+    await tick()
+    update({}, { visible: false })
+    api.fetchChatPage.mockClear()
+    signal('a-1')
+    await tick()
+    expect(api.fetchChatPage).not.toHaveBeenCalled()
+    update({}, { visible: true })
+    await tick()
+    unmount()
+    expect(signals.size).toBe(0)
   })
   it('keeps the items over a failed poll and says that it reconnects', async () => {
     mount()
