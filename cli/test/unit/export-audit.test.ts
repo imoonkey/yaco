@@ -379,6 +379,23 @@ const EXPECTED: Record<string, ExpectedExport> = {
       ],
     },
   },
+  // Reads the skill folders and the settings of a provider. The one closure with a
+  // package: the config of Codex is TOML.
+  "./core/agent/composer": {
+    files: [
+      "src/lib/core/agent/providers/composer.ts",
+      "src/lib/core/agent/providers/provider-home.ts",
+    ],
+    externals: ["node:fs/promises", "node:os", "node:path", "smol-toml"],
+    names: {
+      "src/lib/core/agent/providers/composer.ts": [
+        "Composer",
+        "ComposerEntry",
+        "readComposer",
+        "readFrontMatter",
+      ],
+    },
+  },
   // Pure: it parses a pane capture that the caller made, and spawns nothing.
   "./core/agent/input-box": {
     files: [
@@ -392,6 +409,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
     names: {
       "src/lib/core/agent/providers/input-box.ts": [
         "InputBox",
+        "closePopup",
         "hasTypedInput",
         "inputBoxOpen",
         "isInputEmpty",

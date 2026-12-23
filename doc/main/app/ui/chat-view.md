@@ -7,10 +7,12 @@ The chat of a live agent session: its provider log as native text, and a compose
 - The chat/terminal setting of a device and its toggle
 - Transcript polling, page merge, tool groups, scroll behaviour
 - The composer, the life of a sent message, Stop, the blocked card, the suggested reply
+- The `@`, `/` and `$` pickers and the prompt history
 - Dictation into the draft
 
 ## Does Not Own
 
+- The skills, commands and tokens of a provider (see [../../cli/providers.md](../../cli/providers.md#composer))
 - The log parser and its record tables (see [../../cli/providers.md](../../cli/providers.md#chat-transcript))
 - The routes (see [../backend/routes.md](../backend/routes.md))
 - Audio capture, transcription and the compose tray (see [../frontend/hooks.md](../frontend/hooks.md#usevoicets-510-lines))
@@ -18,7 +20,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -26,13 +28,29 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 The toggle is in the pane header on mobile and at the end of the group tab bar on desktop. A shell session has no chat, so it has no toggle and is always a terminal.
 
-Only one of the two views is mounted. A pane in Chat has no tmux client, so a phone does not resize the TUI under a desktop viewer. For the same reason, a pane in Chat waits for the session list before it mounts a view: it does not know yet if the session is a shell.
+**What stays mounted.** The chat is mounted only while it is shown.
+
+| Pane in Chat | Terminal |
+|---|---|
+| desktop, its terminal was shown before | stays mounted behind the chat, so the way back needs no new WebSocket and no tmux attach |
+| desktop, never shown | not mounted |
+| mobile | not mounted: a phone in Chat holds no tmux client and does not resize the TUI under a desktop viewer |
+
+The hidden terminal obeys the rules of a hidden tab: it takes no input and sends no resize. It goes when the pane gets another session or becomes mobile. If its PTY ends, only the terminal goes, and the chat stays to show the status. A mounted pane has at most one terminal, so the cap of six bodies for each group also limits these tmux clients. -> See: [workspace/sessions-and-terminal.md](workspace/sessions-and-terminal.md#keep-alive-across-a-tab-switch)
+
+The focus follows the switch: to the composer in Chat, and to the terminal in Terminal. If more than one pane changes, the focus stays in the terminal pane that has it.
+
+A pane in Chat waits for the session list before it mounts a view: it does not know yet if the session is a shell, and a terminal would attach to tmux.
 
 ## Transcript
 
 `useChatTranscript` polls `GET /api/sessions/:handle/chat`: each second while the session is `processing` or a sent message waits, else each 4 s. It stops while the pane or the document is hidden, and reads at once when it is visible again. A pane has one request at a time. A failed request keeps the items, shows "Reconnecting…" and is tried again after 4 s. Older pages are read while the start of the list is near; each round reads the new items too, so a history that cannot be read does not hold up the replies.
 
 **Merge rule.** A page is appended when its `logId` is that of the page held and its `start` is the offset that was asked for. If not, it replaces everything, and the list starts new: scroll, freeze and open rows are those of one content. This one rule covers `/clear`, a resume, a truncated log and a long sleep.
+
+**Page cache.** `pageCache.ts` keeps what a closed chat read last, in memory. The chat shows it at once when it opens again, and then reads what is newer; the merge rule decides if that is appended or replaces it. The cache holds about the newest 60 items of each chat, one page of the server, for the 10 chats that closed last. The cut is between two log records, so `start` stays the start of a line and an older page joins there. A page that a sent message waits on stays whole and is not dropped until the message is settled.
+
+A cached page can be old: the log can be longer now, or another one. So Send, Stop and the 15 s of a sent message wait until the log was read once since the pane is on screen, and again when an older page shows that the log is another one. Each of them notes the log and its end, and an old end would let an older record settle a new message. Text and focus do not wait.
 
 **Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". Closed, it is grey and gives only the counts. It opens to its calls, and a call opens to its input and result. A group of one call opens directly to them. Open rows are kept by call, because an older page can extend a group at its top. A result is matched to its call by id, and is dropped if the call is not loaded.
 
@@ -77,6 +95,24 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 **Text in the input box of the terminal.** A send would join it. `yaco agent send` refuses instead (409), and the text returns to the draft with the reason. After a Stop, the server looks at the box once. If it holds text, Chat says so until the agent answers again or a message is sent, and all messages that waited say "Not confirmed. Check Terminal.": they can be in that box. The user sends or deletes the text in Terminal.
 
 **Suggested reply.** Claude Code can show a next prompt as dim text in its empty input box. It is only on the screen. `useSuggestion` asks for it 1, 3 and 8 s after the session became idle, for a visible chat only, and three times at most for each idle period: each look is a tmux process. The foot row shows it while the draft is empty. A tap, or Tab in the input, puts it in the draft; it is never sent by itself. During a voice take the row shows the take, and Tab takes nothing. A pane that is too narrow cuts it off, and then there is none. Codex has no such feature.
+
+## Pickers
+
+| Typed | List |
+|---|---|
+| `@` at the start of a word | files and folders below the working directory of the session |
+| `/` at the start of the draft | commands and skills |
+| `/` at the start of a later word | skills. A second `/` makes it a path, and the list closes |
+| `$` at the start of a word, only if skills of the provider start with `$` | skills. `$HOME`, `$5`, `$(pwd)` and `$?` are shell and open nothing |
+
+A choice puts the token of the provider and one space in the place of the whole word. It never sends. Thus `/rev` and the skill `code-review` give `/code-review` in Claude and `$code-review` in Codex. A file is `@path` in Claude and `path` in Codex, in quotes if it has a space. The tokens, skills and commands come from `GET /api/sessions/:handle/composer`; the UI has no rule for a provider.
+
+- **Keys.** Up and Down move, Enter and Tab choose, Escape closes the list for that word. With an open list, Enter never sends, also not with Ctrl, Cmd or Alt, and Tab does not take the suggested reply. A key that an IME uses does nothing in the list. A tap chooses also during a composition, because a phone keyboard composes each word.
+- **When it opens.** Only for text that the user types. A draft that comes back, a recalled prompt or dictated text opens nothing. It closes when the caret leaves the word, or stands right behind its sign, or the input loses the focus. Without a match there is no list, and Enter sends.
+- **Phone.** A tap on a row does not take the focus, so the keyboard stays open. The list covers the transcript above the composer and does not move it. Its height is at most 45% of the chat, which follows the keyboard.
+- **Data.** `usePicker` reads the catalog each time that the input takes the focus, and the files each time that a file list opens. The last answer is shown until then.
+
+**Prompt history.** Up in an empty draft gives the previous prompt of the session, Up again an older one. Down goes forward, and after the newest the draft is empty. The prompts are the `user` items of the pages that are loaded. In a draft that the user wrote or changed, or with the caret inside a recalled prompt, the arrows move the caret.
 
 ## Dictation
 

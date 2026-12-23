@@ -214,6 +214,35 @@ it("a failed send restores the status as it was, but not over a newer one", asyn
   expect(readState("worker")).toEqual(newer);
 });
 
+it("a rename waits for a send, so that its hint does not move to the new name", async () => {
+  const { box, dialog } = PROVIDERS[0]!;
+  writeState({ ...STATE, status: "idle" });
+  show(box);
+  showAfter("paste", dialog);
+  const other = await acquireLock(at(".send-worker"));
+  const renamed = rename("worker", "other");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(readState("worker")).not.toBeNull(); // Still the old name.
+  other.release();
+  await renamed;
+  expect(readState("worker")).toBeNull();
+  expect(readState("other")?.status).toBe("idle");
+});
+
+it("a failed send takes nothing back when a hook writes while tmux answers", async () => {
+  const { box, dialog } = PROVIDERS[0]!;
+  const newer: SessionState = { ...STATE, status: "processing", statusEnteredAt: "2026-12-23T00:00:02.000Z" };
+  writeState({ ...STATE, status: "idle" });
+  writeFileSync(at("newer.json"), JSON.stringify(newer));
+  // The first `has-session` is the start of the send, the second is the rollback.
+  writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8")
+    .replace('case "$1" in', 'case "$1" in\n  has-session) [ -e seen ] && cp newer.json worker.json; touch seen ;;'));
+  show(box);
+  showAfter("paste", dialog);
+  await expect(sendExclusive("worker", "one")).rejects.toEqual(CONFLICT);
+  expect(readState("worker")).toEqual(newer);
+});
+
 describe("a Stop", () => {
   beforeEach(() => show(PROVIDERS[0]!.box));
 

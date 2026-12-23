@@ -14,8 +14,9 @@
 //   - mousedown / terminal interaction → `focusPane('terminal', instanceId)`.
 //
 // An agent session has two views of one tmux session: `Terminal` (xterm) and
-// `ChatView` (its provider log). Exactly one is mounted. A pane in Chat thus holds
-// no tmux client, and a phone does not resize the TUI under a desktop viewer.
+// `ChatView` (its provider log). On DESKTOP a terminal that was shown stays mounted
+// behind the chat, as a hidden tab does, so the way back is no new tmux attach. On
+// MOBILE it goes: a phone in Chat holds no tmux client.
 //
 // Voice is the SINGLE screen-level surface (one `useVoice` + one `ComposeTray`),
 // not a panel-private machine. In Chat every mic dictates into the draft of the
@@ -25,7 +26,7 @@
 // per-pane mic). The screen-routed `terminalSend` carries the target instanceId
 // frozen at record start; this pane consumes it IFF that id matches — the same
 // per-instance gate as `jumpRequest`.
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { AgentViewToggle } from '../../chat/AgentViewToggle'
 import { hasChat, showsChat, useAgentView } from '../../chat/agentView'
 import { ChatView } from '../../chat/ChatView'
@@ -97,9 +98,18 @@ export function TerminalPanel() {
     commands.pinTab(instanceId)
   }
 
+  const showChat = showsChat(agentView, sessionInfo)
+  // The session whose terminal is mounted here: from when it is first on screen, until
+  // the pane gets another session, or is a phone that shows the chat.
+  const [attached, setAttached] = useState('')
+  const terminalOf = !showChat && visible ? bound
+    : attached === bound && !(showChat && isMobile) ? attached : ''
+  if (terminalOf !== attached) setAttached(terminalOf)
+
   if (!bound) return <Placeholder>Select a session to attach terminal</Placeholder>
 
-  const showChat = showsChat(agentView, sessionInfo)
+  const { focusedPane } = selection
+  const focused = focusedPane.kind === 'terminal' && focusedPane.instanceId === instanceId
 
   return (
     <>
@@ -122,37 +132,43 @@ export function TerminalPanel() {
         </div>
       )}
       <div
-        className={`flex-1 min-h-0 overflow-hidden select-text ${showChat ? '' : 'p-[3px]'}`}
+        className="relative flex-1 min-h-0 overflow-hidden select-text"
         style={{ userSelect: 'text', WebkitUserSelect: 'text', backgroundColor: 'var(--sol-editor-bg)' }}
         onMouseDown={interactTerminal}
         onFocusCapture={showChat ? focusTerminal : undefined}
       >
-        {!showChat ? (
-          <Suspense fallback={<Placeholder>Connecting terminal…</Placeholder>}>
-            <LazyTerminal
-              sessionName={bound}
-              projectName={projectName}
-              provider={sessionInfo?.provider}
-              visible={visible}
-              onInteract={interactTerminal}
-              onFocus={focusTerminal}
-              onCloseRequest={() => commands.closePane(instanceId)}
-              onDisconnect={() => commands.closePane(instanceId)}
-              sendText={mySend?.text}
-              sendTextKey={mySend?.key}
-              onOpenCompose={voice.terminal.onOpen}
-            />
-          </Suspense>
-        ) : sessionInfo ? (
+        {terminalOf && (
+          // Hidden as `PanelGroup` hides a tab: laid out at full size, but `inert`.
+          <div inert={showChat} className={`absolute inset-0 p-[3px] ${showChat ? 'invisible' : ''}`}>
+            <Suspense fallback={<Placeholder>Connecting terminal…</Placeholder>}>
+              <LazyTerminal
+                sessionName={bound}
+                projectName={projectName}
+                provider={sessionInfo?.provider}
+                visible={visible && !showChat}
+                takesFocus={focused || focusedPane.kind !== 'terminal'}
+                onInteract={interactTerminal}
+                onFocus={focusTerminal}
+                onCloseRequest={() => commands.closePane(instanceId)}
+                // Behind a chat only the terminal goes: the chat says what happened.
+                onDisconnect={() => (showChat ? setAttached('') : commands.closePane(instanceId))}
+                sendText={mySend?.text}
+                sendTextKey={mySend?.key}
+                onOpenCompose={voice.terminal.onOpen}
+              />
+            </Suspense>
+          </div>
+        )}
+        {showChat && (sessionInfo ? (
           <ChatView
             key={bound}
             session={sessionInfo}
             isMobile={isMobile}
             visible={visible}
-            focused={selection.focusedPane.kind === 'terminal' && selection.focusedPane.instanceId === instanceId}
+            focused={focused}
             voice={voice.chat}
           />
-        ) : <Placeholder>Loading session…</Placeholder>}
+        ) : <Placeholder>Loading session…</Placeholder>)}
       </div>
     </>
   )

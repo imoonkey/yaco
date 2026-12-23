@@ -12,7 +12,7 @@ import { dictate } from '../dictation'
 import { getChatSession, updateChatSession } from '../sessionStore'
 import type { ChatItem, ChatPage } from '../transcript'
 
-const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn() }))
+const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn() }))
 vi.mock('../../hooks/useApi', () => api)
 
 const item = (offset: number, content: object) => ({ key: `${offset}:0`, ts: null, ...content }) as ChatItem
@@ -65,6 +65,8 @@ beforeEach(() => {
   api.sendToSession.mockReset().mockResolvedValue(undefined)
   api.interruptSession.mockReset().mockResolvedValue({ inputHeld: false })
   api.fetchSuggestion.mockReset().mockResolvedValue(null)
+  api.fetchComposerCatalog.mockReset().mockResolvedValue({ skillPrefix: '/', filePrefix: '@', commands: [], skills: [] })
+  api.fetchSessionFiles.mockReset().mockResolvedValue([])
 })
 afterEach(() => { vi.resetModules(); localStorage.clear(); cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
@@ -120,8 +122,8 @@ describe('session status', () => {
     fireEvent.click(button('Stop'))
     unmount()
     mount({ status: 'processing' })
-    // Which item is last is not known before the first page, so there is no Stop yet.
-    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    // Which item is last now is not known before the first read.
+    expect(button('Stop').disabled).toBe(true)
     await tick()
     expect(button('Stop').disabled).toBe(true)
     await tick(3000)
@@ -426,6 +428,19 @@ describe('a message that waits its turn', () => {
   })
 })
 
+it('has no note about returned text when the agent answered before the Stop did', async () => {
+  let answer = (_: object) => {}
+  api.interruptSession.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+  mount({ status: 'processing' })
+  await tick()
+  fireEvent.click(button('Stop'))
+  log = { ...log, items: [...log.items, user(10, 'go'), item(20, { kind: 'assistant', text: 'done' })], end: 30 }
+  await tick(1000)
+  answer({ inputHeld: true })
+  await tick()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 it('the note about returned text ends when the agent answers again, also without a send from here', async () => {
   api.interruptSession.mockResolvedValue({ inputHeld: true })
   log = { items: [user(0, 'hello'), item(5, { kind: 'assistant', text: 'an old answer' })], start: 0, end: 10, logId: 'log' }
@@ -510,19 +525,150 @@ it.each(['log', null])('a lost send gives its text back when the log changed mea
   expect(input().value).toBe('one')
 })
 
-it('lets go of the history of a closed chat, unless a message waits for it', async () => {
-  const first = mount()
-  await tick()
-  expect(getChatSession('a-1').page).not.toBeNull()
-  first.unmount()
-  expect(getChatSession('a-1').page).toBeNull()
-  const second = mount({ status: 'processing' })
-  await tick()
-  type('one')
-  enter()
-  await tick()
-  second.unmount()
-  expect(getChatSession('a-1').page).not.toBeNull()
+describe('a chat that opens again', () => {
+  /** The next reads hang until the returned function is called. */
+  const holdReads = () => {
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => { await held; return servePage(name, cursor) })
+    return async () => { release(); await tick() }
+  }
+  const visit = async () => {
+    const { unmount } = mount()
+    await tick()
+    unmount()
+  }
+
+  it('shows what it read last, takes text and focus, then reads what is newer', async () => {
+    await visit()
+    log = { ...log, items: [...log.items, user(10, 'newer')], end: 20 }
+    const release = holdReads()
+    mount({}, { focused: true })
+    expect(screen.queryByText('Loading chat…')).toBeNull()
+    expect(screen.getByText('hello')).toBeTruthy()
+    expect(document.activeElement).toBe(input())
+    await release()
+    expect(api.fetchChatPage.mock.lastCall![1]).toEqual({ after: 10 })
+    expect(screen.getByText('hello')).toBeTruthy()
+    expect(screen.getByText('newer')).toBeTruthy()
+  })
+  it('shows only the new log after a /clear', async () => {
+    await visit()
+    log = { items: [user(0, 'fresh start')], start: 0, end: 5, logId: 'other' }
+    mount()
+    await tick()
+    expect(screen.queryByText('hello')).toBeNull()
+    expect(screen.getByText('fresh start')).toBeTruthy()
+  })
+  it('keeps the old page on screen until the new log is read, also when an older page is asked for first', async () => {
+    log = { items: [user(500, 'hello')], start: 500, end: 510, logId: 'log' }
+    await visit()
+    log = { items: [user(600, 'fresh start')], start: 600, end: 700, logId: 'other' }
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => {
+      if (!cursor || 'after' in cursor) await held
+      return servePage(name, cursor)
+    })
+    mount()
+    act(() => nearStart(true))
+    await tick()
+    expect(api.fetchChatPage.mock.calls.some(([, cursor]) => cursor && 'before' in cursor)).toBe(true)
+    expect(screen.getByText('hello')).toBeTruthy()
+    expect(input().disabled).toBe(false)
+    act(() => nearStart(false))
+    release()
+    await tick()
+    expect(screen.queryByText('hello')).toBeNull()
+    expect(screen.getByText('fresh start')).toBeTruthy()
+  })
+  it('takes no message from the time that it finds another log until it has read that one', async () => {
+    log = { items: [user(500, 'hello')], start: 500, end: 510, logId: 'log' }
+    mount()
+    await tick()
+    type('go on')
+    expect(button('Send').disabled).toBe(false)
+    log = { items: [user(600, 'fresh start')], start: 600, end: 700, logId: 'other' }
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => {
+      if (!cursor) await held
+      return servePage(name, cursor)
+    })
+    act(() => nearStart(true))
+    await tick()
+    expect(button('Send').disabled).toBe(true)
+    release()
+    await tick()
+    enter()
+    await tick()
+    expect(getChatSession('a-1').sent[0]).toMatchObject({ text: 'go on', logId: 'other', after: 700 })
+  })
+  it.each(['arrives', 'is refused'])('keeps no long history when a send %s after it closed', async (outcome) => {
+    log = { items: Array.from({ length: 100 }, (_, n) => user(n * 10, `m${n}`)), start: 0, end: 1000, logId: 'log' }
+    let settle = () => {}
+    api.sendToSession.mockReturnValueOnce(new Promise<void>((resolve, reject) => {
+      settle = outcome === 'arrives' ? resolve : () => reject(new ApiError(409, { error: 'busy' }))
+    }))
+    const { unmount } = mount()
+    await tick()
+    type('one')
+    enter()
+    if (outcome === 'arrives') {
+      log = { ...log, items: [...log.items, user(1000, 'one')], end: 1010 }
+      await tick(1000)
+    }
+    unmount()
+    expect(getChatSession('a-1').page!.items.length).toBeGreaterThanOrEqual(100)
+    settle()
+    await tick()
+    expect(getChatSession('a-1').sent).toEqual([])
+    expect(getChatSession('a-1').page!.items).toHaveLength(60)
+  })
+  it.each(['mounted', 'shown'])('sends nothing until it has read the log since it was %s: older records settle no new message', async (how) => {
+    let release: () => Promise<void>
+    const view = mount()
+    await tick()
+    log = { ...log, items: [...log.items, user(10, 'go on')], end: 20 } // Typed in the terminal.
+    if (how === 'mounted') {
+      view.unmount()
+      release = holdReads()
+      mount()
+    } else {
+      view.update({}, { visible: false })
+      release = holdReads()
+      view.update({}, { visible: true })
+    }
+    type('go on')
+    enter()
+    expect(button('Send').disabled).toBe(true)
+    expect(api.sendToSession).not.toHaveBeenCalled()
+    expect(input().value).toBe('go on')
+    await release()
+    enter()
+    await tick()
+    expect(api.sendToSession).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('chat-sent').textContent).toBe('go on')
+    expect(getChatSession('a-1').sent[0]).toMatchObject({ after: 20 })
+  })
+  it('does not stop, and does not give a message up, before it has read the log', async () => {
+    const first = mount({ status: 'processing' })
+    await tick()
+    type('one')
+    enter()
+    await tick()
+    first.unmount()
+    const release = holdReads()
+    const { update } = mount({ status: 'processing' })
+    fireEvent.click(button('Stop'))
+    expect(api.interruptSession).not.toHaveBeenCalled()
+    update({ status: 'idle' })
+    await tick(20_000)
+    expect(screen.getByTestId('chat-sent').getAttribute('data-state')).toBe('pending')
+    log = { ...log, items: [...log.items, user(10, 'one')], end: 20 }
+    await release()
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
 })
 
 it('a slow history read holds the 15 s back', async () => {

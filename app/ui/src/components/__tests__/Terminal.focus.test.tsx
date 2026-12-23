@@ -349,9 +349,24 @@ describe('Terminal visibility', () => {
     await new Promise((r) => setTimeout(r, 2_000))
     expect(wsUrls, 'a hidden pane must not re-attach').toHaveLength(1)
 
-    // Showing the pane resumes it through the normal backoff path (base 1000ms).
+    // Showing the pane attaches at once: the user waits for it.
     rerender(<Terminal sessionName="session-a" visible />)
-    await waitFor(() => expect(wsUrls).toHaveLength(2), { timeout: 4_000 })
+    expect(wsUrls).toHaveLength(2)
+  })
+
+  it('a late close of a socket that was replaced makes no third one', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" visible />)
+    expect(wsUrls).toHaveLength(1)
+    // Hidden before the socket opens, so it is closed again, and shown before the
+    // close comes back from the server.
+    rerender(<Terminal sessionName="session-a" visible={false} />)
+    await waitFor(() => expect(wsInstances[0].readyState).toBe(3))
+    rerender(<Terminal sessionName="session-a" visible />)
+    expect(wsUrls).toHaveLength(2)
+    wsInstances[0].onclose?.({ code: 1005 } as CloseEvent)
+    await new Promise((r) => setTimeout(r, 2_000))
+    expect(wsUrls).toHaveLength(2)
   })
 
   it('never attaches while hidden: not on mount, not on a backoff armed while visible', async () => {
@@ -390,5 +405,66 @@ describe('Terminal visibility', () => {
 
     rerender(<Terminal sessionName="session-b" visible />)
     expect(focusSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('a socket that is stable gets all its retries back, also after such a late close', async () => {
+    const Terminal = await loadTerminal()
+    const onDisconnect = vi.fn()
+    vi.useFakeTimers()
+    try {
+      const view = (visible: boolean) => <Terminal sessionName="session-a" visible={visible} onDisconnect={onDisconnect} />
+      const { rerender } = render(view(true))
+      const drop = (i: number) => {
+        Object.assign(wsInstances[i], { readyState: 3, onopen: null })
+        wsInstances[i].onclose?.({ code: 1006 } as CloseEvent)
+      }
+      // Five failures use up the retries; the sixth would end the terminal.
+      for (let i = 0; i < 5; i++) {
+        drop(i)
+        while (wsInstances.length === i + 1) vi.advanceTimersToNextTimer()
+      }
+      rerender(view(false))
+      vi.advanceTimersByTime(5) // It opens hidden, so it closes again.
+      rerender(view(true))
+      expect(wsInstances).toHaveLength(7)
+      vi.advanceTimersByTime(5)
+      wsInstances[5].onclose?.({ code: 1005 } as CloseEvent)
+      vi.advanceTimersByTime(6_000)
+      drop(6)
+      expect(onDisconnect).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('an image that is read after the switch away is not pasted', async () => {
+    const Terminal = await loadTerminal()
+    const { container, rerender } = render(<Terminal sessionName="session-a" visible />)
+    const pasted = () => wsSends.filter(s => JSON.parse(s).type === 'image-paste').length
+    let read = () => {}
+    const paste = () => {
+      const file = { type: 'image/png', arrayBuffer: () => new Promise<ArrayBuffer>((resolve) => { read = () => resolve(new ArrayBuffer(4)) }) }
+      const event = Object.assign(new Event('paste', { bubbles: true }), {
+        clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => file }] },
+      })
+      container.querySelector('.xterm-screen')!.dispatchEvent(event)
+    }
+    paste()
+    read()
+    await waitFor(() => expect(pasted()).toBe(1))
+    paste()
+    rerender(<Terminal sessionName="session-a" visible={false} />)
+    read()
+    await new Promise(r => setTimeout(r, 20))
+    expect(pasted()).toBe(1)
+  })
+
+  it('leaves the focus alone on mount and on show when another pane has it', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" visible takesFocus={false} />)
+    await waitFor(() => expect(wsUrls).toHaveLength(1))
+    rerender(<Terminal sessionName="session-a" visible={false} takesFocus={false} />)
+    rerender(<Terminal sessionName="session-a" visible takesFocus={false} />)
+    expect(focusSpy).not.toHaveBeenCalled()
   })
 })

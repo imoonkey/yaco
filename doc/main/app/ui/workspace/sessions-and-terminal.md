@@ -157,8 +157,8 @@ so remounting one is free, while remounting a terminal means a fresh wss handsha
 tmux attach (~1s on a remote browser). Desktop only by construction: mobile renders through
 `MobilePanelProjection`, which never mounts `PanelGroup`.
 
-Two rules keep an off-screen pane harmless, both driven by the `visible` flag that
-`PanelInstance` publishes:
+Two rules keep an off-screen terminal harmless, both driven by its `visible` flag
+(`PanelInstance` publishes that of the pane):
 
 - **It cannot take input.** `inert` is what enforces this — Chromium keeps a focused
   descendant focused, and keeps delivering `keydown` to it, when an ancestor merely turns
@@ -169,7 +169,11 @@ Two rules keep an off-screen pane harmless, both driven by the `visible` flag th
   refits locally (so it is correctly sized the moment it is shown) but sends no resize, and
   `createWs` — the single socket-creation funnel — refuses to attach a hidden pane at all
   (mount, effect re-run, wake, or a backoff armed before the hide). The visible edge takes
-  focus, sends the size the pane reached while hidden, and resumes a dropped connection.
+  focus, sends the size the pane reached while hidden, and re-attaches at once if the socket
+  dropped. It does not take the focus from another terminal pane that has it.
+
+`TerminalPanel` uses the same rules for the terminal behind a chat on desktop. A hidden pane
+mounts its terminal when it is first shown. -> See: [../chat-view.md](../chat-view.md#view-setting)
 
 ### Connection Lifecycle
 

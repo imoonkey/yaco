@@ -2,10 +2,10 @@
 
 > What `yaco-cli` may publish for in-process use, and the audit that decides it.
 
-Last updated: 2026-12-23 (`core/agent/input-box`, the input box parser; prior: `core/agent/transcript`, the chat page read; prior: 2026-09-17 yaco-dir-layout: `core/paths` publishes the fixed-layout constants, `core/worktree`'s closure gains `paths/project.ts`; prior history-read-land) · Code: `cli/test/unit/export-audit.test.ts`, `cli/test/helpers/export-closure.ts`, `cli/test/bench/{history,summary}-stall.ts` · Parent: [README.md](README.md)
+Last updated: 2026-12-23 (`core/agent/composer`, the skills and commands of a provider; prior: `core/agent/input-box`, the input box parser; prior: `core/agent/transcript`, the chat page read; prior: 2026-09-17 yaco-dir-layout: `core/paths` publishes the fixed-layout constants, `core/worktree`'s closure gains `paths/project.ts`; prior history-read-land) · Code: `cli/test/unit/export-audit.test.ts`, `cli/test/helpers/export-closure.ts`, `cli/test/bench/{history,summary}-stall.ts` · Parent: [README.md](README.md)
 
 `app/server` imports all exported subpaths in process today —
-`core/paths`, `core/task`, `core/agent`, `core/agent/input-box`, `core/agent/messages`,
+`core/paths`, `core/task`, `core/agent`, `core/agent/composer`, `core/agent/input-box`, `core/agent/messages`,
 `core/agent/summaries`, `core/agent/transcript`, `core/agent/tmux-escape`,
 `core/worktree`, and the `core/result` / `core/errors`
 failure vocabulary that shared reads answer in. Each import is a piece of the
@@ -65,7 +65,7 @@ than an invisible new edge:
 | Pin | Catches |
 |---|---|
 | the file closure | a new module reachable from an export |
-| the unwalked specifiers | a new package dependency inside an export closure (today: Node builtins only — `smol-toml`, the CLI's one runtime dependency, is in no closure) |
+| the unwalked specifiers | a new package dependency inside an export closure (today: Node builtins, and `smol-toml` in `core/agent/composer` only, for the config of Codex) |
 | the exported names, **grouped by the file each one comes from** and resolved through its alias chain (`public=origin` when the two differ) | `export { saveTasks as loadTasks }`, which leaves both the name and the file census intact — and a same-named writer added to a file the closure already contains, which leaves the name intact too |
 | the exported error classes | a second failure vocabulary |
 
@@ -130,6 +130,11 @@ the message read reaches `output.ts` for provider log paths. The tailer is now
   `history.ts`, whose provider scans are unbounded, nor `session-state.ts`,
   which is a mutation module: the sessions are explicit inputs.
   -> See: [providers.md](providers.md#session-summaries)
+
+- **`core/agent/composer`** publishes `readComposer` and the shape of its answer. All
+  its reads are asynchronous. It reads each `SKILL.md` in the roots of the provider:
+  11 to 53 ms for 41 Claude and 89 Codex skills.
+  -> See: [providers.md](providers.md#composer)
 
 - **`core/agent/input-box`** publishes the input box parser. It is pure: the caller
   makes the pane capture, so a tmux process stays on the app's own async helper.

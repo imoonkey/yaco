@@ -1,4 +1,4 @@
-import { sendKeysWhenInputEmpty } from "../../lib/core/agent/guarded-input.ts";
+import { sendKeysWhenInputEmpty, withSendLock } from "../../lib/core/agent/guarded-input.ts";
 import { hasSession, renameSession } from "../../lib/core/agent/tmux.ts";
 import { getProvider, hasProvider } from "../../lib/core/agent/providers/index.ts";
 import {
@@ -6,7 +6,7 @@ import {
   renameState,
   rewriteChildParentSessions,
 } from "../../lib/core/agent/session-state.ts";
-import { validateName } from "../../lib/core/agent/model.ts";
+import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { resolveTasksPathForSessionPath } from "../../lib/core/task/index.ts";
 import { rewriteTaskAgentHandle } from "../../lib/core/task/link.ts";
 import { taskLockTimeoutMs } from "../task/lock-timeout.ts";
@@ -23,35 +23,36 @@ export interface RenameOutcome {
   warnings: string[];
 }
 
-export async function rename(oldName: string, newName: string): Promise<RenameOutcome> {
-  validateName(oldName);
-  validateName(newName);
-
-  // Validate old handle exists
+function renameSessionAndState(oldName: string, newName: string): SessionState {
   const state = readState(oldName);
   if (!state) {
     throw new Error(`Session "${oldName}" not found`);
   }
-
-  // Validate new handle doesn't collide
   if (readState(newName)) {
     throw new Error(`Session "${newName}" already exists`);
   }
-
-  // Rename tmux session (if still alive)
   if (hasSession(oldName)) {
     renameSession(oldName, newName);
   }
-
-  // Rename state file — pass pre-read state to avoid race with GC
-  // (GC can delete old state file after tmux rename makes old name stale)
+  // Pass the state that was read before: GC can delete the old file once the tmux
+  // rename makes the old name stale.
   renameState(oldName, newName, state);
+  return state;
+}
+
+export async function rename(oldName: string, newName: string): Promise<RenameOutcome> {
+  validateName(oldName);
+  validateName(newName);
+
+  // Under the send lock: a send that fails takes its `processing` hint back under the
+  // old name, so the state must not move in between.
+  const state = await withSendLock(oldName, "yaco agent rename", () => renameSessionAndState(oldName, newName));
 
   // Best-effort: send the adapter's in-TUI rename inputs so the agent updates
   // its internal title. Providers without native rename return no inputs.
   if (hasSession(newName) && hasProvider(state.provider)) {
     for (const input of getProvider(state.provider).command.renameInputs(newName)) {
-      sendKeysWhenInputEmpty({ ...state, handle: newName }, input);
+      sendKeysWhenInputEmpty(state, input);
     }
   }
 

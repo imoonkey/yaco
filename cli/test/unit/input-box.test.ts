@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  closePopup,
   hasTypedInput,
   inputBoxOpen,
   isInputEmpty,
@@ -21,6 +22,19 @@ const codex = (box: string) => [
 ].join("\n");
 
 const GHOST = "\x1b[39m❯\u00a0\x1b[38;5;240mRun the tests again.\x1b[39m";
+
+/** A star right before the text, one after it, and a row of them below the box. */
+const starry = (style: string, text: string) => codex(
+  `\x1b[1m›\x1b[0m\x1b[38;2;194;198;188m\x1b[48;2;242;236;217m⠁${style}\x1b[38;2;91;110;118m${text}\x1b[0m\x1b[38;2;216;215;201m⡀\x1b[38;2;91;110;118m  \n`
+  + "      \x1b[38;2;234;230;212m⠄\x1b[38;2;91;110;118m  \x1b[38;2;218;217;202m⠠",
+);
+
+it("the stars of a new Codex thread are no text, and hide none", () => {
+  expect(isInputEmpty(starry("\x1b[2m", "Ask Codex to do anything"), "codex")).toBe(true);
+  expect(readInputBox(starry("", "fix the tests"), "codex")).toEqual({ text: "fix the tests", placeholder: false });
+  // A star in the first column below the box.
+  expect(inputBoxOpen(`${codex(CODEX_GLYPH)}\n\x1b[2m⠄\x1b[0m`, "codex")).toBe(true);
+});
 
 describe("an empty box", () => {
   it.each([
@@ -120,4 +134,16 @@ describe("suggested reply", () => {
   it("is never the static hint of Codex", () => {
     expect(suggestedReply(codex(`${CODEX_GLYPH}\x1b[2mAsk Codex to do anything\x1b[0m`), "codex")).toBeNull();
   });
+});
+
+it.each([
+  ["run $review", "run $review "],
+  ["$review", "$review "],
+  ["read @src/a.ts", "read @src/a.ts "],
+  ["$review the diff", "$review the diff"],
+  ["/compact", "/compact"],
+  ["mail me@home", "mail me@home"],
+])("closes the popup of Codex that takes the Enter: %j", (message, typed) => {
+  expect(closePopup(message, "codex")).toBe(typed);
+  expect(closePopup(message, "claude")).toBe(message);
 });

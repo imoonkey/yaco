@@ -5,12 +5,14 @@ import { closeAgentSession, interruptAgentSession, queryAgentStatus, readSession
 import { loadProjects } from '../lib/projects'
 import { invalidateSummaryCache, resolveSessionSummaries } from '../lib/session-summary'
 import { captureSessionScreen, captureSessionText, closeShellSession, listShellSessions, startShellSession } from '../lib/terminal'
+import { buildSearchIndex } from '../lib/search-index'
 import { SESSION_NAME_RE } from '../lib/session-names'
 import { readSessionState } from '../lib/session-state'
 import { fail } from '../lib/response'
 import { extractWorktreeSlug } from '../lib/worktree'
 import { isPathDescendantOrEqual } from '../lib/agent'
 import { emitRefresh } from '../lib/notify'
+import { readComposer } from 'yaco-cli/core/agent/composer'
 import { hasTypedInput, suggestedReply, suggestsReplies } from 'yaco-cli/core/agent/input-box'
 import { readChatPage, type ChatCursor } from 'yaco-cli/core/agent/transcript'
 import { WORKTREES_DIR } from 'yaco-cli/core/paths'
@@ -174,6 +176,26 @@ app.get('/:handle/chat', async (c) => {
   if (!state) return fail(c, 404, `no agent session named "${handle}"`)
   const page = await readChatPage(state, cursor)
   return page.ok ? c.json(page.value) : fail(c, 500, page.message)
+})
+
+/** What a message to the agent can name: its skills and commands, and their tokens. */
+app.get('/:handle/composer', async (c) => {
+  const handle = c.req.param('handle')
+  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
+  const state = await readSessionState(handle)
+  if (!state) return fail(c, 404, `no agent session named "${handle}"`)
+  const composer = await readComposer(state.provider, state.sessionPath)
+  return composer ? c.json(composer) : fail(c, 404, `${state.provider} has no composer`)
+})
+
+/** The files and folders below the working directory of the session: the agent resolves
+ *  a path in a message from there. */
+app.get('/:handle/files', async (c) => {
+  const handle = c.req.param('handle')
+  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
+  const state = await readSessionState(handle)
+  if (!state) return fail(c, 404, `no agent session named "${handle}"`)
+  return c.json(await buildSearchIndex(state.sessionPath, false))
 })
 
 /** The answer to a send or a Stop that failed. A refusal (409) means that the terminal

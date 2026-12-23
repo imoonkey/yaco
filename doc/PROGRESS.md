@@ -6,9 +6,24 @@
 - **Why:** the status comes from hooks, and hooks do not say which dialog is on the screen.
 - **Verification:** live Claude 2.1.357 and Codex 0.180.0 at 120x40 and 46x34: idle, queued, long text, draft, slash and shell commands, after start, resume and rename; two subagents in both. Recorded screens: `cli/test/fixtures/screens/`.
 
+## 2026-12-23: Chat lists files, skills and commands, and recalls prompts
+
+- `@` lists the files of the session, `/` its commands and skills, and `$` the skills in Codex. A choice inserts the token that the agent takes and does not send. Up in an empty draft brings back earlier prompts.
+- `yaco agent send` to Codex: a message that ended in a `$skill` or `@path` was not sent, because the popup of the TUI took the Enter. One space after the word closes the popup.
+- The search index no longer escapes file names that are not plain ASCII.
+- **Verification:** live Claude 2.1.357 and Codex 0.180.0 sessions took a skill alone, a skill with arguments, a file, a file with a space in its name and a folder. Playwright at phone and desktop size for both providers.
+
+## 2026-12-23: A switch between Chat and Terminal shows no loading
+
+- Chat opens with what it read last and then reads what is newer. Before, each switch showed "Loading chat…". Send and Stop wait for that read.
+- On a desktop the terminal stays attached behind the chat, so the way back opens no WebSocket. A phone in Chat still holds no tmux client.
+- A terminal that lost its connection while it was hidden attaches at once when it is shown, not after a backoff of about 1 s.
+- With more than one terminal pane, Cmd+J leaves the focus in the pane that has it. Before, the last pane took it.
+
 ## 2026-12-23: Codex slash commands in Chat; dark mode stays after a reload
 
 - After `/new` in Codex, sent from Chat or `yaco agent send`, the session takes the id of the new thread at its first prompt. Before, Chat and the notices stayed on the old thread. A `codex exec` that the agent runs still changes nothing.
+- The stars that Codex draws around the empty box of a new thread no longer read as typed text. `yaco agent send` and Chat refused messages there, in 16 of 40 captured frames.
 - `/compact` and other Codex commands no longer say "Not confirmed" in Chat.
 - `index.html` read the theme from a storage key of an earlier app name, so each reload was light.
 

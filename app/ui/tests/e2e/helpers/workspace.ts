@@ -615,6 +615,8 @@ export interface SeedSessionOpts {
   parentSession?: string
   pid?: number
   createdAt?: string
+  /** Names the provider log. */
+  sessionId?: string
   /** Transient line-2 content for the current attention state (CLI-captured). */
   notice?: string
 }
@@ -629,7 +631,7 @@ export function seedSession(opts: SeedSessionOpts): string {
     provider: opts.provider ?? 'claude',
     sessionPath: opts.sessionPath,
     pid: opts.pid ?? 999_999, // a non-running pid; the pure read does not GC it.
-    sessionId: `seed-${opts.handle}`,
+    sessionId: opts.sessionId ?? `seed-${opts.handle}`,
     status: opts.status,
     createdAt: opts.createdAt ?? opts.statusEnteredAt,
     statusEnteredAt: opts.statusEnteredAt,

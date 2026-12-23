@@ -18,6 +18,8 @@ export function useDocumentVisible(): boolean {
 }
 
 export interface TranscriptOptions {
+  /** What an earlier mount read last; only the first render looks at it. */
+  cached: Transcript | null
   visible: boolean
   /** Something is about to be logged: poll faster. */
   busy: boolean
@@ -30,41 +32,58 @@ export interface TranscriptOptions {
 /** Reads `handle` while `visible`. A change of an option starts the loop again at
  *  once and drops a request in flight. The state is one session's: key the component
  *  that calls this by handle. */
-export function useChatTranscript(handle: string, { visible, busy, wantOlder, onRead }: TranscriptOptions): {
-  /** Null until the first page arrives. */
+export function useChatTranscript(handle: string, { cached, visible, busy, wantOlder, onRead }: TranscriptOptions): {
+  /** Null until the first page arrives, if there is no cached one. */
   page: Transcript | null
+  /** The page was read since the pane is on screen, and is not known to be of an old log.
+   *  If not, the log can be longer or another one. */
+  current: boolean
   /** The last request failed; what was read stays. */
   failed: boolean
 } {
-  const [page, setPage] = useState<Transcript | null>(null)
+  const [page, setPage] = useState(cached)
+  const [current, setCurrent] = useState(false)
   const [failed, setFailed] = useState(false)
-  const held = useRef<Transcript | null>(null)
+  const held = useRef(cached)
   const documentVisible = useDocumentVisible()
   const polling = visible && documentVisible
+  if (current && !polling) setCurrent(false)
 
   useEffect(() => {
     if (!polling) return
     const abort = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
-    const hold = (next: Transcript | null) => {
+    // What is held is another log now. It stays on screen until its replacement is read.
+    let stale = false
+    const hold = (next: Transcript) => {
       if (next === held.current) return
       held.current = next
       setPage(next)
-      if (next) onRead(next)
+      onRead(next)
     }
 
-    /** True when a page was read. */
+    /** True when an older page was added. */
     const readOlder = async (): Promise<boolean> => {
       const current = held.current
       if (!wantOlder || !current || current.start === 0) return false
       const older = await fetchChatPage(handle, { before: current.start }, abort.signal)
-      if (!abort.signal.aborted) hold(mergeOlder(current, older))
-      return true
+      if (abort.signal.aborted) return false
+      const joined = mergeOlder(current, older)
+      if (joined) {
+        hold(joined)
+        return true
+      }
+      stale = true
+      setCurrent(false)
+      return false
     }
     const readNewer = async (): Promise<void> => {
       const current = held.current
-      const newer = await fetchChatPage(handle, current && { after: current.end }, abort.signal)
-      if (!abort.signal.aborted) hold(mergeNewer(current, newer))
+      const newer = await fetchChatPage(handle, current && !stale ? { after: current.end } : null, abort.signal)
+      if (abort.signal.aborted) return
+      stale = false
+      hold(mergeNewer(current, newer))
+      setCurrent(true)
     }
     // Two steps with a failure each: history that cannot be read must not hold up
     // the replies.
@@ -86,5 +105,5 @@ export function useChatTranscript(handle: string, { visible, busy, wantOlder, on
     }
   }, [handle, polling, busy, wantOlder, onRead])
 
-  return { page, failed }
+  return { page, current, failed }
 }

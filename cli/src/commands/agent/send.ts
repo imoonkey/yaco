@@ -1,5 +1,6 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { assertInputOpen, inputTarget, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
+import { closePopup } from "../../lib/core/agent/providers/input-box.ts";
 import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
 import { readState, writeState } from "../../lib/core/agent/session-state.ts";
 import { validateName, setStatus, type SessionState, type SessionStatus } from "../../lib/core/agent/model.ts";
@@ -32,9 +33,10 @@ export function send(target: InputTarget, message: string, { ifReady = false }: 
   const accepts = ifReady ? isReady : isNotBlocked;
   const before = answers ? now : assertInputOpen(target, { accepts, empty: true });
 
+  const text = answers ? message : closePopup(message, target.provider);
   const hint = writeProcessingHint(before);
   try {
-    sendKeys(name, message, (pasted) => {
+    sendKeys(name, text, (pasted) => {
       if (answers) return;
       try {
         assertInputOpen(target, { accepts, empty: !pasted });
@@ -63,8 +65,9 @@ function writeProcessingHint(before: SessionState): SessionState | null {
 
 /** Take the hint back, unless the session or a hook wrote a newer status meanwhile. */
 function revertHint(before: SessionState, hint: SessionState): void {
-  const current = readState(hint.handle);
-  if (current?.createdAt !== hint.createdAt || current.statusEnteredAt !== hint.statusEnteredAt || !hasSession(hint.handle)) return;
+  if (!hasSession(hint.handle)) return;
+  const current = readState(hint.handle); // Last: a hook can write while tmux answers.
+  if (current?.createdAt !== hint.createdAt || current.statusEnteredAt !== hint.statusEnteredAt) return;
   const { status, statusEnteredAt, blockReason, idleReason, notice } = before;
   writeState({ ...current, status, statusEnteredAt, blockReason, idleReason, notice });
 }

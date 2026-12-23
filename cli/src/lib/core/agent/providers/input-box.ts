@@ -25,6 +25,8 @@ interface BoxRules {
   isPlaceholder(style: Style): boolean;
   /** Placeholders that suggest no reply. Null: the TUI suggests none at all. */
   fixedHints: RegExp | null;
+  /** The end of a text for which a popup opens, also after a paste, and takes the Enter. */
+  popup: RegExp | null;
 }
 
 const isIndented = (line: string) => /^(\s|$)/.test(line);
@@ -66,10 +68,14 @@ const BOX_RULES = new Map<string, BoxRules>([
     find: findClaudeBox,
     isPlaceholder: (style) => style.dim || style.gray,
     fixedHints: /^(Try "|Press up to edit queued )/,
+    popup: null,
   }],
   // Its typed text has an explicit colour of the terminal theme, which can be gray.
-  ["codex", { find: findCodexBox, isPlaceholder: (style) => style.dim, fixedHints: null }],
+  ["codex", { find: findCodexBox, isPlaceholder: (style) => style.dim, fixedHints: null, popup: /(^|\s)[@$]\S*$/ }],
 ]);
+
+/** The stars that Codex draws around and in the empty box of a new thread. */
+const ANIMATION = /[\u2800-\u28ff]/g;
 
 const SGR = /\x1b\[([\d;]*)m/g;
 
@@ -105,7 +111,7 @@ function styleAfter(raw: string): Style {
  *  it the visible screen only: in the scrollback an old box can come last. */
 export function readInputBox(rawScreen: string, providerId: string): InputBox | null {
   const rules = BOX_RULES.get(providerId);
-  const rawLines = rawScreen.trimEnd().split("\n");
+  const rawLines = rawScreen.replace(ANIMATION, " ").trimEnd().split("\n");
   const lines = rawLines.map((line) => stripAnsi(line).trimEnd());
   const box = rules?.find(lines, rawLines);
   if (!rules || !box) return null;
@@ -131,6 +137,11 @@ export function isInputEmpty(rawScreen: string, providerId: string): boolean {
 export function hasTypedInput(rawScreen: string, providerId: string): boolean {
   const box = readInputBox(rawScreen, providerId);
   return box !== null && box.text !== "" && !box.placeholder;
+}
+
+/** The message as it must be typed: a space after the last word closes the popup for it. */
+export function closePopup(message: string, providerId: string): string {
+  return BOX_RULES.get(providerId)?.popup?.test(message) ? `${message} ` : message;
 }
 
 export function suggestsReplies(providerId: string): boolean {

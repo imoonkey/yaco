@@ -485,7 +485,7 @@ export async function renameAgentSession(oldHandle: string, newHandle: string): 
   // execSync.*'yaco agent rename <old> <new> --json'
   await runYacoAgentJson(
     ['agent', 'rename', oldHandle, newHandle, '--json'],
-    YACO_AGENT_COMMAND_TIMEOUT_MS,
+    YACO_AGENT_SEND_TIMEOUT_MS, // It waits for a send of the same session.
     'agent rename',
   )
 }
