@@ -5,7 +5,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 ## Owns
 
 - The chat/terminal setting of a device and its toggle
-- Transcript polling, page merge, tool groups, scroll behaviour
+- Transcript reads (signal and poll), page merge, tool groups, scroll behaviour
 - The composer, the life of a sent message, Stop, the blocked card, the suggested reply
 - The `@`, `/` and `$` pickers and the prompt history
 - The images of a draft and of a sent message
@@ -21,7 +21,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -45,7 +45,13 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 
 ## Transcript
 
-`useChatTranscript` polls `GET /api/sessions/:handle/chat`: each second while the session is `processing` or a sent message waits, else each 4 s. It stops while the pane or the document is hidden, and reads at once when it is visible again. A pane has one request at a time. A failed request keeps the items, shows "Reconnecting…" and is tried again after 4 s. Older pages are read while the start of the list is near; each round reads the new items too, so a history that cannot be read does not hold up the replies.
+`useChatTranscript` reads `GET /api/sessions/:handle/chat` when the server signals new log content, and also polls it: each second while the session is `processing` or a sent message waits, else each 4 s. It stops while the pane or the document is hidden, and reads at once when it is visible again. A pane has one request at a time. A failed request keeps the items, shows "Reconnecting…" and is tried again after 4 s; an older page at the first read after that. Older pages are read while the start of the list is near; each round reads the new items too, so a history that cannot be read does not hold up the replies.
+
+**Signal.** The server watches only the logs that a Chat reads now (`chat-watch.ts`). It joins the changes of 50 ms and sends the SSE event `chat` with the session handle and no content. The client then reads after its offset, as a poll does; a signal during a read gives one more read after it. Append to screen, local, 40 samples for each provider and layout: p50 about 85 ms, p95 97 to 116 ms, and up to 171 ms on a machine under load. Two live sessions, 34 messages each: p95 107 ms (Claude) and 104 ms (Codex).
+
+- **Lease.** Each `/chat` read keeps the watch of its session for 10 s. A closed or hidden chat and a closed tab read no more, so the watch ends without a goodbye. All readers of a session share one watch.
+- **Which file.** Each read compares the file that the reader resolved with the watched one, by device and inode. So the watch follows a `/clear`, the new rollout of a Codex rewind, and a replaced file, and the other clients get a signal. The first look at a new file is a poll: 1 s while busy, 4 s while idle. A log that does not exist has no watch until a read finds it.
+- **Fallback.** The poll does not depend on the state of SSE or of the watch. When a signal is lost, the next read starts at most 4 s after the answer to the last one. Signals do not shorten the 4 s after a failed read.
 
 **Merge rule.** A page is appended when its `logId` is that of the page held and its `start` is the offset that was asked for. If not, it replaces everything, and the list starts new: scroll, freeze and open rows are those of one content. This one rule covers `/clear`, a resume, a truncated log and a long sleep.
 

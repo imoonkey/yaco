@@ -13,6 +13,7 @@ import { fail } from '../lib/response'
 import { extractWorktreeSlug } from '../lib/worktree'
 import { isPathDescendantOrEqual } from '../lib/agent'
 import { emitRefresh } from '../lib/notify'
+import { watchChatLog } from '../lib/chat-watch'
 import { readComposer } from 'yaco-cli/core/agent/composer'
 import { hasTypedInput, suggestedReply, suggestsReplies } from 'yaco-cli/core/agent/input-box'
 import { readChatPage, type ChatCursor } from 'yaco-cli/core/agent/transcript'
@@ -167,7 +168,8 @@ function parseChatCursor(before: string[] = [], after: string[] = []): ChatCurso
   return before.length > 0 ? { before: offset } : { after: offset }
 }
 
-/** One page of an agent session's chat, read from its provider log. */
+/** One page of an agent session's chat, read from its provider log. A read also keeps
+ *  the watch on that log alive, which signals what comes next. */
 app.get('/:handle/chat', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
@@ -175,7 +177,7 @@ app.get('/:handle/chat', async (c) => {
   if (cursor === null) return fail(c, 400, 'give at most one of before and after, as a byte offset')
   const state = await readSessionState(handle)
   if (!state) return fail(c, 404, `no agent session named "${handle}"`)
-  const page = await readChatPage(state, cursor)
+  const page = await readChatPage(state, cursor, path => watchChatLog(handle, path))
   return page.ok ? c.json(page.value) : fail(c, 500, page.message)
 })
 

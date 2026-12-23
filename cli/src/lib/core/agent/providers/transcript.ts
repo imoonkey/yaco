@@ -166,11 +166,15 @@ async function openLog(path: string | null): Promise<FileHandle | null> {
  *  appends when `logId` is unchanged and `start === after`, whichever way the
  *  page was read, and replaces all it has otherwise.
  *
+ *  `onLog` gets the path of the log before it is read, or null when there is none.
+ *  It is awaited, so a watch that it sets misses nothing after the page.
+ *
  *  Errors: `INVALID` for a provider with no chat reader, `IO` when the log
  *  cannot be read. */
 export async function readChatPage(
   session: SessionState,
   cursor?: ChatCursor,
+  onLog?: (path: string | null) => Promise<void>,
 ): Promise<Result<ChatPage>> {
   try {
     const provider = CHAT_PROVIDERS.get(session.provider);
@@ -178,6 +182,7 @@ export async function readChatPage(
       throw new CliError(ErrCode.INVALID, `provider "${session.provider}" has no chat reader`);
     }
     const path = await provider.resolveLogPath(session);
+    await onLog?.(path);
     const file = await openLog(path);
     if (!path || !file) return ok({ logId: null, items: [], start: 0, end: 0 });
     try {
