@@ -218,12 +218,16 @@ function claudeContents(e: Json): ChatContent[] {
       return (Array.isArray(content) ? content : []).flatMap((block: Json) => {
         if (block?.type === "text") return message("assistant", block.text);
         if (block?.type === "tool_use") return claudeToolUse(block);
+        // What the terminal shows between tool calls ("· summary"). Other thinking
+        // is hidden there too.
+        if (block?.type === "thinking" && e.thinkingDisplay === "updates") return message("assistant", block.thinking ?? "");
         return [];
       });
     case "attachment":
       if (e.attachment?.type !== "queued_command" || e.attachment.isMeta) return [];
       return claudeUserText(blockText(e.attachment.prompt));
     case "system":
+      if (e.subtype === "away_summary") return message("notice", `Recap: ${blockText(e.content)}`);
       return e.subtype === "local_command" ? claudeUserText(blockText(e.content)) : [];
     default:
       return [];

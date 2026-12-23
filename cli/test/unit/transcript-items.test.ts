@@ -111,6 +111,19 @@ describe("claude records", () => {
       .toMatchObject([{ text: "WebFetch" }]);
   });
 
+  it("the updates that the terminal shows between tool calls", () => {
+    const update = (thinking: string, thinkingDisplay?: string) =>
+      claude({ type: "assistant", thinkingDisplay, message: { role: "assistant", content: [{ type: "thinking", thinking, signature: "s" }] } });
+    expect(update("I read the parser first.\n\n", "updates")).toEqual([{ kind: "assistant", text: "I read the parser first." }]);
+    expect(update("", "updates")).toEqual([]);
+    expect(update("private")).toEqual([]);
+  });
+
+  it("the recap after an absence", () => {
+    expect(claude({ type: "system", subtype: "away_summary", content: "Tests pass.", isMeta: false }))
+      .toEqual([{ kind: "notice", text: "Recap: Tests pass." }]);
+  });
+
   it("assistant text, and nothing for thinking", () => {
     expect(claudeAssistant({ type: "text", text: "Done." })).toEqual([{ kind: "assistant", text: "Done." }]);
     expect(claudeAssistant({ type: "thinking", thinking: "hmm", signature: "s" })).toEqual([]);

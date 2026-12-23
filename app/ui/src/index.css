@@ -563,6 +563,8 @@ body {
 #root {
   width: 100%;
   height: var(--kb-viewport, 100dvh);
+  position: relative;
+  top: var(--kb-top, 0px);
 }
 
 .markdown-preview {

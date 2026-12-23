@@ -76,7 +76,7 @@ export function MessageList({ page, sent, onNearStart, onDismiss }: MessageListP
         data-testid="chat-scroller"
         className="chat-scroller h-full flex flex-col-reverse overflow-y-auto overflow-x-hidden"
         onScroll={onScroll}
-        onClick={(e) => keepDisclosureInView(e, scrollerRef.current!)}
+        onClick={(e) => holdDisclosure(e, scrollerRef.current!)}
       >
         <div className="chat-column flex flex-col gap-3 px-3 py-3 mb-auto">
           {hasOlder && (
@@ -110,21 +110,15 @@ export function MessageList({ page, sent, onNearStart, onDismiss }: MessageListP
   )
 }
 
-/** A disclosure grows downward, but the scroller holds the bottom, so the row that
- *  was tapped would jump up by the height of what it opened. Put the row back where
- *  it was, or as far up as it takes to show what it opened. */
-function keepDisclosureInView(e: MouseEvent, scroller: HTMLElement): void {
-  const row = (e.target as Element).closest('[aria-expanded]')
-  const box = row?.closest('[data-disclosure]')
-  if (!row || !box) return
-  const view = scroller.getBoundingClientRect()
+/** A disclosure opens downward, but the scroller holds the bottom, so everything from
+ *  the tapped row up would jump by the height of what it opened. Hold the row. */
+function holdDisclosure(e: MouseEvent, scroller: HTMLElement): void {
+  const row = (e.target as Element).closest('[data-disclosure] > [aria-expanded]')
+  if (!row) return
   const before = row.getBoundingClientRect().top
   // The click handler of the row has run; draw its result now, to measure it.
   flushSync(() => {})
-  const after = row.getBoundingClientRect().top
-  const overflow = Math.max(0, before + box.getBoundingClientRect().height - view.bottom)
-  const target = Math.min(before, Math.max(view.top, before - overflow))
-  scroller.scrollTop += after - target
+  scroller.scrollTop += row.getBoundingClientRect().top - before
 }
 
 const Message = memo(function Message({ item }: { item: MessageItem }) {

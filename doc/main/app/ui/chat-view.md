@@ -41,7 +41,7 @@ Only one of the two views is mounted. A pane in Chat has no tmux client, so a ph
 The scroller is a reversed column (`flex-direction: column-reverse`) with one child that holds the items in normal order. The browser then holds the bottom, and an older page added at the top moves nothing.
 
 - **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". A tap on it, or a scroll to the bottom, ends the freeze.
-- **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only taps write it: the pill, and a tool row, which must stay in view when it opens.
+- **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only taps write it: the pill, and a tool row, which stays where it is and opens downward, also when that is below the visible area.
 - **The foot row of the composer has a constant height.** It shows the status, Stop and Send. A row that comes and goes would move the text that the user reads.
 
 ## Composer
@@ -57,7 +57,7 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 **The input is enabled only while `idle` or `processing`, as a safety rule.** A send ends with Enter, and Enter accepts an open permission or startup dialog. The server refuses such a send too (409).
 
 - Desktop: Enter sends, Shift+Enter is a new line. Mobile: Enter is a new line. Enter during IME composition never sends.
-- The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. Dictated text is added to the draft and is not sent.
+- The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. The draft is also in localStorage (`yaco-chat-draft:<handle>`), so a reload keeps it. Dictated text is added to the draft and is not sent.
 - Stop sends one Escape and is then disabled until the status or the last item changes, or 3 s pass. A double Escape opens the rewind dialog of Claude.
 - The root carries `data-terminal-surface`, so that the keyboard shrinks the layout as it does for the terminal. -> See: [mobile.md](mobile.md#virtual-keyboard)
 

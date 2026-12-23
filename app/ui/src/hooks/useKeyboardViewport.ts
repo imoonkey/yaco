@@ -6,6 +6,11 @@ import { useEffect } from 'react'
  * Sets --kb-viewport CSS variable on <html> when the keyboard is detected
  * via the Visual Viewport API. #root uses var(--kb-viewport, 100dvh).
  *
+ * iOS also pans the page up, by up to the keyboard height, to show the focused
+ * field, and it does not undo that when #root shrinks. --kb-top moves #root down
+ * by the same distance, so that it fills the visible area. Without it the pan and
+ * the shrink add up: a blank band of twice the keyboard height.
+ *
  * Scope: only the terminal needs a manual layout shrink. xterm renders into a
  * fixed canvas with an offscreen helper textarea the browser never scrolls into
  * view, so without this its rows + key bar slide under the keyboard. Every other
@@ -68,6 +73,15 @@ export function useKeyboardViewport(): void {
       matchMedia('(pointer: coarse)').matches &&
       !('virtualKeyboard' in navigator)
 
+    // Fill the visible area. The limits keep #root inside the page when iOS
+    // reports an overscroll.
+    const place = (height: number) => {
+      const top = Math.max(0, Math.min(vv.pageTop, fullHeight - height))
+      root.style.setProperty('--kb-viewport', `${height}px`)
+      root.style.setProperty('--kb-top', `${top}px`)
+      root.style.setProperty('--kb-safe-bottom', '0px')
+    }
+
     const setEstimate = () => {
       const orientation = getOrientation()
       const estimate =
@@ -75,19 +89,18 @@ export function useKeyboardViewport(): void {
           ? cachedKbHeight
           : fullHeight * 0.4
 
-      root.style.setProperty('--kb-viewport', `${fullHeight - estimate}px`)
-      root.style.setProperty('--kb-safe-bottom', '0px')
+      place(fullHeight - estimate)
       isEstimated = true
     }
 
     const setReal = (height: number) => {
-      root.style.setProperty('--kb-viewport', `${height}px`)
-      root.style.setProperty('--kb-safe-bottom', '0px')
+      place(height)
       isEstimated = false
     }
 
     const clear = () => {
       root.style.removeProperty('--kb-viewport')
+      root.style.removeProperty('--kb-top')
       root.style.removeProperty('--kb-safe-bottom')
       isEstimated = false
     }
@@ -103,7 +116,8 @@ export function useKeyboardViewport(): void {
           cachedOrientation = getOrientation()
         }
       } else if (isEstimated && terminal) {
-        // Keep estimate — iOS hasn't updated visualViewport yet.
+        // Keep the height — iOS hasn't updated visualViewport yet — but follow the pan.
+        setEstimate()
       } else {
         // Keyboard closed, or a non-terminal input owns it — let the browser
         // handle the layout natively (no #root override).

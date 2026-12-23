@@ -134,6 +134,35 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(scroller(page).getByText('One more thing.')).toBeVisible()
       })
 
+      test('opens a tool row in place', async ({ page }) => {
+        for (let i = 0; i < 40; i++) session.write(i % 2 ? 'assistant' : 'user', `message ${i}`)
+        const output = Array.from({ length: 80 }, (_, i) => `line ${i}`).join('\n')
+        session.write('run', 'npm run build', output)
+        session.write('run', 'npm test', output)
+        session.write('assistant', 'Done.')
+        await openChat(page, project, session.name, device)
+        const group = scroller(page).getByRole('button', { name: /Ran 2 commands/ })
+        const call = scroller(page).getByRole('button', { name: /npm run build/ })
+        await expect(scroller(page).getByText('Done.')).toBeInViewport()
+        await scrollEnd(page)
+        const groupTop = (await group.boundingBox())!.y
+        const above = await topOf(page, 'message 39')
+
+        for (const row of [group, call]) {
+          await row.click()
+          await expect(row).toHaveAttribute('aria-expanded', 'true')
+          await scrollEnd(page)
+          expect(Math.abs((await group.boundingBox())!.y - groupTop)).toBeLessThanOrEqual(1)
+          expect(Math.abs(await topOf(page, 'message 39') - above)).toBeLessThanOrEqual(1)
+        }
+        await expect(page.getByText('line 0', { exact: false }).first()).toBeAttached()
+
+        await group.click()
+        await expect(scroller(page).getByText('Done.')).toBeInViewport()
+        await scrollEnd(page)
+        expect(Math.abs((await group.boundingBox())!.y - groupTop)).toBeLessThanOrEqual(1)
+      })
+
       test('loads older messages without a jump', async ({ page }) => {
         for (let i = 0; i < 150; i++) session.write(i % 2 ? 'assistant' : 'user', `message ${i}`)
         let release = () => {}
@@ -182,6 +211,39 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         expect(await writes()).toBe(1) // The counter works, and the list is the same one.
         session.write('assistant', 'and one more')
         await expect(scroller(page).getByText('and one more')).toBeInViewport()
+      })
+
+      test('keeps the draft over a reload, until it is sent', async ({ page }) => {
+        await openChat(page, project, session.name, device)
+        await composer(page).fill('a long draft')
+        await page.reload()
+        await expect(composer(page)).toHaveValue('a long draft')
+        await send(page).click()
+        await expect(composer(page)).toHaveValue('')
+        await expect(scroller(page).locator('[data-chat-kind="user"]')).toHaveText('a long draft', { timeout: 15_000 })
+        await page.reload()
+        await expect(composer(page)).toHaveValue('')
+      })
+
+      test('sits right above the keyboard when iOS also pans the page', async ({ page }) => {
+        test.skip(device !== 'phone', 'phone only')
+        // Headless Chromium has no keyboard: this viewport reports what iOS does.
+        await page.addInitScript(() => {
+          const ios = Object.assign(new EventTarget(), { height: window.innerHeight, pageTop: 0 })
+          Object.defineProperty(window, 'visualViewport', { value: ios })
+        })
+        await openChat(page, project, session.name, device)
+        await composer(page).click()
+        const visible = await page.evaluate(() => {
+          const ios = window.visualViewport as unknown as EventTarget & { height: number; pageTop: number }
+          ios.pageTop = 336
+          ios.height = window.innerHeight - 336
+          ios.dispatchEvent(new Event('resize'))
+          return { top: ios.pageTop, bottom: ios.pageTop + ios.height }
+        })
+        const box = (await chat(page).boundingBox())!
+        expect(box.y).toBeGreaterThanOrEqual(visible.top)
+        expect(Math.round(box.y + box.height)).toBe(visible.bottom)
       })
 
       test('sends a message to the agent, then stops it', async ({ page }) => {

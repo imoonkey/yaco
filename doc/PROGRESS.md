@@ -1,3 +1,20 @@
+## 2026-12-23: Chat shows Claude's updates and recap, and keeps the draft
+
+- Claude logs the text it shows between tool calls as `thinking` with `thinkingDisplay: "updates"`. Chat now shows it; it was missing. Thinking that the terminal hides stays hidden.
+- The recap after an absence (`away_summary`) is a notice.
+- The unsent draft of a session is in localStorage, so a reload keeps it.
+
+## 2026-12-23: A tool row of Chat opens in place
+
+- A tapped tool row and all above it stay still; the content opens below. Before, the list moved up to show content that did not fit.
+- **Verification:** e2e at phone and desktop size, for each provider: the row position is the same after open and close.
+
+## 2026-12-23: No double blank band above the phone keyboard
+
+- `useKeyboardViewport` moves `#root` by `visualViewport.pageTop` while the keyboard is open, for Chat and the terminal.
+- **Why:** iOS pans the page up to show the focused field, and the hook also shrank the page by the keyboard height. The composer of Chat is at the bottom, so its field was always panned; the terminal was panned only for some cursor positions.
+- **Verification:** unit and e2e tests with a simulated iOS viewport. Not tested on a real iPhone.
+
 ## 2026-12-23: A Codex hook updates its own session
 
 - yaco starts and resumes Codex with `--no-daemon`: one process per session.
