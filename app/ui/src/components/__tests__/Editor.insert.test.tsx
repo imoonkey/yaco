@@ -5,6 +5,9 @@ import { Editor } from '../Editor'
 
 afterEach(cleanup)
 
+// jsdom has no layout; the editor measures its text when it mounts.
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+
 const docText = () => document.querySelector('.cm-content')?.textContent ?? ''
 
 describe('Editor voice insert', () => {

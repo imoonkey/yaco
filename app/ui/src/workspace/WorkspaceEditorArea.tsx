@@ -56,23 +56,27 @@ function buildAnchorCache(container: HTMLDivElement): CachedAnchor[] {
   }))
 }
 
+// Lines a block covers. A long paragraph is often one source line, so the fraction
+// of a line carries the position inside it (same convention as the editor).
+function lineCount(block: CachedAnchor): number {
+  return Math.max(1, block.lineEnd - block.lineStart + 1)
+}
+
 function lineFromAnchors(anchors: CachedAnchor[], scrollTop: number): number {
   if (anchors.length === 0) return 1
   const block = anchors.find(a => a.bottom > scrollTop) ?? anchors[anchors.length - 1]
   const height = Math.max(1, block.bottom - block.top)
   const relativeY = Math.max(0, Math.min(height, scrollTop - block.top))
-  const span = Math.max(0, block.lineEnd - block.lineStart)
-  return Math.max(1, block.lineStart + (height > 0 ? relativeY / height : 0) * span)
+  return block.lineStart + (relativeY / height) * lineCount(block)
 }
 
 function scrollTopForLine(anchors: CachedAnchor[], viewportLine: number): number | null {
   if (anchors.length === 0) return null
   const targetLine = Math.max(1, viewportLine)
-  const block = anchors.find(a => targetLine >= a.lineStart && targetLine <= a.lineEnd)
+  const block = anchors.find(a => targetLine >= a.lineStart && targetLine < a.lineEnd + 1)
     ?? anchors.findLast(a => a.lineStart <= targetLine)
     ?? anchors[0]
-  const span = Math.max(0, block.lineEnd - block.lineStart)
-  const ratio = span === 0 ? 0 : Math.max(0, Math.min(1, (targetLine - block.lineStart) / span))
+  const ratio = Math.max(0, Math.min(1, (targetLine - block.lineStart) / lineCount(block)))
   return block.top + ratio * Math.max(1, block.bottom - block.top)
 }
 

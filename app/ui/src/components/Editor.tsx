@@ -90,11 +90,13 @@ function readViewportLine(view: EditorView): number {
   return lineNumber + fraction
 }
 
+function lineAt(state: EditorState, viewportLine: number) {
+  return state.doc.line(Math.max(1, Math.min(Math.floor(viewportLine), state.doc.lines)))
+}
+
 function applyViewportLine(view: EditorView, target: number): boolean {
-  const intLine = Math.max(1, Math.min(Math.floor(target), view.state.doc.lines))
   const fraction = target - Math.floor(target)
-  const line = view.state.doc.line(intLine)
-  const block = view.lineBlockAt(line.from)
+  const block = view.lineBlockAt(lineAt(view.state, target).from)
   const targetTop = block.top + fraction * (block.bottom - block.top)
   if (Math.abs(view.scrollDOM.scrollTop - targetTop) < 1) return false
   view.scrollDOM.scrollTop = targetTop
@@ -247,10 +249,17 @@ export function Editor({
       ],
     })
 
-    const view = new EditorView({ state, parent: containerRef.current })
+    const view = new EditorView({
+      state,
+      parent: containerRef.current,
+      scrollTo: EditorView.scrollIntoView(lineAt(state, viewportLine).from, { y: 'start', yMargin: 0 }),
+    })
     viewRef.current = view
     contentRef.current = content
     if (!staticLang) loadDynamicLang(filePath, langCompartment, view)
+    // A new view only estimates its line heights. This read makes it measure and
+    // scroll to the line now, so the fractional offset uses real heights.
+    view.lineBlockAtHeight(0)
     applyViewportLine(view, viewportLine)
 
     // LERP-based scroll sync from Preview
@@ -270,10 +279,8 @@ export function Editor({
     }
 
     onRegisterSyncRef.current?.((line: number) => {
-      const intLine = Math.max(1, Math.min(Math.floor(line), view.state.doc.lines))
       const fraction = line - Math.floor(line)
-      const lineObj = view.state.doc.line(intLine)
-      const block = view.lineBlockAt(lineObj.from)
+      const block = view.lineBlockAt(lineAt(view.state, line).from)
       syncTarget = block.top + fraction * (block.bottom - block.top)
 
       lastSelfReportedLineRef.current = line
