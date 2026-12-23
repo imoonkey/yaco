@@ -14,7 +14,7 @@ import { isPathDescendantOrEqual } from '../lib/agent'
 import { emitRefresh } from '../lib/notify'
 import { readComposer } from 'yaco-cli/core/agent/composer'
 import { hasTypedInput, suggestedReply, suggestsReplies } from 'yaco-cli/core/agent/input-box'
-import { readOpenPrompts, readPromptResults, viewPrompt } from 'yaco-cli/core/agent/prompts'
+import { readPromptView } from 'yaco-cli/core/agent/prompts'
 import { readChatPage, type ChatCursor } from 'yaco-cli/core/agent/transcript'
 import { WORKTREES_DIR } from 'yaco-cli/core/paths'
 import { join } from 'node:path'
@@ -255,10 +255,7 @@ app.get('/:handle/prompt', async (c) => {
   if (!state) return fail(c, 404, `no agent session named "${handle}"`)
   if (state.status !== 'blocked') return c.json({ prompt: null })
   try {
-    // The screen first: the hook of a dialog comes before its first paint.
-    const screen = await captureSessionScreen(handle)
-    const [prompts, results] = await Promise.all([readOpenPrompts(handle, state.createdAt), readPromptResults(handle)])
-    return c.json({ prompt: viewPrompt(prompts, results, screen, state.provider) })
+    return c.json({ prompt: await readPromptView(state, await captureSessionScreen(handle)) })
   } catch (e) {
     return fail(c, 500, e instanceof Error ? e.message : String(e))
   }

@@ -1,7 +1,7 @@
 import { capturePane, captureScreen, isTmuxAvailable, checkSessionAlive, getAgentPid, isProcessAlive, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
 import { isIdle, showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
-import { clearRecords, deleteRecord, readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
+import { deleteOpenRecords, readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import type { OpenPrompts } from "../../lib/core/agent/prompts.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 import { turnStateFromTranscript, type TranscriptTurnState } from "../../lib/core/agent/providers/output.ts";
@@ -197,6 +197,8 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
       const before = asks ? readOpenPromptsSync(handle, state.createdAt) : null;
       if (before && isInputOpenTwice(state)) {
         const ts = await turnStateFromTranscript(backfilled);
+        const current = readState(handle);
+        if (current && !sameStamp(stamp, readStateStamp(handle))) return { dead: false, state: current, persist: null, stamp };
         const corrected = applyTranscriptState(backfilled, ts ?? { status: isPaneBusy(handle) ? "processing" : "idle" });
         return { dead: false, state: corrected, persist: corrected, stamp, answered: before };
       }
@@ -298,7 +300,7 @@ export async function reconcileSession(handle: string, probe: TmuxProbe = liveTm
   const before = readState(handle);
   const detail = await resolveDetail(handle, probe);
   if (detail.dead) {
-    if (before && isTmuxAvailable()) deleteSession(before, { keepCrashed: true });
+    if (before && isTmuxAvailable()) deleteSession(before, { cleanup: true });
     return null;
   }
   const { persist, stamp, answered } = detail;
@@ -308,8 +310,7 @@ export async function reconcileSession(handle: string, probe: TmuxProbe = liveTm
       if (answered) {
         // A dialog that opened since the first look must keep its record.
         if (JSON.stringify(readOpenPromptsSync(handle, persist.createdAt)) !== JSON.stringify(answered)) return null;
-        if (answered.complete) for (const { id } of answered.open) deleteRecord(handle, id);
-        else clearRecords(handle);
+        deleteOpenRecords(handle, answered.open);
       }
       return persist;
     });
@@ -415,7 +416,7 @@ export async function list(options: ListOptions = {}): Promise<string> {
     for (const session of sessions) {
       // Never GC a crashed tombstone — it is dead-but-retained until observed.
       if (session.status !== "crashed" && confirmedDead(probe.alive(session.handle), session.pid)) {
-        deleteSession(session, { keepCrashed: true });
+        deleteSession(session, { cleanup: true });
       }
     }
     if (isTmuxAvailable()) cleanupOrphans();

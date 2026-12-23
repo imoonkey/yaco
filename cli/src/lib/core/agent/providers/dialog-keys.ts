@@ -47,19 +47,33 @@ function questionKey(dialog: QuestionDialog, goal: QuestionAnswer): DialogStep |
       return step("Space", (next) => isAt(next, dialog.index) && next.options[wrong]?.checked === !dialog.options[wrong]!.checked);
     }
   }
-  if (goal.text !== undefined && dialog.text === null) {
-    if (dialog.cursor !== textRow) return moveTo(dialog, textRow);
-    if (dialog.headers === null && !dialog.notesOpen) {
-      return dialog.hints.includes("tab to add notes") ? step("Tab", (next) => isAt(next, dialog.index) && next.notesOpen) : null;
-    }
-    const { text } = goal;
-    return { paste: text, commit: false, isDone: (next) => isAt(next, dialog.index) && next.text !== null && showsText(next.text, text) };
+  if (goal.text === undefined) {
+    if (dialog.text !== null || dialog.notesOpen) return null;
+  } else if (dialog.text === null || !showsText(dialog.text, goal.text)) {
+    return textKey(dialog, goal.text);
   }
-  if (goal.text === undefined ? dialog.text !== null || dialog.notesOpen : !showsText(dialog.text!, goal.text)) return null;
   if (dialog.multi && dialog.textChecked !== (goal.text !== undefined)) return null;
 
   const row = dialog.multi ? textRow + 1 : goal.text !== undefined ? textRow : goal.options[0]!;
   return dialog.cursor === row ? enterKey(dialog, row) : moveTo(dialog, row);
+}
+
+/** Paste the text line by line: Claude folds a paste of several lines into a block. */
+function textKey(dialog: QuestionDialog, text: string): DialogStep | null {
+  const { index, cursor } = dialog;
+  const textRow = dialog.options.length;
+  if (cursor !== textRow) return dialog.text === null ? moveTo(dialog, textRow) : null;
+  if (dialog.headers === null && !dialog.notesOpen) {
+    return dialog.hints.includes("tab to add notes") ? step("Tab", (next) => isAt(next, index) && next.notesOpen) : null;
+  }
+  // Each part ends with a word, so each has a screen of its own.
+  const parts = text.match(/\n*[^\n]+/g)!;
+  const upTo = (count: number) => parts.slice(0, count).join("");
+  const shows = (shown: QuestionDialog, count: number) =>
+    (count === 0 ? shown.text === null : shown.text !== null && showsText(shown.text, upTo(count)));
+  const count = parts.findIndex((_, i) => shows(dialog, i));
+  if (count === -1) return null;
+  return { paste: parts[count]!, commit: false, isDone: (next) => isAt(next, index) && next.cursor === cursor && shows(next, count + 1) };
 }
 
 function enterKey(dialog: QuestionDialog, row: number): DialogStep | null {

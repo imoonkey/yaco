@@ -44,13 +44,13 @@ const keptInput = (input: unknown): Pick<PromptRecord, "input" | "terminalOnly">
   (Buffer.byteLength(JSON.stringify(input) ?? "") > MAX_INPUT_BYTES ? { terminalOnly: true } : { input });
 
 function newRecord(event: PromptEvent, session: string, open: boolean): PromptRecord {
-  const { tool = "", input, toolUseId, agentType, cwd = "" } = event;
+  const { tool = "", input, toolUseId, agentId, agentType = "subagent", cwd = "" } = event;
   return {
     id: randomUUID(), session, at: new Date().toISOString(), tool, cwd, open,
     call: callHash(tool, input),
     ...keptInput(input),
     ...(toolUseId ? { toolUseId } : {}),
-    ...(agentType ? { agentType } : {}),
+    ...(agentId ? { agentType } : {}),
   };
 }
 
@@ -144,11 +144,15 @@ function dropOldClosedRecords(dir: string): void {
   }
 }
 
-export function deleteRecord(handle: string, id: string): void {
+/** Delete these prompts, and the files that are no records. A closed record stays: its call
+ *  can ask next. */
+export function deleteOpenRecords(handle: string, open: PromptRecord[]): void {
+  const ids = new Set(open.map((record) => record.id));
   const dir = promptDir(handle);
   for (const file of readRecordFiles(dir)) {
     const path = join(dir, file);
-    if (parseRecord(readFileSync(path, "utf-8"))?.id === id) rmSync(path, { force: true });
+    const record = parseRecord(readFileSync(path, "utf-8"));
+    if (!record || ids.has(record.id)) rmSync(path, { force: true });
   }
 }
 

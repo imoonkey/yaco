@@ -1,15 +1,12 @@
 /** Which recorded prompt is on the screen, and whether Chat can answer it. The state file
  *  does not know: with two agents that ask, it has the last hook, and the screen the first.
  *
- *  Pure and exported: the app server shows with it what `yaco agent answer` accepts.
+ *  Pure. The app server shows with it what `yaco agent answer` accepts.
  *  -> See: `doc/main/cli/prompts.md#which-prompt`. */
 
 import type { OpenPrompts, PromptQuestion, PromptRecord, PromptResult } from "./prompts.ts";
 import { questionsOf, QUESTION_TOOLS } from "./prompts.ts";
 import { isUntouched, readDialog, showsQuestions, type Dialog } from "./providers/dialog.ts";
-
-export { readOpenPrompts, readPromptResults } from "./prompts.ts";
-export type { PromptQuestion, QuestionAnswer } from "./prompts.ts";
 
 export interface PromptMatch {
   record: PromptRecord;
@@ -45,6 +42,7 @@ export const REASONS = {
   uncertain: "It is not certain which question the terminal shows.",
   notRecorded: "Chat does not know what the terminal asks.",
   notAQuestion: "Chat cannot answer a permission request.",
+  subagent: "A subagent asks. Answer it in Terminal.",
 } as const;
 
 const recordQuestions = (record: PromptRecord): PromptQuestion[] | null =>
@@ -60,7 +58,8 @@ export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, 
     const questions = recordQuestions(record);
     return dialog && questions && showsQuestions(dialog, questions) ? [{ record, questions, dialog }] : [];
   });
-  if (matches.length === 1) return matches[0]!;
+  // How a TUI names the subagent of a question was never seen, so it cannot be compared.
+  if (matches.length === 1) return matches[0]!.record.agentType === undefined ? matches[0]! : REASONS.subagent;
   if (matches.length > 1) return REASONS.uncertain;
   return open.length === 1 && !recordQuestions(open[0]!) ? REASONS.notAQuestion : REASONS.notShown;
 }

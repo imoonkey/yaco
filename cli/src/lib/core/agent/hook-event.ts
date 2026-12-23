@@ -282,27 +282,27 @@ export async function runHookEventForHandle(
   eventName: string,
   input: HookInput,
 ): Promise<void> {
-  const before = readState(handle);
+  const before = readState(resolveRenamedHandle(handle)); // A rename can come before this read.
   if (!before) return;
 
   const isStop = eventName === "Stop" || eventName === "StopFailure";
   if (isStop) sleepSync(STOP_DEBOUNCE_MS);
   const closing = isStop ? await idleFinalMessage(before, input) : null;
-  const sessionAlive = eventName !== "SessionEnd" || hasSession(handle);
+  const sessionAlive = eventName !== "SessionEnd" || hasSession(before.handle);
 
   const change = (state: SessionState): SessionState | null => {
     if (state.status === "crashed") return null; // A hook of the agent that died.
     // A late Stop for turn N can race with the UserPromptSubmit for turn N+1. Any change
     // since the Stop came means that a fresher event already won.
-    if (isStop && JSON.stringify({ ...state, handle }) !== JSON.stringify(before)) return null;
+    if (isStop && JSON.stringify({ ...state, handle: before.handle }) !== JSON.stringify(before)) return null;
     const next = nextState(state, eventName, input, sessionAlive);
     if (next?.status === "idle") fillNotice(next, closing ?? undefined);
     return next;
   };
   let written = updateState(before, change);
   // A rename can move the state while the hook waits.
-  const moved = resolveRenamedHandle(handle);
-  if (!written && moved !== handle) written = updateState({ ...before, handle: moved }, change);
+  const moved = resolveRenamedHandle(before.handle);
+  if (!written && moved !== before.handle) written = updateState({ ...before, handle: moved }, change);
   if (written && !isResolvedSessionId(before.sessionId) && (eventName === "SessionStart" || eventName === "UserPromptSubmit")) {
     recordOriginIfResolved(written);
   }

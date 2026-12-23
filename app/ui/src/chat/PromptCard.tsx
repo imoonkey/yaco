@@ -4,6 +4,7 @@
 import { useEffect, useId, useState } from 'react'
 import { SquareTerminal } from 'lucide-react'
 import { answerPrompt } from '../hooks/useApi'
+import { ApiError } from '../lib/apiError'
 import type { AgentSession, BlockReason, ChatPrompt, PromptAnswer, PromptQuestion } from '../types'
 import { setAgentView } from './agentView'
 import { updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
@@ -64,10 +65,12 @@ interface QuestionCardProps {
 
 function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: QuestionCardProps) {
   const { choices } = useChatSession(handle)
-  const list = choices?.id === id ? choices.list : questions.map(() => NO_CHOICE)
+  const list = choices[id] ?? questions.map(() => NO_CHOICE)
   const [armed, setArmed] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Keys went out: whatever a later look says, it is finished in Terminal. */
+  const [closed, setClosed] = useState<string | null>(null)
   useEffect(() => {
     const timer = setTimeout(() => setArmed(true), ARM_MS)
     return () => clearTimeout(timer)
@@ -75,24 +78,31 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: Que
 
   const choose = (index: number, choice: PromptChoice) => {
     setError(null)
-    updateChatSession(handle, () => ({ choices: { id, list: list.map((held, i) => (i === index ? choice : held)) } }))
+    updateChatSession(handle, s => ({ choices: { ...s.choices, [id]: list.map((held, i) => (i === index ? choice : held)) } }))
   }
   const send = async () => {
     setError(null)
     setSending(true)
     try {
       await answerPrompt(handle, id, list.map(toAnswer))
-      updateChatSession(handle, () => ({ choices: null }))
+      updateChatSession(handle, s => ({ choices: Object.fromEntries(Object.entries(s.choices).filter(([key]) => key !== id)) }))
       onAnswered(id)
     } catch (e) {
-      setError(errorText(e))
-      await reload() // It says whether the answer can be sent again.
+      if (e instanceof ApiError && (e.body.partial || e.body.unknown)) setClosed(e.message)
+      else {
+        // A lost response can hide an answer that arrived. To send it again is safe.
+        const refused = e instanceof ApiError && e.status < 500
+        setError(`${refused ? 'Not sent' : 'Not confirmed'}: ${errorText(e)}`)
+        await reload()
+      }
     } finally {
       setSending(false)
     }
   }
 
-  const { answerable, agentType, reason, note } = prompt
+  const { agentType, note } = prompt
+  const reason = closed ?? prompt.reason
+  const answerable = prompt.answerable && closed === null
   return (
     <div role="group" aria-label="Question of the agent" data-testid="chat-question" className="chat-blocked chat-question flex flex-col">
       <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pt-2.5 flex flex-col gap-3">
@@ -102,9 +112,9 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: Que
         ))}
       </div>
       <div className="shrink-0 px-3 py-2 flex flex-wrap items-center justify-end gap-2">
-        <div role="status" className="flex-1 basis-40 min-w-0">
+        <div role="status" className="flex-1 basis-40 min-w-0 empty:hidden">
           {reason ? <Reason text={reason} />
-            : error ? <Reason text={`Not sent: ${error}`} />
+            : error ? <Reason text={error} />
             : note && <Reason text={note} />}
         </div>
         <OpenTerminal primary={!answerable} />

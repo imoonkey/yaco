@@ -144,6 +144,22 @@ describe("what a dialog holds", () => {
     }
   });
 
+  it("a button that does not fit the number of questions is not read", () => {
+    expect(readDialog(screen("claude-three-2-next-wide").replace("Next", "Submit"), "claude")).toBeNull();
+    expect(readDialog(screen("claude-multi-open").replace("Submit", "Next"), "claude")).toBeNull();
+  });
+
+  it("an unknown hint in the footer is not read", () => {
+    expect(readDialog(screen("claude-single-open").replace("enter to select", "enter to select all"), "claude")).toBeNull();
+    expect(readDialog(screen("codex-single-open").replace("to submit answer", "to approve"), "codex")).toBeNull();
+  });
+
+  it("a checked text row without text is not untouched", () => {
+    const dialog = question("claude-multi-open");
+    expect(isUntouched(dialog)).toBe(true);
+    expect(isUntouched({ ...dialog, textChecked: true })).toBe(false);
+  });
+
   it("only a dialog that nobody began is untouched", () => {
     const untouched = SHOWN.map(([name]) => name).filter((name) => isUntouched(read(name)!));
     expect(untouched.sort()).toEqual([
@@ -158,7 +174,10 @@ describe("text in rows", () => {
   it("a space counts, but for the one at the end of a full row", () => {
     expect(showsText({ rows: ["rm -rf /tmp/a b"], limit: 40 }, "rm -rf /tmp/ab")).toBe(false);
     expect(showsText({ rows: ["one two", "three"], limit: 10 }, "one two three")).toBe(true);
-    expect(showsText({ rows: ["one two", "three"], limit: 10 }, "one twothree")).toBe(true);
+    expect(showsText({ rows: ["one two", "three"], limit: 10 }, "one twothree")).toBe(false);
+    expect(showsText({ rows: ["one twoooo", "three"], limit: 10 }, "one twoooothree")).toBe(true);
+    expect(showsText({ rows: ["one two-", "three"], limit: 10 }, "one two-three")).toBe(true);
+    expect(showsText({ rows: ["布局布局", "布局"], limit: 9 }, "布局布局布局")).toBe(true);
     expect(showsText({ rows: ["one two", "three"], limit: 30 }, "one two three")).toBe(false);
     expect(showsText({ rows: ["one two", "three"], limit: 10 }, "one two  three")).toBe(false);
   });

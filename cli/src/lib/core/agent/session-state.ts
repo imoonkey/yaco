@@ -86,15 +86,22 @@ export function deleteState(handle: string): void {
   cleanupBreadcrumbs(handle);
 }
 
+/** A state without a process is this young while its start creates the tmux session. */
+const START_GRACE_MS = 10_000;
+
+/** A cleanup must keep a crash that nobody saw, and a session that is just starting. */
+const isKeptByCleanup = ({ status, pid, createdAt }: SessionState) =>
+  status === "crashed" || (pid === 0 && Date.now() - Date.parse(createdAt) < START_GRACE_MS);
+
 /** Delete the state of this same session, and never of a later one that took its name. */
 export function deleteSession(
   { handle, createdAt }: Pick<SessionState, "handle" | "createdAt">,
-  { keepCrashed = false } = {},
+  { cleanup = false } = {},
 ): void {
   withStateLock(handle, () => {
     const current = readState(handle);
     if (current && current.createdAt !== createdAt) return;
-    if (keepCrashed && current?.status === "crashed") return;
+    if (cleanup && current && isKeptByCleanup(current)) return;
     deleteState(handle); // Also with no state file: the wrapper deletes only that one.
   });
 }

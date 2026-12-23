@@ -1,4 +1,4 @@
-import { sendKeysWhenInputEmpty } from "../../lib/core/agent/guarded-input.ts";
+import { sendKeysWhenInputEmpty, withSendLockSync } from "../../lib/core/agent/guarded-input.ts";
 import {
   capturePane,
   captureScreen,
@@ -152,7 +152,7 @@ interface StartupPane {
 /** Poll until the status settles, or the screen stays settled for
  *  STABLE_IDLE_MS, answering startup dialogs on the way. False when the session is gone, a dialog blocks it, or time runs out. */
 function pollStartup(
-  { handle, prov, sessionPath, handled }: StartupPane,
+  { handle, prov, sessionPath, createdAt, handled }: StartupPane,
   statusSettled: (status: SessionState["status"]) => boolean,
   screenSettled: (output: string) => boolean,
 ): boolean {
@@ -160,8 +160,9 @@ function pollStartup(
   let settledSince: number | null = null;
   while (Date.now() - start < READY_TIMEOUT_MS) {
     if (!hasSession(handle)) return false;
-    const status = readState(handle)?.status;
-    if (status && statusSettled(status)) return true;
+    const state = readState(handle);
+    if (state && state.createdAt !== createdAt) return false; // Its dialogs are not ours.
+    if (state && statusSettled(state.status)) return true;
 
     try {
       const output = stripAnsi(capturePane(handle, 80, true));
@@ -372,27 +373,33 @@ export function bootstrapDeathMessage(
   return report.output ? `${withCode}:\n${report.output}` : withCode;
 }
 
-export function start(provider: string, passthroughArgs: string[] | string, name?: string): SessionState {
-  // Support legacy string prompt for backward compat
-  const args: string[] = typeof passthroughArgs === "string"
-    ? (passthroughArgs ? [passthroughArgs] : [])
-    : passthroughArgs;
+interface StartRequest {
+  prov: TuiProvider;
+  args: string[];
+  /** `args` with the resume form of the provider. */
+  effectiveArgs: string[];
+  name?: string;
+  requestedHandle?: string;
+  resumeId?: string;
+  cwd: string;
+}
 
-  const prov = getProvider(provider);
-  requireProviderExecutable(prov);
-  const cwd = process.cwd();
+interface StartedSession {
+  state: SessionState;
+  postStartInputs: string[];
+}
 
-  // Extract --resume <id> from passthrough args (flag or positional form)
-  const resumeId = extractResume(args);
+function withStartLock<T>(handle: string, fn: () => T): T {
+  validateName(handle);
+  return withSendLockSync(handle, "yaco agent start", fn);
+}
 
-  // Canonicalize resume args into the provider's native form (Claude: --resume
-  // flag; Codex: resume subcommand). Adapters own the rewrite.
-  const effectiveArgs = prov.command.normalizeResumeArgs(args);
-
+/** Choose the name, write the first state, and create the tmux session. */
+function reserveSession({ prov, args, effectiveArgs, name, requestedHandle, resumeId, cwd }: StartRequest): StartedSession {
+  const provider = prov.id;
   // G11: Targeted dead-handle reclaim — if the requested handle has a stale state
   // file for a dead session, free it so name resolution doesn't think it's taken.
   // A `crashed` tombstone is preserved (see reclaimRequestedHandleIfDead).
-  const requestedHandle = name ?? extractName(args);
   if (requestedHandle) {
     reclaimRequestedHandleIfDead(requestedHandle);
   }
@@ -451,6 +458,32 @@ export function start(provider: string, passthroughArgs: string[] | string, name
     deleteSession(state);
     throw error;
   }
+  return { state, postStartInputs };
+}
+
+export function start(provider: string, passthroughArgs: string[] | string, name?: string): SessionState {
+  // Support legacy string prompt for backward compat
+  const args: string[] = typeof passthroughArgs === "string"
+    ? (passthroughArgs ? [passthroughArgs] : [])
+    : passthroughArgs;
+
+  const prov = getProvider(provider);
+  requireProviderExecutable(prov);
+  const cwd = process.cwd();
+
+  // Extract --resume <id> from passthrough args (flag or positional form)
+  const resumeId = extractResume(args);
+
+  // Canonicalize resume args into the provider's native form (Claude: --resume
+  // flag; Codex: resume subcommand). Adapters own the rewrite.
+  const effectiveArgs = prov.command.normalizeResumeArgs(args);
+
+  // Under the send lock of the name that is asked for: until the tmux session exists, the
+  // new state looks like one of a dead session, and another start would reclaim it.
+  const requestedHandle = name ?? extractName(args);
+  const reserve = () => reserveSession({ prov, args, effectiveArgs, name, requestedHandle, resumeId, cwd });
+  const { state, postStartInputs } = requestedHandle ? withStartLock(requestedHandle, reserve) : reserve();
+  const { handle: resolvedName, createdAt } = state;
 
   // Provider-runtime terminal compatibility: detached-tmux OSC 10/11 color-query
   // responder, started only when the adapter declares it (headless PTY behavior).
@@ -508,5 +541,8 @@ export function start(provider: string, passthroughArgs: string[] | string, name
     throw new Error(bootstrapDeathMessage(resolvedName, prov.executable, report));
   }
 
+  if (!synced && readState(resolvedName)) {
+    throw new CliError(ErrCode.CONFLICT, `Session "${resolvedName}" ended, and a new one took its name`);
+  }
   return synced ?? { ...state, pid: pid ?? 0, sessionId };
 }

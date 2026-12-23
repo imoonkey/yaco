@@ -31,8 +31,8 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => {
     ...real,
     captureScreen: () => m.screen(),
     sendRawKeys: (_: string, key: string) => m.press(key),
-    pasteText: (_: string, text: string, beforeKey: (pasted: boolean) => void) => {
-      for (const [i, chunk] of real.pasteChunks(text).entries()) {
+    pasteText: (_: string, chunks: string[], beforeKey: (pasted: boolean) => void) => {
+      for (const [i, chunk] of chunks.entries()) {
         beforeKey(i > 0);
         m.paste(chunk);
       }
@@ -222,6 +222,38 @@ describe("which prompt", () => {
     expect(readState("worker")).toMatchObject({ status: "blocked", notice: "Which B?" });
   });
 
+  it("a question of a subagent gets no key", async () => {
+    applyPromptEvent("worker", STATE.createdAt, { event: "SessionStart" });
+    await ask(one, "sub-1", "call-2");
+    await expect(send([{ options: [0] }])).rejects.toThrow("A subagent asks");
+    expect(tui.keys).toEqual([]);
+  });
+
+  it("another session with the same name gets no key", async () => {
+    let looks = 0;
+    m.screen = () => {
+      if (++looks === 3) writeState({ ...readState("worker")!, createdAt: "2026-12-24T00:00:00.000Z" });
+      return tui.screen();
+    };
+    await expect(send([{ options: [0] }])).rejects.toThrow("replaced");
+    expect(tui.keys).toEqual([]);
+  });
+
+  it("somebody who begins between the two looks stops it", async () => {
+    let looks = 0;
+    m.screen = () => { if (++looks === 2) tui.chosen[0]!.text = "draft"; return tui.screen(); };
+    await expect(send([{ options: [0] }])).rejects.toThrow("began to answer in Terminal");
+    expect(tui.keys).toEqual([]);
+  });
+
+  it("a dialog that opens for the second look stops it", async () => {
+    let looks = 0;
+    const other = new FakeDialog("claude", [question("Z")]);
+    m.screen = () => (++looks === 2 ? other : tui).screen();
+    await expect(send([{ options: [0] }])).rejects.toEqual(conflict());
+    expect(tui.keys).toEqual([]);
+  });
+
   it("a prompt for Terminal only makes each other one uncertain", async () => {
     await runHookEventForHandle("worker", "PermissionRequest", { tool_name: "Bash", tool_input: { command: "ls" }, agent_id: "sub-1" });
     await expect(send([{ options: [0] }])).rejects.toThrow("not certain");
@@ -263,6 +295,29 @@ describe("the last key", () => {
       await expect(send(goal, id)).rejects.toEqual(UNKNOWN);
       expect(tui.keys).toHaveLength(count);
     }
+  });
+
+  it("an equal question that comes when the key has no effect does not confirm it", async () => {
+    m.press = (key) => {
+      tui.keys.push(key);
+      applyPromptEvent("worker", STATE.createdAt, { event: "PreToolUse", tool: TOOL.claude, input: { questions: [question("A")] }, agentId: "sub-1", toolUseId: "call-2" });
+    };
+    await expect(send(goal)).rejects.toEqual(UNKNOWN);
+  });
+
+  it("a session that ends with the key keeps the result", async () => {
+    const { id } = open()[0]!;
+    const { press } = m;
+    m.press = (key) => { press(key); rmSync(join(dir, "sessions", "worker.json")); };
+    expect(await send(goal)).toBe(true);
+    expect(readResultsSync("worker")).toEqual([{ id, answers: goal, state: "confirmed" }]);
+  });
+
+  it("Codex that is about to go on by itself gets no key", async () => {
+    await show("codex", [question("A")]);
+    m.screen = () => tui.screen().replace("(1 unanswered)", "(1 unanswered) · auto-resolves in 2s");
+    await expect(send(goal)).rejects.toThrow("goes on without an answer");
+    expect(tui.keys).toEqual([]);
   });
 
   it("the result is there before the key", async () => {

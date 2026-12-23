@@ -70,7 +70,7 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 |---|---|---|
 | `processing` | Working… and Stop; nothing after a Stop until a message is sent | enabled, the agent queues the text |
 | `idle` | the suggested reply, or empty | enabled |
-| `blocked` | empty; a card above shows the reason and "Open Terminal" | disabled |
+| `blocked` | empty; a [card](#questions) above has the question, or the reason and "Open Terminal" | disabled |
 | `starting` | Starting… | disabled |
 | `crashed` | Crashed (exit code) | disabled |
 
@@ -95,6 +95,19 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 **Text in the input box of the terminal.** A send would join it. `yaco agent send` refuses instead (409), and the text returns to the draft with the reason. After a Stop, the server looks at the box once. If it holds text, Chat says so until the agent answers again or a message is sent, and all messages that waited say "Not confirmed. Check Terminal.": they can be in that box. The user sends or deletes the text in Terminal.
 
 **Suggested reply.** Claude Code can show a next prompt as dim text in its empty input box. It is only on the screen. `useSuggestion` asks for it 1, 3 and 8 s after the session became idle, for a visible chat only, and three times at most for each idle period: each look is a tmux process. The foot row shows it while the draft is empty. A tap, or Tab in the input, puts it in the draft; it is never sent by itself. During a voice take the row shows the take, and Tab takes nothing. A pane that is too narrow cuts it off, and then there is none. Codex has no such feature.
+
+## Questions
+
+`PromptCard` takes the place of the reason card while the session is `blocked`. `usePrompt` asks the server what is open: at once, then each 2 s, and only while the pane is visible, because each look is a tmux process.
+
+- **All questions are in one card**, with radio buttons or checkboxes, and "Something else" with a text field. In a single select, own words take the place of an option. "Send answer" is enabled when every question has an answer.
+- **An answer is for one prompt id.** The choices are held by that id (`sessionStore.ts`), so they outlive a change of view. A new id starts empty, and its button does nothing for 600 ms: a double tap must not answer the next question.
+- **The CLI presses the keys** and checks the screen before each one. -> See: [prompts.md](../../cli/prompts.md#answer)
+- A refusal says "Not sent" with the reason, and the choices stay. A lost response says "Not confirmed"; to send again is safe. After `partial` or `unknown`, only "Open Terminal" is left.
+- Without `answerable`, the questions are shown but disabled, with the reason: somebody began in the terminal, a subagent asks, or the screen does not match. When it is not known what the screen shows, the card has the notice of the session.
+- Codex goes on without an answer after 2 minutes. In the last one the card says how much time is left.
+- The card is at most 60% of the visible height and scrolls inside; its buttons stay in view. Rows are at least 44 px high. No key is bound to Send.
+- Permission requests, plans and trust questions are answered in Terminal.
 
 ## Pickers
 

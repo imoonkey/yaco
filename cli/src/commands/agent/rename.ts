@@ -1,6 +1,6 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { inputTarget, sendKeysWhenInputEmpty, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
-import { hasSession, renameSession } from "../../lib/core/agent/tmux.ts";
+import { checkSessionAlive, hasSession, renameSession } from "../../lib/core/agent/tmux.ts";
 import { getProvider, hasProvider } from "../../lib/core/agent/providers/index.ts";
 import {
   readState,
@@ -37,9 +37,9 @@ function renameSessionAndState(target: InputTarget, newName: string): SessionSta
   if (readState(newName)) {
     throw new Error(`Session "${newName}" already exists`);
   }
-  if (hasSession(oldName)) {
-    renameSession(oldName, newName);
-  }
+  const alive = checkSessionAlive(oldName);
+  if (alive === null) throw new Error(`Cannot determine tmux status for "${oldName}"; nothing was renamed`);
+  if (alive) renameSession(oldName, newName);
   // tmux can take a while, so only the move has the state locks. A hook can have written
   // since the first read.
   const [first, second] = inOrder(oldName, newName);

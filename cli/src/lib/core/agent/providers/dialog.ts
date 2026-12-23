@@ -69,7 +69,8 @@ export function displayWidth(text: string): number {
 }
 
 /** True when these rows are exactly `text`. At the end of a row the TUI can have dropped
- *  one space or cut a word, but only where the rest of the word did not fit. */
+ *  one space, but only where the next word did not fit, or cut a word, but only where the
+ *  row was full or after a hyphen. */
 export function showsText({ rows, limit }: Wrapped, text: string): boolean {
   let rest = text;
   for (const [i, row] of rows.entries()) {
@@ -82,7 +83,9 @@ export function showsText({ rows, limit }: Wrapped, text: string): boolean {
     }
     const gap = rest.startsWith(" ") ? 1 : 0;
     const word = /^\S+/.exec(rest.slice(gap))?.[0];
-    if (!word || displayWidth(row) + gap + displayWidth(word) <= limit) return false;
+    if (!word) return false;
+    const next = gap === 1 || row.endsWith("-") ? word : [...word][0]!;
+    if (displayWidth(row) + gap + displayWidth(next) <= limit) return false;
     rest = rest.slice(gap);
   }
   return rest === "";
@@ -203,6 +206,7 @@ function readClaudeQuestion(
   });
   if (!rows || rows.length < 2 || !rows.every((row) => row !== null)) return null;
   const multi = button !== null;
+  if (button && button[2] !== (base.total === 1 ? "Submit" : "Next")) return null;
   if (rows.some((row, i) => row.number !== i + 1 || (row.check !== undefined) !== multi)) return null;
   const marks = [...rows.map((row) => row.current), ...(button ? [button[1] === "❯"] : [])];
   if (marks.filter(Boolean).length !== 1) return null;
@@ -346,7 +350,7 @@ export function showsQuestions(dialog: Dialog, questions: PromptQuestion[]): boo
 /** Nobody answered, checked or typed anything yet. The current row can be any. */
 export function isUntouched(dialog: Dialog): boolean {
   return dialog.kind === "question" && dialog.index === 0 && dialog.answered === 0
-    && dialog.text === null && !dialog.notesOpen && !dialog.options.some((option) => option.checked);
+    && dialog.text === null && !dialog.textChecked && !dialog.notesOpen && !dialog.options.some((option) => option.checked);
 }
 
 /** Text that the screen cannot tell from an empty field. */

@@ -1,3 +1,14 @@
+## 2026-12-23: Questions are answered in Chat
+
+- When Claude or Codex asks a question, Chat shows it as a card: single select, multi select (Claude), several questions, and own words. "Send answer" presses the keys in the terminal. It works on a phone.
+- New `yaco agent answer <handle> --stdin`. Before each key it compares the whole dialog with what the hook said. A dialog that is another one, that somebody began, or that is not recognized gets no key. An answer is never sent twice.
+- Hooks now write what each agent asks to `${YACO_HOME}/prompts/<handle>/`. A session stays `blocked` while one of its agents asks: before, the answer to one of two subagents hid the other.
+- One lock covers each write of a session state. It also closes the case where `send` wrote its `processing` over the `blocked` of a hook.
+- `yaco agent start`, `kill` and `rename` wait for each other. Two starts of one name at the same time could delete the state of the first.
+- Found live: Codex goes on without an answer after 2 minutes. The card counts the last one down.
+- Permission requests stay in Terminal for now.
+- **Verification:** live Claude 2.1.357 and Codex 0.180.0 at 120x40 and 46x34, from the command and from Chat at phone and desktop size; each log had the chosen answer. 50 mutants of the rules.
+
 ## 2026-12-23: No key goes to an unseen dialog
 
 - With two subagents that asked at once, a Chat send or a late Stop could approve or deny the second dialog: the status said `processing`, but the dialog was open. `send`, Stop, `start`, `rename`, `/pause` and `/resume` now look at the screen before each key.

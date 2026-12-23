@@ -25,7 +25,7 @@ const choose = (name: string) => fireEvent.click(screen.getByRole(/^S|^L/.test(n
 
 beforeEach(() => {
   vi.useFakeTimers()
-  updateChatSession('a-1', () => ({ choices: null }))
+  updateChatSession('a-1', () => ({ choices: {} }))
   api.fetchPrompt.mockReset().mockResolvedValue(prompt())
   api.answerPrompt.mockReset().mockResolvedValue(undefined)
 })
@@ -95,15 +95,50 @@ it('says why it was not sent, and keeps the choice', async () => {
 })
 
 it('an answer that is not confirmed leaves only Open Terminal', async () => {
-  api.answerPrompt.mockRejectedValue(new ApiError(500, { error: 'x', unknown: true }))
+  api.answerPrompt.mockRejectedValue(new ApiError(500, { error: 'Not confirmed. Check Terminal.', unknown: true }))
   await mount()
   await tick(600)
   choose('Large')
-  api.fetchPrompt.mockResolvedValue(prompt({ answerable: false, reason: 'Not confirmed. Check Terminal.' }))
+  api.fetchPrompt.mockRejectedValue(new Error('offline')) // No later look is needed.
   fireEvent.click(send())
-  await tick()
+  await tick(2000)
   expect(screen.getByRole('status').textContent).toBe('Not confirmed. Check Terminal.')
   expect(screen.getAllByRole('button').map(b => b.textContent?.trim())).toEqual(['Open Terminal'])
+})
+
+it('a lost response does not claim that nothing was sent', async () => {
+  api.answerPrompt.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  await mount()
+  await tick(600)
+  choose('Large')
+  fireEvent.click(send())
+  await tick()
+  expect(screen.getByRole('status').textContent).toBe('Not confirmed: Failed to fetch')
+  fireEvent.click(send())
+  await tick()
+  expect(api.answerPrompt).toHaveBeenCalledTimes(2)
+  expect(screen.queryByTestId('chat-question')).toBeNull()
+})
+
+it('a late answer keeps the choices of the next prompt', async () => {
+  let finish = () => {}
+  api.answerPrompt.mockReturnValue(new Promise<void>(resolve => { finish = resolve }))
+  await mount()
+  await tick(600)
+  choose('Large')
+  fireEvent.click(send())
+  api.fetchPrompt.mockResolvedValue(prompt({ id: 'p2' }))
+  await tick(1400)
+  choose('Small')
+  finish()
+  await tick()
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: /Small/ }).checked).toBe(true)
+})
+
+it('says that the agent does not wait long', async () => {
+  api.fetchPrompt.mockResolvedValue(prompt({ note: 'The agent goes on without an answer in 40 s.' }))
+  await mount()
+  expect(screen.getByRole('status').textContent).toBe('The agent goes on without an answer in 40 s.')
 })
 
 it('a prompt that is not known shows the notice of the session', async () => {

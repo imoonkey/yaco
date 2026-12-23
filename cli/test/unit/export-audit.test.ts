@@ -426,6 +426,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
   "./core/agent/prompts": {
     files: [
       "src/lib/core/agent/model.ts",
+      "src/lib/core/agent/prompt-read.ts",
       "src/lib/core/agent/prompt-view.ts",
       "src/lib/core/agent/prompts.ts",
       "src/lib/core/agent/providers/dialog.ts",
@@ -436,19 +437,8 @@ const EXPECTED: Record<string, ExpectedExport> = {
     ],
     externals: ["node:crypto", "node:fs/promises", "node:os", "node:path"],
     names: {
-      "src/lib/core/agent/prompt-view.ts": [
-        "PromptMatch",
-        "PromptView",
-        "REASONS",
-        "matchPrompt",
-        "viewPrompt",
-      ],
-      "src/lib/core/agent/prompts.ts": [
-        "PromptQuestion",
-        "QuestionAnswer",
-        "readOpenPrompts",
-        "readPromptResults",
-      ],
+      "src/lib/core/agent/prompt-read.ts": ["readPromptView"],
+      "src/lib/core/agent/prompt-view.ts": ["PromptView"],
     },
   },
   // The one chat-transcript read. It pages by byte offset, so its cost follows
