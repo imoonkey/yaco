@@ -10,7 +10,8 @@ import { readUsage, usageProviderIds, type ProviderUsage, type UsageWindow } fro
 export const USAGE_USAGE = `yaco agent usage [provider] [--account <name>] [--fresh] [--json]
 
 Reports how much of each signed-in subscription's quota is spent. With no
-provider, probes all of them: ${usageProviderIds().join(", ")}.
+provider, probes all of them: ${usageProviderIds().join(", ")}. Without --account it
+also saves each live login to its account profile when the login has changed.
 
 Flags:
   --account <name>  Report the saved account <name> (see \`yaco agent account\`);
@@ -75,7 +76,10 @@ export function requireReported(entries: ProviderUsage[]): ProviderUsage[] {
   if (!first) {
     throw new CliError(ErrCode.NOT_FOUND, "no provider reported a quota window");
   }
-  throw new CliError(first.code, failures.map((e) => `${e.provider}: ${e.error?.message}`).join("; "));
+  const messages = failures.map(
+    (e) => `${e.provider}: ${e.error?.message}` + (e.saveError ? ` (login not saved: ${e.saveError.message})` : ""),
+  );
+  throw new CliError(first.code, messages.join("; "));
 }
 
 export async function runUsage(args: UsageArgs): Promise<ProviderUsage[]> {
@@ -120,10 +124,13 @@ export function renderUsage(entries: ProviderUsage[], nowMs: number = Date.now()
       .map((entry) => {
         const age = relative(Date.parse(entry.checkedAt), nowMs);
         const name = entry.account ? `${entry.provider} (${entry.account})` : entry.provider;
-        const head = [
+        const title = [
           entry.plan ? `${name} · ${entry.plan}` : name,
           age === "now" ? "just checked" : `checked ${age} ago`,
         ].join("   ");
+        const head = entry.saveError
+          ? `${title}\n  login not saved [${entry.saveError.code}]: ${entry.saveError.message}`
+          : title;
 
         if (entry.error) return `${head}\n  error [${entry.error.code}]: ${entry.error.message}\n`;
         if (entry.windows.length === 0) return `${head}\n  (no quota windows reported)\n`;

@@ -7,6 +7,12 @@
 - `output-follow` answers `CONFLICT` for a cursor whose log the session has left, and the channels keep a consumed offset only for its own log.
 - **Verification:** cli and server unit suites; the parser over 440 real logs (no leaked tags, no result without its call); a live Claude and a live Codex session through the routes: multi-line send with a leading `-`, a message queued mid-turn (one item), interrupt. Tail page of a 461 MB log: 12 ms with a cold cache.
 
+## 2026-12-23: The live login is saved automatically
+
+- `yaco agent usage` without `--account` saves the live login to its account profile when the profile is missing or out of date. An open app page polls this command every 60 seconds, so a login replaced by `codex login` or `claude /login` stays available.
+- A login that changed in the last 30 seconds is left for the next read. Claude tokens stamped with a different account than the signed-in one are refused.
+- A failed save does not hide the quota: it is reported as `saveError`, in the CLI output and on the usage card.
+
 ## 2026-12-23: One OOM kill no longer ends every agent session
 
 - The tmux server's scope is founded with `OOMPolicy=continue` (`cli/src/lib/core/agent/tmux-escape.ts`). It applies to a scope at its creation; a scope that is already running keeps its policy.

@@ -9,7 +9,7 @@
  *  Locks (O_EXCL files, never waited on — a held lock fails with LOCK; a lock
  *  left by a killed process is not reclaimed, the error names it):
  *    - `<provider>/.live.lock` serializes every decision that reads the live
- *      login and then writes from it (`save`, `use`);
+ *      login and then writes from it (`save`, autosave, `use`);
  *    - `<profile>.lock` makes each profile have one refresher at a time,
  *      because two refreshes of one refresh token can invalidate it.
  *  While a lock is held, SIGTERM/SIGINT are deferred: the operation (bounded by
@@ -36,6 +36,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { CliError, ErrCode } from "../errors.ts";
 import { getYacoHome } from "../paths/yaco-home.ts";
 import { userHome } from "./providers/provider-home.ts";
@@ -74,6 +75,9 @@ export interface UseResult {
 }
 
 const NAME = /^[a-z0-9][a-z0-9._@+~-]*$/;
+
+/** A login file younger than this may be half of a sign-in still in progress. */
+const SETTLE_MS = 30_000;
 
 const NOTICES: Record<string, string> = {
   claude:
@@ -148,9 +152,14 @@ function claudeConfigFile(home: string): string {
   return home === join(userHome(), ".claude") ? join(userHome(), ".claude.json") : join(home, ".claude.json");
 }
 
+/** The file in `home` that holds the provider's tokens. */
+export function credentialFile(provider: string, home: string): string {
+  return join(home, provider === "claude" ? ".credentials.json" : "auth.json");
+}
+
 const claude: Adapter = {
   readLive(home) {
-    const credentials = readJsonFile(join(home, ".credentials.json"));
+    const credentials = readJsonFile(credentialFile("claude", home));
     if (!credentials || !("claudeAiOauth" in credentials)) {
       if (process.platform === "darwin") {
         throw new CliError(ErrCode.ENV, "Claude credentials in the macOS keychain are not supported");
@@ -163,7 +172,7 @@ const claude: Adapter = {
     };
   },
   writeLive(home, material) {
-    const credentials = join(home, ".credentials.json");
+    const credentials = credentialFile("claude", home);
     const config = claudeConfigFile(home);
     const before = readJsonFile(credentials);
     writePrivate(credentials, { ...before, claudeAiOauth: material["claudeAiOauth"] });
@@ -179,7 +188,11 @@ const claude: Adapter = {
   identity(m) {
     const oauth = object(m["claudeAiOauth"]);
     const complete = text(oauth?.["accessToken"]) && text(oauth?.["refreshToken"]);
-    return complete ? text(object(m["oauthAccount"])?.["accountUuid"]) : undefined;
+    const account = text(object(m["oauthAccount"])?.["accountUuid"]);
+    // Tokens and account live in two files. Newer Claude versions also stamp
+    // the tokens with their account: a mismatch is a mix of two logins.
+    const owner = text(oauth?.["accountUuid"]) ?? account;
+    return complete && owner === account ? account : undefined;
   },
   email: (m) => text(object(m["oauthAccount"])?.["emailAddress"]),
 };
@@ -204,10 +217,10 @@ const codex: Adapter = {
     if (KEYRING_STORE.test(topLevel(config))) {
       throw new CliError(ErrCode.ENV, "Codex credentials in the OS keyring are not supported");
     }
-    return readJsonFile(join(home, "auth.json"));
+    return readJsonFile(credentialFile("codex", home));
   },
   writeLive(home, material) {
-    writePrivate(join(home, "auth.json"), material);
+    writePrivate(credentialFile("codex", home), material);
   },
   identity(m) {
     const tokens = object(m["tokens"]);
@@ -251,7 +264,7 @@ export function liveHome(provider: string): string {
 /** Material that must be a complete login, else ENV naming `where`. */
 function complete(provider: string, material: Material, where: string): Material {
   if (adapter(provider).identity(material) === undefined) {
-    throw new CliError(ErrCode.ENV, `the ${provider} login in ${where} is incomplete (no account id or refresh token)`);
+    throw new CliError(ErrCode.ENV, `the ${provider} login in ${where} is incomplete (no account id or refresh token, or tokens of another account)`);
   }
   return material;
 }
@@ -473,6 +486,18 @@ export function saveAccount(provider: string): { provider: string; name: string;
   } finally {
     unlockLive();
   }
+}
+
+/** Save the live login when its profile is missing or out of date. A login
+ *  that changed in the last SETTLE_MS is left for a later call. */
+export function autosaveAccount(provider: string): void {
+  const file = statSync(credentialFile(provider, liveHome(provider)), { throwIfNoEntry: false });
+  if (file && Date.now() - file.mtimeMs < SETTLE_MS) return;
+  const live = readLive(provider);
+  if (!live) return;
+  const name = profileOf(provider, live);
+  if (name !== undefined && isDeepStrictEqual(readProfile(provider, name), live)) return;
+  saveAccount(provider);
 }
 
 /** Save the live login to its own profile (created when it has none), then

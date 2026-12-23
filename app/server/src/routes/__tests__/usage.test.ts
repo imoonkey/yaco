@@ -139,6 +139,15 @@ describe('POST /refresh — forced re-probe', () => {
     expect(readFileSync(stubLog, 'utf-8').trim()).toBe('agent usage --fresh --json')
   })
 
+  it('passes a saveError through and rejects a malformed one', async () => {
+    const row = { provider: 'codex', checkedAt: '2026-07-25T12:00:00.000Z', windows: [{ window: '7d', percent: 1 }] }
+    const data = [{ ...row, saveError: { code: 'LOCK', message: 'in use' } }]
+    writeStub({ ok: true, data }, 0, 'stdout')
+    expect(await (await usageRoutes.request('/')).json()).toEqual(data)
+    writeStub({ ok: true, data: [{ ...row, saveError: 'x' }] }, 0, 'stdout')
+    expect((await usageRoutes.request('/')).status).toBe(500)
+  })
+
   it('maps CLI envelope failures to HTTP errors', async () => {
     writeStub({ ok: false, error: { code: 'RATE_LIMIT', message: 'retry after 1m' } }, 1, 'stderr')
     const res = await usageRoutes.request('/refresh', { method: 'POST' })

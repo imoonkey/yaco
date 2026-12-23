@@ -22,6 +22,14 @@ interface ProviderUsage {
   checkedAt: string
   windows: UsageWindow[]
   error?: UsageError
+  saveError?: UsageError
+}
+
+function isOptionalError(value: unknown): value is UsageError | undefined {
+  if (value === undefined) return true
+  if (typeof value !== 'object' || value === null) return false
+  const error = value as Record<string, unknown>
+  return typeof error.code === 'string' && typeof error.message === 'string'
 }
 
 function isUsagePayload(payload: unknown): payload is ProviderUsage[] {
@@ -42,13 +50,8 @@ function isUsagePayload(payload: unknown): payload is ProviderUsage[] {
         && detail.percent >= 0
       return windowName && isPercent
     }) ?? false
-    const hasError = usage.error === undefined
-      || (typeof usage.error === 'object'
-        && usage.error !== null
-        && typeof (usage.error as { code?: unknown }).code === 'string'
-        && typeof (usage.error as { message?: unknown }).message === 'string')
     if (!provider || !checkedAt || windows === null || !hasWindows) return false
-    return hasError
+    return isOptionalError(usage.error) && isOptionalError(usage.saveError)
   })
 }
 

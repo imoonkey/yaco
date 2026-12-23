@@ -53,6 +53,8 @@ export interface ProviderUsage {
   checkedAt: string
   windows: UsageWindow[]
   error?: UsageError
+  /** Why the live login could not be saved to its account profile. */
+  saveError?: UsageError
 }
 
 export interface SavedAccount {

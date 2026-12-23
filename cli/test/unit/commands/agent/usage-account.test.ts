@@ -6,7 +6,7 @@
  *  and log that home and its mode, so a test can see where the probe ran.
  */
 import { describe, it, expect, afterAll } from "vitest";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -254,6 +254,95 @@ describe("active profile", () => {
     writeFileSync(`${profile(w, "codex", "me")}.lock`, String(process.pid));
     expect(usage(w, ["codex", "--account", "me"]).error.code).toBe("LOCK");
     expect(calls(w)).toEqual([]);
+  });
+});
+
+describe("autosave of the live login", () => {
+  const live = (w: World) => join(w.env["CODEX_HOME"]!, "auth.json");
+  /** Write the live codex login as if the provider did it `ageMs` ago. */
+  function login(w: World, material: unknown, ageMs = 60_000): void {
+    put(live(w), material);
+    const then = new Date(Date.now() - ageMs);
+    utimesSync(live(w), then, then);
+  }
+
+  it("creates a profile for a new login", () => {
+    const w = codexWorld();
+    login(w, codexAuth("new"));
+    const r = usage(w, ["codex"]);
+    expect(r.data[0].saveError).toBeUndefined();
+    expect(readJson(profile(w, "codex", "new@example.com"))).toEqual(codexAuth("new"));
+    expect(readJson(profile(w, "codex", "me"))).toEqual(codexAuth("me"));
+  });
+
+  it("keeps a login that is then replaced without yaco", () => {
+    const w = codexWorld();
+    login(w, codexAuth("me", 2));
+    usage(w, ["codex"]);
+    login(w, codexAuth("new"));
+    usage(w, ["codex"]);
+    expect(readJson(profile(w, "codex", "me"))).toEqual(codexAuth("me", 2));
+    expect(readJson(profile(w, "codex", "new@example.com"))).toEqual(codexAuth("new"));
+  });
+
+  it("saves on a cache hit too", () => {
+    const w = codexWorld();
+    login(w, codexAuth("me", 2));
+    usage(w, ["codex"]);
+    put(profile(w, "codex", "me"), codexAuth("me", 1));
+    usage(w, ["codex"]);
+    expect(calls(w)).toHaveLength(1);
+    expect(readJson(profile(w, "codex", "me"))).toEqual(codexAuth("me", 2));
+  });
+
+  it("saves when the probe fails", () => {
+    const w = codexWorld();
+    fake(w, "codex", codexScript(w, false));
+    login(w, codexAuth("me", 2));
+    expect(usage(w, ["codex"]).status).not.toBe(0);
+    expect(readJson(profile(w, "codex", "me"))).toEqual(codexAuth("me", 2));
+  });
+
+  it("does not write an unchanged login", () => {
+    const w = codexWorld();
+    login(w, codexAuth("me"));
+    const then = new Date(Date.now() - 3_600_000);
+    utimesSync(profile(w, "codex", "me"), then, then);
+    const before = statSync(profile(w, "codex", "me")).mtimeMs;
+    usage(w, ["codex"]);
+    expect(statSync(profile(w, "codex", "me")).mtimeMs).toBe(before);
+  });
+
+  it("leaves a login that changed in the last seconds for a later read", () => {
+    const w = codexWorld();
+    login(w, codexAuth("me", 2), 0);
+    expect(usage(w, ["codex"]).data[0].saveError).toBeUndefined();
+    expect(readJson(profile(w, "codex", "me"))).toEqual(codexAuth("me"));
+  });
+
+  it("reports a held lock beside the quota and changes nothing", () => {
+    const w = codexWorld();
+    login(w, codexAuth("me", 2));
+    writeFileSync(join(w.store, "codex", ".live.lock"), String(process.pid));
+    const r = usage(w, ["codex"]);
+    expect(r.status).toBe(0);
+    expect(r.data[0].windows).toHaveLength(1);
+    expect(r.data[0].saveError.code).toBe("LOCK");
+    expect(readJson(profile(w, "codex", "me"))).toEqual(codexAuth("me"));
+  });
+
+  it("never saves the claude tokens of one account under another", () => {
+    const w = makeWorld();
+    const home = w.env["CLAUDE_CONFIG_DIR"]!;
+    const saved = claudeProfile("me");
+    put(profile(w, "claude", "me"), saved);
+    const other = claudeProfile("other", 1, Date.now() - 60_000); // expired: no network call
+    put(join(home, ".credentials.json"), { claudeAiOauth: { ...other.claudeAiOauth, accountUuid: "uuid-other" } });
+    put(join(home, ".claude.json"), { oauthAccount: saved.oauthAccount });
+    const then = new Date(Date.now() - 60_000);
+    utimesSync(join(home, ".credentials.json"), then, then);
+    expect(usage(w, ["claude"]).error.message).toContain("login not saved");
+    expect(readJson(profile(w, "claude", "me"))).toEqual(saved);
   });
 });
 
