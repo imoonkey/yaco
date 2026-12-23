@@ -13,9 +13,10 @@
 //   - terminalSend consumed IFF its routed instanceId matches this pane
 //   - no DESKTOP mic (global voice control owns it); MOBILE keeps a slim header
 //     (provider icon + session name + the per-pane mic), no group tab bar there
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
+import { setAgentView } from '../../../chat/agentView'
 import { TerminalPanel, terminalPanelDef } from '../TerminalPanel'
 import { PanelInstanceProvider } from '../../panelInstance'
 import {
@@ -42,6 +43,8 @@ vi.mock('../../../components/Terminal', () => ({
     provider?: string
     onInteract?: () => void
     onFocus?: () => void
+    visible?: boolean
+    takesFocus?: boolean
     onCloseRequest?: () => void
     onDisconnect?: () => void
     sendText?: string | null
@@ -52,6 +55,8 @@ vi.mock('../../../components/Terminal', () => ({
       data-session={props.sessionName}
       data-project={props.projectName ?? ''}
       data-provider={props.provider ?? ''}
+      data-visible={String(props.visible)}
+      data-takes-focus={String(props.takesFocus)}
       data-sendtext={props.sendText ?? ''}
     >
       <button type="button" onClick={() => props.onCloseRequest?.()}>close</button>
@@ -73,6 +78,9 @@ type MockOpts = {
   // The pane's instance identity. Defaults to a SECONDARY id so every assertion
   // proves the instance id is threaded (not a hardcoded 'terminal').
   instanceId?: string
+  /** False for a hidden tab of a group. */
+  visible?: boolean
+  focusedPane?: { kind: string; instanceId: string }
   // terminalBindings[instanceId]; '' (default unbound when omitted) → placeholder.
   binding?: string
   sessions?: Array<{ name: string; provider: string }>
@@ -84,9 +92,11 @@ type MockOpts = {
   pinTab?: (id: string) => void
 }
 
-function renderTerminalPanel(opts: MockOpts = {}) {
+function panel(opts: MockOpts) {
   const {
     instanceId = 'terminal:2',
+    visible = true,
+    focusedPane = { kind: 'editor', instanceId: 'editor' },
     binding,
     sessions = [{ name: 'claude-1', provider: 'claude' }],
     isMobile = false,
@@ -105,7 +115,7 @@ function renderTerminalPanel(opts: MockOpts = {}) {
   } as unknown as WorkspaceEnv
   const selection = {
     terminalBindings: bound ? { [instanceId]: bound } : {},
-    focusedPane: { kind: 'editor', instanceId: 'editor' },
+    focusedPane,
   } as unknown as WorkspaceSelection
   const data = { sessions: { projectSessions: sessions } } as unknown as WorkspaceData
   const commands = { closePane, focusPane, pinTab } as unknown as WorkspaceCommands
@@ -117,7 +127,7 @@ function renderTerminalPanel(opts: MockOpts = {}) {
         <WorkspaceSelectionContext.Provider value={selection}>
           <WorkspaceCommandsContext.Provider value={commands}>
             <WorkspaceVoiceContext.Provider value={voice}>
-              <PanelInstanceProvider value={{ type: 'terminal', instanceId, visible: true }}>
+              <PanelInstanceProvider value={{ type: 'terminal', instanceId, visible }}>
                 {ui}
               </PanelInstanceProvider>
             </WorkspaceVoiceContext.Provider>
@@ -127,7 +137,13 @@ function renderTerminalPanel(opts: MockOpts = {}) {
     </WorkspaceEnvContext.Provider>
   )
 
-  return { ...render(wrap(<TerminalPanel />)), instanceId, closePane, focusPane, pinTab }
+  return { element: wrap(<TerminalPanel />), instanceId, closePane, focusPane, pinTab }
+}
+
+function renderTerminalPanel(opts: MockOpts = {}) {
+  const { element, ...rest } = panel(opts)
+  const utils = render(element)
+  return { ...utils, ...rest, update: (next: MockOpts) => utils.rerender(panel({ ...opts, ...next }).element) }
 }
 
 describe('TerminalPanel — unbound instance', () => {
@@ -281,5 +297,78 @@ describe('TerminalPanel — agent view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show terminal' }))
     await screen.findByTestId('mock-terminal')
     expect(screen.queryByTestId('mock-chat')).toBeNull()
+  })
+})
+
+describe('TerminalPanel — the terminal behind the chat', () => {
+  const show = (view: 'chat' | 'terminal') => act(() => setAgentView(view))
+  const terminal = () => screen.queryByTestId('mock-terminal')
+  beforeEach(() => localStorage.setItem('yaco-agent-view', 'terminal'))
+  afterEach(() => localStorage.clear())
+
+  it('stays mounted, out of reach, and comes back as the same one', async () => {
+    renderTerminalPanel()
+    const first = await screen.findByTestId('mock-terminal')
+    expect(first.closest('[inert]')).toBeNull()
+    show('chat')
+    expect(screen.getByTestId('mock-chat')).toBeTruthy()
+    expect(terminal()).toBe(first)
+    expect(first.dataset.visible).toBe('false')
+    expect(first.closest('[inert]')?.classList.contains('invisible')).toBe(true)
+    show('terminal')
+    expect(screen.queryByTestId('mock-chat')).toBeNull()
+    expect(terminal()).toBe(first)
+    expect(first.dataset.visible).toBe('true')
+    expect(first.closest('[inert]')).toBeNull()
+  })
+  it('goes on a phone', async () => {
+    const { update } = renderTerminalPanel({ isMobile: true })
+    await screen.findByTestId('mock-terminal')
+    show('chat')
+    expect(terminal()).toBeNull()
+    // Also when the window becomes that narrow.
+    show('terminal')
+    update({ isMobile: false })
+    show('chat')
+    expect(terminal()).not.toBeNull()
+    update({ isMobile: true })
+    expect(terminal()).toBeNull()
+  })
+  it('goes with its session, also when the pane gets that one again', async () => {
+    const sessions = ['claude-1', 'claude-2'].map(name => ({ name, provider: 'claude' }))
+    const { update } = renderTerminalPanel({ sessions })
+    await screen.findByTestId('mock-terminal')
+    show('chat')
+    update({ binding: 'claude-2' })
+    expect(terminal()).toBeNull()
+    update({ binding: 'claude-1' })
+    expect(terminal()).toBeNull()
+  })
+  it('a hidden tab mounts no terminal until it is shown', async () => {
+    const { update } = renderTerminalPanel({ visible: false })
+    expect(terminal()).toBeNull()
+    update({ visible: true })
+    await screen.findByTestId('mock-terminal')
+    update({ visible: false })
+    expect(terminal()).not.toBeNull()
+  })
+  it('that loses its session does not close the pane of the chat', async () => {
+    const { closePane } = renderTerminalPanel()
+    await screen.findByTestId('mock-terminal')
+    show('chat')
+    fireEvent.click(screen.getByText('disconnect'))
+    expect(closePane).not.toHaveBeenCalled()
+    expect(terminal()).toBeNull()
+    expect(screen.getByTestId('mock-chat')).toBeTruthy()
+  })
+  it('takes the focus unless another terminal pane has it', async () => {
+    const { update, instanceId } = renderTerminalPanel()
+    const takes = () => terminal()!.dataset.takesFocus
+    await screen.findByTestId('mock-terminal')
+    expect(takes()).toBe('true')
+    update({ focusedPane: { kind: 'terminal', instanceId: 'terminal' } })
+    expect(takes()).toBe('false')
+    update({ focusedPane: { kind: 'terminal', instanceId } })
+    expect(takes()).toBe('true')
   })
 })

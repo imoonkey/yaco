@@ -135,8 +135,11 @@ interface TerminalProps {
   sessionName: string
   projectName?: string
   provider?: string
-  /** False while the pane is mounted but hidden (a group's keep-alive tab). */
+  /** False while the pane is mounted but hidden (a group's keep-alive tab, or the
+   *  terminal behind a chat). */
   visible?: boolean
+  /** False while another terminal pane has the focus: becoming visible must not take it. */
+  takesFocus?: boolean
   onInteract?: () => void
   onFocus?: () => void
   onCloseRequest?: () => void
@@ -200,7 +203,7 @@ function buildWsUrl(sessionName: string, cols: number, rows: number, palette: Te
   return `${proto}//${host}/ws/terminal/${encodeURIComponent(sessionName)}?${params.toString()}`
 }
 
-export function Terminal({ sessionName, projectName, provider, visible = true, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
+export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<XTerm | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
@@ -211,6 +214,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, o
   // Read inside the long-lived xterm handlers, which are installed once per mount
   // and must not capture a stale `visible`.
   const visibleRef = useRef(visible)
+  const takesFocusRef = useRef(takesFocus)
   // Installed by the WebSocket effect so the visible edge can resume a connection
   // that was deliberately left dropped while this pane was hidden.
   const resumeConnectionRef = useRef<(() => void) | null>(null)
@@ -349,7 +353,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, o
     }
     fitAddon.fit()
     fitTerminal(term)
-    term.focus()
+    if (takesFocusRef.current) term.focus()
 
     const fitAnimationFrame = requestAnimationFrame(() => {
       fitTerminal(term)
@@ -642,7 +646,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, o
 
       ws.onclose = (event) => {
         if (stableTimer) { clearTimeout(stableTimer); stableTimer = null }
-        if (disposed) return
+        // A pane that was hidden and shown again can have its next socket already.
+        if (disposed || wsRef.current !== ws) return
         // 4001 = PTY exited (session ended) — detach immediately, no reconnect
         if (event.code === 4001) {
           onDisconnectRef.current?.()
@@ -697,7 +702,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, o
     resumeConnectionRef.current = () => {
       if (disposed || !reconnectWhenVisible) return
       reconnectWhenVisible = false
-      scheduleReconnect()
+      createWs()
     }
 
     createWs()
@@ -728,11 +733,12 @@ export function Terminal({ sessionName, projectName, provider, visible = true, o
   // A LAYOUT effect: `visibleRef` gates handlers that a ResizeObserver notification
   // can reach, and those run after commit — a passive effect would leave a window in
   // which a hidden pane still looks visible.
+  useLayoutEffect(() => { takesFocusRef.current = takesFocus }, [takesFocus])
   useLayoutEffect(() => {
     visibleRef.current = visible
     const term = termRef.current
     if (!sessionName || !visible || !term) return
-    term.focus()
+    if (takesFocusRef.current) term.focus()
     const ws = wsRef.current
     if (ws?.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))

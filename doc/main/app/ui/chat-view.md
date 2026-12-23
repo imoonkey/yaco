@@ -18,7 +18,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -26,13 +26,29 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 The toggle is in the pane header on mobile and at the end of the group tab bar on desktop. A shell session has no chat, so it has no toggle and is always a terminal.
 
-Only one of the two views is mounted. A pane in Chat has no tmux client, so a phone does not resize the TUI under a desktop viewer. For the same reason, a pane in Chat waits for the session list before it mounts a view: it does not know yet if the session is a shell.
+**What stays mounted.** The chat is mounted only while it is shown.
+
+| Pane in Chat | Terminal |
+|---|---|
+| desktop, its terminal was shown before | stays mounted behind the chat, so the way back needs no new WebSocket and no tmux attach |
+| desktop, never shown | not mounted |
+| mobile | not mounted: a phone in Chat holds no tmux client and does not resize the TUI under a desktop viewer |
+
+The hidden terminal obeys the rules of a hidden tab: it takes no input and sends no resize. It goes when the pane gets another session or becomes mobile. If its PTY ends, only the terminal goes, and the chat stays to show the status. A mounted pane has at most one terminal, so the cap of six bodies for each group also limits these tmux clients. -> See: [workspace/sessions-and-terminal.md](workspace/sessions-and-terminal.md#keep-alive-across-a-tab-switch)
+
+The focus follows the switch: to the composer in Chat, and to the terminal in Terminal. If more than one pane changes, the focus stays in the terminal pane that has it.
+
+A pane in Chat waits for the session list before it mounts a view: it does not know yet if the session is a shell, and a terminal would attach to tmux.
 
 ## Transcript
 
 `useChatTranscript` polls `GET /api/sessions/:handle/chat`: each second while the session is `processing` or a sent message waits, else each 4 s. It stops while the pane or the document is hidden, and reads at once when it is visible again. A pane has one request at a time. A failed request keeps the items, shows "Reconnecting…" and is tried again after 4 s. Older pages are read while the start of the list is near; each round reads the new items too, so a history that cannot be read does not hold up the replies.
 
 **Merge rule.** A page is appended when its `logId` is that of the page held and its `start` is the offset that was asked for. If not, it replaces everything, and the list starts new: scroll, freeze and open rows are those of one content. This one rule covers `/clear`, a resume, a truncated log and a long sleep.
+
+**Page cache.** `pageCache.ts` keeps what a closed chat read last, in memory. The chat shows it at once when it opens again, and then reads what is newer; the merge rule decides if that is appended or replaces it. The cache holds the newest 60 items of each chat, about one page of the server, for the 10 chats that closed last. The cut is between two log records, so `start` stays the start of a line and an older page joins there. A page that a sent message waits on stays whole and is not dropped.
+
+A cached page can be old: the log can be longer now, or another one. So Send, Stop and the 15 s of a sent message wait until the log was read once since the pane is on screen. Each of them notes the log and its end, and an old end would let an older record settle a new message. Text and focus do not wait.
 
 **Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". Closed, it is grey and gives only the counts. It opens to its calls, and a call opens to its input and result. A group of one call opens directly to them. Open rows are kept by call, because an older page can extend a group at its top. A result is matched to its call by id, and is dropped if the call is not loaded.
 

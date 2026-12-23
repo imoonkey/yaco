@@ -1,3 +1,10 @@
+## 2026-12-23: A switch between Chat and Terminal shows no loading
+
+- Chat opens with what it read last and then reads what is newer. Before, each switch showed "Loading chat…". Send and Stop wait for that read.
+- On a desktop the terminal stays attached behind the chat, so the way back opens no WebSocket. A phone in Chat still holds no tmux client.
+- A terminal that lost its connection while it was hidden attaches at once when it is shown, not after a backoff of about 1 s.
+- With more than one terminal pane, Cmd+J leaves the focus in the pane that has it. Before, the last pane took it.
+
 ## 2026-12-23: Codex slash commands in Chat; dark mode stays after a reload
 
 - After `/new` in Codex, sent from Chat or `yaco agent send`, the session takes the id of the new thread at its first prompt. Before, Chat and the notices stayed on the old thread. A `codex exec` that the agent runs still changes nothing.

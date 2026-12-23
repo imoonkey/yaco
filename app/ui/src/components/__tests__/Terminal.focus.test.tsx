@@ -349,9 +349,24 @@ describe('Terminal visibility', () => {
     await new Promise((r) => setTimeout(r, 2_000))
     expect(wsUrls, 'a hidden pane must not re-attach').toHaveLength(1)
 
-    // Showing the pane resumes it through the normal backoff path (base 1000ms).
+    // Showing the pane attaches at once: the user waits for it.
     rerender(<Terminal sessionName="session-a" visible />)
-    await waitFor(() => expect(wsUrls).toHaveLength(2), { timeout: 4_000 })
+    expect(wsUrls).toHaveLength(2)
+  })
+
+  it('a late close of a socket that was replaced makes no third one', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" visible />)
+    expect(wsUrls).toHaveLength(1)
+    // Hidden before the socket opens, so it is closed again, and shown before the
+    // close comes back from the server.
+    rerender(<Terminal sessionName="session-a" visible={false} />)
+    await waitFor(() => expect(wsInstances[0].readyState).toBe(3))
+    rerender(<Terminal sessionName="session-a" visible />)
+    expect(wsUrls).toHaveLength(2)
+    wsInstances[0].onclose?.({ code: 1005 } as CloseEvent)
+    await new Promise((r) => setTimeout(r, 2_000))
+    expect(wsUrls).toHaveLength(2)
   })
 
   it('never attaches while hidden: not on mount, not on a backoff armed while visible', async () => {
@@ -390,5 +405,14 @@ describe('Terminal visibility', () => {
 
     rerender(<Terminal sessionName="session-b" visible />)
     expect(focusSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the focus alone on mount and on show when another pane has it', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" visible takesFocus={false} />)
+    await waitFor(() => expect(wsUrls).toHaveLength(1))
+    rerender(<Terminal sessionName="session-a" visible={false} takesFocus={false} />)
+    rerender(<Terminal sessionName="session-a" visible takesFocus={false} />)
+    expect(focusSpy).not.toHaveBeenCalled()
   })
 })

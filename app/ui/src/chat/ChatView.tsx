@@ -10,6 +10,7 @@ import { setAgentView } from './agentView'
 import { Composer } from './Composer'
 import { dictate } from './dictation'
 import { MessageList } from './MessageList'
+import { holdPage } from './pageCache'
 import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
 import { isAnswered, isCovered, unsettled, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
@@ -54,9 +55,9 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
       sent: unsettled(s.sent, page), page, held: s.held && isAnswered(page, s.held) ? null : s.held,
     }))
   }, [name])
-  // A visited chat does not hold its history in memory, unless a message waits for it.
-  useEffect(() => () => updateChatSession(name, s => (s.sent.length > 0 ? {} : { page: null })), [name])
-  const { page, failed } = useChatTranscript(name, {
+  useEffect(() => holdPage(name), [name])
+  const { page, current, failed } = useChatTranscript(name, {
+    cached: lastRead,
     visible,
     busy: status === 'processing' || sent.some(m => m.state !== 'unconfirmed'),
     // What settles a message or the note after a Stop can be logged while the page is
@@ -77,7 +78,8 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
   // --- Send -----------------------------------------------------------------
 
   // One at a time: two sends would type into one input box, and the Escape of a Stop
-  // could fall between a paste and its Enter.
+  // could fall between a paste and its Enter. Both also wait until the page is
+  // current: they note the log and its end, and what is older must not settle them.
   const sending = sent.some(m => m.state === 'sending')
 
   const send = async () => {
@@ -158,7 +160,7 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
             {failed ? 'Cannot load the chat. Trying again…' : 'Loading chat…'}
           </div>
         )}
-      {status === 'idle' && page && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
+      {status === 'idle' && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
         {status === 'blocked' && <BlockedCard session={session} />}
         {error && (
@@ -177,9 +179,9 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
           onSend={() => void send()}
           onStop={working ? () => void stop() : null}
           onTab={takeSuggestion}
-          stopDisabled={sending || stopping || stoppedAt === stateKey}
+          stopDisabled={!current || sending || stopping || stoppedAt === stateKey}
           disabled={!page || !ACCEPTS_TEXT.has(status)}
-          sending={sending || stopping}
+          sending={!current || sending || stopping}
           placeholder={status === 'blocked' ? 'Answer in Terminal first' : 'Message'}
           status={suggestion !== null && takeSuggestion
             ? <SuggestedReply text={suggestion} onTake={takeSuggestion} tabKey={!isMobile} />

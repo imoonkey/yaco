@@ -120,8 +120,8 @@ describe('session status', () => {
     fireEvent.click(button('Stop'))
     unmount()
     mount({ status: 'processing' })
-    // Which item is last is not known before the first page, so there is no Stop yet.
-    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    // Which item is last now is not known before the first read.
+    expect(button('Stop').disabled).toBe(true)
     await tick()
     expect(button('Stop').disabled).toBe(true)
     await tick(3000)
@@ -502,19 +502,85 @@ it.each(['log', null])('a lost send gives its text back when the log changed mea
   expect(input().value).toBe('one')
 })
 
-it('lets go of the history of a closed chat, unless a message waits for it', async () => {
-  const first = mount()
-  await tick()
-  expect(getChatSession('a-1').page).not.toBeNull()
-  first.unmount()
-  expect(getChatSession('a-1').page).toBeNull()
-  const second = mount({ status: 'processing' })
-  await tick()
-  type('one')
-  enter()
-  await tick()
-  second.unmount()
-  expect(getChatSession('a-1').page).not.toBeNull()
+describe('a chat that opens again', () => {
+  /** The next reads hang until the returned function is called. */
+  const holdReads = () => {
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => { await held; return servePage(name, cursor) })
+    return async () => { release(); await tick() }
+  }
+  const visit = async () => {
+    const { unmount } = mount()
+    await tick()
+    unmount()
+  }
+
+  it('shows what it read last, takes text and focus, then reads what is newer', async () => {
+    await visit()
+    log = { ...log, items: [...log.items, user(10, 'newer')], end: 20 }
+    const release = holdReads()
+    mount({}, { focused: true })
+    expect(screen.queryByText('Loading chat…')).toBeNull()
+    expect(screen.getByText('hello')).toBeTruthy()
+    expect(document.activeElement).toBe(input())
+    await release()
+    expect(api.fetchChatPage.mock.lastCall![1]).toEqual({ after: 10 })
+    expect(screen.getByText('hello')).toBeTruthy()
+    expect(screen.getByText('newer')).toBeTruthy()
+  })
+  it('shows only the new log after a /clear', async () => {
+    await visit()
+    log = { items: [user(0, 'fresh start')], start: 0, end: 5, logId: 'other' }
+    mount()
+    await tick()
+    expect(screen.queryByText('hello')).toBeNull()
+    expect(screen.getByText('fresh start')).toBeTruthy()
+  })
+  it.each(['mounted', 'shown'])('sends nothing until it has read the log since it was %s: older records settle no new message', async (how) => {
+    let release: () => Promise<void>
+    const view = mount()
+    await tick()
+    log = { ...log, items: [...log.items, user(10, 'go on')], end: 20 } // Typed in the terminal.
+    if (how === 'mounted') {
+      view.unmount()
+      release = holdReads()
+      mount()
+    } else {
+      view.update({}, { visible: false })
+      release = holdReads()
+      view.update({}, { visible: true })
+    }
+    type('go on')
+    enter()
+    expect(button('Send').disabled).toBe(true)
+    expect(api.sendToSession).not.toHaveBeenCalled()
+    expect(input().value).toBe('go on')
+    await release()
+    enter()
+    await tick()
+    expect(api.sendToSession).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('chat-sent').textContent).toBe('go on')
+    expect(getChatSession('a-1').sent[0]).toMatchObject({ after: 20 })
+  })
+  it('does not stop, and does not give a message up, before it has read the log', async () => {
+    const first = mount({ status: 'processing' })
+    await tick()
+    type('one')
+    enter()
+    await tick()
+    first.unmount()
+    const release = holdReads()
+    const { update } = mount({ status: 'processing' })
+    fireEvent.click(button('Stop'))
+    expect(api.interruptSession).not.toHaveBeenCalled()
+    update({ status: 'idle' })
+    await tick(20_000)
+    expect(screen.getByTestId('chat-sent').getAttribute('data-state')).toBe('pending')
+    log = { ...log, items: [...log.items, user(10, 'one')], end: 20 }
+    await release()
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
 })
 
 it('a slow history read holds the 15 s back', async () => {

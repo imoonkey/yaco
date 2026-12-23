@@ -17,7 +17,9 @@ type EventName = keyof (typeof RECORDS)['claude']
 export class FakeSession {
   readonly name: string
   readonly provider: Provider
-  private readonly log: string
+  private log: string
+  private readonly logs: string[] = []
+  private sessionId: string
   private readonly path: string
   private n = 0
 
@@ -26,19 +28,43 @@ export class FakeSession {
     this.name = `${provider}-${runTag()}`
     this.provider = provider
     this.path = project.path
-    this.log = provider === 'claude'
-      ? join(serverHome(), '.claude', 'projects', project.path.replace(/[^a-zA-Z0-9-]/g, '-'), `seed-${this.name}.jsonl`)
-      : join(serverHome(), '.codex', 'sessions', '2026', '12', '23', `rollout-2026-12-23T09-00-00-seed-${this.name}.jsonl`)
-    mkdirSync(dirname(this.log), { recursive: true })
-    writeFileSync(this.log, '')
+    this.sessionId = `seed-${this.name}`
+    this.log = this.newLog()
     this.setStatus('idle')
     execFileSync('tmux', ['new-session', '-d', '-s', this.name, '-x', '100', '-y', '30', process.execPath, FAKE_AGENT, provider, this.log])
+  }
+
+  private newLog(): string {
+    const log = this.provider === 'claude'
+      ? join(serverHome(), '.claude', 'projects', this.path.replace(/[^a-zA-Z0-9-]/g, '-'), `${this.sessionId}.jsonl`)
+      : join(serverHome(), '.codex', 'sessions', '2026', '12', '23', `rollout-2026-12-23T09-00-00-${this.sessionId}.jsonl`)
+    mkdirSync(dirname(log), { recursive: true })
+    writeFileSync(log, '')
+    this.logs.push(log)
+    return log
+  }
+
+  /** What a `/clear` does: the session goes on in a new log. */
+  clear(): void {
+    this.sessionId = `${this.sessionId}-next`
+    this.log = this.newLog()
+    this.setStatus('idle')
+  }
+
+  /** The tmux clients that show this session. */
+  clients(): number {
+    return execFileSync('tmux', ['list-clients', '-t', `=${this.name}`], { encoding: 'utf-8' }).split('\n').filter(Boolean).length
+  }
+
+  /** Columns and rows of its tmux window. */
+  windowSize(): string {
+    return execFileSync('tmux', ['display-message', '-p', '-t', `=${this.name}:`, '#{window_width}x#{window_height}'], { encoding: 'utf-8' }).trim()
   }
 
   setStatus(status: SeedSessionOpts['status'], extra: Partial<SeedSessionOpts> = {}): void {
     seedSession({
       handle: this.name, provider: this.provider, sessionPath: this.path,
-      status, statusEnteredAt: new Date().toISOString(), ...extra,
+      sessionId: this.sessionId, status, statusEnteredAt: new Date().toISOString(), ...extra,
     })
   }
 
@@ -56,6 +82,6 @@ export class FakeSession {
   dispose(): void {
     execFileSync('tmux', ['kill-session', '-t', `=${this.name}`])
     rmSync(join(requireEphemeralHome(), 'sessions', `${this.name}.json`), { force: true })
-    rmSync(this.log, { force: true })
+    for (const log of this.logs) rmSync(log, { force: true })
   }
 }

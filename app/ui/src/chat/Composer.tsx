@@ -22,7 +22,8 @@ export interface ComposerProps {
   onTab: (() => void) | null
   stopDisabled: boolean
   disabled: boolean
-  /** A message or a Stop is on its way to the terminal; typing goes on. */
+  /** A message or a Stop is on its way to the terminal, or the log is not read yet;
+   *  typing goes on. */
   sending: boolean
   placeholder: string
   status: ReactNode
