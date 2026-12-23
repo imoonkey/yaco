@@ -198,7 +198,9 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
       if (before && isInputOpenTwice(state)) {
         const ts = await turnStateFromTranscript(backfilled);
         const current = readState(handle);
-        if (current && !sameStamp(stamp, readStateStamp(handle))) return { dead: false, state: current, persist: null, stamp };
+        // A prompt behind the oldest one changes no state.
+        const isChanged = !sameStamp(stamp, readStateStamp(handle)) || !sameOpen(before, readOpenPromptsSync(handle, state.createdAt));
+        if (current && isChanged) return { dead: false, state: current, persist: null, stamp };
         const corrected = applyTranscriptState(backfilled, ts ?? { status: isPaneBusy(handle) ? "processing" : "idle" });
         return { dead: false, state: corrected, persist: corrected, stamp, answered: before };
       }
@@ -258,6 +260,8 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
   }
 }
 
+const sameOpen = (a: OpenPrompts, b: OpenPrompts) => JSON.stringify(a) === JSON.stringify(b);
+
 /** A repaint can show the box for a moment before the next dialog. */
 function isInputOpenTwice(state: SessionState): boolean {
   if (!isInputOpen(state)) return false;
@@ -309,7 +313,7 @@ export async function reconcileSession(handle: string, probe: TmuxProbe = liveTm
       if (stamp && !sameStamp(stamp, readStateStamp(handle))) return null;
       if (answered) {
         // A dialog that opened since the first look must keep its record.
-        if (JSON.stringify(readOpenPromptsSync(handle, persist.createdAt)) !== JSON.stringify(answered)) return null;
+        if (!sameOpen(answered, readOpenPromptsSync(handle, persist.createdAt))) return null;
         deleteOpenRecords(handle, answered.open);
       }
       return persist;

@@ -12,7 +12,7 @@ import { setStatus, validateName } from "../../lib/core/agent/model.ts";
 import { deleteOpenRecords, readOpenPromptsSync, readResultsSync, saveResult } from "../../lib/core/agent/prompt-store.ts";
 import type { PromptQuestion, PromptResult, QuestionAnswer } from "../../lib/core/agent/prompts.ts";
 import { matchPrompt, REASONS, type PromptMatch } from "../../lib/core/agent/prompt-view.ts";
-import { isPlaceholderText, isUntouched, readDialog, showsQuestions } from "../../lib/core/agent/providers/dialog.ts";
+import { isPlaceholderText, isUntouched } from "../../lib/core/agent/providers/dialog.ts";
 import { nextKey, type DialogStep } from "../../lib/core/agent/providers/dialog-keys.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
 import { readState, updateState } from "../../lib/core/agent/session-state.ts";
@@ -32,8 +32,6 @@ const LOOK_MAX_AGE_MS = 100;
 const EFFECT_WAIT_MS = 1000;
 const CLOSE_WAIT_MS = 2000;
 const POLL_MS = 20;
-/** At its end Codex closes the dialog itself, and that looks as if the answer was taken. */
-const MIN_SECONDS_LEFT = 3;
 /** Less than a caller waits before it stops this process. */
 const TOTAL_MS = 20_000;
 
@@ -124,7 +122,7 @@ class Answering {
   run(): void {
     this.lookUntouched();
     sleepSync(SECOND_LOOK_MS);
-    const questions = this.lookUntouched();
+    this.lookUntouched();
     try {
       this.pressUntilLast();
     } catch (error) {
@@ -135,7 +133,7 @@ class Answering {
     // that failed can have arrived.
     try {
       sendRawKeys(this.target.handle, "Enter");
-      if (!this.waitUntilClosed(questions)) throw unknown();
+      if (!this.waitUntilClosed()) throw unknown();
     } catch {
       throw unknown();
     }
@@ -154,19 +152,15 @@ class Answering {
     return { ...match, at };
   }
 
-  private lookUntouched(): PromptQuestion[] {
+  private lookUntouched(): void {
     const { questions, dialog } = this.look();
     checkAnswers(questions, this.request.answers);
     if (!isUntouched(dialog)) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
-    return questions;
   }
 
   private nextStep({ dialog, questions }: Look): DialogStep {
     const step = nextKey(dialog, questions, this.request.answers);
     if (!step) throw new CliError(ErrCode.CONFLICT, REASONS.notShown);
-    if (dialog.kind === "question" && dialog.secondsLeft !== null && dialog.secondsLeft < MIN_SECONDS_LEFT) {
-      throw new CliError(ErrCode.CONFLICT, "The agent goes on without an answer now.");
-    }
     return step;
   }
 
@@ -184,16 +178,28 @@ class Answering {
       }
       if (Date.now() - seen.at > LOOK_MAX_AGE_MS) continue;
       if (step.commit) return;
-      this.touched = true;
-      if ("paste" in step) pasteText(this.target.handle, [step.paste], () => this.assertFresh(seen));
-      else sendRawKeys(this.target.handle, step.key);
+      if ("paste" in step) {
+        pasteText(this.target.handle, [step.paste], () => {
+          this.refresh(seen, step.paste); // To load the text took time.
+          this.touched = true;
+        });
+      } else {
+        this.touched = true;
+        sendRawKeys(this.target.handle, step.key);
+      }
       this.waitForEffect(step);
     }
     throw new CliError(ErrCode.CONFLICT, TOO_SLOW);
   }
 
-  private assertFresh(seen: Look): void {
-    if (Date.now() - seen.at > LOOK_MAX_AGE_MS) throw new CliError(ErrCode.CONFLICT, TOO_SLOW);
+  /** Return when a look that is young enough allows this paste. */
+  private refresh(seen: Look, paste: string): void {
+    while (Date.now() - seen.at > LOOK_MAX_AGE_MS) {
+      if (Date.now() >= this.deadline) throw new CliError(ErrCode.CONFLICT, TOO_SLOW);
+      seen = this.look();
+      const step = this.nextStep(seen);
+      if (!("paste" in step) || step.paste !== paste) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
+    }
   }
 
   private waitForEffect(step: DialogStep): void {
@@ -216,20 +222,16 @@ class Answering {
     }
   }
 
-  /** The hook removed the record, or the input box is back, or two looks do not show these
-   *  questions: one look can fall into a repaint. */
-  private waitUntilClosed(questions: PromptQuestion[]): boolean {
+  /** The input box is back, or the hook of this call removed the record. Not enough: a
+   *  screen that is not clear, and a marker in the place of the record. */
+  private waitUntilClosed(): boolean {
     const { handle, createdAt, provider } = this.target;
     const until = Date.now() + CLOSE_WAIT_MS;
-    let gone = 0;
     while (Date.now() < until) {
       sleepSync(POLL_MS);
-      const screen = captureScreen(handle);
-      if (inputBoxOpen(screen, provider)) return true;
-      if (!readOpenPromptsSync(handle, createdAt).open.some((record) => record.id === this.request.id)) return true;
-      const dialog = readDialog(screen, provider);
-      gone = dialog && showsQuestions(dialog, questions) ? 0 : gone + 1;
-      if (gone === 2) return true;
+      if (inputBoxOpen(captureScreen(handle), provider)) return true;
+      const { open, complete } = readOpenPromptsSync(handle, createdAt);
+      if (complete && !open.some((record) => record.terminalOnly || record.id === this.request.id)) return true;
     }
     return false;
   }

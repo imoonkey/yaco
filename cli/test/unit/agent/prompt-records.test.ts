@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { runHookEventForHandle, type HookInput } from "../../../src/lib/core/agent/hook-event.ts";
+import { runHookEventForSession, type HookInput } from "../../../src/lib/core/agent/hook-event.ts";
 import { cleanupOrphans, deleteState, readState, renameState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 import { applyPromptEvent, readOpenPromptsSync, readResultsSync, saveResult } from "../../../src/lib/core/agent/prompt-store.ts";
 import { promptDir, readOpenPrompts } from "../../../src/lib/core/agent/prompts.ts";
@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 const fire = (payload: Partial<HookInput> & { hook_event_name: string }) =>
-  runHookEventForHandle(HANDLE, payload.hook_event_name, payload);
+  runHookEventForSession(readState(HANDLE)!, payload.hook_event_name, payload);
 const open = () => readOpenPromptsSync(HANDLE, STATE.createdAt).open;
 const now = () => readState(HANDLE)!;
 

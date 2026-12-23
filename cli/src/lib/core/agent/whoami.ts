@@ -1,5 +1,5 @@
 import { execFileSync } from "child_process";
-import { listStateHandles, readState } from "./session-state.ts";
+import { listStateHandles, readState, resolveRenamedHandle } from "./session-state.ts";
 import { listProviders } from "./providers/index.ts";
 import { PENDING_SESSION_ID, type SessionState } from "./model.ts";
 
@@ -32,13 +32,14 @@ function sessionIdEnvKeys(): readonly string[] {
   return listProviders().flatMap((provider) => provider.sessionId.envKeys);
 }
 
-function readStates(): SessionState[] {
-  const states: SessionState[] = [];
+/** All sessions; one that is renamed during the read is there too. */
+export function readStates(): SessionState[] {
+  const states = new Map<string, SessionState>();
   for (const handle of listStateHandles()) {
-    const state = readState(handle);
-    if (state) states.push(state);
+    const state = readState(handle) ?? readState(resolveRenamedHandle(handle));
+    if (state) states.set(state.handle, state);
   }
-  return states;
+  return [...states.values()];
 }
 
 function defaultTmuxSessionNameFromPane(pane: string): string | null {

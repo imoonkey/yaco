@@ -2,7 +2,7 @@
 //
 // The card of a blocked session over a stubbed API: which answers it sends, and when it
 // sends none. The real keys are in the e2e spec.
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentSession, ChatPrompt } from '../../types'
 import { ApiError } from '../../lib/apiError'
@@ -154,4 +154,24 @@ it('looks each 2 s, but not while the pane is hidden', async () => {
   rerender(<PromptCard session={session} visible={false} />)
   await tick(4000)
   expect(api.fetchPrompt).toHaveBeenCalledTimes(3)
+})
+
+it('with several questions it names each one and counts the answers', async () => {
+  const same = { question: 'Which color?', options, multiSelect: false }
+  api.fetchPrompt.mockResolvedValue(prompt({ questions: [{ header: 'Front', ...same }, { header: 'Back', ...same }] }))
+  await mount()
+  expect(screen.getByText('0/2 answered')).toBeTruthy()
+  fireEvent.click(within(screen.getByRole('group', { name: /Back/ })).getByRole('radio', { name: /Large/ }))
+  expect(screen.getByText('1/2 answered')).toBeTruthy()
+  fireEvent.click(within(screen.getByRole('group', { name: /Front/ })).getByRole('radio', { name: /Small/ }))
+  await tick(600)
+  fireEvent.click(send())
+  expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p1', [{ options: [0] }, { options: [1] }])
+})
+
+it('writes the characters that do not show', async () => {
+  const hidden = 'a\u202eb\u200b 👩\u200d💻\nnext'
+  api.fetchPrompt.mockResolvedValue(prompt({ questions: [{ header: 'H', question: hidden, options: [{ label: hidden, description: hidden }], multiSelect: false }] }))
+  await mount()
+  expect(screen.getAllByText((_, node) => node?.children.length === 0 && node.textContent === 'a\\u202eb\\u200b 👩\u200d💻\nnext')).toHaveLength(3)
 })

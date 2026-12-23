@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mkdtempSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { reconcileSession } from "../../../src/commands/agent/status.ts";
+import { reconcileSession, resolveSession } from "../../../src/commands/agent/status.ts";
 import { applyPromptEvent, readOpenPromptsSync } from "../../../src/lib/core/agent/prompt-store.ts";
 import { readState, statePath, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 
@@ -68,10 +68,16 @@ it.each([
 
 it("a prompt that opens after the first look keeps both", async () => {
   m.screens = [BOX];
-  m.onSleep = () => permission("a2", "two");
+  m.onSleep = () => { m.onSleep = () => {}; permission("a2", "two"); };
   await reconcileSession("worker", probe);
   expect(open()).toEqual(["one", "two"]);
   expect(readState("worker")).toEqual(STATE);
+});
+
+it("a prompt that opens after the first look keeps the status for a reader that writes nothing", async () => {
+  m.screens = [BOX];
+  m.onSleep = () => permission("a2", "two");
+  expect(await resolveSession("worker", probe)).toMatchObject({ status: "blocked" });
 });
 
 it("a closed record stays: its call can ask next", async () => {

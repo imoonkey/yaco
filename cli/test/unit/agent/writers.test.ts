@@ -8,9 +8,10 @@ import { join } from "node:path";
 import { kill } from "../../../src/commands/agent/kill.ts";
 import { rename } from "../../../src/commands/agent/rename.ts";
 import { sendExclusive } from "../../../src/commands/agent/send.ts";
-import { runHookEventForHandle } from "../../../src/lib/core/agent/hook-event.ts";
+import { runHookEventForSession } from "../../../src/lib/core/agent/hook-event.ts";
 import { applyPromptEvent, readOpenPromptsSync } from "../../../src/lib/core/agent/prompt-store.ts";
 import { deleteSession, readState, renameState, updateState, withStateLock, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
+import { readStates } from "../../../src/lib/core/agent/whoami.ts";
 import { acquireLock } from "../../../src/lib/core/task/lock.ts";
 
 const m = vi.hoisted(() => ({ alive: true as boolean | null, killed: [] as string[], onSend: () => {}, afterLook: () => {} }));
@@ -87,20 +88,28 @@ describe("the state lock", () => {
 describe("a hook", () => {
   it("does not bring back an agent that crashed", async () => {
     writeState({ ...STATE, status: "crashed" });
-    await runHookEventForHandle("worker", "PreToolUse", { tool_name: "Bash" });
+    await runHookEventForSession(readState("worker")!, "PreToolUse", { tool_name: "Bash" });
     expect(readState("worker")?.status).toBe("crashed");
   });
 
   it("follows a rename, before its first read and while it waits", async () => {
     renameState("worker", "other", { ...STATE });
-    await runHookEventForHandle("worker", "Stop", {});
+    writeState(LATER); // Another session has the old name already.
+    await runHookEventForSession(STATE, "Stop", {});
     expect(readState("other")?.status).toBe("idle");
+    expect(readState("worker")).toEqual(LATER);
 
     writeState({ ...STATE, handle: "other" });
-    const waiting = runHookEventForHandle("other", "StopFailure", {}); // It has read the state.
+    const waiting = runHookEventForSession(readState("other")!, "StopFailure", {}); // It has read the state.
     renameState("other", "third", readState("other")!);
     await waiting;
     expect(readState("third")?.status).toBe("idle");
+  });
+
+  it("a Stop counts from the state at its start, not from the one that named the session", async () => {
+    writeState({ ...STATE, notice: "written meanwhile" });
+    await runHookEventForSession(STATE, "Stop", {});
+    expect(readState("worker")?.status).toBe("idle");
   });
 
   it("the end of a subagent keeps the prompt of its own", async () => {
@@ -117,6 +126,27 @@ describe("a hook", () => {
     const [record] = readOpenPromptsSync("worker", LATER.createdAt).open;
     expect(record).toMatchObject({ toolUseId: "2" });
     expect(record).not.toHaveProperty("terminalOnly");
+  });
+});
+
+describe("a rename", () => {
+  it("at any moment of a read of all sessions does not hide the session", () => {
+    const { env } = process;
+    for (let at = 1; at <= 6; at++) {
+      writeState(STATE);
+      let reads = 0;
+      // Each path is built from this variable, so its reads are the steps of the reader.
+      process.env = new Proxy(env, {
+        get: (target, key) => {
+          if (key === "YACO_HOME" && ++reads === at) { process.env = env; renameState("worker", "other", { ...STATE }); }
+          return Reflect.get(target, key);
+        },
+      });
+      const handles = readStates().map(({ handle }) => handle);
+      process.env = env;
+      expect(handles, `at step ${at}`).toEqual([expect.stringMatching(/^(worker|other)$/)]);
+      for (const name of ["worker.json", "other.json", ".renamed-worker"]) rmSync(join(dir, "sessions", name), { force: true });
+    }
   });
 });
 

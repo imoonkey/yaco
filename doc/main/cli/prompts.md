@@ -51,7 +51,7 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 
 ## Which prompt
 
-`matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. Permission requests stay in Terminal too.
+`matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. Permission requests stay in Terminal too. So does a Codex question with less than 3 s left, or with a countdown that a narrow pane cuts off: Codex would close it itself, and that looks like an answer.
 
 `readPromptView` is the exported read for `GET /api/sessions/:handle/prompt`. It uses the same function, so Chat offers only what the command accepts.
 
@@ -66,9 +66,9 @@ One answer for each question: option indexes, and up to 500 characters of text w
 
 1. A result for this id exists: give that, with no key.
 2. Two looks, 300 ms apart: the record has this id, is the only match, and nobody began to answer.
-3. One key for each round. `nextKey` decides it from a fresh look, it goes out at most 100 ms after that look, and the screen must then show its effect within 1 s. A text goes in line by line, each line as a round of its own.
+3. One key for each round. `nextKey` decides it from a fresh look, it goes out at most 100 ms after that look (when to load a text takes longer, the command looks again), and the screen must then show its effect within 1 s. A text goes in line by line, each line as a round of its own.
 4. The result `unknown` is written, then one more look, then the last key.
-5. The dialog is gone within 2 s: the result is `confirmed`, the record is deleted, and the status is `processing`, or `blocked` when another prompt is open.
+5. Within 2 s the input box is back, or the hook of the call removed the record: the result is `confirmed`, the record is deleted, and the status is `processing`, or `blocked` when another prompt is open.
 
 | Result | Exit |
 |---|---|
@@ -76,7 +76,7 @@ One answer for each question: option indexes, and up to 500 characters of text w
 | the same answer again | `{"already": true}`, no key |
 | not the prompt on the screen, or somebody began in the terminal | `CONFLICT`, no key |
 | stopped after some keys | `CONFLICT` with `details.partial` |
-| the last key failed, or the dialog did not close | `INTERNAL` with `details.unknown` |
+| the last key failed, or it is not certain that the dialog closed | `INTERNAL` with `details.unknown` |
 
 A prompt with a `partial` or `unknown` result never gets a key again. Results stay after their record: a retry can come after the hook deleted it.
 

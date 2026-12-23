@@ -161,12 +161,16 @@ function pollStartup(
   while (Date.now() - start < READY_TIMEOUT_MS) {
     if (!hasSession(handle)) return false;
     const state = readState(handle);
-    if (state && state.createdAt !== createdAt) return false; // Its dialogs are not ours.
-    if (state && statusSettled(state.status)) return true;
+    if (state && statusSettled(state.status)) return state.createdAt === createdAt;
 
     try {
-      const output = stripAnsi(capturePane(handle, 80, true));
-      const outcome = handleStartupInterstitial(handle, output, prov.command.startupInterstitials ?? [], handled, sessionPath);
+      // Under the lock no other session can take the name between the look and a key.
+      const { output, outcome } = withSendLockSync(handle, "yaco agent start", () => {
+        if (readState(handle)?.createdAt !== createdAt) return { output: "", outcome: "replaced" as const };
+        const output = stripAnsi(capturePane(handle, 80, true));
+        return { output, outcome: handleStartupInterstitial(handle, output, prov.command.startupInterstitials ?? [], handled, sessionPath) };
+      });
+      if (outcome === "replaced") return false;
       // A failed trust gate already wrote blocked(trust); bail so the session
       // stays paused on the dialog instead of spinning to the ready timeout.
       if (outcome === "blocked") return false;
@@ -394,40 +398,30 @@ function withStartLock<T>(handle: string, fn: () => T): T {
   return withSendLockSync(handle, "yaco agent start", fn);
 }
 
-/** Choose the name, write the first state, and create the tmux session. */
-function reserveSession({ prov, args, effectiveArgs, name, requestedHandle, resumeId, cwd }: StartRequest): StartedSession {
-  const provider = prov.id;
+/** Choose a name, write the first state, and create the tmux session. Until that session
+ *  exists the state looks like one of a dead session, so both come under the send lock of
+ *  the chosen name. */
+function reserveSession(request: StartRequest): StartedSession {
+  const { prov, args, name, requestedHandle } = request;
   // G11: Targeted dead-handle reclaim — if the requested handle has a stale state
   // file for a dead session, free it so name resolution doesn't think it's taken.
   // A `crashed` tombstone is preserved (see reclaimRequestedHandleIfDead).
-  if (requestedHandle) {
-    reclaimRequestedHandleIfDead(requestedHandle);
+  if (requestedHandle) withStartLock(requestedHandle, () => reclaimRequestedHandleIfDead(requestedHandle));
+  ensureHooks(prov.id);
+  while (true) {
+    const handle = resolveStartHandle(prov.id, args, name, listStateHandles(), hasSession);
+    const started = withStartLock(handle, () => (readState(handle) ? null : createReserved(handle, request)));
+    if (started) return started; // Else another start took the name during the wait.
   }
+}
 
-  // Resolve handle name
-  const existingHandles = listStateHandles();
-  const resolvedName = resolveStartHandle(
-    provider,
-    args,
-    name,
-    existingHandles,
-    hasSession,
-  );
+function createReserved(handle: string, { prov, effectiveArgs, resumeId, cwd }: StartRequest): StartedSession {
+  if (hasSession(handle)) throw new Error(`tmux session "${handle}" already exists (not managed by multmux)`);
 
-  // Collision preflight: check for non-multmux tmux session with same name
-  if (hasSession(resolvedName) && !readState(resolvedName)) {
-    throw new Error(`tmux session "${resolvedName}" already exists (not managed by multmux)`);
-  }
-
-  // Ensure hooks are installed globally
-  ensureHooks(provider);
-
-  // Write initial state file
-  const lineage = deriveSessionLineage();
   const createdAt = new Date().toISOString();
   const state: SessionState = {
-    handle: resolvedName,
-    provider,
+    handle,
+    provider: prov.id,
     sessionPath: cwd,
     pid: 0,
     sessionId: resumeId ?? "",
@@ -435,25 +429,21 @@ function reserveSession({ prov, args, effectiveArgs, name, requestedHandle, resu
     createdAt,
     statusEnteredAt: createdAt, // entered "starting" now; advances on each transition
     ...(resumeId ? { resumedFrom: resumeId } : {}),
-    ...lineage,
+    ...deriveSessionLineage(),
   };
-  withStateLock(resolvedName, () => {
-    // The state file reserves the name: another start can have chosen it too.
-    if (readState(resolvedName)) throw new CliError(ErrCode.CONFLICT, `Session "${resolvedName}" already exists`);
-    deletePrompts(resolvedName);
+  withStateLock(handle, () => {
+    deletePrompts(handle);
     writeState(state);
   });
 
   // Adapters own all name-flag behavior: Claude injects --name at launch, Codex
   // strips --name and learns its handle via post-start inputs (/rename).
-  const startCtx = { handle: resolvedName, args: effectiveArgs, resumeId };
+  const startCtx = { handle, args: effectiveArgs, resumeId };
   const commandArgs = prov.command.normalizeStartArgs(startCtx);
-  const postStartCtx = { ...startCtx, args: commandArgs };
-  const postStartInputs = [...prov.command.postStartInputs(postStartCtx)];
+  const postStartInputs = [...prov.command.postStartInputs({ ...startCtx, args: commandArgs })];
 
-  const wrappedCommand = buildWrappedCommand(resolvedName, state.createdAt, prov.command.build(commandArgs));
   try {
-    createSession(resolvedName, wrappedCommand, cwd);
+    createSession(handle, buildWrappedCommand(handle, createdAt, prov.command.build(commandArgs)), cwd);
   } catch (error) {
     deleteSession(state);
     throw error;
@@ -478,11 +468,8 @@ export function start(provider: string, passthroughArgs: string[] | string, name
   // flag; Codex: resume subcommand). Adapters own the rewrite.
   const effectiveArgs = prov.command.normalizeResumeArgs(args);
 
-  // Under the send lock of the name that is asked for: until the tmux session exists, the
-  // new state looks like one of a dead session, and another start would reclaim it.
   const requestedHandle = name ?? extractName(args);
-  const reserve = () => reserveSession({ prov, args, effectiveArgs, name, requestedHandle, resumeId, cwd });
-  const { state, postStartInputs } = requestedHandle ? withStartLock(requestedHandle, reserve) : reserve();
+  const { state, postStartInputs } = reserveSession({ prov, args, effectiveArgs, name, requestedHandle, resumeId, cwd });
   const { handle: resolvedName, createdAt } = state;
 
   // Provider-runtime terminal compatibility: detached-tmux OSC 10/11 color-query

@@ -7,6 +7,7 @@ import { answerPrompt } from '../hooks/useApi'
 import { ApiError } from '../lib/apiError'
 import type { AgentSession, BlockReason, ChatPrompt, PromptAnswer, PromptQuestion } from '../types'
 import { setAgentView } from './agentView'
+import { showHidden } from './showHidden'
 import { updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
 import { usePrompt } from './usePrompt'
 
@@ -108,7 +109,7 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: Que
       <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pt-2.5 flex flex-col gap-3">
         {agentType && <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>From a subagent ({agentType})</p>}
         {questions.map((question, i) => (
-          <Question key={i} question={question} choice={list[i]!} disabled={!answerable || sending} onChoose={choice => choose(i, choice)} />
+          <Question key={i} question={question} withHeader={questions.length > 1} choice={list[i]!} disabled={!answerable || sending} onChoose={choice => choose(i, choice)} />
         ))}
       </div>
       <div className="shrink-0 px-3 py-2 flex flex-wrap items-center justify-end gap-2">
@@ -117,6 +118,11 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: Que
             : error ? <Reason text={error} />
             : note && <Reason text={note} />}
         </div>
+        {answerable && questions.length > 1 && (
+          <p className="grow text-ui-md whitespace-nowrap" style={{ color: 'var(--sol-text)' }}>
+            {list.filter(isComplete).length}/{questions.length} answered
+          </p>
+        )}
         <OpenTerminal primary={!answerable} />
         {answerable && (
           <button
@@ -135,12 +141,14 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: Que
 
 interface QuestionProps {
   question: PromptQuestion
+  /** With several questions the terminal shows it as the name of a tab. */
+  withHeader: boolean
   choice: PromptChoice
   disabled: boolean
   onChoose(choice: PromptChoice): void
 }
 
-function Question({ question: { question, options, multiSelect }, choice, disabled, onChoose }: QuestionProps) {
+function Question({ question: { header, question, options, multiSelect }, withHeader, choice, disabled, onChoose }: QuestionProps) {
   const name = useId()
   const type = multiSelect ? 'checkbox' : 'radio'
   const toggle = (index: number) => {
@@ -152,13 +160,16 @@ function Question({ question: { question, options, multiSelect }, choice, disabl
     onChoose({ options: multiSelect || !other ? choice.options : [], other, text })
   return (
     <fieldset disabled={disabled} className="min-w-0">
-      <legend className="chat-question-text text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>{question}</legend>
+      <legend className="chat-question-text text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>
+        {withHeader && header && <span className="block text-ui-md font-medium" style={{ color: 'var(--sol-text)' }}>{showHidden(header)}</span>}
+        {showHidden(question)}
+      </legend>
       {options.map(({ label, description }, i) => (
         <label key={i} className="chat-question-row flex items-start gap-2.5">
           <input type={type} name={name} checked={choice.options.includes(i)} onChange={() => toggle(i)} />
           <span className="min-w-0">
-            <span className="block text-ui-lg" style={{ color: 'var(--sol-text-dark)' }}>{label}</span>
-            {description && <span className="block text-ui-md" style={{ color: 'var(--sol-text)' }}>{description}</span>}
+            <span className="block text-ui-lg" style={{ color: 'var(--sol-text-dark)' }}>{showHidden(label)}</span>
+            {description && <span className="block text-ui-md" style={{ color: 'var(--sol-text)' }}>{showHidden(description)}</span>}
           </span>
         </label>
       ))}
@@ -172,7 +183,7 @@ function Question({ question: { question, options, multiSelect }, choice, disabl
           value={choice.text}
           maxLength={MAX_TEXT}
           placeholder="Something else"
-          aria-label={`Your own answer: ${question}`}
+          aria-label={`Your own answer: ${withHeader && header ? `${header}, ` : ''}${question}`}
           onChange={e => setOther(e.target.value !== '', e.target.value)}
           className="chat-question-input flex-1 min-w-0 resize-none bg-transparent text-ui-xl outline-none"
         />

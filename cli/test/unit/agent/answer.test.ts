@@ -2,12 +2,12 @@
  *  question, and no key after anything that is not as expected. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { answer, parseAnswerRequest } from "../../../src/commands/agent/answer.ts";
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
-import { runHookEventForHandle } from "../../../src/lib/core/agent/hook-event.ts";
+import { runHookEventForSession } from "../../../src/lib/core/agent/hook-event.ts";
 import { applyPromptEvent, readOpenPromptsSync, readResultsSync } from "../../../src/lib/core/agent/prompt-store.ts";
 import type { PromptQuestion, QuestionAnswer } from "../../../src/lib/core/agent/prompts.ts";
 import { viewPrompt } from "../../../src/lib/core/agent/prompt-view.ts";
@@ -19,6 +19,8 @@ const m = vi.hoisted(() => ({
   screen: (): string => "",
   press: (_key: string) => {},
   paste: (_text: string) => {},
+  /** Before the look of a paste. */
+  loadMs: 0,
 }));
 vi.mock("../../../src/lib/core/sleep.ts", () => {
   const now = Date.now.bind(Date);
@@ -33,6 +35,7 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => {
     sendRawKeys: (_: string, key: string) => m.press(key),
     pasteText: (_: string, chunks: string[], beforeKey: (pasted: boolean) => void) => {
       for (const [i, chunk] of chunks.entries()) {
+        m.slept += m.loadMs;
         beforeKey(i > 0);
         m.paste(chunk);
       }
@@ -54,7 +57,7 @@ const ENV = { ...process.env };
 let dir: string;
 let tui: FakeDialog;
 
-const ask = (questions: PromptQuestion[], agentId?: string, id = "call-1") => runHookEventForHandle("worker", "PreToolUse", {
+const ask = (questions: PromptQuestion[], agentId?: string, id = "call-1") => runHookEventForSession(readState("worker")!, "PreToolUse", {
   tool_name: TOOL[tui.provider], tool_input: { questions }, tool_use_id: id, agent_id: agentId,
 });
 const open = () => readOpenPromptsSync("worker", STATE.createdAt).open;
@@ -74,6 +77,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "yaco-answer-"));
   delete process.env["YACO_AGENT_SESSIONS_DIR"];
   process.env["YACO_HOME"] = dir;
+  m.loadMs = 0;
 });
 afterEach(() => {
   process.env = { ...ENV };
@@ -108,6 +112,26 @@ describe("the keys", () => {
     expect(open()).toEqual([]);
     expect(readState("worker")).toMatchObject({ status: "processing" });
     expect(readResultsSync("worker")).toEqual([{ id, answers, state: "confirmed" }]);
+  });
+
+  it("looks again when it takes long to load the text", async () => {
+    await show("claude", [question("A")]);
+    Object.assign(tui, { cursor: 3 });
+    m.loadMs = 105;
+    await send([{ options: [], text: "own" }]);
+    expect(tui.keys).toEqual(["paste", "Enter"]);
+  });
+
+  it("a text that cannot be pasted in time leaves no result", async () => {
+    await show("claude", [question("A")]);
+    Object.assign(tui, { cursor: 3 });
+    m.loadMs = 105;
+    const { screen } = m;
+    let looks = 0;
+    m.screen = () => { if (++looks > 3) m.slept += 150; return screen(); };
+    await expect(send([{ options: [], text: "own" }])).rejects.toThrow("too slow");
+    expect(tui.keys).toEqual([]);
+    expect(readResultsSync("worker")).toEqual([]);
   });
 
   it("starts from the row that somebody moved to", async () => {
@@ -255,7 +279,7 @@ describe("which prompt", () => {
   });
 
   it("a prompt for Terminal only makes each other one uncertain", async () => {
-    await runHookEventForHandle("worker", "PermissionRequest", { tool_name: "Bash", tool_input: { command: "ls" }, agent_id: "sub-1" });
+    await runHookEventForSession(readState("worker")!, "PermissionRequest", { tool_name: "Bash", tool_input: { command: "ls" }, agent_id: "sub-1" });
     await expect(send([{ options: [0] }])).rejects.toThrow("not certain");
     expect(tui.keys).toEqual([]);
   });
@@ -305,6 +329,26 @@ describe("the last key", () => {
     await expect(send(goal)).rejects.toEqual(UNKNOWN);
   });
 
+  it("a key with no effect is not confirmed by a screen that is not clear, or by a marker", async () => {
+    const effects = [
+      () => { m.screen = () => "half a repaint"; },
+      () => applyPromptEvent("worker", STATE.createdAt, { event: "PreToolUse", tool: "Bash", input: { command: "ls" }, toolUseId: "call-2" }),
+    ];
+    for (const effect of effects) {
+      await show("claude", [question("A")]);
+      m.press = (key) => { tui.keys.push(key); effect(); };
+      await expect(send(goal)).rejects.toEqual(UNKNOWN);
+    }
+  });
+
+  it("the hook of the call confirms it, also when the next dialog is open", async () => {
+    m.press = () => {
+      applyPromptEvent("worker", STATE.createdAt, { event: "PostToolUse", toolUseId: "call-1" });
+      m.screen = () => new FakeDialog("claude", [question("Z")]).screen();
+    };
+    expect(await send(goal)).toBe(true);
+  });
+
   it("a session that ends with the key keeps the result", async () => {
     const { id } = open()[0]!;
     const { press } = m;
@@ -314,10 +358,21 @@ describe("the last key", () => {
   });
 
   it("Codex that is about to go on by itself gets no key", async () => {
-    await show("codex", [question("A")]);
-    m.screen = () => tui.screen().replace("(1 unanswered)", "(1 unanswered) · auto-resolves in 2s");
-    await expect(send(goal)).rejects.toThrow("goes on without an answer");
-    expect(tui.keys).toEqual([]);
+    const recorded = readFileSync(new URL("../../fixtures/screens/dialog/codex-expiring-narrow.ansi", import.meta.url), "utf-8");
+    const color: PromptQuestion = {
+      header: "Color", question: "Which color do you want?", multiSelect: false,
+      options: [{ label: "Red", description: "Warm color" }, { label: "Green", description: "Calm color" }],
+    };
+    for (const [asked, screen] of [
+      [question("A"), () => tui.screen().replace("(1 unanswered)", "(1 unanswered) · auto-resolves in 2s")],
+      [color, () => recorded], // A narrow terminal cuts the time off.
+    ] as const) {
+      await show("codex", [asked]);
+      m.screen = screen;
+      expect(viewPrompt(readOpenPromptsSync("worker", STATE.createdAt), [], screen(), "codex")).toMatchObject({ answerable: false });
+      await expect(send(goal)).rejects.toThrow("goes on without an answer");
+      expect(tui.keys).toEqual([]);
+    }
   });
 
   it("the result is there before the key", async () => {
@@ -332,7 +387,7 @@ describe("the last key", () => {
   it("a retry after the hook deleted the record gets the result, and no key", async () => {
     const { id } = open()[0]!;
     await send(goal);
-    await runHookEventForHandle("worker", "PostToolUse", { tool_name: TOOL.claude, tool_use_id: "call-1" });
+    await runHookEventForSession(readState("worker")!, "PostToolUse", { tool_name: TOOL.claude, tool_use_id: "call-1" });
     expect(await send(goal, id)).toBe(false);
     await expect(send([{ options: [1] }], id)).rejects.toThrow("Already answered");
     expect(tui.keys).toEqual(["Enter"]);

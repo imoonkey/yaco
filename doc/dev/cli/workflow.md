@@ -330,7 +330,7 @@ Integration tests live in `test/integration/`. Agent lifecycle tests verify hook
 
 ### Testing a window that `sleepSync` holds open
 
-The Stop debounce (`hook-event.ts#runHookEventForHandle`) blocks the thread for 120 ms and
+The Stop debounce (`hook-event.ts#runHookEventForSession`) blocks the thread for 120 ms and
 then re-reads the state file, so a test that has to mutate that file *during* the window
 cannot use a timer — the event loop is parked. It needs a second process, and that is where
 the trap is: the process launch itself competes for the window. `test/hook-event.test.ts`

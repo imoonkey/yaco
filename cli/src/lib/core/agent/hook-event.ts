@@ -7,9 +7,9 @@
 import { isResolvedSessionId, recordOriginIfResolved } from "./origin.ts";
 import { applyPromptEvent, readOpenPromptsSync } from "./prompt-store.ts";
 import { QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
-import { readState, resolveRenamedHandle, updateState } from "./session-state.ts";
+import { followSession, updateState } from "./session-state.ts";
 import { hasSession } from "./tmux.ts";
-import { resolveWhoamiMatch } from "./whoami.ts";
+import { readStates, resolveWhoamiMatch } from "./whoami.ts";
 import { sleepSync } from "../sleep.ts";
 import { clampNotice, PENDING_SESSION_ID, setStatus, type HookEvent, type SessionState } from "./model.ts";
 import {
@@ -273,16 +273,16 @@ function nextState(state: SessionState, eventName: string, input: HookInput, ses
   return next === state || isRepeat ? null : next;
 }
 
-/** Read-apply-write for a known handle, with Stop debounce. Extracted from
+/** Read-apply-write for a known session, with Stop debounce. Extracted from
  *  runHookEvent so tests can drive the debounce without needing a live tmux session
  *  backing deriveHandle. What takes time (the pause, the provider log of the "Your
  *  turn" notice, tmux) comes before the state lock. */
-export async function runHookEventForHandle(
-  handle: string,
+export async function runHookEventForSession(
+  session: SessionState,
   eventName: string,
   input: HookInput,
 ): Promise<void> {
-  const before = readState(resolveRenamedHandle(handle)); // A rename can come before this read.
+  const before = followSession(session); // A rename can come before this read.
   if (!before) return;
 
   const isStop = eventName === "Stop" || eventName === "StopFailure";
@@ -301,8 +301,8 @@ export async function runHookEventForHandle(
   };
   let written = updateState(before, change);
   // A rename can move the state while the hook waits.
-  const moved = resolveRenamedHandle(before.handle);
-  if (!written && moved !== before.handle) written = updateState({ ...before, handle: moved }, change);
+  const moved = written ? null : followSession(before);
+  if (moved && moved.handle !== before.handle) written = updateState(moved, change);
   if (written && !isResolvedSessionId(before.sessionId) && (eventName === "SessionStart" || eventName === "UserPromptSubmit")) {
     recordOriginIfResolved(written);
   }
@@ -334,7 +334,8 @@ async function idleFinalMessage(state: SessionState, input: HookInput): Promise<
  *  most-recently-active session, so a foreign process's event would be applied
  *  to an unrelated live agent. */
 export async function runHookEvent(eventName: string, input: HookInput): Promise<void> {
-  const match = resolveWhoamiMatch({ hookSessionId: input.session_id ?? "" });
-  if (!match) return;
-  await runHookEventForHandle(match.handle, eventName, input);
+  const states = readStates();
+  const match = resolveWhoamiMatch({ hookSessionId: input.session_id ?? "", states });
+  const session = states.find((state) => state.handle === match?.handle);
+  if (session) await runHookEventForSession(session, eventName, input);
 }

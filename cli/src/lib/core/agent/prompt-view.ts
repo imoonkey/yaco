@@ -27,10 +27,15 @@ export interface PromptView {
   note?: string;
 }
 
-function noteOf(dialog: Dialog): string | undefined {
-  if (dialog.kind !== "question" || dialog.secondsLeft === null) return undefined;
-  const time = Number.isNaN(dialog.secondsLeft) ? "less than a minute" : `${dialog.secondsLeft} s`;
-  return `The agent goes on without an answer in ${time}.`;
+/** At its end Codex closes the dialog itself, and that looks as if the answer was taken. */
+const MIN_SECONDS_LEFT = 3;
+
+const secondsLeft = (dialog: Dialog) => (dialog.kind === "question" ? dialog.secondsLeft : null);
+
+/** Also when a narrow terminal cuts the time off. */
+function isExpiring(dialog: Dialog): boolean {
+  const left = secondsLeft(dialog);
+  return left !== null && !(left >= MIN_SECONDS_LEFT);
 }
 
 export const REASONS = {
@@ -43,6 +48,7 @@ export const REASONS = {
   notRecorded: "Chat does not know what the terminal asks.",
   notAQuestion: "Chat cannot answer a permission request.",
   subagent: "A subagent asks. Answer it in Terminal.",
+  expiring: "The agent soon goes on without an answer. Answer it in Terminal.",
 } as const;
 
 const recordQuestions = (record: PromptRecord): PromptQuestion[] | null =>
@@ -59,7 +65,10 @@ export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, 
     return dialog && questions && showsQuestions(dialog, questions) ? [{ record, questions, dialog }] : [];
   });
   // How a TUI names the subagent of a question was never seen, so it cannot be compared.
-  if (matches.length === 1) return matches[0]!.record.agentType === undefined ? matches[0]! : REASONS.subagent;
+  if (matches.length === 1) {
+    if (matches[0]!.record.agentType !== undefined) return REASONS.subagent;
+    return isExpiring(matches[0]!.dialog) ? REASONS.expiring : matches[0]!;
+  }
   if (matches.length > 1) return REASONS.uncertain;
   return open.length === 1 && !recordQuestions(open[0]!) ? REASONS.notAQuestion : REASONS.notShown;
 }
@@ -72,13 +81,13 @@ export function viewPrompt(prompts: OpenPrompts, results: PromptResult[], rawScr
     : typeof match === "string" ? match
     : isUntouched(match.dialog) ? undefined : REASONS.begun;
   const questions = record && recordQuestions(record);
-  const note = typeof match === "string" ? undefined : noteOf(match.dialog);
+  const left = typeof match === "string" ? null : secondsLeft(match.dialog);
   return {
     ...(record ? { id: record.id } : {}),
     ...(questions ? { questions } : {}),
     ...(record?.agentType ? { agentType: record.agentType } : {}),
     answerable: reason === undefined,
     ...(reason ? { reason } : {}),
-    ...(note ? { note } : {}),
+    ...(left === null ? {} : { note: `The agent goes on without an answer in ${left} s.` }),
   };
 }

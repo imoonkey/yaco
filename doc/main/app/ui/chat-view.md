@@ -106,12 +106,13 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 
 `PromptCard` takes the place of the reason card while the session is `blocked`. `usePrompt` asks the server what is open: at once, then each 2 s, and only while the pane is visible, because each look is a tmux process.
 
-- **All questions are in one card**, with radio buttons or checkboxes, and "Something else" with a text field. In a single select, own words take the place of an option. "Send answer" is enabled when every question has an answer.
+- **All questions are in one card**, with radio buttons or checkboxes, and "Something else" with a text field. In a single select, own words take the place of an option. "Send answer" is enabled when every question has an answer. With several questions, each has its header, and the card counts the answers ("1/3 answered"): the last ones can be below the fold.
+- Characters that do not show or that change the direction of text are written as `\u202e`.
 - **An answer is for one prompt id.** The choices are held by that id (`sessionStore.ts`), so they outlive a change of view. A new id starts empty, and its button does nothing for 600 ms: a double tap must not answer the next question.
 - **The CLI presses the keys** and checks the screen before each one. -> See: [prompts.md](../../cli/prompts.md#answer)
 - A refusal says "Not sent" with the reason, and the choices stay. A lost response says "Not confirmed"; to send again is safe. After `partial` or `unknown`, only "Open Terminal" is left.
 - Without `answerable`, the questions are shown but disabled, with the reason: somebody began in the terminal, a subagent asks, or the screen does not match. When it is not known what the screen shows, the card has the notice of the session.
-- Codex goes on without an answer after 2 minutes. In the last one the card says how much time is left.
+- Codex goes on without an answer after 2 minutes. In the last one the card says how much time is left. When a narrow terminal cuts that time off, the question needs Terminal.
 - The card is at most 60% of the visible height and scrolls inside; its buttons stay in view. Rows are at least 44 px high. No key is bound to Send.
 - Permission requests, plans and trust questions are answered in Terminal.
 

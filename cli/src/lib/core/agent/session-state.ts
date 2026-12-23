@@ -214,6 +214,15 @@ export function resolveRenamedHandle(handle: string): string {
   return current;
 }
 
+/** The state of this same session now, also when it was renamed or another one has its old
+ *  name. A rename writes the new file first, so when the old one is gone the list has it. */
+export function followSession(session: SessionState): SessionState | null {
+  const isSame = (state: SessionState | null) =>
+    state?.createdAt === session.createdAt && state.provider === session.provider && state.sessionPath === session.sessionPath;
+  const held = readState(session.handle);
+  return isSame(held) ? held : listStateHandles().map(readState).find(isSame) ?? null;
+}
+
 /** Rename a session's state file and update its contents. Call it under both state locks. */
 export function renameState(
   oldHandle: string,
@@ -228,10 +237,6 @@ export function renameState(
   state.handle = newHandle;
   writeState(state);
   movePrompts(oldHandle, newHandle);
-
-  // Delete old file (may already be gone if GC raced us — that's fine)
-  const oldPath = statePath(oldHandle);
-  if (existsSync(oldPath)) unlinkSync(oldPath);
 
   // Update breadcrumbs so any stale handle resolves to newHandle. Chain-safe:
   // if A→B was renamed and now B→C, A's breadcrumb (target B) must be rewritten
@@ -252,6 +257,11 @@ export function renameState(
     // left by a prior session that reused this name.
     writeFileSync(join(dir, `.renamed-${oldHandle}`), newHandle);
   } catch { /* best effort */ }
+
+  // Last, so that a reader without the lock finds the old file or the breadcrumb. It may
+  // already be gone if GC raced us — that's fine.
+  const oldPath = statePath(oldHandle);
+  if (existsSync(oldPath)) unlinkSync(oldPath);
 }
 
 /** Rewrite live child sessions' `parentSession` from oldHandle to newHandle.

@@ -186,10 +186,10 @@ A dialog that opens between the last look and the key (about 10-25 ms) still get
 
 `.state-<handle>.lock.d` in the sessions directory covers "read the state and the [prompt records](prompts.md#records), change them, write both". `withStateLock` and `updateState` (`session-state.ts`) are the way in for each writer: hooks, `send`, `answer`, `start`, `rename`, `kill`, `mark-crashed` and reconcile.
 
-- `updateState` compares `createdAt` inside the lock, so a writer never reaches a later session with the same name.
+- `updateState` compares `createdAt` inside the lock, so a writer never reaches a later session with the same name. A hook that waited for a rename finds its session under the new name (`followSession`).
 - Nothing waits inside it: the pause of `Stop`, the log read and tmux come before. A writer that also needs the send lock takes that one first. `rename` takes the locks of both names in alphabetical order.
 - A hook that does not get it within 2 s writes nothing.
-- `start` holds the send lock of the name that is asked for until its tmux session exists. A cleanup keeps a state with no process for 10 s, because its start can be at work.
+- `start` holds the send lock of the name that it takes, also one with a suffix, until its tmux session exists. It also holds that lock for each look at a startup dialog and its keys. A cleanup keeps a state with no process for 10 s, because its start can be at work.
 - The fallback of the wrapper, and its deletion of the state after a clean exit, are shell and do not take the lock.
 
 ### `yaco agent hooks install`
