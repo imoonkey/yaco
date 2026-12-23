@@ -1,9 +1,9 @@
 import { expect, type Page, type APIRequestContext } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdtempSync, mkdirSync, rmSync, realpathSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { FIXTURE_MARKER, ephemeralYacoHome } from './cleanup'
+import { FIXTURE_MARKER, ephemeralYacoHome, serverHome } from './cleanup'
 
 // Shared e2e helpers for the workspace persistence / worktree / binary specs.
 //
@@ -410,7 +410,7 @@ export interface BrowseFixture {
 }
 
 export function createBrowseFixture(): BrowseFixture {
-  const root = mkdtempSync(join(homedir(), '.yaco-e2e-browse-'))
+  const root = mkdtempSync(join(serverHome(), '.yaco-e2e-browse-'))
   writeFileSync(join(root, FIXTURE_MARKER), '')
   const gitDir = 'with-git'
   const plainDir = 'plain-dir'
@@ -591,7 +591,7 @@ export async function createExternalWorktreeFixture(
 
 /** The ephemeral YACO_HOME the isolated e2e server binds. Throws in E2E_REUSE
  *  mode (real ~/.yaco) — attention seeding specs run isolated only. */
-function requireEphemeralHome(): string {
+export function requireEphemeralHome(): string {
   const home = ephemeralYacoHome()
   if (!home) throw new Error('attention seeding requires the isolated e2e server (no E2E_REUSE)')
   return home

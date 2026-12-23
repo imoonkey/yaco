@@ -22,6 +22,8 @@ import { EditorActions } from './EditorActions'
 import { FileTypeIcon } from '../components/fileExplorerIcons'
 import { ProviderIcon } from '../components/SessionIcons'
 import { Menu, MenuItem, MenuDivider } from '../components/Menu'
+import { AgentViewToggle } from '../chat/AgentViewToggle'
+import { hasChat } from '../chat/agentView'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useContextMenu } from '../components/useContextMenu'
 import { useDrag, useDragControls, isPaneDrag } from './WorkspaceDragContext'
@@ -160,6 +162,10 @@ export function GroupTabBar(props: GroupTabBarProps) {
   // gates the right-aligned editor view controls (FIX 4).
   const activeTabNode = tabs.find((t) => t.instanceId === activeTab)
   const activeEditorTabId = activeTabNode && activeTabNode.kind === 'editor' ? activeTabNode.tabId : null
+
+  // The active terminal tab shows an agent, which has a chat view to switch to.
+  const activeSession = activeTabNode?.kind === 'terminal' ? terminalBindings[activeTabNode.instanceId] : undefined
+  const showsAgent = hasChat(sessions.find((s) => s.name === activeSession)?.provider)
 
   // Dirty-close confirm (design: §B): the LAST view of a dirty file prompts before
   // discarding; a file still open in another tab closes immediately (the shared
@@ -363,6 +369,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
             onSetAutocomplete={onSetAutocomplete}
           />
         )}
+        {showsAgent && <AgentViewToggle />}
         {canSplit && (
           <button type="button" onClick={() => onSplit('right')} {...splitMenuHandlers}
             data-testid="split-group-right" title="Split group right" aria-label="Split group right" aria-haspopup="menu"

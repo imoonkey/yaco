@@ -55,7 +55,7 @@ Collapsible floating nav (`LandscapeNav` component) to maximize vertical space:
 
 Controlled by PaneSwitch component (`MobilePanelProjection` renders the active dock). The `Files` pane stacks the workspace sidebar sections in order: Explorer, Changes, Tasks, Sessions. The `Editor` and `Terminal` panes **project the active instance** of their type across the whole desktop tree (mobile shows one editor and one terminal — the most-recently-focused live instance, even if its desktop group is parked in the right sidebar — with no split/open-beside affordances).
 
-The mobile Editor pane owns a single top row: editor tabs scroll horizontally on the left, while the mic and editor view actions stay fixed on the right. The editor body itself only renders breadcrumbs and content. The mobile Terminal pane still renders a single active terminal body; terminal tabs can exist in the desktop tree, but the Sessions list highlights only the session bound to the currently visible mobile terminal.
+The mobile Editor pane owns a single top row: editor tabs scroll horizontally on the left, while the mic and editor view actions stay fixed on the right. The editor body itself only renders breadcrumbs and content. The mobile Terminal pane still renders a single active terminal body, which for an agent session is the [chat view](chat-view.md) unless the user picks the terminal; terminal tabs can exist in the desktop tree, but the Sessions list highlights only the session bound to the currently visible mobile terminal.
 
 ### Auto-Switching
 
@@ -111,7 +111,7 @@ On desktop, right-click opens context menus (file explorer, project list, sessio
 
 1. Terminal captures `touchstart`, `touchmove`, `touchend` events
 2. Touch deltas are converted to synthetic `WheelEvent` on xterm's screen element
-3. Events go through xterm's normal wheel pipeline into tmux mouse handling/copy-mode history
+3. Events go through xterm's normal wheel pipeline to tmux, which forwards them to the program in the pane when that program takes mouse input. An agent TUI does, and scrolls its own history: tmux keeps almost none for it. Each step is thus a network round trip without momentum. The [chat view](chat-view.md) is the way to read an agent on a phone
 4. `stopPropagation()` on touch handlers prevents xterm v6's document-level gesture system from stealing events via `preventDefault()`
 5. `touchcancel` handler for iOS Safari system interruptions (e.g. swipe to switch apps)
 
@@ -137,7 +137,7 @@ Two mechanisms:
 1. **`interactive-widget=resizes-content`** (viewport meta): Makes `dvh` shrink to exclude the keyboard, for every page. Chrome 108+, not iOS Safari.
 2. **`useKeyboardViewport` hook** (Visual Viewport API + tap estimation): Detects keyboard via `fullHeight - visualViewport.height > 50px`, sets `--kb-viewport` CSS variable on `<html>`. `#root` uses `var(--kb-viewport, 100dvh)`. App root uses `h-full` (not `h-dvh`) so it inherits the constrained height. Safari 13+.
 
-**Scope — terminal only.** Mechanism 2 only overrides `#root` when the focused element is inside the terminal surface (`[data-terminal-surface]`, set on the `Terminal` root, covering the xterm helper textarea and the key-bar paste textarea). `apply()` gates `setReal`/estimate on `isTerminalContext()` and otherwise `clear()`s the override. The terminal needs it because xterm renders into a fixed canvas with an offscreen helper textarea the browser never scrolls into view. Every other input is handled natively — Android's mechanism 1 reshapes `dvh`, and iOS scrolls the focused field into view — so forcing `#root` to a JS-measured `visualViewport.height` there only fights that and leaves a blank band above the keyboard.
+**Scope — the terminal pane only.** Mechanism 2 only overrides `#root` when the focused element is inside the terminal surface (`[data-terminal-surface]`: the `Terminal` root, which covers the xterm helper textarea and the key-bar paste textarea, and the `ChatView` root, whose composer must stay above the keyboard). `apply()` gates `setReal`/estimate on `isTerminalContext()` and otherwise `clear()`s the override. The terminal needs it because xterm renders into a fixed canvas with an offscreen helper textarea the browser never scrolls into view. Every other input is handled natively — Android's mechanism 1 reshapes `dvh`, and iOS scrolls the focused field into view — so forcing `#root` to a JS-measured `visualViewport.height` there only fights that and leaves a blank band above the keyboard.
 
 The resize propagates through the existing pipeline: `#root` shrinks → App `h-full` follows → flex layout reflows → terminal container shrinks → `ResizeObserver` fires → `fitTerminal()` → `sendResize()` → PTY gets new dimensions.
 
@@ -164,6 +164,10 @@ The bottom project tab bar applies `padding-bottom: var(--safe-area-bottom)` (de
 ## Input Focus Zoom Prevention
 
 iOS Safari auto-zooms the viewport when an editable element receives focus if its computed `font-size < 16px`. The app keeps a dense layout (e.g. the 13px CodeMirror editor, a `contenteditable` div that a form-input font rule wouldn't cover), so instead of enlarging fonts it sets `maximum-scale=1.0` in the viewport meta. This caps auto-scaling at 1, suppressing the focus zoom across the whole page while keeping fonts at their designed size. `user-scalable` is left default, so iOS still permits manual pinch-zoom (Android honors `maximum-scale` literally and disables pinch there).
+
+## Toasts
+
+In the mobile layouts, toasts sit 96px above the bottom edge (`MOBILE_TOAST_OFFSET` in `ui/src/App.tsx`), so that they do not cover Stop and Send of the chat composer.
 
 ## Overscroll
 

@@ -1,10 +1,19 @@
+## 2026-12-23: Chat view for agent sessions
+
+- A Claude or Codex session has a second view: Chat, native text from its provider log with a composer (`app/ui/src/chat/`). It is the default on a phone; Terminal stays the default on a desktop. A toggle in the pane header or tab bar changes all agent panes of the device.
+- A pane in Chat holds no tmux client, so a phone no longer resizes the TUI under a desktop viewer.
+- The composer is disabled while the session is `blocked`, because a send ends with Enter and Enter approves a permission dialog. A card opens the terminal.
+- The e2e server has its own `HOME`, for the provider logs that the specs write.
+- **Why:** an agent TUI keeps its own scroll history, so each scroll step on a phone was a network round trip without momentum.
+- **Verification:** ui unit suite; `chat-view.spec.ts` at phone and desktop size with a log of each provider, against the real server, parser and `yaco agent send`. -> See: `doc/main/app/ui/chat-view.md`
+
 ## 2026-12-23: Codex trust-folder dialog is accepted at start
 
 - `agent start codex` in an untrusted folder now presses Enter on "Trust this folder?". Before, it reported `idle` with the dialog open, and the next `send` answered the dialog.
 - **Why:** the Codex prompt pattern (`providers/codex.ts`) also matched the dialog's selected row, `› 1. Trust and continue`. The folder rule now matches the dialog through its own selected row, and idle detection rejects a prompt that is, or stands above, a numbered row. The hooks-review rules and their guard are the same.
 - **Verification:** the captured pane is a test fixture; the regression tests fail on the old pattern. Live, Codex 0.180.0 in a new git folder: the dialog closed and the first `send` got its reply; a foreign project hook gave `blocked(trust)` with the review menu still open. Codex shows the folder dialog only for a git repository when a parent folder is trusted.
 
-## 2026-12-23: Chat transcript read and session chat routes (no UI yet)
+## 2026-12-23: Chat transcript read and session chat routes
 
 - `readChatPage` (`cli/src/lib/core/agent/providers/transcript.ts`, exported as `yaco-cli/core/agent/transcript`) reads the chat of a live Claude or Codex session from its log, in pages with byte-offset cursors.
 - app: `GET /api/sessions/:handle/chat`, `POST …/send` (409 unless `idle` or `processing`), `POST …/interrupt` (409 unless `processing`).

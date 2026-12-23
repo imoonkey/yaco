@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest'
+import {
+  mergeNewer, mergeOlder, toBlocks, toolGroupLabel, unsettled, visibleTail,
+  type ChatItem, type ChatPage, type SentMessage, type ToolAction, type ToolCall, type Transcript,
+} from '../transcript'
+
+const user = (offset: number, text = `u${offset}`): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'user', text })
+const tool = (offset: number, callId: string, action: ToolAction = 'run', summary = callId): ChatItem =>
+  ({ key: `${offset}:0`, ts: null, kind: 'tool', callId, action, name: 'T', summary, input: '' })
+const result = (offset: number, callId: string, isError = false): ChatItem =>
+  ({ key: `${offset}:0`, ts: null, kind: 'tool_result', callId, text: 'out', isError })
+const page = (start: number, end: number, items: ChatItem[], logId: string | null = 'log'): ChatPage => ({ logId, start, end, items })
+
+const held = (...args: Parameters<typeof page>): Transcript => ({ ...page(...args), epoch: 7 })
+
+describe('page merge', () => {
+  const now = held(100, 200, [user(100)])
+
+  it('appends a page that continues the one held', () => {
+    expect(mergeNewer(now, page(200, 300, [user(200)]))).toEqual(held(100, 300, [user(100), user(200)]))
+  })
+  it('keeps the same object for an empty poll, so nothing draws again', () => {
+    expect(mergeNewer(now, page(200, 200, []))).toBe(now)
+  })
+  it.each([
+    ['another log', page(200, 300, [user(200)], 'other')],
+    ['a tail page after a long gap', page(900, 950, [user(900)])],
+    ['a truncated log', page(0, 50, [user(0)])],
+  ])('replaces what is held with %s, in a new epoch', (_name, next) => {
+    expect(mergeNewer(now, next)).toEqual({ ...next, epoch: 8 })
+  })
+  it('replaces the empty page of a session whose log now exists', () => {
+    expect(mergeNewer(held(0, 0, [], null), page(0, 50, [user(0)]))).toEqual({ ...page(0, 50, [user(0)]), epoch: 8 })
+  })
+  it('puts an older page in front', () => {
+    expect(mergeOlder(now, page(20, 100, [user(20)]))).toEqual(held(20, 200, [user(20), user(100)]))
+  })
+  it('refuses an older page that does not join', () => {
+    expect(mergeOlder(now, page(20, 90, []))).toBeNull()
+    expect(mergeOlder(now, page(20, 100, [], 'other'))).toBeNull()
+  })
+})
+
+describe('tool groups', () => {
+  it('makes one block of consecutive calls and pairs results by id', () => {
+    const blocks = toBlocks([user(1), tool(2, 'a'), result(3, 'a'), tool(4, 'b'), user(5), result(6, 'b', true), tool(7, 'c')])
+    expect(blocks.map(b => b.kind)).toEqual(['message', 'tools', 'message', 'tools'])
+    const calls = blocks.flatMap(b => (b.kind === 'tools' ? b.calls : []))
+    expect(calls.map(c => [c.tool.callId, c.result?.isError])).toEqual([['a', false], ['b', true], ['c', undefined]])
+  })
+  it('drops a result whose call is not loaded, and does not split a group on it', () => {
+    expect(toBlocks([result(1, 'gone')])).toEqual([])
+    expect(toBlocks([tool(1, 'a'), result(2, 'gone'), tool(3, 'b')])).toHaveLength(1)
+  })
+  it('labels a group by what its calls did', () => {
+    const calls = (...tools: [ToolAction, string][]): ToolCall[] =>
+      tools.map(([action, summary], i) => ({ tool: tool(i, `c${i}`, action, summary) as ToolCall['tool'] }))
+    expect(toolGroupLabel(calls(['run', 'ls']))).toBe('Ran 1 command')
+    expect(toolGroupLabel(calls(['edit', 'a.ts'], ['run', 'x'], ['edit', 'a.ts'], ['run', 'y'])))
+      .toBe('Ran 2 commands, made 2 edits')
+    expect(toolGroupLabel(calls(['read', 'x'], ['other', 'y']))).toBe('Looked up 1 item, used 1 tool')
+  })
+})
+
+describe('sent messages', () => {
+  const sent = (id: number, text: string, after = 100, logId: string | null = 'log'): SentMessage =>
+    ({ id, text, state: 'pending', logId, after })
+  const ids = (messages: SentMessage[]) => messages.map(m => m.id)
+
+  it('settles a message on a newer user item with the same text, whitespace aside', () => {
+    expect(ids(unsettled([sent(1, ' run\n the  tests ')], page(0, 200, [user(100, 'run the tests')])))).toEqual([])
+  })
+  it('does not settle on an item that was there before the send, or on other text', () => {
+    const waiting = [sent(1, 'go')]
+    expect(unsettled(waiting, page(0, 200, [user(50, 'go'), user(120, 'stop')]))).toBe(waiting)
+  })
+  it('uses each logged item once, also when the same items are read again', () => {
+    const now = page(0, 200, [user(120, 'go')])
+    const second = unsettled([sent(1, 'go'), sent(2, 'go')], now)
+    expect(ids(second)).toEqual([2])
+    expect(ids(unsettled([...second, sent(3, 'other')], now))).toEqual([2, 3])
+    expect(ids(unsettled(second, page(0, 300, [user(120, 'go'), user(200, 'go')])))).toEqual([])
+  })
+  it('drops all messages when the log changes', () => {
+    expect(ids(unsettled([sent(1, '/clear')], page(0, 10, [], 'next')))).toEqual([])
+  })
+  it('a message sent before there was a log waits for its item in the first one', () => {
+    const first = [sent(1, 'hello', 0, null)]
+    const bound = unsettled(first, page(0, 10, []))
+    expect(bound).toMatchObject([{ id: 1, logId: 'log' }])
+    expect(ids(unsettled(bound, page(0, 20, [user(10, 'hello')])))).toEqual([])
+    expect(ids(unsettled(bound, page(0, 20, [], 'next')))).toEqual([])
+  })
+})
+
+describe('frozen tail', () => {
+  const sent: SentMessage[] = [{ id: 1, text: 'x', state: 'pending', logId: 'log', after: 200 }]
+  const now = page(100, 300, [user(100), user(200)])
+
+  it('hides what arrived after the freeze and says so', () => {
+    expect(visibleTail(now, [], { end: 200, sent })).toEqual({ items: [user(100)], sent, hasNew: true })
+  })
+  it('has nothing new while the log does not grow', () => {
+    expect(visibleTail(now, [], { end: 300, sent }).hasNew).toBe(false)
+  })
+})

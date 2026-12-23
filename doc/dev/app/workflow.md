@@ -334,6 +334,9 @@ holds for the **main checkout too**, not just worktrees.
   (web servers start before `globalSetup`); the server reads the build dir from
   `YACO_UI_DIST` (= `dist-e2e`) so it never clobbers the served `app/server/ui`. Channels are
   disabled — each run gets a throwaway `YACO_HOME` with no `channels/enabled.json`, so no orphan puppeteer Chromes.
+  Its `HOME` is `<yacoHome>/home`, so the provider logs that a spec writes
+  (`helpers/chat.ts`) never go into the real `~/.claude` or `~/.codex`; only
+  `~/.local` is linked in, for tools that find their payload through `$HOME`.
 - **Self-provisioned fixtures.** `tests/e2e/helpers/workspace.ts`:
   `provisionWorkspace(page, request, { files?, tasks? })` (`tasks` is written to
   `.yaco/plan/tasks/tasks.json`) / `createFixtureProject`

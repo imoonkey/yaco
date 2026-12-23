@@ -1,0 +1,265 @@
+import { test, expect, type Page } from '@playwright/test'
+import { ephemeralYacoHome } from './helpers/cleanup'
+import { FakeSession, type Provider } from './helpers/chat'
+import {
+  activityPanel, createFixtureProject, groupTab, runTag, selectProject, sectionHeader, waitForAppReady, type FixtureProject,
+} from './helpers/workspace'
+
+// The chat view of an agent session, end to end: the real server reads a provider
+// log with the real parser, and `yaco agent send` types into a tmux pane where a
+// fake agent logs what it gets. Every flow runs for both providers and both sizes.
+
+const DEVICES = {
+  phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+  desktop: { viewport: { width: 1280, height: 800 } },
+} as const
+type Device = keyof typeof DEVICES
+
+const chat = (page: Page) => page.getByTestId('chat-view')
+const scroller = (page: Page) => page.getByTestId('chat-scroller')
+const composer = (page: Page) => chat(page).getByRole('textbox', { name: 'Message' })
+const send = (page: Page) => chat(page).getByRole('button', { name: 'Send' })
+const xterm = (page: Page) => page.locator('.yaco-terminal-xterm')
+const pill = (page: Page) => chat(page).getByRole('button', { name: 'New messages' })
+const toggle = (page: Page, to: 'chat' | 'terminal') => page.getByRole('button', { name: `Show ${to}`, exact: true })
+
+/** Load the app and open `session` the way a user does: a tap on its row. */
+async function openSession(page: Page, project: FixtureProject, session: string, device: Device): Promise<void> {
+  await page.goto('/')
+  await waitForAppReady(page)
+  await selectProject(page, project.name)
+  const list = device === 'phone' ? page : activityPanel(page)
+  await expect(sectionHeader(page, 'Sessions')).toBeVisible()
+  await list.getByText(session, { exact: true }).first().click()
+}
+
+async function openChat(page: Page, project: FixtureProject, session: string, device: Device): Promise<void> {
+  await openSession(page, project, session, device)
+  if (device === 'desktop') await toggle(page, 'chat').click()
+  await expect(chat(page)).toBeVisible()
+}
+
+/** Scroll the transcript up as the device does it: swipes, which end in momentum, or
+ *  a wheel. */
+async function scrollUp(page: Page, distance: number): Promise<void> {
+  const box = (await scroller(page).boundingBox())!
+  const x = box.x + box.width / 2
+  if (page.viewportSize()!.width > 700) {
+    await page.mouse.move(x, box.y + box.height / 2)
+    await page.mouse.wheel(0, -distance)
+    return
+  }
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x, y }] })
+  for (let left = distance; left > 0; left -= 400) {
+    const from = box.y + 80
+    await touch('touchStart', from)
+    for (let moved = 40; moved <= Math.min(left, 400); moved += 40) await touch('touchMove', from + moved)
+    await touch('touchEnd')
+  }
+}
+
+/** Wait until momentum has ended. */
+async function scrollEnd(page: Page): Promise<void> {
+  // Read in the frame after the next, when what a scroll event caused is drawn.
+  const position = () => scroller(page).evaluate(el => new Promise<number>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(el.scrollTop)))
+  }))
+  let last = await position()
+  await expect(async () => {
+    const now = await position()
+    const still = now === last
+    last = now
+    expect(still).toBe(true)
+  }).toPass({ intervals: [150] })
+}
+
+const topOf = async (page: Page, text: string): Promise<number> =>
+  (await scroller(page).getByText(text, { exact: true }).boundingBox())!.y
+
+/** Counts what no scroll may do: a script that writes `scrollTop`. */
+async function countScrollWrites(page: Page): Promise<() => Promise<number>> {
+  await scroller(page).evaluate((el) => {
+    const native = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!
+    Object.defineProperty(el, 'scrollTop', {
+      get: () => native.get!.call(el) as number,
+      set: (value: number) => {
+        el.dataset.writes = String(Number(el.dataset.writes ?? 0) + 1)
+        native.set!.call(el, value)
+      },
+    })
+  })
+  return () => scroller(page).evaluate(el => Number(el.dataset.writes ?? 0))
+}
+
+test.describe.configure({ mode: 'parallel' })
+test.skip(!ephemeralYacoHome(), 'needs the isolated server: it writes provider logs')
+
+for (const device of Object.keys(DEVICES) as Device[]) {
+  for (const provider of ['claude', 'codex'] as Provider[]) {
+    test.describe(`${device}, ${provider}`, () => {
+      test.use(DEVICES[device])
+      let project: FixtureProject
+      let session: FakeSession
+
+      test.beforeEach(async ({ request }) => {
+        project = await createFixtureProject(request)
+        session = new FakeSession(project, provider)
+      })
+      test.afterEach(async () => {
+        try { session?.dispose() } finally { await project.dispose() }
+      })
+
+      test('reads messages and tool calls, and receives an appended item', async ({ page }) => {
+        session.write('user', 'Why does the build fail?')
+        session.write('assistant', 'A **type error**. <img src=x onerror="window.pwned=1">')
+        session.write('run', 'npm run build', 'error TS2322 in parser.ts', true)
+        session.write('edit', '/repo/src/parser.ts', 'const a = ""', 'const a = 0')
+        session.write('run', 'npm test', '12 passed')
+        session.write('assistant', 'Fixed.')
+        await openChat(page, project, session.name, device)
+
+        await expect(scroller(page).getByText('Why does the build fail?')).toBeVisible()
+        await expect(scroller(page).locator('strong', { hasText: 'type error' })).toBeVisible()
+        await expect(scroller(page).getByText('<img src=x', { exact: false })).toBeVisible()
+        expect(await page.evaluate(() => 'pwned' in window)).toBe(false)
+
+        await expect(page.getByText('error TS2322 in parser.ts')).toHaveCount(0)
+        await page.getByRole('button', { name: /Ran 2 commands, made 1 edit/ }).click()
+        await page.getByRole('button', { name: /npm run build/ }).click()
+        await expect(page.getByText('error TS2322 in parser.ts')).toBeInViewport()
+
+        session.write('assistant', 'One more thing.')
+        await expect(scroller(page).getByText('One more thing.')).toBeVisible()
+      })
+
+      test('loads older messages without a jump', async ({ page }) => {
+        for (let i = 0; i < 150; i++) session.write(i % 2 ? 'assistant' : 'user', `message ${i}`)
+        let release = () => {}
+        const held = new Promise<void>((resolve) => { release = resolve })
+        await page.route('**/chat?before=*', async (route) => { await held; await route.continue() })
+        await openChat(page, project, session.name, device)
+        await expect(scroller(page).getByText('message 149', { exact: true })).toBeInViewport()
+        await expect(scroller(page).getByText('message 80', { exact: true })).toHaveCount(0)
+
+        await scrollUp(page, 8000)
+        await expect(scroller(page).getByText('message 90', { exact: true })).toBeInViewport()
+        await scrollEnd(page)
+        const before = await topOf(page, 'message 92')
+        release()
+        await expect(scroller(page).getByText('message 80', { exact: true })).toBeAttached()
+        await scrollEnd(page)
+        expect(Math.abs(await topOf(page, 'message 92') - before)).toBeLessThanOrEqual(1)
+
+        await expect(async () => {
+          await scrollUp(page, 8000)
+          await expect(scroller(page).getByText('message 0', { exact: true })).toBeInViewport({ timeout: 500 })
+        }).toPass()
+        await expect(page.getByText('Loading earlier messages…')).toHaveCount(0)
+      })
+
+      test('holds still while the user reads, and the pill jumps to the new messages', async ({ page }) => {
+        for (let i = 0; i < 40; i++) session.write(i % 2 ? 'assistant' : 'user', `message ${i}`)
+        await openChat(page, project, session.name, device)
+        await expect(scroller(page).getByText('message 39', { exact: true })).toBeInViewport()
+        const writes = await countScrollWrites(page)
+        await scrollUp(page, 400)
+        await expect(scroller(page).getByText('message 39', { exact: true })).not.toBeInViewport()
+        await scrollEnd(page)
+        const before = await topOf(page, 'message 28')
+
+        session.write('user', 'a late question')
+        session.write('assistant', 'a late answer')
+        await expect(pill(page)).toBeVisible()
+        await scrollEnd(page)
+        expect(await topOf(page, 'message 28')).toBe(before)
+        expect(await writes()).toBe(0)
+
+        await pill(page).click()
+        await expect(scroller(page).getByText('a late answer')).toBeInViewport()
+        await expect(pill(page)).toHaveCount(0)
+        expect(await writes()).toBe(1) // The counter works, and the list is the same one.
+        session.write('assistant', 'and one more')
+        await expect(scroller(page).getByText('and one more')).toBeInViewport()
+      })
+
+      test('sends a message to the agent, then stops it', async ({ page }) => {
+        await openChat(page, project, session.name, device)
+        await expect(page.getByText('No messages yet')).toBeVisible()
+        await composer(page).click()
+        await page.keyboard.type('- first line')
+        await page.keyboard.press(device === 'phone' ? 'Enter' : 'Shift+Enter')
+        await page.keyboard.type('second line')
+        await expect(composer(page)).toHaveValue('- first line\nsecond line')
+        if (device === 'phone') await send(page).click()
+        else await page.keyboard.press('Enter')
+
+        await expect(composer(page)).toHaveValue('')
+        const bubble = scroller(page).locator('[data-chat-kind="user"]')
+        await expect(bubble).toHaveText('- first line\nsecond line', { timeout: 15_000 })
+        await expect(page.getByTestId('chat-sent')).toHaveCount(0)
+
+        await expect(chat(page).getByRole('status')).toHaveText('Working…')
+        await chat(page).getByRole('button', { name: 'Stop' }).click()
+        await expect(scroller(page).getByText('Interrupted')).toBeVisible()
+        await expect(chat(page).getByRole('button', { name: 'Stop' })).toHaveCount(0)
+      })
+
+      test('a blocked session takes no text; its card opens the terminal', async ({ page }) => {
+        session.write('user', 'Clean the build folder')
+        await openChat(page, project, session.name, device)
+        await composer(page).fill('go on')
+        session.setStatus('blocked', { blockReason: 'permission', notice: 'Bash: rm -rf build' })
+        await expect(page.getByText('Needs approval').last()).toBeVisible()
+        await expect(chat(page).getByText('Bash: rm -rf build')).toBeVisible()
+        await expect(composer(page)).toBeDisabled()
+        await expect(send(page)).toBeDisabled()
+
+        await chat(page).getByRole('button', { name: 'Open Terminal' }).click()
+        await expect(xterm(page)).toBeVisible()
+        await expect(xterm(page)).toContainText('FAKE AGENT READY')
+        await expect(chat(page)).toHaveCount(0)
+
+        session.setStatus('idle')
+        await toggle(page, 'chat').click()
+        await expect(composer(page)).toHaveValue('go on')
+        await expect(composer(page)).toBeEnabled()
+      })
+
+      test('the toggle switches the view and a reload keeps it', async ({ page }) => {
+        session.write('assistant', 'Hello from the log')
+        await openSession(page, project, session.name, device)
+        const first = device === 'phone' ? chat(page) : xterm(page)
+        const second = device === 'phone' ? xterm(page) : chat(page)
+        await expect(first).toBeVisible()
+        await toggle(page, device === 'phone' ? 'terminal' : 'chat').click()
+        await expect(second).toBeVisible()
+        await expect(first).toHaveCount(0)
+        await page.reload()
+        await expect(second).toBeVisible()
+        await expect(first).toHaveCount(0)
+      })
+    })
+  }
+
+  test.describe(`${device}, shell`, () => {
+    test.use(DEVICES[device])
+    test('a shell session is a terminal and has no toggle', async ({ page, request }) => {
+      const project = await createFixtureProject(request)
+      const name = `shell-${runTag()}`
+      try {
+        const started = await request.post('/api/sessions/start', { data: { provider: 'shell', cwd: project.path, name } })
+        expect(started.ok()).toBe(true)
+        await page.addInitScript(() => localStorage.setItem('yaco-agent-view', 'chat'))
+        await openSession(page, project, name, device)
+        await expect(xterm(page)).toBeVisible()
+        if (device === 'desktop') await expect(groupTab(page, name)).toBeVisible()
+        await expect(page.getByRole('button', { name: /^Show (chat|terminal)$/ })).toHaveCount(0)
+      } finally {
+        await request.post(`/api/sessions/${name}/close`)
+        await project.dispose()
+      }
+    })
+  })
+}

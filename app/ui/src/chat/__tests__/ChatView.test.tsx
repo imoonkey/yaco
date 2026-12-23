@@ -1,0 +1,375 @@
+// @vitest-environment jsdom
+//
+// ChatView over a stubbed API: what the user can do in each session status, and the
+// life of a sent message. Scroll behaviour needs a layout engine: see the e2e spec.
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentSession } from '../../types'
+import { ApiError } from '../../lib/apiError'
+import { ChatView, type ChatViewProps } from '../ChatView'
+import { updateChatSession } from '../sessionStore'
+import type { ChatItem, ChatPage } from '../transcript'
+
+const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn() }))
+vi.mock('../../hooks/useApi', () => api)
+
+const item = (offset: number, content: object) => ({ key: `${offset}:0`, ts: null, ...content }) as ChatItem
+const user = (offset: number, text: string) => item(offset, { kind: 'user', text })
+let log: { items: ChatItem[]; start: number; end: number; logId: string | null }
+
+/** The server's rule, over `log`. */
+type Cursor = { after: number } | { before: number } | null
+async function servePage(_name: string, cursor: Cursor): Promise<ChatPage> {
+  if (cursor && 'before' in cursor) {
+    return { logId: log.logId, start: 0, end: cursor.before, items: log.items.filter(i => parseInt(i.key) < cursor.before) }
+  }
+  const after = cursor && cursor.after <= log.end ? cursor.after : log.start
+  return {
+    logId: log.logId, start: after, end: log.end,
+    items: log.items.filter(i => parseInt(i.key) >= after),
+  }
+}
+
+const session = (fields: Partial<AgentSession> = {}): AgentSession =>
+  ({ name: 'a-1', provider: 'claude', status: 'idle', statusEnteredAt: 't0', project: 'p', summary: '', ...fields })
+
+function mount(fields: Partial<AgentSession> = {}, props: Partial<ChatViewProps> = {}) {
+  const view = (f: Partial<AgentSession>, p: Partial<ChatViewProps>) =>
+    <ChatView session={session(f)} isMobile={false} visible focused={false} {...p} />
+  const utils = render(view(fields, props))
+  return { ...utils, update: (f: Partial<AgentSession>, p: Partial<ChatViewProps> = props) => utils.rerender(view(f, p)) }
+}
+
+const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
+const input = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' })
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
+const type = (text: string) => fireEvent.change(input(), { target: { value: text } })
+const enter = (fields: object = {}) => fireEvent.keyDown(input(), { key: 'Enter', ...fields })
+
+let nearStart: (near: boolean) => void
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+      nearStart = near => callback([{ isIntersecting: near }])
+    }
+    observe() {}
+    disconnect() {}
+  })
+  updateChatSession('a-1', () => ({ draft: '', sent: [], logId: null, stoppedAt: null }))
+  log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
+  api.fetchChatPage.mockReset().mockImplementation(servePage)
+  api.sendToSession.mockReset().mockResolvedValue(undefined)
+  api.interruptSession.mockReset().mockResolvedValue(undefined)
+})
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
+
+describe('session status', () => {
+  it('a blocked session takes no text and points to the terminal', async () => {
+    const { update } = mount()
+    await tick()
+    type('yes')
+    update({ status: 'blocked', blockReason: 'permission', notice: 'Bash: rm -rf build' })
+    expect(input().disabled).toBe(true)
+    expect(button('Send').disabled).toBe(true)
+    fireEvent.click(button('Send'))
+    enter()
+    expect(api.sendToSession).not.toHaveBeenCalled()
+    expect(screen.getByText('Needs approval')).toBeTruthy()
+    expect(screen.getByText('Bash: rm -rf build')).toBeTruthy()
+    fireEvent.click(button('Open Terminal'))
+    expect(localStorage.getItem('yaco-agent-view')).toBe('terminal')
+  })
+  it.each([['starting', 'Starting…'], ['crashed', 'Crashed (exit 3)']] as const)('%s disables the composer', async (status, text) => {
+    mount({ status, exitCode: 3 })
+    await tick()
+    expect(input().disabled).toBe(true)
+    expect(screen.getByRole('status').textContent).toBe(text)
+  })
+  it('shows Working and Stop while it processes, but not after an interrupt', async () => {
+    mount({ status: 'processing' })
+    await tick()
+    expect(screen.getByRole('status').textContent).toBe('Working…')
+    expect(button('Stop')).toBeTruthy()
+    log = { ...log, items: [...log.items, item(10, { kind: 'interrupted' })], end: 20 }
+    await tick(1000)
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    expect(input().disabled).toBe(false)
+  })
+  it('Stop sends one Escape until something changes or 3 s pass', async () => {
+    const { update } = mount({ status: 'processing' })
+    await tick()
+    fireEvent.click(button('Stop'))
+    fireEvent.click(button('Stop'))
+    expect(api.interruptSession).toHaveBeenCalledTimes(1)
+    await tick(3000)
+    expect(button('Stop').disabled).toBe(false)
+    fireEvent.click(button('Stop'))
+    expect(button('Stop').disabled).toBe(true)
+    update({ status: 'processing', statusEnteredAt: 't1' })
+    expect(button('Stop').disabled).toBe(false)
+  })
+  it('the Stop lock outlives a switch of view', async () => {
+    const { unmount } = mount({ status: 'processing' })
+    await tick()
+    fireEvent.click(button('Stop'))
+    unmount()
+    mount({ status: 'processing' })
+    // Which item is last is not known before the first page, so there is no Stop yet.
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    await tick()
+    expect(button('Stop').disabled).toBe(true)
+    await tick(3000)
+    expect(button('Stop').disabled).toBe(false)
+  })
+  it('a failed Stop does not look like a failed message', async () => {
+    api.interruptSession.mockRejectedValue(new ApiError(500, { error: 'no pane' }))
+    mount({ status: 'processing' })
+    await tick()
+    fireEvent.click(button('Stop'))
+    await tick()
+    expect(screen.getByRole('alert').textContent).toBe('Could not stop: no pane')
+  })
+  it('takes the keyboard focus when the input becomes enabled, but not from another control', async () => {
+    const { update } = mount({ status: 'starting' }, { focused: true })
+    await tick()
+    expect(document.activeElement).toBe(document.body)
+    update({ status: 'idle' })
+    expect(document.activeElement).toBe(input())
+    update({ status: 'blocked' })
+    const other = document.body.appendChild(document.createElement('input'))
+    other.focus()
+    update({ status: 'idle' })
+    expect(document.activeElement).toBe(other)
+    other.remove()
+  })
+})
+
+describe('sending', () => {
+  it('shows the message until the log has it', async () => {
+    mount()
+    await tick()
+    type('run it')
+    enter()
+    expect(input().value).toBe('')
+    expect(screen.getByTestId('chat-sent').getAttribute('data-state')).toBe('sending')
+    await tick()
+    expect(screen.getByTestId('chat-sent').getAttribute('data-state')).toBe('pending')
+    log = { ...log, items: [...log.items, user(10, 'run it')], end: 20 }
+    await tick(1000)
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+    expect(screen.getAllByText('run it')).toHaveLength(1)
+  })
+  it('types one message at a time into the terminal', async () => {
+    let arrive = () => {}
+    api.sendToSession.mockReturnValueOnce(new Promise<void>((resolve) => { arrive = resolve }))
+    mount()
+    await tick()
+    type('first')
+    enter()
+    type('second')
+    enter()
+    expect(button('Send').disabled).toBe(true)
+    expect(api.sendToSession).toHaveBeenCalledTimes(1)
+    arrive()
+    await tick()
+    enter()
+    expect(api.sendToSession).toHaveBeenLastCalledWith('a-1', 'second')
+  })
+  it.each(['fails', 'arrives'])('holds a message on its way over a change of log, until it %s', async (outcome) => {
+    let settle = () => {}
+    api.sendToSession.mockReturnValueOnce(new Promise<void>((resolve, reject) => {
+      settle = outcome === 'fails' ? () => reject(new Error('no pane')) : resolve
+    }))
+    mount()
+    await tick()
+    type('unsaved')
+    enter()
+    type('next')
+    log = { items: [], start: 0, end: 5, logId: 'other' }
+    await tick(1000)
+    enter()
+    expect(button('Send').disabled).toBe(true)
+    expect(api.sendToSession).toHaveBeenCalledTimes(1)
+    settle()
+    await tick()
+    expect(input().value).toBe(outcome === 'fails' ? 'unsaved\nnext' : 'next')
+    expect(screen.queryByRole('alert')?.textContent).toBe(outcome === 'fails' ? 'Not sent: no pane' : undefined)
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+    expect(button('Send').disabled).toBe(false)
+  })
+  it.each([
+    ['arrives', 'next', undefined],
+    ['is refused with 409', 'continue\nnext', 'Not sent: waits for an answer'],
+    ['is refused with 404', 'continue\nnext', 'Not sent: waits for an answer'],
+    ['fails after it arrived', 'next', undefined],
+  ])('a record with the same text settles nothing until the request %s', async (outcome, text, alert) => {
+    let settle = () => {}
+    api.sendToSession.mockReturnValueOnce(new Promise<void>((resolve, reject) => {
+      settle = outcome === 'arrives' ? resolve
+        : () => reject(outcome.startsWith('is refused') ? new ApiError(Number(outcome.slice(-3)), { error: 'waits for an answer' }) : new Error('timeout'))
+    }))
+    mount()
+    await tick()
+    type('continue')
+    enter()
+    type('next')
+    log = { ...log, items: [...log.items, user(10, 'continue')], end: 20 }
+    await tick(1000)
+    expect(screen.getAllByText('continue')).toHaveLength(1)
+    enter()
+    expect(button('Send').disabled).toBe(true)
+    expect(api.sendToSession).toHaveBeenCalledTimes(1)
+    settle()
+    await tick()
+    expect(input().value).toBe(text)
+    expect(screen.queryByRole('alert')?.textContent).toBe(alert)
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+    expect(button('Send').disabled).toBe(false)
+  })
+  it('keeps waiting for the log over a switch of view', async () => {
+    const { unmount } = mount()
+    await tick()
+    type('run it')
+    enter()
+    await tick()
+    unmount()
+    mount()
+    await tick()
+    expect(screen.getByTestId('chat-sent').textContent).toBe('run it')
+  })
+  it('counts the 15 s for each message on its own', async () => {
+    mount()
+    await tick()
+    type('one')
+    enter()
+    await tick(10_000)
+    type('two')
+    enter()
+    await tick(5000)
+    expect(screen.getAllByTestId('chat-sent').map(m => m.getAttribute('data-state'))).toEqual(['unconfirmed', 'pending'])
+  })
+  it('gives the text back with the error, before what was typed since', async () => {
+    let fail = (_: Error) => {}
+    api.sendToSession.mockReturnValue(new Promise((_, reject) => { fail = reject }))
+    mount()
+    await tick()
+    type('first')
+    enter()
+    type('second')
+    fail(new ApiError(409, { error: 'waits for an answer' }))
+    await tick()
+    expect(input().value).toBe('first\nsecond')
+    expect(screen.getByRole('alert').textContent).toBe('Not sent: waits for an answer')
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
+  it('is unconfirmed after 15 s of idle, not while the agent works, and can be dismissed', async () => {
+    const { update } = mount({ status: 'processing' })
+    await tick()
+    type('/model')
+    fireEvent.click(button('Send'))
+    await tick(20_000)
+    expect(screen.getByText('Menus open in Terminal')).toBeTruthy()
+    update({ status: 'idle' })
+    await tick(14_000)
+    expect(screen.queryByText(/Not confirmed/)).toBeNull()
+    await tick(1000)
+    expect(screen.getByText(/Not confirmed/)).toBeTruthy()
+    fireEvent.click(button('Dismiss message'))
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
+  it('Enter does not send with Shift, during IME composition, on a phone, or without text', async () => {
+    const { update } = mount()
+    await tick()
+    enter()
+    type('ni hao')
+    enter({ shiftKey: true })
+    enter({ isComposing: true })
+    enter({ keyCode: 229 })
+    update({}, { isMobile: true })
+    enter()
+    expect(api.sendToSession).not.toHaveBeenCalled()
+  })
+  it('keeps the draft over a remount and appends dictated text without a send', async () => {
+    const { unmount } = mount()
+    await tick()
+    type('look at')
+    unmount()
+    const { update } = mount({}, { insertText: 'old', insertKey: 1 })
+    await tick()
+    expect(input().value).toBe('look at')
+    update({}, { insertText: 'the parser', insertKey: 2 })
+    expect(input().value).toBe('look at\nthe parser')
+    expect(api.sendToSession).not.toHaveBeenCalled()
+  })
+})
+
+describe('polling', () => {
+  it('reads each second while busy, each 4 s while idle, and not at all while hidden', async () => {
+    const { update } = mount({ status: 'processing' })
+    await tick(3000)
+    expect(api.fetchChatPage).toHaveBeenCalledTimes(4)
+    update({ status: 'idle' })
+    await tick()
+    api.fetchChatPage.mockClear()
+    await tick(8000)
+    expect(api.fetchChatPage).toHaveBeenCalledTimes(2)
+    update({ status: 'idle' }, { visible: false })
+    api.fetchChatPage.mockClear()
+    await tick(20_000)
+    expect(api.fetchChatPage).not.toHaveBeenCalled()
+    update({ status: 'idle' }, { visible: true })
+    await tick()
+    expect(api.fetchChatPage).toHaveBeenCalledTimes(1)
+  })
+  it('keeps the items over a failed poll and says that it reconnects', async () => {
+    mount()
+    await tick()
+    api.fetchChatPage.mockRejectedValueOnce(new Error('offline'))
+    await tick(4000)
+    expect(screen.getByText('hello')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('Reconnecting…')
+    await tick(4000)
+    expect(screen.getByRole('status').textContent).toBe('')
+  })
+  it('a history that cannot be read does not hold up new messages', async () => {
+    log = { ...log, items: [user(50, 'recent')], start: 50, end: 60 }
+    mount()
+    await tick()
+    api.fetchChatPage.mockImplementation((name: string, cursor: Cursor) =>
+      (cursor && 'before' in cursor ? Promise.reject(new Error('offline')) : servePage(name, cursor)))
+    act(() => nearStart(true))
+    log = { ...log, items: [...log.items, user(60, 'newest')], end: 70 }
+    await tick(4000)
+    expect(screen.getByText('newest')).toBeTruthy()
+    api.fetchChatPage.mockImplementation(servePage)
+    log = { ...log, items: [user(0, 'oldest'), ...log.items] }
+    await tick(4000)
+    expect(screen.getByText('oldest')).toBeTruthy()
+  })
+  it('draws a new log that reuses the offsets of the old one', async () => {
+    mount()
+    await tick()
+    log = { items: [user(0, 'fresh start')], start: 0, end: 5, logId: 'next' }
+    await tick(4000)
+    expect(screen.queryByText('hello')).toBeNull()
+    expect(screen.getByText('fresh start')).toBeTruthy()
+  })
+  it('an open call stays open when an older page extends its group', async () => {
+    const call = (offset: number, id: string) => [
+      item(offset, { kind: 'tool', callId: id, action: 'run', name: 'Bash', summary: id, input: `in ${id}` }),
+      item(offset + 1, { kind: 'tool_result', callId: id, text: `out ${id}`, isError: false }),
+    ]
+    log = { items: call(50, 'b'), start: 50, end: 60, logId: 'log' }
+    mount()
+    await tick()
+    fireEvent.click(screen.getByRole('button', { name: /Ran 1 command/ }))
+    expect(screen.getByText('out b')).toBeTruthy()
+    log = { ...log, items: [...call(0, 'a'), ...log.items] }
+    act(() => nearStart(true))
+    await tick()
+    expect(screen.getByRole('button', { name: 'Ran 2 commands' })).toBeTruthy()
+    expect(screen.getByText('out b')).toBeTruthy()
+  })
+})

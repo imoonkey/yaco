@@ -1,0 +1,46 @@
+// Session log records of both providers, in the shape of real logs with invented
+// text. Plain JS: the specs and the fake agent process both write them.
+
+const claudeRecord = (n, type, content) => ({
+  parentUuid: n ? `uuid-${n - 1}` : null, isSidechain: false, type,
+  message: { role: type, content, ...(type === 'assistant' && { id: `msg_${n}`, type: 'message', model: 'claude-fixture', stop_reason: null }) },
+  uuid: `uuid-${n}`, timestamp: '2026-12-23T09:00:00.000Z', userType: 'external', cwd: '/repo', sessionId: 'fixture', version: '2.1.0', gitBranch: 'main',
+})
+
+const codexEvent = (n, payload) => ({ timestamp: '2026-12-23T09:00:00.000Z', ordinal: n, type: 'event_msg', payload })
+const codexItem = (n, item) => codexEvent(n, {
+  type: 'item_completed', thread_id: 'thread-1', turn_id: `turn-${n}`, item: { id: `item_${n}`, ...item }, completed_at_ms: 1,
+})
+
+/** Each function takes a record number and gives the records of one event. */
+export const RECORDS = {
+  claude: {
+    user: (n, text) => [claudeRecord(n, 'user', text)],
+    assistant: (n, text) => [claudeRecord(n, 'assistant', [{ type: 'text', text }])],
+    run: (n, command, output, failed = false) => [
+      claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command, description: 'Run it' } }]),
+      claudeRecord(n, 'user', [{ type: 'tool_result', tool_use_id: `toolu_${n}`, content: output, is_error: failed }]),
+    ],
+    edit: (n, path, before, after) => [
+      claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Edit', input: { file_path: path, old_string: before, new_string: after } }]),
+      claudeRecord(n, 'user', [{ type: 'tool_result', tool_use_id: `toolu_${n}`, content: `The file ${path} has been updated.` }]),
+    ],
+    interrupted: (n) => [claudeRecord(n, 'user', [{ type: 'text', text: '[Request interrupted by user]' }])],
+  },
+  codex: {
+    user: (n, text) => [codexItem(n, { type: 'UserMessage', client_id: `c-${n}`, content: [{ type: 'text', text, text_elements: [] }] })],
+    assistant: (n, text) => [codexItem(n, { type: 'AgentMessage', content: [{ type: 'Text', text }], phase: 'final_answer' })],
+    run: (n, command, output, failed = false) => [codexItem(n, {
+      type: 'CommandExecution', process_id: `${n}`, command: ['/bin/bash', '-lc', command], cwd: '/repo',
+      parsed_cmd: [{ type: 'unknown', cmd: command }], source: 'unified_exec_startup',
+      status: failed ? 'failed' : 'completed', aggregated_output: output, exit_code: failed ? 1 : 0, duration: { secs: 1, nanos: 0 },
+    })],
+    edit: (n, path, before, after) => [codexItem(n, {
+      type: 'FileChange', status: 'completed', stdout: 'Success. Updated the following files.', stderr: '',
+      changes: { [path]: { type: 'update', unified_diff: `@@ -1 +1 @@\n-${before}\n+${after}\n`, move_path: null } },
+    })],
+    interrupted: (n) => [codexEvent(n, { type: 'turn_aborted', turn_id: `turn-${n}`, reason: 'interrupted' })],
+  },
+}
+
+export const toLines = (records) => records.map((record) => `${JSON.stringify(record)}\n`).join('')

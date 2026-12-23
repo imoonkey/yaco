@@ -1,0 +1,164 @@
+// The chat transcript as data: page merge, tool grouping, sent-message match and
+// the frozen tail. Pure — the hook and the components only hold and draw it.
+// -> See: doc/main/app/ui/chat-view.md
+
+export type ToolAction = 'run' | 'edit' | 'read' | 'other'
+
+/** `key` is `<byte offset of the log record>:<n>`, the same in every read. */
+export type ChatItem = { key: string; ts: string | null } & (
+  | { kind: 'user' | 'assistant' | 'notice'; text: string }
+  | { kind: 'interrupted' }
+  | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; input: string }
+  | { kind: 'tool_result'; callId: string; text: string; isError: boolean }
+)
+type ToolItem = Extract<ChatItem, { kind: 'tool' }>
+type ToolResultItem = Extract<ChatItem, { kind: 'tool_result' }>
+export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem>
+
+/** A byte range of one log. `logId` names the log file and is null while the
+ *  session has none; offsets of two logs do not compare. `start === 0` means
+ *  that nothing is older. */
+export interface ChatPage {
+  logId: string | null
+  items: ChatItem[]
+  start: number
+  end: number
+}
+
+export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)
+
+// --- Pages ------------------------------------------------------------------
+
+/** The pages read so far, joined. `epoch` changes when a page replaces them: view
+ *  state taken from the old content means nothing in the new. */
+export interface Transcript extends ChatPage {
+  epoch: number
+}
+
+/** Merge the answer to a poll that asked for what came after `held`. A page that
+ *  does not continue it — another log, a truncated one, a long gap — replaces it. */
+export function mergeNewer(held: Transcript | null, page: ChatPage): Transcript {
+  if (!held || page.logId !== held.logId || page.start !== held.end) {
+    return { ...page, epoch: (held?.epoch ?? 0) + 1 }
+  }
+  if (page.end === held.end) return held
+  return { ...held, items: [...held.items, ...page.items], end: page.end }
+}
+
+/** Put the page before `held` in front of it, or null when they do not join: the
+ *  log changed in between and `held` is stale. */
+export function mergeOlder(held: Transcript, page: ChatPage): Transcript | null {
+  if (page.logId !== held.logId || page.end !== held.start) return null
+  return { ...held, items: [...page.items, ...held.items], start: page.start }
+}
+
+// --- Blocks -----------------------------------------------------------------
+
+export interface ToolCall {
+  tool: ToolItem
+  /** Absent while the call runs. */
+  result?: ToolResultItem
+}
+
+export type ChatBlock =
+  | { kind: 'message'; key: string; item: MessageItem }
+  | { kind: 'tools'; key: string; calls: ToolCall[] }
+
+/** Items as they are drawn: a run of tool calls is one block, and a result sits
+ *  with its call. A result whose call is not loaded is dropped. */
+export function toBlocks(items: ChatItem[]): ChatBlock[] {
+  const results = new Map<string, ToolResultItem>()
+  for (const item of items) if (item.kind === 'tool_result') results.set(item.callId, item)
+
+  const blocks: ChatBlock[] = []
+  for (const item of items) {
+    if (item.kind === 'tool_result') continue
+    if (item.kind !== 'tool') {
+      blocks.push({ kind: 'message', key: item.key, item })
+      continue
+    }
+    const call: ToolCall = { tool: item, result: results.get(item.callId) }
+    const last = blocks.at(-1)
+    if (last?.kind === 'tools') last.calls.push(call)
+    else blocks.push({ kind: 'tools', key: item.key, calls: [call] })
+  }
+  return blocks
+}
+
+const ACTION_TEXT: [ToolAction, (n: number) => string][] = [
+  ['run', n => `ran ${n} ${n === 1 ? 'command' : 'commands'}`],
+  ['edit', n => `made ${n} ${n === 1 ? 'edit' : 'edits'}`],
+  ['read', n => `looked up ${n} ${n === 1 ? 'item' : 'items'}`],
+  ['other', n => `used ${n} ${n === 1 ? 'tool' : 'tools'}`],
+]
+
+/** "Ran 6 commands, made 3 edits". It counts calls: how many files one touched is
+ *  not in the data of both providers. */
+export function toolGroupLabel(calls: ToolCall[]): string {
+  const parts = ACTION_TEXT.flatMap(([action, text]) => {
+    const count = calls.filter(call => call.tool.action === action).length
+    return count > 0 ? [text(count)] : []
+  })
+  const label = parts.join(', ')
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+// --- Sent messages ----------------------------------------------------------
+
+/** A message on its way from the composer to the log. */
+export interface SentMessage {
+  id: number
+  text: string
+  state: 'sending' | 'pending' | 'unconfirmed'
+  /** The log and its end when the message was sent: it is recorded after that. */
+  logId: string | null
+  after: number
+  /** The log shows this text although the request is still out. Another client can
+   *  have sent the same, so only the answer to the request settles the message. */
+  seen?: true
+}
+
+const normalized = (text: string) => text.replace(/\s+/g, ' ').trim()
+
+/** The sent messages that `page` does not show. A logged message settles one sent
+ *  message, and those sent after it can only match later records, so the same text
+ *  sent twice waits for two. A new log drops them, because their offsets say nothing
+ *  about it, but not one that is still on its way: its text may have to come back.
+ *  A message sent before there was a log belongs to the first one. */
+export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
+  let floor = 0
+  const open = sent.flatMap(message => {
+    const sending = message.state === 'sending'
+    if (message.logId !== null && message.logId !== page.logId) return sending ? [message] : []
+    if (message.seen) return [message]
+    const after = Math.max(message.after, floor)
+    const text = normalized(message.text)
+    const match = page.items.find(item =>
+      item.kind === 'user' && offsetOf(item) >= after && normalized(item.text) === text)
+    if (match) {
+      floor = offsetOf(match) + 1
+      return sending ? [{ ...message, seen: true as const }] : []
+    }
+    return [after === message.after && message.logId === page.logId ? message : { ...message, after, logId: page.logId }]
+  })
+  return open.length === sent.length && open.every((message, i) => message === sent[i]) ? sent : open
+}
+
+// --- Frozen tail ------------------------------------------------------------
+
+/** What the end of the list showed when the user scrolled away from it. The
+ *  scroller is anchored at the bottom, so anything added there moves the text the
+ *  user reads. */
+export interface FrozenTail {
+  end: number
+  sent: SentMessage[]
+}
+
+/** The list to draw, and whether the freeze hides something newer. */
+export function visibleTail(page: ChatPage, sent: SentMessage[], frozen: FrozenTail | null): {
+  items: ChatItem[]; sent: SentMessage[]; hasNew: boolean
+} {
+  if (!frozen) return { items: page.items, sent, hasNew: false }
+  const items = page.items.filter(item => offsetOf(item) < frozen.end)
+  return { items, sent: frozen.sent, hasNew: items.length < page.items.length }
+}

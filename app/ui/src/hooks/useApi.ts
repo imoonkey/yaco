@@ -1,5 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult } from '../types'
+import type { ChatPage } from '../chat/transcript'
 import { useSSERefresh } from './useSSE'
 import { ApiError } from '../lib/apiError'
 
@@ -475,6 +476,23 @@ export async function startSession(provider: SessionProvider, projectPath: strin
     ...(resumeId ? { resumeId } : {}),
   })
   return result.name
+}
+
+/** One page of a session's chat. The cursor is a byte offset in its log; none asks
+ *  for the newest page. */
+export function fetchChatPage(
+  name: string, cursor: { before: number } | { after: number } | null, signal: AbortSignal,
+): Promise<ChatPage> {
+  const query = cursor ? `?${new URLSearchParams(Object.entries(cursor).map(([k, v]) => [k, String(v)]))}` : ''
+  return fetchJson<ChatPage>(`/sessions/${encodeURIComponent(name)}/chat${query}`, signal)
+}
+
+export async function sendToSession(name: string, text: string): Promise<void> {
+  await postJson(`/sessions/${encodeURIComponent(name)}/send`, { text })
+}
+
+export async function interruptSession(name: string): Promise<void> {
+  await postJson(`/sessions/${encodeURIComponent(name)}/interrupt`)
 }
 
 export async function closeSession(name: string): Promise<void> {

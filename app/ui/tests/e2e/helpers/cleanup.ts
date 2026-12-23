@@ -36,6 +36,12 @@ export function ephemeralYacoHome(): string | null {
   return resolveDevPorts({ e2e: true }).yacoHome
 }
 
+/** The $HOME of the server under test. */
+export function serverHome(): string {
+  const yacoHome = ephemeralYacoHome()
+  return yacoHome ? join(yacoHome, 'home') : homedir()
+}
+
 function isFixtureDir(dir: string): boolean {
   return existsSync(join(dir, FIXTURE_MARKER))
 }
@@ -79,7 +85,7 @@ function pruneRegistryFixtures(registryFile: string): void {
 
 function sweepFixtures(): void {
   removeFixtureDirs(tmpdir(), TMP_FIXTURE_PREFIXES)
-  removeFixtureDirs(homedir(), [BROWSE_FIXTURE_PREFIX])
+  removeFixtureDirs(serverHome(), [BROWSE_FIXTURE_PREFIX])
 }
 
 /** Teardown backstop: remove the temp YACO_HOME (isolated) or prune
