@@ -372,15 +372,23 @@ describe("handleStartupInterstitial guard path", () => {
     expect(state?.blockReason).toBe("trust");
   });
 
-  it("blocks a foreign hook when the cursor is on the last menu row", () => {
+  it("a stale trust-folder heading does not send Enter past the hooks guard", () => {
     writeHooksJson(home, { SessionStart: [commandGroup(FOREIGN)] });
-    const handle = "tg-last-row";
+    const handle = "tg-stale-folder";
     writeState(startingState(handle, projectDir));
-    const screen = HOOK_REVIEW_SCREEN.replace("› 1.", "  1.").replace("  3.", "› 3.");
+    const menu = HOOK_REVIEW_SCREEN.replace("› 1.", "  1.").replace("  2.", "› 2.");
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
 
-    expect(handleStartupInterstitial(handle, screen, interstitials, new Set<string>(), projectDir)).toBe("blocked");
+    expect(handleStartupInterstitial(handle, `Trust this folder?\n${menu}`, interstitials, new Set<string>(), projectDir)).toBe("blocked");
     expect(readState(handle)?.blockReason).toBe("trust");
+  });
+
+  it.each([
+    ["a heading with no menu", "Trust this folder?"],
+    ["a closed dialog", "Trust this folder?\n› 1. Trust and continue\n  2. Back"],
+  ])("a numbered draft below %s gets no keys", (_name, stale) => {
+    const interstitials = getProvider("codex").command.startupInterstitials ?? [];
+    expect(handleStartupInterstitial("tg-draft", `${stale}\n› 1. list tasks`, interstitials, new Set<string>(), projectDir)).toBe("none");
   });
 
   it("does not re-handle an already-blocked interstitial on the next poll", () => {

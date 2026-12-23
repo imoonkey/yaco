@@ -89,6 +89,10 @@ describe("Codex menu cursor", () => {
     expect(isIdle(dialog)).toBe(false);
   });
 
+  it("does not read a prompt above an open menu as idle", () => {
+    expect(isIdle(`› \n${dialog}`)).toBe(false);
+  });
+
   it("reads the prompt below a menu as idle", () => {
     expect(isIdle(`${dialog.trimEnd()}\n\n› Ask Codex to do anything`)).toBe(true);
   });

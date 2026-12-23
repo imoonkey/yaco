@@ -23,15 +23,18 @@ const PERMISSION_FLAGS = [
 // Codex needs truecolor advertised so its TUI renders correctly in headless tmux.
 const LAUNCH_ENV: Record<string, string> = { COLORTERM: "truecolor" };
 
+// Codex draws `›` before its input prompt and before the selected row of a menu
+// (`› 1. Trust and continue`). The last one on the screen is the live one.
+const CURSOR_PATTERN = /^\s*›/m;
+// An input prompt: a `›` that neither is, nor stands above, a numbered menu row.
+const IDLE_PROMPT_PATTERN = /^\s*›(?!(?:[\s\S]*^\s*›)?[ \t]*\d+\.\s)/m;
+
 // Trust-folder dialog plus the two hook-review screens Codex shows when the
-// installed hook commands change.
-const TRUST_PATTERN = /trust this folder|Yes, I trust/i;
+// installed hook commands change. The folder match ends at its own selected row,
+// so Enter can only confirm that row.
+const TRUST_PATTERN = /trust this folder[^›]*›\s*1\.\s*Trust and continue|^\s*›.*Yes, I trust/im;
 const HOOK_REVIEW_PATTERN = /Hooks need review[\s\S]*Trust all and continue/i;
 const HOOK_TRUST_OVERLAY_PATTERN = /Press t to trust all/i;
-
-// Codex draws `›` before its input prompt and before the selected row of a
-// numbered menu (`› 1. Trust and continue`). Only the first means it is ready.
-const INPUT_PROMPT_PATTERN = /^\s*›(?![ \t]*\d+\.\s)/m;
 
 function envPrefix(env: Record<string, string>): string[] {
   return Object.entries(env).map(([k, v]) => `${k}=${v}`);
@@ -74,23 +77,21 @@ export const codexProvider: TuiProvider = {
     startupInterstitials: [
       // Trust-FOLDER is a separate per-path trust mechanism with no foreign-content
       // notion — opening the folder is itself the trust decision. Stays unguarded.
-      { pattern: TRUST_PATTERN, keys: ["Enter"], skipWhenPattern: INPUT_PROMPT_PATTERN },
+      { pattern: TRUST_PATTERN, keys: ["Enter"], skipWhenPattern: CURSOR_PATTERN },
       // Hooks-review screens are gated by a fail-closed trust predicate: auto-press
       // ONLY when every effective Codex hook is YACO's own canonical command;
       // otherwise the session goes blocked(trust) and waits for a human.
       // Cursor starts on "Review hooks"; Down + Enter picks "Trust all and continue".
-      { pattern: HOOK_REVIEW_PATTERN, keys: ["Down", "Enter"], settleMs: 100, skipWhenPattern: INPUT_PROMPT_PATTERN, guard: codexHooksAllYacoOwned, blockReason: "trust" },
-      { pattern: HOOK_TRUST_OVERLAY_PATTERN, keys: ["t"], skipWhenPattern: INPUT_PROMPT_PATTERN, guard: codexHooksAllYacoOwned, blockReason: "trust" },
+      { pattern: HOOK_REVIEW_PATTERN, keys: ["Down", "Enter"], settleMs: 100, skipWhenPattern: CURSOR_PATTERN, guard: codexHooksAllYacoOwned, blockReason: "trust" },
+      { pattern: HOOK_TRUST_OVERLAY_PATTERN, keys: ["t"], skipWhenPattern: CURSOR_PATTERN, guard: codexHooksAllYacoOwned, blockReason: "trust" },
     ],
   },
 
   detection: {
-    idlePatterns: [INPUT_PROMPT_PATTERN],
-    // Every `›` line, menu rows included: a row is never empty, so an open menu
-    // reads as occupied input and an internal slash command waits for it.
-    inputPromptPatterns: [
-      /^\s*›/,
-    ],
+    idlePatterns: [IDLE_PROMPT_PATTERN],
+    // Menu rows included: a row is never empty, so an open menu reads as occupied
+    // input and an internal slash command waits for it.
+    inputPromptPatterns: [CURSOR_PATTERN],
     inputEmptyPatterns: [
       /^\s*›\s*$/,
       /^\s*›\s*Write tests for @filename\s*$/,

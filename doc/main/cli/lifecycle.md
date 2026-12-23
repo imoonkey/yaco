@@ -248,10 +248,15 @@ attached to the interstitial as `guard` + `blockReason: "trust"`
 `skipWhenPattern` skip, so only a genuinely-current dialog is gated.
 
 Codex draws `›` before its input prompt and also before the selected row of a
-numbered menu (`› 1. Trust and continue`). `skipWhenPattern` and `idlePatterns`
-share one pattern that does not match a numbered row, so an open dialog is
-neither skipped nor read as idle. `inputPromptPatterns` matches both, so that an
-open menu counts as occupied input and `/rename` waits for it to close.
+menu (`› 1. Trust and continue`). The last `›` on the screen is the live one:
+
+- The trust-folder pattern matches the dialog through its own selected row. A
+  `›` after that row means that the dialog is closed, and yaco sends no key.
+- `idlePatterns` rejects a `›` that is, or stands above, a numbered row. A
+  numbered draft in the composer (`› 1. …`) looks the same as a menu row, so the
+  screen fallback does not read it as idle either.
+- `inputPromptPatterns` matches each `›`. An open menu thus counts as occupied
+  input, and `/rename` waits for it to close.
 
 - **guard passes** → YACO accounts for the entire effective hook set as its own
   → auto-press the keys; the session boots to `idle` as before.
