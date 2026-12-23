@@ -57,7 +57,7 @@ export function MessageList({ page, sent, busy, turnOpen, folder, onOpenFile, on
     }
     return next
   }), [])
-  const disclosures: Disclosures = { open: openRows, set: setRows }
+  const disclosures: Disclosures = useMemo(() => ({ open: openRows, set: setRows }), [openRows, setRows])
 
   const onScroll = () => {
     const atBottom = scrollerRef.current!.scrollTop > -BOTTOM_PX

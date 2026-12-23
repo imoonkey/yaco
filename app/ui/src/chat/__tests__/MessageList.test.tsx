@@ -24,7 +24,7 @@ function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
     />
   )
   const utils = render(view(props))
-  return { update: (p: Partial<MessageListProps>) => utils.rerender(view(p)) }
+  return { update: (p: Partial<MessageListProps>) => utils.rerender(view({ ...props, ...p })) }
 }
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const click = (name: string | RegExp) => fireEvent.click(button(name))
@@ -39,6 +39,16 @@ describe('tool calls', () => {
     expect(screen.getByText('No result yet')).toBeTruthy()
     update({ turnOpen: false })
     expect(screen.getByText('No result')).toBeTruthy()
+  })
+  it('gets its result, and further calls, while the group is on the screen', () => {
+    const page = (...items: ChatItem[]) => ({ page: { logId: 'l', start: 0, end: 999, items } })
+    const call = bash(1)
+    const { update } = mount([call], { turnOpen: true })
+    update(page(call, result(2)))
+    click('Ran 1 command')
+    expect(screen.getByText('the output')).toBeTruthy()
+    update(page(call, result(2), bash(3, 'd')))
+    expect(button('Ran 1 command, requested 1 command')).toBeTruthy()
   })
   it('a call of a turn that was interrupted does not wait in the next one', () => {
     mount([bash(1), item(2, { kind: 'interrupted' }), item(3, { kind: 'user', text: 'again' })], { turnOpen: true })

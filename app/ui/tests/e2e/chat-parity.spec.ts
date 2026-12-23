@@ -132,11 +132,12 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         // The last lines whose end is above the button.
         const taken = await scroller(page).evaluate(el => [...el.querySelectorAll('.chat-block')].flatMap((block) => {
           block.scrollIntoView({ block: 'center' })
-          const text = [...block.querySelector('[data-path]')!.getClientRects()].at(-1)!
+          const link = block.querySelector('[data-path]')!
+          const text = [...link.getClientRects()].at(-1)!
           const button = block.querySelector('.chat-copy')!.getBoundingClientRect()
           if (text.right < button.left + 4) return []
           const hit = document.elementFromPoint(Math.min(text.right, button.right) - 3, text.bottom - 3)
-          return [hit?.closest('[data-path]') !== null]
+          return [hit?.closest('[data-path]') === link]
         }))
         expect(taken.length).toBeGreaterThan(0)
         expect(taken).not.toContain(false)

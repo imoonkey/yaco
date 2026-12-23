@@ -1,6 +1,6 @@
 // A run of tool calls: one collapsed row, then its calls and the thoughts between them,
 // then a call's input and result.
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { formatDuration } from './duration'
 import { fileIn } from './filePaths'
@@ -28,7 +28,18 @@ interface DetailProps {
   render: (markdown: string) => string
 }
 
-export function ToolGroup({ steps, disclosures, ...detail }: { steps: ToolStep[]; disclosures: Disclosures } & DetailProps) {
+type ToolGroupProps = { steps: ToolStep[]; disclosures: Disclosures } & DetailProps
+
+const sameStep = (a: ToolStep, b: ToolStep): boolean =>
+  ('tool' in a && 'tool' in b ? a.tool === b.tool && a.result === b.result : keyOf(a) === keyOf(b))
+
+/** The steps are collected again for each new item of the list; their items stay. */
+function sameGroup({ steps: a, ...before }: ToolGroupProps, { steps: b, ...after }: ToolGroupProps): boolean {
+  return a.length === b.length && a.every((step, i) => sameStep(step, b[i]!))
+    && (Object.keys(after) as (keyof typeof after)[]).every(key => before[key] === after[key])
+}
+
+export const ToolGroup = memo(function ToolGroup({ steps, disclosures, ...detail }: ToolGroupProps) {
   const failed = callsOf(steps).filter(call => call.result?.isError).length
   const only = steps.length === 1 ? steps[0]! : null
   return (
@@ -60,7 +71,7 @@ export function ToolGroup({ steps, disclosures, ...detail }: { steps: ToolStep[]
         ))}
     </Disclosure>
   )
-}
+}, sameGroup)
 
 function StepLabel({ step }: { step: ToolStep }) {
   if ('thought' in step) {
