@@ -27,6 +27,12 @@ export function broadcastAttention(snapshot: AttentionSnapshot): void {
   send('attention', JSON.stringify(feedPage(snapshot)))
 }
 
+/** Tell the chats of `handle` that there is something new to read. No content: the
+ *  client reads it from the `/chat` route. */
+export function broadcastChat(handle: string): void {
+  send('chat', handle)
+}
+
 /** Push a lightweight refresh signal to all SSE clients (no osascript) */
 export function emitRefresh(channel: string): void {
   send('refresh', channel)

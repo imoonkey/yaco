@@ -9,6 +9,15 @@
 - Permission requests stay in Terminal for now.
 - **Verification:** live Claude 2.1.357 and Codex 0.180.0 at 120x40 and 46x34, from the command and from Chat at phone and desktop size; each log had the chosen answer. 50 mutants of the rules.
 
+## 2026-12-23: Chat shows new log content at once
+
+- The server watches the logs that a visible Chat reads and signals each change on the SSE stream. Append to screen is p95 116 ms or less on a quiet machine, Claude and Codex, phone and desktop size. Before, a turn that started in Terminal could be 4 s late.
+- A watch ends 10 s after the last read, so a closed tab leaves none. The poll stays as it was and finds what a lost signal did not tell.
+
+## 2026-12-23: More room around the Chat input on a desktop
+
+- The input stands 20 px above the bottom edge, not 8 px, and is 9 px higher. A touch device is as before.
+
 ## 2026-12-23: No key goes to an unseen dialog
 
 - With two subagents that asked at once, a Chat send or a late Stop could approve or deny the second dialog: the status said `processing`, but the dialog was open. `send`, Stop, `start`, `rename`, `/pause` and `/resume` now look at the screen before each key.

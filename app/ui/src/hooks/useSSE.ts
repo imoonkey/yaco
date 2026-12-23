@@ -66,18 +66,14 @@ function getSource(): EventSource {
     debouncedFireChannel(channel)
   })
 
-  es.addEventListener('ui-state:changed', (e) => {
-    const set = listeners.get('ui-state:changed')
-    if (set) for (const fn of set) fn(e as MessageEvent)
-  })
-
-  // Server-projected attention snapshot (Facet B). Handled directly here, not via
-  // the document-hidden-gated polling path, so a backgrounded tab still receives
-  // it and can fire OS interrupts (eng-design §2.1, §5.4).
-  es.addEventListener('attention', (e) => {
-    const set = listeners.get('attention')
-    if (set) for (const fn of set) fn(e as MessageEvent)
-  })
+  // These go to their listeners at once, with no debounce and also in a hidden
+  // document: a backgrounded tab fires OS interrupts from `attention`.
+  for (const event of ['ui-state:changed', 'attention', 'chat']) {
+    es.addEventListener(event, (e) => {
+      const set = listeners.get(event)
+      if (set) for (const fn of set) fn(e as MessageEvent)
+    })
+  }
 
   // Disable EventSource auto-reconnect: close on error, reconnect manually with backoff.
   // This prevents the built-in reconnect from re-firing 'open' handlers on an
