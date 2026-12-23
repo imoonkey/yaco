@@ -100,7 +100,7 @@ describe('GET /:handle/chat', () => {
     expect(await res.json()).toEqual({ logId: null, items: [], start: 0, end: 0 })
   })
 
-  it.each(['before=-1', 'after=1.5', 'before=x', 'after=', 'after=1e3', 'before=99999999999999999999', 'before=1&after=1'])(
+  it.each(['before=-1', 'after=1.5', 'before=x', 'after=', 'after=1e3', 'before=99999999999999999999', 'before=1&after=1', 'after=0&after=bad', 'before=0&before=0'])(
     'rejects %s with 400', async (query) => {
       expect((await sessionRoutes.request(`/reader/chat?${query}`)).status).toBe(400)
     })
@@ -144,6 +144,20 @@ describe('POST /:handle/send', () => {
     const res = await post('/worker/send', { text: 'hi' })
     expect(res.status).toBe(500)
     expect((await res.json()).error).toContain('no pane')
+  })
+})
+
+describe('POST /:handle/resume', () => {
+  it('sends the prompt, or "continue" without one', async () => {
+    expect((await post('/worker/resume', { prompt: '- go on' })).status).toBe(200)
+    expect(recorded('yaco.stdin')).toBe('- go on')
+    expect((await post('/worker/resume', {})).status).toBe(200)
+    expect(recorded('yaco.stdin')).toBe('continue')
+  })
+
+  it('rejects a prompt that is not a string, and starts nothing', async () => {
+    expect((await post('/worker/resume', { prompt: {} })).status).toBe(400)
+    expect(recorded('yaco.argv')).toBeNull()
   })
 })
 

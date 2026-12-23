@@ -390,7 +390,7 @@ An item's `key` is `<record offset>:<n>`, the same in every read.
 | Request | Page |
 |---|---|
 | no cursor, `before` | backward in 256 KB chunks until 60 items, byte 0, or 8 MB. A page has at least one record, so a record of any size is passed. `start === 0`: nothing older |
-| `after` | everything appended since. Past the end, more than 4 MB behind, or not a line boundary → the newest page, which the caller sees as `start !== after` |
+| `after` | everything appended since. Past the end, more than 4 MB behind, or not a line boundary → the newest page. The caller tests only `start === after`: when it holds, the page continues what it has |
 
 A last line without its newline is not consumed. `logId` is the log file's name
 without `.jsonl`; offsets of two different ids do not compare. It is null, with no

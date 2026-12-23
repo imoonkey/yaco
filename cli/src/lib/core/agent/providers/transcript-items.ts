@@ -35,9 +35,9 @@ const TOOL_TEXT_MAX = 4000;
 const SUMMARY_MAX = 160;
 const COMPACTED: ChatContent = { kind: "notice", text: "Conversation compacted" };
 
-/** Provider JSON is external input with no schema: every field is read as
- *  possibly absent, and a record whose shape still surprises us throws inside
- *  `lineParser`, which turns it into "no items". */
+/** Provider JSON is external input with no schema: optional fields are read as
+ *  possibly absent, and a record without a field that an item needs throws
+ *  inside `lineParser`, which turns it into "no items". */
 type Json = any;
 
 function lineParser(contentsOf: (entry: Json) => ChatContent[]): LineParser {
@@ -50,6 +50,12 @@ function lineParser(contentsOf: (entry: Json) => ChatContent[]): LineParser {
       return { ts: null, contents: [] };
     }
   };
+}
+
+/** A field that an item cannot be without. */
+function required(value: Json): string {
+  if (typeof value !== "string") throw new TypeError("required field is not a string");
+  return value;
 }
 
 // -- Shared text rules --
@@ -77,17 +83,24 @@ function message(kind: "user" | "assistant" | "notice", text: string): ChatConte
 }
 
 function toolCall(
-  callId: string,
+  callId: Json,
   action: ToolAction,
-  name: string,
+  name: Json,
   summary: string,
   input: string,
 ): ChatContent {
-  return { kind: "tool", callId, action, name, summary: oneLine(summary), input: toolText(input) };
+  return {
+    kind: "tool",
+    callId: required(callId),
+    action,
+    name: required(name),
+    summary: oneLine(summary),
+    input: toolText(input),
+  };
 }
 
-function toolResult(callId: string, text: string, isError: boolean): ChatContent {
-  return { kind: "tool_result", callId, text: toolText(text), isError };
+function toolResult(callId: Json, text: string, isError: boolean): ChatContent {
+  return { kind: "tool_result", callId: required(callId), text: toolText(text), isError };
 }
 
 /** Text of a content value: a string, or blocks of which only text has any. A
@@ -189,7 +202,7 @@ function claudeToolUse(block: Json): ChatContent[] {
 function claudeContents(e: Json): ChatContent[] {
   if (e.isSidechain) return [];
   // Before the `isMeta` test: some of these records carry that flag.
-  if (e.subtype === "compact_boundary") return [COMPACTED];
+  if (e.type === "system" && e.subtype === "compact_boundary") return [COMPACTED];
   if (e.isMeta || e.isCompactSummary) return [];
   const content = e.message?.content;
   switch (e.type) {
@@ -221,7 +234,8 @@ function claudeContents(e: Json): ChatContent[] {
 
 function codexCommand(command: Json): string {
   const argv: string[] = Array.isArray(command) ? command : [];
-  return argv.length === 3 && /^-l?c$/.test(argv[1]!) ? argv[2]! : argv.join(" ");
+  const isShell = argv.length === 3 && /(^|\/)(ba|da|z)?sh$/.test(argv[0]!) && /^-l?c$/.test(argv[1]!);
+  return isShell ? argv[2]! : argv.join(" ");
 }
 
 function codexFileChange(item: Json): ChatContent[] {

@@ -195,6 +195,7 @@ describe("codex records", () => {
       { kind: "tool_result", callId: "call_1", text: "ok\n", isError: false },
     ]);
     expect(command({ command: ["git", "status"] })[0]).toMatchObject({ input: "git status" });
+    expect(command({ command: ["python", "-c", "print(1)"] })[0]).toMatchObject({ input: "python -c print(1)" });
     expect(command({ status: "failed", exit_code: 2 })[1]).toMatchObject({ isError: true });
   });
 
@@ -282,6 +283,16 @@ describe("codex records", () => {
     expect(codexEvent({ type: "task_complete", last_agent_message: "Done." })).toEqual([]);
     const injected = { type: "message", role: "user", content: [{ type: "input_text", text: "<environment_context>" }] };
     expect(parseCodexLine(JSON.stringify({ timestamp: TS, type: "response_item", payload: injected })).contents).toEqual([]);
+  });
+});
+
+describe("a record without a field that its item needs", () => {
+  it("yields nothing", () => {
+    expect(claudeAssistant({ type: "tool_use" })).toEqual([]);
+    expect(claudeUser([{ type: "tool_result", content: "x" }])).toEqual([]);
+    expect(claude({ type: "unknown", subtype: "compact_boundary" })).toEqual([]);
+    expect(codexItem({ type: "CommandExecution", command: ["ls"], exit_code: 0 })).toEqual([]);
+    expect(codexItem({ type: "Extension", id: "x" })).toEqual([]);
   });
 });
 

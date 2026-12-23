@@ -75,6 +75,8 @@ async function readBytes(file: FileHandle, from: number, to: number): Promise<Bu
 }
 
 function itemsOf(record: Buffer, offset: number, parseLine: LineParser): ChatItem[] {
+  // A failed JSON parse per blank line would add up to seconds in a run of them.
+  if (record.length === 0) return [];
   const { ts, contents } = parseLine(record.toString("utf-8"));
   return contents.map((content, n) => ({ key: `${offset}:${n}`, ts, ...content }));
 }
@@ -94,7 +96,7 @@ async function readBackward(file: FileHandle, limit: number, parseLine: LinePars
     rest = [];
     start = offset;
     itemCount += items.length;
-    newestFirst.push(items);
+    if (items.length > 0) newestFirst.push(items);
   };
   const page = (): PageRange => ({ items: newestFirst.reverse().flat(), start: start ?? 0, end });
 
@@ -140,7 +142,7 @@ async function readForward(
   const items: ChatItem[] = [];
   let start = after - from;
   for (let nl = bytes.indexOf(NEWLINE, start); nl !== -1; nl = bytes.indexOf(NEWLINE, start)) {
-    items.push(...itemsOf(bytes.subarray(start, nl), from + start, parseLine));
+    for (const item of itemsOf(bytes.subarray(start, nl), from + start, parseLine)) items.push(item);
     start = nl + 1;
   }
   return { items, start: after, end: from + start };
@@ -159,8 +161,9 @@ async function openLog(path: string | null): Promise<FileHandle | null> {
 /** Read one page of the session's chat.
  *
  *  An `after` that cannot be continued — past the end, more than 4 MB behind,
- *  or not a line boundary — answers with the newest page instead, which the
- *  caller sees as `start !== after`.
+ *  or not a line boundary — answers with the newest page instead. The caller
+ *  tests only `start === after`: when it holds, the page continues what it has,
+ *  whichever way it was read.
  *
  *  Errors: `INVALID` for a provider with no chat reader, `IO` when the log
  *  cannot be read. */

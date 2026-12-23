@@ -154,20 +154,19 @@ app.get('/:handle/text', async (c) => {
 })
 
 /** The page a chat request asks for: none is the newest, null is a bad request. */
-function parseChatCursor(before: string | undefined, after: string | undefined): ChatCursor | undefined | null {
-  if (before === undefined && after === undefined) return undefined
-  if (before !== undefined && after !== undefined) return null
-  const raw = (before ?? after)!
+function parseChatCursor(before: string[] = [], after: string[] = []): ChatCursor | undefined | null {
+  const [raw, ...others] = [...before, ...after]
+  if (raw === undefined) return undefined
   const offset = Number(raw)
-  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(offset)) return null
-  return before !== undefined ? { before: offset } : { after: offset }
+  if (others.length > 0 || !/^\d+$/.test(raw) || !Number.isSafeInteger(offset)) return null
+  return before.length > 0 ? { before: offset } : { after: offset }
 }
 
 /** One page of an agent session's chat, read from its provider log. */
 app.get('/:handle/chat', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
-  const cursor = parseChatCursor(c.req.query('before'), c.req.query('after'))
+  const cursor = parseChatCursor(c.req.queries('before'), c.req.queries('after'))
   if (cursor === null) return fail(c, 400, 'give at most one of before and after, as a byte offset')
   const state = await readSessionState(handle)
   if (!state) return fail(c, 404, `no agent session named "${handle}"`)
@@ -219,7 +218,8 @@ app.post('/:handle/pause', async (c) => {
 
 app.post('/:handle/resume', async (c) => {
   const handle = c.req.param('handle')
-  const { prompt } = await c.req.json<{ prompt: string }>()
+  const { prompt } = await c.req.json<{ prompt?: unknown }>()
+  if (prompt !== undefined && typeof prompt !== 'string') return fail(c, 400, 'prompt must be a string')
   try {
     await sendToSession(handle, prompt || 'continue')
     return c.json({})

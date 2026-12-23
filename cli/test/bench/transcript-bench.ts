@@ -9,13 +9,14 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import type { SessionState } from "../../src/lib/core/agent/model.ts";
 import { readChatPage, type ChatCursor } from "../../src/lib/core/agent/providers/transcript.ts";
 import { encodeClaudeCwd } from "../../src/lib/core/project/encode.ts";
 
-const [provider, log] = process.argv.slice(2);
-if (!provider || !log) throw new Error("usage: transcript-bench.ts <claude|codex> <log.jsonl>");
+const [provider, path] = process.argv.slice(2);
+if (!provider || !path) throw new Error("usage: transcript-bench.ts <claude|codex> <log.jsonl>");
+const log = resolve(path);
 
 // A throwaway home that holds only a link to the log, so the read resolves it.
 const home = mkdtempSync(join(tmpdir(), "yaco-transcript-bench-"));
@@ -46,6 +47,7 @@ async function measure(label: string, cursor: ChatCursor | undefined, cold = fal
     await new Promise((resolve) => setTimeout(resolve, 3));
     clearInterval(timer);
     if (!result.ok) throw new Error(result.message);
+    if (result.value.logId === null) throw new Error(`the read did not find ${log}`);
     page = result.value;
   }
   walls.sort((a, b) => a - b);

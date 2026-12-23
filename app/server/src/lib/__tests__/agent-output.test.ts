@@ -202,6 +202,17 @@ describe('streamAgentReply (turn boundary — no fast-reply skip)', () => {
     ))
     expect(openedB).toBe(400) // max(pre-send 150, lastConsumed 400)
 
+    // A Codex rewind moved the session to a new log: bytes consumed in the old
+    // one say nothing about it.
+    const c = fakeFollow([evFrame('final', 'C-final', 300), endFrame('final', 300)])
+    let openedC: number | undefined
+    await collect(streamAgentReply(
+      { handle, cursor: 'oc1-new-log', offset: 50 },
+      {},
+      { openFollow: (_h, _c, offset) => { openedC = offset; return c.stream } },
+    ))
+    expect(openedC).toBe(50)
+
     cancelAgentOutput(handle) // clear lastConsumed so the handle is isolated
   })
 })

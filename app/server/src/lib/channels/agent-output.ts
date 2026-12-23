@@ -59,7 +59,7 @@ const DIALOG_CANCELLED_NOTE = 'Dialog auto-cancelled — just reply with your an
  *  skips the earlier turn's reply without ever sampling current EOF — content
  *  written between send and follow startup is never skipped. Reads/writes for a
  *  handle are serialized by the router's per-session lock. */
-const lastConsumed = new Map<string, number>()
+const lastConsumed = new Map<string, { cursor: string; offset: number }>()
 
 /** Live follow streams per handle, so a session close can terminate active
  *  followers immediately instead of waiting for the app timeout. */
@@ -236,7 +236,10 @@ export async function* streamAgentReply(
   // past content a prior same-session turn already consumed (lastConsumed) so a
   // queued turn does not replay the earlier turn's reply. Never sample current
   // EOF here — that is exactly what would drop a fast reply.
-  const offset = Math.max(turn.offset, lastConsumed.get(turn.handle) ?? 0)
+  // An offset counts only in its own log: a Codex rewind moves the session to
+  // a new file, which has a new cursor token.
+  const consumed = lastConsumed.get(turn.handle)
+  const offset = consumed?.cursor === turn.cursor ? Math.max(turn.offset, consumed.offset) : turn.offset
 
   const stream = deps.openFollow(turn.handle, turn.cursor, offset)
   registerFollower(turn.handle, stream)
@@ -255,7 +258,7 @@ export async function* streamAgentReply(
       const frame = next.value
       // nextOffset is byte-accurate just past the consumed line — remember it so
       // the next same-session turn resumes here without replaying.
-      lastConsumed.set(turn.handle, frame.nextOffset)
+      lastConsumed.set(turn.handle, { cursor: turn.cursor, offset: frame.nextOffset })
       if (frame.type === 'end') return
 
       const ev = frame.event

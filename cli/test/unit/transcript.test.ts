@@ -129,6 +129,26 @@ describe("backward pages", () => {
   });
 });
 
+describe("unusual logs", () => {
+  it("a run of blank lines costs no parse and no item", async () => {
+    writeFileSync(log, user("a") + "\n".repeat(3 * MB) + user("b"));
+    const begin = performance.now();
+    const [tail, all] = [await read(), await read({ after: 0 })];
+    // A parse attempt per line costs about 1.5 s for each 256 KB of them.
+    expect(performance.now() - begin).toBeLessThan(3000);
+    expect(texts(tail.items)).toEqual(["a", "b"]);
+    expect(all.items).toEqual(tail.items);
+  });
+
+  it("a record with 130 000 blocks reads the same forward and backward", async () => {
+    const content = Array.from({ length: 130_000 }, () => ({ type: "text", text: "x" }));
+    writeFileSync(log, `${JSON.stringify({ type: "assistant", message: { content } })}\n`);
+    const forward = await read({ after: 0 });
+    expect(forward.items).toHaveLength(130_000);
+    expect(forward).toEqual(await read());
+  });
+});
+
 describe("partial last line", () => {
   it("is not consumed until its newline arrives", async () => {
     const [head, rest] = [user("done"), user("later 漢")];
@@ -180,6 +200,17 @@ describe("after", () => {
     const page = await read({ after: end });
     expect(page).toEqual(await read());
     expect(page.start).toBeGreaterThan(end);
+  });
+});
+
+describe("a fallback page that covers the whole gap", () => {
+  it("starts at `after`, so the caller may append it", async () => {
+    writeFileSync(log, user("a"));
+    const { end } = await read();
+    appendFileSync(log, user("x".repeat(5 * MB)));
+    expect(await read({ after: end })).toMatchObject({ start: 0 });
+    writeFileSync(log, user("x".repeat(5 * MB)));
+    expect(await read({ after: 0 })).toMatchObject({ start: 0, items: [{ kind: "user" }] });
   });
 });
 

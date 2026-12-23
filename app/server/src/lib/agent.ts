@@ -471,8 +471,6 @@ function spawnOutput(cmd: string, args: string[], timeoutMs: number, input = '')
     const proc = spawn(cmd, args, {
       env: buildChildProcessEnv(),
     })
-    proc.stdin.on('error', () => { /* closed before we could write; `close` reports why */ })
-    proc.stdin.end(input)
     let out = ''
     let err = ''
     proc.stdout.on('data', (chunk: Buffer) => { out += chunk.toString() })
@@ -484,5 +482,7 @@ function spawnOutput(cmd: string, args: string[], timeoutMs: number, input = '')
       else reject(new Error(`exit ${code}: ${err}`))
     })
     proc.on('error', (e) => { clearTimeout(timer); reject(e) })
+    proc.stdin.on('error', () => { /* closed before we could write; `close` reports why */ })
+    proc.stdin.end(input)
   })
 }
