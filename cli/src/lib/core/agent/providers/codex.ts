@@ -28,7 +28,10 @@ const LAUNCH_ENV: Record<string, string> = { COLORTERM: "truecolor" };
 const TRUST_PATTERN = /trust this folder|Yes, I trust/i;
 const HOOK_REVIEW_PATTERN = /Hooks need review[\s\S]*Trust all and continue/i;
 const HOOK_TRUST_OVERLAY_PATTERN = /Press t to trust all/i;
-const INPUT_PROMPT_AFTER_INTERSTITIAL_PATTERN = /^\s*›/m;
+
+// Codex draws `›` before its input prompt and before the selected row of a
+// numbered menu (`› 1. Trust and continue`). Only the first means it is ready.
+const INPUT_PROMPT_PATTERN = /^\s*›(?![ \t]*\d+\.\s)/m;
 
 function envPrefix(env: Record<string, string>): string[] {
   return Object.entries(env).map(([k, v]) => `${k}=${v}`);
@@ -71,20 +74,20 @@ export const codexProvider: TuiProvider = {
     startupInterstitials: [
       // Trust-FOLDER is a separate per-path trust mechanism with no foreign-content
       // notion — opening the folder is itself the trust decision. Stays unguarded.
-      { pattern: TRUST_PATTERN, keys: ["Enter"], skipWhenPattern: INPUT_PROMPT_AFTER_INTERSTITIAL_PATTERN },
+      { pattern: TRUST_PATTERN, keys: ["Enter"], skipWhenPattern: INPUT_PROMPT_PATTERN },
       // Hooks-review screens are gated by a fail-closed trust predicate: auto-press
       // ONLY when every effective Codex hook is YACO's own canonical command;
       // otherwise the session goes blocked(trust) and waits for a human.
       // Cursor starts on "Review hooks"; Down + Enter picks "Trust all and continue".
-      { pattern: HOOK_REVIEW_PATTERN, keys: ["Down", "Enter"], settleMs: 100, skipWhenPattern: INPUT_PROMPT_AFTER_INTERSTITIAL_PATTERN, guard: codexHooksAllYacoOwned, blockReason: "trust" },
-      { pattern: HOOK_TRUST_OVERLAY_PATTERN, keys: ["t"], skipWhenPattern: INPUT_PROMPT_AFTER_INTERSTITIAL_PATTERN, guard: codexHooksAllYacoOwned, blockReason: "trust" },
+      { pattern: HOOK_REVIEW_PATTERN, keys: ["Down", "Enter"], settleMs: 100, skipWhenPattern: INPUT_PROMPT_PATTERN, guard: codexHooksAllYacoOwned, blockReason: "trust" },
+      { pattern: HOOK_TRUST_OVERLAY_PATTERN, keys: ["t"], skipWhenPattern: INPUT_PROMPT_PATTERN, guard: codexHooksAllYacoOwned, blockReason: "trust" },
     ],
   },
 
   detection: {
-    idlePatterns: [
-      /^\s*›/m, // codex prompt (Unicode ›, U+203A)
-    ],
+    idlePatterns: [INPUT_PROMPT_PATTERN],
+    // Every `›` line, menu rows included: a row is never empty, so an open menu
+    // reads as occupied input and an internal slash command waits for it.
     inputPromptPatterns: [
       /^\s*›/,
     ],

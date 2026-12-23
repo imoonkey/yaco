@@ -1,3 +1,9 @@
+## 2026-12-23: Codex trust-folder dialog is accepted at start
+
+- `agent start codex` in an untrusted folder now presses Enter on "Trust this folder?". Before, it reported `idle` with the dialog open, and the next `send` answered the dialog.
+- **Why:** the Codex prompt pattern (`providers/codex.ts`) also matched the dialog's selected row, `› 1. Trust and continue`. The pattern now rejects a numbered row, for the interstitial skip and for idle detection. The screens that yaco approves, and the hooks-review guard, are the same.
+- **Verification:** the captured pane is a test fixture; three new tests fail on the old pattern. Live, Codex 0.180.0 in a new git folder: the dialog closed and the first `send` got its reply; a foreign project hook gave `blocked(trust)` with the review menu still open. Codex shows the folder dialog only for a git repository when a parent folder is trusted.
+
 ## 2026-12-23: Chat transcript read and session chat routes (no UI yet)
 
 - `readChatPage` (`cli/src/lib/core/agent/providers/transcript.ts`, exported as `yaco-cli/core/agent/transcript`) reads the chat of a live Claude or Codex session from its log, in pages with byte-offset cursors.

@@ -325,7 +325,18 @@ describe("claude trust-folder interstitial wiring", () => {
 // Guard path — a failed gate writes blocked(trust) and sends NO keys
 // ===========================================================================
 
-const HOOK_REVIEW_SCREEN = ["Hooks need review", "", "› Review hooks", "  Trust all and continue"].join("\n");
+/** Real Codex hooks-review menu, as captured from the pane. `›` marks the cursor. */
+const HOOK_REVIEW_SCREEN = [
+  "  Hooks need review",
+  "  1 hook is new or changed.",
+  "  Hooks can run outside the sandbox after you trust them.",
+  "",
+  "› 1. Review hooks",
+  "  2. Trust all and continue",
+  "  3. Continue without trusting (hooks won't run)",
+  "",
+  "  enter confirm · esc skip",
+].join("\n");
 
 function startingState(handle: string, sessionPath: string): SessionState {
   return {
@@ -359,6 +370,17 @@ describe("handleStartupInterstitial guard path", () => {
     const state = readState(handle);
     expect(state?.status).toBe("blocked");
     expect(state?.blockReason).toBe("trust");
+  });
+
+  it("blocks a foreign hook when the cursor is on the last menu row", () => {
+    writeHooksJson(home, { SessionStart: [commandGroup(FOREIGN)] });
+    const handle = "tg-last-row";
+    writeState(startingState(handle, projectDir));
+    const screen = HOOK_REVIEW_SCREEN.replace("› 1.", "  1.").replace("  3.", "› 3.");
+    const interstitials = getProvider("codex").command.startupInterstitials ?? [];
+
+    expect(handleStartupInterstitial(handle, screen, interstitials, new Set<string>(), projectDir)).toBe("blocked");
+    expect(readState(handle)?.blockReason).toBe("trust");
   });
 
   it("does not re-handle an already-blocked interstitial on the next poll", () => {

@@ -247,6 +247,12 @@ attached to the interstitial as `guard` + `blockReason: "trust"`
 (`providers/codex.ts`). The guard runs **after** the interstitial's
 `skipWhenPattern` skip, so only a genuinely-current dialog is gated.
 
+Codex draws `›` before its input prompt and also before the selected row of a
+numbered menu (`› 1. Trust and continue`). `skipWhenPattern` and `idlePatterns`
+share one pattern that does not match a numbered row, so an open dialog is
+neither skipped nor read as idle. `inputPromptPatterns` matches both, so that an
+open menu counts as occupied input and `/rename` waits for it to close.
+
 - **guard passes** → YACO accounts for the entire effective hook set as its own
   → auto-press the keys; the session boots to `idle` as before.
 - **guard fails** → `handleStartupInterstitial` writes `setStatus(state,
