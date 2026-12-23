@@ -57,7 +57,7 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   })
-  updateChatSession('a-1', () => ({ draft: '', sent: [], page: null, stoppedAt: null, stopping: false }))
+  updateChatSession('a-1', () => ({ draft: '', sent: [], page: null, stoppedAt: null, stopping: false, heldAt: null }))
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
   api.sendToSession.mockReset().mockResolvedValue(undefined)
@@ -108,6 +108,7 @@ describe('session status', () => {
     expect(button('Stop').disabled).toBe(false)
     fireEvent.click(button('Stop'))
     expect(button('Stop').disabled).toBe(true)
+    await tick()
     update({ status: 'processing', statusEnteredAt: 't1' })
     expect(button('Stop').disabled).toBe(false)
   })
@@ -452,13 +453,18 @@ it('a joined record settles both also when the answer to the last send is lost',
   expect(input().value).toBe('')
 })
 
-it('a lost send gives its text back when the log changed meanwhile', async () => {
+it.each(['log', null])('a lost send gives its text back when the log changed meanwhile, from %s', async (first) => {
+  log = { items: [], start: 0, end: 0, logId: first }
   let lose = (_: Error) => {}
   api.sendToSession.mockReturnValue(new Promise((_, reject) => { lose = reject }))
   mount()
   await tick()
   type('one')
   enter()
+  if (first === null) {
+    log = { items: [], start: 0, end: 5, logId: 'log' } // It adopts this one.
+    await tick(1000)
+  }
   log = { items: [], start: 0, end: 5, logId: 'next' }
   await tick(1000)
   lose(new Error('connection lost'))
@@ -518,9 +524,12 @@ it('a Stop and a send wait for each other', async () => {
   enter()
   expect(button('Send').disabled).toBe(true)
   expect(api.sendToSession).toHaveBeenCalledTimes(1)
-  stopped({ inputHeld: false })
+  await tick(4000)
+  expect(button('Stop').disabled).toBe(true) // Also after the lock of 3 s: it is still out.
+  stopped({ inputHeld: true })
   await tick()
   expect(button('Send').disabled).toBe(false)
+  expect(screen.getByRole('alert').textContent).toMatch(/holds unsent text/)
 })
 
 it('what waited at such a Stop is not Queued any more, also after a reload', async () => {

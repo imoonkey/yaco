@@ -14,9 +14,11 @@ export interface ChatSession {
   stoppedAt: string | null
   /** A Stop is on its way to the terminal. */
   stopping: boolean
+  /** The `statusEnteredAt` in which a Stop left text in the input box of the terminal. */
+  heldAt: string | null
 }
 
-const EMPTY: ChatSession = { draft: '', sent: [], page: null, stoppedAt: null, stopping: false }
+const EMPTY: ChatSession = { draft: '', sent: [], page: null, stoppedAt: null, stopping: false, heldAt: null }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()
 

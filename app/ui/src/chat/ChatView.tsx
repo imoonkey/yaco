@@ -46,7 +46,7 @@ export interface ChatViewProps {
 
 export function ChatView({ session, isMobile, visible, focused, insertText, insertKey }: ChatViewProps) {
   const { name, status } = session
-  const { draft, sent, page: lastRead, stoppedAt, stopping } = useChatSession(name)
+  const { draft, sent, page: lastRead, stoppedAt, stopping, heldAt } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
   const settle = useCallback((page: Transcript) => {
@@ -63,8 +63,6 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
   })
 
   const lastItem = page?.items.at(-1)
-  /** The status in which a Stop left text in the input box of the terminal. */
-  const [heldAt, setHeldAt] = useState<string | null>(null)
   // The prompt came back unanswered: Claude logs no interrupt, and stays `processing`.
   const returned = heldAt === (session.statusEnteredAt ?? '') && lastItem?.kind === 'user'
   // After an interrupt the hooks can report `processing` for another minute. A message
@@ -82,9 +80,8 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
     if (!page || sending || stopping) return
     const id = nextId++
     setError(null)
-    setHeldAt(null)
     updateChatSession(name, s => ({
-      draft: '', sent: [...s.sent, { id, text: draft, state: 'sending', queued: working, logId: page.logId, after: page.end }],
+      heldAt: null, draft: '', sent: [...s.sent, { id, text: draft, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
     /** What is open when the message itself has its answer. */
     const answered = (s: ChatSession) => {
@@ -99,7 +96,8 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
       // log says nothing about it.
       const now = getChatSession(name)
       const refused = e instanceof ApiError && e.status < 500
-      const sameLog = page.logId === null || page.logId === now.page?.logId
+      const logId = now.sent.find(m => m.id === id)?.logId ?? null
+      const sameLog = logId === null || logId === now.page?.logId
       const open = refused || !sameLog ? now.sent : answered(now)
       const delivered = !open.some(m => m.id === id)
       updateChatSession(name, s => ({
@@ -126,9 +124,9 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
     try {
       const { inputHeld } = await interruptSession(name)
       if (!inputHeld) return
-      setHeldAt(session.statusEnteredAt ?? '')
       // What waited can be in that box now. If not, the log settles it.
       updateChatSession(name, s => ({
+        heldAt: session.statusEnteredAt ?? '',
         sent: s.sent.map(m => (m.state === 'pending' ? { ...m, state: 'unconfirmed' } : m)),
       }))
     } catch (e) {
@@ -180,7 +178,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
           onSend={() => void send()}
           onStop={working ? () => void stop() : null}
           onTab={takeSuggestion}
-          stopDisabled={sending || stoppedAt === stateKey}
+          stopDisabled={sending || stopping || stoppedAt === stateKey}
           disabled={!page || !ACCEPTS_TEXT.has(status)}
           sending={sending || stopping}
           placeholder={status === 'blocked' ? 'Answer in Terminal first' : 'Message'}
