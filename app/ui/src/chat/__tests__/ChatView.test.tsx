@@ -951,9 +951,10 @@ describe('images', () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
     mount()
     await tick()
-    await choose(file('a'))
+    await choose(file('a'), file('large', 10 * 1024 * 1024 + 1))
     expect(thumbs()).toEqual(['/u/srv-a'])
-    const warning = () => screen.queryByRole('alert')?.textContent ?? ''
+    const warning = () => screen.queryAllByRole('alert').map(alert => alert.textContent).join()
+    expect(warning()).toContain('larger than 10 MB')
     expect(warning()).toContain('a reload loses the images')
     type('look')
     expect(warning()).toContain('a reload loses the images')

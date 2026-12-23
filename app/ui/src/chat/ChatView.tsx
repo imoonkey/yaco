@@ -159,7 +159,7 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
 
   const disabled = !page || !ACCEPTS_TEXT.has(status)
   const drop = useImageDrop(name, !disabled)
-  const alert = error ?? imageError ?? (imagesUnsaved ? 'The storage of the browser is full: a reload loses the images.' : null)
+  const alert = error ?? imageError
 
   return (
     <div {...drop} data-terminal-surface data-testid="chat-view" className="chat-view h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
@@ -175,6 +175,11 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
         {status === 'blocked' && <BlockedCard session={session} />}
         {alert && (
           <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>{alert}</p>
+        )}
+        {imagesUnsaved && (
+          <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-warning)' }}>
+            The storage of the browser is full: a reload loses the images.
+          </p>
         )}
         {held !== null && (
           <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-warning)' }}>
