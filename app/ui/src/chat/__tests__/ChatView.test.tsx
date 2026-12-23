@@ -12,7 +12,7 @@ import { dictate } from '../dictation'
 import { getChatSession, updateChatSession } from '../sessionStore'
 import type { ChatItem, ChatPage } from '../transcript'
 
-const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn() }))
+const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn() }))
 vi.mock('../../hooks/useApi', () => api)
 
 const item = (offset: number, content: object) => ({ key: `${offset}:0`, ts: null, ...content }) as ChatItem
@@ -65,6 +65,8 @@ beforeEach(() => {
   api.sendToSession.mockReset().mockResolvedValue(undefined)
   api.interruptSession.mockReset().mockResolvedValue({ inputHeld: false })
   api.fetchSuggestion.mockReset().mockResolvedValue(null)
+  api.fetchComposerCatalog.mockReset().mockResolvedValue({ skillPrefix: '/', filePrefix: '@', commands: [], skills: [] })
+  api.fetchSessionFiles.mockReset().mockResolvedValue([])
 })
 afterEach(() => { vi.resetModules(); localStorage.clear(); cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 

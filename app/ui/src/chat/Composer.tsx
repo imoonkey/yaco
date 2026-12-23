@@ -2,9 +2,13 @@
 //
 // The foot row always has the same height. The list above is anchored at its
 // bottom, so a row that comes and goes would move the text that the user reads.
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
 import { useDictationField } from './dictation'
+import { PickerList } from './PickerList'
+import type { ChatItem } from './transcript'
+import { optionId, usePicker } from './usePicker'
+import { usePromptHistory } from './usePromptHistory'
 import { MicButton, TakeFailure, TakeStatus, type ChatVoice } from './VoiceTake'
 
 const MAX_HEIGHT_PX = 168
@@ -15,6 +19,8 @@ export interface ComposerProps {
   voice: ChatVoice
   draft: string
   onDraftChange: (text: string) => void
+  /** The transcript, whose prompts the Up key brings back. */
+  items: ChatItem[]
   onSend: () => void
   /** Null when there is nothing to stop. */
   onStop: (() => void) | null
@@ -33,10 +39,13 @@ export interface ComposerProps {
 }
 
 export function Composer({
-  handle, voice, draft, onDraftChange, onSend, onStop, onTab, stopDisabled, disabled, sending, placeholder, status, enterSends, focused,
+  handle, voice, draft, onDraftChange, items, onSend, onStop, onTab, stopDisabled, disabled, sending, placeholder, status, enterSends, focused,
 }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const { track, focusInput, inputProps } = useDictationField(handle, inputRef, draft)
+  const { picker, ...pickerInput } = usePicker(handle, draft, !disabled)
+  const recallPrompt = usePromptHistory(handle, draft, items)
+  const listId = useId()
   const canSend = !disabled && !sending && draft.trim() !== ''
 
   useLayoutEffect(() => {
@@ -55,9 +64,10 @@ export function Composer({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new `focusInput` is no reason to take the focus
   }, [focused, disabled])
 
-  const onKeyDown = (e: KeyboardEvent) => {
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // An IME uses Enter to accept its candidate; 229 is Safari's word for it.
     const composing = e.nativeEvent.isComposing || e.keyCode === 229
+    if (!composing && (pickerInput.onKeyDown(e) || recallPrompt(e))) return
     if (e.key === 'Tab' && !e.shiftKey && !composing && onTab) {
       e.preventDefault()
       onTab()
@@ -69,17 +79,24 @@ export function Composer({
   }
 
   return (
-    <div className="chat-composer flex flex-col" data-disabled={disabled || undefined}>
+    <div className="chat-composer relative flex flex-col" data-disabled={disabled || undefined}>
+      {picker && <PickerList id={listId} picker={picker} />}
       <textarea
         ref={inputRef}
         rows={1}
         value={draft}
         {...inputProps}
-        onChange={e => { track(e); onDraftChange(e.target.value) }}
+        onChange={e => { track(e); pickerInput.onType(e); onDraftChange(e.target.value) }}
+        onSelect={e => { track(e); pickerInput.onCaret(e) }}
+        onFocus={pickerInput.onFocus}
+        onBlur={pickerInput.onBlur}
         onKeyDown={onKeyDown}
         disabled={disabled}
         placeholder={placeholder}
         aria-label="Message"
+        aria-autocomplete="list"
+        aria-controls={picker ? listId : undefined}
+        aria-activedescendant={picker ? optionId(listId, picker.active) : undefined}
         className="w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-ui-xl outline-none"
       />
       <TakeFailure voice={voice} handle={handle} />

@@ -54,9 +54,10 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
     setSelectedIdx(0)
   }, [])
 
+  const filesOnly = useMemo(() => files.filter(entry => entry.type === 'file'), [files])
   const scored = useMemo(
-    () => fuzzySearch(files, query, recentFiles),
-    [files, query, recentFiles],
+    () => fuzzySearch(filesOnly, query, recentFiles),
+    [filesOnly, query, recentFiles],
   )
   const visible = useDeferredValue(scored)
 

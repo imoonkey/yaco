@@ -526,6 +526,31 @@
 .chat-composer textarea:focus-visible { outline: none; }
 .chat-composer textarea::placeholder { color: var(--sol-text-faint); }
 .chat-composer[data-disabled] textarea { color: var(--sol-text-disabled); cursor: not-allowed; }
+/* It covers the transcript and does not move it. `cqh` follows the keyboard of a phone. */
+.chat-view { container-type: size; }
+.chat-picker {
+  position: absolute;
+  z-index: 10;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: min(280px, 45cqh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--sol-border);
+  border-radius: 10px;
+  background: var(--sol-editor-bg);
+  box-shadow: var(--elevation-2);
+}
+.chat-picker-row { min-height: 28px; border-radius: 6px; color: var(--sol-text); }
+.chat-picker-row:hover { background: var(--sol-subtle-bg); }
+.chat-picker-row[aria-selected="true"] { background: color-mix(in srgb, var(--sol-blue) 15%, transparent); }
+.chat-picker-name { color: var(--sol-text-dark); max-width: 60%; flex-shrink: 0; }
+.chat-picker-detail { color: var(--sol-text-faint); }
+@media (pointer: coarse) {
+  .chat-picker-row { min-height: 40px; }
+}
 .chat-suggestion { color: var(--sol-text); }
 .chat-suggestion:hover { color: var(--sol-text-dark); }
 .chat-suggestion kbd {

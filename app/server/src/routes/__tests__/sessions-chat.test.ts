@@ -5,6 +5,7 @@
  *  what would reach the agent's pane. */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -238,5 +239,38 @@ describe('GET /:handle/suggestion', () => {
     expect((await get('bad%2Fname')).status).toBe(400)
     writeState('worker', 'idle')
     expect((await get('worker')).status).toBe(500)
+  })
+})
+
+describe('GET /:handle/composer and /:handle/files', () => {
+  const get = async (path: string) => {
+    const res = await sessionRoutes.request(path)
+    return { status: res.status, body: await res.json() }
+  }
+
+  it.each([['claude', '.claude', '/'], ['codex', '.agents', '$']])('reads both from the folder of a %s session', async (provider, folder, skillPrefix) => {
+    const cwd = join(home, `repo-${provider}`, 'app')
+    mkdirSync(join(cwd, folder, 'skills', 'review'), { recursive: true })
+    writeFileSync(join(cwd, folder, 'skills', 'review', 'SKILL.md'), '---\ndescription: Look at the diff\n---\n')
+    mkdirSync(join(cwd, 'src'))
+    writeFileSync(join(cwd, 'src', '计划.md'), '')
+    writeFileSync(join(cwd, '..', 'outside.md'), '')
+    execFileSync('git', ['init', '-q'], { cwd: join(cwd, '..') })
+    writeState('worker', 'idle', { provider, sessionPath: cwd })
+
+    const composer = await get('/worker/composer')
+    expect(composer).toMatchObject({ status: 200, body: { skillPrefix, skills: [{ name: 'review', description: 'Look at the diff' }] } })
+    expect(composer.body.commands.map((command: { name: string }) => command.name)).toContain('compact')
+
+    const files = await get('/worker/files')
+    expect(files.status).toBe(200)
+    expect(files.body).toContainEqual({ name: '计划.md', path: 'src/计划.md', type: 'file' })
+    expect(files.body).toContainEqual({ name: 'src', path: 'src', type: 'dir' })
+    expect(JSON.stringify(files.body)).not.toContain('outside')
+  })
+
+  it.each(['composer', 'files'])('%s answers 404 for an unknown session and 400 for a bad name', async (route) => {
+    expect((await get(`/ghost/${route}`)).status).toBe(404)
+    expect((await get(`/bad%2Fname/${route}`)).status).toBe(400)
   })
 })

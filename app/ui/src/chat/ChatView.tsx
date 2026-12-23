@@ -11,13 +11,14 @@ import { Composer } from './Composer'
 import { dictate } from './dictation'
 import { MessageList } from './MessageList'
 import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
-import { isAnswered, isCovered, unsettled, type Transcript } from './transcript'
+import { isAnswered, isCovered, unsettled, type ChatItem, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
 import type { ChatVoice } from './VoiceTake'
 
 const CONFIRM_MS = 15_000
 const STOP_LOCK_MS = 3000
+const NO_ITEMS: ChatItem[] = []
 
 const BLOCK_TITLE: Record<BlockReason, string> = {
   permission: 'Needs approval',
@@ -150,7 +151,7 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
   return (
-    <div data-terminal-surface data-testid="chat-view" className="h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
+    <div data-terminal-surface data-testid="chat-view" className="chat-view h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
       {page
         ? <MessageList key={page.epoch} page={page} sent={sent} busy={status === 'processing'} onNearStart={setNearStart} onDismiss={dismiss} />
         : (
@@ -174,6 +175,7 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
           voice={voice}
           draft={draft}
           onDraftChange={text => { setError(null); updateChatSession(name, () => ({ draft: text })) }}
+          items={page?.items ?? NO_ITEMS}
           onSend={() => void send()}
           onStop={working ? () => void stop() : null}
           onTab={takeSuggestion}

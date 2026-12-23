@@ -37,8 +37,14 @@ export function dictate(handle: string, text: string): void {
     field.waiting.push(text)
     return
   }
+  const { text: draft, caret } = spliceText(getChatSession(handle).draft, field.selection, text)
+  setDraftAt(handle, draft, caret)
+}
+
+/** Replace the draft and put the caret at `caret`. */
+export function setDraftAt(handle: string, draft: string, caret: number): void {
+  const field = fieldOf(handle)
   const before = getChatSession(handle).draft
-  const { text: draft, caret } = spliceText(before, field.selection, text)
   field.selection = { start: caret, end: caret }
   field.placeAt = caret
   updateChatSession(handle, () => ({ draft }))

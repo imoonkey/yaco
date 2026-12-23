@@ -1,6 +1,8 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult } from '../types'
+import type { ComposerCatalog } from '../chat/picker'
 import type { ChatPage } from '../chat/transcript'
+import type { SearchEntry } from '../lib/fuzzySearch'
 import { useSSERefresh } from './useSSE'
 import { ApiError } from '../lib/apiError'
 
@@ -494,6 +496,16 @@ export async function sendToSession(name: string, text: string): Promise<void> {
 /** `inputHeld`: the input box of the terminal holds text after the stop. */
 export function interruptSession(name: string): Promise<{ inputHeld: boolean }> {
   return postJson(`/sessions/${encodeURIComponent(name)}/interrupt`)
+}
+
+/** The skills and commands that a message to this agent can name. */
+export function fetchComposerCatalog(name: string, signal: AbortSignal): Promise<ComposerCatalog> {
+  return fetchJson<ComposerCatalog>(`/sessions/${encodeURIComponent(name)}/composer`, signal)
+}
+
+/** The files and folders below the working directory of this agent. */
+export function fetchSessionFiles(name: string, signal: AbortSignal): Promise<SearchEntry[]> {
+  return fetchJson<SearchEntry[]>(`/sessions/${encodeURIComponent(name)}/files`, signal)
 }
 
 /** The reply that the agent's TUI suggests now, or null. */

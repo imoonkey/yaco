@@ -7,10 +7,12 @@ The chat of a live agent session: its provider log as native text, and a compose
 - The chat/terminal setting of a device and its toggle
 - Transcript polling, page merge, tool groups, scroll behaviour
 - The composer, the life of a sent message, Stop, the blocked card, the suggested reply
+- The `@`, `/` and `$` pickers and the prompt history
 - Dictation into the draft
 
 ## Does Not Own
 
+- The skills, commands and tokens of a provider (see [../../cli/providers.md](../../cli/providers.md#composer))
 - The log parser and its record tables (see [../../cli/providers.md](../../cli/providers.md#chat-transcript))
 - The routes (see [../backend/routes.md](../backend/routes.md))
 - Audio capture, transcription and the compose tray (see [../frontend/hooks.md](../frontend/hooks.md#usevoicets-510-lines))
@@ -18,7 +20,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -77,6 +79,24 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 **Text in the input box of the terminal.** A send would join it. `yaco agent send` refuses instead (409), and the text returns to the draft with the reason. After a Stop, the server looks at the box once. If it holds text, Chat says so until the agent answers again or a message is sent, and all messages that waited say "Not confirmed. Check Terminal.": they can be in that box. The user sends or deletes the text in Terminal.
 
 **Suggested reply.** Claude Code can show a next prompt as dim text in its empty input box. It is only on the screen. `useSuggestion` asks for it 1, 3 and 8 s after the session became idle, for a visible chat only, and three times at most for each idle period: each look is a tmux process. The foot row shows it while the draft is empty. A tap, or Tab in the input, puts it in the draft; it is never sent by itself. During a voice take the row shows the take, and Tab takes nothing. A pane that is too narrow cuts it off, and then there is none. Codex has no such feature.
+
+## Pickers
+
+| Typed | List |
+|---|---|
+| `@` at the start of a word | files and folders below the working directory of the session |
+| `/` at the start of the draft | commands and skills |
+| `/` at the start of a later word | skills. A second `/` makes it a path, and the list closes |
+| `$` at the start of a word, only if skills of the provider start with `$` | skills. `$HOME`, `$5`, `$(pwd)` and `$?` are shell and open nothing |
+
+A choice puts the token of the provider and one space in the place of the whole word. It never sends. Thus `/rev` and the skill `code-review` give `/code-review` in Claude and `$code-review` in Codex. A file is `@path` in Claude and `path` in Codex, in quotes if it has a space. The tokens, skills and commands come from `GET /api/sessions/:handle/composer`; the UI has no rule for a provider.
+
+- **Keys.** Up and Down move, Enter and Tab choose, Escape closes the list for that word. With an open list, Enter never sends and Tab does not take the suggested reply. A key that an IME uses does nothing in the list.
+- **When it opens.** Only for text that the user types. A draft that comes back, a recalled prompt or dictated text opens nothing. It closes when the caret leaves the word or the input loses the focus. Without a match there is no list, and Enter sends.
+- **Phone.** A tap on a row does not take the focus, so the keyboard stays open. The list covers the transcript above the composer and does not move it. Its height is at most 45% of the chat, which follows the keyboard.
+- **Data.** `usePicker` reads the catalog each time that the input takes the focus, and the files each time that a file list opens. The last answer is shown at once.
+
+**Prompt history.** Up in an empty draft gives the previous prompt of the session, Up again an older one. Down goes forward, and after the newest the draft is empty. The prompts are the `user` items of the pages that are loaded. In a draft that the user wrote or changed, or with the caret inside a recalled prompt, the arrows move the caret.
 
 ## Dictation
 

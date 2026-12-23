@@ -9,6 +9,8 @@ import { dictate } from '../dictation'
 import { getChatSession, updateChatSession, useChatSession } from '../sessionStore'
 import type { ChatVoice } from '../VoiceTake'
 
+vi.mock('../../hooks/useApi', () => ({ fetchComposerCatalog: () => new Promise(() => {}), fetchSessionFiles: () => new Promise(() => {}) }))
+
 const VOICE: ChatVoice = { ...DEFAULT_WORKSPACE_VOICE.chat, available: true }
 let handle = ''
 let n = 0
@@ -19,7 +21,7 @@ function Harness({ voice, focused, working }: { voice: ChatVoice; focused: boole
     <Composer
       handle={handle} voice={voice} draft={draft}
       onDraftChange={text => updateChatSession(handle, () => ({ draft: text }))}
-      onSend={() => {}} onTab={null} onStop={working ? () => {} : null} stopDisabled={false} disabled={false} sending={false}
+      items={[]} onSend={() => {}} onTab={null} onStop={working ? () => {} : null} stopDisabled={false} disabled={false} sending={false}
       placeholder="" status="Working…" enterSends focused={focused}
     />
   )
