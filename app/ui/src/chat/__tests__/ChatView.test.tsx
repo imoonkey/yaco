@@ -199,6 +199,34 @@ describe('sending', () => {
     expect(screen.queryByTestId('chat-sent')).toBeNull()
     expect(button('Send').disabled).toBe(false)
   })
+  it.each([
+    ['arrives', 'next', undefined],
+    ['is refused', 'continue\nnext', 'Not sent: waits for an answer'],
+    ['fails after it arrived', 'next', undefined],
+  ])('a record with the same text settles nothing until the request %s', async (outcome, text, alert) => {
+    let settle = () => {}
+    api.sendToSession.mockReturnValueOnce(new Promise<void>((resolve, reject) => {
+      settle = outcome === 'arrives' ? resolve
+        : () => reject(outcome === 'is refused' ? new ApiError(409, { error: 'waits for an answer' }) : new Error('timeout'))
+    }))
+    mount()
+    await tick()
+    type('continue')
+    enter()
+    type('next')
+    log = { ...log, items: [...log.items, user(10, 'continue')], end: 20 }
+    await tick(1000)
+    expect(screen.getAllByText('continue')).toHaveLength(1)
+    enter()
+    expect(button('Send').disabled).toBe(true)
+    expect(api.sendToSession).toHaveBeenCalledTimes(1)
+    settle()
+    await tick()
+    expect(input().value).toBe(text)
+    expect(screen.queryByRole('alert')?.textContent).toBe(alert)
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+    expect(button('Send').disabled).toBe(false)
+  })
   it('keeps waiting for the log over a switch of view', async () => {
     const { unmount } = mount()
     await tick()

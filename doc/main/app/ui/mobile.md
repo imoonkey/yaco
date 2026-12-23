@@ -165,6 +165,10 @@ The bottom project tab bar applies `padding-bottom: var(--safe-area-bottom)` (de
 
 iOS Safari auto-zooms the viewport when an editable element receives focus if its computed `font-size < 16px`. The app keeps a dense layout (e.g. the 13px CodeMirror editor, a `contenteditable` div that a form-input font rule wouldn't cover), so instead of enlarging fonts it sets `maximum-scale=1.0` in the viewport meta. This caps auto-scaling at 1, suppressing the focus zoom across the whole page while keeping fonts at their designed size. `user-scalable` is left default, so iOS still permits manual pinch-zoom (Android honors `maximum-scale` literally and disables pinch there).
 
+## Toasts
+
+On a narrow screen, toasts sit 96px above the bottom edge (`mobileOffset` in `ui/src/App.tsx`), so that they do not cover Stop and Send of the chat composer.
+
 ## Overscroll
 
 `overscroll-behavior: none` on html/body prevents browser swipe-back gesture and bounce effects.

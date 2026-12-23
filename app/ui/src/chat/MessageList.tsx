@@ -91,7 +91,7 @@ export function MessageList({ page, sent, onNearStart, onDismiss }: MessageListP
                 : <Message item={block.item} />}
             </div>
           ))}
-          {tail.sent.map(message => <SentBubble key={message.id} message={message} onDismiss={onDismiss} />)}
+          {tail.sent.map(message => !message.seen && <SentBubble key={message.id} message={message} onDismiss={onDismiss} />)}
           {blocks.length === 0 && tail.sent.length === 0 && !hasOlder && (
             <p className="py-8 text-center text-ui-lg" style={{ color: 'var(--sol-text)' }}>No messages yet</p>
           )}

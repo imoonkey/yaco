@@ -78,14 +78,18 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
       updateChatSession(name, s => ({
         sent: s.sent.flatMap(m => {
           if (m.id !== id) return m
-          // The log changed on the way, so nothing can confirm it any more.
-          return m.logId !== null && m.logId !== s.logId ? [] : { ...m, state: 'pending' as const }
+          // Confirmed on the way, or by nothing any more: the log changed.
+          return m.seen || (m.logId !== null && m.logId !== s.logId) ? [] : { ...m, state: 'pending' as const }
         }),
       }))
     } catch (e) {
-      // A request can fail after its text arrived; the log has settled it then.
-      if (!getChatSession(name).sent.some(m => m.id === id)) return
-      updateChatSession(name, s => ({ sent: s.sent.filter(m => m.id !== id), draft: joinDraft(draft, s.draft) }))
+      // A request can fail after its text arrived, but a refusal comes before it.
+      const refused = e instanceof ApiError && e.status === 409
+      const delivered = !refused && getChatSession(name).sent.some(m => m.id === id && m.seen)
+      updateChatSession(name, s => ({
+        sent: s.sent.filter(m => m.id !== id), draft: delivered ? s.draft : joinDraft(draft, s.draft),
+      }))
+      if (delivered) return
       setError(`Not sent: ${errorText(e)}`)
     }
   }

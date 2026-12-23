@@ -483,6 +483,8 @@ function App() {
 
       <Toaster
         position="bottom-right"
+        // Above the chat composer, whose Stop and Send are at the bottom of a phone.
+        mobileOffset={{ bottom: 'calc(96px + env(safe-area-inset-bottom))' }}
         toastOptions={{
           style: {
             background: 'var(--sol-editor-bg)',

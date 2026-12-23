@@ -113,6 +113,9 @@ export interface SentMessage {
   /** The log and its end when the message was sent: it is recorded after that. */
   logId: string | null
   after: number
+  /** The log shows this text although the request is still out. Another client can
+   *  have sent the same, so only the answer to the request settles the message. */
+  seen?: true
 }
 
 const normalized = (text: string) => text.replace(/\s+/g, ' ').trim()
@@ -125,16 +128,16 @@ const normalized = (text: string) => text.replace(/\s+/g, ' ').trim()
 export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
   let floor = 0
   const open = sent.flatMap(message => {
-    if (message.logId !== null && message.logId !== page.logId) {
-      return message.state === 'sending' ? [message] : []
-    }
+    const sending = message.state === 'sending'
+    if (message.logId !== null && message.logId !== page.logId) return sending ? [message] : []
+    if (message.seen) return [message]
     const after = Math.max(message.after, floor)
     const text = normalized(message.text)
     const match = page.items.find(item =>
       item.kind === 'user' && offsetOf(item) >= after && normalized(item.text) === text)
     if (match) {
       floor = offsetOf(match) + 1
-      return []
+      return sending ? [{ ...message, seen: true as const }] : []
     }
     return [after === message.after && message.logId === page.logId ? message : { ...message, after, logId: page.logId }]
   })
