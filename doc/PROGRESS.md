@@ -7,6 +7,10 @@
 - **Why:** a waiting message was visible nowhere after a reload, and text from two places became one message.
 - **Verification:** live Claude and Codex sessions at phone and desktop size: two waiting messages, Stop, `/compact`, reload, text typed in the terminal.
 
+## 2026-12-23: Phone notifications come in at the top
+
+- Toasts of the mobile layouts are below the tab bar and the pane header. At the bottom they covered the newest messages and the "New messages" pill of Chat.
+
 ## 2026-12-23: E2E has its own tmux server; a new shell stays in the list
 
 - The Playwright suite no longer uses the default tmux server, which hosts the user's sessions. That server (3.5a) crashed during a suite run and ended all of them; the crash needs a client whose session is just destroyed, which the suite does all the time.
