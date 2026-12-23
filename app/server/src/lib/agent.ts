@@ -16,6 +16,7 @@ import { buildChildProcessEnv } from './ssh-auth'
 import { cancelAgentOutput } from './channels/agent-output'
 import {
   YACO_AGENT_COMMAND_TIMEOUT_MS,
+  YACO_AGENT_SEND_TIMEOUT_MS,
   YACO_AGENT_STATUS_TIMEOUT_MS,
   AGENT_SESSIONS_DIR,
   YACO_PATH,
@@ -179,10 +180,10 @@ function parseFailureEnvelope(tail: string): { code: string; message: string } |
  *  or non-zero exit. Per app↔CLI contract, every spawn from app/server
  *  uses `--json` so failures surface as parseable envelopes on stderr
  *  rather than free-form text. */
-async function runYacoAgentJson(args: string[], timeoutMs: number, what: string): Promise<unknown> {
+async function runYacoAgentJson(args: string[], timeoutMs: number, what: string, input?: string): Promise<unknown> {
   let raw: string
   try {
-    raw = await spawnOutput(YACO_PATH, args, timeoutMs)
+    raw = await spawnOutput(YACO_PATH, args, timeoutMs, input)
   } catch (e) {
     // Non-zero exit path: spawnOutput's rejection carries `exit <code>: <stderr>`.
     // The stderr usually holds the failure envelope when --json was set, so try
@@ -231,14 +232,16 @@ export async function fetchAllSessionsFromCli(
   return (data as unknown[]).filter(isUsableRow).filter(row => known.has(row.project))
 }
 
-/** Send a message to an agent session via `yaco agent send`. */
+/** Send a message to an agent session via `yaco agent send`. The text goes
+ *  through stdin: as an argument, one that starts with `-` parses as a flag. */
 export async function sendToSession(handle: string, message: string): Promise<void> {
   validateSessionName(handle)
-  // execSync.*'yaco agent send <handle> <message> --json'
+  // execSync.*'yaco agent send <handle> --stdin --json'
   await runYacoAgentJson(
-    ['agent', 'send', handle, message, '--json'],
-    YACO_AGENT_COMMAND_TIMEOUT_MS,
+    ['agent', 'send', handle, '--stdin', '--json'],
+    YACO_AGENT_SEND_TIMEOUT_MS,
     'agent send',
+    message,
   )
 }
 
@@ -463,13 +466,13 @@ export async function renameAgentSession(oldHandle: string, newHandle: string): 
 }
 
 /** Collect stdout from a spawned process */
-function spawnOutput(cmd: string, args: string[], timeoutMs: number, cwd?: string): Promise<string> {
+function spawnOutput(cmd: string, args: string[], timeoutMs: number, input = ''): Promise<string> {
   return new Promise((resolve, reject) => {
     const proc = spawn(cmd, args, {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      cwd,
       env: buildChildProcessEnv(),
     })
+    proc.stdin.on('error', () => { /* closed before we could write; `close` reports why */ })
+    proc.stdin.end(input)
     let out = ''
     let err = ''
     proc.stdout.on('data', (chunk: Buffer) => { out += chunk.toString() })

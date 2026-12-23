@@ -302,6 +302,11 @@ export async function pasteTextToSession(sessionName: string, text: string): Pro
   }
 }
 
+/** Press Escape once in a session's pane. */
+export async function sendEscapeToSession(sessionName: string): Promise<void> {
+  await runTmux(['send-keys', '-t', tmuxPaneTarget(sessionName), 'Escape'])
+}
+
 /** Plain text of a session's pane: the last `lines` lines of scrollback plus the
  *  visible screen, soft-wrapped lines joined back together (`-J`) so copied text
  *  reads as the program wrote it, trailing blank lines dropped. */

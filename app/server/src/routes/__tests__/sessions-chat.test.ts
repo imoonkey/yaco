@@ -1,0 +1,166 @@
+/** Chat routes: transcript pages, send and interrupt.
+ *
+ *  Real state files and a real provider log under a temporary HOME; `yaco` and
+ *  `tmux` are stubs that record their argv and stdin, so the tests see exactly
+ *  what would reach the agent's pane. */
+
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const originalEnv = { ...process.env }
+const CWD = '/tmp/yaco-app-chat'
+
+let home: string
+let calls: string
+let sessionRoutes: typeof import('../sessions').sessionRoutes
+
+function stub(path: string, body: string): void {
+  writeFileSync(path, `#!/usr/bin/env bash\n${body}\n`)
+  chmodSync(path, 0o755)
+}
+
+function writeState(handle: string, status: string, extra: object = {}): void {
+  writeFileSync(join(home, 'yaco', 'sessions', `${handle}.json`), JSON.stringify({
+    handle, provider: 'claude', sessionPath: CWD, sessionId: `id-${handle}`, pid: 1, status,
+    createdAt: new Date(0).toISOString(), ...extra,
+  }))
+}
+
+function recorded(name: string): string | null {
+  const path = join(calls, name)
+  return existsSync(path) ? readFileSync(path, 'utf-8') : null
+}
+
+const post = (path: string, body?: unknown) => sessionRoutes.request(path, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: typeof body === 'string' ? body : JSON.stringify(body),
+})
+
+beforeAll(async () => {
+  home = mkdtempSync(join(tmpdir(), 'yaco-app-chat-'))
+  calls = join(home, 'calls')
+  const bin = join(home, 'bin')
+  mkdirSync(join(home, 'yaco', 'sessions'), { recursive: true })
+  mkdirSync(bin)
+  stub(join(bin, 'yaco'), `
+    printf '%s\\n' "$@" > '${calls}/yaco.argv'
+    cat > '${calls}/yaco.stdin'
+    [ -e '${calls}/fail' ] && { echo '{"ok":false,"error":{"code":"INTERNAL","message":"no pane"}}' >&2; exit 5; }
+    echo '{"ok":true,"data":{}}'`)
+  stub(join(bin, 'tmux'), `printf '%s\\n' "$*" >> '${calls}/tmux.argv'`)
+  process.env.HOME = home
+  process.env.YACO_HOME = join(home, 'yaco')
+  process.env.YACO_PATH = join(bin, 'yaco')
+  process.env.PATH = `${bin}:${originalEnv.PATH}`
+  ;({ sessionRoutes } = await import('../sessions'))
+})
+
+beforeEach(() => {
+  rmSync(calls, { recursive: true, force: true })
+  mkdirSync(calls)
+})
+
+afterAll(() => {
+  process.env = originalEnv
+  rmSync(home, { recursive: true, force: true })
+})
+
+describe('GET /:handle/chat', () => {
+  beforeAll(() => {
+    writeState('reader', 'idle')
+    const dir = join(home, '.claude', 'projects', CWD.replace(/[^a-zA-Z0-9-]/g, '-'))
+    mkdirSync(dir, { recursive: true })
+    const line = (text: string) => `${JSON.stringify({ type: 'user', message: { content: text } })}\n`
+    writeFileSync(join(dir, 'id-reader.jsonl'), line('one') + line('two'))
+  })
+
+  it('returns the newest page, an older page and an empty poll', async () => {
+    const res = await sessionRoutes.request('/reader/chat')
+    expect(res.status).toBe(200)
+    const page = await res.json()
+    expect(page).toMatchObject({
+      logId: 'id-reader', start: 0, items: [{ key: '0:0', kind: 'user', text: 'one' }, { kind: 'user', text: 'two' }],
+    })
+
+    const second = Number(page.items[1].key.split(':')[0])
+    const older = await (await sessionRoutes.request(`/reader/chat?before=${second}`)).json()
+    expect(older).toMatchObject({ start: 0, end: second, items: [{ text: 'one' }] })
+
+    const poll = await (await sessionRoutes.request(`/reader/chat?after=${page.end}`)).json()
+    expect(poll).toEqual({ logId: 'id-reader', items: [], start: page.end, end: page.end })
+  })
+
+  it('returns an empty page for a session that has no log', async () => {
+    writeState('fresh', 'starting')
+    const res = await sessionRoutes.request('/fresh/chat')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ logId: null, items: [], start: 0, end: 0 })
+  })
+
+  it.each(['before=-1', 'after=1.5', 'before=x', 'after=', 'after=1e3', 'before=99999999999999999999', 'before=1&after=1'])(
+    'rejects %s with 400', async (query) => {
+      expect((await sessionRoutes.request(`/reader/chat?${query}`)).status).toBe(400)
+    })
+
+  it('answers 404 for an unknown session and 400 for an invalid name', async () => {
+    expect((await sessionRoutes.request('/ghost/chat')).status).toBe(404)
+    expect((await sessionRoutes.request('/bad%2Fname/chat')).status).toBe(400)
+  })
+})
+
+describe('POST /:handle/send', () => {
+  it.each(['--json is a flag\n  second line\n', '-n', '--stdin'])('sends %j verbatim through stdin', async (text) => {
+    writeState('worker', 'idle')
+    expect((await post('/worker/send', { text })).status).toBe(200)
+    expect(recorded('yaco.argv')).toBe('agent\nsend\nworker\n--stdin\n--json\n')
+    expect(recorded('yaco.stdin')).toBe(text)
+  })
+
+  it('sends while the agent is processing', async () => {
+    writeState('worker', 'processing')
+    expect((await post('/worker/send', { text: 'queue this' })).status).toBe(200)
+    expect(recorded('yaco.stdin')).toBe('queue this')
+  })
+
+  it.each(['permission', 'question', 'trust'])('refuses with 409 while blocked on %s, and sends nothing', async (blockReason) => {
+    writeState('worker', 'blocked', { blockReason })
+    expect((await post('/worker/send', { text: 'yes' })).status).toBe(409)
+    expect(recorded('yaco.argv')).toBeNull()
+  })
+
+  it.each([{}, { text: '' }, { text: ' \n' }, { text: 5 }, null, '{bad'])('rejects body %j with 400', async (body) => {
+    writeState('worker', 'idle')
+    expect((await post('/worker/send', body)).status).toBe(400)
+    expect(recorded('yaco.argv')).toBeNull()
+  })
+
+  it('answers 404 for an unknown session and 500 with the reason when the send fails', async () => {
+    expect((await post('/ghost/send', { text: 'hi' })).status).toBe(404)
+    writeState('worker', 'idle')
+    writeFileSync(join(calls, 'fail'), '')
+    const res = await post('/worker/send', { text: 'hi' })
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toContain('no pane')
+  })
+})
+
+describe('POST /:handle/interrupt', () => {
+  it('presses Escape once', async () => {
+    writeState('worker', 'processing')
+    expect((await post('/worker/interrupt')).status).toBe(200)
+    expect(recorded('tmux.argv')).toBe('send-keys -t =worker: Escape\n')
+  })
+
+  it.each(['idle', 'blocked', 'starting', 'crashed'])('refuses with 409 while %s, and presses nothing', async (status) => {
+    writeState('worker', status)
+    expect((await post('/worker/interrupt')).status).toBe(409)
+    expect(recorded('tmux.argv')).toBeNull()
+  })
+
+  it('answers 404 for an unknown session', async () => {
+    expect((await post('/ghost/interrupt')).status).toBe(404)
+  })
+})

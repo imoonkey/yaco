@@ -15,14 +15,11 @@
  *  Reverting the cutover is a one-import change: `yaco agent messages` is
  *  unchanged and still the supported surface. */
 
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { readMessageRows, validateName } from 'yaco-cli/core/agent/messages'
 import { isErr } from 'yaco-cli/core/result'
 import { CliError } from 'yaco-cli/core/errors'
-import { AGENT_SESSIONS_DIR } from '../constants'
 import { validateSessionName } from '../session-names'
-import type { AgentSessionState } from '../agent'
+import { readSessionState } from '../session-state'
 
 /** The message the channel renders as `messages failed: <message>`.
  *
@@ -33,17 +30,6 @@ import type { AgentSessionState } from '../agent'
  *  implementation detail. */
 function messagesFailure(code: string, message: string): Error {
   return new Error(`yaco agent messages failed [${code}]: ${message}`)
-}
-
-/** One session's state file. Mirrors the CLI's own `readState`: a missing or
- *  unparseable file is "no such session", never a thrown error. */
-async function readSessionState(handle: string): Promise<AgentSessionState | null> {
-  try {
-    const raw = await readFile(join(AGENT_SESSIONS_DIR, `${handle}.json`), 'utf-8')
-    return JSON.parse(raw) as AgentSessionState
-  } catch {
-    return null
-  }
 }
 
 /** Last `n` assistant **prose** messages (full text), oldest-first, read from

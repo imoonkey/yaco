@@ -111,14 +111,14 @@ interface ClaudeBlock {
   input?: { questions?: ClaudeQuestion[] };
 }
 
-interface ClaudeQuestion {
+export interface ClaudeQuestion {
   question?: string;
   header?: string;
   options?: { label?: string; description?: string }[];
 }
 
 /** Render an AskUserQuestion tool input as the `question` event text. */
-function formatQuestion(questions: ClaudeQuestion[]): string {
+export function formatQuestion(questions: ClaudeQuestion[]): string {
   const blocks = questions.map((q) => {
     const head = q.question?.trim() || q.header?.trim() || "(no question text)";
     const opts = (q.options ?? [])
@@ -300,21 +300,17 @@ function codexSessionsRoot(): string {
   return join(userHome(), ".codex", "sessions");
 }
 
-/** Walk ~/.codex/sessions/YYYY/MM/DD from the newest day back, yielding **one**
- *  rollout per day: the first by name among that day's files naming this session.
+/** Walk ~/.codex/sessions/YYYY/MM/DD from the newest day back, yielding for each
+ *  day that has any the rollouts naming this session, oldest first.
  *
- *  Lazy on purpose. A caller that wants "the session's rollout" takes the first
- *  value and the walk stops there, paying exactly what a return-on-first-hit
- *  search paid and choosing exactly the file it chose. A caller that has to
- *  *judge* each candidate — the summary read, which keeps looking when a rollout
- *  yields no label — resumes the same walk instead of reimplementing it.
+ *  One session can own several: Codex opens a new segment
+ *  (`rollout-<time>-<sessionId>_<segmentId>.jsonl`) when the user rewinds, also
+ *  within one day, and never writes to the previous one again.
  *
- *  One per day rather than all of them, deliberately: the days are descending
- *  but a day's filenames sort ascending, so yielding every match would hand a
- *  later same-day file precedence over an earlier one *and* over every older
- *  day. One-per-day is the selection this walk has always made; only the
- *  continuation past a day is new. */
-async function* codexLogPaths(sessionId: string): AsyncGenerator<string> {
+ *  Lazy on purpose: a caller that wants the live rollout takes the first day and
+ *  the walk stops there; the summary read, which keeps looking when a rollout
+ *  yields no label, resumes the same walk instead of reimplementing it. */
+async function* codexLogDays(sessionId: string): AsyncGenerator<string[]> {
   const root = codexSessionsRoot();
   if (!existsSync(root)) return;
   const descending = async (dir: string, pattern: RegExp): Promise<string[]> =>
@@ -326,9 +322,10 @@ async function* codexLogPaths(sessionId: string): AsyncGenerator<string> {
         const monthDir = join(yearDir, month);
         for (const day of await descending(monthDir, /^\d{2}$/)) {
           const dayDir = join(monthDir, day);
-          const files = (await readdir(dayDir)).sort();
-          const hit = files.find((f) => f.includes(sessionId) && f.endsWith(".jsonl"));
-          if (hit) yield join(dayDir, hit);
+          const hits = (await readdir(dayDir))
+            .filter((f) => f.includes(sessionId) && f.endsWith(".jsonl"))
+            .sort();
+          if (hits.length > 0) yield hits.map((f) => join(dayDir, f));
         }
       }
     }
@@ -416,23 +413,25 @@ export function resolveClaudeLogPath(session: LogTarget): string | null {
   return hasResolvedId(session) ? claudeLogPath(session) : null;
 }
 
-/** Resolve the Codex rollout path for a session, or null until its id resolves
- *  and a rollout file exists. */
+/** Resolve the rollout Codex writes to now — the newest one naming the session —
+ *  or null until its id resolves and a rollout file exists. */
 export async function resolveCodexLogPath(
   session: Pick<SessionState, "sessionId">,
 ): Promise<string | null> {
-  for await (const path of resolveCodexLogPaths(session)) return path;
+  if (!hasResolvedId(session)) return null;
+  for await (const rollouts of codexLogDays(session.sessionId)) return rollouts.at(-1)!;
   return null;
 }
 
-/** Every Codex rollout naming this session, newest first, for a caller that has
- *  to judge each one rather than take the newest. Yields nothing until the id
- *  resolves. */
+/** One Codex rollout per day naming this session, newest day first, for a caller
+ *  that has to judge each one rather than take the live one. It is the first of
+ *  its day: a label is the *opening* prompt, and a later segment of that day
+ *  must not take precedence over it. Yields nothing until the id resolves. */
 export async function* resolveCodexLogPaths(
   session: Pick<SessionState, "sessionId">,
 ): AsyncGenerator<string> {
   if (!hasResolvedId(session)) return;
-  yield* codexLogPaths(session.sessionId);
+  for await (const rollouts of codexLogDays(session.sessionId)) yield rollouts[0]!;
 }
 
 function parseCodexTurnLine(line: string): TranscriptTurnState | null {

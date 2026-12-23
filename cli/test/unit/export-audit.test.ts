@@ -379,6 +379,36 @@ const EXPECTED: Record<string, ExpectedExport> = {
       ],
     },
   },
+  // The one chat-transcript read. It pages by byte offset, so its cost follows
+  // the page and not the log. Its closure is the provider log-path half of
+  // `providers/output.ts` plus the line parser; the record parsers stay module
+  // exports, because a published one would be a second way into a log.
+  "./core/agent/transcript": {
+    files: [
+      "src/lib/core/agent/model.ts",
+      "src/lib/core/agent/providers/output.ts",
+      "src/lib/core/agent/providers/provider-home.ts",
+      "src/lib/core/agent/providers/transcript-items.ts",
+      "src/lib/core/agent/providers/transcript.ts",
+      "src/lib/core/agent/words.ts",
+      "src/lib/core/errors.ts",
+      "src/lib/core/project/encode.ts",
+      "src/lib/core/result.ts",
+    ],
+    externals: ["node:crypto", "node:fs", "node:fs/promises", "node:os", "node:path"],
+    names: {
+      "src/lib/core/agent/providers/transcript-items.ts": [
+        "ChatContent",
+        "ToolAction",
+      ],
+      "src/lib/core/agent/providers/transcript.ts": [
+        "ChatCursor",
+        "ChatItem",
+        "ChatPage",
+        "readChatPage",
+      ],
+    },
+  },
   "./core/worktree": {
     files: [
       "src/lib/core/errors.ts",

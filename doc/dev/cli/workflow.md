@@ -228,6 +228,7 @@ node cli/test/bench/history-stall.ts --routes spawn-noop,subprocess,in-process -
 # the control-separation table — qualitative; prints NOT THE GATE
 node cli/test/bench/history-stall.ts --scale 1
 node cli/test/bench/history-stall.ts --sqlite-probe --home ~   # the windowed query's own cost + plan
+node cli/test/bench/transcript-bench.ts claude <log.jsonl>   # chat page on a real log (or: codex)
 node cli/test/bench/message-read-bench.mjs        # needs `npm run build` — it spawns bin/yaco.mjs
 ```
 

@@ -2,11 +2,12 @@
 
 > What `yaco-cli` may publish for in-process use, and the audit that decides it.
 
-Last updated: 2026-09-17 (yaco-dir-layout: `core/paths` publishes the fixed-layout constants, `core/worktree`'s closure gains `paths/project.ts`; prior history-read-land) · Code: `cli/test/unit/export-audit.test.ts`, `cli/test/helpers/export-closure.ts`, `cli/test/bench/{history,summary}-stall.ts` · Parent: [README.md](README.md)
+Last updated: 2026-12-23 (`core/agent/transcript`, the chat page read; prior: 2026-09-17 yaco-dir-layout: `core/paths` publishes the fixed-layout constants, `core/worktree`'s closure gains `paths/project.ts`; prior history-read-land) · Code: `cli/test/unit/export-audit.test.ts`, `cli/test/helpers/export-closure.ts`, `cli/test/bench/{history,summary}-stall.ts` · Parent: [README.md](README.md)
 
-`app/server` imports all eight exported subpaths in process today —
+`app/server` imports all exported subpaths in process today —
 `core/paths`, `core/task`, `core/agent`, `core/agent/messages`,
-`core/agent/summaries`, `core/worktree`, and the `core/result` / `core/errors`
+`core/agent/summaries`, `core/agent/transcript`, `core/agent/tmux-escape`,
+`core/worktree`, and the `core/result` / `core/errors`
 failure vocabulary that shared reads answer in. Each import is a piece of the
 CLI running inside the app's event loop, under the app's lifetime — so what an
 export may *contain* is a contract, not a preference. The six rules below come
@@ -129,6 +130,20 @@ the message read reaches `output.ts` for provider log paths. The tailer is now
   `history.ts`, whose provider scans are unbounded, nor `session-state.ts`,
   which is a mutation module: the sessions are explicit inputs.
   -> See: [providers.md](providers.md#session-summaries)
+
+- **`core/agent/transcript`** publishes one verb, `readChatPage`, and the shape of
+  its cursor, page and items. The record parsers (`providers/transcript-items.ts`)
+  stay module exports. The read pages by byte offset, so its cost follows the page
+  and not the log: at most 8 MB scanned, or one larger record. It has no subprocess
+  route to compare with, so its bound is stated directly. `test/bench/transcript-bench.ts`,
+  worst of 20 warm samples unless noted:
+
+  | log | tail p50, cold cache (5 samples) | tail p50, warm | older page, max | empty poll p50 | longest event-loop stall |
+  |---|---:|---:|---:|---:|---:|
+  | Claude, 461 MB | 11.7 ms | 6.1 ms | 45.8 ms | 0.4 ms | 8.5 ms |
+  | Codex, 340 MB | 37.8 ms | 13.3 ms | 33.4 ms | 0.8 ms | 21.2 ms |
+
+  -> See: [providers.md](providers.md#chat-transcript)
 
 - **`core/agent`** publishes the pure session projection, the provider catalog,
   and one read. The catalog is the only part of the provider registry an

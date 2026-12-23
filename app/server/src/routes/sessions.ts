@@ -4,11 +4,14 @@ import { getHistory } from '../lib/history'
 import { closeAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, startAgentSession } from '../lib/agent'
 import { loadProjects } from '../lib/projects'
 import { invalidateSummaryCache, resolveSessionSummaries } from '../lib/session-summary'
-import { captureSessionText, closeShellSession, listShellSessions, startShellSession } from '../lib/terminal'
+import { captureSessionText, closeShellSession, listShellSessions, sendEscapeToSession, startShellSession } from '../lib/terminal'
 import { SESSION_NAME_RE } from '../lib/session-names'
+import { readSessionState } from '../lib/session-state'
+import { fail } from '../lib/response'
 import { extractWorktreeSlug } from '../lib/worktree'
 import { isPathDescendantOrEqual } from '../lib/agent'
 import { emitRefresh } from '../lib/notify'
+import { readChatPage, type ChatCursor } from 'yaco-cli/core/agent/transcript'
 import { WORKTREES_DIR } from 'yaco-cli/core/paths'
 import { join } from 'node:path'
 
@@ -147,6 +150,60 @@ app.get('/:handle/text', async (c) => {
     return c.json({ text })
   } catch (e) {
     return c.json({ error: e instanceof Error ? e.message : String(e) }, 500)
+  }
+})
+
+/** The page a chat request asks for: none is the newest, null is a bad request. */
+function parseChatCursor(before: string | undefined, after: string | undefined): ChatCursor | undefined | null {
+  if (before === undefined && after === undefined) return undefined
+  if (before !== undefined && after !== undefined) return null
+  const raw = (before ?? after)!
+  const offset = Number(raw)
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(offset)) return null
+  return before !== undefined ? { before: offset } : { after: offset }
+}
+
+/** One page of an agent session's chat, read from its provider log. */
+app.get('/:handle/chat', async (c) => {
+  const handle = c.req.param('handle')
+  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
+  const cursor = parseChatCursor(c.req.query('before'), c.req.query('after'))
+  if (cursor === null) return fail(c, 400, 'give at most one of before and after, as a byte offset')
+  const state = await readSessionState(handle)
+  if (!state) return fail(c, 404, `no agent session named "${handle}"`)
+  const page = await readChatPage(state, cursor)
+  return page.ok ? c.json(page.value) : fail(c, 500, page.message)
+})
+
+app.post('/:handle/send', async (c) => {
+  const handle = c.req.param('handle')
+  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
+  const body = await c.req.json<{ text?: unknown } | null>().catch(() => null)
+  const text = body?.text
+  if (typeof text !== 'string' || !text.trim()) return fail(c, 400, 'text required')
+  const state = await readSessionState(handle)
+  if (!state) return fail(c, 404, `no agent session named "${handle}"`)
+  // A send ends with Enter, and in a permission dialog Enter approves.
+  if (state.status === 'blocked') return fail(c, 409, 'session waits for an answer in its terminal')
+  try {
+    await sendToSession(handle, text)
+    return c.json({})
+  } catch (e) {
+    return fail(c, 500, e instanceof Error ? e.message : String(e))
+  }
+})
+
+app.post('/:handle/interrupt', async (c) => {
+  const handle = c.req.param('handle')
+  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
+  const state = await readSessionState(handle)
+  if (!state) return fail(c, 404, `no agent session named "${handle}"`)
+  if (state.status !== 'processing') return fail(c, 409, 'session is not processing')
+  try {
+    await sendEscapeToSession(handle)
+    return c.json({})
+  } catch (e) {
+    return fail(c, 500, e instanceof Error ? e.message : String(e))
   }
 })
 

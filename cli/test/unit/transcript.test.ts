@@ -1,0 +1,238 @@
+/** Paging tests for `readChatPage`: byte ranges, joins, fallbacks, log lookup. */
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PENDING_SESSION_ID, type SessionState } from "../../src/lib/core/agent/model.ts";
+import { listProviderIds } from "../../src/lib/core/agent/providers/index.ts";
+import {
+  readChatPage,
+  type ChatCursor,
+  type ChatItem,
+  type ChatPage,
+} from "../../src/lib/core/agent/providers/transcript.ts";
+import { encodeClaudeCwd } from "../../src/lib/core/project/encode.ts";
+
+const MB = 1024 * 1024;
+const CWD = "/work/demo";
+const SESSION_ID = "11111111-2222-3333-4444-555555555555";
+
+let home: string;
+let previousHome: string | undefined;
+let log: string;
+
+beforeEach(() => {
+  previousHome = process.env.HOME;
+  home = mkdtempSync(join(tmpdir(), "yaco-transcript-"));
+  process.env.HOME = home;
+  const dir = join(home, ".claude", "projects", encodeClaudeCwd(CWD));
+  mkdirSync(dir, { recursive: true });
+  log = join(dir, `${SESSION_ID}.jsonl`);
+});
+
+afterEach(() => {
+  if (previousHome === undefined) delete process.env.HOME;
+  else process.env.HOME = previousHome;
+  rmSync(home, { recursive: true, force: true });
+});
+
+function session(overrides: Partial<SessionState> = {}): SessionState {
+  return {
+    handle: "demo", provider: "claude", sessionPath: CWD, pid: 1, sessionId: SESSION_ID,
+    status: "idle", createdAt: "2026-12-20T00:00:00Z", ...overrides,
+  };
+}
+
+async function read(cursor?: ChatCursor, target = session()): Promise<ChatPage> {
+  const result = await readChatPage(target, cursor);
+  if (!result.ok) throw new Error(`${result.code}: ${result.message}`);
+  return result.value;
+}
+
+const user = (text: string): string => `${JSON.stringify({ type: "user", message: { content: text } })}\n`;
+const noise = (bytes: number): string => `${JSON.stringify({ type: "api-request", blob: "n".repeat(bytes) })}\n`;
+const texts = (items: ChatItem[]): string[] => items.map((i) => ("text" in i ? i.text : i.kind));
+
+/** The reference answer: every line parsed in order, from byte 0. */
+async function forwardParse(size: number): Promise<ChatItem[]> {
+  expect(size).toBeLessThan(4 * MB);
+  return (await read({ after: 0 })).items;
+}
+
+async function backwardPages(): Promise<ChatPage[]> {
+  const pages = [await read()];
+  while (pages[0]!.start > 0) {
+    const older = await read({ before: pages[0]!.start });
+    expect(older.end).toBe(pages[0]!.start);
+    expect(older.start).toBeLessThan(older.end);
+    pages.unshift(older);
+  }
+  return pages;
+}
+
+describe("backward pages", () => {
+  it("join to exactly one full forward parse", async () => {
+    // Record lengths from bytes to above one chunk, so records start, end and
+    // span at every alignment; multibyte text puts code points on the seams.
+    const lines = Array.from({ length: 400 }, (_, i) => {
+      if (i % 90 === 0) return user(`${i} 大きい ${"漢😀".repeat(50_000)}`);
+      if (i % 7 === 0) return noise((i * 37) % 9000);
+      return user(`${i} ${"é漢😀".repeat((i * 13) % 700)}`);
+    });
+    const content = lines.join("");
+    writeFileSync(log, content);
+
+    const pages = await backwardPages();
+    const joined = pages.flatMap((p) => p.items);
+    expect(pages.length).toBeGreaterThan(3);
+    expect(joined).toEqual(await forwardParse(Buffer.byteLength(content)));
+    expect(new Set(joined.map((i) => i.key)).size).toBe(joined.length);
+    expect(joined.some((i) => "text" in i && i.text.includes("\uFFFD"))).toBe(false);
+  });
+
+  it("stop at 60 items", async () => {
+    writeFileSync(log, Array.from({ length: 150 }, (_, i) => user(`m${i}`)).join(""));
+    const pages = await backwardPages();
+    expect(pages.map((p) => p.items.length)).toEqual([30, 60, 60]);
+    expect(texts(pages.at(-1)!.items).at(-1)).toBe("m149");
+  });
+
+  it("keep all items of one record on one page", async () => {
+    const blocks = Array.from({ length: 70 }, (_, i) => ({ type: "text", text: `b${i}` }));
+    writeFileSync(log, `${JSON.stringify({ type: "assistant", message: { content: blocks } })}\n`);
+    const page = await read();
+    expect(page.items.map((i) => i.key)).toEqual(blocks.map((_, i) => `0:${i}`));
+  });
+
+  it("stop after 8 MB of records without items, and continue from there", async () => {
+    writeFileSync(log, user("first") + noise(MB).repeat(12) + user("last"));
+    const tail = await read();
+    expect(texts(tail.items)).toEqual(["last"]);
+    expect(tail.end - tail.start).toBeLessThanOrEqual(8 * MB);
+    expect(texts((await backwardPages()).flatMap((p) => p.items))).toEqual(["first", "last"]);
+  });
+
+  it("read a record larger than 8 MB to its start", async () => {
+    const big = "漢".repeat(3.2 * MB);
+    writeFileSync(log, user("first") + user(big) + user("last"));
+    expect(texts((await read()).items)).toEqual(["last"]);
+    const pages = await backwardPages();
+    expect(texts(pages.flatMap((p) => p.items))).toEqual(["first", big, "last"]);
+  });
+
+  it("find a boundary exactly on a chunk edge", async () => {
+    const last = user("x".repeat(256 * 1024 - user("").length));
+    expect(last).toHaveLength(256 * 1024);
+    writeFileSync(log, user("first") + last);
+    expect((await read()).items.map((i) => i.key)).toEqual(["0:0", `${user("first").length}:0`]);
+  });
+});
+
+describe("partial last line", () => {
+  it("is not consumed until its newline arrives", async () => {
+    const [head, rest] = [user("done"), user("later 漢")];
+    const partial = Buffer.from(rest).subarray(0, -5);
+    writeFileSync(log, Buffer.concat([Buffer.from(head), partial]));
+
+    const tail = await read();
+    expect(tail).toMatchObject({ start: 0, end: head.length });
+    expect(texts(tail.items)).toEqual(["done"]);
+    expect(await read({ after: tail.end })).toMatchObject({ items: [], start: tail.end, end: tail.end });
+
+    appendFileSync(log, Buffer.from(rest).subarray(-5));
+    const next = await read({ after: tail.end });
+    expect(texts(next.items)).toEqual(["later 漢"]);
+    expect(next.start).toBe(tail.end);
+  });
+
+  it("alone in the log is an empty page at 0", async () => {
+    writeFileSync(log, '{"type":"user"');
+    expect(await read()).toEqual({ logId: SESSION_ID, items: [], start: 0, end: 0 });
+  });
+});
+
+describe("after", () => {
+  it("returns only what was appended, with keys equal to a full read's", async () => {
+    writeFileSync(log, user("a") + user("b"));
+    const { end } = await read();
+    appendFileSync(log, noise(10) + user("c"));
+    const page = await read({ after: end });
+    expect(page.start).toBe(end);
+    expect(texts(page.items)).toEqual(["c"]);
+    expect(page.items).toEqual((await read()).items.slice(-1));
+  });
+
+  it("falls back to the newest page past the end of the log", async () => {
+    writeFileSync(log, user("a"));
+    expect(await read({ after: 10_000 })).toEqual(await read());
+  });
+
+  it("falls back to the newest page when it is not a line boundary", async () => {
+    writeFileSync(log, user("a") + user("b"));
+    expect(await read({ after: 5 })).toEqual(await read());
+  });
+
+  it("falls back to the newest page when more than 4 MB were appended", async () => {
+    writeFileSync(log, user("a"));
+    const { end } = await read();
+    appendFileSync(log, Array.from({ length: 90 }, (_, i) => user(`${i}`) + noise(50_000)).join(""));
+    const page = await read({ after: end });
+    expect(page).toEqual(await read());
+    expect(page.start).toBeGreaterThan(end);
+  });
+});
+
+describe("before", () => {
+  it("0 is an empty page, and past the end is the newest page", async () => {
+    writeFileSync(log, user("a") + user("b"));
+    expect(await read({ before: 0 })).toMatchObject({ items: [], start: 0, end: 0 });
+    expect(await read({ before: 10_000 })).toEqual(await read());
+  });
+});
+
+describe("log lookup", () => {
+  const NO_LOG = { logId: null, items: [], start: 0, end: 0 };
+
+  function writeRollout(day: string, name: string, ...messages: string[]): void {
+    const dir = join(home, ".codex", "sessions", ...day.split("-"));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${name}.jsonl`), messages.map((text) => `${JSON.stringify({
+      type: "event_msg",
+      payload: { type: "item_completed", item: { type: "UserMessage", content: [{ type: "text", text }] } },
+    })}\n`).join(""));
+  }
+
+  it("answers an empty page while there is no log", async () => {
+    expect(await read()).toEqual(NO_LOG);
+    expect(await read({ after: 100 })).toEqual(NO_LOG);
+    for (const provider of ["claude", "codex"]) {
+      expect(await read(undefined, session({ provider, sessionId: PENDING_SESSION_ID }))).toEqual(NO_LOG);
+    }
+  });
+
+  it("follows Codex to the segment that a rewind opens, under a new logId", async () => {
+    const codex = session({ provider: "codex" });
+    const first = `rollout-2026-12-14T01-00-00-${SESSION_ID}`;
+    writeRollout("2026-12-14", first, "before the rewind");
+    expect(await read(undefined, codex)).toMatchObject({ logId: first });
+
+    const second = `rollout-2026-12-14T09-00-00-${SESSION_ID}_99999999-0000-7000-8000-000000000000`;
+    writeRollout("2026-12-14", second, "after the rewind");
+    const page = await read(undefined, codex);
+    expect(page.logId).toBe(second);
+    expect(texts(page.items)).toEqual(["after the rewind"]);
+  });
+
+  it("fails INVALID for a provider without a reader, and has one for every registered provider", async () => {
+    expect(await readChatPage(session({ provider: "toString" }))).toMatchObject({ ok: false, code: "INVALID" });
+    for (const provider of listProviderIds()) {
+      expect(await read(undefined, session({ provider, sessionId: PENDING_SESSION_ID }))).toEqual(NO_LOG);
+    }
+  });
+
+  it("fails IO when the log cannot be read", async () => {
+    mkdirSync(log);
+    expect(await readChatPage(session())).toMatchObject({ ok: false, code: "IO" });
+  });
+});

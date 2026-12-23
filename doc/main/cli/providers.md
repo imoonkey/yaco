@@ -1,6 +1,6 @@
 # Providers
 
-> Last updated: 2026-08-12 (`start` prechecks the provider executable; prior: session summaries are a shared in-process read; provider identity is one catalog; prior: Codex `Stop` fills idle `notice` from the rollout `final_answer`)
+> Last updated: 2026-12-23 (chat transcript; the live Codex rollout is the newest segment of its day; prior: 2026-08-12 `start` prechecks the provider executable; prior: session summaries are a shared in-process read; provider identity is one catalog; prior: Codex `Stop` fills idle `notice` from the rollout `final_answer`)
 
 ## Supported Providers
 
@@ -357,8 +357,8 @@ Two things it does **not** answer identically, both deliberate:
   that can be a label — is 0.85 MB.
 - **Codex rollout search is the whole `YYYY/MM/DD` tree**, not the eight days the
   previous private walk covered, and it continues to the next day when a rollout
-  yields no label. Which file a day contributes is unchanged — the first by name,
-  as `resolveCodexLogPath` has always chosen — so the only sessions this reaches
+  yields no label. A day contributes its first file by name — a label is the opening
+  prompt, unlike `resolveCodexLogPath`, which takes the newest — so the only sessions this reaches
   that the old walk did not are ones whose prompt sits in an older day's rollout.
 
 Net, a Codex session gains a label where an older rollout holds its prompt, and
@@ -371,6 +371,71 @@ to the implementation this replaces).
 `node:sqlite` admission), [read-path.md](read-path.md) (what this cutover
 measured and how to roll it back), `test/bench/summary-stall.ts` (the starvation
 bound and the query's own measurement).
+
+## Chat Transcript
+
+`readChatPage(session, cursor?)` in `providers/transcript.ts` reads the chat of a
+live session as `ChatItem`s: `user`, `assistant`, `notice`, `interrupted`, `tool`,
+`tool_result`. `app/server` calls it in process through
+`yaco-cli/core/agent/transcript`. Provider differences end in
+`providers/transcript-items.ts` (one log line → 0..n items).
+
+It is not `readMessageRows` with a cursor: that reader has absolute indices, which
+need a full parse, joins the blocks of a line into one string, and includes the
+context that Codex injects.
+
+**Pages.** Cursors are byte offsets, and both ends of a page are line boundaries.
+An item's `key` is `<record offset>:<n>`, the same in every read.
+
+| Request | Page |
+|---|---|
+| no cursor, `before` | backward in 256 KB chunks until 60 items, byte 0, or 8 MB. A page has at least one record, so a record of any size is passed. `start === 0`: nothing older |
+| `after` | everything appended since. Past the end, more than 4 MB behind, or not a line boundary → the newest page, which the caller sees as `start !== after` |
+
+A last line without its newline is not consumed. `logId` is the log file's name
+without `.jsonl`; offsets of two different ids do not compare. It is null, with no
+items, while there is no log. User and assistant text is complete; tool input and
+results stop at 4000 characters with a mark.
+
+**Codex rollouts.** When the user rewinds, Codex continues the session in a new file,
+`rollout-<time>-<sessionId>_<segmentId>.jsonl`, and stops writing to the old one.
+`resolveCodexLogPath` returns the newest, so the reader follows, under a new `logId`.
+The new file does not repeat the earlier conversation, and the reader does not show
+it. The path is not cached, because a cached one would hide the new segment; the
+directory walk stops at the newest match (0.3–2 ms for a session of the last week).
+
+**Claude records** (`isSidechain` skipped)
+
+| Record | Items |
+|---|---|
+| `user` string / text blocks | `user`; image blocks → `[image]`; `<pasted_content>` tags removed |
+| `user` with `isMeta` or `isCompactSummary` | none |
+| `user` starting `<command-name>` or `<command-message>` | `user` `/x <args>` |
+| `user` starting `<local-command-stdout>` | `notice`, ANSI stripped; none if empty |
+| `user` starting `<task-notification>` | `notice` with its `<summary>` |
+| `user` starting `[Request interrupted by user` | `interrupted` |
+| `user` `tool_result` block | `tool_result` |
+| `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / none. `AskUserQuestion` gives the formatted question as `assistant`, then the `tool` |
+| `attachment` / `queued_command` | as a `user` record with that text; none with `isMeta` (a peer's message). A message taken up mid-turn is logged **only** here; one that waits for the end of the turn is logged only as `user` |
+| `system` / `local_command` | as a `user` record with that text |
+| `system` / `compact_boundary` | `notice` "Conversation compacted" |
+
+**Codex records** (`event_msg` only; `response_item` repeats them with injected context)
+
+| Record | Items |
+|---|---|
+| `item_completed` / `UserMessage`, `AgentMessage` | `user`, `assistant`; `skill` blocks give nothing |
+| `item_completed` / `CommandExecution` | `tool` (run, without the `bash -lc` wrapper) + `tool_result`; error if the exit code is not 0 |
+| `item_completed` / `FileChange` | `tool` (edit; file names, diffs as input) + `tool_result` |
+| `item_completed` / `McpToolCall`, `Extension`, `ImageView`, `CollabAgentToolCall` | `tool`, + `tool_result` when there is a result |
+| `item_completed` / `ContextCompaction` | `notice` "Conversation compacted" |
+| `turn_aborted` | `interrupted` when that is the reason, else `notice` |
+| `error` | `notice` with the message |
+
+Every other record gives none. Codex logs a command when it completes, so a running
+or interrupted one is not in the transcript.
+
+-> See: [src/lib/core/agent/providers/transcript.ts](../../../cli/src/lib/core/agent/providers/transcript.ts), [src/lib/core/agent/providers/transcript-items.ts](../../../cli/src/lib/core/agent/providers/transcript-items.ts), [exports.md](exports.md)
 
 ## Project Move
 

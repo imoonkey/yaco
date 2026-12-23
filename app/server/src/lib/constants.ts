@@ -57,8 +57,12 @@ export const FILE_SIZE_LIMIT = 1_000_000
 /** Maximum file size for raw binary endpoint (20 MB) */
 export const RAW_FILE_SIZE_LIMIT = 20_000_000
 
-/** Timeout for `yaco agent send/kill/rename` commands (ms) */
+/** Timeout for `yaco agent kill/rename/capture/messages` commands (ms) */
 export const YACO_AGENT_COMMAND_TIMEOUT_MS = 5_000
+
+/** Timeout for `yaco agent send` (ms). It pastes line by line, with two tmux
+ *  calls for each, and a kill in between leaves half a message in the input. */
+export const YACO_AGENT_SEND_TIMEOUT_MS = 30_000
 
 /** Usage probes may legitimately consume the providers' 15–20s timeouts, and
  *  a saved account's probe first lets `claude auth status` refresh its token

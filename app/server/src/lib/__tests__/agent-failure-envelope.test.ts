@@ -12,7 +12,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { EventEmitter } from 'node:events'
-import { Readable } from 'node:stream'
+import { Readable, Writable } from 'node:stream'
 
 const child = vi.hoisted(() => ({ stderr: '', code: 1 }))
 
@@ -22,10 +22,12 @@ vi.mock('child_process', () => ({ spawn: makeSpawn() }))
 function makeSpawn() {
   return () => {
     const proc = new EventEmitter() as EventEmitter & {
+      stdin: Writable
       stdout: Readable
       stderr: Readable
       kill: () => void
     }
+    proc.stdin = new Writable({ write: (_chunk, _encoding, done) => done() })
     proc.stdout = Readable.from([])
     proc.stderr = Readable.from([child.stderr])
     proc.kill = () => {}
@@ -39,6 +41,7 @@ vi.mock('../session-names', () => ({ validateSessionName: () => {} }))
 vi.mock('../ssh-auth', () => ({ buildChildProcessEnv: () => ({}) }))
 vi.mock('../constants', () => ({
   YACO_AGENT_COMMAND_TIMEOUT_MS: 5_000,
+  YACO_AGENT_SEND_TIMEOUT_MS: 30_000,
   YACO_AGENT_START_TIMEOUT_MS: 15_000,
   YACO_AGENT_STATUS_TIMEOUT_MS: 10_000,
   AGENT_SESSIONS_DIR: '/tmp/yaco-failure-envelope-sessions',

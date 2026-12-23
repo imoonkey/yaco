@@ -19,14 +19,16 @@ app, the `yaco` CLI/runtime, and global agent configuration.
   and worktree operations, then maps the CLI envelope into HTTP responses.
   **Five reads no longer spawn** — the task GET, the session-list labels, the
   provider catalog before a start, the channel `/last` message read and the
-  History tab call the CLI's own function in process. Everything else does.
+  History tab call the CLI's own function in process — and so does the chat
+  transcript page, which never had a command. Everything else spawns.
   Mutations and lifecycle do not move — the lock, the repository gate and the
   write are one authority, and tmux is another.
   -> See: [cli/read-path.md](cli/read-path.md)
 - `cli/package.json` exports shared TypeScript primitives for app/server, and
-  `app/server` imports all eight subpaths in process: `yaco-cli/core/paths`,
+  `app/server` imports all subpaths in process: `yaco-cli/core/paths`,
   `yaco-cli/core/task`, `yaco-cli/core/agent`,
   `yaco-cli/core/agent/messages`, `yaco-cli/core/agent/summaries`,
+  `yaco-cli/core/agent/transcript`, `yaco-cli/core/agent/tmux-escape`,
   `yaco-cli/core/worktree`, `yaco-cli/core/result`, and
   `yaco-cli/core/errors`. What an entry may publish is a contract, not a
   preference — these run inside the app's event loop — and a checked-in audit
