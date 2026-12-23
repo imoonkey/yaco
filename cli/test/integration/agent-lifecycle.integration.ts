@@ -5,6 +5,7 @@ import { homedir, tmpdir } from "os";
 import { join } from "path";
 import { start } from "../../src/commands/agent/start.ts";
 import { send } from "../../src/commands/agent/send.ts";
+import { inputTarget } from "../../src/lib/core/agent/guarded-input.ts";
 import { capture } from "../../src/commands/agent/capture.ts";
 import { kill } from "../../src/commands/agent/kill.ts";
 import { rename } from "../../src/commands/agent/rename.ts";
@@ -162,7 +163,7 @@ describe("claude agent lifecycle", () => {
       expect(readClaudeSessionFile(stateAfterStart?.pid)?.name).toBe(handle);
 
       // Send another message — should transition to processing
-      send(handle, "Reply with exactly the word: ping");
+      send(inputTarget(handle), "Reply with exactly the word: ping");
 
       // Verify status transitions to processing (hook: UserPromptSubmit)
       await waitFor(() => readState(handle)?.status === "processing", 10000);
@@ -210,7 +211,7 @@ describe("codex agent lifecycle", () => {
       expect(stateAfterStart?.pid).toBeGreaterThan(0);
       expect(hasSession(handle)).toBe(true);
 
-      send(handle, "Reply with exactly the word: pong");
+      send(inputTarget(handle), "Reply with exactly the word: pong");
       await waitFor(() => readState(handle)?.status === "processing", 15000);
 
       // Tmux session should exist with handle name
@@ -330,7 +331,7 @@ describe("codex handle independence", () => {
       await waitFor(() => readState(handle)?.status === "idle", 60000);
       expect(processCommand(readState(handle)?.pid)).toBe("codex");
 
-      send(handle, `Reply with exactly the word: first-${Date.now()}`);
+      send(inputTarget(handle), `Reply with exactly the word: first-${Date.now()}`);
 
       await waitFor(() => {
         const state = readState(handle);

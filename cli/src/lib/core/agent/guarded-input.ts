@@ -25,14 +25,21 @@ const QUEUE_TIMEOUT_MS = 5 * 60 * 1000;
 
 const sendLockPath = (handle: string) => join(stateDir(), `.send-${handle}`);
 
+/** The session that the caller means. `createdAt` tells it from a later one of that name. */
+export type InputTarget = Pick<SessionState, "handle" | "provider" | "createdAt">;
+
+/** The session of that name now. Take it before a wait for the send lock. */
+export function inputTarget(handle: string): InputTarget {
+  const state = readState(handle);
+  if (!state) throw new CliError(ErrCode.NOT_FOUND, `Session "${handle}" not found`);
+  return state;
+}
+
 /** One writer at a time for each session, over all processes: a look at the screen, a
  *  paste and an Enter are several steps. */
 export function withSendLock<T>(handle: string, command: string, fn: () => T): Promise<T> {
   return withLock(sendLockPath(handle), fn, { timeoutMs: SEND_LOCK_TIMEOUT_MS, command });
 }
-
-/** The session that the caller means. `createdAt` tells it from a later one of that name. */
-export type InputTarget = Pick<SessionState, "handle" | "provider" | "createdAt">;
 
 export interface InputCheck {
   /** The statuses in which the caller may type. */
@@ -42,9 +49,9 @@ export interface InputCheck {
   waitMs?: number;
 }
 
-/** Throw CONFLICT unless a key would go to the open input box of this same session.
- *  Call it under the send lock, directly before the key. */
-export function assertInputOpen(target: InputTarget, { accepts, empty = false, waitMs = INPUT_WAIT_MS }: InputCheck): void {
+/** Throw CONFLICT unless a key would go to the open input box of this same session, and
+ *  return the state that allows it. Call it under the send lock, directly before the key. */
+export function assertInputOpen(target: InputTarget, { accepts, empty = false, waitMs = INPUT_WAIT_MS }: InputCheck): SessionState {
   const deadline = Date.now() + waitMs;
   while (true) {
     const screen = captureScreen(target.handle);
@@ -57,7 +64,7 @@ export function assertInputOpen(target: InputTarget, { accepts, empty = false, w
       throw new CliError(ErrCode.CONFLICT, `the session is ${state.status}; look at its terminal`);
     }
     const open = inputBoxOpen(screen, target.provider);
-    if (open && !(empty && hasTypedInput(screen, target.provider))) return;
+    if (open && !(empty && hasTypedInput(screen, target.provider))) return state;
     if (Date.now() >= deadline) {
       throw new CliError(ErrCode.CONFLICT, open
         ? "the input box of the terminal holds unsent text; send or delete it there first"
@@ -79,7 +86,7 @@ function trySlashCommand(target: InputTarget, text: string): boolean {
   try {
     withLockSync(sendLockPath(target.handle), () => {
       assertInputOpen(target, { accepts, empty: true, waitMs: 0 });
-      sendKeys(target.handle, text, () => assertInputOpen(target, { accepts }));
+      sendKeys(target.handle, text, (pasted) => { assertInputOpen(target, { accepts, empty: !pasted }); });
     }, { timeoutMs: 0, command: "yaco agent slash command" });
     return true;
   } catch (error) {

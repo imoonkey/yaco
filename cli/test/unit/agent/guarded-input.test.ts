@@ -130,11 +130,52 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
       expect(recorded("keys")).toEqual([]);
     });
 
+    it("send keeps the status of a hook that comes after the first look", async () => {
+      writeState({ ...state, status: "idle" });
+      const blocked = JSON.stringify({ ...state, status: "blocked", blockReason: "question" });
+      writeFileSync(at("blocked.json"), blocked);
+      // The hook runs during the look; its dialog is not painted yet.
+      writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("cat screen;", "cat screen; cp blocked.json worker.json;"));
+      await expect(sendExclusive("worker", "one")).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual([]);
+      expect(readState("worker")).toEqual(JSON.parse(blocked));
+    });
+
     it("a slash command gets no Enter", () => {
       showAfter("paste", dialog);
       expect(waitForInputEmptyThenSend(state, "/rename worker", 2000)).toBe("timeout");
       expect(recorded("keys")).toEqual(["paste"]);
     });
+  });
+
+  it.each(["idle", "processing", "starting"] as const)("a plain send while %s does not reach a dialog either", async (status) => {
+    show(dialog);
+    writeState({ ...state, status });
+    await expect(sendExclusive("worker", "one")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
+  });
+
+  it("does not join a draft that appears after the first look", async () => {
+    const draft = screen(provider === "claude" ? "box/claude-pasted-text" : "box/codex-numbered-draft");
+    show(box);
+    showAfter("capture", draft);
+    await expect(sendExclusive("worker", "one")).rejects.toThrow("holds unsent text");
+    show(box);
+    showAfter("capture", draft);
+    expect(waitForInputEmptyThenSend(state, "/rename worker", 2000)).toBe("timeout");
+    expect(recorded("keys")).toEqual([]);
+  });
+
+  it("a send and a Stop do not reach a session that took the name while they waited", async () => {
+    show(box);
+    const other = await acquireLock(at(".send-worker"));
+    const waiting = [sendExclusive("worker", "one"), interrupt("worker")];
+    writeState({ ...state, createdAt: "2026-12-24T00:00:00.000Z" });
+    other.release();
+    for (const result of await Promise.allSettled(waiting)) {
+      expect(result).toMatchObject({ status: "rejected", reason: { code: "CONFLICT" } });
+    }
+    expect(recorded("keys")).toEqual([]);
   });
 
   it("types when the box is open", async () => {
@@ -151,6 +192,26 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
     await sendExclusive("worker", "one");
     expect(recorded("keys")).toEqual(["paste", "Enter"]);
   });
+});
+
+it("a failed send restores the status as it was, but not over a newer one", async () => {
+  const idle: SessionState = {
+    ...STATE, status: "idle", statusEnteredAt: "2026-12-23T00:00:01.000Z", idleReason: "interrupted", notice: "Done.",
+  };
+  const { box, dialog } = PROVIDERS[0]!;
+  writeState(idle);
+  show(box);
+  showAfter("paste", dialog);
+  await expect(sendExclusive("worker", "one")).rejects.toEqual(CONFLICT);
+  expect(readState("worker")).toEqual(idle);
+
+  const newer: SessionState = { ...STATE, status: "processing", statusEnteredAt: "2026-12-23T00:00:02.000Z" };
+  writeFileSync(at("newer.json"), JSON.stringify(newer));
+  writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("echo paste >> keys;", "echo paste >> keys; cp newer.json worker.json;"));
+  show(box);
+  showAfter("paste", dialog);
+  await expect(sendExclusive("worker", "one")).rejects.toEqual(CONFLICT);
+  expect(readState("worker")).toEqual(newer);
 });
 
 describe("a Stop", () => {

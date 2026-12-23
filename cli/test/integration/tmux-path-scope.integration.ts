@@ -5,7 +5,7 @@ import { join } from "path";
 import { describe, expect, it, afterEach } from "vitest";
 import { capture } from "../../src/commands/agent/capture.ts";
 import { kill } from "../../src/commands/agent/kill.ts";
-import { send } from "../../src/commands/agent/send.ts";
+import { sendExclusive } from "../../src/commands/agent/send.ts";
 import { list } from "../../src/commands/agent/status.ts";
 import {
   capturePane,
@@ -125,7 +125,9 @@ describe("tmux global handles", () => {
         catch { return false; }
       });
 
-      send(handle, "echo ping-test");
+      // A shell has no input box; a plain send looks for none while the session asks.
+      writeState({ ...makeState(handle, projectPath), status: "blocked", blockReason: "question" });
+      await sendExclusive(handle, "echo ping-test");
 
       await waitFor(async () => {
         const output = await capture(handle, { lines: 20 });

@@ -5,6 +5,7 @@ import { homedir, tmpdir } from "os";
 import { join } from "path";
 import { start } from "../../src/commands/agent/start.ts";
 import { send } from "../../src/commands/agent/send.ts";
+import { inputTarget } from "../../src/lib/core/agent/guarded-input.ts";
 import { capture } from "../../src/commands/agent/capture.ts";
 import { kill } from "../../src/commands/agent/kill.ts";
 import { rename } from "../../src/commands/agent/rename.ts";
@@ -153,7 +154,7 @@ describe("runtime metadata repair", () => {
       testHandles.push(handle);
 
       start("codex", ["--name", handle]);
-      send(handle, "Reply with exactly the word: repair");
+      send(inputTarget(handle), "Reply with exactly the word: repair");
       await waitFor(() => readState(handle)?.status === "processing", 15000);
 
       const live = readState(handle)!;
@@ -271,7 +272,7 @@ describe("session resume", () => {
       testHandles.push(first, second);
 
       start("codex", ["--name", first]);
-      send(first, `Remember this token exactly: ${token}. Reply with exactly: stored`);
+      send(inputTarget(first), `Remember this token exactly: ${token}. Reply with exactly: stored`);
       await waitFor(() => readState(first)?.status === "processing", 15000);
       try {
         await waitFor(async () => {

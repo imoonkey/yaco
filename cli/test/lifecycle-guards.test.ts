@@ -224,6 +224,7 @@ vi.mock("../src/lib/core/agent/session-id.ts", async (importOriginal) => ({
 // ---------------------------------------------------------------------------
 
 import { send, sendExclusive } from "../src/commands/agent/send.ts";
+import { inputTarget } from "../src/lib/core/agent/guarded-input.ts";
 import { acquireLock } from "../src/lib/core/task/lock.ts";
 import { list, reconcileSession, resolveSession, status } from "../src/commands/agent/status.ts";
 import { start } from "../src/commands/agent/start.ts";
@@ -675,7 +676,7 @@ describe("G10: send optimistic processing hint", () => {
     trackHandle(handle);
     writeState(makeState({ handle, status: "idle" }));
 
-    send(handle, "test message");
+    send(inputTarget(handle), "test message");
 
     expect(m.sendKeysCaptures).toHaveLength(1);
     const captured = m.sendKeysCaptures[0]!.stateAtCallTime as SessionState;
@@ -687,7 +688,7 @@ describe("G10: send optimistic processing hint", () => {
     trackHandle(handle);
     writeState(makeState({ handle, status: "processing" }));
 
-    send(handle, "test message");
+    send(inputTarget(handle), "test message");
 
     const captured = m.sendKeysCaptures[0]!.stateAtCallTime as SessionState;
     expect(captured.status).toBe("processing");
@@ -702,7 +703,7 @@ describe("G10: send optimistic processing hint", () => {
     writeState(makeState({ handle, status }));
     m.config.captureOutput = claudeBox("half a thought");
 
-    expect(() => send(handle, "test")).toThrow(expect.objectContaining({ code: "CONFLICT" }));
+    expect(() => send(inputTarget(handle), "test")).toThrow(expect.objectContaining({ code: "CONFLICT" }));
     expect(m.sendKeysCaptures).toHaveLength(0);
     expect(readState(handle)?.status).toBe(status);
   });
@@ -714,7 +715,7 @@ describe("G10: send optimistic processing hint", () => {
     const screens = [claudeBox("first"), claudeBox("first")];
     Object.defineProperty(m.config, "captureOutput", { get: () => screens.shift() ?? claudeBox() });
 
-    send(handle, "second");
+    send(inputTarget(handle), "second");
     expect(m.sendKeysCaptures).toHaveLength(1);
   });
 
@@ -729,7 +730,7 @@ describe("G10: send optimistic processing hint", () => {
       },
     });
 
-    expect(() => send(handle, "test")).toThrow(expect.objectContaining({ code: "CONFLICT" }));
+    expect(() => send(inputTarget(handle), "test")).toThrow(expect.objectContaining({ code: "CONFLICT" }));
     expect(m.sendKeysCaptures).toHaveLength(0);
     expect(readState(handle)?.status).toBe("blocked");
   });
@@ -754,7 +755,7 @@ describe("G10: send optimistic processing hint", () => {
     writeState({ ...makeState({ handle, status: "idle" }), createdAt: blocked.createdAt });
     m.duringPaste = () => writeState(blocked);
 
-    expect(() => send(handle, "test", { ifReady: true })).toThrow(expect.objectContaining({ code: "CONFLICT" }));
+    expect(() => send(inputTarget(handle), "test", { ifReady: true })).toThrow(expect.objectContaining({ code: "CONFLICT" }));
     expect(m.enters).toBe(0);
     expect(readState(handle)?.status).toBe("blocked");
   });
@@ -779,7 +780,7 @@ describe("G10: send optimistic processing hint", () => {
     writeState(makeState({ handle, status: "blocked", blockReason: "question" }));
     m.config.captureOutput = "❯ 1. Red\n  2. Blue";
 
-    send(handle, "1");
+    send(inputTarget(handle), "1");
     expect(m.sendKeysCaptures).toHaveLength(1);
   });
 
@@ -791,7 +792,7 @@ describe("G10: send optimistic processing hint", () => {
 
     m.config.sendKeysThrow = true;
 
-    expect(() => send(handle, "test")).toThrow("sendKeys mock failure");
+    expect(() => send(inputTarget(handle), "test")).toThrow("sendKeys mock failure");
 
     // Optimistic hint was written before failure
     expect(m.sendKeysCaptures).toHaveLength(1);
@@ -806,7 +807,7 @@ describe("G10: send optimistic processing hint", () => {
     trackHandle(handle);
     writeState(makeState({ handle, status: "blocked", blockReason: "question" }));
 
-    send(handle, "the answer");
+    send(inputTarget(handle), "the answer");
 
     const captured = m.sendKeysCaptures[0]!.stateAtCallTime as SessionState;
     expect(captured.status).toBe("processing");
@@ -822,7 +823,7 @@ describe("G10: send optimistic processing hint", () => {
     trackHandle(handle);
     writeState(makeState({ handle, status: "blocked", blockReason: "trust" }));
 
-    send(handle, "text");
+    send(inputTarget(handle), "text");
 
     // No optimistic flip — the trust screen still needs the user.
     const captured = m.sendKeysCaptures[0]!.stateAtCallTime as SessionState;
@@ -839,7 +840,7 @@ describe("G10: send optimistic processing hint", () => {
     trackHandle(handle);
     writeState(makeState({ handle, status: "blocked", blockReason: "permission" }));
 
-    send(handle, "text");
+    send(inputTarget(handle), "text");
 
     const captured = m.sendKeysCaptures[0]!.stateAtCallTime as SessionState;
     expect(captured.status).toBe("blocked");
@@ -1411,7 +1412,7 @@ describe("send rollback guard", () => {
 
     m.config.sendKeysThrow = true;
 
-    expect(() => send(handle, "test")).toThrow("sendKeys mock failure");
+    expect(() => send(inputTarget(handle), "test")).toThrow("sendKeys mock failure");
 
     // Status must remain "starting" — the old bug would overwrite it
     expect(readState(handle)?.status).toBe("starting");

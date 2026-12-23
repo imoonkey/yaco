@@ -346,6 +346,29 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(scroller(page).locator('[data-chat-kind="user"]')).toHaveText(['run it'], { timeout: 15_000 })
       })
 
+      test('neither a send nor a Stop reaches a dialog that the status does not show', async ({ page }) => {
+        session.write('user', 'Ask twice')
+        session.setStatus('processing')
+        await openChat(page, project, session.name, device)
+        await expect(chat(page).getByRole('status')).toHaveText('Working…')
+        session.press('C-g')
+        await composer(page).fill('go on')
+        await send(page).click()
+        const alert = chat(page).getByRole('alert')
+        await expect(alert).toContainText('Not sent: the terminal does not show its input box')
+        await expect(composer(page)).toHaveValue('go on')
+        await composer(page).fill('')
+        await chat(page).getByRole('button', { name: 'Stop' }).click()
+        await expect(alert).toContainText('Could not stop: the terminal does not show its input box')
+        await expect(scroller(page).locator('[data-chat-kind="user"]')).toHaveText(['Ask twice'])
+
+        session.press('Enter') // The user answers it in the terminal.
+        await expect(scroller(page).locator('[data-chat-kind="user"]').last()).toHaveText('APPROVED')
+        await composer(page).fill('go on')
+        await send(page).click()
+        await expect(scroller(page).locator('[data-chat-kind="user"]').last()).toHaveText('go on', { timeout: 15_000 })
+      })
+
       test('offers the reply that Claude suggests, and only fills the draft with it', async ({ page }) => {
         session.write('assistant', 'Fixed.')
         await openChat(page, project, session.name, device)
