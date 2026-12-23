@@ -18,7 +18,8 @@
 // no tmux client, and a phone does not resize the TUI under a desktop viewer.
 //
 // Voice is the SINGLE screen-level surface (one `useVoice` + one `ComposeTray`),
-// not a panel-private machine. On DESKTOP the global voice control owns the mic, so
+// not a panel-private machine. In Chat every mic dictates into the draft of the
+// composer, without the tray. On DESKTOP the global voice control owns the mic, so
 // the body renders no chrome at all; on MOBILE there is no group tab bar, so the
 // single active pane keeps a slim header (provider icon + session name + the
 // per-pane mic). The screen-routed `terminalSend` carries the target instanceId
@@ -26,7 +27,7 @@
 // per-instance gate as `jumpRequest`.
 import { lazy, Suspense } from 'react'
 import { AgentViewToggle } from '../../chat/AgentViewToggle'
-import { hasChat, useAgentView } from '../../chat/agentView'
+import { hasChat, showsChat, useAgentView } from '../../chat/agentView'
 import { ChatView } from '../../chat/ChatView'
 import { VoiceControl } from '../../components/VoiceControl'
 import { ProviderIcon } from '../../components/SessionIcons'
@@ -98,9 +99,7 @@ export function TerminalPanel() {
 
   if (!bound) return <Placeholder>Select a session to attach terminal</Placeholder>
 
-  // Which of the two an unlisted session gets is not known yet. A terminal would
-  // attach to tmux, so in the chat view it waits for the list.
-  const showChat = agentView === 'chat' && (!sessionInfo || hasChat(sessionInfo.provider))
+  const showChat = showsChat(agentView, sessionInfo)
 
   return (
     <>
@@ -112,12 +111,14 @@ export function TerminalPanel() {
           {sessionInfo && <ProviderIcon provider={sessionInfo.provider} className="w-4 h-4 shrink-0" />}
           <span className="truncate flex-1 font-semibold">{bound}</span>
           {hasChat(sessionInfo?.provider) && <AgentViewToggle />}
-          <VoiceControl
-            capability={voice.terminal.capability}
-            state={voice.terminal.state}
-            onRecord={voice.terminal.onRecord}
-            onStop={voice.terminal.onStop}
-          />
+          {(!showChat || voice.chat.available) && (
+            <VoiceControl
+              capability={voice.terminal.capability}
+              state={voice.terminal.state}
+              onRecord={voice.terminal.onRecord}
+              onStop={voice.terminal.onStop}
+            />
+          )}
         </div>
       )}
       <div
@@ -149,8 +150,7 @@ export function TerminalPanel() {
             isMobile={isMobile}
             visible={visible}
             focused={selection.focusedPane.kind === 'terminal' && selection.focusedPane.instanceId === instanceId}
-            insertText={mySend?.text}
-            insertKey={mySend?.key}
+            voice={voice.chat}
           />
         ) : <Placeholder>Loading session…</Placeholder>}
       </div>

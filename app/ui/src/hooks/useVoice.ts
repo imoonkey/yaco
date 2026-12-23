@@ -3,7 +3,8 @@ import { API } from './useApi'
 import { writeTextToClipboard } from '../lib/clipboard'
 import {
   voiceReducer, INITIAL_STATE,
-  selectInteractionState, selectTarget, selectErrorMessage, selectNotice,
+  selectInteractionState, selectTarget, selectErrorMessage, selectNotice, selectFailure,
+  type TakeFailure,
   type VoiceTargetContext, type InteractionState,
 } from './voiceStateMachine'
 import {
@@ -13,7 +14,7 @@ import {
 import { createCodexVoiceStream, type CodexVoiceStream } from './codexVoiceStream'
 
 // Re-export shared types so consumers keep importing from './useVoice'
-export type { VoiceSurface, VoiceTargetContext, InteractionState } from './voiceStateMachine'
+export type { VoiceSurface, VoiceTargetContext, InteractionState, TakeFailure } from './voiceStateMachine'
 
 export type CapabilityState =
   | { status: 'checking' }
@@ -52,6 +53,8 @@ export interface UseVoiceReturn {
   target: VoiceTargetContext | null
   errorMessage: string | null
   notice: string | null
+  /** Why the last chat take gave no text; `retry` and `discard` clear it. */
+  failure: TakeFailure | null
   /** Open the tray idle (type / paste) for a surface. */
   open: (ctx: VoiceTargetContext) => void
   /** Start a take. From idle requires `ctx`; from composing/error reuses the
@@ -69,6 +72,8 @@ export interface UseVoiceReturn {
   confirm: (text: string) => void
   copy: (text: string) => void
   discard: () => void
+  /** The tray goes away: end its run. A chat take has no tray and goes on. */
+  closeTray: () => void
   markTargetLost: () => void
 }
 
@@ -165,7 +170,8 @@ type ActiveTake = {
   readonly stream: CodexVoiceStream | null
 }
 
-export function useVoice(): UseVoiceReturn {
+/** `onChatText` gets the text of a finished chat take, once. */
+export function useVoice(onChatText: (sessionName: string, text: string) => void): UseVoiceReturn {
   const [capability, setCapability] = useState<CapabilityState>(() => {
     const browserCheck = checkBrowserCapability()
     return browserCheck.ok
@@ -303,7 +309,7 @@ export function useVoice(): UseVoiceReturn {
       const res = await fetchWithTimeout(`${API}/voice/format`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, surface: target.surface, filePath: target.filePath }),
+        body: JSON.stringify({ text, surface: target.surface === 'chat' ? 'terminal' : target.surface, filePath: target.filePath }),
       }, FORMAT_TIMEOUT_MS)
       if (!res.ok) return { text, ok: false }
       const data = await res.json() as { displayText?: string; formattingStatus?: string }
@@ -342,7 +348,7 @@ export function useVoice(): UseVoiceReturn {
     if (phaseRef.current.phase !== 'transcribing' || phaseRef.current.runId !== runId) return
 
     if (!result.ok) {
-      dispatch({ type: 'FAIL', message: 'Transcription failed. Try again.', runId })
+      dispatch({ type: 'FAIL', message: 'Transcription failed. Try again.', runId, retryable: true })
       return
     }
     const text = result.text.trim()
@@ -361,8 +367,9 @@ export function useVoice(): UseVoiceReturn {
     }
     audioRef.current = null
     dispatch({ type: 'TRANSCRIBED', runId })
-    setAppendText({ text: output, key: runId })
-  }, [postTranscribe, requestFormat])
+    if (target.surface === 'chat') onChatText(target.sessionName!, output)
+    else setAppendText({ text: output, key: runId })
+  }, [postTranscribe, requestFormat, onChatText])
 
   const setProvider = useCallback((nextProvider: VoiceProvider) => {
     if (preferencesLocked(selectInteractionState(phaseRef.current))) return
@@ -382,6 +389,7 @@ export function useVoice(): UseVoiceReturn {
 
   const open = useCallback((ctx: VoiceTargetContext) => {
     if (phaseRef.current.phase !== 'idle') return
+    audioRef.current = null // Retry in this run must not send the audio of an earlier one.
     dispatch({ type: 'OPEN', target: ctx })
   }, [])
 
@@ -409,6 +417,7 @@ export function useVoice(): UseVoiceReturn {
       append: stream.append,
       fail: stream.close,
     } : undefined
+    if (phase.phase === 'idle') audioRef.current = null // as in open()
     setElapsedMs(0)
     dispatch({ type: 'START_RECORD', target, runId })
 
@@ -501,7 +510,8 @@ export function useVoice(): UseVoiceReturn {
 
   const retry = useCallback(() => {
     const phase = phaseRef.current
-    if (phase.phase !== 'error') return
+    const target = phase.phase === 'error' ? phase.target : selectFailure(phase)?.target
+    if (!target) return
     const blob = audioRef.current
     if (!blob) { dispatch({ type: 'DISCARD' }); return }
     const selectedProvider = providerRef.current
@@ -511,7 +521,7 @@ export function useVoice(): UseVoiceReturn {
     void processTake(
       blob,
       runId,
-      phase.target,
+      target,
       selectedProvider,
       autoFormatRef.current,
     )
@@ -535,6 +545,11 @@ export function useVoice(): UseVoiceReturn {
     audioRef.current = null
     dispatch({ type: 'DISCARD' })
   }, [endTake])
+  const closeTray = useCallback(() => {
+    setAppendText(null)
+    const target = selectTarget(phaseRef.current)
+    if (target && target.surface !== 'chat') discard()
+  }, [discard])
   const markTargetLost = useCallback(() => { dispatch({ type: 'TARGET_LOST' }) }, [])
 
   // Format arbitrary draft text (the tray's Format button) using the run's
@@ -561,6 +576,7 @@ export function useVoice(): UseVoiceReturn {
     target: selectTarget(phase),
     errorMessage: selectErrorMessage(phase),
     notice: selectNotice(phase),
-    open, record, retarget, stop, retry, format, confirm, copy, discard, markTargetLost,
+    failure: selectFailure(phase),
+    open, record, retarget, stop, retry, format, confirm, copy, discard, closeTray, markTargetLost,
   }
 }

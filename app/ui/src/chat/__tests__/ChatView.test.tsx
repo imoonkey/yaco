@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSession } from '../../types'
 import { ApiError } from '../../lib/apiError'
 import { ChatView, type ChatViewProps } from '../ChatView'
+import { DEFAULT_WORKSPACE_VOICE } from '../../workspace/context'
 import { updateChatSession } from '../sessionStore'
 import type { ChatItem, ChatPage } from '../transcript'
 
@@ -35,7 +36,7 @@ const session = (fields: Partial<AgentSession> = {}): AgentSession =>
 
 function mount(fields: Partial<AgentSession> = {}, props: Partial<ChatViewProps> = {}) {
   const view = (f: Partial<AgentSession>, p: Partial<ChatViewProps>) =>
-    <ChatView session={session(f)} isMobile={false} visible focused={false} {...p} />
+    <ChatView session={session(f)} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} {...p} />
   const utils = render(view(fields, props))
   return { ...utils, update: (f: Partial<AgentSession>, p: Partial<ChatViewProps> = props) => utils.rerender(view(f, p)) }
 }
@@ -291,17 +292,14 @@ describe('sending', () => {
     enter()
     expect(api.sendToSession).not.toHaveBeenCalled()
   })
-  it('keeps the draft over a remount and appends dictated text without a send', async () => {
+  it('keeps the draft over a remount', async () => {
     const { unmount } = mount()
     await tick()
     type('look at')
     unmount()
-    const { update } = mount({}, { insertText: 'old', insertKey: 1 })
+    mount()
     await tick()
     expect(input().value).toBe('look at')
-    update({}, { insertText: 'the parser', insertKey: 2 })
-    expect(input().value).toBe('look at\nthe parser')
-    expect(api.sendToSession).not.toHaveBeenCalled()
   })
 })
 

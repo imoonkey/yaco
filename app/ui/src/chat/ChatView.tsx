@@ -1,7 +1,7 @@
 // The chat of one live agent session: its provider log as native text, and a
 // composer that types into the same tmux session. Key it by session.
 // -> See: doc/main/app/ui/chat-view.md
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { SquareTerminal } from 'lucide-react'
 import { ApiError } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
@@ -12,6 +12,7 @@ import { MessageList } from './MessageList'
 import { getChatSession, joinDraft, updateChatSession, useChatSession } from './sessionStore'
 import { unsettled, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
+import type { ChatVoice } from './VoiceTake'
 
 const CONFIRM_MS = 15_000
 const STOP_LOCK_MS = 3000
@@ -37,12 +38,10 @@ export interface ChatViewProps {
   visible: boolean
   /** This pane has the workspace focus. */
   focused: boolean
-  /** Dictated text for the draft; a new `insertKey` is a new insert. */
-  insertText?: string
-  insertKey?: number
+  voice: ChatVoice
 }
 
-export function ChatView({ session, isMobile, visible, focused, insertText, insertKey }: ChatViewProps) {
+export function ChatView({ session, isMobile, visible, focused, voice }: ChatViewProps) {
   const { name, status } = session
   const { draft, sent, stoppedAt } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
@@ -116,15 +115,6 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
     }
   }
 
-  // --- Dictation ------------------------------------------------------------
-
-  const insertedKey = useRef(insertKey)
-  useEffect(() => {
-    if (!insertText || insertedKey.current === insertKey) return
-    insertedKey.current = insertKey
-    updateChatSession(name, s => ({ draft: joinDraft(s.draft, insertText) }))
-  }, [name, insertText, insertKey])
-
   return (
     <div data-terminal-surface data-testid="chat-view" className="h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
       {page
@@ -141,6 +131,8 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
           <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>{error}</p>
         )}
         <Composer
+          handle={name}
+          voice={voice}
           draft={draft}
           onDraftChange={text => { setError(null); updateChatSession(name, () => ({ draft: text })) }}
           onSend={() => void send()}

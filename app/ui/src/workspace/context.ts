@@ -23,6 +23,7 @@ import type {
 } from '../hooks/workspaceTypes'
 import type { ResizeSplitOptions } from './panelLayoutModel'
 import type { CapabilityState, InteractionState } from '../hooks/useVoice'
+import type { ChatVoice } from '../chat/VoiceTake'
 import type { WorkspaceData } from './resources'
 import type { AttentionBadge, AttentionTaskIds } from '../hooks/useAttention'
 
@@ -309,6 +310,8 @@ export type VoiceControlState = {
 export type WorkspaceVoiceSurface = {
   editor: VoiceControlState
   terminal: VoiceControlState
+  /** The composers of Chat: no tray, and bound to a session instead of a pane. */
+  chat: ChatVoice
   editorInsert: InsertRequest | null
   terminalSend: InsertRequest | null
 }
@@ -328,6 +331,10 @@ const INERT_VOICE_CONTROL: VoiceControlState = {
 export const DEFAULT_WORKSPACE_VOICE: WorkspaceVoiceSurface = {
   editor: INERT_VOICE_CONTROL,
   terminal: INERT_VOICE_CONTROL,
+  chat: {
+    available: false, state: 'idle', elapsedMs: 0, session: null, failure: null,
+    onRecord: () => {}, onStop: () => {}, onDiscard: () => {}, onRetry: () => {},
+  },
   editorInsert: null,
   terminalSend: null,
 }

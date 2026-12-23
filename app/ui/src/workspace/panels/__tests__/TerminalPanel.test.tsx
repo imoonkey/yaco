@@ -28,8 +28,8 @@ import {
 } from '../../context'
 
 vi.mock('../../../chat/ChatView', () => ({
-  ChatView: (props: { session: { name: string }; insertText?: string }) => (
-    <div data-testid="mock-chat" data-session={props.session.name} data-inserttext={props.insertText ?? ''} />
+  ChatView: (props: { session: { name: string } }) => (
+    <div data-testid="mock-chat" data-session={props.session.name} />
   ),
 }))
 
@@ -78,6 +78,7 @@ type MockOpts = {
   sessions?: Array<{ name: string; provider: string }>
   isMobile?: boolean
   terminalSend?: RoutedSend
+  chatVoice?: WorkspaceVoiceSurface['chat']
   closePane?: (id: string) => void
   focusPane?: (kind: string, id: string) => void
   pinTab?: (id: string) => void
@@ -90,6 +91,7 @@ function renderTerminalPanel(opts: MockOpts = {}) {
     sessions = [{ name: 'claude-1', provider: 'claude' }],
     isMobile = false,
     terminalSend = null,
+    chatVoice = DEFAULT_WORKSPACE_VOICE.chat,
     closePane = vi.fn(),
     focusPane = vi.fn(),
     pinTab = vi.fn(),
@@ -107,7 +109,7 @@ function renderTerminalPanel(opts: MockOpts = {}) {
   } as unknown as WorkspaceSelection
   const data = { sessions: { projectSessions: sessions } } as unknown as WorkspaceData
   const commands = { closePane, focusPane, pinTab } as unknown as WorkspaceCommands
-  const voice: WorkspaceVoiceSurface = { ...DEFAULT_WORKSPACE_VOICE, terminalSend }
+  const voice: WorkspaceVoiceSurface = { ...DEFAULT_WORKSPACE_VOICE, terminalSend, chat: chatVoice }
 
   const wrap = (ui: ReactNode) => (
     <WorkspaceEnvContext.Provider value={env}>
@@ -248,8 +250,8 @@ describe('TerminalPanel — agent view', () => {
   afterEach(() => localStorage.clear())
 
   it.each(['claude', 'codex'])('shows the chat of a %s session and mounts no terminal', (provider) => {
-    renderTerminalPanel({ sessions: [{ name: 'claude-1', provider }], terminalSend: { text: 'hi', key: 1, instanceId: 'terminal:2' } })
-    expect(screen.getByTestId('mock-chat').getAttribute('data-inserttext')).toBe('hi')
+    renderTerminalPanel({ sessions: [{ name: 'claude-1', provider }] })
+    expect(screen.getByTestId('mock-chat')).toBeTruthy()
     expect(screen.queryByTestId('mock-terminal')).toBeNull()
   })
 
@@ -263,6 +265,15 @@ describe('TerminalPanel — agent view', () => {
     renderTerminalPanel({ sessions: [], isMobile: true })
     expect(screen.getByText('Loading session…')).toBeTruthy()
     expect(screen.queryByTestId('mock-terminal')).toBeNull()
+  })
+
+  it('the header of a chat has a mic only when voice is available', () => {
+    const chatVoice = (available: boolean) => ({ ...DEFAULT_WORKSPACE_VOICE.chat, available })
+    renderTerminalPanel({ isMobile: true, chatVoice: chatVoice(false) })
+    expect(screen.queryByRole('button', { name: 'Start voice recording' })).toBeNull()
+    cleanup()
+    renderTerminalPanel({ isMobile: true, chatVoice: chatVoice(true) })
+    expect(screen.getByRole('button', { name: 'Start voice recording' })).toBeTruthy()
   })
 
   it('the mobile header toggle opens the terminal', async () => {

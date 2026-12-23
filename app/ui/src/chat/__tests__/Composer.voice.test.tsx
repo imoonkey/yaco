@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+//
+// Dictation in the composer: where the text goes, and what the controls show.
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_WORKSPACE_VOICE } from '../../workspace/context'
+import { Composer } from '../Composer'
+import { dictate } from '../dictation'
+import { getChatSession, updateChatSession, useChatSession } from '../sessionStore'
+import type { ChatVoice } from '../VoiceTake'
+
+const VOICE: ChatVoice = { ...DEFAULT_WORKSPACE_VOICE.chat, available: true }
+let handle = ''
+let n = 0
+
+function Harness({ voice, focused, working }: { voice: ChatVoice; focused: boolean; working: boolean }) {
+  const { draft } = useChatSession(handle)
+  return (
+    <Composer
+      handle={handle} voice={voice} draft={draft}
+      onDraftChange={text => updateChatSession(handle, () => ({ draft: text }))}
+      onSend={() => {}} onStop={working ? () => {} : null} stopDisabled={false} disabled={false} sending={false}
+      placeholder="" status="Working…" enterSends focused={focused}
+    />
+  )
+}
+const mount = (voice: Partial<ChatVoice> = {}, { focused = false, working = false } = {}) =>
+  render(<Harness voice={{ ...VOICE, ...voice }} focused={focused} working={working} />)
+const input = () => screen.getByRole<HTMLTextAreaElement>('textbox')
+const say = (text: string) => act(() => dictate(handle, text))
+const type = (text: string) => fireEvent.change(input(), { target: { value: text } })
+function caret(at: number) {
+  input().focus()
+  input().setSelectionRange(at, at)
+  fireEvent.keyUp(input())
+}
+
+beforeEach(() => { handle = `s-${n++}` })
+afterEach(cleanup)
+
+describe('dictated text', () => {
+  it('goes in at the caret, and the caret follows it', () => {
+    mount()
+    type('fix now')
+    caret(3)
+    say('the parser')
+    expect(input().value).toBe('fix the parser now')
+    expect(input().selectionStart).toBe(14)
+    say('today')
+    expect(input().value).toBe('fix the parser today now')
+  })
+  it('goes to the caret of a composer that is not on screen', () => {
+    const { unmount } = mount()
+    type('fix now')
+    caret(3)
+    unmount()
+    say('it')
+    expect(getChatSession(handle).draft).toBe('fix it now')
+  })
+  it('goes to the end of a stored draft that got the focus by itself', () => {
+    updateChatSession(handle, () => ({ draft: 'look at' }))
+    mount({}, { focused: true })
+    expect(document.activeElement).toBe(input())
+    say('this')
+    expect(input().value).toBe('look at this')
+  })
+  it('does not take the focus: that would open a phone keyboard', () => {
+    mount()
+    const select = vi.spyOn(input(), 'setSelectionRange')
+    say('hello')
+    expect(input().value).toBe('hello')
+    expect(select).not.toHaveBeenCalled()
+  })
+  it('waits until an IME has its text', () => {
+    mount()
+    fireEvent.compositionStart(input())
+    type('ni')
+    say('hello')
+    expect(input().value).toBe('ni')
+    type('你')
+    fireEvent.compositionEnd(input())
+    expect(input().value).toBe('你 hello')
+  })
+  it('is not lost when the composer goes away in a composition', () => {
+    const { unmount } = mount()
+    fireEvent.compositionStart(input())
+    say('hello')
+    unmount()
+    expect(getChatSession(handle).draft).toBe('hello')
+  })
+})
+
+describe('controls', () => {
+  it('has no mic without voice', () => {
+    mount({ available: false })
+    expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull()
+  })
+  it('records for its session, and a tap leaves the focus alone', () => {
+    const onRecord = vi.fn()
+    mount({ onRecord })
+    const mic = screen.getByRole('button', { name: 'Dictate' })
+    expect(fireEvent.mouseDown(mic)).toBe(false)
+    fireEvent.click(mic)
+    expect(onRecord).toHaveBeenCalledWith(handle)
+  })
+  it('shows the time, Finish and Cancel next to the Stop of the agent', () => {
+    const onStop = vi.fn()
+    const onDiscard = vi.fn()
+    mount({ state: 'recording', session: handle, elapsedMs: 65_000, onStop, onDiscard }, { working: true })
+    expect(screen.getByRole('timer').textContent).toBe('1:05')
+    expect(screen.getByRole('status').textContent).toBe('Recording')
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Finish recording' }))
+    expect(onStop).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel recording' }))
+    expect(onDiscard).toHaveBeenCalledTimes(1)
+    expect(input().disabled).toBe(false)
+  })
+  it('names the session of a take that is not its own', () => {
+    mount({ state: 'transcribing', session: 'other' })
+    expect(screen.getByRole('status').textContent).toBe('Transcribing… for other')
+  })
+  it('offers Retry only when there is audio', () => {
+    const onRetry = vi.fn()
+    const { unmount } = mount({ failure: { session: handle, message: 'Failed.', retryable: true }, onRetry })
+    expect(screen.getByRole('alert').textContent).toContain('Failed.')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(onRetry).toHaveBeenCalledTimes(1)
+    unmount()
+    mount({ failure: { session: 'other', message: 'No speech detected.', retryable: false } })
+    expect(screen.getByRole('alert').textContent).toContain('other: No speech detected.')
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+})

@@ -34,3 +34,10 @@ export function useAgentView(): AgentView {
 export function hasChat(provider: string | undefined): boolean {
   return provider !== undefined && provider !== 'shell'
 }
+
+/** Whether a pane shows the chat of its session. Which of the two an unlisted session
+ *  gets is not known yet. A terminal would attach to tmux, so in the chat view it
+ *  waits for the list. */
+export function showsChat(view: AgentView, session: { provider: string } | null | undefined): boolean {
+  return view === 'chat' && (!session || hasChat(session.provider))
+}

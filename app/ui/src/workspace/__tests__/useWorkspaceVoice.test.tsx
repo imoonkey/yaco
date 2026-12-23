@@ -1,0 +1,58 @@
+// @vitest-environment jsdom
+//
+// Which draft a mic and the Insert of the tray write to, by the view of the pane.
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getChatSession, updateChatSession } from '../../chat/sessionStore'
+import type { UseVoiceReturn, VoiceTargetContext } from '../../hooks/useVoice'
+import { useWorkspaceVoice } from '../useWorkspaceVoice'
+
+const TERMINAL: VoiceTargetContext = { surface: 'terminal', sessionName: 'a-1', instanceId: 'terminal' }
+const CHAT: VoiceTargetContext = { surface: 'chat', sessionName: 'a-1' }
+const voice = { record: vi.fn(), confirm: vi.fn(), markTargetLost: vi.fn(), state: 'idle', target: null as VoiceTargetContext | null }
+const setTerminalSend = vi.fn()
+
+function mount(chat: boolean, target: VoiceTargetContext | null = null, bound = 'a-1') {
+  return renderHook(() => useWorkspaceVoice({
+    voice: { ...voice, target, state: target ? 'composing' : 'idle' } as unknown as UseVoiceReturn,
+    activeEditorId: 'editor', activeTerminalId: 'terminal', activeFilePath: 'a.ts', attachedSession: 'a-1',
+    activeDiffTab: false, isPreviewable: false, activePreviewMode: 'edit', showingTasks: false,
+    tree: { kind: 'group', id: 'g', tabs: [], activeInstanceId: null } as never,
+    terminalBindings: { terminal: bound }, inChat: () => chat,
+    setEditorInsert: vi.fn(), setTerminalSend, focusPane: vi.fn(),
+  })).result.current
+}
+
+beforeEach(() => { vi.clearAllMocks(); updateChatSession('a-1', () => ({ draft: '' })) })
+afterEach(cleanup)
+
+describe('useWorkspaceVoice', () => {
+  it('F5 and the header mic record for the composer when the pane is in Chat', () => {
+    mount(true).recordTerminal()
+    expect(voice.record).toHaveBeenLastCalledWith(CHAT)
+    mount(false).recordTerminal()
+    expect(voice.record).toHaveBeenLastCalledWith(TERMINAL)
+  })
+  it('the global mic does the same, and leaves an editor target alone', () => {
+    mount(true).record(TERMINAL)
+    expect(voice.record).toHaveBeenLastCalledWith(CHAT)
+    const editor: VoiceTargetContext = { surface: 'editor', filePath: 'a.ts', instanceId: 'editor' }
+    mount(true).record(editor)
+    expect(voice.record).toHaveBeenLastCalledWith(editor)
+  })
+  it('Insert of the tray writes to the draft of a pane in Chat', () => {
+    const inChat = mount(true, TERMINAL)
+    act(() => inChat.handleVoiceConfirm('hello'))
+    expect(getChatSession('a-1').draft).toBe('hello')
+    expect(setTerminalSend).not.toHaveBeenCalled()
+    const inTerminal = mount(false, TERMINAL)
+    act(() => inTerminal.handleVoiceConfirm('hello'))
+    expect(setTerminalSend).toHaveBeenCalledWith(expect.objectContaining({ text: 'hello', instanceId: 'terminal' }))
+  })
+  it('a chat take is not lost when its pane shows another session; a terminal take is', () => {
+    mount(true, CHAT, 'b-2')
+    expect(voice.markTargetLost).not.toHaveBeenCalled()
+    mount(false, TERMINAL, 'b-2')
+    expect(voice.markTargetLost).toHaveBeenCalled()
+  })
+})

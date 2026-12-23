@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react'
-import type { UseVoiceReturn } from '../hooks/useVoice'
+import { dictate } from '../chat/dictation'
+import type { UseVoiceReturn, VoiceTargetContext } from '../hooks/useVoice'
 import type { LayoutNode, PreviewMode } from '../hooks/workspaceTypes'
 import type { FocusTarget, InsertRequest } from './context'
 import { isEditorVoiceEligible, editorVoiceTab } from '../components/GlobalVoiceControl'
@@ -32,6 +33,8 @@ interface UseWorkspaceVoiceOpts {
   // target must still be presented, editably, by the exact tab it was bound to.
   tree: LayoutNode
   terminalBindings: Record<string, string>
+  /** The pane of this session shows Chat, not a terminal. */
+  inChat: (sessionName: string) => boolean
   setEditorInsert: (v: VoiceInsert | null) => void
   setTerminalSend: (v: VoiceInsert | null) => void
   focusPane: (kind: FocusTarget, instanceId: string) => void
@@ -54,7 +57,7 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
   const {
     voice, activeEditorId, activeTerminalId, activeFilePath, attachedSession,
     activeDiffTab, isPreviewable, activePreviewMode, showingTasks,
-    tree, terminalBindings,
+    tree, terminalBindings, inChat,
     setEditorInsert, setTerminalSend, focusPane,
   } = opts
 
@@ -75,17 +78,24 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
     voice.open({ surface: 'terminal', sessionName: attachedSession, instanceId: activeTerminalId })
   }, [voice, attachedSession, activeTerminalId])
 
+  // Every mic starts here. A terminal pane in Chat has a composer of its own, so its
+  // take goes there and not through the tray.
+  const record = useCallback((ctx: VoiceTargetContext) => {
+    const { sessionName } = ctx
+    voice.record(ctx.surface === 'terminal' && sessionName && inChat(sessionName) ? { surface: 'chat', sessionName } : ctx)
+  }, [voice, inChat])
+
   // Start a take directly into the active instance (the F5 / Ctrl+Shift+V quick-
   // record path from idle, and the mobile per-pane mic).
   const recordEditor = useCallback(() => {
     if (!activeFilePath) return
-    voice.record({ surface: 'editor', filePath: activeFilePath, instanceId: activeEditorId })
-  }, [voice, activeFilePath, activeEditorId])
+    record({ surface: 'editor', filePath: activeFilePath, instanceId: activeEditorId })
+  }, [record, activeFilePath, activeEditorId])
 
   const recordTerminal = useCallback(() => {
     if (!attachedSession || !activeTerminalId) return
-    voice.record({ surface: 'terminal', sessionName: attachedSession, instanceId: activeTerminalId })
-  }, [voice, attachedSession, activeTerminalId])
+    record({ surface: 'terminal', sessionName: attachedSession, instanceId: activeTerminalId })
+  }, [record, attachedSession, activeTerminalId])
 
   // Route Insert by the run's FROZEN target instance, not the active pane, and
   // only when that pane still presents the target file editably — text captured
@@ -99,16 +109,17 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
       setEditorInsert({ text, key: Date.now(), instanceId: id, filePath: target.filePath })
     } else {
       if ((terminalBindings[id] ?? '') !== target.sessionName) return
-      setTerminalSend({ text, key: Date.now(), instanceId: id })
+      if (target.sessionName && inChat(target.sessionName)) dictate(target.sessionName, text)
+      else setTerminalSend({ text, key: Date.now(), instanceId: id })
       focusPane('terminal', id)
     }
     voice.confirm(text)
-  }, [voice, tree, terminalBindings, showingTasks, setEditorInsert, setTerminalSend, focusPane])
+  }, [voice, tree, terminalBindings, showingTasks, inChat, setEditorInsert, setTerminalSend, focusPane])
 
   // Detect target loss while the tray is open: the bound instance stopped
   // presenting the target file editably / stopped being bound to the target session.
   useEffect(() => {
-    if (!voice.target) return
+    if (!voice.target || voice.target.surface === 'chat') return // A chat take has no pane to lose.
     if (voice.state === 'idle') return
     const t = voice.target
     const id = t.instanceId
@@ -125,6 +136,7 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
     terminalVoiceEligible,
     openEditorCompose,
     openTerminalCompose,
+    record,
     recordEditor,
     recordTerminal,
     handleVoiceConfirm,

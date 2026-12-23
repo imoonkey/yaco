@@ -1,3 +1,10 @@
+## 2026-12-23: Dictation in the composer of Chat
+
+- A mic next to Send records in place: time, Cancel and Finish in the foot row, errors inline. The text goes into the draft at the caret and is not sent. The phone header mic, the top bar mic and F5 do the same for a pane in Chat; Terminal and the editor keep the compose tray.
+- A chat take is bound to its session. `useVoice` moved from `WorkspaceScreen` to `App`, because a project switch remounts the workspace and would drop the take.
+- Insert of the compose tray into a pane in Chat now puts the text at the caret with a space, not on a new line at the end.
+- **Verification:** unit tests; `chat-voice.spec.ts` at phone and desktop size for each provider, with a fake capture. Not tested on a real iPhone.
+
 ## 2026-12-23: Chat shows Claude's updates and recap, and keeps the draft
 
 - Claude logs the text it shows between tool calls as `thinking` with `thinkingDisplay: "updates"`. Chat now shows it; it was missing. Thinking that the terminal hides stays hidden.

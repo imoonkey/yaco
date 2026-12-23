@@ -85,6 +85,7 @@ export function VoiceControl({
   return (
     <button
       style={{ ...BASE_STYLE, ...VISUAL_STYLES[visual] }}
+      onMouseDown={e => e.preventDefault()} // The focused input keeps the focus and the keyboard.
       onClick={handleClick}
       aria-label={getAriaLabel(visual)}
       title={unavailable}

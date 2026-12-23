@@ -1,13 +1,18 @@
-// The message box and its foot row: what the session does now, Stop and Send.
+// The message box and its foot row: what the session does now, Stop, the mic and Send.
 //
 // The foot row always has the same height. The list above is anchored at its
 // bottom, so a row that comes and goes would move the text that the user reads.
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
+import { useDictationField } from './dictation'
+import { MicButton, TakeFailure, TakeStatus, type ChatVoice } from './VoiceTake'
 
 const MAX_HEIGHT_PX = 168
 
 export interface ComposerProps {
+  /** The session that the draft is for. */
+  handle: string
+  voice: ChatVoice
   draft: string
   onDraftChange: (text: string) => void
   onSend: () => void
@@ -26,9 +31,10 @@ export interface ComposerProps {
 }
 
 export function Composer({
-  draft, onDraftChange, onSend, onStop, stopDisabled, disabled, sending, placeholder, status, enterSends, focused,
+  handle, voice, draft, onDraftChange, onSend, onStop, stopDisabled, disabled, sending, placeholder, status, enterSends, focused,
 }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const { track, focusInput, inputProps } = useDictationField(handle, inputRef, draft)
   const canSend = !disabled && !sending && draft.trim() !== ''
 
   useLayoutEffect(() => {
@@ -43,7 +49,8 @@ export function Composer({
   useEffect(() => {
     const elsewhere = wasFocused.current && document.activeElement !== document.body
     wasFocused.current = focused
-    if (focused && !disabled && !elsewhere) inputRef.current!.focus({ preventScroll: true })
+    if (focused && !disabled && !elsewhere) focusInput()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new `focusInput` is no reason to take the focus
   }, [focused, disabled])
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -60,20 +67,25 @@ export function Composer({
         ref={inputRef}
         rows={1}
         value={draft}
-        onChange={e => onDraftChange(e.target.value)}
+        {...inputProps}
+        onChange={e => { track(e); onDraftChange(e.target.value) }}
         onKeyDown={onKeyDown}
         disabled={disabled}
         placeholder={placeholder}
         aria-label="Message"
         className="w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-ui-xl outline-none"
       />
+      <TakeFailure voice={voice} handle={handle} />
       <div className="flex items-center gap-2 h-10 pl-3 pr-1.5">
-        <div role="status" className="flex-1 min-w-0 flex items-center gap-1.5 text-ui-md">{status}</div>
+        {voice.session !== null
+          ? <TakeStatus voice={voice} handle={handle} />
+          : <div role="status" className="flex-1 min-w-0 flex items-center gap-1.5 text-ui-md">{status}</div>}
         {onStop && (
           <button type="button" onClick={onStop} disabled={stopDisabled} aria-label="Stop" title="Stop" className="chat-round-button" data-variant="stop">
             <Square size={11} fill="currentColor" aria-hidden="true" />
           </button>
         )}
+        {voice.available && <MicButton voice={voice} handle={handle} />}
         <button type="button" onClick={onSend} disabled={!canSend} aria-label="Send" title="Send" className="chat-round-button" data-variant="send">
           <ArrowUp size={16} aria-hidden="true" />
         </button>

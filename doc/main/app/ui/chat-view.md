@@ -7,16 +7,18 @@ The chat of a live agent session: its provider log as native text, and a compose
 - The chat/terminal setting of a device and its toggle
 - Transcript polling, page merge, tool groups, scroll behaviour
 - The composer, the life of a sent message, Stop, the blocked card
+- Dictation into the draft
 
 ## Does Not Own
 
 - The log parser and its record tables (see [../../cli/providers.md](../../cli/providers.md#chat-transcript))
 - The routes (see [../backend/routes.md](../backend/routes.md))
+- Audio capture, transcription and the compose tray (see [../frontend/hooks.md](../frontend/hooks.md#usevoicets-510-lines))
 - The terminal view (see [workspace/sessions-and-terminal.md](workspace/sessions-and-terminal.md))
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `ui/tests/e2e/chat-view.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -42,7 +44,7 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 
 - **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". A tap on it, or a scroll to the bottom, ends the freeze.
 - **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only taps write it: the pill, and a tool row, which stays where it is and opens downward, also when that is below the visible area.
-- **The foot row of the composer has a constant height.** It shows the status, Stop and Send. A row that comes and goes would move the text that the user reads.
+- **The foot row of the composer has a constant height.** It shows the status or a take, Stop, the mic and Send. A row that comes and goes would move the text that the user reads.
 
 ## Composer
 
@@ -57,8 +59,26 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 **The input is enabled only while `idle` or `processing`, as a safety rule.** A send ends with Enter, and Enter accepts an open permission or startup dialog. The server refuses such a send too (409).
 
 - Desktop: Enter sends, Shift+Enter is a new line. Mobile: Enter is a new line. Enter during IME composition never sends.
-- The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. The draft is also in localStorage (`yaco-chat-draft:<handle>`), so a reload keeps it. Dictated text is added to the draft and is not sent.
+- The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. The draft is also in localStorage (`yaco-chat-draft:<handle>`), so a reload keeps it.
 - Stop sends one Escape and is then disabled until the status or the last item changes, or 3 s pass. A double Escape opens the rewind dialog of Claude.
 - The root carries `data-terminal-surface`, so that the keyboard shrinks the layout as it does for the terminal. -> See: [mobile.md](mobile.md#virtual-keyboard)
 
 **Sent messages.** One message at a time goes to the terminal: two sends would type into one input box. A sent message is a dimmed bubble until a newer `user` item has the same text, whitespace aside. Each `user` item settles one message, but not before the answer to its request: another client can have sent the same text. If the server refuses the send (4xx), the text returns to the draft with the error. A send that fails in another way (a timeout, a lost connection) can still have arrived: its text returns too, unless the log shows it. If the agent is idle for 15 s and does not log it, the bubble says "Not confirmed. Check Terminal." and can be dismissed; the 15 s start again when the chat is mounted again. A message that starts with `/` also says that menus open in Terminal, because a TUI menu gives no `blocked` status.
+
+## Dictation
+
+The mic next to Send records without a tray. The text goes into the draft and is never sent by itself. If voice is not available, there is no mic.
+
+| Take | Foot row |
+|---|---|
+| none | the session status; the mic |
+| starting, recording, transcribing | Cancel at the left, the time and state; at the place of the mic a red check, "Finish recording" |
+| failed | a row above with the reason; Retry only when the audio is there; dismiss |
+
+The Stop of the agent stays in the row during a take. It is a gray square, so that the two are not confused.
+
+- **There is one voice.** Chat uses the `useVoice` of the app with the surface `chat`. A chat take is bound to a session, not to a pane, and `App` owns the hook. So a take goes on when the user changes the session, the view or the project, and its text goes to the session where it began.
+- **Each composer shows the take**, with the session name if it is not its own. It can be finished or canceled from there.
+- **All mics of a pane in Chat do the same**: the mic of the phone header, the mic of the top bar and F5. `useWorkspaceVoice` changes a terminal target into a chat target. Insert in the compose tray also writes to the draft when the target pane is in Chat.
+- **Place of the text.** `dictation.ts` keeps the caret by session, so that it is known when the composer is not mounted. The spacing rule is `lib/spliceText.ts`, shared with the tray. While an IME composes, the text waits for the end of the composition.
+- **Phone keyboard.** The mics do not take the focus, and an insert sets the caret only in an input that has the focus. So a tap does not close or open the keyboard.

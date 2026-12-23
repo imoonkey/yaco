@@ -227,7 +227,7 @@ sees Codex auth or the hidden upstream schema; close, error, timeout, malformed
 messages, and overflow all become one `null` result that selects cached-Blob
 fallback.
 
-**Export**: `useVoice()` → `{ capability, availableProviders, provider, setProvider, formatterAvailable, autoFormat, setAutoFormat, state, elapsedMs, appendText, target, errorMessage, notice, open, record, stop, retry, format, confirm, copy, discard, markTargetLost }`. The shape is the tray-facing contract `ComposeTray`/`VoiceControl` consume — see [components.md](components.md). `format(text)` runs the formatter over arbitrary draft text (the tray's **Format** button), returning the polished text (or the input unchanged on failure).
+**Export**: `useVoice(onChatText)` → `{ capability, availableProviders, provider, setProvider, formatterAvailable, autoFormat, setAutoFormat, state, elapsedMs, appendText, target, errorMessage, notice, failure, open, record, retarget, stop, retry, format, confirm, copy, discard, closeTray, markTargetLost }`. The shape is the tray-facing contract `ComposeTray`/`VoiceControl` consume — see [components.md](components.md). `format(text)` runs the formatter over arbitrary draft text (the tray's **Format** button), returning the polished text (or the input unchanged on failure).
 
 ### Flow
 
@@ -243,6 +243,16 @@ type/paste with no recording at all.
 - **`record(ctx?)`** — computes `runId` and freezes the selected provider up front. Codex creates a take-scoped stream and passes its PCM sink into `startCaptureSession`; Groq passes no sink. The session resolves to `PERMISSION_GRANTED` **only if** the live phase is still `requesting_permission` with the same `runId` and the hook is mounted — otherwise both orphaned resources are released. Rejection → `PERMISSION_DENIED`. From `composing`/`error` it reuses the frozen target and appends.
 - **`stop()` → take pipeline** — dispatches `STOP` (→ `transcribing`), drains PCM while finalizing the complete Blob, then releases capture resources. An empty/oversized blob → `NO_SPEECH` / `FAIL`; otherwise it is cached in `audioRef`. Codex first awaits the stream final: non-empty raw text skips HTTP batch, while unavailable/failed/timed-out/empty streaming calls `POST /transcribe` exactly once with the same Blob and frozen `provider=codex`. Groq calls batch directly. Only the accepted raw text can call `/format`, at most once, when the take-frozen Auto format choice is enabled. Formatter failure preserves raw text.
 - **`retry()`** — re-runs `processTake` from the cached `audioRef` Blob (no re-record and no attempt to reconstruct a finished stream) with the provider the user currently selects in the error state. Automatic fallback never changes provider: streaming→batch stays within Codex, while switching to Groq remains explicit. Provider/formatter controls are locked during permission, recording, and transcription, then re-enabled on error.
+
+### Chat takes
+
+A take with the surface `chat` has no tray. It ends in `idle` in every case, so the tray and the other mics are free at once.
+
+- The text goes to `onChatText(sessionName, text)` one time. It is an event and not state, so a remount cannot insert it again.
+- A failure is `failure: { target, message, retryable }` on the `idle` phase, until the next take, `retry()` or `discard()`. Only a failed transcription is retryable. A new run from `idle` drops the cached audio, so Retry in the tray cannot send the audio of a chat take.
+- `closeTray()` ends a run of the tray and leaves a chat take alone.
+
+-> See: [../ui/chat-view.md](../ui/chat-view.md#dictation)
 
 ### Timeouts
 

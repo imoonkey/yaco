@@ -9,6 +9,8 @@ import { MobileUsageIndicator } from './components/MobileUsageIndicator'
 import { NotificationBell } from './components/NotificationBell'
 import { ChannelsHeaderButton } from './components/WeChatLoginDialog'
 import { useAttention, type AttentionItem } from './hooks/useAttention'
+import { useVoice } from './hooks/useVoice'
+import { dictate } from './chat/dictation'
 import { useSpeech } from './hooks/useSpeech'
 import { speechTextFor } from './lib/attentionContent'
 import { useKeyboardViewport } from './hooks/useKeyboardViewport'
@@ -135,6 +137,8 @@ function App() {
   // App/Workspace bridge state
   const [visibilityReport, setVisibilityReport] = useState<WorkspaceVisibilityReport | null>(null)
   const [attachIntent, setAttachIntent] = useState<AttachSessionIntent | null>(null)
+  // The one voice. A dictation for Chat goes on while a project switch remounts the workspace.
+  const voice = useVoice(dictate)
   // Stable, App-owned top-bar slot the workspace portals its desktop voice control
   // into (the control lives inside the workspace provider; the slot is App chrome).
   const [voiceSlot, setVoiceSlot] = useState<HTMLSpanElement | null>(null)
@@ -440,6 +444,7 @@ function App() {
             clearAttachIntent={() => setAttachIntent(null)}
             notificationBell={<NotificationBell {...notificationBellProps} size={14} />}
             usageIndicator={<MobileUsageIndicator state={usage} />}
+            voice={voice}
             voiceSlot={voiceSlot}
           />
         )}
