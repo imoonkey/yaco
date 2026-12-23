@@ -42,6 +42,7 @@ export interface ChatPage {
  *  since. Neither asks for the newest page. */
 export type ChatCursor = { before: number } | { after: number };
 
+const OPEN_BRACE = 0x7b;
 const CHUNK_BYTES = 256 * 1024;
 const PAGE_ITEMS = 60;
 const PAGE_SCAN_BYTES = 8 * 1024 * 1024;
@@ -75,8 +76,9 @@ async function readBytes(file: FileHandle, from: number, to: number): Promise<Bu
 }
 
 function itemsOf(record: Buffer, offset: number, parseLine: LineParser): ChatItem[] {
-  // A failed JSON parse per blank line would add up to seconds in a run of them.
-  if (record.length === 0) return [];
+  // Every record is a JSON object. A failed parse for each line that is not one
+  // would add up to seconds in a run of blank lines.
+  if (record[0] !== OPEN_BRACE) return [];
   const { ts, contents } = parseLine(record.toString("utf-8"));
   return contents.map((content, n) => ({ key: `${offset}:${n}`, ts, ...content }));
 }
@@ -162,8 +164,8 @@ async function openLog(path: string | null): Promise<FileHandle | null> {
  *
  *  An `after` that cannot be continued — past the end, more than 4 MB behind,
  *  or not a line boundary — answers with the newest page instead. The caller
- *  tests only `start === after`: when it holds, the page continues what it has,
- *  whichever way it was read.
+ *  appends when `logId` is unchanged and `start === after`, whichever way the
+ *  page was read, and replaces all it has otherwise.
  *
  *  Errors: `INVALID` for a provider with no chat reader, `IO` when the log
  *  cannot be read. */

@@ -233,7 +233,7 @@ function claudeContents(e: Json): ChatContent[] {
 // -- Codex --
 
 function codexCommand(command: Json): string {
-  const argv: string[] = Array.isArray(command) ? command : [];
+  const argv = (command as Json[]).map(required);
   const isShell = argv.length === 3 && /(^|\/)(ba|da|z)?sh$/.test(argv[0]!) && /^-l?c$/.test(argv[1]!);
   return isShell ? argv[2]! : argv.join(" ");
 }
@@ -253,7 +253,7 @@ function codexFileChange(item: Json): ChatContent[] {
 
 function codexMcpCall(item: Json): ChatContent[] {
   const call = toolCall(
-    item.id, "other", `${item.server}.${item.tool}`, fieldSummary(item.arguments), fieldLines(item.arguments),
+    item.id, "other", `${required(item.server)}.${required(item.tool)}`, fieldSummary(item.arguments), fieldLines(item.arguments),
   );
   if (item.error) return [call, toolResult(item.id, item.error.message ?? fieldText(item.error), true)];
   if (!item.result) return [call];

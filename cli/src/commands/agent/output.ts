@@ -152,8 +152,8 @@ export async function runOutputFollow(
   // The token is opaque: we validate its provider+sessionId binding and never
   // use its embedded path as the read source, so `--cursor /etc/passwd` (or any
   // foreign token) is rejected rather than streamed.
+  const decoded = args.cursor === undefined ? null : decodeCursorToken(args.cursor);
   if (args.cursor !== undefined) {
-    const decoded = decodeCursorToken(args.cursor);
     if (!decoded || decoded.provider !== state.provider || decoded.sessionId !== state.sessionId) {
       throw new CliError(ErrCode.INVALID, `cursor token does not match session "${args.handle}"`);
     }
@@ -165,6 +165,11 @@ export async function runOutputFollow(
   const sourcePath = cursor ? decodeCursorToken(cursor.token)?.path : undefined;
   if (!cursor || !sourcePath) {
     throw new CliError(ErrCode.NOT_FOUND, `no provider output log yet for "${args.handle}"`);
+  }
+  // A Codex rewind moves the session to a new log, where the caller's offset
+  // would point at another turn's reply.
+  if (decoded && decoded.path !== sourcePath) {
+    throw new CliError(ErrCode.CONFLICT, `session "${args.handle}" moved to a new log after this cursor`);
   }
 
   await followOutput({

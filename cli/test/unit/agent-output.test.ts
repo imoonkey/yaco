@@ -736,6 +736,21 @@ describe("agent output-follow cursor validation (security)", () => {
     expect(err.error.code).toBe("INVALID");
   });
 
+  it("rejects a token of the log that the session has left, and accepts the current one", () => {
+    const { sandbox, sessionId, sessionPath, runFollow } = setupFollowSandbox();
+    const dir = join(sandbox, "home", ".claude", "projects", encodeClaudeCwd(sessionPath));
+    const token = (name: string) =>
+      encodeCursorToken({ provider: "claude", sessionId, path: join(dir, name) });
+    const left = runFollow(["--cursor", token("before-the-rewind.jsonl"), "--offset", "9000", "--json"]);
+    const current = runFollow(["--cursor", token(`${sessionId}.jsonl`), "--offset", "0", "--json"]);
+    rmSync(sandbox, { recursive: true, force: true });
+
+    expect((left.stdout ?? "").trim()).toBe("");
+    expect(JSON.parse((left.stderr ?? "").trim()).error.code).toBe("CONFLICT");
+    expect(current.status).toBe(0);
+    expect(current.stdout).toContain("all done");
+  });
+
   // A path-traversal handle must be rejected before `readState` opens any file,
   // so it can never aim the state read at a `.json` outside the sessions dir.
   // Every other session-targeted command (status/rename/kill) validates first.

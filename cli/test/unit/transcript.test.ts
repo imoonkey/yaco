@@ -131,7 +131,7 @@ describe("backward pages", () => {
 
 describe("unusual logs", () => {
   it("a run of blank lines costs no parse and no item", async () => {
-    writeFileSync(log, user("a") + "\n".repeat(3 * MB) + user("b"));
+    writeFileSync(log, user("a") + "\n".repeat(2 * MB) + "\r\n".repeat(MB / 2) + user("b"));
     const begin = performance.now();
     const [tail, all] = [await read(), await read({ after: 0 })];
     // A parse attempt per line costs about 1.5 s for each 256 KB of them.

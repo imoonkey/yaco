@@ -236,7 +236,8 @@ Contract details:
   flags) → `USAGE`. `--offset` must be a non-negative integer (split or equal
   form) → else `USAGE`. A `--cursor` value must be present, non-empty, and not
   flag-like → else `USAGE`; a well-formed token that doesn't match the session's
-  provider/sessionId → `INVALID`. `--help`/`-h` is honored only as a standalone
+  provider/sessionId → `INVALID`; one whose log the session has left (a Codex
+  rewind) → `CONFLICT`. `--help`/`-h` is honored only as a standalone
   help request.
 
 -> See: [src/lib/core/agent/providers/output.ts](../../../cli/src/lib/core/agent/providers/output.ts), [src/lib/core/agent/providers/follow.ts](../../../cli/src/lib/core/agent/providers/follow.ts), [src/commands/agent/output.ts](../../../cli/src/commands/agent/output.ts)
@@ -390,7 +391,7 @@ An item's `key` is `<record offset>:<n>`, the same in every read.
 | Request | Page |
 |---|---|
 | no cursor, `before` | backward in 256 KB chunks until 60 items, byte 0, or 8 MB. A page has at least one record, so a record of any size is passed. `start === 0`: nothing older |
-| `after` | everything appended since. Past the end, more than 4 MB behind, or not a line boundary → the newest page. The caller tests only `start === after`: when it holds, the page continues what it has |
+| `after` | everything appended since. Past the end, more than 4 MB behind, or not a line boundary → the newest page. The caller appends when `logId` is unchanged and `start === after`, and replaces all it has otherwise |
 
 A last line without its newline is not consumed. `logId` is the log file's name
 without `.jsonl`; offsets of two different ids do not compare. It is null, with no
