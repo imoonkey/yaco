@@ -24,6 +24,7 @@ import {
 } from "../src/lib/core/agent/lifecycle.ts";
 import { handleStartupInterstitial } from "../src/commands/agent/start.ts";
 import { getProvider } from "../src/lib/core/agent/providers/index.ts";
+import { isIdle } from "../src/lib/core/agent/providers/idle.ts";
 import { writeState, readState, deleteState, listStateHandles } from "../src/lib/core/agent/session-state.ts";
 import type { StartupInterstitial } from "../src/lib/core/agent/providers/types.ts";
 import type { SessionState } from "../src/lib/core/agent/model.ts";
@@ -386,9 +387,18 @@ describe("handleStartupInterstitial guard path", () => {
   it.each([
     ["a heading with no menu", "Trust this folder?"],
     ["a closed dialog", "Trust this folder?\n› 1. Trust and continue\n  2. Back"],
-  ])("a numbered draft below %s gets no keys", (_name, stale) => {
+    ["a heading, and it starts as the option does,", "Trust this folder?", "› 1. Trust and continue with other tasks"],
+  ])("a numbered draft below %s gets no keys", (_name, stale, draft = "› 1. list tasks") => {
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
-    expect(handleStartupInterstitial("tg-draft", `${stale}\n› 1. list tasks`, interstitials, new Set<string>(), projectDir)).toBe("none");
+    expect(handleStartupInterstitial("tg-draft", `${stale}\n${draft}`, interstitials, new Set<string>(), projectDir)).toBe("none");
+  });
+
+  it("leaves the hooks menu alone when a human moved the cursor to its last row", () => {
+    const menu = HOOK_REVIEW_SCREEN.replace("› 1.", "  1.").replace("  3.", "› 3.");
+    const interstitials = getProvider("codex").command.startupInterstitials ?? [];
+
+    expect(handleStartupInterstitial("tg-last-row", menu, interstitials, new Set<string>(), projectDir)).toBe("none");
+    expect(isIdle(menu)).toBe(false);
   });
 
   it("does not re-handle an already-blocked interstitial on the next poll", () => {

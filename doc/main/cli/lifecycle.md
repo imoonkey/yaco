@@ -270,7 +270,8 @@ menu (`› 1. Trust and continue`). The last `›` on the screen is the live one
   `SessionStart` hook clears `blocked(trust)` → `idle` (the widened SessionStart
   guard — see [state-contract.md](state-contract.md)).
 
-The **trust-FOLDER** interstitial (`trust this folder / Yes, I trust`) is a
+The **trust-FOLDER** interstitial (`Trust this folder?` with
+`› 1. Trust and continue` selected) is a
 separate per-path mechanism with no foreign-content notion and stays
 **unguarded** (pure auto-Enter).
 
