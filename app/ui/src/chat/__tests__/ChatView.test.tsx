@@ -57,7 +57,7 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   })
-  updateChatSession('a-1', () => ({ draft: '', sent: [], stoppedAt: null }))
+  updateChatSession('a-1', () => ({ draft: '', sent: [], logId: null, stoppedAt: null }))
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
   api.sendToSession.mockReset().mockResolvedValue(undefined)
@@ -116,6 +116,8 @@ describe('session status', () => {
     fireEvent.click(button('Stop'))
     unmount()
     mount({ status: 'processing' })
+    // Which item is last is not known before the first page, so there is no Stop yet.
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
     await tick()
     expect(button('Stop').disabled).toBe(true)
     await tick(3000)
@@ -174,6 +176,28 @@ describe('sending', () => {
     await tick()
     enter()
     expect(api.sendToSession).toHaveBeenLastCalledWith('a-1', 'second')
+  })
+  it.each(['fails', 'arrives'])('holds a message on its way over a change of log, until it %s', async (outcome) => {
+    let settle = () => {}
+    api.sendToSession.mockReturnValueOnce(new Promise<void>((resolve, reject) => {
+      settle = outcome === 'fails' ? () => reject(new Error('no pane')) : resolve
+    }))
+    mount()
+    await tick()
+    type('unsaved')
+    enter()
+    type('next')
+    log = { items: [], start: 0, end: 5, logId: 'other' }
+    await tick(1000)
+    enter()
+    expect(button('Send').disabled).toBe(true)
+    expect(api.sendToSession).toHaveBeenCalledTimes(1)
+    settle()
+    await tick()
+    expect(input().value).toBe(outcome === 'fails' ? 'unsaved\nnext' : 'next')
+    expect(screen.queryByRole('alert')?.textContent).toBe(outcome === 'fails' ? 'Not sent: no pane' : undefined)
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+    expect(button('Send').disabled).toBe(false)
   })
   it('keeps waiting for the log over a switch of view', async () => {
     const { unmount } = mount()

@@ -119,12 +119,15 @@ const normalized = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 /** The sent messages that `page` does not show. A logged message settles one sent
  *  message, and those sent after it can only match later records, so the same text
- *  sent twice waits for two. A new log drops them: their offsets say nothing about
- *  it. A message sent before there was a log waits for the first one. */
+ *  sent twice waits for two. A new log drops them, because their offsets say nothing
+ *  about it, but not one that is still on its way: its text may have to come back.
+ *  A message sent before there was a log belongs to the first one. */
 export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
   let floor = 0
   const open = sent.flatMap(message => {
-    if (message.logId !== null && message.logId !== page.logId) return []
+    if (message.logId !== null && message.logId !== page.logId) {
+      return message.state === 'sending' ? [message] : []
+    }
     const after = Math.max(message.after, floor)
     const text = normalized(message.text)
     const match = page.items.find(item =>
@@ -133,7 +136,7 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
       floor = offsetOf(match) + 1
       return []
     }
-    return [after === message.after ? message : { ...message, after }]
+    return [after === message.after && message.logId === page.logId ? message : { ...message, after, logId: page.logId }]
   })
   return open.length === sent.length && open.every((message, i) => message === sent[i]) ? sent : open
 }

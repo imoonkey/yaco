@@ -10,7 +10,7 @@ import { setAgentView } from './agentView'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 import { getChatSession, joinDraft, updateChatSession, useChatSession } from './sessionStore'
-import { unsettled, type SentMessage, type Transcript } from './transcript'
+import { unsettled, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
 
 const CONFIRM_MS = 15_000
@@ -27,10 +27,6 @@ const BLOCK_TITLE: Record<BlockReason, string> = {
 const ACCEPTS_TEXT = new Set<SessionStatus>(['processing', 'idle'])
 
 let nextId = 0
-
-function setSentState(handle: string, id: number, state: SentMessage['state']): void {
-  updateChatSession(handle, s => ({ sent: s.sent.map(m => (m.id === id ? { ...m, state } : m)) }))
-}
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -52,7 +48,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
   const settle = useCallback((page: Transcript) => {
-    updateChatSession(name, s => ({ sent: unsettled(s.sent, page) }))
+    updateChatSession(name, s => ({ sent: unsettled(s.sent, page), logId: page.logId }))
   }, [name])
   const { page, failed } = useChatTranscript(name, {
     visible,
@@ -63,7 +59,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
 
   const lastItem = page?.items.at(-1)
   // After an interrupt the hooks can report `processing` for another minute.
-  const working = status === 'processing' && lastItem?.kind !== 'interrupted'
+  const working = page !== null && status === 'processing' && lastItem?.kind !== 'interrupted'
 
   // --- Send -----------------------------------------------------------------
 
@@ -79,7 +75,13 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
     }))
     try {
       await sendToSession(name, draft)
-      setSentState(name, id, 'pending')
+      updateChatSession(name, s => ({
+        sent: s.sent.flatMap(m => {
+          if (m.id !== id) return m
+          // The log changed on the way, so nothing can confirm it any more.
+          return m.logId !== null && m.logId !== s.logId ? [] : { ...m, state: 'pending' as const }
+        }),
+      }))
     } catch (e) {
       // A request can fail after its text arrived; the log has settled it then.
       if (!getChatSession(name).sent.some(m => m.id === id)) return
@@ -156,7 +158,9 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
  *  input box. A busy agent queues it, so this is mounted only while it is idle. */
 function ConfirmTimer({ handle, id }: { handle: string; id: number }) {
   useEffect(() => {
-    const timer = setTimeout(() => setSentState(handle, id, 'unconfirmed'), CONFIRM_MS)
+    const timer = setTimeout(() => updateChatSession(handle, s => ({
+      sent: s.sent.map(m => (m.id === id ? { ...m, state: 'unconfirmed' } : m)),
+    })), CONFIRM_MS)
     return () => clearTimeout(timer)
   }, [handle, id])
   return null

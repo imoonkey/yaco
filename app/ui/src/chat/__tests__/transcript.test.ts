@@ -86,8 +86,10 @@ describe('sent messages', () => {
   })
   it('a message sent before there was a log waits for its item in the first one', () => {
     const first = [sent(1, 'hello', 0, null)]
-    expect(unsettled(first, page(0, 10, []))).toBe(first)
-    expect(ids(unsettled(first, page(0, 20, [user(10, 'hello')])))).toEqual([])
+    const bound = unsettled(first, page(0, 10, []))
+    expect(bound).toMatchObject([{ id: 1, logId: 'log' }])
+    expect(ids(unsettled(bound, page(0, 20, [user(10, 'hello')])))).toEqual([])
+    expect(ids(unsettled(bound, page(0, 20, [], 'next')))).toEqual([])
   })
 })
 
