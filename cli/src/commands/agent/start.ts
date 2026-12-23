@@ -156,13 +156,12 @@ interface StartupPane {
   handled: Set<string>;
 }
 
-/** Poll until the status or the screen settles, answering startup dialogs on the
- *  way. False when the session is gone, a dialog blocks it, or time runs out. */
+/** Poll until the status settles, or the screen stays settled for
+ *  STABLE_IDLE_MS, answering startup dialogs on the way. False when the session is gone, a dialog blocks it, or time runs out. */
 function pollStartup(
   { handle, prov, sessionPath, handled }: StartupPane,
   statusSettled: (status: SessionState["status"]) => boolean,
   screenSettled: (output: string, raw: string) => boolean,
-  stableMs: number,
 ): boolean {
   const start = Date.now();
   let settledSince: number | null = null;
@@ -180,7 +179,7 @@ function pollStartup(
       if (outcome === "blocked") return false;
       if (outcome === "none" && screenSettled(output, raw)) {
         settledSince ??= Date.now();
-        if (Date.now() - settledSince >= stableMs) return true;
+        if (Date.now() - settledSince >= STABLE_IDLE_MS) return true;
       } else {
         settledSince = null;
       }
@@ -197,13 +196,13 @@ function pollStartup(
 function waitForReady(pane: StartupPane): boolean {
   return pollStartup(
     pane,
-    (status) => status === "idle" || status === "processing",
+    (status) => status !== "starting",
     (output) => isIdle(output),
-    STABLE_IDLE_MS,
   );
 }
 
-/** Wait until the provider has taken a submitted input out of its composer.
+/** Wait until the provider has taken a submitted input out of its composer. A
+ *  first empty screen can still be the one from before the paste.
  *  Codex draws its composer before it can run anything: it holds an Enter
  *  ("Waiting for startup"), and text sent meanwhile joins the held input. It
  *  can also open a hooks-review dialog only then. */
@@ -212,7 +211,6 @@ function waitForInputTaken(pane: StartupPane): boolean {
     pane,
     (status) => status === "blocked",
     (output, raw) => isInputEmpty(output, pane.prov.id, raw),
-    0,
   );
 }
 
@@ -322,7 +320,7 @@ export function stripResume(args: string[]): string[] {
  *  one, so the session is not ready for a message. */
 function submitPostStartInputs(pane: StartupPane, inputs: readonly string[]): boolean {
   for (const input of inputs) {
-    if (sendKeysWhenInputEmpty(pane.handle, pane.prov.id, input) !== "sent") return true;
+    sendKeysWhenInputEmpty(pane.handle, pane.prov.id, input);
     if (!waitForInputTaken(pane)) return false;
   }
   return true;

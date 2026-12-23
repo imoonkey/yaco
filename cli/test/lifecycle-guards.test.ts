@@ -64,6 +64,8 @@ interface MockConfig {
   captureOutput: string;
   /** Screens the first captures after a sendKeys return, before captureOutput */
   screensAfterSend: string[];
+  /** When set, sendKeysWhenInputEmpty queues, and these are the next screens */
+  queueNextSend: string[] | null;
   /** PID returned by getAgentPid */
   agentPid: number | null;
   /** If true, sendKeys throws after capturing state */
@@ -91,6 +93,7 @@ function resetMocks(): void {
     hasSession: [true],
     captureOutput: "❯ ",
     screensAfterSend: [],
+    queueNextSend: null,
     agentPid: 12345,
     sendKeysThrow: false,
     resolveSessionIdResult: null,
@@ -145,6 +148,11 @@ vi.mock("../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
   // tmux boundary is faked, the decision is still production code.
   sendKeysWhenInputEmpty: (handle: string, providerId: string, text: string) => {
     if (!nextHasSession()) return "missing";
+    if (m.config.queueNextSend) {
+      m.config.screensAfterSend = m.config.queueNextSend;
+      m.sendKeysCaptures.push({ handle, stateAtCallTime: null });
+      return "queued";
+    }
     if (!isInputEmpty(stripAnsi(m.config.captureOutput), providerId, m.config.captureOutput)) return "queued";
     captureSendKeys(handle, text);
     return "sent";
@@ -569,10 +577,21 @@ describe("codex start waits until its own /rename was taken", () => {
     const handle = `${TEST_PREFIX}-codex-held`;
     trackHandle(handle);
     m.config.captureOutput = "› ";
-    m.config.screensAfterSend = [HELD, HELD];
+    // The first capture can precede the paste.
+    m.config.screensAfterSend = ["› ", HELD, HELD];
 
     expect(start("codex", ["--name", handle]).status).toBe("idle");
     expect(m.config.screensAfterSend).toEqual([]);
+  });
+
+  it("answers a hooks review that keeps /rename queued", () => {
+    const handle = `${TEST_PREFIX}-codex-queued`;
+    trackHandle(handle);
+    m.config.captureOutput = "› ";
+    m.config.queueNextSend = [HOOK_REVIEW];
+
+    expect(start("codex", ["--name", handle]).status).toBe("idle");
+    expect(m.rawKeyCaptures.map(({ key }) => key)).toEqual(["Down", "Enter"]);
   });
 
   it("answers a hooks review that opens after the first idle screen", () => {

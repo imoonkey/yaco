@@ -152,6 +152,26 @@ describe("resolveWhoamiMatch", () => {
       expect(match?.handle).toBe("resumed");
     });
 
+    it("keeps an open session's own events while its thread is resumed elsewhere", () => {
+      const match = resolveWhoamiMatch({
+        ...inPaneOf("starter"),
+        hookSessionId: "starter-id",
+        processes: [],
+        states: [starter, { ...starter, handle: "resuming", pid: 0, createdAt: "2026-06-06T00:00:00.000Z" }],
+      });
+      expect(match?.handle).toBe("starter");
+    });
+
+    it("drops an unowned id when the process table cannot be read", () => {
+      const match = resolveWhoamiMatch({
+        ...inPaneOf("starter"),
+        hookSessionId: "unowned-id",
+        processes: [],
+        states: [starter],
+      });
+      expect(match).toBeNull();
+    });
+
     it("identifies a tool process in the daemon by its thread id, not the pane", () => {
       const match = resolveWhoamiMatch({
         ...inPaneOf("starter"),

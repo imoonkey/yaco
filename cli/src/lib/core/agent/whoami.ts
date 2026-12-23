@@ -115,49 +115,54 @@ function ancestorDistances(
  *  session that an event or a tool call belongs to. */
 const CODEX_APP_SERVER = /^(?:\S*node\s+)?\S*\bcodex(?:\.js)?\s+app-server\b/;
 
-/** The live session that holds this provider session id. A crashed tombstone
- *  keeps its id after the thread is resumed under another handle; of two live
- *  holders the newest is the one that resumed the thread. */
-function sessionOwner(states: readonly SessionState[], sessionId: string): SessionState | undefined {
+/** The live sessions that hold this provider session id, newest first. A crashed
+ *  tombstone keeps its id after the thread is resumed under another handle. */
+function sessionOwners(states: readonly SessionState[], sessionId: string): SessionState[] {
   return states
     .filter((state) => state.sessionId === sessionId && state.status !== "crashed")
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 /** Resolve the calling process to its session.
  *
- *  A hook payload names its session, so an owner of that id wins. An id that no
- *  session holds is a new one in the same pane (`/clear`, `/new`), and then the
- *  process identity decides: pane, session-id env, ancestor pid. Under a shared
- *  Codex app-server only the session id is evidence. */
+ *  A hook payload names its session, so an owner of that id wins; of two owners
+ *  (a thread resumed while it is open) the one in the calling pane, else the
+ *  newest. An id that no session holds is a new one in the same pane (`/clear`,
+ *  `/new`), and then the process identity decides: pane, session-id env, ancestor
+ *  pid. Under a shared Codex app-server only the session id is evidence, and a
+ *  hook whose ancestors cannot be read counts as one. */
 export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMatch | null {
   const env = options.env ?? process.env;
   const states = options.states ?? readStates();
   const byHandle = new Map(states.map((state) => [state.handle, state]));
+  const paneHandle = (): string | null => {
+    const pane = env["TMUX_PANE"];
+    return pane ? (options.tmuxSessionNameFromPane ?? defaultTmuxSessionNameFromPane)(pane) : null;
+  };
 
-  const hookSessionId = options.hookSessionId;
-  const hookOwner = hookSessionId && sessionOwner(states, hookSessionId);
-  if (hookOwner) return { handle: hookOwner.handle, source: "session-id" };
+  const { hookSessionId } = options;
+  const owners = hookSessionId ? sessionOwners(states, hookSessionId) : [];
+  if (owners.length > 0) {
+    const inPane = owners.length > 1 ? paneHandle() : null;
+    const owner = owners.find(({ handle }) => handle === inPane) ?? owners[0]!;
+    return { handle: owner.handle, source: "session-id" };
+  }
 
+  const currentPid = options.currentPid ?? process.pid;
   const processes = options.processes ?? readProcesses();
-  const distances = ancestorDistances(processes, options.currentPid ?? process.pid);
+  const distances = ancestorDistances(processes, currentPid);
   const inAppServer = processes.some(
     ({ pid, args }) => distances.has(pid) && CODEX_APP_SERVER.test(args ?? ""),
   );
-  if (inAppServer && hookSessionId !== undefined) return null;
+  const ancestryKnown = processes.some(({ pid }) => pid === currentPid);
+  if (hookSessionId !== undefined && (inAppServer || !ancestryKnown)) return null;
 
-  const pane = inAppServer ? undefined : env["TMUX_PANE"];
-  if (pane) {
-    const getTmuxSessionName = options.tmuxSessionNameFromPane ?? defaultTmuxSessionNameFromPane;
-    const handle = getTmuxSessionName(pane);
-    if (handle && byHandle.has(handle)) {
-      return { handle, source: "tmux-pane" };
-    }
-  }
+  const handle = inAppServer ? null : paneHandle();
+  if (handle && byHandle.has(handle)) return { handle, source: "tmux-pane" };
 
   const sessionId = firstKnownSessionId(env);
   if (sessionId) {
-    const match = sessionOwner(states, sessionId);
+    const match = sessionOwners(states, sessionId)[0];
     if (match) return { handle: match.handle, source: "session-id" };
   }
 
