@@ -166,15 +166,16 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
     expect(recorded("keys")).toEqual([]);
   });
 
-  it("a send and a Stop do not reach a session that took the name while they waited", async () => {
+  it("a send, a Stop and a rename do not reach a session that took the name while they waited", async () => {
     show(box);
     const other = await acquireLock(at(".send-worker"));
-    const waiting = [sendExclusive("worker", "one"), interrupt("worker")];
+    const waiting = [sendExclusive("worker", "one"), interrupt("worker"), rename("worker", "other")];
     writeState({ ...state, createdAt: "2026-12-24T00:00:00.000Z" });
     other.release();
     for (const result of await Promise.allSettled(waiting)) {
       expect(result).toMatchObject({ status: "rejected", reason: { code: "CONFLICT" } });
     }
+    expect(readState("worker")?.createdAt).toBe("2026-12-24T00:00:00.000Z");
     expect(recorded("keys")).toEqual([]);
   });
 

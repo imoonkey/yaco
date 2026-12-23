@@ -1,4 +1,5 @@
-import { sendKeysWhenInputEmpty, withSendLock } from "../../lib/core/agent/guarded-input.ts";
+import { CliError, ErrCode } from "../../lib/core/errors.ts";
+import { inputTarget, sendKeysWhenInputEmpty, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { hasSession, renameSession } from "../../lib/core/agent/tmux.ts";
 import { getProvider, hasProvider } from "../../lib/core/agent/providers/index.ts";
 import {
@@ -23,10 +24,11 @@ export interface RenameOutcome {
   warnings: string[];
 }
 
-function renameSessionAndState(oldName: string, newName: string): SessionState {
+function renameSessionAndState(target: InputTarget, newName: string): SessionState {
+  const oldName = target.handle;
   const state = readState(oldName);
-  if (!state) {
-    throw new Error(`Session "${oldName}" not found`);
+  if (state?.createdAt !== target.createdAt) {
+    throw new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
   }
   if (readState(newName)) {
     throw new Error(`Session "${newName}" already exists`);
@@ -44,9 +46,10 @@ export async function rename(oldName: string, newName: string): Promise<RenameOu
   validateName(oldName);
   validateName(newName);
 
+  const target = inputTarget(oldName);
   // Under the send lock: a send that fails takes its `processing` hint back under the
   // old name, so the state must not move in between.
-  const state = await withSendLock(oldName, "yaco agent rename", () => renameSessionAndState(oldName, newName));
+  const state = await withSendLock(oldName, "yaco agent rename", () => renameSessionAndState(target, newName));
 
   // Best-effort: send the adapter's in-TUI rename inputs so the agent updates
   // its internal title. Providers without native rename return no inputs.
