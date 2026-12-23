@@ -81,7 +81,7 @@ const m = vi.hoisted(() => ({
   checkAliveIdx: 0,
   hasSessionIdx: 0,
   resolveSessionIdCalls: 0,
-  sendKeysCaptures: [] as Array<{ handle: string; stateAtCallTime: unknown }>,
+  sendKeysCaptures: [] as Array<{ handle: string; text?: string; stateAtCallTime: unknown }>,
   duringPaste: null as (() => void) | null,
   enters: 0,
   rawKeyCaptures: [] as Array<{ handle: string; key: string }>,
@@ -122,14 +122,14 @@ const { nextHasSession, nextCheckSessionAlive, captureSendKeys } = vi.hoisted(()
     m.hasSessionIdx++;
     return m.config.hasSession[idx]!;
   },
-  captureSendKeys: (handle: string, _text?: string, beforeEnter: () => void = () => {}): void => {
+  captureSendKeys: (handle: string, text?: string, beforeEnter: () => void = () => {}): void => {
     // G10: Snapshot state file at the moment sendKeys is called
     const path = join(stateDir(), `${handle}.json`);
     let state = null;
     if (existsSync(path)) {
       try { state = JSON.parse(readFileSync(path, "utf-8")); } catch { /* ignore */ }
     }
-    m.sendKeysCaptures.push({ handle, stateAtCallTime: state });
+    m.sendKeysCaptures.push({ handle, text, stateAtCallTime: state });
     if (m.config.sendKeysThrow) throw new Error("sendKeys mock failure");
     m.duringPaste?.();
     beforeEnter();
@@ -675,6 +675,19 @@ describe("G10: send optimistic processing hint", () => {
     expect(m.sendKeysCaptures).toHaveLength(1);
     const captured = m.sendKeysCaptures[0]!.stateAtCallTime as SessionState;
     expect(captured.status).toBe("processing");
+  });
+
+  it.each([
+    ["codex", "idle", "$review "],
+    ["codex", "processing", "$review "],
+    ["codex", "blocked", "$review"],
+    ["claude", "idle", "$review"],
+  ] as const)("types for a %s session that is %s: %j", (provider, status, typed) => {
+    const handle = `${TEST_PREFIX}-g10-popup-${provider}-${status}`;
+    trackHandle(handle);
+    writeState(makeState({ handle, provider, status, ...(status === "blocked" && { blockReason: "question" }) }));
+    send(handle, "$review");
+    expect(m.sendKeysCaptures.map((sent) => sent.text)).toEqual([typed]);
   });
 
   it("does not downgrade already-processing state", async () => {
