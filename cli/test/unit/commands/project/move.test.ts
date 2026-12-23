@@ -133,6 +133,9 @@ function stageAllProviders(fix: Fix): void {
 
 beforeEach(() => {
   delete process.env["YACO_AGENT_SESSIONS_DIR"];
+  // The provider planners read their logs under $HOME.
+  process.env["HOME"] = mkdtempSync(join(tmpdir(), "yaco-project-cmd-home-"));
+  TMP_ROOTS.push(process.env["HOME"]);
 });
 
 afterEach(() => {

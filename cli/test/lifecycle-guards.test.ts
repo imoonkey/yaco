@@ -141,6 +141,14 @@ const { nextHasSession, nextCheckSessionAlive, captureSendKeys } = vi.hoisted(()
 // Module mocks — `vi.mock` is file-scoped by construction
 // ---------------------------------------------------------------------------
 
+/** The polling loops of `start` and `send` wait seconds. A sleep only moves the clock. */
+vi.mock("../src/lib/core/sleep.ts", () => {
+  const now = Date.now.bind(Date);
+  let slept = 0;
+  Date.now = () => now() + slept;
+  return { sleepSync: (ms: number) => { slept += ms; } };
+});
+
 vi.mock("../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/core/agent/tmux.ts")>()),
   hasSession: nextHasSession,
@@ -1212,7 +1220,8 @@ describe("start --json contract guarantees", () => {
     trackHandle(handle);
 
     m.config.checkSessionAlive = [true];
-    m.config.hasSession = [false, false, true, true, true];
+    // Gone after a few polls: the mocked input never takes the /rename.
+    m.config.hasSession = [false, false, ...Array<boolean>(8).fill(true), false];
     const dialog = readFileSync(new URL("./fixtures/codex-trust-dialog.txt", import.meta.url), "utf-8");
     m.config.captureOutput = `${dialog.trimEnd()}\n\n› Ask Codex to do anything`;
     m.config.agentPid = 42007;
@@ -1227,7 +1236,8 @@ describe("start --json contract guarantees", () => {
     trackHandle(handle);
 
     m.config.checkSessionAlive = [true];
-    m.config.hasSession = [false, false, true, true, true];
+    // Gone after a few polls: the mocked input never takes the /rename.
+    m.config.hasSession = [false, false, ...Array<boolean>(8).fill(true), false];
     m.config.captureOutput = [
       "Hooks need review",
       "",

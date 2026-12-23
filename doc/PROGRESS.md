@@ -1,3 +1,9 @@
+## 2026-12-23: `verify.sh` takes 2 minutes, not 6
+
+- The `project move` unit tests read the real provider logs under `$HOME` (read-only), 34 s for each plan on a machine with 26 GB of them. They have their own `HOME` now.
+- `lifecycle-guards` runs on a virtual clock. Two of its tests waited for the 30 s start timeout.
+- cli unit suite: 282 s before, 17 s after, with the same tests. Playwright with 12 workers is not faster than with 6 (187 s and 181 s) and fails more, so the default stays.
+
 ## 2026-12-23: Cmd+J switches between Chat and Terminal
 
 - It has the effect of the toggle button, and the focus goes to the message box or the terminal. No effect when the active session is a shell.

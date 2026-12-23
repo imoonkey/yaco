@@ -44,6 +44,7 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 
 const ORIGINAL_YACO_HOME = process.env["YACO_HOME"];
+const ORIGINAL_HOME = process.env["HOME"];
 const ORIGINAL_AGENT_DIR = process.env["YACO_AGENT_SESSIONS_DIR"];
 const TMP_ROOTS: string[] = [];
 
@@ -209,9 +210,13 @@ function stageCodexConfig(fix: Fixture, paths: string[]): string {
 beforeEach(() => {
   // Per-test cleanup of env so YACO_HOME / agent dir overrides don't leak.
   delete process.env["YACO_AGENT_SESSIONS_DIR"];
+  // A plan without explicit homes reads the provider logs under $HOME.
+  process.env["HOME"] = mkdtempSync(join(tmpdir(), "yaco-project-move-home-"));
+  TMP_ROOTS.push(process.env["HOME"]);
 });
 
 afterEach(() => {
+  process.env["HOME"] = ORIGINAL_HOME;
   if (ORIGINAL_YACO_HOME === undefined) delete process.env["YACO_HOME"];
   else process.env["YACO_HOME"] = ORIGINAL_YACO_HOME;
   if (ORIGINAL_AGENT_DIR === undefined) delete process.env["YACO_AGENT_SESSIONS_DIR"];
