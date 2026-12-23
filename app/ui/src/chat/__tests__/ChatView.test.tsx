@@ -934,6 +934,28 @@ describe('images', () => {
     expect(screen.getByRole('alert').textContent).toContain('at most 5')
     expect(thumbs()).toHaveLength(5)
   })
+  it('keeps the order in which images were attached, not that of their uploads', async () => {
+    let arrive = (_name: string) => {}
+    api.uploadImage.mockReturnValueOnce(new Promise<string>((resolve) => { arrive = resolve }))
+    mount()
+    await tick()
+    await choose(file('large'))
+    await choose(file('small'))
+    expect(thumbs()).toEqual([])
+    arrive('srv-large')
+    await tick()
+    expect(thumbs()).toEqual(['/u/srv-large', '/u/srv-small'])
+    expect(button('Send').disabled).toBe(false)
+  })
+  it('warns when the browser cannot keep the images over a reload', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
+    mount()
+    await tick()
+    await choose(file('a'))
+    setItem.mockRestore()
+    expect(thumbs()).toEqual(['/u/srv-a'])
+    expect(screen.getByRole('alert').textContent).toContain('a reload loses the images')
+  })
   it('takes a pasted or dropped image, but the text of a cell', async () => {
     mount()
     await tick()

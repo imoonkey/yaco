@@ -1,6 +1,6 @@
 /** Uploads: what is taken, how it is stored, and when it goes. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { UPLOAD_MAX_BYTES, UPLOAD_TTL_MS } from '../../lib/constants'
@@ -70,7 +70,9 @@ describe('POST /', () => {
 it('gives nothing outside of the uploads', async () => {
   writeFileSync(join(home, 'secret.png'), 'x')
   await upload(PNG)
-  for (const name of ['..%2Fsecret.png', 'secret.png', '%2Fetc%2Fpasswd']) {
+  const link = '11111111-0000-4000-8000-000000000000.png'
+  symlinkSync(join(home, 'secret.png'), join(dir(), link))
+  for (const name of [link, '..%2Fsecret.png', 'secret.png', '%2Fetc%2Fpasswd']) {
     expect((await uploadRoutes.request(`/${name}`)).status).toBe(404)
   }
 })
@@ -79,9 +81,10 @@ it('deletes images after a day, and no other file', async () => {
   await sweepUploads() // Without the folder it does nothing.
   const [old, fresh] = [await upload(PNG), await upload(JPEG)]
   writeFileSync(join(dir(), 'notes.txt'), 'mine')
+  symlinkSync('/gone', join(dir(), '11111111-0000-4000-8000-000000000000.png')) // It does not stop the others.
   const past = (Date.now() - UPLOAD_TTL_MS - 60_000) / 1000
   for (const name of [old, 'notes.txt']) utimesSync(join(dir(), name), past, past)
   await sweepUploads()
-  expect(readdirSync(dir()).sort()).toEqual([fresh, 'notes.txt'].sort())
+  expect(readdirSync(dir()).filter(name => !name.startsWith('11111111')).sort()).toEqual([fresh, 'notes.txt'].sort())
   expect(readFileSync(join(dir(), fresh)).equals(JPEG)).toBe(true)
 })

@@ -1,7 +1,7 @@
 // The images that chat messages attach: private files that an agent reads once, when the
 // message is sent, and that are deleted after a day.
 import { randomUUID } from 'node:crypto'
-import { chmod, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { uploadsDir } from 'yaco-cli/core/paths'
 import { UPLOAD_TTL_MS } from './constants'
@@ -36,7 +36,7 @@ export async function saveUpload(bytes: Buffer): Promise<string | null> {
 export async function findUpload(name: unknown): Promise<string | null> {
   if (typeof name !== 'string' || !NAME_RE.test(name)) return null
   const path = join(uploadsDir(), name)
-  return stat(path).then(() => path, () => null)
+  return lstat(path).then(info => (info.isFile() ? path : null), () => null)
 }
 
 /** Delete the images that are older than a day. */
@@ -47,7 +47,7 @@ export async function sweepUploads(now = Date.now()): Promise<void> {
     throw e
   })
   for (const name of names.filter(name => NAME_RE.test(name))) {
-    const { mtimeMs } = await stat(join(dir, name))
+    const { mtimeMs } = await lstat(join(dir, name))
     if (now - mtimeMs > UPLOAD_TTL_MS) await rm(join(dir, name), { force: true })
   }
 }

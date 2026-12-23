@@ -385,7 +385,7 @@ typed text has an explicit colour.
 |---|---|---|
 | `isInputEmpty` | a box is visible and holds no typed text | internal slash commands, `agent start` |
 | `hasTypedInput` | a box is visible and holds typed text | `agent send`, the app after a Stop |
-| `attachedImages` | how many image marks stand in a row at the end of the input | `agent send --image` |
+| `inputImageMarks` | how many image marks are in the input | `agent send --image` |
 | `suggestedReply` | the next prompt that Claude suggests; not `Try "…"`, not the queue hint, not a text cut off with `…` | the app |
 
 A screen with no box is neither empty nor typed. Codex draws no border, so a draft
@@ -422,7 +422,7 @@ that starts with two blank lines reads as empty.
 - When it has read the file, it puts the mark `[Image #n]` in the input. Codex needs less than 0.1 s, Claude up to 9 s for 10 MB.
 - Before that, Claude drops an Enter, and two images get their marks in the order in which they are ready.
 
-So `send` pastes the text and one space, then one path at a time, and waits for each mark for up to 20 s. Without the mark it presses no Enter and fails with `CONFLICT`; the message is then in the input box. The text is first, so that a `/command` or `$skill` stays at the start.
+So `send` pastes the text and one space, then one path at a time, and waits for each mark for up to 20 s. Without the mark it presses no Enter and fails with `CONFLICT`; the message is then in the input box. Marks that the user typed are not counted. The text is first, so that a `/command` or `$skill` stays at the start.
 
 Both logs have the marks in the text of the message.
 

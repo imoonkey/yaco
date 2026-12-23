@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
-import { attachedImages, closePopup, hasTypedInput, typedMarks } from "../../lib/core/agent/providers/input-box.ts";
+import { closePopup, hasTypedInput, imageMarks, inputImageMarks } from "../../lib/core/agent/providers/input-box.ts";
 import { capturePane, hasSession, pasteText, sendKeys } from "../../lib/core/agent/tmux.ts";
 import { readState, stateDir, writeState } from "../../lib/core/agent/session-state.ts";
 import { validateName, setStatus, type SessionState } from "../../lib/core/agent/model.ts";
@@ -53,7 +53,8 @@ function assertNoTypedInput(name: string, providerId: string): void {
 /** A TUI attaches the image of a path that is a paste of its own. It does so in its own
  *  time: it drops an Enter that comes before, and orders images by when they are ready. */
 function attachImages(name: string, providerId: string, message: string, images: readonly string[]): void {
-  const attached = () => attachedImages(capturePane(name, 80, true), providerId) - typedMarks(message);
+  const typed = imageMarks(message);
+  const attached = () => inputImageMarks(capturePane(name, 80, true), providerId) - typed;
   images.forEach((path, i) => {
     pasteText(name, path);
     const deadline = Date.now() + IMAGE_WAIT_MS;

@@ -112,24 +112,19 @@ export function closePopup(message: string, providerId: string): string {
   return BOX_RULES.get(providerId)?.popup?.test(message) ? `${message} ` : message;
 }
 
-/** What both TUIs put in the input for an image, when they have read its file. */
-const IMAGE_MARK = /\[Image#\d+\]/g;
-/** Without spaces, because a line can break inside a mark. */
-const lastMarks = (text: string, run: RegExp): number =>
-  text.replace(/\s+/g, "").match(run)?.at(-1)?.match(IMAGE_MARK)?.length ?? 0;
+/** Counts what both TUIs put in the input for an image, when they have read its file. A
+ *  user can also type such a mark. Without spaces, because a line can break inside one. */
+export const imageMarks = (text: string): number =>
+  text.replace(/\s+/g, "").match(/\[Image#\d+\]/g)?.length ?? 0;
 
-/** How many image marks stand in a row at the end of the input on the screen. */
-export function attachedImages(rawPane: string, providerId: string): number {
-  const rules = BOX_RULES.get(providerId);
-  if (!rules) return 0;
+/** The image marks in the input on the screen; none when no prompt is visible. */
+export function inputImageMarks(rawPane: string, providerId: string): number {
+  const prompt = BOX_RULES.get(providerId)?.prompt;
   const lines = rawPane.trimEnd().split("\n").slice(-WINDOW_LINES).map(stripAnsi);
+  const at = lines.findLastIndex((line) => prompt?.test(line));
   // Not `readInputBox`: a blank line in the text ends the box of Codex.
-  const input = lines.slice(Math.max(lines.findLastIndex((line) => rules.prompt.test(line)), 0));
-  return lastMarks(input.join(""), /(?:\[Image#\d+\])+/g);
+  return at === -1 ? 0 : imageMarks(lines.slice(at).join(""));
 }
-
-/** The same for a message that has such marks as text. */
-export const typedMarks = (message: string): number => lastMarks(message, /(?:\[Image#\d+\])+$/g);
 
 export function suggestsReplies(providerId: string): boolean {
   return Boolean(BOX_RULES.get(providerId)?.fixedHints);

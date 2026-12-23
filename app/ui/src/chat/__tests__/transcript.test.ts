@@ -101,12 +101,18 @@ describe('sent messages', () => {
     expect(ids(unsettled([sent(1, 'one'), sent(2, 'two\nlines', 250)], log))).toEqual([1, 2])
     expect(ids(unsettled([sent(1, 'one'), sent(2, 'x'), sent(3, 'two\nlines')], log))).toEqual([1, 2, 3])
   })
-  it('settles a message with images, whose record has a mark for each', () => {
-    expect(ids(unsettled([sent(1, 'look')], page(0, 300, [user(200, 'look [Image #3] [Image #4]')])))).toEqual([])
-    expect(ids(unsettled([sent(1, '')], page(0, 300, [user(200, ' [Image #1]')])))).toEqual([])
-    const both = page(0, 300, [user(200, 'one [Image #1]\n [Image #2]\ntwo')])
-    expect(ids(unsettled([sent(1, 'one'), sent(2, ''), sent(3, 'two')], both))).toEqual([])
-    expect(ids(unsettled([sent(1, '')], page(0, 300, [user(200, 'other')])))).toEqual([1])
+  it('settles a message with images on a record with as many marks', () => {
+    const photo = (id: number, text: string, count = 1) => ({ ...sent(id, text), images: Array<string>(count).fill('x.png') })
+    const log = (text: string) => page(0, 300, [user(200, text)])
+    expect(ids(unsettled([photo(1, 'look', 2)], log('look [Image #3] [Image #4]')))).toEqual([])
+    expect(ids(unsettled([photo(1, '')], log(' [Image #1]')))).toEqual([])
+    expect(ids(unsettled([photo(1, '')], log('other')))).toEqual([1])
+    // Another client sent the words alone.
+    expect(ids(unsettled([photo(1, 'look')], log('look')))).toEqual([1])
+    expect(ids(unsettled([sent(1, 'look')], log('look [Image #1]')))).toEqual([1])
+    // What waited, as one message.
+    expect(ids(unsettled([photo(1, 'look'), photo(2, '')], log('look [Image #1]\n [Image #2]')))).toEqual([])
+    expect(ids(unsettled([photo(1, 'one'), photo(2, ''), sent(3, 'two')], log('one [Image #1]\n [Image #2]\ntwo')))).toEqual([])
   })
   it('settles a command on any later record, but not on those of the turn it waits for', () => {
     const compacted = page(0, 200, [{ key: '120:0', ts: null, kind: 'notice', text: 'Conversation compacted' }])

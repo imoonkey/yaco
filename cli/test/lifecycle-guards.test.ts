@@ -696,23 +696,31 @@ describe("G10: send optimistic processing hint", () => {
     expect(m.sendKeysCaptures.map((sent) => sent.text)).toEqual([typed]);
   });
 
-  it.each(["claude", "codex"] as const)("attaches images to %s one at a time, and presses Enter after the last mark", (provider) => {
+  it.each([
+    ["claude", "look [Image #1]"],
+    ["claude", "explain [Image #1] please"],
+    ["codex", "explain [Image #1] please"],
+  ] as const)("attaches images to %s one at a time, and presses Enter after the last mark: %j", (provider, text) => {
     const handle = `${TEST_PREFIX}-g10-images-${provider}`;
     trackHandle(handle);
     writeState(makeState({ handle, provider }));
     const glyph = provider === "claude" ? "❯\u00a0" : "› ";
     let looks = 0;
-    m.onPaste = () => { looks = 0; };
+    let shown = 0;
+    m.onPaste = () => {
+      expect(shown).toBe(m.pasted.length - 1); // Send has seen the mark of the one before.
+      looks = 0;
+    };
     // The mark of an image comes at the third look after its paste.
     Object.defineProperty(m.config, "captureOutput", { get: () => {
-      const shown = m.pasted.length - (++looks < 3 ? 1 : 0);
-      if (m.pasted.length > 1 && shown < m.pasted.length) expect(shown).toBe(1);
-      return m.pasted.length === 0 ? glyph : `${glyph}look [Image #1] ${Array.from({ length: shown }, (_, i) => `[Image #${i + 4}] `).join("")}`;
+      if (m.pasted.length === 0) return glyph;
+      if (++looks === 3) shown++;
+      return `${glyph}${text} ${Array.from({ length: shown }, (_, i) => `[Image #${i + 4}] `).join("")}`;
     } });
-    send(handle, "look [Image #1]", { images: ["/u/a.png", "/u/b.png"] });
-    expect(m.sendKeysCaptures.map((sent) => sent.text)).toEqual(["look [Image #1] "]);
+    send(handle, text, { images: ["/u/a.png", "/u/b.png"] });
+    expect(m.sendKeysCaptures.map((sent) => sent.text)).toEqual([`${text} `]);
     expect(m.pasted).toEqual(["/u/a.png", "/u/b.png"]);
-    expect(looks).toBe(3);
+    expect(shown).toBe(2);
     expect(m.enters).toBe(1);
   });
 

@@ -410,14 +410,14 @@ const EXPECTED: Record<string, ExpectedExport> = {
     names: {
       "src/lib/core/agent/providers/input-box.ts": [
         "InputBox",
-        "attachedImages",
         "closePopup",
         "hasTypedInput",
+        "imageMarks",
+        "inputImageMarks",
         "isInputEmpty",
         "readInputBox",
         "suggestedReply",
         "suggestsReplies",
-        "typedMarks",
       ],
     },
   },

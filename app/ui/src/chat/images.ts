@@ -16,13 +16,18 @@ async function upload(file: File): Promise<string> {
   return uploadImage(file)
 }
 
+/** What was attached first is first in the message, also when its upload takes longer. */
+const lastBatch = new Map<string, Promise<unknown>>()
+
 /** Attach `files` to the draft of a session, also when its chat closes meanwhile. */
 export async function attachImages(handle: string, files: File[]): Promise<void> {
   const { images, uploading } = getChatSession(handle)
   const taken = files.slice(0, Math.max(0, MAX_IMAGES - images.length - uploading))
   const tooMany = taken.length < files.length ? `A message takes at most ${MAX_IMAGES} images.` : null
   updateChatSession(handle, s => ({ uploading: s.uploading + taken.length, imageError: tooMany }))
-  const results = await Promise.allSettled(taken.map(upload))
+  const batch = Promise.all([Promise.allSettled(taken.map(upload)), lastBatch.get(handle)])
+  lastBatch.set(handle, batch)
+  const [results] = await batch
   const failed = results.find(result => result.status === 'rejected')
   updateChatSession(handle, s => ({
     uploading: s.uploading - taken.length,
