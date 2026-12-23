@@ -135,8 +135,8 @@ export function applyPromptEvent(handle: string, session: string, event: PromptE
   const next = nextRecord(current, event, session);
   if (next === current) return;
   if (next) return writeAtomically(dir, file, next);
-  if (current) confirmResult(handle, session, current.id, event);
   rmSync(path, { force: true });
+  if (current) confirmResult(handle, session, current.id, event);
 }
 
 /** Somebody can have answered in the terminal, so the provider must report the same answers. */

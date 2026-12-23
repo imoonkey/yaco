@@ -84,13 +84,16 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: Que
   const send = async () => {
     setError(null)
     setSending(true)
+    updateChatSession(handle, () => ({ answerUnsure: false }))
     try {
       await answerPrompt(handle, id, list.map(toAnswer))
       updateChatSession(handle, s => ({ choices: Object.fromEntries(Object.entries(s.choices).filter(([key]) => key !== id)) }))
       onAnswered(id)
     } catch (e) {
-      if (e instanceof ApiError && (e.body.partial || e.body.unknown)) setClosed(e.message)
-      else {
+      if (e instanceof ApiError && (e.body.partial || e.body.unknown)) {
+        setClosed(e.message)
+        updateChatSession(handle, () => ({ answerUnsure: true }))
+      } else {
         // A lost response can hide an answer that arrived. To send it again is safe.
         const refused = e instanceof ApiError && e.status < 500
         setError(`${refused ? 'Not sent' : 'Not confirmed'}: ${errorText(e)}`)

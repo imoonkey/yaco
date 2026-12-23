@@ -101,6 +101,7 @@ describe("the keys", () => {
     ["a text", "claude", [question("A")], [{ options: [], text: "my own" }], ["Down", "Down", "Down", "paste", "Enter"], ["my own"]],
     ["a text of two lines", "codex", [question("A")], [{ options: [], text: "my\nown" }],
       ["Down", "Down", "Down", "Tab", "paste", "paste", "Enter"], ["my\nown"]],
+    ["a text that looks like a checkbox", "claude", [question("A")], [{ options: [], text: "[ ] own" }], ["Down", "Down", "Down", "paste", "Enter"], ["[ ] own"]],
     ["several options and a text", "claude", [question("A", true)], [{ options: [0, 2], text: "x" }],
       ["Space", "Down", "Down", "Space", "Down", "paste", "Down", "Enter"], ["One, Three, x"]],
     ["several options", "claude", [question("A", true)], [{ options: [1] }],
@@ -268,6 +269,12 @@ describe("which prompt", () => {
     expect(tui.keys).toEqual([]);
   });
 
+  it("two questions with the same text get no key: the report cannot tell them apart", async () => {
+    await show("claude", [question("A"), { ...question("B"), question: question("A").question }]);
+    await expect(send([{ options: [0] }, { options: [1] }])).rejects.toThrow("the same text");
+    expect(tui.keys).toEqual([]);
+  });
+
   it("another session with the same name gets no key", async () => {
     let looks = 0;
     m.screen = () => {
@@ -406,6 +413,14 @@ describe("the last key", () => {
     expect(await send(goal, id)).toBe(false);
     await expect(send([{ options: [1] }], id)).rejects.toThrow("Already answered");
     expect(tui.keys).toEqual(["Enter"]);
+  });
+
+  it("keeps twenty results", async () => {
+    for (let i = 0; i < 22; i++) {
+      await show("claude", [question("A")]);
+      await send(goal);
+    }
+    expect(readResultsSync("worker")).toHaveLength(20);
   });
 
   it("two answers at once: one goes out", async () => {

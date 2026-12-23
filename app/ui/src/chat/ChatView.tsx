@@ -44,7 +44,7 @@ export interface ChatViewProps {
 
 export function ChatView({ session, isMobile, visible, focused, voice, files }: ChatViewProps) {
   const { name, status } = session
-  const { draft, sent, page: lastRead, stoppedAt, stopping, held } = useChatSession(name)
+  const { draft, sent, page: lastRead, stoppedAt, stopping, held, answerUnsure } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
   const settle = useCallback((page: Transcript) => {
@@ -84,7 +84,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
     const id = nextId++
     setError(null)
     updateChatSession(name, s => ({
-      held: null, draft: '', sent: [...s.sent, { id, text: draft, state: 'sending', queued: working, logId: page.logId, after: page.end }],
+      held: null, answerUnsure: false, draft: '', sent: [...s.sent, { id, text: draft, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
     /** What is open when the message itself has its answer. */
     const answered = (s: ChatSession) => {
@@ -167,6 +167,11 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
       {status === 'idle' && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
         {status === 'blocked' && <PromptCard session={session} visible={visible} />}
+        {answerUnsure && status !== 'blocked' && (
+          <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-warning)' }}>
+            It is not certain that your answer arrived. Check Terminal.
+          </p>
+        )}
         {error && (
           <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>{error}</p>
         )}

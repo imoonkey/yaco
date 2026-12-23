@@ -137,7 +137,8 @@ function items(lines: string[], starts: RegExp): string[][] | null {
 
 const CLAUDE_RULE = /^───.*─$/;
 const CLAUDE_HINT = /^(↑\/↓ to navigate|←\/→ to switch|enter to (select|submit|confirm)|space to toggle|ctrl\+g to edit in [\w .-]+|esc to cancel)$/;
-const CLAUDE_ROW = /^ {2}([❯ ]) (\d)\. (?:\[([ ✔])\] )?(.*)$/;
+const CLAUDE_ROW = /^ {2}([❯ ]) (\d)\. (.*)$/;
+const CLAUDE_CHECKBOX = /^\[([ ✔])\] (.*)$/;
 const CLAUDE_BUTTON = /^ {2}([❯ ]) {4}(Submit|Next)$/;
 const CLAUDE_TEXT_ROW = "Type something else";
 /** The current tab is drawn in reverse video. */
@@ -198,25 +199,27 @@ function readClaudeQuestion(
 
   const lines = body.slice(rowsStart);
   const button = CLAUDE_BUTTON.exec(lines.at(-1)!);
+  const multi = button !== null; // Only then `[ ]` is a checkbox, and else a text.
   const blocks = items(button ? lines.slice(0, -1) : lines, CLAUDE_ROW);
   const rows = blocks?.map(([first, ...others]) => {
-    const [, mark, number, check, text] = CLAUDE_ROW.exec(first!)!;
-    const shown = wrapped(text!, others, check === undefined ? 7 : 11, width);
-    return shown && { shown, number: Number(number), current: mark === "❯", check };
+    const [, mark, number, text] = CLAUDE_ROW.exec(first!)!;
+    const box = multi ? CLAUDE_CHECKBOX.exec(text!) : null;
+    if (multi && !box) return null;
+    const shown = wrapped(box ? box[2]! : text!, others, multi ? 11 : 7, width);
+    return shown && { shown, number: Number(number), current: mark === "❯", checked: box?.[1] === "✔" };
   });
   if (!rows || rows.length < 2 || !rows.every((row) => row !== null)) return null;
-  const multi = button !== null;
   if (button && button[2] !== (base.total === 1 ? "Submit" : "Next")) return null;
-  if (rows.some((row, i) => row.number !== i + 1 || (row.check !== undefined) !== multi)) return null;
+  if (rows.some((row, i) => row.number !== i + 1)) return null;
   const marks = [...rows.map((row) => row.current), ...(button ? [button[1] === "❯"] : [])];
   if (marks.filter(Boolean).length !== 1) return null;
 
   const typed = rows.pop()!;
   return {
     ...base, kind: "question", question, multi, cursor: marks.indexOf(true),
-    options: rows.map((row) => ({ label: row.shown, checked: row.check === "✔" })),
+    options: rows.map((row) => ({ label: row.shown, checked: row.checked })),
     text: typed.shown.rows.join("\n") === CLAUDE_TEXT_ROW ? null : typed.shown,
-    textChecked: typed.check === "✔", notesOpen: false, secondsLeft: null,
+    textChecked: typed.checked, notesOpen: false, secondsLeft: null,
   };
 }
 
@@ -225,7 +228,7 @@ function readClaudeReview(
 ): ReviewDialog | null {
   const buttons = body.slice(-2).map((line) => CLAUDE_ROW.exec(line));
   const cursor = buttons.findIndex((row) => row?.[1] === "❯");
-  if (buttons[0]?.[4] !== "Submit answers" || buttons[1]?.[4] !== "Cancel" || cursor === -1) return null;
+  if (buttons[0]?.[3] !== "Submit answers" || buttons[1]?.[3] !== "Cancel" || cursor === -1) return null;
   const column = Math.max(...base.headers.map(displayWidth)) + 5; // "  " before, ":  " after.
   const blocks = items(trimBlank(body.slice(0, -2)), /^ {2}\S/);
   const answers = blocks?.map(([first, ...others], i) => {

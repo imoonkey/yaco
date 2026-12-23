@@ -18,6 +18,8 @@ export interface ChatSession {
   held: HeldInput | null
   /** What the user chose so far in each open prompt, by its id: one for each question. */
   choices: Record<string, PromptChoice[]>
+  /** It is not certain that the last answer arrived. The card can be gone before that is known. */
+  answerUnsure: boolean
 }
 
 export interface PromptChoice {
@@ -27,7 +29,7 @@ export interface PromptChoice {
   text: string
 }
 
-const EMPTY: ChatSession = { draft: '', sent: [], page: null, stoppedAt: null, stopping: false, held: null, choices: {} }
+const EMPTY: ChatSession = { draft: '', sent: [], page: null, stoppedAt: null, stopping: false, held: null, choices: {}, answerUnsure: false }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()
 
