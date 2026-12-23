@@ -1,3 +1,10 @@
+## 2026-12-23: Chat lists files, skills and commands, and recalls prompts
+
+- `@` lists the files of the session, `/` its commands and skills, and `$` the skills in Codex. A choice inserts the token that the agent takes and does not send. Up in an empty draft brings back earlier prompts.
+- `yaco agent send` to Codex: a message that ended in a `$skill` or `@path` was not sent, because the popup of the TUI took the Enter. One space after the word closes the popup.
+- The search index no longer escapes file names that are not plain ASCII.
+- **Verification:** live Claude 2.1.357 and Codex 0.180.0 sessions took a skill alone, a skill with arguments, a file, a file with a space in its name and a folder. Playwright at phone and desktop size for both providers.
+
 ## 2026-12-23: A switch between Chat and Terminal shows no loading
 
 - Chat opens with what it read last and then reads what is newer. Before, each switch showed "Loading chat…". Send and Stop wait for that read.

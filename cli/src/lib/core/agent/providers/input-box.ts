@@ -26,6 +26,8 @@ interface BoxRules {
   isPlaceholder(style: Style): boolean;
   /** Placeholders that suggest no reply. Null: the TUI suggests none at all. */
   fixedHints: RegExp | null;
+  /** The end of a text for which a popup opens, also after a paste, and takes the Enter. */
+  popup: RegExp | null;
 }
 
 const BOX_RULES = new Map<string, BoxRules>([
@@ -34,10 +36,11 @@ const BOX_RULES = new Map<string, BoxRules>([
     end: /^[^ ]/,
     isPlaceholder: (style) => style.dim || style.gray,
     fixedHints: /^(Try "|Press up to edit queued )/,
+    popup: null,
   }],
   // Its typed text has an explicit colour of the terminal theme, which can be gray.
   // A menu row (`› 1. Yes`) reads as typed text, so an open menu is an occupied box.
-  ["codex", { prompt: /^›/, end: /^$/, isPlaceholder: (style) => style.dim, fixedHints: null }],
+  ["codex", { prompt: /^›/, end: /^$/, isPlaceholder: (style) => style.dim, fixedHints: null, popup: /(^|\s)[@$]\S*$/ }],
 ]);
 
 /** The stars that Codex draws around and in the empty box of a new thread. */
@@ -102,6 +105,11 @@ export function isInputEmpty(rawPane: string, providerId: string): boolean {
 export function hasTypedInput(rawPane: string, providerId: string): boolean {
   const box = readInputBox(rawPane, providerId);
   return box !== null && box.text !== "" && !box.placeholder;
+}
+
+/** The message as it must be typed: a space after the last word closes the popup for it. */
+export function closePopup(message: string, providerId: string): string {
+  return BOX_RULES.get(providerId)?.popup?.test(message) ? `${message} ` : message;
 }
 
 export function suggestsReplies(providerId: string): boolean {

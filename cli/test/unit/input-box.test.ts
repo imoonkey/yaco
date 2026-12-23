@@ -2,12 +2,7 @@
  *  0.180.0 with `tmux capture-pane -e`. */
 
 import { describe, expect, it } from "vitest";
-import {
-  hasTypedInput,
-  isInputEmpty,
-  readInputBox,
-  suggestedReply,
-} from "../../src/lib/core/agent/providers/input-box.ts";
+import { closePopup, hasTypedInput, isInputEmpty, readInputBox, suggestedReply } from "../../src/lib/core/agent/providers/input-box.ts";
 
 const RULE = "\x1b[38;5;244m──────────\x1b[39m";
 const claude = (box: string) => [
@@ -97,4 +92,16 @@ describe("suggested reply", () => {
   it("is never the static hint of Codex", () => {
     expect(suggestedReply(codex(`${CODEX_GLYPH}\x1b[2mAsk Codex to do anything\x1b[0m`), "codex")).toBeNull();
   });
+});
+
+it.each([
+  ["run $review", "run $review "],
+  ["$review", "$review "],
+  ["read @src/a.ts", "read @src/a.ts "],
+  ["$review the diff", "$review the diff"],
+  ["/compact", "/compact"],
+  ["mail me@home", "mail me@home"],
+])("closes the popup of Codex that takes the Enter: %j", (message, typed) => {
+  expect(closePopup(message, "codex")).toBe(typed);
+  expect(closePopup(message, "claude")).toBe(message);
 });

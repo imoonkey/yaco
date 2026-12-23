@@ -61,6 +61,11 @@
       "types": "./dist/lib/core/agent/tmux-escape.d.ts",
       "default": "./dist/lib/core/agent/tmux-escape.js"
     },
+    "./core/agent/composer": {
+      "development": "./src/lib/core/agent/providers/composer.ts",
+      "types": "./dist/lib/core/agent/providers/composer.d.ts",
+      "default": "./dist/lib/core/agent/providers/composer.js"
+    },
     "./core/agent/input-box": {
       "development": "./src/lib/core/agent/providers/input-box.ts",
       "types": "./dist/lib/core/agent/providers/input-box.d.ts",

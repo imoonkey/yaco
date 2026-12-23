@@ -18,10 +18,9 @@ function byRecency(recentFiles: string[]): Tiebreaker<SearchEntry> {
 }
 
 /**
- * Fuzzy-search file entries using fzf algorithm.
- * - Filters directories client-side
+ * Fuzzy-search entries using fzf algorithm.
  * - Multi-term: spaces split into AND terms via extendedMatch
- * - Empty query: recent files first, then alphabetical
+ * - Empty query: recent files first, then the order of the entries
  * - Path-aware: forward matching when query contains '/'
  * - Results capped at 30
  */
@@ -30,11 +29,9 @@ export function fuzzySearch(
   query: string,
   recentFiles: string[],
 ): FuzzyResult[] {
-  const fileOnly = files.filter(f => f.type === 'file')
-
   const trimmed = query.trim()
   if (!trimmed) {
-    const fileMap = new Map(fileOnly.map(f => [f.path, f]))
+    const fileMap = new Map(files.map(f => [f.path, f]))
     const seen = new Set<string>()
     const result: FuzzyResult[] = []
     for (const path of recentFiles) {
@@ -45,7 +42,7 @@ export function fuzzySearch(
       }
       if (result.length >= 30) return result
     }
-    for (const f of fileOnly) {
+    for (const f of files) {
       if (!seen.has(f.path)) {
         seen.add(f.path)
         result.push({ entry: f, positions: new Set() })
@@ -55,7 +52,7 @@ export function fuzzySearch(
     return result
   }
 
-  const fzf = new Fzf(fileOnly, {
+  const fzf = new Fzf(files, {
     selector: (entry: SearchEntry) => entry.path,
     tiebreakers: [byRecency(recentFiles), byLengthAsc],
     limit: 30,

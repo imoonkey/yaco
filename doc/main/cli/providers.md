@@ -390,6 +390,29 @@ typed text has an explicit colour.
 A screen with no box is neither empty nor typed. Codex draws no border, so a draft
 that starts with two blank lines reads as empty.
 
+## Composer
+
+`providers/composer.ts` tells what a message can name: `readComposer(provider, cwd)` gives `{skillPrefix, filePrefix, commands, skills}`, or null for a provider without rules. A test fails if a registered provider has none.
+
+| | Claude Code 2.1.357 | Codex 0.180.0 |
+|---|---|---|
+| Skill | `/name` | `$name` |
+| File | `@path`, `@"a path"` | `path`, `"a path"`: what its own popup inserts |
+| Name of a skill | its folder; a command in a sub-folder is `dir:name` | `name` in the front matter, else the folder. Without a `description` there is no skill |
+| Project roots, from `cwd` up to the folder with `.git` (Codex: or with one of `project_root_markers`) | `.claude/skills`, `.claude/commands` | `.agents/skills`, `.codex/skills` |
+| User roots | the same in `~/.claude` | `~/.codex/skills` with `.system`, `~/.agents/skills` |
+| Plugins, as `plugin:name` | `installed_plugins.json`, if `enabledPlugins` has it | the plugin cache: `openai-curated-remote`, and others that `config.toml` enables. The local `openai-curated` is not loaded when the remote one is there. The manifest can name other folders than `skills` |
+| Depth of a `SKILL.md` | 1 folder | 6 folders. Hidden folders are skipped, links are followed |
+| Left out | `skillOverrides: "off"`, `user-invocable: false`, a skill with the name of a listed command | what the last matching `[[skills.config]]` turns off, by name or path |
+
+- A skill that two roots reach through a link is listed once. Of two skills with one name, the first root wins, in the order of the table with these exceptions: the user roots of Claude are before the project roots.
+- `commands` is a short list of commands that open no menu. `/status` of Codex is not in it: its panel takes the keys of the next message.
+- Not listed: the skills that are built into Claude or come from claude.ai, and the folders that a Claude plugin names in its manifest. The user can still type a name.
+- Bounds: each folder of a root once, 2000 folders in a root, 2000 skills, 32 open files. A skill gives its first 16 KB. What is not a regular file is not read.
+- A settings file that does not parse counts as absent.
+
+**Popups of the TUI.** `agent send` pastes the text and presses Enter. In Codex, a text that ends in a `$` or `@` word opens a popup also for a paste. The popup takes the Enter, and the message stays in the input box. For a session that is `idle` or `processing`, `agent send` adds one space after such a word (`closePopup`), which closes the popup. The log does not have the space. An answer to a question is sent as it is.
+
 ## Chat Transcript
 
 `readChatPage(session, cursor?)` in `providers/transcript.ts` reads the chat of a
