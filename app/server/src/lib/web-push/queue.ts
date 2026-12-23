@@ -13,7 +13,6 @@ import type { PushItem } from './send'
 export const PUSH_DELAY_MS = 5_000
 
 interface Pending {
-  item: PushItem
   shownOn: Set<string>
   timer: ReturnType<typeof setTimeout>
 }
@@ -44,9 +43,7 @@ export class PushQueue {
   onSnapshot(snapshot: AttentionSnapshot): void {
     const actionable = new Map(pushItems(snapshot).map((item) => [item.generation, item]))
     for (const [generation, entry] of this.pending) {
-      const current = actionable.get(generation)
-      if (current) entry.item = current
-      else this.drop(generation, entry)
+      if (!actionable.has(generation)) this.drop(generation, entry)
     }
     for (const [generation, item] of actionable) {
       if (!item.interrupt || this.pending.has(generation)) continue
@@ -54,7 +51,7 @@ export class PushQueue {
         this.fire(generation).catch((err: Error) => console.error(`[web-push] ${err.message}`))
       }, PUSH_DELAY_MS)
       timer.unref()
-      this.pending.set(generation, { item, shownOn: new Set(), timer })
+      this.pending.set(generation, { shownOn: new Set(), timer })
     }
   }
 
