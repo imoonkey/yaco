@@ -182,8 +182,11 @@ app.post('/:handle/send', async (c) => {
   if (typeof text !== 'string' || !text.trim()) return fail(c, 400, 'text required')
   const state = await readSessionState(handle)
   if (!state) return fail(c, 404, `no agent session named "${handle}"`)
-  // A send ends with Enter, and in a permission dialog Enter approves.
-  if (state.status === 'blocked') return fail(c, 409, 'session waits for an answer in its terminal')
+  // A send ends with Enter, and Enter accepts an open dialog. A `blocked` session has
+  // one, and a `starting` session can have one.
+  if (state.status !== 'idle' && state.status !== 'processing') {
+    return fail(c, 409, `session is ${state.status}; answer it in its terminal`)
+  }
   try {
     await sendToSession(handle, text)
     return c.json({})

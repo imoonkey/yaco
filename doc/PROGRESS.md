@@ -1,7 +1,7 @@
 ## 2026-12-23: Chat transcript read and session chat routes (no UI yet)
 
 - `readChatPage` (`cli/src/lib/core/agent/providers/transcript.ts`, exported as `yaco-cli/core/agent/transcript`) reads the chat of a live Claude or Codex session from its log, in pages with byte-offset cursors.
-- app: `GET /api/sessions/:handle/chat`, `POST …/send` (409 while `blocked`), `POST …/interrupt` (409 unless `processing`).
+- app: `GET /api/sessions/:handle/chat`, `POST …/send` (409 unless `idle` or `processing`), `POST …/interrupt` (409 unless `processing`).
 - `sendToSession` passes the message through stdin, for the channels too: a message that starts with `-` no longer parses as a flag. Its timeout is 30 s, was 5 s.
 - `resolveCodexLogPath` returns the newest rollout of a day, was the first. Codex opens a new file for the same session when the user rewinds, so after a rewind on the same day the reply stream, `agent messages` and the turn-state check read the abandoned file. Session labels still use the first.
 - `output-follow` answers `CONFLICT` for a cursor whose log the session has left, and the channels keep a consumed offset only for its own log.

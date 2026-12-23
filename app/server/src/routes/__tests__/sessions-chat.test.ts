@@ -131,6 +131,12 @@ describe('POST /:handle/send', () => {
     expect(recorded('yaco.argv')).toBeNull()
   })
 
+  it.each(['starting', 'crashed'])('refuses with 409 while %s, and sends nothing', async (status) => {
+    writeState('worker', status)
+    expect((await post('/worker/send', { text: 'yes' })).status).toBe(409)
+    expect(recorded('yaco.argv')).toBeNull()
+  })
+
   it.each([{}, { text: '' }, { text: ' \n' }, { text: 5 }, null, '{bad'])('rejects body %j with 400', async (body) => {
     writeState('worker', 'idle')
     expect((await post('/worker/send', body)).status).toBe(400)
