@@ -1,3 +1,7 @@
+## 2026-12-23: More room around the Chat input on a desktop
+
+- The input stands 20 px above the bottom edge, not 8 px, and is 9 px higher. A touch device is as before.
+
 ## 2026-12-23: No key goes to an unseen dialog
 
 - With two subagents that asked at once, a Chat send or a late Stop could approve or deny the second dialog: the status said `processing`, but the dialog was open. `send`, Stop, `start`, `rename`, `/pause` and `/resume` now look at the screen before each key.
