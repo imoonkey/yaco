@@ -133,7 +133,7 @@ the message read reaches `output.ts` for provider log paths. The tailer is now
 
 - **`core/agent/composer`** publishes `readComposer` and the shape of its answer. All
   its reads are asynchronous. It reads each `SKILL.md` in the roots of the provider:
-  8 to 38 ms for 41 Claude and 89 Codex skills.
+  11 to 53 ms for 41 Claude and 89 Codex skills.
   -> See: [providers.md](providers.md#composer)
 
 - **`core/agent/input-box`** publishes the input box parser. It is pure: the caller

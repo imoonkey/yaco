@@ -1,6 +1,7 @@
 /** The composer catalog over provider homes made for the test. */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -64,7 +65,7 @@ describe("claude", () => {
 
   it("leaves out what is off, not for the user, or named as a command", async () => {
     for (const name of ["on", "off", "gone", "compact"]) skill(join(home, ".claude/skills", name), "description: x");
-    skill(join(home, ".claude/skills/model-only"), "user-invocable: false");
+    skill(join(home, ".claude/skills/model-only"), "user-invocable: false # internal");
     write(join(home, ".claude/settings.json"), JSON.stringify({ skillOverrides: { off: "off", on: "off" } }));
     write(join(repo, ".claude/settings.json"), JSON.stringify({ skillOverrides: { on: "on" } }));
     write(join(repo, ".claude/settings.local.json"), JSON.stringify({ skillOverrides: { gone: "off" } }));
@@ -78,11 +79,20 @@ describe("claude", () => {
       return [{ installPath, ...extra }];
     };
     write(join(home, ".claude/plugins/installed_plugins.json"), JSON.stringify({ plugins: {
-      "yes@m": plugin("yes"), "no@m": plugin("no"), "here@m": plugin("here", { projectPath: repo }),
+      "yes@m": plugin("yes"), "no@m": plugin("no"), "bad@m": [null], "here@m": plugin("here", { projectPath: repo }),
       "there@m": plugin("there", { projectPath: join(root, "else") }),
     } }));
-    write(join(home, ".claude/settings.json"), JSON.stringify({ enabledPlugins: { "yes@m": true, "no@m": false, "here@m": true, "there@m": true } }));
+    write(join(home, ".claude/settings.json"), JSON.stringify({ enabledPlugins: { "bad@m": true, "yes@m": true, "no@m": false, "here@m": true, "there@m": true } }));
     expect(await names("claude")).toEqual(["here:go", "yes:go"]);
+  });
+
+  it("lists a skill once when two folders are links to it", async () => {
+    skill(join(root, "shared"), "description: x");
+    mkdirSync(join(home, ".claude/skills"), { recursive: true });
+    mkdirSync(join(repo, ".claude/skills"), { recursive: true });
+    symlinkSync(join(root, "shared"), join(home, ".claude/skills/one"));
+    symlinkSync(join(root, "shared"), join(repo, ".claude/skills/two"));
+    expect(await names("claude")).toEqual(["one"]);
   });
 
   it("does not fail on a settings file that does not parse", async () => {
@@ -94,21 +104,58 @@ describe("claude", () => {
 
 describe("codex", () => {
   it("reads shared, own and system folders, named by the front matter", async () => {
-    skill(join(repo, ".agents/skills/x"), "name: shared");
+    skill(join(repo, ".agents/skills/x"), "name: shared # a comment\ndescription: x");
+    skill(join(repo, ".agents/skills/silent"), "name: silent");
+    write(join(repo, ".agents/skills/bare/SKILL.md"), "No front matter");
     skill(join(repo, ".codex/skills/own"), "description: x");
     skill(join(home, ".codex/skills/.system/built-in"), "description: x");
-    skill(join(home, ".codex/skills/group/deep"), "user-invocable: false");
+    skill(join(home, ".codex/skills/group/deep"), "description: x\nuser-invocable: false");
     skill(join(home, ".codex/skills/.trash/old"), "description: x");
     skill(join(home, ".claude/skills/other"), "description: Not for Codex");
     expect(await names("codex", join(repo))).toEqual(["built-in", "deep", "own", "shared"]);
   });
 
   it("lists a skill once when a root is a link, and ends a link that loops", async () => {
-    skill(join(home, ".codex/skills/one"), "name: first");
+    skill(join(home, ".codex/skills/one"), "name: first\ndescription: x");
     mkdirSync(join(home, ".agents"));
     symlinkSync(join(home, ".codex/skills"), join(home, ".agents/skills"));
     symlinkSync(join(home, ".codex/skills"), join(home, ".codex/skills/loop"));
     expect(await names("codex")).toEqual(["first"]);
+  });
+
+  it("reads each folder once, however many links lead back to it", async () => {
+    skill(join(home, ".codex/skills/real/one"), "description: x");
+    for (let i = 0; i < 12; i++) symlinkSync(join(home, ".codex/skills"), join(home, `.codex/skills/loop${i}`));
+    expect(await names("codex")).toEqual(["one"]);
+  }, 2000);
+
+  it("reads only the start of a file, and no pipe", async () => {
+    write(join(home, ".codex/skills/long/SKILL.md"), `---\ndescription: x\n---\n${"a".repeat(100_000)}`);
+    mkdirSync(join(home, ".codex/skills/pipe"));
+    execFileSync("mkfifo", [join(home, ".codex/skills/pipe/SKILL.md")]);
+    expect(await names("codex")).toEqual(["long"]);
+  }, 2000);
+
+  it("leaves out what the config turns off, by name and by path", async () => {
+    for (const name of ["on", "by-name", "by-path"]) skill(join(home, ".codex/skills", name), "description: x");
+    write(join(home, ".codex/config.toml"), `[[skills.config]]\nname = "by-name"\nenabled = false\n[[skills.config]]\npath = "${join(home, ".codex/skills/by-path/SKILL.md")}"\nenabled = false\n[[skills.config]]\nname = "on"\nenabled = true\n`);
+    expect(await names("codex")).toEqual(["on"]);
+  });
+
+  it("uses the root markers of the config", async () => {
+    skill(join(repo, ".agents/skills/top"), "description: x");
+    mkdirSync(join(repo, "app"));
+    expect(await names("codex", join(repo, "app"))).toEqual(["top"]);
+    write(join(home, ".codex/config.toml"), "project_root_markers = []\n");
+    expect(await names("codex", join(repo, "app"))).toEqual([]);
+  });
+
+  it("reads the skill folder that a plugin names", async () => {
+    const plugin = join(home, ".codex/plugins/cache/openai-curated-remote/p/1");
+    write(join(plugin, ".codex-plugin/plugin.json"), JSON.stringify({ skills: "./custom/" }));
+    skill(join(plugin, "custom/yes"), "description: x");
+    skill(join(plugin, "skills/no"), "description: x");
+    expect(await names("codex")).toEqual(["p:yes"]);
   });
 
   it("reads the newest version of the plugins that Codex loads", async () => {

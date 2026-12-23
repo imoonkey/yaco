@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
-import { hasTypedInput } from "../../lib/core/agent/providers/input-box.ts";
+import { closePopup, hasTypedInput } from "../../lib/core/agent/providers/input-box.ts";
 import { capturePane, sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
 import { readState, stateDir, writeState } from "../../lib/core/agent/session-state.ts";
 import { validateName, setStatus, type SessionState } from "../../lib/core/agent/model.ts";
@@ -65,6 +65,7 @@ export function send(name: string, message: string, { ifReady = false }: SendOpt
     // The look takes time, and Enter would accept a dialog that opened meanwhile.
     state = readState(name);
     ifReady = true;
+    if (state) message = closePopup(message, state.provider);
   }
   if (ifReady && !takesText(state)) {
     throw new CliError(ErrCode.CONFLICT, `the session is ${state?.status ?? "gone"}; answer it in its terminal`);

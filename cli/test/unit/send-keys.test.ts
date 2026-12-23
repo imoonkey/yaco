@@ -15,7 +15,7 @@ const calls = () => {
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "yaco-send-keys-"));
-  writeFileSync(join(dir, "tmux"), `#!/bin/sh\necho "$1" >> "${dir}/calls"\ncat >> "${dir}/pasted"\n`);
+  writeFileSync(join(dir, "tmux"), `#!/bin/sh\necho "$1" >> "${dir}/calls"\ncat > /dev/null\n`);
   chmodSync(join(dir, "tmux"), 0o755);
   process.env["PATH"] = `${dir}:${PATH}`;
 });
@@ -36,16 +36,4 @@ it("looks after the paste and before the Enter", () => {
 it("presses no Enter when the look throws", () => {
   expect(() => sendKeys("fake", "one\ntwo", () => { throw new Error("a dialog opened"); })).toThrow("a dialog opened");
   expect(calls()).toEqual(PASTED);
-});
-
-it.each([
-  ["run $review", "run $review "],
-  ["$review", "$review "],
-  ["read @src/a.ts", "read @src/a.ts "],
-  ["$review the diff", "$review the diff"],
-  ["/compact", "/compact"],
-  ["mail me@home", "mail me@home"],
-])("closes the popup that takes the Enter: %j", (text, pasted) => {
-  sendKeys("fake", text);
-  expect(readFileSync(join(dir, "pasted"), "utf-8")).toBe(pasted);
 });

@@ -109,21 +109,20 @@ export async function buildSearchIndex(root: string, includeIgnored: boolean): P
     }
   }
 
-  const lsFiles = (cwd: string, args: string[]) =>
-    execFileAsync('git', ['-c', 'core.quotepath=off', 'ls-files', ...args], { cwd, maxBuffer: GIT_MAX_BUFFER })
+  // `-z`: without it git quotes a name that is not plain ASCII.
+  const lsFiles = async (cwd: string, args: string[]) =>
+    (await execFileAsync('git', ['ls-files', '-z', ...args], { cwd, maxBuffer: GIT_MAX_BUFFER })).stdout.split('\0').filter(Boolean)
 
   try {
-    const { stdout } = await lsFiles(root, ['--cached', '--others', '--exclude-standard'])
-    const files = stdout.trimEnd().split('\n').filter(Boolean).map(toFile)
+    const files = (await lsFiles(root, ['--cached', '--others', '--exclude-standard'])).map(toFile)
     // One seen-set spans host + ignored + colocated + symlink-recovery, so a path
     // surfaced by one source is never re-listed by another (deterministic order).
     const seen = new Set(files.map(f => f.path))
 
     if (includeIgnored) {
       try {
-        const { stdout: ignored } = await lsFiles(root, ['--others', '--ignored', '--exclude-standard'])
-        for (const p of ignored.trimEnd().split('\n')) {
-          if (!p || seen.has(p)) continue
+        for (const p of await lsFiles(root, ['--others', '--ignored', '--exclude-standard'])) {
+          if (seen.has(p)) continue
           // Skip files under hardcoded IGNORE dirs
           const topDir = p.split('/')[0]
           if (shouldIgnoreEntry(topDir)) continue
@@ -139,9 +138,7 @@ export async function buildSearchIndex(root: string, includeIgnored: boolean): P
     const repos = await getColocatedRepos(root)
     for (const repo of repos) {
       try {
-        const { stdout: sub } = await lsFiles(join(root, repo), ['--cached', '--others', '--exclude-standard'])
-        for (const p of sub.trimEnd().split('\n')) {
-          if (!p) continue
+        for (const p of await lsFiles(join(root, repo), ['--cached', '--others', '--exclude-standard'])) {
           const full = `${repo}/${p}`
           if (seen.has(full)) continue
           seen.add(full)

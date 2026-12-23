@@ -7,8 +7,8 @@
  *  -> See: `doc/main/cli/providers.md#composer`. */
 
 import type { Dirent } from "node:fs";
-import { access, readdir, readFile, realpath, stat } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { access, open, readdir, readFile, realpath, stat } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { userHome } from "./provider-home.ts";
 
@@ -45,7 +45,7 @@ interface ComposerRules extends Omit<Composer, "skills"> {
   /** The name that the provider takes, or null when the user cannot call it.
    *  `place` is the name from its place in the root. */
   nameOf(front: Map<string, string>, place: string): string | null;
-  /** Names that the user turned off. */
+  /** Names, and real paths of `SKILL.md` files, that the user turned off. */
   hidden(cwd: string): Promise<Set<string>>;
 }
 
@@ -53,12 +53,31 @@ type Json = any;
 
 /** A row shows less. Some descriptions are a page long. */
 const DESCRIPTION_MAX = 200;
+const HEAD_BYTES = 16 * 1024;
+/** Folders read in one root. */
+const MAX_DIRS = 2000;
 
 // -- Files --
 
 /** Null when it is not there, or cannot be read: the provider then loads nothing too. */
 async function readText(path: string): Promise<string | null> {
   return readFile(path, "utf-8").catch(() => null);
+}
+
+/** The start of a regular file: a skill can be long, and a pipe never ends. */
+async function readHead(path: string): Promise<string | null> {
+  try {
+    if (!(await stat(path)).isFile()) return null;
+    const file = await open(path);
+    try {
+      const { buffer, bytesRead } = await file.read(Buffer.alloc(HEAD_BYTES), 0, HEAD_BYTES, 0);
+      return buffer.toString("utf-8", 0, bytesRead);
+    } finally {
+      await file.close();
+    }
+  } catch {
+    return null;
+  }
 }
 
 /** `{}` for a file that is not there or does not parse. */
@@ -84,10 +103,12 @@ async function isDirectory(path: string, entry: Dirent): Promise<boolean> {
 
 const ancestors = (dir: string): string[] => (dirname(dir) === dir ? [dir] : [dir, ...ancestors(dirname(dir))]);
 
-/** The folders from `cwd` up to the root of its repository, or only `cwd` outside one. */
-async function projectDirs(cwd: string): Promise<string[]> {
+/** The folders from `cwd` up to the nearest one that holds a marker, or only `cwd`. */
+async function projectDirs(cwd: string, markers: readonly string[] = [".git"]): Promise<string[]> {
   const dirs = ancestors(cwd);
-  const isRoot = await Promise.all(dirs.map((dir) => access(join(dir, ".git")).then(() => true, () => false)));
+  const has = (path: string) => access(path).then(() => true, () => false);
+  const isRoot = await Promise.all(dirs.map(async (dir) =>
+    (await Promise.all(markers.map((marker) => has(join(dir, marker))))).includes(true)));
   return dirs.slice(0, Math.max(isRoot.indexOf(true), 0) + 1);
 }
 
@@ -107,13 +128,16 @@ export function readFrontMatter(text: string): Map<string, string> {
       values.set(key, `${values.get(key)} ${line.trim()}`);
     }
   }
-  for (const [name, value] of values) values.set(name, unquote(value.trim()));
+  for (const [name, value] of values) values.set(name, scalar(value.trim()));
   return values;
 }
 
-function unquote(value: string): string {
-  if (/^".*"$/.test(value)) return value.slice(1, -1).replace(/\\(["\\])/g, "$1");
-  return /^'.*'$/.test(value) ? value.slice(1, -1).replaceAll("''", "'") : value;
+/** A quoted or plain value, without the comment after it. */
+function scalar(value: string): string {
+  const double = /^"((?:[^"\\]|\\.)*)"/.exec(value);
+  if (double) return double[1]!.replace(/\\(["\\])/g, "$1");
+  const single = /^'((?:[^']|'')*)'/.exec(value);
+  return single ? single[1]!.replaceAll("''", "'") : value.replace(/(^|\s)#.*$/, "").trim();
 }
 
 interface Found {
@@ -122,33 +146,30 @@ interface Found {
   name: string;
 }
 
-async function findCommands(dir: string, prefix: string, depth: number): Promise<Found[]> {
-  const found = await Promise.all((await listDir(dir)).map(async (entry): Promise<Found[]> => {
-    const path = join(dir, entry.name);
-    if (await isDirectory(path, entry)) {
-      return depth > 0 ? findCommands(path, `${prefix}${entry.name}:`, depth - 1) : [];
+/** Every folder is read once, also when links lead to it again. */
+async function findEntries(root: SkillRoot): Promise<Found[]> {
+  const seen = new Set<string>();
+  const visit = async (dir: string, prefix: string, depth: number): Promise<Found[]> => {
+    const real = await realpath(dir).catch(() => null);
+    if (real === null || seen.has(real) || seen.size >= MAX_DIRS) return [];
+    seen.add(real);
+    const entries = await listDir(dir);
+    if (!root.commandFiles && entries.some((entry) => entry.name === "SKILL.md")) {
+      return [{ file: join(dir, "SKILL.md"), name: basename(dir) }];
     }
-    return entry.name.endsWith(".md") ? [{ file: path, name: prefix + entry.name.slice(0, -3) }] : [];
-  }));
-  return found.flat();
-}
-
-/** Depth also ends a link that leads back into its own folder. */
-async function findSkills(dir: string, depth: number): Promise<Found[]> {
-  const found = await Promise.all((await listDir(dir)).map(async (entry): Promise<Found[]> => {
-    const path = join(dir, entry.name);
-    if (entry.name === "SKILL.md") return [{ file: path, name: basename(dir) }];
-    return depth > 0 && await isDirectory(path, entry) ? findSkills(path, depth - 1) : [];
-  }));
-  return found.flat();
+    const found = await Promise.all(entries.map(async (entry): Promise<Found[]> => {
+      const path = join(dir, entry.name);
+      if (await isDirectory(path, entry)) return depth > 0 ? visit(path, `${prefix}${entry.name}:`, depth - 1) : [];
+      return root.commandFiles && entry.name.endsWith(".md") ? [{ file: path, name: prefix + entry.name.slice(0, -3) }] : [];
+    }));
+    return found.flat();
+  };
+  return visit(root.path, "", root.depth);
 }
 
 async function readRoot(root: SkillRoot, nameOf: ComposerRules["nameOf"]): Promise<(ComposerEntry & { file: string })[]> {
-  const found = root.commandFiles
-    ? await findCommands(root.path, "", root.depth)
-    : await findSkills(root.path, root.depth);
-  const entries = await Promise.all(found.map(async ({ file, name }) => {
-    const text = await readText(file);
+  const entries = await Promise.all((await findEntries(root)).map(async ({ file, name }) => {
+    const text = await readHead(file);
     if (text === null) return [];
     const front = readFrontMatter(text);
     const own = nameOf(front, name);
@@ -192,8 +213,8 @@ async function claudePluginRoots(cwd: string): Promise<SkillRoot[]> {
   const inProject = new Set(await projectDirs(cwd));
   return Object.entries<Json>(installed.plugins ?? {}).flatMap(([id, installs]) => {
     if (enabled[id] !== true || !Array.isArray(installs)) return [];
-    const install = installs.find((one: Json) => !one.projectPath || inProject.has(one.projectPath));
-    return install?.installPath ? claudeRoots(install.installPath, id.split("@")[0]) : [];
+    const install = installs.find((one: Json) => one && (!one.projectPath || inProject.has(one.projectPath)));
+    return typeof install?.installPath === "string" ? claudeRoots(install.installPath, id.split("@")[0]) : [];
   });
 }
 
@@ -201,9 +222,12 @@ async function claudePluginRoots(cwd: string): Promise<SkillRoot[]> {
 
 const CODEX_REMOTE_MARKETPLACE = "openai-curated-remote";
 
-async function codexPluginRoots(): Promise<SkillRoot[]> {
+const codexConfig = (): Promise<Json> => readConfig(join(userHome(), ".codex", "config.toml"), parseToml);
+
+const strings = (value: Json): string[] => [value].flat().filter((one) => typeof one === "string");
+
+async function codexPluginRoots(config: Json): Promise<SkillRoot[]> {
   const cache = join(userHome(), ".codex", "plugins", "cache");
-  const config = await readConfig(join(userHome(), ".codex", "config.toml"), parseToml);
   const marketplaces = (await listDir(cache)).map((entry) => entry.name);
   // Codex installs the remote ones without a word in the config, and drops the local
   // copies of the same catalog when it has them.
@@ -217,7 +241,10 @@ async function codexPluginRoots(): Promise<SkillRoot[]> {
       if (!enabled) return [];
       const versions = (await listDir(join(cache, marketplace, name))).map((entry) => entry.name);
       const newest = versions.sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
-      return newest ? [{ path: join(cache, marketplace, name, newest, "skills"), depth: NESTED_DEPTH, namespace: name }] : [];
+      if (!newest) return [];
+      const plugin = join(cache, marketplace, name, newest);
+      const { skills } = await readConfig(join(plugin, ".codex-plugin", "plugin.json"));
+      return strings(skills ?? "skills").map((path) => ({ path: resolve(plugin, path), depth: NESTED_DEPTH, namespace: name }));
     }));
   }));
   return roots.flat(2);
@@ -256,18 +283,27 @@ const COMPOSER_RULES = new Map<string, ComposerRules>([
       { name: "compact", description: "Summarize the conversation to free context" },
       { name: "clear", description: "Start a new conversation with an empty context" },
     ],
-    nameOf: (front, place) => front.get("name") || place,
+    nameOf: (front, place) => (front.get("description") ? front.get("name") || place : null),
     roots: async (cwd) => {
       const home = userHome();
+      const config = await codexConfig();
+      const markers = config.project_root_markers;
       const paths = [
-        ...(await projectDirs(cwd)).flatMap((dir) => [join(dir, ".agents", "skills"), join(dir, ".codex", "skills")]),
+        ...(await projectDirs(cwd, markers && strings(markers))).flatMap((dir) => [join(dir, ".agents", "skills"), join(dir, ".codex", "skills")]),
         join(home, ".codex", "skills"),
         join(home, ".agents", "skills"),
         join(home, ".codex", "skills", ".system"),
       ];
-      return [...paths.map((path) => ({ path, depth: NESTED_DEPTH })), ...await codexPluginRoots()];
+      return [...paths.map((path) => ({ path, depth: NESTED_DEPTH })), ...await codexPluginRoots(config)];
     },
-    hidden: async () => new Set(),
+    hidden: async () => {
+      const rules = [(await codexConfig()).skills?.config ?? []].flat().filter((rule: Json) => rule?.enabled === false);
+      const paths = strings(rules.map((rule: Json) => rule.path));
+      return new Set([
+        ...strings(rules.map((rule: Json) => rule.name)),
+        ...await Promise.all(paths.map((path) => realpath(path).catch(() => path))),
+      ]);
+    },
   }],
 ]);
 
@@ -282,7 +318,7 @@ export async function readComposer(providerId: string, cwd: string): Promise<Com
   // A provider keeps its own command when a skill has the same name and prefix.
   const names = new Set(rules.skillPrefix === "/" ? rules.commands.map((command) => command.name) : []);
   const skills = found.filter(({ name, file }) => {
-    if (hidden.has(name) || /\s/.test(name) || names.has(name) || files.has(file)) return false;
+    if (hidden.has(name) || hidden.has(file) || /\s/.test(name) || names.has(name) || files.has(file)) return false;
     names.add(name);
     files.add(file);
     return true;

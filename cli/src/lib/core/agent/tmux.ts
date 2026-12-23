@@ -463,18 +463,14 @@ export function pasteChunks(text: string): string[] {
   });
 }
 
-/** The text ends in a word that opens a popup of the TUI: a file or a Codex skill. */
-const OPENS_POPUP = /(^|\s)[@$]\S*$/;
-
 /** Paste `text` and press Enter. `beforeEnter` can throw to leave the text unsent: a
  *  paste of many lines takes a while, and Enter accepts a dialog that opened. */
 export function sendKeys(handle: string, text: string, beforeEnter: () => void = () => {}): void {
   const bufferName = `multmux-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   try {
     // Bracketed paste keeps Codex slash-command autocomplete from consuming
-    // partial input before the submit key arrives. The popups for `@` and `$` open
-    // also for a paste and take the Enter; a space after the word closes them.
-    for (const chunk of pasteChunks(OPENS_POPUP.test(text) ? `${text} ` : text)) {
+    // partial input before the submit key arrives.
+    for (const chunk of pasteChunks(text)) {
       execTmux(["load-buffer", "-b", bufferName, "-"], chunk);
       execTmux(["paste-buffer", "-p", "-t", paneTargetValue(handle), "-b", bufferName]);
     }

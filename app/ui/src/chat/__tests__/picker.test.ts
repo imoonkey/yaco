@@ -31,7 +31,7 @@ describe('what opens a list', () => {
     for (const prefix of ['/', '$'] as const) expect(at(text, prefix)).toMatchObject({ lists, query })
   })
 
-  it.each(['src/a|', 'me@home|', 'see /usr/bin|', '/tdd |', 'plain|', '|/tdd', 'a$b|'])('%j opens nothing', (text) => {
+  it.each(['src/a|', 'me@home|', 'see /usr/bin|', '/tdd |', 'plain|', '|/tdd', 'a$b|', 'see @|alpha', '/|tdd'])('%j opens nothing', (text) => {
     for (const prefix of ['/', '$'] as const) expect(at(text, prefix)).toBeNull()
   })
 
@@ -42,7 +42,7 @@ describe('what opens a list', () => {
     for (const text of ['$|', '$tdd|']) expect(at(text, '/')).toBeNull()
   })
 
-  it.each(['$HOME|', '$PATH|', '$5|', '$(pwd)|', '$?|', '$_|', '${x}|', '$-x|'])('%j is shell', (text) => {
+  it.each(['$HOME|', '$PATH|', '$5|', '$(pwd)|', '$?|', '$_|', '${x}|', '$-x|', '$H|OME'])('%j is shell', (text) => {
     expect(at(text, '$')).toBeNull()
   })
 })
@@ -87,6 +87,5 @@ describe('what a choice inserts', () => {
 
   it('replaces the whole word at the caret and keeps the rest', () => {
     expect(choose('use @al|pha now', 'alpha.ts')).toBe('use @src/lib/alpha.ts |now')
-    expect(choose('use @|now', 'README.md')).toBe('use @README.md |now')
   })
 })

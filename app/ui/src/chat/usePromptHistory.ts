@@ -1,6 +1,6 @@
 // Up in an empty draft brings back the prompts of this session, the newest first. Down
 // goes forward, and past the newest the draft is empty again.
-import { useRef, type KeyboardEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { setDraftAt } from './dictation'
 import type { ChatItem } from './transcript'
 
@@ -8,6 +8,10 @@ import type { ChatItem } from './transcript'
 export function usePromptHistory(handle: string, draft: string, items: ChatItem[]) {
   /** By key, so that a new item in the log does not move it. */
   const recalled = useRef<{ key: string; text: string } | null>(null)
+  // Any other text ends the walk, also when the user puts the prompt back later.
+  useEffect(() => {
+    if (recalled.current?.text !== draft) recalled.current = null
+  }, [draft])
 
   return (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
     const step = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
@@ -15,7 +19,7 @@ export function usePromptHistory(handle: string, draft: string, items: ChatItem[
     // An edited prompt is a draft, and in it the arrows move the caret.
     const { selectionStart, selectionEnd } = e.currentTarget
     const atEnd = selectionStart === draft.length && selectionEnd === draft.length
-    const from = draft !== '' && atEnd && recalled.current?.text === draft ? recalled.current : null
+    const from = draft !== '' && atEnd ? recalled.current : null
     if (draft !== '' && !from) return false
 
     const prompts = items.flatMap(item => (item.kind === 'user' ? [{ key: item.key, text: item.text }] : []))

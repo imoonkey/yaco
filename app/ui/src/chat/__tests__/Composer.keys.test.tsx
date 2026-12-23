@@ -67,6 +67,10 @@ describe('an open list', () => {
     expect(active()).toBe('code-review')
     await type('/c')
     expect(active()).toBe(options()[0])
+    key('ArrowDown')
+    await type('')
+    await type('/c')
+    expect(active()).toBe(options()[0])
   })
 
   it.each(['Enter', 'Tab'])('%s chooses and sends nothing; the next Enter sends', async (name) => {
@@ -94,6 +98,17 @@ describe('an open list', () => {
     act(() => updateChatSession(handle, () => ({ draft: '' })))
     await type('/')
     expect(options()).not.toEqual([])
+    key('Escape')
+    await type('@a')
+    expect(options()).toEqual(['a.ts'])
+  })
+
+  it.each(['ctrlKey', 'metaKey', 'altKey'])('Enter with %s sends nothing either', async (modifier) => {
+    await mount()
+    await type('/com')
+    key('Enter', { [modifier]: true })
+    expect(onSend).not.toHaveBeenCalled()
+    expect(input().value).toBe('/compact ')
   })
 
   it.each([{ isComposing: true }, { keyCode: 229 }])('an IME key %j neither chooses nor sends', async (ime) => {
@@ -196,6 +211,10 @@ describe('prompt history', () => {
     await type('/tdd now')
     expect(key('ArrowUp')).toBe(true)
     expect(input().value).toBe('/tdd now')
+    await type('/tdd') // The same text again is the user's own.
+    key('Escape') // The list of skills has the arrows first.
+    expect(key('ArrowDown')).toBe(true)
+    expect(input().value).toBe('/tdd')
   })
 
   it('leaves the arrows to a caret inside a recalled prompt, and to an IME', async () => {

@@ -91,10 +91,10 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 
 A choice puts the token of the provider and one space in the place of the whole word. It never sends. Thus `/rev` and the skill `code-review` give `/code-review` in Claude and `$code-review` in Codex. A file is `@path` in Claude and `path` in Codex, in quotes if it has a space. The tokens, skills and commands come from `GET /api/sessions/:handle/composer`; the UI has no rule for a provider.
 
-- **Keys.** Up and Down move, Enter and Tab choose, Escape closes the list for that word. With an open list, Enter never sends and Tab does not take the suggested reply. A key that an IME uses does nothing in the list.
-- **When it opens.** Only for text that the user types. A draft that comes back, a recalled prompt or dictated text opens nothing. It closes when the caret leaves the word or the input loses the focus. Without a match there is no list, and Enter sends.
+- **Keys.** Up and Down move, Enter and Tab choose, Escape closes the list for that word. With an open list, Enter never sends, also not with Ctrl, Cmd or Alt, and Tab does not take the suggested reply. A key that an IME uses does nothing in the list. A tap chooses also during a composition, because a phone keyboard composes each word.
+- **When it opens.** Only for text that the user types. A draft that comes back, a recalled prompt or dictated text opens nothing. It closes when the caret leaves the word, or stands right behind its sign, or the input loses the focus. Without a match there is no list, and Enter sends.
 - **Phone.** A tap on a row does not take the focus, so the keyboard stays open. The list covers the transcript above the composer and does not move it. Its height is at most 45% of the chat, which follows the keyboard.
-- **Data.** `usePicker` reads the catalog each time that the input takes the focus, and the files each time that a file list opens. The last answer is shown at once.
+- **Data.** `usePicker` reads the catalog each time that the input takes the focus, and the files each time that a file list opens. The last answer is shown until then.
 
 **Prompt history.** Up in an empty draft gives the previous prompt of the session, Up again an older one. Down goes forward, and after the newest the draft is empty. The prompts are the `user` items of the pages that are loaded. In a draft that the user wrote or changed, or with the caret inside a recalled prompt, the arrows move the caret.
 

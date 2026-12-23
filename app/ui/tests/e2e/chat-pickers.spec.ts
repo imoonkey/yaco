@@ -57,6 +57,8 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         const skill = join(project.path, SKILLS[provider], 'zz-review')
         mkdirSync(skill, { recursive: true })
         writeFileSync(join(skill, 'SKILL.md'), '---\nname: zz-review\ndescription: Look at the whole diff\n---\n')
+        mkdirSync(join(project.path, SKILLS[provider], 'zz-HOME'))
+        writeFileSync(join(project.path, SKILLS[provider], 'zz-HOME', 'SKILL.md'), '---\ndescription: A name like a variable\n---\n')
         mkdirSync(join(project.path, 'notes'))
         writeFileSync(join(project.path, 'notes', 'my plan.md'), 'plan')
         session = new FakeSession(project, provider)
@@ -78,7 +80,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         }
         await page.keyboard.type('/')
         await expect(option(page, 'compact')).toBeVisible()
-        await page.keyboard.type('zz')
+        await page.keyboard.type('zz-r')
         await expect(option(page, 'zz-review')).toContainText('Look at the whole diff')
         await expect(option(page, 'zz-review')).toContainText('Skill')
         if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/skill-${device}-${provider}.png` })
@@ -106,9 +108,11 @@ for (const device of Object.keys(DEVICES) as Device[]) {
           await expect(list(page)).toHaveCount(0)
           return
         }
-        await expect(option(page, 'zz-review')).toBeAttached()
+        await expect(option(page, 'zz-HOME')).toBeAttached()
         await expect(option(page, 'compact')).toHaveCount(0)
-        await page.keyboard.type('HOME')
+        await page.keyboard.type('HOM')
+        await expect(option(page, 'zz-HOME')).toBeVisible()
+        await page.keyboard.type('E')
         await expect(list(page)).toHaveCount(0)
       })
 
@@ -128,6 +132,17 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(page.getByTestId('chat-sent')).toHaveCount(0)
         await page.keyboard.press('Enter')
         await expect(composer(page)).toHaveValue(`${TOKENS[provider].skill} `)
+
+        // A phone keyboard composes each word, so a tap has to choose meanwhile.
+        await page.keyboard.type('@m')
+        await expect(option(page, 'my plan.md')).toBeVisible()
+        await cdp.send('Input.imeSetComposition', { text: 'y', selectionStart: 1, selectionEnd: 1 })
+        await expect(composer(page)).toHaveValue(`${TOKENS[provider].skill} @my`)
+        await (device === 'phone' ? option(page, 'my plan.md').tap() : option(page, 'my plan.md').click())
+        const chosen = `${TOKENS[provider].skill} ${TOKENS[provider].file} `
+        await expect(composer(page)).toHaveValue(chosen)
+        await page.keyboard.type('now')
+        await expect(composer(page)).toHaveValue(`${chosen}now`)
       })
 
       test('the list stays above the composer and inside the visible area', async ({ page }) => {
@@ -157,7 +172,14 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(list(page)).toBeVisible()
         if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/long-${device}-${provider}.png` })
         const [view, box, input] = await Promise.all([chat(page).boundingBox(), list(page).boundingBox(), composer(page).boundingBox()])
+        const visible = await page.evaluate(() => {
+          const { pageTop, height } = window.visualViewport!
+          return { top: pageTop, bottom: pageTop + height }
+        })
+        expect(box!.y).toBeGreaterThanOrEqual(visible.top)
+        expect(input!.y + input!.height).toBeLessThanOrEqual(visible.bottom)
         expect(box!.y).toBeGreaterThanOrEqual(view!.y)
+        expect(box!.height).toBeLessThanOrEqual(view!.height * 0.45 + 1)
         expect(box!.y + box!.height).toBeLessThanOrEqual(input!.y)
         expect(box!.height).toBeGreaterThan(100)
         if (device === 'desktop') {

@@ -45,16 +45,18 @@ const isShellForm = (query: string): boolean =>
 export function findTrigger(text: string, caret: number, skillPrefix: ComposerCatalog['skillPrefix']): Trigger | null {
   const before = text.slice(0, caret)
   const word = /\S*$/.exec(before)![0]
+  const rest = /^\S*/.exec(text.slice(caret))![0]
   const query = word.slice(1)
+  // Right behind the sign of a word there is no telling if the word belongs to it.
+  if (query === '' && rest !== '') return null
   const start = caret - word.length
   // A caret inside a word: the choice replaces all of it.
-  const end = caret + (query === '' ? 0 : /^\S*/.exec(text.slice(caret))![0].length)
-  const at = { query, start, end }
+  const at = { query, start, end: caret + rest.length }
 
   if (word[0] === '@') return { lists: 'files', ...at }
   if (word[0] === '/' && start === 0) return { lists: 'commands and skills', ...at }
   if (word[0] === '/' && !query.includes('/')) return { lists: 'skills', ...at }
-  if (word[0] === '$' && skillPrefix === '$' && !isShellForm(query)) return { lists: 'skills', ...at }
+  if (word[0] === '$' && skillPrefix === '$' && !isShellForm(query + rest)) return { lists: 'skills', ...at }
   return null
 }
 

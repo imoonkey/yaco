@@ -409,6 +409,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
     names: {
       "src/lib/core/agent/providers/input-box.ts": [
         "InputBox",
+        "closePopup",
         "hasTypedInput",
         "isInputEmpty",
         "readInputBox",
