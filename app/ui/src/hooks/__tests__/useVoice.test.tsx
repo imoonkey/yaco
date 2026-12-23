@@ -578,7 +578,7 @@ describe('useVoice single-take flow', () => {
 
 describe('chat takes', () => {
   const CHAT = { surface: 'chat', sessionName: 'a-1' } as const
-  let transcribe: ReturnType<typeof vi.fn<() => Promise<Response>>>
+  let transcribe: ReturnType<typeof vi.fn<(audio: Blob) => Promise<Response>>>
   let formatBody: unknown
 
   beforeEach(() => {
@@ -587,7 +587,7 @@ describe('chat takes', () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url.endsWith('/voice/status')) return okStatus()
-      if (url.endsWith('/voice/transcribe')) return transcribe()
+      if (url.endsWith('/voice/transcribe')) return transcribe(requestForm(init).get('audio') as Blob)
       formatBody = JSON.parse(String(init?.body))
       return jsonResponse({ displayText: 'Raw words.', formattingStatus: 'formatted' })
     }))
@@ -620,6 +620,7 @@ describe('chat takes', () => {
     await waitFor(() => expect(onChatText).toHaveBeenCalledExactlyOnceWith('a-1', 'Raw words.'))
     expect(hook.result.current.failure).toBeNull()
     expect(startCaptureSessionMock).toHaveBeenCalledTimes(1)
+    expect(await Promise.all(transcribe.mock.calls.map(([audio]) => audio.text()))).toEqual(['audio', 'audio'])
   })
 
   it('the tray opens over a failure and cannot retry the audio of the chat', async () => {
@@ -662,6 +663,40 @@ describe('chat takes', () => {
     await act(async () => answer(jsonResponse({ text: 'late' })))
     expect(onChatText).not.toHaveBeenCalled()
     expect(hook.result.current).toMatchObject({ state: 'idle', failure: null })
+  })
+
+  it('a cancel turns off a mic that is still starting', async () => {
+    startCaptureSessionMock.mockReturnValueOnce(new Promise(() => {}))
+    const hook = await renderReadyVoice()
+    act(() => hook.result.current.record(CHAT))
+    const signal = startCaptureSessionMock.mock.lastCall![2] as AbortSignal
+    expect(signal.aborted).toBe(false)
+    act(() => hook.result.current.discard())
+    expect(signal.aborted).toBe(true)
+  })
+
+  it('a take canceled in the wait after a 429 does not send its audio again', async () => {
+    transcribe.mockResolvedValueOnce(jsonResponse({}, { status: 429, headers: { 'retry-after': '0.4' } }))
+    const hook = await renderReadyVoice()
+    await recordChat(hook)
+    act(() => hook.result.current.stop())
+    await waitFor(() => expect(transcribe).toHaveBeenCalledTimes(1))
+    act(() => hook.result.current.discard())
+    await act(() => new Promise(resolve => setTimeout(resolve, 500)))
+    expect(transcribe).toHaveBeenCalledTimes(1)
+  })
+
+  it('the text of a closed tray does not reach the next one', async () => {
+    const EDITOR = { surface: 'editor', filePath: 'a.ts' } as const
+    const hook = await renderReadyVoice()
+    act(() => hook.result.current.record(EDITOR))
+    await waitFor(() => expect(hook.result.current.state).toBe('recording'))
+    act(() => hook.result.current.stop())
+    await waitFor(() => expect(hook.result.current.appendText?.text).toBe('Raw words.'))
+    act(() => hook.result.current.discard())
+    expect(hook.result.current.appendText).toBeNull() // A tray that mounts now, for another project, takes none.
+    act(() => hook.result.current.open(EDITOR))
+    expect(hook.result.current.appendText).toBeNull()
   })
 
   it('goes on when the tray goes away; a take of the tray does not', async () => {

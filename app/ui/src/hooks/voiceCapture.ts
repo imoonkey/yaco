@@ -91,6 +91,7 @@ export interface PcmCaptureSink {
 export type CaptureLoader = (
   callbacks: CaptureCallbacks,
   pcmSink?: PcmCaptureSink,
+  signal?: AbortSignal,
 ) => Promise<CaptureSession>
 
 declare global {
@@ -99,25 +100,34 @@ declare global {
   }
 }
 
-/** Acquire the mic and start a whole-take recording plus optional PCM capture. */
+/** Acquire the mic and start a whole-take recording plus optional PCM capture.
+ *  `signal` turns the mic off at once, also while the capture still starts up and the
+ *  caller has no session to release. */
 export async function startCaptureSession(
   callbacks: CaptureCallbacks,
   pcmSink?: PcmCaptureSink,
+  signal?: AbortSignal,
 ): Promise<CaptureSession> {
   const fakeEnabled = import.meta.env.DEV || import.meta.env.VITE_YACO_E2E_FAKE_CAPTURE === '1'
   const fake = fakeEnabled && typeof window !== 'undefined'
     ? window.__YACO_FAKE_CAPTURE__
     : undefined
-  if (fake) return fake(callbacks, pcmSink)
+  if (fake) return fake(callbacks, pcmSink, signal)
 
   const stream = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS)
+  const stopTracks = (): void => stream.getTracks().forEach(track => track.stop())
+  if (signal?.aborted) {
+    stopTracks()
+    throw new Error('Capture canceled.')
+  }
+  signal?.addEventListener('abort', stopTracks)
   const mimeType = pickMimeType()
 
   let recorder: MediaRecorder
   try {
     recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
   } catch (error) {
-    stream.getTracks().forEach(track => track.stop())
+    stopTracks()
     throw error
   }
 
@@ -130,7 +140,6 @@ export async function startCaptureSession(
   const blobType = (): string => recorder.mimeType || mimeType || 'audio/webm'
   const assembled = (): Blob | null =>
     chunks.length ? new Blob(chunks, { type: blobType() }) : null
-  const stopTracks = (): void => stream.getTracks().forEach(track => track.stop())
 
   const release = async (): Promise<void> => {
     if (released) return
@@ -161,6 +170,7 @@ export async function startCaptureSession(
   }
 
   try {
+    if (signal?.aborted) throw new Error('Capture canceled.')
     recorder.start()
   } catch (error) {
     await pcmCapture?.close()

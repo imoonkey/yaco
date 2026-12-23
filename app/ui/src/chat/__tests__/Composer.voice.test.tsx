@@ -49,6 +49,16 @@ describe('dictated text', () => {
     say('today')
     expect(input().value).toBe('fix the parser today now')
   })
+  it('ends a selection that it replaces with the same words', () => {
+    mount()
+    type('the cat sat')
+    caret(4)
+    input().setSelectionRange(4, 7)
+    fireEvent.keyUp(input())
+    say('cat')
+    expect(input().value).toBe('the cat sat')
+    expect([input().selectionStart, input().selectionEnd]).toEqual([7, 7])
+  })
   it('goes to the caret of a composer that is not on screen', () => {
     const { unmount } = mount()
     type('fix now')

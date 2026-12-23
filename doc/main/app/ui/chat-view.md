@@ -67,7 +67,7 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 
 ## Dictation
 
-The mic next to Send records without a tray. The text goes into the draft and is never sent by itself. If voice is not available, there is no mic.
+The mic next to Send records without a tray. The text goes into the draft and is never sent by itself. If voice is not available, the pane has no mic, and the mic of the top bar is disabled.
 
 | Take | Foot row |
 |---|---|

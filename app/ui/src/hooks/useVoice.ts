@@ -168,6 +168,7 @@ type ActiveTake = {
   readonly runId: number
   readonly provider: VoiceProvider
   readonly stream: CodexVoiceStream | null
+  readonly capture: AbortController
 }
 
 /** `onChatText` gets the text of a finished chat take, once. */
@@ -199,6 +200,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
   const autoFormatRef = useRef(autoFormat)
   const endTake = useCallback((take: ActiveTake): void => {
     take.stream?.close()
+    take.capture.abort()
     if (takeRef.current === take) takeRef.current = null
   }, [])
 
@@ -275,7 +277,9 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
   // One whole-take blob → raw transcript. ok:false means a transient failure
   // (network / timeout / 5xx) the caller can Retry from the cached blob; ok with
   // empty text means the recording held no speech.
-  const postTranscribe = useCallback(async (blob: Blob, provider: VoiceProvider): Promise<TranscribeResult> => {
+  const postTranscribe = useCallback(async (
+    blob: Blob, provider: VoiceProvider, isCurrent: () => boolean,
+  ): Promise<TranscribeResult> => {
     const formData = new FormData()
     formData.append('audio', blob, filenameForMime(blob.type))
     formData.append('provider', provider)
@@ -289,6 +293,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
 
         if (res.status === 429 && attempt === 0) {
           await delay(parseRetryAfterMs(res.headers.get('retry-after')))
+          if (!isCurrent()) return { ok: false } // Canceled: do not send the audio again.
           continue
         }
         if (!res.ok) return { ok: false }
@@ -331,6 +336,8 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     shouldAutoFormat: boolean,
     streamResult: Promise<string | null> | null = null,
   ) => {
+    const isCurrent = () => mountedRef.current
+      && phaseRef.current.phase === 'transcribing' && phaseRef.current.runId === runId
     let streamedText: string | null = null
     if (streamResult) {
       try {
@@ -338,14 +345,12 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
       } catch {
         streamedText = null
       }
-      if (!mountedRef.current) return
-      if (phaseRef.current.phase !== 'transcribing' || phaseRef.current.runId !== runId) return
+      if (!isCurrent()) return
     }
     const result: TranscribeResult = streamedText?.trim()
       ? { ok: true, text: streamedText }
-      : await postTranscribe(blob, provider)
-    if (!mountedRef.current) return
-    if (phaseRef.current.phase !== 'transcribing' || phaseRef.current.runId !== runId) return
+      : await postTranscribe(blob, provider, isCurrent)
+    if (!isCurrent()) return
 
     if (!result.ok) {
       dispatch({ type: 'FAIL', message: 'Transcription failed. Try again.', runId, retryable: true })
@@ -361,8 +366,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     let output = text
     if (shouldAutoFormat) {
       const formatted = await requestFormat(text, target)
-      if (!mountedRef.current) return
-      if (phaseRef.current.phase !== 'transcribing' || phaseRef.current.runId !== runId) return
+      if (!isCurrent()) return
       output = formatted.text
     }
     audioRef.current = null
@@ -387,9 +391,16 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     persistPreference(AUTO_FORMAT_STORAGE_KEY, enabled ? '1' : '0')
   }, [formatterAvailable])
 
+  /** A run from idle starts with nothing of an earlier one: no audio that Retry would
+   *  send, no text that a new tray would take for its own. */
+  const forgetLastRun = () => {
+    audioRef.current = null
+    setAppendText(null)
+  }
+
   const open = useCallback((ctx: VoiceTargetContext) => {
     if (phaseRef.current.phase !== 'idle') return
-    audioRef.current = null // Retry in this run must not send the audio of an earlier one.
+    forgetLastRun()
     dispatch({ type: 'OPEN', target: ctx })
   }, [])
 
@@ -410,14 +421,14 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
 
     const runId = ++runCounterRef.current
     const stream = selectedProvider === 'codex' ? createCodexVoiceStream() : null
-    const take: ActiveTake = { runId, provider: selectedProvider, stream }
+    const take: ActiveTake = { runId, provider: selectedProvider, stream, capture: new AbortController() }
     takeRef.current = take
     const pcmSink: PcmCaptureSink | undefined = stream ? {
       start: stream.start,
       append: stream.append,
       fail: stream.close,
     } : undefined
-    if (phase.phase === 'idle') audioRef.current = null // as in open()
+    if (phase.phase === 'idle') forgetLastRun()
     setElapsedMs(0)
     dispatch({ type: 'START_RECORD', target, runId })
 
@@ -431,7 +442,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
         endTake(take)
         dispatch({ type: 'FAIL', message, runId })
       },
-    }, pcmSink)
+    }, pcmSink, take.capture.signal)
       .then(session => {
         setTimeout(() => {
           const p = phaseRef.current
@@ -546,7 +557,6 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     dispatch({ type: 'DISCARD' })
   }, [endTake])
   const closeTray = useCallback(() => {
-    setAppendText(null)
     const target = selectTarget(phaseRef.current)
     if (target && target.surface !== 'chat') discard()
   }, [discard])
@@ -572,7 +582,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     setAutoFormat,
     state: selectInteractionState(phase),
     elapsedMs,
-    appendText,
+    appendText: phase.phase === 'idle' ? null : appendText,
     target: selectTarget(phase),
     errorMessage: selectErrorMessage(phase),
     notice: selectNotice(phase),

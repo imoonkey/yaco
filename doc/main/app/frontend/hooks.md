@@ -249,7 +249,7 @@ type/paste with no recording at all.
 A take with the surface `chat` has no tray. It ends in `idle` in every case, so the tray and the other mics are free at once.
 
 - The text goes to `onChatText(sessionName, text)` one time. It is an event and not state, so a remount cannot insert it again.
-- A failure is `failure: { target, message, retryable }` on the `idle` phase, until the next take, `retry()` or `discard()`. Only a failed transcription is retryable. A new run from `idle` drops the cached audio, so Retry in the tray cannot send the audio of a chat take.
+- A failure is `failure: { target, message, retryable }` on the `idle` phase, until the next take, `retry()` or `discard()`. Only a failed transcription is retryable. A new run from `idle` drops the audio and `appendText` of the last one, so a tray gets nothing from an earlier run.
 - `closeTray()` ends a run of the tray and leaves a chat take alone.
 
 -> See: [../ui/chat-view.md](../ui/chat-view.md#dictation)
@@ -261,6 +261,8 @@ A take with the surface `chat` has no tray. It ends in `idle` in every case, so 
 - **Streaming bounds** — browser startup is 10 s from record start and final wait is 8 s after `finish`; the server/package enforce their own startup, idle, finish, and 4 MiB bounds. A bound firing selects the same-provider batch path rather than surfacing an intermediate tray error.
 
 ### Cleanup
+
+Each take has an `AbortController`. `discard()` aborts it, which stops the microphone tracks also while the capture still starts up. A take that was canceled in the wait after a 429 does not send its audio again.
 
 An unmount effect flips `mountedRef`, closes the active stream, and `release()`s the capture session; the `runId` + live-phase guards drop every stale-run resolution.
 

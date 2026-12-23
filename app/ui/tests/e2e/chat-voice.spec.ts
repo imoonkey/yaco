@@ -179,6 +179,8 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await openChat(page, project, session.name, device)
         await expect(button(page, 'Send')).toBeVisible()
         await expect(button(page, 'Dictate')).toHaveCount(0)
+        if (device === 'phone') await expect(pageMic(page)).toHaveCount(0)
+        else await expect(pageMic(page)).toBeDisabled()
       })
 
       test('a take stays with its session over a switch of session and of view', async ({ page }) => {
