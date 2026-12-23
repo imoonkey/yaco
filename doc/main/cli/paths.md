@@ -11,7 +11,7 @@ exports map).
 
 | File | Surface | Notes |
 |------|---------|-------|
-| `yaco-home.ts` | `getYacoHome`, `projectsFile`, `sessionsDir`, `uiStateDir`, `shellSessionsDir`, `channelsDir`, `channelScopeDir`, `projectEventsFile`, `agentWrapperPath` | Runtime root + canonical helpers |
+| `yaco-home.ts` | `getYacoHome`, `projectsFile`, `sessionsDir`, `uiStateDir`, `shellSessionsDir`, `channelsDir`, `channelScopeDir`, `projectEventsFile`, `webPushFile`, `agentWrapperPath` | Runtime root + canonical helpers |
 | `project.ts` | `PLAN_DIR`, `TASKS_DIR`, `WORKTREES_DIR`, `resolveDocsDir(repoRoot)` | The fixed project layout (repo-relative constants) + the doc-folder probe |
 | `project-registry.ts` | `readProjects`, `writeProjects`, `addProject`, `removeProject`, `projectsRegistryPath`, `ensureYacoHome` | Sync I/O + validated add/remove behavior for `${YACO_HOME}/projects.json` |
 | `index.ts` | Re-exports the public surface | Always import through this barrel. Published as `yaco-cli/core/paths`; the registry writers are exported on purpose — the app server is the CLI's peer on `projects.json`, not a reader of it. -> See: [exports.md](exports.md) |
@@ -89,6 +89,7 @@ End-to-end shape is locked in by `test/unit/core/paths/paths-cli.test.ts`.
 - `app/server/src/lib/constants.ts` — `sessionsDir`
 - `app/server/src/lib/terminal.ts` — `shellSessionsDir`
 - `app/server/src/lib/ui-state.ts` — `uiStateDir`
+- `app/server/src/lib/web-push/index.ts` — `webPushFile`
 - `app/server/src/lib/{eventsLog,project-watcher}.ts` — `projectEventsFile`, `projectsFile`
 - `app/server/src/lib/project-watcher.ts` — `TASKS_DIR`, `WORKTREES_DIR`
 - `app/server/src/lib/attention-runtime.ts` — `TASKS_DIR`

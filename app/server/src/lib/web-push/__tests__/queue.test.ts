@@ -1,0 +1,126 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AttentionItem, AttentionSnapshot, AttentionType } from '../../attention-projection'
+import { PUSH_DELAY_MS, PushQueue } from '../queue'
+
+function item(type: AttentionType, overrides: Partial<AttentionItem> = {}): AttentionItem {
+  const task = type.startsWith('task')
+  return {
+    generation: `${type}:proj::one:t1`,
+    type,
+    tier: 'action',
+    group: 'needs-you',
+    subject: task
+      ? { kind: 'task', project: 'proj', taskId: 'one', sessionNames: [] }
+      : { kind: 'session', project: 'proj', sessionName: 'one' },
+    title: 'Needs approval',
+    message: 'first',
+    tsMs: 1,
+    count: 1,
+    interrupt: true,
+    ...overrides,
+  }
+}
+
+function snapshot(needsYou: AttentionItem[], ready: AttentionItem[] = []): AttentionSnapshot {
+  return { needsYou, ready, recent: [], badgesByProject: {}, badgesBySession: {}, global: { count: 0, color: null } }
+}
+
+describe('PushQueue', () => {
+  const deliver = vi.fn(async (_item: AttentionItem, _shownOn: ReadonlySet<string>) => {})
+  /** What a fresh read of the disk gives when the delay ends; by default the last snapshot. */
+  let current: AttentionSnapshot
+  let readSnapshot: () => Promise<AttentionSnapshot>
+  let queue: PushQueue
+  const show = (next: AttentionSnapshot) => { current = next; queue.onSnapshot(next) }
+  beforeEach(() => {
+    vi.useFakeTimers()
+    deliver.mockClear()
+    readSnapshot = async () => current
+    queue = new PushQueue(() => readSnapshot(), deliver)
+  })
+  afterEach(() => { queue.stop(); vi.useRealTimers() })
+
+  it('delivers a blocked and an idle interrupt after the delay, and not before', async () => {
+    const blocked = item('session_blocked')
+    const idle = item('session_idle', { group: 'ready' })
+    show(snapshot([blocked], [idle]))
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS - 1)
+    expect(deliver).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(deliver.mock.calls.map(([i]) => i.generation)).toEqual([blocked.generation, idle.generation])
+  })
+
+  it('delivers a generation once, however many snapshots show it', async () => {
+    show(snapshot([item('session_blocked')]))
+    show(snapshot([item('session_blocked')]))
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
+    show(snapshot([item('session_blocked', { interrupt: false })]))
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS * 2)
+    expect(deliver).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores items that are not an interrupt, and crash and task items', async () => {
+    show(snapshot(
+      [item('session_blocked', { interrupt: false }), item('session_crashed'), item('task_blocked')],
+      [item('task_done')],
+    ))
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
+    expect(deliver).not.toHaveBeenCalled()
+  })
+
+  it('drops an item that was answered or read during the delay', async () => {
+    show(snapshot([item('session_blocked')]))
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS - 1)
+    show(snapshot([]))
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
+    expect(deliver).not.toHaveBeenCalled()
+  })
+
+  it('delivers the newest text of the item', async () => {
+    show(snapshot([item('session_blocked')]))
+    show(snapshot([item('session_blocked', { interrupt: false, message: 'second' })]))
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
+    expect(deliver.mock.calls[0][0].message).toBe('second')
+  })
+
+  it('names the devices that have shown the item', async () => {
+    const blocked = item('session_blocked')
+    show(snapshot([blocked]))
+    queue.markShown('laptop', [blocked.generation, 'unknown'])
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
+    expect([...deliver.mock.calls[0][1]]).toEqual(['laptop'])
+  })
+
+  it('checks the disk at the end: an answer that the engine has not projected yet stops the push', async () => {
+    show(snapshot([item('session_blocked')]))
+    readSnapshot = async () => snapshot([])
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
+    expect(deliver).not.toHaveBeenCalled()
+  })
+
+  it('an older read at the end of one item does not cancel a newer item', async () => {
+    const first = item('session_blocked')
+    const second = item('session_idle', { group: 'ready' })
+    show(snapshot([first]))
+    let finishRead = () => {}
+    readSnapshot = () => new Promise((resolve) => { finishRead = () => resolve(snapshot([first])) })
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
+    show(snapshot([first], [second]))
+    finishRead()
+    readSnapshot = async () => current
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
+    expect(deliver.mock.calls.map(([i]) => i.generation)).toEqual([first.generation, second.generation])
+  })
+
+  it('accepts a report until the message goes out', async () => {
+    const blocked = item('session_blocked')
+    show(snapshot([blocked]))
+    let finishRead = () => {}
+    readSnapshot = () => new Promise((resolve) => { finishRead = () => resolve(current) })
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
+    queue.markShown('laptop', [blocked.generation])
+    finishRead()
+    await vi.advanceTimersByTimeAsync(0)
+    expect([...deliver.mock.calls[0][1]]).toEqual(['laptop'])
+  })
+})

@@ -34,6 +34,7 @@ ${YACO_HOME:-~/.yaco}/
     pinned-sessions.json     # per-project ordered session pins
     unread-watermarks.json   # attention ack/clear watermarks (REVIEW + Recent-cleared)
     dismissed-act-generations.json  # per-generation ACT dismiss tombstones (pruned to live)
+  web-push.json              # VAPID key pair + push subscriptions (mode 0600)
   channels/                  # messaging channel scopes (WhatsApp, WeChat, …)
     <scope>/                 # one directory per channel scope
       auth.json              # credentials / login state
@@ -141,6 +142,10 @@ A REVIEW generation is **unread** iff `gen.tsMs > max(projectReadAt[project], ke
 A flat string set of dismissed **ACT** generation ids (`{ generations: string[] }`). An ACT condition is muted iff its exact `generation` is a member — a **per-generation tombstone**, not a watermark. A watermark can't express this: a future-dated/clock-skewed `statusEnteredAt` written as a cutoff would also suppress a later, correctly-dated re-entry; exact-id membership means a re-entry (new `statusEnteredAt` ⇒ new generation id) always re-surfaces. The engine **prunes the set to live `rawAct` generations each recompute** (a resolved condition's id can never recur, so its tombstone is dropped) — keeping the store bounded. Locked read-modify-write add/remove (`addDismissedActGeneration` / `removeDismissedActGenerations`) so a concurrent `/dismiss` and an engine prune can't clobber each other.
 
 `.yaco/plan/progress.json`, `.yaco/plan/active/<bundle>/progress.json`, and `.yaco/plan/active/<bundle>/workstream.json` are not runtime inputs. The one-time migration script converts/removes them; server runtime reads `events.jsonl` only.
+
+### `${YACO_HOME}/web-push.json`
+
+`{ vapid: { publicKey, privateKey }, subscriptions: [{ endpoint, keys }] }`, mode 0600, written by temp file + rename (`server/src/lib/web-push/store.ts`). The key pair is made at the first use and then kept: every subscription is bound to it. A file that is not valid is an error, and the server never replaces it. At most 20 subscriptions; a new one removes the oldest. To start again, stop the server and delete the file, then turn push on again on each device.
 
 ## In-Browser State
 

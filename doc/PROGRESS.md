@@ -1,3 +1,10 @@
+## 2026-12-23: Push notifications when the app is closed
+
+- The bell has a switch that turns on Web Push for the device. An agent that waits for you or finishes sends one notification; a tap opens its session, also in another project. On an iPhone, add the app to the Home Screen first (`doc/dev/app/workflow.md`, "Push notifications").
+- A device that has the app open, or whose page made the notification, gets no push: the page reports what it has shown, and the server sends to the others after 5 s. An item that is answered or read in that time is not sent.
+- The page must report again at the `interrupt`. The projection shows a blocked item during the 1.5 s debounce of the engine, before the push queue has it, so a report "one time for each generation" came too early and the visible device got the push also.
+- New server dependency: `web-push` (run `npm install` after you pull). Apple refuses `mailto:…@localhost` as VAPID contact (403 `BadJwtToken`) and accepts `example.com`.
+
 ## 2026-12-23: Chat lists files, skills and commands, and recalls prompts
 
 - `@` lists the files of the session, `/` its commands and skills, and `$` the skills in Codex. A choice inserts the token that the agent takes and does not send. Up in an empty draft brings back earlier prompts.

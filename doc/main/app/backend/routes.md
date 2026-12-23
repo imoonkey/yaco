@@ -108,6 +108,17 @@ A **colocated repo** is a directory that is its own git repo but is deliberately
 | POST | `/api/attention/clear` | `{ project }` — set the project's monotonic `recentClearedAt`. 204 |
 | POST | `/api/attention/dismiss` | `{ project, kind: 'session'\|'task', key, generation }` — tombstone one ACT generation. Requires an exact live `needsYou` match on project+kind+key+generation; **204** match, **409** stale/resolved, 400 bad body. Writes no watermark |
 
+### Web Push
+
+All routes refuse a disallowed `Origin` with 403. -> See: [Web Push](../ui/notifications.md#web-push)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/push/key` | `{ publicKey }` — the VAPID key that a browser subscribes with |
+| POST | `/api/push/subscribe` | `{ endpoint, keys: { p256dh, auth } }` — add or refresh this device. 204; 400 when it is not a subscription of a known push service |
+| POST | `/api/push/unsubscribe` | `{ endpoint }`. 204 |
+| POST | `/api/push/shown` | `{ endpoint, generations }` — a page on this device has shown these items, so do not push them to it. 204 |
+
 ### WebSocket
 
 | Protocol | Path | Description |

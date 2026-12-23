@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { X, AlertTriangle, CornerDownLeft, History, SquareTerminal, ListChecks } from 'lucide-react'
 import { DialogShell, useDialogClose } from './DialogShell'
+import { PushToggle } from './PushToggle'
 import { badgeColorVar, badgeTint, tierColor } from '../lib/attentionColors'
 import { identityKey, stateLabel, noticeDisplay } from '../lib/attentionContent'
 import type { AttentionItem, BadgeColor } from '../hooks/useAttention'
@@ -239,6 +240,7 @@ export function NotificationPanel({
           </>
         )}
       </div>
+      <PushToggle />
     </DialogShell>
   )
 }
