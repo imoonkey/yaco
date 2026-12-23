@@ -51,6 +51,8 @@ afterAll(() => {
 
 /** Screens with an open input box. */
 const RULE = "─".repeat(20);
+/** A permission dialog: no input box. */
+const CLAUDE_DIALOG = `${RULE}\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n esc to cancel\n${RULE}`;
 const claudeBox = (text = "") => `${RULE}\n❯\u00a0${text}\n${RULE}\n  status line`;
 const CODEX_BOX = "\x1b[1m›\x1b[0m ";
 
@@ -465,7 +467,7 @@ describe("G8: reconcile stale-detection consistency", () => {
     expect(readState(handle)).toMatchObject({ status: "processing", statusEnteredAt: "2026-06-01T00:01:00.000Z", notice: "fresh turn" });
   });
 
-  it("heals stale blocked(permission) only from a transcript terminal marker", async () => {
+  it("heals stale blocked(permission) when the input box is open", async () => {
     const handle = `${TEST_PREFIX}-g8-blocked-interrupt`;
     trackHandle(handle);
     const state = makeState({
@@ -478,7 +480,7 @@ describe("G8: reconcile stale-detection consistency", () => {
     writeClaudeTranscript(state, [claudeInterruptLine()]);
     const past = new Date(Date.now() - 20 * 1000);
     utimesSync(statePath(handle), past, past);
-    m.config.captureOutput = "still busy";
+    m.config.captureOutput = claudeBox();
 
     const result = await reconcileSession(handle);
 
@@ -487,7 +489,7 @@ describe("G8: reconcile stale-detection consistency", () => {
     expect(readState(handle)?.blockReason).toBeUndefined();
   });
 
-  it("leaves stale blocked(permission) unchanged while a tool is still pending", async () => {
+  it("leaves stale blocked(permission) while the screen shows a dialog, also when the log says idle", async () => {
     const handle = `${TEST_PREFIX}-g8-blocked-pending`;
     trackHandle(handle);
     const state = makeState({
@@ -497,10 +499,10 @@ describe("G8: reconcile stale-detection consistency", () => {
       sessionId: "claude-blocked-pending-id",
     });
     writeState(state);
-    writeClaudeTranscript(state, [claudeAssistantLine("tool_use")]);
+    writeClaudeTranscript(state, [claudeInterruptLine()]);
     const past = new Date(Date.now() - 20 * 1000);
     utimesSync(statePath(handle), past, past);
-    m.config.captureOutput = claudeBox();
+    m.config.captureOutput = CLAUDE_DIALOG;
 
     const result = await reconcileSession(handle);
 
@@ -1138,6 +1140,7 @@ describe("list/status command surface — read vs --reconcile mutation", () => {
     trackHandle(handle);
     writeState(makeState({ handle, status: "blocked", blockReason: "permission" }));
     m.config.checkSessionAlive = [true];
+    m.config.captureOutput = CLAUDE_DIALOG;
 
     const text = await status(handle);
     expect(text).toMatch(/^status:\s+blocked$/m);

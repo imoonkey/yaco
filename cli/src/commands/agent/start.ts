@@ -25,14 +25,17 @@ import {
   type SessionState,
   type SpawnedBy,
 } from "../../lib/core/agent/model.ts";
+import { deletePrompts } from "../../lib/core/agent/prompt-store.ts";
 import { ensureHooks, buildWrappedCommand } from "../../lib/core/agent/lifecycle.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { which } from "../../lib/core/which.ts";
 import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
 import {
-  deleteState,
+  deleteSession,
   readExitReport,
   readState,
+  updateState,
+  withStateLock,
   writeState,
   listStateHandles,
   resolveRenamedHandle,
@@ -69,33 +72,18 @@ function syncStateAfterStart(
   ready: boolean,
   sessionId: string,
 ): SessionState | null {
-  const current = readState(handle);
-  if (!current) return null;
+  const held = readState(handle);
+  if (!held) return null;
 
-  let changed = false;
-
-  if (pid !== null && pid > 0 && current.pid !== pid) {
-    current.pid = pid;
-    changed = true;
-  }
-
-  // Status progression: starting→idle or starting→processing only.
-  // Never downgrade processing→idle (hook is authority for processing state).
-  // setStatus stamps statusEnteredAt on the transition.
-  if (current.status === "starting") {
-    if (ready) {
-      setStatus(current, "idle");
-      changed = true;
-    }
-  }
-
-  if (sessionIdPriority(sessionId) > sessionIdPriority(current.sessionId)) {
-    current.sessionId = sessionId;
-    changed = true;
-  }
-
-  if (changed) writeState(current);
-  return current;
+  const written = updateState(held, (state) => {
+    const current = { ...state };
+    if (pid !== null && pid > 0) current.pid = pid;
+    // Status progression: starting→idle only. The hook is the authority for the rest.
+    if (current.status === "starting" && ready) setStatus(current, "idle");
+    if (sessionIdPriority(sessionId) > sessionIdPriority(current.sessionId)) current.sessionId = sessionId;
+    return JSON.stringify(current) === JSON.stringify(state) ? null : current;
+  });
+  return written ?? readState(handle);
 }
 
 /** Outcome of one interstitial-handling poll:
@@ -134,8 +122,11 @@ export function handleStartupInterstitial(
       handled.add(key);
       const state = readState(handle);
       if (state) {
-        setStatus(state, "blocked", interstitial.blockReason);
-        writeState(state);
+        updateState(state, (current) => {
+          const blocked = { ...current };
+          setStatus(blocked, "blocked", interstitial.blockReason);
+          return blocked;
+        });
       }
       return "blocked";
     }
@@ -337,7 +328,7 @@ export function reclaimRequestedHandleIfDead(requestedHandle: string): void {
   validateName(requestedHandle);
   const existingState = readState(requestedHandle);
   if (existingState && existingState.status !== "crashed" && checkSessionAlive(requestedHandle) === false) {
-    deleteState(requestedHandle);
+    deleteSession(existingState);
   }
 }
 
@@ -440,7 +431,10 @@ export function start(provider: string, passthroughArgs: string[] | string, name
     ...(resumeId ? { resumedFrom: resumeId } : {}),
     ...lineage,
   };
-  writeState(state);
+  withStateLock(resolvedName, () => {
+    deletePrompts(resolvedName);
+    writeState(state);
+  });
 
   // Adapters own all name-flag behavior: Claude injects --name at launch, Codex
   // strips --name and learns its handle via post-start inputs (/rename).
@@ -453,7 +447,7 @@ export function start(provider: string, passthroughArgs: string[] | string, name
   try {
     createSession(resolvedName, wrappedCommand, cwd);
   } catch (error) {
-    deleteState(resolvedName);
+    deleteSession(state);
     throw error;
   }
 
@@ -504,12 +498,12 @@ export function start(provider: string, passthroughArgs: string[] | string, name
 
   // G9: If session died during bootstrap, throw instead of returning phantom state
   if (checkSessionAlive(resolvedName) === false) {
-    // Read the report BEFORE deleteState, which removes it with the rest of the
+    // Read the report BEFORE deleteSession, which removes it with the rest of the
     // handle's breadcrumbs. Race-free: the wrapper writes it from inside its
     // EXIT trap, and the tmux session outlives the wrapper — so a session tmux
     // confirms is gone is one whose report is already on disk.
     const report = readExitReport(resolvedName, state.createdAt);
-    deleteState(resolvedName);
+    deleteSession(state);
     throw new Error(bootstrapDeathMessage(resolvedName, prov.executable, report));
   }
 

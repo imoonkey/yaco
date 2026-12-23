@@ -41,6 +41,10 @@ export function withSendLock<T>(handle: string, command: string, fn: () => T): P
   return withLock(sendLockPath(handle), fn, { timeoutMs: SEND_LOCK_TIMEOUT_MS, command });
 }
 
+export function withSendLockSync<T>(handle: string, command: string, fn: () => T): T {
+  return withLockSync(sendLockPath(handle), fn, { timeoutMs: SEND_LOCK_TIMEOUT_MS, command });
+}
+
 export interface InputCheck {
   /** The statuses in which the caller may type. */
   accepts(status: SessionStatus): boolean;

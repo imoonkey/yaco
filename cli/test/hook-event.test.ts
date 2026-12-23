@@ -573,7 +573,7 @@ describe("clampNotice — sanitize + clamp", () => {
 
 describe("processHookEvent (with stub handle/state)", () => {
   it("returns null for unknown event names", () => {
-    const next = processHookEvent("foo", makeState(), "NotAnEvent", {});
+    const next = processHookEvent(makeState(), "NotAnEvent", {});
     expect(next).toBeNull();
   });
 });

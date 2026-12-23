@@ -6,6 +6,7 @@ import {
   readState,
   renameState,
   rewriteChildParentSessions,
+  withStateLock,
 } from "../../lib/core/agent/session-state.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { resolveTasksPathForSessionPath } from "../../lib/core/task/index.ts";
@@ -36,8 +37,6 @@ function renameSessionAndState(target: InputTarget, newName: string): SessionSta
   if (hasSession(oldName)) {
     renameSession(oldName, newName);
   }
-  // Pass the state that was read before: GC can delete the old file once the tmux
-  // rename makes the old name stale.
   renameState(oldName, newName, state);
   return state;
 }
@@ -47,9 +46,13 @@ export async function rename(oldName: string, newName: string): Promise<RenameOu
   validateName(newName);
 
   const target = inputTarget(oldName);
-  // Under the send lock: a send that fails takes its `processing` hint back under the
-  // old name, so the state must not move in between.
-  const state = await withSendLock(oldName, "yaco agent rename", () => renameSessionAndState(target, newName));
+  if (oldName === newName) throw new Error(`Session "${newName}" already exists`);
+  // Under the locks of both names, in one order for all renames. A send that fails takes
+  // its `processing` hint back under the old name, so the state must not move in between.
+  const [first, second] = [oldName, newName].sort() as [string, string];
+  const state = await withSendLock(first, "yaco agent rename", () =>
+    withSendLock(second, "yaco agent rename", () =>
+      withStateLock(first, () => withStateLock(second, () => renameSessionAndState(target, newName)))));
 
   // Best-effort: send the adapter's in-TUI rename inputs so the agent updates
   // its internal title. Providers without native rename return no inputs.

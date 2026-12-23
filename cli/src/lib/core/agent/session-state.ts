@@ -1,7 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync, statSync } from "fs";
 import { join } from "path";
 import { sessionsDir } from "../paths/yaco-home.ts";
+import { withLockSync } from "../task/lock.ts";
 import type { SessionState } from "./model.ts";
+import { deletePrompts, movePrompts } from "./prompt-store.ts";
+import { promptsRoot } from "./prompts.ts";
 
 export type { SessionState, SessionStatus } from "./model.ts";
 
@@ -17,6 +20,8 @@ function sessionsRoot(): string {
 
 const STALE_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
 const PROCESSING_RECHECK_MS = 15 * 1000;
+const STATE_LOCK_TIMEOUT_MS = 2000;
+const STATE_LOCK_POLL_MS = 5;
 
 export function stateDir(): string {
   return sessionsRoot();
@@ -31,12 +36,36 @@ export function ensureStateDir(): void {
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
 }
 
+/** Call it under the state lock. */
 export function writeState(state: SessionState): void {
   ensureStateDir();
   const path = statePath(state.handle);
   const tmpPath = `${path}.${process.pid}.tmp`;
   writeFileSync(tmpPath, JSON.stringify(state));
   renameSync(tmpPath, path);
+}
+
+/** One writer at a time for the state and the prompt records of a session, over all
+ *  processes. Read, change and write inside `fn`, and never wait there. A caller that
+ *  also needs the send lock takes that one first. */
+export function withStateLock<T>(handle: string, fn: () => T): T {
+  return withLockSync(join(sessionsRoot(), `.state-${handle}`), fn, {
+    timeoutMs: STATE_LOCK_TIMEOUT_MS, pollMs: STATE_LOCK_POLL_MS, command: "yaco agent state",
+  });
+}
+
+/** Change the state of this same session under its lock, and return what was written.
+ *  Null when the session was replaced or is gone, or when `change` returns null. */
+export function updateState(
+  { handle, createdAt }: Pick<SessionState, "handle" | "createdAt">,
+  change: (current: SessionState) => SessionState | null,
+): SessionState | null {
+  return withStateLock(handle, () => {
+    const current = readState(handle);
+    const next = current?.createdAt === createdAt ? change(current) : null;
+    if (next) writeState(next);
+    return next;
+  });
 }
 
 export function readState(handle: string): SessionState | null {
@@ -49,10 +78,19 @@ export function readState(handle: string): SessionState | null {
   }
 }
 
+/** Call it under the state lock. */
 export function deleteState(handle: string): void {
   const path = statePath(handle);
   if (existsSync(path)) unlinkSync(path);
+  deletePrompts(handle);
   cleanupBreadcrumbs(handle);
+}
+
+/** Delete the state of this same session, and never of a later one that took its name. */
+export function deleteSession({ handle, createdAt }: Pick<SessionState, "handle" | "createdAt">): void {
+  withStateLock(handle, () => {
+    if (readState(handle)?.createdAt === createdAt) deleteState(handle);
+  });
 }
 
 /** Where the wrapper's EXIT trap leaves what the pane held when the session
@@ -109,8 +147,12 @@ function cleanupBreadcrumbs(handle: string): void {
   } catch { /* best effort */ }
 }
 
-/** Remove breadcrumbs whose target state file no longer exists (post-crash cleanup). */
-export function cleanupOrphanBreadcrumbs(): void {
+/** Remove prompts and breadcrumbs whose state file no longer exists: a clean exit
+ *  deletes only the state file, and a crash leaves them too. */
+export function cleanupOrphans(): void {
+  if (existsSync(promptsRoot())) {
+    for (const handle of readdirSync(promptsRoot())) if (!existsSync(statePath(handle))) deletePrompts(handle);
+  }
   const dir = sessionsRoot();
   if (!existsSync(dir)) return;
   try {
@@ -157,7 +199,7 @@ export function resolveRenamedHandle(handle: string): string {
   return current;
 }
 
-/** Rename a session's state file and update its contents. */
+/** Rename a session's state file and update its contents. Call it under both state locks. */
 export function renameState(
   oldHandle: string,
   newHandle: string,
@@ -170,6 +212,7 @@ export function renameState(
   // deletes old file between tmux rename and state rename, leaving no file.
   state.handle = newHandle;
   writeState(state);
+  movePrompts(oldHandle, newHandle);
 
   // Delete old file (may already be gone if GC raced us — that's fine)
   const oldPath = statePath(oldHandle);
@@ -208,11 +251,10 @@ export function rewriteChildParentSessions(
 ): string[] {
   const rewritten: string[] = [];
   for (const handle of listStateHandles()) {
-    const state = readState(handle);
-    if (!state || state.parentSession !== oldHandle) continue;
-    state.parentSession = newHandle;
-    writeState(state);
-    rewritten.push(state.handle);
+    const child = readState(handle);
+    if (child?.parentSession !== oldHandle) continue;
+    updateState(child, (state) => ({ ...state, parentSession: newHandle }));
+    rewritten.push(handle);
   }
   return rewritten;
 }

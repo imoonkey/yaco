@@ -1,9 +1,13 @@
-import { capturePane, isTmuxAvailable, checkSessionAlive, getAgentPid, isProcessAlive, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
+import { capturePane, captureScreen, isTmuxAvailable, checkSessionAlive, getAgentPid, isProcessAlive, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
 import { isIdle, showsBusy } from "../../lib/core/agent/providers/idle.ts";
+import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
+import { clearRecords, deleteRecord, readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
+import type { OpenPrompts } from "../../lib/core/agent/prompts.ts";
+import { sleepSync } from "../../lib/core/sleep.ts";
 import { turnStateFromTranscript, type TranscriptTurnState } from "../../lib/core/agent/providers/output.ts";
 import { getProvider, hasProvider, listProviders } from "../../lib/core/agent/providers/index.ts";
 import { isResolvedSessionId, recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
-import { readState, writeState, isStale, deleteState, cleanupOrphanBreadcrumbs, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
+import { readState, updateState, isStale, deleteSession, cleanupOrphans, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
 import { validateName, setStatus, PENDING_SESSION_ID, type SessionState, type RuntimeSessionState } from "../../lib/core/agent/model.ts";
 import { resolveProjectForPath, toSessionRow, type AgentSessionRow, type ProjectRef } from "../../lib/core/agent/index.ts";
 import { readProjects } from "../../lib/core/paths/index.ts";
@@ -13,6 +17,8 @@ import { basename } from "node:path";
 import { statSync } from "node:fs";
 
 export type { RuntimeSessionState } from "../../lib/core/agent/model.ts";
+
+const SECOND_LOOK_MS = 300;
 
 type SessionStatusValue = "idle" | "processing" | "starting" | "stopped" | "not found" | "blocked";
 
@@ -129,6 +135,8 @@ interface ResolveDetail {
   state: RuntimeSessionState | null;
   persist: SessionState | null;
   stamp: StateStamp | null;
+  /** The prompts that were open before the screen showed that no dialog is. */
+  answered?: OpenPrompts;
 }
 
 function applyTranscriptState(state: SessionState, ts: TranscriptTurnState): SessionState {
@@ -183,12 +191,14 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
     const { state: backfilled, changed } = backfillStateMetadata(state, handle, probe);
 
     if (stale && state.status === "blocked") {
-      if (state.blockReason === "permission" || state.blockReason === "question") {
+      // No hook comes when the user denies a request in the terminal, and the log can
+      // call a session idle while a subagent asks. Only the screen shows a closed dialog.
+      const asks = state.blockReason === "permission" || state.blockReason === "question";
+      const before = asks ? readOpenPromptsSync(handle, state.createdAt) : null;
+      if (before && isInputOpen(state)) {
         const ts = await turnStateFromTranscript(backfilled);
-        if (ts?.status === "idle") {
-          const corrected = applyTranscriptState(backfilled, ts);
-          return { dead: false, state: corrected, persist: corrected, stamp };
-        }
+        const corrected = applyTranscriptState(backfilled, ts ?? { status: isPaneBusy(handle) ? "processing" : "idle" });
+        return { dead: false, state: corrected, persist: corrected, stamp, answered: before };
       }
       return { dead: false, state: backfilled, persist: changed ? backfilled : null, stamp };
     }
@@ -246,6 +256,14 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
   }
 }
 
+function isInputOpen({ handle, provider }: Pick<SessionState, "handle" | "provider">): boolean {
+  try {
+    return inputBoxOpen(captureScreen(handle), provider);
+  } catch {
+    return false; // Not known, so nothing is corrected.
+  }
+}
+
 function isPaneBusy(handle: string): boolean {
   try {
     return showsBusy(capturePane(handle, 15));
@@ -273,16 +291,29 @@ export async function reconcileSession(handle: string, probe: TmuxProbe = liveTm
   const before = readState(handle);
   const detail = await resolveDetail(handle, probe);
   if (detail.dead) {
-    if (isTmuxAvailable()) deleteState(handle);
+    if (before && isTmuxAvailable()) deleteSession(before);
     return null;
   }
-  if (detail.persist) {
-    if (detail.stamp && !sameStamp(detail.stamp, readStateStamp(handle))) {
-      return resolveSession(handle, probe);
+  const { persist, stamp, answered } = detail;
+  if (persist) {
+    if (answered) {
+      // A repaint can show the box for a moment before the next dialog.
+      sleepSync(SECOND_LOOK_MS);
+      if (!isInputOpen(persist)) return before;
     }
-    writeState(detail.persist);
-    if (!isResolvedSessionId(before?.sessionId) && isResolvedSessionId(detail.persist.sessionId)) {
-      recordOriginIfResolved(detail.persist);
+    const written = updateState(persist, () => {
+      if (stamp && !sameStamp(stamp, readStateStamp(handle))) return null;
+      if (answered) {
+        // A dialog that opened since the first look must keep its record.
+        if (JSON.stringify(readOpenPromptsSync(handle, persist.createdAt)) !== JSON.stringify(answered)) return null;
+        if (answered.complete) for (const { id } of answered.open) deleteRecord(handle, id);
+        else clearRecords(handle);
+      }
+      return persist;
+    });
+    if (!written) return answered ? readState(handle) : resolveSession(handle, probe);
+    if (!isResolvedSessionId(before?.sessionId) && isResolvedSessionId(persist.sessionId)) {
+      recordOriginIfResolved(persist);
     }
   }
   return detail.state;
@@ -382,10 +413,10 @@ export async function list(options: ListOptions = {}): Promise<string> {
     for (const session of sessions) {
       // Never GC a crashed tombstone — it is dead-but-retained until observed.
       if (session.status !== "crashed" && confirmedDead(probe.alive(session.handle), session.pid)) {
-        deleteState(session.handle);
+        deleteSession(session);
       }
     }
-    if (isTmuxAvailable()) cleanupOrphanBreadcrumbs();
+    if (isTmuxAvailable()) cleanupOrphans();
   }
 
   // Filter confirmed-dead sessions out of the view (keep anything not confirmed

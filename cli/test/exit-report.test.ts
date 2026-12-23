@@ -13,7 +13,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "fs"
 import { join } from "path";
 import { tmpdir } from "os";
 import {
-  cleanupOrphanBreadcrumbs,
+  cleanupOrphans,
   deleteState,
   exitReportPath,
   readExitReport,
@@ -103,18 +103,18 @@ describe("cleanup", () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
-  it("cleanupOrphanBreadcrumbs keeps a report whose session still has a state file", () => {
+  it("cleanupOrphans keeps a report whose session still has a state file", () => {
     // The crash branch tombstones rather than deletes, so this is the shape a
     // crashed session has until someone reads or kills it.
     writeState(makeState("w"));
     writeReport("w", CREATED_AT, "139", "segfault");
-    cleanupOrphanBreadcrumbs();
+    cleanupOrphans();
     expect(existsSync(exitReportPath("w"))).toBe(true);
   });
 
-  it("cleanupOrphanBreadcrumbs drops a report no state file explains any more", () => {
+  it("cleanupOrphans drops a report no state file explains any more", () => {
     writeReport("gone", CREATED_AT, "2", "boom");
-    cleanupOrphanBreadcrumbs();
+    cleanupOrphans();
     expect(existsSync(exitReportPath("gone"))).toBe(false);
   });
 });
