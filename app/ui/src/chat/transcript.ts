@@ -27,10 +27,20 @@ export interface ChatPage {
 
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)
 
-/** The log ends with work of the agent that is newer than `after`. */
-export function isAnswered(page: ChatPage, after: number): boolean {
-  const last = page.items.at(-1)
-  return last !== undefined && offsetOf(last) >= after && last.kind !== 'user' && last.kind !== 'interrupted'
+/** Where the log was when a Stop left text in the input box of the terminal. */
+export interface HeldInput {
+  /** The `statusEnteredAt` at that time. */
+  status: string
+  logId: string | null
+  end: number
+}
+
+/** The agent has worked on a message newer than that, or the log is another one. What a
+ *  stopped turn still logs is no such work: no message comes before it. */
+export function isAnswered(page: ChatPage, held: HeldInput): boolean {
+  if (page.logId !== held.logId) return true
+  const asked = page.items.findIndex(item => item.kind === 'user' && offsetOf(item) >= held.end)
+  return asked !== -1 && page.items.slice(asked + 1).some(item => item.kind === 'assistant' || item.kind === 'tool')
 }
 
 // --- Pages ------------------------------------------------------------------

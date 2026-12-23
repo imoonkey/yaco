@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  mergeNewer, mergeOlder, toBlocks, toolGroupLabel, unsettled, visibleTail,
+  isAnswered, mergeNewer, mergeOlder, toBlocks, toolGroupLabel, unsettled, visibleTail,
   type ChatItem, type ChatPage, type SentMessage, type ToolAction, type ToolCall, type Transcript,
 } from '../transcript'
 
@@ -110,6 +110,23 @@ describe('sent messages', () => {
     expect(bound).toMatchObject([{ id: 1, logId: 'log' }])
     expect(ids(unsettled(bound, page(0, 20, [user(10, 'hello')])))).toEqual([])
     expect(ids(unsettled(bound, page(0, 20, [], 'next')))).toEqual([])
+  })
+})
+
+describe('text that a Stop left in the terminal', () => {
+  const held = { status: 't0', logId: 'log', end: 100 }
+  const work = (offset: number, kind: 'assistant' | 'interrupted') => ({ key: `${offset}:0`, ts: null, kind, text: 'x' }) as ChatItem
+
+  it('is answered by work on a newer message, also when another turn follows', () => {
+    const replied = [user(100, 'go'), work(110, 'assistant')]
+    expect(isAnswered(page(0, 200, replied), held)).toBe(true)
+    expect(isAnswered(page(0, 200, [...replied, user(120, 'next'), work(130, 'interrupted')]), held)).toBe(true)
+    expect(isAnswered(page(0, 50, [], 'next'), held)).toBe(true)
+  })
+  it('is not answered by old work, by the rest of the stopped turn, or by its own record', () => {
+    expect(isAnswered(page(0, 200, [user(10, 'go'), work(20, 'assistant')]), held)).toBe(false)
+    expect(isAnswered(page(0, 200, [user(10, 'go'), work(100, 'assistant'), work(110, 'interrupted')]), held)).toBe(false)
+    expect(isAnswered(page(0, 200, [user(100, 'write a poem')]), held)).toBe(false)
   })
 })
 

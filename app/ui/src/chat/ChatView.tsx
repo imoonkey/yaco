@@ -51,7 +51,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
   const [nearStart, setNearStart] = useState(false)
   const settle = useCallback((page: Transcript) => {
     updateChatSession(name, s => ({
-      sent: unsettled(s.sent, page), page, held: s.held && isAnswered(page, s.held.end) ? null : s.held,
+      sent: unsettled(s.sent, page), page, held: s.held && isAnswered(page, s.held) ? null : s.held,
     }))
   }, [name])
   // A visited chat does not hold its history in memory, unless a message waits for it.
@@ -128,7 +128,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
       if (!inputHeld) return
       // What waited can be in that box now. If not, the log settles it.
       updateChatSession(name, s => ({
-        held: { status: session.statusEnteredAt ?? '', end: s.page?.end ?? 0 },
+        held: { status: session.statusEnteredAt ?? '', logId: page?.logId ?? null, end: page?.end ?? 0 },
         sent: s.sent.map(m => (m.state === 'pending' ? { ...m, state: 'unconfirmed' } : m)),
       }))
     } catch (e) {
