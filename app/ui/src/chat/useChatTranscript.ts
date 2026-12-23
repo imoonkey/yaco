@@ -35,8 +35,8 @@ export interface TranscriptOptions {
 export function useChatTranscript(handle: string, { cached, visible, busy, wantOlder, onRead }: TranscriptOptions): {
   /** Null until the first page arrives, if there is no cached one. */
   page: Transcript | null
-  /** The page was read since the pane is on screen. Before that the log can be longer,
-   *  or another one. */
+  /** The page was read since the pane is on screen, and is not known to be of an old log.
+   *  If not, the log can be longer or another one. */
   current: boolean
   /** The last request failed; what was read stays. */
   failed: boolean
@@ -69,9 +69,13 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
       const older = await fetchChatPage(handle, { before: current.start }, abort.signal)
       if (abort.signal.aborted) return false
       const joined = mergeOlder(current, older)
-      stale = joined === null
-      if (joined) hold(joined)
-      return joined !== null
+      if (joined) {
+        hold(joined)
+        return true
+      }
+      stale = true
+      setCurrent(false)
+      return false
     }
     const readNewer = async (): Promise<void> => {
       const current = held.current

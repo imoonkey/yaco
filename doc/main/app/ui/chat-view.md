@@ -48,7 +48,7 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 
 **Page cache.** `pageCache.ts` keeps what a closed chat read last, in memory. The chat shows it at once when it opens again, and then reads what is newer; the merge rule decides if that is appended or replaces it. The cache holds about the newest 60 items of each chat, one page of the server, for the 10 chats that closed last. The cut is between two log records, so `start` stays the start of a line and an older page joins there. A page that a sent message waits on stays whole and is not dropped until the message is settled.
 
-A cached page can be old: the log can be longer now, or another one. So Send, Stop and the 15 s of a sent message wait until the log was read once since the pane is on screen. Each of them notes the log and its end, and an old end would let an older record settle a new message. Text and focus do not wait.
+A cached page can be old: the log can be longer now, or another one. So Send, Stop and the 15 s of a sent message wait until the log was read once since the pane is on screen, and again when an older page shows that the log is another one. Each of them notes the log and its end, and an old end would let an older record settle a new message. Text and focus do not wait.
 
 **Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". Closed, it is grey and gives only the counts. It opens to its calls, and a call opens to its input and result. A group of one call opens directly to them. Open rows are kept by call, because an older page can extend a group at its top. A result is matched to its call by id, and is dropped if the call is not loaded.
 

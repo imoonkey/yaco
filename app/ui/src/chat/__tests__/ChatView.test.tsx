@@ -572,6 +572,28 @@ describe('a chat that opens again', () => {
     expect(screen.queryByText('hello')).toBeNull()
     expect(screen.getByText('fresh start')).toBeTruthy()
   })
+  it('takes no message from the time that it finds another log until it has read that one', async () => {
+    log = { items: [user(500, 'hello')], start: 500, end: 510, logId: 'log' }
+    mount()
+    await tick()
+    type('go on')
+    expect(button('Send').disabled).toBe(false)
+    log = { items: [user(600, 'fresh start')], start: 600, end: 700, logId: 'other' }
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => {
+      if (!cursor) await held
+      return servePage(name, cursor)
+    })
+    act(() => nearStart(true))
+    await tick()
+    expect(button('Send').disabled).toBe(true)
+    release()
+    await tick()
+    enter()
+    await tick()
+    expect(getChatSession('a-1').sent[0]).toMatchObject({ text: 'go on', logId: 'other', after: 700 })
+  })
   it.each(['arrives', 'is refused'])('keeps no long history when a send %s after it closed', async (outcome) => {
     log = { items: Array.from({ length: 100 }, (_, n) => user(n * 10, `m${n}`)), start: 0, end: 1000, logId: 'log' }
     let settle = () => {}
