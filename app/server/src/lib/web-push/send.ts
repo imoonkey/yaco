@@ -42,7 +42,7 @@ export function messageFor(item: PushItem): PushMessage {
 /** Send, and return the status of the push service. */
 export async function sendPush(subscription: PushSubscription, message: PushMessage, vapid: VapidKeys): Promise<number> {
   const request = generateRequestDetails(subscription, JSON.stringify(message), {
-    vapidDetails: { subject: VAPID_SUBJECT, ...vapid },
+    vapidDetails: { subject: VAPID_SUBJECT, publicKey: vapid.publicKey, privateKey: vapid.privateKey },
     TTL: TTL_SECONDS,
     urgency: 'high',
     // The service keeps only the newest undelivered message of a topic, so an

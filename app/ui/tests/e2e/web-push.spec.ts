@@ -23,6 +23,9 @@ const DEVICES = {
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
   desktop: { viewport: { width: 1280, height: 800 } },
 }
+// The server accepts this host but can never reach it: a DNS label has at most 63
+// characters, so the name cannot exist and no push request can go out.
+const UNREACHABLE = 'e2e'.repeat(22)
 const PROVIDERS: Record<string, Provider> = { phone: 'codex', desktop: 'claude' }
 
 let provisioned: FixtureProject[] = []
@@ -98,7 +101,7 @@ for (const [device, use] of Object.entries(DEVICES)) {
     test.use(use)
 
     test('the switch in the bell turns push on and off, and an open page reports what it shows', async ({ page, request }) => {
-      const endpoint = `https://fcm.googleapis.com/fcm/send/e2e-${device}-${Date.now()}`
+      const endpoint = `https://${UNREACHABLE}.push.apple.com/${device}-${Date.now()}`
       await fakePushService(page, endpoint)
       const { there, session } = await seedElsewhere(page, request, device)
       const bell = page.getByRole('button', { name: 'Notifications', exact: true })

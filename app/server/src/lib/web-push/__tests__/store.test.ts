@@ -77,6 +77,7 @@ describe('PushStore', () => {
     '',
     JSON.stringify({ vapid: { ...vapid, privateKey: 'short' }, subscriptions: [] }),
     JSON.stringify({ vapid: { ...vapid, publicKey: 'AAAA' }, subscriptions: [] }),
+    JSON.stringify({ vapid: { ...vapid, publicKey: generateVAPIDKeys().publicKey }, subscriptions: [] }),
     JSON.stringify({ vapid, subscriptions: [null] }),
     JSON.stringify({ vapid, subscriptions: [{ ...device(1), endpoint: 'https://127.0.0.1/' }] }),
   ])(

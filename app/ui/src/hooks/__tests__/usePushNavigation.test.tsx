@@ -1,8 +1,17 @@
 // @vitest-environment jsdom
 import { cleanup, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { usePushNavigation } from '../usePushNavigation'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+let serviceWorker: EventTarget
+let usePushNavigation: typeof import('../usePushNavigation').usePushNavigation
+const send = (data: object) => serviceWorker.dispatchEvent(new MessageEvent('message', { data }))
+
+beforeEach(async () => {
+  serviceWorker = new EventTarget()
+  vi.stubGlobal('navigator', { serviceWorker })
+  vi.resetModules()
+  ;({ usePushNavigation } = await import('../usePushNavigation'))
+})
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -20,14 +29,18 @@ describe('usePushNavigation', () => {
   })
 
   it('opens the session that the service worker names, and ignores other messages', () => {
-    const serviceWorker = new EventTarget()
-    vi.stubGlobal('navigator', { serviceWorker })
     const open = vi.fn()
-    const { unmount } = renderHook(() => usePushNavigation(open))
-    serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'other' } }))
-    serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'open-session', project: 'p', session: 's' } }))
-    unmount()
-    serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'open-session', project: 'p', session: 't' } }))
+    renderHook(() => usePushNavigation(open))
+    send({ type: 'other' })
+    send({ type: 'open-session', project: 'p', session: 's' })
     expect(open.mock.calls).toEqual([['p', 's']])
+  })
+
+  it('keeps a tap that comes before the app is mounted, and opens it once', () => {
+    send({ type: 'open-session', project: 'p', session: 'early' })
+    const open = vi.fn()
+    renderHook(() => usePushNavigation(open)).unmount()
+    renderHook(() => usePushNavigation(open))
+    expect(open.mock.calls).toEqual([['p', 'early']])
   })
 })

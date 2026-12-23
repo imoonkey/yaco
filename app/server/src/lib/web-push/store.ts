@@ -5,9 +5,10 @@
  *  The key pair is made once. A subscription is bound to it, so a file that cannot
  *  be read is an error to repair, never a reason to make new keys. */
 
+import { createECDH } from 'node:crypto'
 import { chmod, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { generateVAPIDKeys, type VapidKeys } from 'web-push'
-import { decodeKey, isPublicKey, parseSubscription, type PushSubscription } from './subscription'
+import { decodeKey, parseSubscription, type PushSubscription } from './subscription'
 
 /** One user has a few devices; the cap only bounds the file and the fan-out. */
 export const MAX_SUBSCRIPTIONS = 20
@@ -18,10 +19,21 @@ interface PushState {
   subscriptions: PushSubscription[]
 }
 
+function isKeyPair({ publicKey, privateKey }: Partial<VapidKeys>): boolean {
+  const secret = decodeKey(privateKey)
+  if (secret?.length !== 32) return false
+  try {
+    const ecdh = createECDH('prime256v1')
+    ecdh.setPrivateKey(secret)
+    return ecdh.getPublicKey('base64url') === publicKey
+  } catch {
+    return false // not in the range of the curve
+  }
+}
+
 function isPushState(value: unknown): value is PushState {
   const state = value as Partial<PushState> | null
-  return isPublicKey(state?.vapid?.publicKey)
-    && decodeKey(state?.vapid?.privateKey)?.length === 32
+  return isKeyPair(state?.vapid ?? {})
     && Array.isArray(state?.subscriptions)
     && state.subscriptions.every((s) => parseSubscription(s) !== null)
 }

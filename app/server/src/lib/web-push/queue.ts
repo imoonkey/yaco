@@ -26,6 +26,10 @@ function isPushItem(item: AttentionItem): item is PushItem {
   return item.type === 'session_blocked' || item.type === 'session_idle'
 }
 
+function pushItems(snapshot: AttentionSnapshot): PushItem[] {
+  return [...snapshot.needsYou, ...snapshot.ready].filter(isPushItem)
+}
+
 export class PushQueue {
   private readonly pending = new Map<string, Pending>()
   private readonly readSnapshot: () => Promise<AttentionSnapshot>
@@ -38,9 +42,7 @@ export class PushQueue {
 
   /** Must see a snapshot before the pages do, so that a report finds its item. */
   onSnapshot(snapshot: AttentionSnapshot): void {
-    const actionable = new Map(
-      [...snapshot.needsYou, ...snapshot.ready].filter(isPushItem).map((item) => [item.generation, item]),
-    )
+    const actionable = new Map(pushItems(snapshot).map((item) => [item.generation, item]))
     for (const [generation, entry] of this.pending) {
       const current = actionable.get(generation)
       if (current) entry.item = current
@@ -68,9 +70,10 @@ export class PushQueue {
   private async fire(generation: string): Promise<void> {
     try {
       // An answer or a read can be saved while the engine has not projected it yet.
-      this.onSnapshot(await this.readSnapshot())
+      // This read says nothing about other items: it can be older than their edge.
+      const item = pushItems(await this.readSnapshot()).find((i) => i.generation === generation)
       const entry = this.pending.get(generation)
-      if (entry) await this.deliver(entry.item, entry.shownOn)
+      if (item && entry) await this.deliver(item, entry.shownOn)
     } finally {
       this.pending.delete(generation)
     }

@@ -35,7 +35,7 @@ export function decodeKey(value: unknown): Buffer | null {
 }
 
 /** An uncompressed point that is on the P-256 curve. */
-export function isPublicKey(value: unknown): value is string {
+function isPublicKey(value: unknown): value is string {
   const bytes = decodeKey(value)
   if (bytes?.length !== 65 || bytes[0] !== 0x04) return false
   try {

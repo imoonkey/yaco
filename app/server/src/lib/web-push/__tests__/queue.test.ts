@@ -98,6 +98,20 @@ describe('PushQueue', () => {
     expect(deliver).not.toHaveBeenCalled()
   })
 
+  it('an older read at the end of one item does not cancel a newer item', async () => {
+    const first = item('session_blocked')
+    const second = item('session_idle', { group: 'ready' })
+    show(snapshot([first]))
+    let finishRead = () => {}
+    readSnapshot = () => new Promise((resolve) => { finishRead = () => resolve(snapshot([first])) })
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
+    show(snapshot([first], [second]))
+    finishRead()
+    readSnapshot = async () => current
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
+    expect(deliver.mock.calls.map(([i]) => i.generation)).toEqual([first.generation, second.generation])
+  })
+
   it('accepts a report until the message goes out', async () => {
     const blocked = item('session_blocked')
     show(snapshot([blocked]))
