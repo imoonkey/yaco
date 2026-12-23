@@ -7,7 +7,6 @@ import { join } from "path";
 import { tmpdir } from "os";
 import { stateDir } from "../src/lib/core/agent/session-state.ts";
 import { encodeClaudeCwd } from "../src/lib/core/project/encode.ts";
-import { isInputEmpty } from "../src/lib/core/agent/providers/input-box.ts";
 
 // Redirect the session-state dir to a tmp fixture for this suite so a clean
 // CI box (no YACO_AGENT_SESSIONS_DIR / YACO_HOME set) doesn't drop test state into
@@ -50,6 +49,11 @@ afterAll(() => {
   rmSync(testStateDir, { recursive: true, force: true });
 });
 
+/** Screens with an open input box. */
+const RULE = "─".repeat(20);
+const claudeBox = (text = "") => `${RULE}\n❯\u00a0${text}\n${RULE}\n  status line`;
+const CODEX_BOX = "\x1b[1m›\x1b[0m ";
+
 // ---------------------------------------------------------------------------
 // Configurable mock state — mutated per-test, reset in beforeEach
 // ---------------------------------------------------------------------------
@@ -83,6 +87,7 @@ const m = vi.hoisted(() => ({
   resolveSessionIdCalls: 0,
   sendKeysCaptures: [] as Array<{ handle: string; stateAtCallTime: unknown }>,
   duringPaste: null as (() => void) | null,
+  polled: null as string | null,
   enters: 0,
   rawKeyCaptures: [] as Array<{ handle: string; key: string }>,
   responderCaptures: [] as Array<{ handle: string; stateAtCallTime: unknown }>,
@@ -92,7 +97,7 @@ function resetMocks(): void {
   m.config = {
     checkSessionAlive: [true],
     hasSession: [true],
-    captureOutput: "❯ ",
+    captureOutput: claudeBox(),
     screensAfterSend: [],
     queueNextSend: null,
     agentPid: 12345,
@@ -104,6 +109,7 @@ function resetMocks(): void {
   m.resolveSessionIdCalls = 0;
   m.sendKeysCaptures = [];
   m.duringPaste = null;
+  m.polled = null;
   m.enters = 0;
   m.rawKeyCaptures = [];
   m.responderCaptures = [];
@@ -122,7 +128,7 @@ const { nextHasSession, nextCheckSessionAlive, captureSendKeys } = vi.hoisted(()
     m.hasSessionIdx++;
     return m.config.hasSession[idx]!;
   },
-  captureSendKeys: (handle: string, _text?: string, beforeEnter: () => void = () => {}): void => {
+  captureSendKeys: (handle: string, _text?: string, beforeKey: (pasted: boolean) => void = () => {}): void => {
     // G10: Snapshot state file at the moment sendKeys is called
     const path = join(stateDir(), `${handle}.json`);
     let state = null;
@@ -132,7 +138,7 @@ const { nextHasSession, nextCheckSessionAlive, captureSendKeys } = vi.hoisted(()
     m.sendKeysCaptures.push({ handle, stateAtCallTime: state });
     if (m.config.sendKeysThrow) throw new Error("sendKeys mock failure");
     m.duringPaste?.();
-    beforeEnter();
+    beforeKey(true);
     m.enters++;
   },
 }));
@@ -154,26 +160,12 @@ vi.mock("../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
   hasSession: nextHasSession,
   checkSessionAlive: nextCheckSessionAlive,
   sendKeys: captureSendKeys,
-  // The real `sendKeysWhenInputEmpty` is `hasSession` → `isPaneInputEmpty` →
-  // `sendKeys`, and those are calls to tmux.ts's own top-level bindings. Bun's
-  // `mock.module` rewrote them; `vi.mock` replaces the module's exports and
-  // leaves a real function's internals alone. So the gate is spelled out here,
-  // over the same mock state and the real `isInputEmpty` predicate — only the
-  // tmux boundary is faked, the decision is still production code.
-  sendKeysWhenInputEmpty: (handle: string, providerId: string, text: string) => {
-    if (!nextHasSession()) return "missing";
-    if (m.config.queueNextSend) {
-      m.config.screensAfterSend = m.config.queueNextSend;
-      m.sendKeysCaptures.push({ handle, stateAtCallTime: null });
-      return "queued";
-    }
-    if (!isInputEmpty(m.config.captureOutput, providerId)) return "queued";
-    captureSendKeys(handle, text);
-    return "sent";
-  },
   isTmuxAvailable: () => true,
-  capturePane: () =>
-    (m.sendKeysCaptures.length > 0 && m.config.screensAfterSend.shift()) || m.config.captureOutput,
+  capturePane: () => {
+    m.polled = (m.sendKeysCaptures.length > 0 && m.config.screensAfterSend.shift()) || m.config.captureOutput;
+    return m.polled;
+  },
+  captureScreen: () => m.polled ?? m.config.captureOutput,
   createSession: () => {},
   getAgentPid: () => m.config.agentPid,
   snapshotTmuxProbe: () => ({ alive: nextCheckSessionAlive, agentPid: () => m.config.agentPid }),
@@ -194,6 +186,19 @@ vi.mock("../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
   killSession: () => {},
   resolveAgentPidFromProcesses: () => null,
 }));
+
+vi.mock("../src/lib/core/agent/guarded-input.ts", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/lib/core/agent/guarded-input.ts")>();
+  return {
+    ...original,
+    sendKeysWhenInputEmpty: (target: Parameters<typeof original.sendKeysWhenInputEmpty>[0], text: string) => {
+      if (!m.config.queueNextSend) return original.sendKeysWhenInputEmpty(target, text);
+      m.config.screensAfterSend = m.config.queueNextSend;
+      m.sendKeysCaptures.push({ handle: target.handle, stateAtCallTime: null });
+      return "queued";
+    },
+  };
+});
 
 vi.mock("../src/lib/core/agent/lifecycle.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/core/agent/lifecycle.ts")>()),
@@ -384,7 +389,7 @@ describe("G8: reconcile stale-detection consistency", () => {
     writeClaudeTranscript(state, [claudeAssistantLine("tool_use")]);
     const past = new Date(Date.now() - 35 * 60 * 1000);
     utimesSync(statePath(handle), past, past);
-    m.config.captureOutput = "❯ "; // would be idle if PTY fallback won
+    m.config.captureOutput = claudeBox(); // would be idle if PTY fallback won
 
     const result = await reconcileSession(handle);
 
@@ -422,7 +427,7 @@ describe("G8: reconcile stale-detection consistency", () => {
     const past = new Date(Date.now() - 35 * 60 * 1000);
     utimesSync(statePath(handle), past, past);
 
-    m.config.captureOutput = "❯ "; // idle prompt
+    m.config.captureOutput = claudeBox(); // idle prompt
 
     const result = await reconcileSession(handle);
     expect(result).not.toBeNull();
@@ -494,7 +499,7 @@ describe("G8: reconcile stale-detection consistency", () => {
     writeClaudeTranscript(state, [claudeAssistantLine("tool_use")]);
     const past = new Date(Date.now() - 20 * 1000);
     utimesSync(statePath(handle), past, past);
-    m.config.captureOutput = "❯ ";
+    m.config.captureOutput = claudeBox();
 
     const result = await reconcileSession(handle);
 
@@ -515,7 +520,7 @@ describe("G8: reconcile stale-detection consistency", () => {
     writeClaudeTranscript(state, [claudeAssistantLine("end_turn")]);
     const past = new Date(Date.now() - 20 * 1000);
     utimesSync(statePath(handle), past, past);
-    m.config.captureOutput = "❯ ";
+    m.config.captureOutput = claudeBox();
 
     const result = await reconcileSession(handle);
 
@@ -581,7 +586,7 @@ describe("G9: start throws when session dies during bootstrap", () => {
     // checkSessionAlive: false at the final G9 guard (session died)
     m.config.hasSession = [false, false, true];
     m.config.checkSessionAlive = [false];
-    m.config.captureOutput = "❯ ";
+    m.config.captureOutput = claudeBox();
 
     expect(() => {
       start("claude", ["--name", handle]);
@@ -600,7 +605,7 @@ describe("codex start waits until its own /rename was taken", () => {
     m.config.hasSession = [false, false, true];
   });
 
-  const HELD = "› /rename worker\n\n  Waiting for startup  · esc cancel";
+  const HELD = "\x1b[1m›\x1b[0m /rename worker\n\n  Waiting for startup  · esc cancel";
   const HOOK_REVIEW = [
     "  Hooks need review",
     "  8 hooks are new or changed.",
@@ -611,9 +616,9 @@ describe("codex start waits until its own /rename was taken", () => {
   it("does not return while Codex holds the input", () => {
     const handle = `${TEST_PREFIX}-codex-held`;
     trackHandle(handle);
-    m.config.captureOutput = "› ";
+    m.config.captureOutput = CODEX_BOX;
     // The first capture can precede the paste.
-    m.config.screensAfterSend = ["› ", HELD, HELD];
+    m.config.screensAfterSend = [CODEX_BOX, HELD, HELD];
 
     expect(start("codex", ["--name", handle]).status).toBe("idle");
     expect(m.config.screensAfterSend).toEqual([]);
@@ -622,7 +627,7 @@ describe("codex start waits until its own /rename was taken", () => {
   it("answers a hooks review that keeps /rename queued", () => {
     const handle = `${TEST_PREFIX}-codex-queued`;
     trackHandle(handle);
-    m.config.captureOutput = "› ";
+    m.config.captureOutput = CODEX_BOX;
     m.config.queueNextSend = [HOOK_REVIEW];
 
     expect(start("codex", ["--name", handle]).status).toBe("idle");
@@ -632,7 +637,7 @@ describe("codex start waits until its own /rename was taken", () => {
   it("answers a hooks review that opens after the first idle screen", () => {
     const handle = `${TEST_PREFIX}-codex-late-review`;
     trackHandle(handle);
-    m.config.captureOutput = "› ";
+    m.config.captureOutput = CODEX_BOX;
     m.config.screensAfterSend = [HELD, HOOK_REVIEW];
 
     expect(start("codex", ["--name", handle]).status).toBe("idle");
@@ -649,7 +654,7 @@ describe("codex start waits until its own /rename was taken", () => {
       JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "/bin/true" }] }] } }),
     );
     try {
-      m.config.captureOutput = "› ";
+      m.config.captureOutput = CODEX_BOX;
       m.config.screensAfterSend = [HELD, HOOK_REVIEW];
 
       expect(start("codex", ["--name", handle])).toMatchObject({ status: "blocked", blockReason: "trust" });
@@ -695,7 +700,7 @@ describe("G10: send optimistic processing hint", () => {
     const handle = `${TEST_PREFIX}-g10-typed-${status}`;
     trackHandle(handle);
     writeState(makeState({ handle, status }));
-    m.config.captureOutput = "❯\u00a0half a thought";
+    m.config.captureOutput = claudeBox("half a thought");
 
     expect(() => send(handle, "test")).toThrow(expect.objectContaining({ code: "CONFLICT" }));
     expect(m.sendKeysCaptures).toHaveLength(0);
@@ -706,8 +711,8 @@ describe("G10: send optimistic processing hint", () => {
     const handle = `${TEST_PREFIX}-g10-leaves`;
     trackHandle(handle);
     writeState(makeState({ handle, status: "processing" }));
-    const screens = ["❯\u00a0first", "❯\u00a0first"];
-    Object.defineProperty(m.config, "captureOutput", { get: () => screens.shift() ?? "❯\u00a0" });
+    const screens = [claudeBox("first"), claudeBox("first")];
+    Object.defineProperty(m.config, "captureOutput", { get: () => screens.shift() ?? claudeBox() });
 
     send(handle, "second");
     expect(m.sendKeysCaptures).toHaveLength(1);
@@ -863,7 +868,7 @@ describe("G11: dead handle reclaim allows name reuse", () => {
     // collision preflight → false, waitForReady → true, G9 guard → true
     m.config.checkSessionAlive = [false, true];
     m.config.hasSession = [false, false, true];
-    m.config.captureOutput = "❯ ";
+    m.config.captureOutput = claudeBox();
 
     const state = start("claude", ["--name", handle]);
 
@@ -902,7 +907,7 @@ describe("reconcile capture status is runtime-only", () => {
     const past = new Date(Date.now() - 35 * 60 * 1000);
     utimesSync(statePath(handle), past, past);
 
-    m.config.captureOutput = "❯ "; // idle prompt
+    m.config.captureOutput = claudeBox(); // idle prompt
 
     const result = await reconcileSession(handle);
     expect(result).not.toBeNull();
@@ -930,7 +935,7 @@ describe("resolveSession is a pure read", () => {
     const past = new Date(Date.now() - 35 * 60 * 1000);
     utimesSync(statePath(handle), past, past);
 
-    m.config.captureOutput = "❯ "; // idle prompt
+    m.config.captureOutput = claudeBox(); // idle prompt
 
     const result = await resolveSession(handle);
     expect(result).not.toBeNull();
@@ -1133,7 +1138,7 @@ describe("list/status command surface — read vs --reconcile mutation", () => {
     writeState(makeState({ handle, status: "processing", blockReason: "question" }));
     const past = new Date(Date.now() - 35 * 60 * 1000);
     utimesSync(statePath(handle), past, past);
-    m.config.captureOutput = "❯ "; // idle prompt
+    m.config.captureOutput = claudeBox(); // idle prompt
 
     const resolved = await reconcileSession(handle);
     expect(resolved!.status).toBe("idle");
@@ -1179,7 +1184,7 @@ describe("start --json contract guarantees", () => {
 
     m.config.checkSessionAlive = [true];
     m.config.hasSession = [false, false, true];
-    m.config.captureOutput = "› ";
+    m.config.captureOutput = CODEX_BOX;
     m.config.agentPid = 42002;
     // Provider storage *could* resolve a thread id, but a state-file-only start
     // must not consult it; the pending sentinel stands until a hook backfills.
@@ -1283,7 +1288,7 @@ describe("start --json contract guarantees", () => {
 
     m.config.checkSessionAlive = [true];
     m.config.hasSession = [false, false, true];
-    m.config.captureOutput = "❯ ";
+    m.config.captureOutput = claudeBox();
     m.config.agentPid = 42000;
 
     const state = start("claude", ["--name", handle]);
@@ -1300,7 +1305,7 @@ describe("start --json contract guarantees", () => {
 
     m.config.checkSessionAlive = [true];
     m.config.hasSession = [false, false, true];
-    m.config.captureOutput = "❯ ";
+    m.config.captureOutput = claudeBox();
     m.config.agentPid = 42005;
     m.config.resolveSessionIdResult = { sessionId: "origin-start-id" };
 
@@ -1329,7 +1334,7 @@ describe("start --json contract guarantees", () => {
 
     m.config.checkSessionAlive = [true];
     m.config.hasSession = [false, false, true];
-    m.config.captureOutput = "❯ ";
+    m.config.captureOutput = claudeBox();
     m.config.agentPid = 42006;
 
     const state = start("claude", ["--name", handle, "--resume", "resume-thread-id"]);
@@ -1345,7 +1350,7 @@ describe("start --json contract guarantees", () => {
 
     m.config.checkSessionAlive = [true];
     m.config.hasSession = [false, false, true];
-    m.config.captureOutput = "❯ ";
+    m.config.captureOutput = claudeBox();
     m.config.agentPid = 42001;
 
     const state = start("claude", ["--name", handle]);

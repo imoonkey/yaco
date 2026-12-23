@@ -134,8 +134,7 @@ export function ChatView({ session, isMobile, visible, focused, voice }: ChatVie
         sent: s.sent.map(m => (m.state === 'pending' ? { ...m, state: 'unconfirmed' } : m)),
       }))
     } catch (e) {
-      // 409: the turn ended before the tap arrived.
-      if (!(e instanceof ApiError && e.status === 409)) setError(`Could not stop: ${errorText(e)}`)
+      setError(`Could not stop: ${errorText(e)}`)
     } finally {
       updateChatSession(name, () => ({ stopping: false }))
     }

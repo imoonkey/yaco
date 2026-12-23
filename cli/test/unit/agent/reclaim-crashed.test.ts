@@ -13,11 +13,11 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../src/lib/core/agent/tmux.ts")>()),
   checkSessionAlive: () => false, // tmux says gone
   capturePane: () => "",
+  captureScreen: () => "",
   createSession: () => {},
   getAgentPid: () => null,
   hasSession: () => false,
   sendRawKeys: () => {},
-  sendKeysWhenInputEmpty: () => "sent",
   startOscColorQueryResponder: () => {},
   isTmuxAvailable: () => true,
 }));

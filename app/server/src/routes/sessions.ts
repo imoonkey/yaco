@@ -1,10 +1,10 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { PENDING_SESSION_ID } from '../lib/constants'
 import { getHistory } from '../lib/history'
-import { closeAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, startAgentSession, YacoCommandError } from '../lib/agent'
+import { closeAgentSession, interruptAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, startAgentSession, YacoCommandError } from '../lib/agent'
 import { loadProjects } from '../lib/projects'
 import { invalidateSummaryCache, resolveSessionSummaries } from '../lib/session-summary'
-import { captureSessionScreen, captureSessionText, closeShellSession, listShellSessions, sendEscapeToSession, startShellSession } from '../lib/terminal'
+import { captureSessionScreen, captureSessionText, closeShellSession, listShellSessions, startShellSession } from '../lib/terminal'
 import { SESSION_NAME_RE } from '../lib/session-names'
 import { readSessionState } from '../lib/session-state'
 import { fail } from '../lib/response'
@@ -176,6 +176,13 @@ app.get('/:handle/chat', async (c) => {
   return page.ok ? c.json(page.value) : fail(c, 500, page.message)
 })
 
+/** The answer to a send or a Stop that failed. A refusal (409) means that the terminal
+ *  has a dialog or unsent text, or that another send is at work. */
+function failKeys(c: Context, e: unknown): Response {
+  if (e instanceof YacoCommandError && (e.code === 'CONFLICT' || e.code === 'LOCK')) return fail(c, 409, e.reason)
+  return fail(c, 500, e instanceof Error ? e.message : String(e))
+}
+
 app.post('/:handle/send', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
@@ -193,9 +200,7 @@ app.post('/:handle/send', async (c) => {
     await sendToSession(handle, text, { ifReady: true })
     return c.json({})
   } catch (e) {
-    // The input box holds typed text, or a dialog opened since: nothing was sent.
-    if (e instanceof YacoCommandError && e.code === 'CONFLICT') return fail(c, 409, e.reason)
-    return fail(c, 500, e instanceof Error ? e.message : String(e))
+    return failKeys(c, e)
   }
 })
 
@@ -234,22 +239,21 @@ app.post('/:handle/interrupt', async (c) => {
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
   const state = await readSessionState(handle)
   if (!state) return fail(c, 404, `no agent session named "${handle}"`)
-  if (state.status !== 'processing') return fail(c, 409, 'session is not processing')
   try {
-    await sendEscapeToSession(handle)
-    return c.json({ inputHeld: await inputHeldAfterStop(handle, state.provider) })
+    const interrupted = await interruptAgentSession(handle)
+    return c.json({ inputHeld: interrupted && await inputHeldAfterStop(handle, state.provider) })
   } catch (e) {
-    return fail(c, 500, e instanceof Error ? e.message : String(e))
+    return failKeys(c, e)
   }
 })
 
 app.post('/:handle/pause', async (c) => {
   const handle = c.req.param('handle')
   try {
-    await sendToSession(handle, '/stop')
+    await sendToSession(handle, '/stop', { ifReady: true })
     return c.json({})
-  } catch {
-    return c.json({ error: 'failed to pause session' }, 500)
+  } catch (e) {
+    return failKeys(c, e)
   }
 })
 
@@ -258,10 +262,10 @@ app.post('/:handle/resume', async (c) => {
   const { prompt } = await c.req.json<{ prompt?: unknown }>()
   if (prompt !== undefined && typeof prompt !== 'string') return fail(c, 400, 'prompt must be a string')
   try {
-    await sendToSession(handle, prompt || 'continue')
+    await sendToSession(handle, prompt || 'continue', { ifReady: true })
     return c.json({})
-  } catch {
-    return c.json({ error: 'failed to resume session' }, 500)
+  } catch (e) {
+    return failKeys(c, e)
   }
 })
 

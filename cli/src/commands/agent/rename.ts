@@ -1,4 +1,5 @@
-import { hasSession, renameSession, sendKeysWhenInputEmpty } from "../../lib/core/agent/tmux.ts";
+import { sendKeysWhenInputEmpty } from "../../lib/core/agent/guarded-input.ts";
+import { hasSession, renameSession } from "../../lib/core/agent/tmux.ts";
 import { getProvider, hasProvider } from "../../lib/core/agent/providers/index.ts";
 import {
   readState,
@@ -50,7 +51,7 @@ export async function rename(oldName: string, newName: string): Promise<RenameOu
   // its internal title. Providers without native rename return no inputs.
   if (hasSession(newName) && hasProvider(state.provider)) {
     for (const input of getProvider(state.provider).command.renameInputs(newName)) {
-      sendKeysWhenInputEmpty(newName, state.provider, input);
+      sendKeysWhenInputEmpty({ ...state, handle: newName }, input);
     }
   }
 

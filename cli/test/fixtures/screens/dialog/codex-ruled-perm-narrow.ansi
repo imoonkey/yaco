@@ -1,0 +1,34 @@
+
+  [38;2;99;168;248m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m/tmp/claude-1000/s/…/scratchpad/probe[0m
+
+[38;2;238;238;238m[48;2;68;68;68m
+[1;2m› [0m[38;2;238;238;238m[48;2;68;68;68mRun with escalated permissions exactly:
+  echo one >> p1.txt   Then reply DONE.
+
+[39m[49m
+[2m• [0mI’ll run the exact command with escalated
+  permissions.
+
+[2m    ▸ Running echo one >> p1.txt
+[0m
+
+  [1mWould you like to run the following[0m
+  [1mcommand?[0m
+
+  Environment: [1mlocal[0m
+
+  Reason: [3mAllow the requested command to[0m
+  [3mappend one to p1.txt outside the read-only[0m
+  [3msandbox?[0m
+
+  $ [38;2;0;134;179mecho[38;2;51;51;51m one [38;2;167;29;93m>>[38;2;51;51;51m p1.txt[39m
+
+
+[1;7m› 1. Yes, proceed (y)
+[0m  2. Yes, and don't ask again for commands
+     that start with `echo one >> p1.txt` ([1mp[0m)
+  3. No, and tell Codex what to do differently
+     ([1mesc[0m)
+
+  [2mPress [0;1menter[0;2m to confirm or [0;1mesc[0;2m to cancel

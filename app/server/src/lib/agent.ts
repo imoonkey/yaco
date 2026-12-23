@@ -258,6 +258,18 @@ export async function sendToSession(handle: string, message: string, { ifReady =
   )
 }
 
+/** Stop the current turn of an agent session via `yaco agent interrupt`. False when no
+ *  turn runs. Like a send, it refuses with CONFLICT while a dialog is open. */
+export async function interruptAgentSession(handle: string): Promise<boolean> {
+  validateSessionName(handle)
+  const data = await runYacoAgentJson(
+    ['agent', 'interrupt', handle, '--json'],
+    YACO_AGENT_SEND_TIMEOUT_MS, // It waits for a send of the same session.
+    'agent interrupt',
+  )
+  return (data as { interrupted: boolean }).interrupted
+}
+
 /** Capture the last `lines` lines of an agent session's tmux pane,
  *  ANSI-stripped. Reads tmux scrollback directly — works regardless of
  *  whether a channel tap was previously acquired. In `--json` mode

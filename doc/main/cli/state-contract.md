@@ -160,8 +160,23 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 - Do not require workflow to resolve project path
 - `send --stdin` reads the message from process.stdin (mutually exclusive with an inline message)
 - `send` writes an **optimistic `processing` hint** (via `setStatus`) before keystrokes reach the pane, so `list`/`status` don't flash a pre-send `idle`/blocked buffer; the hook remains authoritative and overwrites it. The flip applies **only** to `idle` and `blocked(question)` — sending text *is* answering the question, so its `blockReason` clears. It deliberately leaves `blocked(permission)` and `blocked(trust)` untouched (text neither grants a permission nor approves a trust screen — flipping them would hide a real "needs you" state; they clear only via a real hook / startup transition). On `sendKeys` failure the hint is reverted to the prior status **and** `blockReason` (same-session `createdAt` + liveness guarded).
-- `send` refuses with `CONFLICT` while the TUI input box of an `idle` or `processing` session holds typed text: the paste would join it. It waits up to 1.5 s for the box to clear, because the message before can still be on the screen. It then reads the state again, and refuses if a dialog opened meanwhile. With `--if-ready` it refuses each session that is not `idle` or `processing`, and looks at the status once more before the Enter, so a message does not answer a dialog whose hook has arrived; without it, a message can answer a question. A screen with no visible box does not stop a send. Senders of one session run one after the other (lock `.send-<handle>.lock.d` in the sessions directory). -> See: [providers.md](providers.md#input-box)
+- `send` to an `idle` or `processing` session passes the [send guard](#send-guard), and refuses with `CONFLICT` while the input box holds typed text: the paste would join it. With `--if-ready` it also refuses each session that is not `idle` or `processing`; without it, a message to a `blocked` session is sent as it is and can answer a question.
 - `rename` is authoritative for the session state/tmux rename, including while the agent status is `processing`, then best-effort rewrites handle references (child `parentSession`, task `agents`); failures return in `data.warnings`. Provider-native `/rename` title sync is input-empty gated and may be queued by a detached helper when user text already occupies the input prompt. -> See: [lifecycle.md](lifecycle.md#rename-link-integrity)
+
+### `yaco agent interrupt`
+
+- `yaco agent interrupt <name> [--json]` presses one Escape to stop the current turn → `{interrupted: true}`. An Escape in a dialog denies it, so it passes the [send guard](#send-guard). A session that is not `processing` gets no key: `{interrupted: false}`, exit 0. No hook follows an Escape; reconcile corrects the status.
+
+### Send guard
+
+The status does not say what is on the screen. With two subagents that ask at once, the answer to the first sets `processing`, and a `Stop` of the main agent sets `idle`, while the second dialog is open. An Enter then approves it. `core/agent/guarded-input.ts` is the one gate for `send`, `interrupt` and the slash commands of `start` and `rename`:
+
+- **One writer.** All of them hold the lock `.send-<handle>.lock.d` in the sessions directory from the first look to the last key.
+- **`assertInputOpen` before each paste and before the Enter** (or the Escape). It reads the screen, then the state: the [input box](providers.md#input-box) is open, the status is one that the caller accepts, and `createdAt` is that of the session it means. Else `CONFLICT`. It looks again for up to 1.5 s, because a repaint can hide the box.
+- **A slash command never fails for this**: a detached helper tries again for up to 5 minutes.
+- A refusal after the first paste leaves text in the terminal, and its message says so.
+
+A dialog that opens between the last look and the key (about 10-25 ms) still gets that key. tmux cannot look and press in one step.
 
 ### `yaco agent hooks install`
 

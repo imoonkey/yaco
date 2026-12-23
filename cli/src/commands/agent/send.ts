@@ -1,18 +1,10 @@
-import { join } from "node:path";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
-import { hasTypedInput } from "../../lib/core/agent/providers/input-box.ts";
-import { capturePane, sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
-import { readState, stateDir, writeState } from "../../lib/core/agent/session-state.ts";
-import { validateName, setStatus, type SessionState } from "../../lib/core/agent/model.ts";
-import { withLock } from "../../lib/core/task/lock.ts";
-import { sleepSync } from "../../lib/core/sleep.ts";
+import { assertInputOpen, withSendLock } from "../../lib/core/agent/guarded-input.ts";
+import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
+import { readState, writeState } from "../../lib/core/agent/session-state.ts";
+import { validateName, setStatus, type SessionStatus } from "../../lib/core/agent/model.ts";
 
-/** The TUI can still show the message that was sent just before this one. */
-const TYPED_INPUT_WAIT_MS = 1500;
-const TYPED_INPUT_POLL_MS = 150;
-const SEND_LOCK_TIMEOUT_MS = 5000;
-
-const takesText = (state: SessionState | null) => state?.status === "idle" || state?.status === "processing";
+const takesText = (status?: SessionStatus) => status === "idle" || status === "processing";
 
 export interface SendOptions {
   /** Refuse unless the session is `idle` or `processing`, so that the message never
@@ -20,29 +12,9 @@ export interface SendOptions {
   ifReady?: boolean;
 }
 
-/** One sender at a time for each session, over all processes: the look at the input
- *  box, the paste and the Enter are several steps. */
 export function sendExclusive(name: string, message: string, opts: SendOptions = {}): Promise<void> {
   validateName(name);
-  return withLock(join(stateDir(), `.send-${name}`), () => send(name, message, opts), {
-    timeoutMs: SEND_LOCK_TIMEOUT_MS,
-    command: "yaco agent send",
-  });
-}
-
-/** Refuse to send while the input box holds text that somebody typed: the paste
- *  would join it, and the Enter would submit both as one message. */
-function assertNoTypedInput(name: string, providerId: string): void {
-  const deadline = Date.now() + TYPED_INPUT_WAIT_MS;
-  while (hasTypedInput(capturePane(name, 80, true), providerId)) {
-    if (Date.now() >= deadline) {
-      throw new CliError(
-        ErrCode.CONFLICT,
-        "the input box of the terminal holds unsent text; send or delete it there first",
-      );
-    }
-    sleepSync(TYPED_INPUT_POLL_MS);
-  }
+  return withSendLock(name, "yaco agent send", () => send(name, message, opts));
 }
 
 export function send(name: string, message: string, { ifReady = false }: SendOptions = {}): void {
@@ -59,15 +31,15 @@ export function send(name: string, message: string, { ifReady = false }: SendOpt
   // trust screen, so flipping those would hide a real "needs you" state — they
   // clear only via a real hook / startup transition.
   let state = readState(name);
-  // A `blocked` or `starting` screen shows a dialog, whose rows look like input.
-  if (state && takesText(state)) {
-    assertNoTypedInput(name, state.provider);
-    // The look takes time, and Enter would accept a dialog that opened meanwhile.
+  // A `blocked` or `starting` screen can show a dialog that this message answers.
+  const guarded = ifReady || takesText(state?.status);
+  const target = state;
+  if (guarded) {
+    if (!target || !takesText(target.status)) {
+      throw new CliError(ErrCode.CONFLICT, `the session is ${target?.status ?? "gone"}; answer it in its terminal`);
+    }
+    assertInputOpen(target, { accepts: takesText, empty: true });
     state = readState(name);
-    ifReady = true;
-  }
-  if (ifReady && !takesText(state)) {
-    throw new CliError(ErrCode.CONFLICT, `the session is ${state?.status ?? "gone"}; answer it in its terminal`);
   }
   const previousStatus = state?.status;
   const previousReason = state?.blockReason;
@@ -81,13 +53,13 @@ export function send(name: string, message: string, { ifReady = false }: SendOpt
   }
 
   try {
-    sendKeys(name, message, () => {
-      const now = readState(name);
-      if (ifReady && !takesText(now)) {
-        throw new CliError(
-          ErrCode.CONFLICT,
-          `the session became ${now?.status ?? "gone"} during the send; the text can be in its terminal`,
-        );
+    sendKeys(name, message, (pasted) => {
+      if (!guarded || !target) return;
+      try {
+        assertInputOpen(target, { accepts: takesText });
+      } catch (error) {
+        if (!pasted || !(error instanceof CliError)) throw error;
+        throw new CliError(error.code, `${error.message}. Not sent: the text can be in the terminal`);
       }
     });
   } catch (error) {

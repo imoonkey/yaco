@@ -1,9 +1,11 @@
 /** The input box parser over screens captured from Claude Code 2.1.357 and Codex
  *  0.180.0 with `tmux capture-pane -e`. */
 
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   hasTypedInput,
+  inputBoxOpen,
   isInputEmpty,
   readInputBox,
   suggestedReply,
@@ -28,12 +30,19 @@ describe("an empty box", () => {
     ["claude", claude("\x1b[38;5;240m❯\u00a0Press up to edit queued messages\x1b[39m")],
     ["claude", claude("\x1b[39m❯\u00a0\x1b[38;2;102;102;102mRun it\x1b[39m")],
     ["claude", claude("\x1b[39m❯\u00a0\x1b[90mRun it\x1b[39m")],
-    ["codex", codex("› ")],
+    ["codex", codex(CODEX_GLYPH)],
     ["codex", codex(`${CODEX_GLYPH}\x1b[2mAsk Codex to do anything\x1b[0m`)],
   ])("%s %#", (provider, screen) => {
     expect(isInputEmpty(screen, provider)).toBe(true);
     expect(hasTypedInput(screen, provider)).toBe(false);
   });
+});
+
+it("the rule below a Codex box is not its text", () => {
+  const box = (text: string) => `${"─".repeat(20)}\n\x1b[1m›\x1b[0m ${text}\n${"─".repeat(20)}\n  live · master`;
+  expect(readInputBox(box(""), "codex")).toEqual({ text: "", placeholder: false });
+  expect(readInputBox(box("\x1b[2mAsk Codex to do anything\x1b[0m"), "codex")?.placeholder).toBe(true);
+  expect(readInputBox(box("typed\n  below"), "codex")?.text).toBe("typed\nbelow");
 });
 
 describe("typed text", () => {
@@ -51,11 +60,36 @@ describe("typed text", () => {
     ["codex", codex(`${CODEX_GLYPH}first\n  ›`), "first\n›"],
     // A theme whose text colour is a pure gray.
     ["codex", codex("\x1b[1m›\x1b[0m\x1b[38;2;90;90;90m typed"), "typed"],
-    ["codex", "› 1. Trust and continue\n  2. Exit", "1. Trust and continue\n2. Exit"],
+    ["codex", codex(`${CODEX_GLYPH}1. first\n  2. second`), "1. first\n2. second"],
+    // Text sent now would run as a shell command.
+    ["claude", claude("\x1b[38;5;20m!\u00a0"), "!"],
+    ["codex", codex("\x1b[1m\x1b[38;5;9m!\x1b[0m ls"), "! ls"],
   ])("%s %#", (provider, screen, text) => {
     expect(readInputBox(screen, provider)).toEqual({ text, placeholder: false });
     expect(hasTypedInput(screen, provider)).toBe(true);
     expect(isInputEmpty(screen, provider)).toBe(false);
+  });
+});
+
+describe("recorded screens", () => {
+  const folder = (name: string) => new URL(`../fixtures/screens/${name}/`, import.meta.url);
+  const screens = (name: string) => readdirSync(folder(name)).map((file) =>
+    [file, file.split("-")[0]!, readFileSync(new URL(file, folder(name)), "utf-8")] as const);
+
+  it.each(screens("dialog"))("%s has no open box", (_file, provider, screen) => {
+    expect(inputBoxOpen(screen, provider)).toBe(false);
+  });
+  it.each(screens("box"))("%s has an open box", (_file, provider, screen) => {
+    expect(inputBoxOpen(screen, provider)).toBe(true);
+  });
+
+  it("an open box further up does not count", () => {
+    const [box, dialog] = ["box/claude-empty-wide", "dialog/claude-single-open"]
+      .map((file) => readFileSync(new URL(`../fixtures/screens/${file}.ansi`, import.meta.url), "utf-8"));
+    expect(inputBoxOpen(`${box}\n${dialog}`, "claude")).toBe(false);
+    expect(inputBoxOpen(claude("❯\u00a0"), "claude")).toBe(true);
+    expect(inputBoxOpen(`${claude("❯\u00a0")}\nSelect a model\n  ❯ 1. Default`, "claude")).toBe(false);
+    expect(inputBoxOpen(`${codex(CODEX_GLYPH)}\n\x1b[1m› 1. Yes\n\x1b[0m  2. No`, "codex")).toBe(false);
   });
 });
 

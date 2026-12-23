@@ -1,0 +1,100 @@
+
+  [38;2;28;100;200m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m/tmp/probe-work-folder/probe-work-folder/probe-x/x[0m
+
+[38;2;93;113;121m[48;2;247;241;222m
+[1;2m› [0m[38;2;93;113;121m[48;2;247;241;222mCall your ask-the-user question tool now (AskUserQuestion / request_user_input), exactly once, with ONE single-select question. header "Color", question "Which color do you want?", options: "Red" (description "Warm color"), "Green" (description "Calm color"), "Blue" (description "Cold color"). After the answer, reply with only
+  the word DONE and the answer.
+
+[39m[49m
+[2m▸ Worked for 25s • 1:19 PM
+[0m
+[2m•[0m [1mQuestions[0;2m 1/1 answered[0m
+  • Which color do you want?
+[2m    answer: [0m[38;2;28;100;200mGreen[39m
+
+[2m• [0mDONE Green
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;2;91;110;118m[48;2;242;236;217m
+[1m›[0m[38;2;91;110;118m[48;2;242;236;217m [2mAsk Codex to do anything[0m[38;2;91;110;118m[48;2;242;236;217m
+
+[39m[49m  [38;2;29;54;132mx[38;2;107;115;113m · [38;2;119;95;155mmaster[38;2;107;115;113m · [38;2;14;122;159mContext 96% left[38;2;107;115;113m · [38;2;0;0;0mGPT-6.3 Astra medium[38;2;107;115;113m · [38;2;154;36;91mRead Only[39m
+  [1m[38;2;101;116;119m←[0m[38;2;107;115;113m for agents · [1m[38;2;101;116;119m?[0m[38;2;107;115;113m for shortcuts[39m                                                                                                                                                                                                                                                                                   [38;2;107;115;113m⚠ [38;2;139;98;20m3 warnings[38;2;107;115;113m · [1m[38;2;101;116;119mf2[0m[38;2;107;115;113m to view[39m

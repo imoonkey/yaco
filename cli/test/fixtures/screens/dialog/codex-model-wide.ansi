@@ -1,0 +1,40 @@
+
+  [38;2;28;100;200m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m/tmp/work/probe[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[48;2;242;236;217m
+  [1mSelect Model and Effort[0m[48;2;242;236;217m
+
+
+[1m[38;2;0;0;46m[48;2;164;205;251m› 1. GPT-6.3 Astra (current)  [0m[38;2;0;0;46m[48;2;164;205;251mOur most capable and intuitive model.[1m
+[0m[48;2;242;236;217m  2. GPT-6.2 Astra            [2mPrevious generation model for complex coding and professional work.[0m[48;2;242;236;217m
+  3. GPT-6.2 Sol              [2mFast, go-to model for coding and everyday work.[0m[48;2;242;236;217m
+  4. GPT-6.1 Terra            [2mEfficient model that excels at visual understanding and computer use.[0m[48;2;242;236;217m
+  5. GPT-6.1 Sol              [2mPrevious generation model for coding and everyday work.[0m[48;2;242;236;217m
+  6. GPT-6 Astra              [2mPrevious generation model for complex coding and professional work.[0m[48;2;242;236;217m
+  7. GPT-6 Sol                [2mLegacy model for coding and everyday work.[0m[48;2;242;236;217m
+  8. GPT-6 Luna               [2mFast and affordable model for easier tasks.[0m[48;2;242;236;217m
+[38;2;28;100;200m↓[39m
+[49m  [1m[38;2;101;116;119menter[0;2m select · [0;1m[38;2;101;116;119mesc[0;2m back

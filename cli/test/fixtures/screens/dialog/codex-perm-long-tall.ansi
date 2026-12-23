@@ -1,0 +1,100 @@
+[38;2;93;113;121m[48;2;247;241;222m  line 45 of the long heredoc body with some width to it so that it wraps
+  line 46 of the long heredoc body with some width to it so that it wraps
+  line 47 of the long heredoc body with some width to it so that it wraps
+  line 48 of the long heredoc body with some width to it so that it wraps
+  line 49 of the long heredoc body with some width to it so that it wraps
+  line 50 of the long heredoc body with some width to it so that it wraps
+  line 51 of the long heredoc body with some width to it so that it wraps
+  line 52 of the long heredoc body with some width to it so that it wraps
+  line 53 of the long heredoc body with some width to it so that it wraps
+  line 54 of the long heredoc body with some width to it so that it wraps
+  line 55 of the long heredoc body with some width to it so that it wraps
+  line 56 of the long heredoc body with some width to it so that it wraps
+  line 57 of the long heredoc body with some width to it so that it wraps
+  line 58 of the long heredoc body with some width to it so that it wraps
+  line 59 of the long heredoc body with some width to it so that it wraps
+  line 60 of the long heredoc body with some width to it so that it wraps
+  EOF
+  echo tail-marker
+
+
+[2m[39m[49m• [0mI’ll request approval to run the full command once.
+
+[2m    ▸ Running cat > big.txt <<'EOF' …
+
+[0m[48;2;242;236;217m
+  [1mWould you like to run the following command?[0m[48;2;242;236;217m
+
+  Environment: [1mlocal[0m[48;2;242;236;217m
+
+  Reason: [3mAllow writing the 60 supplied lines to big.txt, replacing any existing contents, and printing tail-marker?[0m[48;2;242;236;217m
+
+  $ [38;2;0;134;179mcat[38;2;51;51;51m [38;2;167;29;93m>[38;2;51;51;51m big.txt [38;2;167;29;93m<<[38;2;24;54;145m'[38;2;167;29;93mEOF[38;2;24;54;145m'[39m
+  [38;2;24;54;145mline 01 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 02 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 03 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 04 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 05 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 06 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 07 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 08 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 09 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 10 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 11 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 12 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 13 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 14 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 15 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 16 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 17 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 18 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 19 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 20 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 21 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 22 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 23 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 24 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 25 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 26 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 27 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 28 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 29 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 30 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 31 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 32 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 33 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 34 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 35 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 36 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 37 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 38 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 39 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 40 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 41 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 42 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 43 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 44 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 45 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 46 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 47 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 48 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 49 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 50 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 51 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 52 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 53 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 54 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 55 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 56 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 57 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 58 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 59 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;24;54;145mline 60 of the long heredoc body with some width to it so that it wraps[39m
+  [38;2;167;29;93mEOF[39m
+  [38;2;0;134;179mecho[38;2;51;51;51m tail-marker[39m
+
+
+[1m[38;2;0;0;46m[48;2;164;205;251m› 1. Yes, proceed ([38;2;76;87;90my[38;2;0;0;46m)
+[0m[48;2;242;236;217m  2. No, and tell Codex what to do differently ([1m[38;2;101;116;119mesc[0m[48;2;242;236;217m)
+
+[49m  [2mPress [0;1m[38;2;101;116;119menter[0;2m to confirm or [0;1m[38;2;101;116;119mesc[0;2m to cancel

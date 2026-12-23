@@ -1,0 +1,40 @@
+
+ [38;5;224m▐[48;5;247m▛███▛█[39m[49m   [1m[38;5;247mClaude Code [0m[38;5;250mv2.1.357[39m
+[38;5;224m▝▜[48;5;247m█████[49m█▀  [38;5;250mSonnet 5.6 with medium effort · Claude Plan[39m
+[38;5;250m [38;5;224m▝▝   ▝▝   [38;5;250m/tmp/work/probe[39m
+
+
+[38;5;250m[48;5;255m❯[38;5;247m /model [39m[49m
+  [38;5;250m⎿  [38;5;247mKept model as [38;5;111mSonnet 5.6[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+[1m  [0m[38;5;240mYour pick is the default for new sessions. For other models, use --model.[39m
+
+[38;5;240m    1.  [39mDefault (recommended)  [38;5;131mOpus 5.6 [38;5;240m· For complex work and everyday tasks[39m
+    [38;5;240m2.  [38;5;131mOpus 5.6    [39m           [38;5;240mFor complex work and everyday tasks[39m
+    [38;5;240m3.  [39mFable 5.2              [38;5;240mFor your toughest challenges[39m
+  [38;5;27m❯ [38;5;240m4.  [38;5;19mSonnet 5.6 ✔[39m           [38;5;240mMost efficient for simpler tasks[39m
+    [38;5;240m5.  [39mHaiku 5.5              [38;5;240mFastest for quick answers[39m
+    [38;5;240m▸   [39mMore models
+
+  [38;5;131m◐ [38;5;240mMedium effort (default) ←/→ to adjust[39m
+
+  [38;5;240m↑/↓ to navigate · s to use this session only · enter to save · esc to cancel[39m

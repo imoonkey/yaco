@@ -393,6 +393,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/providers/input-box.ts": [
         "InputBox",
         "hasTypedInput",
+        "inputBoxOpen",
         "isInputEmpty",
         "readInputBox",
         "suggestedReply",
