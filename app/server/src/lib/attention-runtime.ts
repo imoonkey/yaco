@@ -18,6 +18,7 @@ import { loadProjects } from './projects'
 import { readAllSessionsFromStateFiles } from './agent'
 import { getPinnedSessions, getUnreadWatermarks, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
 import { broadcastAttention } from './notify'
+import { pushQueue } from './web-push'
 import { readEvents, type YacoEvent } from './eventsLog'
 import { AttentionEngine } from './attention-engine'
 import { projectAttention, type AttentionSnapshot, type LiveSession, type LiveTask, type ProjectionInput, type Watermarks } from './attention-projection'
@@ -140,7 +141,10 @@ export async function startAttentionEngine(): Promise<void> {
     readPins,
     readWatermarks,
     listProjects: async () => (await loadProjects()).map((p) => p.name),
-    broadcast: broadcastAttention,
+    broadcast: (snapshot) => {
+      pushQueue.onSnapshot(snapshot)
+      broadcastAttention(snapshot)
+    },
     readDismissedActGen: getDismissedActGenerations,
     removeDismissedActGen: removeDismissedActGenerations,
   })
@@ -150,6 +154,7 @@ export async function startAttentionEngine(): Promise<void> {
 export function stopAttentionEngine(): void {
   engine?.stop()
   engine = null
+  pushQueue.stop()
 }
 
 /** Triggers from the watchers / ui-state. No-op before the engine boots. */

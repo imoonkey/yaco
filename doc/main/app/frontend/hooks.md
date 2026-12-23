@@ -273,6 +273,10 @@ Blob; Auto format remains after raw text; browser protocol bounds and capture
 cleanup hold. The opt-in browser case uses Chromium's real
 `getUserMedia`/`MediaRecorder`/`AudioWorklet` path with a temporary audio source.
 
+## usePushNavigation.ts
+
+`usePushNavigation(openSession)` opens the session of a tapped push notification: from `/?project=…&session=…` at start (the parameters are then removed), or from the `open-session` message of the service worker. -> See: [Web Push](../ui/notifications.md#web-push)
+
 ## useSpeech.ts
 
 Voice **output** (TTS) — the read-aloud half paired with `useVoice`'s input.

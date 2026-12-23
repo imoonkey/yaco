@@ -19,6 +19,7 @@ import {
   sessionsDir,
   shellSessionsDir,
   uiStateDir,
+  webPushFile,
 } from "../../../../src/lib/core/paths/yaco-home.ts";
 
 const ORIGINAL = process.env["YACO_HOME"];
@@ -72,6 +73,10 @@ describe("path helpers under a YACO_HOME fixture", () => {
 
   it("uiStateDir resolves under YACO_HOME", () => {
     expect(uiStateDir()).toBe(`${FIXTURE}/ui-state`);
+  });
+
+  it("webPushFile resolves under YACO_HOME", () => {
+    expect(webPushFile()).toBe(`${FIXTURE}/web-push.json`);
   });
 
   it("shellSessionsDir resolves under YACO_HOME", () => {

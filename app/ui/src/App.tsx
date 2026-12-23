@@ -9,6 +9,7 @@ import { MobileUsageIndicator } from './components/MobileUsageIndicator'
 import { NotificationBell } from './components/NotificationBell'
 import { ChannelsHeaderButton } from './components/WeChatLoginDialog'
 import { useAttention, type AttentionItem } from './hooks/useAttention'
+import { usePushNavigation } from './hooks/usePushNavigation'
 import { useVoice } from './hooks/useVoice'
 import { dictate } from './chat/dictation'
 import { useSpeech } from './hooks/useSpeech'
@@ -223,14 +224,17 @@ function App() {
 
   // Attention routing: clicking an item (toast / OS notification / bell row)
   // switches to its project and attaches the session (if any).
-  const handleNotificationClick = useCallback((item: AttentionItem) => {
-    const s = item.subject
-    setProjectName(s.project)
-    const sessionName = s.kind === 'session' ? s.sessionName : s.sessionNames[0]
+  const openSession = useCallback((project: string, sessionName: string | undefined) => {
+    setProjectName(project)
     if (sessionName) {
-      setAttachIntent({ token: Date.now(), projectName: s.project, sessionName })
+      setAttachIntent({ token: Date.now(), projectName: project, sessionName })
     }
   }, [])
+  const handleNotificationClick = useCallback((item: AttentionItem) => {
+    const s = item.subject
+    openSession(s.project, s.kind === 'session' ? s.sessionName : s.sessionNames[0])
+  }, [openSession])
+  usePushNavigation(openSession)
 
   // The active-viewing target (visible + focused + attached session) whose
   // interrupts useAttention suppresses and auto-acks. Derived from the

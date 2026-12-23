@@ -105,6 +105,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "sessionsDir",
         "shellSessionsDir",
         "uiStateDir",
+        "webPushFile",
       ],
     },
   },

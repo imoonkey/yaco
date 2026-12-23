@@ -1,3 +1,10 @@
+## 2026-12-23: Push notifications when the app is closed
+
+- The bell has a switch that turns on Web Push for the device. An agent that waits for you or finishes sends one notification; a tap opens its session, also in another project. On an iPhone, add the app to the Home Screen first (`doc/dev/app/workflow.md`, "Push notifications").
+- A device that has the app open, or whose page made the notification, gets no push: the page reports what it has shown, and the server sends to the others after 5 s. An item that is answered or read in that time is not sent.
+- The page must report again at the `interrupt`. The projection shows a blocked item during the 1.5 s debounce of the engine, before the push queue has it, so a report "one time for each generation" came too early and the visible device got the push also.
+- New server dependency: `web-push` (run `npm install` after you pull). Apple refuses `mailto:…@localhost` as VAPID contact (403 `BadJwtToken`) and accepts `example.com`.
+
 ## 2026-12-23: Codex slash commands in Chat; dark mode stays after a reload
 
 - After `/new` in Codex, sent from Chat or `yaco agent send`, the session takes the id of the new thread at its first prompt. Before, Chat and the notices stayed on the old thread. A `codex exec` that the agent runs still changes nothing.

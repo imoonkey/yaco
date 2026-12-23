@@ -10,6 +10,7 @@ tab still gets interrupted. There is no capped notification inbox.
 - The two-facet split (status dots vs. actionable attention)
 - Attention projection + push pipeline (server → client)
 - In-app toast / browser-Notification interrupt behavior
+- Web Push for a device on which no page of the app is open
 
 ## Does Not Own
 
@@ -19,7 +20,7 @@ tab still gets interrupted. There is no capped notification inbox.
 
 ## Related Code
 
-`server/src/lib/attention-engine.ts`, `server/src/lib/attention-projection.ts`, `server/src/lib/attention-runtime.ts`, `server/src/routes/attention.ts`, `server/src/lib/notify.ts`, `server/src/lib/eventsLog.ts`, `server/src/lib/ui-state.ts`, `server/src/lib/session-reconciler.ts`, `ui/src/hooks/useAttention.ts`, `ui/src/hooks/useSpeech.ts`, `ui/src/components/NotificationBell.tsx`, `ui/src/components/NotificationPanel.tsx`, `ui/src/lib/attentionContent.ts`
+`server/src/lib/attention-engine.ts`, `server/src/lib/attention-projection.ts`, `server/src/lib/attention-runtime.ts`, `server/src/routes/attention.ts`, `server/src/lib/notify.ts`, `server/src/lib/eventsLog.ts`, `server/src/lib/ui-state.ts`, `server/src/lib/session-reconciler.ts`, `ui/src/hooks/useAttention.ts`, `ui/src/hooks/useSpeech.ts`, `server/src/lib/web-push/`, `server/src/routes/push.ts`, `ui/public/sw.js`, `ui/src/lib/webPush.ts`, `ui/src/hooks/usePushNavigation.ts`, `ui/src/components/PushToggle.tsx`, `ui/src/components/NotificationBell.tsx`, `ui/src/components/NotificationPanel.tsx`, `ui/src/lib/attentionContent.ts`
 
 ## Two Facets, Two Loci
 
@@ -239,6 +240,73 @@ The deleted `useSessionUnreadState` (capped unread counts + visibility
 auto-advance) and the inbox role of `useNotifications` are gone — their watermark
 store is now the server-side REVIEW ack.
 
+## Web Push
+
+A push reaches a device on which the app is closed. Each device turns it on for
+itself: the switch at the bottom of the bell panel (`PushToggle`). Setup:
+[workflow.md](../../../dev/app/workflow.md#push-notifications).
+
+**What is pushed.** `session_blocked` ("waits for you") and `session_idle`
+("finished"), one time for each generation. The push queue reads the `interrupt`
+items of the projected snapshot, so owner routing, pins, dismissals and silent
+interrupted idles apply to it with no second set of rules. Crashes and tasks are not
+pushed.
+
+**No double alert.** The page reports what it has shown, and the server sends to the
+devices that did not report:
+
+```
+engine snapshot ──► PushQueue.onSnapshot ──► SSE `attention` ──► page
+                       │ holds 5 s                                │ toast, or `show` event
+                       │ ◄──────── POST /api/push/shown ──────────┘ of its Notification
+                       ├─ not actionable any more (answered, read, dismissed) → dropped
+                       └─ timer → each subscription that did not report → push service
+```
+
+- A visible page reports an interrupt when it makes the toast, and all actionable
+  items when it loads the feed (the page was opened, or came back). A hidden page
+  reports from the `show` event of its `Notification`.
+- A page that is closed or frozen cannot report, so its device gets the push. The
+  server has no presence state that could be wrong.
+- The queue gets the snapshot before the SSE clients. A report thus finds its item.
+- A lost report gives a repeat, never a miss. `tag` = generation, so a second push
+  for a generation replaces the first.
+- A restart of the server in the 5 s loses the push. The item is still in the bell.
+
+**Service worker (`sw.js`).** `push` and `notificationclick` only: no `fetch` handler
+and no cache, so it cannot serve an old app. Each push shows a notification, because
+iOS cancels a subscription that gets pushes without one. A tap sends `open-session`
+to an open page and focuses it, or opens `/?project=…&session=…`;
+`usePushNavigation` handles both, also for a session of another project.
+
+**States.** `on`, `off`, `denied`, `needs-install` (iOS outside a Home Screen app) and
+`unsupported` (no HTTPS, or no Web Push). A subscription made with another server key
+is `off`. When the panel opens and push is on, the page gives its subscription to the
+server again.
+
+**Server (`lib/web-push/`).**
+
+- `store.ts` — the VAPID key pair and the subscriptions, in one file of mode 0600.
+  -> See: [../data-model/persistence.md](../data-model/persistence.md)
+- `subscription.ts` — the SSRF boundary. The server sends requests to a URL that a
+  client gave, so it accepts only `https` URLs of the known push services (Google,
+  Apple, Mozilla, Microsoft), with no port and no credentials. The request follows no
+  redirect.
+- `send.ts` — encrypts (RFC 8291), signs (RFC 8292) and sends one message. An offline
+  device gets only the newest message of a session, for up to 4 hours.
+- 404 or 410 from the push service removes the subscription. There is no retry. Without
+  outbound internet the send fails with a warning, and the app works as before.
+- `/api/push/*` refuses a foreign `Origin`. Without that, any web site could subscribe
+  its own browser with a plain cross-site POST and read the notices.
+- The log never has an endpoint, a key or a payload.
+
+**Privacy.** A push goes through the push service of the browser vendor (Apple, Google,
+Mozilla, Microsoft). The content is encrypted for the device, so the vendor cannot read
+it, but the vendor sees the IP address of the server, the time and the size. The
+content is the session name, its state and one line of the notice (120 characters at
+most), and the project name and event id that route the tap. The contact in the
+signature is a fixed neutral address, not the user.
+
 ## Notification Bell & Panel
 
 `NotificationBell` (`ui/src/components/NotificationBell.tsx`) — self-contained
@@ -263,7 +331,8 @@ bell + badge + panel; manages its own open/close.
 `NotificationPanel` (`ui/src/components/NotificationPanel.tsx`) — dropdown with
 three sections: **Needs you** (`needsYou`), **Ready** (`ready`), **Recent**
 (`recent`). Each Needs-you (ACT) row carries a ✕ (generation dismiss). "Clear"
-sets the clear watermark for every project that has a Recent row. Click-outside /
+sets the clear watermark for every project that has a Recent row. The Web Push
+switch of this device is below the sections. Click-outside /
 Escape to dismiss.
 
 ## Voice read-back (TTS)
