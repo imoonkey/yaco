@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { FakeSession, type Provider } from './helpers/chat'
 import {
-  activityPanel, createFixtureProject, groupTab, runTag, selectProject, sectionHeader, waitForAppReady, type FixtureProject,
+  activityPanel, createFixtureProject, groupTab, runTag, selectProject, sectionHeader, seedSession, waitForAppReady, type FixtureProject,
 } from './helpers/workspace'
 
 // The chat view of an agent session, end to end: the real server reads a provider
@@ -53,7 +53,7 @@ async function scrollUp(page: Page, distance: number): Promise<void> {
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x, y }] })
   for (let left = distance; left > 0; left -= 400) {
-    const from = box.y + 80
+    const from = box.y + 200 // Below the notifications of other specs.
     await touch('touchStart', from)
     for (let moved = 40; moved <= Math.min(left, 400); moved += 40) await touch('touchMove', from + moved)
     await touch('touchEnd')
@@ -236,6 +236,23 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(scroller(page).locator('[data-chat-kind="user"]')).toHaveText('a long draft', { timeout: 15_000 })
         await page.reload()
         await expect(composer(page)).toHaveValue('')
+      })
+
+      test('a notification leaves the headers, the newest message and the composer free', async ({ page }) => {
+        test.skip(device !== 'phone', 'phone only')
+        session.write('user', 'Fix the build.')
+        session.write('assistant', 'Fixed.')
+        await openChat(page, project, session.name, device)
+        const crashed = `crash-${session.name}`
+        seedSession({ handle: crashed, sessionPath: project.path, status: 'crashed', exitCode: 3, statusEnteredAt: new Date().toISOString(), spawnedBy: 'user:web' })
+        const toast = page.locator('[data-sonner-toast]', { hasText: 'Crashed (exit 3)' }).first()
+        await expect(toast).toBeVisible({ timeout: 15_000 })
+        await expect(async () => {
+          const box = (await toast.boundingBox())!
+          expect(box.y).toBeGreaterThanOrEqual((await chat(page).boundingBox())!.y)
+          expect(box.y + box.height).toBeLessThan(page.viewportSize()!.height / 2)
+        }).toPass({ timeout: 3000 })
+        if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/toast-${provider}.png` })
       })
 
       test('sits right above the keyboard when iOS also pans the page', async ({ page }) => {
