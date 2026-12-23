@@ -450,6 +450,13 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.chat-recap {
+  color: var(--sol-text-dark);
+  font-size: var(--text-ui-lg);
+  line-height: var(--lh-normal);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .markdown-preview.chat-markdown {
   padding: 0;
   background: none;
@@ -473,7 +480,7 @@
 .markdown-preview.chat-markdown > :last-child { margin-bottom: 0; }
 .chat-disclosure {
   min-height: 26px;
-  color: var(--sol-text);
+  color: var(--sol-text-faint);
 }
 .chat-disclosure:hover { background: var(--sol-subtle-bg); }
 @media (pointer: coarse) {
@@ -539,6 +546,9 @@
 }
 .chat-round-button[data-variant="stop"] { background: var(--sol-subtle-bg-active); color: var(--sol-text-dark); }
 .chat-round-button[data-variant="send"] { background: var(--sol-accent); color: var(--sol-base3); }
+.chat-round-button[data-variant="mic"] { color: var(--sol-text); }
+.chat-round-button[data-variant="mic"]:hover { background: var(--sol-subtle-bg); }
+.chat-round-button[data-variant="finish"] { background: color-mix(in srgb, var(--sol-red) 14%, transparent); color: var(--sol-red); }
 .chat-round-button:disabled { background: var(--sol-subtle-bg); color: var(--sol-text-disabled); cursor: default; }
 .chat-blocked {
   border: 1px solid color-mix(in srgb, var(--sol-status-warning) 55%, transparent);

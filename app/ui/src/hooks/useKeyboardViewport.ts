@@ -23,6 +23,10 @@ import { useEffect } from 'react'
  * Workaround: on user TAP (not scroll), apply cached keyboard height
  * (or 40% estimate). visualViewport then corrects with real value.
  *
+ * The pan itself is visible: the title bar goes up and comes back. So a tap on an
+ * input of the terminal surface focuses it here, with `preventScroll`, and iOS does
+ * not pan. --kb-top is for the pans that still happen.
+ *
  * Tap vs scroll detection: estimate deferred to touchend; touchmove
  * cancels it (scrolls don't open keyboards). For gaining-focus case,
  * focusin handler applies estimate only after a recent touch (avoids
@@ -35,6 +39,9 @@ import { useEffect } from 'react'
 
 // Module-level cache — persists across focusin/focusout cycles within session.
 // Safe because the hook is called exactly once in App.tsx.
+/** A longer touch is a long press, which iOS uses for its own menu. */
+const TAP_MS = 500
+
 let cachedKbHeight: number | null = null
 let cachedOrientation: 'portrait' | 'landscape' | null = null
 
@@ -129,12 +136,14 @@ export function useKeyboardViewport(): void {
     // touchstart/touchmove/touchend distinguish taps from scrolls.
     // focusin catches gaining-focus case (only after a recent touch).
     let touchMoved = false
+    let touchStartedAt = 0
     let userTouching = false
     let touchedTerminal = false // Was the touch inside a keyboard-triggering area?
     let touchCooldown: ReturnType<typeof setTimeout> | null = null
 
     const handleTouchStart = (e: Event) => {
       touchMoved = false
+      touchStartedAt = e.timeStamp
       userTouching = true
       // Estimate is an xterm-only workaround (its hidden textarea delays the
       // Visual Viewport on iOS PWA). Other inputs (e.g. the CodeMirror editor)
@@ -148,11 +157,22 @@ export function useKeyboardViewport(): void {
       touchMoved = true
     }
 
-    const handleTouchEnd = () => {
+    /** Take over the focus of a tap, so that iOS does not pan the page. The caret
+     *  goes where it was last; a tap in the focused input places it as usual. */
+    const focusWithoutPan = (e: Event) => {
+      const input = (e.target as Element).closest?.<HTMLTextAreaElement>('[data-terminal-surface] textarea')
+      if (!input || input.disabled || input === document.activeElement) return
+      if (e.timeStamp - touchStartedAt > TAP_MS) return
+      e.preventDefault()
+      input.focus({ preventScroll: true })
+    }
+
+    const handleTouchEnd = (e: Event) => {
       // Keep userTouching=true briefly for the focusin that follows
       touchCooldown = setTimeout(() => { userTouching = false }, 500)
 
       if (!isIOSLike || touchMoved) return
+      focusWithoutPan(e)
       if (isEstimated || fullHeight - vv.height > 50) return
 
       // Tap on already-focused keyboard input (tmux attach case).

@@ -12,7 +12,7 @@ import { formatQuestion, type ClaudeQuestion } from "./output.ts";
 export type ToolAction = "run" | "edit" | "read" | "other";
 
 export type ChatContent =
-  | { kind: "user" | "assistant" | "notice"; text: string }
+  | { kind: "user" | "assistant" | "notice" | "recap"; text: string }
   | { kind: "interrupted" }
   | {
       kind: "tool";
@@ -77,7 +77,7 @@ function oneLine(raw: string): string {
   return text.length <= SUMMARY_MAX ? text : `${clip(text, SUMMARY_MAX - 1)}…`;
 }
 
-function message(kind: "user" | "assistant" | "notice", text: string): ChatContent[] {
+function message(kind: "user" | "assistant" | "notice" | "recap", text: string): ChatContent[] {
   const trimmed = text.trim();
   return trimmed ? [{ kind, text: trimmed }] : [];
 }
@@ -227,7 +227,7 @@ function claudeContents(e: Json): ChatContent[] {
       if (e.attachment?.type !== "queued_command" || e.attachment.isMeta) return [];
       return claudeUserText(blockText(e.attachment.prompt));
     case "system":
-      if (e.subtype === "away_summary") return message("notice", `Recap: ${blockText(e.content)}`);
+      if (e.subtype === "away_summary") return message("recap", blockText(e.content));
       return e.subtype === "local_command" ? claudeUserText(blockText(e.content)) : [];
     default:
       return [];

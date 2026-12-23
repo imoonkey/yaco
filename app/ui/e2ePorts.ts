@@ -40,6 +40,10 @@ export interface DevPorts {
   yacoHome: string | null
 }
 
+/** The socket directory of the isolated tmux server. Next to the YACO_HOME, not in
+ *  it: that one is wiped while a server of an aborted run can still be up. */
+export const e2eTmuxDir = (yacoHome: string): string => `${yacoHome}-tmux`
+
 export function resolveDevPorts(
   opts: { e2e?: boolean } = {},
   cwd: string = process.cwd(),

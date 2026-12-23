@@ -1,8 +1,9 @@
 import { useState, useCallback, useEffect, useRef, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { isDiffTab, isFileTab } from '../hooks/useWorkspaceState'
-import { useVoice } from '../hooks/useVoice'
+import type { UseVoiceReturn } from '../hooks/useVoice'
 import { isPreviewableFile } from '../lib/binaryFiles'
+import { showsChat, useAgentView } from '../chat/agentView'
 import { ComposeTray } from '../components/ComposeTray'
 import {
   GlobalVoiceControl, resolveVoiceTarget, instanceFromTarget, targetContextOf,
@@ -22,7 +23,7 @@ import { WorkspaceProvider } from './WorkspaceProvider'
 import { editorInstancesInOrder, terminalInstancesInOrder, editorTabView } from './panelLayoutModel'
 import {
   useWorkspaceEnv, useWorkspaceSelection, useWorkspaceLayout, useWorkspaceCommands,
-  WorkspaceVoiceContext, type WorkspaceVoiceSurface,
+  useWorkspaceDataContext, WorkspaceVoiceContext, type WorkspaceVoiceSurface,
 } from './context'
 
 type WorkspaceProps = {
@@ -50,6 +51,8 @@ type WorkspaceProps = {
   clearAttachIntent?: () => void
   notificationBell?: ReactNode
   usageIndicator?: ReactNode
+  // App-owned: a chat take goes on while this workspace remounts for another project.
+  voice: UseVoiceReturn
   // App-owned, stable top-bar slot (a ref'd <span> left of the bell) the desktop
   // GlobalVoiceControl is portaled into — voice state lives inside this provider
   // but the slot is App chrome (design: §G + the App-top-bar-portal trade-off).
@@ -59,10 +62,10 @@ type WorkspaceProps = {
 // ============================================================
 // Public entry: wire the workspace contexts, then render the screen that
 // consumes them. `WorkspaceLayout` arranges the registered panels.
-export function Workspace({ voiceSlot, ...props }: WorkspaceProps) {
+export function Workspace({ voice, voiceSlot, ...props }: WorkspaceProps) {
   return (
     <WorkspaceProvider {...props}>
-      <WorkspaceScreen voiceSlot={voiceSlot} />
+      <WorkspaceScreen voice={voice} voiceSlot={voiceSlot} />
     </WorkspaceProvider>
   )
 }
@@ -71,11 +74,11 @@ export function Workspace({ voiceSlot, ...props }: WorkspaceProps) {
 // The renderer shell. The 7 module panels render themselves through
 // `<PanelHost/>` inside the panel-tree renderer; this screen owns only the
 // cross-panel concerns that are NOT a single panel's job:
-//   - the ONE voice surface (one `useVoice` + one `ComposeTray`), routed by the
+//   - the ONE voice surface (the `useVoice` of App + one `ComposeTray`), routed by the
 //     run's frozen target into the editor/terminal panels via WorkspaceVoiceContext
 //   - global keyboard shortcuts (incl. F5 / Ctrl+Shift+V voice toggle)
 //   - the quick-open overlay and the shortcut sheet
-function WorkspaceScreen({ voiceSlot }: { voiceSlot?: HTMLElement | null }) {
+function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'voiceSlot'>) {
   const env = useWorkspaceEnv()
   const selection = useWorkspaceSelection()
   const { layout, mobilePane, panelLayout } = useWorkspaceLayout()
@@ -109,8 +112,16 @@ function WorkspaceScreen({ voiceSlot }: { voiceSlot?: HTMLElement | null }) {
   // `isPreviewable`/`activeFilePath` above, so eligibility stays self-consistent.
   const activeEditorPreviewMode = editorTabView(selection.activeEditorTab).previewMode
 
-  // The single workspace voice (one useVoice + one ComposeTray below).
-  const voice = useVoice()
+  // The tray below goes away with this screen, and its run with it.
+  const { closeTray } = voice
+  useEffect(() => closeTray, [closeTray])
+
+  const agentView = useAgentView()
+  const { projectSessions } = useWorkspaceDataContext().sessions
+  const inChat = useCallback(
+    (sessionName: string) => showsChat(agentView, projectSessions.find(s => s.name === sessionName)),
+    [agentView, projectSessions],
+  )
   const voiceBridge = useWorkspaceVoice({
     voice,
     activeEditorId: selection.activeEditorId,
@@ -119,6 +130,7 @@ function WorkspaceScreen({ voiceSlot }: { voiceSlot?: HTMLElement | null }) {
     activeDiffTab, isPreviewable, activePreviewMode: activeEditorPreviewMode, showingTasks,
     tree: panelLayout.desktop,
     terminalBindings: selection.terminalBindings,
+    inChat,
     setEditorInsert, setTerminalSend,
     focusPane: commands.focusPane,
   })
@@ -154,8 +166,8 @@ function WorkspaceScreen({ voiceSlot }: { voiceSlot?: HTMLElement | null }) {
   useEffect(() => { idleTargetRef.current = voiceTarget.target })
   const recordVoiceTarget = useCallback(() => {
     const t = idleTargetRef.current
-    if (t) voice.record(targetContextOf(t))
-  }, [voice])
+    if (t) voiceBridge.record(targetContextOf(t))
+  }, [voiceBridge])
 
   // The tray selector re-points the open run at another instance.
   const retargetVoice = useCallback((inst: VoiceInstance) => {
@@ -168,6 +180,7 @@ function WorkspaceScreen({ voiceSlot }: { voiceSlot?: HTMLElement | null }) {
   // Publish the voice surface to the editor/terminal panels. Eligibility for the
   // editor is computed here (the panel renders no button until eligible); the
   // terminal panel renders its button whenever a session is attached.
+  const chatTake = voice.target?.surface === 'chat' ? voice.target.sessionName! : null
   const voiceSurface = useMemo<WorkspaceVoiceSurface>(() => ({
     editor: {
       eligible: voiceBridge.editorVoiceEligible,
@@ -179,9 +192,20 @@ function WorkspaceScreen({ voiceSlot }: { voiceSlot?: HTMLElement | null }) {
       capability: voice.capability, state: voice.state,
       onRecord: voiceBridge.recordTerminal, onStop: voice.stop, onOpen: voiceBridge.openTerminalCompose,
     },
+    chat: {
+      available: voice.capability.status === 'ready',
+      state: voice.state,
+      elapsedMs: voice.elapsedMs,
+      session: chatTake,
+      failure: voice.failure && {
+        session: voice.failure.target.sessionName!, message: voice.failure.message, retryable: voice.failure.retryable,
+      },
+      onRecord: sessionName => voiceBridge.record({ surface: 'chat', sessionName }),
+      onStop: voice.stop, onDiscard: voice.discard, onRetry: voice.retry,
+    },
     editorInsert,
     terminalSend,
-  }), [voiceBridge, voice.capability, voice.state, voice.stop, editorInsert, terminalSend])
+  }), [voiceBridge, voice, chatTake, editorInsert, terminalSend])
 
   const handleToggleTextSearch = useCallback(() => {
     actions.updateLayout({ showTextSearch: !layout.showTextSearch, showSidebar: true, showExplorer: true })
@@ -221,7 +245,7 @@ function WorkspaceScreen({ voiceSlot }: { voiceSlot?: HTMLElement | null }) {
         target={voiceDisplayTarget}
         instances={voiceTarget.instances}
         onSelectTarget={retargetVoice}
-        state={voice.state}
+        state={chatTake ? 'idle' : voice.state}
         elapsedMs={voice.elapsedMs}
         appendText={voice.appendText}
         capability={voice.capability}

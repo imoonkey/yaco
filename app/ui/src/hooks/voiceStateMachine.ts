@@ -1,6 +1,8 @@
 // --- Shared voice types (owned here to avoid circular imports) ---
 
-export type VoiceSurface = 'editor' | 'terminal'
+// `editor` and `terminal` takes go through the compose tray to a pane. A `chat` take
+// has no tray and no pane: its text goes into the draft of `sessionName`.
+export type VoiceSurface = 'editor' | 'terminal' | 'chat'
 
 export interface VoiceTargetContext {
   surface: VoiceSurface
@@ -11,6 +13,14 @@ export interface VoiceTargetContext {
   // transcript routes to whichever pane is chosen at Insert time even when the
   // active instance has since changed (design: §G).
   instanceId?: string
+}
+
+/** Why the last chat take gave no text. */
+export interface TakeFailure {
+  target: VoiceTargetContext
+  message: string
+  /** The audio is there, so `RETRY` can transcribe it again. */
+  retryable: boolean
 }
 
 export type InteractionState =
@@ -30,8 +40,11 @@ export type InteractionState =
 // so the draft (owned by the tray) survives recording → transcribing → composing
 // → error without unmounting. `targetLost` rides along so a mid-run detach is
 // still known once we reach `composing` (where Insert is gated).
+//
+// A chat take ends in `idle` in every case, because its draft is not here. What went
+// wrong rides along in `failure` until the next take, a retry or a dismissal.
 export type VoicePhase =
-  | { phase: 'idle'; notice: string | null }
+  | { phase: 'idle'; failure: TakeFailure | null }
   | { phase: 'requesting_permission'; target: VoiceTargetContext; runId: number; targetLost: boolean }
   | { phase: 'recording'; target: VoiceTargetContext; runId: number; startedAt: number; targetLost: boolean }
   | { phase: 'transcribing'; target: VoiceTargetContext; runId: number; targetLost: boolean }
@@ -52,7 +65,7 @@ export type VoiceEvent =
   | { type: 'STOP'; runId: number } // user ended the take → transcribe
   | { type: 'TRANSCRIBED'; runId: number } // take's text appended → back to composing
   | { type: 'NO_SPEECH'; message: string; runId: number } // empty take → composing notice
-  | { type: 'FAIL'; message: string; runId: number }
+  | { type: 'FAIL'; message: string; runId: number; retryable?: boolean }
   | { type: 'RETRY'; runId: number } // re-run from the cached blob → transcribing
   | { type: 'TARGET_LOST' }
   | { type: 'CONFIRM' }
@@ -66,8 +79,10 @@ export interface VoiceReducerState {
   runCounter: number
 }
 
+const IDLE: VoicePhase = { phase: 'idle', failure: null }
+
 export const INITIAL_STATE: VoiceReducerState = {
-  phase: { phase: 'idle', notice: null },
+  phase: IDLE,
   runCounter: 0,
 }
 
@@ -80,6 +95,15 @@ function beginRun(
   runId: number,
 ): VoiceReducerState {
   return { runCounter: runId, phase: { phase: 'requesting_permission', target, runId, targetLost } }
+}
+
+function failed(
+  phase: { target: VoiceTargetContext; targetLost: boolean }, message: string, retryable: boolean,
+): VoicePhase {
+  const { target, targetLost } = phase
+  return target.surface === 'chat'
+    ? { phase: 'idle', failure: { target, message, retryable } }
+    : { phase: 'error', target, message, targetLost }
 }
 
 // --- Reducer ---
@@ -125,7 +149,7 @@ export function voiceReducer(state: VoiceReducerState, event: VoiceEvent): Voice
 
     case 'PERMISSION_DENIED':
       if (phase.phase !== 'requesting_permission' || event.runId !== phase.runId) return state
-      return { ...state, phase: { phase: 'error', target: phase.target, message: event.message, targetLost: phase.targetLost } }
+      return { ...state, phase: failed(phase, event.message, false) }
 
     case 'STOP':
       if (phase.phase !== 'recording' || event.runId !== phase.runId) return state
@@ -133,10 +157,12 @@ export function voiceReducer(state: VoiceReducerState, event: VoiceEvent): Voice
 
     case 'TRANSCRIBED':
       if (phase.phase !== 'transcribing' || event.runId !== phase.runId) return state
+      if (phase.target.surface === 'chat') return { ...state, phase: IDLE }
       return { ...state, phase: { phase: 'composing', target: phase.target, targetLost: phase.targetLost, notice: null } }
 
     case 'NO_SPEECH':
       if (phase.phase !== 'transcribing' || event.runId !== phase.runId) return state
+      if (phase.target.surface === 'chat') return { ...state, phase: failed(phase, event.message, false) }
       return { ...state, phase: { phase: 'composing', target: phase.target, targetLost: phase.targetLost, notice: event.message } }
 
     case 'FAIL':
@@ -146,9 +172,15 @@ export function voiceReducer(state: VoiceReducerState, event: VoiceEvent): Voice
         phase.phase !== 'transcribing'
       ) return state
       if (event.runId !== phase.runId) return state
-      return { ...state, phase: { phase: 'error', target: phase.target, message: event.message, targetLost: phase.targetLost } }
+      return { ...state, phase: failed(phase, event.message, event.retryable ?? false) }
 
     case 'RETRY':
+      if (phase.phase === 'idle' && phase.failure?.retryable) {
+        return {
+          runCounter: event.runId,
+          phase: { phase: 'transcribing', target: phase.failure.target, runId: event.runId, targetLost: false },
+        }
+      }
       if (phase.phase !== 'error') return state
       return {
         runCounter: event.runId,
@@ -166,20 +198,21 @@ export function voiceReducer(state: VoiceReducerState, event: VoiceEvent): Voice
       // Insert the draft from composing, or from error (a failed take must not
       // block inserting the text already gathered).
       if (phase.phase !== 'composing' && phase.phase !== 'error') return state
-      return { ...state, phase: { phase: 'idle', notice: null } }
+      return { ...state, phase: IDLE }
 
     case 'COPY':
       // Copy is a side action; it only closes the tray when the target is gone
       // (Insert is impossible, so Copy is the rescue).
       if (phase.phase === 'composing' && phase.targetLost) {
-        return { ...state, phase: { phase: 'idle', notice: null } }
+        return { ...state, phase: IDLE }
       }
       return state
 
     case 'DISCARD':
-      // The close (X / Esc / Discard) path from any open phase.
-      if (phase.phase === 'idle') return state
-      return { ...state, phase: { phase: 'idle', notice: null } }
+      // The close (X / Esc / Discard) path from any open phase; from idle it
+      // dismisses the failure of a chat take.
+      if (phase.phase === 'idle' && !phase.failure) return state
+      return { ...state, phase: IDLE }
 
     default:
       return state
@@ -202,7 +235,9 @@ export function selectErrorMessage(p: VoicePhase): string | null {
 }
 
 export function selectNotice(p: VoicePhase): string | null {
-  if (p.phase === 'idle') return p.notice
-  if (p.phase === 'composing') return p.notice
-  return null
+  return p.phase === 'composing' ? p.notice : null
+}
+
+export function selectFailure(p: VoicePhase): TakeFailure | null {
+  return p.phase === 'idle' ? p.failure : null
 }

@@ -255,6 +255,18 @@ describe('attachSession', () => {
     ])
   })
 
+  it('keeps a new shell session that is listed while tmux starts it', async () => {
+    const answer = tmuxSpawnMock.getMockImplementation()!
+    let listed: Promise<unknown> | undefined
+    tmuxSpawnMock.mockImplementation((...call: unknown[]) => {
+      if ((call[1] as string[])[0] === 'new-session') listed = listShellSessions()
+      return answer(...call)
+    })
+    await startShellSession('/tmp/project', 'workflow', 'shell-1')
+    await listed
+    expect(await listShellSessions()).toHaveLength(1)
+  })
+
   it('configures YACO-managed shell sessions in one tmux invocation', async () => {
     const shellName = await startShellSession('/tmp/project', 'workflow', 'shell-1')
 

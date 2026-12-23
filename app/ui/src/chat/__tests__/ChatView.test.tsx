@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSession } from '../../types'
 import { ApiError } from '../../lib/apiError'
 import { ChatView, type ChatViewProps } from '../ChatView'
+import { DEFAULT_WORKSPACE_VOICE } from '../../workspace/context'
+import { dictate } from '../dictation'
 import { getChatSession, updateChatSession } from '../sessionStore'
 import type { ChatItem, ChatPage } from '../transcript'
 
@@ -35,7 +37,7 @@ const session = (fields: Partial<AgentSession> = {}): AgentSession =>
 
 function mount(fields: Partial<AgentSession> = {}, props: Partial<ChatViewProps> = {}) {
   const view = (f: Partial<AgentSession>, p: Partial<ChatViewProps>) =>
-    <ChatView session={session(f)} isMobile={false} visible focused={false} {...p} />
+    <ChatView session={session(f)} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} {...p} />
   const utils = render(view(fields, props))
   return { ...utils, update: (f: Partial<AgentSession>, p: Partial<ChatViewProps> = props) => utils.rerender(view(f, p)) }
 }
@@ -293,17 +295,14 @@ describe('sending', () => {
     enter()
     expect(api.sendToSession).not.toHaveBeenCalled()
   })
-  it('keeps the draft over a remount and appends dictated text without a send', async () => {
+  it('keeps the draft over a remount', async () => {
     const { unmount } = mount()
     await tick()
     type('look at')
     unmount()
-    const { update } = mount({}, { insertText: 'old', insertKey: 1 })
+    mount()
     await tick()
     expect(input().value).toBe('look at')
-    update({}, { insertText: 'the parser', insertKey: 2 })
-    expect(input().value).toBe('look at\nthe parser')
-    expect(api.sendToSession).not.toHaveBeenCalled()
   })
 })
 
@@ -356,7 +355,7 @@ describe('a message that waits its turn', () => {
 
     vi.resetModules() // A reload: the memory is gone, localStorage stays.
     const reloaded = await import('../ChatView')
-    const view = render(<reloaded.ChatView session={session({ status: 'processing' })} isMobile={false} visible focused={false} />)
+    const view = render(<reloaded.ChatView session={session({ status: 'processing' })} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} />)
     await tick()
     expect(sentText()).toBe('then run itQueued')
     view.unmount()
@@ -364,7 +363,7 @@ describe('a message that waits its turn', () => {
     vi.resetModules()
     const later = await import('../ChatView')
     log = { ...log, items: [user(10, 'then run it'), user(500, 'newest')], start: 500, end: 600 }
-    render(<later.ChatView session={session()} isMobile={false} visible focused={false} />)
+    render(<later.ChatView session={session()} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} />)
     await tick()
     expect(screen.queryByTestId('chat-sent')).toBeNull()
     expect(screen.getByText('newest')).toBeTruthy()
@@ -597,6 +596,30 @@ describe('suggested reply', () => {
     expect(tab()).toBe(false)
     expect(input().value).toBe('Run the tests.')
     expect(api.sendToSession).not.toHaveBeenCalled()
+  })
+
+  it('gives the foot row and Tab to a voice take', async () => {
+    api.fetchSuggestion.mockResolvedValue('Run the tests.')
+    const { update } = mount({ statusEnteredAt: 'take' })
+    await tick(1000)
+    expect(suggestion()).toBeTruthy()
+    const voice = { ...DEFAULT_WORKSPACE_VOICE.chat, available: true, state: 'recording' as const, session: 'a-1' }
+    update({ statusEnteredAt: 'take' }, { voice })
+    expect(suggestion()).toBeNull()
+    expect(tab()).toBe(true)
+    expect(input().value).toBe('')
+    update({ statusEnteredAt: 'take' }, {})
+    expect(suggestion()).toBeTruthy()
+  })
+
+  it('dictated text goes after a reply that was taken', async () => {
+    api.fetchSuggestion.mockResolvedValue('Run the tests.')
+    mount({ statusEnteredAt: 'caret' })
+    await tick(1000)
+    fireEvent.select(input()) // The caret is known: at the start of the empty draft.
+    fireEvent.click(suggestion()!)
+    act(() => dictate('a-1', 'Then commit.'))
+    expect(input().value).toBe('Run the tests. Then commit.')
   })
 
   it('looks three times for each idle period, stops at the first hit, and never while busy or hidden', async () => {

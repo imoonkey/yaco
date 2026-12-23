@@ -337,6 +337,10 @@ holds for the **main checkout too**, not just worktrees.
   Its `HOME` is `<yacoHome>/home`, so the provider logs that a spec writes
   (`helpers/chat.ts`) never go into the real `~/.claude` or `~/.codex`; only
   `~/.local` is linked in, for tools that find their payload through `$HOME`.
+- **Its own tmux server.** `playwright.config.ts` sets `TMUX_TMPDIR` to
+  `<yacoHome>-tmux` and removes `TMUX`, for the specs and the server. The suite
+  creates and kills many sessions; on the default server a tmux crash would end
+  every session of the user. The teardown kills this server by its socket path.
 - **Self-provisioned fixtures.** `tests/e2e/helpers/workspace.ts`:
   `provisionWorkspace(page, request, { files?, tasks? })` (`tasks` is written to
   `.yaco/plan/tasks/tasks.json`) / `createFixtureProject`

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { X, Mic, Square, LoaderCircle, Wand } from 'lucide-react'
 import { DialogShell } from './DialogShell'
 import { TargetSelector } from './TargetSelector'
+import { spliceText, type TextSelection } from '../lib/spliceText'
 import type { VoiceInstance } from './GlobalVoiceControl'
 import type {
   InteractionState, CapabilityState, AppendText, FormatResult, VoiceProvider,
@@ -71,7 +72,7 @@ export function ComposeTray({
   const [formatNote, setFormatNote] = useState<{ text: string; error: boolean } | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   // Last known caret/selection in the draft — recorded text is spliced here.
-  const caretRef = useRef<{ start: number; end: number } | null>(null)
+  const caretRef = useRef<TextSelection | null>(null)
   // Caret to apply after the next value change lands in the DOM (post-append).
   const pendingSelRef = useRef<number | null>(null)
 
@@ -83,14 +84,9 @@ export function ComposeTray({
     setPreFormat(null) // a new take supersedes the prior format's Undo
     setFormatNote(null)
     setEditText(prev => {
-      const start = Math.min(caretRef.current?.start ?? prev.length, prev.length)
-      const end = Math.min(caretRef.current?.end ?? prev.length, prev.length)
-      const before = prev.slice(0, start)
-      const after = prev.slice(end)
-      const lead = before && !/\s$/.test(before) ? ' ' : ''
-      const trail = after && !/^\s/.test(after) ? ' ' : ''
-      pendingSelRef.current = start + lead.length + appendText.text.length
-      return before + lead + appendText.text + trail + after
+      const { text, caret } = spliceText(prev, caretRef.current, appendText.text)
+      pendingSelRef.current = caret
+      return text
     })
   }
 

@@ -19,6 +19,8 @@ vi.mock('../codexVoiceStream', () => ({
 
 const { useVoice } = await import('../useVoice')
 
+const onChatText = vi.fn()
+
 let fakeSession: { stop: ReturnType<typeof vi.fn>; release: ReturnType<typeof vi.fn> }
 let fakeStream: {
   start: ReturnType<typeof vi.fn>
@@ -65,7 +67,7 @@ function requestForm(init: RequestInit | undefined): FormData {
 }
 
 async function renderReadyVoice() {
-  const hook = renderHook(() => useVoice())
+  const hook = renderHook(() => useVoice(onChatText))
   await waitFor(() => expect(hook.result.current.capability.status).toBe('ready'))
   return hook
 }
@@ -491,7 +493,7 @@ describe('useVoice single-take flow', () => {
   it('reports an invalid status response separately from an unreachable server', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ enabled: true })))
 
-    const hook = renderHook(() => useVoice())
+    const hook = renderHook(() => useVoice(onChatText))
     await waitFor(() => expect(hook.result.current.capability).toEqual({
       status: 'unavailable',
       reason: 'server',
@@ -571,5 +573,141 @@ describe('useVoice single-take flow', () => {
       await Promise.resolve()
     })
     await waitFor(() => expect(fakeSession.release).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('chat takes', () => {
+  const CHAT = { surface: 'chat', sessionName: 'a-1' } as const
+  let transcribe: ReturnType<typeof vi.fn<(audio: Blob) => Promise<Response>>>
+  let formatBody: unknown
+
+  beforeEach(() => {
+    localStorage.setItem('yaco.voiceProvider', 'groq')
+    transcribe = vi.fn(async () => jsonResponse({ text: 'raw words' }))
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/voice/status')) return okStatus()
+      if (url.endsWith('/voice/transcribe')) return transcribe(requestForm(init).get('audio') as Blob)
+      formatBody = JSON.parse(String(init?.body))
+      return jsonResponse({ displayText: 'Raw words.', formattingStatus: 'formatted' })
+    }))
+  })
+
+  async function recordChat(hook: Awaited<ReturnType<typeof renderReadyVoice>>) {
+    act(() => hook.result.current.record(CHAT))
+    await waitFor(() => expect(hook.result.current.state).toBe('recording'))
+    expect(hook.result.current.target).toEqual(CHAT)
+  }
+
+  it('gives the text to its session once, and nothing to the tray', async () => {
+    const hook = await renderReadyVoice()
+    await recordChat(hook)
+    act(() => hook.result.current.stop())
+    await waitFor(() => expect(onChatText).toHaveBeenCalledExactlyOnceWith('a-1', 'Raw words.'))
+    expect(formatBody).toMatchObject({ surface: 'terminal' }) // The server knows no other name for an agent prompt.
+    expect(hook.result.current.state).toBe('idle')
+    expect(hook.result.current.appendText).toBeNull()
+  })
+
+  it('is free again after a failure, and Retry sends the same audio for the same session', async () => {
+    transcribe.mockResolvedValueOnce(jsonResponse({}, { status: 502 }))
+    const hook = await renderReadyVoice()
+    await recordChat(hook)
+    act(() => hook.result.current.stop())
+    await waitFor(() => expect(hook.result.current.failure).toMatchObject({ target: CHAT, retryable: true }))
+    expect(hook.result.current.state).toBe('idle')
+    act(() => hook.result.current.retry())
+    await waitFor(() => expect(onChatText).toHaveBeenCalledExactlyOnceWith('a-1', 'Raw words.'))
+    expect(hook.result.current.failure).toBeNull()
+    expect(startCaptureSessionMock).toHaveBeenCalledTimes(1)
+    expect(await Promise.all(transcribe.mock.calls.map(([audio]) => audio.text()))).toEqual(['audio', 'audio'])
+  })
+
+  it('the tray opens over a failure and cannot retry the audio of the chat', async () => {
+    transcribe.mockResolvedValueOnce(jsonResponse({}, { status: 502 }))
+    const hook = await renderReadyVoice()
+    await recordChat(hook)
+    act(() => hook.result.current.stop())
+    await waitFor(() => expect(hook.result.current.failure).not.toBeNull())
+    act(() => hook.result.current.open({ surface: 'terminal', sessionName: 's' }))
+    expect(hook.result.current.state).toBe('composing')
+    startCaptureSessionMock.mockRejectedValueOnce(new Error('denied'))
+    act(() => hook.result.current.record())
+    await waitFor(() => expect(hook.result.current.state).toBe('error'))
+    act(() => hook.result.current.retry())
+    expect(transcribe).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['no permission', () => startCaptureSessionMock.mockRejectedValueOnce(new Error('denied')), 'Microphone permission denied.'],
+    ['no speech', () => transcribe.mockResolvedValueOnce(jsonResponse({ text: ' ' })), 'No speech detected.'],
+  ])('%s cannot be retried', async (_name, fail, message) => {
+    const hook = await renderReadyVoice()
+    fail()
+    act(() => hook.result.current.record(CHAT))
+    await act(() => new Promise(resolve => setTimeout(resolve, 5)))
+    act(() => hook.result.current.stop())
+    await waitFor(() => expect(hook.result.current.failure).toEqual({ target: CHAT, message, retryable: false }))
+    act(() => hook.result.current.discard())
+    expect(hook.result.current.failure).toBeNull()
+  })
+
+  it('a canceled take gives no text', async () => {
+    const hook = await renderReadyVoice()
+    await recordChat(hook)
+    let answer = (_: Response) => {}
+    transcribe.mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
+    act(() => hook.result.current.stop())
+    await waitFor(() => expect(transcribe).toHaveBeenCalled())
+    act(() => hook.result.current.discard())
+    await act(async () => answer(jsonResponse({ text: 'late' })))
+    expect(onChatText).not.toHaveBeenCalled()
+    expect(hook.result.current).toMatchObject({ state: 'idle', failure: null })
+  })
+
+  it('a cancel turns off a mic that is still starting', async () => {
+    startCaptureSessionMock.mockReturnValueOnce(new Promise(() => {}))
+    const hook = await renderReadyVoice()
+    act(() => hook.result.current.record(CHAT))
+    const signal = startCaptureSessionMock.mock.lastCall![2] as AbortSignal
+    expect(signal.aborted).toBe(false)
+    act(() => hook.result.current.discard())
+    expect(signal.aborted).toBe(true)
+  })
+
+  it('a take canceled in the wait after a 429 does not send its audio again', async () => {
+    transcribe.mockResolvedValueOnce(jsonResponse({}, { status: 429, headers: { 'retry-after': '0.4' } }))
+    const hook = await renderReadyVoice()
+    await recordChat(hook)
+    act(() => hook.result.current.stop())
+    await waitFor(() => expect(transcribe).toHaveBeenCalledTimes(1))
+    act(() => hook.result.current.discard())
+    await act(() => new Promise(resolve => setTimeout(resolve, 500)))
+    expect(transcribe).toHaveBeenCalledTimes(1)
+  })
+
+  it('the text of a closed tray does not reach the next one', async () => {
+    const EDITOR = { surface: 'editor', filePath: 'a.ts' } as const
+    const hook = await renderReadyVoice()
+    act(() => hook.result.current.record(EDITOR))
+    await waitFor(() => expect(hook.result.current.state).toBe('recording'))
+    act(() => hook.result.current.stop())
+    await waitFor(() => expect(hook.result.current.appendText?.text).toBe('Raw words.'))
+    act(() => hook.result.current.discard())
+    expect(hook.result.current.appendText).toBeNull() // A tray that mounts now, for another project, takes none.
+    act(() => hook.result.current.open(EDITOR))
+    expect(hook.result.current.appendText).toBeNull()
+  })
+
+  it('goes on when the tray goes away; a take of the tray does not', async () => {
+    const hook = await renderReadyVoice()
+    await recordChat(hook)
+    act(() => hook.result.current.closeTray())
+    expect(hook.result.current.state).toBe('recording')
+    act(() => hook.result.current.discard())
+    act(() => hook.result.current.record({ surface: 'editor', filePath: 'a.ts' }))
+    await waitFor(() => expect(hook.result.current.state).toBe('recording'))
+    act(() => hook.result.current.closeTray())
+    expect(hook.result.current.state).toBe('idle')
   })
 })

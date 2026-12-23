@@ -170,6 +170,7 @@ export function GlobalVoiceControl({
   return (
     <button
       className="chrome-icon-btn flex items-center justify-center cursor-pointer w-7 h-7 rounded disabled:opacity-40 disabled:cursor-default"
+      onMouseDown={e => e.preventDefault()} // The focused input keeps the focus.
       onClick={handleMic}
       disabled={micDisabled}
       aria-label={MIC_LABEL[visual]}

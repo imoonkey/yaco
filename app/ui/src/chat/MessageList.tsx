@@ -131,6 +131,8 @@ const Message = memo(function Message({ item }: { item: MessageItem }) {
       return <AssistantText text={item.text} />
     case 'notice':
       return <div className="chat-notice" data-chat-kind="notice">{item.text}</div>
+    case 'recap':
+      return <div className="chat-recap" data-chat-kind="recap"><span aria-hidden="true">※ </span><b>Recap</b> <i>{item.text}</i></div>
     case 'interrupted':
       return <div className="chat-notice" data-chat-kind="interrupted">Interrupted</div>
   }

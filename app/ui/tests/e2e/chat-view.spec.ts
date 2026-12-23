@@ -126,12 +126,25 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         expect(await page.evaluate(() => 'pwned' in window)).toBe(false)
 
         await expect(page.getByText('error TS2322 in parser.ts')).toHaveCount(0)
+        await expect(page.getByText('npm run build')).toHaveCount(0)
         await page.getByRole('button', { name: /Ran 2 commands, made 1 edit/ }).click()
         await page.getByRole('button', { name: /npm run build/ }).click()
         await expect(page.getByText('error TS2322 in parser.ts')).toBeInViewport()
 
         session.write('assistant', 'One more thing.')
         await expect(scroller(page).getByText('One more thing.')).toBeVisible()
+      })
+
+      test('shows the recap of Claude, apart from the messages', async ({ page }) => {
+        test.skip(provider !== 'claude', 'Codex has no recap')
+        session.write('user', 'Fix the build.')
+        session.write('run', 'npm run build', 'ok')
+        session.write('assistant', 'Fixed.')
+        session.write('recap', 'The build works again. Next: the release notes.')
+        await openChat(page, project, session.name, device)
+        await expect(scroller(page).locator('[data-chat-kind="recap"]')).toHaveText('※ Recap The build works again. Next: the release notes.')
+        await expect(page.getByRole('button', { name: 'Ran 1 command' })).toHaveText('Ran 1 command')
+        if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/recap-${device}.png` })
       })
 
       test('opens a tool row in place', async ({ page }) => {
@@ -231,9 +244,13 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await page.addInitScript(() => {
           const ios = Object.assign(new EventTarget(), { height: window.innerHeight, pageTop: 0 })
           Object.defineProperty(window, 'visualViewport', { value: ios })
+          delete (Navigator.prototype as { virtualKeyboard?: unknown }).virtualKeyboard
         })
         await openChat(page, project, session.name, device)
-        await composer(page).click()
+        await composer(page).tap()
+        await expect(composer(page)).toBeFocused()
+        await page.keyboard.type('typed after a tap')
+        await expect(composer(page)).toHaveValue('typed after a tap')
         const visible = await page.evaluate(() => {
           const ios = window.visualViewport as unknown as EventTarget & { height: number; pageTop: number }
           ios.pageTop = 336

@@ -1,18 +1,20 @@
 // The chat of one live agent session: its provider log as native text, and a
 // composer that types into the same tmux session. Key it by session.
 // -> See: doc/main/app/ui/chat-view.md
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { CornerDownLeft, SquareTerminal } from 'lucide-react'
 import { ApiError } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
 import type { AgentSession, BlockReason, SessionStatus } from '../types'
 import { setAgentView } from './agentView'
 import { Composer } from './Composer'
+import { dictate } from './dictation'
 import { MessageList } from './MessageList'
 import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
 import { isAnswered, isCovered, unsettled, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
+import type { ChatVoice } from './VoiceTake'
 
 const CONFIRM_MS = 15_000
 const STOP_LOCK_MS = 3000
@@ -39,12 +41,10 @@ export interface ChatViewProps {
   visible: boolean
   /** This pane has the workspace focus. */
   focused: boolean
-  /** Dictated text for the draft; a new `insertKey` is a new insert. */
-  insertText?: string
-  insertKey?: number
+  voice: ChatVoice
 }
 
-export function ChatView({ session, isMobile, visible, focused, insertText, insertKey }: ChatViewProps) {
+export function ChatView({ session, isMobile, visible, focused, voice }: ChatViewProps) {
   const { name, status } = session
   const { draft, sent, page: lastRead, stoppedAt, stopping, held } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
@@ -144,17 +144,10 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
   // --- Suggested reply -------------------------------------------------------
 
   const suggested = useSuggestion(name, visible && status === 'idle' ? session.statusEnteredAt ?? '' : null)
-  const suggestion = draft === '' && sent.length === 0 && !failed ? suggested : null
-  const takeSuggestion = suggestion === null ? null : () => updateChatSession(name, () => ({ draft: suggestion }))
-
-  // --- Dictation ------------------------------------------------------------
-
-  const insertedKey = useRef(insertKey)
-  useEffect(() => {
-    if (!insertText || insertedKey.current === insertKey) return
-    insertedKey.current = insertKey
-    updateChatSession(name, s => ({ draft: joinDraft(s.draft, insertText) }))
-  }, [name, insertText, insertKey])
+  // A take has the foot row, where the suggestion would be.
+  const suggestion = draft === '' && sent.length === 0 && !failed && voice.session === null ? suggested : null
+  // As dictated text, so that the caret goes to its end.
+  const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
   return (
     <div data-terminal-surface data-testid="chat-view" className="h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
@@ -177,6 +170,8 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
           </p>
         )}
         <Composer
+          handle={name}
+          voice={voice}
           draft={draft}
           onDraftChange={text => { setError(null); updateChatSession(name, () => ({ draft: text })) }}
           onSend={() => void send()}

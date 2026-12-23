@@ -24,6 +24,7 @@ import { render, renderHook, cleanup, waitFor, act } from '@testing-library/reac
 import { useFileTree, useSessions, useGitStatus } from '../../hooks/useApi'
 import { useSSERefresh } from '../../hooks/useSSE'
 import { Workspace } from '../WorkspaceScreen'
+import type { UseVoiceReturn } from '../../hooks/useVoice'
 import type { WorktreeInfo } from '../../hooks/useProjectWorktrees'
 
 // Stub only the heavy leaves the real WorkspaceLayout mounts; everything else
@@ -35,14 +36,12 @@ vi.mock('../../components/FileExplorer', () => ({ FileExplorer: forwardRef(() =>
 vi.mock('../../components/Terminal', () => ({ Terminal: () => null }))
 vi.mock('../WorkspaceTextSearch', () => ({ WorkspaceTextSearch: () => null }))
 vi.mock('../../components/ComposeTray', () => ({ ComposeTray: () => null }))
-vi.mock('../../hooks/useVoice', () => ({
-  useVoice: () => ({
-    capability: { status: 'unavailable' }, state: 'idle', elapsedMs: 0,
-    appendText: null, target: null, errorMessage: null, notice: null,
-    open: () => {}, record: () => {}, stop: () => {}, retry: () => {},
-    confirm: () => {}, copy: () => {}, discard: () => {}, markTargetLost: () => {},
-  }),
-}))
+const voice = {
+  capability: { status: 'unavailable' }, state: 'idle', elapsedMs: 0,
+  appendText: null, target: null, errorMessage: null, notice: null, failure: null,
+  open: () => {}, record: () => {}, stop: () => {}, retry: () => {},
+  confirm: () => {}, copy: () => {}, discard: () => {}, closeTray: () => {}, markTargetLost: () => {},
+} as unknown as UseVoiceReturn
 
 const PROJECT = 'guard-proj'
 
@@ -117,6 +116,7 @@ function workspaceProps() {
     onAddProject: () => {},
     onMarkAllRead: () => {},
     ackSession: () => {},
+    voice,
   }
 }
 

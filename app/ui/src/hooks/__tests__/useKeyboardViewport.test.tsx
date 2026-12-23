@@ -82,6 +82,38 @@ describe('useKeyboardViewport', () => {
     expect(css('--kb-top')).toBe('')
   })
 
+  describe('a tap on an input', () => {
+    const touch = (el: Element, type: string, timeStamp: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'timeStamp', { value: timeStamp })
+      el.dispatchEvent(event)
+      return event
+    }
+
+    it('focuses it without a scroll of the page', () => {
+      const input = mount(CHAT)
+      const focus = vi.spyOn(input, 'focus')
+      touch(input, 'touchstart', 1000)
+      expect(touch(input, 'touchend', 1080).defaultPrevented).toBe(true)
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+      expect(document.activeElement).toBe(input)
+    })
+
+    it.each([
+      ['it has the focus', CHAT, (el: HTMLTextAreaElement) => el.focus(), 80, false],
+      ['it is disabled', CHAT, (el: HTMLTextAreaElement) => { el.disabled = true }, 80, false],
+      ['it is a long press', CHAT, () => {}, 700, false],
+      ['it is a scroll', CHAT, () => {}, 80, true],
+      ['it is outside the terminal surface', '<textarea></textarea>', () => {}, 80, false],
+    ])('is left to the browser when %s', (_, surface, prepare, duration, moved) => {
+      const input = mount(surface)
+      prepare(input)
+      touch(input, 'touchstart', 1000)
+      if (moved) touch(input, 'touchmove', 1010)
+      expect(touch(input, 'touchend', 1000 + duration).defaultPrevented).toBe(false)
+    })
+  })
+
   it('leaves other inputs to the browser', () => {
     mount('<textarea></textarea>').focus()
     iosViewport(FULL - KEYBOARD, KEYBOARD)

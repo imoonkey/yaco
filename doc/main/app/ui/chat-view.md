@@ -7,16 +7,18 @@ The chat of a live agent session: its provider log as native text, and a compose
 - The chat/terminal setting of a device and its toggle
 - Transcript polling, page merge, tool groups, scroll behaviour
 - The composer, the life of a sent message, Stop, the blocked card, the suggested reply
+- Dictation into the draft
 
 ## Does Not Own
 
 - The log parser and its record tables (see [../../cli/providers.md](../../cli/providers.md#chat-transcript))
 - The routes (see [../backend/routes.md](../backend/routes.md))
+- Audio capture, transcription and the compose tray (see [../frontend/hooks.md](../frontend/hooks.md#usevoicets-510-lines))
 - The terminal view (see [workspace/sessions-and-terminal.md](workspace/sessions-and-terminal.md))
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `ui/tests/e2e/chat-view.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -32,7 +34,7 @@ Only one of the two views is mounted. A pane in Chat has no tmux client, so a ph
 
 **Merge rule.** A page is appended when its `logId` is that of the page held and its `start` is the offset that was asked for. If not, it replaces everything, and the list starts new: scroll, freeze and open rows are those of one content. This one rule covers `/clear`, a resume, a truncated log and a long sleep.
 
-**Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". It opens to its calls, and a call opens to its input and result. A group of one call opens directly to them. Open rows are kept by call, because an older page can extend a group at its top. A result is matched to its call by id, and is dropped if the call is not loaded.
+**Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". Closed, it is grey and gives only the counts. It opens to its calls, and a call opens to its input and result. A group of one call opens directly to them. Open rows are kept by call, because an older page can extend a group at its top. A result is matched to its call by id, and is dropped if the call is not loaded.
 
 **Markdown.** Agent text can quote fetched web pages, so it is untrusted. `chatMarkdown.ts` uses its own `Marked` instance with the HTML tokenizers off: a tag in the source is text. Links open in a new tab and only for `http`, `https` and `mailto`; others show their label. Text that nests too deep to parse is shown as it is. An image is shown as a link, because its URL would otherwise load without a click.
 
@@ -42,7 +44,7 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 
 - **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". A tap on it, or a scroll to the bottom, ends the freeze.
 - **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only taps write it: the pill, and a tool row, which stays where it is and opens downward, also when that is below the visible area.
-- **The foot row of the composer has a constant height.** It shows the status, Stop and Send. A row that comes and goes would move the text that the user reads.
+- **The foot row of the composer has a constant height.** It shows the status or a take, Stop, the mic and Send. A row that comes and goes would move the text that the user reads.
 
 ## Composer
 
@@ -57,7 +59,7 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 **The input is enabled only while `idle` or `processing`, as a safety rule.** A send ends with Enter, and Enter accepts an open permission or startup dialog. The server refuses such a send too (409).
 
 - Desktop: Enter sends, Shift+Enter is a new line. Mobile: Enter is a new line. Enter during IME composition never sends.
-- The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. The draft and the sent messages are also in localStorage (`yaco-chat-draft:<handle>`, `yaco-chat-sent:<handle>`), so a reload keeps them. Dictated text is added to the draft and is not sent.
+- The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. The draft and the sent messages are also in localStorage (`yaco-chat-draft:<handle>`, `yaco-chat-sent:<handle>`), so a reload keeps them.
 - Stop sends one Escape and is then disabled until the status or the last item changes, or 3 s pass. A double Escape opens the rewind dialog of Claude.
 - The root carries `data-terminal-surface`, so that the keyboard shrinks the layout as it does for the terminal. -> See: [mobile.md](mobile.md#virtual-keyboard)
 
@@ -74,4 +76,22 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 
 **Text in the input box of the terminal.** A send would join it. `yaco agent send` refuses instead (409), and the text returns to the draft with the reason. After a Stop, the server looks at the box once. If it holds text, Chat says so until the agent answers again or a message is sent, and all messages that waited say "Not confirmed. Check Terminal.": they can be in that box. The user sends or deletes the text in Terminal.
 
-**Suggested reply.** Claude Code can show a next prompt as dim text in its empty input box. It is only on the screen. `useSuggestion` asks for it 1, 3 and 8 s after the session became idle, for a visible chat only, and three times at most for each idle period: each look is a tmux process. The foot row shows it while the draft is empty. A tap, or Tab in the input, puts it in the draft; it is never sent by itself. A pane that is too narrow cuts it off, and then there is none. Codex has no such feature.
+**Suggested reply.** Claude Code can show a next prompt as dim text in its empty input box. It is only on the screen. `useSuggestion` asks for it 1, 3 and 8 s after the session became idle, for a visible chat only, and three times at most for each idle period: each look is a tmux process. The foot row shows it while the draft is empty. A tap, or Tab in the input, puts it in the draft; it is never sent by itself. During a voice take the row shows the take, and Tab takes nothing. A pane that is too narrow cuts it off, and then there is none. Codex has no such feature.
+
+## Dictation
+
+The mic next to Send records without a tray. The text goes into the draft and is never sent by itself. If voice is not available, the pane has no mic, and the mic of the top bar is disabled.
+
+| Take | Foot row |
+|---|---|
+| none | the session status or the suggested reply; the mic |
+| starting, recording, transcribing | Cancel at the left, the time and state; at the place of the mic a red check, "Finish recording" |
+| failed | a row above with the reason; Retry only when the audio is there; dismiss |
+
+The Stop of the agent stays in the row during a take. It is a gray square, so that the two are not confused.
+
+- **There is one voice.** Chat uses the `useVoice` of the app with the surface `chat`. A chat take is bound to a session, not to a pane, and `App` owns the hook. So a take goes on when the user changes the session, the view or the project, and its text goes to the session where it began.
+- **Each composer shows the take**, with the session name if it is not its own. It can be finished or canceled from there.
+- **All mics of a pane in Chat do the same**: the mic of the phone header, the mic of the top bar and F5. `useWorkspaceVoice` changes a terminal target into a chat target. Insert in the compose tray also writes to the draft when the target pane is in Chat.
+- **Place of the text.** `dictation.ts` keeps the caret by session, so that it is known when the composer is not mounted. The spacing rule is `lib/spliceText.ts`, shared with the tray. While an IME composes, the text waits for the end of the composition.
+- **Phone keyboard.** The mics do not take the focus, and an insert sets the caret only in an input that has the focus. So a tap does not close or open the keyboard.

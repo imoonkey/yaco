@@ -437,7 +437,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `attachment` / `queued_command` | as a `user` record with that text; none with `isMeta` (a peer's message). A message taken up mid-turn is logged **only** here; one that waits for the end of the turn is logged only as `user` |
 | `system` / `local_command` | as a `user` record with that text |
 | `system` / `compact_boundary` | `notice` "Conversation compacted" |
-| `system` / `away_summary` | `notice` "Recap: …" |
+| `system` / `away_summary` | `recap` |
 
 **Codex records** (`event_msg` only; `response_item` repeats them with injected context)
 

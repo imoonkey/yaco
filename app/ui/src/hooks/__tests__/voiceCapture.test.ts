@@ -266,6 +266,34 @@ describe('voiceCapture', () => {
     expect(FakeAudioContext.instances[0]!.close).toHaveBeenCalledTimes(1)
   })
 
+  it('a cancel turns the mic off while the worklet still loads, and nothing records', async () => {
+    installPcmFakes()
+    let loaded = () => {}
+    vi.stubGlobal('AudioContext', class extends FakeAudioContext {
+      override readonly audioWorklet = { addModule: vi.fn(() => new Promise<void>((resolve) => { loaded = resolve })) }
+    })
+    const cancel = new AbortController()
+    const capture = startCaptureSession({}, { start: vi.fn(), append: vi.fn(), fail: vi.fn() }, cancel.signal)
+    const failed = expect(capture).rejects.toThrow('Capture canceled.')
+    await vi.waitFor(() => expect(FakeAudioContext.instances).toHaveLength(1))
+    expect(trackStop).not.toHaveBeenCalled()
+    cancel.abort()
+    expect(trackStop).toHaveBeenCalled()
+    loaded()
+    await failed
+    expect(lifecycleEvents).not.toContain('recorder:start')
+    expect(FakeAudioContext.instances[0]!.close).toHaveBeenCalled()
+  })
+
+  it('a cancel during the permission prompt gives the mic back at once', async () => {
+    const cancel = new AbortController()
+    const capture = startCaptureSession({}, undefined, cancel.signal)
+    cancel.abort()
+    await expect(capture).rejects.toThrow('Capture canceled.')
+    expect(trackStop).toHaveBeenCalled()
+    expect(FakeMediaRecorder.instances).toHaveLength(0)
+  })
+
   it('bounds a stalled drain, signals PCM failure, and still returns the Blob', async () => {
     vi.useFakeTimers()
     installPcmFakes()

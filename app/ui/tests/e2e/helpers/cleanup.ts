@@ -1,7 +1,8 @@
+import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { homedir, tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
-import { resolveDevPorts } from '../../../e2ePorts'
+import { e2eTmuxDir, resolveDevPorts } from '../../../e2ePorts'
 
 // Cleanup of every artifact an e2e run can create OUTSIDE the repo. Used by
 // global-setup (clean slate before a run) and global-teardown (backstop after a
@@ -93,6 +94,10 @@ function sweepFixtures(): void {
 export function removeE2eArtifacts(): void {
   const home = ephemeralYacoHome()
   if (home) {
+    // By its socket path: never the default server, which hosts the user's sessions.
+    const socket = join(e2eTmuxDir(home), `tmux-${userInfo().uid}`, 'default')
+    if (existsSync(socket)) spawnSync('tmux', ['-S', socket, 'kill-server'], { stdio: 'ignore' })
+    rmSync(e2eTmuxDir(home), { recursive: true, force: true })
     rmSync(home, { recursive: true, force: true })
   } else {
     pruneRegistryFixtures(join(homedir(), '.yaco', 'projects.json'))
