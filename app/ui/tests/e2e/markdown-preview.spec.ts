@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test'
 import {
   provisionWorkspace,
+  createFixtureProject,
+  selectProject,
   createTestFile,
   openFileViaSearch,
   uniqueFileName,
@@ -32,6 +34,36 @@ test.describe('Markdown preview', () => {
       expect(selected).toContain('SELECTABLE_PARAGRAPH_TEXT')
     } finally {
       await project.dispose()
+    }
+  })
+
+  test('the reading position survives a project switch', async ({ page, request }) => {
+    const other = await createFixtureProject(request)
+    const project = await provisionWorkspace(page, request)
+    const fileName = uniqueFileName('reading_position.md')
+    const content = Array.from({ length: 200 }, (_, i) => `Paragraph ${i}`).join('\n\n')
+    const scroller = page.locator('.markdown-preview')
+    const scrollTop = () => scroller.evaluate((el) => el.scrollTop)
+
+    try {
+      await createTestFile(page, project.name, fileName, content)
+      await openFileViaSearch(page, fileName)
+      await page.getByRole('button', { name: 'Preview', exact: true }).click()
+      await scroller.getByText('Paragraph 0', { exact: true }).waitFor()
+      await scroller.hover()
+      await page.mouse.wheel(0, 2000)
+      await expect.poll(scrollTop).toBeGreaterThan(1500)
+      await page.waitForTimeout(500) // the position is saved after scrolling stops
+      const before = await scrollTop()
+
+      await selectProject(page, other.name)
+      await expect(scroller).toHaveCount(0)
+      await selectProject(page, project.name)
+
+      await expect.poll(async () => Math.abs(await scrollTop() - before)).toBeLessThan(40)
+    } finally {
+      await project.dispose()
+      await other.dispose()
     }
   })
 })

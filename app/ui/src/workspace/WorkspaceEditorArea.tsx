@@ -266,6 +266,9 @@ export function MarkdownPreview({
   useLayoutEffect(() => {
     const element = containerRef.current
     if (!element) return
+    // The debounced content is still empty on first mount: keep the line pending
+    // until there are blocks to scroll to.
+    if (anchorsRef.current.length === 0) return
     if (viewportLine === lastReportedLineRef.current) return
     if (scrollToLine(element, anchorsRef.current, viewportLine)) {
       applyingViewportRef.current = true
