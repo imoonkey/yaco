@@ -430,6 +430,48 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 80px;
 }
+/* The copy button of a message is below its last line, in the gap to the next block, and so
+   takes no height. The block reaches into the gap, because `content-visibility` clips it. */
+.chat-block[data-copyable] {
+  position: relative;
+  padding-bottom: 12px;
+  margin-bottom: -12px;
+}
+.chat-copy {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 13px;
+  color: var(--sol-text-faint);
+  cursor: pointer;
+}
+/* A larger place to tap, below the links and buttons of the text. */
+.chat-block > .chat-copy::before { content: ''; position: absolute; inset: -9px 0 0; }
+.chat-markdown :is(a, .chat-copy) { z-index: 1; }
+.chat-markdown a { position: relative; }
+.chat-copy:hover { color: var(--sol-text-dark); }
+.chat-code { position: relative; }
+.chat-code .chat-copy { top: 5px; right: 5px; bottom: auto; width: 26px; height: 24px; border-radius: 5px; background: var(--sol-code-bg); }
+@media (hover: hover) {
+  .chat-copy { opacity: 0; transition: opacity var(--transition-fast); }
+  .chat-block:hover > .chat-copy, .chat-code:hover > .chat-copy, .chat-copy:focus-visible { opacity: 1; }
+}
+.chat-fold {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  overflow: hidden;
+}
+.chat-fold-button { padding: 3px 4px; color: var(--sol-text); }
+.chat-fold-button:hover { color: var(--sol-text-dark); }
+.chat-path { color: var(--sol-blue); cursor: pointer; }
+.chat-path:hover { text-decoration: underline; }
+.markdown-preview.chat-markdown .chat-path code { color: inherit; }
+.chat-file-path { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .chat-bubble {
   width: fit-content;
   max-width: 85%;
@@ -505,6 +547,8 @@
 }
 .markdown-preview.chat-markdown :is(h3, h4, h5, h6) { font-size: var(--text-ui-xl); }
 .markdown-preview.chat-markdown :is(p, ul, ol, pre, blockquote, .table-scroll) { margin-bottom: 10px; }
+.markdown-preview.chat-markdown .chat-code { margin-bottom: 10px; }
+.markdown-preview.chat-markdown .chat-code pre { margin-bottom: 0; }
 .markdown-preview.chat-markdown li :is(p, ul, ol) { margin-bottom: 4px; }
 .markdown-preview.chat-markdown :is(ul, ol) { padding-left: 1.6em; }
 .markdown-preview.chat-markdown pre { border-radius: 6px; }
@@ -535,6 +579,11 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.chat-diff > span { display: block; }
+.chat-diff > [data-line='added'] { color: var(--sol-green); background: color-mix(in srgb, var(--sol-green) 10%, transparent); }
+.chat-diff > [data-line='removed'] { color: var(--sol-red); background: color-mix(in srgb, var(--sol-red) 10%, transparent); }
+.chat-diff > [data-line='hunk'] { color: var(--sol-text-faint); }
+.chat-diff > [data-line='heading'] { color: var(--sol-text-dark); }
 .chat-tool-text[data-error] { border-left: 3px solid var(--sol-status-error); }
 .chat-pill {
   background: var(--sol-glass-bg);

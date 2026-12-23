@@ -6,14 +6,25 @@ export type ToolAction = 'run' | 'edit' | 'read' | 'other'
 
 /** `key` is `<byte offset of the log record>:<n>`, the same in every read. */
 export type ChatItem = { key: string; ts: string | null } & (
-  | { kind: 'user' | 'assistant' | 'notice' | 'recap'; text: string }
+  | { kind: 'user' | 'assistant' | 'notice' | 'recap' | 'info'; text: string }
+  | { kind: 'thought'; text: string }
   | { kind: 'interrupted' }
-  | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; input: string }
-  | { kind: 'tool_result'; callId: string; text: string; isError: boolean }
+  | { kind: 'turn_end'; durationMs: number }
+  | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; input: string; path?: string }
+  | { kind: 'tool_result'; callId: string; text: string; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
 )
-type ToolItem = Extract<ChatItem, { kind: 'tool' }>
-type ToolResultItem = Extract<ChatItem, { kind: 'tool_result' }>
-export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem>
+/** Lines with their signs under headings. The counts are of the whole change, the text
+ *  can miss its middle. */
+export interface Diff {
+  text: string
+  added: number
+  removed: number
+}
+type ItemOf<K extends ChatItem['kind']> = ChatItem & { kind: K }
+type ToolItem = ItemOf<'tool'>
+type ToolResultItem = ItemOf<'tool_result'>
+export type ThoughtItem = ItemOf<'thought'>
+export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem | ThoughtItem>
 
 /** A byte range of one log. `logId` names the log file and is null while the
  *  session has none; offsets of two logs do not compare. `start === 0` means
@@ -26,6 +37,18 @@ export interface ChatPage {
 }
 
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)
+
+/** A line beside the conversation, or the end of a turn, is no event of it: it answers
+ *  nothing, and what was the last event before it still is. */
+const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end'
+
+export const lastEvent = (page: ChatPage): ChatItem | undefined => page.items.findLast(isEvent)
+
+/** Where the turn that is under way can start: after the last one that ended. */
+export const openTurnStart = (items: ChatItem[]): number => {
+  const end = items.findLast(item => item.kind === 'interrupted' || item.kind === 'turn_end')
+  return end ? offsetOf(end) : 0
+}
 
 /** Where the log was when a Stop left text in the input box of the terminal. */
 export interface HeldInput {
@@ -72,13 +95,21 @@ export function mergeOlder(held: Transcript, page: ChatPage): Transcript | null 
 
 export interface ToolCall {
   tool: ToolItem
-  /** Absent while the call runs. */
+  /** Absent while the call runs, and for good when the log has none. */
   result?: ToolResultItem
 }
 
+/** A row of a tool group. A thought between two calls does not part them. */
+export type ToolStep = ToolCall | { thought: ThoughtItem }
+
+export const callsOf = (steps: ToolStep[]): ToolCall[] => steps.filter(step => 'tool' in step)
+
 export type ChatBlock =
   | { kind: 'message'; key: string; item: MessageItem }
-  | { kind: 'tools'; key: string; calls: ToolCall[] }
+  | { kind: 'tools'; key: string; steps: ToolStep[] }
+
+/** A shorter turn needs no line that says how long it took. */
+const TURN_END_MIN_MS = 10_000
 
 /** Items as they are drawn: a run of tool calls is one block, and a result sits
  *  with its call. A result whose call is not loaded is dropped. */
@@ -89,32 +120,43 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
   const blocks: ChatBlock[] = []
   for (const item of items) {
     if (item.kind === 'tool_result') continue
-    if (item.kind !== 'tool') {
+    if (item.kind === 'turn_end' && item.durationMs < TURN_END_MIN_MS) continue
+    if (item.kind !== 'tool' && item.kind !== 'thought') {
       blocks.push({ kind: 'message', key: item.key, item })
       continue
     }
-    const call: ToolCall = { tool: item, result: results.get(item.callId) }
+    const step: ToolStep = item.kind === 'thought' ? { thought: item } : { tool: item, result: results.get(item.callId) }
     const last = blocks.at(-1)
-    if (last?.kind === 'tools') last.calls.push(call)
-    else blocks.push({ kind: 'tools', key: item.key, calls: [call] })
+    if (last?.kind === 'tools') last.steps.push(step)
+    else blocks.push({ kind: 'tools', key: item.key, steps: [step] })
   }
   return blocks
 }
 
-const ACTION_TEXT: [ToolAction, (n: number) => string][] = [
-  ['run', n => `ran ${n} ${n === 1 ? 'command' : 'commands'}`],
-  ['edit', n => `made ${n} ${n === 1 ? 'edit' : 'edits'}`],
-  ['read', n => `looked up ${n} ${n === 1 ? 'item' : 'items'}`],
-  ['other', n => `used ${n} ${n === 1 ? 'tool' : 'tools'}`],
-]
+const ACTION_TEXT: Record<ToolAction, { verb: string; noun: string }> = {
+  run: { verb: 'ran', noun: 'command' },
+  edit: { verb: 'made', noun: 'edit' },
+  read: { verb: 'looked up', noun: 'item' },
+  other: { verb: 'used', noun: 'tool' },
+}
+
+/** The exit code of a command. An error text of another call can start as if it had one. */
+export const exitCodeOf = ({ tool, result }: ToolCall): number | undefined => (tool.action === 'run' ? result?.exitCode : undefined)
+
+/** The log proves that the call was carried out. One with no result can still run or be
+ *  lost, and one that failed can have been declined, unless it has an exit code. */
+const isDone = (call: ToolCall): boolean => call.result !== undefined && (!call.result.isError || exitCodeOf(call) !== undefined)
 
 /** "Ran 6 commands, made 3 edits". It counts calls: how many files one touched is
  *  not in the data of both providers. */
-export function toolGroupLabel(calls: ToolCall[]): string {
-  const parts = ACTION_TEXT.flatMap(([action, text]) => {
-    const count = calls.filter(call => call.tool.action === action).length
-    return count > 0 ? [text(count)] : []
-  })
+export function toolGroupLabel(steps: ToolStep[]): string {
+  const calls = callsOf(steps)
+  if (calls.length === 0) return 'Thought'
+  const parts = [true, false].flatMap(done => (Object.keys(ACTION_TEXT) as ToolAction[]).flatMap((action) => {
+    const n = calls.filter(call => call.tool.action === action && isDone(call) === done).length
+    const { verb, noun } = ACTION_TEXT[action]
+    return n > 0 ? [`${done ? verb : 'requested'} ${n} ${noun}${n === 1 ? '' : 's'}`] : []
+  }))
   const label = parts.join(', ')
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
@@ -168,7 +210,7 @@ const asLogged = ({ text, images = [] }: SentMessage): string => text + ' [Image
  *  A message sent before there was a log belongs to the first one. A waiting message is
  *  not matched before the log is read back to where it was sent, and neither are those
  *  after it: they could take each other's record.
- *  Codex does not log a slash command, so any later record settles one, unless it
+ *  Codex does not log a slash command, so any later event settles one, unless it
  *  waits behind a turn that writes records of its own. */
 export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
   let floor = 0
@@ -199,7 +241,7 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
       return []
     }
     const waits = message.queued && message.state === 'pending'
-    if (isCommand(message) && !sending && !waits && page.items.some(item => offsetOf(item) >= after)) return []
+    if (isCommand(message) && !sending && !waits && page.items.some(item => isEvent(item) && offsetOf(item) >= after)) return []
     return [after === message.after && message.logId === page.logId ? message : { ...message, after, logId: page.logId }]
   })
   return open.length === sent.length && open.every((message, i) => message === sent[i]) ? sent : open

@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { renderChatMarkdown } from '../chatMarkdown'
+import { chatMarkdown } from '../chatMarkdown'
 
-function render(text: string): HTMLElement {
+const FOLDER = '/r/app'
+
+function render(text: string, folder: string | null = FOLDER): HTMLElement {
   const root = document.createElement('div')
-  root.innerHTML = renderChatMarkdown(text)
+  root.innerHTML = chatMarkdown(folder ?? undefined)(text)
   return root
 }
 
@@ -33,6 +35,7 @@ describe('untrusted text', () => {
     `[a](https://a.test/"onmouseover="alert\\(1\\))`,
   ])('makes no element or handler from %j', (text) => {
     const root = render(text)
+    root.querySelector('[data-copy] > svg')?.remove() // Our own.
     expect(root.querySelector('img, script, iframe, svg, style')).toBeNull()
     for (const element of root.querySelectorAll('*')) {
       expect(element.getAttributeNames().filter(name => name.startsWith('on'))).toEqual([])
@@ -43,11 +46,11 @@ describe('untrusted text', () => {
     expect(render(`see ${PAYLOAD}`).textContent).toContain(PAYLOAD)
   })
 
-  it.each(['javascript:alert(1)', 'JaVaScript:alert(1)', 'data:text/html,x', 'vbscript:x', 'file:///etc/passwd', 'src/app.ts', '//evil.test', ' javascript:alert(1)'])(
-    'leaves the label of %j without a link', (href) => {
+  it.each(['javascript:alert(1)', 'JaVaScript:alert(1)', 'data:text/html,x', 'vbscript:x', 'file:///etc/passwd', '../other/app.ts', '/etc/passwd.txt', '//evil.test', ' javascript:alert(1)'])(
+    'does not link %j, and shows where it goes', (href) => {
       const root = render(`[label](<${href}>)`)
       expect(root.querySelector('a')).toBeNull()
-      expect(root.textContent).toContain('label')
+      expect(root.textContent!.trim()).toBe(`label (${href})`)
     })
 
   it.each(['https://a.test/?a=1&b=2', 'http://a.test/', 'mailto:a@b.test'])('opens %s in a new tab', (href) => {
@@ -79,4 +82,70 @@ describe('markdown', () => {
     expect(root.querySelector('pre code.language-ts .tok-keyword')!.textContent).toBe('const')
     expect(root.querySelector('.table-scroll table')).not.toBeNull()
   })
+})
+
+describe('file paths', () => {
+  const files = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-path]')].map(a => [a.textContent, a.dataset.path, a.dataset.line])
+
+  it('makes a control of inline code and of a link that name a file of the folder', () => {
+    expect(files(render('See `src/a.ts:12` and [the test](src/%E9%A1%B5.test.ts#L3), not `npm test`.'))).toEqual([
+      ['src/a.ts:12', '/r/app/src/a.ts', '12'],
+      ['the test', '/r/app/src/页.test.ts', '3'],
+    ])
+  })
+  it('makes none without a folder, in a code block, or in a link to a page', () => {
+    expect(files(render('`src/a.ts`', null))).toEqual([])
+    expect(files(render('```\nsrc/a.ts\n```'))).toEqual([])
+    const linked = render('[`src/a.ts`](https://a.test)')
+    expect(files(linked)).toEqual([])
+    expect(linked.querySelectorAll('a')).toHaveLength(1)
+  })
+  it('has one control for code in the label of a path link', () => {
+    expect(files(render('[`a.ts`](src/a.ts) `b.ts`'))).toEqual([['a.ts', '/r/app/src/a.ts', undefined], ['b.ts', '/r/app/b.ts', undefined]])
+  })
+  it('escapes a path', () => {
+    const root = render('[x](<src/a&b.ts>) [y](src/"onmouseover=x.ts)')
+    expect(root.querySelector<HTMLElement>('[data-path]')!.dataset.path).toBe('/r/app/src/a&b.ts')
+    expect(root.querySelector('[onmouseover]')).toBeNull()
+  })
+})
+
+it('reads a text with many marks in time that grows with its length', () => {
+  const time = (n: number) => {
+    const text = 'a *b* '.repeat(n)
+    const start = performance.now()
+    chatMarkdown(FOLDER)(text)
+    return performance.now() - start
+  }
+  time(4000)
+  // Eight times the text. The slack is for a busy machine; a scan of the rest at each
+  // mark takes about 64 times as long.
+  expect(time(32_000)).toBeLessThan(Math.max(time(4000), time(4000)) * 30)
+})
+
+describe('bold next to CJK punctuation', () => {
+  it.each([
+    ['**重要（注意）**后面', '重要（注意）'],
+    ['**“引用”**的内容', '“引用”'],
+    ['**完成。**下一步', '完成。'],
+    ['前面**“引用”**后面', '“引用”'],
+    ['**用 `a**b` 吧。**好', '用 a**b 吧。'],
+  ])('%j', (text, bold) => {
+    const root = render(text)
+    expect(root.querySelector('strong')!.textContent).toBe(bold)
+    expect(root.textContent!.trim()).toBe(text.replace(/^(.*?)\*\*(.*)\*\*(.*)$/, '$1$2$3').replaceAll('`', ''))
+  })
+  it.each(['2 ** 3 ** 4', 'a ** b。** c', '**没有结束。', '\\*\\*完成。\\*\\*下一步'])('leaves %j', (text) => {
+    expect(render(text).querySelector('strong')).toBeNull()
+  })
+  it('keeps marks inside', () => {
+    expect(render('**先看 *这里*。**再说').querySelector('strong em')!.textContent).toBe('这里')
+  })
+})
+
+it('puts a copy control on a code block, whose text is the source', () => {
+  const root = render('```ts\nconst a = "<b>"\n\nrun(a)\n```')
+  const control = root.querySelector('[data-copy]')!
+  expect(control.getAttribute('aria-label')).toBe('Copy code')
+  expect(control.parentElement!.querySelector('code')!.textContent).toBe('const a = "<b>"\n\nrun(a)')
 })

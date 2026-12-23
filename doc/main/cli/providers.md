@@ -1,6 +1,6 @@
 # Providers
 
-> Last updated: 2026-12-23 (chat transcript; the live Codex rollout is the newest segment of its day; prior: 2026-08-12 `start` prechecks the provider executable; prior: session summaries are a shared in-process read; provider identity is one catalog; prior: Codex `Stop` fills idle `notice` from the rollout `final_answer`)
+> Last updated: 2026-12-23 (chat items for diffs, thoughts, `info` and `turn_end`; prior: chat transcript; the live Codex rollout is the newest segment of its day; prior: 2026-08-12 `start` prechecks the provider executable; prior: session summaries are a shared in-process read; provider identity is one catalog; prior: Codex `Stop` fills idle `notice` from the rollout `final_answer`)
 
 ## Supported Providers
 
@@ -443,10 +443,12 @@ Both logs have the marks in the text of the message.
 ## Chat Transcript
 
 `readChatPage(session, cursor?, onLog?)` in `providers/transcript.ts` reads the chat of a
-live session as `ChatItem`s: `user`, `assistant`, `notice`, `interrupted`, `tool`,
-`tool_result`. `app/server` calls it in process through
+live session as `ChatItem`s: `user`, `assistant`, `thought`, `notice`, `info`, `recap`,
+`interrupted`, `turn_end`, `tool`, `tool_result`. An `info` is a line beside the
+conversation: it starts, ends and answers nothing. `app/server` calls it in process through
 `yaco-cli/core/agent/transcript`. Provider differences end in
-`providers/transcript-items.ts` (one log line → 0..n items).
+`providers/transcript-items.ts` (one log line → 0..n items); `transcript-diff.ts` makes
+the diffs and clips long text.
 
 It is not `readMessageRows` with a cursor: that reader has absolute indices, which
 need a full parse, joins the blocks of a line into one string, and includes the
@@ -465,8 +467,10 @@ watch set there misses nothing after the page. The app uses it for its log watch
 
 A last line without its newline is not consumed. `logId` is the log file's name
 without `.jsonl`; offsets of two different ids do not compare. It is null, with no
-items, while there is no log. User and assistant text is complete; tool input and
-results stop at 4000 characters with a mark.
+items, while there is no log. User and assistant text is complete. Tool input and
+results above 4000 characters keep the first 2500 and the last 1500, with the count of
+what is missing. A diff that is too long loses the middle of its long lines, then
+whole lines; its counts are those of the whole change.
 
 **Codex rollouts.** When the user rewinds, Codex continues the session in a new file,
 `rollout-<time>-<sessionId>_<segmentId>.jsonl`, and stops writing to the old one.
@@ -485,26 +489,35 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `user` starting `<local-command-stdout>` | `notice`, ANSI stripped; none if empty |
 | `user` starting `<task-notification>` | `notice` with its `<summary>` |
 | `user` starting `[Request interrupted by user` | `interrupted` |
-| `user` `tool_result` block | `tool_result` |
-| `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else none. `AskUserQuestion` gives the formatted question as `assistant`, then the `tool` |
+| `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file has none: its content is the input of the call. `exitCode` when the first line of an error is "Exit code N" |
+| `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else `thought`; none without text, which is most of it. With `isApiErrorMessage`, text is a `notice`. `AskUserQuestion` gives the formatted question as `assistant`, then the `tool` |
 | `attachment` / `queued_command` | as a `user` record with that text; none with `isMeta` (a peer's message). A message taken up mid-turn is logged **only** here; one that waits for the end of the turn is logged only as `user` |
 | `system` / `local_command` | as a `user` record with that text |
 | `system` / `compact_boundary` | `notice` "Conversation compacted" |
 | `system` / `away_summary` | `recap` |
+| `system` / `informational` | `info`; none if empty (state of a plugin) |
+| `system` / `scheduled_task_fire` | `notice`: it starts a turn |
+| `system` / `turn_duration` | `turn_end` |
+| `attachment` / `read_truncation_notice` | `info` with the lines that were read |
 
 **Codex records** (`event_msg` only; `response_item` repeats them with injected context)
 
 | Record | Items |
 |---|---|
-| `item_completed` / `UserMessage`, `AgentMessage` | `user`, `assistant`; `skill` blocks give nothing |
-| `item_completed` / `CommandExecution` | `tool` (run, without the `bash -lc` wrapper) + `tool_result`; error if the exit code is not 0 |
-| `item_completed` / `FileChange` | `tool` (edit; file names, diffs as input) + `tool_result` |
+| `item_completed` / `UserMessage`, `AgentMessage`, `Plan` | `user`, `assistant`, `assistant`; `skill` blocks give nothing. The answer to an async question, `<send_user_message_question_reply>`, is `info` "Answered: …" |
+| `item_completed` / `Reasoning` | `thought` with its summary; none without one |
+| `item_completed` / `CommandExecution` | `tool` (run, without the `bash -lc` wrapper) + `tool_result` with `exitCode` and `durationMs`; error if the exit code is not 0. A declined one has no output or code: its text is the status |
+| `item_completed` / `FileChange` | `tool` (edit; file names) + `tool_result` with one `diff` of all files, each under a heading. An added or deleted file counts all its lines |
 | `item_completed` / `McpToolCall`, `Extension`, `ImageView`, `CollabAgentToolCall` | `tool`, + `tool_result` when there is a result |
 | `item_completed` / `ContextCompaction` | `notice` "Conversation compacted" |
+| `item_completed` / `SubAgentActivity` | `info` when it starts, completes or is interrupted; none for `interacted`, the talk between agents |
+| `item_completed` / another type | `info` "Not shown: <type>" |
+| `task_complete` | `turn_end` when it has `duration_ms` |
 | `turn_aborted` | `interrupted` when that is the reason, else `notice` |
 | `error` | `notice` with the message |
 
-Every other record gives none. Codex logs a command when it completes, so a running
+A path can be a `file:` URL; items have the plain path. Every other record gives none:
+bookkeeping, settings, tokens, file history, `pr-link`, and records of sub-agents. Codex logs a command when it completes, so a running
 or interrupted one is not in the transcript.
 
 -> See: [src/lib/core/agent/providers/transcript.ts](../../../cli/src/lib/core/agent/providers/transcript.ts), [src/lib/core/agent/providers/transcript-items.ts](../../../cli/src/lib/core/agent/providers/transcript-items.ts), [exports.md](exports.md)

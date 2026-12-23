@@ -540,6 +540,13 @@ export async function fetchSessionText(name: string, signal?: AbortSignal): Prom
   return r.text
 }
 
+/** False for a folder too: it has no content to show. */
+export async function fileExists(projectName: string, filePath: string, worktree?: string | null): Promise<boolean> {
+  const res = await fetch(`${API}${appendWorktree(`/files/${encodeURIComponent(projectName)}/content?path=${encodeURIComponent(filePath)}`, worktree)}`)
+  await res.body?.cancel()
+  return res.status !== 404 && res.status !== 400
+}
+
 export async function saveFileContent(projectName: string, filePath: string, content: string, baseRevision?: number, worktree?: string | null): Promise<{ revision: number }> {
   const res = await fetch(`${API}${appendWorktree(`/files/${encodeURIComponent(projectName)}/content?path=${encodeURIComponent(filePath)}`, worktree)}`, {
     method: 'PUT',

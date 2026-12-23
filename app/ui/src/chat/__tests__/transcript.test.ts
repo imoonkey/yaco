@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  isAnswered, mergeNewer, mergeOlder, toBlocks, toolGroupLabel, unsettled, visibleTail,
+  callsOf, isAnswered, lastEvent, mergeNewer, openTurnStart, mergeOlder, toBlocks, toolGroupLabel, unsettled, visibleTail,
   type ChatItem, type ChatPage, type SentMessage, type ToolAction, type ToolCall, type Transcript,
 } from '../transcript'
 
@@ -9,6 +9,9 @@ const tool = (offset: number, callId: string, action: ToolAction = 'run', summar
   ({ key: `${offset}:0`, ts: null, kind: 'tool', callId, action, name: 'T', summary, input: '' })
 const result = (offset: number, callId: string, isError = false): ChatItem =>
   ({ key: `${offset}:0`, ts: null, kind: 'tool_result', callId, text: 'out', isError })
+const interrupted = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'interrupted' })
+const info = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'info', text: 'i' })
+const turnEnd = (offset: number, durationMs = 60_000): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'turn_end', durationMs })
 const page = (start: number, end: number, items: ChatItem[], logId: string | null = 'log'): ChatPage => ({ logId, start, end, items })
 
 const held = (...args: Parameters<typeof page>): Transcript => ({ ...page(...args), epoch: 7 })
@@ -45,7 +48,7 @@ describe('tool groups', () => {
   it('makes one block of consecutive calls and pairs results by id', () => {
     const blocks = toBlocks([user(1), tool(2, 'a'), result(3, 'a'), tool(4, 'b'), user(5), result(6, 'b', true), tool(7, 'c')])
     expect(blocks.map(b => b.kind)).toEqual(['message', 'tools', 'message', 'tools'])
-    const calls = blocks.flatMap(b => (b.kind === 'tools' ? b.calls : []))
+    const calls = blocks.flatMap(b => (b.kind === 'tools' ? callsOf(b.steps) : []))
     expect(calls.map(c => [c.tool.callId, c.result?.isError])).toEqual([['a', false], ['b', true], ['c', undefined]])
   })
   it('drops a result whose call is not loaded, and does not split a group on it', () => {
@@ -54,11 +57,62 @@ describe('tool groups', () => {
   })
   it('labels a group by what its calls did', () => {
     const calls = (...tools: [ToolAction, string][]): ToolCall[] =>
-      tools.map(([action, summary], i) => ({ tool: tool(i, `c${i}`, action, summary) as ToolCall['tool'] }))
+      tools.map(([action, summary], i) => ({
+        tool: tool(i, `c${i}`, action, summary) as ToolCall['tool'], result: result(i, `c${i}`) as ToolCall['result'],
+      }))
     expect(toolGroupLabel(calls(['run', 'ls']))).toBe('Ran 1 command')
     expect(toolGroupLabel(calls(['edit', 'a.ts'], ['run', 'x'], ['edit', 'a.ts'], ['run', 'y'])))
       .toBe('Ran 2 commands, made 2 edits')
     expect(toolGroupLabel(calls(['read', 'x'], ['other', 'y']))).toBe('Looked up 1 item, used 1 tool')
+  })
+})
+
+describe('a call with no result', () => {
+  const label = (...items: ChatItem[]) => {
+    const [block] = toBlocks(items)
+    return block?.kind === 'tools' ? toolGroupLabel(block.steps) : null
+  }
+  it('is not said to be done', () => {
+    expect(label(tool(1, 'a'))).toBe('Requested 1 command')
+    expect(label(tool(1, 'a'), result(2, 'a'), tool(3, 'b'), tool(4, 'c', 'edit'))).toBe('Ran 1 command, requested 1 command, requested 1 edit')
+    expect(label(tool(1, 'a', 'read'), tool(2, 'b', 'other'))).toBe('Requested 1 item, requested 1 tool')
+  })
+  it('is not said to be done when it was declined, but is when it ran and failed', () => {
+    expect(label(tool(1, 'a'), result(2, 'a', true))).toBe('Requested 1 command')
+    expect(label(tool(1, 'a'), { ...result(2, 'a', true), exitCode: 2 } as ChatItem)).toBe('Ran 1 command')
+    expect(label(tool(1, 'a', 'edit'), { ...result(2, 'a', true), exitCode: 2 } as ChatItem)).toBe('Requested 1 edit')
+  })
+  it('can still get one after the end of the last finished turn only', () => {
+    expect(openTurnStart([user(1), tool(2, 'a')])).toBe(0)
+    expect(openTurnStart([tool(2, 'a'), interrupted(3), user(4), tool(5, 'b')])).toBe(3)
+    expect(openTurnStart([tool(2, 'a'), interrupted(3), tool(5, 'b'), turnEnd(6)])).toBe(6)
+  })
+})
+
+describe('thoughts', () => {
+  const thought = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'thought', text: 't' })
+  it('do not part a run of calls, and count as none', () => {
+    const blocks = toBlocks([tool(1, 'a'), result(2, 'a'), thought(3), tool(4, 'b'), result(5, 'b')])
+    expect(blocks).toHaveLength(1)
+    expect(blocks[0]!.kind === 'tools' && [blocks[0]!.steps.length, toolGroupLabel(blocks[0]!.steps)]).toEqual([3, 'Ran 2 commands'])
+  })
+  it('alone say what they are', () => {
+    const [block] = toBlocks([user(1), thought(2)]).slice(1)
+    expect(block!.kind === 'tools' && toolGroupLabel(block!.steps)).toBe('Thought')
+  })
+})
+
+describe('the end of a turn', () => {
+  it('has a line from 10 s on', () => {
+    expect(toBlocks([user(1), turnEnd(2, 9_999)])).toHaveLength(1)
+    expect(toBlocks([user(1), turnEnd(2, 10_000)])).toHaveLength(2)
+  })
+})
+
+describe('the last event', () => {
+  it('is not a line beside the conversation, nor the end of the turn', () => {
+    expect(lastEvent(page(0, 9, [user(1), interrupted(2), info(3), turnEnd(4)]))?.kind).toBe('interrupted')
+    expect(lastEvent(page(0, 9, [info(3)]))).toBeUndefined()
   })
 })
 
@@ -125,6 +179,9 @@ describe('sent messages', () => {
     expect(ids(unsettled([{ ...command, queued: true }], compacted))).toEqual([1])
     expect(ids(unsettled([{ ...command, state: 'sending' }], compacted))).toEqual([1])
     expect(ids(unsettled([sent(1, 'go')], compacted))).toEqual([1])
+  })
+  it('does not settle a command on a line beside the conversation or the end of a turn', () => {
+    expect(ids(unsettled([sent(1, '/new')], page(0, 200, [info(120), turnEnd(130)])))).toEqual([1])
   })
   it('drops all messages when the log changes', () => {
     expect(ids(unsettled([sent(1, '/clear')], page(0, 10, [], 'next')))).toEqual([])
