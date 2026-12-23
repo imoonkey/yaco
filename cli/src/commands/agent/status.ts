@@ -1,5 +1,5 @@
 import { capturePane, isTmuxAvailable, checkSessionAlive, getAgentPid, isProcessAlive, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
-import { isIdle } from "../../lib/core/agent/providers/idle.ts";
+import { isIdle, showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { turnStateFromTranscript, type TranscriptTurnState } from "../../lib/core/agent/providers/output.ts";
 import { getProvider, hasProvider, listProviders } from "../../lib/core/agent/providers/index.ts";
 import { isResolvedSessionId, recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
@@ -197,7 +197,7 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
       const ts = await turnStateFromTranscript(backfilled);
       // Claude logs a `/compact` only when it is done: until then the log ends with the
       // turn before it, and only the screen shows the work.
-      if (ts?.status === "idle" && !ts.idleReason && isPaneBusy(handle)) {
+      if (ts?.status === "idle" && isPaneBusy(handle)) {
         return { dead: false, state: backfilled, persist: changed ? backfilled : null, stamp };
       }
       if (ts) {
@@ -248,7 +248,7 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
 
 function isPaneBusy(handle: string): boolean {
   try {
-    return !isIdle(capturePane(handle, 15));
+    return showsBusy(capturePane(handle, 15));
   } catch {
     return false; // No screen to contradict the log.
   }

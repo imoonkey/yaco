@@ -81,6 +81,14 @@ describe('sent messages', () => {
     expect(ids(unsettled([...second, sent(3, 'other')], now))).toEqual([2, 3])
     expect(ids(unsettled(second, page(0, 300, [user(120, 'go'), user(200, 'go')])))).toEqual([])
   })
+  it('does not match before the log is read back to where the message was sent', () => {
+    const waiting = [sent(1, 'go'), sent(2, 'go')]
+    const newest = page(500, 600, [user(510, 'go')])
+    expect(unsettled(waiting, newest)).toBe(waiting)
+    expect(ids(unsettled(waiting, page(0, 600, [user(100, 'go'), user(510, 'go')])))).toEqual([])
+    const given = waiting.map(m => ({ ...m, state: 'unconfirmed' as const }))
+    expect(ids(unsettled(given, newest))).toEqual([2])
+  })
   it('settles all messages that the agent took as one', () => {
     const waiting = [sent(1, '/compact'), sent(2, 'one'), sent(3, 'two\nlines'), sent(4, 'three', 250)]
     const log = page(0, 300, [user(200, 'one\ntwo\nlines')])

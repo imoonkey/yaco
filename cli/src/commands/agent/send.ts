@@ -14,11 +14,17 @@ const SEND_LOCK_TIMEOUT_MS = 5000;
 
 const takesText = (state: SessionState | null) => state?.status === "idle" || state?.status === "processing";
 
+export interface SendOptions {
+  /** Refuse unless the session is `idle` or `processing`, so that the message never
+   *  answers a dialog. Without it a message can answer a question. */
+  ifReady?: boolean;
+}
+
 /** One sender at a time for each session, over all processes: the look at the input
  *  box, the paste and the Enter are several steps. */
-export function sendExclusive(name: string, message: string): Promise<void> {
+export function sendExclusive(name: string, message: string, opts: SendOptions = {}): Promise<void> {
   validateName(name);
-  return withLock(join(stateDir(), `.send-${name}`), () => send(name, message), {
+  return withLock(join(stateDir(), `.send-${name}`), () => send(name, message, opts), {
     timeoutMs: SEND_LOCK_TIMEOUT_MS,
     command: "yaco agent send",
   });
@@ -39,7 +45,7 @@ function assertNoTypedInput(name: string, providerId: string): void {
   }
 }
 
-export function send(name: string, message: string): void {
+export function send(name: string, message: string, { ifReady = false }: SendOptions = {}): void {
   validateName(name);
   if (!hasSession(name)) {
     throw new Error(`Session "${name}" not found`);
@@ -58,9 +64,10 @@ export function send(name: string, message: string): void {
     assertNoTypedInput(name, state.provider);
     // The look takes time, and Enter would accept a dialog that opened meanwhile.
     state = readState(name);
-    if (!takesText(state)) {
-      throw new CliError(ErrCode.CONFLICT, `the session is now ${state?.status ?? "gone"}`);
-    }
+    ifReady = true;
+  }
+  if (ifReady && !takesText(state)) {
+    throw new CliError(ErrCode.CONFLICT, `the session is ${state?.status ?? "gone"}; answer it in its terminal`);
   }
   const previousStatus = state?.status;
   const previousReason = state?.blockReason;

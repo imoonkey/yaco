@@ -190,10 +190,10 @@ app.post('/:handle/send', async (c) => {
     return fail(c, 409, `session is ${state.status}; answer it in its terminal`)
   }
   try {
-    await sendToSession(handle, text)
+    await sendToSession(handle, text, { ifReady: true })
     return c.json({})
   } catch (e) {
-    // Text that somebody typed waits in the input box; nothing was sent.
+    // The input box holds typed text, or a dialog opened since: nothing was sent.
     if (e instanceof YacoCommandError && e.code === 'CONFLICT') return fail(c, 409, e.reason)
     return fail(c, 500, e instanceof Error ? e.message : String(e))
   }

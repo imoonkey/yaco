@@ -3,20 +3,18 @@
 // of view or tab keeps it. The draft and the sent messages are also in localStorage,
 // so a reload keeps them: a message that waits in the TUI may be in no log.
 import { useCallback, useSyncExternalStore } from 'react'
-import type { SentMessage } from './transcript'
+import type { SentMessage, Transcript } from './transcript'
 
 export interface ChatSession {
   draft: string
   sent: SentMessage[]
-  /** The log that was read last; `sent` is checked against it. */
-  logId: string | null
-  /** How far back that log was read. */
-  readFrom: number
+  /** What was read last of the log; `sent` is checked against it. */
+  page: Transcript | null
   /** The state of the session in which Stop was tapped; null when it can be again. */
   stoppedAt: string | null
 }
 
-const EMPTY: ChatSession = { draft: '', sent: [], logId: null, readFrom: 0, stoppedAt: null }
+const EMPTY: ChatSession = { draft: '', sent: [], page: null, stoppedAt: null }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()
 

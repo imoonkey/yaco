@@ -118,7 +118,7 @@ describe('POST /:handle/send', () => {
   it.each(['--json is a flag\n  second line\n', '-n', '--stdin'])('sends %j verbatim through stdin', async (text) => {
     writeState('worker', 'idle')
     expect((await post('/worker/send', { text })).status).toBe(200)
-    expect(recorded('yaco.argv')).toBe('agent\nsend\nworker\n--stdin\n--json\n')
+    expect(recorded('yaco.argv')).toBe('agent\nsend\nworker\n--stdin\n--if-ready\n--json\n')
     expect(recorded('yaco.stdin')).toBe(text)
   })
 

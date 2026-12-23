@@ -58,6 +58,7 @@ Usage:
   yaco agent start <provider> [-n|--name <handle>] [--wait [--timeout-ms <ms>]] [--json] [-- ...passthrough]
   yaco agent send <name> "message" [--wait [--timeout-ms <ms>]]
   yaco agent send <name> --stdin                (read message from stdin)
+                          [--if-ready]         (refuse unless idle or processing)
   yaco agent wait <name> (--from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]
   yaco agent capture <name> [--lines <n>] [--strip-ansi true|false]
   yaco agent list [--all] [--path <p>] [--reconcile] [--json]
@@ -110,6 +111,7 @@ interface ParsedSubArgs {
     json: boolean;
     path?: string;
     stdin: boolean;
+    ifReady: boolean;
     reconcile: boolean;
   };
 }
@@ -121,6 +123,7 @@ function emptyOpts(): ParsedSubArgs["options"] {
     stripAnsi: true,
     json: false,
     stdin: false,
+    ifReady: false,
     reconcile: false,
   };
 }
@@ -149,6 +152,8 @@ function parseSubArgs(argv: string[]): ParsedSubArgs {
       parsed.options.json = true;
     } else if (arg === "--stdin") {
       parsed.options.stdin = true;
+    } else if (arg === "--if-ready") {
+      parsed.options.ifReady = true;
     } else if (arg === "--reconcile") {
       parsed.options.reconcile = true;
     } else if (arg === "--lines") {
@@ -368,11 +373,11 @@ export async function handleAgent(
         // turn); it fails rather than risk replaying an old final answer when a
         // resolved session's cursor is only momentarily unresolved.
         const origin = await resolveSendWaitOrigin(name);
-        await sendExclusive(name, message);
+        await sendExclusive(name, message, { ifReady: parsed.options.ifReady });
         const result = await waitForAgentCompletion(name, origin, { timeoutMs: parsed.options.timeoutMs });
         return dual(parsed.options.json || opts.json, result, () => result.text);
       }
-      await sendExclusive(name, message);
+      await sendExclusive(name, message, { ifReady: parsed.options.ifReady });
       return dual(
         parsed.options.json || opts.json,
         { sent: { name, length: message.length } },

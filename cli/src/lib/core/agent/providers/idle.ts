@@ -34,6 +34,12 @@ function relevantOutputWindow(output: string, tail: number = 40): string {
   return lines.slice(-tail).join("\n");
 }
 
+/** True when the live UI area (last ~12 lines) shows a busy indicator. */
+export function showsBusy(output: string): boolean {
+  const liveTail = relevantOutputWindow(output, 12);
+  return BUSY_PATTERNS.some((pat) => pat.test(liveTail));
+}
+
 /** True when the rendered pane shows an idle prompt and no live busy indicator. */
 export function isIdle(output: string): boolean {
   const lastLines = relevantOutputWindow(output);
@@ -42,7 +48,6 @@ export function isIdle(output: string): boolean {
   // lines). The MCP-boot "(0s · esc to interrupt)" line scrolls up into
   // history once the prompt comes back; it stays detectable in the broader
   // 40-line window for many seconds, which would otherwise mask idle.
-  const liveTail = relevantOutputWindow(output, 12);
-  if (BUSY_PATTERNS.some((pat) => pat.test(liveTail))) return false;
+  if (showsBusy(output)) return false;
   return ALL_IDLE_PATTERNS.some((pat) => pat.test(lastLines));
 }

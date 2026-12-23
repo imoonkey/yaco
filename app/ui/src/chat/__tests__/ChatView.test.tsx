@@ -57,7 +57,7 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   })
-  updateChatSession('a-1', () => ({ draft: '', sent: [], logId: null, readFrom: 0, stoppedAt: null }))
+  updateChatSession('a-1', () => ({ draft: '', sent: [], page: null, stoppedAt: null }))
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
   api.sendToSession.mockReset().mockResolvedValue(undefined)
@@ -413,6 +413,63 @@ describe('a message that waits its turn', () => {
     await tick()
     expect(screen.queryByRole('alert')).toBeNull()
   })
+})
+
+it('a joined record that is read before the answer to the last send settles both', async () => {
+  mount({ status: 'processing' })
+  await tick()
+  type('one')
+  enter()
+  await tick()
+  let arrive = () => {}
+  api.sendToSession.mockReturnValue(new Promise<void>((resolve) => { arrive = resolve }))
+  type('two')
+  enter()
+  log = { ...log, items: [...log.items, user(10, 'one\ntwo')], end: 20 }
+  await tick(1000)
+  expect(screen.getAllByTestId('chat-sent')).toHaveLength(2)
+  arrive()
+  await tick()
+  expect(screen.queryByTestId('chat-sent')).toBeNull()
+})
+
+it('a slow history read holds the 15 s back', async () => {
+  updateChatSession('a-1', () => ({ sent: [{ id: 1, text: 'go', state: 'pending', queued: true, logId: 'log', after: 10 }] }))
+  log = { items: [user(10, 'go'), user(500, 'newest')], start: 500, end: 600, logId: 'log' }
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => {
+    if (cursor && 'before' in cursor) await held
+    return servePage(name, cursor)
+  })
+  mount()
+  await tick(30_000)
+  expect(screen.getByTestId('chat-sent').getAttribute('data-state')).toBe('pending')
+  release()
+  await tick()
+  expect(screen.queryByTestId('chat-sent')).toBeNull()
+})
+
+it('a Stop and a send wait for each other', async () => {
+  let arrive = () => {}
+  api.sendToSession.mockReturnValue(new Promise<void>((resolve) => { arrive = resolve }))
+  let stopped = (_: { inputHeld: boolean }) => {}
+  api.interruptSession.mockReturnValue(new Promise((resolve) => { stopped = resolve }))
+  mount({ status: 'processing' })
+  await tick()
+  type('one')
+  enter()
+  expect(button('Stop').disabled).toBe(true)
+  arrive()
+  await tick()
+  fireEvent.click(button('Stop'))
+  type('two')
+  enter()
+  expect(button('Send').disabled).toBe(true)
+  expect(api.sendToSession).toHaveBeenCalledTimes(1)
+  stopped({ inputHeld: false })
+  await tick()
+  expect(button('Send').disabled).toBe(false)
 })
 
 it('what waited at such a Stop is not Queued any more, also after a reload', async () => {

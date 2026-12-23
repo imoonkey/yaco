@@ -37,7 +37,7 @@ const BOX_RULES = new Map<string, BoxRules>([
   }],
   // Its typed text has an explicit colour of the terminal theme, which can be gray.
   // A menu row (`› 1. Yes`) reads as typed text, so an open menu is an occupied box.
-  ["codex", { prompt: /^\s*›/, end: /^$/, isPlaceholder: (style) => style.dim, fixedHints: null }],
+  ["codex", { prompt: /^›/, end: /^$/, isPlaceholder: (style) => style.dim, fixedHints: null }],
 ]);
 
 /** The live screen: a prompt further up is history. */

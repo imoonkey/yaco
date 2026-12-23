@@ -10,7 +10,7 @@ import { setAgentView } from './agentView'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 import { getChatSession, joinDraft, updateChatSession, useChatSession } from './sessionStore'
-import { unsettled, type Transcript } from './transcript'
+import { isCovered, unsettled, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
 
@@ -46,17 +46,17 @@ export interface ChatViewProps {
 
 export function ChatView({ session, isMobile, visible, focused, insertText, insertKey }: ChatViewProps) {
   const { name, status } = session
-  const { draft, sent, readFrom, stoppedAt } = useChatSession(name)
+  const { draft, sent, page: lastRead, stoppedAt } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
   const settle = useCallback((page: Transcript) => {
-    updateChatSession(name, s => ({ sent: unsettled(s.sent, page), logId: page.logId, readFrom: page.start }))
+    updateChatSession(name, s => ({ sent: unsettled(s.sent, page), page }))
   }, [name])
   const { page, failed } = useChatTranscript(name, {
     visible,
     busy: status === 'processing' || sent.some(m => m.state !== 'unconfirmed'),
     // A message can be logged while the page is away, further back than the newest page.
-    wantOlder: nearStart || sent.some(m => m.state === 'pending' && m.after < readFrom),
+    wantOlder: nearStart || sent.some(m => lastRead !== null && !isCovered(m, lastRead)),
     onRead: settle,
   })
 
@@ -72,11 +72,13 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
 
   // --- Send -----------------------------------------------------------------
 
-  // Two sends at a time would type into one input box at the same time.
+  // One at a time: two sends would type into one input box, and the Escape of a Stop
+  // could fall between a paste and its Enter.
   const sending = sent.some(m => m.state === 'sending')
+  const [stopping, setStopping] = useState(false)
 
   const send = async () => {
-    if (!page || sending) return
+    if (!page || sending || stopping) return
     const id = nextId++
     setError(null)
     setHeldAt(null)
@@ -85,13 +87,10 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
     }))
     try {
       await sendToSession(name, draft)
-      updateChatSession(name, s => ({
-        sent: s.sent.flatMap(m => {
-          if (m.id !== id) return m
-          // Confirmed on the way, or by nothing any more: the log changed.
-          return m.seen || (m.logId !== null && m.logId !== s.logId) ? [] : { ...m, state: 'pending' as const }
-        }),
-      }))
+      updateChatSession(name, (s) => {
+        const answered = s.sent.flatMap(m => (m.id !== id ? m : m.seen ? [] : { ...m, state: 'pending' as const }))
+        return { sent: s.page ? unsettled(answered, s.page) : answered }
+      })
     } catch (e) {
       // A request can fail after its text arrived, but a refusal comes before it.
       const refused = e instanceof ApiError && e.status < 500
@@ -114,6 +113,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
   const stateKey = `${session.statusEnteredAt} ${lastItem?.key}`
   const stop = async () => {
     setError(null)
+    setStopping(true)
     updateChatSession(name, () => ({ stoppedAt: stateKey }))
     setTimeout(() => updateChatSession(name, s => ({
       stoppedAt: s.stoppedAt === stateKey ? null : s.stoppedAt,
@@ -129,6 +129,8 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
     } catch (e) {
       // 409: the turn ended before the tap arrived.
       if (!(e instanceof ApiError && e.status === 409)) setError(`Could not stop: ${errorText(e)}`)
+    } finally {
+      setStopping(false)
     }
   }
 
@@ -156,7 +158,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
             {failed ? 'Cannot load the chat. Trying again…' : 'Loading chat…'}
           </div>
         )}
-      {status === 'idle' && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
+      {status === 'idle' && page && sent.map(m => m.state === 'pending' && isCovered(m, page) && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
         {status === 'blocked' && <BlockedCard session={session} />}
         {error && (
@@ -173,9 +175,9 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
           onSend={() => void send()}
           onStop={working ? () => void stop() : null}
           onTab={takeSuggestion}
-          stopDisabled={stoppedAt === stateKey}
+          stopDisabled={sending || stoppedAt === stateKey}
           disabled={!page || !ACCEPTS_TEXT.has(status)}
-          sending={sending}
+          sending={sending || stopping}
           placeholder={status === 'blocked' ? 'Answer in Terminal first' : 'Message'}
           status={suggestion !== null && takeSuggestion
             ? <SuggestedReply text={suggestion} onTake={takeSuggestion} tabKey={!isMobile} />

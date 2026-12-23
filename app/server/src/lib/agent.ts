@@ -247,11 +247,11 @@ export async function fetchAllSessionsFromCli(
 
 /** Send a message to an agent session via `yaco agent send`. The text goes
  *  through stdin: as an argument, one that starts with `-` parses as a flag. */
-export async function sendToSession(handle: string, message: string): Promise<void> {
+export async function sendToSession(handle: string, message: string, { ifReady = false } = {}): Promise<void> {
   validateSessionName(handle)
   // execSync.*'yaco agent send <handle> --stdin --json'
   await runYacoAgentJson(
-    ['agent', 'send', handle, '--stdin', '--json'],
+    ['agent', 'send', handle, '--stdin', ...(ifReady ? ['--if-ready'] : []), '--json'],
     YACO_AGENT_SEND_TIMEOUT_MS,
     'agent send',
     message,

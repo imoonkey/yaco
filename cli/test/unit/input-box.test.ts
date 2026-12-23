@@ -48,6 +48,7 @@ describe("typed text", () => {
     // The box is gray while Claude works; the typed text on its second line is not.
     ["claude", claude("\x1b[38;5;240m❯\u00a0\n  \x1b[39mtyped below"), "typed below"],
     ["codex", codex(`${CODEX_GLYPH}K-one: reply GAMMA.\n  K-two: reply DELTA.`), "K-one: reply GAMMA.\nK-two: reply DELTA."],
+    ["codex", codex(`${CODEX_GLYPH}first\n  ›`), "first\n›"],
     // A theme whose text colour is a pure gray.
     ["codex", codex("\x1b[1m›\x1b[0m\x1b[38;2;90;90;90m typed"), "typed"],
     ["codex", "› 1. Trust and continue\n  2. Exit", "1. Trust and continue\n2. Exit"],

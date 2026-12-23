@@ -378,15 +378,19 @@ describe("G8: reconcile stale-detection consistency", () => {
     expect(readState(handle)?.status).toBe("processing");
   });
 
+  const COMPACTING = "✢ Compacting conversation… (45s · ↓ 2.1k tokens)\n\n❯\u00a0Press up to edit queued messages\n  esc to interrupt";
+  const INTERRUPTED = JSON.stringify({ type: "user", message: { content: "[Request interrupted by user]" } });
   it.each([
-    ["processing", "✢ Compacting conversation… (45s · ↓ 2.1k tokens)\n\n❯\u00a0Press up to edit queued messages\n  esc to interrupt"],
-    ["idle", "● Done\n\n❯\u00a0"],
-  ])("reads a stale Claude session as %s when its log says idle and its screen is %j", async (expected, screen) => {
-    const handle = `${TEST_PREFIX}-g8-compact-${expected}`;
+    ["processing", COMPACTING, claudeAssistantLine("end_turn")],
+    ["processing", COMPACTING, INTERRUPTED],
+    ["idle", "● Done\n\n❯\u00a0", claudeAssistantLine("end_turn")],
+    ["idle", "a draft so long that it hides the prompt", claudeAssistantLine("end_turn")],
+  ])("reads a stale Claude session as %s on the screen %j when its log says idle", async (expected, screen, lastLine) => {
+    const handle = `${TEST_PREFIX}-g8-compact`;
     trackHandle(handle);
     const state = makeState({ handle, provider: "claude", status: "processing", sessionId: `claude-${handle}` });
     writeState(state);
-    writeClaudeTranscript(state, [claudeAssistantLine("end_turn")]);
+    writeClaudeTranscript(state, [lastLine]);
     utimesSync(statePath(handle), new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
     m.config.captureOutput = screen;
 
@@ -708,6 +712,19 @@ describe("G10: send optimistic processing hint", () => {
     expect(() => send(handle, "test")).toThrow(expect.objectContaining({ code: "CONFLICT" }));
     expect(m.sendKeysCaptures).toHaveLength(0);
     expect(readState(handle)?.status).toBe("blocked");
+  });
+
+  it("with ifReady does not answer a dialog that opened while another sender held the lock", async () => {
+    const handle = `${TEST_PREFIX}-g10-ready`;
+    trackHandle(handle);
+    writeState(makeState({ handle, status: "processing" }));
+    const other = await acquireLock(join(stateDir(), `.send-${handle}`));
+
+    const sent = sendExclusive(handle, "test", { ifReady: true });
+    writeState(makeState({ handle, status: "blocked", blockReason: "permission" }));
+    other.release();
+    await expect(sent).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(m.sendKeysCaptures).toHaveLength(0);
   });
 
   it("waits for another sender of the same session", async () => {
