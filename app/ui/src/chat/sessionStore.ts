@@ -12,9 +12,11 @@ export interface ChatSession {
   page: Transcript | null
   /** The state of the session in which Stop was tapped; null when it can be again. */
   stoppedAt: string | null
+  /** A Stop is on its way to the terminal. */
+  stopping: boolean
 }
 
-const EMPTY: ChatSession = { draft: '', sent: [], page: null, stoppedAt: null }
+const EMPTY: ChatSession = { draft: '', sent: [], page: null, stoppedAt: null, stopping: false }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()
 

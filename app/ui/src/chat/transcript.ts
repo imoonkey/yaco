@@ -120,9 +120,12 @@ export interface SentMessage {
   seen?: true
 }
 
-/** `page` reaches back to where the message was sent, or nobody waits for that. */
+/** `page` reaches back to where the message was sent, or nobody waits for that: it is
+ *  given up, or was sent to another log. */
 export const isCovered = (message: SentMessage, page: ChatPage): boolean =>
-  message.state === 'unconfirmed' || message.after >= page.start
+  message.state === 'unconfirmed'
+  || (message.logId !== null && message.logId !== page.logId)
+  || message.after >= page.start
 
 const normalized = (text: string) => text.replace(/\s+/g, ' ').trim()
 
@@ -132,12 +135,13 @@ const normalized = (text: string) => text.replace(/\s+/g, ' ').trim()
  *  submits what waited during a `/compact` as one message. A new log drops them, because their offsets say nothing
  *  about it, but not one that is still on its way: its text may have to come back.
  *  A message sent before there was a log belongs to the first one. A waiting message is
- *  not matched before the log is read back to where it was sent: a record of a later one
- *  with the same text would settle it. */
+ *  not matched before the log is read back to where it was sent, and neither are those
+ *  after it: they could take each other's record. */
 export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
   let floor = 0
   /** Messages before this index are settled by a record of several. */
   let joined = 0
+  const uncovered = sent.findIndex(message => !isCovered(message, page))
   const recordOf = (text: string, after: number) => page.items.find(item =>
     item.kind === 'user' && offsetOf(item) >= after && normalized(item.text) === text)
 
@@ -145,7 +149,7 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
     if (i < joined) return []
     const sending = message.state === 'sending'
     if (message.logId !== null && message.logId !== page.logId) return sending ? [message] : []
-    if (message.seen || !isCovered(message, page)) return [message]
+    if (message.seen || (uncovered !== -1 && i >= uncovered)) return [message]
     const after = Math.max(message.after, floor)
     const text = normalized(message.text)
     const match = recordOf(text, after)

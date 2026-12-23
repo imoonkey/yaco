@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSession } from '../../types'
 import { ApiError } from '../../lib/apiError'
 import { ChatView, type ChatViewProps } from '../ChatView'
-import { updateChatSession } from '../sessionStore'
+import { getChatSession, updateChatSession } from '../sessionStore'
 import type { ChatItem, ChatPage } from '../transcript'
 
 const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn() }))
@@ -57,7 +57,7 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   })
-  updateChatSession('a-1', () => ({ draft: '', sent: [], page: null, stoppedAt: null }))
+  updateChatSession('a-1', () => ({ draft: '', sent: [], page: null, stoppedAt: null, stopping: false }))
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
   api.sendToSession.mockReset().mockResolvedValue(undefined)
@@ -433,6 +433,54 @@ it('a joined record that is read before the answer to the last send settles both
   expect(screen.queryByTestId('chat-sent')).toBeNull()
 })
 
+it('a joined record settles both also when the answer to the last send is lost', async () => {
+  mount({ status: 'processing' })
+  await tick()
+  type('one')
+  enter()
+  await tick()
+  let lose = (_: Error) => {}
+  api.sendToSession.mockReturnValue(new Promise((_, reject) => { lose = reject }))
+  type('two')
+  enter()
+  log = { ...log, items: [...log.items, user(10, 'one\ntwo')], end: 20 }
+  await tick(1000)
+  lose(new Error('connection lost'))
+  await tick()
+  expect(screen.queryByTestId('chat-sent')).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(input().value).toBe('')
+})
+
+it('a lost send gives its text back when the log changed meanwhile', async () => {
+  let lose = (_: Error) => {}
+  api.sendToSession.mockReturnValue(new Promise((_, reject) => { lose = reject }))
+  mount()
+  await tick()
+  type('one')
+  enter()
+  log = { items: [], start: 0, end: 5, logId: 'next' }
+  await tick(1000)
+  lose(new Error('connection lost'))
+  await tick()
+  expect(input().value).toBe('one')
+})
+
+it('lets go of the history of a closed chat, unless a message waits for it', async () => {
+  const first = mount()
+  await tick()
+  expect(getChatSession('a-1').page).not.toBeNull()
+  first.unmount()
+  expect(getChatSession('a-1').page).toBeNull()
+  const second = mount({ status: 'processing' })
+  await tick()
+  type('one')
+  enter()
+  await tick()
+  second.unmount()
+  expect(getChatSession('a-1').page).not.toBeNull()
+})
+
 it('a slow history read holds the 15 s back', async () => {
   updateChatSession('a-1', () => ({ sent: [{ id: 1, text: 'go', state: 'pending', queued: true, logId: 'log', after: 10 }] }))
   log = { items: [user(10, 'go'), user(500, 'newest')], start: 500, end: 600, logId: 'log' }
@@ -455,7 +503,7 @@ it('a Stop and a send wait for each other', async () => {
   api.sendToSession.mockReturnValue(new Promise<void>((resolve) => { arrive = resolve }))
   let stopped = (_: { inputHeld: boolean }) => {}
   api.interruptSession.mockReturnValue(new Promise((resolve) => { stopped = resolve }))
-  mount({ status: 'processing' })
+  const view = mount({ status: 'processing' })
   await tick()
   type('one')
   enter()
@@ -463,6 +511,9 @@ it('a Stop and a send wait for each other', async () => {
   arrive()
   await tick()
   fireEvent.click(button('Stop'))
+  view.unmount() // The Stop is still out after a switch of view.
+  mount({ status: 'processing' })
+  await tick()
   type('two')
   enter()
   expect(button('Send').disabled).toBe(true)

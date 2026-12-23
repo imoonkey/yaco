@@ -9,7 +9,7 @@ import type { AgentSession, BlockReason, SessionStatus } from '../types'
 import { setAgentView } from './agentView'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
-import { getChatSession, joinDraft, updateChatSession, useChatSession } from './sessionStore'
+import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
 import { isCovered, unsettled, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
@@ -46,12 +46,14 @@ export interface ChatViewProps {
 
 export function ChatView({ session, isMobile, visible, focused, insertText, insertKey }: ChatViewProps) {
   const { name, status } = session
-  const { draft, sent, page: lastRead, stoppedAt } = useChatSession(name)
+  const { draft, sent, page: lastRead, stoppedAt, stopping } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
   const settle = useCallback((page: Transcript) => {
     updateChatSession(name, s => ({ sent: unsettled(s.sent, page), page }))
   }, [name])
+  // A visited chat does not hold its history in memory, unless a message waits for it.
+  useEffect(() => () => updateChatSession(name, s => (s.sent.length > 0 ? {} : { page: null })), [name])
   const { page, failed } = useChatTranscript(name, {
     visible,
     busy: status === 'processing' || sent.some(m => m.state !== 'unconfirmed'),
@@ -75,7 +77,6 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
   // One at a time: two sends would type into one input box, and the Escape of a Stop
   // could fall between a paste and its Enter.
   const sending = sent.some(m => m.state === 'sending')
-  const [stopping, setStopping] = useState(false)
 
   const send = async () => {
     if (!page || sending || stopping) return
@@ -85,21 +86,26 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
     updateChatSession(name, s => ({
       draft: '', sent: [...s.sent, { id, text: draft, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
+    /** What is open when the message itself has its answer. */
+    const answered = (s: ChatSession) => {
+      const open = s.sent.flatMap(m => (m.id !== id ? m : m.seen ? [] : { ...m, state: 'pending' as const }))
+      return s.page ? unsettled(open, s.page) : open
+    }
     try {
       await sendToSession(name, draft)
-      updateChatSession(name, (s) => {
-        const answered = s.sent.flatMap(m => (m.id !== id ? m : m.seen ? [] : { ...m, state: 'pending' as const }))
-        return { sent: s.page ? unsettled(answered, s.page) : answered }
-      })
+      updateChatSession(name, s => ({ sent: answered(s) }))
     } catch (e) {
-      // A request can fail after its text arrived, but a refusal comes before it.
+      // A request can fail after its text arrived, but a refusal comes before it. A new
+      // log says nothing about it.
+      const now = getChatSession(name)
       const refused = e instanceof ApiError && e.status < 500
-      const delivered = !refused && getChatSession(name).sent.some(m => m.id === id && m.seen)
+      const sameLog = page.logId === null || page.logId === now.page?.logId
+      const open = refused || !sameLog ? now.sent : answered(now)
+      const delivered = !open.some(m => m.id === id)
       updateChatSession(name, s => ({
-        sent: s.sent.filter(m => m.id !== id), draft: delivered ? s.draft : joinDraft(draft, s.draft),
+        sent: open.filter(m => m.id !== id), draft: delivered ? s.draft : joinDraft(draft, s.draft),
       }))
-      if (delivered) return
-      setError(`Not sent: ${errorText(e)}`)
+      if (!delivered) setError(`Not sent: ${errorText(e)}`)
     }
   }
   const dismiss = useCallback((id: number) => {
@@ -113,8 +119,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
   const stateKey = `${session.statusEnteredAt} ${lastItem?.key}`
   const stop = async () => {
     setError(null)
-    setStopping(true)
-    updateChatSession(name, () => ({ stoppedAt: stateKey }))
+    updateChatSession(name, () => ({ stoppedAt: stateKey, stopping: true }))
     setTimeout(() => updateChatSession(name, s => ({
       stoppedAt: s.stoppedAt === stateKey ? null : s.stoppedAt,
     })), STOP_LOCK_MS)
@@ -130,7 +135,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
       // 409: the turn ended before the tap arrived.
       if (!(e instanceof ApiError && e.status === 409)) setError(`Could not stop: ${errorText(e)}`)
     } finally {
-      setStopping(false)
+      updateChatSession(name, () => ({ stopping: false }))
     }
   }
 
@@ -158,7 +163,7 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
             {failed ? 'Cannot load the chat. Trying again…' : 'Loading chat…'}
           </div>
         )}
-      {status === 'idle' && page && sent.map(m => m.state === 'pending' && isCovered(m, page) && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
+      {status === 'idle' && page && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
         {status === 'blocked' && <BlockedCard session={session} />}
         {error && (

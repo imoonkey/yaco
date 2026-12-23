@@ -463,7 +463,9 @@ export function pasteChunks(text: string): string[] {
   });
 }
 
-export function sendKeys(handle: string, text: string): void {
+/** Paste `text` and press Enter. `beforeEnter` can throw to leave the text unsent: a
+ *  paste of many lines takes a while, and Enter accepts a dialog that opened. */
+export function sendKeys(handle: string, text: string, beforeEnter: () => void = () => {}): void {
   const bufferName = `multmux-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   try {
     // Bracketed paste keeps Codex slash-command autocomplete from consuming
@@ -478,6 +480,7 @@ export function sendKeys(handle: string, text: string): void {
     } catch { /* best-effort cleanup */ }
   }
 
+  beforeEnter();
   execTmux(["send-keys", "-t", paneTargetValue(handle), "Enter"]);
 }
 

@@ -86,6 +86,10 @@ describe('sent messages', () => {
     const newest = page(500, 600, [user(510, 'go')])
     expect(unsettled(waiting, newest)).toBe(waiting)
     expect(ids(unsettled(waiting, page(0, 600, [user(100, 'go'), user(510, 'go')])))).toEqual([])
+    // The second is covered, but its record can be that of the first.
+    const apart = [sent(1, 'go', 100), sent(2, 'go', 500)]
+    expect(unsettled(apart, newest)).toBe(apart)
+    expect(ids(unsettled(apart, page(0, 600, [user(510, 'go')])))).toEqual([2])
     const given = waiting.map(m => ({ ...m, state: 'unconfirmed' as const }))
     expect(ids(unsettled(given, newest))).toEqual([2])
   })

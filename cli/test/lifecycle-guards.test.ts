@@ -82,6 +82,8 @@ const m = vi.hoisted(() => ({
   hasSessionIdx: 0,
   resolveSessionIdCalls: 0,
   sendKeysCaptures: [] as Array<{ handle: string; stateAtCallTime: unknown }>,
+  duringPaste: null as (() => void) | null,
+  enters: 0,
   rawKeyCaptures: [] as Array<{ handle: string; key: string }>,
   responderCaptures: [] as Array<{ handle: string; stateAtCallTime: unknown }>,
 }));
@@ -101,6 +103,8 @@ function resetMocks(): void {
   m.hasSessionIdx = 0;
   m.resolveSessionIdCalls = 0;
   m.sendKeysCaptures = [];
+  m.duringPaste = null;
+  m.enters = 0;
   m.rawKeyCaptures = [];
   m.responderCaptures = [];
 }
@@ -118,7 +122,7 @@ const { nextHasSession, nextCheckSessionAlive, captureSendKeys } = vi.hoisted(()
     m.hasSessionIdx++;
     return m.config.hasSession[idx]!;
   },
-  captureSendKeys: (handle: string, _text?: string): void => {
+  captureSendKeys: (handle: string, _text?: string, beforeEnter: () => void = () => {}): void => {
     // G10: Snapshot state file at the moment sendKeys is called
     const path = join(stateDir(), `${handle}.json`);
     let state = null;
@@ -127,6 +131,9 @@ const { nextHasSession, nextCheckSessionAlive, captureSendKeys } = vi.hoisted(()
     }
     m.sendKeysCaptures.push({ handle, stateAtCallTime: state });
     if (m.config.sendKeysThrow) throw new Error("sendKeys mock failure");
+    m.duringPaste?.();
+    beforeEnter();
+    m.enters++;
   },
 }));
 
@@ -725,6 +732,18 @@ describe("G10: send optimistic processing hint", () => {
     other.release();
     await expect(sent).rejects.toMatchObject({ code: "CONFLICT" });
     expect(m.sendKeysCaptures).toHaveLength(0);
+  });
+
+  it("with ifReady presses no Enter when a dialog opens during the paste, and keeps its status", () => {
+    const handle = `${TEST_PREFIX}-g10-paste`;
+    trackHandle(handle);
+    const blocked = makeState({ handle, status: "blocked", blockReason: "permission" });
+    writeState({ ...makeState({ handle, status: "idle" }), createdAt: blocked.createdAt });
+    m.duringPaste = () => writeState(blocked);
+
+    expect(() => send(handle, "test", { ifReady: true })).toThrow(expect.objectContaining({ code: "CONFLICT" }));
+    expect(m.enters).toBe(0);
+    expect(readState(handle)?.status).toBe("blocked");
   });
 
   it("waits for another sender of the same session", async () => {

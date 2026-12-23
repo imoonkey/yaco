@@ -81,15 +81,23 @@ export function send(name: string, message: string, { ifReady = false }: SendOpt
   }
 
   try {
-    sendKeys(name, message);
+    sendKeys(name, message, () => {
+      const now = readState(name);
+      if (ifReady && !takesText(now)) {
+        throw new CliError(
+          ErrCode.CONFLICT,
+          `the session became ${now?.status ?? "gone"} during the send; the text can be in its terminal`,
+        );
+      }
+    });
   } catch (error) {
     // Revert optimistic hint on failure — but only if we actually wrote one,
     // the session is still alive, and the state file still belongs to the same
-    // session (createdAt match). This prevents overwriting newer state (e.g.
-    // reverting to 'starting' when called during startup).
+    // session (createdAt match) with that hint in it. This prevents overwriting
+    // newer state (e.g. a dialog that opened, or 'starting' during startup).
     if (didWriteOptimisticHint && previousStatus) {
       const current = readState(name);
-      if (current && current.createdAt === createdAt && hasSession(name)) {
+      if (current?.status === "processing" && current.createdAt === createdAt && hasSession(name)) {
         setStatus(current, previousStatus, previousReason);
         writeState(current);
       }
