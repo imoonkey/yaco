@@ -268,6 +268,12 @@ describe("command — codex", () => {
     expect(cmd).toContain("features.hooks=true");
   });
 
+  it("runs every session outside the shared daemon, resumed ones too", () => {
+    for (const args of [["Fix tests"], ["--resume", "51ca4415"], ["--no-daemon"]]) {
+      expect(startCommand("codex", args).match(/--no-daemon/g)).toHaveLength(1);
+    }
+  });
+
   it("strips --name from codex start args", () => {
     const cmd = startCommand("codex", ["Fix tests", "--name", "worker"], "worker");
     expect(cmd).not.toContain("--name");

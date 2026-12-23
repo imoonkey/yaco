@@ -7,7 +7,7 @@
 | Provider | CLI Command | Idle Pattern | Flags |
 |----------|------------|--------------|-------|
 | claude   | `env -u CLAUDECODE claude` | `^❯\s` (NBSP-tolerant) | `--dangerously-skip-permissions` |
-| codex    | `env COLORTERM=truecolor codex` | `›` prompt | `-c features.hooks=true --yolo` |
+| codex    | `env COLORTERM=truecolor codex` | `›` prompt | `-c features.hooks=true --no-daemon --yolo` |
 
 ## Provider Adapter Model
 
@@ -510,7 +510,7 @@ apply displays apply counts (matching the historical plan-vs-apply split).
 | C12 | hook stdin is `{hook_event_name, session_id}` | Claude docs | `src/lib/core/agent/hook-event.ts#applyHookEvent` | hook-event.test.ts: end-to-end stdin/state-file | hook silently fails, capture fallback |
 | C13 | Bash/PowerShell tool subprocesses expose `CLAUDE_CODE_SESSION_ID`, matching YACO state `sessionId` | Claude docs + live QA 2026-06-05 (`qa-claude-whoami`) | `src/lib/core/agent/whoami.ts` | whoami.test.ts: session-id fallback; live QA: `env -u TMUX_PANE yaco agent whoami --json` | `whoami` still resolves via `TMUX_PANE`; session-id fallback fails outside tmux pane env |
 
-## Codex Assumptions (X1-X15)
+## Codex Assumptions (X1-X18)
 
 | # | Assumption | Source | Code Location | Guard Test | If Violated |
 |---|-----------|--------|---------------|------------|-------------|
@@ -530,6 +530,9 @@ apply displays apply counts (matching the historical plan-vs-apply split).
 | X13 | detached Codex OSC 10/11 synthetic replies are gated by the provider adapter's `terminal.respondToColorQuery`; `start.ts` launches the responder right after `tmux new-session` when the adapter declares it (Codex does), with no fixed launch delay | provider-registry slice 2026-06-05 | gating in `src/commands/agent/start.ts`, responder in `src/lib/core/agent/tmux.ts#startOscColorQueryResponder`, flag in `src/lib/core/agent/providers/codex.ts` | lifecycle-guards test asserts Codex start launches the responder before publishing pid | input box may lose background tint if the responder attaches after Codex's first query |
 | X14 | `codex resume <uuid>` restores session | Codex docs | `src/commands/agent/start.ts` | agent-sync: resume contains token | resume fails |
 | X15 | Codex tool subprocesses expose `CODEX_THREAD_ID`, matching YACO state `sessionId` | live QA 2026-06-05 (`qa-codex-whoami`) | `src/lib/core/agent/whoami.ts` | whoami.test.ts: session-id fallback; live QA: `env -u TMUX_PANE yaco agent whoami --json` | `whoami` still resolves via `TMUX_PANE`; session-id fallback fails outside tmux pane env |
+| X16 | `--no-daemon` (0.180.0) gives a session its own process; without it, the TUI's threads and hooks run in one shared `codex app-server`, with the environment of the session that started it | live QA 2026-12-23 | `src/lib/core/agent/providers/codex.ts`, `src/lib/core/agent/whoami.ts` (`CODEX_APP_SERVER`) | providers.test.ts: `--no-daemon`; whoami.test.ts: app-server ancestry | older Codex rejects the flag at start; a renamed server process puts daemon events on the starter's session again |
+| X17 | Codex shows its composer before startup ends and holds an Enter until then | live QA 2026-12-23 | `src/commands/agent/start.ts#waitForInputTaken` | lifecycle-guards.test.ts: codex start | the first `send` joins the held `/rename` |
+| X18 | In Plan mode the model asks with `request_user_input_async`: the question is text in the transcript, the turn ends, and the composer stays open. So the session is `idle`, not `blocked(question)` | live QA 2026-12-23 (gpt-6.3-astra, gpt-6-astra) | `src/lib/core/agent/hook-event.ts#QUESTION_TOOLS` | none | a blocking question tool with a new name shows as `processing` |
 
 ## Missing Guard Tests
 

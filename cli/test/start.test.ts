@@ -130,7 +130,7 @@ describe("resume command construction — codex", () => {
     expect(cmd).toContain("'resume'");
     expect(cmd).toContain("'51ca4415'");
     expect(cmd).not.toContain("--resume");
-    expect(cmd).not.toContain("-n");
+    expect(cmd).not.toContain("'-n'");
     expect(cmd).not.toContain("'sec-review'");
   });
 

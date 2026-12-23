@@ -311,14 +311,14 @@ async function idleFinalMessage(next: SessionState, input: HookInput): Promise<s
  *  Identity comes from `resolveWhoamiMatch` — the same resolver `agent whoami`
  *  uses — because the hook config is installed GLOBALLY and therefore runs for
  *  every provider process on the machine, not only the yaco-managed ones. It
- *  keys on the calling process's own pane, then its provider session-id env,
- *  then its ancestor pids, and returns a handle only when that handle owns a
- *  live state file. Asking tmux for "the current session" with no target does
+ *  keys on the payload's session id, then the calling process's own pane, its
+ *  provider session-id env and its ancestor pids, and returns a handle only
+ *  when that handle owns a live state file. Asking tmux for "the current session" with no target does
  *  not have that property: outside tmux it answers with the server's
  *  most-recently-active session, so a foreign process's event would be applied
  *  to an unrelated live agent. */
 export async function runHookEvent(eventName: string, input: HookInput): Promise<void> {
-  const match = resolveWhoamiMatch();
+  const match = resolveWhoamiMatch({ hookSessionId: input.session_id ?? "" });
   if (!match) return;
   await runHookEventForHandle(match.handle, eventName, input);
 }

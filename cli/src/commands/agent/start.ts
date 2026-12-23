@@ -9,7 +9,7 @@ import {
   startOscColorQueryResponder,
 } from "../../lib/core/agent/tmux.ts";
 import { getProvider } from "../../lib/core/agent/providers/index.ts";
-import { isIdle } from "../../lib/core/agent/providers/idle.ts";
+import { isIdle, isInputEmpty } from "../../lib/core/agent/providers/idle.ts";
 import type { StartupInterstitial, TuiProvider } from "../../lib/core/agent/providers/types.ts";
 import {
   buildDefaultSessionName,
@@ -148,49 +148,72 @@ export function handleStartupInterstitial(
   return "none";
 }
 
-/** Hook-first ready detection. Hook is the source of truth for status; screen is fallback
- *  for adapter-declared startup interstitials and for hook-less / hook-broken scenarios. */
-function waitForReady(
-  handle: string,
-  interstitials: readonly StartupInterstitial[],
-  sessionPath: string,
-  timeoutMs: number = READY_TIMEOUT_MS,
+interface StartupPane {
+  handle: string;
+  prov: TuiProvider;
+  sessionPath: string;
+  /** Interstitials already answered; each is one-shot per start. */
+  handled: Set<string>;
+}
+
+/** Poll until the status or the screen settles, answering startup dialogs on the
+ *  way. False when the session is gone, a dialog blocks it, or time runs out. */
+function pollStartup(
+  { handle, prov, sessionPath, handled }: StartupPane,
+  statusSettled: (status: SessionState["status"]) => boolean,
+  screenSettled: (output: string, raw: string) => boolean,
+  stableMs: number,
 ): boolean {
   const start = Date.now();
-  let idleSince: number | null = null;
-  const handledInterstitials = new Set<string>();
-  while (Date.now() - start < timeoutMs) {
+  let settledSince: number | null = null;
+  while (Date.now() - start < READY_TIMEOUT_MS) {
     if (!hasSession(handle)) return false;
-
-    // Hook-first: state file is the source of truth.
-    const state = readState(handle);
-    if (state?.status === "idle" || state?.status === "processing") return true;
+    const status = readState(handle)?.status;
+    if (status && statusSettled(status)) return true;
 
     try {
-      const raw = capturePane(handle, 80);
+      const raw = capturePane(handle, 80, true);
       const output = stripAnsi(raw);
-      const outcome = handleStartupInterstitial(handle, output, interstitials, handledInterstitials, sessionPath);
+      const outcome = handleStartupInterstitial(handle, output, prov.command.startupInterstitials ?? [], handled, sessionPath);
       // A failed trust gate already wrote blocked(trust); bail so the session
       // stays paused on the dialog instead of spinning to the ready timeout.
       if (outcome === "blocked") return false;
-      if (outcome === "handled") {
-        idleSince = null;
-        sleepSync(POLL_MS);
-        continue;
-      }
-      // Screen fallback only if hook hasn't yet promoted past "starting".
-      if (isIdle(output)) {
-        idleSince ??= Date.now();
-        if (Date.now() - idleSince >= STABLE_IDLE_MS) return true;
+      if (outcome === "none" && screenSettled(output, raw)) {
+        settledSince ??= Date.now();
+        if (Date.now() - settledSince >= stableMs) return true;
       } else {
-        idleSince = null;
+        settledSince = null;
       }
     } catch {
-      idleSince = null;
+      settledSince = null;
     }
     sleepSync(POLL_MS);
   }
   return false;
+}
+
+/** Hook-first ready detection. Hook is the source of truth for status; screen is fallback
+ *  for adapter-declared startup interstitials and for hook-less / hook-broken scenarios. */
+function waitForReady(pane: StartupPane): boolean {
+  return pollStartup(
+    pane,
+    (status) => status === "idle" || status === "processing",
+    (output) => isIdle(output),
+    STABLE_IDLE_MS,
+  );
+}
+
+/** Wait until the provider has taken a submitted input out of its composer.
+ *  Codex draws its composer before it can run anything: it holds an Enter
+ *  ("Waiting for startup"), and text sent meanwhile joins the held input. It
+ *  can also open a hooks-review dialog only then. */
+function waitForInputTaken(pane: StartupPane): boolean {
+  return pollStartup(
+    pane,
+    (status) => status === "blocked",
+    (output, raw) => isInputEmpty(output, pane.prov.id, raw),
+    0,
+  );
 }
 
 /** Poll for sessionId from state file (hook) and provider storage correlation. */
@@ -295,15 +318,14 @@ export function stripResume(args: string[]): string[] {
 }
 
 
-function submitPostStartInputs(
-  handle: string,
-  provider: string,
-  inputs: readonly string[],
-): void {
+/** Submit the adapter's post-start inputs. False when the provider did not take
+ *  one, so the session is not ready for a message. */
+function submitPostStartInputs(pane: StartupPane, inputs: readonly string[]): boolean {
   for (const input of inputs) {
-    const result = sendKeysWhenInputEmpty(handle, provider, input);
-    if (result !== "sent") return;
+    if (sendKeysWhenInputEmpty(pane.handle, pane.prov.id, input) !== "sent") return true;
+    if (!waitForInputTaken(pane)) return false;
   }
+  return true;
 }
 
 /** Targeted dead-handle reclaim: free a requested handle whose tmux session is
@@ -454,11 +476,8 @@ export function start(provider: string, passthroughArgs: string[] | string, name
     syncStateAfterStart(resolvedName, pid, false, resumeId ?? "");
   }
 
-  let ready = waitForReady(resolvedName, prov.command.startupInterstitials ?? [], cwd);
-
-  if (ready && postStartInputs.length > 0 && hasSession(resolvedName)) {
-    submitPostStartInputs(resolvedName, provider, postStartInputs);
-  }
+  const pane: StartupPane = { handle: resolvedName, prov, sessionPath: cwd, handled: new Set() };
+  const ready = waitForReady(pane) && submitPostStartInputs(pane, postStartInputs);
 
   // Resolve sessionId — skip polling if already known from --resume
   let sessionId = resumeId ?? "";

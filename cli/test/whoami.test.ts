@@ -87,6 +87,82 @@ describe("resolveWhoamiMatch", () => {
     expect(match).toEqual({ handle: "nearest-agent", source: "ancestor-pid" });
   });
 
+  describe("a hook payload names its session", () => {
+    const inPaneOf = (handle: string) => ({
+      env: { TMUX_PANE: "%1" },
+      currentPid: 300,
+      tmuxSessionNameFromPane: () => handle,
+    });
+    // The daemon is a descendant of the session that started it.
+    const daemonOf = (pid: number, args: string): WhoamiProcessInfo[] => [
+      { pid, ppid: 1, args: "/opt/codex -c features.hooks=true --yolo" },
+      { pid: 200, ppid: pid, args },
+      { pid: 300, ppid: 200, args: "node /opt/yaco agent hook-event Stop" },
+    ];
+    const DAEMON = "/opt/codex/bin/codex app-server --listen unix:// --managed-daemon";
+    const starter = makeState({ handle: "starter", pid: 100, sessionId: "starter-id" });
+    const other = makeState({ handle: "other", pid: 101, sessionId: "other-id" });
+
+    it("prefers the owner of the id to the pane", () => {
+      const match = resolveWhoamiMatch({
+        ...inPaneOf("starter"),
+        hookSessionId: "other-id",
+        processes: daemonOf(100, DAEMON),
+        states: [starter, other],
+      });
+      expect(match).toEqual({ handle: "other", source: "session-id" });
+    });
+
+    it.each([DAEMON, "node /opt/bin/codex app-server"])("drops an unowned id under %s", (args) => {
+      const match = resolveWhoamiMatch({
+        ...inPaneOf("starter"),
+        // The daemon also keeps the thread id of the shell that started it.
+        env: { TMUX_PANE: "%1", CODEX_THREAD_ID: "starter-id" },
+        hookSessionId: "unowned-id",
+        processes: daemonOf(100, args),
+        states: [starter, other],
+      });
+      expect(match).toBeNull();
+    });
+
+    it("gives a new id to the pane when the session has its own process", () => {
+      const match = resolveWhoamiMatch({
+        ...inPaneOf("starter"),
+        hookSessionId: "new-id",
+        // A prompt that names the daemon is not the daemon.
+        processes: daemonOf(100, "/opt/codex --no-daemon fix codex app-server --managed-daemon"),
+        states: [starter, other],
+      });
+      expect(match).toEqual({ handle: "starter", source: "tmux-pane" });
+    });
+
+    it("skips a crashed tombstone and takes the newest live owner", () => {
+      const at = (handle: string, createdAt: string, status: SessionState["status"] = "idle") =>
+        makeState({ handle, createdAt, status, sessionId: "resumed-id" });
+      const match = resolveWhoamiMatch({
+        ...inPaneOf("none"),
+        hookSessionId: "resumed-id",
+        processes: [],
+        states: [
+          at("older", "2026-06-05T00:00:00.000Z"),
+          at("resumed", "2026-06-06T00:00:00.000Z"),
+          at("tombstone", "2026-06-07T00:00:00.000Z", "crashed"),
+        ],
+      });
+      expect(match?.handle).toBe("resumed");
+    });
+
+    it("identifies a tool process in the daemon by its thread id, not the pane", () => {
+      const match = resolveWhoamiMatch({
+        ...inPaneOf("starter"),
+        env: { TMUX_PANE: "%1", CODEX_THREAD_ID: "other-id" },
+        processes: daemonOf(100, DAEMON),
+        states: [starter, other],
+      });
+      expect(match).toEqual({ handle: "other", source: "session-id" });
+    });
+  });
+
   it("returns null when the current process cannot be tied to yaco state", () => {
     const match = resolveWhoamiMatch({
       env: { TMUX_PANE: "%1", CODEX_THREAD_ID: "missing" },

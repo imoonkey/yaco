@@ -163,6 +163,28 @@ describe("hook-event session identity", () => {
     expect(stateOf(HANDLES[2]).status).toBe("processing");
   });
 
+  it("applies an event to the owner of its session id, not to the pane", async () => {
+    process.env["TMUX_PANE"] = OWN_PANE;
+    const untouched = readFileSync(statePathOf(HANDLES[1]), "utf-8");
+    await runHookEvent("PermissionRequest", { session_id: `own-${HANDLES[0]}`, tool_name: "Bash" });
+
+    expect(stateOf(HANDLES[0])).toMatchObject({ status: "blocked", blockReason: "permission" });
+    expect(readFileSync(statePathOf(HANDLES[1]), "utf-8")).toBe(untouched);
+  });
+
+  it.each(["claude", "codex"])("follows a new %s session id in the same pane", async (provider) => {
+    process.env["TMUX_PANE"] = OWN_PANE;
+    writeFileSync(
+      statePathOf(HANDLES[1]),
+      JSON.stringify({ ...stateOf(HANDLES[1]), provider, status: "idle" }),
+    );
+
+    await runHookEvent("SessionStart", { session_id: "after-clear" });
+    await runHookEvent("UserPromptSubmit", { session_id: "after-clear" });
+
+    expect(stateOf(HANDLES[1])).toMatchObject({ sessionId: "after-clear", status: "processing" });
+  });
+
   it("ignores a hook whose pane belongs to no live agent", async () => {
     process.env["TMUX_PANE"] = "%99";
     await foreignStop();

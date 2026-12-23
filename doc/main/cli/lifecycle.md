@@ -230,7 +230,8 @@ sequenceDiagram
 
     Note over M: waitForReady: idle or processing both accepted<br/>Codex "Hooks need review" → trust-gated (see Startup Trust Gating):<br/>guard pass → auto-dismiss; guard fail → blocked(trust), bail early, no /rename
     M->>T: sendKeysWhenInputEmpty("/rename <handle>")
-    Note over M: title sync is best-effort async<br/>no settle wait before start returns
+    Note over M: poll until the composer is empty again (input taken),<br/>with the same startup-dialog handling
+    Note over M: title sync is best-effort<br/>start does not wait for the turn to end
 
     M->>M: sessionId = hook-written value or pending sentinel
     M->>S: syncStateAfterStart

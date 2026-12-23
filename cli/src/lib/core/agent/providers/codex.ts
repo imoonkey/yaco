@@ -48,6 +48,9 @@ export const codexProvider: TuiProvider = {
 
     build(args: string[]): string {
       const parts: string[] = ["env", ...envPrefix(LAUNCH_ENV), "codex", "-c", "features.hooks=true"];
+      // One process per session: hooks of a daemon thread run with the daemon's
+      // environment, which names the pane of whichever session started it.
+      if (!args.includes("--no-daemon")) parts.push("--no-daemon");
       if (!hasPermissionFlag(args, PERMISSION_FLAGS)) {
         parts.push("--yolo");
       }

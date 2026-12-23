@@ -62,6 +62,8 @@ interface MockConfig {
   hasSession: boolean[];
   /** Output returned by capturePane */
   captureOutput: string;
+  /** Screens the first captures after a sendKeys return, before captureOutput */
+  screensAfterSend: string[];
   /** PID returned by getAgentPid */
   agentPid: number | null;
   /** If true, sendKeys throws after capturing state */
@@ -88,6 +90,7 @@ function resetMocks(): void {
     checkSessionAlive: [true],
     hasSession: [true],
     captureOutput: "❯ ",
+    screensAfterSend: [],
     agentPid: 12345,
     sendKeysThrow: false,
     resolveSessionIdResult: null,
@@ -147,7 +150,8 @@ vi.mock("../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
     return "sent";
   },
   isTmuxAvailable: () => true,
-  capturePane: () => m.config.captureOutput,
+  capturePane: () =>
+    (m.sendKeysCaptures.length > 0 && m.config.screensAfterSend.shift()) || m.config.captureOutput,
   createSession: () => {},
   getAgentPid: () => m.config.agentPid,
   snapshotTmuxProbe: () => ({ alive: nextCheckSessionAlive, agentPid: () => m.config.agentPid }),
@@ -541,6 +545,64 @@ describe("G9: start throws when session dies during bootstrap", () => {
     }).toThrow(`Session "${handle}" died during bootstrap`);
 
     expect(readState(handle)).toBeNull();
+  });
+});
+
+// ===========================================================================
+// Codex start: ready means the composer took an input
+// ===========================================================================
+
+describe("codex start waits until its own /rename was taken", () => {
+  beforeEach(() => {
+    m.config.hasSession = [false, false, true];
+  });
+
+  const HELD = "› /rename worker\n\n  Waiting for startup  · esc cancel";
+  const HOOK_REVIEW = [
+    "  Hooks need review",
+    "  8 hooks are new or changed.",
+    "› 1. Review hooks",
+    "  2. Trust all and continue",
+  ].join("\n");
+
+  it("does not return while Codex holds the input", () => {
+    const handle = `${TEST_PREFIX}-codex-held`;
+    trackHandle(handle);
+    m.config.captureOutput = "› ";
+    m.config.screensAfterSend = [HELD, HELD];
+
+    expect(start("codex", ["--name", handle]).status).toBe("idle");
+    expect(m.config.screensAfterSend).toEqual([]);
+  });
+
+  it("answers a hooks review that opens after the first idle screen", () => {
+    const handle = `${TEST_PREFIX}-codex-late-review`;
+    trackHandle(handle);
+    m.config.captureOutput = "› ";
+    m.config.screensAfterSend = [HELD, HOOK_REVIEW];
+
+    expect(start("codex", ["--name", handle]).status).toBe("idle");
+    expect(m.rawKeyCaptures.map(({ key }) => key)).toEqual(["Down", "Enter"]);
+  });
+
+  it("reports blocked(trust) for a late review with a foreign hook", () => {
+    const handle = `${TEST_PREFIX}-codex-late-foreign`;
+    trackHandle(handle);
+    const codexDir = join(process.env.HOME!, ".codex");
+    mkdirSync(codexDir, { recursive: true });
+    writeFileSync(
+      join(codexDir, "hooks.json"),
+      JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "/bin/true" }] }] } }),
+    );
+    try {
+      m.config.captureOutput = "› ";
+      m.config.screensAfterSend = [HELD, HOOK_REVIEW];
+
+      expect(start("codex", ["--name", handle])).toMatchObject({ status: "blocked", blockReason: "trust" });
+      expect(m.rawKeyCaptures).toEqual([]);
+    } finally {
+      rmSync(codexDir, { recursive: true, force: true });
+    }
   });
 });
 

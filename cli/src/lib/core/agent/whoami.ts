@@ -13,9 +13,12 @@ export interface WhoamiMatch {
 export interface WhoamiProcessInfo {
   pid: number;
   ppid: number;
+  args?: string;
 }
 
 interface ResolveWhoamiOptions {
+  /** The provider session id of a hook payload. */
+  hookSessionId?: string;
   env?: Record<string, string | undefined>;
   currentPid?: number;
   states?: readonly SessionState[];
@@ -53,18 +56,20 @@ function defaultTmuxSessionNameFromPane(pane: string): string | null {
 
 function readProcesses(): WhoamiProcessInfo[] {
   try {
-    const output = execFileSync("ps", ["-eo", "pid=,ppid="], {
+    const output = execFileSync("ps", ["-eo", "pid=,ppid=,args="], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
       timeout: 5000,
+      maxBuffer: 64 * 1024 * 1024, // args make this output large
     });
     const processes: WhoamiProcessInfo[] = [];
     for (const line of output.split("\n")) {
-      const match = line.trim().match(/^(\d+)\s+(\d+)$/);
+      const match = line.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/);
       if (!match) continue;
       processes.push({
         pid: parseInt(match[1]!, 10),
         ppid: parseInt(match[2]!, 10),
+        args: match[3]!,
       });
     }
     return processes;
@@ -105,12 +110,43 @@ function ancestorDistances(
   return distances;
 }
 
+/** A Codex app-server runs the threads of many TUIs in one process, so its
+ *  environment and its ancestors name the session that started it, not the
+ *  session that an event or a tool call belongs to. */
+const CODEX_APP_SERVER = /^(?:\S*node\s+)?\S*\bcodex(?:\.js)?\s+app-server\b/;
+
+/** The live session that holds this provider session id. A crashed tombstone
+ *  keeps its id after the thread is resumed under another handle; of two live
+ *  holders the newest is the one that resumed the thread. */
+function sessionOwner(states: readonly SessionState[], sessionId: string): SessionState | undefined {
+  return states
+    .filter((state) => state.sessionId === sessionId && state.status !== "crashed")
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+}
+
+/** Resolve the calling process to its session.
+ *
+ *  A hook payload names its session, so an owner of that id wins. An id that no
+ *  session holds is a new one in the same pane (`/clear`, `/new`), and then the
+ *  process identity decides: pane, session-id env, ancestor pid. Under a shared
+ *  Codex app-server only the session id is evidence. */
 export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMatch | null {
   const env = options.env ?? process.env;
   const states = options.states ?? readStates();
   const byHandle = new Map(states.map((state) => [state.handle, state]));
 
-  const pane = env["TMUX_PANE"];
+  const hookSessionId = options.hookSessionId;
+  const hookOwner = hookSessionId && sessionOwner(states, hookSessionId);
+  if (hookOwner) return { handle: hookOwner.handle, source: "session-id" };
+
+  const processes = options.processes ?? readProcesses();
+  const distances = ancestorDistances(processes, options.currentPid ?? process.pid);
+  const inAppServer = processes.some(
+    ({ pid, args }) => distances.has(pid) && CODEX_APP_SERVER.test(args ?? ""),
+  );
+  if (inAppServer && hookSessionId !== undefined) return null;
+
+  const pane = inAppServer ? undefined : env["TMUX_PANE"];
   if (pane) {
     const getTmuxSessionName = options.tmuxSessionNameFromPane ?? defaultTmuxSessionNameFromPane;
     const handle = getTmuxSessionName(pane);
@@ -121,13 +157,11 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
 
   const sessionId = firstKnownSessionId(env);
   if (sessionId) {
-    const match = states.find((state) => state.sessionId === sessionId);
+    const match = sessionOwner(states, sessionId);
     if (match) return { handle: match.handle, source: "session-id" };
   }
 
-  const currentPid = options.currentPid ?? process.pid;
-  const processes = options.processes ?? readProcesses();
-  const distances = ancestorDistances(processes, currentPid);
+  if (inAppServer) return null;
   const ancestorMatch = states
     .filter((state) => state.pid > 0 && distances.has(state.pid))
     .sort((a, b) => distances.get(a.pid)! - distances.get(b.pid)!)[0];
