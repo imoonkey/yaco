@@ -544,7 +544,10 @@
   backdrop-filter: var(--backdrop-blur);
   -webkit-backdrop-filter: var(--backdrop-blur);
 }
-.chat-foot { padding-bottom: calc(8px + var(--kb-safe-bottom, env(safe-area-inset-bottom)) / 2); }
+.chat-foot { padding-bottom: 20px; }
+@media (pointer: coarse) {
+  .chat-foot { padding-bottom: calc(8px + var(--kb-safe-bottom, env(safe-area-inset-bottom)) / 2); }
+}
 .chat-composer {
   border: 1px solid color-mix(in srgb, var(--sol-text-dim) 35%, transparent);
   border-radius: 14px;
@@ -556,6 +559,9 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--sol-blue) 12%, transparent);
 }
 .chat-composer textarea { color: var(--sol-text-dark); line-height: var(--lh-normal); }
+@media (pointer: fine) {
+  .chat-composer textarea { min-height: 44px; }
+}
 /* The box around it shows the focus. */
 .chat-composer textarea:focus-visible { outline: none; }
 .chat-composer textarea::placeholder { color: var(--sol-text-faint); }

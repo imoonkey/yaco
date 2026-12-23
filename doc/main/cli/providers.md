@@ -375,21 +375,35 @@ bound and the query's own measurement).
 
 ## Input Box
 
-`providers/input-box.ts` reads what the input box of a TUI holds from a pane capture
-with its escape sequences. The last prompt glyph on the screen is the live one. Text
-that the TUI shows in an empty box differs from typed text only in style, which is
+`providers/input-box.ts` finds the open input box in a capture of the **visible** pane
+with its escape sequences, and reads what it holds. A dialog, a picker or another view
+takes the place of the box, so "a box is open" also says that no dialog has the keys.
+It recognizes the box, never a dialog: a dialog that nobody recorded has no box either.
+
+| | Claude | Codex |
+|---|---|---|
+| Where | between the last two rules that start in column 0 | from the last prompt glyph in column 0 |
+| Prompt | the first line starts with `❯`, or `!` in shell mode. A tall draft scrolls it away; then the upper rule says `↑ N more` | `›` or `!` with a style of its own. The selected row of a dialog, and an old message, share one style with their glyph |
+| Below it | indented lines only | indented lines, or a rule: Codex draws rules around the box when it does not know the background colour of the terminal, as in a new detached session |
+
+The words of the footer are not used: they change with the width, the settings and the
+background work, and a tall draft hides them. The recorded screens are in
+`cli/test/fixtures/screens/{box,dialog}/`; add one there when a TUI update changes its look.
+
+Text that the TUI shows in an empty box differs from typed text only in style, which is
 read at the first character of the text: dim or gray for Claude, dim for Codex, whose
-typed text has an explicit colour.
+typed text has an explicit colour. Shell mode counts as typed text.
 
 | Function | Answer | Consumer |
 |---|---|---|
-| `isInputEmpty` | a box is visible and holds no typed text | internal slash commands, `agent start` |
-| `hasTypedInput` | a box is visible and holds typed text | `agent send`, the app after a Stop |
-| `inputImageMarks` | how many image marks are in the input | `agent send --image` |
+| `inputBoxOpen` | keys go to the box, whatever it holds | [the send guard](state-contract.md#send-guard) |
+| `isInputEmpty` | a box is open and holds no typed text | internal slash commands, `agent start` |
+| `hasTypedInput` | a box is open and holds typed text | `agent send`, the app after a Stop |
+| `inputImageMarks` | how many image marks are in an open box; 0 without one | [the send guard](state-contract.md#send-guard) |
 | `suggestedReply` | the next prompt that Claude suggests; not `Try "…"`, not the queue hint, not a text cut off with `…` | the app |
 
-A screen with no box is neither empty nor typed. Codex draws no border, so a draft
-that starts with two blank lines reads as empty.
+A screen with no box is neither empty nor typed. A Codex draft that starts with two
+blank lines reads as empty.
 
 ## Composer
 
@@ -422,7 +436,7 @@ that starts with two blank lines reads as empty.
 - When it has read the file, it puts the mark `[Image #n]` in the input. Codex needs less than 0.1 s, Claude up to 9 s for 10 MB.
 - Before that, Claude drops an Enter, and two images get their marks in the order in which they are ready.
 
-So `send` pastes the text and one space, then one path at a time, and waits for each mark for up to 20 s. Without the mark it presses no Enter and fails with `CONFLICT`; the message is then in the input box. Marks that the user typed are not counted. The text is first, so that a `/command` or `$skill` stays at the start.
+So `send` pastes the text and one space, then one path at a time, and waits for each mark for up to 20 s. The wait is part of the [send guard](state-contract.md#send-guard): a dialog that opens stops the send. Without the mark it presses no more key and fails with `CONFLICT`; the message is then in the input box. Marks that the user typed are not counted. The text is first, so that a `/command` or `$skill` stays at the start.
 
 Both logs have the marks in the text of the message.
 

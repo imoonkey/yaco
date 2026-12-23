@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
+  received: [] as string[],
   appendedTaskIds: [] as string[],
   tasks: {
     'active-done': {
@@ -35,7 +36,14 @@ vi.mock('../projects', () => ({
 }))
 
 vi.mock('../agent', () => ({ readAllSessionsFromStateFiles: async () => [] }))
-vi.mock('../notify', () => ({ broadcastAttention: vi.fn() }))
+vi.mock('../notify', () => ({ broadcastAttention: () => state.received.push('pages') }))
+vi.mock('../web-push', () => ({ deliverPush: vi.fn() }))
+vi.mock('../web-push/queue', () => ({
+  PushQueue: class {
+    onSnapshot() { state.received.push('push queue') }
+    stop() {}
+  },
+}))
 vi.mock('../ui-state', () => ({
   getPinnedSessions: async () => [],
   getUnreadWatermarks: async () => ({ projectReadAt: {}, sessionReadAt: {} }),
@@ -56,11 +64,17 @@ describe('attention runtime task loading', () => {
   afterEach(() => {
     stopAttentionEngine()
     state.appendedTaskIds.length = 0
+    state.received.length = 0
   })
 
   it('does not generate live attention edges for archived tasks', async () => {
     await startAttentionEngine()
 
     expect(state.appendedTaskIds).toEqual(['active-done'])
+  })
+  it('gives a snapshot to the push queue before the pages, so that their reports find the item', async () => {
+    await startAttentionEngine()
+
+    expect(state.received).toEqual(['push queue', 'pages'])
   })
 })

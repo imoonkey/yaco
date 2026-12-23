@@ -20,6 +20,7 @@ export type WorkspaceVisibilityReport = {
  *  notification/attention item click). `token` makes repeated requests for the
  *  same session distinct so the effect re-fires. */
 export type AttachSessionIntent = {
+  /** `Date.now()` of the request. */
   token: number
   projectName: string
   sessionName: string

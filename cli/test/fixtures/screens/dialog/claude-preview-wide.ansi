@@ -1,0 +1,50 @@
+[48;5;254m  [38;5;16mline 37 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 38 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 39 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 40 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 41 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 42 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 43 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 44 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 45 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 46 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 47 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 48 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 49 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 50 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 51 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 52 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 53 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 54 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 55 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 56 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 57 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 58 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 59 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mline 60 of the long heredoc body with some width to it so that it wraps[39m
+  [38;5;16mEOF[39m
+  [38;5;16mecho tail-marker[39m
+
+[49m  [38;5;240mDid not run [1m1 [0m[38;5;240mcall[39m
+[38;5;240m  ⎿  $ cat > big.txt <<'EOF'[39m
+     [38;5;240mline 01 of the long heredoc body with some width to it so that it wraps…[39m
+[38;5;240m  ⎿  Interrupted · What should Claude do instead?[39m
+
+[38;5;240m[48;5;254m❯ [38;5;16mCall AskUserQuestion once, ONE single-select question, header "Layout", question "Which of the two page layouts do you want me to build for the settings [39m
+  [38;5;16mscreen of the application?", options "Two columns with a side list" (description "A list of sections at the left and the fields of the section at the right",[39m
+  [38;5;16mpreview "+--+----+\n|  |    |\n+--+----+") and "One long page" (description "All fields in one column that scrolls", preview "+-------+\n|       [39m
+  [38;5;16m|\n+-------+"). After it reply only DONE and the answer.[39m
+[49m  [38;5;240m⎿  [38;5;124mInvalid tool parameters[39m
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk [0m[38;5;240m· [39mLayout
+
+  [2m│ [0mWhich of the two page layouts do you want me to build for the settings screen of the application?
+  [38;5;27m❯ [38;5;240m1. [38;5;27mTwo columns with a side list[39m
+       [38;5;240mA list of sections at the left and the fields of the section at the right[39m
+[38;5;240m    2. [39mOne long page
+       [38;5;240mAll fields in one column that scrolls[39m
+[38;5;240m    3. Type something else[39m
+
+[38;5;240m  ↑/↓ to navigate · enter to select · esc to cancel[39m
+[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── probe-ca-c ─

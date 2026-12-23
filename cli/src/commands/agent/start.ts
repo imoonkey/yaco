@@ -1,11 +1,12 @@
+import { sendKeysWhenInputEmpty } from "../../lib/core/agent/guarded-input.ts";
 import {
   capturePane,
+  captureScreen,
   createSession,
   getAgentPid,
   hasSession,
   checkSessionAlive,
   sendRawKeys,
-  sendKeysWhenInputEmpty,
   startOscColorQueryResponder,
 } from "../../lib/core/agent/tmux.ts";
 import { getProvider } from "../../lib/core/agent/providers/index.ts";
@@ -153,6 +154,7 @@ interface StartupPane {
   handle: string;
   prov: TuiProvider;
   sessionPath: string;
+  createdAt: string;
   /** Interstitials already answered; each is one-shot per start. */
   handled: Set<string>;
 }
@@ -162,7 +164,7 @@ interface StartupPane {
 function pollStartup(
   { handle, prov, sessionPath, handled }: StartupPane,
   statusSettled: (status: SessionState["status"]) => boolean,
-  screenSettled: (output: string, raw: string) => boolean,
+  screenSettled: (output: string) => boolean,
 ): boolean {
   const start = Date.now();
   let settledSince: number | null = null;
@@ -172,13 +174,12 @@ function pollStartup(
     if (status && statusSettled(status)) return true;
 
     try {
-      const raw = capturePane(handle, 80, true);
-      const output = stripAnsi(raw);
+      const output = stripAnsi(capturePane(handle, 80, true));
       const outcome = handleStartupInterstitial(handle, output, prov.command.startupInterstitials ?? [], handled, sessionPath);
       // A failed trust gate already wrote blocked(trust); bail so the session
       // stays paused on the dialog instead of spinning to the ready timeout.
       if (outcome === "blocked") return false;
-      if (outcome === "none" && screenSettled(output, raw)) {
+      if (outcome === "none" && screenSettled(output)) {
         settledSince ??= Date.now();
         if (Date.now() - settledSince >= STABLE_IDLE_MS) return true;
       } else {
@@ -211,7 +212,7 @@ function waitForInputTaken(pane: StartupPane): boolean {
   return pollStartup(
     pane,
     (status) => status === "blocked",
-    (_output, raw) => isInputEmpty(raw, pane.prov.id),
+    () => isInputEmpty(captureScreen(pane.handle), pane.prov.id),
   );
 }
 
@@ -321,7 +322,7 @@ export function stripResume(args: string[]): string[] {
  *  one, so the session is not ready for a message. */
 function submitPostStartInputs(pane: StartupPane, inputs: readonly string[]): boolean {
   for (const input of inputs) {
-    sendKeysWhenInputEmpty(pane.handle, pane.prov.id, input);
+    sendKeysWhenInputEmpty({ handle: pane.handle, provider: pane.prov.id, createdAt: pane.createdAt }, input);
     if (!waitForInputTaken(pane)) return false;
   }
   return true;
@@ -475,7 +476,7 @@ export function start(provider: string, passthroughArgs: string[] | string, name
     syncStateAfterStart(resolvedName, pid, false, resumeId ?? "");
   }
 
-  const pane: StartupPane = { handle: resolvedName, prov, sessionPath: cwd, handled: new Set() };
+  const pane: StartupPane = { handle: resolvedName, prov, sessionPath: cwd, createdAt, handled: new Set() };
   const ready = waitForReady(pane) && submitPostStartInputs(pane, postStartInputs);
 
   // Resolve sessionId — skip polling if already known from --resume

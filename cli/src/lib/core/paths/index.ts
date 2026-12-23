@@ -11,6 +11,7 @@ export {
   sessionsDir,
   originsDir,
   uiStateDir,
+  webPushFile,
   shellSessionsDir,
   uploadsDir,
   channelsDir,

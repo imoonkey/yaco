@@ -3,6 +3,7 @@
  *  Subcommands:
  *    start <provider> [yaco-flags] [-- ...passthrough]    Start a session
  *    send <name> "message" | --stdin                      Send a message
+ *    interrupt <name>                                     Stop the current turn
  *    capture <name>                                       Capture pane buffer
  *    list [--all] [--path <p>] [--reconcile]              List live sessions
  *    status <name> [--reconcile]                          Inspect one session
@@ -26,9 +27,10 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { PROVIDERS } from "../../lib/core/agent/providers.ts";
 import { getProvider } from "../../lib/core/agent/providers/index.ts";
 import { validateName } from "../../lib/core/agent/model.ts";
-import { waitForInputEmptyThenSend } from "../../lib/core/agent/tmux.ts";
+import { waitForInputEmptyThenSend } from "../../lib/core/agent/guarded-input.ts";
 import { start, extractResume, requireProviderExecutable } from "./start.ts";
 import { sendExclusive } from "./send.ts";
+import { interrupt } from "./interrupt.ts";
 import { capture } from "./capture.ts";
 import { kill } from "./kill.ts";
 import { markCrashed } from "./mark-crashed.ts";
@@ -61,6 +63,7 @@ Usage:
   yaco agent send <name> --stdin                (read message from stdin)
                           [--if-ready]         (refuse unless idle or processing)
                           [--image <path>]     (attach an image file; can repeat)
+  yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
   yaco agent wait <name> (--from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]
   yaco agent capture <name> [--lines <n>] [--strip-ansi true|false]
   yaco agent list [--all] [--path <p>] [--reconcile] [--json]
@@ -336,18 +339,19 @@ export async function handleAgent(
       const parsed = parseSubArgs(rest);
       const name = parsed.positional[0];
       const provider = parsed.positional[1];
-      const input = parsed.positional.slice(2).join(" ");
-      if (!name || !provider || !input) {
+      const createdAt = parsed.positional[2];
+      const input = parsed.positional.slice(3).join(" ");
+      if (!name || !provider || !createdAt || !input) {
         throw new CliError(
           ErrCode.USAGE,
-          "yaco agent _send-when-input-empty <name> <provider> <input>",
+          "yaco agent _send-when-input-empty <name> <provider> <created-at> <input>",
         );
       }
       validateName(name);
       if (!(provider in PROVIDERS)) {
         throw new CliError(ErrCode.USAGE, `unknown provider: ${provider}`);
       }
-      const result = waitForInputEmptyThenSend(name, provider, input, parsed.options.timeoutMs);
+      const result = waitForInputEmptyThenSend({ handle: name, provider, createdAt }, input, parsed.options.timeoutMs);
       return dual(
         parsed.options.json || opts.json,
         { result },
@@ -396,6 +400,20 @@ export async function handleAgent(
         parsed.options.json || opts.json,
         { sent: { name, length: message.length } },
         () => `sent to ${name} (${message.length} bytes)\n`,
+      );
+    }
+
+    case "interrupt": {
+      const parsed = parseSubArgs(rest);
+      const name = parsed.positional[0];
+      if (!name || parsed.positional.length !== 1) {
+        throw new CliError(ErrCode.USAGE, "yaco agent interrupt <name>");
+      }
+      const interrupted = await interrupt(name);
+      return dual(
+        parsed.options.json || opts.json,
+        { interrupted },
+        () => (interrupted ? `interrupted ${name}\n` : `${name} is not processing; nothing to interrupt\n`),
       );
     }
 

@@ -40,6 +40,11 @@ export function uiStateDir(): string {
   return join(getYacoHome(), "ui-state");
 }
 
+/** ${YACO_HOME}/web-push.json — VAPID key pair + push subscriptions (mode 0600). */
+export function webPushFile(): string {
+  return join(getYacoHome(), "web-push.json");
+}
+
 /** ${YACO_HOME}/shell-sessions — YACO-managed tmux shell records. */
 export function shellSessionsDir(): string {
   return join(getYacoHome(), "shell-sessions");

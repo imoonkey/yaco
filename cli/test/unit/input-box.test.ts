@@ -1,8 +1,18 @@
 /** The input box parser over screens captured from Claude Code 2.1.357 and Codex
  *  0.180.0 with `tmux capture-pane -e`. */
 
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { imageMarks, inputImageMarks, closePopup, hasTypedInput, isInputEmpty, readInputBox, suggestedReply } from "../../src/lib/core/agent/providers/input-box.ts";
+import {
+  closePopup,
+  hasTypedInput,
+  imageMarks,
+  inputBoxOpen,
+  inputImageMarks,
+  isInputEmpty,
+  readInputBox,
+  suggestedReply,
+} from "../../src/lib/core/agent/providers/input-box.ts";
 
 const RULE = "\x1b[38;5;244m──────────\x1b[39m";
 const claude = (box: string) => [
@@ -24,6 +34,8 @@ const starry = (style: string, text: string) => codex(
 it("the stars of a new Codex thread are no text, and hide none", () => {
   expect(isInputEmpty(starry("\x1b[2m", "Ask Codex to do anything"), "codex")).toBe(true);
   expect(readInputBox(starry("", "fix the tests"), "codex")).toEqual({ text: "fix the tests", placeholder: false });
+  // A star in the first column below the box.
+  expect(inputBoxOpen(`${codex(CODEX_GLYPH)}\n\x1b[2m⠄\x1b[0m`, "codex")).toBe(true);
 });
 
 describe("an empty box", () => {
@@ -34,12 +46,19 @@ describe("an empty box", () => {
     ["claude", claude("\x1b[38;5;240m❯\u00a0Press up to edit queued messages\x1b[39m")],
     ["claude", claude("\x1b[39m❯\u00a0\x1b[38;2;102;102;102mRun it\x1b[39m")],
     ["claude", claude("\x1b[39m❯\u00a0\x1b[90mRun it\x1b[39m")],
-    ["codex", codex("› ")],
+    ["codex", codex(CODEX_GLYPH)],
     ["codex", codex(`${CODEX_GLYPH}\x1b[2mAsk Codex to do anything\x1b[0m`)],
   ])("%s %#", (provider, screen) => {
     expect(isInputEmpty(screen, provider)).toBe(true);
     expect(hasTypedInput(screen, provider)).toBe(false);
   });
+});
+
+it("the rule below a Codex box is not its text", () => {
+  const box = (text: string) => `${"─".repeat(20)}\n\x1b[1m›\x1b[0m ${text}\n${"─".repeat(20)}\n  live · master`;
+  expect(readInputBox(box(""), "codex")).toEqual({ text: "", placeholder: false });
+  expect(readInputBox(box("\x1b[2mAsk Codex to do anything\x1b[0m"), "codex")?.placeholder).toBe(true);
+  expect(readInputBox(box("typed\n  below"), "codex")?.text).toBe("typed\nbelow");
 });
 
 describe("typed text", () => {
@@ -57,11 +76,36 @@ describe("typed text", () => {
     ["codex", codex(`${CODEX_GLYPH}first\n  ›`), "first\n›"],
     // A theme whose text colour is a pure gray.
     ["codex", codex("\x1b[1m›\x1b[0m\x1b[38;2;90;90;90m typed"), "typed"],
-    ["codex", "› 1. Trust and continue\n  2. Exit", "1. Trust and continue\n2. Exit"],
+    ["codex", codex(`${CODEX_GLYPH}1. first\n  2. second`), "1. first\n2. second"],
+    // Text sent now would run as a shell command.
+    ["claude", claude("\x1b[38;5;20m!\u00a0"), "!"],
+    ["codex", codex("\x1b[1m\x1b[38;5;9m!\x1b[0m ls"), "! ls"],
   ])("%s %#", (provider, screen, text) => {
     expect(readInputBox(screen, provider)).toEqual({ text, placeholder: false });
     expect(hasTypedInput(screen, provider)).toBe(true);
     expect(isInputEmpty(screen, provider)).toBe(false);
+  });
+});
+
+describe("recorded screens", () => {
+  const folder = (name: string) => new URL(`../fixtures/screens/${name}/`, import.meta.url);
+  const screens = (name: string) => readdirSync(folder(name)).map((file) =>
+    [file, file.split("-")[0]!, readFileSync(new URL(file, folder(name)), "utf-8")] as const);
+
+  it.each(screens("dialog"))("%s has no open box", (_file, provider, screen) => {
+    expect(inputBoxOpen(screen, provider)).toBe(false);
+  });
+  it.each(screens("box"))("%s has an open box", (_file, provider, screen) => {
+    expect(inputBoxOpen(screen, provider)).toBe(true);
+  });
+
+  it("an open box further up does not count", () => {
+    const [box, dialog] = ["box/claude-empty-wide", "dialog/claude-single-open"]
+      .map((file) => readFileSync(new URL(`../fixtures/screens/${file}.ansi`, import.meta.url), "utf-8"));
+    expect(inputBoxOpen(`${box}\n${dialog}`, "claude")).toBe(false);
+    expect(inputBoxOpen(claude("❯\u00a0"), "claude")).toBe(true);
+    expect(inputBoxOpen(`${claude("❯\u00a0")}\nSelect a model\n  ❯ 1. Default`, "claude")).toBe(false);
+    expect(inputBoxOpen(`${codex(CODEX_GLYPH)}\n\x1b[1m› 1. Yes\n\x1b[0m  2. No`, "codex")).toBe(false);
   });
 });
 
@@ -108,19 +152,25 @@ it.each([
 
 describe("image marks", () => {
   const RULE = "─".repeat(20);
+  const CODEX_PROMPT = "\x1b[1m›\x1b[0m ";
   it.each([
-    ["none", "❯ look", 0],
-    ["two", "❯ look [Image #3] [Image #4]", 2],
-    ["a mark that a line breaks", "❯ look [Image #3] [Image\n  #4]", 2],
-    ["those inside the text too", "❯ explain [Image #1] please\n  [Image #3]", 2],
-    ["none without a prompt", "● an old [Image #1]", 0],
-    ["not those of history", "❯ [Image #1] [Image #2]\n  ⎿  [Image #1]\n● ok\n❯ look", 0],
-  ])("counts %s", (_what, screen, count) => {
-    expect(inputImageMarks(`${screen}\n${RULE}\n  status`, "claude")).toBe(count);
+    ["none", "look", 0],
+    ["two", "look [Image #3] [Image #4]", 2],
+    ["a mark that a line breaks", "look [Image #3] [Image\n  #4]", 2],
+    ["those inside the text too", "explain [Image #1] please\n  [Image #3]", 2],
+  ])("counts %s", (_what, text, count) => {
+    const history = "❯ old [Image #1]\n  ⎿  [Image #1]\n● ok";
+    expect(inputImageMarks(`${history}\n${RULE}\n❯\u00a0${text}\n${RULE}\n  status`, "claude")).toBe(count);
+    expect(inputImageMarks(`› old [Image #1]\n\n${CODEX_PROMPT}${text}\n\n  probe · main`, "codex")).toBe(count);
   });
 
   it("counts below a blank line, which ends the box of Codex", () => {
-    expect(inputImageMarks("› one\n\n  two [Image #1]\n\n  probe · main", "codex")).toBe(1);
+    expect(inputImageMarks(`${CODEX_PROMPT}one\n\n  two [Image #1]\n\n  probe · main`, "codex")).toBe(1);
+  });
+
+  it("counts none without an open box", () => {
+    expect(inputImageMarks(`${RULE}\n [Image #1]\n ❯ 1. Yes\n${RULE}`, "claude")).toBe(0);
+    expect(inputImageMarks("  [Image #1]\n› 1. Yes", "codex")).toBe(0);
   });
 
   it("counts those that a message has as text", () => {

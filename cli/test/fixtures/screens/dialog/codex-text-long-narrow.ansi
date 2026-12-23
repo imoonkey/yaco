@@ -1,0 +1,34 @@
+[1;2m[38;2;93;113;121m[48;2;247;241;222m› [0m[38;2;93;113;121m[48;2;247;241;222mSpawn one sub-agent and tell it to run thi…
+[2m[39m[49m• [0;1mCompleted [0;4m[38;2;28;100;200m`/root/append`[0m
+
+[2m• [0mDONE
+
+[38;2;93;113;121m[48;2;247;241;222m
+[1;2m› [0m[38;2;93;113;121m[48;2;247;241;222mCall the question tool once, ONE single-
+  select question, header "Name", question
+  "Which name?", options "Ann" (A),
+  "Bob" (B). After it reply only DONE.
+
+[39m[49m
+[2m• [0mI’ll ask for your name choice now.
+
+[48;2;242;236;217m
+  [2mQuestion 1/1 (1 unanswered)[0m[48;2;242;236;217m
+  [38;2;28;100;200mWhich name?                               [39m
+
+    1. Ann                [2mA[0m[48;2;242;236;217m
+    2. Bob                [2mB[0m[48;2;242;236;217m
+  [1m[38;2;0;0;46m[48;2;164;205;251m› 3. None of the above  [0m[38;2;0;0;46m[48;2;164;205;251mOptionally, add[1m   [0m[48;2;242;236;217m
+  [1m[38;2;0;0;46m[48;2;164;205;251m                        [0m[38;2;0;0;46m[48;2;164;205;251mdetails in notes[1m  [0m[48;2;242;236;217m
+  [1m[38;2;0;0;46m[48;2;164;205;251m                        [0m[38;2;0;0;46m[48;2;164;205;251m(tab)[1m             [0m[48;2;242;236;217m
+  [38;2;91;110;118m                                          [39m
+  [1m[38;2;91;110;118m›[0m[38;2;91;110;118m[48;2;242;236;217m word47 word48 word49 word50 word51      [39m
+  [38;2;91;110;118m  word52 word53 word54 word55 word56      [39m
+  [38;2;91;110;118m  word57 word58 word59 word60 word61      [39m
+  [38;2;91;110;118m  word62 word63 word64 word65 word66      [39m
+  [38;2;91;110;118m  word67 word68 word69 word70 word71      [39m
+  [38;2;91;110;118m  word72 word73 word74                    [39m
+  [38;2;91;110;118m                                          [39m
+  [1m[38;2;101;116;119mtab[0;2m[48;2;242;236;217m or [0;1m[38;2;101;116;119m[48;2;242;236;217mesc[0;2m[48;2;242;236;217m to clear notes[0m[48;2;242;236;217m
+  [1m[38;2;101;116;119menter[0m[38;2;107;115;113m[48;2;242;236;217m to submit answer[39m
+

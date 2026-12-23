@@ -7,11 +7,13 @@ import type { AttentionItem, AttentionSnapshot } from '../useAttention'
 // Capture the 'attention' SSE listener so a test can push a snapshot, exactly as
 // the engine would over EventSource (hidden-safe — delivered even when hidden).
 const sseListeners = new Map<string, (e: MessageEvent) => void>()
+const sseReconnect = new Map<string, () => void>()
 vi.mock('../useSSE', () => ({
   addSSEListener: (event: string, cb: (e: MessageEvent) => void) => {
     sseListeners.set(event, cb)
     return () => { sseListeners.delete(event) }
   },
+  useSSERefresh: (channel: string, callback: () => void) => { sseReconnect.set(channel, callback) },
 }))
 
 vi.mock('../../lib/apiError', () => ({
@@ -29,6 +31,9 @@ vi.mock('../../lib/apiError', () => ({
 // Toast spy — assert toast fired / suppressed without rendering sonner.
 const toastCustom = vi.fn()
 vi.mock('sonner', () => ({ toast: { custom: (...a: unknown[]) => toastCustom(...a), dismiss: vi.fn() } }))
+
+const reportShown = vi.fn()
+vi.mock('../../lib/webPush', () => ({ reportShown: (generations: string[]) => reportShown(generations) }))
 
 const { useAttention } = await import('../useAttention')
 
@@ -124,6 +129,7 @@ function idleReadyItem(over: Partial<AttentionItem> = {}): AttentionItem {
 
 beforeEach(() => {
   toastCustom.mockReset()
+  reportShown.mockReset()
   setHidden(false)
   setFocus(true)
 })
@@ -602,5 +608,74 @@ describe('useAttention', () => {
     expect(result.current.snapshot.ready).toHaveLength(1)
     expect(result.current.snapshot.needsYou).toHaveLength(0)
     expect(result.current.snapshot.global).toEqual({ count: 1, color: 'yellow' })
+  })
+
+  describe('reports to the server what this device has shown (Web Push)', () => {
+    it('a page that opens reports every actionable item, also one that is not an interrupt', async () => {
+      installNotification('granted')
+      const calls = installFetchStub()
+      renderHook(() => useAttention(null))
+      await settleInitialFeed(calls, makeSnapshot({
+        needsYou: [crashItem({ interrupt: false })],
+        ready: [idleReadyItem()],
+      }))
+      expect(reportShown).toHaveBeenLastCalledWith(['session_crashed:proj::sess:100', 'session_idle:proj::sess:50'])
+    })
+
+    it('a visible page reports an interrupt when it arrives, also after it showed the same item before the interrupt', async () => {
+      installNotification('granted')
+      const calls = installFetchStub()
+      renderHook(() => useAttention(null))
+      await settleInitialFeed(calls, makeSnapshot({ needsYou: [crashItem({ interrupt: false })] }))
+      reportShown.mockReset()
+      pushAttention(makeSnapshot({ needsYou: [crashItem({ interrupt: false })] }))
+      expect(reportShown).not.toHaveBeenCalled()
+      pushAttention(makeSnapshot({ needsYou: [crashItem()] }))
+      expect(reportShown.mock.calls).toEqual([[['session_crashed:proj::sess:100']]])
+    })
+
+    it('a page that missed the interrupt while the stream was away reports after the reconnect', async () => {
+      installNotification('granted')
+      const calls = installFetchStub()
+      renderHook(() => useAttention(null))
+      await settleInitialFeed(calls, makeSnapshot())
+      calls.length = 0
+      act(() => sseReconnect.get('attention')!())
+      await settleInitialFeed(calls, makeSnapshot({ needsYou: [crashItem({ interrupt: false })] }))
+      expect(reportShown).toHaveBeenLastCalledWith(['session_crashed:proj::sess:100'])
+    })
+
+    it('a hidden page that loads the feed reports nothing', async () => {
+      installNotification('granted')
+      setHidden(true)
+      const calls = installFetchStub()
+      renderHook(() => useAttention(null))
+      await settleInitialFeed(calls, makeSnapshot({ ready: [idleReadyItem()] }))
+      expect(reportShown).not.toHaveBeenCalled()
+    })
+
+    it('a hidden page reports an item only when its notification is shown', async () => {
+      installNotification('granted')
+      setHidden(true)
+      const calls = installFetchStub()
+      renderHook(() => useAttention(null))
+      await settleInitialFeed(calls, makeSnapshot())
+      pushAttention(makeSnapshot({ needsYou: [crashItem()] }))
+      expect(notificationCtor).toHaveBeenCalledTimes(1)
+      expect(reportShown).not.toHaveBeenCalled()
+      notificationCtor.mock.instances[0].onshow()
+      expect(reportShown).toHaveBeenCalledWith(['session_crashed:proj::sess:100'])
+    })
+
+    it('a hidden page reports every item of a burst summary', async () => {
+      installNotification('granted')
+      setHidden(true)
+      const calls = installFetchStub()
+      renderHook(() => useAttention(null))
+      await settleInitialFeed(calls, makeSnapshot())
+      pushAttention(makeSnapshot({ needsYou: [crashItem(), crashItem({ generation: 'g2' })] }))
+      notificationCtor.mock.instances[0].onshow()
+      expect(reportShown).toHaveBeenCalledWith(['session_crashed:proj::sess:100', 'g2'])
+    })
   })
 })

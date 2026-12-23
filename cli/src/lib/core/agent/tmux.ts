@@ -1,15 +1,11 @@
-import { execFileSync, execSync, spawn } from "child_process";
+import { execFileSync, execSync } from "child_process";
 import { readFileSync } from "fs";
 import { cgroupEscapePrefix, cgroupLeaf, needsCgroupEscape } from "./tmux-escape.ts";
 import { listProviders } from "./providers/index.ts";
-import { isInputEmpty } from "./providers/input-box.ts";
 import { stripAnsi } from "./model.ts";
-import { sleepSync } from "../sleep.ts";
 import { yacoExecutable } from "../../../package-root.ts";
 
 const EXEC_TIMEOUT_MS = 5000;
-const INPUT_EMPTY_POLL_MS = 500;
-export const SEND_WHEN_INPUT_EMPTY_TIMEOUT_MS = 5 * 60 * 1000;
 const RGB_TERMINAL_FEATURES = [
   "xterm-256color:RGB",
   "tmux-256color:RGB",
@@ -463,13 +459,23 @@ export function pasteChunks(text: string): string[] {
   });
 }
 
-/** Paste `text` into the input of the session, without Enter. */
-export function pasteText(handle: string, text: string): void {
+/** Paste `text`, then each path of `images`, and press Enter. `beforeKey` runs before each
+ *  paste and before the Enter, and can throw to stop there: a paste of many lines takes a
+ *  while, and a dialog that opened would take the keys. `pasted` says that something is in
+ *  the terminal, and `images` how many paths. */
+export function sendKeys(
+  handle: string,
+  text: string,
+  beforeKey: (pasted: boolean, images: number) => void = () => {},
+  images: readonly string[] = [],
+): void {
+  const chunks = pasteChunks(text);
   const bufferName = `multmux-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   try {
     // Bracketed paste keeps Codex slash-command autocomplete from consuming
     // partial input before the submit key arrives.
-    for (const chunk of pasteChunks(text)) {
+    for (const [i, chunk] of [...chunks, ...images].entries()) {
+      beforeKey(i > 0, Math.max(i - chunks.length, 0));
       execTmux(["load-buffer", "-b", bufferName, "-"], chunk);
       execTmux(["paste-buffer", "-p", "-t", paneTargetValue(handle), "-b", bufferName]);
     }
@@ -478,75 +484,9 @@ export function pasteText(handle: string, text: string): void {
       execTmux(["delete-buffer", "-b", bufferName]);
     } catch { /* best-effort cleanup */ }
   }
-}
 
-/** Paste `text` and press Enter. `beforeEnter` can throw to leave the text unsent: a
- *  paste of many lines takes a while, and Enter accepts a dialog that opened. */
-export function sendKeys(handle: string, text: string, beforeEnter: () => void = () => {}): void {
-  pasteText(handle, text);
-  beforeEnter();
+  beforeKey(true, images.length);
   execTmux(["send-keys", "-t", paneTargetValue(handle), "Enter"]);
-}
-
-export type InputGatedSendResult = "sent" | "queued" | "timeout" | "missing";
-
-export function isPaneInputEmpty(handle: string, providerId: string): boolean {
-  try {
-    return isInputEmpty(capturePane(handle, 80, true), providerId);
-  } catch {
-    return false;
-  }
-}
-
-export function waitForInputEmptyThenSend(
-  handle: string,
-  providerId: string,
-  text: string,
-  timeoutMs: number = SEND_WHEN_INPUT_EMPTY_TIMEOUT_MS,
-): InputGatedSendResult {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (!hasSession(handle)) return "missing";
-    if (isPaneInputEmpty(handle, providerId)) {
-      sendKeys(handle, text);
-      return "sent";
-    }
-    sleepSync(INPUT_EMPTY_POLL_MS);
-  }
-  return "timeout";
-}
-
-function queueInputEmptySend(handle: string, providerId: string, text: string): InputGatedSendResult {
-  try {
-    const child = spawn(
-      yacoExecutable(),
-      ["agent", "_send-when-input-empty", handle, providerId, text],
-      {
-        detached: true,
-        stdio: "ignore",
-        env: process.env,
-      },
-    );
-    child.on("error", () => {});
-    child.unref();
-    return "queued";
-  } catch {
-    return "timeout";
-  }
-}
-
-/** Submit an internal slash command only when it cannot merge into user input. */
-export function sendKeysWhenInputEmpty(
-  handle: string,
-  providerId: string,
-  text: string,
-): InputGatedSendResult {
-  if (!hasSession(handle)) return "missing";
-  if (isPaneInputEmpty(handle, providerId)) {
-    sendKeys(handle, text);
-    return "sent";
-  }
-  return queueInputEmptySend(handle, providerId, text);
 }
 
 const VALID_RAW_KEYS = /^[a-zA-Z0-9_-]+$/;
@@ -578,4 +518,13 @@ export function capturePane(
   if (lines === undefined) return raw;
   const allLines = raw.split("\n");
   return allLines.slice(-lines).join("\n");
+}
+
+/** What the pane shows now, with its escape sequences and without the scrollback. */
+export function captureScreen(handle: string): string {
+  return execFileSync("tmux", ["capture-pane", "-p", "-e", "-t", paneTargetValue(handle)], {
+    encoding: "utf-8",
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: EXEC_TIMEOUT_MS,
+  });
 }

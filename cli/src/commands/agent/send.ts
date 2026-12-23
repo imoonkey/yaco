@@ -1,21 +1,9 @@
-import { join } from "node:path";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
-import { closePopup, hasTypedInput, imageMarks, inputImageMarks } from "../../lib/core/agent/providers/input-box.ts";
-import { capturePane, hasSession, pasteText, sendKeys } from "../../lib/core/agent/tmux.ts";
-import { readState, stateDir, writeState } from "../../lib/core/agent/session-state.ts";
-import { validateName, setStatus, type SessionState } from "../../lib/core/agent/model.ts";
-import { withLock } from "../../lib/core/task/lock.ts";
-import { sleepSync } from "../../lib/core/sleep.ts";
-
-/** The TUI can still show the message that was sent just before this one. */
-const TYPED_INPUT_WAIT_MS = 1500;
-const TYPED_INPUT_POLL_MS = 150;
-const SEND_LOCK_TIMEOUT_MS = 5000;
-/** Claude needs up to 9 s for an image of 10 MB. */
-const IMAGE_WAIT_MS = 20_000;
-const IMAGE_POLL_MS = 100;
-
-const takesText = (state: SessionState | null) => state?.status === "idle" || state?.status === "processing";
+import { assertInputOpen, inputTarget, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
+import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box.ts";
+import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
+import { readState, writeState } from "../../lib/core/agent/session-state.ts";
+import { validateName, setStatus, type SessionState, type SessionStatus } from "../../lib/core/agent/model.ts";
 
 export interface SendOptions {
   /** Refuse unless the session is `idle` or `processing`, so that the message never
@@ -25,114 +13,66 @@ export interface SendOptions {
   images?: readonly string[];
 }
 
-/** One sender at a time for each session, over all processes: the look at the input
- *  box, the paste and the Enter are several steps. */
-export function sendExclusive(name: string, message: string, opts: SendOptions = {}): Promise<void> {
+const isReady = (status: SessionStatus) => status === "idle" || status === "processing";
+const isNotBlocked = (status: SessionStatus) => status !== "blocked";
+
+export async function sendExclusive(name: string, message: string, opts: SendOptions = {}): Promise<void> {
   validateName(name);
-  return withLock(join(stateDir(), `.send-${name}`), () => send(name, message, opts), {
-    timeoutMs: SEND_LOCK_TIMEOUT_MS,
-    command: "yaco agent send",
-  });
+  const target = inputTarget(name);
+  return withSendLock(name, "yaco agent send", () => send(target, message, opts));
 }
 
-/** Refuse to send while the input box holds text that somebody typed: the paste
- *  would join it, and the Enter would submit both as one message. */
-function assertNoTypedInput(name: string, providerId: string, withImages: boolean): void {
-  const deadline = Date.now() + TYPED_INPUT_WAIT_MS;
-  // A mark can be in a draft of Codex that reads as empty. It would count as an image.
-  const isHeld = (pane: string) =>
-    hasTypedInput(pane, providerId) || (withImages && inputImageMarks(pane, providerId) > 0);
-  while (isHeld(capturePane(name, 80, true))) {
-    if (Date.now() >= deadline) {
-      throw new CliError(
-        ErrCode.CONFLICT,
-        "the input box of the terminal holds unsent text; send or delete it there first",
-      );
-    }
-    sleepSync(TYPED_INPUT_POLL_MS);
-  }
-}
-
-/** A TUI attaches the image of a path that is a paste of its own. It does so in its own
- *  time: it drops an Enter that comes before, and orders images by when they are ready. */
-function attachImages(name: string, providerId: string, message: string, images: readonly string[]): void {
-  const typed = imageMarks(message);
-  const attached = () => inputImageMarks(capturePane(name, 80, true), providerId) - typed;
-  images.forEach((path, i) => {
-    pasteText(name, path);
-    const deadline = Date.now() + IMAGE_WAIT_MS;
-    while (attached() <= i) {
-      if (Date.now() >= deadline) {
-        throw new CliError(
-          ErrCode.CONFLICT,
-          "the agent did not take the image; the message can be in the input box of its terminal",
-        );
-      }
-      sleepSync(IMAGE_POLL_MS);
-    }
-  });
-}
-
-export function send(name: string, message: string, { ifReady = false, images = [] }: SendOptions = {}): void {
-  validateName(name);
+/** Send under the lock that the caller holds. */
+export function send(target: InputTarget, message: string, { ifReady = false, images = [] }: SendOptions = {}): void {
+  const name = target.handle;
   if (!hasSession(name)) {
     throw new Error(`Session "${name}" not found`);
   }
 
-  // Write optimistic processing hint so list/status don't show a pre-send idle
-  // buffer. Hook is still the authority and will overwrite. Sending text also
-  // *answers* a pending question, so blocked(question) flips to processing and
-  // its blockReason clears. It must NOT touch blocked(permission) or
-  // blocked(trust): sending text neither grants a permission nor approves a
-  // trust screen, so flipping those would hide a real "needs you" state — they
-  // clear only via a real hook / startup transition.
-  let state = readState(name);
-  if (images.length > 0) ifReady = true;
-  // A `blocked` or `starting` screen shows a dialog, whose rows look like input.
-  if (state && takesText(state)) {
-    assertNoTypedInput(name, state.provider, images.length > 0);
-    // The look takes time, and Enter would accept a dialog that opened meanwhile.
-    state = readState(name);
-    ifReady = true;
-    if (state) message = images.length > 0 ? `${message} ` : closePopup(message, state.provider);
-  }
-  if (ifReady && !takesText(state)) {
-    throw new CliError(ErrCode.CONFLICT, `the session is ${state?.status ?? "gone"}; answer it in its terminal`);
-  }
-  const previousStatus = state?.status;
-  const previousReason = state?.blockReason;
-  const createdAt = state?.createdAt;
-  let didWriteOptimisticHint = false;
-  const answersQuestion = state?.status === "blocked" && state.blockReason === "question";
-  if (state && (state.status === "idle" || answersQuestion)) {
-    setStatus(state, "processing");
-    writeState(state);
-    didWriteOptimisticHint = true;
-  }
+  // Only a plain send to a `blocked` session goes to a dialog: that is its purpose.
+  const now = readState(name);
+  const mustBeReady = ifReady || images.length > 0;
+  const answers = !mustBeReady && now?.status === "blocked" && now.createdAt === target.createdAt;
+  const accepts = mustBeReady ? isReady : isNotBlocked;
+  const before = answers ? now : assertInputOpen(target, { accepts, empty: true });
 
+  // A space keeps the first path from the last word, and closes a popup too.
+  const text = images.length > 0 ? `${message} ` : answers ? message : closePopup(message, target.provider);
+  const typedMarks = imageMarks(message);
+  const hint = writeProcessingHint(before);
   try {
-    sendKeys(name, message, () => {
-      if (state) attachImages(name, state.provider, message, images);
-      const now = readState(name);
-      if (ifReady && !takesText(now)) {
-        throw new CliError(
-          ErrCode.CONFLICT,
-          `the session became ${now?.status ?? "gone"} during the send; the text can be in its terminal`,
-        );
+    sendKeys(name, text, (pasted, attached) => {
+      if (answers) return;
+      try {
+        assertInputOpen(target, { accepts, empty: !pasted, marks: attached > 0 ? typedMarks + attached : 0 });
+      } catch (error) {
+        if (!pasted || !(error instanceof CliError)) throw error;
+        throw new CliError(error.code, `${error.message}. Not sent: the text can be in the terminal`);
       }
-    });
+    }, images);
   } catch (error) {
-    // Revert optimistic hint on failure — but only if we actually wrote one,
-    // the session is still alive, and the state file still belongs to the same
-    // session (createdAt match) with that hint in it. This prevents overwriting
-    // newer state (e.g. a dialog that opened, or 'starting' during startup).
-    if (didWriteOptimisticHint && previousStatus) {
-      const current = readState(name);
-      if (current?.status === "processing" && current.createdAt === createdAt && hasSession(name)) {
-        setStatus(current, previousStatus, previousReason);
-        writeState(current);
-      }
-    }
+    if (hint) revertHint(before, hint);
     throw error;
   }
+}
+
+/** Write an optimistic `processing`, so that list/status show no pre-send idle buffer; the
+ *  hook is still the authority and overwrites it. Text also *answers* a question, so that
+ *  block clears. It grants no permission and approves no trust screen, so those stay:
+ *  a flip would hide a real "needs you" state. */
+function writeProcessingHint(before: SessionState): SessionState | null {
+  if (before.status !== "idle" && before.blockReason !== "question") return null;
+  const hint = { ...before };
+  setStatus(hint, "processing");
+  writeState(hint);
+  return hint;
+}
+
+/** Take the hint back, unless the session or a hook wrote a newer status meanwhile. */
+function revertHint(before: SessionState, hint: SessionState): void {
+  if (!hasSession(hint.handle)) return;
+  const current = readState(hint.handle); // Last: a hook can write while tmux answers.
+  if (current?.createdAt !== hint.createdAt || current.statusEnteredAt !== hint.statusEnteredAt) return;
+  const { status, statusEnteredAt, blockReason, idleReason, notice } = before;
+  writeState({ ...current, status, statusEnteredAt, blockReason, idleReason, notice });
 }

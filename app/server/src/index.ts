@@ -12,6 +12,7 @@ import { uploadRoutes } from './routes/uploads.js'
 import { fileRoutes } from './routes/files.js'
 import { gitRoutes } from './routes/git.js'
 import { notificationRoutes } from './routes/notifications.js'
+import { pushRoutes } from './routes/push.js'
 import { uiStateRoutes } from './routes/ui-state.js'
 import { attentionRoutes } from './routes/attention.js'
 import { browseRoutes } from './routes/browse.js'
@@ -197,6 +198,7 @@ app.route('/api/uploads', uploadRoutes)
 app.route('/api/files', fileRoutes)
 app.route('/api/git', gitRoutes)
 app.route('/api/notifications', notificationRoutes)
+app.route('/api/push', pushRoutes)
 app.route('/api/ui-state', uiStateRoutes)
 app.route('/api/attention', attentionRoutes)
 app.route('/api/browse', browseRoutes)

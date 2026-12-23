@@ -227,6 +227,39 @@ npm run restart    # app/scripts/services.sh restart
 | `WORKFLOW_CORS_ORIGINS` | unset | Comma-separated allowed origins. When unset, allows localhost, `.local`, private-LAN origins, and `YACO_ALLOWED_HOSTNAMES` |
 | `YACO_ALLOWED_HOSTNAMES` | unset | Comma-separated hostnames to trust beyond the above. A leading dot allows the subdomains of a domain (`.example.ts.net`), not the domain itself |
 
+### Push notifications
+
+The bell can send a notification to a device on which the app is closed. It needs
+HTTPS (Tailscale serve, above; `localhost` also works) and outbound internet for the
+server. No configuration: the server makes its keys at the first use.
+
+**iPhone or iPad (iOS 16.4 or later).** iOS gives push only to an app on the Home Screen:
+
+1. Open the HTTPS address of the app in Safari. Share → **Add to Home Screen**.
+2. Open the app from the new icon ("Workflow"), not from Safari.
+3. Tap the bell. iOS can ask for permission now or at the next tap: allow it. Then tap
+   **Off** next to "Push notifications".
+4. The switch says **On**. Close the app, and let a session that you started finish a
+   task: the notification comes after approximately 7 seconds. A tap opens that session.
+   (A session that an agent started sends no "finished" notification, unless you pin it.)
+
+**Android and desktop.** Open the HTTPS address in the browser and do step 3. Installing
+the app is optional.
+
+If it does not work:
+
+- *"Add YACO to the Home Screen first"* — the page is in Safari, not in the app of step 1.
+- *"Blocked"* — allow it in Settings → Notifications → Workflow (iOS), or in the site
+  settings of the browser.
+- *"origin not allowed"* — add the host name to `YACO_ALLOWED_HOSTNAMES` (below).
+- **On**, but nothing comes — look for `[web-push]` in the server log. A device that
+  has the app open shows the toast in place of the push. Check also the Focus mode of
+  the device.
+- The app was removed from the Home Screen, or the site data was deleted — turn push on
+  again. The server removes the old subscription at the next push.
+
+What goes through the push service of the vendor: [Web Push → Privacy](../../main/app/ui/notifications.md#web-push).
+
 ### Reaching the app under a LAN or tailnet name
 
 No hostname is compiled in — a bare `http://desktop/` or `https://desktop.example.ts.net/`

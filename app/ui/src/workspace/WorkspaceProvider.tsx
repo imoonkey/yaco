@@ -82,6 +82,9 @@ export type WorkspaceProviderProps = {
   children: ReactNode
 }
 
+/** How long an attach intent waits for its session to appear in the list. */
+const ATTACH_INTENT_MS = 10_000
+
 const NOOP_CONTROLLERS: WorkspaceControllers = {
   revealParents: async () => {},
   drainReveal: () => {},
@@ -486,8 +489,15 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     // Wait for the first sessions poll before deciding — clearing the intent
     // against an unloaded poller would drop the attach request entirely.
     if (!sessionsLoaded) return
-    if (liveSessionHandles.has(attachIntent.sessionName)) clickSession(attachIntent.sessionName)
-    clearAttachIntent()
+    if (liveSessionHandles.has(attachIntent.sessionName)) {
+      clickSession(attachIntent.sessionName)
+      clearAttachIntent()
+      return
+    }
+    // A page that comes back from the background has an old list: the tapped session
+    // can be newer. The refresh on wake brings it, so give up only after a while.
+    const timer = setTimeout(clearAttachIntent, attachIntent.token + ATTACH_INTENT_MS - Date.now())
+    return () => clearTimeout(timer)
   }, [attachIntent, clearAttachIntent, projectName, sessionsLoaded, liveSessionHandles, clickSession])
 
   // --- Raw passthroughs (drive the unchanged renderer + keyboard) ---

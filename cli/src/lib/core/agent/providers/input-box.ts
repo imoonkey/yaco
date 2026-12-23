@@ -1,6 +1,7 @@
 /** What the input box of an agent TUI holds, read from a pane capture with its
  *  escape sequences. Text that the user typed and text that the TUI shows in an
- *  empty box (a hint, a suggested reply) differ only in style.
+ *  empty box (a hint, a suggested reply) differ only in style. A dialog takes the place
+ *  of the box, so an open box also says that no dialog has the keys.
  *
  *  Pure and exported: the app server reads one capture through it.
  *  -> See: `doc/main/cli/providers.md#input-box`. */
@@ -19,10 +20,8 @@ interface Style {
 }
 
 interface BoxRules {
-  prompt: RegExp;
-  /** The first line below the box. Codex draws no border, so a draft of it that
-   *  starts with two blank lines reads as empty. */
-  end: RegExp;
+  /** Where the box is: the index of its first line and of the line after its text. */
+  find(lines: string[], rawLines: string[]): { start: number; end: number } | null;
   isPlaceholder(style: Style): boolean;
   /** Placeholders that suggest no reply. Null: the TUI suggests none at all. */
   fixedHints: RegExp | null;
@@ -30,24 +29,54 @@ interface BoxRules {
   popup: RegExp | null;
 }
 
+const isIndented = (line: string) => /^(\s|$)/.test(line);
+
+/** Claude draws a rule above and below its box, and a dialog takes the place of the
+ *  box between them. The rows of a dialog are indented; the prompt is not. */
+const CLAUDE_RULE = /^───.*─$/;
+/** `!` is the shell mode. */
+const CLAUDE_PROMPT = /^[❯!]/;
+/** A tall draft scrolls its prompt away, and the rule above says so. */
+const CLAUDE_SCROLLED = /^─── ↑ \d+ more ─/;
+
+function findClaudeBox(lines: string[]): { start: number; end: number } | null {
+  const end = lines.findLastIndex((line) => CLAUDE_RULE.test(line));
+  const top = lines.slice(0, Math.max(end, 0)).findLastIndex((line) => CLAUDE_RULE.test(line));
+  if (top === -1 || !lines.slice(end + 1).every(isIndented)) return null;
+  const start = top + 1;
+  return CLAUDE_PROMPT.test(lines[start]!) || CLAUDE_SCROLLED.test(lines[top]!) ? { start, end } : null;
+}
+
+/** The prompt of the Codex box has a style of its own; the selected row of a dialog and
+ *  a message in the history share one style with their marker. */
+const CODEX_PROMPT = /^(?:\x1b\[[\d;]*m)*[›!]\x1b\[/;
+/** Codex colours its box, or draws a rule above and below it when it does not know the
+ *  background of the terminal. */
+const CODEX_RULE = /^─+$/;
+
+function findCodexBox(lines: string[], rawLines: string[]): { start: number; end: number } | null {
+  const start = rawLines.findLastIndex((line) => CODEX_PROMPT.test(line));
+  const below = lines.slice(start + 1);
+  if (start === -1 || !below.every((line) => isIndented(line) || CODEX_RULE.test(line))) return null;
+  // A draft that starts with two blank lines reads as empty.
+  const end = below.findIndex((line) => line === "" || CODEX_RULE.test(line));
+  return { start, end: end === -1 ? lines.length : start + 1 + end };
+}
+
 const BOX_RULES = new Map<string, BoxRules>([
   ["claude", {
-    prompt: /^❯/,
-    end: /^[^ ]/,
+    find: findClaudeBox,
     isPlaceholder: (style) => style.dim || style.gray,
     fixedHints: /^(Try "|Press up to edit queued )/,
     popup: null,
   }],
   // Its typed text has an explicit colour of the terminal theme, which can be gray.
-  // A menu row (`› 1. Yes`) reads as typed text, so an open menu is an occupied box.
-  ["codex", { prompt: /^›/, end: /^$/, isPlaceholder: (style) => style.dim, fixedHints: null, popup: /(^|\s)[@$]\S*$/ }],
+  ["codex", { find: findCodexBox, isPlaceholder: (style) => style.dim, fixedHints: null, popup: /(^|\s)[@$]\S*$/ }],
 ]);
 
 /** The stars that Codex draws around and in the empty box of a new thread. */
 const ANIMATION = /[\u2800-\u28ff]/g;
 
-/** The live screen: a prompt further up is history. */
-const WINDOW_LINES = 40;
 const SGR = /\x1b\[([\d;]*)m/g;
 
 /** Mid grays of the 256-colour table: the ramp and the cube's own. */
@@ -78,32 +107,41 @@ function styleAfter(raw: string): Style {
   return style;
 }
 
-/** The input box on the screen, or null when none is visible. */
-export function readInputBox(rawPane: string, providerId: string): InputBox | null {
+function findBox(rawScreen: string, providerId: string) {
   const rules = BOX_RULES.get(providerId);
-  if (!rules) return null;
-  const rawLines = rawPane.replace(ANIMATION, " ").trimEnd().split("\n").slice(-WINDOW_LINES);
-  const lines = rawLines.map(stripAnsi);
-  const at = lines.findLastIndex((line) => rules.prompt.test(line));
-  if (at === -1) return null;
+  const rawLines = rawScreen.replace(ANIMATION, " ").trimEnd().split("\n");
+  const lines = rawLines.map((line) => stripAnsi(line).trimEnd());
+  const box = rules?.find(lines, rawLines);
+  return rules && box ? { rules, box, lines, rawLines } : null;
+}
 
-  const below = lines.slice(at + 1).findIndex((line) => rules.end.test(line.trimEnd()));
-  const end = below === -1 ? lines.length : at + 1 + below;
-  const text = [lines[at]!.replace(rules.prompt, ""), ...lines.slice(at + 1, end)]
-    .map((line) => line.trim()).join("\n").trim();
-  const beforeText = /^(?:\x1b\[[\d;]*m|[\s❯›])*/.exec(rawLines.slice(at, end).join("\n"))![0];
+/** The open input box, or null: a dialog, a picker or another view has the keys. Give
+ *  it the visible screen only: in the scrollback an old box can come last. */
+export function readInputBox(rawScreen: string, providerId: string): InputBox | null {
+  const found = findBox(rawScreen, providerId);
+  if (!found) return null;
+  const { rules, box, lines, rawLines } = found;
+
+  const text = lines.slice(box.start, box.end)
+    .map((line, i) => (i === 0 ? line.replace(/^[❯›]/, "") : line).trim()).join("\n").trim();
+  const beforeText = /^(?:\x1b\[[\d;]*m|[\s❯›])*/.exec(rawLines.slice(box.start, box.end).join("\n"))![0];
   return { text, placeholder: text !== "" && rules.isPlaceholder(styleAfter(beforeText)) };
 }
 
+/** True when keys go to the input box, whatever it holds. */
+export function inputBoxOpen(rawScreen: string, providerId: string): boolean {
+  return readInputBox(rawScreen, providerId) !== null;
+}
+
 /** True when a box is visible and holds nothing that the user typed. */
-export function isInputEmpty(rawPane: string, providerId: string): boolean {
-  const box = readInputBox(rawPane, providerId);
+export function isInputEmpty(rawScreen: string, providerId: string): boolean {
+  const box = readInputBox(rawScreen, providerId);
   return box !== null && (box.text === "" || box.placeholder);
 }
 
 /** True when a box is visible and holds text that a send would join. */
-export function hasTypedInput(rawPane: string, providerId: string): boolean {
-  const box = readInputBox(rawPane, providerId);
+export function hasTypedInput(rawScreen: string, providerId: string): boolean {
+  const box = readInputBox(rawScreen, providerId);
   return box !== null && box.text !== "" && !box.placeholder;
 }
 
@@ -117,13 +155,11 @@ export function closePopup(message: string, providerId: string): string {
 export const imageMarks = (text: string): number =>
   text.replace(/\s+/g, "").match(/\[Image#\d+\]/g)?.length ?? 0;
 
-/** The image marks in the input on the screen; none when no prompt is visible. */
-export function inputImageMarks(rawPane: string, providerId: string): number {
-  const prompt = BOX_RULES.get(providerId)?.prompt;
-  const lines = rawPane.trimEnd().split("\n").slice(-WINDOW_LINES).map(stripAnsi);
-  const at = lines.findLastIndex((line) => prompt?.test(line));
-  // Not `readInputBox`: a blank line in the text ends the box of Codex.
-  return at === -1 ? 0 : imageMarks(lines.slice(at).join(""));
+/** The image marks in the open input box; 0 when no box is open. */
+export function inputImageMarks(rawScreen: string, providerId: string): number {
+  const found = findBox(rawScreen, providerId);
+  // To the end of the screen: a blank line in the text ends the box of Codex.
+  return found ? imageMarks(found.lines.slice(found.box.start).join("")) : 0;
 }
 
 export function suggestsReplies(providerId: string): boolean {
@@ -132,9 +168,9 @@ export function suggestsReplies(providerId: string): boolean {
 
 /** The reply that the TUI suggests in its empty box, or null. A pane too narrow for
  *  it cuts it off with "…", and half a reply is none. */
-export function suggestedReply(rawPane: string, providerId: string): string | null {
+export function suggestedReply(rawScreen: string, providerId: string): string | null {
   const fixedHints = BOX_RULES.get(providerId)?.fixedHints;
-  const box = readInputBox(rawPane, providerId);
+  const box = readInputBox(rawScreen, providerId);
   if (!fixedHints || !box?.placeholder || fixedHints.test(box.text) || box.text.endsWith("…")) return null;
   return box.text;
 }

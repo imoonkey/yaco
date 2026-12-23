@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef, useCallback, createElement } from 'react'
 import { toast } from 'sonner'
 import { SquareTerminal, ListChecks } from 'lucide-react'
-import { addSSEListener } from './useSSE'
+import { addSSEListener, useSSERefresh } from './useSSE'
 import { ApiError } from '../lib/apiError'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { identityKey, stateLabel, noticeDisplay } from '../lib/attentionContent'
+import { reportShown } from '../lib/webPush'
 
 // ── Client-local mirror of the server's AttentionSnapshot shape ────────────────
 // Facet B is server-projected and pushed over the `attention` SSE event / served
@@ -278,6 +279,10 @@ export function useAttention(
     // the VISUAL surface (in-app toast vs OS notification), never the audio.
     onSpeakRef.current?.(items)
 
+    // This device needs no push for what a page here has shown. A toast is certain;
+    // an OS notification reports itself from its `show` event below.
+    if (visible) reportShown(items.map((item) => item.generation))
+
     if (items.length === 1) {
       const item = items[0]
       const key = identityKey(item)
@@ -320,6 +325,7 @@ export function useAttention(
       } else if (hasPermission()) {
         const n = new Notification(osTitle(item), { body: notice || undefined, tag: item.generation })
         n.onclick = () => { window.focus(); onClickRef.current?.(item); n.close() }
+        n.onshow = () => reportShown([item.generation])
       }
       return
     }
@@ -348,7 +354,8 @@ export function useAttention(
       ))
     } else if (hasPermission()) {
       const body = shown.map((it) => osTitle(it)).join('\n')
-      new Notification(title, { body, tag: 'attention-burst' })
+      const n = new Notification(title, { body, tag: 'attention-burst' })
+      n.onshow = () => reportShown(items.map((it) => it.generation))
     }
   }, [])
 
@@ -401,6 +408,12 @@ export function useAttention(
           if (version !== feedReqVersion.current) return
           ingestRef.current(snap)
           setNextBefore(nb)
+          // The page was opened or came back after the interrupt, and shows the item
+          // now: the push that can still wait for this device is not needed.
+          if (document.visibilityState === 'visible') {
+            const { needsYou, ready } = normalizeSnapshot(snap)
+            reportShown([...needsYou, ...ready].map((item) => item.generation))
+          }
         } else {
           // Pagination: append older recent rows, advance the cursor.
           const older = Array.isArray(snap.recent) ? snap.recent : []
@@ -419,6 +432,9 @@ export function useAttention(
     loadFeed(undefined, ctrl.signal)
     return () => ctrl.abort()
   }, [loadFeed])
+
+  // The stream was away: a snapshot that it missed can hold an interrupt.
+  useSSERefresh('attention', loadFeed)
 
   const nextBeforeRef = useRef(nextBefore)
   useEffect(() => { nextBeforeRef.current = nextBefore }, [nextBefore])

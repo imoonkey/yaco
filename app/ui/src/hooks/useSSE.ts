@@ -99,7 +99,8 @@ function getSource(): EventSource {
 // tests pull it in transitively through the panel registry).
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && source) {
+    // A stream that waits for its next try after an error reconnects now, too.
+    if (!document.hidden && (source || reconnectTimer)) {
       closeSource()
       getSource()
     }

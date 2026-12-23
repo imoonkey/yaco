@@ -88,7 +88,7 @@ The runtime-root helpers and the fixed project layout live in the workspace pack
 
 **Surface (re-exported from `yaco-cli/core/paths`):**
 
-- Runtime helpers (`yaco-home.ts`): `getYacoHome()` returns `process.env.YACO_HOME` verbatim when non-empty, else `~/.yaco`. Helpers: `projectsFile()`, `sessionsDir()`, `uiStateDir()`, `shellSessionsDir()`, `uploadsDir()`, `channelsDir()`, `channelScopeDir(scope)`, `projectEventsFile(projectId)`, `agentWrapperPath()` (resolves to `${YACO_HOME}/agent-wrapper.sh`).
+- Runtime helpers (`yaco-home.ts`): `getYacoHome()` returns `process.env.YACO_HOME` verbatim when non-empty, else `~/.yaco`. Helpers: `projectsFile()`, `sessionsDir()`, `uiStateDir()`, `shellSessionsDir()`, `uploadsDir()`, `channelsDir()`, `channelScopeDir(scope)`, `projectEventsFile(projectId)`, `webPushFile()`, `agentWrapperPath()` (resolves to `${YACO_HOME}/agent-wrapper.sh`).
 - Fixed project layout (`project.ts`): repo-relative constants `PLAN_DIR = ".yaco/plan"`, `TASKS_DIR = ".yaco/plan/tasks"`, `WORKTREES_DIR = ".yaco/worktrees"` (callers `join(repoRoot, CONST)`; no config file), plus `resolveDocsDir(repoRoot)` — the `docs/` folder (an existing `doc/` counts instead). Server consumers: `attention-runtime.ts` + `project-watcher.ts` (`TASKS_DIR`), `project-watcher.ts` + `routes/sessions.ts` (`WORKTREES_DIR`), `colocatedRepos.ts` (`PLAN_DIR`). Project identity lives only in `~/.yaco/projects.json`.
 - Project registry (`project-registry.ts`): `readProjects()`, `writeProjects()`, `addProject()`, `removeProject()`, `projectsRegistryPath()`, `ensureYacoHome()` — sync I/O and validated registry mutation helpers. `addProject()` rejects the home directory (`INVALID`): a project's `.yaco/` there would sit on top of the runtime home.
 
@@ -120,6 +120,7 @@ Reads yaco-agent session state from `${YACO_HOME:-~/.yaco}/sessions/<handle>.jso
 - The startable provider catalog is **in process**: `providerCatalog()` from `yaco-cli/core/agent` returns `ProviderCatalogEntry[]` (`{ id, label, executable }`), the same list `yaco agent providers` renders. It is static metadata — the audit asserts its module reaches no specifier at all and reads no environment name — so there is no spawn and no failure mode. `shell` is an app-owned session type and never appears here. -> See: `doc/main/cli/exports.md`
 - `startAgentSession(provider, name, cwd, prompt?, resumeId?)` spawns the CLI in canonical form `yaco agent start <provider> --json [--resume <id> | prompt] [-n <name>]` (the top-level `yaco <provider>` shortcut is reserved for human callers — code uses the canonical form). Validates `provider` against `providerCatalog()` before spawning and throws `unknown agent provider: <id> (known: …)` on a miss. Returns early as soon as the state file has `pid > 0` (tmux session attachable, ~1-2s).
 - `sendToSession(handle, msg)` → `yaco agent send <handle> --stdin --json` (`{ifReady: true}` adds `--if-ready`), the message on stdin (as an argument, one that starts with `-` parses as a flag). 30 s timeout: the CLI pastes line by line. A failure envelope of the CLI is thrown as `YacoCommandError` with its `code`
+- `interruptAgentSession(handle)` → `yaco agent interrupt <handle> --json`; false when the session is not `processing`, `CONFLICT` when it is but the terminal shows a dialog
 - `captureSession(handle, lines)` → `yaco agent capture <handle> --lines <n> --strip-ansi true --json`; unwraps `data.text` from the envelope (in `--json` mode the CLI wraps the raw pane buffer instead of writing it bytes-faithfully to stdout).
 - `closeAgentSession(handle)` → calls `cancelAgentOutput(handle)` (terminates any live channel output-follow child for the handle — see `channels/agent-output.ts`) then `yaco agent kill <handle> --json` (handle-global; no cwd needed)
 - `renameAgentSession(old, new)` → `yaco agent rename <old> <new> --json` (handle-global)
@@ -146,6 +147,10 @@ SSE broadcast registry + push helpers. The osascript desktop sink and the inbox 
 - `emitRefresh(channel)` — lightweight channel-only refresh signal
 - `addSSEClient` / `removeSSEClient` — registry for `/api/notifications/stream`
 - No `emitNotification`, no per-item `notification` event, no `notifications:changed` event
+
+### web-push/
+
+Web Push to closed devices: `store.ts` (keys + subscriptions), `subscription.ts` (endpoint allowlist), `queue.ts` (delay, drop, skip a device that has shown the item), `send.ts` (encrypt + send), `index.ts` (wiring). `attention-runtime.ts` gives it each engine snapshot before the SSE broadcast. -> See: [Web Push](../ui/notifications.md#web-push)
 
 ### attention-engine.ts (~510 lines)
 

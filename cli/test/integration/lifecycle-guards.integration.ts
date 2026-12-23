@@ -19,6 +19,7 @@ import { homedir, tmpdir } from "os";
 import { join } from "path";
 import { start } from "../../src/commands/agent/start.ts";
 import { send } from "../../src/commands/agent/send.ts";
+import { inputTarget } from "../../src/lib/core/agent/guarded-input.ts";
 import { capture } from "../../src/commands/agent/capture.ts";
 import { kill } from "../../src/commands/agent/kill.ts";
 import { readState, deleteState } from "../../src/lib/core/agent/session-state.ts";
@@ -145,7 +146,7 @@ describe("G4: Codex hook cycle", () => {
       testHandles.push(handle);
 
       start("codex", ["--name", handle]);
-      send(handle, "/help");
+      send(inputTarget(handle), "/help");
 
       // Verify UserPromptSubmit hook fires — state transitions to processing
       await waitFor(() => readState(handle)?.status === "processing", 15000);

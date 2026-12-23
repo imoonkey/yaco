@@ -50,8 +50,10 @@ beforeAll(async () => {
     printf '%s\\n' "$@" > '${calls}/yaco.argv'
     cat > '${calls}/yaco.stdin'
     [ -e '${calls}/typed' ] && { echo '{"ok":false,"error":{"code":"CONFLICT","message":"the box holds text"}}' >&2; exit 1; }
+    [ -e '${calls}/locked' ] && { echo '{"ok":false,"error":{"code":"LOCK","message":"another send is at work"}}' >&2; exit 1; }
     [ -e '${calls}/fail' ] && { echo '{"ok":false,"error":{"code":"INTERNAL","message":"no pane"}}' >&2; exit 5; }
-    echo '{"ok":true,"data":{}}'`)
+    [ -e '${calls}/ended' ] && { echo '{"ok":true,"data":{"interrupted":false}}'; exit 0; }
+    echo '{"ok":true,"data":{"interrupted":true}}'`)
   stub(join(bin, 'tmux'), `printf '%s\\n' "$*" >> '${calls}/tmux.argv'
     [ "$1" = capture-pane ] && { [ -e '${calls}/screen' ] || exit 1; cat '${calls}/screen'; }
     exit 0`)
@@ -187,12 +189,23 @@ describe('POST /:handle/send', () => {
   })
 })
 
-describe('POST /:handle/resume', () => {
-  it('sends the prompt, or "continue" without one', async () => {
+describe('POST /:handle/pause and /resume', () => {
+  it('send only to a session that is ready', async () => {
     expect((await post('/worker/resume', { prompt: '- go on' })).status).toBe(200)
     expect(recorded('yaco.stdin')).toBe('- go on')
+    expect(recorded('yaco.argv')).toBe('agent\nsend\nworker\n--stdin\n--if-ready\n--json\n')
     expect((await post('/worker/resume', {})).status).toBe(200)
     expect(recorded('yaco.stdin')).toBe('continue')
+    expect((await post('/worker/pause')).status).toBe(200)
+    expect(recorded('yaco.stdin')).toBe('/stop')
+    expect(recorded('yaco.argv')).toBe('agent\nsend\nworker\n--stdin\n--if-ready\n--json\n')
+  })
+
+  it.each(['pause', 'resume'])('%s answers 409 with the reason of a refusal', async (route) => {
+    writeFileSync(join(calls, 'typed'), '')
+    const res = await post(`/worker/${route}`, {})
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'the box holds text' })
   })
 
   it('rejects a prompt that is not a string, and starts nothing', async () => {
@@ -201,20 +214,23 @@ describe('POST /:handle/resume', () => {
   })
 })
 
-const GHOST = '\x1b[39m❯\u00a0\x1b[38;5;240mRun the tests.\x1b[39m\n'
+const RULE = '─'.repeat(20)
+const claudeBox = (text: string) => `${RULE}\n❯\u00a0${text}\n${RULE}\n  status line\n`
+const GHOST = claudeBox('\x1b[38;5;240mRun the tests.\x1b[39m')
 
 describe('POST /:handle/interrupt', () => {
   it.each([
-    ['a returned prompt', '❯\u00a0write a poem\n', true],
-    ['an empty box', '❯\u00a0\n', false],
+    ['a returned prompt', claudeBox('write a poem'), true],
+    ['an empty box', claudeBox(''), false],
     ['a hint', GHOST, false],
-  ])('presses Escape once, then reports %s', async (_what, screen, inputHeld) => {
+  ])('stops the turn through the CLI, then reports %s', async (_what, screen, inputHeld) => {
     writeState('worker', 'processing')
     writeFileSync(join(calls, 'screen'), screen)
     const res = await post('/worker/interrupt')
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ inputHeld })
-    expect(recorded('tmux.argv')).toBe('send-keys -t =worker: Escape\ncapture-pane -p -e -t =worker:\n')
+    expect(recorded('yaco.argv')).toBe('agent\ninterrupt\nworker\n--json\n')
+    expect(recorded('tmux.argv')).toBe('capture-pane -p -e -t =worker:\n')
   })
 
   it('is a success when only the look at the input box fails', async () => {
@@ -224,11 +240,25 @@ describe('POST /:handle/interrupt', () => {
     expect(await res.json()).toEqual({ inputHeld: false })
   })
 
-  it.each(['idle', 'blocked', 'starting', 'crashed'])('refuses with 409 while %s, and presses nothing', async (status) => {
-    writeState('worker', status)
-    expect((await post('/worker/interrupt')).status).toBe(409)
+  it('is a success when no turn runs, and does not look at the input box', async () => {
+    writeState('worker', 'idle')
+    writeFileSync(join(calls, 'ended'), '')
+    writeFileSync(join(calls, 'screen'), claudeBox('a draft'))
+    const res = await post('/worker/interrupt')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ inputHeld: false })
     expect(recorded('tmux.argv')).toBeNull()
   })
+
+  it.each([['typed', 'the box holds text'], ['locked', 'another send is at work']])(
+    'answers 409 with the reason of a refusal (%s)', async (failure, error) => {
+      writeState('worker', 'processing')
+      writeFileSync(join(calls, failure), '')
+      const res = await post('/worker/interrupt')
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error })
+      expect(recorded('tmux.argv')).toBeNull()
+    })
 
   it('answers 404 for an unknown session', async () => {
     expect((await post('/ghost/interrupt')).status).toBe(404)
