@@ -82,12 +82,12 @@ mid-layer `yaco agent claude ...` is rejected with USAGE (canonical is
 **Input delivery:** `sendKeys()` loads message text into a tmux buffer, pastes it with bracketed paste (`paste-buffer -p`), then immediately sends a real `Enter` key. Text newlines stay part of the message; submission is always the final `Enter`. This avoids Codex slash-command autocomplete consuming partial input before the submit key arrives.
 
 **Internal slash commands:** provider-title sync (`/rename <handle>`) uses
-`sendKeysWhenInputEmpty()`, which first inspects the last provider prompt line
-from `capturePane`. If the input line is empty the slash command is sent
-immediately; Codex placeholders are detected from their dim ANSI style so the
-logic does not depend on prompt wording. If user text is present, YACO queues a
-detached `_send-when-input-empty` helper so the caller can return while the
-command waits for a safe prompt.
+`sendKeysWhenInputEmpty()` in `guarded-input.ts`. If the input box is open and empty,
+the command is sent immediately; else YACO queues a detached `_send-when-input-empty`
+helper, so the caller can return while the command waits for a safe prompt.
+
+**Send guard:** no key goes to a session without a look at its screen, under one lock.
+-> See: [state-contract.md](state-contract.md#send-guard)
 
 ### Status Detection
 

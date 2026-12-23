@@ -1,3 +1,11 @@
+## 2026-12-23: No key goes to an unseen dialog
+
+- With two subagents that asked at once, a Chat send or a late Stop could approve or deny the second dialog: the status said `processing`, but the dialog was open. `send`, Stop, `start`, `rename`, `/pause` and `/resume` now look at the screen before each key.
+- New `yaco agent interrupt <handle>`. The server does not press Escape itself.
+- A Stop that is refused says why.
+- **Why:** the status comes from hooks, and hooks do not say which dialog is on the screen.
+- **Verification:** live Claude 2.1.357 and Codex 0.180.0 at 120x40 and 46x34: idle, queued, long text, draft, slash and shell commands, after start, resume and rename; two subagents in both. Recorded screens: `cli/test/fixtures/screens/`.
+
 ## 2026-12-23: Push notifications when the app is closed
 
 - The bell has a switch that turns on Web Push for the device. An agent that waits for you or finishes sends one notification; a tap opens its session, also in another project. On an iPhone, add the app to the Home Screen first (`doc/dev/app/workflow.md`, "Push notifications").

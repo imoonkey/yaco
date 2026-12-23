@@ -1,0 +1,34 @@
+[48;2;242;236;217m
+  [1mWould you like to run the following[0m[48;2;242;236;217m
+  [1mcommand?[0m[48;2;242;236;217m
+
+  Environment: [1mlocal[0m[48;2;242;236;217m
+
+  Reason: [3mAllow writing the 60 supplied[0m[48;2;242;236;217m
+  [3mlines to big.txt, replacing any existing[0m[48;2;242;236;217m
+  [3mcontents, and printing tail-marker?[0m[48;2;242;236;217m
+
+  $ [38;2;0;134;179mcat[38;2;51;51;51m [38;2;167;29;93m>[38;2;51;51;51m big.txt [38;2;167;29;93m<<[38;2;24;54;145m'[38;2;167;29;93mEOF[38;2;24;54;145m'[39m
+  [38;2;24;54;145mline 01 of the long heredoc body with some[39m
+  [38;2;24;54;145mwidth to it so that it wraps[39m
+  [38;2;24;54;145mline 02 of the long heredoc body with some[39m
+  [38;2;24;54;145mwidth to it so that it wraps[39m
+  [38;2;24;54;145mline 03 of the long heredoc body with some[39m
+  [38;2;24;54;145mwidth to it so that it wraps[39m
+  [38;2;24;54;145mline 04 of the long heredoc body with some[39m
+  [38;2;24;54;145mwidth to it so that it wraps[39m
+  [38;2;24;54;145mline 05 of the long heredoc body with some[39m
+  [38;2;24;54;145mwidth to it so that it wraps[39m
+  [38;2;24;54;145mline 06 of the long heredoc body with some[39m
+  [38;2;24;54;145mwidth to it so that it wraps[39m
+  [38;2;24;54;145mline 07 of the long heredoc body with some[39m
+  [38;2;24;54;145mwidth to it so that it wraps[39m
+  [38;2;24;54;145mline 08 of the long heredoc body with some[39m
+  [38;2;24;54;145mwidth to it so that it wraps[39m
+  [38;2;24;54;145mline 09 of the long heredoc body with some[39m
+  [38;2;24;54;145mwidth to it so that it wraps[39m
+  [2m[… 132 lines] [0;1m[38;2;101;116;119m[48;2;242;236;217m^a[0;2m[48;2;242;236;217m view all                 [0m[48;2;242;236;217m
+[1m[38;2;0;0;46m[48;2;164;205;251m› 1. Yes, proceed ([38;2;76;87;90my[38;2;0;0;46m)
+[0m[48;2;242;236;217m  2. No, and tell Codex what to do differently
+     ([1m[38;2;101;116;119mesc[0m[48;2;242;236;217m)
+[49m  [2mPress [0;1m[38;2;101;116;119menter[0;2m to confirm or [0;1m[38;2;101;116;119mesc[0;2m to cancel

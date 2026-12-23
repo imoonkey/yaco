@@ -302,11 +302,6 @@ export async function pasteTextToSession(sessionName: string, text: string): Pro
   }
 }
 
-/** Press Escape once in a session's pane. */
-export async function sendEscapeToSession(sessionName: string): Promise<void> {
-  await runTmux(['send-keys', '-t', tmuxPaneTarget(sessionName), 'Escape'])
-}
-
 /** The visible screen of a session's pane, with its colour and style escapes. */
 export async function captureSessionScreen(sessionName: string): Promise<string> {
   const result = await tmux(['capture-pane', '-p', '-e', '-t', tmuxPaneTarget(sessionName)])

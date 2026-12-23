@@ -1,4 +1,4 @@
-/** The order of paste, last look and Enter, over a fake tmux that records its calls. */
+/** The order of looks, pastes and Enter, over a fake tmux that records its calls. */
 
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -26,14 +26,22 @@ afterEach(() => {
 
 const PASTED = ["load-buffer", "paste-buffer", "load-buffer", "paste-buffer", "delete-buffer"];
 
-it("looks after the paste and before the Enter", () => {
-  let seen: string[] = [];
-  sendKeys("fake", "one\ntwo", () => { seen = calls(); });
-  expect(seen).toEqual(PASTED);
+it("looks before each paste and before the Enter", () => {
+  const looks: [boolean, number][] = [];
+  sendKeys("fake", "one\ntwo", (pasted) => { looks.push([pasted, calls().length]); });
+  expect(looks).toEqual([[false, 0], [true, 2], [true, 5]]);
   expect(calls()).toEqual([...PASTED, "send-keys"]);
 });
 
-it("presses no Enter when the look throws", () => {
-  expect(() => sendKeys("fake", "one\ntwo", () => { throw new Error("a dialog opened"); })).toThrow("a dialog opened");
+it("presses no Enter when the last look throws", () => {
+  let look = 0;
+  expect(() => sendKeys("fake", "one\ntwo", () => { if (++look === 3) throw new Error("a dialog opened"); }))
+    .toThrow("a dialog opened");
   expect(calls()).toEqual(PASTED);
+});
+
+it("pastes nothing more when a look throws", () => {
+  expect(() => sendKeys("fake", "one\ntwo", (pasted) => { if (pasted) throw new Error("a dialog opened"); }))
+    .toThrow("a dialog opened");
+  expect(calls()).toEqual(["load-buffer", "paste-buffer", "delete-buffer"]);
 });

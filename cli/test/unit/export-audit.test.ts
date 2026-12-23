@@ -412,6 +412,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "InputBox",
         "closePopup",
         "hasTypedInput",
+        "inputBoxOpen",
         "isInputEmpty",
         "readInputBox",
         "suggestedReply",

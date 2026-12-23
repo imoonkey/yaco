@@ -55,6 +55,9 @@ yaco agent send <handle> "message" --json
 # Send and block until the agent finishes that turn (prints the reply raw)
 yaco agent send <handle> "message" --wait
 
+# Stop the current turn (one Escape; refused while a dialog is open)
+yaco agent interrupt <handle> --json
+
 # Wait for the completion of a freshly started, non-resumed session
 yaco agent wait <handle> --from-start
 

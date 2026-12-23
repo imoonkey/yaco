@@ -19,6 +19,7 @@ import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 
 import { CliError, ErrCode } from "../errors.ts";
+import { sleepSync } from "../sleep.ts";
 import { DEFAULT_TASK_LOCK_TIMEOUT_MS } from "./model.ts";
 
 export interface LockOwner {
@@ -44,13 +45,10 @@ export interface LockHandle {
   owner: LockOwner;
 }
 
-/** Acquire the lock for `tasksPath`. Resolves once the lock dir is owned
- *  by this process; rejects with CliError(LOCK, ...) if the timeout
- *  expires while another live owner holds it. */
-export async function acquireLock(
-  tasksPath: string,
-  opts: AcquireOptions = {},
-): Promise<LockHandle> {
+/** Acquire the lock for `tasksPath`: yields the time to wait before each next
+ *  attempt and returns once the lock dir is owned by this process; throws
+ *  CliError(LOCK, ...) if the timeout expires while another live owner holds it. */
+function* lockAttempts(tasksPath: string, opts: AcquireOptions): Generator<number, LockHandle, void> {
   const lockPath = lockPathFor(tasksPath);
   // The tasks-file dir is also the lock-file dir — make sure it exists so
   // the very first mutation on a fresh repo can succeed.
@@ -91,7 +89,32 @@ export async function acquireLock(
         details,
       );
     }
-    await sleep(pollMs);
+    yield pollMs;
+  }
+}
+
+export async function acquireLock(tasksPath: string, opts: AcquireOptions = {}): Promise<LockHandle> {
+  const attempts = lockAttempts(tasksPath, opts);
+  let step = attempts.next();
+  while (!step.done) {
+    await sleep(step.value);
+    step = attempts.next();
+  }
+  return step.value;
+}
+
+/** `withLock` for a caller that is synchronous from start to end. */
+export function withLockSync<T>(tasksPath: string, fn: () => T, opts: AcquireOptions = {}): T {
+  const attempts = lockAttempts(tasksPath, opts);
+  let step = attempts.next();
+  while (!step.done) {
+    sleepSync(step.value);
+    step = attempts.next();
+  }
+  try {
+    return fn();
+  } finally {
+    step.value.release();
   }
 }
 

@@ -1,0 +1,34 @@
+     [38;5;240msome width to it so that it wraps…[39m
+[38;5;240m  ⎿  Interrupted · What should Claude do inst…
+
+[48;5;254m❯ [38;5;16mCall AskUserQuestion once, ONE [39m
+  [38;5;16msingle-select question, header "Layout", [39m
+  [38;5;16mquestion "Which of the two page layouts do [39m
+  [38;5;16myou want me to build for the settings [39m
+  [38;5;16mscreen of the application?", options "Two [39m
+  [38;5;16mcolumns with a side list" (description "A [39m
+  [38;5;16mlist of sections at the left and the fields[39m
+  [38;5;16mof the section at the right", preview [39m
+  [38;5;16m"+--+----+\n|  |    |\n+--+----+") and "One[39m
+  [38;5;16mlong page" (description "All fields in one[39m
+  [38;5;16mcolumn that scrolls", preview [39m
+  [38;5;16m"+-------+\n|       |\n+-------+"). After [39m
+  [38;5;16mit reply only DONE and the answer.[39m
+[49m  [38;5;240m⎿  [38;5;124mInvalid tool parameters[39m
+
+──────────────────────────────────────────────
+  [1mAsk [0m[38;5;240m· [39mLayout
+
+  [2m│ [0mWhich of the two page layouts do you
+  [2m│ [0mwant me to build for the settings screen
+  [2m│ [0mof the application?
+  [38;5;27m❯ [38;5;240m1. [38;5;27mTwo columns with a side list[39m
+[38;5;27m       [38;5;240mA list of sections at the left and[39m
+[38;5;240m     [39m  [38;5;240mthe fields of the section at the[39m
+[38;5;240m     [39m  [38;5;240mright[39m
+[38;5;240m    2. [39mOne long page
+       [38;5;240mAll fields in one column that scrolls[39m
+    [38;5;240m3. Type something else[39m
+
+  [38;5;240menter to select · esc to cancel[39m
+[38;5;245m───────────────────────────────── probe-ca-c ─

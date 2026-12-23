@@ -137,6 +137,14 @@ describe('session status', () => {
     await tick()
     expect(screen.getByRole('alert').textContent).toBe('Could not stop: no pane')
   })
+  it('says why a Stop was refused', async () => {
+    api.interruptSession.mockRejectedValue(new ApiError(409, { error: 'a dialog can be open there' }))
+    mount({ status: 'processing' })
+    await tick()
+    fireEvent.click(button('Stop'))
+    await tick()
+    expect(screen.getByRole('alert').textContent).toBe('Could not stop: a dialog can be open there')
+  })
   it('takes the keyboard focus when the input becomes enabled, but not from another control', async () => {
     const { update } = mount({ status: 'starting' }, { focused: true })
     await tick()
