@@ -231,6 +231,17 @@ function truncatedRead(banner: string): ChatContent[] {
   return message("info", banner.replace(/^\[|\]$/g, "").split(/ \(\d|\. Call /)[0]!);
 }
 
+function claudeToolResult(block: Json, toolUseResult: Json): ChatContent {
+  const text = blockText(block.content);
+  const isError = block.is_error === true;
+  // Only a command that ran has one: a call can also be blocked, denied or invalid.
+  const exitCode = isError ? /^Exit code (\d+)/.exec(text)?.[1] : undefined;
+  return toolResult(block.tool_use_id, text, isError, {
+    ...claudeDiff(toolUseResult?.structuredPatch),
+    ...(exitCode && { exitCode: Number(exitCode) }),
+  });
+}
+
 function claudeAttachment(attachment: Json): ChatContent[] {
   switch (attachment?.type) {
     case "queued_command":
@@ -271,9 +282,7 @@ function claudeContents(e: Json): ChatContent[] {
       const typed = Array.isArray(content) ? content.filter((b) => b?.type !== "tool_result") : content;
       return [
         // `toolUseResult` is of the record, and a record with an edit has one result.
-        ...results.map((b) => toolResult(
-          b.tool_use_id, blockText(b.content), b.is_error === true, claudeDiff(e.toolUseResult?.structuredPatch),
-        )),
+        ...results.map((b) => claudeToolResult(b, e.toolUseResult)),
         ...claudeUserText(blockText(typed)),
       ];
     }
@@ -324,7 +333,7 @@ function codexFileChange(item: Json): ChatContent[] {
   const only = changes.length === 1 ? changes[0]! : null;
   return [
     toolCall(item.id, "edit", "Edit", names.join(", "), "", only && localPath(only.move_path ?? only.path)),
-    toolResult(item.id, item.stdout || item.stderr || "", item.status !== "completed", { diff: diffOf(lines) }),
+    toolResult(item.id, [item.stdout, item.stderr].filter(Boolean).join("\n"), item.status !== "completed", { diff: diffOf(lines) }),
   ];
 }
 
@@ -349,10 +358,20 @@ function codexSubAgent({ kind, agent_path: path }: Json): ChatContent[] {
 
 const QUESTION_REPLY = /^<send_user_message_question_reply>([\s\S]*)<\/send_user_message_question_reply>$/;
 
+/** The answers in `text`, or none when a user typed something that only looks like them. */
+function codexAnswers(text: string): string[] {
+  try {
+    return (JSON.parse(QUESTION_REPLY.exec(text.trim())![1]!) as Json[]).map((reply) => required(reply.answer));
+  } catch {
+    return [];
+  }
+}
+
 function codexUserText(text: string): ChatContent[] {
-  const reply = QUESTION_REPLY.exec(text.trim())?.[1];
-  if (reply === undefined) return message("user", text);
-  return message("info", (JSON.parse(reply) as Json[]).map((r) => `Answered: ${required(r.answer)}`).join("\n"));
+  const answers = codexAnswers(text);
+  return answers.length > 0
+    ? message("info", answers.map((answer) => `Answered: ${answer}`).join("\n"))
+    : message("user", text);
 }
 
 function codexMcpCall(item: Json): ChatContent[] {

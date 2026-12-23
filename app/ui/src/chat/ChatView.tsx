@@ -9,12 +9,12 @@ import type { AgentSession, BlockReason, SessionStatus } from '../types'
 import { setAgentView } from './agentView'
 import { Composer } from './Composer'
 import { dictate } from './dictation'
-import type { FileRef } from './filePaths'
 import { MessageList } from './MessageList'
 import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
 import { isAnswered, isCovered, lastEvent, unsettled, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
+import type { ChatFiles } from './useChatFiles'
 import type { ChatVoice } from './VoiceTake'
 
 const CONFIRM_MS = 15_000
@@ -43,12 +43,11 @@ export interface ChatViewProps {
   /** This pane has the workspace focus. */
   focused: boolean
   voice: ChatVoice
-  /** Open a file that the chat names; `folder` is that of the session. Must be stable. */
-  onOpenFile: (folder: string, file: FileRef) => void
+  files: ChatFiles
 }
 
-export function ChatView({ session, isMobile, visible, focused, voice, onOpenFile }: ChatViewProps) {
-  const { name, status, sessionPath } = session
+export function ChatView({ session, isMobile, visible, focused, voice, files }: ChatViewProps) {
+  const { name, status } = session
   const { draft, sent, page: lastRead, stoppedAt, stopping, held } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
@@ -158,7 +157,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, onOpenFil
         ? (
           <MessageList
             key={page.epoch} page={page} sent={sent} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
-            folder={sessionPath} onOpenFile={file => onOpenFile(sessionPath!, file)} onNearStart={setNearStart} onDismiss={dismiss}
+            folder={files.folder} onOpenFile={files.open} onNearStart={setNearStart} onDismiss={dismiss}
           />
         )
         : (

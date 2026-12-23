@@ -10,6 +10,7 @@ import { writeTextToClipboard } from '../lib/clipboard'
 import { chatMarkdown } from './chatMarkdown'
 import { formatDuration } from './duration'
 import type { FileRef } from './filePaths'
+import { MarkdownText } from './MarkdownText'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { isCommand, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
 import { UserText } from './UserText'
@@ -26,7 +27,8 @@ export interface MessageListProps {
   busy: boolean
   /** The last turn has not ended: a call with no result can still get one. */
   turnOpen: boolean
-  /** Of the session: what a path in the text is relative to. */
+  /** Of the session: what a path in the text is relative to. Absent when its files cannot
+   *  open: a path is then text. */
   folder?: string
   onOpenFile: (file: FileRef) => void
   /** The start of what is loaded is near: older pages are wanted while this holds. */
@@ -182,17 +184,16 @@ const Message = memo(function Message({ item, render, open, onToggle }: {
 
 const clockTime = (ts: string): string => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 
-const AssistantText = memo(function AssistantText({ text, render }: { text: string; render: (text: string) => string }) {
-  const html = useMemo(() => render(text), [render, text])
+function AssistantText({ text, render }: { text: string; render: (text: string) => string }) {
   return (
     <>
-      <div className="markdown-preview chat-markdown" data-chat-kind="assistant" dangerouslySetInnerHTML={{ __html: html }} />
+      <MarkdownText text={text} render={render} kind="assistant" />
       <button type="button" className="chat-copy" aria-label="Copy message" onClick={() => void copy(text)}>
-        <Copy size={13} aria-hidden="true" />
+        <Copy size={12} aria-hidden="true" />
       </button>
     </>
   )
-})
+}
 
 const sentRow = (message: SentMessage): string => `sent ${message.id}`
 

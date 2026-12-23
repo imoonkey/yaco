@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { formatDuration } from './duration'
 import { fileIn } from './filePaths'
+import { MarkdownText } from './MarkdownText'
 import { DiffCounts, ToolDiff } from './ToolDiff'
 import { callsOf, offsetOf, toolGroupLabel, type ToolCall, type ToolStep } from './transcript'
 
@@ -39,6 +40,7 @@ export function ToolGroup({ steps, disclosures, ...detail }: { steps: ToolStep[]
       label={(
         <>
           <span className="shrink-0">{toolGroupLabel(steps)}</span>
+          {only && 'tool' in only && only.tool.path && <FileFacts call={only} path={only.tool.path} />}
           {failed > 0 && <span className="shrink-0" style={{ color: 'var(--sol-status-error)' }}>{failed} failed</span>}
         </>
       )}
@@ -68,20 +70,25 @@ function StepLabel({ step }: { step: ToolStep }) {
   return (
     <>
       <span className="shrink-0">{tool.name}</span>
-      {tool.path ? <PathSummary path={tool.path} /> : <Summary text={tool.summary} />}
-      {result?.diff && <DiffCounts diff={result.diff} />}
+      {tool.path
+        ? <FileFacts call={step} path={tool.path} />
+        : <><Summary text={tool.summary} />{result?.diff && <DiffCounts diff={result.diff} />}</>}
       {result?.isError && FAILED}
     </>
   )
 }
 
-/** The name first: on a phone the end of the row is cut off. */
-function PathSummary({ path }: { path: string }) {
+/** The file of a call and how much changed. The name first: on a phone the end of the
+ *  path is cut off. */
+function FileFacts({ call: { result }, path }: { call: ToolCall; path: string }) {
   const cut = path.lastIndexOf('/') + 1
   return (
-    <span className="min-w-0 truncate text-ui-sm" style={{ fontFamily: 'var(--font-mono)' }}>
-      <span style={{ color: 'var(--sol-text)' }}>{path.slice(cut)}</span> {path.slice(0, cut)}
-    </span>
+    <>
+      <span className="min-w-0 truncate text-ui-sm" style={{ fontFamily: 'var(--font-mono)' }}>
+        <span style={{ color: 'var(--sol-text)' }}>{path.slice(cut)}</span> {path.slice(0, cut)}
+      </span>
+      {result?.diff && <DiffCounts diff={result.diff} />}
+    </>
   )
 }
 
@@ -116,7 +123,7 @@ function StepDetail({ step, pendingFrom, folder, render }: { step: ToolStep } & 
   return (
     <div className="flex flex-col gap-1.5 pt-1 pb-2">
       {'thought' in step
-        ? <div className="markdown-preview chat-markdown chat-thought" dangerouslySetInnerHTML={{ __html: render(step.thought.text) }} />
+        ? <MarkdownText text={step.thought.text} render={render} />
         : <CallDetail call={step} pending={offsetOf(step.tool) >= pendingFrom} folder={folder} />}
     </div>
   )
@@ -146,6 +153,6 @@ function CallDetail({ call: { tool, result }, pending, folder }: { call: ToolCal
 /** The list opens it, as it does for a path in a text. */
 function FilePath({ path, folder }: { path: string; folder?: string }) {
   const text = <code className="chat-file-path text-ui-sm">{path}</code>
-  if (folder === undefined || fileIn(folder, path) === null) return <div>{text}</div>
-  return <div><a href="#" role="button" className="chat-path" data-path={path}>{text}</a></div>
+  const file = folder === undefined ? null : fileIn(folder, path)
+  return <div>{file ? <a href="#" role="button" className="chat-path" data-path={file}>{text}</a> : text}</div>
 }

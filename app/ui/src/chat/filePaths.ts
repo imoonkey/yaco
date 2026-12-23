@@ -27,8 +27,9 @@ function resolve(folder: string, path: string): string | null {
 
 const contains = (folder: string, path: string): boolean => path === folder || path.startsWith(`${folder}/`)
 
-/** `path` as seen from `folder`, or null when it is not a file below it. */
+/** `path` as seen from `folder`, absolute, or null when it is not a file below it. */
 export function fileIn(folder: string, path: string): string | null {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(path)) return null
   const full = resolve(folder, path)
   return full !== null && full !== folder && contains(folder, full) ? full : null
 }

@@ -104,7 +104,9 @@ describe("claude records", () => {
     const result = (fields: object) => claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", ...fields }]);
     expect(result({ content: "done", is_error: false }))
       .toEqual([{ kind: "tool_result", callId: "toolu_1", text: "done", isError: false }]);
-    expect(result({ content: "exit 1", is_error: true })).toMatchObject([{ isError: true }]);
+    expect(result({ content: "Exit code 3\nbad", is_error: true })).toMatchObject([{ isError: true, exitCode: 3 }]);
+    expect(result({ content: "Permission for this command was denied", is_error: true })[0]).not.toHaveProperty("exitCode");
+    expect(result({ content: "Exit code 3 is what it prints" })[0]).not.toHaveProperty("exitCode");
     expect(result({ content: [{ type: "text", text: "shot" }, { type: "image", source: {} }] }))
       .toMatchObject([{ text: "shot\n[image]", isError: false }]);
     expect(result({ content: [{ type: "tool_reference", tool_name: "WebFetch" }] }))
@@ -319,6 +321,8 @@ describe("codex records", () => {
   it("file change that failed: the error, and what it tried", () => {
     expect(change({ "/r/a": { type: "add", content: "x\n" } }, { status: "failed", stdout: "", stderr: "no such folder" })[1])
       .toMatchObject({ text: "no such folder", isError: true, diff: { text: "add /r/a\n+x" } });
+    expect(change({ "/r/a": { type: "add", content: "x\n" } }, { status: "failed", stdout: "progress", stderr: "error" })[1])
+      .toMatchObject({ text: "progress\nerror" });
   });
 
   it("MCP call: result, error, neither", () => {
@@ -408,6 +412,13 @@ describe("codex records", () => {
     expect(codexItem({ type: "UserMessage", content: [{ type: "text", text }] })).toEqual([{ kind: "info", text: "Answered: the second" }]);
   });
 
+  it("a text of the user that only looks like such an answer", () => {
+    for (const inside of ["example", "[]", '[{"question":"Which one?"}]']) {
+      const text = `<send_user_message_question_reply>${inside}</send_user_message_question_reply>`;
+      expect(codexItem({ type: "UserMessage", content: [{ type: "text", text }] })).toEqual([{ kind: "user", text }]);
+    }
+  });
+
   it("the end of a turn, with its duration", () => {
     expect(codexEvent({ type: "task_complete", turn_id: "n-1", last_agent_message: "Done.", duration_ms: 19_953 }))
       .toEqual([{ kind: "turn_end", durationMs: 19_953 }]);
@@ -466,11 +477,19 @@ describe("limits", () => {
     expect(rest.at(-1)).toBe(lines.at(-1));
   });
 
-  it("clips one huge line of a diff and keeps its sign", () => {
-    const [, result] = codexItem({
-      type: "FileChange", id: "c", status: "completed", changes: { "/r/a.json": { type: "add", content: "z".repeat(90_000) } },
+  const added = (content: string) => (codexItem({
+    type: "FileChange", id: "c", status: "completed", changes: { "/r/a": { type: "add", content } },
+  })[1] as { diff: object }).diff;
+
+  it("keeps the sign and both ends of one huge line of a diff", () => {
+    expect(added(`${"z".repeat(90_000)}END`)).toEqual({
+      text: `add /r/a\n+${"z".repeat(259)}… [89644 characters not shown]${"z".repeat(97)}END`, added: 1, removed: 0,
     });
-    expect(result).toMatchObject({ diff: { text: `add /r/a.json\n+${"z".repeat(398)}…`, added: 1, removed: 0 } });
+  });
+
+  it("does not cut a long line of a diff that fits", () => {
+    const line = `${"z".repeat(1000)}END`;
+    expect(added(line)).toEqual({ text: `add /r/a\n+${line}`, added: 1, removed: 0 });
   });
 
   it("keeps the summary on one line of at most 160 characters", () => {

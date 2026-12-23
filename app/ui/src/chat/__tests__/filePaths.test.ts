@@ -27,6 +27,7 @@ it('fileIn is null for the folder itself and what is outside', () => {
   expect(fileIn('/r/app', '/r/app/Makefile')).toBe('/r/app/Makefile')
   expect(fileIn('/r/app', '/r/app/')).toBeNull()
   expect(fileIn('/r/app', '/r/app/../x')).toBeNull()
+  expect(fileIn('/r/app', 'https://a.test/b.ts')).toBeNull()
 })
 
 it('checkoutOf is the deepest checkout around a folder', () => {

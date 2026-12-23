@@ -430,8 +430,8 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 80px;
 }
-/* The copy button of a message is below its last line, in the gap to the next block. The
-   block reaches into the gap, because `content-visibility` clips it. */
+/* The copy button of a message is below its last line, in the gap to the next block, and so
+   takes no height. The block reaches into the gap, because `content-visibility` clips it. */
 .chat-block[data-copyable] {
   position: relative;
   padding-bottom: 12px;
@@ -444,23 +444,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 22px;
-  border-radius: 5px;
+  width: 32px;
+  height: 13px;
   color: var(--sol-text-faint);
-  background: var(--sol-editor-bg);
   cursor: pointer;
 }
+/* A larger place to tap. */
+.chat-block > .chat-copy::before { content: ''; position: absolute; inset: -9px 0 0; }
 .chat-copy:hover { color: var(--sol-text-dark); }
 .chat-code { position: relative; }
-.chat-code .chat-copy { top: 5px; right: 5px; bottom: auto; background: var(--sol-code-bg); }
-/* Room for the button when the last line is full. */
-.chat-block[data-copyable] .chat-markdown > p:last-child::after,
-.chat-block[data-copyable] .chat-markdown > :is(ul, ol):last-child > li:last-child::after {
-  content: '';
-  display: inline-block;
-  width: 26px;
-}
+.chat-code .chat-copy { top: 5px; right: 5px; bottom: auto; width: 26px; height: 24px; border-radius: 5px; background: var(--sol-code-bg); }
 @media (hover: hover) {
   .chat-copy { opacity: 0; transition: opacity var(--transition-fast); }
   .chat-block:hover > .chat-copy, .chat-code:hover > .chat-copy, .chat-copy:focus-visible { opacity: 1; }
@@ -477,7 +470,6 @@
 .chat-path:hover { text-decoration: underline; }
 .markdown-preview.chat-markdown .chat-path code { color: inherit; }
 .chat-file-path { font-family: var(--font-mono); overflow-wrap: anywhere; }
-.chat-thought { color: var(--sol-text); }
 .chat-bubble {
   width: fit-content;
   max-width: 85%;

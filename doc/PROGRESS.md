@@ -1,3 +1,13 @@
+## 2026-12-23: Chat shows diffs, folds long prompts, copies and opens files
+
+- An edit is a colored diff with its counts. A tool row has the file name before the folder. Codex commands have their exit code and duration, and "Worked for …" ends a turn of 10 s or more.
+- A long prompt folds. Messages and code blocks have a copy button. A path in the text opens the file.
+- A long tool output keeps its end, where the error often is.
+- Records that had no sign in Chat have one: Codex reasoning summaries, plans and sub-agents, notices of Claude Code to the user, scheduled wake-ups, cut reads. An unknown Codex item says "Not shown: <type>". An API error of Claude is a notice, not a reply.
+- A call with no result is no longer said to have run.
+- Bold text next to Chinese punctuation is bold.
+- **Verification:** unit tests for each record; a census of 205 Claude and 202 Codex logs; `chat-parity.spec.ts` at phone and desktop size for each provider.
+
 ## 2026-12-23: Codex slash commands in Chat; dark mode stays after a reload
 
 - After `/new` in Codex, sent from Chat or `yaco agent send`, the session takes the id of the new thread at its first prompt. Before, Chat and the notices stayed on the old thread. A `codex exec` that the agent runs still changes nothing.

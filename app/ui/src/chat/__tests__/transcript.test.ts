@@ -73,9 +73,13 @@ describe('a call with no result', () => {
     return block?.kind === 'tools' ? toolGroupLabel(block.steps) : null
   }
   it('is not said to be done', () => {
-    expect(label(tool(1, 'a'))).toBe('Started 1 command')
-    expect(label(tool(1, 'a'), result(2, 'a'), tool(3, 'b'), tool(4, 'c', 'edit'))).toBe('Ran 1 command, started 1 command, started 1 edit')
-    expect(label(tool(1, 'a', 'read'), tool(2, 'b', 'other'))).toBe('Requested 1 item, called 1 tool')
+    expect(label(tool(1, 'a'))).toBe('Requested 1 command')
+    expect(label(tool(1, 'a'), result(2, 'a'), tool(3, 'b'), tool(4, 'c', 'edit'))).toBe('Ran 1 command, requested 1 command, requested 1 edit')
+    expect(label(tool(1, 'a', 'read'), tool(2, 'b', 'other'))).toBe('Requested 1 item, requested 1 tool')
+  })
+  it('is not said to be done when it was declined, but is when it ran and failed', () => {
+    expect(label(tool(1, 'a'), result(2, 'a', true))).toBe('Requested 1 command')
+    expect(label(tool(1, 'a'), { ...result(2, 'a', true), exitCode: 2 } as ChatItem)).toBe('Ran 1 command')
   })
   it('can still get one after the end of the last finished turn only', () => {
     expect(openTurnStart([user(1), tool(2, 'a')])).toBe(0)

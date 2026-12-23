@@ -35,14 +35,14 @@ afterEach(cleanup)
 describe('tool calls', () => {
   it('a call with no result says so, and waits for one only while its turn goes on', () => {
     const { update } = mount([bash(1)], { turnOpen: true })
-    click('Started 1 command')
+    click('Requested 1 command')
     expect(screen.getByText('No result yet')).toBeTruthy()
     update({ turnOpen: false })
     expect(screen.getByText('No result')).toBeTruthy()
   })
   it('a call of a turn that was interrupted does not wait in the next one', () => {
     mount([bash(1), item(2, { kind: 'interrupted' }), item(3, { kind: 'user', text: 'again' })], { turnOpen: true })
-    click('Started 1 command')
+    click('Requested 1 command')
     expect(screen.getByText('No result')).toBeTruthy()
   })
   it('shows the exit code and the duration when the log has them', () => {
@@ -66,9 +66,19 @@ describe('tool calls', () => {
     expect(screen.queryByLabelText('Input')).toBeNull()
     expect(screen.queryByText('the output')).toBeNull()
   })
+  it('an edit alone has them in its closed row', () => {
+    mount([edit(1, 'a', '/r/src/notes.md'), result(2, { diff }, 'a')])
+    expect(screen.getByRole('button').textContent).toBe('Made 1 editnotes.md /r/src/+1 −2')
+  })
+  it('a relative path opens the file in the folder of the session', () => {
+    mount([edit(1, 'a', 'src/a.ts'), result(2, {}, 'a')], { folder: '/r/sub' })
+    click(/^Made 1 edit/)
+    click('src/a.ts')
+    expect(onOpenFile).toHaveBeenCalledWith({ path: '/r/sub/src/a.ts' })
+  })
   it('a failed edit shows its error too, and one without a diff its input', () => {
     mount([edit(1, 'a', '/r/a'), result(2, { diff, isError: true }, 'a')])
-    click(/Made 1 edit/)
+    click(/Requested 1 edit.*1 failed/)
     expect(screen.getByLabelText('Diff')).toBeTruthy()
     expect(screen.getByLabelText('Result').textContent).toBe('the output')
     cleanup()
@@ -78,12 +88,12 @@ describe('tool calls', () => {
   })
   it('opens the file of a call, unless it is outside of the folder', () => {
     mount([edit(1, 'a', '/r/src/a.ts'), result(2, {}, 'a')])
-    click('Made 1 edit')
+    click(/^Made 1 edit/)
     click('/r/src/a.ts')
     expect(onOpenFile).toHaveBeenCalledWith({ path: '/r/src/a.ts' })
     cleanup()
     mount([edit(1, 'a', '/tmp/a.ts'), result(2, {}, 'a')])
-    click('Made 1 edit')
+    click(/^Made 1 edit/)
     expect(screen.getByText('/tmp/a.ts')).toBeTruthy()
     expect(screen.queryByRole('button', { name: '/tmp/a.ts' })).toBeNull()
   })

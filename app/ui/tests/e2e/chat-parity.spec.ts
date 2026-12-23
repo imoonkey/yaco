@@ -94,6 +94,37 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         })
       }
 
+      test('names the file of a single edit in its closed row', async ({ page }) => {
+        session.write('edit', '/repo/packages/a-long-folder-name/src/providers/parser.ts', 'a', 'b')
+        session.write('assistant', 'Fixed.')
+        await openChat(page, project, session, device)
+        const row = button(page, /^Made 1 edit/)
+        const box = (await row.boundingBox())!
+        for (const text of ['parser.ts', '+1', '−1']) {
+          const part = (await row.getByText(text, { exact: true }).boundingBox())!
+          expect(part.x + part.width).toBeLessThanOrEqual(box.x + box.width)
+        }
+      })
+
+      test('the copy button of a message covers no text and moves nothing', async ({ page }) => {
+        // Of several lengths, so that a last line is full at each width.
+        for (let n = 40; n < 70; n++) session.write('assistant', `${n} ${'iiii '.repeat(n)}`)
+        await openChat(page, project, session, device)
+        const list = scroller(page).locator('.chat-column')
+        const overlaps = await list.evaluate(el => [...el.querySelectorAll('.chat-block')].map((block) => {
+          const text = document.createRange()
+          text.selectNodeContents(block.querySelector('p')!)
+          const line = [...text.getClientRects()].at(-1)!
+          return line.bottom - block.querySelector('.chat-copy svg')!.getBoundingClientRect().top
+        }))
+        expect(overlaps.length).toBeGreaterThan(20)
+        expect(Math.max(...overlaps)).toBeLessThanOrEqual(1)
+        const height = () => list.evaluate(el => el.getBoundingClientRect().height)
+        const withButton = await height()
+        await page.addStyleTag({ content: '.chat-block > .chat-copy { display: none !important } .chat-block[data-copyable] { padding-bottom: 0 !important; margin-bottom: 0 !important }' })
+        expect(await height()).toBe(withButton)
+      })
+
       test('copies a message and a code block', async ({ page }) => {
         const text = 'Run **this**:\n\n```sh\nnpm test -- --run\n```\n\nThen look.'
         session.write('assistant', text)
@@ -107,6 +138,14 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         else {
           await page.mouse.move(0, 0)
           await expect(copyCode).toHaveCSS('opacity', '0')
+          await copyCode.focus()
+          await page.keyboard.press('Shift+Tab')
+          await page.keyboard.press('Tab')
+          await expect(copyCode).toHaveCSS('opacity', '1')
+          await copyCode.blur()
+          await expect(copyCode).toHaveCSS('opacity', '0')
+          await copyCode.hover()
+          await expect(copyCode).toHaveCSS('opacity', '1')
         }
         await copyCode.click()
         await expect.poll(clipboard).toBe('npm test -- --run')

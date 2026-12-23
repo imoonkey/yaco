@@ -24,10 +24,6 @@ const CJK_EDGE = new RegExp(`^${CJK_MARK}|${CJK_MARK}$`)
 const cjkStrong: TokenizerAndRendererExtension = {
   name: 'cjkStrong',
   level: 'inline',
-  start: src => {
-    const at = src.indexOf('**')
-    return at === -1 ? undefined : at
-  },
   tokenizer(src) {
     const match = EDGE_STRONG.exec(src)
     if (!match || !CJK_EDGE.test(match[1]!)) return undefined

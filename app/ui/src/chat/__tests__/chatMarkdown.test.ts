@@ -110,6 +110,19 @@ describe('file paths', () => {
   })
 })
 
+it('reads a text with many marks in time that grows with its length', () => {
+  const time = (n: number) => {
+    const text = 'a *b* '.repeat(n)
+    const start = performance.now()
+    chatMarkdown(FOLDER)(text)
+    return performance.now() - start
+  }
+  time(4000)
+  // Eight times the text. The slack is for a busy machine; a scan of the rest at each
+  // mark takes about 64 times as long.
+  expect(time(32_000)).toBeLessThan(Math.max(time(4000), time(4000)) * 30)
+})
+
 describe('bold next to CJK punctuation', () => {
   it.each([
     ['**重要（注意）**后面', '重要（注意）'],

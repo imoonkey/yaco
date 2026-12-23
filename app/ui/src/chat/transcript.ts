@@ -133,15 +133,16 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
   return blocks
 }
 
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-
-/** What is said of calls with a result, and of those without: these can still run. */
-const ACTION_TEXT: Record<ToolAction, { done: (n: number) => string; open: (n: number) => string }> = {
-  run: { done: n => `ran ${count(n, 'command')}`, open: n => `started ${count(n, 'command')}` },
-  edit: { done: n => `made ${count(n, 'edit')}`, open: n => `started ${count(n, 'edit')}` },
-  read: { done: n => `looked up ${count(n, 'item')}`, open: n => `requested ${count(n, 'item')}` },
-  other: { done: n => `used ${count(n, 'tool')}`, open: n => `called ${count(n, 'tool')}` },
+const ACTION_TEXT: Record<ToolAction, { verb: string; noun: string }> = {
+  run: { verb: 'ran', noun: 'command' },
+  edit: { verb: 'made', noun: 'edit' },
+  read: { verb: 'looked up', noun: 'item' },
+  other: { verb: 'used', noun: 'tool' },
 }
+
+/** The log proves that the call was carried out. One with no result can still run or be
+ *  lost, and one that failed can have been declined, unless it has an exit code. */
+const isDone = ({ result }: ToolCall): boolean => result !== undefined && (!result.isError || result.exitCode !== undefined)
 
 /** "Ran 6 commands, made 3 edits". It counts calls: how many files one touched is
  *  not in the data of both providers. */
@@ -149,8 +150,9 @@ export function toolGroupLabel(steps: ToolStep[]): string {
   const calls = callsOf(steps)
   if (calls.length === 0) return 'Thought'
   const parts = [true, false].flatMap(done => (Object.keys(ACTION_TEXT) as ToolAction[]).flatMap((action) => {
-    const n = calls.filter(call => call.tool.action === action && (call.result !== undefined) === done).length
-    return n > 0 ? [ACTION_TEXT[action][done ? 'done' : 'open'](n)] : []
+    const n = calls.filter(call => call.tool.action === action && isDone(call) === done).length
+    const { verb, noun } = ACTION_TEXT[action]
+    return n > 0 ? [`${done ? verb : 'requested'} ${n} ${noun}${n === 1 ? '' : 's'}`] : []
   }))
   const label = parts.join(', ')
   return label.charAt(0).toUpperCase() + label.slice(1)
