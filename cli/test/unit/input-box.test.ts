@@ -20,6 +20,17 @@ const codex = (box: string) => [
 
 const GHOST = "\x1b[39m❯\u00a0\x1b[38;5;240mRun the tests again.\x1b[39m";
 
+/** A star right before the text, one after it, and a row of them below the box. */
+const starry = (style: string, text: string) => codex(
+  `\x1b[1m›\x1b[0m\x1b[38;2;194;198;188m\x1b[48;2;242;236;217m⠁${style}\x1b[38;2;91;110;118m${text}\x1b[0m\x1b[38;2;216;215;201m⡀\x1b[38;2;91;110;118m  \n`
+  + "      \x1b[38;2;234;230;212m⠄\x1b[38;2;91;110;118m  \x1b[38;2;218;217;202m⠠",
+);
+
+it("the stars of a new Codex thread are no text, and hide none", () => {
+  expect(isInputEmpty(starry("\x1b[2m", "Ask Codex to do anything"), "codex")).toBe(true);
+  expect(readInputBox(starry("", "fix the tests"), "codex")).toEqual({ text: "fix the tests", placeholder: false });
+});
+
 describe("an empty box", () => {
   it.each([
     ["claude", claude("\x1b[39m❯\u00a0")],

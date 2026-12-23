@@ -8,6 +8,7 @@
 ## 2026-12-23: Codex slash commands in Chat; dark mode stays after a reload
 
 - After `/new` in Codex, sent from Chat or `yaco agent send`, the session takes the id of the new thread at its first prompt. Before, Chat and the notices stayed on the old thread. A `codex exec` that the agent runs still changes nothing.
+- The stars that Codex draws around the empty box of a new thread no longer read as typed text. `yaco agent send` and Chat refused messages there, in 16 of 40 captured frames.
 - `/compact` and other Codex commands no longer say "Not confirmed" in Chat.
 - `index.html` read the theme from a storage key of an earlier app name, so each reload was light.
 
