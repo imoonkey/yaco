@@ -40,6 +40,9 @@ const BOX_RULES = new Map<string, BoxRules>([
   ["codex", { prompt: /^›/, end: /^$/, isPlaceholder: (style) => style.dim, fixedHints: null }],
 ]);
 
+/** The stars that Codex draws around and in the empty box of a new thread. */
+const ANIMATION = /[\u2800-\u28ff]/g;
+
 /** The live screen: a prompt further up is history. */
 const WINDOW_LINES = 40;
 const SGR = /\x1b\[([\d;]*)m/g;
@@ -76,7 +79,7 @@ function styleAfter(raw: string): Style {
 export function readInputBox(rawPane: string, providerId: string): InputBox | null {
   const rules = BOX_RULES.get(providerId);
   if (!rules) return null;
-  const rawLines = rawPane.trimEnd().split("\n").slice(-WINDOW_LINES);
+  const rawLines = rawPane.replace(ANIMATION, " ").trimEnd().split("\n").slice(-WINDOW_LINES);
   const lines = rawLines.map(stripAnsi);
   const at = lines.findLastIndex((line) => rules.prompt.test(line));
   if (at === -1) return null;
