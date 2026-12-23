@@ -6,33 +6,49 @@ import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'rea
 import { flushSync } from 'react-dom'
 import { ArrowDown, X } from 'lucide-react'
 import { renderChatMarkdown } from './chatMarkdown'
-import { ToolGroup } from './ToolGroup'
-import { toBlocks, visibleTail, type ChatBlock, type ChatPage, type FrozenTail, type SentMessage } from './transcript'
+import { ToolGroup, type Disclosures } from './ToolGroup'
+import { toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
 
 /** Within this distance the user is at the bottom and follows the tail. */
 const BOTTOM_PX = 32
-/** How far above the viewport the next older page starts to load. */
+/** How far above the viewport the older pages start to load. */
 const OLDER_MARGIN = '800px 0px 0px 0px'
 
 export interface MessageListProps {
   page: ChatPage
-  open: SentMessage[]
-  loadingOlder: boolean
-  onLoadOlder: () => void
+  sent: SentMessage[]
+  /** The start of what is loaded is near: older pages are wanted while this holds. */
+  onNearStart: (near: boolean) => void
   onDismiss: (id: number) => void
 }
 
-export function MessageList({ page, open, loadingOlder, onLoadOlder, onDismiss }: MessageListProps) {
+/** Key it by the epoch of the transcript: scroll, freeze and open rows are those of
+ *  one content. */
+export function MessageList({ page, sent, onNearStart, onDismiss }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const [frozen, setFrozen] = useState<FrozenTail | null>(null)
-  const tail = useMemo(() => visibleTail(page, open, frozen), [page, open, frozen])
+  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set())
+  const tail = useMemo(() => visibleTail(page, sent, frozen), [page, sent, frozen])
   const blocks = useMemo(() => toBlocks(tail.items), [tail.items])
+  const hasOlder = page.start > 0
+
+  const disclosures: Disclosures = {
+    open: openRows,
+    set: (ids, open) => setOpenRows(rows => {
+      const next = new Set(rows)
+      for (const id of ids) {
+        if (open) next.add(id)
+        else next.delete(id)
+      }
+      return next
+    }),
+  }
 
   const onScroll = () => {
     const atBottom = scrollerRef.current!.scrollTop > -BOTTOM_PX
-    if (atBottom === !tail.frozen) return
-    setFrozen(atBottom ? null : { logId: page.logId, end: page.end, open })
+    if (atBottom === !frozen) return
+    setFrozen(atBottom ? null : { end: page.end, sent })
   }
 
   const jumpToEnd = () => {
@@ -40,17 +56,18 @@ export function MessageList({ page, open, loadingOlder, onLoadOlder, onDismiss }
     scrollerRef.current!.scrollTop = 0
   }
 
-  // Observed again for each page: one that added no items leaves the sentinel in
-  // view, and an observer reports only changes.
   useEffect(() => {
-    if (page.start === 0 || loadingOlder) return
+    if (!hasOlder) return
     const observer = new IntersectionObserver(
-      ([entry]) => { if (entry.isIntersecting) onLoadOlder() },
+      entries => onNearStart(entries.at(-1)!.isIntersecting),
       { root: scrollerRef.current, rootMargin: OLDER_MARGIN },
     )
     observer.observe(olderRef.current!)
-    return () => observer.disconnect()
-  }, [page.start, loadingOlder, onLoadOlder])
+    return () => {
+      observer.disconnect()
+      onNearStart(false)
+    }
+  }, [hasOlder, onNearStart])
 
   return (
     <div className="relative flex-1 min-h-0">
@@ -62,16 +79,20 @@ export function MessageList({ page, open, loadingOlder, onLoadOlder, onDismiss }
         onClick={(e) => keepDisclosureInView(e, scrollerRef.current!)}
       >
         <div className="chat-column flex flex-col gap-3 px-3 py-3 mb-auto">
-          {page.start > 0 && (
+          {hasOlder && (
             <div ref={olderRef} className="text-center text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>
               Loading earlier messages…
             </div>
           )}
           {blocks.map(block => (
-            <div key={block.key} className="chat-block"><Block block={block} /></div>
+            <div key={block.key} className="chat-block">
+              {block.kind === 'tools'
+                ? <ToolGroup calls={block.calls} disclosures={disclosures} />
+                : <Message item={block.item} />}
+            </div>
           ))}
-          {tail.open.map(message => <SentBubble key={message.id} message={message} onDismiss={onDismiss} />)}
-          {blocks.length === 0 && tail.open.length === 0 && page.start === 0 && (
+          {tail.sent.map(message => <SentBubble key={message.id} message={message} onDismiss={onDismiss} />)}
+          {blocks.length === 0 && tail.sent.length === 0 && !hasOlder && (
             <p className="py-8 text-center text-ui-lg" style={{ color: 'var(--sol-text)' }}>No messages yet</p>
           )}
         </div>
@@ -106,9 +127,7 @@ function keepDisclosureInView(e: MouseEvent, scroller: HTMLElement): void {
   scroller.scrollTop += after - target
 }
 
-const Block = memo(function Block({ block }: { block: ChatBlock }) {
-  if (block.kind === 'tools') return <ToolGroup calls={block.calls} />
-  const { item } = block
+const Message = memo(function Message({ item }: { item: MessageItem }) {
   switch (item.kind) {
     case 'user':
       return <div className="chat-bubble" data-chat-kind="user">{item.text}</div>
@@ -119,7 +138,7 @@ const Block = memo(function Block({ block }: { block: ChatBlock }) {
     case 'interrupted':
       return <div className="chat-notice" data-chat-kind="interrupted">Interrupted</div>
   }
-}, (a, b) => a.block.key === b.block.key && a.block.kind === 'message' && b.block.kind === 'message')
+})
 
 const AssistantText = memo(function AssistantText({ text }: { text: string }) {
   const html = useMemo(() => renderChatMarkdown(text), [text])

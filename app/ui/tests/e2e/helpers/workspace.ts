@@ -591,7 +591,7 @@ export async function createExternalWorktreeFixture(
 
 /** The ephemeral YACO_HOME the isolated e2e server binds. Throws in E2E_REUSE
  *  mode (real ~/.yaco) — attention seeding specs run isolated only. */
-function requireEphemeralHome(): string {
+export function requireEphemeralHome(): string {
   const home = ephemeralYacoHome()
   if (!home) throw new Error('attention seeding requires the isolated e2e server (no E2E_REUSE)')
   return home

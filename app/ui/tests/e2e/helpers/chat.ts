@@ -2,9 +2,9 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ephemeralYacoHome, serverHome } from './cleanup'
+import { serverHome } from './cleanup'
 import { RECORDS, toLines, type Provider } from './providerLog.mjs'
-import { runTag, seedSession, type FixtureProject, type SeedSessionOpts } from './workspace'
+import { requireEphemeralHome, runTag, seedSession, type FixtureProject, type SeedSessionOpts } from './workspace'
 
 export type { Provider } from './providerLog.mjs'
 
@@ -22,6 +22,7 @@ export class FakeSession {
   private n = 0
 
   constructor(project: FixtureProject, provider: Provider) {
+    requireEphemeralHome() // Before the first write: a real home gets no fixture logs.
     this.name = `${provider}-${runTag()}`
     this.provider = provider
     this.path = project.path
@@ -30,8 +31,8 @@ export class FakeSession {
       : join(serverHome(), '.codex', 'sessions', '2026', '12', '23', `rollout-2026-12-23T09-00-00-seed-${this.name}.jsonl`)
     mkdirSync(dirname(this.log), { recursive: true })
     writeFileSync(this.log, '')
-    execFileSync('tmux', ['new-session', '-d', '-s', this.name, '-x', '100', '-y', '30', process.execPath, FAKE_AGENT, provider, this.log])
     this.setStatus('idle')
+    execFileSync('tmux', ['new-session', '-d', '-s', this.name, '-x', '100', '-y', '30', process.execPath, FAKE_AGENT, provider, this.log])
   }
 
   setStatus(status: SeedSessionOpts['status'], extra: Partial<SeedSessionOpts> = {}): void {
@@ -49,7 +50,7 @@ export class FakeSession {
 
   dispose(): void {
     execFileSync('tmux', ['kill-session', '-t', `=${this.name}`])
-    rmSync(join(ephemeralYacoHome()!, 'sessions', `${this.name}.json`), { force: true })
+    rmSync(join(requireEphemeralHome(), 'sessions', `${this.name}.json`), { force: true })
     rmSync(this.log, { force: true })
   }
 }

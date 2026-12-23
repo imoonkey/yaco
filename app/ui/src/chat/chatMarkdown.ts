@@ -35,5 +35,11 @@ const marked = new Marked({
 })
 
 export function renderChatMarkdown(text: string): string {
-  return marked.parse(text, { async: false })
+  try {
+    return marked.parse(text, { async: false })
+  } catch {
+    // The parser recurses, and deep enough nesting exhausts the stack. One message
+    // must not take the pane down with it.
+    return `<pre><code>${escapeHtml(text)}</code></pre>`
+  }
 }

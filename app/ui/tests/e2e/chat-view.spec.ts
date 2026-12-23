@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { ephemeralYacoHome } from './helpers/cleanup'
 import { FakeSession, type Provider } from './helpers/chat'
 import {
   activityPanel, createFixtureProject, groupTab, runTag, selectProject, sectionHeader, waitForAppReady, type FixtureProject,
@@ -61,7 +62,10 @@ async function scrollUp(page: Page, distance: number): Promise<void> {
 
 /** Wait until momentum has ended. */
 async function scrollEnd(page: Page): Promise<void> {
-  const position = () => scroller(page).evaluate(el => el.scrollTop)
+  // Read in the frame after the next, when what a scroll event caused is drawn.
+  const position = () => scroller(page).evaluate(el => new Promise<number>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(el.scrollTop)))
+  }))
   let last = await position()
   await expect(async () => {
     const now = await position()
@@ -90,6 +94,7 @@ async function countScrollWrites(page: Page): Promise<() => Promise<number>> {
 }
 
 test.describe.configure({ mode: 'parallel' })
+test.skip(!ephemeralYacoHome(), 'needs the isolated server: it writes provider logs')
 
 for (const device of Object.keys(DEVICES) as Device[]) {
   for (const provider of ['claude', 'codex'] as Provider[]) {
@@ -103,8 +108,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         session = new FakeSession(project, provider)
       })
       test.afterEach(async () => {
-        session.dispose()
-        await project.dispose()
+        try { session?.dispose() } finally { await project.dispose() }
       })
 
       test('reads messages and tool calls, and receives an appended item', async ({ page }) => {
@@ -122,7 +126,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         expect(await page.evaluate(() => 'pwned' in window)).toBe(false)
 
         await expect(page.getByText('error TS2322 in parser.ts')).toHaveCount(0)
-        await page.getByRole('button', { name: /Ran 2 commands, edited 1 file/ }).click()
+        await page.getByRole('button', { name: /Ran 2 commands, made 1 edit/ }).click()
         await page.getByRole('button', { name: /npm run build/ }).click()
         await expect(page.getByText('error TS2322 in parser.ts')).toBeInViewport()
 
@@ -145,6 +149,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         const before = await topOf(page, 'message 92')
         release()
         await expect(scroller(page).getByText('message 80', { exact: true })).toBeAttached()
+        await scrollEnd(page)
         expect(Math.abs(await topOf(page, 'message 92') - before)).toBeLessThanOrEqual(1)
 
         await expect(async () => {
@@ -167,12 +172,14 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         session.write('user', 'a late question')
         session.write('assistant', 'a late answer')
         await expect(pill(page)).toBeVisible()
+        await scrollEnd(page)
         expect(await topOf(page, 'message 28')).toBe(before)
         expect(await writes()).toBe(0)
 
         await pill(page).click()
         await expect(scroller(page).getByText('a late answer')).toBeInViewport()
         await expect(pill(page)).toHaveCount(0)
+        expect(await writes()).toBe(1) // The counter works, and the list is the same one.
         session.write('assistant', 'and one more')
         await expect(scroller(page).getByText('and one more')).toBeInViewport()
       })

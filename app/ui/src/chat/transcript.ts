@@ -13,6 +13,7 @@ export type ChatItem = { key: string; ts: string | null } & (
 )
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 type ToolResultItem = Extract<ChatItem, { kind: 'tool_result' }>
+export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem>
 
 /** A byte range of one log. `logId` names the log file and is null while the
  *  session has none; offsets of two logs do not compare. `start === 0` means
@@ -28,17 +29,25 @@ export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10
 
 // --- Pages ------------------------------------------------------------------
 
+/** The pages read so far, joined. `epoch` changes when a page replaces them: view
+ *  state taken from the old content means nothing in the new. */
+export interface Transcript extends ChatPage {
+  epoch: number
+}
+
 /** Merge the answer to a poll that asked for what came after `held`. A page that
  *  does not continue it — another log, a truncated one, a long gap — replaces it. */
-export function mergeNewer(held: ChatPage | null, page: ChatPage): ChatPage {
-  if (!held || page.logId !== held.logId || page.start !== held.end) return page
+export function mergeNewer(held: Transcript | null, page: ChatPage): Transcript {
+  if (!held || page.logId !== held.logId || page.start !== held.end) {
+    return { ...page, epoch: (held?.epoch ?? 0) + 1 }
+  }
   if (page.end === held.end) return held
   return { ...held, items: [...held.items, ...page.items], end: page.end }
 }
 
 /** Put the page before `held` in front of it, or null when they do not join: the
  *  log changed in between and `held` is stale. */
-export function mergeOlder(held: ChatPage, page: ChatPage): ChatPage | null {
+export function mergeOlder(held: Transcript, page: ChatPage): Transcript | null {
   if (page.logId !== held.logId || page.end !== held.start) return null
   return { ...held, items: [...page.items, ...held.items], start: page.start }
 }
@@ -52,7 +61,7 @@ export interface ToolCall {
 }
 
 export type ChatBlock =
-  | { kind: 'message'; key: string; item: Exclude<ChatItem, ToolItem | ToolResultItem> }
+  | { kind: 'message'; key: string; item: MessageItem }
   | { kind: 'tools'; key: string; calls: ToolCall[] }
 
 /** Items as they are drawn: a run of tool calls is one block, and a result sits
@@ -78,18 +87,16 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
 
 const ACTION_TEXT: [ToolAction, (n: number) => string][] = [
   ['run', n => `ran ${n} ${n === 1 ? 'command' : 'commands'}`],
-  ['edit', n => `edited ${n} ${n === 1 ? 'file' : 'files'}`],
+  ['edit', n => `made ${n} ${n === 1 ? 'edit' : 'edits'}`],
   ['read', n => `looked up ${n} ${n === 1 ? 'item' : 'items'}`],
   ['other', n => `used ${n} ${n === 1 ? 'tool' : 'tools'}`],
 ]
 
-/** "Ran 6 commands, edited 3 files". Edits count files, not calls. */
+/** "Ran 6 commands, made 3 edits". It counts calls: how many files one touched is
+ *  not in the data of both providers. */
 export function toolGroupLabel(calls: ToolCall[]): string {
   const parts = ACTION_TEXT.flatMap(([action, text]) => {
-    const summaries = calls.filter(c => c.tool.action === action).map(c => c.tool.summary)
-    const count = action === 'edit'
-      ? new Set(summaries.flatMap(files => files.split(', '))).size
-      : summaries.length
+    const count = calls.filter(call => call.tool.action === action).length
     return count > 0 ? [text(count)] : []
   })
   const label = parts.join(', ')
@@ -110,21 +117,25 @@ export interface SentMessage {
 
 const normalized = (text: string) => text.replace(/\s+/g, ' ').trim()
 
-/** The sent messages that the log does not show yet. Each logged message settles
- *  one sent message, so the same text sent twice waits for two. A new log drops
- *  them all: their offsets say nothing about it. */
-export function openMessages(sent: SentMessage[], page: ChatPage | null): SentMessage[] {
-  if (sent.length === 0 || !page) return sent
-  const settled = new Set<string>()
-  return sent.filter(message => {
-    if (message.logId !== page.logId) return false
+/** The sent messages that `page` does not show. A logged message settles one sent
+ *  message, and those sent after it can only match later records, so the same text
+ *  sent twice waits for two. A new log drops them: their offsets say nothing about
+ *  it. A message sent before there was a log waits for the first one. */
+export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
+  let floor = 0
+  const open = sent.flatMap(message => {
+    if (message.logId !== null && message.logId !== page.logId) return []
+    const after = Math.max(message.after, floor)
     const text = normalized(message.text)
     const match = page.items.find(item =>
-      item.kind === 'user' && offsetOf(item) >= message.after
-      && !settled.has(item.key) && normalized(item.text) === text)
-    if (match) settled.add(match.key)
-    return !match
+      item.kind === 'user' && offsetOf(item) >= after && normalized(item.text) === text)
+    if (match) {
+      floor = offsetOf(match) + 1
+      return []
+    }
+    return [after === message.after ? message : { ...message, after }]
   })
+  return open.length === sent.length && open.every((message, i) => message === sent[i]) ? sent : open
 }
 
 // --- Frozen tail ------------------------------------------------------------
@@ -133,19 +144,15 @@ export function openMessages(sent: SentMessage[], page: ChatPage | null): SentMe
  *  scroller is anchored at the bottom, so anything added there moves the text the
  *  user reads. */
 export interface FrozenTail {
-  logId: string | null
   end: number
-  open: SentMessage[]
+  sent: SentMessage[]
 }
 
-/** The list to draw. `frozen` tells whether the freeze still holds: it does not
- *  outlive the content it was taken from. */
-export function visibleTail(page: ChatPage, open: SentMessage[], frozen: FrozenTail | null): {
-  items: ChatItem[]; open: SentMessage[]; frozen: boolean; hasNew: boolean
+/** The list to draw, and whether the freeze hides something newer. */
+export function visibleTail(page: ChatPage, sent: SentMessage[], frozen: FrozenTail | null): {
+  items: ChatItem[]; sent: SentMessage[]; hasNew: boolean
 } {
-  if (!frozen || frozen.logId !== page.logId || frozen.end < page.start) {
-    return { items: page.items, open, frozen: false, hasNew: false }
-  }
+  if (!frozen) return { items: page.items, sent, hasNew: false }
   const items = page.items.filter(item => offsetOf(item) < frozen.end)
-  return { items, open: frozen.open, frozen: true, hasNew: items.length < page.items.length }
+  return { items, sent: frozen.sent, hasNew: items.length < page.items.length }
 }

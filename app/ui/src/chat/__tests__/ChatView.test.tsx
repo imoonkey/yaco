@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSession } from '../../types'
 import { ApiError } from '../../lib/apiError'
 import { ChatView, type ChatViewProps } from '../ChatView'
-import { setDraft } from '../drafts'
+import { updateChatSession } from '../sessionStore'
 import type { ChatItem, ChatPage } from '../transcript'
 
 const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn() }))
@@ -15,11 +15,15 @@ vi.mock('../../hooks/useApi', () => api)
 
 const item = (offset: number, content: object) => ({ key: `${offset}:0`, ts: null, ...content }) as ChatItem
 const user = (offset: number, text: string) => item(offset, { kind: 'user', text })
-let log: { items: ChatItem[]; end: number; logId: string | null }
+let log: { items: ChatItem[]; start: number; end: number; logId: string | null }
 
 /** The server's rule, over `log`. */
-async function servePage(_name: string, cursor: { after: number } | null): Promise<ChatPage> {
-  const after = cursor?.after ?? 0
+type Cursor = { after: number } | { before: number } | null
+async function servePage(_name: string, cursor: Cursor): Promise<ChatPage> {
+  if (cursor && 'before' in cursor) {
+    return { logId: log.logId, start: 0, end: cursor.before, items: log.items.filter(i => parseInt(i.key) < cursor.before) }
+  }
+  const after = cursor && cursor.after <= log.end ? cursor.after : log.start
   return {
     logId: log.logId, start: after, end: log.end,
     items: log.items.filter(i => parseInt(i.key) >= after),
@@ -42,11 +46,19 @@ const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', {
 const type = (text: string) => fireEvent.change(input(), { target: { value: text } })
 const enter = (fields: object = {}) => fireEvent.keyDown(input(), { key: 'Enter', ...fields })
 
+let nearStart: (near: boolean) => void
+
 beforeEach(() => {
   vi.useFakeTimers()
-  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
-  setDraft('a-1', '')
-  log = { items: [user(0, 'hello')], end: 10, logId: 'log' }
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+      nearStart = near => callback([{ isIntersecting: near }])
+    }
+    observe() {}
+    disconnect() {}
+  })
+  updateChatSession('a-1', () => ({ draft: '', sent: [], stoppedAt: null }))
+  log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
   api.sendToSession.mockReset().mockResolvedValue(undefined)
   api.interruptSession.mockReset().mockResolvedValue(undefined)
@@ -98,6 +110,38 @@ describe('session status', () => {
     update({ status: 'processing', statusEnteredAt: 't1' })
     expect(button('Stop').disabled).toBe(false)
   })
+  it('the Stop lock outlives a switch of view', async () => {
+    const { unmount } = mount({ status: 'processing' })
+    await tick()
+    fireEvent.click(button('Stop'))
+    unmount()
+    mount({ status: 'processing' })
+    await tick()
+    expect(button('Stop').disabled).toBe(true)
+    await tick(3000)
+    expect(button('Stop').disabled).toBe(false)
+  })
+  it('a failed Stop does not look like a failed message', async () => {
+    api.interruptSession.mockRejectedValue(new ApiError(500, { error: 'no pane' }))
+    mount({ status: 'processing' })
+    await tick()
+    fireEvent.click(button('Stop'))
+    await tick()
+    expect(screen.getByRole('alert').textContent).toBe('Could not stop: no pane')
+  })
+  it('takes the keyboard focus when the input becomes enabled, but not from another control', async () => {
+    const { update } = mount({ status: 'starting' }, { focused: true })
+    await tick()
+    expect(document.activeElement).toBe(document.body)
+    update({ status: 'idle' })
+    expect(document.activeElement).toBe(input())
+    update({ status: 'blocked' })
+    const other = document.body.appendChild(document.createElement('input'))
+    other.focus()
+    update({ status: 'idle' })
+    expect(document.activeElement).toBe(other)
+    other.remove()
+  })
 })
 
 describe('sending', () => {
@@ -114,6 +158,44 @@ describe('sending', () => {
     await tick(1000)
     expect(screen.queryByTestId('chat-sent')).toBeNull()
     expect(screen.getAllByText('run it')).toHaveLength(1)
+  })
+  it('types one message at a time into the terminal', async () => {
+    let arrive = () => {}
+    api.sendToSession.mockReturnValueOnce(new Promise<void>((resolve) => { arrive = resolve }))
+    mount()
+    await tick()
+    type('first')
+    enter()
+    type('second')
+    enter()
+    expect(button('Send').disabled).toBe(true)
+    expect(api.sendToSession).toHaveBeenCalledTimes(1)
+    arrive()
+    await tick()
+    enter()
+    expect(api.sendToSession).toHaveBeenLastCalledWith('a-1', 'second')
+  })
+  it('keeps waiting for the log over a switch of view', async () => {
+    const { unmount } = mount()
+    await tick()
+    type('run it')
+    enter()
+    await tick()
+    unmount()
+    mount()
+    await tick()
+    expect(screen.getByTestId('chat-sent').textContent).toBe('run it')
+  })
+  it('counts the 15 s for each message on its own', async () => {
+    mount()
+    await tick()
+    type('one')
+    enter()
+    await tick(10_000)
+    type('two')
+    enter()
+    await tick(5000)
+    expect(screen.getAllByTestId('chat-sent').map(m => m.getAttribute('data-state'))).toEqual(['unconfirmed', 'pending'])
   })
   it('gives the text back with the error, before what was typed since', async () => {
     let fail = (_: Error) => {}
@@ -176,6 +258,7 @@ describe('polling', () => {
     await tick(3000)
     expect(api.fetchChatPage).toHaveBeenCalledTimes(4)
     update({ status: 'idle' })
+    await tick()
     api.fetchChatPage.mockClear()
     await tick(8000)
     expect(api.fetchChatPage).toHaveBeenCalledTimes(2)
@@ -184,6 +267,7 @@ describe('polling', () => {
     await tick(20_000)
     expect(api.fetchChatPage).not.toHaveBeenCalled()
     update({ status: 'idle' }, { visible: true })
+    await tick()
     expect(api.fetchChatPage).toHaveBeenCalledTimes(1)
   })
   it('keeps the items over a failed poll and says that it reconnects', async () => {
@@ -195,5 +279,44 @@ describe('polling', () => {
     expect(screen.getByRole('status').textContent).toBe('Reconnecting…')
     await tick(4000)
     expect(screen.getByRole('status').textContent).toBe('')
+  })
+  it('a history that cannot be read does not hold up new messages', async () => {
+    log = { ...log, items: [user(50, 'recent')], start: 50, end: 60 }
+    mount()
+    await tick()
+    api.fetchChatPage.mockImplementation((name: string, cursor: Cursor) =>
+      (cursor && 'before' in cursor ? Promise.reject(new Error('offline')) : servePage(name, cursor)))
+    act(() => nearStart(true))
+    log = { ...log, items: [...log.items, user(60, 'newest')], end: 70 }
+    await tick(4000)
+    expect(screen.getByText('newest')).toBeTruthy()
+    api.fetchChatPage.mockImplementation(servePage)
+    log = { ...log, items: [user(0, 'oldest'), ...log.items] }
+    await tick(4000)
+    expect(screen.getByText('oldest')).toBeTruthy()
+  })
+  it('draws a new log that reuses the offsets of the old one', async () => {
+    mount()
+    await tick()
+    log = { items: [user(0, 'fresh start')], start: 0, end: 5, logId: 'next' }
+    await tick(4000)
+    expect(screen.queryByText('hello')).toBeNull()
+    expect(screen.getByText('fresh start')).toBeTruthy()
+  })
+  it('an open call stays open when an older page extends its group', async () => {
+    const call = (offset: number, id: string) => [
+      item(offset, { kind: 'tool', callId: id, action: 'run', name: 'Bash', summary: id, input: `in ${id}` }),
+      item(offset + 1, { kind: 'tool_result', callId: id, text: `out ${id}`, isError: false }),
+    ]
+    log = { items: call(50, 'b'), start: 50, end: 60, logId: 'log' }
+    mount()
+    await tick()
+    fireEvent.click(screen.getByRole('button', { name: /Ran 1 command/ }))
+    expect(screen.getByText('out b')).toBeTruthy()
+    log = { ...log, items: [...call(0, 'a'), ...log.items] }
+    act(() => nearStart(true))
+    await tick()
+    expect(screen.getByRole('button', { name: 'Ran 2 commands' })).toBeTruthy()
+    expect(screen.getByText('out b')).toBeTruthy()
   })
 })

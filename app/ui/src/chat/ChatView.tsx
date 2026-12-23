@@ -1,16 +1,16 @@
 // The chat of one live agent session: its provider log as native text, and a
 // composer that types into the same tmux session. Key it by session.
 // -> See: doc/main/app/ui/chat-view.md
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { SquareTerminal } from 'lucide-react'
 import { ApiError } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
 import type { AgentSession, BlockReason, SessionStatus } from '../types'
 import { setAgentView } from './agentView'
 import { Composer } from './Composer'
-import { getDraft, joinDraft, setDraft, useDraft } from './drafts'
 import { MessageList } from './MessageList'
-import { openMessages, type SentMessage } from './transcript'
+import { getChatSession, joinDraft, updateChatSession, useChatSession } from './sessionStore'
+import { unsettled, type SentMessage, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
 
 const CONFIRM_MS = 15_000
@@ -26,6 +26,14 @@ const BLOCK_TITLE: Record<BlockReason, string> = {
  *  Enter, and in a permission dialog Enter approves the request. */
 const ACCEPTS_TEXT = new Set<SessionStatus>(['processing', 'idle'])
 
+let nextId = 0
+
+function setSentState(handle: string, id: number, state: SentMessage['state']): void {
+  updateChatSession(handle, s => ({ sent: s.sent.map(m => (m.id === id ? { ...m, state } : m)) }))
+}
+
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
 export interface ChatViewProps {
   session: AgentSession
   isMobile: boolean
@@ -40,15 +48,18 @@ export interface ChatViewProps {
 
 export function ChatView({ session, isMobile, visible, focused, insertText, insertKey }: ChatViewProps) {
   const { name, status } = session
-  const draft = useDraft(name)
-  const [sent, setSent] = useState<SentMessage[]>([])
-  const [sendError, setSendError] = useState<string | null>(null)
-  // Whether sent messages wait on the log is known only from the page that this
-  // rate reads, so it is state and not derived.
-  const [waiting, setWaiting] = useState(false)
-  const { page, failed, loadingOlder, loadOlder } = useChatTranscript(name, visible, status === 'processing' || waiting)
-  const open = useMemo(() => openMessages(sent, page), [sent, page])
-  if (waiting !== open.length > 0) setWaiting(open.length > 0)
+  const { draft, sent, stoppedAt } = useChatSession(name)
+  const [error, setError] = useState<string | null>(null)
+  const [nearStart, setNearStart] = useState(false)
+  const settle = useCallback((page: Transcript) => {
+    updateChatSession(name, s => ({ sent: unsettled(s.sent, page) }))
+  }, [name])
+  const { page, failed } = useChatTranscript(name, {
+    visible,
+    busy: status === 'processing' || sent.some(m => m.state !== 'unconfirmed'),
+    wantOlder: nearStart,
+    onRead: settle,
+  })
 
   const lastItem = page?.items.at(-1)
   // After an interrupt the hooks can report `processing` for another minute.
@@ -56,57 +67,46 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
 
   // --- Send -----------------------------------------------------------------
 
-  const nextId = useRef(0)
-  const updateSent = (id: number, change: (m: SentMessage) => SentMessage | null) =>
-    setSent(messages => messages.flatMap(m => (m.id === id ? change(m) ?? [] : m)))
+  // Two sends at a time would type into one input box at the same time.
+  const sending = sent.some(m => m.state === 'sending')
 
   const send = async () => {
-    if (!page) return
-    const id = nextId.current++
-    setSendError(null)
-    setDraft(name, '')
-    setSent([...open, { id, text: draft, state: 'sending', logId: page.logId, after: page.end }])
+    if (!page || sending) return
+    const id = nextId++
+    setError(null)
+    updateChatSession(name, s => ({
+      draft: '', sent: [...s.sent, { id, text: draft, state: 'sending', logId: page.logId, after: page.end }],
+    }))
     try {
       await sendToSession(name, draft)
-      updateSent(id, m => ({ ...m, state: 'pending' }))
+      setSentState(name, id, 'pending')
     } catch (e) {
-      updateSent(id, () => null)
-      setDraft(name, joinDraft(draft, getDraft(name)))
-      setSendError(e instanceof Error ? e.message : String(e))
+      // A request can fail after its text arrived; the log has settled it then.
+      if (!getChatSession(name).sent.some(m => m.id === id)) return
+      updateChatSession(name, s => ({ sent: s.sent.filter(m => m.id !== id), draft: joinDraft(draft, s.draft) }))
+      setError(`Not sent: ${errorText(e)}`)
     }
   }
-  const dismiss = useCallback((id: number) => setSent(messages => messages.filter(m => m.id !== id)), [])
-
-  // A message that an idle agent has not logged after a while may be stuck in its
-  // input box. A busy agent queues it, so the clock runs only while it is idle.
-  const pendingIds = open.filter(m => m.state === 'pending').map(m => m.id).join()
-  useEffect(() => {
-    if (status !== 'idle' || pendingIds === '') return
-    const ids = new Set(pendingIds.split(',').map(Number))
-    const timer = setTimeout(() => {
-      setSent(messages => messages.map(m => (ids.has(m.id) ? { ...m, state: 'unconfirmed' } : m)))
-    }, CONFIRM_MS)
-    return () => clearTimeout(timer)
-  }, [status, pendingIds])
+  const dismiss = useCallback((id: number) => {
+    updateChatSession(name, s => ({ sent: s.sent.filter(m => m.id !== id) }))
+  }, [name])
 
   // --- Stop -----------------------------------------------------------------
 
   // One Escape for each state of the session: a second one opens the rewind dialog
   // of Claude.
   const stopKey = `${session.statusEnteredAt} ${lastItem?.key}`
-  const [stoppedAt, setStoppedAt] = useState<string | null>(null)
-  useEffect(() => {
-    if (stoppedAt === null) return
-    const timer = setTimeout(() => setStoppedAt(null), STOP_LOCK_MS)
-    return () => clearTimeout(timer)
-  }, [stoppedAt])
   const stop = async () => {
-    setStoppedAt(stopKey)
+    setError(null)
+    updateChatSession(name, () => ({ stoppedAt: stopKey }))
+    setTimeout(() => updateChatSession(name, s => ({
+      stoppedAt: s.stoppedAt === stopKey ? null : s.stoppedAt,
+    })), STOP_LOCK_MS)
     try {
       await interruptSession(name)
     } catch (e) {
       // 409: the turn ended before the tap arrived.
-      if (!(e instanceof ApiError && e.status === 409)) setSendError(e instanceof Error ? e.message : String(e))
+      if (!(e instanceof ApiError && e.status === 409)) setError(`Could not stop: ${errorText(e)}`)
     }
   }
 
@@ -116,30 +116,32 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
   useEffect(() => {
     if (!insertText || insertedKey.current === insertKey) return
     insertedKey.current = insertKey
-    setDraft(name, joinDraft(getDraft(name), insertText))
+    updateChatSession(name, s => ({ draft: joinDraft(s.draft, insertText) }))
   }, [name, insertText, insertKey])
 
   return (
     <div data-terminal-surface data-testid="chat-view" className="h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
       {page
-        ? <MessageList page={page} open={open} loadingOlder={loadingOlder} onLoadOlder={loadOlder} onDismiss={dismiss} />
+        ? <MessageList key={page.epoch} page={page} sent={sent} onNearStart={setNearStart} onDismiss={dismiss} />
         : (
           <div className="flex-1 flex items-center justify-center text-ui-md" style={{ color: 'var(--sol-text)' }}>
             {failed ? 'Cannot load the chat. Trying again…' : 'Loading chat…'}
           </div>
         )}
+      {status === 'idle' && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
         {status === 'blocked' && <BlockedCard session={session} />}
-        {sendError && (
-          <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>Not sent: {sendError}</p>
+        {error && (
+          <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>{error}</p>
         )}
         <Composer
           draft={draft}
-          onDraftChange={text => { setSendError(null); setDraft(name, text) }}
+          onDraftChange={text => { setError(null); updateChatSession(name, () => ({ draft: text })) }}
           onSend={() => void send()}
           onStop={working ? () => void stop() : null}
           stopDisabled={stoppedAt === stopKey}
           disabled={!page || !ACCEPTS_TEXT.has(status)}
+          sending={sending}
           placeholder={status === 'blocked' ? 'Answer in Terminal first' : 'Message'}
           status={<StatusLine session={session} working={working} reconnecting={failed && page !== null} />}
           enterSends={!isMobile}
@@ -148,6 +150,16 @@ export function ChatView({ session, isMobile, visible, focused, insertText, inse
       </div>
     </div>
   )
+}
+
+/** A message that an idle agent has not logged after a while may be stuck in its
+ *  input box. A busy agent queues it, so this is mounted only while it is idle. */
+function ConfirmTimer({ handle, id }: { handle: string; id: number }) {
+  useEffect(() => {
+    const timer = setTimeout(() => setSentState(handle, id, 'unconfirmed'), CONFIRM_MS)
+    return () => clearTimeout(timer)
+  }, [handle, id])
+  return null
 }
 
 function StatusLine({ session, working, reconnecting }: { session: AgentSession; working: boolean; reconnecting: boolean }): ReactNode {

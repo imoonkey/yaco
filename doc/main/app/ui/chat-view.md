@@ -28,13 +28,13 @@ Only one of the two views is mounted. A pane in Chat has no tmux client, so a ph
 
 ## Transcript
 
-`useChatTranscript` polls `GET /api/sessions/:handle/chat`: each second while the session is `processing` or a sent message waits, else each 4 s. It stops while the pane or the document is hidden, and reads at once when it is visible again. A pane has one request at a time. A failed request keeps the items, shows "Reconnecting…" and is tried again after 4 s.
+`useChatTranscript` polls `GET /api/sessions/:handle/chat`: each second while the session is `processing` or a sent message waits, else each 4 s. It stops while the pane or the document is hidden, and reads at once when it is visible again. A pane has one request at a time. A failed request keeps the items, shows "Reconnecting…" and is tried again after 4 s. Older pages are read while the start of the list is near; each round reads the new items too, so a history that cannot be read does not hold up the replies.
 
-**Merge rule.** A page is appended when its `logId` is that of the page held and its `start` is the offset that was asked for. If not, it replaces everything. This one rule covers `/clear`, a resume, a truncated log and a long sleep.
+**Merge rule.** A page is appended when its `logId` is that of the page held and its `start` is the offset that was asked for. If not, it replaces everything, and the list starts new: scroll, freeze and open rows are those of one content. This one rule covers `/clear`, a resume, a truncated log and a long sleep.
 
-**Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, edited 3 files". It opens to its calls, and a call opens to its input and result. A group of one call opens directly to them. A result is matched to its call by id, and is dropped if the call is not loaded.
+**Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". It opens to its calls, and a call opens to its input and result. A group of one call opens directly to them. Open rows are kept by call, because an older page can extend a group at its top. A result is matched to its call by id, and is dropped if the call is not loaded.
 
-**Markdown.** Agent text can quote fetched web pages, so it is untrusted. `chatMarkdown.ts` uses its own `Marked` instance with the HTML tokenizers off: a tag in the source is text. Links open in a new tab and only for `http`, `https` and `mailto`; others show their label. An image is shown as a link, because its URL would otherwise load without a click.
+**Markdown.** Agent text can quote fetched web pages, so it is untrusted. `chatMarkdown.ts` uses its own `Marked` instance with the HTML tokenizers off: a tag in the source is text. Links open in a new tab and only for `http`, `https` and `mailto`; others show their label. Text that nests too deep to parse is shown as it is. An image is shown as a link, because its URL would otherwise load without a click.
 
 ## Scroll
 
@@ -57,8 +57,8 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 **The input is disabled while `blocked` as a safety rule.** A send ends with Enter, and in a permission dialog Enter approves the request. The server refuses such a send too (409).
 
 - Desktop: Enter sends, Shift+Enter is a new line. Mobile: Enter is a new line. Enter during IME composition never sends.
-- Drafts are held in memory by session, so a change of view or tab keeps them. Dictated text is added to the draft and is not sent.
+- The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. Dictated text is added to the draft and is not sent.
 - Stop sends one Escape and is then disabled until the status or the last item changes, or 3 s pass. A double Escape opens the rewind dialog of Claude.
 - The root carries `data-terminal-surface`, so that the keyboard shrinks the layout as it does for the terminal. -> See: [mobile.md](mobile.md#virtual-keyboard)
 
-**Sent messages.** A sent message is a dimmed bubble until a newer `user` item has the same text, whitespace aside. If the send fails, the text returns to the draft with the error. If an idle agent does not log it for 15 s, the bubble says "Not confirmed. Check Terminal." and can be dismissed. A message that starts with `/` also says that menus open in Terminal, because a TUI menu gives no `blocked` status.
+**Sent messages.** One message at a time goes to the terminal: two sends would type into one input box. A sent message is a dimmed bubble until a newer `user` item has the same text, whitespace aside. Each `user` item settles one message. If the send fails, the text returns to the draft with the error. If the agent is idle for 15 s and does not log it, the bubble says "Not confirmed. Check Terminal." and can be dismissed. A message that starts with `/` also says that menus open in Terminal, because a TUI menu gives no `blocked` status.

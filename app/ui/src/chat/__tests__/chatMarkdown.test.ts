@@ -60,7 +60,15 @@ describe('untrusted text', () => {
   it('links an image and does not load it', () => {
     const root = render('![plot](https://a.test/p.png)')
     expect(root.querySelector('a')!.textContent).toBe('plot')
+    expect(root.querySelector('img')).toBeNull()
   })
+})
+
+it.each(['> ', '- '])('shows text that nests %j too deep to parse as it is', (mark) => {
+  const text = `${mark.repeat(3000)}<img src=x>`
+  const root = render(text)
+  expect(root.querySelector('pre')!.textContent).toBe(text)
+  expect(root.querySelector('img')).toBeNull()
 })
 
 describe('markdown', () => {
