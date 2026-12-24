@@ -169,14 +169,14 @@ mirrors the JSON shape). Builds `AttentionSnapshot`:
 
 ## Row anatomy & the `notice` field
 
-Each bell/toast row is a **scan line** + a **content line** (`NotificationPanel`
-row; the toast mirrors it):
+Each bell/toast row is a **scan line** + a **content line**. A bell row looks like a
+row of the session list and has its parts: the state mark (`StateMark`), the bold name, the
+short age (`shortAge`). In Recent the mark and the state label have no color.
 
 - **Scan line** — the **identity** (`identityKey`: session name or task id)
-  anchors it; `project · time` are faint right-aligned meta; a faint **kind glyph**
-  marks the subject (`SquareTerminal` = agent session, `ListChecks` = task-graph
-  node — they route to different places on click). A coalesced `count` shows as a
-  small chip.
+  anchors it; the project and the age are faint right-aligned meta. `ListChecks` marks a
+  task of the task graph, which opens in a different place than a session; the toast also
+  has `SquareTerminal` for a session. A coalesced `count` shows as a small chip.
 - **Content line (the hero)** — the **state label** (`stateLabel`) leads in its
   tier color, then the captured `notice` on its own ≤2 lines (toast ≤3). This is
   the highest-information content for the state; the location is **not** repeated
@@ -374,7 +374,8 @@ bell + badge + panel; manages its own open/close.
   Needs-you-only snapshot.
 
 `NotificationPanel` (`ui/src/components/NotificationPanel.tsx`) — dropdown with
-three sections: **Needs you** (`needsYou`), **Ready** (`ready`), **Recent**.
+three sections: **Needs you** (`needsYou`), **Ready** (`ready`), **Recent**. The first two
+show their number of rows.
 It reads Recent (`fetchRecent`, the first page) when it opens and again after each new
 snapshot while it is open; after a failed read it says so and tries again each 5 s. Each Needs-you (ACT) row carries a ✕ (generation dismiss). "Clear"
 sets the clear watermark for every project that has a Recent row. The Web Push
