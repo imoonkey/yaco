@@ -115,6 +115,13 @@ export function compactGroups(data: ProviderUsage[] | null): UsageGroup[] {
   return groups
 }
 
+/** Set when the numbers are the last known ones, because a newer read failed. */
+export function staleNote(usage: ProviderUsage): string | undefined {
+  return usage.error && usage.windows.length > 0
+    ? `From ${localTime(usage.checkedAt)}: ${usage.error.message}`
+    : undefined
+}
+
 export function windowLabel(window: UsageWindow): string {
   return window.scope ? `${window.window} · ${window.scope}` : window.window
 }

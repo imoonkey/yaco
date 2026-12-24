@@ -47,7 +47,8 @@ export interface ProviderUsage {
   account?: string;
   /** Provider-reported plan name, when it reports one. */
   plan?: string;
-  /** Empty when the probe failed, or when the account genuinely has no limits. */
+  /** Empty when the account has no limits, or when the probe failed. After a rate limit, a
+   *  network error or a timeout they are the last numbers, if there are any from the last day. */
   windows: UsageWindow[];
   /** ISO 8601 time the numbers were fetched — older than now when cached. */
   checkedAt: string;
@@ -77,6 +78,11 @@ const CACHE_TTL_MS = 120_000;
 const RATE_LIMIT_HOLD_MS = 5 * 60_000;
 /** The longest wait that a provider can ask for. */
 const RATE_LIMIT_HOLD_MAX_MS = 60 * 60_000;
+
+/** The provider gave no answer. That says nothing about the login, so its last numbers stay useful. */
+class NoAnswerError extends CliError {}
+
+const LAST_NUMBERS_MAX_AGE_MS = 24 * 60 * 60_000;
 
 const CODEX_PROBE_TIMEOUT_MS = 20_000;
 /** A saved account's token is refreshed during the probe. Killing the refresher
@@ -418,7 +424,7 @@ async function probeCodex(home: string, live: boolean): Promise<Quota> {
     const outcome = await readRpcResponse(proc.child.stdout, 2, timeoutMs);
     if (!outcome.ok) {
       if (outcome.reason === "timeout") {
-        throw new CliError(
+        throw new NoAnswerError(
           ErrCode.TIMEOUT,
           `codex app-server did not report quota within ${timeoutMs}ms`,
         );
@@ -561,7 +567,7 @@ function readClaudeCredentials(home: string, live: boolean): { token: string; pl
   };
 }
 
-class RateLimitError extends CliError {
+class RateLimitError extends NoAnswerError {
   readonly until: number;
 
   constructor(until: number) {
@@ -587,7 +593,7 @@ async function probeClaude(home: string, live: boolean): Promise<Quota> {
     });
   } catch (thrown) {
     const detail = thrown instanceof Error ? thrown.message : String(thrown);
-    throw new CliError(ErrCode.IO, `could not reach the Claude usage endpoint: ${detail}`);
+    throw new NoAnswerError(ErrCode.IO, `could not reach the Claude usage endpoint: ${detail}`);
   }
 
   if (response.status === 429) {
@@ -600,7 +606,7 @@ async function probeClaude(home: string, live: boolean): Promise<Quota> {
     );
   }
   if (!response.ok) {
-    throw new CliError(ErrCode.IO, `Claude usage endpoint returned HTTP ${response.status}`);
+    throw new NoAnswerError(ErrCode.IO, `Claude usage endpoint returned HTTP ${response.status}`);
   }
   return normalizeClaudeQuota((await response.json()) as ClaudeUsage, plan);
 }
@@ -680,23 +686,35 @@ function parseCacheEntry(raw: unknown): CacheEntry | undefined {
   };
 }
 
-function cachedUsage(provider: string, account: string | undefined, generation: number): ProviderUsage | undefined {
-  let entry: CacheEntry | undefined;
+/** The cache entry and its age. Absent, torn, unparseable, or stamped in the future
+ *  (clock change) is a miss, never a failure. */
+function readCache(provider: string, account: string | undefined): { entry: CacheEntry; age: number } | undefined {
   try {
-    entry = parseCacheEntry(JSON.parse(readFileSync(usageCacheFile(provider, account), "utf8")));
+    const entry = parseCacheEntry(JSON.parse(readFileSync(usageCacheFile(provider, account), "utf8")));
+    const age = entry ? Date.now() - Date.parse(entry.checkedAt) : -1;
+    return entry && age >= 0 ? { entry, age } : undefined;
   } catch {
-    // Absent, torn, or unparseable cache is a miss, never a failure.
     return undefined;
   }
-  if (!entry) return undefined;
-  if (entry.credentialGeneration !== generation) return undefined;
-  // A negative age means the entry is stamped in the future (clock change);
-  // treating it as a miss re-probes rather than serving it until the clock
-  // catches up.
-  const age = Date.now() - Date.parse(entry.checkedAt);
-  if (!(age >= 0 && age < CACHE_TTL_MS)) return undefined;
-  const { credentialGeneration: _generation, ...usage } = entry;
+}
+
+function cachedUsage(provider: string, account: string | undefined, generation: number): ProviderUsage | undefined {
+  const cached = readCache(provider, account);
+  if (!cached || cached.entry.credentialGeneration !== generation || cached.age >= CACHE_TTL_MS) return undefined;
+  const { credentialGeneration: _generation, ...usage } = cached.entry;
   return { provider, ...usage };
+}
+
+/** The last numbers of the login, for an entry whose probe got no answer. A window
+ *  that has reset since then is left out: its percentage is not true any more. */
+function lastNumbers(provider: string, account: string | undefined): Omit<ProviderUsage, "provider"> | undefined {
+  const cached = readCache(provider, account);
+  if (!cached || cached.age >= LAST_NUMBERS_MAX_AGE_MS) return undefined;
+  const { credentialGeneration: generation, ...usage } = cached.entry;
+  // A profile has one identity for its life, and a refresh of its token rewrites the file.
+  if (account === undefined && generation !== credentialGeneration(credentialFile(provider, liveHome(provider)))) return undefined;
+  const windows = usage.windows.filter(({ resetsAt }) => resetsAt === undefined || Date.parse(resetsAt) > Date.now());
+  return windows.length > 0 ? { ...usage, windows } : undefined;
 }
 
 function writeCache(usage: ProviderUsage, account: string | undefined, generation: number): void {
@@ -766,7 +784,7 @@ function refreshClaude(home: string): Promise<void> {
     });
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      reject(new CliError(ErrCode.TIMEOUT, `claude auth status did not finish within ${REFRESH_TIMEOUT_MS}ms`));
+      reject(new NoAnswerError(ErrCode.TIMEOUT, `claude auth status did not finish within ${REFRESH_TIMEOUT_MS}ms`));
     }, REFRESH_TIMEOUT_MS);
     child.once("error", (error: NodeJS.ErrnoException) => {
       clearTimeout(timer);
@@ -858,7 +876,8 @@ async function readOne(provider: string, opts: { fresh: boolean; account?: strin
     return await quotaOf(provider, probe, opts);
   } catch (thrown) {
     const account = opts.account !== undefined ? { account: opts.account } : {};
-    return { provider, ...account, windows: [], checkedAt: toIso(Date.now()), error: failure(thrown) };
+    const last = thrown instanceof NoAnswerError ? lastNumbers(provider, opts.account) : undefined;
+    return { provider, ...account, ...(last ?? { windows: [], checkedAt: toIso(Date.now()) }), error: failure(thrown) };
   }
 }
 
@@ -876,8 +895,8 @@ async function readLiveUsage(provider: string, fresh: boolean): Promise<Provider
 
 /** Probe every requested provider concurrently.
  *
- *  A provider that fails comes back as an entry with `error` set and no
- *  windows rather than rejecting the whole read, so one broken login still
+ *  A provider that fails comes back as an entry with `error` set, and no
+ *  windows or the last known ones, rather than rejecting the whole read, so one broken login still
  *  leaves the other provider's numbers visible. Only successes and rate limits are cached.
  *  A read of the live logins also autosaves them. */
 export async function readUsage(

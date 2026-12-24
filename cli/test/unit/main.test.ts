@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { AREAS, dispatch, helpText } from "../../src/main.ts";
 import { isOk, isErr } from "../../src/lib/core/result.ts";
@@ -18,6 +19,12 @@ describe("helpText", () => {
 });
 
 describe("dispatch", () => {
+  it("prints the version of the package", async () => {
+    const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf-8"));
+    expect((await dispatch(["--version"])).result).toEqual({ ok: true, value: { text: `${version}\n` } });
+    expect((await dispatch(["--version", "--json"])).result).toEqual({ ok: true, value: { version } });
+  });
+
   it("is in JSON mode also when a positional follows --json", async () => {
     expect((await dispatch(["schedule", "--json", "none"])).json).toBe(true);
     expect((await dispatch(["project", "current", "--", "--json"])).json).toBe(false);
