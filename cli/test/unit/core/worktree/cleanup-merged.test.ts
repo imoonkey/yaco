@@ -201,7 +201,7 @@ describe("worktree cleanup --merged", () => {
     const dist = join(mergedWorktree("nested"), "dist");
     mkdirSync(inRoot(dist));
     git(dist, "init", "-q", ...flags);
-    expectKept("nested", "has a git repository in an ignored folder");
+    expectKept("nested", "an ignored folder can be a git repository");
   });
 
   it("keeps a real .env file at any depth, but not a link or other ignored files", () => {

@@ -190,7 +190,8 @@ A worktree is kept when one of these applies. The first one is the reason:
 5. It has uncommitted or untracked files, also if `status.showUntrackedFiles`
    hides them, or it has a `skip-worktree` or `assume-unchanged` file.
 6. It has an ignored `.env*` file or an ignored `.yaco/plan` folder (a symlink
-   does not count), or a git repository in an ignored folder.
+   does not count), or an ignored folder that can be a git
+   repository (a nested one, or a `HEAD` file).
 7. It is not merged into the base.
 8. Its branch has no commits of its own: the tip is still the first entry of the
    reflog, or there is no reflog. A new worktree is an ancestor of the base too.

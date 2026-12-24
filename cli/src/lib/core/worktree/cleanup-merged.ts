@@ -189,7 +189,7 @@ function localFilesReason(dir: string): string | null {
   if (planIsFolder && (
     ignored.some((file) => file.startsWith(`${PLAN_DIR}/`)) || !inspect(["ls-files", "--", PLAN_DIR], dir)
   )) return "has a local plan folder";
-  if (ignored.some((file) => file.endsWith("/") || basename(file) === "HEAD")) return "has a git repository in an ignored folder";
+  if (ignored.some((file) => file.endsWith("/") || basename(file) === "HEAD")) return "an ignored folder can be a git repository";
   if (ignored.some((file) => file !== PLAN_DIR && !lstatSync(join(dir, file)).isSymbolicLink())) {
     return "has a local .env file";
   }
