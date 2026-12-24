@@ -220,6 +220,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
   // missing from it).
   "./core/agent": {
     files: [
+      "src/lib/core/agent/agent-message.ts",
       "src/lib/core/agent/index.ts",
       "src/lib/core/agent/model.ts",
       "src/lib/core/agent/origin-read.ts",
@@ -344,6 +345,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
   // explicit inputs, so it never enumerates them.
   "./core/agent/summaries": {
     files: [
+      "src/lib/core/agent/agent-message.ts",
       "src/lib/core/agent/model.ts",
       "src/lib/core/agent/providers/codex-thread.ts",
       "src/lib/core/agent/providers/output.ts",

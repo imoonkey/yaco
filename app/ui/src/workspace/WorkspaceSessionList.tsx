@@ -155,8 +155,8 @@ export function SessionItem({
   const isPlaceholder = session.name.startsWith(STARTING_SESSION_PREFIX)
   const displayName = isPlaceholder ? 'Starting…' : session.name
   const summary = sanitizeSummary(session.summary, session.name)
-  const blockLabel = session.status === 'blocked' && session.blockReason
-    ? BLOCK_REASON_LABEL[session.blockReason]
+  const blockLabel = session.status === 'blocked'
+    ? session.blockReason ? BLOCK_REASON_LABEL[session.blockReason] : 'needs you'
     : null
   const crashLabel = session.status === 'crashed'
     ? `Crashed (exit ${session.exitCode ?? '?'})`

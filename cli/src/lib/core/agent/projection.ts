@@ -25,7 +25,7 @@ export interface AgentSessionRow {
   statusEnteredAt?: string;
   /** Agent process exit code. Present iff status === "crashed". */
   exitCode?: number;
-  /** Block sub-reason. Present iff status === "blocked". */
+  /** Block sub-reason. Only when status === "blocked"; absent there: an unknown startup screen. */
   blockReason?: BlockReason;
   /** Idle sub-reason. Present iff status === "idle" and user-interrupted. */
   idleReason?: IdleReason;

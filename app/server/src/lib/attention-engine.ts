@@ -91,8 +91,9 @@ export interface AttentionEngineDeps {
 
 interface SessionCacheEntry {
   status: LiveSession['status']
+  isActive: boolean
   statusEnteredAt?: string
-  /** ms the session entered the FIRST active status (processing|blocked) of its
+  /** ms the session entered the FIRST active status (see `isActive`) of its
    *  current active span — carried across the span and into idle so the
    *  MIN_PROCESSING work-duration gate is fixed at idle entry. */
   activeSince?: number
@@ -107,14 +108,15 @@ function sKey(project: string, name: string): string {
   return `${project}::${name}`
 }
 
-function isActiveStatus(status: LiveSession['status']): boolean {
-  return status === 'processing' || status === 'blocked'
+/** In a turn. A block with the reason `trust`, or with none, is a startup screen. */
+function isActive({ status, blockReason }: LiveSession): boolean {
+  return status === 'processing' || (status === 'blocked' && blockReason !== undefined && blockReason !== 'trust')
 }
 
 /** ms a session's active span started, parsed from its `statusEnteredAt`. undefined
  *  for a non-active status or an unparseable timestamp. */
 function activeSinceFrom(s: LiveSession): number | undefined {
-  if (!isActiveStatus(s.status)) return undefined
+  if (!isActive(s)) return undefined
   const ms = Date.parse(s.workingSince ?? s.statusEnteredAt ?? '')
   return Number.isFinite(ms) ? ms : undefined
 }
@@ -189,6 +191,7 @@ export class AttentionEngine {
     for (const s of snapshot.sessions) {
       this.sessionCache.set(sKey(s.project, s.name), {
         status: s.status,
+        isActive: isActive(s),
         statusEnteredAt: s.statusEnteredAt,
         activeSince: activeSinceFrom(s),
       })
@@ -288,10 +291,10 @@ export class AttentionEngine {
 
       // Track the start of the active span: set on the first active observation,
       // preserved across processing↔blocked and into idle (so the work-duration
-      // gate is fixed at idle entry), cleared on starting/crashed.
+      // gate is fixed at idle entry), cleared on starting/crashed and at a startup screen.
       let activeSince = prev?.activeSince
-      if (isActiveStatus(s.status)) {
-        if (!prev || !isActiveStatus(prev.status)) activeSince = activeSinceFrom(s) ?? now
+      if (isActive(s)) {
+        if (!prev || !prev.isActive) activeSince = activeSinceFrom(s) ?? now
       } else if (s.status !== 'idle') {
         activeSince = undefined
       }
@@ -315,7 +318,7 @@ export class AttentionEngine {
       // Commit the cache LAST: an append above that throws leaves the prior
       // generation uncached, so the edge is retried on the next recompute rather
       // than swallowed (e.g. a crash whose event write failed).
-      this.sessionCache.set(key, { status: s.status, statusEnteredAt: s.statusEnteredAt, activeSince })
+      this.sessionCache.set(key, { status: s.status, isActive: isActive(s), statusEnteredAt: s.statusEnteredAt, activeSince })
     }
 
     // Prune sessions that disappeared (frees the cache + any wake timer).

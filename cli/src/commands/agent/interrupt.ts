@@ -10,7 +10,7 @@ export async function interrupt(name: string): Promise<boolean> {
   const target = inputTarget(name);
   return withSendLock(name, "yaco agent interrupt", () => {
     try {
-      assertInputOpen(target, { accepts: (status) => status === "processing" });
+      assertInputOpen(target, { accepts: ({ status }) => status === "processing" });
     } catch (error) {
       if (readState(name)?.status !== "processing") return false; // No turn runs, or it ended meanwhile.
       throw error;
