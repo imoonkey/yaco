@@ -55,6 +55,21 @@ test('offers to add a project only when it is known that there is none', async (
   await expect(add).toBeVisible()
 })
 
+test('a reload while the server is away keeps the selected project', async ({ page, request }) => {
+  const second = await createFixtureProject(request)
+  try {
+    await waitForApp(page)
+    await selectProject(page, second.name)
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('yaco-ui-state'))).toContain(second.name)
+    await page.route('**/api/projects', route => route.abort())
+    await page.reload()
+    await expect(page.getByText('Cannot load the projects')).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('yaco-ui-state'))).toContain(second.name)
+  } finally {
+    await second.dispose()
+  }
+})
+
 // --- Project Tab Context Menu ---
 
 test.describe('Project tab context menu', () => {

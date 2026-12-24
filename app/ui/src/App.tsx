@@ -281,7 +281,7 @@ function App() {
 
   // Persist project selection
   useEffect(() => {
-    saveProject(activeProject)
+    if (activeProject) saveProject(activeProject) // Empty until the list is there.
   }, [activeProject])
 
   const handleProjectChange = useCallback((name: string) => {
