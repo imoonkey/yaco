@@ -4,6 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }))
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: toastError }) }))
 vi.mock('../useSSE', () => ({ useSSERefresh: () => {}, addSSEListener: () => () => {} }))
 
 import { useWorkspaceState } from '../useWorkspaceState'
@@ -26,7 +28,7 @@ function limitStorage(limit: number) {
 }
 
 beforeEach(() => { vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {}))) })
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); toastError.mockClear() })
 
 describe('two windows on one project', () => {
   it('a window that closes keeps the draft that the other one wrote', () => {
@@ -50,6 +52,35 @@ describe('two windows on one project', () => {
     expect(savedDrafts()).toEqual({})
   })
 
+  const scroll = (w: ReturnType<typeof openWindow>) => act(() => { w.result.current.updateFileViewport('a.ts', 40) })
+  const type = (w: ReturnType<typeof openWindow>, text: string) => act(() => { w.result.current.updateFileDraft('a.ts', text) })
+  const save = () => { act(() => { window.dispatchEvent(new Event('pagehide')) }) }
+
+  it.each([['clean', null], ['with an older draft', 'v1']])('a scroll in the other window keeps the new text (%s)', (_, before) => {
+    if (before) { const first = openWindow(); type(first, before); first.unmount() }
+    const other = openWindow()
+    act(() => { other.result.current.openFileRouted('a.ts') })
+    const busy = openWindow()
+    type(busy, 'v2')
+    busy.unmount()
+    scroll(other)
+    other.unmount()
+    expect(savedDrafts()['a.ts']).toMatchObject({ draft: 'v2', viewportLine: 40 })
+  })
+
+  it('a tab that closes in the other window keeps the new text', () => {
+    const other = openWindow()
+    act(() => { other.result.current.openFileRouted('a.ts') })
+    scroll(other)
+    save()
+    const busy = openWindow()
+    type(busy, 'v2')
+    busy.unmount()
+    act(() => { other.result.current.onDeletePath('a.ts', null) })
+    other.unmount()
+    expect(savedDrafts()['a.ts']).toMatchObject({ draft: 'v2', viewportLine: 1 })
+  })
+
   it('a window without a change keeps the tabs that the other one opened', () => {
     const idle = openWindow()
     const busy = openWindow()
@@ -58,6 +89,13 @@ describe('two windows on one project', () => {
     idle.unmount()
     expect(savedTabs()).toEqual(['a.ts'])
   })
+})
+
+it('a page that unloads saves at once', () => {
+  const { result } = openWindow()
+  act(() => { result.current.updateFileDraft('a.ts', 'typed') })
+  window.dispatchEvent(new Event('pagehide'))
+  expect(savedDrafts()['a.ts']?.draft).toBe('typed')
 })
 
 it('a page that goes to the background saves at once', () => {
@@ -98,6 +136,29 @@ describe('full storage', () => {
     vi.restoreAllMocks()
     unmount()
     expect(savedDrafts()['a.ts']?.draft).toBe('typed')
+  })
+
+  it('tries a migrated draft again that did not fit', () => {
+    localStorage.setItem('yaco-drafts:p:wt:/wt', JSON.stringify({ files: { 'a.ts': { draft: 'old', baseRevision: 1, viewportLine: 1, updatedAt: 1 } } }))
+    limitStorage(20)
+    const { result, unmount } = openWindow()
+    vi.restoreAllMocks()
+    act(() => { result.current.updateFileDraft('b.ts', 'typed') })
+    unmount()
+    expect(loadDraftsByWorktree('p', '/p')['/wt']?.['a.ts']?.draft).toBe('old')
+  })
+
+  it('names a file that did not fit one time, with few writes', () => {
+    const { result } = openWindow()
+    limitStorage(5000)
+    const flush = (change: () => void) => { act(change); act(() => { window.dispatchEvent(new Event('pagehide')) }) }
+    for (let i = 0; i < 60; i++) act(() => { result.current.updateFileDraft(`${i}.ts`, 'y'.repeat(300)) })
+    flush(() => {})
+    const writes = vi.mocked(Storage.prototype.setItem).mock.calls.length
+    expect(writes).toBeLessThan(20)
+    expect(Object.keys(savedDrafts()).length).toBeGreaterThan(9)
+    flush(() => { result.current.updateFileDraft('59.ts', 'z'.repeat(300)) })
+    expect(toastError).toHaveBeenCalledTimes(1)
   })
 
   it('a selected worktree stays on screen', () => {

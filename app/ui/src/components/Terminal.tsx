@@ -746,6 +746,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
       reconnectWhenVisible = false
       failCount = 0
+      outageCount = 0
       createWs()
     }
     document.addEventListener('visibilitychange', handleVisibility)
