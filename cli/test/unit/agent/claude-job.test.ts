@@ -142,6 +142,8 @@ describe("reconcile", () => {
 
 describe("a wait", () => {
   const OLD_ANSWER = answer("old", "2026-12-24T01:00:00.000Z");
+  /** From before the last compaction: it is not copied. */
+  beforeEach(() => writeLog(OLD, answer("x".repeat(1000), "2026-12-24T00:30:00.000Z"), OLD_ANSWER));
   /** The old log is touched long after the move. */
   const move = () => {
     park(JOB);
