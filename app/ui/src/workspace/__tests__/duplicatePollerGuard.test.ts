@@ -159,7 +159,7 @@ describe('duplicate-poller / single-SSE guard', () => {
 
     // …and that render opens exactly one SSE stream (0 -> 1 this test).
     expect(esInstances).toHaveLength(1)
-    expect(esInstances[0].url).toBe('/api/notifications/stream')
+    expect(esInstances[0].url).toBe('/api/notifications/stream?scoped=1')
   })
 
   it('counter detects a duplicate filetree owner (non-vacuous)', async () => {
@@ -207,7 +207,7 @@ describe('duplicate-poller / single-SSE guard', () => {
 
     // One stream, one URL, never re-opened by additional consumers.
     expect(esInstances).toHaveLength(1)
-    expect(esInstances[0].url).toBe('/api/notifications/stream')
+    expect(esInstances[0].url).toBe('/api/notifications/stream?scoped=1')
     expect(esInstances[0].readyState).not.toBe(FakeEventSource.CLOSED)
   })
 })

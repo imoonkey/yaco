@@ -8,6 +8,7 @@ const mock = vi.hoisted(() => ({
   sessionsDir: `${process.env.TMPDIR?.replace(/\/$/, '') || '/tmp'}/workflow-project-watcher-sessions-${process.pid}`,
   projects: [] as { name: string; path: string }[],
   emitCalls: [] as string[],
+  signals: [] as { channel: string; scopes?: { project: string; worktree?: string }[] }[],
 }))
 
 vi.mock('../constants', () => ({
@@ -20,8 +21,9 @@ vi.mock('../gitignore', () => ({
 }))
 
 vi.mock('../notify', () => ({
-  emitRefresh: (channel: string) => {
+  emitRefresh: (channel: string, scopes?: { project: string; worktree?: string }[]) => {
     mock.emitCalls.push(channel)
+    mock.signals.push({ channel, scopes })
   },
 }))
 
@@ -211,7 +213,7 @@ describe('ensureWorktreeWatched', () => {
     const path = join(root, slug)
     mkdirSync(join(path, 'src'), { recursive: true })
     writeFileSync(join(path, 'src', 'app.ts'), 'export {}')
-    await ensureWorktreeWatched(path)
+    await ensureWorktreeWatched(path, { project: 'p', worktree: path })
     return path
   }
 
@@ -234,7 +236,7 @@ describe('ensureWorktreeWatched', () => {
 
     // Re-viewing `a` makes `b` the least-recently-used, so a fourth checkout
     // must evict `b` — not `a`, which the cap-order alone would have dropped.
-    await ensureWorktreeWatched(a)
+    await ensureWorktreeWatched(a, { project: 'p', worktree: a })
     const d = await makeWorktree('d')
 
     expect(__watchedWorktreesForTests()).toEqual([c, a, d])
@@ -256,5 +258,88 @@ describe('ensureWorktreeWatched', () => {
     await vi.waitFor(() => {
       expect(mock.emitCalls).toContain('filetree')
     }, { timeout: 2000 })
+  })
+})
+
+describe('the scope of a signal', () => {
+  let root: string
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'workflow-scope-'))
+    for (const dir of ['a/.git/worktrees/b', 'b', 'c']) mkdirSync(join(root, dir), { recursive: true })
+    writeFileSync(join(root, 'b/.git'), `gitdir: ${join(root, 'a/.git/worktrees/b')}\n`)
+    mock.projects = ['a', 'b', 'c'].map(name => ({ name, path: join(root, name) }))
+  })
+  afterEach(() => {
+    stopProjectWatchers()
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  async function scopesAfter(channel: string, file: string): Promise<unknown> {
+    mock.signals = []
+    writeFileSync(join(root, file), 'x')
+    return vi.waitFor(() => {
+      const signal = mock.signals.find(s => s.channel === channel)
+      expect(signal).toBeDefined()
+      return signal!.scopes
+    }, { timeout: 2000 })
+  }
+
+  it('names the project, and with git data also the projects that use it', async () => {
+    await startProjectWatchers(mock.projects)
+    expect(await scopesAfter('filetree', 'c/file')).toEqual([{ project: 'c' }])
+    expect(await scopesAfter('git', 'a/.git/HEAD')).toEqual([{ project: 'a' }, { project: 'b' }])
+  })
+
+  it('names the worktree as the page sent it, and the project of the same folder', async () => {
+    await startProjectWatchers(mock.projects)
+    await ensureWorktreeWatched(join(root, 'c'), { project: 'a', worktree: '/link/c' })
+    expect(await scopesAfter('filetree', 'c/file')).toEqual([{ project: 'c' }, { project: 'a', worktree: '/link/c' }])
+  })
+
+  it('gives one signal for each project that changes at the same time', async () => {
+    await startProjectWatchers(mock.projects)
+    writeFileSync(join(root, 'a/file'), 'x')
+    expect(await scopesAfter('filetree', 'c/file')).toBeDefined()
+    await vi.waitFor(() => expect(mock.signals.filter(s => s.channel === 'filetree').map(s => s.scopes![0].project).sort())
+      .toEqual(['a', 'c']), { timeout: 2000 })
+  })
+
+  it('names a project around the checkout, but not the primary of a worktree in its container', async () => {
+    for (const dir of ['c/sub', 'c/.yaco/worktrees/w']) mkdirSync(join(root, dir), { recursive: true })
+    mock.projects.push({ name: 'sub', path: join(root, 'c/sub') })
+    const w = join(root, 'c/.yaco/worktrees/w')
+    await ensureWorktreeWatched(w, { project: 'c', worktree: w })
+    expect(await scopesAfter('filetree', 'c/.yaco/worktrees/w/f')).toEqual([{ project: 'c', worktree: w }])
+    await ensureWorktreeWatched(join(root, 'c/sub'), { project: 'x', worktree: 'x' })
+    expect(await scopesAfter('filetree', 'c/sub/f')).toEqual([{ project: 'c' }, { project: 'sub' }, { project: 'x', worktree: 'x' }])
+  })
+
+  it('refreshes once a worktree that gets its watch after the page read it', async () => {
+    const path = join(root, 'c')
+    mock.signals = []
+    await ensureWorktreeWatched(path, { project: 'p', worktree: path })
+    await ensureWorktreeWatched(path, { project: 'p', worktree: path })
+    expect(mock.signals.map(s => s.channel)).toEqual(['filetree', 'git'])
+  })
+
+  it('follows a project that the CLI adds or removes', async () => {
+    const [a, b, c] = mock.projects
+    vi.stubEnv('YACO_HOME', join(root, 'home'))
+    try {
+      mock.projects = [a, b]
+      await startProjectWatchers(mock.projects)
+      mock.projects = [a, c]
+      mock.signals = []
+      writeFileSync(join(root, 'home/projects.json'), '[]')
+      await vi.waitFor(() => expect(mock.signals).toContainEqual({ channel: 'filetree', scopes: [{ project: 'c' }] }), { timeout: 2000 })
+      expect(await scopesAfter('filetree', 'c/file')).toEqual([{ project: 'c' }])
+      mock.signals = []
+      writeFileSync(join(root, 'b/file'), 'x')
+      await new Promise(resolve => setTimeout(resolve, 500))
+      expect(mock.signals.filter(s => s.channel === 'filetree')).toEqual([])
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })
