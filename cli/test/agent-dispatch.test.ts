@@ -143,6 +143,33 @@ describe("yaco agent <subcommand> --help", () => {
     expect(JSON.parse(r.stdout).data).toHaveProperty("help");
   });
 
+  it.each([
+    ["list", "--bogus"],
+    ["list", "--reconcile=yes"],
+    ["kill", "worker", "--al"],
+    ["kill", "worker", "--reconcile"],
+    ["status", "worker", "-x"],
+    ["capture", "worker", "--line", "5"],
+    ["rename", "a", "b", "--force"],
+    ["interrupt", "worker", "--wait"],
+    ["answer", "worker", "--stdin", "--bogus"],
+    ["whoami", "--bogus"],
+    ["providers", "--bogus"],
+    ["summaries", "--bogus"],
+    ["output-cursor", "worker", "--bogus"],
+    ["hooks", "install", "--bogus"],
+    ["send", "--bogus", "worker", "hello"],
+  ])("agent %s refuses an unknown flag", (...args) => {
+    const r = run([...args, "--json"]);
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stderr).error).toMatchObject({ code: "USAGE", message: expect.stringMatching(/^unknown flag/) });
+  });
+
+  it("takes the value of a flag also after `=`, and refuses a missing one", () => {
+    expect(JSON.parse(run(["list", "--path=/nowhere", "--json"]).stdout)).toEqual({ ok: true, data: [] });
+    expect(run(["list", "--path"]).status).toBe(2);
+  });
+
   it("leaves --help in a message to the message", () => {
     const r = run(["send", "worker", "--help"]);
     expect(r.status).not.toBe(0);

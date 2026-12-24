@@ -91,7 +91,8 @@ checkout** (`/yaco-agent`); its default strategy is **keep both intents, make bo
 
 ## Cleanup
 
-Clean up only after the branch has landed; after `--mode pr`, that is when the PR merges.
+Clean up only after the branch has landed (`--mode pr`: when the PR merges), and end the worker and
+reviewer sessions first (`yaco agent kill <handle>`): a session, also a crashed one, keeps its worktree.
 
 ```bash
 yaco worktree cleanup --merged [--base <target>] --json         # preview: delete or keep, with the reason
@@ -100,8 +101,9 @@ yaco worktree cleanup <slug> [--force] --json                   # one worktree
 ```
 
 - `--merged` compares with `main`; for leaves merged into a milestone, pass `--base task/<milestone>`.
-  It keeps every worktree that is unmerged, changed, locked or new, or that has a session (also a
-  crashed one) or a local `.env*` file. **Read the preview before `--yes`.**
-- `cleanup <slug>` removes the directory **first**, then runs `git branch -d`, which refuses a branch
-  that is not merged into its upstream or, without one, the primary's HEAD.
-- **`--force` discards local state and unmerged commits.** Use it only deliberately.
+  It keeps every worktree that is unmerged, changed, locked or new, or that has a local `.env*` file.
+  **Read the preview before `--yes`.**
+- `cleanup <slug>` keeps changes and a local `.env*` file. Else it removes the directory
+  **first**, then runs `git branch -d`, which refuses a branch not merged into its upstream or, without
+  one, the primary's HEAD.
+- **`--force` discards local state, unmerged commits and the folder of a session.** Use it only deliberately.

@@ -5,10 +5,6 @@ import { deleteSession, listByPath, readState } from "../../lib/core/agent/sessi
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { removeKillSentinel, writeKillSentinel } from "../../lib/core/agent/kill-sentinel.ts";
 
-interface KillOptions {
-  all?: boolean;
-}
-
 /** Try to kill a tmux session. On failure, re-check liveness:
  *  - If now dead, the session died between check and kill — continue.
  *  - If still uncertain, propagate the error. */
@@ -49,21 +45,27 @@ function killOne(name: string, state: SessionState | null): void {
   });
 }
 
-export function kill(name?: string, options: KillOptions = {}): void {
-  if (options.all) {
-    for (const session of listByPath(process.cwd())) {
-      try {
-        killOne(session.handle, session);
-      } catch (error) {
-        // Uncertain, busy or replaced: its state stays, and the others still go.
-        console.error(`not killed: ${session.handle}: ${(error as Error).message}`);
-      }
+export interface KillAllResult {
+  killed: string[];
+  /** Uncertain, busy or replaced: the state of these stays. */
+  notKilled: { handle: string; error: string }[];
+}
+
+/** Kill the sessions with their folder at or below the current one. */
+export function killAll(): KillAllResult {
+  const result: KillAllResult = { killed: [], notKilled: [] };
+  for (const session of listByPath(process.cwd())) {
+    try {
+      killOne(session.handle, session);
+      result.killed.push(session.handle);
+    } catch (error) {
+      result.notKilled.push({ handle: session.handle, error: (error as Error).message });
     }
-    return;
   }
-  if (!name) {
-    throw new Error("Session name is required unless --all is set");
-  }
+  return result;
+}
+
+export function kill(name: string): void {
   validateName(name);
   killOne(name, readState(name));
 }

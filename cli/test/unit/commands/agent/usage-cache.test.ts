@@ -230,3 +230,46 @@ globalThis.fetch = async () => {
     expect(read()).toBe("ok");
   });
 });
+
+describe("the last numbers, when the provider gives no new ones", () => {
+  const HOUR = 3_600_000;
+  const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
+
+  /** A signed-in home with an old cache entry, and `fetch` replaced by `body`. */
+  function read(body: string, overrides: Record<string, unknown> = {}, expiresAt?: number) {
+    const home = makeHome({ credentials: true });
+    const credentials = join(home.home, ".claude", ".credentials.json");
+    writeFileSync(credentials, JSON.stringify({ claudeAiOauth: { accessToken: "not-a-real-token", expiresAt } }));
+    const mock = join(home.home, "fetch.mjs");
+    writeFileSync(mock, `globalThis.fetch = async () => { ${body} };`);
+    const entry = entryFor(home, {
+      credentialGeneration: statSync(credentials).mtimeMs,
+      checkedAt: ago(HOUR),
+      windows: [{ window: "weekly", percent: 42, resetsAt: ago(-HOUR) }, { window: "session", percent: 90, resetsAt: ago(60_000) }],
+      ...overrides,
+    });
+    seedCache(home, entry);
+    const env = { ...process.env, HOME: home.home, YACO_HOME: home.yacoHome, NODE_OPTIONS: `--import=${mock}` };
+    const r = runCli(["agent", "usage", "claude", "--json"], { env });
+    return { status: r.status, entry, data: r.status === 0 ? JSON.parse(r.stdout).data[0] : undefined };
+  }
+
+  it.each([
+    ["RATE_LIMIT", `return new Response("{}", { status: 429 });`],
+    ["IO", `return new Response("{}", { status: 503 });`],
+    ["IO", `throw new TypeError("fetch failed");`],
+  ])("come with the error and their own time (%s)", (code, body) => {
+    const { data, entry } = read(body);
+    expect(data).toMatchObject({ plan: "max", checkedAt: entry["checkedAt"], error: { code } });
+    // The session window has started again, so its number is not true any more.
+    expect(data.windows).toEqual([{ window: "weekly", percent: 42, resetsAt: expect.any(String) }]);
+  });
+
+  it("do not come from a day ago, from another login, or after a sign-out", () => {
+    const limited = `return new Response("{}", { status: 429 });`;
+    expect(read(limited, { checkedAt: ago(25 * HOUR) }).status).not.toBe(0);
+    expect(read(limited, { credentialGeneration: 1 }).status).not.toBe(0);
+    expect(read(`return new Response("{}", { status: 401 });`).status).not.toBe(0);
+    expect(read(limited, {}, Date.now() - 1).status).not.toBe(0);
+  });
+});

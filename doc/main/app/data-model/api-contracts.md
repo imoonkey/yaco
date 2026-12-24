@@ -88,7 +88,7 @@ Each frontend hook has a safety-net polling interval in case SSE disconnects:
 |------|-------------------|-------------|
 | `useProjects()` | 60s | `projects` |
 | `useUsage()` | 60s | — |
-| `useSessions()` | 30s | `sessions` |
+| `useSessions()` / `useSessionCounts()` | 30s | `sessions` |
 | `useFileTree()` | 60s | `filetree` |
 | `useGitStatus()` | 30s | `git` |
 | `useTaskGraph()` / `useTaskData()` | 60s | `tasks` |

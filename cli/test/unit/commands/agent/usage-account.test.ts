@@ -204,6 +204,23 @@ describe("inactive profile", () => {
     expect(readdirSync(w.tmp)).toEqual([]);
   });
 
+  it("keeps the last numbers when the refreshed login gets no answer", () => {
+    const w = makeWorld();
+    put(profile(w, "claude", "friend"), claudeProfile("friend", 1));
+    put(join(w.root, "rotated-claude.json"), { claudeAiOauth: claudeProfile("friend", 2).claudeAiOauth });
+    const checkedAt = new Date(Date.now() - 3_600_000).toISOString();
+    put(join(w.root, ".yaco", "cache", "usage-claude@friend.json"), {
+      credentialGeneration: 1, checkedAt, windows: [{ window: "weekly", percent: 42 }],
+    });
+    writeFileSync(join(w.root, "fetch.mjs"), `globalThis.fetch = async () => { throw new TypeError("offline"); };`);
+    w.env["NODE_OPTIONS"] = `--import=${join(w.root, "fetch.mjs")}`;
+
+    const r = usage(w, ["claude", "--account", "friend"]);
+    expect(r.data).toEqual([
+      { provider: "claude", account: "friend", checkedAt, windows: [{ window: "weekly", percent: 42 }], error: { code: "IO", message: expect.stringContaining("offline") } },
+    ]);
+  });
+
   it("fails with LOCK while the profile is locked, without probing", () => {
     const w = codexWorld();
     writeFileSync(`${profile(w, "codex", "friend")}.lock`, String(process.pid));

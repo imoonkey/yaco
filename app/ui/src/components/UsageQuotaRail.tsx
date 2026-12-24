@@ -4,7 +4,7 @@ import { ProviderIcon } from './SessionIcons'
 import { UsageCards } from './UsageCards'
 import { AccountList } from './AccountList'
 import {
-  compactGroups, highestPercent, remainingTime, localTime, summaryLabel, tone, type UsageState,
+  compactGroups, highestPercent, remainingTime, localTime, staleNote, summaryLabel, tone, type UsageState,
 } from './usageModel'
 
 function quotaFill(percent: number): CSSProperties {
@@ -73,7 +73,11 @@ export function UsageQuotaRail({ state }: UsageQuotaRailProps) {
           <>
             <span className="flex items-center gap-2.5 px-2.5 lg:hidden">
               {groups.map((group) => (
-                <span key={group.key} className="flex items-center gap-1 text-ui-md whitespace-nowrap">
+                <span
+                  key={group.key}
+                  className={`flex items-center gap-1 text-ui-md whitespace-nowrap ${staleNote(group.usage) ? 'opacity-60' : ''}`}
+                  title={staleNote(group.usage)}
+                >
                   <ProviderIcon provider={group.key} className="h-4 w-4 shrink-0" />
                   {highestPercent(group.metrics) === null ? (
                     <span style={{ color: 'var(--sol-text-faint)' }}>—</span>
@@ -93,7 +97,8 @@ export function UsageQuotaRail({ state }: UsageQuotaRailProps) {
               {groups.map((group, groupIndex) => (
                 <span
                   key={group.key}
-                  className={`flex h-full items-stretch ${groupIndex > 0 ? 'border-l' : ''}`}
+                  className={`flex h-full items-stretch ${groupIndex > 0 ? 'border-l' : ''} ${staleNote(group.usage) ? 'opacity-60' : ''}`}
+                  title={staleNote(group.usage)}
                   style={{ borderColor: 'var(--sol-border)' }}
                 >
                   <span

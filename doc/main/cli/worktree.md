@@ -25,6 +25,7 @@ strings, no command-injection surface**.
 | `merge.ts` | `mergeWorktree`, `MergeMode`, `MergeResult` | Two modes: `pr` (push + `gh pr create`) and `local` (rebase + ff-merge). |
 | `cleanup.ts` | `cleanupWorktree`, `CleanupResult` | `git worktree remove` + `git branch -d` (conservative; `--force` switches to `-D` and `--force`). Tolerant of partially-cleaned state. |
 | `cleanup-merged.ts` | `cleanupMerged`, `CleanupMergedResult`, `MergedRow` | Delete or keep for each linked worktree, with the reason; deletes only on a run. -> See: [cleanup --merged](#cleanup---merged---base-branch---yes) |
+| `keep-reasons.ts` | `sessionReason`, `changesReason`, `localFilesReason` | What both forms of cleanup keep a worktree for. |
 | `index.ts` | Re-exports `validateSlug`, `worktreePath`, `worktreeBranch` — nothing else | The published `yaco-cli/core/worktree`. Everything that *does* something to a worktree spawns git or gh synchronously and reads `process.cwd()`, so it fails export eligibility and is imported from its own module by `cli/src/commands/worktree/*`. -> See: [exports.md](exports.md) |
 
 ## CLI surface
@@ -192,6 +193,11 @@ is the safety net. `--force` switches to `git worktree remove --force` and
 `git branch -D` (deletes unmerged branches and force-removes dirty
 worktrees).
 
+Without `--force` it also keeps, with `CONFLICT`, a worktree that `cleanup --merged`
+keeps by its rules 4, 5, 6 and 9 below: a session, changes, local ignored files, or a
+state that cannot be read. The message names all the reasons. End its sessions first
+(`yaco agent kill <handle>`).
+
 Commits on a detached HEAD that no branch, tag or remote branch has are a
 `CONFLICT` too, because they would go with the worktree.
 
@@ -218,7 +224,7 @@ deletes nothing without `--yes`.
 `--base task/<milestone>`. The command does not accept "contained in some other
 branch", because two branches at one commit would each permit the deletion of the
 other. A squash merge or a rebase merge on GitHub is not an ancestor, so that
-worktree is kept; remove it with `cleanup <slug> --force`.
+worktree is kept; end its sessions, then remove it with `cleanup <slug> --force`.
 
 A worktree is kept when one of these applies. The first one is the reason:
 
@@ -262,6 +268,7 @@ On a failure, the same value is in `error.details`.
 | Dirty worktree (or dirty primary on `local`) | `CONFLICT` | 1 |
 | Rebase conflict in `local` mode (rebase aborted) | `CONFLICT` | 1 |
 | `git branch -d` refused (unmerged) | `CONFLICT` | 1 |
+| `cleanup <slug>`: a session, changes or local ignored files in the worktree, or its state cannot be read | `CONFLICT` | 1 |
 | `cleanup <slug>`: commits on a detached HEAD that no ref has | `CONFLICT` | 1 |
 | `info/exclude` cannot be written | `IO` | 1 |
 | `git push` / `git checkout` / `git merge` failed (non-conflict) | `IO` | 1 |
