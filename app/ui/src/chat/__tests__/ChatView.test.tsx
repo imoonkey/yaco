@@ -9,7 +9,7 @@ import { ApiError } from '../../lib/apiError'
 import { ChatView, type ChatViewProps } from '../ChatView'
 import { DEFAULT_WORKSPACE_VOICE } from '../../workspace/context'
 import { dictate } from '../dictation'
-import { getChatSession, showChatEnd, updateChatSession } from '../sessionStore'
+import { getChatSession, renameChatSessions, showChatEnd, updateChatSession } from '../sessionStore'
 import type { LiveTurn } from '../live'
 import type { ChatItem, ChatPage } from '../transcript'
 
@@ -548,6 +548,26 @@ describe('a message that waits its turn', () => {
     await tick()
     expect(screen.queryByRole('alert')).toBeNull()
   })
+})
+
+it('a message that is on its way during a rename does not block the chat of the new name', async () => {
+  const [from, to] = ['r-1', 'r-2']
+  let fail = (_: Error) => {}
+  api.sendToSession.mockReturnValue(new Promise((_, reject) => { fail = reject }))
+  const { unmount } = mount({ name: from })
+  await tick()
+  type('go')
+  enter()
+  renameChatSessions(new Map([[from, to]]))
+  unmount()
+  mount({ name: to })
+  await tick()
+  expect(getChatSession(to).sent).toMatchObject([{ text: 'go', state: 'sending' }])
+  fail(new ApiError(409, { error: 'busy' }))
+  await tick()
+  expect(input().value).toBe('go')
+  expect(getChatSession(to).sent).toEqual([])
+  expect(getChatSession(from)).toMatchObject({ draft: '', sent: [] })
 })
 
 it('has no note about returned text when the agent answered before the Stop did', async () => {
