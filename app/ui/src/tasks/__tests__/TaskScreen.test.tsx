@@ -32,6 +32,7 @@ const TASKS: Record<string, Task> = {
 
 let tasks: Record<string, Task>
 let project = 0
+let listError: string | null = null
 const patches: { url: string; body: Task }[] = []
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(5) })
 
@@ -39,11 +40,13 @@ beforeEach(() => {
   vi.useFakeTimers()
   tasks = structuredClone(TASKS)
   patches.length = 0
+  listError = null
   localStorage.clear()
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   Element.prototype.scrollTo = vi.fn() as never
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (!init?.method && listError) return { ok: false, status: 500, json: async () => ({ error: listError }) }
     if (init?.method) patches.push({ url, body: JSON.parse(init.body as string) })
     return { ok: true, json: async () => (init?.method ? {} : { tasks: structuredClone(tasks) }) }
   }))
@@ -213,4 +216,35 @@ it('the tab comes back at the same task and place', async () => {
   expect(selected()).toBe('a-2')
   expect(inPanel().getByText('a-2')).toBeTruthy()
   expect(scroller().scrollTop).toBe(120)
+})
+
+it('says that the tasks on screen are old, as long as they cannot be read', async () => {
+  await open()
+  listError = 'invalid JSON in tasks.json'
+  await change(TASKS)
+  expect(row('a')).not.toBeNull()
+  expect(screen.getByRole('alert').textContent).toContain('invalid JSON in tasks.json')
+  listError = null
+  await change(TASKS)
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('says that the filters hide all tasks', async () => {
+  await open()
+  for (const workset of ['active', 'backlog']) fireEvent.click(screen.getByLabelText(`Workset: ${workset}`))
+  expect(screen.getByText('No tasks match the filters')).toBeTruthy()
+})
+
+it('a stored collapse of a group that is gone does not hide a collapse control', async () => {
+  localStorage.setItem('yaco-task-workspace:stale', JSON.stringify({ collapsedTaskIds: ['x', 'y', 'z1'] }))
+  await open('stale')
+  expect(screen.getByTitle('Collapse all groups')).toBeTruthy()
+  expect(screen.queryByTitle('Expand all groups')).toBeNull()
+})
+
+it('the state of a group is not a menu, because the server refuses to set it', async () => {
+  await open()
+  fireEvent.doubleClick(row('a')!)
+  fireEvent.click(inPanel().getByTitle('The state of a group follows its tasks'))
+  expect(inPanel().queryByText('Blocked')).toBeNull()
 })

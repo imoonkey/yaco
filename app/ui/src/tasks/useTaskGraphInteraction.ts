@@ -154,16 +154,11 @@ export function useTaskGraphInteraction(
   }, [clearTooltip])
 
   // Collapse toolbar state
-  const expandableCount = useMemo(() => {
-    if (!graph) return 0
-    let count = 0
-    for (const task of graph.tasks.values()) {
-      if (task.hasChildren) count++
-    }
-    return count
-  }, [graph])
-  const allCollapsed = expandableCount > 0 && collapsedTaskIds.size >= expandableCount
-  const allExpanded = collapsedTaskIds.size === 0
+  const { allCollapsed, allExpanded } = useMemo(() => {
+    const groups = [...(graph?.tasks.values() ?? [])].filter(task => task.hasChildren)
+    const collapsed = groups.filter(task => collapsedTaskIds.has(task.id))
+    return { allCollapsed: groups.length > 0 && collapsed.length === groups.length, allExpanded: collapsed.length === 0 }
+  }, [graph, collapsedTaskIds])
 
   // --- Search ---
   const searchMatchList = useMemo(() => (graph ? searchTasks(searchQuery, graph) : []), [graph, searchQuery])

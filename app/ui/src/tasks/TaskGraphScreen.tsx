@@ -219,8 +219,14 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
         onExpandAll={ix.handleExpandAll}
       />
 
+      {error && (
+        <div role="alert" className="px-3 py-1 text-ui-sm" style={{ backgroundColor: 'color-mix(in srgb, var(--sol-red) 13%, transparent)', color: 'var(--sol-red)' }}>
+          These tasks are not up to date: {error.message}
+        </div>
+      )}
+
       {warnings.length > 0 && (
-        <div className="px-3 py-1 text-ui-sm" style={{ backgroundColor: 'color-mix(in srgb, var(--sol-yellow) 13%, transparent)', color: 'var(--sol-yellow)' }}>
+        <div className="px-3 py-1 text-ui-sm" title={warnings.join('\n')} style={{ backgroundColor: 'color-mix(in srgb, var(--sol-yellow) 13%, transparent)', color: 'var(--sol-yellow)' }}>
           {warnings.length} warning{warnings.length > 1 ? 's' : ''}: {warnings[0]}
           {warnings.length > 1 && ` (+${warnings.length - 1} more)`}
         </div>
@@ -237,6 +243,11 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
             }}
             onClick={ix.handleClearSelection}
           >
+            {displayLayout.nodes.size === 0 && (
+              <div className="flex h-full items-center justify-center text-ui-md" style={{ color: 'var(--sol-text)' }}>
+                No tasks match the filters
+              </div>
+            )}
             {isGantt ? (
               <TaskGanttCanvas
                 graph={graph}
