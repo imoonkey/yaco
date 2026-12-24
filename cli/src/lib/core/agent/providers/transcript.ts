@@ -1,11 +1,11 @@
 /** The chat transcript of a live session, read in pages from its provider log.
  *
- *  Byte offsets are the cursor. A log reaches hundreds of megabytes, so a page
- *  never costs more than the bytes it covers plus one record: the tail and the
- *  older pages scan backward in chunks, a poll reads what was appended. Both also
- *  read the few records before the page that its items depend on, about 8 MB at most
- *  (`transcript-context.ts`). The newest page looks behind its items for the model and the
- *  tokens too, in the same scan and its budget (`session-context.ts`).
+ *  Byte offsets are the cursor. A log reaches hundreds of megabytes, so no read depends
+ *  on its size. The newest and the older pages scan backward in chunks, 8 MB at most or
+ *  one larger record; the newest one looks in that scan for the model and the tokens too
+ *  (`session-context.ts`). A poll reads what was appended. All also read the records
+ *  before the page that its items depend on, up to 8 MB before the item
+ *  (`transcript-context.ts`).
  *  Both ends of a page are line boundaries, which makes pages join exactly and
  *  makes an item's `key` (its record's offset) the same in every read.
  *
