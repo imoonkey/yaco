@@ -17,7 +17,7 @@ import { loadTaskStore } from 'yaco-cli/core/task'
 import { clampNotice } from 'yaco-cli/core/agent'
 import { loadProjects } from './projects'
 import { readAllSessionsFromStateFiles } from './agent'
-import { getPinnedSessions, getUnreadWatermarks, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
+import { getPinnedSessions, getUnreadWatermarks, mergeUnreadWatermarks, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
 import { broadcastAttention } from './notify'
 import { deliverPush } from './web-push'
 import { PushQueue } from './web-push/queue'
@@ -96,6 +96,7 @@ async function readSessions(): Promise<LiveSession[]> {
   return rows.map((r) => ({
     project: r.project,
     name: r.name,
+    sessionId: r.sessionId,
     status: r.status,
     statusEnteredAt: r.statusEnteredAt,
     exitCode: r.exitCode,
@@ -152,6 +153,7 @@ export async function startAttentionEngine(): Promise<void> {
     readTasks,
     readPins,
     readWatermarks: getUnreadWatermarks,
+    markSessionRead: async (key, readAt) => { await mergeUnreadWatermarks({ sessionReadAt: { [key]: readAt } }) },
     listProjects,
     readEvents,
     appendEvent,
