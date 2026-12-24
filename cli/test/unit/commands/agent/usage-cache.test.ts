@@ -1,6 +1,7 @@
 /** `yaco agent usage` cache contract.
  *
- *  Hermetic by construction — no network, no `codex` spawn. Every case runs
+ *  Hermetic by construction — no network, no `codex` spawn. Every case but those of the
+ *  rate limit, which replace `fetch`, runs
  *  against a temp $HOME/$YACO_HOME whose Claude credential file holds an
  *  already-expired token, so the probe fails locally before it can reach the
  *  network. That makes the outcome a proof of which path ran:
@@ -12,7 +13,7 @@
  *  binding has a real generation to compare against.
  */
 import { describe, it, expect, afterAll } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -170,5 +171,62 @@ describe("cache misses", () => {
     const home = makeHome({ credentials: true });
     writeFileSync(join(home.yacoHome, "cache", "usage-claude.json"), '{"windows":[{"win');
     expectProbed(home);
+  });
+});
+
+describe("a rate limit", () => {
+  /** A signed-in home whose endpoint answers 429, and the count of the requests to it. */
+  function limitedHome(retryAfter?: string) {
+    const home = makeHome({ credentials: true });
+    const credentials = join(home.home, ".claude", ".credentials.json");
+    writeFileSync(credentials, JSON.stringify({ claudeAiOauth: { accessToken: "not-a-real-token" } }));
+    const calls = join(home.home, "calls");
+    const mock = join(home.home, "fetch.mjs");
+    const open = join(home.home, "open");
+    writeFileSync(mock, `import { appendFileSync, existsSync } from "node:fs";
+globalThis.fetch = async () => {
+  appendFileSync(${JSON.stringify(calls)}, "x");
+  if (existsSync(${JSON.stringify(open)})) return Response.json({ limits: [{ group: "weekly", percent: 42 }] });
+  return new Response("{}", { status: 429, headers: ${JSON.stringify(retryAfter ? { "retry-after": retryAfter } : {})} });
+};`);
+    const read = (...flags: string[]): string => {
+      const env = { ...process.env, HOME: home.home, YACO_HOME: home.yacoHome, NODE_OPTIONS: `--import=${mock}` };
+      const { status, stderr } = runCli(["agent", "usage", "claude", "--json", ...flags], { env });
+      return status === 0 ? "ok" : JSON.parse(stderr).error.code;
+    };
+    const requests = (): number => (existsSync(calls) ? readFileSync(calls, "utf-8").length : 0);
+    const end = (): void => writeFileSync(open, "");
+    const dropCache = (): void => rmSync(join(home.yacoHome, "cache", "usage-claude.json"));
+    return { read, requests, credentials, end, dropCache };
+  }
+
+  it.each([undefined, "120"])("sends no request before it ends (Retry-After: %s)", (retryAfter) => {
+    const { read, requests } = limitedHome(retryAfter);
+    expect([read(), read(), read()]).toEqual(["RATE_LIMIT", "RATE_LIMIT", "RATE_LIMIT"]);
+    expect(requests()).toBe(1);
+  });
+
+  it("does not hold back --fresh, another login, or a read after it", () => {
+    const { read, requests, credentials } = limitedHome();
+    read();
+    read("--fresh");
+    expect(requests()).toBe(2);
+    utimesSync(credentials, new Date(), new Date(Date.now() - 60_000));
+    read();
+    expect(requests()).toBe(3);
+
+    const over = limitedHome("0");
+    over.read();
+    over.read();
+    expect(over.requests()).toBe(2);
+  });
+
+  it("ends with the first answer", () => {
+    const { read, end, dropCache } = limitedHome();
+    read();
+    end();
+    expect(read("--fresh")).toBe("ok");
+    dropCache();
+    expect(read()).toBe("ok");
   });
 });
