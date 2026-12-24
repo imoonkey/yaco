@@ -59,7 +59,7 @@ const locked = expect.objectContaining({ code: "LOCK" });
 
 it("holds a name with a suffix until its tmux session exists", () => {
   m.onCreate = (handle) => { expect(() => kill(handle)).toThrow(locked); };
-  expect(start("claude", [], "worker").handle).toBe("worker-2");
+  expect(start("claude", ["--name", "worker"]).handle).toBe("worker-2");
   expect(readState("worker-2")).not.toBeNull();
   expect(m.live.has("worker-2")).toBe(true);
 });
@@ -67,7 +67,7 @@ it("holds a name with a suffix until its tmux session exists", () => {
 it("takes the next name when another start was faster", () => {
   const rival = { ...STATE, handle: "worker-2" };
   m.onLook = (handle) => { if (handle === "worker-2" && !readState(handle)) { writeState(rival); m.live.add(handle); } };
-  expect(start("claude", [], "worker").handle).toBe("worker-3");
+  expect(start("claude", ["--name", "worker"]).handle).toBe("worker-3");
   expect(readState("worker-2")).toEqual(rival);
 });
 

@@ -28,7 +28,8 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { getProvider, hasProvider, listProviderIds } from "../../lib/core/agent/providers/index.ts";
 import { validateName } from "../../lib/core/agent/model.ts";
 import { waitForInputEmptyThenSend } from "../../lib/core/agent/guarded-input.ts";
-import { start, extractResume, requireProviderExecutable } from "./start.ts";
+import { extractResume } from "../../lib/core/agent/providers/args.ts";
+import { start, requireProviderExecutable } from "./start.ts";
 import { sendExclusive } from "./send.ts";
 import { answer, parseAnswerRequest } from "./answer.ts";
 import { interrupt } from "./interrupt.ts";
@@ -334,14 +335,14 @@ export async function runStart(
     } else {
       origin = { kind: "from-start" };
     }
-    const state = start(provider, passthrough, undefined);
+    const state = start(provider, passthrough);
     const result = await waitForAgentCompletion(state.handle, origin, { timeoutMs });
     // Text mode prints the reply text raw (pipe-friendly); --json keeps the
     // AgentCompletionResult record.
     return dual(json || opts.json, result, () => result.text);
   }
 
-  const state = start(provider, passthrough, undefined);
+  const state = start(provider, passthrough);
   // Text mode prints the handle raw (pipe-friendly); --json keeps the full
   // session-state record so callers can read pid/sessionId/path etc.
   return dual(json || opts.json, state, () => `${state.handle}\n`);

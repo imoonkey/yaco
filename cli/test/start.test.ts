@@ -1,9 +1,6 @@
 import { describe, it, expect } from "vitest";
-import {
-  extractResume,
-  resolveStartHandle,
-  stripResume,
-} from "../src/commands/agent/start.ts";
+import { resolveStartHandle } from "../src/commands/agent/start.ts";
+import { extractResume, stripResume } from "../src/lib/core/agent/providers/args.ts";
 
 describe("extractResume", () => {
   it("extracts --resume <id>", () => {
@@ -78,17 +75,17 @@ describe("stripResume", () => {
 
 describe("resolveStartHandle", () => {
   it("generates fun default name when no explicit name given", () => {
-    const handle = resolveStartHandle("claude", [], undefined, [], () => false);
+    const handle = resolveStartHandle("claude", [], [], () => false);
     expect(handle).toMatch(/^claude-[a-z]+-[a-z]+-[a-z]+-[0-9a-f]{6}$/);
   });
 
   it("rejects invalid explicit handles before any tmux or state work begins", () => {
-    expect(() => resolveStartHandle("claude", ["--name", "bad/name"], undefined, [], () => false))
+    expect(() => resolveStartHandle("claude", ["--name", "bad/name"], [], () => false))
       .toThrow('Invalid session name: "bad/name"');
   });
 
   it("resolves collisions for explicit handles", () => {
-    const handle = resolveStartHandle("claude", ["--name", "worker"], undefined, ["worker"], () => false);
+    const handle = resolveStartHandle("claude", ["--name", "worker"], ["worker"], () => false);
     expect(handle).toBe("worker-2");
   });
 });
