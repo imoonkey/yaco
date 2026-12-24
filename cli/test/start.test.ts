@@ -4,7 +4,6 @@ import {
   resolveStartHandle,
   stripResume,
 } from "../src/commands/agent/start.ts";
-import { getProvider } from "../src/lib/core/agent/providers.ts";
 
 describe("extractResume", () => {
   it("extracts --resume <id>", () => {
@@ -91,55 +90,5 @@ describe("resolveStartHandle", () => {
   it("resolves collisions for explicit handles", () => {
     const handle = resolveStartHandle("claude", ["--name", "worker"], undefined, ["worker"], () => false);
     expect(handle).toBe("worker-2");
-  });
-});
-
-describe("resume command construction — claude", () => {
-  const claude = getProvider("claude");
-
-  it("passes --resume through to claude CLI", () => {
-    const cmd = claude.buildCommand(["--resume", "51ca4415", "-n", "auth-fix"]);
-    expect(cmd).toContain("'--resume'");
-    expect(cmd).toContain("'51ca4415'");
-    expect(cmd).toContain("claude");
-    expect(cmd).toContain("--dangerously-skip-permissions");
-  });
-
-  it("positional resume is canonicalized to --resume flag", () => {
-    // Simulates what start() does: rewrite ["resume", id, ...rest] → ["--resume", id, ...rest]
-    const original = ["resume", "51ca4415", "-n", "auth-fix"];
-    const rewritten = ["--resume", "51ca4415", ...stripResume(original)];
-    const cmd = claude.buildCommand(rewritten);
-    expect(cmd).toContain("'--resume'");
-    expect(cmd).toContain("'51ca4415'");
-    expect(cmd).toContain("'-n'");
-    expect(cmd).toContain("'auth-fix'");
-    // No bare "resume" subcommand in the command
-    expect(cmd).not.toContain("'resume'");
-  });
-});
-
-describe("resume command construction — codex", () => {
-  const codex = getProvider("codex");
-
-  it("produces codex resume <id> subcommand from rewritten args", () => {
-    // Simulates what start() does: rewrite ["--resume", id, ...rest] → ["resume", id, ...rest]
-    const original = ["--resume", "51ca4415", "-n", "sec-review"];
-    const rewritten = ["resume", "51ca4415", ...stripResume(original)];
-    const cmd = codex.buildCommand(rewritten);
-    expect(cmd).toContain("'resume'");
-    expect(cmd).toContain("'51ca4415'");
-    expect(cmd).not.toContain("--resume");
-    expect(cmd).not.toContain("'-n'");
-    expect(cmd).not.toContain("'sec-review'");
-  });
-
-  it("preserves other flags alongside resume subcommand", () => {
-    const rewritten = ["resume", "abc123", "--model", "o3"];
-    const cmd = codex.buildCommand(rewritten);
-    expect(cmd).toContain("'resume'");
-    expect(cmd).toContain("'abc123'");
-    expect(cmd).toContain("'--model'");
-    expect(cmd).toContain("'o3'");
   });
 });

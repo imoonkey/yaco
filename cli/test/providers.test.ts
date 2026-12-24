@@ -8,7 +8,6 @@ import {
 } from "../src/lib/core/agent/providers/index.ts";
 import { isIdle } from "../src/lib/core/agent/providers/idle.ts";
 import { isInputEmpty } from "../src/lib/core/agent/providers/input-box.ts";
-import { PROVIDERS, getProvider as getLegacyProvider } from "../src/lib/core/agent/providers.ts";
 import { providerCatalog } from "../src/lib/core/agent/provider-catalog.ts";
 import { PENDING_SESSION_ID } from "../src/lib/core/agent/model.ts";
 
@@ -154,17 +153,6 @@ describe("provider catalog", () => {
     first[0]!.label = "Tampered";
     expect(providerCatalog()[0]!.label).toBe("Claude");
     expect(getProvider("claude").label).toBe("Claude");
-  });
-});
-
-describe("legacy provider surface", () => {
-  it("exposes only registered ids, never inherited keys", () => {
-    expect(Object.keys(PROVIDERS).sort()).toEqual(["claude", "codex"]);
-    for (const key of ["toString", "constructor", "hasOwnProperty", "__proto__"]) {
-      expect(key in PROVIDERS).toBe(false);
-      expect(PROVIDERS[key]).toBeUndefined();
-      expect(() => getLegacyProvider(key)).toThrow("Unknown provider");
-    }
   });
 });
 

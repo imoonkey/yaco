@@ -20,9 +20,7 @@ stdout stream over persisted logs (see [output-follow](#provider-output--reply-s
 Each provider is a typed adapter (`TuiProvider`) under
 `src/lib/core/agent/providers/`. The registry (`providers/index.ts`:
 `getProvider`, `listProviders`, `listProviderIds`, `hasProvider`) is the single
-authority; the flat `providers.ts` is now a thin legacy shim that adapts the
-registry to the `Provider` shape a few not-yet-migrated call sites still import.
-New code imports from `providers/` directly.
+authority.
 
 A provider's **identity** — `{id, label, executable}` — lives one level up, in
 `src/lib/core/agent/provider-catalog.ts`, and the adapters spread it rather than
@@ -116,7 +114,7 @@ Hook is the **primary** status signal; screen scraping is fallback only (trust d
 
 `PostToolUse` keeps state file mtime fresh during long turns, preventing the stale threshold (5min) from triggering capture fallback. Also corrects status if `Stop` fired prematurely. Codex `PostToolUse` currently only fires for Bash tool calls.
 
-**No-tool thinking gap.** A turn with no tool calls (pure reasoning / long text generation) fires no `PostToolUse`, so mtime can cross the stale threshold while the agent is still working. `reconcile()` then capture-screens and must not misread it as idle. `isIdle()` matches the rendered pane against the **union of every provider's `idlePatterns`** (`ALL_IDLE_PATTERNS`), so each pattern must be a strong provider-specific prompt glyph (`❯` / `›`) — a loose fallback like `>\s*$` leaks across providers and false-matches stray blockquote/diff/echo lines mid-thinking. Such fallbacks were removed; only the real prompt glyphs remain.
+**No-tool thinking gap.** A turn with no tool calls (pure reasoning / long text generation) fires no `PostToolUse`, so mtime can cross the stale threshold while the agent is still working. `reconcile()` then capture-screens and must not misread it as idle. `isIdle()` matches the rendered pane against the **union of every provider's `idlePatterns`**, so each pattern must be a strong provider-specific prompt glyph (`❯` / `›`) — a loose fallback like `>\s*$` leaks across providers and false-matches stray blockquote/diff/echo lines mid-thinking. Such fallbacks were removed; only the real prompt glyphs remain.
 
 `Notification`, `PreCompact`, and `PostCompact` use the matcher field as a content filter (notification type / compaction trigger) rather than a label, so they are registered with `matcher: "*"` (the same path as tool-scoped events). Lifecycle events are registered with **no** `matcher` at all — `SessionStart` filters on the start *source* (`startup|resume|clear|compact`), so a label there compiles to a regex matching no source and silently disables the hook, while an absent matcher means "match all". Ownership is carried by the hook *command*, not by a matcher; see [architecture.md](architecture.md#hook-installation).
 

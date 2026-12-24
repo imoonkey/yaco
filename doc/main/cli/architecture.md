@@ -51,7 +51,6 @@ src/
     projection.ts                      # pure state→AgentSessionRow projection (project/projectPath resolve, lineage passthrough)
     index.ts                           # yaco-cli/core/agent barrel — projection, provider catalog, project history (reconcile stays CLI-only)
     providers/                         # typed TuiProvider registry (index, types, claude, codex; idle/hooks/history/output/project-move capabilities)
-    providers.ts                       # legacy shim over providers/ for not-yet-migrated call sites (Provider, getProvider, isIdle)
     session-state.ts                   # state file CRUD; YACO_AGENT_SESSIONS_DIR / sessionsDir() resolver
     session-id.ts                      # Claude PID scan; Codex rollout (primary) + DB (fallback)
     whoami.ts                          # current-agent identity resolver (tmux pane, session env, ancestor pid)

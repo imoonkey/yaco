@@ -25,8 +25,7 @@ import { resolve } from "path";
 import { err, ok, type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
-import { PROVIDERS } from "../../lib/core/agent/providers.ts";
-import { getProvider } from "../../lib/core/agent/providers/index.ts";
+import { getProvider, hasProvider, listProviderIds } from "../../lib/core/agent/providers/index.ts";
 import { validateName } from "../../lib/core/agent/model.ts";
 import { waitForInputEmptyThenSend } from "../../lib/core/agent/guarded-input.ts";
 import { start, extractResume, requireProviderExecutable } from "./start.ts";
@@ -87,7 +86,7 @@ Usage:
   yaco agent hooks install
   yaco agent hook-event <EventName>   (called by provider hook runner)
 
-Providers (start): ${Object.keys(PROVIDERS).join(", ")}
+Providers (start): ${listProviderIds().join(", ")}
 
 \`start\` binds exactly four yaco flags: \`-n\`/\`--name <handle>\` (also
 \`--name=<handle>\`), \`--json\`, \`--wait\` and \`--timeout-ms\`. EVERY other token,
@@ -303,10 +302,10 @@ export async function runStart(
       "yaco agent start requires a provider (e.g. `yaco agent start claude`)",
     );
   }
-  if (!(provider in PROVIDERS)) {
+  if (!hasProvider(provider)) {
     throw new CliError(
       ErrCode.USAGE,
-      `unknown provider: ${provider}. Available: ${Object.keys(PROVIDERS).join(", ")}`,
+      `unknown provider: ${provider}. Available: ${listProviderIds().join(", ")}`,
     );
   }
   // Before the `--wait` preflight, not only inside start(). `--wait --resume`
@@ -368,7 +367,7 @@ export async function handleAgent(
 
   // Provider shortcut policy — mid-layer `yaco agent claude ...` is REJECTED.
   // Top-level `yaco claude ...` is handled by the dispatcher and never lands here.
-  if (sub in PROVIDERS) {
+  if (hasProvider(sub)) {
     throw new CliError(
       ErrCode.USAGE,
       `\`yaco agent ${sub}\` is not a valid shortcut. ` +
@@ -390,7 +389,7 @@ export async function handleAgent(
         );
       }
       validateName(name);
-      if (!(provider in PROVIDERS)) {
+      if (!hasProvider(provider)) {
         throw new CliError(ErrCode.USAGE, `unknown provider: ${provider}`);
       }
       const result = waitForInputEmptyThenSend({ handle: name, provider, createdAt }, input, parsed.options.timeoutMs);
