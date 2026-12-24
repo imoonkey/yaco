@@ -380,6 +380,11 @@ let held = 0;
 let deferredExit: number | undefined;
 const SIGNALS = { SIGTERM: () => (deferredExit = 143), SIGINT: () => (deferredExit = 130), SIGHUP: () => (deferredExit = 129) } as const;
 
+/** True after a deferred signal: the operation ends as soon as its login is stored. */
+export function stopRequested(): boolean {
+  return deferredExit !== undefined;
+}
+
 /** Defer SIGTERM/SIGINT/SIGHUP until the returned `done` has run for every hold. */
 function holdSignals(): () => void {
   if (held++ === 0) for (const [signal, handler] of Object.entries(SIGNALS)) process.on(signal, handler);

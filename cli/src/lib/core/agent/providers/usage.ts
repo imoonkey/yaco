@@ -18,7 +18,8 @@ import { dirname } from "node:path";
 import type { Readable } from "node:stream";
 import { CliError, ErrCode } from "../../errors.ts";
 import { usageCacheFile } from "../../paths/yaco-home.ts";
-import { autosaveAccount, credentialFile, liveHome, profileFile, withProfile } from "../accounts.ts";
+import { autosaveAccount, credentialFile, liveHome, profileFile, stopRequested, withProfile } from "../accounts.ts";
+import { refreshCommand } from "./refresh-command.ts";
 
 export interface UsageWindow {
   /** The provider's own identity for this window: a duration when it publishes
@@ -251,11 +252,13 @@ interface CodexProc {
   spawnError(): NodeJS.ErrnoException | undefined;
 }
 
-function spawnCodexAppServer(home: string = liveHome("codex")): CodexProc {
+function spawnCodexAppServer(home: string = liveHome("codex"), live = true): CodexProc {
   // Default stdio is a pipe on all three streams, which is both what the
   // JSON-RPC exchange needs and what narrows the streams to non-null.
   // Its own process group: Ctrl-C must not stop it between the rotation of a token and its write.
-  const child = spawn("codex", ["app-server", "--listen", "stdio://"], {
+  const appServer = ["app-server", "--listen", "stdio://"];
+  const [command, args] = live ? ["codex", appServer] : refreshCommand("codex", appServer);
+  const child = spawn(command, args, {
     env: { ...process.env, CODEX_HOME: home },
     detached: true,
   });
@@ -406,7 +409,7 @@ async function readRpcResponse(
 
 async function probeCodex(home: string, live: boolean): Promise<Quota> {
   const timeoutMs = live ? CODEX_PROBE_TIMEOUT_MS : REFRESH_TIMEOUT_MS;
-  const proc = spawnCodexAppServer(home);
+  const proc = spawnCodexAppServer(home, live);
   const stderr = drainStderr(proc.child.stderr);
   /** The child's last words, once it has actually finished saying them. */
   const diagnosis = async (): Promise<string> => {
@@ -783,8 +786,9 @@ const PROBES: Record<string, (home: string, live: boolean) => Promise<Quota>> = 
  *  token there); yaco never speaks the token-refresh protocol. Codex needs no
  *  step: its app-server refreshes a near-expiry token before it answers. */
 function refreshClaude(home: string): Promise<void> {
+  const [command, args] = refreshCommand("claude", ["auth", "status"]);
   return new Promise((resolve, reject) => {
-    const child = spawn("claude", ["auth", "status"], {
+    const child = spawn(command, args, {
       env: { ...process.env, CLAUDE_CONFIG_DIR: home },
       stdio: "ignore",
       detached: true, // As the Codex app-server above.
@@ -877,6 +881,8 @@ async function quotaOf(
       throwIfHeld(provider, account, current);
     }
     await REFRESH[provider]?.(home);
+    // The store of the new token must not wait for the quota: a service manager kills a slow stop.
+    if (stopRequested()) throw new CliError(ErrCode.LOCK, "stopped by a signal");
     return { ...(await probe(home, live)), checkedAt: toIso(Date.now()) };
   });
   const usage: ProviderUsage = { provider, account, ...value };

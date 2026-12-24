@@ -10,7 +10,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { CLI_ENTRY, runCli } from "../../../helpers/cli-process.ts";
 
 const TMP: string[] = [];
@@ -338,6 +338,60 @@ describe("a signal to the process group", () => {
       expect(readdirSync(w.tmp)).toEqual([]);
     });
   }
+});
+
+const systemctl = (...args: string[]) => spawnSync("systemctl", ["--user", ...args], { encoding: "utf8" });
+const hasUserManager = systemctl("show-environment").status === 0;
+
+describe.skipIf(!hasUserManager)("a stop of the service that yaco runs in", () => {
+  /** Like the real CLIs, these stop at SIGTERM also when they inherit an ignored one. */
+  const late = (w: World, provider: string, then: string) =>
+    `#!${process.execPath}
+const fs = require("node:fs");
+process.on("SIGTERM", () => process.exit(1));
+fs.appendFileSync(${JSON.stringify(w.log)}, "${provider}\\n");
+setTimeout(() => {
+  fs.copyFileSync(${JSON.stringify(join(w.root, `rotated-${provider}.json`))}, ${then}
+}, 1000);
+`;
+
+  async function stopDuringRefresh(w: World, provider: string): Promise<void> {
+    const unit = `yaco-test-refresh-${process.pid}-${provider}`;
+    const env = ["HOME", "YACO_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "TMPDIR", "PATH", "NODE_OPTIONS"]
+      .map((key) => `--setenv=${key}=${w.env[key] ?? ""}`);
+    try {
+      const started = spawnSync("systemd-run", ["--user", "--quiet", "--collect", `--unit=${unit}`, ...env,
+        process.execPath, CLI_ENTRY, "agent", "usage", provider, "--account", "friend", "--json"], { encoding: "utf8" });
+      expect(started.stderr).toBe("");
+      while (calls(w).length === 0) await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      systemctl("stop", `${unit}.service`); // returns when the service has no process
+    }
+    expect(existsSync(`${profile(w, provider, "friend")}.lock`)).toBe(false);
+    expect(readdirSync(w.tmp)).toEqual([]);
+  }
+
+  it("still saves the token that claude gets, and asks for no quota", async () => {
+    const w = makeWorld();
+    put(profile(w, "claude", "friend"), claudeProfile("friend", 1));
+    put(join(w.root, "rotated-claude.json"), { claudeAiOauth: claudeProfile("friend", 2).claudeAiOauth });
+    writeFileSync(join(w.root, "fetch.mjs"), `import { appendFileSync } from "node:fs";
+globalThis.fetch = async () => { appendFileSync(${JSON.stringify(join(w.root, "fetches.log"))}, "x"); throw new TypeError("offline"); };`);
+    w.env["NODE_OPTIONS"] = `--import=${join(w.root, "fetch.mjs")}`;
+    fake(w, "claude", late(w, "claude", `process.env.CLAUDE_CONFIG_DIR + "/.credentials.json");`));
+    await stopDuringRefresh(w, "claude");
+    expect(readJson(profile(w, "claude", "friend"))).toEqual(claudeProfile("friend", 2));
+    expect(existsSync(join(w.root, "fetches.log"))).toBe(false);
+  });
+
+  it("still saves the token that codex gets", async () => {
+    const w = codexWorld();
+    fake(w, "codex", late(w, "codex", `process.env.CODEX_HOME + "/auth.json");
+  console.log(${JSON.stringify(RATE_LIMITS)});
+  process.exit(0);`));
+    await stopDuringRefresh(w, "codex");
+    expect(readJson(profile(w, "codex", "friend"))).toEqual(codexAuth("friend", 2));
+  });
 });
 
 describe("active profile", () => {
