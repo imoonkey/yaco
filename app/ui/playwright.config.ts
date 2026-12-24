@@ -18,6 +18,10 @@ import { e2eTmuxDir, resolveDevPorts } from './e2ePorts'
 const { ui: UI_PORT, api: API_PORT, yacoHome } = resolveDevPorts({ e2e: true })
 const isolated = yacoHome !== null
 
+// The six workers inherit this. With a small young generation each one holds about half
+// the memory, and the run takes the same time.
+process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ''} --max-semi-space-size=2`
+
 // Isolated → the API server serves the UI too, so target IT. Reuse → vite.
 const BASE_URL = `http://127.0.0.1:${isolated ? API_PORT : UI_PORT}`
 
