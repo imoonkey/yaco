@@ -179,6 +179,10 @@ the generation's `createdAt` before `killSession`, in `try { … } finally { rem
 `createdAt` match, so a stale sentinel from a crashed CLI cannot suppress a future
 same-handle crash.
 
+A wrapper from before the last change of `agent-wrapper.sh` can delete the state of a
+new session with its name. For a session that is older than the installed wrapper file,
+`kill` returns after that wrapper process ended (3 s at most).
+
 GC/restart never erase a crash tombstone: `resolveDetail` short-circuits
 `{ dead:false, persist:null }` for `status === "crashed"` (so `list --reconcile`
 does not delete it), and `reclaimRequestedHandleIfDead` skips a `crashed`
