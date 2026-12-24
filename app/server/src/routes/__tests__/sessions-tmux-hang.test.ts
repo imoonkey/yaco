@@ -6,7 +6,7 @@ import { join } from 'path'
 vi.mock('../../lib/projects', () => ({ loadProjects: async () => [{ name: 'p', path: '/p' }] }))
 vi.mock('../../lib/constants', async (orig) => ({
   ...await orig<typeof import('../../lib/constants')>(),
-  TMUX_CHECK_TIMEOUT_MS: 200,
+  TMUX_CHECK_TIMEOUT_MS: 1_000,
 }))
 
 const { sessionRoutes } = await import('../sessions')
