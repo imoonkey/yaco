@@ -198,8 +198,10 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
       const asks = state.blockReason === "permission" || state.blockReason === "question" || isStartupBlock(state);
       const before = asks ? readOpenPromptsSync(handle, state.createdAt) : null;
       if (before && isInputOpenTwice(state)) {
-        // Before the first prompt the log is of the run before.
-        const ts = isStartupBlock(state) ? null : await turnStateFromTranscript(backfilled);
+        // Before the first prompt the log is of the run before, and work is the start itself.
+        const isStartup = isStartupBlock(state);
+        if (isStartup && isPaneBusy(handle)) return { dead: false, state: backfilled, persist: changed ? backfilled : null, stamp };
+        const ts = isStartup ? { status: "idle" as const } : await turnStateFromTranscript(backfilled);
         const current = readState(handle);
         // A prompt behind the oldest one changes no state.
         const isChanged = !sameStamp(stamp, readStateStamp(handle)) || !sameOpen(before, readOpenPromptsSync(handle, state.createdAt));

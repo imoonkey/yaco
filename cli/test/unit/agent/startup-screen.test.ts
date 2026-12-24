@@ -10,6 +10,7 @@ import { runStart } from "../../../src/commands/agent/index.ts";
 import { sendExclusive } from "../../../src/commands/agent/send.ts";
 import { reconcileSession, resolveSession } from "../../../src/commands/agent/status.ts";
 import { applyHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
+import { stripAnsi } from "../../../src/lib/core/agent/model.ts";
 import { screenText } from "../../../src/lib/core/agent/startup-screen.ts";
 import { readState, statePath, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 
@@ -29,7 +30,7 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => {
   const look = () => (m.screens.length > 1 ? m.screens.shift()! : m.screens[0]!);
   return {
     ...(await original<typeof import("../../../src/lib/core/agent/tmux.ts")>()),
-    captureScreen: look, capturePane: look, hasSession: () => true, checkSessionAlive: () => true,
+    captureScreen: look, capturePane: () => stripAnsi(look()), hasSession: () => true, checkSessionAlive: () => true,
     sendKeys: (_handle: string, text: string, beforeKey: (pasted: number, attached: number) => void) => { beforeKey(0, 0); m.keys.push(text); },
   };
 });
@@ -135,6 +136,9 @@ describe("the status", () => {
       { type: "event_msg", payload: { type: "task_started", turn_id: "t1" } },
     ].map((record) => JSON.stringify({ timestamp: "2026-01-01T00:00:00.000Z", ...record }) + "\n").join(""));
     start(90_000, { provider: "codex", sessionId: id, status: "blocked", notice: "Sign in" });
+    m.screens = [screen("box/codex-busy-wide")]; // It starts its MCP servers.
+    await reconcileSession("worker", probe);
+    expect(readState("worker")).toMatchObject({ status: "blocked", notice: "Sign in" });
     m.screens = [screen("box/codex-empty-narrow")];
     await reconcileSession("worker", probe);
     expect(readState("worker")?.status).toBe("idle");
