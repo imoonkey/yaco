@@ -18,10 +18,10 @@ function useMediaQuery(query: string): boolean {
   return matches
 }
 
+/** A narrow window, or a phone in landscape. One query, because a phone that turns changes
+ *  from one to the other: two queries would report a desktop in between. */
 export function useIsMobile(): boolean {
-  const narrowWidth = useMediaQuery('(max-width: 768px)')
-  const landscapePhone = useMediaQuery('(max-height: 500px) and (pointer: coarse)')
-  return narrowWidth || landscapePhone
+  return useMediaQuery('(max-width: 768px), (max-height: 500px) and (pointer: coarse)')
 }
 
 // Width-only check (ignores pointer/orientation): true when the viewport is wide

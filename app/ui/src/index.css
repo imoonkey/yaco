@@ -604,8 +604,8 @@
   .chat-prompt-bar { height: 34px; }
   .chat-prompt-step { width: 40px; }
   .chat-prompt-row { min-height: 44px; }
-  /* The keyboard of a phone is open: the room is for the messages. */
-  @container (max-width: 680px) and (max-height: 430px) {
+  /* The keyboard of a phone is open, upright or in landscape: the room is for the messages. */
+  @container ((max-width: 680px) and (max-height: 430px)) or (max-height: 240px) {
     .chat-prompt-bar { display: none; }
   }
 }

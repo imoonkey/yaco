@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderHook } from '@testing-library/react'
+import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useKeyboardViewport } from '../useKeyboardViewport'
 
@@ -33,6 +33,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
 })
 afterEach(() => {
+  cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
@@ -111,6 +112,37 @@ describe('useKeyboardViewport', () => {
       touch(input, 'touchstart', 1000)
       if (moved) touch(input, 'touchmove', 1010)
       expect(touch(input, 'touchend', 1000 + duration).defaultPrevented).toBe(false)
+    })
+  })
+
+  describe('a turn to landscape', () => {
+    const WIDE = 390
+    const turn = (visible: number) => {
+      vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(WIDE)
+      window.dispatchEvent(new Event('orientationchange'))
+      iosViewport(visible, 0)
+      vi.advanceTimersByTime(600)
+    }
+    afterEach(() => { vi.restoreAllMocks() })
+
+    it('with the keyboard open leaves the page above it', () => {
+      mount(CHAT).focus()
+      iosViewport(FULL - KEYBOARD, 0)
+      turn(180)
+      expect(css('--kb-viewport')).toBe('180px')
+      iosViewport(WIDE, 0)
+      expect(css('--kb-viewport')).toBe('')
+    })
+
+    it('without the keyboard is not taken for a keyboard of the size of the difference', () => {
+      const input = mount(TERMINAL)
+      input.focus()
+      turn(WIDE)
+      expect(css('--kb-viewport')).toBe('')
+      input.dispatchEvent(new Event('touchstart', { bubbles: true }))
+      input.dispatchEvent(new Event('touchend', { bubbles: true }))
+      vi.advanceTimersByTime(300)
+      expect(parseFloat(css('--kb-viewport'))).toBeGreaterThan(0)
     })
   })
 
