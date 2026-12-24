@@ -71,8 +71,6 @@ function codexTexts(line: string): string[] {
   }
 }
 
-/** Codex sets `title` to the handle at the start, so it comes last. Each day with a rollout is
- * tried: the newest can be a resume that has only a filtered context block. */
 async function codexLabel(target: SummaryTarget): Promise<string | null> {
   const row = codexThreadRow(target.sessionId);
   const first = firstMeaningfulMessage([row?.first ?? ""], target.handle);

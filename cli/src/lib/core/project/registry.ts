@@ -50,7 +50,6 @@ function writeProjects(file: string, projects: Project[]): void {
   replaceFile(file, JSON.stringify(onDisk, null, 2));
 }
 
-/** `.` and `..` are not safe as a part of a path. */
 const PROJECT_NAME_RE = /^[A-Za-z0-9._-]+$/;
 
 function isUrlSafeName(name: string): boolean {
@@ -71,7 +70,6 @@ export function addProject(input: { name: string; path: string }): Project {
   if (path === canonicalPath(homedir())) {
     throw new CliError(ErrCode.INVALID, `path must not be the home directory: ${path}`);
   }
-  // Without a trim: a space at an end is an error, not another name.
   const name = typeof input.name === "string" ? input.name : "";
   if (!isUrlSafeName(name)) {
     throw new CliError(

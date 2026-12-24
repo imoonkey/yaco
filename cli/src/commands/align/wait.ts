@@ -1,5 +1,4 @@
-/** It ends the process itself, because `ErrCode` does not have its exit codes: 0 is YOUR_TURN or
- * DONE, 1 TIMEOUT, 2 ERROR. -> See: `doc/main/cli/align.md` */
+/** -> See: `doc/main/cli/align.md` */
 
 import { emit } from "../../lib/core/json.ts";
 import { type AlignArgs, roleAndDir } from "./verbs.ts";

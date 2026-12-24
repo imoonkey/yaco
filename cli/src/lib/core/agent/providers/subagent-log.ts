@@ -26,7 +26,6 @@ async function readMeta(path: string): Promise<Record<string, unknown> | null> {
   }
 }
 
-/** The folder of the session also has the subagents of its subagents. */
 async function claudeSubagentLog(session: SessionState, id: string): Promise<SubagentLog | null> {
   const log = resolveClaudeLogPath(session);
   if (!log) return null;
@@ -47,7 +46,6 @@ async function claudeSubagentLog(session: SessionState, id: string): Promise<Sub
   return null;
 }
 
-/** The first record names the parent. */
 async function codexSubagentLog({ sessionId }: SessionState, id: string): Promise<SubagentLog | null> {
   const path = await resolveCodexLogPath({ sessionId: id });
   if (!path?.endsWith(`-${id}.jsonl`)) return null;
@@ -65,12 +63,9 @@ async function codexSubagentLog({ sessionId }: SessionState, id: string): Promis
 
 const RESOLVERS = new Map([["claude", claudeSubagentLog], ["codex", codexSubagentLog]]);
 
-/** What was found stays true, and a poll asks for it again and again. */
 const found = new Map<string, SubagentLog>();
 const MAX_FOUND = 500;
 
-/** Null also when it has no log yet. For Claude `id` can be that of the call, because a call that
- * runs tells no other. */
 export async function resolveSubagentLog(session: SessionState, id: string): Promise<SubagentLog | null> {
   if (!ID.test(id)) return null;
   const key = JSON.stringify([session.provider, session.sessionPath, session.sessionId, id]);

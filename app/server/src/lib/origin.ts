@@ -1,6 +1,5 @@
 import { isIP } from 'node:net'
 
-// A leading dot allows the names below a domain, not the domain itself.
 const DEFAULT_ALLOWED_HOSTNAMES = ['localhost', '::1', '.local']
 
 const parseList = (value: string | undefined): string[] =>

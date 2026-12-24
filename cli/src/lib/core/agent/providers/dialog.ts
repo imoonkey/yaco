@@ -19,8 +19,6 @@ export interface QuestionDialog extends DialogBase {
   index: number;
   question: Wrapped;
   multi: boolean;
-  /** Without `description`, `label` has both, one after the other. The row after the last option
-   * takes text, and the one after that is the button of a multi select. */
   options: { label: Wrapped; description?: Wrapped; checked: boolean }[];
   text: Wrapped | null;
   textChecked: boolean;
@@ -108,7 +106,6 @@ function readClaudeQuestion(
 ): QuestionDialog | null {
   const rowsStart = body.findIndex((line) => CLAUDE_ROW.test(line));
   const asked = body.slice(0, Math.max(rowsStart, 0));
-  // A bar marks a question of more than one row.
   const barred = asked[0]?.startsWith("  │") ?? false;
   if (!(barred ? asked.every((line) => /^ {2}│( |$)/.test(line)) : asked.length === 1 && /^ {2}\S/.test(asked[0]!))) return null;
   const indent = barred ? 4 : 2;
@@ -246,7 +243,6 @@ export function readDialog(rawScreen: string, providerId: string): Dialog | null
   return READERS.get(providerId)?.(lines.slice(0, end), rawLines.slice(0, end)) ?? null;
 }
 
-/** Word for word; also true for their review. */
 export function showsQuestions(dialog: Dialog, questions: PromptQuestion[]): boolean {
   if (dialog.total !== questions.length) return false;
   if (dialog.headers && dialog.headers.some((header, i) => header !== questions[i]!.header)) return false;
@@ -266,5 +262,4 @@ export function isUntouched(dialog: Dialog): boolean {
     && dialog.text === null && !dialog.textChecked && !dialog.notesOpen && !dialog.options.some((option) => option.checked);
 }
 
-/** Text that the screen cannot tell from an empty field. */
 export const isPlaceholderText = (text: string): boolean => [CLAUDE_TEXT_ROW, CODEX_EMPTY_NOTE].includes(text);

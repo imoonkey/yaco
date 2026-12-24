@@ -96,7 +96,6 @@ function readJsonFile(path: string): Material | undefined {
   throw new CliError(ErrCode.ENV, `${path} is not a JSON object`);
 }
 
-/** The rename comes last, so the file is never seen half written. */
 function writePrivate(path: string, value: unknown): void {
   mkdirSync(join(path, ".."), { recursive: true, mode: 0o700 });
   const temp = `${path}.${process.pid}.tmp`;
@@ -360,7 +359,6 @@ function lockOwner(path: string): number | undefined | null {
   }
 }
 
-/** The number of the process was used again. */
 function startedAfter(pid: number, ms: number): boolean {
   const ps = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
   return Date.parse(ps.stdout ?? "") > ms + 60_000; // The margin is for a corrected clock.
@@ -505,7 +503,6 @@ export async function saveAccount(
   }
 }
 
-/** Leaves a login that changed just now, or that another operation has locked, for a later call. */
 export async function autosaveAccount(provider: string): Promise<void> {
   const file = statSync(credentialFile(provider, liveHome(provider)), { throwIfNoEntry: false });
   if (file && Date.now() - file.mtimeMs < SETTLE_MS) return;
@@ -536,8 +533,6 @@ export async function useAccount(provider: string, query: string): Promise<UseRe
 
     const unlockProfiles = await lock(provider, previous ? [previous, name] : [name], deadline);
     try {
-      // A probe can have written the profile, and the provider can have signed in or out since the
-      // first read.
       requireSameLive(provider, live);
       const incoming = readProfile(provider, name);
       if (!incoming) throw new CliError(ErrCode.NOT_FOUND, `${provider} profile '${name}' was removed`);

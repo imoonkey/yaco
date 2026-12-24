@@ -1,6 +1,3 @@
-/** Tells how a session started, after its state is deleted. One file for each session: an
- * exclusive create lets the first writer win over all processes. The reader is `origin-read.ts`. */
-
 import { mkdirSync, writeFileSync } from "node:fs";
 import { isSpawnedBy, originPathForSessionId, type OriginRecord } from "./origin-read.ts";
 import { originsDir } from "../paths/yaco-home.ts";

@@ -37,8 +37,6 @@ export function broadcastChange(channel: ChangeChannel): void {
 
 let lastAttention = ''
 
-/** The live part, and a push also for a change of the first Recent page, so that an open bell
- * reads it again. None when nothing changed since the last one, unless a client joined. */
 export function broadcastAttention(snapshot: AttentionSnapshot): void {
   const page = JSON.stringify(feedPage(snapshot))
   if (page === lastAttention) return

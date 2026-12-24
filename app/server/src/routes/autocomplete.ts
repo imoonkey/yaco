@@ -8,7 +8,6 @@ const MAX_BODY_BYTES = 32 * 1024
 
 const app = new Hono()
 
-/** Unicode letters and digits and spaces too: a Markdown file can have any legal name. */
 const PATH_CHARS = /^[\p{L}\p{N}._@+ /-]+$/u
 
 app.get('/status', (c) => {

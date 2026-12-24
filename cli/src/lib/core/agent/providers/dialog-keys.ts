@@ -20,7 +20,6 @@ export const permissionKey = ({ allowKey }: PermissionDialog, decision: "allow" 
 
 const step = (key: DialogKey, isDone: (next: Dialog) => boolean): DialogStep => ({ key, commit: false, isDone });
 
-/** Null: the dialog is not on the way to this answer, or the key is not named. */
 export function nextKey(dialog: Dialog, questions: PromptQuestion[], answers: QuestionAnswer[]): DialogStep | null {
   return dialog.kind === "review" ? reviewKey(dialog, questions, answers) : questionKey(dialog, answers[dialog.index]!);
 }
@@ -65,7 +64,6 @@ function textKey(dialog: QuestionDialog, text: string): DialogStep | null {
   if (dialog.headers === null && !dialog.notesOpen) {
     return dialog.hints.includes("tab to add notes") ? step("Tab", (next) => isAt(next, index) && next.notesOpen) : null;
   }
-  // Each part ends with a word, so each has a screen of its own.
   const parts = text.match(/\n*[^\n]+/g)!;
   const upTo = (count: number) => parts.slice(0, count).join("");
   const shows = (shown: QuestionDialog, count: number) =>
@@ -82,7 +80,6 @@ function enterKey(dialog: QuestionDialog, row: number): DialogStep | null {
     : dialog.multi ? "enter to confirm"
     : row === dialog.options.length ? "enter to submit" : "enter to select";
   if (!dialog.hints.includes(name)) return null;
-  // Claude shows a review after several questions.
   const commit = isCodex ? isLast : dialog.total === 1;
   const { index } = dialog;
   return {

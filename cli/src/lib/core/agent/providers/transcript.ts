@@ -19,22 +19,16 @@ import type { ChatContent, LineParser } from "./transcript-items.ts";
 export type { ChatContent, ToolAction } from "./transcript-items.ts";
 export { readSubagentSteps } from "./subagent-steps.ts";
 
-/** `<record offset>:<n>`, the same in every read. */
 export type ChatItem = {
   key: string;
   ts: string | null;
-  /** All from this offset up to the item is a branch that was left. Pages contain it, so that
-   * they join; the caller does not show it. */
   leaves?: number;
-  /** Relative to the folder of the session, and absent for that one. Null when it is too far back
-   * to know. */
   folder?: string | null;
 } & (ChatContent | {
   kind: "branch";
 });
 
 export interface ChatPage {
-  /** Offsets of two different ids do not compare. Null while the session has no log. */
   logId: string | null;
   items: ChatItem[];
   start: number;
@@ -53,7 +47,6 @@ export type ChatCursor = { before: number; large?: true } | { after: number };
 
 const SPACE = 0x20;
 interface ScanLimits { items: number; bytes: number }
-/** In characters of JSON: the caller writes a page in one go. */
 const PAGE_TEXT = 4 * 1024 * 1024;
 const FIRST_LOOK = 8;
 const ONE_PAGE: ScanLimits = { items: 60, bytes: SCAN_BYTES };
@@ -76,7 +69,6 @@ interface RecordRange {
   older?: { records: LogRecord[]; start: number };
 }
 
-/** A record that names the model or the mode names the folder too. */
 const isComplete = ({ model, tokens, mode }: SessionContext): boolean =>
   model !== undefined && tokens !== undefined && mode !== undefined;
 
@@ -91,7 +83,6 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
   /** A mode whose record has no time: it came after the next older record that has one. */
   let mode: SessionContext["mode"];
   let pageStart: number | null = null;
-  /** The records before this one are of the parent. */
   let isFirst = false;
   const { start, end } = await scanBackward(file, limit, (bytes, offset) => {
     for (const record of parse(bytes, offset)) {
@@ -177,8 +168,6 @@ async function lastCwd(file: FileHandle, limit: number, { parseLine, cwdMark }: 
   return cwd;
 }
 
-/** The scan of a newest page has looked for the folder already; a page of what was appended says
- * it only when it changed. */
 async function pageContext(
   session: SessionState,
   provider: ChatProvider,

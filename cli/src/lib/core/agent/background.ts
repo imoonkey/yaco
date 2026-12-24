@@ -1,5 +1,4 @@
-/** The hooks of Claude tell what starts, and its log tells what ends: a task of the list runs
- * unless the log has its end. -> See: `doc/main/cli/state-contract.md#background-work` */
+/** -> See: `doc/main/cli/state-contract.md#background-work` */
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,7 +10,6 @@ export type BackgroundKind = "shell" | "monitor" | "agent";
 export interface BackgroundTask {
   id: string;
   kind: BackgroundKind;
-  /** When the task was known to run. Null for an agent that ended: it can wake up. */
   since: LogMoment | null;
 }
 
@@ -22,11 +20,9 @@ export interface LogMoment {
   time: number;
 }
 
-/** `createdAt` names the process of the agent: its tasks end with it. */
 export interface BackgroundFile {
   createdAt: string;
   logId: string;
-  /** False after a `/clear`: the tasks from before it run on, and the next `Stop` names them. */
   isComplete: boolean;
   tasks: BackgroundTask[];
 }
@@ -86,7 +82,6 @@ function isTask(task: BackgroundTask | null): boolean {
   return task.since === null || (isCount(task.since?.size) && Number.isFinite(task.since.time));
 }
 
-/** Null when there is none of this process that can be read: the next `Stop` writes a new one. */
 export function parseBackgroundFile(json: string, createdAt: string): BackgroundFile | null {
   try {
     const file = JSON.parse(json) as BackgroundFile;
@@ -96,8 +91,6 @@ export function parseBackgroundFile(json: string, createdAt: string): Background
   }
 }
 
-/** Null when it is not known: no hook has told it for this process and this log, or too much was
- * logged since. `readLog` gives the bytes from an offset to `size`. */
 export async function readBackground(
   { handle, createdAt }: SessionState,
   logId: string,

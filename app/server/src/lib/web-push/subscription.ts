@@ -8,7 +8,6 @@ export interface PushSubscription {
   keys: { p256dh: string; auth: string }
 }
 
-/** Exact hosts, or a domain with a leading dot for the hosts under it. */
 const PUSH_SERVICE_HOSTS = [
   'fcm.googleapis.com', // Chrome, Edge on Android, Brave, Samsung
   'jmt17.google.com', // Chromium development channels
@@ -31,7 +30,6 @@ export function decodeKey(value: unknown): Buffer | null {
   return bytes.toString('base64url') === value ? bytes : null
 }
 
-/** An uncompressed point that is on the P-256 curve. */
 function isPublicKey(value: unknown): value is string {
   const bytes = decodeKey(value)
   if (bytes?.length !== 65 || bytes[0] !== 0x04) return false

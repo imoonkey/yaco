@@ -94,7 +94,6 @@ export function startLogin(): LoginState {
           }
         },
       })
-      // A cancelled login must not start the channel that the user stopped.
       if (isStale()) return
       setState({ phase: 'logged-in', accountId, qrAscii: undefined })
       if (!isInitialized()) {

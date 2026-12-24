@@ -1,5 +1,4 @@
-/** Everything comes from the installed package, so no checkout is necessary; a second run changes
- * nothing. -> See: `doc/main/cli/install.md` */
+/** -> See: `doc/main/cli/install.md` */
 import {
   existsSync,
   lstatSync,
@@ -206,7 +205,6 @@ function removeLegacySymlink(p: string, actions: string[], dryRun: boolean): voi
 function installAgentWrapper(actions: string[], dryRun: boolean): void {
   const path = agentWrapperPath();
   if (dryRun) {
-    // Read it also for a plan: a package without the file fails here, as the real run does.
     const content = readAgentWrapperScript();
     if (!existsSync(path)) actions.push(`write ${path}`);
     else if (readFileSync(path, "utf-8") !== content) actions.push(`update ${path}`);
@@ -271,13 +269,9 @@ function withYacoEntry(existing: Project[], repoRoot: string, force: boolean): P
   return filtered;
 }
 
-/** ~/.claude/skills is a real folder with one link for each skill, so that the skills of the user
- * can be in it too. A file or folder of the same name stays, also with `--force`. -> See:
- * `doc/main/cli/install.md` */
 function installGlobalLinks(force: boolean, actions: string[], dryRun: boolean): void {
   const home = userHome();
   const skillsDir = PACKAGED_SKILLS_DIR;
-  // Links to a folder that is not there would hide a broken package.
   if (!isDirectory(skillsDir)) {
     throw new CliError(
       ErrCode.ENV,
@@ -294,7 +288,7 @@ function installGlobalLinks(force: boolean, actions: string[], dryRun: boolean):
 }
 
 function removeDeadSkillLinks(claudeSkills: string, actions: string[], dryRun: boolean): void {
-  if (!isDirectory(claudeSkills)) return; // --dry-run on a new machine
+  if (!isDirectory(claudeSkills)) return;
   for (const name of readdirSync(claudeSkills)) {
     const link = join(claudeSkills, name);
     if (pathKind(link) !== "symlink" || existsSync(link)) continue;
@@ -317,8 +311,6 @@ export function resolveLinkTarget(linkPath: string, current: string): string {
   return current.startsWith("/") ? current : join(dirname(linkPath), current);
 }
 
-/** A link of the whole folder to skills of yaco is an old install, and becomes a real folder. A
- * link to another place is a CONFLICT without `force`. */
 function ensureSkillsContainer(
   path: string,
   force: boolean,
@@ -364,8 +356,6 @@ function ensureSkillsContainer(
   }
 }
 
-/** A file or folder of the user stays. A live link to another place changes only with `force`,
- * but one to skills of yaco is from an older install and always changes. */
 function plantSkillLink(
   name: string,
   linkPath: string,
@@ -499,7 +489,6 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
   installAgentWrapper(actions, opts.dryRun);
 
   if (!opts.skipHooks) {
-    // Not `ensureHooks`, which would write the wrapper again.
     for (const provider of listProviders()) {
       const hooks = provider.hooks;
       if (!hooks) continue;
@@ -534,7 +523,6 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
   }
 
   if (opts.dryRun && !opts.json) {
-    // Not with `--json`: stderr must then stay empty.
     for (const a of actions) process.stderr.write(`plan: ${a}\n`);
   }
 

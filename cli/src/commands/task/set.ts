@@ -109,7 +109,6 @@ async function applySet(
   const now = nowIso();
   const existed = id in tasks;
   const oldState: State | undefined = tasks[id]?.state;
-  // Of all tasks and before each change, because a milestone can change too.
   const beforeStates = new Map<string, State | undefined>();
   for (const [tid, t] of Object.entries(tasks)) beforeStates.set(tid, t.state);
 
@@ -152,8 +151,6 @@ async function applySet(
   for (const [tid, t] of Object.entries(tasks)) {
     if (t.state !== beforeStates.get(tid)) {
       t.stateEnteredAt = now;
-      // As in `applyBlockReason`: a blocked leaf that got a child is a milestone now, and no more
-      // `blocked`.
       if (t.state !== "blocked") delete t.blockReason;
     }
   }
@@ -229,8 +226,6 @@ function nowIso(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
-/** Only when a payload makes a leaf `done`. A milestone gets `done` from its children, and a leaf
- * that is `done` already must not run a gate of minutes again. */
 function needsGate(tasks: TaskGraph, id: string, oldState: State | undefined): boolean {
   return tasks[id]?.state === "done" && oldState !== "done" && !hasChildren(tasks, id);
 }

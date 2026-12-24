@@ -83,7 +83,6 @@ export function validateTypes(data: Record<string, unknown>): void {
     }
   }
 
-  // `null` clears the field, as for `worktree`. "" is an error, so that there is only one way.
   if ("blockReason" in data) {
     const reason = data["blockReason"];
     if (reason !== null && !(BLOCK_REASONS as readonly string[]).includes(reason as string)) {

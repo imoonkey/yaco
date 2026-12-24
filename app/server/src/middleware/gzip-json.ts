@@ -4,9 +4,7 @@ import type { MiddlewareHandler } from 'hono'
 import { appendVary, pickEncoding } from '../lib/static-encoding.js'
 
 const gzipAsync = promisify(gzip)
-/** A smaller body fits in one packet with its headers. */
 const MIN_SIZE = 1024
-/** A fifth more bytes than the default level, in a third of the time. */
 const LEVEL = 3
 
 /** Only JSON: event streams, NDJSON and files must keep their chunks. */

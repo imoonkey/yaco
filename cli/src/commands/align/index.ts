@@ -40,7 +40,6 @@ export async function handleAlign(
       return args.help ? ok({ help: HELP }) : runHandoff(args);
     case "wait":
       if (args.help) return ok({ help: WAIT_HELP });
-      // `runWait` ends the process: the throw is for the type checker.
       await runWait(args);
       throw new CliError(ErrCode.INTERNAL, "runWait returned unexpectedly");
     default:

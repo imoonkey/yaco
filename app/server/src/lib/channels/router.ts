@@ -94,7 +94,6 @@ async function formatDirListing(absPath: string, rel: string): Promise<string> {
 }
 
 function looksBinary(buf: Buffer): boolean {
-  // UTF-8 text has no null byte.
   const sample = buf.subarray(0, Math.min(buf.length, 8192))
   for (let i = 0; i < sample.length; i++) if (sample[i] === 0) return true
   return false
@@ -138,8 +137,6 @@ async function pickSessionByArg(project: Project, arg: string): Promise<AgentSes
   return sessions.find(s => s.name === arg)
 }
 
-/** Plain text goes to the active session, and each reply has the label of its session. /use s
- * keeps the other subscriptions. -> See: doc/main/app/backend/libs.md */
 export function createRouter(store: BindingStore) {
   const currentProjectByConversation = new Map<string, string>()
 
@@ -328,7 +325,6 @@ export function createRouter(store: BindingStore) {
 
   async function handleNew(ctx: CommandContext, args: string[]): Promise<string> {
     if (args.length === 0) return 'usage: /new <provider> [name]'
-    // startAgentSession checks the provider against the CLI, so there is no list here.
     const provider = args[0].toLowerCase()
     const project = await resolveCurrentProject(ctx.conversationId)
     if (!project) return 'no current project — run /use <name> first'
@@ -364,7 +360,6 @@ export function createRouter(store: BindingStore) {
     const project = await resolveCurrentProject(ctx.conversationId)
     if (!project) return textReply('no current project — run /use <name> first or bind a session')
 
-    // The working directory of the active session can be a worktree.
     let root = project.path
     const active = await store.getActive(ctx.conversationId)
     if (active) {
@@ -555,7 +550,6 @@ export function createRouter(store: BindingStore) {
     }
   }
 
-  /** An unknown slash command (/scope-review) goes to the agent. One turn can give many replies. */
   async function handleMessage(
     ctx: CommandContext,
     text: string,

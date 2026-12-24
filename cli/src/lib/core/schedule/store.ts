@@ -15,7 +15,6 @@ export function exclusive<T>(task: () => Promise<T>): Promise<T> {
   return withLock(schedulesFile(), task, { timeoutMs: LOCK_TIMEOUT_MS, command: "yaco schedule" });
 }
 
-/** In one step, so that a reader never sees a part of the file. */
 export async function writeScheduleJson(file: string, value: unknown): Promise<void> {
   const tmp = `${file}.${randomUUID()}.tmp`;
   await writeFile(tmp, JSON.stringify(value, null, 2), { mode: 0o600, flag: "wx" });

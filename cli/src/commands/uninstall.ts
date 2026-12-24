@@ -41,7 +41,6 @@ interface Step {
   run: () => void;
 }
 
-/** Links of an npm install in any prefix, also when that package is gone. */
 const NPM_SKILLS_DIR = join(sep, "node_modules", CLI_PACKAGE_NAME, SKILLS_DIR_SHAPE);
 
 const isYacoDir = (dir: string): boolean => dir.endsWith(NPM_SKILLS_DIR) || isYacoSkillsDir(dir);
@@ -83,7 +82,7 @@ function skillSteps(kept: string[]): Step[] {
     ? [unlink(agentsSkills)] : [];
 
   const skillsTarget = linkTarget(skills);
-  if (skillsTarget && isYacoDir(skillsTarget)) return [unlink(skills), ...agentsLink]; // An old install.
+  if (skillsTarget && isYacoDir(skillsTarget)) return [unlink(skills), ...agentsLink];
 
   const names = existsSync(skills) ? readdirSync(skills) : [];
   const [ours, others] = [true, false].map((mine) => names.filter((name) => isYacoSkillLink(join(skills, name)) === mine)) as [string[], string[]];

@@ -27,7 +27,6 @@ export type BlockReason = (typeof BLOCK_REASONS)[number];
 
 export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
-/** As the handles of the agent core; a copy, so that this module has no imports. */
 export const AGENT_HANDLE_RE = /^[a-zA-Z0-9_-]+$/;
 
 export interface Task {
@@ -49,8 +48,6 @@ export interface Task {
   worktree?: string;
   created?: string;
   updated?: string;
-  /** Each change of the state sets it, also in a parent. The app makes the id of a notification
-   * from it. */
   stateEnteredAt?: string;
   [extra: string]: unknown;
 }

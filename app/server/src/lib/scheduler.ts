@@ -12,7 +12,6 @@ const RUN_DUE_TIMEOUT_MS = 10 * MINUTE_MS
 
 let timer: NodeJS.Timeout | null = null
 
-/** It shows the CLI that a server starts the runs. */
 async function touchTickFile(): Promise<void> {
   const file = schedulerTickFile()
   await mkdir(dirname(file), { recursive: true, mode: 0o700 })

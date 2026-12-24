@@ -1,6 +1,3 @@
-/** A field is `*`, a number, a range `a-b`, a step `/n` after `*` or a range, or a list of these.
- * All times are in the time zone of this computer. */
-
 export interface Cron {
   minutes: Set<number>;
   hours: Set<number>;

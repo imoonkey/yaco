@@ -32,8 +32,6 @@ interface ResolveWhoamiOptions {
   readPane?: (pane: string) => Pane | null;
 }
 
-/** In a Codex app-server only those of Codex: any other comes from the agent that started the
- * server. */
 function sessionIdEnvKeys(inAppServer: boolean): readonly string[] {
   return listProviders()
     .filter(({ id }) => !inAppServer || id === "codex")
@@ -165,7 +163,6 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   // A detached agent (`nohup codex exec &`) keeps the environment of the agent that began it, so
   // for a new id only the ancestors are evidence.
   const isHook = hookSessionId !== undefined;
-  // A session can have a second pane, with an agent of its own.
   const isOfOtherAgent = ({ pid }: SessionState): boolean => !distances.has(pid) && processes.some((process) => process.pid === pid);
   const pane = inAppServer ? null : ownPane();
   const inPane = pane ? byHandle.get(pane.handle) : undefined;
@@ -234,7 +231,6 @@ function askDefaultServer(pane: string): string {
   }
 }
 
-/** With `createdAt`, because another session can take the handle later. */
 export type CallingAgent = Pick<SessionState, "handle" | "createdAt"> | "unknown";
 
 /** Null for a person. `unknown` when no session of yaco holds the agent, or an ancestor cannot be

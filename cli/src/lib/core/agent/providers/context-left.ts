@@ -1,4 +1,4 @@
-/** One bounded read of the end of the log. -> See: `doc/main/cli/providers.md#session-state` */
+/** -> See: `doc/main/cli/providers.md#session-state` */
 
 import type { SessionState } from "../model.ts";
 import { CHAT_PROVIDERS, openLog, scanBackward } from "./chat-log.ts";

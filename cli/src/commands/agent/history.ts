@@ -97,7 +97,6 @@ type HistoryResult = Omit<HistoryWindow, "rows"> & { rows: HistoryRow[];
   unread?: number;
 };
 
-/** A session of a project in another one belongs to the inner one, which has the longer path. */
 async function readAllProjects(options: { limit?: number; since?: Date }): Promise<HistoryResult> {
   const rows = new Map<string, HistoryRow>();
   let truncated = false;

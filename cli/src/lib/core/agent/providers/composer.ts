@@ -1,5 +1,4 @@
-/** What a message to a TUI can name. A client knows no provider: all differences are in this
- * data. -> See: `doc/main/cli/providers.md#composer` */
+/** -> See: `doc/main/cli/providers.md#composer` */
 
 import type { Dirent } from "node:fs";
 import { access, open, readdir, realpath, stat } from "node:fs/promises";
@@ -15,7 +14,6 @@ export interface ComposerEntry {
 export interface Composer {
   skillPrefix: "/" | "$";
   filePrefix: "@" | "";
-  /** They start with `/`, and only at the start of a message. */
   commands: readonly ComposerEntry[];
   skills: readonly ComposerEntry[];
 }
@@ -24,7 +22,6 @@ interface SkillRoot {
   path: string;
   depth: number;
   namespace?: string;
-  /** Each `.md` file is an entry, and its sub-folders are part of the name. */
   commandFiles?: true;
 }
 
@@ -39,7 +36,6 @@ type Json = any;
 const DESCRIPTION_MAX = 200;
 const FRONT_MATTER_BYTES = 16 * 1024;
 const CONFIG_BYTES = 4 * 1024 * 1024;
-/** Folders read in one root, and skills of one catalog. */
 const MAX_DIRS = 2000;
 const MAX_SKILLS = 2000;
 const OPEN_FILES = 32;
@@ -142,7 +138,6 @@ async function findEntries(root: SkillRoot): Promise<Found[]> {
     const real = await realpath(dir).catch(() => null);
     if (real === null || seen.has(real) || seen.size >= MAX_DIRS) return [];
     seen.add(real);
-    // A skill can have a folder with thousands of other files.
     const entries = (await listDir(dir)).filter((entry) => isEntry(entry.name) || !entry.isFile());
     const found = await Promise.all(entries.map(async (entry): Promise<Found[]> => {
       const path = join(dir, entry.name);
@@ -231,7 +226,6 @@ async function codexPluginRoots(config: Json): Promise<SkillRoot[]> {
   });
 }
 
-/** A Map, because an object also has the keys `toString` and `constructor`. */
 const COMPOSER_RULES = new Map<string, ComposerRules>([
   ["claude", {
     skillPrefix: "/",
@@ -254,7 +248,6 @@ const COMPOSER_RULES = new Map<string, ComposerRules>([
   }],
   ["codex", {
     skillPrefix: "$",
-    // Its own file popup puts the plain path into the message.
     filePrefix: "",
     // `/status` and others open a panel, which takes the keys of the next message.
     commands: [
@@ -292,7 +285,6 @@ export async function readComposer(providerId: string, cwd: string): Promise<Com
   const entries = await inBatches(found.slice(0, MAX_SKILLS), (one) => readEntry(one, rules.nameOf));
 
   const files = new Set<string>();
-  // A provider keeps its own command when a skill has the same name and prefix.
   const names = new Set(rules.skillPrefix === "/" ? rules.commands.map((command) => command.name) : []);
   const skills = entries.filter(({ name, file }) => {
     if (hidden(name, file) || /\s/.test(name) || names.has(name) || files.has(file)) return false;

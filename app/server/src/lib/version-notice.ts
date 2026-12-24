@@ -30,7 +30,7 @@ function isOlder(a: string, b: string): boolean {
 
 export async function versionNotice(yacoPath = YACO_PATH, running = RUNNING, manifest = MANIFEST): Promise<string | null> {
   const [installed, yaco] = await Promise.all([versionIn(manifest, 'yaco-app'), yacoVersion(yacoPath)])
-  if (!installed) return null // An install runs now.
+  if (!installed) return null
   if (installed !== running) return `The app still runs ${running}, and ${installed} is installed. Restart yaco-app.`
   if (!yaco || yaco === running) return null
   return isOlder(running, yaco)

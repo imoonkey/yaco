@@ -1,4 +1,3 @@
-/** From the screen that tmux rendered, so no cursor movement or erase command is left in it. */
 export function extractPaneReply(pane: string, prompt: string, provider: string): string {
   const rendered = pane.trim()
   if (provider !== 'codex') return rendered

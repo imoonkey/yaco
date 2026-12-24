@@ -26,8 +26,6 @@ export interface FileNode {
   colocated?: true
 }
 
-/** `relPrefix` is the path to show for a linked folder outside the project. `colocated` has the
- * relative paths of the colocated repos. */
 async function listDir(absDir: string, basePath: string, ig: Ignore | null, relPrefix?: string, colocated?: Set<string>): Promise<FileNode[]> {
   let entries
   try {
@@ -39,7 +37,6 @@ async function listDir(absDir: string, basePath: string, ig: Ignore | null, relP
 
   const filtered = entries.filter(e => !shouldIgnoreEntry(e.name))
 
-  // Dirent.isDirectory() is false for a symlink.
   const resolved = await Promise.all(filtered.map(async (entry) => {
     let isDir = entry.isDirectory()
     if (entry.isSymbolicLink()) {
@@ -250,7 +247,6 @@ app.put('/:project/content', withProject, async (c) => {
       return c.json({ error: 'revision conflict', currentRevision: info.mtimeMs }, 409)
     }
 
-    // The editor got U+FFFD for each byte that is not UTF-8, so its text cannot restore them.
     if (!isUtf8(await readFile(result.path))) return fail(c, 415, 'the file is not UTF-8 text')
 
     await writeFile(result.path, content, 'utf-8')

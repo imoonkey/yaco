@@ -22,8 +22,6 @@ export interface ProviderUsage {
   provider: string;
   account?: string;
   plan?: string;
-  /** Empty when the account has no limits, or when the probe failed. After a rate limit, a
-   * network error or a timeout they are the last numbers, if there are any from the last day. */
   windows: UsageWindow[];
   checkedAt: string;
   error?: { code: ErrCode; message: string };
@@ -194,7 +192,6 @@ function spawnCodexAppServer(home: string = liveHome("codex"), live = true): Cod
 
 export const _spawnCodexAppServerForTests = spawnCodexAppServer;
 
-/** Waits for the end of the child, so that none outlives the command. Safe to call twice. */
 async function terminate(proc: CodexProc): Promise<void> {
   proc.child.kill();
   const escalate = setTimeout(() => proc.child.kill("SIGKILL"), TERMINATE_GRACE_MS);
@@ -217,7 +214,6 @@ function drainStderr(stream: Readable): {
   stream.on("data", (chunk: Buffer) => {
     buffered = (buffered + decoder.decode(chunk, { stream: true })).slice(-STDERR_TAIL_BYTES);
   });
-  // The exit of the child tells what it did, not its pipe.
   stream.on("error", () => {});
   const drained = new Promise<void>((resolve) => stream.once("close", resolve));
   return {
@@ -286,7 +282,6 @@ async function readRpcResponse(
     if (!isStreamTeardown(thrown)) throw thrown;
   } finally {
     clearTimeout(timer);
-    // A pending read would keep the event loop alive.
     stream.destroy();
   }
   return { ok: false, reason: timedOut ? "timeout" : "exited" };
@@ -561,7 +556,6 @@ function parseCacheEntry(raw: unknown): CacheEntry | undefined {
   };
 }
 
-/** Absent, torn or from the future (a clock change) is a miss, never a failure. */
 function readCache(provider: string, account: string | undefined): { entry: CacheEntry; age: number } | undefined {
   try {
     const entry = parseCacheEntry(JSON.parse(readFileSync(usageCacheFile(provider, account), "utf8")));
@@ -608,7 +602,6 @@ function writeCacheFile(path: string, entry: CacheEntry | Hold): void {
   }
 }
 
-/** A probe before its end gets the same answer, and can make the limit longer. */
 interface Hold {
   credentialGeneration: number;
   until: number;
@@ -627,7 +620,6 @@ function throwIfHeld(provider: string, account: string | undefined, generation: 
   }
   const sameLogin = account !== undefined || hold?.credentialGeneration === generation;
   const left = sameLogin && typeof hold?.until === "number" ? hold.until - Date.now() : 0;
-  // A longer time than a hold can have is from another clock.
   if (left > 0 && left <= RATE_LIMIT_HOLD_MAX_MS) throw new RateLimitError(hold!.until!);
 }
 
@@ -636,8 +628,6 @@ const PROBES: Record<string, (home: string, live: boolean) => Promise<Quota>> = 
   codex: probeCodex,
 };
 
-/** Claude Code refreshes the login itself: yaco never speaks the token-refresh protocol. Codex
- * needs no step, because its app-server refreshes before it answers. */
 function refreshClaude(home: string): Promise<void> {
   const [command, args] = refreshCommand("claude", ["auth", "status"]);
   return new Promise((resolve, reject) => {
@@ -717,7 +707,6 @@ async function quotaOf(
   }
   const { value, generation: written } = await withProfile(provider, account, async (home, live) => {
     if (live) return readOne(provider, { fresh: opts.fresh });
-    // The last owner of the lock can have an answer already.
     const current = opts.fresh ? undefined : credentialGeneration(profileFile(provider, account));
     if (current !== undefined) {
       const hit = cachedUsage(provider, account, current);
@@ -760,8 +749,6 @@ async function readLiveUsage(provider: string, fresh: boolean): Promise<Provider
   }
 }
 
-/** A provider that fails gives an entry with `error`, so that the others stay visible. A read of
- * the live logins also saves them to their profiles. */
 export async function readUsage(
   providerIds: string[],
   opts: { fresh: boolean; account?: string },

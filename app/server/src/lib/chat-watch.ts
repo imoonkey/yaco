@@ -44,7 +44,6 @@ export async function watchChat(handle: string, what: Watched, path: string | nu
     held.expiry.refresh()
     return
   }
-  // A second client still shows the log before this one.
   if (held) broadcastChat(handle)
   release(key)
   if (!path || !file) return

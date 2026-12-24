@@ -1,5 +1,4 @@
-/** A read of its own, so it cannot change a status or start a notification. -> See:
- * `doc/main/cli/state-contract.md#running-tools` */
+/** -> See: `doc/main/cli/state-contract.md#running-tools` */
 
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -19,13 +18,11 @@ export interface LiveTurn {
   tools: RunningTool[];
 }
 
-/** Beside the session states, also when an override moves those. */
 export function runningToolsRoot(): string {
   const override = process.env["YACO_AGENT_SESSIONS_DIR"];
   return override ? join(override, "running") : runningDir();
 }
 
-/** It stays over the turns, so one watch covers them all. */
 export const runningToolsDir = (handle: string): string => join(runningToolsRoot(), handle);
 
 /** Neither id has a dot. */

@@ -27,7 +27,6 @@ function safeClose(tts: MsEdgeTTS): void {
   try { tts.close() } catch { /* socket may not be open */ }
 }
 
-/** One timer and one cleanup for all ends, so that a connect that hangs leaves no socket. */
 export async function synthesizeSpeech(text: string, voice: string): Promise<Buffer<ArrayBuffer>> {
   // Optional, so it can be absent: its `preinstall: npx only-allow pnpm` fails under npm. A static
   // import would stop the server; here the page speaks with the voice of the browser.

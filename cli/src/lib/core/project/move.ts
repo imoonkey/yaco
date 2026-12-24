@@ -1,5 +1,4 @@
-/** Only the stores of yaco. The plans of the providers are passed back to their adapters and
- * never read here. -> See: `doc/main/cli/providers.md#project-move` */
+/** -> See: `doc/main/cli/providers.md#project-move` */
 
 import { readProjects, type Project } from "../paths/index.ts";
 import { normalizePath } from "../paths/project-registry.ts";

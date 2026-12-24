@@ -9,7 +9,6 @@ import { LEASE_MS } from './chat-watch'
 type Session = Parameters<typeof liveTextFile>[0]
 
 const leases = new Map<string, NodeJS.Timeout>()
-/** The server answers for a while after its cleanup. */
 let stopped = false
 const opening = new Set<Promise<void>>()
 
@@ -38,7 +37,6 @@ export async function leaseLiveText(session: Session): Promise<string | null> {
   }
 }
 
-/** Without it the Chat still has the tools and the clock. */
 export const liveTextOf = (session: Session, turn: string): Promise<LiveText | undefined> =>
   readLiveText(session, turn).catch((err: unknown) => {
     warn(session.handle)(err)

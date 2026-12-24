@@ -1,6 +1,3 @@
-/** The user must have moved the files before: `<new-path>` must exist and `<old-path>` not,
- * unless `--force`. */
-
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 

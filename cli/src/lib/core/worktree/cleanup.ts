@@ -1,6 +1,4 @@
-/** Without `--force` it keeps a branch that is not merged, and a worktree with a session, changes
- * or local files. A folder or branch that is gone already is no error. -> See:
- * `doc/main/cli/worktree.md` */
+/** -> See: `doc/main/cli/worktree.md` */
 
 import { existsSync, realpathSync } from "node:fs";
 

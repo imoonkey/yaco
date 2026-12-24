@@ -1,5 +1,3 @@
-/** Each call but one that wants text has `--json`, so a failure is an envelope with a code. */
-
 import { spawn } from 'node:child_process'
 import type { Context } from 'hono'
 import { fail } from './response'
@@ -86,7 +84,6 @@ const STATUS_BY_CODE: Record<string, 400 | 404 | 409 | 429> = {
 
 export const statusOf = (error: YacoCommandError) => STATUS_BY_CODE[error.code] ?? 500
 
-/** A CLI error keeps its code in the body so that the UI can tell LOCK from CONFLICT. */
 export function failFromCliError(c: Context, error: unknown): Response {
   if (error instanceof YacoCommandError) {
     return fail(c, statusOf(error), error.reason, { code: error.code })

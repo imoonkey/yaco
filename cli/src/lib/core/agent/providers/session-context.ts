@@ -6,14 +6,10 @@ import { userHome } from "./provider-home.ts";
 
 export interface ContextTokens {
   used: number;
-  /** What the agent can fill before it compacts, a setting of the user. Null when it is not
-   * known. */
   window: number | null;
   left: number | null;
 }
 
-/** `tone` is what it means: nothing is asked, only edits pass, a classifier decides, only plans,
- * only reads. */
 export interface PermissionMode {
   text: string;
   tone: "bypass" | "edits" | "auto" | "plan" | "read";
@@ -22,7 +18,6 @@ export interface PermissionMode {
 export interface SessionContext {
   model?: string;
   effort?: string | null;
-  /** Null after a compact, until the next answer tells the new number. */
   tokens?: ContextTokens | null;
   mode?: PermissionMode | null;
   cwd?: WorkingFolder;
@@ -51,7 +46,6 @@ function modelOf(model: Json, effort: Json): Pick<SessionContext, "model" | "eff
   return typeof model === "string" ? { model, effort: typeof effort === "string" ? effort : null } : {};
 }
 
-/** Claude Code refuses a smaller setting. */
 const CLAUDE_MIN_WINDOW = 100_000;
 
 /** A value for the model wins over the one for all models, and "auto" names no size. Source:
@@ -80,8 +74,6 @@ const CLAUDE_MODES = new Map<string, PermissionMode>([
   ["plan", { text: "plan mode on", tone: "plan" }],
 ]);
 
-/** Nothing is logged at the key press: the next prompt has the mode, or a record
- * `permission-mode` during a turn. */
 function claudeMode({ permissionMode: id }: Json): Pick<SessionContext, "mode"> {
   return typeof id === "string" ? { mode: CLAUDE_MODES.get(id) ?? null } : {};
 }
@@ -101,7 +93,6 @@ function claudeTokens(e: Json): SessionContext {
   return { ...modelOf(model.replace(/-\d{8}$/, ""), e.effort), tokens: contextTokens(used, null) };
 }
 
-/** The model and the tokens of a page come from the same records, so tokens have a model. */
 export async function resolveClaudeContext(context: SessionContext): Promise<SessionContext> {
   const { model, tokens } = context;
   if (model === undefined) return context;

@@ -11,7 +11,6 @@ export const requireAllowedOrigin = (isAllowed: (origin?: string | null, host?: 
     await next()
   })
 
-/** A page can point a name of its own at this computer. */
 export const requireAllowedHost = (isAllowed: (host?: string | null) => boolean) =>
   createMiddleware(async (c, next) => {
     const host = c.req.header('host')

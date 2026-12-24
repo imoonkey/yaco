@@ -1,5 +1,4 @@
-/** A red gate is a status and no CLI error: the result goes to stdout as `{ ok, data }`, and the
- * exit code is 0 or 1. So this ends the process itself. -> See: `doc/main/cli/gate.md` */
+/** -> See: `doc/main/cli/gate.md` */
 
 import { ok, type Result } from "../lib/core/result.ts";
 import { CliError, ErrCode } from "../lib/core/errors.ts";

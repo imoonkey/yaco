@@ -1,6 +1,4 @@
-/** `skip` means that there is nothing to check yet, and changes no exit code. With `--json` the
- * envelope is always `ok:true`, and only the exit code tells a failure: so it ends the process
- * itself. -> See: `doc/main/cli/doctor.md` */
+/** -> See: `doc/main/cli/doctor.md` */
 import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
 import {
   existsSync,
@@ -81,8 +79,6 @@ function skip(name: string, detail: string): CheckResult {
   return { name, status: "skip", detail };
 }
 
-/** The `yaco` that a user and the skills run. The detail names this package when that is another
- * one, for example an older one earlier on $PATH: all other checks are about this package. */
 function checkBinary(): CheckResult {
   const path = which("yaco");
   if (!path) {
@@ -128,8 +124,6 @@ function checkRegistry(): CheckResult {
   }
 }
 
-/** Each skill of this package must resolve in ~/.claude/skills; a real folder of the same name is
- * of the user. It never skips: a package without its skills is broken. */
 function checkSkillsLink(): CheckResult {
   const name = "skills-link";
   const claudeSkills = join(userHome(), ".claude", "skills");
@@ -205,10 +199,8 @@ function checkAgentWrapper(): CheckResult {
   return pass("agent-wrapper", path);
 }
 
-/** A program that hangs must not stop the whole run. */
 const PROBE_TIMEOUT_MS = 3000;
 
-/** `timeout` is not `broken`: a slow machine must not look like a dead binary. */
 type Probe =
   | { kind: "ok"; version: string }
   | { kind: "broken"; reason: string }
@@ -235,14 +227,11 @@ function firstLine(out: string | null): string {
   return (out ?? "").split("\n").map((l) => l.trim()).find((l) => l.length > 0) ?? "";
 }
 
-/** Not in `which()`, which `agent status` and `agent start` also use: a provider needs hundreds
- * of milliseconds to start. `env` is explicit, because the tests change `process.env.PATH`. */
 function probeExecutable(path: string, flag: string): Probe {
   const options: ProbeSpawnOptions = {
     encoding: "utf-8",
     env: { ...process.env },
     timeout: PROBE_TIMEOUT_MS,
-    // A group of its own, so that all it started can be ended together.
     detached: true,
   };
   const r = spawnSync(path, [flag], options);
@@ -262,9 +251,6 @@ function versionOrSilence(version: string): string {
   return version.length > 0 ? version : "no version output";
 }
 
-/** A file that does not run fails too, for example a Homebrew link to a library that is gone. A
- * pass has the version that the binary printed: two versions of tmux on one machine do not work
- * together. */
 function checkCommand(name: string, flag: string, hint: string): CheckResult {
   const path = which(name);
   if (!path) return fail(name, hint);
@@ -316,8 +302,6 @@ function checkProviders(): CheckResult {
   return pass("providers", detail);
 }
 
-/** Null when `path` is not there. `existsSync` also denies a path below a dangling link or a
- * folder without permission, so this looks at each folder from `path` up. */
 function unreadableReason(path: string): string | null {
   for (let cur = path; ; cur = dirname(cur)) {
     let entry: ReturnType<typeof lstatSync>;
@@ -336,8 +320,6 @@ function unreadableReason(path: string): string | null {
 
 async function checkTaskGraph(repoRoot: string): Promise<CheckResult> {
   try {
-    // A wrong `--repo` is an error, and not a repo without tasks. It also ends the climb in
-    // `unreadableReason` at the repo.
     if (!existsSync(repoRoot)) {
       return fail("task-graph", `${repoRoot}: repo root does not exist`);
     }

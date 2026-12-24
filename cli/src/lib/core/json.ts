@@ -3,7 +3,6 @@ export function emit(value: unknown, stream: "stdout" | "stderr" = "stdout"): vo
   out.write(stringify(value) + "\n");
 }
 
-/** The keys are sorted, so that the output is always the same. */
 export function stringify(value: unknown): string {
   return JSON.stringify(value, sortKeys);
 }

@@ -19,7 +19,6 @@ app.get('/status', (c) => {
   })
 })
 
-/** Off keeps the credentials, so that the next start needs no QR scan. `/logout` deletes them. */
 app.post('/enabled', async (c) => {
   const { enabled } = await c.req.json<{ enabled?: unknown }>()
   if (typeof enabled !== 'boolean') return fail(c, 400, 'enabled must be a boolean')

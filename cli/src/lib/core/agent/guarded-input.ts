@@ -25,7 +25,6 @@ const QUEUE_TIMEOUT_MS = 5 * 60 * 1000;
 
 const sendLockPath = (handle: string) => join(stateDir(), `.send-${handle}`);
 
-/** `createdAt` tells the session from a later one of that name. */
 export type InputTarget = Pick<SessionState, "handle" | "provider" | "createdAt">;
 
 /** Take it before a wait for the send lock. */
@@ -56,7 +55,6 @@ function startupHint(state: SessionState, screen: string): string {
 
 export interface InputCheck {
   accepts(state: SessionState): boolean;
-  /** Also refuse while the box holds typed text: a paste would join it. */
   empty?: boolean;
   /** Wait for so many image marks: before them Claude drops an Enter, and images get their places
    * in the order in which they are read. A dialog in this long wait ends it, also when it closes
@@ -144,7 +142,6 @@ function queueInputEmptySend({ handle, provider, createdAt }: InputTarget, text:
   }
 }
 
-/** Never into the text of the user or a dialog: until it can go, a detached helper waits. */
 export function sendKeysWhenInputEmpty(target: InputTarget, text: string): InputGatedSendResult {
   if (!hasSession(target.handle)) return "missing";
   return trySlashCommand(target, text) ? "sent" : queueInputEmptySend(target, text);

@@ -18,8 +18,6 @@ export interface ToolEvent {
   tool_use_id?: string;
 }
 
-/** A late event is harmless: it only touches files of its own turn, and a reader looks at the
- * open one. */
 export function applyToolEvent(handle: string, event: HookEvent, turn: string, input: ToolEvent): void {
   const dir = runningToolsDir(handle);
   switch (event) {

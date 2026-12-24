@@ -35,7 +35,6 @@ export function uiStateDir(): string {
   return join(getYacoHome(), "ui-state");
 }
 
-/** Has the VAPID private key. */
 export function webPushFile(): string {
   return join(getYacoHome(), "web-push.json");
 }

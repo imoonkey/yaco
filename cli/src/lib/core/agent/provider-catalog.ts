@@ -21,7 +21,6 @@ export const CODEX_IDENTITY = {
 
 const CATALOG: readonly ProviderCatalogEntry[] = [CLAUDE_IDENTITY, CODEX_IDENTITY];
 
-/** Copies, so that a caller cannot change the catalog. */
 export function providerCatalog(): ProviderCatalogEntry[] {
   return CATALOG.map((entry) => ({ ...entry }));
 }

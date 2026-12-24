@@ -85,7 +85,6 @@ function parseClaudeLine(line: string): ParsedMessage | null {
       types.push(type);
     }
   }
-  // Any other content still gives a row, with an empty text: a skip would shift the indices.
 
   return { role, types: [...new Set(types)], text: segments.join("\n"), ts: tsOf(entry) };
 }
@@ -178,7 +177,6 @@ function parseCodexLine(line: string): ParsedMessage | null {
   if (pt.endsWith("_output")) {
     return { role: "user", types: ["tool_result"], text: safeStringify(p.output), ts };
   }
-  // An unknown kind stays as a row: a skip would shift the indices.
   const role: MessageRole = p.role === "user" ? "user" : "assistant";
   return { role, types: [pt || "unknown"], text: "", ts };
 }

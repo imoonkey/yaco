@@ -12,7 +12,7 @@ export async function interrupt(name: string): Promise<boolean> {
     try {
       assertInputOpen(target, { accepts: ({ status }) => status === "processing" });
     } catch (error) {
-      if (readState(name)?.status !== "processing") return false; // No turn runs, or it ended meanwhile.
+      if (readState(name)?.status !== "processing") return false;
       throw error;
     }
     sendRawKeys(name, "Escape");

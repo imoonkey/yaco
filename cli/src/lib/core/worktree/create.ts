@@ -1,5 +1,4 @@
-/** A folder that git does not have as a worktree is an error. A branch that exists already gets
- * the new worktree. -> See: `doc/main/cli/worktree.md` */
+/** -> See: `doc/main/cli/worktree.md` */
 
 import { spawnSync } from "node:child_process";
 import {
@@ -93,8 +92,6 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
   return { slug, branch, path: worktreeDir, base, reused: false };
 }
 
-/** Only a private plan (with its own `.git`) gets a link: a tracked one is in the branch already.
- * What exists stays. */
 function provisionPlanStore(repoRoot: string, worktreeDir: string): void {
   const target = join(repoRoot, PLAN_DIR);
   if (!existsSync(join(target, ".git"))) return;
@@ -187,8 +184,7 @@ function provisionMarker(worktreeDir: string): string {
   return join(r.stdout.trim(), "yaco-provision-pending");
 }
 
-/** Runs after a new worktree, and again on a reuse until it succeeds. Its output goes only into
- * the error: stdout is for the envelope. -> See: `doc/main/cli/worktree.md` */
+/** -> See: `doc/main/cli/worktree.md` */
 function runProvisionHook(repoRoot: string, worktreeDir: string): void {
   const provision = join(repoRoot, "scripts", "worktree-provision.sh");
   if (!existsSync(provision)) return;

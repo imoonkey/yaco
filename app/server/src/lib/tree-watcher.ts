@@ -49,7 +49,6 @@ function identity(root: string): string | null {
   return stat ? `${stat.dev}:${stat.ino}:${stat.birthtimeNs}` : null
 }
 
-/** The watch of a directory reports its files too, so files need no watch of their own. */
 export function watchTreeByDirectory(root: string, options: TreeWatchOptions): TreeWatcher {
   const { ignored, onChange, onError } = options
   const rootIdentity = identity(root)
@@ -62,7 +61,6 @@ export function watchTreeByDirectory(root: string, options: TreeWatchOptions): T
 
   function fail(err: unknown): void {
     if (isUnreadable(err)) return
-    // The limit of inotify watches fails for each directory that is left: report it one time.
     if (errorCode(err) === 'ENOSPC') {
       if (limitReached) return
       limitReached = true

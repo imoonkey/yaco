@@ -44,7 +44,7 @@ app.put('/unread-watermarks', async (c) => {
   const body = await readJsonObject(c)
   if (body instanceof Response) return body
   const isNumberMap = (v: unknown): v is Record<string, number> => {
-    if (v === undefined) return true // optional map
+    if (v === undefined) return true
     if (!v || typeof v !== 'object' || Array.isArray(v)) return false
     return Object.values(v as Record<string, unknown>).every((n) => typeof n === 'number' && Number.isFinite(n))
   }
@@ -54,7 +54,6 @@ app.put('/unread-watermarks', async (c) => {
     }
   }
 
-  // An old value must not lower the stored one.
   await mergeUnreadWatermarks(body as UnreadWatermarksPatch)
   notifyAttentionWatermarkChange()
   broadcastChange('ui-state:changed')

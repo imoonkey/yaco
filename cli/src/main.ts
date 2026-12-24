@@ -155,8 +155,6 @@ async function dispatch(argv: string[]): Promise<{
   }
 }
 
-/** Each command gives one of these in text mode, except those that own stdout (`output-follow`,
- * `align wait`, `doctor`, `gate`) and never come here. Any other value is a bug. */
 function textEnvelope(value: unknown): string | undefined {
   if (value && typeof value === "object") {
     const v = value as Record<string, unknown>;

@@ -1,5 +1,4 @@
-/** A dead lock of another machine is an error and is never removed. One of this machine, or a
- * live one, is only a note. -> See: `doc/main/cli/task.md` */
+/** -> See: `doc/main/cli/task.md` */
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { err, type Result } from "../../lib/core/result.ts";

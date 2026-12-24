@@ -61,7 +61,7 @@ export async function readGit(
 ): Promise<GitRead> {
   const options = gitReadOptions(cwd)
   if (canStart(cwd)) takeSlot(cwd)
-  else await new Promise<void>(start => { waiting.push({ cwd, start }) }) // `freeSlot` takes the slot
+  else await new Promise<void>(start => { waiting.push({ cwd, start }) })
   const start = Date.now()
   try {
     return await new Promise(resolve => {

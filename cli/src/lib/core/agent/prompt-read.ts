@@ -1,5 +1,3 @@
-/** It writes nothing and presses nothing. -> See: `doc/main/cli/prompts.md#which-prompt` */
-
 import { readOpenPrompts, readPromptResults } from "./prompts.ts";
 import { viewPrompt, type PromptView } from "./prompt-view.ts";
 

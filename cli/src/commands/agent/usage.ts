@@ -59,8 +59,6 @@ export function parseUsageArgs(argv: string[]): UsageArgs {
   return args;
 }
 
-/** An error only when nothing at all came back, with the code of the provider: a caller can then
- * tell a new sign-in from a rate limit. A part of the providers is a report with exit code 0. */
 export function requireReported(entries: ProviderUsage[]): ProviderUsage[] {
   if (entries.some((entry) => entry.windows.length > 0)) return entries;
 

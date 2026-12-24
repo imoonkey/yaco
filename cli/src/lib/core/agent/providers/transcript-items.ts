@@ -1,5 +1,4 @@
-/** A line that is malformed, unknown or internal to the provider gives no items. -> See:
- * `doc/main/cli/providers.md#chat-transcript` */
+/** -> See: `doc/main/cli/providers.md#chat-transcript` */
 
 import { parseAgentMessages } from "../agent-message.ts";
 import { stripAnsi } from "../model.ts";
@@ -11,10 +10,8 @@ export type { Diff } from "./transcript-diff.ts";
 
 export type ToolAction = "run" | "edit" | "read" | "other";
 
-/** `info` is beside the conversation: it starts, ends and answers nothing. */
 type TextKind = "user" | "assistant" | "notice" | "recap" | "thought" | "info";
 
-/** It does not stop the agent: any message of the user answers it. */
 export interface AsyncQuestion {
   title: string;
   options: string[];
@@ -24,7 +21,6 @@ export type ChatContent =
   | { kind: Exclude<TextKind, "assistant" | "info">; text: string }
   | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string }
   | { kind: "info"; text: string; answers?: string[] }
-  /** It starts a turn, as a message of the user does. */
   | { kind: "agent"; from: string; text: string }
   | { kind: "subagent"; callId: string; name: string; role?: string; agentId?: string }
   | { kind: "subagent_state"; agentId: string; callId?: string; state: SubagentState; durationMs?: number }
@@ -59,7 +55,6 @@ export interface LineLink {
 }
 
 export interface LineContent extends LineLink {
-  /** A copy from the log of the parent, in front of the own records of a subagent. */
   isCopied?: true;
   ts: string | null;
   contents: ChatContent[];
@@ -98,7 +93,6 @@ function required(value: Json): string {
   return value;
 }
 
-/** Never half of a surrogate pair. */
 function clip(text: string, max: number): string {
   return text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
 }
@@ -167,14 +161,12 @@ function fieldText(value: Json): string {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
-/** For an image, both TUIs put a mark in the text itself. */
 function userText(content: Json): string {
   const text = blockText(content);
   if (!Array.isArray(content) || !/\[Image #\d+\]/.test(text)) return text;
   return blockText(content.filter((block) => !/image/.test(block?.type ?? "")));
 }
 
-/** Not JSON, which shows a multi-line argument as one line of escapes. */
 function fieldLines(fields: Json): string {
   return present(fields).map(([name, value]) => `${name}: ${fieldText(value)}`).join("\n");
 }
@@ -247,7 +239,6 @@ function claudeSubagentEnd(notification: string): ChatContent[] {
   }];
 }
 
-/** Claude writes no notification when a subagent that waits is stopped. */
 function claudeSubagentState(callId: Json, result: Json): ChatContent[] {
   if (typeof result?.resumedAgentId === "string") return [{ kind: "subagent_state", agentId: result.resumedAgentId, state: "running" }];
   if (result?.task_type === "local_agent" && typeof result.task_id === "string") return [{ kind: "subagent_state", agentId: result.task_id, state: "stopped" }];
@@ -286,7 +277,6 @@ function claudeDiff(patch: Json): ResultFacts {
   };
 }
 
-/** The rest of the banner tells the model what to do. */
 function truncatedRead(banner: string): ChatContent[] {
   return message("info", banner.replace(/^\[|\]$/g, "").split(/ \(\d|\. Call /)[0]!);
 }
@@ -301,7 +291,6 @@ function claudeToolResult(block: Json, toolUseResult: Json): ChatContent {
   });
 }
 
-/** The text of the record also tells the model how to treat it; `origin` has the message alone. */
 function claudePeerMessage(origin: Json): ChatContent[] | null {
   return origin?.kind === "peer" ? [{ kind: "agent", from: required(origin.name), text: required(origin.body).trim() }] : null;
 }
@@ -371,7 +360,6 @@ function claudeContents(e: Json): ChatContent[] {
       return (Array.isArray(content) ? content : []).flatMap((block: Json) => {
         if (block?.type === "text") return message(e.isApiErrorMessage ? "notice" : "assistant", block.text);
         if (block?.type === "tool_use") return claudeToolUse(block);
-        // An update is what the terminal shows between tool calls ("· summary").
         if (block?.type === "thinking") {
           return message(e.thinkingDisplay === "updates" ? "assistant" : "thought", block.thinking ?? "");
         }
@@ -418,7 +406,6 @@ function codexCommandRun(item: Json): ChatContent[] {
   const { exit_code: exitCode, duration } = item;
   return [
     toolCall(item.id, "run", "Shell", command, command),
-    // A declined command has no output, exit code or duration: its status says why.
     toolResult(item.id, item.aggregated_output ?? item.status ?? "", exitCode !== 0, {
       ...(typeof exitCode === "number" && { exitCode }),
       ...(duration && { durationMs: Math.round(duration.secs * 1000 + duration.nanos / 1e6) }),
@@ -428,7 +415,6 @@ function codexCommandRun(item: Json): ChatContent[] {
 
 const CODEX_SUBAGENT_STATES = new Map<string, SubagentState>([["completed", "done"], ["interrupted", "stopped"], ["interacted", "running"]]);
 
-/** `interacted` is a message to the subagent: one that ended goes on. */
 function codexSubAgent({ id, kind, agent_path: path, agent_thread_id: agentId }: Json): ChatContent[] {
   if (kind === "started") return [subagent(id, codexSubagentName(path), undefined, agentId), { kind: "subagent_state", agentId, callId: id, state: "running" }];
   const state = CODEX_SUBAGENT_STATES.get(kind);
@@ -492,7 +478,6 @@ function codexCollabCall(item: Json): ChatContent[] {
   return [call, toolResult(id, fieldLines(states), status === "failed")];
 }
 
-/** Codex logs a call when it is complete, so each one has a result, if only an empty one. */
 function codexItem(item: Json): ChatContent[] {
   switch (item?.type) {
     case "UserMessage":
@@ -574,7 +559,6 @@ function codexLink(e: Json): LineLink {
 
 const NO_CONTENT: LineContent = { ts: null, contents: [], context: {} };
 
-/** Also the sidechain records: the log of a subagent has no others. */
 export const parseClaudeSubagentLine: LineParser = lineParser(claudeContents, claudeContext, claudeLink);
 /** Old versions of Claude wrote its subagents into the log of the session. */
 export const parseClaudeLine: LineParser = lineParser(
@@ -582,7 +566,6 @@ export const parseClaudeLine: LineParser = lineParser(
 );
 export const parseCodexLine: LineParser = lineParser(codexContents, codexContext, codexLink);
 
-/** The log of a subagent starts with records of its parent, up to the one numbered `start`. */
 export const codexSubagentParser = (start: number): LineParser => (line) => {
   const ordinal = Number(/"ordinal":(\d+)/.exec(line.slice(0, 200))?.[1] ?? Infinity);
   return ordinal < start ? { ...NO_CONTENT, isCopied: true } : parseCodexLine(line);

@@ -18,7 +18,6 @@ const MAX_SUGGESTION_LINES = 2
 const PREFIX_MAX_BYTES = 3 * 1024
 const SUFFIX_MAX_BYTES = 1.5 * 1024
 
-// Empty results stay for a shorter time: a bad moment of the model passes.
 const CACHE_MAX_ENTRIES = 64
 const CACHE_TTL_MS = 5 * 60 * 1000
 const EMPTY_CACHE_TTL_MS = 60 * 1000
@@ -65,7 +64,6 @@ export function isLikelySecretPath(filePath?: string): boolean {
 export function isInsideFence(prefix: string): boolean {
   const lines = prefix.split('\n')
   let fence: string | null = null
-  // The line of the cursor is not complete, so it cannot open or close a fence.
   for (let i = 0; i < lines.length - 1; i++) {
     const m = lines[i].match(FENCE_RE)
     if (!m) continue
@@ -255,7 +253,7 @@ const SECRET_PATTERNS = [
   /\b(?:AKIA|ASIA)[0-9A-Z]{12,}/,
   /\bgh[pousr]_[A-Za-z0-9]{20,}/,
   /\b(?:api[_-]?key|secret|password|passwd|token|access[_-]?key)\b\s*[:=]\s*\S{6,}/i,
-  /[A-Za-z0-9+/=_-]{40,}/, // a long token is no prose
+  /[A-Za-z0-9+/=_-]{40,}/,
 ]
 
 const STRUCTURAL_START_RE = /^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|\||>\s)/
@@ -343,7 +341,6 @@ export function postprocess(raw: string, ctx: PostprocessContext): string {
   const head = out.split('\n', 1)[0]
   const trimmed = out.trim()
 
-  // On a new line, a list item or a heading is a valid continuation.
   if (head.trim() && STRUCTURAL_START_RE.test(head)) return ''
 
   if (ctx.lineAbove && (trimmed === ctx.lineAbove || head.trim() === ctx.lineAbove)) return ''

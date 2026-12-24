@@ -23,8 +23,6 @@ app.get('/status', (c) => {
   })
 })
 
-/** Off ends a headless Chrome of some hundred MB, and keeps the pairing, so that the next start
- * needs no QR scan. `/logout` deletes it. */
 app.post('/enabled', async (c) => {
   const { enabled } = await c.req.json<{ enabled?: unknown }>()
   if (typeof enabled !== 'boolean') return fail(c, 400, 'enabled must be a boolean')

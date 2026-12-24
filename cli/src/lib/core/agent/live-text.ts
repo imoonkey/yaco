@@ -1,5 +1,4 @@
-/** The hook writes only when the file is there: a reader makes it, keeps it while someone looks,
- * and drops it. -> See: `doc/main/cli/state-contract.md#live-text` */
+/** -> See: `doc/main/cli/state-contract.md#live-text` */
 
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -28,7 +27,6 @@ export interface LiveText {
   final: boolean;
 }
 
-/** About 1000 pieces. A larger file is made again, and the message in it has no preview. */
 const MAX_BYTES = 1024 * 1024;
 const SESSION_ID = /^[A-Za-z0-9-]+$/;
 

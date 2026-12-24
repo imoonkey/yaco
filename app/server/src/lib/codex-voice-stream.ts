@@ -10,7 +10,6 @@ const MIN_SAMPLE_RATE_HZ = 8_000
 const MAX_SAMPLE_RATE_HZ = 96_000
 const START_IDLE_TIMEOUT_MS = 10_000
 const AUDIO_IDLE_TIMEOUT_MS = 30_000
-// Ten seconds of 96 kHz audio give at most 938 frames of 1024 samples.
 const MAX_PENDING_FRAMES = 1_024
 
 export type CodexVoiceStreamBridge = {

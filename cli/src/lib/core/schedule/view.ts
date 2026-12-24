@@ -116,7 +116,6 @@ export async function readScheduleList(
   };
 }
 
-/** The timer of the server touches this file at each minute, and deletes it when it stops. */
 export const schedulerTickFile = (): string => join(scheduleRunsDir(), ".tick");
 
 export async function isSchedulerRunning(now: Date): Promise<boolean> {

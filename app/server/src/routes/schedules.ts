@@ -48,7 +48,6 @@ function changeFlags(body: unknown): string[] {
   return [...textFlags(texts), ...(enabled === undefined ? [] : [enabled ? '--on' : '--off'])]
 }
 
-/** After the `--`, `ref` is never a flag. */
 async function change(command: 'add' | 'set' | 'rm' | 'run', ref: string, flags: string[] = []): Promise<unknown> {
   const timeout = command === 'run' ? RUN_TIMEOUT_MS : CHANGE_TIMEOUT_MS
   try {

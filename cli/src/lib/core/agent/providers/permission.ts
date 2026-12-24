@@ -34,7 +34,6 @@ const COMMAND_FIELDS = ["command", "description", "timeout", "run_in_background"
 const WRITE_FIELDS = ["file_path", "content"];
 const EDIT_FIELDS = ["file_path", "old_string", "new_string", "replace_all"];
 
-/** Null: Chat cannot show all of it, so it needs Terminal. */
 export function permissionOf(tool: string, input: unknown): PromptPermission | null {
   const fields = (input ?? {}) as Record<string, unknown>;
   const has = (known: string[], texts: string[]) =>
@@ -95,7 +94,6 @@ const CLAUDE_TITLE = /^(Bash command|Create file|Edit file)(?: · from the (.+) 
 const CLAUDE_HINTS = [
   "tab to amend", "ctrl+x r to report unwanted prompt", "ctrl+x ctrl+k twice to stop background agents", "esc to cancel",
 ];
-/** Above the footer, when the pane is too small for the dialog. */
 const CLAUDE_HIDDEN_PART = /^ ↑ \d+ more lines$/;
 const CLAUDE_NO_DESCRIPTION = "Run shell command";
 const CLAUDE_FILE_LINE = /^ +\d+(?: (.*))?$/;
@@ -112,7 +110,6 @@ function isClaudeFooter(lines: string[]): boolean {
   return lines.every((line) => /^ \S/.test(line)) && hints.every(isClaudeHint) && hints.includes("esc to cancel");
 }
 
-/** What is above the last lines of a dialog is not compared, so it can be of any tool. */
 function asksClaude(lines: string[]): boolean {
   const block = CLAUDE_RULE.test(lines.at(-1) ?? "") ? lines.slice(0, -1) : lines;
   const start = block.findLastIndex((line) => CLAUDE_ROW.exec(line)?.[2] === "1");
@@ -127,7 +124,6 @@ function asksClaude(lines: string[]): boolean {
 }
 
 function readClaude(lines: string[]): PermissionDialog | null {
-  // The rule below has the name of the session; a session without a name has none.
   const end = CLAUDE_RULE.test(lines.at(-1) ?? "") ? lines.length - 1 : lines.length;
   const top = lines.slice(0, end).findLastIndex((line) => CLAUDE_RULE.test(line));
   if (top === -1) return null;
@@ -163,7 +159,6 @@ interface ClaudeTitle {
 
 function readClaudeTitle(lines: string[]): ClaudeTitle | null {
   const [first = "", ...rest] = lines;
-  // The rest of a title that wraps stands under its second part.
   const more = rest.findIndex((line) => !/^ {5,}\S/.test(line));
   const [left, ...notes] = first.trim().split(/ {2,}/);
   const match = CLAUDE_TITLE.exec(joined([left!, ...rest.slice(0, Math.max(more, 0))]));
@@ -171,7 +166,6 @@ function readClaudeTitle(lines: string[]): ClaudeTitle | null {
   return { name: match[1]!, ...(match[2] ? { agent: match[2] } : {}), below: rest.slice(more) };
 }
 
-/** A bar marks what had several rows when the dialog opened. */
 function claudeText(lines: string[], width: number): ShownText | null {
   const isBarred = lines[0]?.startsWith(" │") ?? false;
   const indent = isBarred ? 3 : 1;
@@ -207,7 +201,6 @@ const CODEX_TITLE_START = "  Would you like to run the following";
 const CODEX_ROW = /^([› ]) (\d)\. (.*)$/;
 const CODEX_FOOTER = "Press enter to confirm or esc to cancel";
 const CODEX_THREAD_FOOTER = `${CODEX_FOOTER} or o to open thread`;
-/** A command that does not fit ends with this row. */
 const CODEX_HIDDEN_PART = /^\[… \d+ lines\]/;
 
 function readCodexEnd(lines: string[]): { rowsStart: number; footer: string } | null {
@@ -266,15 +259,12 @@ export function asksPermission(rawScreen: string, providerId: string): boolean {
   return providerId === "claude" ? asksClaude(lines) : providerId === "codex" && asksCodex(lines);
 }
 
-/** Null: there is none, or it is not a known one. Give it the visible screen only, with its
- * escape sequences. */
 export function readPermission(rawScreen: string, providerId: string): PermissionDialog | null {
   const { lines, rawLines } = linesOf(rawScreen);
   if (providerId === "claude") return readClaude(lines);
   return providerId === "codex" ? readCodex(lines, rawLines) : null;
 }
 
-/** All of this request, of this agent, word for word. */
 export function showsPermission(
   { shown, asker, allowKey }: PermissionDialog, permission: PromptPermission, { cwd, agentType }: Pick<PromptRecord, "cwd" | "agentType">,
 ): boolean {

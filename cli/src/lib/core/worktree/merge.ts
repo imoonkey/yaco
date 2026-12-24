@@ -1,5 +1,4 @@
-/** `pr` pushes and opens a pull request; `local` moves base forward in the primary checkout, and
- * refuses when that one is dirty. -> See: `doc/main/cli/worktree.md` */
+/** -> See: `doc/main/cli/worktree.md` */
 
 import { existsSync } from "node:fs";
 

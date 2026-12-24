@@ -1,5 +1,4 @@
-/** It follows the status, not the log. -> See:
- * `doc/main/cli/state-contract.md#wait-for-an-idle-session` */
+/** -> See: `doc/main/cli/state-contract.md#wait-for-an-idle-session` */
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import type { BackgroundCount } from "../../lib/core/agent/background.ts";
@@ -73,7 +72,6 @@ export async function waitForIdle(handle: string, options: IdleOptions = {}): Pr
 
 type Outcome = Pick<IdleResult, "outcome" | "text" | "background">;
 
-/** Null while it is not certain that the session is done. */
 async function idleResult(session: SessionState, restedMs: number): Promise<Outcome | null> {
   const { answer, answeredAt = Infinity, background } = await readLastTurn(session);
   if (background?.agent) return null; // Its end starts a turn.

@@ -6,7 +6,6 @@ import { promptsDir } from "../paths/yaco-home.ts";
 
 export const QUESTION_TOOLS = new Set(["AskUserQuestion", "request_user_input"]);
 
-/** Codex does not pause for it: no dialog opens, and any message of the user is the answer. */
 export const ASYNC_QUESTION_TOOL = "request_user_input_async";
 
 export interface PromptRecord {
@@ -22,9 +21,7 @@ export interface PromptRecord {
   call: string;
   toolUseId?: string;
   open: boolean;
-  /** It is not certain what the screen shows, or the input is too large to compare. */
   terminalOnly?: true;
-  /** Its PermissionRequest came before its PreToolUse, which can still come. */
   early?: true;
   agentType?: string;
 }
@@ -36,8 +33,6 @@ export interface QuestionAnswer {
 
 export type PromptReply = { answers: QuestionAnswer[] } | { decision: "allow" | "deny" };
 
-/** `unknown`: the last key can have gone out. `partial`: some keys went out, but not the last
- * one. */
 export type PromptResult = PromptReply & {
   id: string;
   state: "confirmed" | "unknown" | "partial";
@@ -56,10 +51,8 @@ export interface PromptQuestion {
 }
 
 export const RESULTS_FILE = "_results.json";
-/** More files than this are not read: it is then not known what is open. */
 export const MAX_PROMPT_FILES = 32;
 
-/** Beside the session states, also when an override moves those. */
 export function promptsRoot(): string {
   const override = process.env["YACO_AGENT_SESSIONS_DIR"];
   return override ? join(override, "prompts") : promptsDir();
@@ -141,7 +134,6 @@ export async function readPromptResults(handle: string): Promise<PromptResult[]>
   return raw === null ? [] : parseResults(raw);
 }
 
-/** Null when they have a shape that is not known: such a dialog is answered in Terminal. */
 export function questionsOf(input: unknown): PromptQuestion[] | null {
   const list = (input as { questions?: unknown } | null | undefined)?.questions;
   if (!Array.isArray(list) || list.length === 0) return null;

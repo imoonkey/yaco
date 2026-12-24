@@ -1,12 +1,9 @@
-// Private files that an agent reads once, when the message is sent, and that are deleted after a
-// day.
 import { randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { uploadsDir } from 'yaco-cli/core/paths'
 import { UPLOAD_TTL_MS } from './constants'
 
-/** The types that both agents take. The agents know a type by the extension. */
 const TYPES = {
   png: { mime: 'image/png', test: (b: Buffer) => b.subarray(0, 8).equals(Buffer.from('\x89PNG\r\n\x1a\n', 'latin1')) },
   jpg: { mime: 'image/jpeg', test: (b: Buffer) => b.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) },

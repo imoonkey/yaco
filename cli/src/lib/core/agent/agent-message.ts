@@ -7,7 +7,6 @@ export interface AgentMessage {
   text: string;
 }
 
-/** The marks of images come after the end tag. */
 const MARKED = /<yaco-message from="([\w-]+)">\n([\s\S]*?)\n<\/yaco-message>((?:\s*\[Image #\d+\])*)\s*/y;
 
 /** An end tag in the text gets a backslash, so the first one is always the end. One that has
@@ -15,7 +14,6 @@ const MARKED = /<yaco-message from="([\w-]+)">\n([\s\S]*?)\n<\/yaco-message>((?:
 export const markAgentMessage = ({ from, text }: AgentMessage): string =>
   `<yaco-message from="${from}">\n${text.replace(/<(\\*)\/yaco-message>/g, "<\\$1/yaco-message>")}\n</yaco-message>`;
 
-/** The TUI runs it only when nothing comes before it. A path is none. */
 export const isSlashCommand = (text: string): boolean => /^\/[\w:.-]+(\s|$)/.test(text);
 
 /** Codex submits those that waited during a compaction as one. Null when the record holds

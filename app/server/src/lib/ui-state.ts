@@ -64,7 +64,6 @@ export async function renamePinnedSessions(project: string, renames: ReadonlyMap
 
 const WATERMARKS_FILE = 'unread-watermarks.json'
 
-/** Key -> server time (ms). A watermark never goes back. */
 type UnreadWatermarks = {
   projectReadAt: Record<string, number>
   sessionReadAt: Record<string, number>

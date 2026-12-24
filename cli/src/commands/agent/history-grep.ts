@@ -11,7 +11,6 @@ import type { HistorySession, MessageFull } from "../../lib/core/agent/providers
 export interface GrepMatch extends Pick<MessageFull, "index" | "role" | "types"> {
   messages: number;
   text: string;
-  /** Only for an earlier log of the session, which `agent messages` does not read. */
   log?: string;
 }
 
@@ -25,8 +24,6 @@ const AFTER = 160;
 
 const SPACE = "(?:\\s|\\\\+[nrtf])+";
 
-/** In any case, as it was said and as JSON writes it, also JSON in JSON: a message shows the
- * input of a tool that way. Each white space fits any other. */
 function patternSource(text: string): string {
   return text.trim().replace(/\s+|\\+|"|[$.*+?()[\]{}|^/]/g, (part) => {
     if (part.startsWith("\\")) return "\\\\+";
@@ -35,7 +32,6 @@ function patternSource(text: string): string {
   });
 }
 
-/** In the order of `rows`. The session that asks is left out: its own command has the text. */
 export async function grepSessions<T extends HistorySession>(rows: readonly T[], text: string, limit: number): Promise<GrepResult<T>> {
   const caller = callingAgent();
   const self = caller && caller !== "unknown" ? caller.handle : undefined;
@@ -74,7 +70,6 @@ async function grepMessages(provider: string, path: string, pattern: RegExp): Pr
   const { parseLine } = messagesForProvider(provider)!;
   let index = -1;
   let messages = 0;
-  // What was said tells more than the output of a tool, and the last word more than the first.
   let best: Omit<GrepMatch, "messages"> | null = null;
   for await (const line of readLines(path)) {
     const message = parseLine(line);

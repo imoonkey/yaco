@@ -8,7 +8,6 @@ import { normalizePath } from "../paths/project-registry.ts";
 
 export type MatchMode = "exact" | "prefix";
 
-/** The physical path, or the lexical one when it does not exist. */
 export function canonicalPath(p: string): string {
   const abs = resolve(p);
   try {

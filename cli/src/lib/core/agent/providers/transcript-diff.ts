@@ -35,8 +35,6 @@ const shorten = (line: string): string =>
 
 const sizeOf = (lines: string[]): number => lines.reduce((size, line) => size + line.length + 1, -1);
 
-/** Leaves out whole lines, so that each keeps its sign. Long lines are cut first, and are then
- * shorter than each part. The count is that of the original lines. */
 function diffText(lines: string[]): string {
   if (sizeOf(lines) <= TEXT_MAX) return lines.join("\n");
   if (lines.length <= TEXT_MAX) {

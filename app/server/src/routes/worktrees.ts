@@ -22,7 +22,6 @@ function worktreeName(path: string, isPrimary: boolean): string {
 
 const app = new Hono<ProjectEnv>()
 
-/** Many pages ask at the same time, and one read is work for each worktree. */
 const runs: Runs<WorktreeInfo[]> = new Map()
 
 async function readWorktrees(primaryRoot: string): Promise<WorktreeInfo[]> {

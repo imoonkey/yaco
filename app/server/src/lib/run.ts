@@ -11,8 +11,6 @@ export interface RunResult {
 
 interface RunOptions { env?: NodeJS.ProcessEnv; input?: string; timeoutMs?: number }
 
-/** It never rejects. A command that does not end in time is killed, and has the result
- * `timedOut`. */
 export function run(cmd: string, args: string[], { env = process.env, input = '', timeoutMs = COMMAND_TIMEOUT_MS }: RunOptions = {}): Promise<RunResult> {
   return new Promise((settle) => {
     const child = spawn(cmd, args, { env })

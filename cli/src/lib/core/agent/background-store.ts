@@ -28,7 +28,6 @@ export interface BackgroundMoment {
  * next tool call. */
 const STOP_DELAY_MS = 2000;
 
-/** Take it at once. `startedAt` is when the hook began. */
 export function backgroundMoment(state: SessionState, transcriptPath: string, startedAt = performance.timeOrigin): BackgroundMoment {
   return {
     logId: basename(transcriptPath, ".jsonl"),
@@ -44,7 +43,6 @@ function readHeld({ handle, createdAt }: SessionState): BackgroundFile | null {
 
 const KINDS = new Map<unknown, BackgroundKind>([["shell", "shell"], ["monitor", "monitor"], ["subagent", "agent"]]);
 
-/** Agents that ended and can wake up. A session with more forgets the oldest. */
 const MAX_ENDED = 50;
 
 const isId = (id: unknown): id is string => typeof id === "string" && id !== "";
@@ -69,7 +67,6 @@ const setTask = (tasks: BackgroundTask[], task: BackgroundTask): BackgroundTask[
   [...tasks.filter(({ id }) => id !== task.id), task];
 
 const isEndedAgent = ({ kind, since }: BackgroundTask): boolean => kind === "agent" && since === null;
-/** An agent that ended can wake up; a shell or a monitor cannot. */
 const endTask = (task: BackgroundTask): BackgroundTask[] => (task.kind === "agent" ? [{ ...task, since: null }] : []);
 
 /** A task that another hook changed since the `Stop` came (`before`) is newer than the payload
@@ -104,7 +101,6 @@ function nextTasks(held: BackgroundTask[], event: HookEvent, input: BackgroundEv
 function nextFile(state: SessionState, event: HookEvent, input: BackgroundEvent, { logId, now, held: before }: BackgroundMoment): Omit<BackgroundFile, "createdAt"> | null {
   const file = readHeld(state);
   if (event === "SessionStart") {
-    // A new process has no tasks. A `/clear` keeps them.
     if (!file) return input.source === "startup" || input.source === "resume" ? { logId, isComplete: true, tasks: [] } : null;
     return file.logId === logId ? null : { logId, isComplete: false, tasks: file.tasks };
   }

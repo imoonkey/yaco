@@ -101,8 +101,6 @@ function rejectFilePath(path: string): string {
   return path;
 }
 
-/** The bundle can be absent: the wait loop then gives its own ERROR (exit 2), and not NOT_FOUND
- * of the dispatcher. */
 export function resolveWaitBundle(dirArg: string | undefined): string {
   return dirArg !== undefined ? rejectFilePath(resolve(dirArg)) : nearestBundle() ?? process.cwd();
 }
@@ -204,8 +202,6 @@ export function clearOpenTurn(bundle: string): void {
   rmSync(turnPath(bundle), { force: true });
 }
 
-/** A missing or malformed status is an ERROR at once: only the CLI writes it, so it is not a
- * write that is half done. */
 export async function waitForTurn(opts: WaitOptions): Promise<WaitOutcome> {
   const now = opts.now ?? (() => Date.now());
   const sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));

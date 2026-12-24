@@ -251,8 +251,6 @@ app.post('/format', async (c) => {
   return c.json(response)
 })
 
-// Without GROQ_API_KEY it speaks the raw text. After an error, the page speaks with the voice of the
-// browser.
 app.post('/speak', async (c) => {
   let body: unknown
   try {
@@ -280,7 +278,6 @@ app.post('/speak', async (c) => {
   try {
     audio = await synthesizeSpeech(spoken, resolveTtsVoice())
   } catch (err) {
-    // An unofficial endpoint: the log has the reason, and the page uses its own voice.
     console.warn(`[voice-speak] synthesis failed: ${err instanceof Error ? err.message : String(err)}`)
     return fail(c, 502, 'Speech synthesis failed.')
   }

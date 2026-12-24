@@ -12,8 +12,6 @@ function look(read: (path: string) => Stats, path: string): Stats | null {
 
 const exists = (path: string): boolean => look(lstatSync, path) !== null;
 
-/** The files by which git knows a git directory. `HEAD` can be a link to a file that is not
- * there. */
 const hasGitLayout = (dir: string): boolean =>
   exists(join(dir, "HEAD")) && (exists(join(dir, "refs")) || exists(join(dir, "commondir")));
 
@@ -24,7 +22,6 @@ function isInGitDirectory(dir: string): boolean {
   return dirname(dir) !== dir && !exists(join(dir, ".git")) && isInGitDirectory(dirname(dir));
 }
 
-/** Looks where git looks: from `dir` up, first for `.git`, then at the folder itself. */
 function find(dir: string): string | null {
   const dotGit = join(dir, ".git");
   if (look(statSync, dotGit)?.isFile() || hasGitLayout(dotGit)) return null;

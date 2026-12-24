@@ -7,7 +7,6 @@ import { generateVAPIDKeys, type VapidKeys } from 'web-push'
 import { withKeyedLock } from '../keyed-lock'
 import { decodeKey, parseSubscription, type PushSubscription } from './subscription'
 
-/** One user has a few devices; the cap only bounds the file and the fan-out. */
 export const MAX_SUBSCRIPTIONS = 20
 
 interface PushState {
@@ -23,7 +22,7 @@ function isKeyPair({ publicKey, privateKey }: Partial<VapidKeys>): boolean {
     ecdh.setPrivateKey(secret)
     return ecdh.getPublicKey('base64url') === publicKey
   } catch {
-    return false // not in the range of the curve
+    return false
   }
 }
 

@@ -5,13 +5,11 @@
 import type { AttentionItem, AttentionSnapshot } from '../attention-projection'
 import type { PushItem } from './send'
 
-/** Long enough for an open page to show the item and report it. */
 export const PUSH_DELAY_MS = 5_000
 
 interface Pending {
   shownOn: Set<string>
   timer: ReturnType<typeof setTimeout>
-  /** Its delivery runs: another name of the session makes no second push. */
   sending: boolean
 }
 

@@ -1,5 +1,4 @@
-/** The plan becomes a git repo of its own, which the host repo never tracks. Never pushes. ->
- * See: `doc/main/cli/plan.md` */
+/** -> See: `doc/main/cli/plan.md` */
 
 import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -106,7 +105,7 @@ function rootGitignoreMatches(repoRoot: string, plan: string): boolean {
     ["-c", "core.excludesFile=/dev/null", "check-ignore", "-v", "--", plan],
     repoRoot,
   );
-  if (r.status !== 0) return false; // 1 is "not ignored". An error must not block.
+  if (r.status !== 0) return false;
   const source = r.stdout.split(":")[0] ?? "";
   return source.endsWith(".gitignore");
 }

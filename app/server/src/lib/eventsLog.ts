@@ -15,8 +15,6 @@ export interface YacoEvent {
 
 export type EventInput = Omit<YacoEvent, 'projectId'>
 
-/** Each attention pass goes through every event, so the log has a limit. Only Recent loses rows:
- * the boot appends an open generation again. */
 export const EVENTS_MAX_BYTES = 1024 * 1024
 export const EVENTS_KEEP_BYTES = 512 * 1024
 
@@ -30,7 +28,6 @@ async function trimOldest(file: string): Promise<void> {
   await rename(tmp, file)
 }
 
-/** An `id` that is already in the log changes nothing. */
 export async function appendEvent(projectId: string, input: EventInput): Promise<YacoEvent> {
   const { id, ts, kind, ...subject } = input
   const event: YacoEvent = { id, ts, kind, projectId, ...subject }
@@ -69,7 +66,6 @@ function parseLog(file: string, raw: string): YacoEvent[] {
   return out
 }
 
-/** Each attention pass reads every log, and almost none of them changes between two passes. */
 const parsedLogs = new Map<string, { stamp: string; events: readonly YacoEvent[] }>()
 
 async function loadLog(file: string): Promise<readonly YacoEvent[]> {

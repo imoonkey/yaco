@@ -20,7 +20,6 @@ export type AttentionSubject =
   | { kind: 'session'; project: string; sessionName: string }
   | { kind: 'task'; project: string; taskId: string; sessionNames: string[] }
 
-/** Nothing stores "open" or "read": each projection finds them again. */
 export interface AttentionItem {
   generation: string
   type: AttentionType
@@ -48,15 +47,12 @@ export interface AttentionSnapshot {
   badgesByProject: Record<string, AttentionBadge>
   badgesBySession: Record<string, AttentionBadge>
   global: AttentionBadge
-  /** Open blocks that are not shown now and can come back: a question that another block of its
-   * session hides, and a block that the parent agent owns. */
   hidden: string[]
 }
 
 export interface LiveSession {
   project: string
   name: string
-  /** Stays when the session gets another name. */
   sessionId?: string
   status: 'starting' | 'idle' | 'processing' | 'blocked' | 'crashed'
   statusEnteredAt?: string
@@ -65,10 +61,7 @@ export interface LiveSession {
   idleReason?: 'interrupted'
   spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
   parentSession?: string
-  /** ISO time of the last message of the user. Absent: none since the state file has it. */
   userAt?: string
-  /** Set when the session is `blocked` only for the user: it asked, and goes on with the work
-   * that it began then. */
   workingSince?: string
   askedAt?: string
   notice?: string
@@ -96,7 +89,6 @@ export interface ProjectionInput {
   pins: Record<string, Set<string>>
   watermarks: Watermarks
   nowMs: number
-  /** A new entry into the status has a new generation, so it shows again. */
   dismissedActGen?: Set<string>
 }
 
@@ -130,11 +122,10 @@ const TIER_BY_TYPE: Record<AttentionType, AttentionTier> = {
   session_crashed: 'critical',
   session_blocked: 'action',
   task_blocked: 'action',
-  session_idle: 'handoff', // 'fyi' for a delegated owner
+  session_idle: 'handoff',
   task_done: 'handoff',
 }
 
-/** An unknown origin counts as OWNED: better a notice too many. */
 export function ownerClass(session: { spawnedBy?: string }, pinned: boolean): OwnerClass {
   if (session.spawnedBy?.startsWith('user:')) return 'OWNED'
   if (pinned) return 'OWNED'
@@ -246,8 +237,6 @@ interface ClassifiedAct {
   disposition: ActDisposition
 }
 
-/** So long, a delegated block belongs to the parent agent. Then the user gets it: the parent can
- * hang. */
 const GRACE_MS = 10 * 60 * 1000
 
 function buildOpenAct(input: ProjectionInput): AttentionItem[] {
@@ -256,7 +245,7 @@ function buildOpenAct(input: ProjectionInput): AttentionItem[] {
   for (const s of input.sessions) {
     if (s.status !== 'blocked' && s.status !== 'crashed') continue
     const enteredAt = s.statusEnteredAt
-    if (!enteredAt) continue // no stable generation without it
+    if (!enteredAt) continue
     const type: AttentionType = s.status === 'crashed' ? 'session_crashed' : 'session_blocked'
     items.push({
       generation: sessionGenerationId(type, s.project, s.name, enteredAt),
@@ -265,7 +254,6 @@ function buildOpenAct(input: ProjectionInput): AttentionItem[] {
       group: 'needs-you',
       subject: { kind: 'session', project: s.project, sessionName: s.name },
       title: sessionTitle(type, s.exitCode, s.blockReason),
-      // The title has the exit code of a crash already.
       message: type === 'session_crashed' ? '' : noticeText(s.notice),
       tsMs: Date.parse(enteredAt) || 0,
       count: 1,
@@ -337,12 +325,11 @@ function classifyAct(
       ? 'ACKED'
       : verdict === 'SUPPRESS'
         ? 'SUPPRESSED'
-        : 'NEEDS_YOU' // also after the grace time
+        : 'NEEDS_YOU'
     return { item, disposition }
   })
 }
 
-/** An unread row goes to Recent after this time. */
 const READY_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
 
 const asks = (notice: string | undefined): boolean => /[?？]/.test(notice?.trimEnd().slice(-200) ?? '')
@@ -362,8 +349,6 @@ function idleEdges(events: readonly YacoEvent[]): Map<string, YacoEvent[]> {
   return byKey
 }
 
-/** The first one after each message of the user, which is the answer, one that ends with a
- * question, and the end of the last agent. */
 function newsOf(edges: YacoEvent[]): YacoEvent[] {
   const answered = new Set<string>()
   return edges.filter((ev) => {
@@ -402,7 +387,7 @@ function buildReview(input: ProjectionInput): AttentionItem[] {
   const edgesByKey = idleEdges(input.events)
   const ready: AttentionItem[] = []
   for (const s of input.sessions) {
-    if (s.status === 'blocked' || s.status === 'crashed') continue // It has a row in "Needs you".
+    if (s.status === 'blocked' || s.status === 'crashed') continue
     if (ownerClass(s, isPinned(input.pins, s.project, s.name)) !== 'OWNED') continue
     const key = liveKey(s.project, s.name)
     const edges = edgesByKey.get(key) ?? []
@@ -442,8 +427,6 @@ function byWait(items: AttentionItem[]): AttentionItem[] {
   })
 }
 
-/** Each ACT row here is over or dismissed: `liveOutOfRecent` keeps the others out. So it is
- * always 'fyi' and in the past tense. */
 function buildHistory(
   input: ProjectionInput,
   live: LiveIndex,
@@ -521,7 +504,6 @@ function buildParentMap(sessions: LiveSession[]): Map<string, Map<string, string
   return byProject
 }
 
-/** A set: two agents of one task can have the same ancestor, which counts once. */
 function sessionRollupNames(
   names: string[],
   parents: Map<string, string> | undefined,
@@ -576,7 +558,6 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   const live = buildLiveIndex(input)
   const classified = classifyAct(input, live)
   const needsYou = byWait(classified.filter((c) => c.disposition === 'NEEDS_YOU').map((c) => c.item))
-  // A dismissed one is not held out, so that it shows once in Recent.
   const liveOutOfRecent = new Set(
     classified.filter((c) => c.disposition !== 'ACKED').map((c) => c.item.generation),
   )
@@ -616,7 +597,6 @@ export function openAndReviewGenerations(input: ProjectionInput): {
     out.push({ type: it.type, generation: it.generation, subject: it.subject, meta, tsMs: it.tsMs })
   }
 
-  // An idle session with no notice has no finished turn: it was only started or restored.
   for (const s of input.sessions) {
     if (s.status !== 'idle' || !s.statusEnteredAt || !s.notice) continue
     if (!idleNotifiable(s)) continue

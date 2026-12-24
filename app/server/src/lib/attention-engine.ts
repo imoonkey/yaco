@@ -27,20 +27,14 @@ import {
   type Watermarks,
 } from './attention-projection'
 
-/** From `statusEnteredAt`: a permission that is allowed at once, or an idle that the user
- * continues at once, is no news. */
 export const EDGE_DEBOUNCE_MS = 1_500
 /** The least work before an idle counts, from two fixed times, so that a later tick cannot change
  * it. Not the time that the idle holds, which is EDGE_DEBOUNCE_MS. */
 export const MIN_PROCESSING_MS = 1_500
 export const SAFETY_TICK_MS = 60_000
 
-/** A session is only finished when nothing below it worked for this long: the report of the last
- * agent can still wake it. */
 export const FINISHED_HOLD_MS = 15_000
 
-/** An edge of a subject that the engine sees for the first time (a project is added, a task
- * leaves the archive) is no news when it is older than this: no interrupt. */
 export const OLD_EDGE_MS = 10 * 60_000
 
 export interface AttentionEngineDeps {
@@ -83,10 +77,8 @@ function sKey(project: string, name: string): string {
   return `${project}::${name}`
 }
 
-/** Stays when the session gets another name. */
 const sessionKeyOf = (s: LiveSession): string => s.sessionId ?? sKey(s.project, s.name)
 
-/** A block with the reason `trust`, or with none, is a startup screen. */
 function isActive({ status, blockReason }: LiveSession): boolean {
   return status === 'processing' || (status === 'blocked' && blockReason !== undefined && blockReason !== 'trust')
 }
@@ -121,8 +113,6 @@ export class AttentionEngine {
   private sessionCache = new Map<string, SessionCacheEntry>()
   private taskCache = new Map<string, TaskCacheEntry>()
   private knownGenerations = new Set<string>()
-  /** Added in THIS run, with no interrupt yet. An ACT can wait here: its parent agent can still
-   * give it up to the user. So can the idle of a session whose agents still work. */
   private liveEdgeGenerations = new Map<string, AttentionType>()
   private finishedFor = new Map<string, string>()
   private booted = false
@@ -243,8 +233,6 @@ export class AttentionEngine {
     return moved
   }
 
-  /** A session under a new name keeps its edge, which is no news, its read mark and its
-   * dismissal. */
   private async followRenames<T extends ProjectionInput & { dismissedActGen: Set<string> }>(snapshot: T): Promise<T> {
     const sessionReadAt = { ...snapshot.watermarks.sessionReadAt }
     const dismissedActGen = new Set(snapshot.dismissedActGen)
@@ -377,7 +365,6 @@ export class AttentionEngine {
     finished?: true,
   ): Promise<void> {
     const generation = sessionGenerationId(type, s.project, s.name, s.statusEnteredAt!)
-    // Only for the history. The projector uses the pins of now.
     const owner = ownerClass(s, false)
     const tsMs = Date.parse(s.statusEnteredAt!) || nowMs
     await this.appendEdge(
@@ -452,8 +439,6 @@ export class AttentionEngine {
     this.deps.broadcast(projected)
   }
 
-  /** News is an answer, a question, or the first time after a message of the user that all the
-   * work is over. Returns the idle generations that can still become that. */
   private markNews(snapshot: ProjectionInput, ready: AttentionItem[], news: Set<string>): Set<string> {
     const waiting = new Set<string>()
     for (const row of ready) {
@@ -467,7 +452,7 @@ export class AttentionEngine {
       const isLive = this.liveEdgeGenerations.has(generation)
       if (!isLive && this.booted) continue
       const endedAt = workBelowEndedAt(s.name, snapshot.sessions)
-      if (endedAt === null) continue // `detectFinished` tells it later.
+      if (endedAt === null) continue
       const id = sessionKeyOf(s)
       const holdMs = endedAt + FINISHED_HOLD_MS - snapshot.nowMs
       if (holdMs > 0) {
@@ -483,8 +468,6 @@ export class AttentionEngine {
     return waiting
   }
 
-  /** The last agent below an idle session ended and did not wake it: that is an edge of its own,
-   * because the user can have read the text of the session before. */
   private async detectFinished(snapshot: ProjectionInput): Promise<void> {
     for (const s of snapshot.sessions) {
       if (s.status !== 'idle' || !idleNotifiable(s) || !s.statusEnteredAt || !s.userAt) continue

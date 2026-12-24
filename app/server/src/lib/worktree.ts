@@ -100,7 +100,6 @@ function parseWorktreeList(output: string): WorktreeEntry[] {
   return entries
 }
 
-/** Each request with `?worktree=` needs the list, so callers share a running read. */
 const runningLists = new Map<string, Promise<WorktreeEntry[]>>()
 
 const lastLists = new Map<string, WorktreeEntry[]>()

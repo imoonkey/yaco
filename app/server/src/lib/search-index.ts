@@ -73,7 +73,6 @@ async function collectSymlinkedFiles(
       real = await realpath(abs)
     } catch { continue }
     if (!isDir) continue
-    // A link to the project itself or above it (loop -> ., link -> ..).
     if (real === projectReal || projectReal.startsWith(real + '/')) continue
     await walkSymlinkedDir(abs, entry.name, seen, files, new Set([real]), colocated)
   }
@@ -123,7 +122,6 @@ export async function buildSearchIndex(root: string, includeIgnored: boolean): P
       }
     }
 
-    // git ls-files does not go into a nested repo.
     const repos = await getColocatedRepos(root)
     for (const repo of repos) {
       try {

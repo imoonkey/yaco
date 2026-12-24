@@ -22,7 +22,6 @@ function extractCommandName(text: string): string | null {
 const NOISE_BLOCKS =
   /<(system-reminder|local-command-caveat|local-command-stdout)>[\s\S]*?<\/\1>/gi;
 const COMMAND_BLOCKS = /<command-(?:message|name|args)>[\s\S]*?<\/command-(?:message|name|args)>/gi;
-/** They say nothing about the task, so the next prompt gives the label. */
 const META_COMMANDS = new Set(["/rename", "/clear", "/compact", "/model", "/effort", "/login"]);
 
 export function collapseUserMessage(raw: string): string {
@@ -37,8 +36,6 @@ export function collapseUserMessage(raw: string): string {
   return (args ? `${name} ${args}` : name).replace(/\s+/g, " ").trim();
 }
 
-/** Skips a text that only repeats the handle. It judges each text alone, so a reader can stop at
- * the first label. */
 export function firstMeaningfulMessage(rawTexts: Iterable<string>, handle?: string): string | null {
   for (const raw of rawTexts) {
     const label = collapseUserMessage(raw);

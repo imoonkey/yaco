@@ -7,7 +7,6 @@ import { runYacoJson, YacoCommandError } from '../lib/yaco-cli'
 
 const app = new Hono()
 
-/** `yaco project add` may `git init` a plan repo, and each change can wait for a lock. */
 const PROJECT_TIMEOUT_MS = 15_000
 
 /** After the `--`, a name that starts with a dash is no flag. Only the CLI locks and validates
@@ -18,7 +17,7 @@ const project = <T>(command: string, ...args: string[]): Promise<T> =>
 const STATUS_BY_CODE: Record<string, 400 | 404 | 409> = {
   INVALID: 400,
   USAGE: 400,
-  ERR_INVALID_ARG_VALUE: 400, // a NUL byte in a name or a path
+  ERR_INVALID_ARG_VALUE: 400,
   CONFLICT: 409,
   NOT_FOUND: 404,
 }

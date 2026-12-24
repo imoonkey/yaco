@@ -132,7 +132,6 @@ function classifyClaude(line: string): AgentOutputEvent | null {
 
   const text = textParts.join("\n").trim();
   if (questions.length > 0) {
-    // One event for each line, so the text before the question goes with it.
     const q = formatQuestion(questions);
     return { kind: "question", text: text ? `${text}\n\n${q}` : q };
   }
@@ -148,7 +147,6 @@ export function claudeOutput(): ProviderOutput {
       return cursorForPath("claude", session.sessionId, claudeLogPath(session));
     },
     async logExists(session) {
-      // Also for a pending session: it can have a log already.
       return existsSync(claudeLogPath(session));
     },
     classifyLine: classifyClaude,
@@ -313,7 +311,6 @@ function codexAgentMessage(payload: unknown): { phase: unknown; text: string } |
     return typeof p.message === "string" ? { phase: p.phase, text: p.message } : null;
   }
   if (p.type !== "item_completed" || p.item?.type !== "AgentMessage") return null;
-  // By the type of the block: another block with a text must not get into the answer.
   const blocks = Array.isArray(p.item.content) ? p.item.content : [];
   const text = blocks
     .filter((b): b is { type: string; text: string } =>
@@ -353,7 +350,6 @@ export function codexOutput(): ProviderOutput {
       return path ? cursorForPath("codex", session.sessionId, path) : null;
     },
     async logExists(session) {
-      // Codex makes the file at the first prompt.
       return (await resolveCodexLogPath(session)) !== null;
     },
     classifyLine: classifyCodex,
@@ -419,7 +415,6 @@ export async function turnStateFromTranscript(session: SessionState): Promise<Tr
 
 export const NEWLINE = 0x0a;
 
-/** Fewer bytes when the file got shorter meanwhile. */
 export async function readRange(path: string, from: number, to: number): Promise<Buffer> {
   const fh = await open(path, "r");
   try {

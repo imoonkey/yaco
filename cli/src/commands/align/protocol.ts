@@ -1,6 +1,4 @@
-/** `SEQ=<n> NEXT=<CODEX|CLAUDE|DONE> CODEX=<vote> CLAUDE=<vote>`. Only the CLI writes this line,
- * so each difference is `malformed` and not a write that is half done. -> See:
- * `doc/main/cli/align.md` */
+/** -> See: `doc/main/cli/align.md` */
 
 export type Role = "CODEX" | "CLAUDE";
 export type Vote = "PENDING" | "APPROVE" | "CHANGES";

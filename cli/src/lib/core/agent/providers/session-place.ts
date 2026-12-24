@@ -33,7 +33,6 @@ async function readSmall(path: string): Promise<string | null> {
   }
 }
 
-/** A linked worktree or a submodule has a file `.git` that names the folder. */
 async function gitDir(path: string): Promise<string | null> {
   const git = join(path, ".git");
   const stats = await stat(git).catch(orNull);

@@ -1,6 +1,4 @@
-/** A sign-in, a theme, an update notice: no hook tells of it and yaco presses no key there, so
- * the session is `blocked` with no `blockReason`. -> See:
- * `doc/main/cli/lifecycle.md#unknown-startup-screens` */
+/** -> See: `doc/main/cli/lifecycle.md#unknown-startup-screens` */
 
 import { CliError, ErrCode } from "../errors.ts";
 import { sleepSync } from "../sleep.ts";
@@ -18,7 +16,6 @@ const TEXT_MAX = 500;
 
 const DRAWING = /[\u2500-\u259f\u2800-\u28ff]/g;
 
-/** A text field of a dialog: it can hold an API key. */
 const FIELD = /│.*│/g;
 const SECRET = /\b(?:sk|pk|sess|gh[a-z]|xox[a-z])[-_]\S+|https?:\/\/\S+|(?=\S*\d)(?=\S*[a-z])\S{20,}/gi;
 

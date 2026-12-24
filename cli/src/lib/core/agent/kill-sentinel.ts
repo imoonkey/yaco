@@ -1,5 +1,4 @@
-/** Tells the EXIT trap that a kill was intended, and no crash. The wrapper has the same check,
- * `kill_sentinel_matches`. -> See: `doc/main/cli/state-contract.md` */
+/** -> See: `doc/main/cli/state-contract.md` */
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "fs";
 import { join } from "path";
 import { ensureStateDir, stateDir } from "./session-state.ts";

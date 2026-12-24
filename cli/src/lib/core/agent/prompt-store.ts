@@ -62,7 +62,6 @@ function newRecord(event: PromptEvent, session: string, open: boolean): PromptRe
   };
 }
 
-/** It is open, but not known which call it is: no hook of a call removes it. */
 function marker(event: PromptEvent, session: string): PromptRecord {
   const { toolUseId: _, ...record } = newRecord(event, session, true);
   return { ...record, terminalOnly: true };
@@ -94,7 +93,7 @@ export function nextRecord(current: PromptRecord | null, event: PromptEvent, ses
       if (isUnknownAgent) return isQuestion ? marker(event, session) : null;
       return newRecord(event, session, isQuestion);
     case "PermissionRequest": {
-      if (isQuestion) return current; // Its PreToolUse opened the record.
+      if (isQuestion) return current;
       if (current?.open) return afterOtherCall(current, event, session);
       if (!current || !isCall(current.call, callText(event.tool ?? "", event.input))) {
         return { ...marker(event, session), ...(isUnknownAgent ? {} : { early: true }) };
@@ -166,7 +165,6 @@ export function readMainRecordId(handle: string, session: string): string | null
   return record?.session === session ? record.id : null;
 }
 
-/** A subagent that ends with a call that a rule denied leaves its closed record. */
 function dropOldClosedRecords(dir: string): void {
   for (const file of readRecordFiles(dir)) {
     const path = join(dir, file);

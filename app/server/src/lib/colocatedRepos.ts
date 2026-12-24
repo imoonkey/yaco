@@ -1,6 +1,4 @@
-/** A colocated repo is a folder with its own repo that the host does not track and its root
- * `.gitignore` does not name, such as `.yaco/plan`. -> See: `colocatedRepos` in
- * doc/main/app/backend/libs.md */
+/** -> See: `colocatedRepos` in doc/main/app/backend/libs.md */
 
 import type { ExecFileException } from 'child_process'
 import { existsSync } from 'fs'
@@ -74,7 +72,6 @@ async function isRepoDir(projectPath: string, projectReal: string | null, rel: s
   return existsSync(join(abs, '.git'))
 }
 
-/** Null when git does not answer in time. A submodule is one path, its own folder. */
 async function trackedPaths(projectPath: string): Promise<string[] | null> {
   try {
     const { stdout, error } = await readGit(projectPath, ['ls-files', '-z'])

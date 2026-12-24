@@ -4,7 +4,6 @@ import type { IPty } from 'node-pty'
 
 export type Pty = Omit<IPty, 'write' | 'resize' | 'kill'>
 
-/** node-pty has these members, its types do not. */
 type PtyInternals = IPty & { readonly fd: number; readonly _socket: Socket; destroy(): void }
 
 const MAX_WRITE_BYTES = 64 * 1024
@@ -65,8 +64,6 @@ export function resizePty(pty: Pty, cols: number, rows: number): void {
   if (!isClosed(pty)) (pty as PtyInternals).resize(cols, rows)
 }
 
-/** Its program gets time to read the last input. When the PTY does not take it for 1 s, the rest
- * is lost. */
 export function releasePty(pty: Pty, deadline = performance.now() + RELEASE_WAIT_MS): void {
   if (isClosed(pty)) return
   const now = performance.now()

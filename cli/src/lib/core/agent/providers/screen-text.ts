@@ -2,7 +2,6 @@
 
 export interface Wrapped {
   rows: string[];
-  /** The columns that a row surely has. The TUI can have up to WRAP_SLACK more. */
   limit: number;
 }
 

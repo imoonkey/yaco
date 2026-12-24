@@ -1,5 +1,4 @@
-/** Resolved for each item, so that pages join in any order. -> See:
- * `doc/main/cli/providers.md#chat-transcript` */
+/** -> See: `doc/main/cli/providers.md#chat-transcript` */
 
 import type { LineContent } from "./transcript-items.ts";
 
@@ -9,7 +8,6 @@ export interface LogRecord extends LineContent {
 
 export interface RecordContext {
   leaves?: number;
-  /** Absolute. Null when it is too far back to know. */
   cwd?: string | null;
 }
 

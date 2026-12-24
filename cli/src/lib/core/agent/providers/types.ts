@@ -37,7 +37,6 @@ export interface ProviderDetection {
   idlePatterns: readonly RegExp[];
 }
 
-/** `broken`: the config is unreadable, or it names an executable that is not there. */
 export type HookState =
   | { kind: "installed" }
   | { kind: "missing" }
@@ -54,8 +53,6 @@ export interface ProviderTerminal {
   respondToColorQuery?: boolean;
 }
 
-/** `state-file-only`: trust the id that a hook wrote, and do not scan the storage of the
- * provider. */
 export type StartResolution = "poll-provider-storage" | "state-file-only";
 
 export interface SessionIdContext {
@@ -93,7 +90,6 @@ export interface HistoryWindow {
   oldestUpdatedAt: string | null;
 }
 
-/** Only the adapter that made it may read `token`. */
 export interface OutputCursor {
   token: string;
   offset: number;
@@ -124,7 +120,6 @@ export interface ParsedMessage {
   ts: string | null;
 }
 
-/** `index` is the position in the kept rows, and never changes. */
 export interface MessageMeta {
   index: number;
   role: MessageRole;
@@ -169,7 +164,6 @@ export interface ProjectMoveInputs {
   providerHomeOverrides?: Record<string, string>;
 }
 
-/** `payload` must be serializable, and only the adapter that made it reads it. */
 export interface ProviderMovePlan {
   provider: string;
   label: string;

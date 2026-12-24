@@ -1,5 +1,3 @@
-/** It names the transcript and does not contain it: the new agent reads what it needs. */
-
 import { stat } from 'node:fs/promises'
 import { readChatPage } from 'yaco-cli/core/agent/transcript'
 import { isErr } from 'yaco-cli/core/result'
@@ -7,10 +5,8 @@ import type { AgentSessionState } from './agent'
 
 /** The prompt is part of one tmux command, and tmux takes about 16 KB. */
 export const QUOTE_MAX_BYTES = 3000
-/** One turn can fill many pages. The transcript has what these do not reach. */
 const MAX_PAGES = 5
 
-/** In a single-quoted shell argument, `'` becomes `'\''`. */
 const shellBytes = (char: string): number => char === "'" ? 4 : Buffer.byteLength(char)
 
 export function quoteBlock(text: string): string {
@@ -51,7 +47,7 @@ async function readPages(state: AgentSessionState): Promise<Conversation | null>
     } else if (page.value.logId !== logId || page.value.end !== before) return null
     for (const item of [...page.value.items].reverse()) {
       const isLeft = Number.parseInt(item.key, 10) >= leftFrom
-      leftFrom = Math.min(leftFrom, item.leaves ?? Infinity) // Also in a branch that was left itself.
+      leftFrom = Math.min(leftFrom, item.leaves ?? Infinity)
       if (isLeft) continue
       if ((item.kind === 'user' || item.kind === 'assistant') && item.text.trim()) found[item.kind] ??= item.text
       if (item.kind === 'agent' && item.text.trim() && !found.user) found.agent ??= item

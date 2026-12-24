@@ -9,7 +9,6 @@ const PROBE_TIMEOUT_MS = 2_000
  * limit, so only one runs at a time. */
 const REPAIR_REUSE_MS = 60_000
 
-/** An agent that does not answer is of no use to a child, so it is `invalid` too. */
 async function inspectAgent(socket: string | undefined): Promise<AgentStatus> {
   const { status } = await run('ssh-add', ['-l'], { env: { ...process.env, SSH_AUTH_SOCK: socket }, timeoutMs: PROBE_TIMEOUT_MS })
   if (status === 0) return 'ready'

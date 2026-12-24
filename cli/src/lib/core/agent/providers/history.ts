@@ -32,7 +32,6 @@ export interface HistoryLiveSession {
 
 type ProviderHistoryReader = (projectPath: string, cap: number) => Promise<HistorySession[]>;
 
-/** The event loop gets a turn after each chunk. */
 async function chunked<T, R>(items: readonly T[], worker: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = [];
   for (let i = 0; i < items.length; i += READ_CONCURRENCY) {
@@ -73,7 +72,6 @@ function* linesFromEnd(text: string): Generator<string> {
   }
 }
 
-/** Backwards, so that it parses one record and not each one with a title. */
 function parseLastTitle(text: string): string | null {
   for (const line of linesFromEnd(text)) {
     if (!line.includes("custom-title")) continue;
@@ -95,7 +93,6 @@ function parseEntryTimestamp(line: string): string | null {
   } catch { return null; }
 }
 
-/** From a parsed record: the bytes could also match a key inside the content. */
 function parseFirstTimestamp(text: string): string | null {
   for (const line of text.split("\n")) {
     if (!line) continue;
@@ -182,7 +179,6 @@ function claudeProjectsRoot(): string {
   return join(userHome(), ".claude", "projects");
 }
 
-/** The root `/` already ends in a separator; a second one would match nothing. */
 function descendantPrefix(projectPath: string): string {
   return projectPath.endsWith(sep) ? projectPath : projectPath + sep;
 }
@@ -202,7 +198,6 @@ function parseCwd(text: string): string | null {
   for (let m = CWD_FIELD.exec(text); m !== null; m = CWD_FIELD.exec(text)) last = m[1] ?? null;
   if (last === null) return null;
   try {
-    // So that an escaped character comes back as the record has it.
     const decoded = JSON.parse(`"${last}"`);
     return typeof decoded === "string" && decoded ? decoded : null;
   } catch { return null; }
@@ -237,9 +232,6 @@ interface ClaudeTail {
   cwd: string | null;
 }
 
-/** One tail read for each log. Not only `stat`: the merge does not sort by the mtime, so a cap on
- * it would take other rows. Only a large log without its time or cwd in the tail also needs the
- * head. */
 async function claudeTail(
   dir: string,
   file: string,
@@ -284,7 +276,6 @@ async function claudeTail(
   };
 }
 
-/** The head is read only for the rows of the window. */
 async function claudeRow(tail: ClaudeTail): Promise<HistorySession> {
   const head = await readSlice(tail.path, 0, Math.min(HEAD_BYTES, tail.size));
   return {
@@ -324,7 +315,6 @@ async function claudeProjectDirs(projectPath: string): Promise<string[]> {
     names = await readdir(claudeProjectsRoot());
   } catch { return [own]; }
 
-  // At the root, the folder of the project also has the prefix of the others.
   const prefix = encodeClaudeCwd(descendantPrefix(projectPath));
   return [...new Set([own, ...names.filter((n) => n.startsWith(prefix)).map((n) => join(claudeProjectsRoot(), n))])];
 }
@@ -376,7 +366,6 @@ function epochToISO(epoch: number): string {
   return new Date(ms).toISOString();
 }
 
-/** The last name of a thread wins. In chunks: the file is large and grows. */
 async function loadCodexThreadNames(): Promise<Map<string, string>> {
   const map = new Map<string, string>();
   let content: string;
@@ -398,7 +387,6 @@ async function loadCodexThreadNames(): Promise<Map<string, string>> {
   return map;
 }
 
-/** `updatedAt` comes from the column that the query sorts by, so its LIMIT is the exact cap. */
 async function codexList(projectPath: string, cap: number): Promise<HistorySession[]> {
   const rows = codexThreadWindow(normalizeProjectPath(projectPath), cap);
   if (rows.length === 0) return [];

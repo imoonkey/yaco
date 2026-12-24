@@ -1,4 +1,4 @@
-/** The proof that an answer arrived. -> See: `doc/main/cli/prompts.md#answer` */
+/** -> See: `doc/main/cli/prompts.md#answer` */
 
 import { questionsOf, type QuestionAnswer } from "../prompts.ts";
 import { CODEX_TEXT_ROW } from "./dialog.ts";
@@ -20,7 +20,6 @@ export function responseKeys(input: unknown): string[] | null {
   return new Set(keys).size === keys.length ? keys : null;
 }
 
-/** Claude gives one text for each question; Codex gives a list, with own words as a note. */
 export function hasAnswers(input: unknown, response: unknown, answers: QuestionAnswer[]): boolean {
   const questions = questionsOf(input);
   const given = parseResponse(response);

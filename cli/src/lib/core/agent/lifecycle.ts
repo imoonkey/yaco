@@ -86,8 +86,6 @@ function yacoToolHookGroup(event: string, async_ = true): Record<string, unknown
   };
 }
 
-/** Their `matcher` is a filter for the content (tool name, notification type, compaction
- * trigger): "*" takes all. */
 const TOOL_SCOPED_EVENTS = new Set([
   "PreToolUse",
   "PostToolUse",
@@ -172,11 +170,8 @@ function groupAllYaco(group: any): boolean {
   return group.hooks.every(isYacoHandler);
 }
 
-/** Each source has one shape only: a value in the shape of the other is not trusted. */
 type HookShape = "json" | "toml";
 
-/** `hooks.json` has a list of groups. The TOML parser makes one group `{ hooks: handler[] }` from
- * `[[hooks.<Event>.hooks]]`. */
 function eventValueAllYaco(value: unknown, shape: HookShape): boolean {
   if (shape === "json") {
     if (!Array.isArray(value)) return false;
@@ -229,8 +224,6 @@ function codexHooksJsonAllYaco(path: string): boolean {
   return hooksMapAllYaco(parsed.hooks, "json");
 }
 
-/** yaco never writes inline hooks, so one is of the user, and gets the same check. A file that
- * does not parse blocks. */
 function codexConfigTomlAllYaco(path: string): boolean {
   if (!existsSync(path)) return true;
   let raw: string;
@@ -262,8 +255,6 @@ function codexProjectDirs(sessionPath: string): string[] | null {
   return [...new Set([...dirs, ...withParents(inMain)])];
 }
 
-/** False when a source cannot be read or has another handler: a person must then decide. Hooks of
- * plugins are not looked at; yaco never installs them. */
 export function codexHooksAllYacoOwned(sessionPath: string): boolean {
   const projectDirs = codexProjectDirs(sessionPath);
   return projectDirs !== null && [userHome(), ...projectDirs].every((dir) =>
@@ -285,8 +276,6 @@ function hookGroupEqual(a: any, b: any): boolean {
   return true;
 }
 
-/** Exactly one yaco group, at the place of the first one, or none without `target`. A hook of the
- * user in a yaco group stays, in a group of its own. */
 function withYacoGroup(groups: any[], target?: Record<string, unknown>): any[] {
   const next: any[] = [];
   let missing = target;
@@ -360,8 +349,6 @@ export function cleanupDeprecatedHooks(settings: Record<string, any>, claudeDir:
   return changed;
 }
 
-/** Old installs left `bash ".../hook-v2.sh"` in the configs: each event would run two hooks. All
- * other groups stay, also empty ones. */
 export function dropLegacyMultmuxHooks(hooks: Record<string, any>): boolean {
   if (!hooks || typeof hooks !== "object" || Array.isArray(hooks)) return false;
   let changed = false;

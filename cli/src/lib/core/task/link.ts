@@ -14,8 +14,6 @@ export interface TaskAgentLinkMutation {
   taskId: string;
   sessionHandle: string;
   op: TaskAgentLinkOp;
-  /** An argument, because an exported module must not read the environment. The default is
-   * `DEFAULT_TASK_LOCK_TIMEOUT_MS`. */
   timeoutMs?: number;
 }
 

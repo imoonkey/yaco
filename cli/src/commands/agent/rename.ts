@@ -13,7 +13,6 @@ import { resolveTasksPathForSessionPath } from "../../lib/core/task/index.ts";
 import { rewriteTaskAgentHandle } from "../../lib/core/task/link.ts";
 import { taskLockTimeoutMs } from "../task/lock-timeout.ts";
 
-/** Only the rename of the session must succeed: a failure of the links after it is a warning. */
 export interface RenameOutcome {
   childSessions: string[];
   tasks: string[];
@@ -63,7 +62,6 @@ export async function rename(oldName: string, newName: string): Promise<RenameOu
     }
   }
 
-  // After the rename, which a failure here must not undo.
   const warnings: string[] = [];
 
   let childSessions: string[] = [];

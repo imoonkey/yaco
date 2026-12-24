@@ -1,6 +1,3 @@
-/** An index is the absolute position in the kept rows: a filter changes which rows are shown,
- * never an index. */
-
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import {
   readMessageRows,

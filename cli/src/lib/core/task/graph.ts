@@ -93,8 +93,6 @@ export function validateState(
   }
 }
 
-/** `states` is never empty. When all children are cancelled, no work was completed, so it is not
- * `done`. A milestone with a blocked child is in progress: only a leaf is `blocked`. */
 function stateFromChildren(states: State[]): State {
   if (states.every((s) => s === "cancelled")) return "cancelled";
   if (states.every((s) => TERMINAL.has(s))) return "done";
@@ -102,7 +100,6 @@ function stateFromChildren(states: State[]): State {
   return "running";
 }
 
-/** In one pass: a search for the children of each task would be quadratic. */
 function childIndex(tasks: TaskGraph): Map<string, string[]> {
   const children = new Map<string, string[]>();
   for (const [tid, task] of Object.entries(tasks)) {
@@ -149,8 +146,6 @@ function settledMilestoneStates(tasks: TaskGraph): Map<string, State> {
   return milestones;
 }
 
-/** The state of a milestone comes only from its children, so each load and each change makes it
- * again. All of them, because a task that moves changes two chains. */
 export function deriveMilestoneStates(tasks: TaskGraph): void {
   for (const [tid, state] of settledMilestoneStates(tasks)) tasks[tid]!.state = state;
 }
@@ -168,7 +163,6 @@ export interface ValidationProblems {
     impliedState: State;
     reason: string;
   }[];
-  /** Old data and no structural error. -> See `ValidationReport.malformed` */
   staleBlockReason: { id: string; state: unknown; blockReason: unknown }[];
 }
 
@@ -224,8 +218,6 @@ export function validateGraph(
       problems.missingAC.push(tid);
     }
 
-    // From an old version or an edit by hand. Only reported: the reason was written by somebody, so
-    // a read must not drop it. The next `task set` on the task does.
     if (t.blockReason !== undefined && t.state !== "blocked") {
       problems.staleBlockReason.push({
         id: tid,

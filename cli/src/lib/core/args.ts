@@ -1,6 +1,3 @@
-/** Long flags only. A token with one dash is a boolean flag, so that a caller can pass it on to
- * an agent CLI. */
-
 interface ParsedArgs {
   positional: string[];
   flags: Record<string, string | boolean>;

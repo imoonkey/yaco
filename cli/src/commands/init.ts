@@ -1,5 +1,4 @@
-/** An existing link is made again, but a file or folder stays and is an error. -> See:
- * `doc/main/cli/init.md` */
+/** -> See: `doc/main/cli/init.md` */
 
 import {
   lstatSync,

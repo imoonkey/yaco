@@ -76,7 +76,6 @@ export async function acquireTap(handle: string): Promise<void> {
     throw new Error(`mkfifo failed for ${fifoPath}: ${mk.stderr?.toString() ?? ''}`)
   }
 
-  // Stop a pipe that is left on this pane.
   spawnSync('tmux', ['pipe-pane', '-t', target], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' })
   // tmux returns at once, and its `cat` waits for the reader below. tmux gives the last argument to
   // /bin/sh, so quote the path. The command can also run after the limit, when the fifo is gone.

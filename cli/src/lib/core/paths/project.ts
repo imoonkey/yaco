@@ -8,7 +8,6 @@ export const PLAN_DIR = ".yaco/plan";
 export const TASKS_DIR = ".yaco/plan/tasks";
 export const WORKTREES_DIR = ".yaco/worktrees";
 
-/** `doc/` counts only when there is no `docs/`. A link to a folder counts too. */
 const DOCS_DIRS = ["docs", "doc"] as const;
 
 export function resolveDocsDir(repoRoot: string): string {

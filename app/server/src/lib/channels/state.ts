@@ -17,7 +17,6 @@ export interface ConversationBindings {
 
 type BindingFile = Record<string, ConversationBindings>
 
-/** The writes run one after the other. */
 export function createBindingStore(scope: string) {
   const scopeDir = channelScopeDir(scope)
   const stateFile = join(scopeDir, 'state.json')

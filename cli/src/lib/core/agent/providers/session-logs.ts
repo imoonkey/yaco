@@ -7,7 +7,6 @@ import { userHome } from "./provider-home.ts";
 export interface SessionLogs {
   provider: string;
   sessionId: string;
-  /** The oldest first. The last one is the log that the session writes to now. */
   paths: string[];
 }
 
@@ -32,7 +31,6 @@ const homes = (): LogHome[] => [
   {
     provider: "claude", root: join(userHome(), ".claude", "projects"),
     idOf: (file) => /^[^/\\]+[/\\]([^/\\]+)\.jsonl$/.exec(file)?.[1],
-    // A session resumed in another folder has a log in each.
     inOrder: (a, b) => changedAt(a) - changedAt(b),
   },
   {

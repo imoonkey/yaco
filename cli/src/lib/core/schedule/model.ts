@@ -20,20 +20,17 @@ export interface Schedule extends ScheduleInput {
   id: string;
 }
 
-/** The start of the session name, so it has the characters that a handle permits. */
 const NAME = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const isScheduleId = (text: string): boolean => UUID.test(text);
 /** The prompt is an argument of one tmux command, and tmux refuses one near 16 KB. */
 const PROMPT_MAX_QUOTED_BYTES = 8 * 1024;
-/** `'` becomes `'\''` in that command. */
 const EXTRA_BYTES_PER_QUOTE = 3;
 
 function quotedBytes(prompt: string): number {
   return Buffer.byteLength(prompt) + EXTRA_BYTES_PER_QUOTE * (prompt.split("'").length - 1);
 }
 
-/** Does not look at the projects and the providers: these can go away after a schedule is saved. */
 function parseFields(value: unknown): ScheduleInput | string {
   const { name, project, provider, prompt, cron, enabled } = (value ?? {}) as Record<string, unknown>;
   if (typeof name !== "string" || !NAME.test(name)) {

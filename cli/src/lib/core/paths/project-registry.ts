@@ -1,6 +1,3 @@
-/** Only the read. The writers take a lock, so they are in `core/project/registry.ts`, behind the
- * CLI. */
-
 import { chmodSync, mkdirSync, readFileSync, statSync } from "node:fs";
 
 import { getYacoHome, projectsFile } from "./yaco-home.ts";

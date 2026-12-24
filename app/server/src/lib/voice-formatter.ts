@@ -89,7 +89,6 @@ export interface FormatResult {
   warning?: string
 }
 
-/** By the shape of the error: the classes of OpenAI are not there in a test. */
 function describeFormatError(err: unknown): string {
   const status = (err as { status?: unknown })?.status
   if (typeof status === 'number') {

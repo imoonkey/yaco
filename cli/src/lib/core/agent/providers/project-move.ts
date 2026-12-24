@@ -77,7 +77,6 @@ function providerHome(inputs: ProjectMoveInputs, id: string, dir: string): strin
   return inputs.providerHomeOverrides?.[id] ?? join(userHome(), dir);
 }
 
-/** Sorted, because the plan is output, and the first file gives the `cwd` of a Claude folder. */
 function safeReaddir(dir: string): string[] {
   if (!existsSync(dir)) return [];
   try {
@@ -128,7 +127,6 @@ function jsonEscape(s: string): string {
 
 const BLOCK_BYTES = 16 * 1024 * 1024;
 
-/** In blocks of whole lines, because a log can be larger than the longest string. */
 function* lineBlocks(file: string): Generator<string> {
   const fd = openSync(file, "r");
   try {
@@ -278,7 +276,6 @@ function moveClaudeProjectDir(item: ClaudeProjectPlanItem, moved: MovedPath): vo
     }
     return;
   }
-  // The encoded name exists already. A file that is there too stays in `oldDir` for the user.
   for (const f of item.files) {
     const src = join(item.oldDir, f);
     const dst = join(item.newDir, f);

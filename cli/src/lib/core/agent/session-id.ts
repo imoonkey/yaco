@@ -22,8 +22,6 @@ function scanClaudeSessions(pid: number): string {
     }
   }
 
-  // The PID can be another one than that of the file name. Sorted, so that the same file always
-  // wins.
   try {
     for (const file of readdirSync(dir).sort()) {
       if (!file.endsWith(".json")) continue;

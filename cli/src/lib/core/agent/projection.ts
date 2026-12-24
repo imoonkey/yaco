@@ -14,7 +14,6 @@ export interface AgentSessionRow {
   status: SessionStatus;
   statusEnteredAt?: string;
   exitCode?: number;
-  /** Absent when `blocked`: an unknown startup screen. */
   blockReason?: BlockReason;
   idleReason?: IdleReason;
   project: string;

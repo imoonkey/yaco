@@ -17,27 +17,17 @@ export interface SessionState {
   sessionId: string;
   status: SessionStatus;
   createdAt: string;
-  /** Each change of the status or of `blockReason` sets it. The app makes the id of a
-   * notification from it. Absent in old files. */
   statusEnteredAt?: string;
   exitCode?: number;
-  /** Only when `blocked`; absent there: an unknown startup screen. */
   blockReason?: BlockReason;
   idleReason?: IdleReason;
   spawnedBy?: SpawnedBy;
   parentSession?: string;
-  /** The `createdAt` of the parent: a later session can take its handle. */
   parentCreatedAt?: string;
   resumedFrom?: string;
-  /** The question, the permission request, or the last message. `setStatus` clears it, and the
-   * hook fills it through `clampNotice`. */
   notice?: string;
-  /** A message of another agent, the end of a background task and a timer do not count. */
   userAt?: string;
-  /** As the hook payloads name it. Never while the session is `idle` or `crashed`. */
   turn?: SessionTurn;
-  /** Of the turns that ended or were replaced, the last one at the end: their late hooks change
-   * nothing. */
   pastTurns?: string[];
   /** The tmux pane of the agent (`%12`), in a tmux session that yaco did not start. Such an agent
    * has no wrapper: its session ends with its process, and the pane stays. */
@@ -94,7 +84,6 @@ export function setStatus<T extends StatusWritable>(
   if (status === "idle" || status === "crashed") endTurn(state);
 }
 
-/** A hook comes seconds late, not turns; this bounds the state file. */
 const PAST_TURNS = 8;
 
 export function endTurn(state: StatusWritable, id = state.turn?.id): void {
@@ -180,8 +169,6 @@ export function stripAnsi(text: string): string {
     .replace(CONTROL_CHARS_REGEX, "");
 }
 
-/** The voice of the app speaks from it, and the views cut it shorter. The limit is for the size
- * of `events.jsonl`. */
 export const NOTICE_MAX = 2000;
 
 export function clampNotice(text: string, max = NOTICE_MAX): string {
@@ -192,7 +179,6 @@ export function clampNotice(text: string, max = NOTICE_MAX): string {
   return `${cps.slice(0, max).join("")}…`;
 }
 
-/** The end of a closing message is where it asks the user something. */
 const CLOSING_TAIL = 300;
 
 export function clampClosing(text: string): string {

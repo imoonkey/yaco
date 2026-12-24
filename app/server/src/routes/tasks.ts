@@ -42,7 +42,6 @@ interface TasksResponse { tasks: Record<string, Record<string, unknown>>; hint?:
 const taskRuns: Runs<TasksResponse> = new Map()
 
 function signalTasksChange(project: Project): void {
-  // At once: the watcher is later.
   emitRefresh('tasks', [{ project: project.name }])
   emitRefresh('filetree', [{ project: project.name }])
 }

@@ -1,6 +1,3 @@
-/** A new project also gets its private plan repo. One with an old layout gets the advice to move
- * its plan, and no empty one. */
-
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
