@@ -172,6 +172,16 @@ describe('formatWithFallback', () => {
     expect(mockCreate).toHaveBeenCalledTimes(1)
   })
 
+  it('never takes text that a model cut at its token limit', async () => {
+    const cut = { choices: [{ finish_reason: 'length', message: { content: 'First half of' } }] }
+    mockCreate.mockResolvedValueOnce(cut).mockResolvedValueOnce(chatResponse('First half of the words.'))
+    expect(await formatWithFallback(MODELS, SYSTEM, 'first half of the words')).toMatchObject({ model: 'model-b', status: 'formatted' })
+    mockCreate.mockResolvedValue(cut)
+    expect(await formatWithFallback(MODELS, SYSTEM, 'first half of the words')).toMatchObject({
+      text: 'first half of the words', status: 'fallback_raw',
+    })
+  })
+
   it('falls to second model when first fails', async () => {
     mockCreate
       .mockRejectedValueOnce(new Error('rate limited'))
