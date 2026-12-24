@@ -127,11 +127,8 @@ function yacoOnPath(): string | null {
  *    4. this package's own launcher.
  *
  *  Rung 4 is the floor and it always exists, which is the point of resolving
- *  from the package root: it replaces a literal `"yaco"` last resort that wrote
- *  a command failing at hook-fire time, and a `process.execPath` rung that only
- *  ever fired for a Bun-compiled binary whose files lived in a virtual
- *  filesystem. It is reached by an install whose prefix is not on PATH — where
- *  naming ourselves is both correct and the only true answer. */
+ *  from the package root. It is reached by an install whose prefix is not on
+ *  PATH — where naming ourselves is both correct and the only true answer. */
 export function yacoExecutable(): string {
   const explicit = process.env["YACO_PATH"];
   if (explicit && explicit.length > 0) return explicit;

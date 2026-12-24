@@ -480,9 +480,7 @@ function unreadableReason(path: string): string | null {
 async function checkTaskGraph(repoRoot: string): Promise<CheckResult> {
   // Validate in-process: callers thread the resolved repoRoot in (install
   // passes --repo through; the doctor handler resolves the flag/env/cwd
-  // precedence chain before calling). Spawning `yaco task validate --json`
-  // would force a child bun process and re-pay startup cost; the validate
-  // primitives are already pure and re-usable.
+  // precedence chain before calling).
   try {
     // The skip below claims "this repo has no task graph yet" — a claim that
     // presupposes a repo. A --repo that is not there is bad input, so it

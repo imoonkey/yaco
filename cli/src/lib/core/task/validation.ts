@@ -1,8 +1,6 @@
 /** Type/shape validation for an incoming `set` payload.
  *
- *  Mirrors update-tasks.py's validate_types — the error messages are kept
- *  close so users porting workflows recognise the same diagnostics. Each
- *  check throws CliError(INVALID, ...) on first failure; the caller is
+ *  Each check throws CliError(INVALID, ...) on first failure; the caller is
  *  responsible for wrapping the validate call before mutating disk state.
  *
  *  Anything not listed (free-form `note`, `design`, `verification`, ...)
@@ -27,8 +25,7 @@ function invalid(msg: string): never {
   throw new CliError(ErrCode.INVALID, msg);
 }
 
-/** Validate the shape of an incoming `set` payload. Errors mirror the
- *  Python diagnostics so existing skills keep their muscle memory. */
+/** Validate the shape of an incoming `set` payload. */
 export function validateTypes(data: Record<string, unknown>): void {
   if ("parent" in data) {
     const v = data["parent"];

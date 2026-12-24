@@ -1,6 +1,5 @@
 /** `yaco task set <id> --data | --stdin | --file` — create or update a task.
  *
- *  Mirrors update-tasks.py cmd_set step-for-step:
  *    1. validate types of incoming JSON
  *    2. for a leaf that enters `done`, run the exit gate
  *    3. acquire the file lock
@@ -251,9 +250,7 @@ function applyBlockReason(task: Task, id: string, asked: unknown): void {
   if (asked === null) delete task.blockReason;
 }
 
-/** Format current UTC as `YYYY-MM-DDTHH:MM:SSZ` (no fractional seconds) —
- *  matches the Python `strftime("%Y-%m-%dT%H:%M:%SZ")` so timestamps in
- *  parity tests differ only in the second they were sampled. */
+/** Current UTC as `YYYY-MM-DDTHH:MM:SSZ`, with no fractional seconds. */
 function nowIso(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 }

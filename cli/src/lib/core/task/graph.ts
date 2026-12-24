@@ -1,9 +1,8 @@
 /** Graph-level helpers: reference checks, cycle detection, rollup, validate.
  *
- *  All read-only on a TaskGraph object. The mutation surfaces (set / rm /
- *  archive) call into these to enforce the invariants the Python script
- *  enforces, with one addition: validateGraph collects ALL problems instead
- *  of throwing on the first — `yaco task validate` needs the full picture
+ *  The mutation surfaces (set / rm / archive) call into these to enforce the
+ *  invariants. validateGraph collects ALL problems instead of throwing on
+ *  the first — `yaco task validate` needs the full picture
  *  for its structured error.details payload.
  */
 

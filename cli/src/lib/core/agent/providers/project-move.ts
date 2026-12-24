@@ -519,8 +519,7 @@ function planCodexThreads(inputs: ProjectMoveInputs): CodexThreadsPlanItem[] {
 
 function hasThreadsTable(db: DatabaseSync): boolean {
   try {
-    // A miss is `undefined`, not `null` — `node:sqlite` and `bun:sqlite` differ
-    // here, and a `!== null` test would call every table-less database a hit.
+    // A miss is `undefined`, not `null`.
     const row = db.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'threads'",
     ).get();

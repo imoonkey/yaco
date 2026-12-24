@@ -1,6 +1,6 @@
 /** Agent lifecycle: install the wrapper script and merge provider hook configs.
  *
- *  Hooks are now wired directly at the TS entry point — provider configs point
+ *  Hooks are wired directly at the TS entry point — provider configs point
  *  at `yaco agent hook-event <Event>`, which reads stdin JSON and updates the
  *  state file. The only shell artifact is `agent-wrapper.sh`, which has to be
  *  shell so its EXIT trap fires even if the tmux pane dies abruptly (the design
@@ -37,24 +37,11 @@ function hookCommand(event: string): string {
   return `${yacoExecutable()} agent hook-event ${event}`;
 }
 
-/** The on-disk agent-wrapper.sh shipped inside this package.
- *
- *  There is no fallback chain any more. There used to be one — explicit
- *  `repoRoot`, then `$YACO_REPO_ROOT`, then `git rev-parse --show-toplevel`,
- *  then cwd — because a Bun-compiled binary served its modules from a virtual
- *  filesystem, so the packaged path named something that existed nowhere and
- *  only a nearby checkout could supply the wrapper. Every layout the package
- *  now ships in has a real package root, so the chain's every rung was a way to
- *  read a *different* checkout's wrapper than the one being run. */
-function packagedAgentWrapperPath(): string {
-  return packagedAssetPath("scripts", "agent-wrapper.sh");
-}
-
 /** Read the agent-wrapper.sh body shipped with this package; INTERNAL when the
  *  install is missing it. A missing packaged asset is a broken install, not a
  *  case to recover from silently. */
 export function readAgentWrapperScript(): string {
-  const path = packagedAgentWrapperPath();
+  const path = packagedAssetPath("scripts", "agent-wrapper.sh");
   if (!existsSync(path)) {
     throw new CliError(
       ErrCode.INTERNAL,

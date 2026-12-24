@@ -8,8 +8,7 @@
  *           checkout. Refuses non-ff (CONFLICT, exit 1).
  *
  *  Both modes refuse a dirty worktree. `local` additionally refuses a dirty
- *  primary checkout. Ports the parity-checked behavior of
- *  agent-config/global/skills/orchestrate/scripts/worktree-merge.sh.
+ *  primary checkout.
  */
 
 import { existsSync } from "node:fs";
@@ -83,7 +82,7 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
     );
   }
   // Rebase the task branch onto base inside the worktree so the
-  // subsequent merge can always fast-forward. Mirrors the shell helper.
+  // subsequent merge can always fast-forward.
   const rebase = runGit(["rebase", base], worktreeDir);
   if (rebase.status !== 0) {
     // Leave the worktree clean — abort the in-progress rebase before bailing.
