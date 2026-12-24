@@ -155,6 +155,14 @@ describe("ensureClaudeHooks — merge semantics", () => {
       expect(readFileSync(path, "utf-8")).toBe(body);
     });
 
+  it("fills a blank config", () => {
+    mkdirSync(join(sandbox, ".claude"));
+    const path = join(sandbox, ".claude", "settings.json");
+    writeFileSync(path, "\n");
+    expect(ensureClaudeHooks()).toBe(true);
+    expect(JSON.parse(readFileSync(path, "utf-8")).hooks.Stop).toHaveLength(1);
+  });
+
   it("replaces the config by rename, through a symlink of the user", () => {
     mkdirSync(join(sandbox, ".claude"));
     const target = join(sandbox, "dotfiles.json");

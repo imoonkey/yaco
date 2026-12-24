@@ -513,13 +513,13 @@ export function dropLegacyMultmuxHooks(hooks: Record<string, any>): boolean {
   return changed;
 }
 
-/** The provider config at `path`, `{}` when there is none. Null when it is not JSON
+/** The provider config at `path`, `{}` when there is none or it is blank. Null when it is not JSON
  *  of the shape `{ hooks: { <Event>: group[] } }`: only its owner can repair it. */
 export function readHookConfig(path: string): Record<string, any> | null {
   if (!existsSync(path)) return {};
   let config: any;
   try {
-    config = JSON.parse(readFileSync(path, "utf-8"));
+    config = JSON.parse(readFileSync(path, "utf-8").trim() || "{}");
   } catch {
     return null;
   }
