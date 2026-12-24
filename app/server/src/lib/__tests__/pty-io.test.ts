@@ -77,7 +77,8 @@ it('the input of a terminal that ends by itself never reaches a file that opens 
   }
 })
 
-it('a resize after the end of a terminal does not change the terminal that opens after it', async () => {
+// macOS closes the terminal only when its first process ends, and then gives the number to another file.
+it.skipIf(process.platform !== 'linux')('a resize after the end of a terminal does not change the terminal that opens after it', async () => {
   const ended = open('sleep 0.1; exec sleep 5 <&- >&- 2>&-')
   await closed(ended)
   let next: OpenPty

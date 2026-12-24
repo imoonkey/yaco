@@ -94,6 +94,6 @@ An `/api` request with `Sec-Fetch-Site: cross-site` and no `Origin` also gets 40
 
 ## Git Command Safety
 
-Git operations use `execFile` with argument arrays (no shell interpolation). Command injection via file paths or branch names is not possible. A ref that starts with `-` gets 400, because git would read it as an option. Each git command that the server or `yaco` runs in a project has `safe.bareRepository=explicit` (`gitReadEnv`, `runGit`): git then does not take a folder that only looks like a git directory for a repository, and does not obey the config in it. A bare repository is thus no project; a linked worktree of one is.
+Git operations use `execFile` with argument arrays (no shell interpolation). Command injection via file paths or branch names is not possible. A ref that starts with `-` gets 400, because git would read it as an option. Each git command that the server or `yaco` runs in a project has `safe.bareRepository=explicit` (`gitReadEnv`, `runGit`): git then does not take a folder that only looks like a git directory for a repository, and does not obey the config in it. git older than 2.38 ignores the setting, so there this protection is missing. A bare repository is thus no project; a linked worktree of one is.
 
 **Code path**: `server/src/routes/git.ts`
