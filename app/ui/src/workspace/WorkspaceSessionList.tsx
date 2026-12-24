@@ -314,11 +314,11 @@ export function SessionItem({
               <span
                 className="inline-flex items-center gap-0.5 px-1 py-px rounded text-ui-xs font-medium ml-1.5 align-middle"
                 style={{ color: 'var(--sol-yellow)', backgroundColor: 'color-mix(in srgb, var(--sol-yellow) 16%, transparent)' }}
-                title="Your turn — this session is waiting on your review"
-                aria-label="Your turn"
+                title={session.status === 'idle' ? 'Your turn — this session is waiting on your review' : 'It answered you, and goes on with its work'}
+                aria-label={session.status === 'idle' ? 'Your turn' : 'Replied'}
               >
                 <CornerDownLeft size={9} />
-                your turn
+                {session.status === 'idle' ? 'your turn' : 'replied'}
               </span>
             )}
             {summary && (

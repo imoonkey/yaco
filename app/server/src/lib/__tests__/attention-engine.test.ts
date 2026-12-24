@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { AttentionEngine, MIN_PROCESSING_MS, EDGE_DEBOUNCE_MS, SAFETY_TICK_MS } from '../attention-engine'
+import { AttentionEngine, MIN_PROCESSING_MS, EDGE_DEBOUNCE_MS, FINISHED_HOLD_MS, SAFETY_TICK_MS } from '../attention-engine'
 import type { AttentionEngineDeps } from '../attention-engine'
 import type { AttentionSnapshot, LiveSession, LiveTask, Watermarks } from '../attention-projection'
 import type { YacoEvent, EventInput } from '../eventsLog'
@@ -96,7 +96,7 @@ describe('a renamed session', () => {
   const turn = async (read: boolean) => {
     const h = harness({ sessions: [sess({ name: 'old', sessionId: 's1', status: 'processing', statusEnteredAt: ISO(900_000) })] })
     await h.engine.start()
-    const idle = { sessionId: 's1', notice: 'Done', status: 'idle' as const, statusEnteredAt: ISO(990_000) }
+    const idle = { sessionId: 's1', userAt: ISO(900_000), notice: 'Done', status: 'idle' as const, statusEnteredAt: ISO(990_000) }
     h.state.sessions = [sess({ name: 'old', ...idle })]
     await h.engine.recompute()
     expect(h.state.lastSnapshot?.ready).toMatchObject([{ subject: { sessionName: 'old' }, interrupt: true }])
@@ -178,7 +178,7 @@ describe('a renamed session', () => {
 
 it('an ack during the first pass shows after it, without the safety tick', async () => {
   const enteredAt = new Date(900_000).toISOString()
-  const { state, engine } = harness({ tasks: [{ project: 'p', id: 't', state: 'done', stateEnteredAt: enteredAt, agents: [], notice: 't' }] })
+  const { state, engine } = harness({ sessions: [{ project: 'p', name: 's', status: 'idle', statusEnteredAt: enteredAt, notice: 'Done.' }] })
   state.onReadDismissed = () => {
     state.onReadDismissed = undefined
     queueMicrotask(() => {
@@ -195,12 +195,13 @@ it('an ack during the first pass shows after it, without the safety tick', async
 it('a trigger that comes during a failed pass still gets its pass', async () => {
   const { state, engine } = harness()
   await engine.start()
-  state.tasks = [{ project: 'p', id: 't', state: 'done', stateEnteredAt: new Date(state.nowMs).toISOString(), agents: [], notice: 't' }]
+  state.tasks = [{ project: 'p', id: 't', state: 'blocked', stateEnteredAt: new Date(state.nowMs).toISOString(), agents: [], notice: 't' }]
   state.throwOnNextAppend = true
   const failed = engine.recompute()
   await engine.recompute()
   await failed
-  expect(state.lastSnapshot?.ready).toHaveLength(1)
+  expect(state.lastSnapshot?.needsYou).toHaveLength(1)
+  expect(state.events.get('p')).toHaveLength(1)
   engine.stop()
 })
 
@@ -417,11 +418,11 @@ describe('engine — change-driven edge detection', () => {
     const { state, engine } = harness()
     await engine.start()
     const t0 = state.nowMs
-    state.sessions = [sess({ name: 's', status: 'processing', statusEnteredAt: ISO(t0), spawnedBy: 'user:web' })]
+    state.sessions = [sess({ name: 's', status: 'processing', statusEnteredAt: ISO(t0), spawnedBy: 'user:web', userAt: ISO(t0) })]
     await engine.recompute()
     const idleAt = t0 + MIN_PROCESSING_MS + 1_000
     state.nowMs = idleAt
-    state.sessions = [sess({ name: 's', status: 'idle', statusEnteredAt: ISO(idleAt), spawnedBy: 'user:web' })]
+    state.sessions = [sess({ name: 's', status: 'idle', statusEnteredAt: ISO(idleAt), spawnedBy: 'user:web', userAt: ISO(t0) })]
     await engine.recompute() // no edge yet
     state.nowMs = idleAt + EDGE_DEBOUNCE_MS + 1
     await engine.recompute() // append + project → interrupt true
@@ -691,13 +692,12 @@ describe('engine — an old edge does not interrupt', () => {
     await engine.start()
     state.nowMs += 24 * 60 * 60_000
     const [old, now] = [ISO(state.nowMs - 60 * 60_000), ISO(state.nowMs)]
-    state.tasks = [task({ id: 'old', state: 'done', stateEnteredAt: old }), task({ id: 'new', state: 'done', stateEnteredAt: now })]
+    state.tasks = [task({ id: 'old', state: 'blocked', stateEnteredAt: old }), task({ id: 'new', state: 'blocked', stateEnteredAt: now })]
     state.sessions = [sess({ name: 'old', status: 'crashed', statusEnteredAt: old }), sess({ name: 'new', status: 'crashed', statusEnteredAt: now })]
     await engine.recompute()
-    const { needsYou, ready } = state.lastSnapshot!
-    expect([...needsYou, ...ready].map((i) => [i.generation, i.interrupt])).toEqual([
-      [`session_crashed:proj::old:${old}`, false], [`session_crashed:proj::new:${now}`, true],
-      [`task_done:proj::old:${old}`, false], [`task_done:proj::new:${now}`, true],
+    expect(state.lastSnapshot!.needsYou.map((i) => [i.generation, i.interrupt])).toEqual([
+      [`session_crashed:proj::old:${old}`, false], [`task_blocked:proj::old:${old}`, false],
+      [`session_crashed:proj::new:${now}`, true], [`task_blocked:proj::new:${now}`, true],
     ])
   })
 
@@ -714,6 +714,181 @@ describe('engine — an old edge does not interrupt', () => {
     state.nowMs += 11 * 60_000
     await engine.recompute()
     expect(state.lastSnapshot?.needsYou).toMatchObject([{ type: 'session_blocked', interrupt: true }])
+  })
+})
+
+describe('engine — which idles interrupt', () => {
+  const MIN = 60_000
+  /** One session `o` of the user, one agent `w` below it, and the generations that interrupted. */
+  async function orchestrator(initial: Parameters<typeof harness>[0] = {}) {
+    const h = harness(initial)
+    const news: string[] = []
+    const { broadcast } = h.engine['deps']
+    h.engine['deps'].broadcast = (snap) => {
+      broadcast(snap)
+      for (const i of [...snap.needsYou, ...snap.ready]) if (i.interrupt) news.push(i.message)
+    }
+    const o = { name: 'o', spawnedBy: 'user:web' as const }
+    const w = { name: 'w', spawnedBy: 'agent' as const, parentSession: 'o' }
+    const set = async (...sessions: LiveSession[]) => { h.state.sessions = sessions; await h.engine.recompute() }
+    /** A turn of `o` of one minute, which ends with `notice`. */
+    const turn = async (notice: string, userAt: string | undefined, worker: LiveSession) => {
+      const start = ISO(h.state.nowMs)
+      await set(sess({ ...o, status: 'processing', statusEnteredAt: start, userAt }), worker)
+      h.state.nowMs += MIN
+      const idle = sess({ ...o, status: 'idle', statusEnteredAt: ISO(h.state.nowMs), userAt, notice })
+      h.state.nowMs += EDGE_DEBOUNCE_MS
+      await set(idle, worker)
+      return idle
+    }
+    const works = () => sess({ ...w, status: 'processing', statusEnteredAt: ISO(h.state.nowMs) })
+    const rests = () => sess({ ...w, status: 'idle', statusEnteredAt: ISO(h.state.nowMs) })
+    return { ...h, news, set, turn, works, rests }
+  }
+
+  it('the answer, then nothing for the reports of agents, then one time that all is over', async () => {
+    const { engine, state, news, turn, works, rests } = await orchestrator()
+    await engine.start()
+    const first = ISO(state.nowMs)
+    await turn('started', first, works())
+    await turn('report 1', first, works())
+    await turn('report 2', first, works())
+    expect(news).toEqual(['started'])
+    const done = rests()
+    await turn('all is done', first, done)
+    await turn('a late report', first, done)
+    expect(news).toEqual(['started', 'all is done'])
+    expect(state.lastSnapshot!.ready.map((i) => i.message)).toEqual(['a late report'])
+
+    await turn('second answer', ISO(state.nowMs), done)
+    await turn('late again', state.sessions[0]!.userAt, done)
+    expect(news).toEqual(['started', 'all is done', 'second answer'])
+    engine.stop()
+  })
+
+  it('the end of the last agent is not the end while its report can still wake the session', async () => {
+    const { engine, state, news, set, turn, works, rests } = await orchestrator()
+    await engine.start()
+    const userAt = ISO(state.nowMs)
+    await turn('started', userAt, works())
+    const waits = await turn('I wait for w', userAt, works())
+    const done = rests()
+    await set(waits, done)
+    expect(news).toEqual(['started'])
+    state.nowMs += 5_000
+    await turn('w is done, all is over', userAt, done)
+    expect(news).toEqual(['started', 'w is done, all is over'])
+    engine.stop()
+  })
+
+  it('the last agent ends and does not wake the session: the wake timer tells it after the hold', async () => {
+    const { engine, state, news, set, turn, works, rests } = await orchestrator()
+    await engine.start()
+    const started = await turn('started w', ISO(state.nowMs), works())
+    state.nowMs += MIN
+    // The user looks at the session, which marks all that is there as read.
+    state.watermarks = { projectReadAt: {}, sessionReadAt: { 'proj::o': state.nowMs } }
+    state.nowMs += MIN
+    await set(started, rests())
+    state.nowMs += EDGE_DEBOUNCE_MS
+    await vi.advanceTimersByTimeAsync(EDGE_DEBOUNCE_MS)
+    expect(news).toEqual(['started w'])
+    state.nowMs += FINISHED_HOLD_MS
+    await vi.advanceTimersByTimeAsync(FINISHED_HOLD_MS)
+    expect(news).toEqual(['started w', 'started w'])
+    expect(state.lastSnapshot!.ready).toMatchObject([{ title: 'Agents finished' }])
+    state.nowMs += SAFETY_TICK_MS
+    await engine.recompute()
+    expect(news).toHaveLength(2)
+    engine.stop()
+  })
+
+  it('a report within the hold is the end, and the wake timer tells it', async () => {
+    const { engine, state, news, turn, works, rests } = await orchestrator()
+    await engine.start()
+    const userAt = ISO(state.nowMs)
+    await turn('started', userAt, works())
+    const done = { ...rests(), statusEnteredAt: ISO(state.nowMs + MIN - 1_000) }
+    await turn('all is over', userAt, done)
+    expect(news).toEqual(['started'])
+    state.nowMs += FINISHED_HOLD_MS
+    await vi.advanceTimersByTimeAsync(FINISHED_HOLD_MS)
+    expect(news).toEqual(['started', 'all is over'])
+    engine.stop()
+  })
+
+  it('a restart while the session waits for its agent does not lose the end', async () => {
+    const before = await orchestrator()
+    await before.engine.start()
+    const started = await before.turn('started w', ISO(before.state.nowMs), before.works())
+    before.engine.stop()
+    const { engine, state, news, set } = await orchestrator({ sessions: before.state.sessions, events: [...before.state.events.values()].flat() })
+    state.nowMs = before.state.nowMs + MIN
+    await engine.start()
+    expect(news).toEqual([])
+    await set(started, sess({ name: 'w', status: 'idle', spawnedBy: 'agent', parentSession: 'o', statusEnteredAt: ISO(state.nowMs) }))
+    state.nowMs += FINISHED_HOLD_MS
+    await engine.recompute()
+    expect(news).toEqual(['started w'])
+    engine.stop()
+  })
+
+  it('a rename of a session at work keeps the unread answer, and a report after it is no news', async () => {
+    const { engine, state, news, set, turn, works } = await orchestrator()
+    await engine.start()
+    const userAt = ISO(state.nowMs)
+    await turn('the answer', userAt, works())
+    const work = { status: 'processing' as const, statusEnteredAt: ISO(state.nowMs), userAt, sessionId: 's1', spawnedBy: 'user:web' as const }
+    await set(sess({ name: 'o', ...work }), works())
+    const child = { ...works(), parentSession: 'new' }
+    await set(sess({ name: 'new', ...work }), child)
+    expect(state.lastSnapshot!.ready).toMatchObject([{ title: 'Replied', message: 'the answer', subject: { sessionName: 'new' } }])
+    state.nowMs += MIN
+    const report = sess({ name: 'new', ...work, status: 'idle', statusEnteredAt: ISO(state.nowMs), notice: 'a report' })
+    state.nowMs += EDGE_DEBOUNCE_MS
+    await set(report, child)
+    expect(news).toEqual(['the answer'])
+    engine.stop()
+  })
+
+  it('a question in the text interrupts while agents work, also in Chinese', async () => {
+    const { engine, state, news, turn, works } = await orchestrator()
+    await engine.start()
+    const userAt = ISO(state.nowMs)
+    await turn('started', userAt, works())
+    await turn('w1 完成。要继续吗？', userAt, works())
+    expect(news).toEqual(['started', 'w1 完成。要继续吗？'])
+    engine.stop()
+  })
+
+  it('a state file with no userAt: a quiet row, and an interrupt after the first message', async () => {
+    const { engine, state, news, turn, rests } = await orchestrator()
+    await engine.start()
+    await turn('old hook', undefined, rests())
+    expect(news).toEqual([])
+    expect(state.lastSnapshot!.ready).toMatchObject([{ message: 'old hook', interrupt: false }])
+    await turn('answer', ISO(state.nowMs), rests())
+    expect(news).toEqual(['answer'])
+    engine.stop()
+  })
+
+  it('the first start of this rule: old rows leave with no interrupt, and Recent has them', async () => {
+    const at = (i: number) => ISO(i * 1_000)
+    const events: YacoEvent[] = Array.from({ length: 650 }, (_, i) => (
+      { id: `task_done:proj::t${i}:${at(i)}`, ts: at(i), kind: 'task_done', projectId: 'proj', taskId: `t${i}`, payload: { taskId: `t${i}` } }))
+    const { engine, state, news, set, turn, rests } = await orchestrator({
+      events, sessions: [sess({ name: 'o', status: 'idle', statusEnteredAt: at(700), spawnedBy: 'user:web', notice: 'before', userAt: at(690) })],
+    })
+    await engine.start()
+    await engine.recompute()
+    expect(news).toEqual([])
+    expect(state.lastSnapshot!.ready.map((i) => i.message)).toEqual(['before'])
+    expect(state.lastSnapshot!.recent.filter((i) => i.type === 'task_done')).toHaveLength(650)
+    // It was over before the start, so its next end is no news.
+    await turn('a report', at(690), rests())
+    expect(news).toEqual([])
+    await set()
+    engine.stop()
   })
 })
 

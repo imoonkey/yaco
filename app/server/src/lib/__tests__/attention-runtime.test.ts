@@ -5,6 +5,8 @@ const state = vi.hoisted(() => ({
   received: [] as string[],
   appendedTaskIds: [] as string[],
   taskReads: 0,
+  pinReads: 0,
+  projects: [{ name: 'yaco', path: '/repo/yaco' }],
   registryFails: false,
   eventReads: [] as Promise<void>[],
   tasks: {
@@ -43,7 +45,7 @@ vi.mock('yaco-cli/core/task', () => ({
 vi.mock('../projects', () => ({
   loadProjects: async () => {
     if (state.registryFails) throw new Error('broken registry')
-    return [{ name: 'yaco', path: '/repo/yaco' }]
+    return state.projects
   },
 }))
 
@@ -57,7 +59,10 @@ vi.mock('../web-push/queue', () => ({
   },
 }))
 vi.mock('../ui-state', () => ({
-  getPinnedSessions: async () => [],
+  getAllPinnedSessions: async () => {
+    state.pinReads++
+    return new Map([['yaco', ['w']], ['b', ['x']]])
+  },
   getUnreadWatermarks: async () => ({ projectReadAt: {}, sessionReadAt: {} }),
   getDismissedActGenerations: async () => new Set<string>(),
   addDismissedActGeneration: vi.fn(),
@@ -88,6 +93,23 @@ describe('attention runtime task loading', () => {
 
     expect(state.appendedTaskIds).toEqual(['active-done'])
   })
+  it('reads the pins of all projects one time in a pass', async () => {
+    const at = new Date().toISOString()
+    const one = state.projects
+    state.projects = ['yaco', 'b', 'c'].map((name) => ({ name, path: `/repo/${name}` }))
+    state.sessions = [{ project: 'b', name: 'x', status: 'blocked', blockReason: 'permission', statusEnteredAt: at, spawnedBy: 'agent', parentSession: 'p' },
+      { project: 'b', name: 'p', status: 'processing', statusEnteredAt: at }]
+    state.pinReads = 0
+    try {
+      // The pin of `x` makes it the block of the user, although its parent works.
+      expect((await currentAttentionSnapshot()).needsYou).toMatchObject([{ subject: { sessionName: 'x' } }])
+      expect(state.pinReads).toBe(1)
+    } finally {
+      state.projects = one
+      state.sessions = []
+    }
+  })
+
   it('a session with an open question waits for the user, although it works', async () => {
     const at = '2026-08-17T12:00:05.000Z'
     const busy = { project: 'yaco', name: 'a', status: 'processing', statusEnteredAt: '2026-08-17T12:00:00.000Z' }

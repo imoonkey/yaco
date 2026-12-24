@@ -8,9 +8,12 @@ import type { AttentionItem, AttentionSnapshot } from './attention-projection'
 export const DEFAULT_FEED_LIMIT = 50
 export const MAX_FEED_LIMIT = 200
 
+/** How many tasks have the "done" chip. */
+const RECENT_DONE_MAX = 200
+
 export type FeedPage = AttentionSnapshot & {
   nextBefore: string | null
-  /** Tasks with a `task_done` on the first Recent page, for the "done" chip of the task graph. */
+  /** The newest tasks with a `task_done` in Recent, for the "done" chip of the task graph. */
   recentDone: { project: string; taskId: string }[]
 }
 
@@ -54,8 +57,8 @@ function isAfterCursor(r: AttentionItem, cur: FeedCursor): boolean {
  *  `nextBefore` is this page's oldest row, or null when the history is exhausted. */
 export function feedPage(snapshot: AttentionSnapshot, limit = DEFAULT_FEED_LIMIT, cursor: FeedCursor | null = null): FeedPage {
   const recent = [...snapshot.recent].sort(compareRows)
-  const recentDone = recent.slice(0, DEFAULT_FEED_LIMIT).flatMap(({ type, subject }) =>
-    type === 'task_done' && subject.kind === 'task' ? [{ project: subject.project, taskId: subject.taskId }] : [])
+  const recentDone = recent.flatMap(({ type, subject }) =>
+    type === 'task_done' && subject.kind === 'task' ? [{ project: subject.project, taskId: subject.taskId }] : []).slice(0, RECENT_DONE_MAX)
   const filtered = cursor ? recent.filter((r) => isAfterCursor(r, cursor)) : recent
   const page = filtered.slice(0, limit)
   const nextBefore = filtered.length > page.length && page.length > 0 ? encodeCursor(page[page.length - 1]) : null

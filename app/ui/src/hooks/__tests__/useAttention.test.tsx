@@ -257,7 +257,7 @@ describe('useAttention', () => {
     expect(notificationCtor).toHaveBeenCalledTimes(1)
   })
 
-  it('active-viewing a crash (ACT) still SURFACES a foreground toast but does NOT auto-dismiss it — the Needs-you row stays (§"Active-viewing must not auto-dismiss ACT")', async () => {
+  it('a crash of the session in front makes no toast, and its Needs-you row stays', async () => {
     installNotification('granted')
     setHidden(false)
     setFocus(true)
@@ -268,8 +268,7 @@ describe('useAttention', () => {
 
     pushAttention(makeSnapshot({ needsYou: [crashItem({ interrupt: true })], global: { count: 1, color: 'red' } }))
 
-    // Active-viewing surfaces a foreground toast (not OS); it does not suppress.
-    expect(toastCustom).toHaveBeenCalledTimes(1)
+    expect(toastCustom).not.toHaveBeenCalled()
     expect(notificationCtor).not.toHaveBeenCalled()
 
     // Active-view auto-ack is READY-ONLY: an actively-viewed ACT (crash/blocked)
@@ -281,7 +280,7 @@ describe('useAttention', () => {
     expect(result.current.snapshot.needsYou[0].type).toBe('session_crashed')
   })
 
-  it('active-viewing a bound task_done still SURFACES a foreground toast AND auto-acks the TASK (M-medium-1)', async () => {
+  it('a task of the session in front makes no toast, and is acked as a task', async () => {
     installNotification('granted')
     setHidden(false)
     setFocus(true)
@@ -299,8 +298,7 @@ describe('useAttention', () => {
       })],
     }))
 
-    // Active-viewing surfaces a foreground toast (not OS); it does not suppress.
-    expect(toastCustom).toHaveBeenCalledTimes(1)
+    expect(toastCustom).not.toHaveBeenCalled()
     expect(notificationCtor).not.toHaveBeenCalled()
 
     // Auto-ack POSTed for the TASK (scope=task, key=taskId) — not a session ack,
@@ -314,6 +312,25 @@ describe('useAttention', () => {
     // And no session-scope ack was issued for this task interrupt.
     expect(calls.some(c => c.method === 'POST' && c.url.includes('/attention/ack')
       && c.body && (c.body as { scope: string }).scope === 'session')).toBe(false)
+  })
+
+  it('the answer of the session in front is spoken, reported as shown and acked, with no toast; another one has a toast', async () => {
+    const calls = installFetchStub()
+    const onSpeak = vi.fn()
+    renderHook(() => useAttention({ project: 'proj', sessionName: 'sess' }, undefined, onSpeak))
+    await settleInitialFeed(calls, makeSnapshot())
+    reportShown.mockReset()
+
+    const front = idleReadyItem({ interrupt: true })
+    pushAttention(makeSnapshot({ ready: [front] }))
+    expect(toastCustom).not.toHaveBeenCalled()
+    expect(onSpeak).toHaveBeenCalledWith([front])
+    expect(reportShown).toHaveBeenCalledWith([front.generation])
+    expect(calls.some(c => c.url.includes('/attention/ack'))).toBe(true)
+
+    const other = idleReadyItem({ interrupt: true, generation: 'g2', subject: { kind: 'session', project: 'proj', sessionName: 'other' } })
+    pushAttention(makeSnapshot({ ready: [front, other] }))
+    expect(toastCustom).toHaveBeenCalledTimes(1)
   })
 
   it('does NOT suppress when window is blurred even if visible+attached (window focus, M10)', async () => {
