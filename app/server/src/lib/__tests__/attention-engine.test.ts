@@ -26,6 +26,7 @@ function harness(initial?: { sessions?: LiveSession[]; tasks?: LiveTask[]; pins?
     lastSnapshot: null as AttentionSnapshot | null,
     broadcasts: 0,
     renamed: [] as [string, string][],
+    renamedPins: [] as [string, Record<string, string>][],
     /** One-shot: make the next appendEvent throw, to exercise append-failure retry. */
     throwOnNextAppend: false,
   }
@@ -42,6 +43,10 @@ function harness(initial?: { sessions?: LiveSession[]; tasks?: LiveTask[]; pins?
     readWatermarks: async () => state.watermarks,
     dismissActGen: async (generation) => { state.dismissedActGen.add(generation) },
     onRenamed: (from, to) => { state.renamed.push([from, to]) },
+    renamePins: async (project, renames) => {
+      state.renamedPins.push([project, Object.fromEntries(renames)])
+      state.pins = { ...state.pins, [project]: new Set([...state.pins[project]!].map(name => renames.get(name) ?? name)) }
+    },
     markSessionRead: async (key, readAt) => { state.watermarks = { ...state.watermarks, sessionReadAt: { ...state.watermarks.sessionReadAt, [key]: readAt } } },
     listProjects: async () => [...new Set([...state.events.keys(), ...state.sessions.map((s) => s.project), ...state.tasks.map((t) => t.project)])],
     readEvents: async (projectId) => state.events.get(projectId) ?? [],
@@ -118,6 +123,36 @@ describe('a renamed session', () => {
     await after.engine.start()
     expect(after.state.lastSnapshot?.ready).toEqual([])
     after.engine.stop()
+  })
+
+  it('takes its pin, also when its status changes with the name, and a new one with the old name gets none', async () => {
+    const { state, engine } = harness({ pins: { proj: new Set(['old', 'other']) }, sessions: [
+      sess({ name: 'old', sessionId: 's1', status: 'processing', statusEnteredAt: ISO(900_000) }),
+      sess({ name: 'other', sessionId: 's2', status: 'idle', statusEnteredAt: ISO(900_000) }),
+    ] })
+    await engine.start()
+    const other = state.sessions[1]!
+    const renamed = sess({ name: 'new', sessionId: 's1', status: 'idle', statusEnteredAt: ISO(990_000) })
+    state.sessions = [state.sessions[0]!, renamed, other]
+    await engine.recompute()
+    expect(state.renamedPins, 'both state files are there for a moment').toEqual([])
+    state.sessions = [sess({ name: 'old', sessionId: 's3', status: 'idle', statusEnteredAt: ISO(995_000) }), renamed, other]
+    await engine.recompute()
+    expect(state.renamedPins).toEqual([['proj', { old: 'new' }]])
+    expect([...state.pins.proj!]).toEqual(['new', 'other'])
+    await engine.recompute()
+    expect(state.renamedPins).toHaveLength(1)
+    engine.stop()
+  })
+
+  it('before its first prompt is known by its start: many share the id that they have then', async () => {
+    const waiting = (name: string, at: number) => sess({ name, sessionId: 'pending:awaiting-first-prompt', status: 'idle', statusEnteredAt: ISO(at) })
+    const { state, engine } = harness({ pins: { proj: new Set(['a', 'b']) }, sessions: [waiting('a', 900_000), waiting('b', 910_000)] })
+    await engine.start()
+    state.sessions = [waiting('c', 920_000), waiting('b2', 910_000)]
+    await engine.recompute()
+    expect([...state.pins.proj!]).toEqual(['a', 'b2'])
+    engine.stop()
   })
 
   it('that is blocked is still blocked, and is no news', async () => {

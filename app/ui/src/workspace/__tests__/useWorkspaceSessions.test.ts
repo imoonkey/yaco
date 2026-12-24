@@ -5,6 +5,9 @@ import {
   useWorkspaceSessions,
   resolveSessionClick,
   resolveOpenBeside,
+  findRenames,
+  loadSessionIds,
+  saveSessionIds,
   STARTING_SESSION_PREFIX,
 } from '../useWorkspaceSessions'
 import { toast } from 'sonner'
@@ -72,6 +75,18 @@ describe('resolveOpenBeside', () => {
   })
 })
 
+describe('the stored session ids', () => {
+  afterEach(() => { localStorage.clear() })
+
+  it('a name that a session of another project has now is no old name of this project', () => {
+    saveSessionIds('p', new Map([['x', '1'], ['z', '3']]))
+    expect(findRenames(loadSessionIds('p'), new Map([['y', '1'], ['z', '3']]))).toEqual(new Map([['x', 'y']]))
+    saveSessionIds('q', new Map([['x', '9']]))
+    expect(loadSessionIds('p')).toEqual(new Map([['z', '3']]))
+    expect(findRenames(loadSessionIds('p'), new Map([['y', '1'], ['z', '3']]))).toEqual(new Map())
+  })
+})
+
 // --- rename (rebinds bound terminals via the provider callback) -------------
 
 describe('useWorkspaceSessions rename', () => {
@@ -79,14 +94,14 @@ describe('useWorkspaceSessions rename', () => {
 
   it('renames the session and rebinds every bound terminal', async () => {
     vi.mocked(renameSession).mockResolvedValue(undefined)
-    const onRenameBoundTerminals = vi.fn()
-    const opts = makeOpts({ sessions: [makeSession('s1', 'processing')], onRenameBoundTerminals })
+    const onRenamed = vi.fn()
+    const opts = makeOpts({ sessions: [makeSession('s1', 'processing')], onRenamed })
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: opts })
 
     await act(async () => { await result.current.handleRenameSession('s1', 's2') })
 
     expect(renameSession).toHaveBeenCalledWith('s1', 's2')
-    expect(onRenameBoundTerminals).toHaveBeenCalledWith('s1', 's2')
+    expect(onRenamed).toHaveBeenCalledWith('s1', 's2')
   })
 })
 

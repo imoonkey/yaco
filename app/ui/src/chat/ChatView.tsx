@@ -15,7 +15,7 @@ import { MessageList, type MessageListHandle } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
 import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
-import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
+import { chatOwner, getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
 import { isAnswered, isCovered, isPrompt, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
@@ -104,6 +104,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     if (!page || sending || stopping) return
     const [text, files] = answer === undefined ? [draft, images] : [answer, []]
     const id = nextId++
+    const owner = chatOwner(name)
     setError(null)
     updateChatSession(name, s => ({
       held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, logId: page.logId, after: page.end }],
@@ -117,11 +118,11 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     }
     try {
       await sendToSession(name, text, files)
-      updateChatSession(name, s => ({ sent: answered(s) }))
+      updateChatSession(owner.name, s => ({ sent: answered(s) }))
     } catch (e) {
       // A request can fail after its text arrived, but a refusal comes before it. A new
       // log says nothing about it.
-      const now = getChatSession(name)
+      const now = getChatSession(owner.name)
       const refused = e instanceof ApiError && e.status < 500
       const logId = now.sent.find(m => m.id === id)?.logId ?? null
       const sameLog = logId === null || logId === now.page?.logId
@@ -129,7 +130,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
       const delivered = !open.some(m => m.id === id)
       // Its message stays and says what is not known. It holds the choices until it is dismissed.
       const unsure = answer !== undefined && !refused && sameLog
-      updateChatSession(name, s => ({
+      updateChatSession(owner.name, s => ({
         sent: open.flatMap(m => (m.id !== id ? m : unsure ? { ...m, state: 'unconfirmed' as const } : [])),
         ...(!delivered && answer === undefined && { draft: joinDraft(text, s.draft), images: [...files, ...s.images] }),
       }))
@@ -152,8 +153,9 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const stateKey = `${session.statusEnteredAt} ${lastItem?.key}`
   const stop = async () => {
     setError(null)
+    const owner = chatOwner(name)
     updateChatSession(name, () => ({ stoppedAt: stateKey, stopping: true }))
-    setTimeout(() => updateChatSession(name, s => ({
+    setTimeout(() => updateChatSession(owner.name, s => ({
       stoppedAt: s.stoppedAt === stateKey ? null : s.stoppedAt,
     })), STOP_LOCK_MS)
     try {
@@ -161,14 +163,14 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
       if (!inputHeld) return
       // What waited can be in that box now. If not, the log settles it.
       const left = { status: session.statusEnteredAt ?? '', logId: page?.logId ?? null, end: page?.end ?? 0 }
-      updateChatSession(name, s => ({
+      updateChatSession(owner.name, s => ({
         held: s.page && isAnswered(s.page, left) ? null : left,
         sent: s.sent.map(m => (m.state === 'pending' ? { ...m, state: 'unconfirmed' } : m)),
       }))
     } catch (e) {
       setError(`Could not stop: ${errorText(e)}`)
     } finally {
-      updateChatSession(name, () => ({ stopping: false }))
+      updateChatSession(owner.name, () => ({ stopping: false }))
     }
   }
 

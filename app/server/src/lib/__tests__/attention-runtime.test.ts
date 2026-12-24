@@ -27,6 +27,8 @@ const state = vi.hoisted(() => ({
   },
 }))
 
+vi.mock('../constants', () => ({ PENDING_SESSION_ID: 'pending' }))
+
 vi.mock('yaco-cli/core/paths', () => ({
   TASKS_DIR: '.yaco/plan/tasks',
 }))

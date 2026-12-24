@@ -138,6 +138,80 @@ export function updateChatSession(handle: string, change: (session: ChatSession)
   for (const listener of listeners) listener()
 }
 
+/** Who a job works for, that can end after a rename. */
+export interface ChatOwner { name: string }
+const owners = new Map<string, ChatOwner>()
+
+/** The session that has the name `handle` now. Its `name` follows a rename. */
+export function chatOwner(handle: string): ChatOwner {
+  let owner = owners.get(handle)
+  if (!owner) owners.set(handle, owner = { name: handle })
+  return owner
+}
+
+/** Something of the user, or a job that runs: more than what a chat only shows. */
+const hasWork = ({ draft, images, uploading, sent, stopping, held, choices, unsureAnswer }: ChatSession): boolean =>
+  draft !== '' || images.length + uploading + sent.length > 0 || stopping || held !== null || unsureAnswer !== null || Object.keys(choices).length > 0
+
+/** `session` with what is stored of `handle`: another window can have written that last. */
+function withStored(handle: string, session: ChatSession): ChatSession {
+  const isNewest = (key: string, held: string) => unsaved.has(key) || (localStorage.getItem(key) ?? '') === held
+  return {
+    ...session,
+    draft: isNewest(draftKey(handle), session.draft) ? session.draft : localStorage.getItem(draftKey(handle)) ?? '',
+    images: isNewest(imagesKey(handle), toJson(session.images)) ? session.images : loadList<string>(imagesKey(handle)),
+    sent: isNewest(sentKey(handle), toJson(session.sent)) ? session.sent : loadSent(handle),
+  }
+}
+
+/** Take what this window holds of `handle`, and with `isStored` what the browser stores of it. */
+function takeOut(handle: string, isStored: boolean) {
+  const owner = owners.get(handle)
+  const session = isStored ? withStored(handle, getChatSession(handle)) : sessions.get(handle)
+  if (isStored) for (const keyOf of [draftKey, sentKey, imagesKey, uploadingKey]) save(keyOf(handle), '')
+  sessions.delete(handle)
+  owners.delete(handle)
+  return { session, owner }
+}
+
+/** All of both: nothing that the user wrote is replaced. */
+function join(present: ChatSession, moved: ChatSession): ChatSession {
+  return {
+    ...present,
+    draft: joinDraft(present.draft, moved.draft),
+    images: [...present.images, ...moved.images],
+    uploading: present.uploading + moved.uploading,
+    sent: [...present.sent.filter(m => !moved.sent.some(({ id }) => id === m.id)), ...moved.sent],
+    stopping: present.stopping || moved.stopping,
+    held: present.held ?? moved.held,
+    choices: { ...moved.choices, ...present.choices },
+    unsureAnswer: present.unsureAnswer ?? moved.unsureAnswer,
+    page: present.page ?? moved.page,
+    place: present.place ?? moved.place,
+  }
+}
+
+/** Sessions have new names (old name → new name). `stored` are the renames for which this
+ *  window moves what the browser stores: all windows share that, and one moves it. More than
+ *  one source can report a rename: a name with nothing replaces nothing. */
+export function renameChatSessions(renames: ReadonlyMap<string, string>, stored: ReadonlyMap<string, string>): void {
+  // All are taken out first: a new name can be the old name of another one.
+  const moves = [...renames].map(([from, to]) => ({ to, isStored: stored.get(from) === to, ...takeOut(from, stored.get(from) === to) }))
+  for (const { to, isStored, session, owner } of moves) {
+    if (owner) {
+      owner.name = to
+      owners.set(to, owner)
+    }
+    if (!session) continue
+    const present = withStored(to, getChatSession(to))
+    sessions.set(to, present)
+    if (!hasWork(session)) updateChatSession(to, () => ({ page: present.page ?? session.page, place: present.place ?? session.place }))
+    else if (isStored) updateChatSession(to, () => (hasWork(present) ? join(present, session) : session))
+    else sessions.set(to, { ...join(present, session), draft: present.draft, images: present.images })
+  }
+  for (const listener of listeners) listener()
+}
+
 /** Show the end of the chat, now or when it opens. */
 export const showChatEnd = (handle: string): void =>
   updateChatSession(handle, ({ endRequests }) => ({ place: null, endRequests: endRequests + 1 }))

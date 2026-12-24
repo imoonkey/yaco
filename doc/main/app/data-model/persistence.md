@@ -134,7 +134,7 @@ a terminal OSC reply — which is why the snippet never emits raw control bytes.
 
 ### `${YACO_HOME}/ui-state/pinned-sessions.json`
 
-Per-project ordered list of pinned session names. Shape: `{ [projectName]: string[] }`. Mutex-protected writes via `server/src/lib/ui-state.ts`, which replaces each file by a rename, so a read during a write sees the old or the new file. Order is preserved across devices.
+Per-project ordered list of pinned session names. Shape: `{ [projectName]: string[] }`. Mutex-protected writes via `server/src/lib/ui-state.ts`, which replaces each file by a rename, so a read during a write sees the old or the new file. Order is preserved across devices. A renamed session keeps its place: the attention engine replaces the name when the old one is gone, and sends `ui-state:changed`.
 
 ### `${YACO_HOME}/ui-state/unread-watermarks.json`
 
@@ -232,6 +232,7 @@ State is split between server files (shared across devices via REST + SSE) and `
 - Workspace group tree (editor-tab payload) + per-instance terminal bindings / MRU + active group (`yaco-workspace:<project>`)
 - Editor drafts, keyed by path (`yaco-drafts:<project>`)
 - `mobilePane` selection
+- Provider id and project of each session by its name, of the last poll of any window (`yaco-session-ids`), so that a rename from before a reload is found, and one window moves the stored chat draft
 - Theme
 
 ### REST endpoints
