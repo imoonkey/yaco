@@ -57,18 +57,19 @@ export type _SessionsResourceIsExplicit = Expect<Equal<WorkspaceSessionsResource
   refresh: () => Promise<void>
 }>>
 
-// jsdom lacks EventSource; the useSSE singleton constructs one when
+// jsdom has no server for a WebSocket; the useSSE singleton constructs one when
 // usePinnedSessions registers its 'ui-state:changed' listener.
-class FakeEventSource {
+class FakeWebSocket {
   static readonly CONNECTING = 0
   static readonly OPEN = 1
-  static readonly CLOSED = 2
+  static readonly CLOSING = 2
+  static readonly CLOSED = 3
   readonly url: string
-  readyState = FakeEventSource.CONNECTING
+  readyState = FakeWebSocket.CONNECTING
   constructor(url: string) { this.url = url }
   addEventListener(): void {}
   removeEventListener(): void {}
-  close(): void { this.readyState = FakeEventSource.CLOSED }
+  close(): void { this.readyState = FakeWebSocket.CLOSED }
 }
 
 let fetchSpy: ReturnType<typeof vi.fn>
@@ -110,7 +111,7 @@ function makeOpts() {
 
 describe('useWorkspaceData single-poller composition', () => {
   beforeEach(() => {
-    vi.stubGlobal('EventSource', FakeEventSource)
+    vi.stubGlobal('WebSocket', FakeWebSocket)
     installFetch()
   })
   afterEach(() => {
@@ -176,7 +177,7 @@ describe('useWorkspaceData — sessions decoupled from the worktree', () => {
   const WT = '/tmp/res-proj/.yaco/worktrees/wt'
 
   beforeEach(() => {
-    vi.stubGlobal('EventSource', FakeEventSource)
+    vi.stubGlobal('WebSocket', FakeWebSocket)
     installFetch()
   })
   afterEach(() => {

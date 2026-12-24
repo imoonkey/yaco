@@ -9,7 +9,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
 import type { FileNode } from '../../types'
 
-// useFileTree wires useSSERefresh (opens an EventSource jsdom lacks). Stub it.
+// useFileTree wires useSSERefresh (opens a WebSocket). Stub it.
 vi.mock('../useSSE', () => ({
   useSSERefresh: () => {},
   addSSEListener: () => () => {},

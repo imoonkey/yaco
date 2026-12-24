@@ -45,6 +45,7 @@ import { startLiveText, stopLiveText } from './lib/live-text-lease.js'
 import { startAttentionEngine, stopAttentionEngine } from './lib/attention-runtime.js'
 import { isKeyLocked, withKeyedLock } from './lib/keyed-lock.js'
 import { emitRefresh } from './lib/notify.js'
+import { sendNotifications } from './lib/notify-socket.js'
 import { fail } from './lib/response.js'
 import { gzipJson } from './middleware/gzip-json.js'
 import { initWeChat, shutdownWeChat } from './lib/wechat/index.js'
@@ -309,6 +310,7 @@ const voiceWss = new WebSocketServer({
   maxPayload: CODEX_VOICE_MAX_PENDING_BYTES,
 })
 const voiceBridge = createCodexVoiceStreamBridge()
+const notifyWss = new WebSocketServer({ noServer: true, maxPayload: 1024 })
 type PtySubscription = ReturnType<Pty['onData']>
 
 type TerminalConnection = {
@@ -388,6 +390,11 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
     voiceWss.handleUpgrade(req, socket, head, (ws) => {
       voiceBridge.accept(ws)
     })
+    return
+  }
+
+  if (url.pathname === '/ws/notifications') {
+    notifyWss.handleUpgrade(req, socket, head, sendNotifications)
     return
   }
 

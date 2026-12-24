@@ -11,7 +11,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
 
-// useFileState wires useSSERefresh (opens an EventSource jsdom lacks). Stub it and
+// useFileState wires useSSERefresh (opens a WebSocket). Stub it and
 // capture the 'filetree' callback so a test can drive an SSE refetch manually.
 let sseCallback: (() => void) | null = null
 vi.mock('../useSSE', () => ({

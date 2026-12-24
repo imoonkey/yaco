@@ -10,8 +10,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, cleanup } from '@testing-library/react'
 
-// useWorkspaceState pulls in useFileState → useSSERefresh, which opens an
-// EventSource the jsdom environment lacks. Stub the SSE surface so the hook mounts.
+// useWorkspaceState pulls in useFileState → useSSERefresh, which opens a
+// WebSocket. Stub the SSE surface so the hook mounts.
 vi.mock('../useSSE', () => ({
   useSSERefresh: () => {},
   addSSEListener: () => () => {},

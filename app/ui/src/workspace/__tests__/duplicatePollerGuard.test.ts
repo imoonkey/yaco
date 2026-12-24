@@ -2,7 +2,7 @@
 //
 // Characterization: the workspace composition mounts exactly one owner per
 // pollable concern — one sessions poller, one git poller, one filetree owner —
-// and shares a single process-wide SSE EventSource ("one SSE path").
+// and shares a single process-wide SSE WebSocket ("one SSE path").
 //
 // This pins the phase-0 invariant the panel-extraction refactor must preserve.
 // After phase 3h the owners are provider-level (always mounted; they survive
@@ -45,15 +45,16 @@ const voice = {
 
 const PROJECT = 'guard-proj'
 
-// --- jsdom lacks EventSource; the real useSSE singleton constructs one on mount.
+// --- jsdom has no server for a WebSocket; the real useSSE singleton constructs one on mount.
 // Track every construction so we can assert a genuine 0 -> 1 per test. ---
-const esInstances: FakeEventSource[] = []
-class FakeEventSource {
+const esInstances: FakeWebSocket[] = []
+class FakeWebSocket {
   static readonly CONNECTING = 0
   static readonly OPEN = 1
-  static readonly CLOSED = 2
+  static readonly CLOSING = 2
+  static readonly CLOSED = 3
   readonly url: string
-  readyState = FakeEventSource.CONNECTING
+  readyState = FakeWebSocket.CONNECTING
   onerror: ((ev: unknown) => void) | null = null
   constructor(url: string) {
     this.url = url
@@ -62,7 +63,7 @@ class FakeEventSource {
   addEventListener(): void {}
   removeEventListener(): void {}
   close(): void {
-    this.readyState = FakeEventSource.CLOSED
+    this.readyState = FakeWebSocket.CLOSED
   }
 }
 
@@ -124,7 +125,7 @@ function workspaceProps() {
 describe('duplicate-poller / single-SSE guard', () => {
   beforeEach(() => {
     esInstances.length = 0
-    vi.stubGlobal('EventSource', FakeEventSource)
+    vi.stubGlobal('WebSocket', FakeWebSocket)
     // The real editor tab bar observes its scroll container; jsdom has none.
     vi.stubGlobal('ResizeObserver', class {
       observe(): void {}
@@ -139,7 +140,7 @@ describe('duplicate-poller / single-SSE guard', () => {
     // Force the useSSE singleton's connection closed so the next test's first
     // consumer reopens it: getSource() reuses `source` only while its readyState
     // !== CLOSED, so marking CLOSED guarantees a fresh 0 -> 1 next test.
-    for (const es of esInstances) es.readyState = FakeEventSource.CLOSED
+    for (const es of esInstances) es.readyState = FakeWebSocket.CLOSED
     esInstances.length = 0
     vi.clearAllMocks()
   })
@@ -159,7 +160,7 @@ describe('duplicate-poller / single-SSE guard', () => {
 
     // …and that render opens exactly one SSE stream (0 -> 1 this test).
     expect(esInstances).toHaveLength(1)
-    expect(esInstances[0].url).toBe('/api/notifications/stream?scoped=1')
+    expect(esInstances[0].url).toMatch(/\/ws\/notifications$/)
   })
 
   it('counter detects a duplicate filetree owner (non-vacuous)', async () => {
@@ -207,7 +208,7 @@ describe('duplicate-poller / single-SSE guard', () => {
 
     // One stream, one URL, never re-opened by additional consumers.
     expect(esInstances).toHaveLength(1)
-    expect(esInstances[0].url).toBe('/api/notifications/stream?scoped=1')
-    expect(esInstances[0].readyState).not.toBe(FakeEventSource.CLOSED)
+    expect(esInstances[0].url).toMatch(/\/ws\/notifications$/)
+    expect(esInstances[0].readyState).not.toBe(FakeWebSocket.CLOSED)
   })
 })

@@ -42,7 +42,7 @@ Hono-based Node.js backend serving HTTP API, terminal and voice WebSockets, SSE 
    - `startProjectWatchers()` — global session/project watchers (which wake the attention engine on session/task writes), then recursive project watchers
    - `startAttentionEngine()` — Facet B: boot reconciliation (id-scan `events.jsonl` for open ACT conditions) + change-driven edge detection + the 60s safety tick. Started **after** the watchers so their notify hooks reach a live engine
    - `startScheduler()`, the cleanup of old uploads (then each hour), and the channels that are on
-7. Attach separate no-server WebSocket handlers for terminal connections and the exact `/ws/voice/codex` bridge
+7. Attach separate no-server WebSocket handlers for terminal connections, the server events (`/ws/notifications`) and the exact `/ws/voice/codex` bridge
 
 Runtime watchers intentionally start only after the port bind succeeds. A duplicate `tsx watch` child that loses the `:3001` race exits without installing recursive project watchers, so it cannot consume inotify slots or starve the critical `${YACO_HOME:-~/.yaco}/sessions` watcher.
 

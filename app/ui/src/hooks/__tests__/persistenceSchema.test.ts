@@ -12,7 +12,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act, cleanup } from '@testing-library/react'
 
-// useWorkspaceState → useFileState → useSSERefresh opens an EventSource jsdom lacks.
+// useWorkspaceState → useFileState → useSSERefresh opens a WebSocket.
 vi.mock('../useSSE', () => ({ useSSERefresh: () => {}, addSSEListener: () => () => {} }))
 
 import { loadDraftsByWorktree, usePersistence } from '../usePersistence'

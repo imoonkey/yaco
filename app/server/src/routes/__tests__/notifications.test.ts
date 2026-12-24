@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { broadcastChange, emitRefresh } from '../../lib/notify'
+import { broadcastChange, emitRefresh, EVENT_BYTES, MAX_UNSENT_BYTES } from '../../lib/notify'
 import { SSE_HEARTBEAT_MS } from '../../lib/constants'
-import { EVENT_BYTES, MAX_UNSENT_BYTES, notificationRoutes } from '../notifications'
+import { notificationRoutes } from '../notifications'
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })

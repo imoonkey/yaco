@@ -15,17 +15,18 @@ import {
   groupOf, groupCount, editorTabsInGroup, terminalTabsInGroup,
 } from '../panelLayoutModel'
 
-// jsdom lacks EventSource; the useSSE singleton constructs one when useFileState
+// jsdom has no server for a WebSocket; the useSSE singleton constructs one when useFileState
 // registers its 'filetree'/'git' refresh listeners.
-class FakeEventSource {
+class FakeWebSocket {
   static readonly CONNECTING = 0
   static readonly OPEN = 1
-  static readonly CLOSED = 2
+  static readonly CLOSING = 2
+  static readonly CLOSED = 3
   readonly url: string
-  readyState = FakeEventSource.CONNECTING
+  readyState = FakeWebSocket.CONNECTING
   constructor(url: string) { this.url = url }
   addEventListener(): void {}
-  close(): void { this.readyState = FakeEventSource.CLOSED }
+  close(): void { this.readyState = FakeWebSocket.CLOSED }
 }
 
 /** Count content GETs per path so the preview gate's no-double-fetch is observable. */
@@ -45,7 +46,7 @@ const contentFetchCount = (path: string): number => contentFetches.filter((p) =>
 
 beforeEach(() => {
   localStorage.clear()
-  vi.stubGlobal('EventSource', FakeEventSource)
+  vi.stubGlobal('WebSocket', FakeWebSocket)
   installFetch()
 })
 afterEach(() => {
