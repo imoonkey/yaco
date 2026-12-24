@@ -108,7 +108,7 @@ export function ProjectList({
                 {sc && sc.total > 0 && (
                   <span
                     className="text-ui-md tabular-nums"
-                    style={{ color: 'var(--sol-text-faint)' }}
+                    style={{ color: isActive ? 'var(--sol-text)' : 'var(--sol-text-faint)' }}
                     title={`${sc.active} active / ${sc.total} total sessions`}
                   >
                     {sc.active}/{sc.total}

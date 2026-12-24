@@ -37,7 +37,7 @@ Solarized, light and dark. The gray scale (base03 to base3) is the original one 
 | violet | `#565BB0` | `#9CA0E6` | Syntax, terminal |
 | blue | `#1A6AA8` | `#5FB0EA` | Selected, links |
 | cyan | `#19746C` | `#45BDB3` | A session works |
-| green | `#5F6F00` | `#A3B82A` | Added, syntax |
+| green | `#586700` | `#A3B82A` | Added, syntax |
 
 Each accent is at least 4.5:1 on the editor and the sidebar surface. Text on a filled accent (badge, pressed toggle, danger button) is `--sol-editor-bg`: it is light in the light theme and dark in the dark theme. `--sol-accent` (`#1F74B5` in both themes) is the fill of a primary button, and its text is `--sol-base3`. Text and icons use `--sol-blue`, never `--sol-accent`.
 
@@ -123,7 +123,7 @@ All UI font sizes flow from one named scale, declared as `@theme static` in `ind
 
 ### Terminal Contrast Floor
 
-xterm moves each text color that is below 3:1 (Codex: 5:1) on its own background: `minimumContrastRatio` in `providerUi.ts`.
+xterm moves each text color that is below 3:1 (Codex: 5:1) on its own background, and dim text below half of that: `minimumContrastRatio` in `providerUi.ts`.
 
 ## Iconography
 

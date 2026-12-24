@@ -59,7 +59,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
         aria-pressed={layout === 'stacked'}
         style={{
           backgroundColor: layout === 'stacked' ? 'color-mix(in srgb, var(--sol-accent) 15%, transparent)' : 'transparent',
-          color: layout === 'stacked' ? 'var(--sol-blue)' : 'var(--sol-text)',
+          color: layout === 'stacked' ? 'var(--sol-text-dark)' : 'var(--sol-text)',
           border: `1px solid ${layout === 'stacked' ? 'color-mix(in srgb, var(--sol-accent) 40%, transparent)' : 'var(--sol-border)'}`,
         }}
       >
@@ -71,7 +71,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
         aria-pressed={layout === 'gantt'}
         style={{
           backgroundColor: layout === 'gantt' ? 'color-mix(in srgb, var(--sol-accent) 15%, transparent)' : 'transparent',
-          color: layout === 'gantt' ? 'var(--sol-blue)' : 'var(--sol-text)',
+          color: layout === 'gantt' ? 'var(--sol-text-dark)' : 'var(--sol-text)',
           border: `1px solid ${layout === 'gantt' ? 'color-mix(in srgb, var(--sol-accent) 40%, transparent)' : 'var(--sol-border)'}`,
         }}
       >
@@ -93,7 +93,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
             aria-pressed={active}
             style={{
               backgroundColor: active ? 'color-mix(in srgb, var(--sol-accent) 15%, transparent)' : 'transparent',
-              color: active ? 'var(--sol-blue)' : 'var(--sol-text)',
+              color: active ? 'var(--sol-text-dark)' : 'var(--sol-text)',
               border: `1px solid ${active ? 'color-mix(in srgb, var(--sol-accent) 40%, transparent)' : 'var(--sol-border)'}`,
             }}
           >

@@ -77,7 +77,7 @@
   --sol-violet:  #565bb0;
   --sol-blue:    #1a6aa8;
   --sol-cyan:    #19746c;
-  --sol-green:   #5f6f00;
+  --sol-green:   #586700;
   --sol-focus-border: #1f74b5;
   --sol-input-bg: #efe7d2;
   --sol-border: #ddd4bc;
@@ -106,7 +106,7 @@
   --sol-editor-widget-bg: #f4eddb;
   --sol-editor-linenum-active: #264854;
   --sol-search-match-bg: #dfca8866;
-  /* Syntax highlighting semantic vars (light: base1=comment, base01=emphasis) */
+  /* Syntax highlighting semantic vars (light) */
   --sol-syntax-comment: #52666b;
   --sol-syntax-modifier: #586e75;
   /* Markdown preview semantic vars (light) */
@@ -116,7 +116,7 @@
   --sol-preview-heading: #073642;
   --sol-preview-heading-border: rgba(0, 0, 0, 0.18);
   /* Git diff status tints */
-  --sol-diff-add: #38734a;
+  --sol-diff-add: #2d603d;
   --sol-diff-del: #a33608;
 }
 
@@ -168,7 +168,7 @@
   --sol-editor-widget-bg: #00212b;
   --sol-editor-linenum-active: #d5d6ca;
   --sol-search-match-bg: #005a6f;
-  /* Syntax highlighting semantic vars (dark: base01=comment, base1=emphasis) */
+  /* Syntax highlighting semantic vars (dark) */
   --sol-syntax-comment: #8aa0a7;
   --sol-syntax-modifier: #93a1a1;
   /* Markdown preview semantic vars (dark) */

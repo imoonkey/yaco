@@ -358,7 +358,7 @@ function ToggleBtn({ label, active, title, onClick }: { label: string; active: b
       className="px-1 py-0 rounded text-ui-xs font-mono cursor-pointer transition-colors"
       style={{
         backgroundColor: active ? 'color-mix(in srgb, var(--sol-blue) 15%, transparent)' : 'transparent',
-        color: active ? 'var(--sol-blue)' : 'var(--sol-text-faint)',
+        color: active ? 'var(--sol-text-dark)' : 'var(--sol-text-faint)',
         border: active ? '1px solid color-mix(in srgb, var(--sol-blue) 31%, transparent)' : '1px solid var(--sol-border)',
       }}
     >
