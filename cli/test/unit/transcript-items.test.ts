@@ -656,6 +656,13 @@ describe("limits", () => {
     expect(drawn[gap]).toBe(`… [${missing * 1000 + missing - 1} characters not shown]`);
   });
 
+  it("keeps both ends of a change of very many lines", () => {
+    const content = Array.from({ length: 400_000 }, (_, i) => `row ${i}`).join("\n");
+    const diff = added(content) as { text: string; added: number };
+    expect(diff.added).toBe(400_000);
+    expect(diff.text).toMatch(/^add \/r\/a\n\+row 0\n[\s\S]*… \[\d+ characters not shown\][\s\S]*\+row 399999$/);
+  });
+
   it("does not cut a long line of a diff that fits", () => {
     const line = `${"z".repeat(1000)}END`;
     expect(added(line)).toEqual({ text: `add /r/a\n+${line}`, added: 1, removed: 0 });

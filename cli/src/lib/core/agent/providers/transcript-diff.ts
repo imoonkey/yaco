@@ -37,19 +37,27 @@ function fitting(lines: string[], max: number): number {
   return over === -1 ? lines.length : over;
 }
 
+const shorten = (line: string): string =>
+  (line.length <= LINE_HEAD_MAX + LINE_TAIL_MAX + 40 ? line : cut(line, LINE_HEAD_MAX, line.length - LINE_TAIL_MAX, ""));
+
+/** The size of `lines` with a line end between two. */
+const sizeOf = (lines: string[]): number => lines.reduce((size, line) => size + line.length + 1, -1);
+
 /** The first and the last lines, so that each keeps its sign. Long lines are cut first,
  *  and are then shorter than each part. The count is that of the original lines. */
 function diffText(lines: string[]): string {
-  const whole = lines.join("\n");
-  if (whole.length <= TEXT_MAX) return whole;
-  const shown = lines.map((line) => (line.length <= LINE_HEAD_MAX + LINE_TAIL_MAX + 40
-    ? line
-    : cut(line, LINE_HEAD_MAX, line.length - LINE_TAIL_MAX, "")));
-  if (shown.join("\n").length <= TEXT_MAX) return shown.join("\n");
-  const head = fitting(shown, HEAD_MAX);
-  const tail = lines.length - fitting(shown.toReversed(), TAIL_MAX);
-  const missing = lines.slice(head, tail).join("\n").length;
-  return [...shown.slice(0, head), `… [${missing} characters not shown]`, ...shown.slice(tail)].join("\n");
+  if (sizeOf(lines) <= TEXT_MAX) return lines.join("\n");
+  // Each line has a line end, so a part has no more lines than characters.
+  if (lines.length <= TEXT_MAX) {
+    const shown = lines.map(shorten);
+    if (sizeOf(shown) <= TEXT_MAX) return shown.join("\n");
+  }
+  const first = lines.slice(0, HEAD_MAX).map(shorten);
+  const last = lines.slice(-TAIL_MAX).map(shorten);
+  const head = fitting(first, HEAD_MAX);
+  const tail = fitting(last.toReversed(), TAIL_MAX);
+  const missing = sizeOf(lines.slice(head, lines.length - tail));
+  return [...first.slice(0, head), `… [${missing} characters not shown]`, ...last.slice(last.length - tail)].join("\n");
 }
 
 /** A diff of `lines`, each with its sign. A heading or `@@` line has another first
