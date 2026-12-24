@@ -186,8 +186,8 @@ function olderReader(file: FileHandle, start: number, parse: RecordParser): Read
   let limit = start;
   return async () => {
     const records: LogRecord[] = [];
-    const from = limit;
     while (records.length === 0 && limit > 0) {
+      const from = limit;
       const range = await scanBackward(file, limit, (bytes, offset) => {
         records.push(...parse(bytes, offset));
         return from === start ? records.length >= FIRST_LOOK : from - offset >= CHUNK_BYTES;

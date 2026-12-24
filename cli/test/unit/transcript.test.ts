@@ -310,15 +310,17 @@ describe("log lookup", () => {
       expect(foldersOf(await read(undefined, codex))).toEqual([null]);
     });
 
-    it("reads each part of the log about once, however many texts look for a command", async () => {
-      const older = RUN + filler(1024).repeat(9000);
-      write(older + SAY.repeat(3000));
+    it.each<[string, string, string, string | null]>([
+      ["many texts that look for a command", RUN + filler(1024).repeat(9000), SAY.repeat(3000), null],
+      ["a run of blank lines", filler(300_000) + RUN + "\n".repeat(262_656) + "{}\n".repeat(8), SAY, "doc"],
+    ])("reads each part of the log about once for %s", async (_name, older, texts, folder) => {
+      write(older + texts);
       const handle = await open(log, "a");
       const reads = vi.spyOn(Object.getPrototypeOf(handle) as typeof handle, "read");
       await handle.close();
       try {
         const page = await read({ after: older.length }, codex);
-        expect(new Set(foldersOf(page))).toEqual(new Set([null]));
+        expect(new Set(foldersOf(page))).toEqual(new Set([folder]));
         const calls = reads.mock.calls as unknown as [Buffer, number, number][];
         const bytes = calls.reduce((sum, [, , length]) => sum + length, 0);
         expect(bytes).toBeLessThan(2.5 * page.end);
