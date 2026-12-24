@@ -139,6 +139,45 @@ describe("claude records", () => {
       .toEqual([{ kind: "notice", text: 'Background command "make 2>&1" completed' }]);
   });
 
+  describe("a subagent", () => {
+    const call = (name: string, input: object) => claudeAssistant({ type: "tool_use", id: "toolu_1", name, input });
+    const result = (toolUseResult: unknown, isError = false) =>
+      claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", content: "text", is_error: isError }], { toolUseResult });
+    const ends = (status: string, summary: string, rest = "") => claudeUser(
+      `<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<status>${status}</status>\n<summary>${summary}</summary>\n${rest}</task-notification>`,
+    );
+
+    it("starts with a call of `Agent`, or `Task` in an old log", () => {
+      const start = { kind: "subagent", callId: "toolu_1", name: "Look at it", role: "Explore" };
+      for (const name of ["Agent", "Task"]) {
+        expect(call(name, { description: "Look at it", prompt: "Go.", subagent_type: "Explore" })).toEqual([start]);
+      }
+      expect(call("Agent", { description: "Look", prompt: "Go." })).toEqual([{ kind: "subagent", callId: "toolu_1", name: "Look" }]);
+    });
+
+    it("ends with the result, or goes on in the background", () => {
+      const text = { kind: "tool_result", callId: "toolu_1", text: "text" };
+      const state = { kind: "subagent_state", agentId: "a1", callId: "toolu_1" };
+      expect(result({ status: "completed", agentId: "a1", totalDurationMs: 5000 }))
+        .toEqual([{ ...text, isError: false }, { ...state, state: "done", durationMs: 5000 }]);
+      expect(result({ status: "async_launched", isAsync: true, agentId: "a1" }))
+        .toEqual([{ ...text, isError: false }, { ...state, state: "running" }]);
+      expect(result("Error: no such agent", true)).toEqual([{ ...text, isError: true }]);
+      expect(result({ success: true, resumedAgentId: "a1" })[1]).toEqual({ kind: "subagent_state", agentId: "a1", state: "running" });
+    });
+
+    it("a notification ends it, but not while it waits for its own background work", () => {
+      const state = { kind: "subagent_state", agentId: "a1", callId: "toolu_1" };
+      const rest = "<result>I saw <status>failed</status></result>\n<usage><duration_ms>7000</duration_ms></usage>\n";
+      expect(ends("completed", 'Agent "x" finished', rest))
+        .toEqual([{ kind: "notice", text: 'Agent "x" finished' }, { ...state, state: "done", durationMs: 7000 }]);
+      expect(ends("failed", 'Agent "x" failed: limit')[1]).toEqual({ ...state, state: "failed" });
+      expect(ends("killed", 'Agent "x" was stopped by user')[1]).toEqual({ ...state, state: "stopped" });
+      expect(ends("completed", 'Agent "x" is waiting on its own background work', rest)[1]).toEqual({ ...state, state: "running" });
+      expect(ends("completed", 'Background command "x" completed')).toHaveLength(1);
+    });
+  });
+
   it("interrupt, during a reply and during a tool", () => {
     expect(claudeUser([{ type: "text", text: "[Request interrupted by user]" }])).toEqual([{ kind: "interrupted" }]);
     expect(claudeUser([{ type: "text", text: "[Request interrupted by user for tool use]" }]))
@@ -514,12 +553,16 @@ describe("codex records", () => {
     expect(codexItem({ type: "Plan", id: "p", text: "1. Fix it" })).toEqual([{ kind: "assistant", text: "1. Fix it" }]);
   });
 
-  it("sub-agent: its start and end, not the talk with it", () => {
+  it("subagent: where it starts, and what it does from then on", () => {
     const activity = (kind: string) => codexItem({ type: "SubAgentActivity", id: "s", kind, agent_thread_id: "t-2", agent_path: "/root/walls" });
-    expect(activity("started")).toEqual([{ kind: "info", text: "Sub-agent walls started" }]);
-    expect(activity("completed")).toEqual([{ kind: "info", text: "Sub-agent walls completed" }]);
-    expect(activity("interrupted")).toEqual([{ kind: "info", text: "Sub-agent walls interrupted" }]);
-    expect(activity("interacted")).toEqual([]);
+    expect(activity("started")).toEqual([
+      { kind: "subagent", callId: "s", name: "walls", agentId: "t-2" },
+      { kind: "subagent_state", agentId: "t-2", callId: "s", state: "running" },
+    ]);
+    expect(activity("completed")).toEqual([{ kind: "subagent_state", agentId: "t-2", state: "done" }]);
+    expect(activity("interrupted")).toEqual([{ kind: "subagent_state", agentId: "t-2", state: "stopped" }]);
+    expect(activity("interacted")).toEqual([{ kind: "subagent_state", agentId: "t-2", state: "running" }]);
+    expect(activity("paused")).toEqual([{ kind: "info", text: "Subagent walls paused" }]);
   });
 
   it("an item of a type that is not known says so", () => {

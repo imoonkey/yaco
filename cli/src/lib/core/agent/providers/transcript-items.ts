@@ -34,6 +34,11 @@ export type ChatContent =
   | { kind: "info"; text: string; answers?: string[] }
   /** What another agent sent. It starts a turn, as a message of the user does. */
   | { kind: "agent"; from: string; text: string }
+  /** The agent started a subagent. `agentId` is absent when only a later record tells it. */
+  | { kind: "subagent"; callId: string; name: string; role?: string; agentId?: string }
+  /** What a subagent does from here on. It draws nothing: it changes the row of the subagent.
+   *  `callId` is the call that started it, if the record names one. */
+  | { kind: "subagent_state"; agentId: string; callId?: string; state: SubagentState; durationMs?: number }
   | { kind: "interrupted" }
   /** The turn before it is over, after `durationMs` of work. */
   | { kind: "turn_end"; durationMs: number }
@@ -48,6 +53,8 @@ export type ChatContent =
       path?: string;
     }
   | ({ kind: "tool_result"; callId: string; text: string; isError: boolean } & ResultFacts);
+
+export type SubagentState = "running" | "done" | "failed" | "stopped";
 
 /** What a log can say about a result apart from its text. */
 interface ResultFacts {
@@ -72,6 +79,8 @@ export interface LineLink {
 }
 
 export interface LineContent extends LineLink {
+  /** A copy from the log of the parent, in front of the own records of a subagent. */
+  isCopied?: true;
   ts: string | null;
   contents: ChatContent[];
   context: SessionContext;
@@ -100,7 +109,7 @@ function lineParser(
       const ts = typeof entry.timestamp === "string" ? entry.timestamp : null;
       return { ts, ...linkOf(entry), contents: contentsOf(entry), context: contextOf(entry) };
     } catch {
-      return { ts: null, contents: [], context: {} };
+      return NO_CONTENT;
     }
   };
 }
@@ -246,7 +255,7 @@ function claudeUserText(raw: string): ChatContent[] {
     return message("notice", stripAnsi([tagText(text, "bash-stdout"), tagText(text, "bash-stderr")].filter(Boolean).join("\n")));
   }
   if (text.startsWith("<task-notification>")) {
-    return message("notice", unescapeXml(tagText(text, "summary")));
+    return [...message("notice", unescapeXml(tagText(text, "summary"))), ...claudeSubagentEnd(text)];
   }
   // The TUI wraps a large paste in a tag; the user typed only its contents.
   return inputText(
@@ -254,8 +263,44 @@ function claudeUserText(raw: string): ChatContent[] {
   );
 }
 
+const SUBAGENT_ENDS = new Map<string, SubagentState>([["completed", "done"], ["failed", "failed"], ["killed", "stopped"], ["stopped", "stopped"]]);
+
+/** Only the notification of a subagent has a summary that starts so. One that waits for its
+ *  own background work has the status `completed` too, and goes on later. */
+function claudeSubagentEnd(notification: string): ChatContent[] {
+  const summary = tagText(notification, "summary");
+  // The result is any text, also one with tags.
+  const facts = notification.replace(/<result>[\s\S]*<\/result>/, "");
+  const state = SUBAGENT_ENDS.get(tagText(facts, "status"));
+  if (!summary.startsWith('Agent "') || !state) return [];
+  const isWaiting = summary.endsWith("is waiting on its own background work");
+  const duration = tagText(facts, "duration_ms");
+  return [{
+    kind: "subagent_state", agentId: tagText(facts, "task-id"), callId: tagText(facts, "tool-use-id"),
+    state: isWaiting ? "running" : state, ...(duration && !isWaiting && { durationMs: Number(duration) }),
+  }];
+}
+
+/** The result of the call that starts a subagent, or of a message that wakes one up. */
+function claudeSubagentState(callId: Json, result: Json): ChatContent[] {
+  if (typeof result?.resumedAgentId === "string") return [{ kind: "subagent_state", agentId: result.resumedAgentId, state: "running" }];
+  if (typeof result?.agentId !== "string") return [];
+  const state = result.status === "async_launched" ? "running" : "done";
+  const { totalDurationMs: durationMs } = result;
+  return [{ kind: "subagent_state", agentId: result.agentId, callId, state, ...(typeof durationMs === "number" && { durationMs }) }];
+}
+
+function subagent(callId: Json, name: Json, role: Json, agentId?: Json): ChatContent {
+  return {
+    kind: "subagent", callId: required(callId), name: oneLine(required(name)),
+    ...(typeof role === "string" && { role }), ...(agentId !== undefined && { agentId: required(agentId) }),
+  };
+}
+
 function claudeToolUse(block: Json): ChatContent[] {
   const { id, name, input } = block;
+  // `Task` is the old name.
+  if ((name === "Agent" || name === "Task") && typeof input?.prompt === "string") return [subagent(id, input.description ?? input.prompt, input.subagent_type)];
   const call = toolCall(
     id,
     CLAUDE_ACTIONS.get(name) ?? "other",
@@ -328,7 +373,7 @@ function claudeSystem(e: Json): ChatContent[] {
 }
 
 function claudeLink(e: Json): LineLink {
-  if (e.isSidechain || typeof e.uuid !== "string") return {};
+  if (typeof e.uuid !== "string") return {};
   if (e.type === "assistant") return { id: e.uuid, ...(typeof e.cwd === "string" && { cwd: e.cwd }) };
   const content = e.message?.content;
   const canLeave = e.type === "system" || e.type === "attachment"
@@ -344,7 +389,6 @@ function claudeLink(e: Json): LineLink {
 }
 
 function claudeContents(e: Json): ChatContent[] {
-  if (e.isSidechain) return [];
   // Before the `isMeta` test: some of these records carry that flag.
   if (e.type === "system" && e.subtype === "compact_boundary") return [COMPACTED];
   const peer = e.type === "user" ? claudePeerMessage(e.origin) : null;
@@ -357,7 +401,7 @@ function claudeContents(e: Json): ChatContent[] {
       const typed = Array.isArray(content) ? content.filter((b) => b?.type !== "tool_result") : content;
       return [
         // `toolUseResult` is of the record, and a record with an edit has one result.
-        ...results.map((b) => claudeToolResult(b, e.toolUseResult)),
+        ...results.flatMap((b) => [claudeToolResult(b, e.toolUseResult), ...claudeSubagentState(b.tool_use_id, e.toolUseResult)]),
         ...claudeUserText(userText(typed)),
       ];
     }
@@ -425,11 +469,18 @@ function codexCommandRun(item: Json): ChatContent[] {
   ];
 }
 
-/** `interacted` is talk between the agents, and would cut each tool group. */
-function codexSubAgent({ kind, agent_path: path }: Json): ChatContent[] {
-  if (kind === "interacted") return [];
-  return message("info", `Sub-agent ${required(path).split("/").at(-1)} ${required(kind)}`);
+const CODEX_SUBAGENT_STATES = new Map<string, SubagentState>([["completed", "done"], ["interrupted", "stopped"], ["interacted", "running"]]);
+
+/** `interacted` is a message to the subagent: one that ended goes on. */
+function codexSubAgent({ id, kind, agent_path: path, agent_thread_id: agentId }: Json): ChatContent[] {
+  if (kind === "started") return [subagent(id, codexSubagentName(path), undefined, agentId), { kind: "subagent_state", agentId, callId: id, state: "running" }];
+  const state = CODEX_SUBAGENT_STATES.get(kind);
+  if (state) return [{ kind: "subagent_state", agentId: required(agentId), state }];
+  return message("info", `Subagent ${codexSubagentName(path)} ${required(kind)}`);
 }
+
+/** `/root/walls` → `walls`. */
+export const codexSubagentName = (path: Json): string => required(path).split("/").at(-1)!;
 
 const QUESTION_REPLY = /^<send_user_message_question_reply>([\s\S]*)<\/send_user_message_question_reply>$/;
 
@@ -569,5 +620,18 @@ function codexLink(e: Json): LineLink {
   return item?.type === "CommandExecution" && typeof item.cwd === "string" ? { cwd: localPath(item.cwd) } : {};
 }
 
-export const parseClaudeLine: LineParser = lineParser(claudeContents, claudeContext, claudeLink);
+const NO_CONTENT: LineContent = { ts: null, contents: [], context: {} };
+
+/** Every record, also those of a subagent: its own log has no others. */
+export const parseClaudeSubagentLine: LineParser = lineParser(claudeContents, claudeContext, claudeLink);
+/** Old versions of Claude wrote its subagents into the log of the session. */
+export const parseClaudeLine: LineParser = lineParser(
+  (e) => (e.isSidechain ? [] : claudeContents(e)), claudeContext, (e) => (e.isSidechain ? {} : claudeLink(e)),
+);
 export const parseCodexLine: LineParser = lineParser(codexContents, codexContext, codexLink);
+
+/** The log of a subagent starts with records of its parent, up to the one numbered `start`. */
+export const codexSubagentParser = (start: number): LineParser => (line) => {
+  const ordinal = Number(/"ordinal":(\d+)/.exec(line.slice(0, 200))?.[1] ?? Infinity);
+  return ordinal < start ? { ...NO_CONTENT, isCopied: true } : parseCodexLine(line);
+};
