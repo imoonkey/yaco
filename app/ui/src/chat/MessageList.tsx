@@ -16,7 +16,7 @@ import type { LiveText } from './live'
 import { MarkdownText } from './MarkdownText'
 import { NoticeText } from './NoticeText'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { isCommand, lastFolder, openQuestion, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
+import { isCommand, lastFolder, openQuestion, openTurnStart, textAboveChoices, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
 import { UserText } from './UserText'
 import { WorkingLine, type Work } from './WorkingLine'
 
@@ -61,6 +61,7 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
   const blocks = useMemo(() => toBlocks(tail.items), [tail.items])
   // It stays in what the user reads, but an answer that is not shown yet closes it.
   const asked = useMemo(() => openQuestion(tail.items), [tail.items])
+  const askedItem = useMemo(() => asked && { ...asked, text: textAboveChoices(asked) }, [asked])
   const stillOpen = useMemo(() => asked !== null && openQuestion(page.items)?.key === asked.key, [asked, page.items])
   const hasOlder = page.start > 0
   const renderIn = useMemo(() => rendererByFolder(place), [place])
@@ -124,7 +125,7 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
                 ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
                 // A form for several questions has all of the text.
                 : (asked?.key !== block.key || asked.questions.length === 1)
-                  && <Message item={block.item} render={renderIn(block.item.folder)} open={openRows.has(block.key)} onToggle={setRows} />}
+                  && <Message item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} open={openRows.has(block.key)} onToggle={setRows} />}
               {asked?.key === block.key && (
                 <AsyncQuestion handle={handle} id={`${page.logId} ${asked.key}`} questions={asked.questions} onAnswer={stillOpen ? onAnswer : null} />
               )}

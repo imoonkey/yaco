@@ -1,5 +1,6 @@
 ## 2026-12-24: The questions that Codex asks by default have choices in Chat
 
+- The text does not repeat the options that are on the buttons. After the answer, the list is there again.
 - Codex by default asks and goes on with its work, with no dialog. Chat now shows the options of such a question as buttons, and several questions as one form. The answer is a normal message.
 - The session is in the bell as "Has a question" and gets a push, although it works.
 - **Fix:** `yaco agent start codex "<prompt>"` could type its `/rename` into the startup composer of Codex. It then stayed in the input box for the whole first turn, and each message was refused.

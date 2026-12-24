@@ -75,11 +75,18 @@ export const lastEvent = (page: ChatPage): ChatItem | undefined => page.items.fi
 /** The newest message with questions that nothing answers yet: neither a message of the user
  *  nor a reply in the terminal, which can also be to an older question. It outlives its turn,
  *  because the agent takes a late answer too, but not a Stop. */
-export function openQuestion(items: ChatItem[]): (ChatItem & { questions: AskedQuestion[] }) | null {
+export function openQuestion(items: ChatItem[]): (Extract<ChatItem, { kind: 'assistant' }> & { questions: AskedQuestion[] }) | null {
   const last = items.findLast(item => item.kind === 'user' || item.kind === 'interrupted' || (item.kind === 'assistant' && item.questions))
   if (last?.kind !== 'assistant') return null
   const isAnswered = items.some(item => item.kind === 'info' && item.answers?.includes(last.callId!))
   return isAnswered ? null : { ...last, questions: last.questions! }
+}
+
+/** The text to show above the buttons of one question: without the list of the options, when
+ *  the text is nothing more than the question and that list. */
+export function textAboveChoices({ text, questions }: { text: string; questions: AskedQuestion[] }): string {
+  const [{ title, options }] = questions as [AskedQuestion]
+  return text === [title, ...options.map(option => `- ${option}`)].join('\n') ? title : text
 }
 
 /** Where the turn that is under way can start: after the last one that ended. */
