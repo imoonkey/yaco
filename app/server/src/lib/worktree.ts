@@ -46,13 +46,12 @@ async function git(queue: string, cwd: string, args: string[], onRun?: (ms: numb
       else gitWaiting.set(queue, [resolve])
     })
   }
-  const start = Date.now()
   try {
-    const { stdout, error } = await readGit(cwd, args)
+    const { stdout, error, ms } = await readGit(cwd, args)
+    onRun?.(ms)
     if (error) throw error
     return stdout
   } finally {
-    onRun?.(Date.now() - start)
     const [next] = gitWaiting
     if (next) {
       const [nextQueue, calls] = next
