@@ -343,9 +343,9 @@ Hook configs written by `yaco install` use the canonical form:
   had left behind. `tools/install.sh` always passes one, so the bootstrap still
   names the prefix it just installed into.
 - Only the PATH walk is memoized, keyed on `$PATH` itself.
-- `main.ts` branches on `argv[0:2] === ['agent','hook-event']` for the hook
-  *contract* — read stdin, update state, suppress every failure, exit 0 — not
-  for load time. The dispatcher statically imports the handler either way.
+- `bin/yaco.mjs` runs `agent hook-event` from its own bundle, `dist/hook.cjs`: read
+  stdin, update state, suppress every failure, exit 0. -> See:
+  [architecture.md](architecture.md#hook-installation)
 - Ownership (`isYacoHookCommand`, `providers/hooks.ts#hookState`) is one
   vocabulary: a command containing `agent hook-event`. The merge also owns the
   shell command of the live text, which starts with `: yaco live text;`; the

@@ -317,7 +317,7 @@ parent. `archive` changes only `workset`.
 ## Locking
 
 The lock is the directory `<tasks-path>.lock.d` with one owner file in it,
-`owner-<uuid>.json`:
+`owner-<name>.json`. The name (`<pid>-<time>-<random>`) is different for each acquisition:
 
 ```json
 { "pid": 12345,
@@ -330,7 +330,7 @@ The lock is the directory `<tasks-path>.lock.d` with one owner file in it,
 `processStart` is the start time of the process in clock ticks after boot. Only Linux
 has it (`/proc/<pid>/stat`).
 
-A writer prepares the directory under a temporary name (`<tasks-path>.<uuid>.lock.d`)
+A writer prepares the directory under a temporary name (`<tasks-path>.<name>.lock.d`)
 and renames it to the lock path. The rename succeeds only over a missing or an
 empty directory, so the lock never exists without its owner. A reclaim and a
 release delete one owner file by its unique name, then the empty directory, so

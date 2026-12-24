@@ -463,7 +463,7 @@ shape should re-run those too.
 
 ```
 src/
-  main.ts                   # dispatcher; early `agent hook-event` branch (the hook contract, not a code split)
+  main.ts                   # dispatcher; `agent hook-event` runs from commands/agent/hook-event.ts#runHook
   package-root.ts           # the one package-relative expression: shipped assets + "am I the executable"
   commands/                 # per-area handlers (agent/, align/, plan/, project/, schedule/, task/, worktree/, and one file each for the others)
   lib/core/                 # shared core primitives
