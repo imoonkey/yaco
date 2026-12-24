@@ -92,7 +92,7 @@ export function VoiceControl({
       aria-busy={visual === 'processing'}
     >
       {visual === 'processing' ? (
-        <LoaderCircle size={14} aria-hidden="true" style={{ animation: 'voice-spin 0.8s linear infinite' }} />
+        <LoaderCircle size={14} aria-hidden="true" style={{ animation: 'spinner 0.8s linear infinite' }} />
       ) : visual === 'recording' ? (
         <Square size={12} aria-hidden="true" fill="currentColor" />
       ) : (
