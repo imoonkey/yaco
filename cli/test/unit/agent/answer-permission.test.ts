@@ -133,7 +133,9 @@ describe.each<[Provider, string]>([["claude", "1"], ["codex", "y"]])("%s", (prov
 
   it("a dialog that changes at any look before the key gets none", async () => {
     for (let at = 1; at <= 4; at++) {
+      await fire("PostToolUse", tui, "call-1");
       await start(provider);
+      expect(view()).toMatchObject({ answerable: true });
       const other = new FakePermission(provider, command("rm -rf /"));
       let looks = 0;
       m.screen = () => (++looks >= at ? other : tui).screen();
@@ -141,7 +143,6 @@ describe.each<[Provider, string]>([["claude", "1"], ["codex", "y"]])("%s", (prov
       await expect(decide("allow"), `look ${at}`).rejects.toEqual(CONFLICT);
       expect(other.keys, `look ${at}`).toEqual([]);
       expect(readResultsSync("worker"), `look ${at}`).toEqual([]);
-      await fire("PostToolUse", tui, "call-1");
     }
   });
 
@@ -173,11 +174,11 @@ describe.each<[Provider, string]>([["claude", "1"], ["codex", "y"]])("%s", (prov
     expect(keys).toBe(1);
   });
 
-  it("a box that shows for one look only does not confirm it", async () => {
+  it("a box that shows for a short time only does not confirm it", async () => {
     let looks = 0;
-    m.press = () => { m.screen = () => (++looks === 1 ? `${"─".repeat(9)}\n${provider === "codex" ? "\x1b[1m›\x1b[0m " : "❯ "}\n${"─".repeat(9)}` : tui.screen()); };
+    m.press = () => { m.screen = () => (++looks <= 5 ? `${"─".repeat(9)}\n${provider === "codex" ? "\x1b[1m›\x1b[0m " : "❯ "}\n${"─".repeat(9)}` : tui.screen()); };
     await expect(decide("allow")).rejects.toEqual(UNKNOWN);
-    expect(looks).toBeGreaterThan(2);
+    expect(looks).toBeGreaterThan(6);
   });
 
   it.each([["allow", "confirmed"], ["deny", "unknown"]] as const)("a call that ran makes an open %s %s", async (decision, state) => {
@@ -217,6 +218,18 @@ describe.each<[Provider, string]>([["claude", "1"], ["codex", "y"]])("%s", (prov
     expect(view()).toMatchObject({ id: second!.id, agentType: "general-purpose", answerable: true });
     await decide("deny");
     expect(two!.taken).toBe("denied");
+  });
+
+  it("the answer to a later agent does not change what the session waits for", async () => {
+    await fire("PostToolUse", tui, "call-1");
+    const [one, two] = ["echo one", "echo two"].map((text) => new FakePermission(provider, command(text), { agentType: "general-purpose" }));
+    await ask(one!, "a");
+    await ask(two!, "b");
+    show(two!);
+    const before = readState("worker");
+    await decide("allow", open()[1]!.id);
+    expect(readState("worker")).toEqual(before);
+    expect(before).toMatchObject({ status: "blocked", notice: "Bash: echo one" });
   });
 
   it("two agents with the same command: no key", async () => {

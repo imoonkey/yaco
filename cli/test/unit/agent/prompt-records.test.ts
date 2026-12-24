@@ -140,7 +140,9 @@ describe("the event table", () => {
     ["another request before its own PreToolUse", [ask("echo a"), pre("echo a", "1")]],
   ])("a PermissionRequest that comes first and then %s leaves a marker", async (_, events) => {
     await fire(ask("echo a"));
-    for (const event of [...events, pre("echo a", "3")]) await fire(event);
+    for (const event of events) await fire(event);
+    expect(open()).toEqual([expect.objectContaining({ terminalOnly: true })]);
+    await fire(pre("echo a", "3"));
     expect(open()).toEqual([expect.objectContaining({ terminalOnly: true })]);
     expect(open()[0]).not.toHaveProperty("toolUseId");
   });

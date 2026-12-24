@@ -136,7 +136,16 @@ describe.each(["claude", "codex"] as const)("a request of %s", (id) => {
       expect(readPermission(tui.screen().replace(yes, other), id), other).toBeNull();
     }
     expect(readPermission(tui.screen().replace("esc to cancel", "ctrl+c to cancel"), id)).toBeNull();
-    expect(readPermission(tui.screen().replace("2. Yes, and", "2. Maybe"), id)).toBeNull();
+    const changes: [RegExp, string][] = [
+      [/2\. Yes, and/, "2. Maybe"], [/3\. No/, "4. No"], [/ {2}( ?)2\. /, id === "claude" ? " ❯ 2. " : "› 2. "],
+      id === "claude" ? [/tab to amend/, "enter to amend"] : [/Press enter/, "Press tab"],
+      id === "claude" ? [/ · esc to cancel/, ""] : [/ or esc to cancel/, ""],
+    ];
+    for (const [from, to] of changes) {
+      const changed = tui.screen().replace(from, to);
+      expect(changed, String(from)).not.toBe(tui.screen());
+      expect(readPermission(changed, id), String(from)).toBeNull();
+    }
     expect(readPermission(`${tui.screen()}\nmore`, id)).toBeNull();
   });
 });
@@ -144,6 +153,15 @@ describe.each(["claude", "codex"] as const)("a request of %s", (id) => {
 it("a command that ends with the mark of a hidden part needs Terminal", () => {
   const tui = new FakePermission("codex", { ...COMMAND, command: "echo a\n[… 132 lines] ^a view all" });
   expect(matches(tui)).toBe(false);
+});
+
+it("Codex: a request without its reason, or with a part that is not known, needs Terminal", () => {
+  const tui = new FakePermission("codex", COMMAND);
+  const show = (from: string, to: string) => tui.screen().replace(from, to);
+  const call = { ...tui.call, cwd: "/tmp" };
+  expect(shows(show("  Reason: Clean up\n\n", ""), "codex", call)).toBe(false);
+  expect(shows(show("  Reason: Clean up\n\n", ""), "codex", { ...call, input: { command: "rm -rf /tmp/a b" } })).toBe(true);
+  expect(shows(show("  $ rm", "  Permission rule: all\n\n  $ rm"), "codex", call)).toBe(false);
 });
 
 it("a reason that looks like a command does not take its place", () => {
@@ -173,8 +191,10 @@ describe("a file of Claude", () => {
   });
 
   it("text that is there two times is not certain", () => {
-    const twice = new FakePermission("claude", { kind: "edit", path: "/tmp/w.txt", before: "a\na", after: "b\na" });
-    expect(matches(twice, { input: { file_path: "/tmp/w.txt", old_string: "a", new_string: "b" } })).toBe(false);
+    for (const after of ["b\na", "b\n"]) {
+      const twice = new FakePermission("claude", { kind: "edit", path: "/tmp/w.txt", before: "a\na", after });
+      expect(matches(twice, { input: { file_path: "/tmp/w.txt", old_string: "a", new_string: "b" } }), after).toBe(false);
+    }
   });
 
   it("a line that wraps needs Terminal", () => {

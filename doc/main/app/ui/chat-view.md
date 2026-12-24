@@ -93,7 +93,7 @@ The data is `live` in the answer to each `/chat` read: `{ turn, startedAt, tools
 - **A result in the log ends a call too** (`runningTools`). No hook follows a call that was declined. When the page does not reach back to the start of a call, older pages are read first, and the call is not shown until then.
 - **The clock** starts with the turn. It goes on over a permission and a queued prompt. The end of a turn can be read before the status says it, and the clock does not jump then. For a session whose hooks name no turn, it counts from the status.
 - Codex logs a command only at its end, so only the foot row shows it while it runs.
-- While a permission is open, the row is empty. No hook tells that the user approved, so the status stays `blocked` until the call ends.
+- While a permission is open, the row is empty. No hook tells that the user approved in the terminal, so the status then stays `blocked` until the call ends. An Allow from Chat sets `processing` at once.
 
 Hook to screen, live, three samples each: 137 to 151 ms (Claude, desktop size) and 34 to 180 ms (Codex, phone size).
 
@@ -111,7 +111,7 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 |---|---|---|
 | `processing` | the clock, the running command and Stop; nothing after a Stop until a message is sent | enabled, the agent queues the text |
 | `idle` | the suggested reply, or empty | enabled |
-| `blocked` | empty; a [card](#questions) above has the question, or the reason and "Open Terminal" | disabled |
+| `blocked` | empty; a [card](#questions) above has the question or the [permission request](#permissions), or the reason and "Open Terminal" | disabled |
 | `starting` | Starting… | disabled |
 | `crashed` | Crashed (exit code) | disabled |
 
@@ -149,7 +149,17 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 - Without `answerable`, the questions are shown but disabled, with the reason: somebody began in the terminal, a subagent asks, or the screen does not match. When it is not known what the screen shows, the card has the notice of the session.
 - Codex goes on without an answer after 2 minutes. In the last one the card says how much time is left. When a narrow terminal cuts that time off, the question needs Terminal.
 - The card is at most 60% of the visible height and scrolls inside; its buttons stay in view. Rows are at least 44 px high. No key is bound to Send.
-- Permission requests, plans and trust questions are answered in Terminal.
+- Plans and trust questions are answered in Terminal.
+
+## Permissions
+
+`PermissionCard` shows a command, a new file or an edit (the last two only for Claude) that waits for approval, with the folder, the description, the kind of the subagent, and the warning of the TUI.
+
+- **All of the text is there, and the buttons come after it** in the same scroll area, so a long command is passed before "Allow once". The card has at most 60% of the height.
+- The buttons are "Allow once" and "Deny", never "always". No button takes the focus and no key is bound. They do nothing for 600 ms after the request appears or becomes answerable.
+- "Deny stops the current turn" is not there for a subagent: only its one call is denied.
+- Without `answerable` the card has the text, the reason and "Open Terminal": for example, a small terminal hides a part of the command. A kind that Chat does not know has the notice of the session and the reason; all file edits of Codex are of that kind.
+- Sending, refusals and doubts are as for a question (`useReply.ts`). -> See: [prompts.md](../../cli/prompts.md#permissions)
 
 ## Pickers
 

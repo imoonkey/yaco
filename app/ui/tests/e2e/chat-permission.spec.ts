@@ -10,7 +10,7 @@ import { createFixtureProject, type FixtureProject } from './helpers/workspace'
 const card = (page: Page) => page.getByTestId('chat-permission')
 const lastUser = (page: Page) => page.getByTestId('chat-scroller').locator('[data-chat-kind="user"]').last()
 const button = (page: Page, name: string) => card(page).getByRole('button', { name })
-const command = (text: string) => ({ kind: 'command' as const, command: text, description: `Run ${text.slice(0, 20)}` })
+const command = (text: string) => ({ kind: 'command' as const, command: text, description: 'Run it' })
 
 test.describe.configure({ mode: 'parallel' })
 test.skip(!ephemeralYacoHome(), 'needs the isolated server: it writes provider logs')
@@ -59,7 +59,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       test('a long command is passed before Allow once, inside the card', async ({ page }) => {
         await openChat(page, project, session, device)
         // It fits the terminal of 30 rows, but not the card.
-        session.request(command(Array.from({ length: 11 }, (_, i) => `echo ${'word '.repeat(device === 'phone' ? 3 : 12)}${i}`).join('\n')))
+        session.request(command(Array.from({ length: 11 }, (_, i) => `echo ${'word '.repeat(12)}${i}`).join('\n')))
         await expect(card(page)).toBeVisible()
         const box = (await card(page).boundingBox())!
         expect(box.height).toBeLessThanOrEqual(DEVICES[device].viewport.height * 0.6 + 1)
@@ -68,7 +68,10 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         const allow = button(page, 'Allow once')
         const [text, below] = [(await card(page).locator('pre').boundingBox())!, (await allow.boundingBox())!]
         expect(below.y).toBeGreaterThanOrEqual(text.y + text.height)
-        if (device === 'phone') expect(below.height).toBeGreaterThanOrEqual(44)
+        if (device === 'phone') {
+          expect(below.height).toBeGreaterThanOrEqual(44)
+          await expect(allow).not.toBeInViewport()
+        }
         await allow.click()
         await expect(lastUser(page)).toHaveText('TOOK once')
       })
@@ -80,7 +83,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await page.route('**/prompt', () => {}) // The card keeps what it shows.
         session.press('Escape')
         await expect(lastUser(page)).toHaveText('TOOK denied')
-        session.request(command('echo two >> a.txt'))
+        session.request(command('echo two >> a.txt'), { replaces: true })
         const [refused] = await Promise.all([page.waitForResponse('**/answer'), button(page, 'Allow once').click()])
         expect(refused.status()).toBe(409)
         await expect(lastUser(page)).toHaveText('TOOK denied')

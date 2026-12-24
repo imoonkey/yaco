@@ -203,7 +203,7 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 
 ### `yaco agent answer`
 
-- `yaco agent answer <name> --stdin [--json]` answers the question that the terminal shows, by the id of its [prompt record](prompts.md). -> See: [prompts.md](prompts.md#answer)
+- `yaco agent answer <name> --stdin [--json]` answers the question or permission request that the terminal shows, by the id of its [prompt record](prompts.md). -> See: [prompts.md](prompts.md#answer)
 
 ### `yaco agent interrupt`
 

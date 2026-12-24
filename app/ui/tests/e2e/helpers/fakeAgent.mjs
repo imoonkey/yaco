@@ -99,8 +99,8 @@ process.stdin.on('data', (data) => {
         asked = new FakeDialog(provider, request.questions, process.stdout.columns)
         hook = request.hook
       } else if (input.startsWith('request:')) {
-        const { permission, agentType, hook: after } = JSON.parse(input.slice(8))
-        asked = new FakePermission(provider, permission, { agentType, width: process.stdout.columns })
+        const { permission, hook: after } = JSON.parse(input.slice(8))
+        asked = new FakePermission(provider, permission, { width: process.stdout.columns })
         hook = after
       } else if (input.startsWith('wait:')) queue.push(input)
       else if (images.length > 0) append(records.userWithImages(n++, input, images))

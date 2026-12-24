@@ -88,7 +88,7 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         const call = session.run('A', 'npm test')
         await expect.poll(() => seconds(page)).toBeGreaterThanOrEqual(3)
         session.hook('PermissionRequest', 'A', call.payload)
-        await expect(chat(page).getByText('Needs approval')).toBeVisible()
+        await expect(chat(page).getByText('Run this command?')).toBeVisible()
         await expect(row(page)).toHaveText('')
         call.end()
         await expect(row(page)).toHaveText(/^Working/)

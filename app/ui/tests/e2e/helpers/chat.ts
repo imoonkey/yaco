@@ -93,30 +93,28 @@ export class FakeSession {
     const tool = this.provider === 'claude' ? 'AskUserQuestion' : 'request_user_input'
     const payload = { tool_name: tool, tool_input: new FakeDialog(this.provider, questions).input, tool_use_id: `call-${this.n++}` }
     this.fire('PreToolUse', payload)
-    this.press('-l', `ask:${JSON.stringify({ questions, hook: reports ? this.hook('PostToolUse', payload) : null })}`)
+    this.press('-l', `ask:${JSON.stringify({ questions, hook: reports ? this.hookCall('PostToolUse', payload) : null })}`)
     this.press('Enter')
   }
 
-  /** Open a permission dialog in the terminal, with the hooks before and after it. */
-  request(permission: PromptPermission, { agentType }: { agentType?: string } = {}): void {
-    this.setStatus('processing')
+  /** Open a permission dialog in the terminal, with the hooks before and after it. One that
+   *  `replaces` another comes while the session is still blocked on that. */
+  request(permission: PromptPermission, { replaces = false } = {}): void {
+    if (!replaces) this.setStatus('processing')
     const { tool, input } = new FakePermission(this.provider, permission).call
-    const payload = {
-      tool_name: tool, tool_input: input, tool_use_id: `call-${this.n++}`, cwd: this.path,
-      ...(agentType ? { agent_id: 'sub-1', agent_type: agentType } : {}),
-    }
+    const payload = { tool_name: tool, tool_input: input, tool_use_id: `call-${this.n++}`, cwd: this.path }
     this.fire('PreToolUse', payload)
     this.fire('PermissionRequest', { ...payload, tool_use_id: undefined })
-    this.press('-l', `request:${JSON.stringify({ permission, agentType, hook: this.hook('PostToolUse', payload) })}`)
+    this.press('-l', `request:${JSON.stringify({ permission, hook: this.hookCall('PostToolUse', payload) })}`)
     this.press('Enter')
   }
 
-  private hook(event: string, payload: object) {
+  private hookCall(event: string, payload: object) {
     return { args: [CLI, 'agent', 'hook-event', event], home: requireEphemeralHome(), payload: { session_id: this.sessionId, ...payload } }
   }
 
   private fire(event: string, payload: object): void {
-    const { args, home, payload: input } = this.hook(event, payload)
+    const { args, home, payload: input } = this.hookCall(event, payload)
     execFileSync(process.execPath, args, { env: { ...process.env, YACO_HOME: home }, input: JSON.stringify(input) })
   }
 
@@ -134,10 +132,7 @@ export class FakeSession {
   /** Run a hook of the agent, as its provider does: the command that `yaco install` sets
    *  gets the payload on stdin. */
   hook(event: string, turn: string, payload: object = {}): void {
-    execFileSync(process.execPath, [CLI, 'agent', 'hook-event', event], {
-      input: JSON.stringify({ session_id: this.sessionId, hook_event_name: event, [this.provider === 'claude' ? 'prompt_id' : 'turn_id']: turn, ...payload }),
-      env: { ...process.env, YACO_HOME: requireEphemeralHome() },
-    })
+    this.fire(event, { hook_event_name: event, [this.provider === 'claude' ? 'prompt_id' : 'turn_id']: turn, ...payload })
   }
 
   /** A command that runs, in the log and in the hooks. It returns what ends it. */
