@@ -67,13 +67,14 @@ export class FakePermission {
     const frame = "╌".repeat(this.width);
     const name = { command: "Bash command", write: "Create file", edit: "Edit file" }[permission.kind];
     const file = permission.kind === "command" ? "" : permission.path.split("/").at(-1)!;
-    const block = (text: string, isCommand = false) => {
-      const rows = text.split("\n").flatMap((line) => wrap(line, this.width - 5, 0));
-      const isBarred = isCommand ? text.includes("\n") : rows.length > 1;
+    const block = (text: string) => {
+      const wrapAt = (width: number) => text.split("\n").flatMap((line) => wrap(line, width, 0));
+      const isBarred = wrapAt(this.width - 2).length > 1;
+      const rows = wrapAt(this.width - (isBarred ? 4 : 2));
       return rows.map((row) => (isBarred ? ` │ ${row}` : ` ${row}`));
     };
     const lines = (sign: string, text: string) => text.split("\n").map((line, i) => ` ${i + 1} ${sign}${line}`);
-    const content = permission.kind === "command" ? block(permission.command, true)
+    const content = permission.kind === "command" ? block(permission.command)
       : permission.kind === "write" ? lines("", permission.content.replace(/\n$/, ""))
       : [...lines("-", permission.before), ...lines("+", permission.after)];
     const question = { command: "Do you want to proceed?", write: `Do you want to create ${file}?`, edit: `Do you want to make this edit to ${file}?` }[permission.kind];

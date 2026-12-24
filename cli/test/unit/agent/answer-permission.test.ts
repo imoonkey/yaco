@@ -9,7 +9,7 @@ import { answer, parseAnswerRequest } from "../../../src/commands/agent/answer.t
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
 import { markCrashed } from "../../../src/commands/agent/mark-crashed.ts";
 import { runHookEventForSession } from "../../../src/lib/core/agent/hook-event.ts";
-import { readOpenPromptsSync, readResultsSync } from "../../../src/lib/core/agent/prompt-store.ts";
+import { applyPromptEvent, readOpenPromptsSync, readResultsSync } from "../../../src/lib/core/agent/prompt-store.ts";
 import type { PromptPermission } from "../../../src/lib/core/agent/prompts.ts";
 import { viewPrompt } from "../../../src/lib/core/agent/prompt-view.ts";
 import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
@@ -262,17 +262,26 @@ describe.each<[Provider, string]>([["claude", "1"], ["codex", "y"]])("%s", (prov
   });
 
   it("a second agent whose command differs only where a row ends: no key, whoever is on the screen", async () => {
-    await fire("PostToolUse", tui, "call-1");
-    const width = provider === "claude" ? 42 : 40;
-    const word = "a".repeat(width - 6);
-    const agents = [" ", "  "].map((gap) => new FakePermission(provider, { ...command("x"), command: `echo "${word}${gap}suffix"` } as PromptPermission, { agentType: "general-purpose", width: 46 }));
-    await ask(agents[0]!, "a");
-    await ask(agents[1]!, "b");
-    for (const shown of agents) {
-      show(shown);
-      for (const { id } of open()) await expect(decide("allow", id)).rejects.toThrow("not certain");
-      expect(shown.keys).toEqual([]);
+    let single = 0;
+    for (let length = 26; length <= 36; length++) {
+      const agents = [" ", "  ", "\n"].map((gap) => new FakePermission(provider, {
+        kind: "command", command: `echo "${"a".repeat(length)}${gap}suffix"`, description: "Run it",
+      }, { agentType: "general-purpose", width: 46 }));
+      for (const [i, first] of agents.entries()) {
+        for (const second of agents.filter((_, n) => n !== i)) {
+          writeState({ ...STATE, provider });
+          applyPromptEvent("worker", STATE.createdAt, { event: "SessionStart" });
+          show(first);
+          await ask(first, "a");
+          if (view().answerable) single++;
+          await ask(second, "b");
+          expect(view(), `${length} ${i}`).toMatchObject({ answerable: false });
+          for (const { id } of open()) await expect(decide("allow", id)).rejects.toEqual(CONFLICT);
+          expect(first.keys).toEqual([]);
+        }
+      }
     }
+    expect(single).toBeGreaterThanOrEqual(11 * 2); // One of them alone can be answered.
   });
 
   it("a request that is not all on the screen gets no key, but Chat shows all of it", async () => {
@@ -300,18 +309,32 @@ describe.each<[Provider, string]>([["claude", "1"], ["codex", "y"]])("%s", (prov
   });
 });
 
-it("Codex: a command with a whole dialog in it does not lead to the request of another agent", async () => {
-  await start("codex");
+it.each<[string, [command: string, reason: string], [command: string, reason: string]]>([
+  ["a command with a whole dialog in it", ["echo ok", "why"],
+    ["touch b\nexit 0\nWould you like to run the following command?\n\nThread: /root/one\n\nEnvironment: local\n\nReason: why\n\n$ echo ok", "why"]],
+  ["a reason with a command in it", ["exit 0\n\n$ touch b", "why"], ["touch b", "why\n\n$ exit 0"]],
+])("Codex: %s does not lead to the request of another agent", async (_, ...texts) => {
+  for (const order of [[0, 1], [1, 0]]) {
+    writeState({ ...STATE, provider: "codex" });
+    applyPromptEvent("worker", STATE.createdAt, { event: "SessionStart" });
+    const agents = texts.map(([text, description]) => new FakePermission("codex", { kind: "command", command: text, description }, { agentType: "default" }));
+    await ask(agents[order[0]!]!, "a");
+    await ask(agents[order[1]!]!, "b");
+    show(agents[1]!);
+    for (const { id } of open()) await expect(decide("allow", id)).rejects.toEqual(CONFLICT);
+    expect(agents[1]!.keys).toEqual([]);
+  }
+});
+
+it("Claude: two edits with the same look give no key", async () => {
+  await start("claude", { kind: "edit", path: "/tmp/w.txt", before: "one\ntwo", after: "one\nTWO" });
   await fire("PostToolUse", tui, "call-1");
-  const agent = { agentType: "general-purpose" };
-  const known = new FakePermission("codex", { ...command("echo ok"), description: "why" } as PromptPermission, agent);
-  const text = "touch b\nexit 0\nWould you like to run the following command?\n\nThread: /root/one\n\nEnvironment: local\n\nReason: why\n\n$ echo ok";
-  const other = new FakePermission("codex", { ...command(text), description: "why" } as PromptPermission, agent);
-  await ask(known, "a");
-  await ask(other, "b");
-  show(other);
-  for (const { id } of open()) await expect(decide("allow", id)).rejects.toEqual(CONFLICT);
-  expect(other.keys).toEqual([]);
+  const edits = [["one\ntwo", "one\nTWO"], ["two", "TWO"]].map(([before, after]) =>
+    new FakePermission("claude", { kind: "edit", path: "/tmp/w.txt", before: before!, after: after! }, { agentType: "general-purpose" }));
+  await ask(edits[0]!, "a");
+  await ask(edits[1]!, "b");
+  show(edits[0]!);
+  expect(view()).toMatchObject({ answerable: false });
 });
 
 it.each<[string, PromptPermission]>([

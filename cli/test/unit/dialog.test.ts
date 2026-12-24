@@ -183,15 +183,14 @@ describe("text in rows", () => {
     expect(showsText({ rows: ["one two", "three"], limit: 10 }, "one two three")).toBe(true);
     expect(showsText({ rows: ["one two", " three"], limit: 10 }, "one two three")).toBe(true);
     expect(showsText({ rows: ["one two", " three"], limit: 30 }, "one two three")).toBe(false);
-    expect(showsText({ rows: ["one two", " three"], limit: 10 }, "one two  three")).toBe(true);
-    expect(showsText({ rows: ["one two", "  three"], limit: 10 }, "one two three")).toBe(false);
+    expect(showsText({ rows: ["one two", " three"], limit: 10 }, "one two  three")).toBe(false);
     expect(showsText({ rows: ["one two", "three"], limit: 10 }, "one twothree")).toBe(false);
     expect(showsText({ rows: ["one twoooo", "three"], limit: 10 }, "one twoooothree")).toBe(true);
     expect(showsText({ rows: ["one two-", "three"], limit: 10 }, "one two-three")).toBe(true);
     expect(showsText({ rows: ["布局布局", "布局"], limit: 9 }, "布局布局布局")).toBe(true);
     expect(showsText({ rows: ["one two", "three"], limit: 30 }, "one two three")).toBe(false);
-    expect(showsText({ rows: ["one two", "three"], limit: 10 }, "one two  three")).toBe(true);
-    expect(showsText({ rows: ["one two", "three"], limit: 30 }, "one two  three")).toBe(false);
+    expect(showsText({ rows: ["one two", "three"], limit: 10 }, "one two  three")).toBe(false);
+    expect(showsText({ rows: ["one", "two"], limit: 30 }, `one${" ".repeat(100)}two`)).toBe(false);
   });
 
   it("Chinese characters and emoji take two columns", () => {

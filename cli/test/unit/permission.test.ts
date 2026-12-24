@@ -65,7 +65,7 @@ function isFree(lines: string[]): boolean {
 
 describe("a recorded screen", () => {
   it("is there for each kind and size", () => {
-    expect(Object.keys(SHOWN)).toHaveLength(15 + 9 + 6);
+    expect(Object.keys(SHOWN)).toHaveLength(15 + 11 + 6);
   });
 
   it.each(Object.keys(SHOWN))("%s shows its own request and no other", (name) => {

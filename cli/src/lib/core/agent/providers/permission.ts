@@ -13,7 +13,7 @@ import type { PromptPermission, PromptRecord } from "../prompts.ts";
 import { displayWidth, isBlank, items, showsText, trimBlank, WRAP_SLACK, type Wrapped } from "./screen-text.ts";
 
 interface ShownText extends Wrapped {
-  /** Claude: has a bar. A command has one exactly when it has a line break of its own. */
+  /** Claude: has a bar. A text without one has no line break of its own. */
   isBarred?: boolean;
 }
 
@@ -28,6 +28,8 @@ export interface PermissionDialog {
   asker: { type?: string } | null;
   /** What the TUI itself says about the request. */
   warning?: string;
+  /** All of it above the rows, without spaces. */
+  compact: string;
   /** Yes, once, with any current row. Enter would take the current row. */
   allowKey: "1" | "y";
 }
@@ -79,6 +81,9 @@ function blocksOf(lines: string[]): string[][] {
   }
   return blocks.filter((block) => block.length > 0);
 }
+
+/** Text without what a TUI adds or drops at the end of a row. */
+const compact = (text: string) => text.replace(/[\s│]/g, "");
 
 const joined = (lines: string[]) => lines.map((line) => line.trim()).join(" ");
 
@@ -148,6 +153,7 @@ function readClaude(lines: string[]): PermissionDialog | null {
   const shown = title && readClaudeShown(title, block.slice(frame + 1, frameEnd), width);
   if (!shown || question !== claudeQuestion(shown)) return null;
   return {
+    compact: compact([...block.slice(0, frameEnd), ...head].join("\n")),
     shown, asker: title.agent === undefined ? null : { type: title.agent }, allowKey: "1",
     ...(warnings.length > 0 ? { warning: warnings.join("\n") } : {}),
   };
@@ -170,8 +176,7 @@ function readClaudeTitle(lines: string[]): ClaudeTitle | null {
   return { name: match[1]!, ...(match[2] ? { agent: match[2] } : {}), below: rest.slice(more) };
 }
 
-/** Text in the dialog. A bar marks what has several rows, but not a command of one line
- *  that wraps. */
+/** Text in the dialog. A bar marks what had several rows when the dialog opened. */
 function claudeText(lines: string[], width: number): ShownText | null {
   const isBarred = lines[0]?.startsWith(" │") ?? false;
   const indent = isBarred ? 3 : 1;
@@ -238,7 +243,10 @@ function readCodex(lines: string[], rawLines: string[]): PermissionDialog | null
   const footer = joined(below.slice(footerStart));
   if (parts.length > 0 || joined(environment ?? []) !== "Environment: local") return null;
   if (footer !== (thread ? `${CODEX_FOOTER} or o to open thread` : CODEX_FOOTER)) return null;
-  return { shown: { kind: "command", command, description: reason && text(reason) }, asker: thread && {}, allowKey: "y" };
+  return {
+    compact: compact(block.join("\n")),
+    shown: { kind: "command", command, description: reason && text(reason) }, asker: thread && {}, allowKey: "y",
+  };
 }
 
 // --- Compare ------------------------------------------------------------------
@@ -260,7 +268,7 @@ export function showsPermission(
   if (shown.kind === "command" && permission.kind === "command") {
     const { command, description } = permission;
     if (allowKey === "1") {
-      return shown.command.isBarred === command.includes("\n") && showsText(shown.command, command)
+      return (shown.command.isBarred || !command.includes("\n")) && showsText(shown.command, command)
         && showsText(shown.description!, description ?? CLAUDE_NO_DESCRIPTION);
     }
     return showsText(shown.command, `$ ${command}`)
@@ -273,4 +281,13 @@ export function showsPermission(
   const at = before.indexOf(permission.before);
   return at !== -1 && at === before.lastIndexOf(permission.before)
     && before.slice(0, at) + permission.after + before.slice(at + permission.before.length) === after;
+}
+
+/** False when the dialog is surely not for this request. It ignores all spaces and where a
+ *  text stands, so it is true for each request that the dialog can be for, also when a text
+ *  has the words of a dialog in it. */
+export function couldShow(dialog: PermissionDialog, permission: PromptPermission): boolean {
+  const texts = permission.kind === "command" ? [permission.command, permission.description ?? ""]
+    : [basename(permission.path), ...(permission.kind === "write" ? [permission.content] : [permission.before, permission.after]).flatMap((text) => text.split("\n"))];
+  return texts.every((text) => dialog.compact.includes(compact(text)));
 }

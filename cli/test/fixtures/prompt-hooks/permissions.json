@@ -76,5 +76,12 @@
       "sandbox_permissions": "require_escalated"
     },
     "agentType": "default"
+  },
+  "claude-perm-barred": {
+    "tool": "Bash",
+    "cwd": "/tmp/pcp/c",
+    "input": {
+      "command": "echo \"alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega\" >> long.txt"
+    }
   }
 }

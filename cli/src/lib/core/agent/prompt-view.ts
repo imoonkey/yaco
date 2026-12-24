@@ -7,7 +7,7 @@
 import type { OpenPrompts, PromptPermission, PromptQuestion, PromptRecord, PromptResult } from "./prompts.ts";
 import { questionsOf, QUESTION_TOOLS } from "./prompts.ts";
 import { isUntouched, readDialog, showsQuestions, type Dialog } from "./providers/dialog.ts";
-import { permissionOf, readPermission, showsPermission, type PermissionDialog } from "./providers/permission.ts";
+import { couldShow, permissionOf, readPermission, showsPermission, type PermissionDialog } from "./providers/permission.ts";
 import { responseKeys } from "./providers/question-response.ts";
 
 export interface QuestionMatch {
@@ -95,7 +95,10 @@ export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, 
     if (QUESTION_TOOLS.has(open[0]!.tool)) return REASONS.notShown;
     return recordPermission(open[0]!) ? REASONS.notComplete : REASONS.otherKind;
   }
-  if ("permission" in match) return match;
+  if ("permission" in match) {
+    const others = open.filter((record) => record !== match.record).map(recordPermission);
+    return others.some((other) => other && couldShow(match.dialog, other)) ? REASONS.uncertain : match;
+  }
   if (!responseKeys(match.record.input)) return REASONS.sameKey;
   // How a TUI names the subagent of a question was never seen, so it cannot be compared.
   if (match.record.agentType !== undefined) return REASONS.subagent;
