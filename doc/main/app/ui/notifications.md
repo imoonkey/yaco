@@ -309,8 +309,9 @@ panel opens, a device with push on gives its subscription to the server again.
   redirect.
 - `send.ts` — encrypts (RFC 8291), signs (RFC 8292) and sends one message. An offline
   device gets only the newest message of a session, for up to 4 hours.
-- 404 or 410 from the push service removes the subscription. There is no retry. Without
-  outbound internet the send fails with a warning, and the app works as before.
+- 404 or 410 from the push service removes the subscription. A 429, a 5xx or
+  no answer gets one more try after 2 s. Without outbound internet the send fails with a
+  warning, and the app works as before.
 - `/api/push/*` refuses a foreign `Origin`. Without that, any web site could subscribe
   its own browser with a plain cross-site POST and read the notices. The trusted origins
   are those of the terminal WebSocket: loopback, `.local`, private-LAN addresses and

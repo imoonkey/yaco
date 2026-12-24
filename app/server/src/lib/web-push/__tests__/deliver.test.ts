@@ -22,12 +22,13 @@ let server: Server
 let origin: string
 
 beforeAll(async () => {
-  // The path names the answer: /410/phone gets a 410.
+  // The path names the answer: /410/phone gets a 410, /500-201/phone a 500 and then a 201.
   server = createServer(async (req, res) => {
     const chunks: Buffer[] = []
     for await (const chunk of req) chunks.push(chunk as Buffer)
     received.push({ path: req.url!, headers: req.headers, body: Buffer.concat(chunks) })
-    const status = Number(req.url!.split('/')[1])
+    const answers = req.url!.split('/')[1].split('-').map(Number)
+    const status = answers[Math.min(received.filter((r) => r.path === req.url).length, answers.length) - 1]
     res.writeHead(status, status === 307 ? { location: `${origin}/201/redirected` } : {}).end()
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -150,7 +151,6 @@ describe('deliverPush', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     for (const path of ['/404/a', '/410/b', '/500/c', '/201/d']) await subscribe(path)
     await deliverPush(item, new Set())
-    expect(received).toHaveLength(4)
     expect((await pushStore.subscriptions()).map((s) => new URL(s.endpoint).pathname)).toEqual(['/500/c', '/201/d'])
     expect(warn.mock.calls).toEqual([['[web-push] the push service answered 500']])
   })
@@ -160,9 +160,20 @@ describe('deliverPush', () => {
     await subscribe('/307/a')
     await pushStore.add({ ...(await pushStore.subscriptions())[0], endpoint: 'http://127.0.0.1:1/secret' })
     await deliverPush(item, new Set())
-    expect(received.map((r) => r.path)).toEqual(['/307/a'])
+    expect(received.map((r) => r.path)).toEqual(['/307/a', '/307/a'])
     expect(await pushStore.subscriptions()).toHaveLength(2)
     expect(warn).toHaveBeenCalledTimes(2)
     expect(warn.mock.calls.flat().join()).not.toMatch(/127\.0\.0\.1|secret/)
+  })
+
+  it('tries one more time when the push service did not take the message', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (const path of ['/500-201/a', '/429-201/b', '/500/c', '/400/d']) await subscribe(path)
+    await deliverPush(item, new Set())
+    const count = (path: string) => received.filter((r) => r.path === path).length
+    expect(['/500-201/a', '/429-201/b', '/500/c', '/400/d'].map(count)).toEqual([2, 2, 2, 1])
+    expect(warn.mock.calls.flat().sort()).toEqual([
+      '[web-push] the push service answered 400', '[web-push] the push service answered 500',
+    ])
   })
 })
