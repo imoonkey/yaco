@@ -504,7 +504,7 @@ export function start(provider: string, passthroughArgs: string[] | string, name
   const pidDeadline = Date.now() + 3000;
   while (Date.now() < pidDeadline) {
     pid = getAgentPid(resolvedName, prov.executable);
-    if (pid !== null) break;
+    if (pid !== null || checkSessionAlive(resolvedName) === false) break;
     sleepSync(200);
   }
   if (pid !== null) {
