@@ -79,8 +79,9 @@ const RATE_LIMIT_HOLD_MS = 5 * 60_000;
 /** The longest wait that a provider can ask for. */
 const RATE_LIMIT_HOLD_MAX_MS = 60 * 60_000;
 
-/** The failures that say nothing about the login: its last numbers stay useful. */
-const NO_ANSWER: ReadonlySet<ErrCode> = new Set([ErrCode.RATE_LIMIT, ErrCode.IO, ErrCode.TIMEOUT]);
+/** The provider gave no answer. That says nothing about the login, so its last numbers stay useful. */
+class NoAnswerError extends CliError {}
+
 const LAST_NUMBERS_MAX_AGE_MS = 24 * 60 * 60_000;
 
 const CODEX_PROBE_TIMEOUT_MS = 20_000;
@@ -423,7 +424,7 @@ async function probeCodex(home: string, live: boolean): Promise<Quota> {
     const outcome = await readRpcResponse(proc.child.stdout, 2, timeoutMs);
     if (!outcome.ok) {
       if (outcome.reason === "timeout") {
-        throw new CliError(
+        throw new NoAnswerError(
           ErrCode.TIMEOUT,
           `codex app-server did not report quota within ${timeoutMs}ms`,
         );
@@ -566,7 +567,7 @@ function readClaudeCredentials(home: string, live: boolean): { token: string; pl
   };
 }
 
-class RateLimitError extends CliError {
+class RateLimitError extends NoAnswerError {
   readonly until: number;
 
   constructor(until: number) {
@@ -592,7 +593,7 @@ async function probeClaude(home: string, live: boolean): Promise<Quota> {
     });
   } catch (thrown) {
     const detail = thrown instanceof Error ? thrown.message : String(thrown);
-    throw new CliError(ErrCode.IO, `could not reach the Claude usage endpoint: ${detail}`);
+    throw new NoAnswerError(ErrCode.IO, `could not reach the Claude usage endpoint: ${detail}`);
   }
 
   if (response.status === 429) {
@@ -605,7 +606,7 @@ async function probeClaude(home: string, live: boolean): Promise<Quota> {
     );
   }
   if (!response.ok) {
-    throw new CliError(ErrCode.IO, `Claude usage endpoint returned HTTP ${response.status}`);
+    throw new NoAnswerError(ErrCode.IO, `Claude usage endpoint returned HTTP ${response.status}`);
   }
   return normalizeClaudeQuota((await response.json()) as ClaudeUsage, plan);
 }
@@ -783,7 +784,7 @@ function refreshClaude(home: string): Promise<void> {
     });
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      reject(new CliError(ErrCode.TIMEOUT, `claude auth status did not finish within ${REFRESH_TIMEOUT_MS}ms`));
+      reject(new NoAnswerError(ErrCode.TIMEOUT, `claude auth status did not finish within ${REFRESH_TIMEOUT_MS}ms`));
     }, REFRESH_TIMEOUT_MS);
     child.once("error", (error: NodeJS.ErrnoException) => {
       clearTimeout(timer);
@@ -875,9 +876,8 @@ async function readOne(provider: string, opts: { fresh: boolean; account?: strin
     return await quotaOf(provider, probe, opts);
   } catch (thrown) {
     const account = opts.account !== undefined ? { account: opts.account } : {};
-    const error = failure(thrown);
-    const last = NO_ANSWER.has(error.code) ? lastNumbers(provider, opts.account) : undefined;
-    return { provider, ...account, ...(last ?? { windows: [], checkedAt: toIso(Date.now()) }), error };
+    const last = thrown instanceof NoAnswerError ? lastNumbers(provider, opts.account) : undefined;
+    return { provider, ...account, ...(last ?? { windows: [], checkedAt: toIso(Date.now()) }), error: failure(thrown) };
   }
 }
 
