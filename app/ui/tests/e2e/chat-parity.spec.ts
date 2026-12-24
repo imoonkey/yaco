@@ -18,6 +18,14 @@ const scroller = (page: Page) => page.getByTestId('chat-scroller')
 const button = (page: Page, name: string | RegExp) => scroller(page).getByRole('button', { name })
 const topOf = async (locator: Locator) => (await locator.boundingBox())!.y
 
+/** The message is over the list on a phone, and stays while the pointer is on it. */
+async function saysMissing(page: Page, name: string): Promise<void> {
+  const message = page.getByText(`File not found: ${name}`)
+  await expect(message).toBeVisible()
+  await page.mouse.move(0, page.viewportSize()!.height - 1)
+  await expect(message).toBeHidden({ timeout: 10_000 })
+}
+
 async function openChat(page: Page, project: FixtureProject, session: FakeSession, device: Device): Promise<void> {
   await page.goto('/')
   await waitForAppReady(page)
@@ -184,7 +192,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         const opened = (text: string) => expect(page.locator('.cm-content').getByText(text)).toBeVisible()
         await openChat(page, project, session, device)
         await button(page, 'none.md').click()
-        await expect(page.getByText('File not found: none.md')).toBeVisible()
+        await saysMissing(page, 'none.md')
         await button(page, 'todo.md:1').click()
         await opened('of the review')
       })
@@ -219,7 +227,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await openChat(page, project, session, device)
         await expect(button(page, '../outside.ts')).toHaveCount(0)
         await button(page, 'the notes').click()
-        await expect(page.getByText('File not found: src/gone.md')).toBeVisible()
+        await saysMissing(page, 'src/gone.md')
         await expect(scroller(page)).toBeVisible()
         await button(page, 'src/named.ts:1').click()
         await expect(page.locator('.cm-content').getByText('in the editor')).toBeVisible()
