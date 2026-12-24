@@ -76,7 +76,7 @@ Images for chat messages (`routes/uploads.ts`, `lib/uploads.ts`). -> See: [../ui
 | POST | `/api/accounts/save` | Body `{provider}` (JSON content type required); run `yaco agent account save` |
 | POST | `/api/accounts/use` | Body `{provider, name}` (JSON content type required); run `yaco agent account use` |
 
-The usage routes preserve partial-provider results from the CLI and allow 120 seconds, so a saved login has time for a provider token refresh. A total CLI failure maps `USAGE`/`INVALID` → 400, `NOT_FOUND` → 404, `CONFLICT`/`LOCK` → 409, `RATE_LIMIT` → 429, and unknown failures → 500.
+The usage routes preserve partial-provider results from the CLI and allow 120 seconds, so a saved login has time for a provider token refresh. `save` and `use` have 30 seconds, because they wait for a quota read that has the profile. A total CLI failure maps `USAGE`/`INVALID` → 400, `NOT_FOUND` → 404, `CONFLICT`/`LOCK` → 409, `RATE_LIMIT` → 429, and unknown failures → 500.
 
 ### Schedules
 
@@ -384,7 +384,7 @@ Config: `GROQ_API_KEY` + optional `AUTOCOMPLETE_MODELS` (comma-separated) / `AUT
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/ui-state/pinned-sessions?project=` | The pinned session names of a project, `string[]` |
-| PUT | `/api/ui-state/pinned-sessions?project=` | `{ sessions: string[] }` — replace them, recompute the attention snapshot, and signal the other devices. 204 |
+| PUT | `/api/ui-state/pinned-sessions?project=` | `{ sessions: string[] }` — replace them, recompute the attention snapshot, and signal all clients. 204 |
 | GET | `/api/ui-state/unread-watermarks` | `{ projectReadAt, sessionReadAt, taskReadAt, recentClearedAt }` |
 | PUT | `/api/ui-state/unread-watermarks` | Any of those maps. Monotonic-max merge: a lower value does not replace a stored one. 204 |
 

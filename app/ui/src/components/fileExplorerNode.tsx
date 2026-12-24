@@ -13,9 +13,6 @@ const CHANGE_DOT_STYLE: React.CSSProperties = { backgroundColor: 'var(--sol-warn
 // Sub-repo (colocated git repo) marker — undimmed, subtle, sized via the UI token scale.
 const COLOCATED_STYLE: React.CSSProperties = { color: 'var(--sol-violet)', width: 'var(--text-ui-sm)', height: 'var(--text-ui-sm)' }
 
-// --- Context-menu state for the node renderer ---
-export type ContextMenuState = { x: number; y: number; path: string; type: 'file' | 'dir' } | null
-
 // --- Editing row (separate component to satisfy Rules of Hooks) ---
 function EditingRow({ node, style, dragHandle, data, pendingNewId, cancelCreate }: {
   node: NodeRendererProps<FileNode>['node']

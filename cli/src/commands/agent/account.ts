@@ -41,7 +41,7 @@ function renderList(entries: ProviderAccounts[]): string {
     .join("\n");
 }
 
-export function runAccount(argv: string[], globalJson: boolean): Result<unknown> {
+export async function runAccount(argv: string[], globalJson: boolean): Promise<Result<unknown>> {
   const json = globalJson || argv.includes("--json");
   const args = argv.filter((arg) => arg !== "--json");
   const unknownFlag = args.find((arg) => arg.startsWith("-"));
@@ -53,11 +53,11 @@ export function runAccount(argv: string[], globalJson: boolean): Result<unknown>
     return dual(json, entries, () => renderList(entries));
   }
   if (action === "save" && provider && name === undefined) {
-    const saved = saveAccount(provider);
+    const saved = await saveAccount(provider);
     return dual(json, saved, () => `saved the ${provider} login as '${saved.name}'\n`);
   }
   if (action === "use" && provider && name && extra.length === 0) {
-    const used = useAccount(provider, name);
+    const used = await useAccount(provider, name);
     return dual(json, used, () =>
       used.changed
         ? `switched ${provider} to '${used.active}'\n${used.notice ?? ""}\n`

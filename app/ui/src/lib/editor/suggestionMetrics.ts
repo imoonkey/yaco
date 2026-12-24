@@ -141,10 +141,3 @@ export function recordSuggestionEvent(
   }
   return counters
 }
-
-// Derived gate metric: accept rate = (accepted_full + accepted_word) / shown.
-// Zero when nothing has been shown (avoids a divide-by-zero spike at startup).
-export function acceptanceRate(counters: SuggestionCounters): number {
-  if (counters.shown <= 0) return 0
-  return (counters.accepted_full + counters.accepted_word) / counters.shown
-}

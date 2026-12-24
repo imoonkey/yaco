@@ -12,6 +12,6 @@ const MARKER_STYLE: CSSProperties = {
   pointerEvents: 'none',
 }
 
-export function InsertionMarker({ style }: { style?: CSSProperties }) {
-  return <div data-testid="insertion-marker" aria-hidden="true" style={{ ...MARKER_STYLE, ...style }} />
+export function InsertionMarker() {
+  return <div data-testid="insertion-marker" aria-hidden="true" style={MARKER_STYLE} />
 }

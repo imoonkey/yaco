@@ -19,6 +19,9 @@ vi.mock('../codexVoiceStream', () => ({
 
 const { useVoice } = await import('../useVoice')
 
+const writeTextToClipboardMock = vi.fn(async () => true)
+vi.mock('../../lib/clipboard', () => ({ writeTextToClipboard: () => writeTextToClipboardMock() }))
+
 const onChatText = vi.fn()
 
 let fakeSession: { stop: ReturnType<typeof vi.fn>; release: ReturnType<typeof vi.fn> }
@@ -511,6 +514,41 @@ describe('useVoice single-take flow', () => {
     expect(second.result.current.autoFormat).toBe(true)
   })
 
+  it('finds the voice service when it comes back, and keeps the saved provider', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    localStorage.setItem('yaco.voiceProvider', 'groq')
+    localStorage.setItem('yaco.voiceAutoFormat', '1')
+    const status = vi.fn()
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(okStatus({ codex: false, groq: false, formatter: false }))
+      .mockImplementation(async () => okStatus())
+    vi.stubGlobal('fetch', status)
+    // `waitFor` polls with the faked interval, so let the answers arrive in `act`.
+    const settle = (step = () => {}) => act(async () => { step(); await new Promise(resolve => setTimeout(resolve, 5)) })
+    const hook = renderHook(() => useVoice(onChatText))
+    await settle()
+    expect(hook.result.current.capability).toMatchObject({ message: 'Could not reach voice service.' })
+    await settle(() => vi.advanceTimersByTime(30_000))
+    expect(hook.result.current.capability).toMatchObject({ message: expect.stringContaining('not configured') })
+    await settle(() => document.dispatchEvent(new Event('visibilitychange')))
+    expect(hook.result.current.capability.status).toBe('ready')
+    expect(hook.result.current).toMatchObject({ provider: 'groq', autoFormat: true })
+    await settle(() => vi.advanceTimersByTime(120_000))
+    expect(status).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps the draft of a lost target open when the copy fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => okStatus()))
+    const hook = await renderReadyVoice()
+    act(() => hook.result.current.open({ surface: 'terminal', sessionName: 's' }))
+    act(() => hook.result.current.markTargetLost())
+    writeTextToClipboardMock.mockResolvedValueOnce(false)
+    await act(async () => hook.result.current.copy('words'))
+    expect(hook.result.current.state).toBe('recoverable')
+    await act(async () => hook.result.current.copy('words'))
+    expect(hook.result.current.state).toBe('idle')
+  })
+
   it('reports an invalid status response separately from an unreachable server', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ enabled: true })))
 
@@ -662,7 +700,9 @@ describe('chat takes', () => {
   })
 
   it.each([
-    ['no permission', () => startCaptureSessionMock.mockRejectedValueOnce(new Error('denied')), 'Microphone permission denied.'],
+    ['no permission', () => startCaptureSessionMock.mockRejectedValueOnce(new DOMException('', 'NotAllowedError')), 'Microphone permission denied.'],
+    ['no microphone', () => startCaptureSessionMock.mockRejectedValueOnce(new DOMException('', 'NotFoundError')), 'No microphone found.'],
+    ['a busy microphone', () => startCaptureSessionMock.mockRejectedValueOnce(new DOMException('', 'NotReadableError')), 'The microphone is not available. Another app can have it.'],
     ['no speech', () => transcribe.mockResolvedValueOnce(jsonResponse({ text: ' ' })), 'No speech detected.'],
   ])('%s cannot be retried', async (_name, fail, message) => {
     const hook = await renderReadyVoice()
@@ -673,6 +713,36 @@ describe('chat takes', () => {
     await waitFor(() => expect(hook.result.current.failure).toEqual({ target: CHAT, message, retryable: false }))
     act(() => hook.result.current.discard())
     expect(hook.result.current.failure).toBeNull()
+  })
+
+  it.each([
+    ['an expired login', { status: 503 }, 'Codex login has expired. Sign in again.'],
+    ['a long rate limit', { status: 429, headers: { 'retry-after': '3600' } }, 'Rate limit reached. Try again shortly.'],
+  ])('%s gives the reason of the server at once', async (_name, init, error) => {
+    transcribe.mockResolvedValueOnce(jsonResponse({ error }, init))
+    const hook = await renderReadyVoice()
+    await recordChat(hook)
+    act(() => hook.result.current.stop())
+    await waitFor(() => expect(hook.result.current.failure).toEqual({ target: CHAT, message: error, retryable: true }))
+    expect(transcribe).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([['during the take', true], ['before the take is on screen', false]])(
+    'a recording that ends by itself %s is transcribed', async (_name, onScreen) => {
+      const hook = await renderReadyVoice()
+      if (onScreen) await recordChat(hook)
+      else act(() => hook.result.current.record(CHAT))
+      act(() => startCaptureSessionMock.mock.lastCall![0].onEnded())
+      await waitFor(() => expect(onChatText).toHaveBeenCalledExactlyOnceWith('a-1', 'Raw words.'))
+      expect(fakeSession.release).toHaveBeenCalled()
+    })
+
+  it('a recording that ends with no audio has failed', async () => {
+    setupCapture(null)
+    const hook = await renderReadyVoice()
+    await recordChat(hook)
+    act(() => startCaptureSessionMock.mock.lastCall![0].onEnded())
+    await waitFor(() => expect(hook.result.current.failure).toEqual({ target: CHAT, message: 'Recording failed.', retryable: false }))
   })
 
   it('a canceled take gives no text', async () => {

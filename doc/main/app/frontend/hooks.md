@@ -38,7 +38,7 @@ Per-project workspace state management. Thin wiring layer that composes the focu
 
 ### Decomposed into:
 
-- **`useLayoutState.ts`** — the flat tab-group hot-state core. Exposes the `instanceReducer` (one reducer owning `panelLayout` desktop tree + `terminalBindings` + `editorMru` + `terminalMru` + `focusedPane` + `activeGroupId`) and the hook that drives it. Every structural transition (`OPEN_TAB`/`OPEN_PREVIEW_TAB`/`OPEN_DIFF_TAB`/`OPEN_BOUND_TERMINAL_TAB`/`CLOSE_GROUP_TAB`/`CLOSE_GROUP`/`SET_ACTIVE_GROUP_TAB`/`SPLIT_GROUP`/`REORDER_GROUP_TAB`/`PIN_TAB`/`BIND_TERMINAL`/`MOVE_PANE`/`FOCUS_PANE`/`MOVE_TAB`/`MOVE_GROUP`/`OPEN_ROUTED_*`, …) edits the tree, GCs the maps/MRU against it, and clamps `activeGroupId` atomically (`gcMaps`). Pure group-tab logic (`openEditorTab`/`previewEditorTab`/`removeTab`/`retargetGroup`/`closeTabsUnderGroup`) targets the group's `tabs[]`; `RETARGET_PATHS`/`CLOSE_TABS_UNDER` fan out across every group. The DnD movers `MOVE_TAB` (merge/split/reorder) and `MOVE_GROUP` (`beside`/`merge`) wrap the pure `panelLayoutModel` transforms; the `OPEN_ROUTED_*` opens call `resolveOpenTarget` for kind-affinity routing (`separateKinds`), spawning a center split via `splitCenterGroup` when the rule asks for a new group. Derives the NULLABLE selection API (`activeEditorTab`/`activeEditorTabId`/`activeEditorPath` over the active group, plus `editorTabByInstance`/`editorTabsInGroup`/`terminalTabsInGroup`) and the group-targeted dispatchers the command surface composes on.
+- **`useLayoutState.ts`** — the flat tab-group hot-state core. Exposes the `instanceReducer` (one reducer owning `panelLayout` desktop tree + `terminalBindings` + `editorMru` + `terminalMru` + `focusedPane` + `activeGroupId`) and the hook that drives it. Every structural transition (`OPEN_TAB`/`OPEN_PREVIEW_TAB`/`OPEN_BOUND_TERMINAL_TAB`/`CLOSE_GROUP_TAB`/`CLOSE_GROUP`/`SET_ACTIVE_GROUP_TAB`/`SPLIT_GROUP`/`PIN_TAB`/`BIND_TERMINAL`/`MOVE_PANE`/`FOCUS_PANE`/`MOVE_TAB`/`MOVE_GROUP`/`OPEN_ROUTED_*`, …) edits the tree, GCs the maps/MRU against it, and clamps `activeGroupId` atomically (`gcMaps`). Pure group-tab logic (`openEditorTab`/`previewEditorTab`/`removeTab`/`retargetGroup`/`closeTabsUnderGroup`) targets the group's `tabs[]`; `RETARGET_PATHS`/`CLOSE_TABS_UNDER` fan out across every group. The DnD movers `MOVE_TAB` (merge/split/reorder) and `MOVE_GROUP` (`beside`/`merge`) wrap the pure `panelLayoutModel` transforms; the `OPEN_ROUTED_*` opens call `resolveOpenTarget` for kind-affinity routing (`separateKinds`), spawning a center split via `splitCenterGroup` when the rule asks for a new group. Derives the NULLABLE selection API (`activeEditorTab`/`activeEditorTabId` over the active group, plus `editorTabByInstance`/`editorTabsInGroup`/`terminalTabsInGroup`) and the group-targeted dispatchers the command surface composes on.
 - **`useFileState.ts`** — file state stored **per worktree** as `filesByWorktree: Record<worktreeKey, Record<path, FileState>>` (`worktreeKey = worktree ?? projectPath`) and **projected to the active worktree's bucket** through `files`/`filesRef` — so every relpath consumer is unchanged. All persisted buckets are seeded at mount, so a worktree switch (no remount) restores its drafts live. `dirtyTabs`/`conflictTabs`, file CRUD (hydrate, refetch, save, reconcile), and the shared-buffer GC (`gcBuffers`: keep iff referenced by some open editor tab **or** dirty). Uses `fileStateMachine.ts` for explicit state transitions.
 - **`fileStateMachine.ts`** — pure state machine for file status transitions. `fileTransition(state, event)` returns new state or same reference if unchanged. `reconcileFile()` wraps server fetch results.
 - **`usePersistence.ts`** — two-phase init: takes `(projectName, projectPath)`, returns `initialLayout` + the full `initialDraftsByWorktree` record (every worktree's bucket, the seed `useFileState` restores all buckets from) on mount from localStorage, then `bindSnapshots()` for ref-based debounced save + beforeunload flush. Owns the **layout migration loader** (a stored group blob is normalized as-is restoring `activeGroupId`; an old `panels[]`/leaf tree or the oldest flat blob runs through the pure, idempotent `migrateTreeToGroups` — expand each old editor's `openTabs` into per-file tabs via an old→new id map that re-points `editorMru`; terminal ids + dirty buffers preserved; the old `tasks` tab dropped — then normalize + GC + dedup terminal bindings one-per-session) **and the drafts migration** (`loadDraftsByWorktree` + `commitDraftMigration`). Layout is project-global (`yaco-workspace:<project>`); drafts are one per-project record (`yaco-drafts:<project>`) bucketed by worktree abspath, flushed across all buckets and migrated from legacy `:wt:<slug>`/primary keys on first load. See [persistence.md](../data-model/persistence.md).
@@ -88,7 +88,7 @@ type GroupTab =
 - **Per-worktree file state (design §P3)**: state lives in `filesByWorktree: Record<worktreeKey, Record<path, FileState>>` (`worktreeKey = worktree ?? projectPath`); `files`/`filesRef` project the active bucket, so every relpath consumer (editor, tab bar, save) is unchanged. The workspace **no longer remounts** on a worktree switch (P3 drop-remount — `App.tsx` keys `<Workspace>` on `project` only): all persisted buckets are **seeded at mount**, so a switch re-derives the projection from the target bucket — restoring its drafts **live** — and **re-fetches every open tab** for that worktree, so editors show the selected worktree's bytes; a draft in worktree A stays under its key and is restored on return. Seeding every bucket up front is what stops a partially-hydrated background bucket from serializing `{}` and pruning an unopened-path draft (#3b). Saves land in their **captured** worktree's bucket (the worktree read synchronously at save start), so a mid-save switch never strands `saving` nor leaks the result; `acceptDisk` clears immediately only when conflict state already holds a freshly-refetched disk revision (`serverRevision !== baseRevision`), otherwise it waits for the follow-up content fetch before discarding the draft. The fetch uses a **mount-lifetime** AbortController (not the per-worktree epoch), so the accept survives a switch into a background worktree (#3a). The whole `filesByWorktree` is exposed so the drafts-save debounce (`useWorkspaceState`) fires on background-bucket mutations too.
 - **Hydration**: on mount **and on every worktree switch**, fetches server content only for open file tabs to detect conflicts.
 - **SSE refetch**: listens on the `filetree` channel to refetch open file tabs; each file one read at a time (`coalesceEach`), and each 60s without a signal, so signals that come faster than the answers never stop an answer from showing; none in a hidden document. (Working-tree content writes always route through `filetree`; the duplicate `git` subscription was dropped to halve the per-change refetch.) Conflict is content-based — a refetch raises `conflict` only when disk content actually diverges from the buffer's base, so the editor's own save echoed back (same content, new mtime) doesn't false-flag.
-- **Cross-worktree race guard (design §P3)**: hydration / SSE refetch / per-tab fetches carry a per-worktree-epoch AbortController **and** capture the active `worktreeKey`; a result whose captured key ≠ current is dropped — worktree A's bytes never reconcile into worktree B's view. `acceptDisk()` is different: it is an explicit action against a captured bucket and uses a mount-lifetime AbortController, so a worktree switch does not drop the accept. The captured-key check closes the resolved-then-switched window an abort alone can't for view-driven fetches.
+- **Cross-worktree race guard (design §P3)**: hydration and per-tab fetches carry a per-worktree-epoch AbortController; the refetch of an open file carries the signal of `coalesceEach`, which aborts only at its time limit. All of them capture the active `worktreeKey`, and a result whose captured key ≠ current is dropped — worktree A's bytes never reconcile into worktree B's view. `acceptDisk()` is different: it is an explicit action against a captured bucket and uses a mount-lifetime AbortController, so a worktree switch does not drop the accept. The captured-key check closes the resolved-then-switched window an abort alone can't for view-driven fetches.
 - **Draft persistence**: dirty drafts for real files saved with 500ms debounce; on quota exceeded, evicts oldest. Layout saved with 300ms debounce.
 - **Stable derived state**: `dirtyTabs`/`conflictTabs` memoized on a sorted content signature so each Set keeps a stable reference until membership changes.
 - **Render isolation**: `files`/`jumpRequest` and `dirtyTabs`/`conflictTabs` are exposed via the dedicated `editorBuffers`/`editorTabs` contexts (not `selection`), so a keystroke re-renders only the editor body, not terminals/sessions/tree. `filesRef` (the live per-path state, mirrored in a `useLayoutEffect`) lets tab-bar save handlers read the current draft without subscribing to per-keystroke `files`. -> See: [state.md](state.md#architecture).
@@ -111,7 +111,6 @@ Generic data fetching layer. All hooks follow the same pattern: immediate fetch,
 | `useSessionCounts()` | `{ [project]: { active, total } }` | `sessions` | 30s |
 | `useSessions(project?)` | `AgentSession[]` | `sessions` | 30s |
 | `useFileTree(project, worktree?)` | `FileNode[]` | `filetree` | 60s |
-| `useFileContent(project, path)` | `string` | — | — |
 | `useGitStatus(project, worktree?)` | `{ changes: GitChange[], stale: boolean }` | `git` | 30s |
 | `useHistory(project)` | `HistorySession[]` | — | — |
 
@@ -151,8 +150,6 @@ Behavior:
 - SSE `filetree` refresh re-fetches root + all expanded dirs in batches of 6, one cycle at a time (`coalesce`). A cycle that started before a `patchTree` changes nothing, and a folder that was opened during a cycle keeps its rows
 - **Worktree race guard (design §P3)**: root load (`loadRoot`), child loads (`expandDir`), and the SSE refresh all capture their `worktree` and drop a result whose captured worktree ≠ current — on both the success and the failure path (a stale failure never `setError`s on the new worktree nor deletes its `loadedDirs`). The current-worktree ref is updated in a `useLayoutEffect`, so it is current before any fetch callback runs; a per-worktree-epoch AbortController cancels the previous worktree's in-flight loads. With no remount, the load effect also **clears `data` + `loadedDirs` pre-paint (`useLayoutEffect`)** on a worktree switch, so the explorer never renders the old worktree's rows (which a destructive op — delete/move/rename — would otherwise execute against the newly selected worktree).
 - Focus/visibility-triggered refresh
-
-`useFileContent` is one-shot (no polling/SSE) — fetches when project+path change.
 
 ### Mutation Functions
 
@@ -197,7 +194,7 @@ Hidden-tab-safe Facet B consumer — the single client entry point for the bell,
 badges, and interrupts. Mirrors the server `AttentionSnapshot` shape (does not
 import across packages).
 
-**Export**: `useAttention(activeTarget, onItemClick?, onSpeak?)` → `{ snapshot, ackProject, ackSession, ackTask, dismissNeedsYou, clear, requestPermission, permission }`. `onSpeak(items)` (optional) is invoked with the toasted batch in the visible branch only — drives voice read-back, -> See: [useSpeech.ts](#usespeechts) and [notifications.md](../ui/notifications.md#voice-read-back-tts).
+**Export**: `useAttention(activeTarget, onItemClick?, onSpeak?)` → `{ snapshot, ackSession, ackTask, dismissNeedsYou, clear, requestPermission }`. `onSpeak(items)` (optional) is invoked with the toasted batch in the visible branch only — drives voice read-back, -> See: [useSpeech.ts](#usespeechts) and [notifications.md](../ui/notifications.md#voice-read-back-tts).
 
 Behavior:
 - Cold mount: `GET /api/attention/feed?limit=0` for the initial snapshot. Recent is not in it: `NotificationPanel` reads it with `fetchRecent` while the bell is open.
@@ -226,6 +223,11 @@ worklet failure is reported to that side channel without invalidating the
 fallback Blob. Codex supplies the sink; Groq omits it and creates no
 `AudioContext` or worklet.
 
+When a recording ends without `stop()` (the microphone went away, a recorder
+error), the module stops the tracks and calls `onEnded` once. `stop()` then still
+gives the audio up to that time. The hook ends the take as at Stop, so the audio is
+transcribed.
+
 `codexVoiceStream.ts` owns only browser socket state for one take. It queues at
 most 4 MiB / 1024 frames before server `ready`, sends binary PCM in order, and
 accepts only strict `ready`, `final`, or `failed` messages. The browser never
@@ -243,12 +245,12 @@ user ends manually, transcribed once, then **appended** to the compose draft
 change). Multiple takes append in sequence; the tray also opens empty for
 type/paste with no recording at all.
 
-- **Capability** — on mount: `checkBrowserCapability()` (secure context + `getUserMedia` + `MediaRecorder`), then fail-closed parsing of `GET /api/voice/status` for the two provider capabilities, formatter capability, and `maxUploadBytes`. At least one STT provider must be available to gate `record()` (not `open()` — type/paste works without a mic).
+- **Capability** — on mount: `checkBrowserCapability()` (secure context + `getUserMedia` + `MediaRecorder`), then fail-closed parsing of `GET /api/voice/status` for the two provider capabilities, formatter capability, and `maxUploadBytes`. At least one STT provider must be available to gate `record()` (not `open()` — type/paste works without a mic). While the server cannot do voice, the hook asks again each 30 s and when the page is shown.
 - **Preferences** — `yaco.voiceProvider` stores `codex|groq`; `yaco.voiceAutoFormat` stores the independent formatter choice, which is off by default. Chat has no control for it and uses the same choice. Codex is the first-choice default when available. If a persisted provider is unavailable before recording, the hook reconciles to the first available provider; a temporary formatter outage disables formatting for the current mount without erasing the persisted preference.
 - **`open(ctx)`** — opens the tray idle (`composing`) for type/paste.
-- **`record(ctx?)`** — computes `runId` and freezes the selected provider up front. Codex creates a take-scoped stream and passes its PCM sink into `startCaptureSession`; Groq passes no sink. The session resolves to `PERMISSION_GRANTED` **only if** the live phase is still `requesting_permission` with the same `runId` and the hook is mounted — otherwise both orphaned resources are released. Rejection → `PERMISSION_DENIED`. From `composing`/`error` it reuses the frozen target and appends.
+- **`record(ctx?)`** — computes `runId` and freezes the selected provider up front. Codex creates a take-scoped stream and passes its PCM sink into `startCaptureSession`; Groq passes no sink. The session resolves to `PERMISSION_GRANTED` **only if** the live phase is still `requesting_permission` with the same `runId` and the hook is mounted — otherwise both orphaned resources are released. Rejection → `PERMISSION_DENIED`, with the cause (no permission, no microphone, microphone not available). From `composing`/`error` it reuses the frozen target and appends.
 - **`stop()` → take pipeline** — dispatches `STOP` (→ `transcribing`), drains PCM while finalizing the complete Blob, then releases capture resources. An empty/oversized blob → `NO_SPEECH` / `FAIL`; otherwise it is cached in `audioRef`. Codex first awaits the stream final: non-empty raw text skips HTTP batch, while unavailable/failed/timed-out/empty streaming calls `POST /transcribe` exactly once with the same Blob and frozen `provider=codex`. Groq calls batch directly. Only the accepted raw text can call `/format`, at most once, when the take-frozen Auto format choice is enabled. Formatter failure preserves raw text.
-- **`retry()`** — re-runs `processTake` from the cached `audioRef` Blob (no re-record and no attempt to reconstruct a finished stream) with the provider the user currently selects in the error state. Automatic fallback never changes provider: streaming→batch stays within Codex, while switching to Groq remains explicit. Provider/formatter controls are locked during permission, recording, and transcription, then re-enabled on error. Without a cached Blob (no microphone, a recorder error, an oversized take) it records again, and the tray keeps its draft.
+- **`retry()`** — re-runs `processTake` from the cached `audioRef` Blob (no re-record and no attempt to reconstruct a finished stream) with the provider the user currently selects in the error state. Automatic fallback never changes provider: streaming→batch stays within Codex, while switching to Groq remains explicit. Provider/formatter controls are locked during permission, recording, and transcription, then re-enabled on error. Without a cached Blob (no microphone, an oversized take) it records again, and the tray keeps its draft.
 
 ### Chat takes
 
@@ -262,7 +264,7 @@ A take with the surface `chat` has no tray. It ends in `idle` in every case, so 
 
 ### Timeouts
 
-- **`retry-after` honoring** — on a 429, `postTranscribe` reads the upstream `retry-after` header (`parseRetryAfterMs` handles seconds or HTTP-date), waits, and retries **once**; a second 429 / any non-OK → transient failure (`{ ok: false }`).
+- **`retry-after` honoring** — on a 429, `postTranscribe` reads the upstream `retry-after` header (`parseRetryAfterMs` handles seconds or HTTP-date), waits, and retries **once**. A wait of more than 10 s is not done. A second 429, a long wait or any non-OK answer is a failure with the `error` text of the server (`{ ok: false, message }`).
 - **Timeouts** (`fetchWithTimeout`) — `/transcribe` aborts after 60 s, `/format` after 30 s, via `AbortController`.
 - **Streaming bounds** — browser startup is 10 s from record start and final wait is 8 s after `finish`; the server/package enforce their own startup, idle, finish, and 4 MiB bounds. A bound firing selects the same-provider batch path rather than surfacing an intermediate tray error.
 
@@ -270,7 +272,7 @@ A take with the surface `chat` has no tray. It ends in `idle` in every case, so 
 
 Each take has an `AbortController`. `discard()` aborts it, which stops the microphone tracks also while the capture still starts up. A take that was canceled in the wait after a 429 does not send its audio again.
 
-An unmount effect flips `mountedRef`, closes the active stream, and `release()`s the capture session; the `runId` + live-phase guards drop every stale-run resolution.
+An unmount effect flips `mountedRef`, closes the active stream, and `release()`s the capture session; the `runId` guards drop every stale-run resolution.
 
 Tested in `__tests__/{useVoice,codexVoiceStream,voiceCapture}` and
 `tests/e2e/voice-streaming.spec.ts`: stream success skips batch; all stream
@@ -331,7 +333,7 @@ delay (never a stale cross-file frame); both leave the live value untouched.
 Device and viewport detection hooks.
 
 **Exports**:
-- `useIsMobile(maxWidth?)` — returns `true` when viewport is at or below `maxWidth` (default 768px). Uses `matchMedia` with change listener.
+- `useIsMobile()` — returns `true` when the viewport is 768px wide or less, or is a landscape phone (500px high or less, with a coarse pointer). Uses `matchMedia` with change listener.
 - `useIsTouch()` — returns `true` on touch-capable devices via `(pointer: coarse)` media query. Used to conditionally remove `user-select: none` on touch devices.
 
 ## useKeyboardViewport.ts
@@ -353,29 +355,12 @@ Behavior:
 - SSE `tasks` channel triggers automatic refresh when task files change (dedicated channel, not the broad `filetree` — so unrelated file writes don't refetch the task payload)
 - Returns `TaskGraphModel` (normalized tasks, computed layout, search index)
 
-## useViewport.ts
-
-Viewport state for the Tasks graph: native scroll for navigation, no zoom. Lives
-in `ui/src/tasks/`. Replaced the old SVG pan/zoom (infinite-canvas) machinery once
-the stacked layout became width-fit; zoom was later dropped entirely (Stacked fits
-the width, Gantt scrolls horizontally), leaving `scale` a fixed 1 identity.
-
-**Export**: `useViewport({ scrollRef })` → `{ scale, didDrag, scrollNodeIntoView }`
-
-Behavior:
-- `scale` is a constant `1` — kept only so the SVG renderers share one transform
-  path (no zoom controls or shortcuts remain).
-- `scrollNodeIntoView(node)` scrolls the container so the node's center lands at
-  the vertical mid-viewport — wired to search submit and keyboard navigation.
-- `didDrag` is an always-false ref kept only to satisfy `useTaskGraphInteraction`'s
-  click-vs-drag guard (there is no canvas drag).
-
 ## useTaskGraphInteraction.ts
 
 Owns the single-workspace UI state for the Tasks graph (selection, filters,
 search, collapse, tooltip) and is the home of the workspace state model.
 
-**Export**: `useTaskGraphInteraction(project, graph, viewport, isMobile)` →
+**Export**: `useTaskGraphInteraction(project, graph, isMobile)` →
 `{ selection, layout, filters, searchQuery, collapsedTaskIds, highlight, ... handlers }`
 
 State model:

@@ -5,7 +5,7 @@ import type { LiveTurn } from '../chat/live'
 import type { ChatPage } from '../chat/transcript'
 import type { SearchEntry } from '../lib/fuzzySearch'
 import { useSSERefresh, type RefreshScope } from './useSSE'
-import { ApiError } from '../lib/apiError'
+import { assertOk } from '../lib/apiError'
 import { coalesce, keepEqual } from '../lib/refresh'
 
 export const API = '/api'
@@ -22,10 +22,7 @@ export function appendWorktree(url: string, worktree?: string | null): string {
 
 export async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${API}${path}`, signal ? { signal } : undefined)
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body)
-  }
+  await assertOk(res)
   return res.json()
 }
 
@@ -35,10 +32,7 @@ async function postJson<T>(path: string, body?: unknown): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
   })
-  if (!res.ok) {
-    const resBody = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, resBody)
-  }
+  await assertOk(res)
   return res.json()
 }
 
@@ -195,7 +189,8 @@ export function useUsage(): UsageState {
 export interface AccountsState {
   accounts: ProviderAccounts[] | null
   error: Error | null
-  /** Quota per `provider/name`: undefined while loading, null when unavailable. */
+  /** Quota per `provider/name`: undefined while loading, null when there is none. A failed
+   *  read has no windows and the reason in `error`. */
   quotas: Record<string, ProviderUsage | null>
   use: (provider: string, name: string) => Promise<AccountUseResult>
   save: (provider: string) => Promise<void>
@@ -230,7 +225,12 @@ export function useAccounts(): AccountsState {
         const key = `${entry.provider}/${account.name}`
         const query = `provider=${encodeURIComponent(entry.provider)}&account=${encodeURIComponent(account.name)}`
         fetchJson<ProviderUsage[]>(`/usage?${query}`)
-          .then((result) => result[0] ?? null, () => null)
+          .then((result) => result[0] ?? null, (e: unknown): ProviderUsage => ({
+            provider: entry.provider,
+            windows: [],
+            checkedAt: new Date().toISOString(),
+            error: { code: 'UNAVAILABLE', message: e instanceof Error ? e.message : String(e) },
+          }))
           .then((quota) => { if (current()) setQuotas((q) => ({ ...q, [key]: quota })) })
       }
     }
@@ -464,29 +464,6 @@ function updateNodeChildren(nodes: FileNode[], dirPath: string, children: FileNo
   })
 }
 
-export function useFileContent(projectName: string | null, filePath: string | null) {
-  const [content, setContent] = useState<string | null>(null)
-  const [revision, setRevision] = useState<number | null>(null)
-  const [loading, setLoading] = useState(false)
-
-  // Data-fetching effect: the synchronous setState calls reset on cleared inputs and
-  // drive the loading flag; the fetched content arrives via the async .then.
-  /* eslint-disable react-hooks/set-state-in-effect */
-  useEffect(() => {
-    if (!projectName || !filePath) { setContent(null); setRevision(null); return }
-    let cancelled = false
-    setLoading(true)
-    fetchJson<{ content: string; revision: number }>(`/files/${encodeURIComponent(projectName)}/content?path=${encodeURIComponent(filePath)}`)
-      .then(r => { if (!cancelled) { setContent(r.content); setRevision(r.revision) } })
-      .catch(() => { if (!cancelled) { setContent(null); setRevision(null) } })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
-  }, [projectName, filePath])
-  /* eslint-enable react-hooks/set-state-in-effect */
-
-  return { content, revision, loading }
-}
-
 export async function addProject(name: string, path: string): Promise<void> {
   await postJson('/projects', { name, path })
 }
@@ -536,7 +513,7 @@ export async function uploadImage(image: Blob): Promise<string> {
     headers: { 'Content-Type': 'application/octet-stream' },
     body: image,
   })
-  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
+  await assertOk(res)
   return (await res.json() as { name: string }).name
 }
 
@@ -598,10 +575,7 @@ export async function saveFileContent(projectName: string, filePath: string, con
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content, baseRevision }),
   })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body)
-  }
+  await assertOk(res)
   return res.json()
 }
 

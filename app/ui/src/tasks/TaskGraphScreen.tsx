@@ -1,7 +1,6 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { createFile, saveFileContent } from '../hooks/useApi'
 import { TASKS_FILE_PATH, useTaskGraph } from '../hooks/useTaskGraph'
-import { useViewport } from './useViewport'
 import { useIsMobile, useIsWideViewport } from '../hooks/useIsMobile'
 import { computeDisplayLayout, computeGanttLayout, type GanttLayout } from './taskGraphModel'
 import { TaskGraphTooltip } from './TaskGraphTooltip'
@@ -55,9 +54,7 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
     setContainerWidth(el.clientWidth)
   }, [])
 
-  // Viewport — native vertical scroll for navigation, uniform zoom via scale.
-  const viewport = useViewport({ scrollRef })
-  const ix = useTaskGraphInteraction(projectName, graph, viewport, isMobile)
+  const ix = useTaskGraphInteraction(projectName, graph, isMobile)
   const graphSelection = ix.selection
   const setGraphSelection = ix.setSelection
   const selectGraphTask = ix.handleSelectTask
@@ -97,12 +94,12 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
     if (!graph) return null
     const worksets = ix.filters.worksets
     const visibleTasks = new Map([...graph.tasks].filter(([, t]) => worksets.has(t.workset)))
-    const model = { tasks: visibleTasks, childIdsByTask: graph.childIdsByTask, rootIds: graph.rootIds, subtreeIdsByTask: graph.subtreeIdsByTask, dependenciesByTask: graph.dependenciesByTask }
+    const model = { ...graph, tasks: visibleTasks }
     const viewState = { collapsedTaskIds: ix.collapsedTaskIds, filters: ix.filters.states }
     if (isGantt) {
-      return computeGanttLayout(model, viewState, graph.aggregateStateByTask, graph.leafProgressByTask, graph.cycleEdgeIds, ix.ganttLeftWidth ?? undefined)
+      return computeGanttLayout(model, viewState, ix.ganttLeftWidth ?? undefined)
     }
-    return computeDisplayLayout(model, viewState, graph.aggregateStateByTask, graph.leafProgressByTask, graph.cycleEdgeIds, containerWidth)
+    return computeDisplayLayout(model, viewState, containerWidth)
   }, [graph, ix.collapsedTaskIds, ix.filters, isGantt, containerWidth, ix.ganttLeftWidth])
 
   // Tasks linked to the active terminal session get a distinct highlight on their
@@ -122,7 +119,8 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
     }
   }, [displayLayout, selection, setSelection])
 
-  // Scroll pending navigate target into view after layout recomputes
+  // Scroll the pending navigate target to the vertical center. This runs after each
+  // render: a target that was visible already does not change the layout.
   const { pendingPanRef, clearPendingPan } = ix
   useEffect(() => {
     const id = pendingPanRef.current
@@ -130,9 +128,10 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
     const node = displayLayout.nodes.get(id)
     if (node) {
       clearPendingPan()
-      viewport.scrollNodeIntoView(node)
+      const el = scrollRef.current
+      el?.scrollTo({ top: node.y + node.height / 2 - el.clientHeight / 2, behavior: 'smooth' })
     }
-  }, [displayLayout, viewport, pendingPanRef, clearPendingPan])
+  })
 
   // Keyboard shortcuts
   useTaskGraphKeyboard(graph, displayLayout, ix.selection, ix.collapsedTaskIds, ix)
@@ -151,11 +150,6 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
     selectGraphTask(id)
     onOpenTask?.(id)
   }, [selectGraphTask, onOpenTask])
-
-  // Clear tooltip on zoom (scroll clears it via the container's onScroll)
-  useEffect(() => {
-    ix.clearTooltip()
-  }, [viewport.scale]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Create tasks file handler
   const [creating, setCreating] = useState(false)
@@ -257,7 +251,6 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
                 attentionTaskIds={attentionTaskIds}
                 highlight={ix.highlight}
                 selection={ix.selection}
-                scale={viewport.scale}
                 collapsedTaskIds={ix.collapsedTaskIds}
                 onSelectTask={handleTaskClick}
                 onOpenTask={handleTaskDoubleClick}
@@ -276,7 +269,6 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
                 attentionTaskIds={attentionTaskIds}
                 highlight={ix.highlight}
                 selection={ix.selection}
-                scale={viewport.scale}
                 collapsedTaskIds={ix.collapsedTaskIds}
                 onSelectTask={handleTaskClick}
                 onOpenTask={handleTaskDoubleClick}
@@ -292,7 +284,6 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
             <TaskGraphTooltip
               target={ix.tooltipTarget}
               graph={graph}
-              scale={viewport.scale}
               containerRef={scrollRef}
             />
           )}

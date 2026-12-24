@@ -6,7 +6,6 @@ import {
   zeroCounters,
   readCounters,
   recordSuggestionEvent,
-  acceptanceRate,
   isSuggestionEvent,
   type StorageLike,
   type SuggestionEvent,
@@ -173,28 +172,5 @@ describe('runtime content-free hardening (types erase at runtime)', () => {
     // The stored key carries no raw path.
     const [storedKey] = [...storage.map.keys()]
     expect(storedKey).not.toContain('/abs/proj')
-  })
-})
-
-describe('acceptanceRate', () => {
-  it('derives (accepted_full + accepted_word) / shown', () => {
-    const c = zeroCounters()
-    c.shown = 10
-    c.accepted_full = 2
-    c.accepted_word = 1
-    expect(acceptanceRate(c)).toBeCloseTo(0.3)
-  })
-  it('is zero when nothing has been shown', () => {
-    expect(acceptanceRate(zeroCounters())).toBe(0)
-  })
-  it('matches the gate threshold math end-to-end through storage', () => {
-    const storage = fakeStorage()
-    const fire = (event: SuggestionEvent, n: number) => {
-      for (let i = 0; i < n; i++) recordSuggestionEvent('p', 'wt', event, storage)
-    }
-    fire('shown', 8)
-    fire('accepted_full', 1)
-    fire('accepted_word', 1)
-    expect(acceptanceRate(readCounters('p', 'wt', storage))).toBeCloseTo(0.25)
   })
 })

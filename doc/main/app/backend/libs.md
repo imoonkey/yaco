@@ -393,7 +393,8 @@ and the TTS **spoken rewrite** — over one shared fallback loop via the `openai
   model in order, returns `{ text, model }` on the first non-empty cleaned output or `null`
   when all fail/empty. `opts` is **caller-owned** (`{ maxTokens, timeoutMs, logLabel }`) so
   formatter and rewrite keep their own budgets, and the **raw fallback stays caller-owned** —
-  the pre-wrapped `userMessage` is never returned as the fallback.
+  the pre-wrapped `userMessage` is never returned as the fallback. Output that stopped at
+  `maxTokens` is not complete, so it counts as a failure of that model.
 - `formatWithFallback()` (STT) — wraps the transcript in `buildFormatterUserMessage()`, runs
   the loop at `maxTokens 2048` / `5000ms`, and falls back to the **raw transcript**
   (`fallback_raw`) when it returns `null`.

@@ -58,7 +58,6 @@ function loadWorkspace(project: string): LoadedWorkspace {
 export function useTaskGraphInteraction(
   projectName: string,
   graph: TaskGraphModel | null,
-  panZoom: { didDrag: React.RefObject<boolean> },
   isMobile: boolean,
 ) {
   const [initial] = useState(() => loadWorkspace(projectName))
@@ -190,11 +189,10 @@ export function useTaskGraphInteraction(
   }, [clearTooltip])
 
   const handleClearSelection = useCallback(() => {
-    if (panZoom.didDrag.current) return
     if (clickConsumed.current) return
     clearTooltip()
     setSelection(null)
-  }, [clearTooltip, panZoom.didDrag])
+  }, [clearTooltip])
 
   const handleToggleFilter = useCallback((state: TaskState) => {
     setStateFilters(prev => {

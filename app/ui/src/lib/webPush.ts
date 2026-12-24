@@ -1,7 +1,7 @@
 /** Web Push on this device: the subscription, and the reports that keep the server
  *  from sending a push for something that a page here has already shown. */
 
-import { ApiError } from './apiError'
+import { assertOk } from './apiError'
 
 export type PushState =
   | 'on'
@@ -39,12 +39,12 @@ async function post(path: string, body: unknown): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
+  await assertOk(res)
 }
 
 async function serverKey(): Promise<string> {
   const res = await fetch('/api/push/key')
-  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
+  await assertOk(res)
   return (await res.json()).publicKey
 }
 

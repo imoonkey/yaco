@@ -66,11 +66,9 @@ const NOOP_TOOLBAR: FilesToolbar = {
 
 const toolbarRef: { current: FilesToolbar } = { current: NOOP_TOOLBAR }
 
-// Reset targets for the file-reveal callbacks on unmount (ownership-checked).
+// Reset target for the file-reveal callback on unmount (ownership-checked).
 // A hidden-dock / layout-move unmount must not leave provider commands calling
-// this instance's stale closures. SessionsPanel owns `onSessionChange`; it is
-// never registered or cleared here.
-const NOOP_REVEAL_PARENTS = async (): Promise<void> => {}
+// this instance's stale closure.
 const NOOP_DRAIN = (): void => {}
 
 // --- Worktree-picker open store ------------------------------------------
@@ -195,21 +193,16 @@ export function FilesPanel() {
     }
   }, [revealBufferRef, revealInExplorer, handleExpandFolder, actions])
 
-  // Register the file-reveal callbacks. Patch fields rather than replace the
-  // object: `onSessionChange` on the same shared ref is owned by SessionsPanel.
-  // Drain on registration and on every tree change so a buffered intent recorded
-  // before the panel could act is never lost. On unmount, clear our callbacks
-  // (only if still the registered owner) so the provider stops calling them.
+  // Register the file-reveal callback. Drain on registration and on every tree
+  // change so a buffered intent recorded before the panel could act is never lost.
+  // On unmount, clear it (only if still the registered owner) so the provider stops
+  // calling it.
   useEffect(() => {
     const ctl = controllersRef.current
-    ctl.revealParents = revealInExplorer
     ctl.drainReveal = drainReveal
     drainReveal()
-    return () => {
-      if (ctl.revealParents === revealInExplorer) ctl.revealParents = NOOP_REVEAL_PARENTS
-      if (ctl.drainReveal === drainReveal) ctl.drainReveal = NOOP_DRAIN
-    }
-  }, [controllersRef, revealInExplorer, drainReveal])
+    return () => { if (ctl.drainReveal === drainReveal) ctl.drainReveal = NOOP_DRAIN }
+  }, [controllersRef, drainReveal])
   useEffect(() => { drainReveal() }, [drainReveal, fileTree])
 
   // Text-search go-to-line: route through the provider's instance-scoped

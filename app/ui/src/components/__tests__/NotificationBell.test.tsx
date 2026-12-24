@@ -73,7 +73,6 @@ function makeProps(snapshot: AttentionSnapshot) {
     onItemClick: vi.fn(),
     ackSession: vi.fn(),
     ackTask: vi.fn(),
-    ackProject: vi.fn(),
     dismissNeedsYou: vi.fn(),
     clear: vi.fn(),
     requestPermission: vi.fn(),
@@ -252,7 +251,7 @@ describe('NotificationBell', () => {
     expect(screen.getByText('Mark all read')).toBeTruthy()
   })
 
-  it('Mark all read dismisses every Needs-you row by generation and acks each Ready row by subject (never ackProject)', () => {
+  it('Mark all read dismisses every Needs-you row by generation and acks each Ready row by subject', () => {
     const blockedSession = sessionItem({ project: 'p1', sessionName: 'blocky', title: 'needs approval' })
     const blockedTask = taskItem({ project: 'p2', taskId: 'T9', type: 'task_blocked', tier: 'action', group: 'needs-you', title: 'task blocked' })
     const readyIdle = sessionItem({ project: 'p1', sessionName: 'idle1', group: 'ready', type: 'session_idle', tier: 'handoff', title: 'your turn' })
@@ -273,9 +272,6 @@ describe('NotificationBell', () => {
     // Every Ready (REVIEW) row is acked by its own subject — session vs task scope.
     expect(props.ackSession).toHaveBeenCalledWith('p1', 'idle1')
     expect(props.ackTask).toHaveBeenCalledWith('p3', 'T1')
-    // It deliberately does NOT advance a project-level read watermark — that could
-    // pre-suppress a delegated block that escalates later (design r1 MAJOR-3).
-    expect(props.ackProject).not.toHaveBeenCalled()
   })
 
   it('a task block and its bound blocked session render as two independent rows, each ✕ dismissing its own generation (no fold)', () => {

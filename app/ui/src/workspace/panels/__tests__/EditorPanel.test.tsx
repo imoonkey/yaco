@@ -126,29 +126,27 @@ type EditorPanelHarnessInput = {
 // tabId), focus → focusPane(id)) is observable.
 function makeEditorPanelCommands() {
   const actions = {
-    setActiveTab: vi.fn(), setActiveSession: vi.fn(), setMobilePane: vi.fn(),
+    setActiveTab: vi.fn(), setMobilePane: vi.fn(),
     updateLayout: vi.fn(),
-    openFileTab: vi.fn(), openPreviewTab: vi.fn(), openDiffTab: vi.fn(),
-    openPreviewDiffTab: vi.fn(), openPreviewDiffTabById: vi.fn(),
-    openFileTabIn: vi.fn(), openDiffTabIn: vi.fn(), openPreviewDiffTabByIdIn: vi.fn(),
+    openFileTab: vi.fn(), openPreviewTab: vi.fn(), openPreviewDiffTabByIdIn: vi.fn(),
     setJumpRequest: vi.fn(), setShowSearch: vi.fn(),
   } as unknown as WorkspaceRawActions
 
   const commands = {
     openFile: vi.fn(), previewFile: vi.fn(), openFileAtLine: vi.fn(),
-    openDiff: vi.fn(), openDiffTabId: vi.fn(), closeTab: vi.fn(), selectTab: vi.fn(),
+    openDiff: vi.fn(), openDiffTabId: vi.fn(), selectTab: vi.fn(),
     saveFile: vi.fn().mockResolvedValue({ conflict: false }),
     forceSave: vi.fn().mockResolvedValue(undefined),
     acceptDisk: vi.fn(), updateDraft: vi.fn(), updateViewport: vi.fn(),
     retargetPaths: vi.fn(), deletePath: vi.fn(),
-    splitEditor: vi.fn(), openToSide: vi.fn(), splitTerminal: vi.fn(),
+    openToSide: vi.fn(),
     closePane: vi.fn(), focusPane: vi.fn(), movePane: vi.fn(),
     clickSession: vi.fn(), openBeside: vi.fn(), detachSession: vi.fn(),
     setSelectedFilePath: vi.fn(), setExplorerFocusedPath: vi.fn(), setFocusTarget: vi.fn(),
     revealPathInFiles: vi.fn(), expandFolderInFiles: vi.fn(), setFilesMode: vi.fn(),
-    showQuickOpen: vi.fn(), closeFocusedSurface: vi.fn(), toggleTasks: vi.fn(), closeTasks: vi.fn(),
+    showQuickOpen: vi.fn(), closeFocusedSurface: vi.fn(), toggleTasks: vi.fn(),
     collapsePanel: vi.fn(), resizeSplitChild: vi.fn(), toggleDock: vi.fn(), toggleActivity: vi.fn(),
-    activateTabsPanel: vi.fn(), movePanel: vi.fn(), splitPanel: vi.fn(), resetLayout: vi.fn(),
+    resetLayout: vi.fn(),
     setTabView: vi.fn(), setAutocomplete: vi.fn(),
     actions,
   } as unknown as WorkspaceCommands
@@ -199,7 +197,6 @@ function buildContexts(input: EditorPanelHarnessInput) {
     activeGroupId: 'group:1',
     activeEditorTab: null,
     activeEditorTabId: null,
-    activeEditorPath: null,
     terminalBindings: {},
     editorMru: [id],
     terminalMru: [],
@@ -470,7 +467,7 @@ describe('EditorPanel — compare diff tabs', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Next file' }))
     // Instance-scoped open: lands in THIS editor's group (editor:2), not the active one.
     expect(actions.openPreviewDiffTabByIdIn).toHaveBeenCalledWith('editor:2', 'diff:src/bar.ts?base=main&compare=HEAD')
-    expect(actions.openPreviewDiffTabById).not.toHaveBeenCalled()
+    expect(commands.openDiffTabId).not.toHaveBeenCalled()
     expect(commands.focusPane).toHaveBeenCalledWith('editor', 'editor:2')
   })
 

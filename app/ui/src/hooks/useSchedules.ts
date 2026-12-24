@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { ApiError } from '../lib/apiError'
+import { assertOk } from '../lib/apiError'
 import { API, fetchJson, usePolling } from './useApi'
 
 export interface ScheduleInput {
@@ -37,7 +37,7 @@ async function write(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: P
     headers: { 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
   })
-  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
+  await assertOk(res)
 }
 
 export const createSchedule = (input: ScheduleInput) => write('POST', '', input)

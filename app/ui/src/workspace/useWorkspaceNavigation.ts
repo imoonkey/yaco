@@ -1,10 +1,6 @@
 import { useCallback } from 'react'
-import { isDiffTab, isFileTab } from '../hooks/workspaceTypes'
-import type { SearchEntry } from './WorkspaceSearch'
 import type { FileExplorerHandle } from '../components/FileExplorer'
-import { TASKS_FILE_PATH } from '../hooks/useTaskGraph'
-import { editorTabsInGroup } from './panelLayoutModel'
-import { useWorkspaceCommands, useWorkspaceSelection, useWorkspaceLayout, type FocusTarget } from './context'
+import { useWorkspaceCommands, useWorkspaceLayout } from './context'
 
 interface UseWorkspaceNavigationOpts {
   // File-tree primitives stay screen-owned until FilesPanel takes them (phase 3).
@@ -15,27 +11,17 @@ interface UseWorkspaceNavigationOpts {
 export function useWorkspaceNavigation(opts: UseWorkspaceNavigationOpts) {
   const { expandDir, explorerRef } = opts
   const commands = useWorkspaceCommands()
-  const { activeEditorTabId, activeGroupId } = useWorkspaceSelection()
-  const { layout, panelLayout } = useWorkspaceLayout()
-  const { showSidebar, showExplorer } = layout
-  // The active group's preview (italic) editor tab id — a double-click on it pins it.
-  const previewTabId = editorTabsInGroup(panelLayout.desktop, activeGroupId)
-    .map((t) => (t.kind === 'editor' && t.preview ? t.tabId : null))
-    .find((id) => id !== null) ?? null
+  const { showSidebar, showExplorer } = useWorkspaceLayout().layout
   const actions = commands.actions
   const setSelectedFilePath = commands.setSelectedFilePath
   const setFocusTarget = commands.setFocusTarget
 
-  const openFile = useCallback((path: string, focus: FocusTarget = 'editor') => {
+  const openFileFromExplorer = useCallback((path: string) => {
     actions.openFileTab(path)
     setSelectedFilePath(path)
-    setFocusTarget(focus)
+    setFocusTarget('explorer')
     actions.setMobilePane('editor')
   }, [actions, setSelectedFilePath, setFocusTarget])
-
-  const openFileFromExplorer = useCallback((path: string) => {
-    openFile(path, 'explorer')
-  }, [openFile])
 
   const openPreviewFromExplorer = useCallback((path: string) => {
     actions.openPreviewTab(path)
@@ -66,55 +52,10 @@ export function useWorkspaceNavigation(opts: UseWorkspaceNavigationOpts) {
     }
   }, [showSidebar, showExplorer, actions, explorerRef, expandDir])
 
-  const handleSearchSelect = useCallback(async (entry: SearchEntry) => {
-    await revealInExplorer(entry.path)
-    actions.openPreviewTab(entry.path)
-    setSelectedFilePath(entry.path)
-    setFocusTarget('editor')
-    actions.setMobilePane('editor')
-  }, [revealInExplorer, actions, setSelectedFilePath, setFocusTarget])
-
-  const activateChange = useCallback(async (path: string) => {
-    if (activeEditorTabId === `diff:${path}`) {
-      openFile(path)
-      return
-    }
-    // Reveal in explorer: load parent dirs so the file appears in the tree
-    await revealInExplorer(path)
-    actions.openPreviewDiffTab(path)
-    setSelectedFilePath(path)
-    setFocusTarget('editor')
-    actions.setMobilePane('editor')
-  }, [activeEditorTabId, actions, openFile, revealInExplorer, setSelectedFilePath, setFocusTarget])
-
-  const handleOpenTasksFile = useCallback(() => {
-    openFile(TASKS_FILE_PATH)
-  }, [openFile])
-
-  const handleSelectTab = useCallback((tab: string) => {
-    actions.setActiveTab(tab)
-    setFocusTarget('editor')
-    if (isFileTab(tab)) {
-      setSelectedFilePath(tab)
-    }
-  }, [actions, setFocusTarget, setSelectedFilePath])
-
-  const handleDoubleClickTab = useCallback((tab: string) => {
-    if (tab !== previewTabId) return
-    if (isFileTab(tab)) actions.openFileTab(tab)
-    if (isDiffTab(tab)) actions.openDiffTab(tab.slice(5))
-  }, [previewTabId, actions])
-
   return {
-    openFile,
     openFileFromExplorer,
     openPreviewFromExplorer,
     handleExpandFolder,
     revealInExplorer,
-    handleSearchSelect,
-    activateChange,
-    handleOpenTasksFile,
-    handleSelectTab,
-    handleDoubleClickTab,
   }
 }
