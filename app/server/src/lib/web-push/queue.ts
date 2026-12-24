@@ -5,7 +5,8 @@
  *  dropped when it is no longer actionable (answered, read, dismissed), and a
  *  device is skipped when one of its pages reports that it has shown the item. A
  *  page that is closed or frozen cannot report, and that device gets the push.
- *  While another block of the session hides the item, it waits again. */
+ *  While another block of the session hides the item, or its parent agent owns it, it
+ *  waits again. */
 
 import type { AttentionItem, AttentionSnapshot } from '../attention-projection'
 import type { PushItem } from './send'

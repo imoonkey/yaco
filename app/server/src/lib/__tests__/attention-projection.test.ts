@@ -268,6 +268,8 @@ describe('ACT disposition — owner routing for delegated session_blocked', () =
     )
     expect(snap.needsYou).toHaveLength(0)
     expect(snap.recent.some((r) => r.generation === childGen)).toBe(false)
+    // Its push, when it surfaced before, waits.
+    expect(snap.hidden).toEqual([childGen])
     expect(snap.global).toEqual({ count: 0, color: null })
   })
 
@@ -513,6 +515,8 @@ describe('history tense — ACT Recent rows are tier:fyi + past-tense', () => {
     )
     expect(snap.needsYou).toHaveLength(0)
     expect(snap.recent.some((r) => r.generation === childGen)).toBe(false)
+    // Its push, when it surfaced before, waits.
+    expect(snap.hidden).toEqual([childGen])
   })
 })
 

@@ -82,7 +82,8 @@ export interface AttentionSnapshot {
   badgesBySession: Record<string, AttentionBadge>
   /** Global bell badge = total actionable across all projects. */
   global: AttentionBadge
-  /** Open questions that another block of their session hides. They come back after it. */
+  /** Open blocks that are not shown now and can come back: a question that another block of
+   *  its session hides, and a block that the parent agent owns. */
   hidden: string[]
 }
 
@@ -752,13 +753,15 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
 
   const recent = buildHistory(input, live, liveOutOfRecent, readyGenerations)
 
+  const suppressed = classified.filter((c) => c.disposition === 'SUPPRESSED').map((c) => c.item.generation)
+
   const { badgesByProject, badgesBySession, global } = buildBadges(
     needsYou,
     ready,
     buildParentMap(input.sessions),
   )
 
-  return { needsYou, ready, recent, badgesByProject, badgesBySession, global, hidden: hiddenQuestions(input.sessions) }
+  return { needsYou, ready, recent, badgesByProject, badgesBySession, global, hidden: [...hiddenQuestions(input.sessions), ...suppressed] }
 }
 
 /** Convenience for the engine's boot reconciliation: the set of currently-open
