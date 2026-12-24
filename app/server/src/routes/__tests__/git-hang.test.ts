@@ -56,11 +56,16 @@ it('the status answers when `git ls-files` does not, and keeps the repos that it
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 10_000 })
   expect(await status()).toEqual(known)
   expect(await getColocatedRepos(project)).toEqual(['nested'])
+
+  rmSync(join(project, 'nested', '.git'), { recursive: true })
+  vi.setSystemTime(Date.now() + 10_000)
+  expect(await getColocatedRepos(project)).toEqual([])
 }, 8_000)
 
 it('the status answers when `git ls-files` never did', async () => {
   hang('ls-files')
   expect(await (await gitRoutes.request('/p/status')).json()).toMatchObject({ stale: false })
+  expect(await getColocatedRepos(project)).toEqual(['nested', 'submodule'])
 }, 8_000)
 
 const addTask = () => {
@@ -80,6 +85,14 @@ it('the worktrees stay when `git worktree list` does not answer', async () => {
   hang('worktree')
   expect(await (await worktrees()).json()).toEqual(known)
   expect((await tasks()).a.worktreeStatus).toMatchObject({ active: true })
+}, 8_000)
+
+it('a folder that is no repository any more has no known list', async () => {
+  expect((await (await worktrees()).json()).worktrees).toHaveLength(1)
+  rmSync(join(project, '.git'), { recursive: true })
+  expect((await (await worktrees()).json()).worktrees).toEqual([])
+  hang('worktree')
+  expect((await worktrees()).status).toBe(500)
 }, 8_000)
 
 it('without a known list the worktrees are an error, and the tasks have no status', async () => {

@@ -60,7 +60,7 @@ export async function getColocatedRepos(projectPath: string): Promise<string[]> 
   return repos
 }
 
-/** Without an answer of git in time: the repos `known` from before, else each candidate. */
+/** Without an answer of git in time: the candidates that are `known` from before, else each one. */
 async function detect(projectPath: string, known?: string[]): Promise<string[]> {
   const projectReal = await realpath(projectPath).catch(() => null)
   const candidates = [...(await childDirNames(projectPath)), PLAN_DIR]
@@ -71,11 +71,10 @@ async function detect(projectPath: string, known?: string[]): Promise<string[]> 
   if (repos.length === 0) return []
 
   const tracked = await trackedPaths(projectPath)
-  if (!tracked && known) return known
   const ig = await getProjectGitignore(projectPath)
 
   return repos
-    .filter((rel) => !tracked?.some((p) => p === rel || p.startsWith(`${rel}/`)))
+    .filter((rel) => tracked ? !tracked.some((p) => p === rel || p.startsWith(`${rel}/`)) : known?.includes(rel) ?? true)
     .filter((rel) => !(ig?.ignores(`${rel}/`) ?? false))
     .sort()
 }

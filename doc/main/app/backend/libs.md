@@ -272,7 +272,7 @@ Detects **colocated repos** — directories that are their own git repo but kept
 
 - Candidates: every depth-1 child whose `.git` exists (dir **or** worktree file; self/ancestor symlinks like `loop -> .` are skipped), plus `.yaco/plan` (`PLAN_DIR`) when `.yaco/plan/.git` exists.
 - A candidate is detected when **nothing at or under it is in the host index** (one `git ls-files -z` read) and it is **not matched by the root working-tree `.gitignore`** (reuses `gitignore.ts` — the same source the tree's dimming uses, so detection and dimming never disagree). Returns repo-relative paths, sorted. No policy knob: detection is the whole rule.
-- When `git ls-files` does not answer in 5 s (`GIT_COMMAND_TIMEOUT_MS`), the result is the one from before, or each candidate that is not gitignored when there is none.
+- When `git ls-files` does not answer in 5 s (`GIT_COMMAND_TIMEOUT_MS`), the index rule is replaced: the candidates of the result before count, or each candidate when there is none.
 - Result cached by `realpath(projectPath)` for a short TTL; no watchers. Consumed by the `/status`, `/diff`, `/files` search-index surfaces. -> See: [routes.md#colocated-repos](routes.md#colocated-repos)
 
 ### terminal.ts

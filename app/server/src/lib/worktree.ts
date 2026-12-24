@@ -125,7 +125,10 @@ async function readWorktreeList(primaryRoot: string): Promise<WorktreeEntry[]> {
     lastLists.set(primaryRoot, entries)
     return entries
   } catch (e) {
-    if (!(e as ExecFileException).killed) return []
+    if (!(e as ExecFileException).killed) {
+      lastLists.delete(primaryRoot)
+      return []
+    }
     const last = lastLists.get(primaryRoot)
     if (!last) throw e
     return last
