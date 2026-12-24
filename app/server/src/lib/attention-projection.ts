@@ -121,8 +121,7 @@ export interface LiveTask {
   notice?: string
 }
 
-/** Ack/clear watermarks. `taskReadAt` + `recentClearedAt` land in T5; read them
- *  defensively here (`?? {}`) so the projector works before T5. */
+/** Ack/clear watermarks: `key → server time (ms)`. */
 export interface Watermarks {
   projectReadAt: Record<string, number>
   sessionReadAt: Record<string, number>
@@ -137,15 +136,11 @@ export interface ProjectionInput {
   /** project → set of pinned session names. */
   pins: Record<string, Set<string>>
   watermarks: Watermarks
-  /** Server time (ms) injected by the engine/cold-feed so the projector stays
-   *  pure (it reads no wall clock). Optional: defaults to `0` in `projectAttention`,
-   *  which fails the `enteredMs <= nowMs` freshness guard → delegated blocks
-   *  fail open to SURFACE (safe). T2 wires the real clock at the call sites. */
-  nowMs?: number
+  /** Server time (ms): the projector reads no clock. */
+  nowMs: number
   /** Per-generation ACT dismiss tombstones (`<type>:<proj>::<key>:<enteredAt>`).
    *  A dismissed generation is ACKED → muted in Recent, never in `needsYou`. A
-   *  re-entry mints a new generation id, so it always re-surfaces. Optional:
-   *  defaults to an empty set in `projectAttention`. T2 reads the store here. */
+   *  re-entry mints a new generation id, so it always re-surfaces. */
   dismissedActGen?: Set<string>
 }
 
@@ -393,7 +388,6 @@ function ownerDisposition(
   item: AttentionItem,
   input: ProjectionInput,
   live: LiveIndex,
-  nowMs: number,
 ): OwnerVerdict {
   if (item.type === 'session_crashed') return 'SURFACE'
   if (item.type === 'task_blocked') return 'SURFACE'
@@ -416,7 +410,7 @@ function ownerDisposition(
   // to 0). An unparseable statusEnteredAt is NOT fresh → escalate (fail open).
   const enteredMs = Date.parse(session.statusEnteredAt ?? '')
   const fresh =
-    Number.isFinite(enteredMs) && enteredMs <= nowMs && nowMs - enteredMs < GRACE_MS // future-dated/unparseable ⇒ not fresh
+    Number.isFinite(enteredMs) && enteredMs <= input.nowMs && input.nowMs - enteredMs < GRACE_MS // future-dated/unparseable ⇒ not fresh
   const works = parent.status === 'processing' || parent.workingSince !== undefined
   if (works && fresh) return 'SUPPRESS'
   return 'SURFACE' // parent gone / idle / starting / grace-expired / future-dated / unparseable
@@ -427,12 +421,10 @@ function ownerDisposition(
 function classifyAct(
   input: ProjectionInput,
   live: LiveIndex,
-  nowMs: number,
-  dismissedActGen: Set<string>,
 ): ClassifiedAct[] {
   return buildOpenAct(input).map((item) => {
-    const acked = dismissedActGen.has(item.generation)
-    const verdict = ownerDisposition(item, input, live, nowMs)
+    const acked = input.dismissedActGen?.has(item.generation) ?? false
+    const verdict = ownerDisposition(item, input, live)
     const disposition: ActDisposition = acked
       ? 'ACKED' // user dismissed this exact generation → muted past-tense Recent row
       : verdict === 'SUPPRESS'
@@ -733,14 +725,9 @@ function buildBadges(
 /** Project the full attention snapshot. Pure: same input ⇒ same output. */
 export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   const live = buildLiveIndex(input)
-  // Safe defaults so the server compiles before T2 wires the clock + store.
-  // nowMs=0 fails the freshness guard → delegated blocks fail open (SURFACE).
-  const nowMs = input.nowMs ?? 0
-  const dismissedActGen = input.dismissedActGen ?? new Set<string>()
-
   // Single disposition pass: one classifier per live ACT condition. No dedup fold
   // — every condition is its own independently-dismissible row (design §"No dedup fold").
-  const classified = classifyAct(input, live, nowMs, dismissedActGen)
+  const classified = classifyAct(input, live)
   const needsYou = classified.filter((c) => c.disposition === 'NEEDS_YOU').map((c) => c.item)
   // Held out of Recent while live: NEEDS_YOU (shown above) ∪ SUPPRESSED (shown
   // nowhere). ACKED is excluded → an acked-live condition shows once in Recent.
