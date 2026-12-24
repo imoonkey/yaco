@@ -368,6 +368,31 @@ describe('the scope of a signal', () => {
     expect(mock.signals.map(s => s.channel)).toEqual(['filetree', 'git'])
   })
 
+  it('names the project when its worktrees folder moves away', async () => {
+    mkdirSync(join(root, 'c/.yaco/worktrees/wt'), { recursive: true })
+    await startProjectWatchers(mock.projects)
+    if (process.platform === 'darwin') await sleep(400)
+    mock.signals = []
+    renameSync(join(root, 'c/.yaco/worktrees'), join(root, 'c/away'))
+    await vi.waitFor(() => expect(mock.signals).toContainEqual({ channel: 'worktrees', scopes: [{ project: 'c' }] }), { timeout: 2000 })
+  })
+
+  it('bounds the refreshes of pages that close the watches of each other', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    try {
+      const paths = ['w1', 'w2', 'w3', 'w4'].map(name => join(root, name))
+      for (const path of paths) mkdirSync(path)
+      mock.signals = []
+      const ofFirst = (): number => mock.signals.filter(s => s.channel === 'filetree' && s.scopes?.[0]?.worktree === paths[0]).length
+      for (const path of [...paths, ...paths, paths[0]]) await ensureWorktreeWatched(path, { project: 'p', worktree: path })
+      expect(ofFirst()).toBe(1)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await vi.waitFor(() => expect(ofFirst()).toBe(2))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps the worktree of the page when the folder is made again', async () => {
     const path = join(root, 'c')
     const scope = { project: 'a', worktree: path }

@@ -14,6 +14,8 @@ import { ensureYacoHome, projectsFile as yacoProjectsFile, schedulesFile, TASKS_
 const DEBOUNCE_MS = 200
 /** The longest time that steady changes can hold back a signal. */
 const MAX_DEBOUNCE_MS = 1_000
+/** The shortest time between two signals of `signalLate` for one checkout. */
+const LATE_SIGNAL_GAP_MS = 5_000
 /** How often to retry arming the sessions-dir watcher when the dir is absent at
  *  startup (the agent runtime creates it on first session — without re-arming,
  *  the change-driven engine would have a cold-start blind spot, R3). */
@@ -388,15 +390,35 @@ export async function watchProject(project: Project): Promise<void> {
   }
 }
 
+/** The checkouts with a late signal in the last LATE_SIGNAL_GAP_MS. `again`: send one at the end. */
+const lateSignals = new Map<string, { timer: ReturnType<typeof setTimeout>; again: boolean }>()
+
+/** Pages with more worktrees than MAX_WATCHED_WORKTREES close the watches of each other, and
+ *  each signal makes a page read and set its watch again. The gap bounds that. */
+async function signalLate(path: string): Promise<void> {
+  const last = lateSignals.get(path)
+  if (last) {
+    last.again = true
+    return
+  }
+  const timer = setTimeout(() => {
+    const again = lateSignals.get(path)?.again
+    lateSignals.delete(path)
+    if (again && isWatched(path)) void signalLate(path)
+  }, LATE_SIGNAL_GAP_MS)
+  timer.unref?.()
+  lateSignals.set(path, { timer, again: false })
+  await emitFrom(path, 'filetree')
+  await emitFrom(path, 'git')
+}
+
 /** Watch a checkout that a page can already show: a change from before the watch gave no
  *  signal, so the page reads once more. Not when the watch failed: the read of the page
  *  tries the watch again, and that would never end. */
 async function watchLate(path: string): Promise<void> {
   if (isWatched(path)) return
   await watchProject({ name: path, path })
-  if (!isWatched(path)) return
-  await emitFrom(path, 'filetree')
-  await emitFrom(path, 'git')
+  if (isWatched(path)) await signalLate(path)
 }
 
 let registryRun = Promise.resolve()
@@ -492,6 +514,8 @@ export function stopProjectWatchers(): void {
   projectWatchers.clear()
   for (const { timer } of debounceTimers.values()) clearTimeout(timer)
   debounceTimers.clear()
+  for (const { timer } of lateSignals.values()) clearTimeout(timer)
+  lateSignals.clear()
   projectIgnores.clear()
   worktreeScopes.clear()
   gitHomes.clear()
