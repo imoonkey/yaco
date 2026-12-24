@@ -500,6 +500,14 @@ describe('entries and bytes that are no text file', () => {
     expect((await fileRoutes.request(`/test-project/content?path=${path}`)).status).toBe(400)
     expect((await save(path, 'x')).status).toBe(400)
   })
+
+  it('keeps the bytes of a file that is not UTF-8', async () => {
+    const path = join(testProjectPath, 'latin1.txt')
+    const bytes = Buffer.from('caf\xe9', 'latin1')
+    await writeFile(path, bytes)
+    expect((await save('latin1.txt', 'caf\ufffd!')).status).toBe(415)
+    expect(await readFile(path)).toEqual(bytes)
+  })
 })
 
 describe('GET /:project/raw video', () => {

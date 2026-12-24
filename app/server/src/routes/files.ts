@@ -3,6 +3,7 @@ import { Readable } from 'stream'
 import { readdir, lstat, stat, readFile, writeFile, mkdir, realpath, rename as fsRename, rm } from 'fs/promises'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
+import { isUtf8 } from 'buffer'
 import { join, relative, resolve, dirname, normalize, basename, extname } from 'path'
 import { Hono } from 'hono'
 import { getProjectGitignore } from '../lib/gitignore'
@@ -240,6 +241,9 @@ app.put('/:project/content', withProject, async (c) => {
   if (baseRevision != null && info.mtimeMs !== baseRevision) {
     return c.json({ error: 'revision conflict', currentRevision: info.mtimeMs }, 409)
   }
+
+  // The editor got U+FFFD for each byte that is not UTF-8, so its text cannot restore them.
+  if (!isUtf8(await readFile(result.path))) return fail(c, 415, 'the file is not UTF-8 text')
 
   await writeFile(result.path, content, 'utf-8')
   const updated = await stat(result.path)
