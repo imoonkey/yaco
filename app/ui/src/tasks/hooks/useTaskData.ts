@@ -1,11 +1,13 @@
 import { useState, useCallback, useMemo } from 'react'
 import { API, usePolling } from '../../hooks/useApi'
-import { assertOk } from '../../lib/apiError'
+import { toastFailure, write } from '../../lib/write'
 import { fetchTasks } from '../fetchTasks'
 import { normalizeTask, normalizeTaskMap, type TaskV2, type RawTaskV2 } from '../model/taskModel'
 import { toast } from 'sonner'
 
 const POLL_INTERVAL = 60_000
+/** The server ends the checks of a `done` after 290 s. */
+const DONE_LIMIT_MS = 300_000
 const NO_TASKS = new Map<string, TaskV2>()
 
 /** The tasks that go to `done` now, over a remount of the tab. */
@@ -61,15 +63,10 @@ export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; 
         checkingTasks.set(checking, 'sent')
         toast.loading(`Checking the project before ${title} is done…`, { id: checking })
       }
-      const res = await fetch(`${API}/tasks/${encodeURIComponent(projectName)}/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch),
-      })
-      await assertOk(res)
+      await write('PATCH', `${API}/tasks/${encodeURIComponent(projectName)}/${encodeURIComponent(id)}`, patch, isDone ? DONE_LIMIT_MS : undefined)
     } catch (e) {
       revert()
-      toast.error(e instanceof Error ? e.message : 'Failed to update task')
+      toastFailure(`update ${title}`, e)
     } finally {
       endTurn()
       if (isDone) {

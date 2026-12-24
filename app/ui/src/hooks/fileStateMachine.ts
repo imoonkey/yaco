@@ -103,7 +103,8 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
       return { ...state, status: 'conflict' }
 
     case 'SAVE_ERROR':
-      return { ...state, status: 'dirty' }
+      // What a read found on disk meanwhile stays: the same text, or a conflict.
+      return state.status === 'saving' ? { ...state, status: 'dirty' } : state
 
     case 'ACCEPT_DISK':
       return inSync(state, event, event.readOnly)

@@ -49,6 +49,8 @@ Component mounts → usePolling(fetcher, interval, sseChannel)
 
 Each hook has one request in flight: `coalesce` (`lib/refresh.ts`) lets all signals during a request share one more request after it, so signals that come faster than the answers never stop an answer from showing. A request is given up after 30 s, with an error; the last data stays. An answer with the same content keeps the identity of `data`, and nothing renders. No poll or refresh runs while `document.hidden` — the SSE `visibilitychange` reconnect triggers a full refresh when the tab becomes visible.
 
+**Writes.** `lib/write.ts` sends the writes. One without an answer ends after 40 s; longer limits are for messages with images, uploads, the quota refresh and a task that goes to `done`, because the server allows itself more there. The page then throws `NoAnswerError`, the same as for a lost connection: the write can still have been done. So it is never sent again by itself, the text of the user stays, and `toastFailure` says that it is not certain, in a toast that stays until it is closed. Only an answer of the server is told as "Failed". Schedules, voice and the WeChat and WhatsApp login do not use it.
+
 ## Workspace Data Resources
 
 `ui/src/workspace/resources.ts` wraps the shared pollers behind explicit, context-facing interfaces consumed by the workspace Data Context:

@@ -2,7 +2,7 @@
 //
 // A save names the revision that the edit started from, so the server can refuse
 // to overwrite a file that changed on disk since then.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 
 let refetch: () => void
@@ -82,6 +82,45 @@ describe('useFileState save', () => {
 
     expect(error.mock.calls).toEqual([['Failed to save src/a.ts: File not found', { id: 'save:src/a.ts' }]])
     expect(result.current.files['src/a.ts']).toMatchObject({ status: 'dirty', draft: 'one' })
+  })
+
+  describe('without an answer', () => {
+    /** Saves hang until their limit; `disk` is what a read gives. */
+    async function openWithHungSaves() {
+      const disk = { content: 'disk', revision: 10 }
+      const puts: unknown[] = []
+      vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+        if (init?.method !== 'PUT') return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ...disk }) })
+        puts.push(JSON.parse(String(init.body)))
+        return new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))) })
+      }))
+      const error = vi.spyOn(toast, 'error').mockReset().mockReturnValue('id')
+      const openTabs = { current: ['a.ts'] }
+      const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      act(() => { result.current.updateDraft('a.ts', 'mine') })
+      act(() => { void result.current.save('a.ts', 'mine') })
+      return { disk, puts, error, file: () => result.current.files['a.ts']! }
+    }
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+
+    it('keeps the draft, tells the user, and sends nothing again', async () => {
+      const { puts, error, file } = await openWithHungSaves()
+      await act(() => vi.advanceTimersByTimeAsync(45_000))
+      expect(file()).toMatchObject({ status: 'dirty', draft: 'mine' })
+      expect(error.mock.calls.map(([text]) => text)).toEqual(['Save a.ts: No answer from the server. It is not certain that this was done.'])
+      expect(puts).toHaveLength(1)
+    })
+
+    it('says nothing when the disk already showed the saved text', async () => {
+      const { disk, error, file } = await openWithHungSaves()
+      Object.assign(disk, { content: 'mine', revision: 11 })
+      await act(async () => { refetch(); await vi.advanceTimersByTimeAsync(0) })
+      await act(() => vi.advanceTimersByTimeAsync(45_000))
+      expect(file()).toMatchObject({ status: 'clean', draft: null, baseRevision: 11 })
+      expect(error).not.toHaveBeenCalled()
+    })
   })
 
   it('writes over a known conflict only with a forced save', async () => {
