@@ -85,9 +85,10 @@ an agent is a teammate's, never the user's approval.
 - **`CONFLICT`** sent nothing: the target has unsent text or an open dialog. Leave the text to its
   author and try again after a minute, 3 times at most; then end your turn with the message as your
   answer. If the error says that the text can be in the terminal, do not send it again.
-- **A silent worker.** While you wait for reports, look at `yaco agent list` once an hour, one timer
-  for all workers. Idle is not done: ask an idle worker once, and handle a crashed or blocked one.
-  Codex has no timer that wakes it: it uses `yaco agent wait --timeout-ms`.
+- **A silent worker.** Before you end a turn with reports open, set one timer of an hour, then look
+  for your workers in `yaco agent list --all`. Idle is not done: ask an idle worker once, and handle
+  a crashed or blocked one. No timer wakes Codex: it runs `yaco agent wait <worker> --from-start
+  --timeout-ms <ms>` instead.
 
 ## Waiting for a one-shot answer
 
@@ -104,12 +105,9 @@ text mode. Say in the prompt that this answer is the report. With `--json`:
 
 Pick the form by situation:
 
-- **Fresh, non-resumed worker started non-blocking** (e.g. parallel fanout):
-  start without `--wait`, then `yaco agent wait <handle> --from-start`.
-- **Interactive or sequential one-shot start**:
-  `yaco agent start <provider> "prompt" --name <handle> --wait`.
-- **Follow-up turn**:
-  `yaco agent send <handle> "message" --wait`.
+- **Parallel fanout**: start without `--wait`, then `yaco agent wait <handle> --from-start`.
+- **One start**: `yaco agent start <provider> "prompt" --name <handle> --wait`.
+- **Follow-up turn**: `yaco agent send <handle> "message" --wait`.
 
 `start --wait` and `send --wait` find the origin in the log themselves; the bare
 `yaco agent wait` needs one (`--from-start` or `--cursor <token> --offset <bytes>`).
