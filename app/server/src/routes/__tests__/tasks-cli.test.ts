@@ -27,6 +27,7 @@ let testProjectPath: string
 let otherProjectPath: string
 let stubScript: string
 let stubLog: string
+let commandTimeoutMs = 5_000
 
 vi.mock('../../lib/projects', () => ({
   loadProjects: () => Promise.resolve([
@@ -48,7 +49,8 @@ vi.mock('../../lib/constants', async (orig) => {
   return {
     ...actual,
     get YACO_PATH() { return stubScript },
-    YACO_TASK_COMMAND_TIMEOUT_MS: 5_000,
+    get YACO_TASK_COMMAND_TIMEOUT_MS() { return commandTimeoutMs },
+    YACO_TASK_DONE_TIMEOUT_MS: 5_000,
   }
 })
 
@@ -315,6 +317,22 @@ describe('PATCH /:project/:taskId — error → HTTP mapping', () => {
       body: JSON.stringify({ title: 'x' }),
     })
     expect(res.status).toBe(500)
+  })
+})
+
+describe('PATCH /:project/:taskId — time limit', () => {
+  afterEach(() => { commandTimeoutMs = 5_000 })
+  const set = (state: string) => taskRoutes.request('/test-project/T1', {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state }),
+  })
+
+  it('done has the time that the exit gate needs, another edit has not', async () => {
+    writeFileSync(stubScript, `#!/usr/bin/env bash\nsleep 0.6\necho '{"ok":true,"data":{"task":{}}}'\n`)
+    chmodSync(stubScript, 0o755)
+    commandTimeoutMs = 200
+    const [done, blocked] = await Promise.all([set('done'), set('blocked')])
+    expect(done.status).toBe(200)
+    expect([blocked.status, await blocked.json()]).toEqual([500, { error: 'task set timed out' }])
   })
 })
 

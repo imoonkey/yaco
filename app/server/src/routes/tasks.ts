@@ -16,13 +16,20 @@ import { withProject, type ProjectEnv } from '../middleware/project'
 import type { Project } from '../lib/projects'
 import { emitRefresh } from '../lib/notify'
 import { getWorktreeStatuses } from '../lib/worktree'
-import { YACO_TASK_COMMAND_TIMEOUT_MS } from '../lib/constants'
+import { YACO_TASK_COMMAND_TIMEOUT_MS, YACO_TASK_DONE_TIMEOUT_MS } from '../lib/constants'
 import { runYacoJson, statusOf, YacoCommandError } from '../lib/yaco-cli'
 import { readJsonObject } from '../middleware/json'
 
 /** Run `yaco task <args>` in the repo. */
 const runYacoTask = (args: string[], cwd: string): Promise<unknown> =>
   runYacoJson(['task', ...args, '--json'], YACO_TASK_COMMAND_TIMEOUT_MS, { cwd })
+
+const runTaskSet = (id: string, patch: Record<string, unknown>, cwd: string): Promise<unknown> =>
+  runYacoJson(
+    ['task', 'set', id, '--data', JSON.stringify(patch), '--json'],
+    patch.state === 'done' ? YACO_TASK_DONE_TIMEOUT_MS : YACO_TASK_COMMAND_TIMEOUT_MS,
+    { cwd },
+  )
 
 const app = new Hono<ProjectEnv>()
 
@@ -85,7 +92,7 @@ app.get('/:project', withProject, async (c) => {
 
 async function setTask(c: Context<ProjectEnv>, body: Record<string, unknown>): Promise<Response> {
   const proj = c.var.project
-  const data = await runYacoTask(['set', c.req.param('taskId')!, '--data', JSON.stringify(body)], proj.path)
+  const data = await runTaskSet(c.req.param('taskId')!, body, proj.path)
   invalidateTasksCache(proj)
   return c.json((data as { task?: object }).task ?? {})
 }
@@ -138,7 +145,7 @@ app.post('/:project/bulk', withProject, async (c) => {
   const updated: string[] = []
   for (const id of ids) {
     try {
-      await runYacoTask(['set', id, '--data', JSON.stringify(patch)], proj.path)
+      await runTaskSet(id, patch, proj.path)
     } catch (e) {
       if (e instanceof YacoCommandError && statusOf(e) === 400) return fail(c, 400, `failed on ${id}: ${e.reason}`)
       throw e

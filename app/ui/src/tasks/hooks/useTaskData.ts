@@ -28,7 +28,12 @@ export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; 
 
   const updateTask = useCallback(async (id: string, patch: Partial<RawTaskV2>) => {
     const existing = tasks.get(id)
-    if (existing) {
+    // `done` is no optimistic edit: the checks of the project run first and can refuse it.
+    const checking = `task-done:${id}`
+    const slow = patch.state === 'done'
+      ? setTimeout(() => toast.loading(`Checking the project before "${existing?.title ?? id}" is done…`, { id: checking }), 1_000)
+      : undefined
+    if (existing && !slow) {
       const merged = { ...existing, ...patch }
       setTasks(new Map(tasks).set(id, normalizeTask(id, merged as RawTaskV2)))
     }
@@ -42,6 +47,9 @@ export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; 
     } catch (e) {
       revert()
       toast.error(e instanceof Error ? e.message : 'Failed to update task')
+    } finally {
+      clearTimeout(slow)
+      toast.dismiss(checking)
     }
   }, [tasks, setTasks, projectName, revert])
 

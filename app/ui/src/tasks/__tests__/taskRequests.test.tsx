@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 
@@ -61,4 +62,20 @@ it('an edit that fails goes back also when the server has the same tasks as befo
   await act(async () => { await edit })
   await settle()
   expect(result.current.detail.tasks.get('a')?.title).toBe('one')
+})
+
+it('done waits for the checks of the project, and says so', async () => {
+  const loading = vi.spyOn(toast, 'loading')
+  const dismiss = vi.spyOn(toast, 'dismiss')
+  let end!: (value: unknown) => void
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => (init?.method ? new Promise(resolve => { end = resolve }) : answer('one'))))
+  const { result } = mount()
+  await settle()
+  let edit!: Promise<void>
+  act(() => { edit = result.current.detail.updateTask('a', { state: 'done' }) })
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_100) })
+  expect(result.current.detail.tasks.get('a')?.state).toBe('ready')
+  expect(loading.mock.calls[0]?.[0]).toContain('"one"')
+  await act(async () => { end({ ok: true, json: async () => ({}) }); await edit })
+  expect(dismiss).toHaveBeenCalledWith('task-done:a')
 })

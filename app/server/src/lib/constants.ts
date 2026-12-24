@@ -89,6 +89,10 @@ export const YACO_AGENT_STATUS_TIMEOUT_MS = 10_000
  *  into a generic 500. +5_000ms headroom covers fork/parse overhead. */
 export const YACO_TASK_COMMAND_TIMEOUT_MS = DEFAULT_TASK_LOCK_TIMEOUT_MS + 5_000
 
+/** Timeout for a `yaco task set` that asks for `done` (ms). It runs the exit gate of the
+ *  project, which can take minutes. A browser gives a request up after 300 s. */
+export const YACO_TASK_DONE_TIMEOUT_MS = 290_000
+
 /** Timeout for git status/diff commands (ms) */
 export const GIT_COMMAND_TIMEOUT_MS = 5_000
 
