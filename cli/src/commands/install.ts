@@ -25,6 +25,7 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   readlinkSync,
   realpathSync,
   statSync,
@@ -373,7 +374,20 @@ function installGlobalLinks(force: boolean, actions: string[], dryRun: boolean):
   for (const name of listSkillNames(skillsDir)) {
     plantSkillLink(name, join(claudeSkills, name), join(skillsDir, name), force, actions, dryRun);
   }
+  removeDeadSkillLinks(claudeSkills, actions, dryRun);
   upsertSymlink(join(home, ".agents", "skills"), claudeSkills, force, actions, dryRun);
+}
+
+/** Remove the links of an earlier install to skills that the package has no more. */
+function removeDeadSkillLinks(claudeSkills: string, actions: string[], dryRun: boolean): void {
+  if (!isDirectory(claudeSkills)) return; // --dry-run on a new machine
+  for (const name of readdirSync(claudeSkills)) {
+    const link = join(claudeSkills, name);
+    if (pathKind(link) !== "symlink" || existsSync(link)) continue;
+    if (!isYacoSkillsDir(dirname(resolveLinkTarget(link, readlinkSync(link))))) continue;
+    if (!dryRun) unlinkSync(link);
+    actions.push(`remove skill ${name}: yaco has it no more`);
+  }
 }
 
 /** Whether a path is a yaco skills directory — the packaged one, or the

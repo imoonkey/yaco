@@ -164,6 +164,10 @@ container, accepts user overrides of any shape, and **counts them in its
 detail** so a report does not read as a clean install while part of it is
 somebody else's.
 
+A link of an earlier install to a skill that the package has no more dangles after
+an upgrade. Install removes it (`remove skill <name>`). The same `isYacoSkillsDir`
+test applies, so a dangling link to a folder of the user stays.
+
 ## Installed Binary Boundary
 
 `cli/dist/` is a local build artifact. Provider hooks never call it; installed
@@ -180,6 +184,16 @@ be on `$PATH` wherever a hook fires** — the property the previous
 single-file compiled binary did not need. This is the ordinary npm global-bin
 contract, and it is the one distribution cost of the Bun-to-Node port that is
 visible to users rather than to the build.
+
+## Upgrade while sessions and the app run
+
+| Running at the upgrade | Effect |
+|---|---|
+| an agent session | none: it keeps its wrapper (see [Agent-wrapper write](#agent-wrapper-write)). A hook that fires while npm replaces the package, about 0.2 s, fails once; the next event repairs the state |
+| the app server | it keeps its old code until a restart, but calls the installed `yaco` for each write of tasks, projects, schedules and sessions. Restart it after the install |
+| a `yaco` command | it ends with the code that it started with. When a release changes the lock protocol, let each `yaco task`, `project` and `schedule` command end first |
+
+An install that is stopped at any point is repaired by a second run of the same command.
 
 ## CLI surface
 
@@ -235,20 +249,17 @@ it describes or fails open when it is missing:
 | `node_modules/.package-lock.json` names only `cli` | absent, truncated, or unreadable records are ambiguous, and treating ambiguity as permission is how a destructive repair gets authorized by *absence of evidence* |
 
 So the repair is not destructive. npm resolves from the manifests and the
-lockfile and nothing else, so an isolated copy of those — the root manifest with
-its `scripts` stripped, the lockfile, and every workspace member's
-`package.json` — produces the same tree in a directory that is entirely ours to
+lockfile and nothing else, so an isolated copy of those — the root manifest,
+the lockfile, and every workspace member's `package.json` — produces the same tree in a directory that is entirely ours to
 prune. The result is then **copied into** `node_modules`, never swapped for it.
 `.bin` entries and the workspace self-links npm writes are relative, so they
 resolve correctly once moved. This is the same non-destructive shape the
 Bun-era bootstrap used, which had the identical problem.
 
-Two consequences worth knowing. The root `scripts` are stripped from the staged
-manifest because the repo's own `postinstall` reaches into `app/scripts/`, which
-a dependency stage has no reason to carry; each *dependency's* install scripts
-still run, which is what makes the copied tree usable. And **both** hidden locks are removed — the staged one, which omits whatever was
-already in the destination, and the destination's, which predates the copy.
-Neither describes the merged tree, and leaving either would hand a later npm
+Each dependency's own install scripts run in the stage, which is what makes the
+copied tree usable. **Both** hidden locks are removed — the staged one, which
+omits whatever was already in the destination, and the destination's, which
+predates the copy. Neither describes the merged tree, and leaving either would hand a later npm
 operation metadata written for a different one. Absent, it verifies instead.
 
 `cli/test/integration/install.test.ts` bootstraps a real `git archive` clone for
@@ -314,7 +325,7 @@ Hook configs written by `yaco install` use the canonical form:
 - `main.ts` branches on `argv[0:2] === ['agent','hook-event']` for the hook
   *contract* — read stdin, update state, suppress every failure, exit 0 — not
   for load time. The dispatcher statically imports the handler either way.
-- Ownership (`isYacoHookCommand`, `providers/hooks.ts#hasInstalledHook`) is one
+- Ownership (`isYacoHookCommand`, `providers/hooks.ts#hookState`) is one
   vocabulary: a command containing `agent hook-event`. The merge also owns the
   shell command of the live text, which starts with `: yaco live text;`; the
   doctor probe does not look for it. The `yaco-agent-hook`
@@ -341,6 +352,9 @@ install.ts edit.
 
 Existing yaco entries are overwritten in place when their command drifts;
 unrelated user entries are preserved verbatim, in their original position.
+The file is replaced by rename, through a symlink if there is one, because a running
+provider reads it. A config that is not JSON of the expected shape is left alone: install
+reports `skipped <path> hooks` and doctor fails until its owner repairs it.
 yaco ownership is keyed off the hook **command** (`agent hook-event <Event>`, or
 `: yaco live text;` at the start, for [the live text](state-contract.md#live-text)),
 never the matcher (the legacy `yaco-agent-hook` marker is still recognized so

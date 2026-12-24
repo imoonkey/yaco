@@ -547,6 +547,20 @@ describe("runInstall — global-link safety", () => {
     expect(readlinkSync(join(container, SKILL_A))).toBe(shippedSkill(SKILL_A));
   });
 
+  it("removes its own link to a skill that is not shipped any more, and no other link", async () => {
+    const container = join(process.env["HOME"]!, ".claude", "skills");
+    mkdirSync(container, { recursive: true });
+    symlinkSync(shippedSkill("zz-old"), join(container, "zz-old"));
+    symlinkSync(join(sandbox, "unmounted", "mine"), join(container, "mine"));
+    const plan = await runInstall(baseOpts({ dryRun: true }));
+    expect(plan.actions.some((a) => a.includes("remove skill zz-old"))).toBe(true);
+    expect(lstatSync(join(container, "zz-old")).isSymbolicLink()).toBe(true);
+    await runInstall(baseOpts());
+    const names = readdirSync(container);
+    expect(names).not.toContain("zz-old");
+    expect(names).toContain("mine");
+  });
+
   it("skips a same-name link to a live foreign target without --force, retargets with it", async () => {
     const home = process.env["HOME"]!;
     const container = join(home, ".claude", "skills");
