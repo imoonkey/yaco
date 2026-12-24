@@ -110,9 +110,9 @@ function nextTasks(held: BackgroundTask[], event: HookEvent, input: BackgroundEv
 function nextFile(state: SessionState, event: HookEvent, input: BackgroundEvent, { logId, now, held: before }: BackgroundMoment): Omit<BackgroundFile, "createdAt"> | null {
   const file = readHeld(state);
   if (event === "SessionStart") {
-    // A new process has no tasks. A `/clear` keeps them, and its agents can still wake up.
+    // A new process has no tasks. A `/clear` keeps them.
     if (!file) return input.source === "startup" || input.source === "resume" ? { logId, isComplete: true, tasks: [] } : null;
-    return file.logId === logId ? null : { logId, isComplete: false, tasks: file.tasks.flatMap(endTask) };
+    return file.logId === logId ? null : { logId, isComplete: false, tasks: file.tasks };
   }
   if (event === "Stop" || event === "StopFailure") {
     if (!Array.isArray(input.background_tasks)) return null;

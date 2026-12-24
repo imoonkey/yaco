@@ -203,6 +203,7 @@ describe("background work", () => {
     shell("b1");
     hook("SessionStart", { source: "compact" });
     expect(await count()).toEqual({ shell: 1 });
+    shell("b0");
     agent("a1");
     end("a1");
     const next = join(dir, "log-2.jsonl");
@@ -211,8 +212,9 @@ describe("background work", () => {
     const read = () => readBackground(session, "log-2", 0, async () => Buffer.alloc(0));
     expect(await read()).toBeNull();
     const atStop = moment(next);
+    hook("PostToolUse", { tool_name: "TaskStop", tool_response: { task_id: "b0" }, agent_id: "a1" }, moment(next));
     hook("PostToolUse", { tool_name: "Bash", tool_response: { backgroundTaskId: "b3" } }, moment(next));
-    hook("Stop", { background_tasks: [{ id: "b1", type: "shell" }, { id: "b2", type: "shell" }] }, atStop);
+    hook("Stop", { background_tasks: [{ id: "b0", type: "shell" }, { id: "b1", type: "shell" }, { id: "b2", type: "shell" }] }, atStop);
     expect(await read()).toEqual({ shell: 3 });
     hook("PreToolUse", { agent_id: "a1", tool_name: "Bash" }, moment(next));
     expect(await read()).toEqual({ shell: 3, agent: 1 });

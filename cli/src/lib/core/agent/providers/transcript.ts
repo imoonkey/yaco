@@ -213,7 +213,7 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
 
 /** Everything appended since `after`, or null when `after` is not a recent line
  *  boundary of this log. */
-async function readForward(file: FileHandle, after: number, size: number, parse: RecordParser): Promise<RecordRange | null> {
+async function readForward(file: FileHandle, after: number, size: number, parse: RecordParser, createdAt: number): Promise<RecordRange | null> {
   if (after > size || size - after > FORWARD_MAX_BYTES) return null;
   // One byte more, to see that a line ends at `after`.
   const from = Math.max(0, after - 1);
@@ -222,11 +222,15 @@ async function readForward(file: FileHandle, after: number, size: number, parse:
 
   const records: LogRecord[] = [];
   let context: SessionContext = {};
+  /** The last time in the log is from before this process, which has a mode of its own. */
+  let isOld = false;
   let start = after - from;
   for (let nl = bytes.indexOf(NEWLINE, start); nl !== -1; nl = bytes.indexOf(NEWLINE, start)) {
     for (const record of parse(bytes.subarray(start, nl), from + start)) {
       records.push(record);
-      context = { ...context, ...record.context };
+      if (record.ts !== null) isOld = Date.parse(record.ts) < createdAt;
+      const { mode, ...rest } = record.context;
+      context = { ...context, ...rest, ...(mode !== undefined && { mode: isOld ? null : mode }) };
     }
     start = nl + 1;
   }
@@ -339,11 +343,12 @@ export async function readChatPage(
     try {
       const { size } = await file.stat();
       const parse = recordParser(provider.parseLine);
+      const createdAt = Date.parse(session.createdAt);
       const appended = cursor && "after" in cursor
-        ? await readForward(file, cursor.after, size, parse)
+        ? await readForward(file, cursor.after, size, parse, createdAt)
         : null;
       const before = cursor && "before" in cursor ? cursor.before : null;
-      const range = appended ?? await readBackward(file, Math.min(before ?? size, size), parse, before === null, Date.parse(session.createdAt));
+      const range = appended ?? await readBackward(file, Math.min(before ?? size, size), parse, before === null, createdAt);
       const { records, start, end } = range;
       const contexts = await contextsOf(records, olderReader(file, range, parse));
       const items = records.map((record, i) => itemsOf(record, contexts[i]!, session.sessionPath)).reverse().flat();
