@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { formatJson, loadTaskStore, loadTasks } from "../../../../src/lib/core/task/index.ts";
+import { formatJson, loadTaskStore, loadTasks, validateGraph } from "../../../../src/lib/core/task/index.ts";
 import { saveTaskStore, saveTasks } from "../../../../src/lib/core/task/store.ts";
 
 function tmp(): string {
@@ -249,6 +249,20 @@ describe("loadTaskStore", () => {
 
     saveTaskStore(store); // ...but the next write projects the derived value
     expect(JSON.parse(readFileSync(file, "utf-8")).ms.state).toBe("done");
+  });
+
+  it("defaults the edges of a record that has none", async () => {
+    const root = tmp();
+    writeGraph(join(root, "tasks.json"), { a: { state: "ready", title: "t", acceptCriteria: "ok" } });
+    const { tasks } = await loadTaskStore(root);
+    expect(tasks["a"]).toMatchObject({ parent: null, depends: [] });
+    expect(validateGraph(tasks).ok).toBe(true);
+  });
+
+  it("names the file and the id of a record that is not an object", async () => {
+    const root = tmp();
+    writeGraph(join(root, "tasks.json"), { a: null });
+    await expect(loadTaskStore(root)).rejects.toMatchObject({ code: "INVALID", message: expect.stringContaining("task 'a' in ") });
   });
 
   it("does not block the event loop while it walks", async () => {

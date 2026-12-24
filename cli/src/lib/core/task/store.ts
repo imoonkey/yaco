@@ -173,6 +173,9 @@ export async function loadTaskStore(tasksPath: string): Promise<TaskStore> {
           `duplicate task id '${id}' in ${existing} and ${file}`,
         );
       }
+      if (task === null || typeof task !== "object" || Array.isArray(task)) {
+        throw new CliError(ErrCode.INVALID, `task '${id}' in ${file} must be a JSON object`);
+      }
       tasks[id] = normalizeLoadedTask(task);
       sources.set(id, file);
       if (++sinceYield >= NORMALIZE_BATCH) {
@@ -297,7 +300,7 @@ function normalizeTaskAgents(task: Record<string, unknown>): string[] | undefine
   return agents.length > 0 ? agents : undefined;
 }
 
-/** Canonicalize a task read from disk: default the workset and upgrade the
+/** Canonicalize a task read from disk: default the workset and the edges, and upgrade the
  *  legacy `agent` field to `agents` in place (so the field keeps its position
  *  and `agent` never reaches disk again). */
 function normalizeLoadedTask(task: Task): Task {
@@ -312,6 +315,8 @@ function normalizeLoadedTask(task: Task): Task {
   }
   if (agents && !("agents" in out)) out.agents = agents;
   if (!("workset" in out)) out.workset = DEFAULT_WORKSET;
+  out.parent ??= null;
+  out.depends ??= [];
   return out as Task;
 }
 
