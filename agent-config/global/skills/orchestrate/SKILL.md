@@ -73,7 +73,7 @@ Then:
 
 1. Merge `task/<leaf>` into its target. Clean → `done` in `main`; in a milestone still `running`, `note: "landed <sha>"`. Clean up its worktree once `done`.
 2. Conflict → a resolver in the target checkout, then the resolver gate. Green → as clean; ~3 rounds stuck → the **triggering leaf** (not the milestone) `blocked` / `blockReason: "merge-conflict"`.
-3. **Milestone gate** — when only landed leaves hold up the rest, and before merging up: a fresh agent renews stale review and qa over the merged diff (read them as in Gate), then `yaco gate` in the integration worktree (no `scripts/gate.sh` → full `/verify`), at the end its `acceptCriteria`. Green → landed leaves are `done`, set from `$primary`; red → the worker at fault merges the target in and fixes; merge that up, gate again. All children terminal → merge up.
+3. **Milestone gate** — when only landed leaves hold up the rest, and before merging up: a fresh agent renews stale review and qa over the merged diff (read them as in Gate), then `yaco gate` in the integration worktree (no `scripts/gate.sh` → full `/verify`), at the end its `acceptCriteria`. Green → landed leaves are `done`, set from there; red → the worker at fault merges the target in and fixes; merge that up, gate again. All children terminal → merge up.
 4. Deploy or push once, at the end, and only a commit that passed the complete checks.
 
 ## Continue

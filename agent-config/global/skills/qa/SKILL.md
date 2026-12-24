@@ -13,7 +13,7 @@ Verify a change works from the user's perspective — E2E, integration, browser.
    - "API receives POST /items → validates → returns 201"
 2. **Run each flow through its real surface** — Web UI → Playwright; API → real HTTP calls; CLI → run it, check stdout/stderr/exit code. Read-and-trace only when automation isn't practical.
 3. **Fix what fails** — a real bug gets one atomic `fix:` commit and a re-run; flaky is noted, not fixed here; an environment issue is reported and ends the run. Three failed fixes in a row → stop and report the flows still unverified.
-4. **After any fix, re-run every flow.**
+4. **After a fix, repeat failed and touched flows.**
 
 | Marker file | Stack | Reference |
 |-------------|-------|-----------|
