@@ -40,7 +40,8 @@ export interface StartupInterstitial {
   /** Send the keys again when the dialog is still there after this time. Absent: only once. */
   retryMs?: number;
   skipWhenPattern?: RegExp;
-  guard?: (sessionPath: string) => boolean;
+  /** `args` are those of the start. */
+  guard?: (sessionPath: string, args: readonly string[]) => boolean;
   blockReason?: BlockReason;
 }
 

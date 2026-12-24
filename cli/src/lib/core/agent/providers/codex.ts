@@ -43,6 +43,11 @@ const TRUST_PATTERN = /trust this folder[^›]*^[ \t]*›[ \t]*1\.[ \t]*Trust an
 const HOOK_REVIEW_PATTERN = /Hooks need review[\s\S]*Trust all and continue/i;
 const HOOK_TRUST_OVERLAY_PATTERN = /^\s*t trust all · enter review\b/im;
 
+/** `-C <folder>` and `--cd <folder>` make Codex read the hooks of another folder. */
+const FOLDER_FLAG = /^(-C|--cd(=|$))/;
+const mayTrustHooks = (sessionPath: string, args: readonly string[]): boolean =>
+  !args.some((arg) => FOLDER_FLAG.test(arg)) && codexHooksAllYacoOwned(sessionPath);
+
 export const codexProvider: TuiProvider = {
   ...CODEX_IDENTITY,
 
@@ -88,9 +93,9 @@ export const codexProvider: TuiProvider = {
       // ONLY when every effective Codex hook is YACO's own canonical command;
       // otherwise the session goes blocked(trust) and waits for a human.
       // Cursor starts on "Review hooks"; Down + Enter picks "Trust all and continue".
-      { pattern: HOOK_REVIEW_PATTERN, keys: ["Down", "Enter"], settleMs: 100, skipWhenPattern: CURSOR_PATTERN, guard: codexHooksAllYacoOwned, blockReason: "trust" },
+      { pattern: HOOK_REVIEW_PATTERN, keys: ["Down", "Enter"], settleMs: 100, skipWhenPattern: CURSOR_PATTERN, guard: mayTrustHooks, blockReason: "trust" },
       // The overlay behind "Review hooks", which an Enter that reaches the menu opens.
-      { pattern: HOOK_TRUST_OVERLAY_PATTERN, keys: ["t", "Escape"], settleMs: 300, skipWhenPattern: CURSOR_PATTERN, guard: codexHooksAllYacoOwned, blockReason: "trust" },
+      { pattern: HOOK_TRUST_OVERLAY_PATTERN, keys: ["t", "Escape"], settleMs: 300, skipWhenPattern: CURSOR_PATTERN, guard: mayTrustHooks, blockReason: "trust" },
     ],
   },
 

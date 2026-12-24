@@ -140,7 +140,7 @@ does not disable MediaRecorder capture.
 | Var | Default | Description |
 |-----|---------|-------------|
 | `WORKFLOW_PORT` | `3001` | Server listen port |
-| `YACO_LISTEN_ADDRESS` | unset | IP address to listen on; unset or empty is all interfaces. An address that this computer does not have ends the start with an error. The Vite dev server listens on the same one. -> See: [security.md](../security.md#listen-address) |
+| `YACO_LISTEN_ADDRESS` | unset | IP address to listen on; unset or empty is all interfaces. An address that this computer does not have ends the start with an error. The Vite dev server listens on the same one, but on `127.0.0.1` when it is unset. -> See: [security.md](../security.md#listen-address) |
 | `WORKFLOW_CORS_ORIGINS` | unset | Comma-separated allowed origins (overrides private-network defaults) |
 | `YACO_ALLOWED_HOSTNAMES` | unset | Comma-separated hostnames trusted in addition to loopback, `.local`, and private-LAN addresses — how you reach the app under a LAN or tailnet name. A leading dot allows the subdomains of a domain (`.example.ts.net`), not the domain itself; a bare `.` is dropped with a warning. For origins, ignored when `WORKFLOW_CORS_ORIGINS` is set. The server answers only to these names and to IP addresses. Also read by the Vite dev server for `server.allowedHosts` |
 | `YACO_HOME` | `~/.yaco` | Runtime state root |

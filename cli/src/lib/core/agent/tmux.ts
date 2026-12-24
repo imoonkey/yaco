@@ -1,6 +1,6 @@
 import { execFileSync, execSync } from "child_process";
 import { readFileSync } from "fs";
-import { cgroupEscapePrefix, cgroupLeaf, needsCgroupEscape } from "./tmux-escape.ts";
+import { cgroupEscapePrefix, cgroupLeaf, needsCgroupEscape, tmuxFolder } from "./tmux-escape.ts";
 import { listProviders } from "./providers/index.ts";
 import { shellEscape } from "./providers/shell-escape.ts";
 import { isPidAlive } from "../task/lock.ts";
@@ -155,10 +155,6 @@ export function ensureTrueColorSupport(): void {
     });
   }
 }
-
-/** A folder as the value of `-c`. tmux expands `#`, but keeps a run of them before `[`, and
- *  a last `;` ends its command. */
-const tmuxFolder = (path: string) => path.replace(/#+(?![#[])/g, "$&$&").replace(/;$/, "\\;");
 
 /** The `tmux new-session` command line for a managed session, without the cgroup
  *  escape. Pure apart from the two env vars it forwards, so tests can pin it. */

@@ -11,7 +11,7 @@
  *  install. No embedded shell strings.
  */
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, chmodSync, unlinkSync, rmdirSync } from "fs";
-import { join } from "path";
+import { dirname, join } from "path";
 import { randomUUID } from "crypto";
 import { parse as parseToml } from "smol-toml";
 import { packagedAssetPath, yacoExecutable } from "../../../package-root.ts";
@@ -22,6 +22,7 @@ import { getProvider } from "./providers/index.ts";
 import { userHome } from "./providers/provider-home.ts";
 import { shellEscape } from "./providers/shell-escape.ts";
 import { replaceFile } from "../replace-file.ts";
+import { resolveRepoRoot, runGit } from "../worktree/git.ts";
 import { CliError, ErrCode } from "../errors.ts";
 
 // Marker comment to identify yaco-managed hook entries.
@@ -367,24 +368,34 @@ function codexConfigTomlAllYaco(path: string): boolean {
   return hooksMapAllYaco(parsed.hooks, "toml");
 }
 
+const withParents = (dir: string): string[] => (dirname(dir) === dir ? [dir] : [dir, ...withParents(dirname(dir))]);
+
+/** Each folder whose `.codex` can give hooks to a session in `sessionPath`: that folder and
+ *  its parents, and in a linked worktree also the same folders of the main checkout. Codex
+ *  stops at the root of the project; its own setting can move that root, so all count here.
+ *  Null when git does not tell the main checkout. */
+function codexProjectDirs(sessionPath: string): string[] | null {
+  const dirs = withParents(sessionPath);
+  const prefix = runGit(["rev-parse", "--show-prefix"], sessionPath);
+  if (prefix.status !== 0) return dirs.some((dir) => existsSync(join(dir, ".git"))) ? null : dirs;
+  const inMain = join(resolveRepoRoot(sessionPath), prefix.stdout.replace(/\n$/, ""));
+  return [...new Set([...dirs, ...withParents(inMain)])];
+}
+
 /** Fail-closed startup trust gate for Codex's hooks-review screen.
  *
- *  Enumerates EVERY effective Codex hook source — global + project
- *  `.codex/hooks.json` and inline `[hooks]` in global + project
- *  `.codex/config.toml` — and returns true only when every enabled command-hook
+ *  Enumerates EVERY effective Codex hook source — `.codex/hooks.json` and inline
+ *  `[hooks]` in `.codex/config.toml`, in the home and in each folder of
+ *  {@link codexProjectDirs} — and returns true only when every enabled command-hook
  *  handler across all of them is the canonical YACO invocation. Any foreign
  *  handler, any unparseable/unreadable source, or any inline construct it cannot
  *  enumerate ⇒ false, so the caller writes `blocked(trust)` and leaves the
  *  screen for a human. Plugin-bundled hooks are not modeled here; YACO never
  *  installs them, and the conservative default already errs toward block. */
 export function codexHooksAllYacoOwned(sessionPath: string): boolean {
-  const home = userHome();
-  return (
-    codexHooksJsonAllYaco(join(home, ".codex", "hooks.json")) &&
-    codexHooksJsonAllYaco(join(sessionPath, ".codex", "hooks.json")) &&
-    codexConfigTomlAllYaco(join(home, ".codex", "config.toml")) &&
-    codexConfigTomlAllYaco(join(sessionPath, ".codex", "config.toml"))
-  );
+  const projectDirs = codexProjectDirs(sessionPath);
+  return projectDirs !== null && [userHome(), ...projectDirs].every((dir) =>
+    codexHooksJsonAllYaco(join(dir, ".codex", "hooks.json")) && codexConfigTomlAllYaco(join(dir, ".codex", "config.toml")));
 }
 
 /** Deep-equal a yaco hook group against the target shape so install can

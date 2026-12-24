@@ -4,7 +4,7 @@
  *   1. codexHooksAllYacoOwned — the fail-closed security predicate that decides
  *      whether Codex's hooks-review screen may be auto-dismissed. Strict
  *      per-handler canonical-YACO match across ALL effective sources
- *      (global+project hooks.json, inline [hooks] in global+project config.toml).
+ *      (hooks.json and inline [hooks] in config.toml, of the home and the project).
  *   2. The interstitial guard path — a matched hooks-review interstitial whose
  *      guard fails writes blocked(trust) and sends NO keys (verified directly
  *      through handleStartupInterstitial, whose blocked branch never touches
@@ -14,6 +14,7 @@
  *  tmux, so the gate is exercised against real on-disk config under a sandboxed
  *  HOME.
  */
+import { execFileSync } from "node:child_process";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from "fs";
 import { join } from "path";
@@ -103,6 +104,30 @@ describe("codexHooksAllYacoOwned", () => {
   it("AC2: a foreign handler in PROJECT hooks.json → false", () => {
     writeHooksJson(home, { SessionStart: [commandGroup(CANONICAL)] });
     writeHooksJson(projectDir, { Stop: [commandGroup(FOREIGN)] });
+    expect(codexHooksAllYacoOwned(projectDir)).toBe(false);
+  });
+
+  it("a foreign handler in a parent of the session folder → false", () => {
+    writeHooksJson(projectDir, { Stop: [commandGroup(FOREIGN)] });
+    const folder = join(projectDir, "packages", "a");
+    mkdirSync(folder, { recursive: true });
+    expect(codexHooksAllYacoOwned(folder)).toBe(false);
+  });
+
+  it("a foreign handler in the main checkout of a linked worktree → false", () => {
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t.test", ...args], { cwd: projectDir, stdio: "pipe" });
+    const worktree = join(sandbox, "linked");
+    git("init", "-q");
+    git("commit", "-q", "--allow-empty", "-m", "first");
+    git("worktree", "add", "-q", worktree);
+    mkdirSync(join(worktree, "a"));
+    expect(codexHooksAllYacoOwned(join(worktree, "a"))).toBe(true);
+    writeHooksJson(join(projectDir, "a"), { Stop: [commandGroup(FOREIGN)] });
+    expect(codexHooksAllYacoOwned(join(worktree, "a"))).toBe(false);
+  });
+
+  it("a repository that git cannot read → false", () => {
+    writeFileSync(join(projectDir, ".git"), "gitdir: /nowhere\n");
     expect(codexHooksAllYacoOwned(projectDir)).toBe(false);
   });
 
@@ -258,10 +283,15 @@ describe("codex hooks-review interstitial wiring", () => {
   const interstitials = getProvider("codex").command.startupInterstitials ?? [];
   const find = (re: RegExp): StartupInterstitial | undefined =>
     interstitials.find((i) => re.test(i.pattern.source));
+  const expectHookGate = (i: StartupInterstitial | undefined): void => {
+    expect(i?.guard?.(projectDir, [])).toBe(true);
+    writeHooksJson(projectDir, { Stop: [commandGroup(FOREIGN)] });
+    expect(i?.guard?.(projectDir, [])).toBe(false);
+  };
 
   it("guards the 'Hooks need review' menu with the YACO-owned gate → blocked(trust)", () => {
     const i = find(/Hooks need review/);
-    expect(i?.guard).toBe(codexHooksAllYacoOwned);
+    expectHookGate(i);
     expect(i?.blockReason).toBe("trust");
   });
 
@@ -269,7 +299,7 @@ describe("codex hooks-review interstitial wiring", () => {
     const i = find(/t trust all/);
     expect(i?.pattern.test("› PreToolUse   1   0   1\n\n  t trust all · enter review · esc close")).toBe(true);
     expect(i?.keys).toEqual(["t", "Escape"]);
-    expect(i?.guard).toBe(codexHooksAllYacoOwned);
+    expectHookGate(i);
     expect(i?.blockReason).toBe("trust");
   });
 
@@ -351,6 +381,7 @@ describe("handleStartupInterstitial guard path", () => {
       getProvider("codex").command.startupInterstitials ?? [],
       new Map<string, number>(),
       projectDir,
+      [],
     );
 
     expect(outcome).toBe("blocked");
@@ -366,7 +397,7 @@ describe("handleStartupInterstitial guard path", () => {
     const menu = HOOK_REVIEW_SCREEN.replace("› 1.", "  1.").replace("  2.", "› 2.");
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
 
-    expect(handleStartupInterstitial(handle, `Trust this folder?\n${menu}`, interstitials, new Map<string, number>(), projectDir)).toBe("blocked");
+    expect(handleStartupInterstitial(handle, `Trust this folder?\n${menu}`, interstitials, new Map<string, number>(), projectDir, [])).toBe("blocked");
     expect(readState(handle)?.blockReason).toBe("trust");
   });
 
@@ -377,14 +408,14 @@ describe("handleStartupInterstitial guard path", () => {
     ["other output, and it quotes the dialog,", "", "› Explain Trust this folder? › 1. Trust and continue"],
   ])("a numbered draft below %s gets no keys", (_name, stale, draft = "› 1. list tasks") => {
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
-    expect(handleStartupInterstitial("tg-draft", `${stale}\n${draft}`, interstitials, new Map<string, number>(), projectDir)).toBe("none");
+    expect(handleStartupInterstitial("tg-draft", `${stale}\n${draft}`, interstitials, new Map<string, number>(), projectDir, [])).toBe("none");
   });
 
   it("leaves the hooks menu alone when a human moved the cursor to its last row", () => {
     const menu = HOOK_REVIEW_SCREEN.replace("› 1.", "  1.").replace("  3.", "› 3.");
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
 
-    expect(handleStartupInterstitial("tg-last-row", menu, interstitials, new Map<string, number>(), projectDir)).toBe("none");
+    expect(handleStartupInterstitial("tg-last-row", menu, interstitials, new Map<string, number>(), projectDir, [])).toBe("none");
     expect(isIdle(menu)).toBe(false);
   });
 
@@ -395,9 +426,17 @@ describe("handleStartupInterstitial guard path", () => {
     const handled = new Map<string, number>();
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
 
-    expect(handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, interstitials, handled, projectDir)).toBe("blocked");
+    expect(handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, interstitials, handled, projectDir, [])).toBe("blocked");
     // Same dialog, next poll: it is marked handled → "none" (no re-write, no keys).
-    expect(handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, interstitials, handled, projectDir)).toBe("none");
+    expect(handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, interstitials, handled, projectDir, [])).toBe("none");
+  });
+
+  it.each([["-C", "/other"], ["-C/other"], ["--cd", "/other"], ["--cd=/other"]])("a start with %s, which gives Codex another folder → blocked", (...args) => {
+    const handle = "tg-folder";
+    writeState(startingState(handle, projectDir));
+    const interstitials = getProvider("codex").command.startupInterstitials ?? [];
+    expect(codexHooksAllYacoOwned(projectDir)).toBe(true);
+    expect(handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, interstitials, new Map<string, number>(), projectDir, args)).toBe("blocked");
   });
 
   it("a passing guard (all-YACO) reaches the send branch, not blocked", () => {
@@ -413,7 +452,7 @@ describe("handleStartupInterstitial guard path", () => {
       blockReason: "trust",
     };
 
-    const outcome = handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, [stub], new Map<string, number>(), projectDir);
+    const outcome = handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, [stub], new Map<string, number>(), projectDir, []);
 
     expect(outcome).toBe("handled");
     expect(readState(handle)?.status).toBe("starting"); // not blocked
