@@ -151,7 +151,7 @@ function debouncedEmit(channel: string): void {
   const timer = setTimeout(() => {
     debounceTimers.delete(channel)
     emitRefresh(channel)
-  }, Math.min(DEBOUNCE_MS, since + MAX_DEBOUNCE_MS - now))
+  }, Math.max(0, Math.min(DEBOUNCE_MS, since + MAX_DEBOUNCE_MS - now)))
   debounceTimers.set(channel, { timer, since })
 }
 
