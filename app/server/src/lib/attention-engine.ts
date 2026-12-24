@@ -30,9 +30,12 @@ import {
   hiddenQuestions,
   openAndReviewGenerations,
   idleNotifiable,
+  newsGenerations,
   ownerClass,
   sessionGenerationId,
   taskGenerationId,
+  workBelowEndedAt,
+  type AttentionItem,
   type AttentionSnapshot,
   type AttentionSubject,
   type AttentionType,
@@ -59,6 +62,10 @@ export const EDGE_DEBOUNCE_MS = 1_500
 export const MIN_PROCESSING_MS = 1_500
 /** 60s safety tick — a recompute backstop in case a watcher event is missed. */
 export const SAFETY_TICK_MS = 60_000
+
+/** A session is only finished when nothing below it worked for this long: the report of the
+ *  last agent can still wake it. */
+export const FINISHED_HOLD_MS = 15_000
 
 /** An edge of a subject that the engine sees for the first time (a project is added, a
  *  task leaves the archive) is no news when it is older than this: no interrupt. */
@@ -162,8 +169,11 @@ export class AttentionEngine {
   /** Generations that already exist durably (event present or acked) → no toast. */
   private knownGenerations = new Set<string>()
   /** Generations whose edge we appended live in THIS run and that did not interrupt
-   *  yet. An ACT can wait here: its parent agent can still give it up to the user. */
+   *  yet. An ACT can wait here: its parent agent can still give it up to the user. So can the
+   *  idle of a session whose agents still work. */
   private liveEdgeGenerations = new Map<string, AttentionType>()
+  /** The message of the user (`userAt`) after which a session was reported as finished. */
+  private finishedFor = new Map<string, string>()
   private booted = false
   private recomputeInFlight = false
   private recomputeQueued = false
@@ -466,7 +476,7 @@ export class AttentionEngine {
       type,
       generation,
       { kind: 'session', project: s.project, sessionName: s.name },
-      { exitCode: s.exitCode, blockReason: s.blockReason, owner, notice: s.notice },
+      { exitCode: s.exitCode, blockReason: s.blockReason, owner, notice: s.notice, userAt: s.userAt },
       tsMs,
     )
     this.noteEdge(type, generation, firstSeen && nowMs - tsMs > OLD_EDGE_MS)
@@ -523,19 +533,50 @@ export class AttentionEngine {
     const projected = projectAttention({ ...snapshot, events })
 
     // Interrupt = a genuinely new live edge observed THIS run (not boot-discovered, not
-    // old), one time. A REVIEW that this pass does not surface is history: a later pin
-    // shows it, but it is no news.
+    // old), one time, that is worth it.
     const surfaced = new Set<string>()
-    for (const item of [...projected.needsYou, ...projected.ready]) {
+    for (const item of projected.needsYou) {
       item.interrupt = this.liveEdgeGenerations.has(item.generation)
       surfaced.add(item.generation)
     }
+    const waiting = this.markNews(snapshot, projected.ready, newsGenerations(events))
     for (const [generation, type] of this.liveEdgeGenerations) {
-      if (!surfaced.has(generation) && ACT_TYPES.has(type)) continue
+      if (waiting.has(generation) || (!surfaced.has(generation) && ACT_TYPES.has(type))) continue
       this.liveEdgeGenerations.delete(generation)
       this.knownGenerations.add(generation)
     }
 
     this.deps.broadcast(projected)
+  }
+
+  /** Set `interrupt` on the rows that tell the user something new: an answer, a question, or
+   *  the first time after a message of the user that all the work is over. Returns the idle
+   *  generations that can still become that. */
+  private markNews(snapshot: ProjectionInput, ready: AttentionItem[], news: Set<string>): Set<string> {
+    const waiting = new Set<string>()
+    const rows = new Map(ready.map((item) => [item.generation, item]))
+    for (const s of snapshot.sessions) {
+      if (s.status !== 'idle' || !s.statusEnteredAt) continue
+      if (ownerClass(s, snapshot.pins[s.project]?.has(s.name) ?? false) !== 'OWNED') continue
+      const generation = sessionGenerationId('session_idle', s.project, s.name, s.statusEnteredAt)
+      const row = rows.get(generation)
+      const isLive = this.liveEdgeGenerations.has(generation)
+      const isNews = news.has(generation)
+      if (row && isLive && isNews) row.interrupt = true
+      if (!s.userAt || !(isLive || !this.booted)) continue
+
+      const id = s.sessionId ?? sKey(s.project, s.name)
+      const endedAt = workBelowEndedAt(s.name, snapshot.sessions)
+      const holdMs = endedAt === null ? Infinity : endedAt + FINISHED_HOLD_MS - snapshot.nowMs
+      if (holdMs > 0) {
+        if (!isLive || isNews || this.finishedFor.get(id) === s.userAt) continue
+        waiting.add(generation)
+        if (holdMs < Infinity) this.ensureWakeTimer(`finished:${id}`, holdMs)
+        continue
+      }
+      if (row && isLive && this.finishedFor.get(id) !== s.userAt) row.interrupt = true
+      this.finishedFor.set(id, s.userAt)
+    }
+    return waiting
   }
 }

@@ -170,7 +170,7 @@ Pure, server-owned **projector** (spec §2.1, §4.1) — no fs/clock/SSE; never 
 
 **Exports**: `projectAttention()`, `openAndReviewGenerations()`, `ownerClass()`, `sessionGenerationId()`, `taskGenerationId()`, and the `AttentionItem`/`AttentionSnapshot`/`LiveSession`/`LiveTask`/`Watermarks` types
 
-- ACT (`needsYou`) derived live from current status (no stored open/resolved flag); REVIEW (`ready`) = unacked `handoff` vs the monotonic watermark, newest-idle-per-session superseded in the projector; Recent hides rows `tsMs ≤ recentClearedAt`.
+- ACT (`needsYou`) derived live from current status (no stored open/resolved flag); REVIEW (`ready`) = at most one unread row for each session of the user (→ [notifications.md](../ui/notifications.md#what-the-user-sees)); `task_done` is only in Recent; Recent hides rows `tsMs ≤ recentClearedAt`.
 - `ownerClass`: `spawnedBy='user:*'` or pinned → OWNED; `agent` → DELEGATED; unknown → OWNED (fail-safe). Badge precedence red→orange→yellow.
 
 ### attention-runtime.ts
