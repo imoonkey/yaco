@@ -29,9 +29,10 @@ afterEach(() => {
 const save = (cron: string, enabled = true) => writeFileSync(join(home, 'schedules.json'), JSON.stringify([
   { id: '00000000-0000-4000-8000-000000000001', name: 'a', project: 'demo', provider: 'claude', prompt: 'x', cron, enabled },
 ]))
+const realTimeout = setTimeout
 const nextMinute = async () => {
   await vi.advanceTimersByTimeAsync(60_000)
-  await new Promise((resolve) => setImmediate(resolve)) // The read of the file.
+  await new Promise((resolve) => realTimeout(resolve, 50)) // The read of the file.
 }
 
 it('asks the CLI to start what is due, sees a change of the file, and does not make up a missed time', async () => {
@@ -50,7 +51,6 @@ it('asks the CLI to start what is due, sees a change of the file, and does not m
   await nextMinute()
   save('5 9 * * *')
   await nextMinute()
-  // The minutes come in order, so a late start of a wrong one would be in the list too.
   await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(2))
   expect((yaco.mock.calls[1] as unknown as [string[]])[0][3]).toBe(new Date('2026-12-24T09:05:01').toISOString())
 })

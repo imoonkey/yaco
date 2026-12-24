@@ -545,6 +545,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "ScheduleInput",
         "checkScheduleInput",
         "isDue",
+        "isScheduleId",
         "readSchedules",
       ],
       "src/lib/core/schedule/view.ts": [

@@ -75,7 +75,7 @@ for (const { title, use } of SIZES) {
       await expect(page.getByLabel('Cron')).toHaveValue('5 14 * * 4')
       // An agent turns it off while the form is open. A save keeps that.
       const { schedules } = await (await request.get('/api/schedules')).json() as { schedules: { id: string }[] }
-      await request.patch(`/api/schedules/${schedules[0].id}`, { data: { enabled: false } })
+      await request.patch(`/api/schedules/${schedules[0].id}`, { data: { enabled: false, cron: '05 14 * * 4' } })
       await page.getByLabel('Prompt').fill('A new prompt')
       await page.getByRole('button', { name: 'Save' }).click()
       await expect(onOff).toHaveAttribute('aria-checked', 'false')

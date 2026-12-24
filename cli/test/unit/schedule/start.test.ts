@@ -18,7 +18,7 @@ beforeAll(() => {
   vi.stubEnv("YACO_AGENT_SESSIONS_DIR", "");
 });
 afterAll(() => { vi.unstubAllEnvs(); rmSync(dir, { recursive: true, force: true }); });
-beforeEach(() => { rmSync(join(dir, "sessions", "a.json"), { force: true }); });
+beforeEach(() => { rmSync(join(dir, "sessions"), { recursive: true }); mkdirSync(join(dir, "sessions")); });
 
 const stub = (body: string) => {
   writeFileSync(join(dir, "yaco"), `#!/bin/sh\n${body}\n`);
@@ -40,6 +40,16 @@ it("gives the message of an error envelope", async () => {
 it("keeps a session that is there but slow", async () => {
   stub(`echo '${state(0)}' > '${dir}/sessions/a.json'; sleep 2`);
   expect(await run(500)).toMatchObject({ handle: "a", createdAt: "now" });
+});
+
+it("follows a session that gets a new name before it has a process", async () => {
+  stub(`cd '${dir}/sessions'; echo '${state(0)}' > a.json; sleep 0.6; echo b > .renamed-a; echo '${state(7).replace('"a"', '"b"')}' > b.json; rm a.json; sleep 1`);
+  expect(await run()).toMatchObject({ handle: "b", pid: 7 });
+});
+
+it("gives the error of a start that fails just before the limit", async () => {
+  stub(`sleep 0.1; echo '{"ok":false,"error":{"code":"ENV","message":"late failure"}}' >&2; exit 3`);
+  await expect(run(10)).rejects.toThrow(/^late failure$/);
 });
 
 it("stops a start that has no session at the limit", async () => {

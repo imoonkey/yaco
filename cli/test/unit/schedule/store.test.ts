@@ -42,6 +42,12 @@ describe("validation", () => {
 });
 
 describe("changes", () => {
+  it("reads an old row whose name looks like an id", async () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    writeFileSync(join(home, "schedules.json"), JSON.stringify([{ ...INPUT, id, name: id }]));
+    expect(await readSchedules()).toHaveLength(1);
+  });
+
   it("changes only the given fields, by name or by id", async () => {
     const { id } = await addSchedule(INPUT);
     await changeSchedule("triage", { prompt: "new" });

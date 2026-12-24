@@ -26,6 +26,7 @@ export interface Schedule extends ScheduleInput {
 const NAME = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/;
 /** As `randomUUID` writes it. */
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+export const isScheduleId = (text: string): boolean => UUID.test(text);
 /** The prompt is an argument of one tmux command, and tmux refuses one near 16 KB. */
 const PROMPT_MAX_QUOTED_BYTES = 8 * 1024;
 /** `'` becomes `'\''` in that command. */
@@ -42,7 +43,6 @@ function parseFields(value: unknown): ScheduleInput | string {
   if (typeof name !== "string" || !NAME.test(name)) {
     return 'the name must have 1 to 40 letters, digits, "-" or "_", and start with a letter or a digit';
   }
-  if (UUID.test(name)) return "the name must not look like an id";
   if (typeof enabled !== "boolean") return "enabled must be true or false";
   if (typeof project !== "string") return "project required";
   if (typeof provider !== "string") return "provider required";
@@ -62,7 +62,8 @@ function parseFields(value: unknown): ScheduleInput | string {
 export function checkScheduleInput(value: unknown): ScheduleInput {
   const input = parseFields(value);
   if (typeof input === "string") throw new CliError(ErrCode.INVALID, input);
-  const { project, provider, enabled } = input;
+  const { name, project, provider, enabled } = input;
+  if (isScheduleId(name)) throw new CliError(ErrCode.INVALID, "the name must not look like an id");
   // A schedule of a removed project can still be turned off.
   if (enabled && !readProjects().some((p) => p.name === project)) {
     throw new CliError(ErrCode.INVALID, `project "${project}" not found`);
@@ -82,7 +83,7 @@ function parseRows(rows: unknown): Schedule[] | string {
     const input = parseFields(row);
     if (typeof input === "string") return `row ${index + 1}: ${input}`;
     const { id } = row as { id?: unknown };
-    if (typeof id !== "string" || !UUID.test(id) || ids.has(id)) {
+    if (typeof id !== "string" || !isScheduleId(id) || ids.has(id)) {
       return `row ${index + 1}: the id must be a UUID that no other row has`;
     }
     ids.add(id);

@@ -3,7 +3,7 @@
  *  tmux server and the port are those of the test. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -132,7 +132,14 @@ describe.skipIf(!hasTmux).sequential("yaco schedule", () => {
     expect(schedule.lastRun?.session).toMatch(/^now-\d{4}-\d{4}$/);
     const state = JSON.parse(readFileSync(join(sandbox, "yaco", "sessions", `${schedule.lastRun!.session}.json`), "utf-8"));
     expect(state).toMatchObject({ provider: "codex", sessionPath: project, spawnedBy: "user:web" });
-    expect(failure(["run", "now"])).toMatchObject({ code: "CONFLICT" });
+    expect(failure(["run", "now"])).toMatchObject({ code: "CONFLICT", message: expect.stringContaining("in this minute") });
+    // As if that run started a minute earlier: now only its session can stop a new one.
+    const runs = join(sandbox, "yaco", "schedule-runs", schedule.id);
+    const [file] = readdirSync(runs);
+    renameSync(join(runs, file!), join(runs, `${parseInt(file!, 10) - 1}.json`));
+    expect(failure(["run", "now"])).toMatchObject({ code: "CONFLICT", message: "the last run still works" });
+    const soon = new Date(Date.now() + 60_000).toISOString();
+    expect(failure(["run", "--due", soon])).toMatchObject({ code: "USAGE" });
     expect(failure(["run", "--due", "2099-01-01T00:00:00Z"])).toMatchObject({ code: "USAGE" });
   });
 

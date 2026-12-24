@@ -131,7 +131,8 @@ export async function handleSchedule(argv: string[], opts: { json: boolean }): P
 async function runAllDue(json: boolean, due: string): Promise<Result<unknown>> {
   const now = new Date(due);
   // A run claims its minute, so a time that is far away would block the true ones.
-  if (!(Math.abs(Date.now() - now.getTime()) < DUE_LIMIT_MS)) throw usage("--due must be the present time");
+  const delay = Date.now() - now.getTime();
+  if (!(delay >= 0 && delay < DUE_LIMIT_MS)) throw usage("--due must be the present time");
   const errors = await runDue(now);
   if (errors.length > 0) throw new CliError(ErrCode.IO, errors.join("; "));
   return dual(json, {}, () => "done");

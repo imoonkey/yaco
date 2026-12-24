@@ -53,7 +53,9 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
     e.preventDefault()
     const input = { name, project, provider, prompt, cron: toCron(when) }
     if (!schedule) return void submit(() => createSchedule({ ...input, enabled: true }))
-    const changes = Object.fromEntries(Object.entries(input).filter(([key, value]) => value !== schedule[key as keyof typeof input]))
+    // The form writes `05 9 * * *` as `5 9 * * *`: that is not a change of the user.
+    const old = { ...schedule, cron: toCron(fromCron(schedule.cron)) }
+    const changes = Object.fromEntries(Object.entries(input).filter(([key, value]) => value !== old[key as keyof typeof input]))
     if (Object.keys(changes).length === 0) return onDone()
     void submit(() => updateSchedule(schedule.id, changes))
   }

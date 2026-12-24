@@ -8,7 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { yacoExecutable } from "../../../package-root.ts";
 import { resolveName, type SessionState } from "../agent/model.ts";
-import { listStateHandles, readState } from "../agent/session-state.ts";
+import { followSession, listStateHandles, readState } from "../agent/session-state.ts";
 import { hasSession } from "../agent/tmux.ts";
 
 const POLL_MS = 200;
@@ -39,18 +39,19 @@ export async function startSession(
     child.unref();
 
     const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
+    let state: SessionState | null = null;
+    while (true) {
       if (spawnError) throw spawnError;
       const failed = child.exitCode || child.signalCode;
       if (failed) throw new Error(errorOf(readFileSync(errorFile, "utf-8")) || `yaco agent start ended with ${failed}`);
-      const state = readState(handle);
+      state = state ? followSession(state) : readState(handle); // It can get a new name at once.
       if (state && state.pid > 0) return state;
+      if (Date.now() >= deadline) break;
       await sleep(POLL_MS);
     }
     // A session that is there can still get to work, so it is the session of this run. With
     // none, stop the start: a late session would be in no run.
-    const late = readState(handle);
-    if (late) return late;
+    if (state) return state;
     process.kill(-child.pid!, "SIGTERM");
     throw new Error("timeout: the session did not start");
   } finally {

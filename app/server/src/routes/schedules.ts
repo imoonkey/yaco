@@ -3,7 +3,7 @@
 
 import { Hono, type Context } from 'hono'
 import { CliError, ErrCode } from 'yaco-cli/core/errors'
-import { checkScheduleInput, readScheduleList, type ScheduleInput, type ScheduleView } from 'yaco-cli/core/schedule'
+import { checkScheduleInput, isScheduleId, readScheduleList, type ScheduleInput, type ScheduleView } from 'yaco-cli/core/schedule'
 import { readStateFiles, runYacoJson, YacoCommandError } from '../lib/agent'
 import { emitRefresh } from '../lib/notify'
 import { fail } from '../lib/response'
@@ -30,6 +30,9 @@ app.onError((err, c) => {
 
 // A schedule starts an agent with the rights of the user.
 app.on(['POST', 'PATCH', 'DELETE'], '*', requireJson)
+
+/** The CLI also takes a name; a route takes only an id. */
+app.use('/:id/*', async (c, next) => isScheduleId(c.req.param('id')) ? next() : fail(c, 404, 'schedule not found'))
 
 const bodyOf = (c: Context): Promise<unknown> => c.req.json().catch(() => null)
 

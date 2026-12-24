@@ -26,6 +26,7 @@ beforeEach(() => {
 })
 
 const INPUT = { name: 'triage', project: 'demo', provider: 'codex', prompt: 'look', cron: '0 9 * * 1-5', enabled: true }
+const ID = '00000000-0000-4000-8000-000000000001'
 const FLAGS = ['--project=demo', '--provider=codex', '--prompt=look', '--cron=0 9 * * 1-5']
 const send = (method: string, path: string, body?: unknown, type = 'application/json') =>
   scheduleRoutes.request(path, { method, headers: { 'content-type': type }, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -33,42 +34,41 @@ const args = () => yaco.mock.calls.map((call) => call[0])
 
 describe('/api/schedules', () => {
   it('lists what the file has', async () => {
-    const id = '00000000-0000-4000-8000-000000000001'
-    writeFileSync(join(process.env.YACO_HOME!, 'schedules.json'), JSON.stringify([{ id, ...INPUT }]))
+    writeFileSync(join(process.env.YACO_HOME!, 'schedules.json'), JSON.stringify([{ id: ID, ...INPUT }]))
     const list = await (await scheduleRoutes.request('/')).json() as { timeZone: string; schedules: unknown[] }
     expect(list.timeZone).toBeTruthy()
-    expect(list.schedules).toEqual([{ id, ...INPUT, nextRun: expect.any(String), lastRun: null }])
+    expect(list.schedules).toEqual([{ id: ID, ...INPUT, nextRun: expect.any(String), lastRun: null }])
     expect(yaco).not.toHaveBeenCalled()
   })
 
   it('makes each change through the CLI', async () => {
     expect(await (await send('POST', '/', INPUT)).json()).toEqual({ id: 'x' })
     await send('POST', '/', { ...INPUT, enabled: false })
-    await send('PATCH', '/x', { ...INPUT, prompt: '--x' })
-    await send('PATCH', '/x', { enabled: false })
-    await send('DELETE', '/x')
-    await send('POST', '/--due=now/run')
+    await send('PATCH', `/${ID}`, { ...INPUT, prompt: '--x' })
+    await send('PATCH', `/${ID}`, { enabled: false })
+    await send('DELETE', `/${ID}`)
+    await send('POST', `/${ID}/run`)
     expect(args()).toEqual([
       ['schedule', 'add', ...FLAGS, '--json', '--', 'triage'],
       ['schedule', 'add', ...FLAGS, '--off', '--json', '--', 'triage'],
-      ['schedule', 'set', '--name=triage', ...FLAGS.map((flag) => (flag === '--prompt=look' ? '--prompt=--x' : flag)), '--on', '--json', '--', 'x'],
-      ['schedule', 'set', '--off', '--json', '--', 'x'],
-      ['schedule', 'rm', '--json', '--', 'x'],
-      ['schedule', 'run', '--json', '--', '--due=now'],
+      ['schedule', 'set', '--name=triage', ...FLAGS.map((flag) => (flag === '--prompt=look' ? '--prompt=--x' : flag)), '--on', '--json', '--', ID],
+      ['schedule', 'set', '--off', '--json', '--', ID],
+      ['schedule', 'rm', '--json', '--', ID],
+      ['schedule', 'run', '--json', '--', ID],
     ])
   })
 
   it.each([['INVALID', 400], ['NOT_FOUND', 404], ['CONFLICT', 409], ['IO', 500]])('answers %s of the CLI with %i and the reason', async (code, status) => {
     yaco.mockRejectedValue(new YacoCommandError('schedule run', { code, message: 'the reason' }))
-    const res = await send('POST', '/x/run')
+    const res = await send('POST', `/${ID}/run`)
     expect(res.status).toBe(status)
     expect(await res.json()).toEqual({ error: 'the reason' })
   })
 
   it('refuses each write that is not JSON: another origin could send it', async () => {
     expect((await send('POST', '/', INPUT, 'text/plain')).status).toBe(415)
-    expect((await scheduleRoutes.request('/x/run', { method: 'POST' })).status).toBe(415)
-    expect((await scheduleRoutes.request('/x', { method: 'DELETE' })).status).toBe(415)
+    expect((await scheduleRoutes.request(`/${ID}/run`, { method: 'POST' })).status).toBe(415)
+    expect((await scheduleRoutes.request(`/${ID}`, { method: 'DELETE' })).status).toBe(415)
     expect(yaco).not.toHaveBeenCalled()
   })
 
@@ -77,8 +77,15 @@ describe('/api/schedules', () => {
     expect((await scheduleRoutes.request('/', { method: 'POST', headers, body: '{' })).status).toBe(400)
     expect((await send('POST', '/', { ...INPUT, project: 3 })).status).toBe(400)
     for (const change of [{ cron: 3 }, { prompt: 'a\0b' }, { due: 'now' }, { enabled: 'yes' }]) {
-      expect((await send('PATCH', '/x', change)).status).toBe(400)
+      expect((await send('PATCH', `/${ID}`, change)).status).toBe(400)
     }
+    expect(yaco).not.toHaveBeenCalled()
+  })
+
+  it('takes an id, not a name', async () => {
+    expect((await send('DELETE', '/triage')).status).toBe(404)
+    expect((await send('PATCH', '/triage', { enabled: false })).status).toBe(404)
+    expect((await send('POST', '/triage/run')).status).toBe(404)
     expect(yaco).not.toHaveBeenCalled()
   })
 
