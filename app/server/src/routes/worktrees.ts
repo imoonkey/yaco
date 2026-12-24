@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { basename } from 'path'
 import { withProject, type ProjectEnv } from '../middleware/project'
+import { shareNext, type Runs } from '../lib/share-running'
 import { listRegisteredWorktrees, worktreeStatuses } from '../lib/worktree'
 
 /** Shape returned to the UI for one worktree (path-identified, status-enriched). */
@@ -24,12 +25,13 @@ function worktreeName(path: string, isPrimary: boolean): string {
 
 const app = new Hono<ProjectEnv>()
 
-// GET /:project — every git-registered worktree (primary + linked), status-enriched.
-app.get('/:project', withProject, async (c) => {
-  const proj = c.var.project
-  const entries = await listRegisteredWorktrees(proj.path)
-  const statuses = await worktreeStatuses(proj.path, entries)
-  const worktrees = entries.map((e, i): WorktreeInfo => ({
+/** Many pages ask at the same time, and one read is work for each worktree. */
+const runs: Runs<WorktreeInfo[]> = new Map()
+
+async function readWorktrees(primaryRoot: string): Promise<WorktreeInfo[]> {
+  const entries = await listRegisteredWorktrees(primaryRoot)
+  const statuses = await worktreeStatuses(primaryRoot, entries)
+  return entries.map((e, i) => ({
     id: e.path,
     name: worktreeName(e.path, e.isPrimary),
     branch: e.branch,
@@ -39,7 +41,12 @@ app.get('/:project', withProject, async (c) => {
     ahead: statuses[i].ahead,
     behind: statuses[i].behind,
   }))
-  return c.json({ worktrees })
+}
+
+// GET /:project — every git-registered worktree (primary + linked), status-enriched.
+app.get('/:project', withProject, async (c) => {
+  const { path } = c.var.project
+  return c.json({ worktrees: await shareNext(runs, path, () => readWorktrees(path)) })
 })
 
 export const worktreeRoutes = app

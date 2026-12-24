@@ -1,8 +1,7 @@
 import { realpathSync } from 'fs'
-import { execFile, type ExecFileException } from 'child_process'
+import type { ExecFileException } from 'child_process'
 import { worktreePath, worktreeBranch } from 'yaco-cli/core/worktree'
-import { GIT_COMMAND_TIMEOUT_MS } from './constants'
-import { gitReadOptions } from './gitReadOptions'
+import { readGit } from './read-git'
 import { shareRunning } from './share-running'
 
 export interface WorktreeStatus {
@@ -49,12 +48,9 @@ async function git(queue: string, cwd: string, args: string[], onRun?: (ms: numb
   }
   const start = Date.now()
   try {
-    return await new Promise((resolve, reject) => {
-      execFile('git', args, { ...gitReadOptions(cwd), timeout: GIT_COMMAND_TIMEOUT_MS }, (err, stdout) => {
-        if (err) return reject(err)
-        resolve(stdout)
-      })
-    })
+    const { stdout, error } = await readGit(cwd, args)
+    if (error) throw error
+    return stdout
   } finally {
     onRun?.(Date.now() - start)
     const [next] = gitWaiting
