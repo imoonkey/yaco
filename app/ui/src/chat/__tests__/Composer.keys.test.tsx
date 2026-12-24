@@ -40,7 +40,14 @@ async function mount(props: Parameters<typeof Harness>[0] = {}) {
   return { ...utils, update: (next: typeof props) => utils.rerender(<Harness {...next} />) }
 }
 
+let resize: () => void
+
 beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: () => void) { resize = callback }
+    observe() {}
+    disconnect() {}
+  })
   handle = `k-${n++}`
   Element.prototype.scrollIntoView = () => {}
   onSend.mockReset()
@@ -52,7 +59,14 @@ beforeEach(() => {
   })
   api.fetchSessionFiles.mockReset().mockResolvedValue([{ name: 'a.ts', path: 'src/a.ts', type: 'file' }])
 })
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+it('the input gets the height of its text again when its width changes', async () => {
+  await mount()
+  Object.defineProperty(input(), 'scrollHeight', { value: 90 })
+  resize()
+  expect(input().style.height).toBe('90px')
+})
 
 describe('an open list', () => {
   it('moves with the arrows, round the ends, and starts at the best match again', async () => {

@@ -2,7 +2,7 @@
 //
 // The foot row always has the same height. The list above is anchored at its
 // bottom, so a row that comes and goes would move the text that the user reads.
-import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
 import { useDictationField } from './dictation'
 import { pasteImages } from './images'
@@ -49,17 +49,26 @@ export function Composer({
   handle, voice, draft, onDraftChange, images, uploading, items, onSend, onStop, onTab, stopDisabled, disabled, sending, placeholder, status, enterSends, focused,
 }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const footRef = useRef<HTMLDivElement>(null)
   const { track, focusInput, inputProps } = useDictationField(handle, inputRef, draft)
   const { picker, ...pickerInput } = usePicker(handle, draft, !disabled)
   const recallPrompt = usePromptHistory(handle, draft, items)
   const listId = useId()
   const canSend = !disabled && !sending && uploading === 0 && (draft.trim() !== '' || images.length > 0)
 
-  useLayoutEffect(() => {
+  const fitHeight = useCallback(() => {
     const input = inputRef.current!
     input.style.height = 'auto'
     input.style.height = `${Math.min(input.scrollHeight, MAX_HEIGHT_PX)}px`
-  }, [draft])
+  }, [])
+  useLayoutEffect(fitHeight, [draft, fitHeight])
+  // Another width wraps the draft again. The foot row has that width, and a height that
+  // the fit does not change.
+  useEffect(() => {
+    const observer = new ResizeObserver(fitHeight)
+    observer.observe(footRef.current!)
+    return () => observer.disconnect()
+  }, [fitHeight])
 
   // A disabled input cannot take the focus, so it is due again when the input is
   // enabled — unless the user has put it somewhere else since.
@@ -109,7 +118,7 @@ export function Composer({
         className="w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-ui-xl outline-none"
       />
       <TakeFailure voice={voice} handle={handle} />
-      <div className="flex items-center gap-2 h-10 pl-3 pr-1.5">
+      <div ref={footRef} className="flex items-center gap-2 h-10 pl-3 pr-1.5">
         {voice.session !== null
           ? <TakeStatus voice={voice} handle={handle} />
           : <div role="status" className="flex-1 min-w-0 flex items-center gap-1.5 text-ui-md">{status}</div>}
