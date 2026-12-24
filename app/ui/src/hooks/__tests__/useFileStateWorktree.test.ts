@@ -147,7 +147,7 @@ describe('useFileState active-worktree projection', () => {
 
     // The stale primary SSE refetch resolves LAST. Its AbortController was never
     // aborted by the switch, so ONLY the captured worktree-key check can drop it.
-    await act(async () => { staleSseRefetch.resolve({ content: 'STALE-primary', revision: 2 }) })
+    await act(async () => { staleSseRefetch.resolve({ content: 'STALE-primary', revision: 12 }) })
     expect(result.current.files['a.ts'].serverContent).toBe('B-bytes')
   })
 
@@ -449,5 +449,51 @@ describe('useFileState saves of one file', () => {
       await Promise.all([result.current.save('a.txt', 'one'), result.current[second]('a.txt', 'two'), result.current.save('a.txt', 'three')])
     })
     expect(sent.map(s => s.baseRevision)).toEqual([undefined, second === 'save' ? 1 : undefined, 1])
+  })
+})
+
+describe('refetch of open files', () => {
+  const setup = async () => {
+    const pending: Array<(content: string, revision: number) => void> = []
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(res => {
+      pending.push((content, revision) => res({ ok: true, status: 200, json: () => Promise.resolve({ content, revision }) }))
+    })))
+    const { result } = mount(['a.ts'])
+    await act(async () => { pending.shift()!('zero', 1) })
+    return { result, pending, content: () => result.current.files['a.ts'].serverContent }
+  }
+
+  it('signals during a slow read do not stop its answer, and share one more read', async () => {
+    const { pending, content } = await setup()
+    act(() => { for (let i = 0; i < 5; i++) sseCallback!() })
+    expect(pending).toHaveLength(1)
+    await act(async () => { pending.shift()!('one', 2) })
+    expect(content()).toBe('one')
+    expect(pending).toHaveLength(1)
+    await act(async () => { pending.shift()!('two', 3) })
+    expect(content()).toBe('two')
+    expect(pending).toHaveLength(0)
+  })
+
+  it('an answer from before a save makes no conflict with the draft after it', async () => {
+    const { result, pending, content } = await setup()
+    act(() => { sseCallback!() })
+    const read = pending.shift()!
+    act(() => { result.current.updateDraft('a.ts', 'mine') })
+    act(() => { void result.current.save('a.ts', 'mine') })
+    await waitFor(() => expect(pending).toHaveLength(1))
+    await act(async () => { pending.shift()!('', 5) })
+    act(() => { result.current.updateDraft('a.ts', 'mine and more') })
+    await act(async () => { read('zero', 1) })
+    expect(result.current.files['a.ts'].status).toBe('dirty')
+    expect(content()).toBe('mine')
+  })
+
+  it('reads nothing in a hidden document', async () => {
+    const { pending } = await setup()
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    act(() => { sseCallback!() })
+    expect(pending).toHaveLength(0)
+    hidden.mockRestore()
   })
 })

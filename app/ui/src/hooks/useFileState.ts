@@ -10,6 +10,7 @@ import {
   defaultFileState,
 } from './workspaceTypes'
 import { isBinaryPreviewFile } from '../lib/binaryFiles'
+import { coalesce } from '../lib/refresh'
 import { fileTransition, reconcileFile, type FileEvent } from './fileStateMachine'
 
 // The per-relpath file map for ONE worktree. The hook stores one of these per
@@ -131,7 +132,6 @@ export function useFileState(
     setFilesIn(worktreeKeyRef.current, updater)
   }, [setFilesIn])
 
-  const refetchAbortRef = useRef<AbortController | null>(null)
   // Per-worktree-epoch abort: a switch aborts every in-flight fetch issued for the
   // previous worktree — hydration, per-tab open all carry its signal, so a superseded
   // read is cancelled (and, if it resolved first, dropped by the captured-key check
@@ -192,41 +192,33 @@ export function useFileState(
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [worktree])
 
-  // Abort in-flight SSE refetches on unmount
-  useEffect(() => () => { refetchAbortRef.current?.abort() }, [])
-
-  // --- SSE: refetch open file tabs on filetree or git changes ---
-  const refetchOpenFiles = useCallback(() => {
-    const project = projectRef.current
-    const key = worktreeKeyRef.current
-    const wt = worktreeRef.current
+  // --- SSE: refetch open file tabs, one cycle at a time ---
+  const refetch = useCallback(async (signal: AbortSignal) => {
+    const outdated = () => signal.aborted || worktreeKeyRef.current !== worktreeKey
+    if (document.hidden || outdated()) return
     const tabs = openTabsRef.current.filter(t => isFileTab(t) && !isBinaryPreviewFile(t))
-    if (tabs.length === 0) return
-
-    refetchAbortRef.current?.abort()
-    const ac = new AbortController()
-    refetchAbortRef.current = ac
-
-    for (const path of tabs) {
-      fetchContent(project, path, wt, ac.signal).then(result => {
-        if (ac.signal.aborted || projectRef.current !== project || worktreeKeyRef.current !== key) return
+    await Promise.all(tabs.map(async (path) => {
+      try {
+        const result = await fetchContent(projectName, path, worktree, signal)
+        if (outdated()) return
         setActiveFiles(prev => {
           const next = reconcileFile(prev[path], result)
           return next === prev[path] ? prev : { ...prev, [path]: next }
         })
-      }).catch(err => {
-        if (err?.name === 'AbortError' || ac.signal.aborted || projectRef.current !== project || worktreeKeyRef.current !== key) return
-        recordLoadError(path, err)
-      })
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recordLoadError, setActiveFiles])
+      } catch (err) {
+        if (!outdated()) recordLoadError(path, err)
+      }
+    }))
+  }, [projectName, worktree, worktreeKey, openTabsRef, recordLoadError, setActiveFiles])
+  // `coalesce` calls nothing during render.
+  // eslint-disable-next-line react-hooks/refs
+  const refetchOpenFiles = useMemo(() => coalesce(refetch), [refetch])
 
   // Working-tree file content changes always arrive on the 'filetree' channel
   // (the watcher emits 'git' in addition, but only for .git-internal writes that
   // never alter open file contents). Subscribing to both double-fired a full
   // refetch of every open tab per disk change; 'filetree' alone is sufficient.
-  useSSERefresh('filetree', refetchOpenFiles, { project: projectName, worktree: worktree ?? null })
+  useSSERefresh('filetree', () => { void refetchOpenFiles() }, { project: projectName, worktree: worktree ?? null })
 
   // --- Derived: dirty/conflict tab sets (for the ACTIVE worktree) ---
   // Signatures are JSON of the sorted path list (not a char-join): a filename-legal
