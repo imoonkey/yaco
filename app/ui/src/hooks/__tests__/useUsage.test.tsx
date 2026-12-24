@@ -103,3 +103,13 @@ describe('useUsage polling/refresh race handling', () => {
     expect(calls).toHaveLength(1)
   })
 })
+
+describe('useAccounts', () => {
+  it('keeps the reason of a quota read that failed', async () => {
+    const { useAccounts } = await import('../useApi')
+    const { result } = renderHook(() => useAccounts())
+    await act(async () => calls[0].resolve([{ provider: 'claude', accounts: [{ name: 'friend', active: false }] }]))
+    await act(async () => calls[1].resolve({ error: 'claude: sign in again' }, false))
+    expect(result.current.quotas['claude/friend']).toMatchObject({ windows: [], error: { message: 'claude: sign in again' } })
+  })
+})

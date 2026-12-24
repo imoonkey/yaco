@@ -202,7 +202,8 @@ export function useUsage(): UsageState {
 export interface AccountsState {
   accounts: ProviderAccounts[] | null
   error: Error | null
-  /** Quota per `provider/name`: undefined while loading, null when unavailable. */
+  /** Quota per `provider/name`: undefined while loading, null when there is none. A failed
+   *  read has no windows and the reason in `error`. */
   quotas: Record<string, ProviderUsage | null>
   use: (provider: string, name: string) => Promise<AccountUseResult>
   save: (provider: string) => Promise<void>
@@ -237,7 +238,12 @@ export function useAccounts(): AccountsState {
         const key = `${entry.provider}/${account.name}`
         const query = `provider=${encodeURIComponent(entry.provider)}&account=${encodeURIComponent(account.name)}`
         fetchJson<ProviderUsage[]>(`/usage?${query}`)
-          .then((result) => result[0] ?? null, () => null)
+          .then((result) => result[0] ?? null, (e: unknown): ProviderUsage => ({
+            provider: entry.provider,
+            windows: [],
+            checkedAt: new Date().toISOString(),
+            error: { code: 'UNAVAILABLE', message: e instanceof Error ? e.message : String(e) },
+          }))
           .then((quota) => { if (current()) setQuotas((q) => ({ ...q, [key]: quota })) })
       }
     }
