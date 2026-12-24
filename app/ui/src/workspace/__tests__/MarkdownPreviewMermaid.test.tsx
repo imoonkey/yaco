@@ -18,7 +18,7 @@ const fakeMermaid = {
       document.body.appendChild(orphan)
       throw new Error('Parse error on line 1')
     }
-    return { svg: '<svg data-ok="1"></svg>' }
+    return { svg: '<svg data-ok="1" onload="run()"><style>a{}</style><script>run()</script></svg>' }
   }),
 }
 
@@ -69,6 +69,12 @@ describe('MarkdownPreview mermaid orphan cleanup', () => {
     // The diagram cell shows yaco's inline error, not a floating bomb.
     expect(view.container.querySelector('.mermaid pre')?.textContent).toContain('Parse error')
     expect(document.body.textContent).not.toContain('Syntax error in text')
+  })
+
+  it('sanitizes the diagram and keeps its styles', async () => {
+    const view = render(<MarkdownPreview content={mermaidDoc('flowchart TD')} viewportLine={1} />)
+    await waitFor(() => expect(view.container.querySelector('svg')).not.toBeNull())
+    expect(view.container.querySelector('svg')!.outerHTML).toBe('<svg data-ok="1"><style>a{}</style></svg>')
   })
 
   it('sweeps a stale orphan left by a previous pass on the next render', async () => {

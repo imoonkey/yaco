@@ -2,6 +2,12 @@
 // diagram chose the text, and a script in the page can do all that the app can do.
 import DOMPurify, { type Config } from 'dompurify'
 
+// Of our own: mermaid adds hooks to the shared one.
+const purify = DOMPurify(window)
+purify.addHook('afterSanitizeAttributes', (node) => {
+  if (node.hasAttribute('target')) node.setAttribute('rel', 'noopener noreferrer')
+})
+
 const DOCUMENT: Config = {
   FORBID_TAGS: ['form', 'style'],
   // `name` can hide a member of `document`. That check of DOMPurify also drops the `id` of
@@ -20,4 +26,4 @@ const DIAGRAM: Config = {
 }
 
 export const sanitizeHtml = (html: string, kind: 'document' | 'diagram' = 'document'): string =>
-  DOMPurify.sanitize(html, kind === 'diagram' ? DIAGRAM : DOCUMENT)
+  purify.sanitize(html, kind === 'diagram' ? DIAGRAM : DOCUMENT)

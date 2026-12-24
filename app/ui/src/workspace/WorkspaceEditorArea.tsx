@@ -273,7 +273,7 @@ export function WorkspaceEditorArea({
   ) : isDelimited ? (
     <Suspense fallback={Loading}><LazyDelimitedPreview content={previewContent} filePath={activeTab ?? ''} /></Suspense>
   ) : (
-    <Suspense fallback={Loading}>
+    <PreviewErrorBoundary fileName={activeTab?.split('/').pop() ?? ''}><Suspense fallback={Loading}>
       <LazyMarkdownPreview
         content={previewContent}
         filePath={activeTab ?? undefined}
@@ -286,7 +286,7 @@ export function WorkspaceEditorArea({
         onNavigateDir={onNavigateDir}
         onRegisterSync={registerPreviewSync}
       />
-    </Suspense>
+    </Suspense></PreviewErrorBoundary>
   )
 
   return (

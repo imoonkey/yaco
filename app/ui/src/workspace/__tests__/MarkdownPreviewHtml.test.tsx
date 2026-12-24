@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
+import { MarkdownText } from '../../chat/MarkdownText'
 import { MarkdownPreview } from '../MarkdownPreview'
 
 vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
@@ -20,6 +21,7 @@ it('drops what a file could run or send from the page of the app', () => {
     '<form action="/api/projects" method="post"><button>Go</button></form>',
     '[link](javascript:run()) <a href="javascript:run()">html</a>',
   ].join('\n\n'))
+  for (const text of ['Title', 'link', 'html', 'Go']) expect(el.textContent).toContain(text)
   expect(el.querySelector('script, iframe, style, form')).toBeNull()
   for (const node of el.querySelectorAll('*')) {
     for (const { name, value } of node.attributes) {
@@ -45,4 +47,18 @@ it('keeps the HTML that documents use', () => {
   expect(el.querySelector('blockquote.discuss-new mark')).not.toBeNull()
   expect(el.querySelector('input[type=checkbox][checked]')).not.toBeNull()
   expect(el.querySelector('.markdown-block[data-source-line-start="3"]')).not.toBeNull()
+})
+
+it('opens the link of an SVG in a new tab, without a handle on the app', () => {
+  const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  const el = preview('<svg><a xlink:href="https://other.example" target="x"><text>go</text></a></svg>')
+  expect(fireEvent.click(el.querySelector('text')!)).toBe(false) // The browser does not follow it.
+  expect(open).toHaveBeenCalledWith('https://other.example', '_blank', 'noopener')
+  expect(el.querySelector('svg a')!.getAttribute('rel')).toBe('noopener noreferrer')
+})
+
+it('drops an event handler in the HTML of a chat message', () => {
+  const { container } = render(<MarkdownText text="hi" render={text => `<p onclick="run()">${text}</p><a href="https://a.example" target="_blank">x</a>`} />)
+  expect(container.querySelector('p')!.outerHTML).toBe('<p>hi</p>')
+  expect(container.querySelector('a')!.target).toBe('_blank')
 })

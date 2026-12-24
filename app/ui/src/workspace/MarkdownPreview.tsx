@@ -285,9 +285,9 @@ export function MarkdownPreview({
         // --- Link navigation (single click) ---
         const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>('a')
         if (!anchor) return
-        const href = anchor.getAttribute('href')
-        if (!href) return
         event.preventDefault()
+        const href = anchor.getAttribute('href') ?? anchor.getAttribute('xlink:href') // In an SVG.
+        if (!href) return
         if (href.startsWith('#')) {
           const id = href.slice(1)
           const el = containerRef.current
