@@ -6,7 +6,6 @@ import { defaultFileState } from './workspaceTypes'
 export type FileEvent =
   | { type: 'SERVER_SYNC'; content: string; revision: number; readOnly?: boolean }
   | { type: 'SERVER_MISSING' }
-  | { type: 'FILL_REVISION'; content: string; revision: number; readOnly?: boolean }
   | { type: 'EDIT'; draft: string; editedAt: number }
   | { type: 'SAVE_START' }
   | { type: 'SAVE_SUCCESS'; content: string; revision: number }
@@ -78,13 +77,6 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
       }
       return inSync(state, event, state.readOnly)
     }
-
-    case 'FILL_REVISION':
-      // Gentle fill for tab-open fetch: only update if no base revision yet
-      if (state.baseRevision == null) {
-        return { ...state, serverContent: event.content, serverRevision: event.revision, baseRevision: event.revision, loadError: null, readOnly: event.readOnly }
-      }
-      return state
 
     case 'EDIT':
       return {

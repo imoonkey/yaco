@@ -159,13 +159,15 @@ export function useFileState(
     })
   }, [setActiveFiles])
 
-  /** Read a file of this worktree and show it. An answer after a switch is dropped. */
-  const loadFile = useCallback(async (path: string, signal: AbortSignal) => {
+  /** Read a file of this worktree and show it. A switch cancels the read. */
+  const loadFile = useCallback(async (path: string, limit: AbortSignal) => {
     const visit = wtAbortRef.current?.signal // Not the key alone: the user can switch away and back.
-    const outdated = () => signal.aborted || visit?.aborted || worktreeKeyRef.current !== worktreeKey
+    const outdated = () => limit.aborted || visit?.aborted || worktreeKeyRef.current !== worktreeKey
     if (outdated()) return
+    const read = new AbortController()
+    for (const end of [limit, visit]) end?.addEventListener('abort', () => read.abort(), { signal: read.signal })
     try {
-      const result = await fetchContent(projectName, path, worktree, signal)
+      const result = await fetchContent(projectName, path, worktree, read.signal)
       if (outdated()) return
       setActiveFiles(prev => {
         const next = reconcileFile(prev[path], result)
@@ -175,6 +177,13 @@ export function useFileState(
       if (!outdated()) recordLoadError(path, err)
     }
   }, [projectName, worktree, worktreeKey, recordLoadError, setActiveFiles])
+
+  // Each file has one read at a time, so that a late answer never replaces a newer one.
+  // `coalesceEach` calls nothing during render.
+  // eslint-disable-next-line react-hooks/refs
+  const readFile = useMemo(() => coalesceEach(loadFile), [loadFile])
+  const readFileRef = useRef(readFile)
+  useLayoutEffect(() => { readFileRef.current = readFile })
 
   // --- Hydration: fetch the active worktree's bytes for open file tabs ---
   // Runs on mount AND on every worktree switch (the editor must show the selected
@@ -193,19 +202,16 @@ export function useFileState(
     const source = firstHydrate.current ? initialOpenTabs : openTabsRef.current
     firstHydrate.current = false
 
-    source.filter(t => isFileTab(t) && !isBinaryPreviewFile(t)).forEach(path => { void loadFile(path, ac.signal) })
+    source.filter(t => isFileTab(t) && !isBinaryPreviewFile(t)).forEach(path => { void readFile(path) })
     return () => ac.abort()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [worktree])
 
-  // --- SSE: refetch open file tabs, each file one read at a time ---
-  // `coalesceEach` calls nothing during render.
-  // eslint-disable-next-line react-hooks/refs
-  const refetchFile = useMemo(() => coalesceEach(loadFile), [loadFile])
+  // --- SSE: refetch open file tabs ---
   const refetchOpenFiles = useCallback(() => {
     if (document.hidden) return
-    openTabsRef.current.filter(t => isFileTab(t) && !isBinaryPreviewFile(t)).forEach(path => { void refetchFile(path) })
-  }, [openTabsRef, refetchFile])
+    openTabsRef.current.filter(t => isFileTab(t) && !isBinaryPreviewFile(t)).forEach(path => { void readFile(path) })
+  }, [openTabsRef, readFile])
 
   // A file can be a link to a place that no signal of this project covers.
   useEffect(() => {
@@ -244,31 +250,8 @@ export function useFileState(
 
   // --- File actions ---
 
-  /** Fetch content for a newly opened tab (gentle — won't clobber drafts) */
-  const fetchForTab = useCallback((path: string) => {
-    const project = projectRef.current
-    const key = worktreeKeyRef.current
-    const signal = wtAbortRef.current?.signal
-    fetchContent(project, path, worktreeRef.current, signal).then(result => {
-      // Drop a result that resolved after a project/worktree switch (aborted by the
-      // epoch controller and/or superseded worktree key).
-      if (signal?.aborted || projectRef.current !== project || worktreeKeyRef.current !== key) return
-      setActiveFiles(prev => {
-        const existing = prev[path]
-        // If user already started editing before fetch returned, gently fill revision
-        if (existing?.draft != null) {
-          if (!result) return prev
-          const next = fileTransition(existing, { type: 'FILL_REVISION', content: result.content, revision: result.revision, readOnly: result.readOnly })
-          return next === existing ? prev : { ...prev, [path]: next }
-        }
-        const next = reconcileFile(existing, result)
-        return next === existing ? prev : { ...prev, [path]: next }
-      })
-    }).catch(err => {
-      if (err?.name === 'AbortError' || signal?.aborted || projectRef.current !== project || worktreeKeyRef.current !== key) return
-      recordLoadError(path, err)
-    })
-  }, [recordLoadError, setActiveFiles])
+  /** Read the file of a newly opened tab, in the worktree on screen. A draft stays. */
+  const fetchForTab = useCallback((path: string) => { void readFileRef.current(path) }, [])
 
   /** Shared-buffer GC (design: §B). Keep a buffer iff some open editor view still
    *  references its path OR it is dirty — so closing one view never drops a buffer
