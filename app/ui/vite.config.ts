@@ -72,6 +72,15 @@ export default defineConfig({
     // and a stale asset from a previous build is one the SPA's hashed imports
     // no longer reference — dead weight in every tarball after it.
     emptyOutDir: true,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // What the first page needs and an app change does not touch keeps its hash,
+          // so a browser downloads it once and not for each deploy.
+          groups: [{ name: 'vendor', test: /[\\/]node_modules[\\/]|[\\/]seti-\w+\.json$/, tags: ['$initial'] }],
+        },
+      },
+    },
   },
   plugins: [
     react(),
