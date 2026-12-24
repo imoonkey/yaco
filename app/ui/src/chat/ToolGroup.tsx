@@ -3,7 +3,7 @@
 import { memo, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { formatDuration } from './duration'
-import { fileIn } from './filePaths'
+import { candidates, folderIn, type ChatPlace } from './filePaths'
 import { MarkdownText } from './MarkdownText'
 import { DiffCounts, ToolDiff } from './ToolDiff'
 import { callsOf, exitCodeOf, offsetOf, toolGroupLabel, type ToolCall, type ToolStep } from './transcript'
@@ -25,7 +25,7 @@ const RUNNING = <span className="shrink-0" style={{ color: 'var(--sol-status-act
 interface DetailProps {
   /** A call from this offset on can still get a result. */
   pendingFrom: number
-  folder?: string
+  place?: ChatPlace
   render: (markdown: string) => string
 }
 
@@ -139,17 +139,17 @@ function Disclosure({ ids, disclosures, label, testId, children }: {
   )
 }
 
-function StepDetail({ step, pendingFrom, folder, render }: { step: ToolStep } & DetailProps) {
+function StepDetail({ step, pendingFrom, place, render }: { step: ToolStep } & DetailProps) {
   return (
     <div className="flex flex-col gap-1.5 pt-1 pb-2">
       {'thought' in step
         ? <MarkdownText text={step.thought.text} render={render} />
-        : <CallDetail call={step} pending={offsetOf(step.tool) >= pendingFrom} folder={folder} />}
+        : <CallDetail call={step} pending={offsetOf(step.tool) >= pendingFrom} place={place} />}
     </div>
   )
 }
 
-function CallDetail({ call, pending, folder }: { call: ToolCall; pending: boolean; folder?: string }) {
+function CallDetail({ call, pending, place }: { call: ToolCall; pending: boolean; place?: ChatPlace }) {
   const { tool, result } = call
   const exitCode = exitCodeOf(call)
   const diff = result?.diff
@@ -159,7 +159,7 @@ function CallDetail({ call, pending, folder }: { call: ToolCall; pending: boolea
   ].filter(Boolean).join(' · ')
   return (
     <>
-      {tool.path && <FilePath path={tool.path} folder={folder} />}
+      {tool.path && <FilePath path={tool.path} folder={tool.folder} place={place} />}
       {diff && <ToolDiff diff={diff} />}
       {/* The diff says what the input of an edit says. */}
       {!diff && tool.input && tool.input !== tool.path && <pre className="chat-tool-text" aria-label="Input">{tool.input}</pre>}
@@ -173,8 +173,8 @@ function CallDetail({ call, pending, folder }: { call: ToolCall; pending: boolea
 }
 
 /** The list opens it, as it does for a path in a text. */
-function FilePath({ path, folder }: { path: string; folder?: string }) {
+function FilePath({ path, folder, place }: { path: string; folder?: string; place?: ChatPlace }) {
   const text = <code className="chat-file-path text-ui-sm">{path}</code>
-  const file = folder === undefined ? null : fileIn(folder, path)
-  return <div>{file ? <a href="#" role="button" className="chat-path" data-path={file}>{text}</a> : text}</div>
+  const file = place && { name: path, folder: folderIn(place, folder) }
+  return <div>{file && candidates(place, file).length > 0 ? <a href="#" role="button" className="chat-path" data-path={path} data-folder={file.folder}>{text}</a> : text}</div>
 }

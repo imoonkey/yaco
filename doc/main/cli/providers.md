@@ -494,6 +494,11 @@ its oldest such record, within the 8 MB. Without this the end of a left branch w
 until the next page. In 2050 logs of 30 days the rule finds 275 left branches (largest
 1.2 MB) and drops no record that a shown one follows.
 
+**Folder.** An item says where the agent worked, relative to the folder of the session:
+`folder` is `.` for that folder itself. Claude has it on each assistant record (`cwd`).
+Codex has it only on a command (a `file:` URL), so its messages have none, and the caller
+takes that of the last command before them: a poll can have the message without the command.
+
 **Codex rollouts.** When the user rewinds, Codex continues the session in a new file,
 `rollout-<time>-<sessionId>_<segmentId>.jsonl`, and stops writing to the old one.
 `resolveCodexLogPath` returns the newest, so the reader follows, under a new `logId`.

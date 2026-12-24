@@ -172,6 +172,45 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         expect((await block.boundingBox())!.height).toBe(height)
       })
 
+      test('opens a file from the folder where the agent worked', async ({ page }) => {
+        const write = (path: string, text: string) => {
+          mkdirSync(join(project.path, path, '..'), { recursive: true })
+          writeFileSync(join(project.path, path), `${text}\n`)
+        }
+        write('docs/review/todo.md', 'of the review')
+        write('todo.md', 'of the root')
+        session.write('workIn', join(project.path, 'docs/review'), 'I wrote `todo.md:1`, not `none.md`.')
+        session.write('workIn', project.path, 'Back in the root.')
+        const opened = (text: string) => expect(page.locator('.cm-content').getByText(text)).toBeVisible()
+        await openChat(page, project, session, device)
+        await button(page, 'none.md').click()
+        await expect(page.getByText('File not found: none.md')).toBeVisible()
+        await button(page, 'todo.md:1').click()
+        await opened('of the review')
+      })
+
+      test('opens a file from a parent of that folder', async ({ page }) => {
+        mkdirSync(join(project.path, 'docs/review'), { recursive: true })
+        writeFileSync(join(project.path, 'docs/plan.ts'), 'export const plan = "of the parent"\n')
+        session.write('workIn', join(project.path, 'docs/review'), 'See `plan.ts`.')
+        await openChat(page, project, session, device)
+        await button(page, 'plan.ts').click()
+        await expect(page.locator('.cm-content').getByText('of the parent')).toBeVisible()
+      })
+
+      test('opens the closest of several files of that name, and names it', async ({ page }) => {
+        for (const folder of ['a/x', 'b/x']) {
+          mkdirSync(join(project.path, folder), { recursive: true })
+          writeFileSync(join(project.path, folder, 'far.ts'), `export const at = "${folder}"\n`)
+        }
+        mkdirSync(join(project.path, 'b/y'), { recursive: true })
+        session.write('workIn', join(project.path, 'b/y'), 'See `far.ts`.')
+        await openChat(page, project, session, device)
+        await button(page, 'far.ts').click()
+        await expect(page.getByText('2 files match far.ts. Opened b/x/far.ts')).toBeVisible()
+        await expect(page.locator('.cm-content').getByText('"b/x"')).toBeVisible()
+      })
+
       test('opens a file that the agent names, and says when it is missing', async ({ page }) => {
         mkdirSync(join(project.path, 'src'))
         writeFileSync(join(project.path, 'src', 'named.ts'), 'export const named = "in the editor"\n')

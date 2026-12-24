@@ -286,6 +286,19 @@ describe("claude records", () => {
   });
 });
 
+describe("where the agent worked", () => {
+  it("claude: on what the agent wrote", () => {
+    const cwd = (type: string) => parseClaudeLine(JSON.stringify({ type, uuid: "u", cwd: "/r/a", message: { content: [] } })).cwd;
+    expect([cwd("assistant"), cwd("user")]).toEqual(["/r/a", undefined]);
+  });
+  it("codex: on a command, as a path or a URL", () => {
+    const cwd = (item: object) => parseCodexLine(JSON.stringify({ type: "event_msg", payload: { type: "item_completed", item } })).cwd;
+    expect(cwd({ type: "CommandExecution", id: "c", command: ["ls"], cwd: "file:///r/a%20b" })).toBe("/r/a b");
+    expect(cwd({ type: "CommandExecution", id: "c", command: ["ls"], cwd: "/r/a" })).toBe("/r/a");
+    expect(cwd({ type: "AgentMessage", content: [] })).toBeUndefined();
+  });
+});
+
 describe("codex records", () => {
   it("user message, without its skill blocks", () => {
     expect(codexItem({

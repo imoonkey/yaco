@@ -5,8 +5,9 @@
 export type ToolAction = 'run' | 'edit' | 'read' | 'other'
 
 /** `key` is `<byte offset of the log record>:<n>`, the same in every read. An item that
- *  can leave a branch of the conversation has the id of the record that it follows. */
-export type ChatItem = { key: string; ts: string | null; parentId?: string } & (
+ *  can leave a branch of the conversation has the id of the record that it follows.
+ *  `folder` is where the agent worked, relative to the folder of the session. */
+export type ChatItem = { key: string; ts: string | null; parentId?: string; folder?: string } & (
   | { kind: 'user' | 'assistant' | 'notice' | 'recap' | 'info'; text: string }
   | { kind: 'thought'; text: string }
   | { kind: 'interrupted' | 'branch' }
@@ -153,6 +154,17 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
     else blocks.push({ kind: 'tools', key: item.key, steps: [step] })
   }
   return blocks
+}
+
+/** Where the agent worked in each block. Codex says it only of a command, so a block that
+ *  does not say it has that of the one before. */
+export function foldersOf(blocks: ChatBlock[]): (string | undefined)[] {
+  let folder: string | undefined
+  return blocks.map((block) => {
+    const items = block.kind === 'message' ? [block.item] : block.steps.map(step => ('tool' in step ? step.tool : step.thought))
+    folder = items.findLast(item => item.folder !== undefined)?.folder ?? folder
+    return folder
+  })
 }
 
 const ACTION_TEXT: Record<ToolAction, { done: string; running: string; noun: string }> = {

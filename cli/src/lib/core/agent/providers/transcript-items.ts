@@ -45,13 +45,15 @@ interface ResultFacts {
   durationMs?: number;
 }
 
-/** The place of a record in a log that is a tree. */
+/** What a record says about its place: in a log that is a tree, and on the disk. */
 export interface LineLink {
   id?: string;
   /** What it follows: the id of a record, or a fixed name for the start of the log.
    *  Absent when the record cannot leave a branch: parallel tool results share
    *  parents too, and all of them are in the conversation. */
   parentId?: string;
+  /** Absolute: where the agent was when it wrote the record. */
+  cwd?: string;
 }
 
 export interface LineContent extends LineLink {
@@ -305,6 +307,7 @@ function startsFirstTurn(e: Json): boolean {
 
 function claudeLink(e: Json): LineLink {
   if (e.isSidechain || typeof e.uuid !== "string") return {};
+  if (e.type === "assistant") return { id: e.uuid, ...(typeof e.cwd === "string" && { cwd: e.cwd }) };
   const content = e.message?.content;
   const canLeave = e.type === "system" || e.type === "attachment"
     || (e.type === "user" && !(Array.isArray(content) && content.some((b) => b?.type === "tool_result")));
@@ -496,5 +499,11 @@ function codexContents(e: Json): ChatContent[] {
   }
 }
 
+/** Only a command says where it ran. */
+function codexLink(e: Json): LineLink {
+  const item = e.payload?.item;
+  return item?.type === "CommandExecution" && typeof item.cwd === "string" ? { cwd: localPath(item.cwd) } : {};
+}
+
 export const parseClaudeLine: LineParser = lineParser(claudeContents, claudeLink);
-export const parseCodexLine: LineParser = lineParser(codexContents);
+export const parseCodexLine: LineParser = lineParser(codexContents, codexLink);

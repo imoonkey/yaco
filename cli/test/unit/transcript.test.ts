@@ -248,6 +248,12 @@ describe("log lookup", () => {
     }
   });
 
+  it("gives where the agent worked, seen from the folder of the session", async () => {
+    const said = (cwd: string) => `${JSON.stringify({ type: "assistant", uuid: cwd, cwd, message: { content: [{ type: "text", text: "x" }] } })}\n`;
+    writeFileSync(log, said(CWD) + said(`${CWD}/doc/a`) + said("/work/other") + user("hi"));
+    expect((await read()).items.map((i) => i.folder)).toEqual([".", "doc/a", "../other", undefined]);
+  });
+
   describe("a log that is a tree", () => {
     const record = (uuid: string, parentUuid: string | null, type: string, content: unknown): string =>
       `${JSON.stringify({ type, uuid, parentUuid, message: { content } })}\n`;

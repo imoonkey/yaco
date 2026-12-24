@@ -1,9 +1,19 @@
-// Text of an agent that names a file → the file, if it is in the folder of the session.
+// Text of an agent that names a file → the places where that file can be, in the checkout.
 // Pure. Nothing asks the disk: a click finds out if the file exists.
 
+/** Where the files of a session are. Absolute. */
+export interface ChatPlace {
+  /** The open checkout. No file outside of it opens. */
+  root: string
+  /** The folder of the session. */
+  folder: string
+}
+
 export interface FileRef {
-  /** Absolute. */
-  path: string
+  /** As the agent wrote it. */
+  name: string
+  /** Absolute: where the agent worked then. */
+  folder: string
   line?: number
 }
 
@@ -27,23 +37,43 @@ function resolve(folder: string, path: string): string | null {
 
 const contains = (folder: string, path: string): boolean => path === folder || path.startsWith(`${folder}/`)
 
-/** `path` as seen from `folder`, absolute, or null when it is not a file below it. */
-export function fileIn(folder: string, path: string): string | null {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(path)) return null
-  const full = resolve(folder, path)
-  return full !== null && full !== folder && contains(folder, full) ? full : null
+/** `folder` of a chat item, which is relative to that of the session. */
+export const folderIn = (place: ChatPlace, folder = '.'): string => resolve(place.folder, folder) ?? place.folder
+
+/** `folder` and its parents, up to `root`; none when it is outside. */
+function upTo(root: string, folder: string): string[] {
+  if (!contains(root, folder)) return []
+  return folder === root ? [root] : [folder, ...upTo(root, folder.slice(0, folder.lastIndexOf('/')))]
 }
 
-/** The file that `text` names. */
-export function fileRef(folder: string, text: string): FileRef | null {
+/** The files that `name` can mean, the best first: from where the agent worked, then from
+ *  the parents of that folder, then the same for the folder of the session. */
+export function candidates({ root, folder: session }: ChatPlace, { name, folder }: FileRef): string[] {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(name)) return []
+  const paths = [...upTo(root, folder), ...upTo(root, session)].map(from => resolve(from, name))
+  return [...new Set(paths)].filter((path): path is string => path !== null && path !== root && contains(root, path))
+}
+
+/** Those of `files` (absolute) whose path ends as `name` does, the closest to its folder
+ *  first. An absolute name has none: it says where the file is. */
+export function matches({ root }: ChatPlace, { name, folder }: FileRef, files: string[]): string[] {
+  if (name.startsWith('/')) return []
+  const end = resolve('/', name.replace(/^(\.\.?\/)+/, ''))
+  /** How many folders up from `folder` until `path` is below. */
+  const distance = (path: string) => upTo(root, folder).findIndex(up => contains(up, path))
+  return files.filter(path => end !== null && contains(root, path) && path.endsWith(end))
+    .sort((a, b) => distance(a) - distance(b) || a.length - b.length || (a < b ? -1 : 1))
+}
+
+/** The file that `text` names, written in `folder`. */
+export function fileRef(place: ChatPlace, folder: string, text: string): FileRef | null {
   const match = FILE_TEXT.exec(text)
   if (!match) return null
   const [, name, colonLine, hashLine] = match
   if (!(name!.includes('/') ? EXTENSION : KNOWN_EXTENSION).test(name!)) return null
-  const path = fileIn(folder, name!)
-  if (path === null) return null
   const line = colonLine ?? hashLine
-  return line === undefined ? { path } : { path, line: Number(line) }
+  const file: FileRef = { name: name!, folder, ...(line !== undefined && { line: Number(line) }) }
+  return candidates(place, file).length > 0 ? file : null
 }
 
 /** The checkout of `folder`: the deepest of `roots` around it. A worktree can lie inside

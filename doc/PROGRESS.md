@@ -1,3 +1,8 @@
+## 2026-12-24: A path in Chat opens from the folder where the agent works
+
+- A tap on `todo.md` opened only a file in the folder of the session. Now Chat looks in the folder where the agent was when it wrote the message, in the parents of it, and then in the search index. When several files match, the closest one opens and a message names it.
+- A path anywhere in the open checkout is a control, not only one below the folder of the session.
+
 ## 2026-12-23: Chat shows only the branch that goes on
 
 - A Claude prompt that was taken back with Escape and corrected was in Chat two times. After a rewind, the left turns stayed. Now both are gone when the next prompt is in the log, as in the terminal. The first prompt of a session is covered too.

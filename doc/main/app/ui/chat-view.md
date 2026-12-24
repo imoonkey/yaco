@@ -85,7 +85,15 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 
 **Copy.** One button for each assistant message (its markdown source) and one for each code block. They are always visible on touch, and on hover or focus elsewhere. The button of a message is in the gap below it and adds no height.
 
-**File paths.** Inline code, a link and the path of a tool call open a file when they name one in the folder of the session (`filePaths.ts`). The rule is lexical: a text with a scheme or a space, or a path that leaves the folder, is no file. A name without a folder needs a known extension, because `session.status` looks like a file too. `useChatFiles` opens it as the explorer does, at its line if it has one, and gives a message when it is missing. The editor shows one checkout: while another one than that of the session is open, a path is text, and a link shows its label and its path.
+**File paths.** Inline code, a link and the path of a tool call open a file when they can name one in the open checkout (`filePaths.ts`). The rule is lexical: a text with a scheme or a space, or a path that leaves the checkout, is no file. A name without a folder needs a known extension, because `session.status` looks like a file too. The editor shows one checkout: while another one than that of the session is open, a path is text, and a link shows its label and its path.
+
+An agent names a file from the folder where it works, and that folder moves. So each item has the `folder` of its moment. Codex says it only of a command, so its messages have that of the last command before them. A tap (`useChatFiles`) opens the first that exists of:
+
+1. the path from that folder, then from each parent up to the root of the checkout;
+2. the same from the folder of the session;
+3. the files of the search index of the session whose path ends as the name does. One match opens. Of several, the closest to the folder opens, and a message says how many there are and which one it is.
+
+A file that is nowhere gives "File not found" with the name. An absolute path is only itself. A line number stays.
 
 **Markdown.** Agent text can quote fetched web pages, so it is untrusted. `chatMarkdown.ts` uses its own `Marked` instance with the HTML tokenizers off: a tag in the source is text. Links open in a new tab and only for `http`, `https` and `mailto`; one that cannot open shows its label and its target. The copy and path controls in the HTML have no handlers: `MessageList` reads their `data-copy` and `data-path`. Text that nests too deep to parse is shown as it is. An image is shown as a link, because its URL would otherwise load without a click. Standard markdown does not end a bold text between punctuation and a letter, which Chinese writes without a space (`**完成。**下一步`); an inline rule accepts it next to CJK punctuation.
 

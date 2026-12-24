@@ -2,11 +2,11 @@
 import { describe, expect, it } from 'vitest'
 import { chatMarkdown } from '../chatMarkdown'
 
-const FOLDER = '/r/app'
+const PLACE = { root: '/r/app', folder: '/r/app' }
 
-function render(text: string, folder: string | null = FOLDER): HTMLElement {
+function render(text: string, place: typeof PLACE | null = PLACE, folder?: string): HTMLElement {
   const root = document.createElement('div')
-  root.innerHTML = chatMarkdown(folder ?? undefined)(text)
+  root.innerHTML = chatMarkdown(place ?? undefined, folder)(text)
   return root
 }
 
@@ -89,8 +89,8 @@ describe('file paths', () => {
 
   it('makes a control of inline code and of a link that name a file of the folder', () => {
     expect(files(render('See `src/a.ts:12` and [the test](src/%E9%A1%B5.test.ts#L3), not `npm test`.'))).toEqual([
-      ['src/a.ts:12', '/r/app/src/a.ts', '12'],
-      ['the test', '/r/app/src/页.test.ts', '3'],
+      ['src/a.ts:12', 'src/a.ts', '12'],
+      ['the test', 'src/页.test.ts', '3'],
     ])
   })
   it('makes none without a folder, in a code block, or in a link to a page', () => {
@@ -101,11 +101,16 @@ describe('file paths', () => {
     expect(linked.querySelectorAll('a')).toHaveLength(1)
   })
   it('has one control for code in the label of a path link', () => {
-    expect(files(render('[`a.ts`](src/a.ts) `b.ts`'))).toEqual([['a.ts', '/r/app/src/a.ts', undefined], ['b.ts', '/r/app/b.ts', undefined]])
+    expect(files(render('[`a.ts`](src/a.ts) `b.ts`'))).toEqual([['a.ts', 'src/a.ts', undefined], ['b.ts', 'b.ts', undefined]])
+  })
+  it('has the folder where the agent wrote it, and a path is relative to that', () => {
+    const control = (folder?: string) => render('`../a.ts`', PLACE, folder).querySelector<HTMLElement>('[data-path]')?.dataset.folder
+    expect(control('docs/x')).toBe('/r/app/docs/x')
+    expect(control()).toBeUndefined() // Outside of the checkout.
   })
   it('escapes a path', () => {
     const root = render('[x](<src/a&b.ts>) [y](src/"onmouseover=x.ts)')
-    expect(root.querySelector<HTMLElement>('[data-path]')!.dataset.path).toBe('/r/app/src/a&b.ts')
+    expect(root.querySelector<HTMLElement>('[data-path]')!.dataset.path).toBe('src/a&b.ts')
     expect(root.querySelector('[onmouseover]')).toBeNull()
   })
 })
@@ -114,7 +119,7 @@ it('reads a text with many marks in time that grows with its length', () => {
   const time = (n: number) => {
     const text = 'a *b* '.repeat(n)
     const start = performance.now()
-    chatMarkdown(FOLDER)(text)
+    chatMarkdown(PLACE)(text)
     return performance.now() - start
   }
   time(4000)
