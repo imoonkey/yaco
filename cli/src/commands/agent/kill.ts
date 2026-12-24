@@ -38,8 +38,9 @@ function killOne(name: string, state: SessionState): void {
     if (readState(name)?.createdAt !== state.createdAt) {
       throw new CliError(ErrCode.CONFLICT, `session "${name}" ended or was replaced`);
     }
-    // A pane without its agent is a shell of the user.
-    const alive = hasEnded(state) ? false : checkSessionAlive(name);
+    // A pane without its agent is a shell of the user, and so is a session with the name of a
+    // crashed agent: the one of the agent ended with it.
+    const alive = hasEnded(state) || state.status === "crashed" ? false : checkSessionAlive(name);
     if (alive === null) {
       throw new Error(`Cannot determine tmux status for "${name}" — state preserved`);
     }

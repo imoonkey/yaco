@@ -1,9 +1,8 @@
 /** Sessions of a tmux server that yaco did not start: the real tmux on a socket of its own,
- *  the real CLI and the real hook command. The agent is a copy of bash with the name of the
- *  provider, so the process table is as with a real one. */
+ *  the real CLI and the real hook command. The agent is a bash that has the name of the
+ *  provider in the process table, as a real one. */
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -61,11 +60,14 @@ const quit = async (pane: string, handle: string): Promise<void> => {
 };
 
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), "yaco-adopt-")));
+  root = realpathSync(mkdtempSync("/tmp/yaco-adopt-"));
   project = join(root, "project");
   const bin = join(root, "bin");
   for (const dir of [project, bin, join(root, "home"), join(root, "yaco")]) mkdirSync(dir);
-  for (const name of ["claude", "codex"]) copyFileSync("/bin/bash", join(bin, name));
+  for (const name of ["claude", "codex"]) {
+    writeFileSync(join(bin, name), `#!/bin/bash\nexec -a ${name} /bin/bash "$@"\n`);
+    chmodSync(join(bin, name), 0o755);
+  }
   // A tmux that is a script of the user can need the real HOME.
   writeFileSync(join(bin, "tmux"), `#!/bin/sh\nHOME='${process.env["HOME"]}' exec '${TMUX}' "$@"\n`);
   chmodSync(join(bin, "tmux"), 0o755);
@@ -137,6 +139,16 @@ describe.skipIf(!TMUX)("a tmux session that yaco did not start", () => {
     expect(yaco("agent", "kill", "mine").status).toBe(0);
     expect(tmux("list-panes", "-s", "-t", "=mine:", "-F", "#{pane_id}").split("\n").sort()).toEqual([first, window].sort());
     expect(stateOf("mine")).toBeNull();
+  });
+
+  it("is not ended by the kill of a crashed agent that had its name", async () => {
+    open("mine");
+    const crashed = { handle: "mine", provider: "claude", sessionPath: project, pid: 0, sessionId: "s1", status: "crashed", exitCode: 1, createdAt: new Date().toISOString() };
+    mkdirSync(join(root, "yaco", "sessions"), { recursive: true });
+    writeFileSync(statePath("mine"), JSON.stringify(crashed));
+    expect(yaco("agent", "kill", "mine").status).toBe(0);
+    expect(stateOf("mine")).toBeNull();
+    expect(tmux("list-sessions", "-F", "#{session_name}").split("\n")).toContain("mine");
   });
 
   it("is not managed again when the agent ends, and a kill then ends no shell of the user", async () => {
