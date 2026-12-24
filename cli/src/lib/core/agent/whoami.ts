@@ -202,8 +202,9 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   return null;
 }
 
-/** `codex exec` and its short name. Like CODEX_APP_SERVER, not the words of a prompt. */
-const CODEX_EXEC = /^(?:(?! -).)*\bcodex(?:\.js)?\s+(exec|e|review)\b/;
+/** `codex exec` and its short name, also after options with or without a value. A prompt whose
+ *  first words read the same counts too: such an agent is then only not managed. */
+const CODEX_EXEC = /^(?:(?! -).)*\bcodex(?:\.js)?(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+(?:exec|e|review)(?:\s|$)/;
 
 /** An agent of the user, in a tmux session that yaco did not start. */
 export interface UnmanagedAgent {

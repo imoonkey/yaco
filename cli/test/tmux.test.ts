@@ -33,14 +33,14 @@ describe("tmux exact-match safety", () => {
   it("gives each command the target of the agent", () => {
     const targets = [...src.matchAll(/(?<!read -r) -t ([^\s`]+)|"-t", ([^\],]+)/g)].map(([, shell, argv]) => shell ?? argv);
     expect(targets.length).toBeGreaterThan(10);
-    const allowed = ["${quotedTarget(handle)}", "${quotedTarget(oldHandle)}", "agentTarget(handle)", "target", "window", '"$target"'];
+    const allowed = ["${quotedTarget(handle)}", "${quotedTarget(oldHandle)}", "agentTarget(handle)", "keyTarget(handle)", "paneTarget(handle", "target", "window", '"$target"'];
     expect(targets.filter((target) => !allowed.includes(target!))).toEqual([]);
   });
 
   it("pastes the text in bracketed chunks before submitting Enter", () => {
     expect(src).toContain('execTmux(["load-buffer", "-b", bufferName, "-"], chunk);');
-    expect(src).toContain('execTmux(["paste-buffer", "-p", "-t", agentTarget(handle), "-b", bufferName]);');
-    expect(src).toContain('execTmux(["send-keys", "-t", agentTarget(handle), "Enter"]);');
+    expect(src).toContain('execTmux(["paste-buffer", "-p", "-t", keyTarget(handle), "-b", bufferName]);');
+    expect(src).toContain('execTmux(["send-keys", "-t", keyTarget(handle), "Enter"]);');
   });
 });
 

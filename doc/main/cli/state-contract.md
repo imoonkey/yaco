@@ -36,6 +36,7 @@ interface StateFile {
   notice?: string                             // what the current state is about: the question, the permission request, or the last message
   pastTurns?: string[]                        // ids of the last 8 turns that ended or were replaced, newest last
   pane?: string                               // tmux pane id of the agent; only in a tmux session that yaco did not start
+  processStart?: string                       // start time of `pid`; only with `pane`, on Linux
 }
 ```
 
@@ -51,7 +52,7 @@ silent idle can never bleed into a later normal idle.
 
 The user can open a tmux session in any terminal and start `claude` or `codex --no-daemon` in it. The hook configs are global, so its events arrive. The first `SessionStart` or `UserPromptSubmit` whose session id nobody holds makes the state file (`adopt.ts`, `whoami.ts#unmanagedAgent`) when all of this holds:
 
-- The hook runs below an interactive provider process. Not `claude -p`, `codex exec`, an agent in an agent, or the shared Codex app-server.
+- The hook runs below an interactive provider process. Not `claude -p`, `codex [options] exec`, an agent in an agent, or the shared Codex app-server.
 - `$TMUX_PANE` on the **default** tmux server has a process that is an ancestor of the hook. So a session on another socket (`tmux -L`) stays out.
 - The name of the tmux session is a valid handle, and it has no state: one agent for each tmux session, the first one.
 - The session does not say no: `tmux set @yaco off`, or `set -g @yaco off` in `~/.tmux.conf` for all. An agent that has a state already keeps it until it ends.
@@ -61,8 +62,9 @@ The event then takes the normal path. `pane` is the only mark of such a session:
 | What | With `pane` |
 |---|---|
 | tmux target | that pane (`=<handle>:.%12`), whatever the user looks at |
-| End | the process `pid` is gone (`session-state.ts#hasEnded`); the pane is a shell of the user and tells nothing. `SessionEnd` of Claude deletes the state at once, but not after `/clear` or `/resume`; else `list --reconcile` |
-| `kill` | ends the pane, not the other windows. After the end of the agent it deletes only the state |
+| End | the process `pid` is gone, or on Linux another one has its number (`processStart`; `session-state.ts#hasEnded`); the pane is a shell of the user and tells nothing. A `SessionEnd` that comes from this process deletes the state at once, but not after `/clear` or `/resume`; else `list --reconcile` |
+| Keys and text | only while the agent runs (`tmux.ts#keyTarget`): the shell would run them |
+| `kill` | ends the pane, not the other windows. When the agent has ended, it ends nothing: it deletes a state that is there, and without one it is a `CONFLICT` that names the tmux command for the complete session |
 | `whoami` | another pane of the same tmux session is the user, not the agent |
 | Crash | none: there is no wrapper, so no `crashed` status and no exit report |
 
@@ -150,7 +152,7 @@ environment (`src/commands/agent/start.ts#deriveSessionLineage`):
 
 - `YACO_AGENT_HANDLE` present → `spawnedBy="agent"`, `parentSession=<resolved handle>`, or the session that calls when `whoami` finds it; only then `parentCreatedAt` is set. The agent wrapper exports `YACO_AGENT_HANDLE=<this session>` for the provider process, so a child `yaco agent start` launched from inside an agent inherits it. A stale parent handle (parent renamed after launch — process env can't be mutated) is normalized through the `.renamed-*` breadcrumb chain via `resolveRenamedHandle()`.
 - `YACO_AGENT_SPAWNED_BY=user:web` (set by the app server in the spawned child env) → `spawnedBy="user:web"`. The wrapper clears this marker before launching the provider so it never leaks into child sessions.
-- a caller that is a session itself but has no `YACO_AGENT_HANDLE` ([a session of the user](#sessions-of-the-user-pane)) → `spawnedBy="agent"`, `parentSession=<it>`;
+- the caller is [an agent that the user started](#sessions-of-the-user-pane), which has no `YACO_AGENT_HANDLE` → `spawnedBy="agent"`, `parentSession=<it>`;
 - otherwise → `spawnedBy="user:terminal"`.
 
 Lineage is captured-once and never mutated after start; legacy state files

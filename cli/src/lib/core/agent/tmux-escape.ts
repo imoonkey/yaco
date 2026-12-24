@@ -71,8 +71,9 @@ export const paneTarget = (handle: string, pane?: string): string => `=${handle}
 export const OPT_OUT_FORMAT = "#{==:#{@yaco},off}";
 
 /** The arguments that list each session with its folder. The middle field is set for one
- *  that is not for the list: the user said no, or it is a session of yaco that ends now. */
-export const LIST_SESSIONS = ["list-sessions", "-F",
+ *  that is not for the list: the user said no, or it is a session of yaco that ends now.
+ *  Without `-u` and a UTF-8 locale, tmux writes `_` for each other character. */
+export const LIST_SESSIONS = ["-u", "list-sessions", "-F",
   `#{session_name}:#{?#{||:${OPT_OUT_FORMAT},#{m:*/agent-wrapper.sh*,#{pane_start_command}}},1,}:#{pane_current_path}`];
 
 export interface TmuxSession {

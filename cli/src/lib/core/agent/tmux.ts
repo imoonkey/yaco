@@ -1,7 +1,7 @@
 import { execFileSync, execSync } from "child_process";
 import { readFileSync } from "fs";
 import { cgroupEscapePrefix, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, tmuxFolder, type TmuxSession } from "./tmux-escape.ts";
-import { readState } from "./session-state.ts";
+import { hasEnded, readState } from "./session-state.ts";
 import { listProviders } from "./providers/index.ts";
 import { shellEscape } from "./providers/shell-escape.ts";
 import { isPidAlive } from "../task/lock.ts";
@@ -34,6 +34,12 @@ const LINUX_THEME_COMMANDS = [
 
 /** The exact pane of the agent. */
 const agentTarget = (handle: string) => paneTarget(handle, readState(handle)?.pane);
+/** The target of keys. Without its agent, the pane of an adopted session is a shell of the user. */
+function keyTarget(handle: string): string {
+  const state = readState(handle);
+  if (!state || hasEnded(state)) throw new CliError(ErrCode.NOT_FOUND, `the agent of "${handle}" ended`);
+  return paneTarget(handle, state.pane);
+}
 const quotedTarget = (handle: string) => `"${agentTarget(handle)}"`;
 
 export interface ProcessInfo {
@@ -506,7 +512,7 @@ export function pasteText(handle: string, chunks: readonly string[], beforeKey: 
     for (const [i, chunk] of chunks.entries()) {
       execTmux(["load-buffer", "-b", bufferName, "-"], chunk);
       beforeKey(i); // Last: the look must be fresh.
-      execTmux(["paste-buffer", "-p", "-t", agentTarget(handle), "-b", bufferName]);
+      execTmux(["paste-buffer", "-p", "-t", keyTarget(handle), "-b", bufferName]);
     }
   } finally {
     try {
@@ -528,7 +534,7 @@ export function sendKeys(
   const chunks = pasteChunks(text);
   pasteText(handle, [...chunks, ...images], (count) => beforeKey(count > 0, Math.max(count - chunks.length, 0)));
   beforeKey(true, images.length);
-  execTmux(["send-keys", "-t", agentTarget(handle), "Enter"]);
+  execTmux(["send-keys", "-t", keyTarget(handle), "Enter"]);
 }
 
 const VALID_RAW_KEYS = /^[a-zA-Z0-9_-]+$/;
@@ -538,17 +544,17 @@ export function sendRawKeys(handle: string, keys: string): void {
   if (!VALID_RAW_KEYS.test(keys)) {
     throw new Error(`Invalid key name: "${keys}"`);
   }
-  execTmux(["send-keys", "-t", agentTarget(handle), keys]);
+  execTmux(["send-keys", "-t", keyTarget(handle), keys]);
 }
 
 export function renameSession(oldHandle: string, newHandle: string): void {
   execSync(`tmux rename-session -t ${quotedTarget(oldHandle)} "${newHandle}"`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
 }
 
-/** End the session, or only the pane of the agent in a session that yaco did not start. */
-export function killSession(handle: string): void {
-  const command = readState(handle)?.pane ? "kill-pane" : "kill-session";
-  execSync(`tmux ${command} -t ${quotedTarget(handle)}`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
+/** End the session, or only `pane` of the agent in a session that yaco did not start. The
+ *  state can be gone meanwhile, so the caller tells which one. */
+export function killSession(handle: string, pane?: string): void {
+  execTmux([pane ? "kill-pane" : "kill-session", "-t", paneTarget(handle, pane)]);
 }
 
 export function capturePane(

@@ -1,6 +1,7 @@
 /** The state of an agent that the user started by hand in a tmux session of their own. */
 import { isAbsolute } from "node:path";
 import type { SessionState } from "./model.ts";
+import { processStart } from "../task/lock.ts";
 import { deleteState, hasEnded, readState, withStateLock, writeState } from "./session-state.ts";
 import { unmanagedAgent } from "./whoami.ts";
 
@@ -19,6 +20,7 @@ export function adoptSession({ session_id: sessionId = "", cwd }: { session_id?:
     const state: SessionState = {
       handle, provider, sessionPath: cwd && isAbsolute(cwd) ? cwd : process.cwd(), pid, sessionId,
       status: "starting", createdAt, statusEnteredAt: createdAt, spawnedBy: "user:terminal", pane,
+      processStart: processStart(pid),
     };
     writeState(state);
     return state;

@@ -145,9 +145,49 @@ describe.skipIf(!TMUX)("a tmux session that yaco did not start", () => {
     await hook(pane, "SessionStart");
     await quit(pane, "mine");
     expect(yaco("agent", "list", "--all").stdout).toMatch(/^mine +not managed/m);
-    yaco("agent", "kill", "mine");
+    expect(yaco("agent", "kill", "mine").status).toBe(0);
     expect(stateOf("mine")).toBeNull();
-    expect(tmux("list-sessions", "-F", "#{session_name}")).toContain("mine");
+    // The same command again does not mean the complete session of the user.
+    const again = yaco("agent", "kill", "mine");
+    expect(again.status).not.toBe(0);
+    expect(again.stderr).toContain("tmux kill-session");
+    expect(tmux("list-sessions", "-F", "#{session_name}").split("\n")).toContain("mine");
+  });
+
+  it("gets no keys for a dead agent: its pane is a shell of the user", async () => {
+    const pane = open("mine");
+    await runAgent(pane);
+    await hook(pane, "SessionStart");
+    const blocked = { ...stateOf("mine")!, status: "blocked", blockReason: "permission" };
+    writeFileSync(statePath("mine"), JSON.stringify(blocked));
+    process.kill(blocked.pid, "SIGKILL");
+    await until("the agent ended", () => { try { process.kill(blocked.pid, 0); return false; } catch { return true; } });
+    const file = join(root, "ran-in-the-shell");
+    const sent = yaco("agent", "send", "mine", `touch ${file}`);
+    expect(sent.status).not.toBe(0);
+    expect(sent.stderr).toContain("ended");
+    expect(tmux("capture-pane", "-p", "-t", pane)).not.toContain("touch");
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("keeps its agent when the same thread ends in another process", async () => {
+    const pane = open("mine");
+    await runAgent(pane);
+    await hook(pane, "SessionStart");
+    const other = tmux("split-window", "-P", "-F", "#{pane_id}", "-t", "=mine:");
+    await runAgent(other);
+    await hook(other, "SessionEnd", { reason: "prompt_input_exit" });
+    expect(stateOf("mine")).toMatchObject({ pane, sessionId: "s1" });
+  });
+
+  it("is free for a new agent when another process has the pid of the old one", async () => {
+    const pane = open("mine");
+    await runAgent(pane);
+    await hook(pane, "SessionStart");
+    const { pid } = stateOf("mine")!;
+    writeFileSync(statePath("mine"), JSON.stringify({ ...stateOf("mine")!, pid: process.pid, sessionId: "old" }));
+    await hook(pane, "UserPromptSubmit", { session_id: "s2" });
+    expect(stateOf("mine")).toMatchObject({ pid, sessionId: "s2" });
   });
 
   it("loses its state when the agent says that it ends, not at a `/clear`", async () => {
@@ -223,11 +263,12 @@ describe.skipIf(!TMUX)("a tmux session that yaco did not start", () => {
 
   it.each([
     ["a run without a terminal UI", "codex exec"],
+    ["such a run with options", "codex --norc -O extglob exec"],
     ["the shared server of Codex", "codex app-server"],
   ])("is not adopted for %s", async (_name, command) => {
     const pane = open("mine");
     // The words after the name are the arguments that the process table shows.
-    writeFileSync(join(project, command.split(" ")[1]!), handAgentScript(YACO));
+    writeFileSync(join(project, command.split(" ").at(-1)!), handAgentScript(YACO));
     tmux("send-keys", "-t", pane, `clear; ${command}`, "Enter");
     await until("it is up", () => tmux("capture-pane", "-p", "-t", pane).includes("❯"));
     await hook(pane, "SessionStart");

@@ -59,6 +59,8 @@ export interface SessionState {
   /** The tmux pane of the agent (`%12`), in a tmux session that yaco did not start. Such
    *  an agent has no wrapper: its session ends with its process, and the pane stays. */
   pane?: string;
+  /** With `pane`, on Linux: the start time of `pid`, which another process can have later. */
+  processStart?: string;
 }
 
 export interface SessionQuestion {

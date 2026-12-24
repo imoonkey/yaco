@@ -396,7 +396,8 @@ export async function runHookEvent(eventName: string, input: HookInput): Promise
   const states = readStates().filter((state) => !hasEnded(state));
   const session = await sessionOf(eventName, input, states);
   const isExit = eventName === "SessionEnd" && input.reason !== "clear" && input.reason !== "resume";
-  if (session?.pane && isExit) return deleteSession(session);
+  // The same thread can also be open in another process, which ends alone.
+  if (session?.pane && isExit && (await import("./whoami.ts")).unmanagedAgent()?.pid === session.pid) return deleteSession(session);
   if (session) await runHookEventForSession(session, eventName, input);
 }
 

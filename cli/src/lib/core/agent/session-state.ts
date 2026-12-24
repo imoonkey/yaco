@@ -3,7 +3,7 @@ import { join } from "path";
 import { sessionsDir } from "../paths/yaco-home.ts";
 import { runningToolsRoot } from "./live.ts";
 import { deleteRunningTools, moveRunningTools } from "./live-store.ts";
-import { isPidAlive, withLockSync } from "../task/lock.ts";
+import { isOwnerAlive, withLockSync } from "../task/lock.ts";
 import type { SessionState } from "./model.ts";
 import { deletePrompts, movePrompts } from "./prompt-store.ts";
 import { promptsRoot } from "./prompts.ts";
@@ -81,8 +81,8 @@ export function readState(handle: string): SessionState | null {
 }
 
 /** The agent of a tmux session that yaco did not start is gone. Its pane tells nothing. */
-export const hasEnded = ({ pane, pid }: Pick<SessionState, "pane" | "pid">): boolean =>
-  pane !== undefined && !isPidAlive(pid);
+export const hasEnded = ({ pane, pid, processStart }: Pick<SessionState, "pane" | "pid" | "processStart">): boolean =>
+  pane !== undefined && isOwnerAlive({ pid, processStart }) === false;
 
 /** Call it under the state lock. */
 export function deleteState(handle: string): void {
