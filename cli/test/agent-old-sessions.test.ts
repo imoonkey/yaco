@@ -2,7 +2,7 @@
  *  `agent history` (dates, `--since`, `--grep`, `--all`) and `agent messages` by id or name. */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -15,6 +15,7 @@ const TWIN_B = "bbbb2222-0000-4000-8000-000000000003";
 const LIVE = "cccc1111-0000-4000-8000-000000000004";
 const OTHER = "dddd1111-0000-4000-8000-000000000005";
 const FAR = "ffff1111-0000-4000-8000-000000000007";
+const INNER = "ffff2222-0000-4000-8000-000000000008";
 const CODEX = "eeee1111-0000-4000-8000-000000000006";
 
 let home: string;
@@ -69,12 +70,13 @@ beforeAll(() => {
   claude(shop, TWIN_B, "2026-12-03", "twin", [["user", "Second twin"]]);
   claude(shop, LIVE, "2026-12-05", null, [["user", "I live"]]);
   claude(site, OTHER, "2026-12-04", null, [["user", "Look at the logs"], ["assistant", text("Only ERR_GAP, 14 times.")]]);
+  claude(join(far, "inner"), INNER, "2026-10-01", null, [["user", "Inside of far"]]);
   codex(shop, CODEX, "2026-11-20");
   writeFileSync(join(home, ".yaco", "sessions", "alive.json"), JSON.stringify({
     handle: "alive", provider: "claude", sessionPath: shop, pid: process.pid, sessionId: LIVE, status: "blocked",
     blockReason: "question", notice: "Which logo?", createdAt: new Date().toISOString(), statusEnteredAt: new Date().toISOString(),
   }));
-  writeFileSync(join(home, ".yaco", "projects.json"), JSON.stringify([{ id: "shop", path: shop }, { id: "site", path: site }]));
+  writeFileSync(join(home, ".yaco", "projects.json"), JSON.stringify([{ id: "shop", path: shop }, { id: "site", path: site }, { id: "far", path: far }, { id: "inner", path: join(far, "inner") }]));
 });
 
 afterAll(() => rmSync(home, { recursive: true, force: true }));
@@ -95,6 +97,19 @@ describe("agent messages of a session that has ended", () => {
   it("takes an id of another project and of Codex", () => {
     expect(run("messages", OTHER, "--index", "0").stdout).toBe("Look at the logs\n");
     expect(run("messages", CODEX.slice(0, 13), "--index", "0").stdout).toBe("Why does the export stop?\n");
+  });
+
+  it("takes the log written last when two folders have the id", () => {
+    const written: [id: string, cwd: string, said: string, at: number][] = [
+      ["abcd1111-0000-4000-8000-000000000009", join(home, "a"), "new", 2000], ["abcd1111-0000-4000-8000-000000000009", join(home, "b"), "old", 1000],
+      ["abcd2222-0000-4000-8000-000000000010", join(home, "a"), "old", 1000], ["abcd2222-0000-4000-8000-000000000010", join(home, "b"), "new", 2000],
+    ];
+    for (const [id, cwd, said, at] of written) {
+      claude(cwd, id, "2026-09-01", null, [["user", said]]);
+      utimesSync(join(home, ".claude", "projects", encodeClaudeCwd(cwd), `${id}.jsonl`), at, at);
+    }
+    expect(run("messages", "abcd1111", "--index", "0").stdout).toBe("new\n");
+    expect(run("messages", "abcd2222", "--index", "0").stdout).toBe("new\n");
   });
 
   it("prefers a live handle, and names the ids when a name fits more than one session", () => {
@@ -190,6 +205,17 @@ describe("agent history", () => {
     const found = json("history", "--grep", "err_gap", "--limit", "1");
     expect(found).toMatchObject({ returned: 1, truncated: true });
     expect(json("history", "--grep", "err_gap", "--limit", "2").truncated).toBe(false);
+  });
+
+  it("--grep leaves out the session that asks", () => {
+    // The process of this test is that of the session `alive`, and an ancestor of the command.
+    expect(ids("history", "--grep", "I live")).toEqual([]);
+    expect(ids("history", "--grep", "First twin")).toEqual([TWIN_A]);
+  });
+
+  it("--all gives a session of a nested project to the inner one", () => {
+    const row = json("history", "--all").rows.find(({ sessionId }: { sessionId: string }) => sessionId === INNER);
+    expect(row.project).toBe("inner");
   });
 
   it("--all covers each registered project and names it", () => {
