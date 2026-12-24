@@ -235,8 +235,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   // and must not capture a stale `visible`.
   const visibleRef = useRef(visible)
   const takesFocusRef = useRef(takesFocus)
-  // Installed by the WebSocket effect so the visible edge can resume a connection
-  // that was deliberately left dropped while this pane was hidden.
+  // Installed by the WebSocket effect so the visible edge can check the connection, or
+  // resume one that was deliberately left dropped while this pane was hidden.
   const resumeConnectionRef = useRef<(() => void) | null>(null)
   // Resolve the provider once per render so terminal contrast and OSC suppression
   // share one policy source, including the session-name inference before metadata.
@@ -260,7 +260,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   // session is shown. Keys wait only for a short time, while a socket connects: after a
   // longer outage the screen is not the one that they were meant for.
   const heldInputRef = useRef<{ type: 'input' | 'text-paste'; data: string; at: number }[]>([])
-  // The server can still refuse an open socket. Its first output proves the attach.
+  // The server can still refuse an open socket, and until tmux draws, a key goes to the
+  // attach itself. The first output proves the attach.
   const attachedRef = useRef(false)
   const transmit = useCallback((type: 'input' | 'text-paste', data: string) => {
     const ws = wsRef.current
@@ -642,6 +643,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       wsRef.current = ws
       attachedRef.current = false
       let opened = false
+      let drawn = false
 
       ws.onopen = () => {
         opened = true
@@ -668,9 +670,16 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
 
       ws.onmessage = (event) => {
         if (disposed) return
-        // Only the answer to a `resize` is empty. Output can be from before a sleep.
-        if (event.data === '' && wsRef.current === ws) clearTimeout(answerTimer)
-        if (!attachedRef.current && wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
+        // Only the answer to a `resize` is empty. Output can be from before a sleep, or it
+        // can hold the answer back on a slow link: the wait starts again.
+        const isAnswer = event.data === ''
+        if (!isAnswer) drawn = true
+        if (answerTimer && wsRef.current === ws) {
+          clearTimeout(answerTimer)
+          answerTimer = undefined
+          if (!isAnswer) awaitAnswer(ws)
+        }
+        if (drawn && !attachedRef.current && wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
           attachedRef.current = true
           for (const { type, data, at } of heldInputRef.current.splice(0)) {
             if (type === 'text-paste' || Date.now() - at < HELD_KEY_MS) ws.send(JSON.stringify({ type, data }))
@@ -727,23 +736,32 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       }, jitter)
     }
 
+    function awaitAnswer(ws: WebSocket) {
+      clearTimeout(answerTimer)
+      answerTimer = setTimeout(() => {
+        answerTimer = undefined
+        if (document.hidden || wsRef.current !== ws || ws.readyState !== WebSocket.OPEN) return
+        ws.close()
+        createWs()
+      }, SOCKET_ANSWER_MS)
+    }
+
+    // The server drops a client that sleeps, and the close can be lost on the way: this
+    // socket is then dead but looks open. A live server answers a `resize`. Input waits
+    // for a sign of life, so that a paste is not lost.
+    function probe(ws: WebSocket) {
+      attachedRef.current = false
+      ws.send(JSON.stringify({ type: 'resize', cols: term!.cols, rows: term!.rows }))
+      awaitAnswer(ws)
+    }
+
     // The page is on screen again, maybe after a sleep.
     const handleVisibility = () => {
       if (document.hidden || disposed || !visibleRef.current) return
       const ws = wsRef.current
       if (ws?.readyState === WebSocket.CONNECTING) return
       if (ws?.readyState === WebSocket.OPEN) {
-        // The server drops a client that sleeps, and the close can be lost on the way:
-        // this socket is then dead but looks open. A live server answers a `resize`.
-        // Input waits for a sign of life, so that a paste is not lost.
-        attachedRef.current = false
-        ws.send(JSON.stringify({ type: 'resize', cols: term!.cols, rows: term!.rows }))
-        clearTimeout(answerTimer)
-        answerTimer = setTimeout(() => {
-          if (document.hidden || wsRef.current !== ws || ws.readyState !== WebSocket.OPEN) return
-          ws.close()
-          createWs()
-        }, SOCKET_ANSWER_MS)
+        probe(ws)
         return
       }
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
@@ -754,9 +772,11 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     }
     document.addEventListener('visibilitychange', handleVisibility)
 
-    // Called by the visible edge below: re-attach a socket that was left dropped
-    // while this pane was hidden.
+    // Called by the visible edge below: hand over the size that the pane reached while it
+    // was hidden, or re-attach a socket that was left dropped.
     resumeConnectionRef.current = () => {
+      const ws = wsRef.current
+      if (ws?.readyState === WebSocket.OPEN) probe(ws)
       if (disposed || !reconnectWhenVisible) return
       reconnectWhenVisible = false
       createWs()
@@ -799,10 +819,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     if (!visible) term?.blur()
     if (!sessionName || !visible || !term) return
     claimFocus(term, takesFocusRef.current)
-    const ws = wsRef.current
-    if (ws?.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))
-    }
     resumeConnectionRef.current?.()
   }, [sessionName, visible])
   useLayoutEffect(() => {
