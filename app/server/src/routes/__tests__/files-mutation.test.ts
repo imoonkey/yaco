@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from 'fs/promises'
+import { link, lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -62,5 +62,23 @@ describe('rename onto an existing entry', () => {
     expect((await post('rename', { oldPath: 'a.txt', newPath: 'b.txt' })).status).toBe(409)
     expect(await readFile(join(project, 'a.txt'), 'utf-8')).toBe('A')
     expect(await readFile(join(project, 'b.txt'), 'utf-8')).toBe('B')
+  })
+})
+
+describe('rename onto another name of the same file', () => {
+  it('answers 409 for a hard link', async () => {
+    await writeFile(join(project, 'a.txt'), 'A')
+    await link(join(project, 'a.txt'), join(project, 'b.txt'))
+    expect((await post('rename', { oldPath: 'a.txt', newPath: 'b.txt' })).status).toBe(409)
+  })
+})
+
+describe('move onto an existing entry', () => {
+  it('answers 409 also when that entry is a dead link', async () => {
+    await mkdir(join(project, 'dir'))
+    await symlink('none', join(project, 'dir/a.txt'))
+    await writeFile(join(project, 'a.txt'), 'A')
+    expect((await post('move', { sourcePath: 'a.txt', destDir: 'dir' })).status).toBe(409)
+    expect(await readlink(join(project, 'dir/a.txt'))).toBe('none')
   })
 })

@@ -282,8 +282,9 @@ app.post('/:project/rename', withProject, async (c) => {
   const absNew = validateNewPath(proj.path, newPath)
   if (!absNew) return c.json({ error: 'invalid new path' }, 400)
   // On a case-insensitive disk, `a` → `A` finds the source itself as the target.
+  const isCaseChange = resolvedOld.path.toLowerCase() === absNew.toLowerCase()
   const [source, target] = await Promise.all([lstat(resolvedOld.path), lstat(absNew).catch(() => null)])
-  if (target && (target.ino !== source.ino || target.dev !== source.dev)) return fail(c, 409, 'target already exists')
+  if (target && !(isCaseChange && target.ino === source.ino && target.dev === source.dev)) return fail(c, 409, 'target already exists')
 
   await fsRename(resolvedOld.path, absNew)
   return c.json({})
@@ -300,7 +301,7 @@ app.post('/:project/move', withProject, async (c) => {
   const targetRel = join(destDir, basename(sourcePath))
   const absTarget = validateNewPath(proj.path, targetRel)
   if (!absTarget) return c.json({ error: 'invalid target path' }, 400)
-  if (existsSync(absTarget)) return c.json({ error: 'target already exists' }, 409)
+  if (await lstat(absTarget).catch(() => null)) return c.json({ error: 'target already exists' }, 409)
 
   await fsRename(resolvedSource.path, absTarget)
   return c.json({ newPath: targetRel })

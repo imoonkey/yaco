@@ -53,7 +53,7 @@ A schedule starts an agent with the rights of the user, so its routes have the o
 
 ## CORS and Origin Validation
 
-The server validates the `Origin` header on both HTTP requests and WebSocket upgrades. An `/api` request with a disallowed `Origin` gets 403 before it reaches a route; the CORS middleware adds the headers for an allowed one. A request without `Origin` (a CLI, or a same-origin GET) passes.
+The server validates the `Origin` header on both HTTP requests and WebSocket upgrades. An `/api` request with a disallowed `Origin` gets 403 before it reaches a route; the CORS middleware adds the headers for an allowed one. A request without `Origin` passes: a CLI, a same-origin GET, and also a GET from an `<img>` of any page. So a GET route must have no side effect.
 
 When `WORKFLOW_CORS_ORIGINS` is set, only those explicit origins are allowed. When unset, the server allows:
 
@@ -74,6 +74,6 @@ Two deliberate narrowings guard that syntax:
 
 ## Git Command Safety
 
-Git operations use `execFileSync` / `spawnSync` with argument arrays (no shell interpolation). Command injection via file paths or branch names is not possible. A ref that starts with `-` gets 400, because git would read it as an option.
+Git operations use `execFile` with argument arrays (no shell interpolation). Command injection via file paths or branch names is not possible. A ref that starts with `-` gets 400, because git would read it as an option.
 
 **Code path**: `server/src/routes/git.ts`
