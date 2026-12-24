@@ -25,12 +25,16 @@ All workflow-owned runtime state lives under the YACO runtime root. The root is 
 ```
 ${YACO_HOME:-~/.yaco}/
   projects.json              # project registry
+  agent-wrapper.sh           # starts each agent
   projects/                  # per-project YACO state
     <id>/
       events.jsonl           # append-only event stream (yc-events-jsonl)
   sessions/                  # yaco agent session state: <handle>.json
   running/<handle>/          # the tool calls that run now, one file each, and background.json (mode 0600)
   live-text/                 # the replies that Claude writes now, <sessionId>.jsonl, 0700; files 0600, only while a Chat reads
+  prompts/                   # the open question or permission request of each agent
+  agent/origins/             # who started each provider session
+  accounts/<provider>/       # saved logins
   shell-sessions/            # workflow-managed tmux shell sessions: <id>.json
   cache/                     # usage numbers, and compile/: the compiled `yaco` command; safe to delete
   uploads/                   # images of chat messages, 0700; files 0600, deleted after 24 h
@@ -42,26 +46,27 @@ ${YACO_HOME:-~/.yaco}/
   schedule-runs/<id>/        # the last run of a schedule, <epoch minute>.json, 0700; file 0600
   web-push.json              # VAPID key pair + push subscriptions (mode 0600)
   channels/                  # messaging channel scopes (WhatsApp, WeChat, …)
+    enabled.json             # which channels are on
     <scope>/                 # one directory per channel scope
-      auth.json              # credentials / login state
-      state.json             # runtime state (last sync, etc.)
-      qr.txt                 # current pairing QR (if applicable)
-      session/               # provider session files (e.g. wweb.js cache)
+      auth.json              # the bound chat
+      state.json             # subscribed sessions and the active one
+      qr.txt                 # the last QR code (WeChat)
+      session/               # browser profile (WhatsApp)
 ```
 
-There is no boot-time legacy migration. The server expects this layout to already exist; one-time operator migration lives in `scripts/migrate-to-yaco.sh`.
+There is no boot-time legacy migration. The server expects this layout to already exist; the one-time operator migration from `~/.workflow` and `~/.multmux` is `app/scripts/migrate-to-yaco.sh`.
 
 ### `${YACO_HOME}/projects.json`
 
-Project registry. Array of `{ name, path }` objects.
+Project registry. Array of `{ id, path }` objects; `id` is the project name.
 
 ```json
 [
-  { "name": "workflow", "path": "/Users/moonkey/workspace/workflow" }
+  { "id": "workflow", "path": "/home/me/workflow" }
 ]
 ```
 
-Managed by: `server/src/lib/projects.ts` (path from `yacoHome.projectsFile()`).
+The server reads it (`server/src/lib/projects.ts`). Only `yaco project` writes it; the routes run that command.
 
 ### `${YACO_HOME}/projects/<id>/events.jsonl`
 
@@ -117,14 +122,13 @@ Future emit sites (owned by `orchestrate`, which runs outside the server process
 
 Managed by: `server/src/lib/eventsLog.ts` (`appendEvent`, `readEvents`). Path resolution via `projectEventsFile(projectId)` from `yaco-cli/core/paths`; the `projects/<id>/` parent dir is created lazily on first append. Concurrent writers within the same Node process are serialized per file by an in-memory lock; cross-process concurrency is not expected in v0 (single Hono server).
 
-**FIFO retention.** Every attention pass reads each project's whole log, so `appendEvent` bounds it: once a file passes `EVENTS_MAX_BYTES` (1 MiB) it keeps the newest `EVENTS_KEEP_BYTES` (512 KiB) of whole lines, trimmed under the write lock and swapped in by rename. Only Recent history loses rows — live ACT/REVIEW are projected from live state, and boot reconciliation re-appends a still-open generation. The trim relies on the server being the only writer; an out-of-process writer (the future `orchestrate` emit sites above) would have to take the same lock or its appends could be lost to a concurrent rename.
+**FIFO retention.** Every attention pass goes through all events, so `appendEvent` bounds the file: once a file passes `EVENTS_MAX_BYTES` (1 MiB) it keeps the newest `EVENTS_KEEP_BYTES` (512 KiB) of whole lines, trimmed under the write lock and swapped in by rename. Only Recent history loses rows — live ACT/REVIEW are projected from live state, and boot reconciliation re-appends a still-open generation. The trim relies on the server being the only writer; an out-of-process writer (the future `orchestrate` emit sites above) would have to take the same lock or its appends could be lost to a concurrent rename.
 
 **A malformed line is skipped, never fatal.** `readEvents` parses line by line and drops
 one that fails `JSON.parse`, so a single bad write cannot poison the stream — the events
 on either side are still returned. Each skip warns once with the 1-based line number and a
 snippet capped at 120 characters, with control bytes rendered as U+FFFD. The bound is
-deliberate: the attention engine re-reads the log on every recompute, so anything
-unbounded per skip (a stack trace, a whole line) is multiplied by the read rate. The
+deliberate: the log is parsed again after each change, so a warning must be short. The
 corruption this has actually been seen from is foreign bytes prepended to a valid event —
 a terminal OSC reply — which is why the snippet never emits raw control bytes.
 
@@ -145,7 +149,7 @@ A REVIEW generation is **unread** iff `gen.tsMs > max(projectReadAt[project], ke
 
 ### `${YACO_HOME}/ui-state/dismissed-act-generations.json`
 
-A flat string set of dismissed **ACT** generation ids (`{ generations: string[] }`). An ACT condition is muted iff its exact `generation` is a member — a **per-generation tombstone**, not a watermark. A watermark can't express this: a future-dated/clock-skewed `statusEnteredAt` written as a cutoff would also suppress a later, correctly-dated re-entry; exact-id membership means a re-entry (new `statusEnteredAt` ⇒ new generation id) always re-surfaces. The engine **prunes the set to live `rawAct` generations each recompute** (a resolved condition's id can never recur, so its tombstone is dropped) — keeping the store bounded. Locked read-modify-write add/remove (`addDismissedActGeneration` / `removeDismissedActGenerations`) so a concurrent `/dismiss` and an engine prune can't clobber each other.
+A JSON array of dismissed **ACT** generation ids (`string[]`). An ACT condition is muted iff its exact `generation` is a member — a **per-generation tombstone**, not a watermark. A watermark can't express this: a future-dated/clock-skewed `statusEnteredAt` written as a cutoff would also suppress a later, correctly-dated re-entry; exact-id membership means a re-entry (new `statusEnteredAt` ⇒ new generation id) always re-surfaces. The engine **prunes the set to live `rawAct` generations each recompute** (a resolved condition's id can never recur, so its tombstone is dropped) — keeping the store bounded. Locked read-modify-write add/remove (`addDismissedActGeneration` / `removeDismissedActGenerations`) so a concurrent `/dismiss` and an engine prune can't clobber each other.
 
 `.yaco/plan/progress.json`, `.yaco/plan/active/<bundle>/progress.json`, and `.yaco/plan/active/<bundle>/workstream.json` are not runtime inputs. The one-time migration script converts/removes them; server runtime reads `events.jsonl` only.
 
@@ -161,17 +165,15 @@ A flat string set of dismissed **ACT** generation ids (`{ generations: string[] 
 
 ## In-Browser State
 
-### localStorage: `workflow-ui-state`
+### localStorage: `yaco-ui-state`
 
 App-level state persisted by `App.tsx`:
 
 ```json
-{
-  "view": "workspace",
-  "project": "workflow",
-  "projectOrder": ["workflow", "openweb"]
-}
+{ "project": "workflow" }
 ```
+
+The project order is in `projects.json`.
 
 ### localStorage: `yaco-workspace:<projectName>`
 

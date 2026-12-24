@@ -84,10 +84,10 @@ yaco doctor                 # validate local install
 ```
 
 The installer resolves paths from its own location, builds and installs the
-`yaco` CLI from `cli/`, runs `yaco agent hooks install` (writes
-`${YACO_HOME}/agent-wrapper.sh` and merges yaco-owned entries into
-`~/.claude/settings.json` + `~/.codex/hooks.json`), links global agent config
-to `agent-config/global`, and updates `${YACO_HOME:-~/.yaco}/projects.json`.
+`yaco` CLI from `cli/`, then runs `yaco install`: it writes
+`${YACO_HOME}/agent-wrapper.sh`, merges yaco-owned entries into
+`~/.claude/settings.json` + `~/.codex/hooks.json`, links each packaged skill into
+`~/.claude/skills`, and adds this repo to `${YACO_HOME:-~/.yaco}/projects.json`.
 The app server also uses the installed binary, the first `yaco` on `PATH` that is
 not a workspace shim, for all agent/task CLI calls, even when started by npm
 scripts, so live Claude/Codex behavior only changes after
@@ -124,17 +124,15 @@ systemctl --user stop  yaco-ui     # and stop it when done
 launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.yaco.ui.plist   # macOS
 ```
 
-`services.sh start|stop|restart` still act on **all** three, Vite included — they
-mean "everything". Autostart is the thing the table controls.
+`services.sh start|stop|restart|enable|disable` act on **all** three, Vite included.
+Only `install` obeys the autostart column, so run `install` and not `enable`.
 
 **No cgroup memory bounds — deliberately.** A unit grinding against its own
 `MemoryHigh` raises memory *pressure* on the whole user slice, and Ubuntu desktops
 ship `systemd-oomd` with `ManagedOOMMemoryPressure=kill` on `user@.service` (50% for
 20s). oomd answers slice pressure by killing the slice's **largest** cgroup — which is
 the `yaco-tmux-server.scope` hosting every agent session, never the small unit that
-caused it. Two fleet-wide session losses (2026-08-26, 2026-08-28) were exactly this:
-`yaco-server` at `MemoryHigh=2G` + `MemorySwapMax=0` thrashing reclaim on a box with
-38 GB free, oomd taking the 10 GB agent scope first. The scope is additionally
+caused it. The scope is additionally
 founded with `ManagedOOMPreference=avoid` (see `cli/src/lib/core/agent/tmux-escape.ts`),
 so under genuine memory shortage it is the last candidate, not the first. It also has
 `OOMPolicy=continue`: when the kernel OOM killer takes one process in the scope, systemd
@@ -187,7 +185,7 @@ Two consequences, both pointing the same way — **use `:8741` while iterating o
 - `/` has no HMR and no live reload. A rebuild needs a browser refresh; plain `Cmd+R` suffices, because `index.html` is served `no-cache` and every asset it names is content-hashed and `immutable` (a hard refresh is never needed).
 - Vite empties `../server/ui` on each watch rebuild, so for ~6 s per UI source change (~1 s build + ~5 s brotli over 170 files) `/` can 404 or serve uncompressed assets.
 
-Vite keeps host validation enabled; `app/ui/vite.config.ts` allows `laptop`, `desktop`, and the `.tailnet-example.ts.net` tailnet domain.
+Vite keeps host validation on. It accepts the names in `YACO_ALLOWED_HOSTNAMES` ([below](#reaching-the-app-under-a-lan-or-tailnet-name)).
 
 Confirm the mapping after any service reinstall or Tailscale reset:
 
@@ -314,7 +312,7 @@ Vite empties the output directory on every build, watch rebuilds included, so si
 
 ## Refreshing the screenshots
 
-`doc/assets/` feeds the root README and [doc/main/app/tour.md](../../main/app/tour.md). Every shot ships **twice** — `<name>-light.png` and `<name>-dark.png` — captured against a running instance at 1440×900 with `deviceScaleFactor: 2` (mobile: 390×844 @3), then downscaled (hero 1600px wide, wide panels 1200px, phone 420px). Force the theme by seeding `localStorage['workflow-theme']` before first paint; the app reads it in `index.html`.
+`doc/assets/` feeds the root README and [doc/main/app/tour.md](../../main/app/tour.md). Every shot ships **twice** — `<name>-light.png` and `<name>-dark.png` — captured against a running instance at 1440×900 with `deviceScaleFactor: 2` (mobile: 390×844 @3), then downscaled (hero 1600px wide, wide panels 1200px, phone 420px). Force the theme by seeding `localStorage['yaco-theme']` before first paint; the app reads it in `index.html`.
 
 Two content rules the captures have to satisfy, both easiest to enforce in-page before the shot: **only this repo** (hide other project rows in the sidebar) and **English only** (drop `.notif-row`s from other projects, and check the attached session's transcript — a session that was prompted in another language will show it).
 
@@ -352,7 +350,7 @@ for why a worktree resolves its workspace packages to its own checkout at all.
 E2E env knobs: `E2E_WORKERS=N` tunes parallelism (default 6; lower on a busy box);
 `E2E_SKIP_BUILD=1` reuses the existing `dist-e2e` and `cli/dist/yaco.mjs` instead of
 rebuilding (fast iteration); `E2E_REUSE=1` runs against the **live dev server** (`5173/3001`, real
-`~/.yaco`) for interactive debugging.
+`~/.yaco`) for interactive debugging. A worktree ignores it.
 
 ### E2E isolation (hermetic, static build)
 
@@ -400,8 +398,8 @@ holds for the **main checkout too**, not just worktrees.
 
 **Rule: a spec must provision the project(s) it needs via the helper and select by
 name** (`selectProject`) — never rely on `projects[0]` or anything already in the
-registry. The workspace localStorage key is `yaco-workspace:<project>`
-(`:wt:<slug>` when worktree-scoped).
+registry. The workspace localStorage key is `yaco-workspace:<project>`,
+also for a worktree.
 
 **Fake microphone:** `voice-compose` drives a fake capture session. It is on in Vite
 dev and in the E2E build (`VITE_YACO_E2E_FAKE_CAPTURE=1`), and off in a normal build.
@@ -438,7 +436,7 @@ must be inherited by Workflow-launched Claude/Codex sessions:
 - `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64` lets this Playwright version install/use managed Chromium on Ubuntu 26.04, whose platform key is not recognized yet.
 
 `~/.bash_env` is sourced from the very top of `~/.bashrc` (`. ~/.bash_env`).
-Workflow launches both shell sessions (`bash -li`) and agent sessions (`bash -lic`
+Workflow launches both shell sessions (`$SHELL -li`) and agent sessions (`bash -lic`
 via the yaco agent-wrapper script, installed by `yaco agent hooks install` at
 `${YACO_HOME}/agent-wrapper.sh`) as login + interactive bash, which sources
 `~/.bashrc` → `~/.bash_env` and inherits these vars all the way through to

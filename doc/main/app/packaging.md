@@ -2,7 +2,7 @@
 
 > How `app/` becomes `yaco-app` on npm: one bundle, the built UI inside it, native dependencies left outside.
 
-Last updated: 2026-08-11 · Code: `app/server/scripts/build.mjs`, `app/server/package.json`, `app/ui/vite.config.ts` · Parent: [README.md](README.md)
+Code: `app/server/scripts/build.mjs`, `app/server/package.json`, `app/ui/vite.config.ts` · Parent: [README.md](README.md)
 
 | Package | Contents | Artifact |
 |---|---|---|
@@ -87,8 +87,10 @@ cleans, builds the UI into `<package-root>/ui`, and bundles the server, so a
 successful `npm pack` has also proved the build. `files` ships `dist`, `ui` and
 `LICENSE` — no sources.
 
-Until `yaco-cli` is on the registry, the two tarballs install together in one
-command; npm satisfies the app's dependency edge from the co-installed CLI.
+To try a version before it is published, install both tarballs in one command; npm
+takes the CLI beside it for the dependency of the app. Publish `yaco-cli` first: the app
+depends on it. A range such as `^0.1.0` does not accept `0.2.0`, so change the range with
+the version.
 
 ```bash
 npm pack --workspace yaco-cli --workspace yaco-app

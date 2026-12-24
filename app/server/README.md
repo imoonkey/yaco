@@ -74,7 +74,7 @@ diff views, terminals — plus the parts a plain IDE doesn't have:
 
 ## Configuration
 
-Everything above runs with zero configuration except the AI text helpers.
+At `localhost`, all of this runs with no configuration except the AI text helpers.
 
 | Variable | What it gates |
 |---|---|
@@ -88,7 +88,8 @@ Everything above runs with zero configuration except the AI text helpers.
 Voice transcription needs either a signed-in Codex CLI or `GROQ_API_KEY`;
 formatting and inline suggestions need `GROQ_API_KEY`. Model selection has its
 own overrides — `GROQ_TRANSCRIPTION_MODEL`, `VOICE_FORMATTER_MODELS`,
-`AUTOCOMPLETE_MODELS`, `VOICE_TTS_VOICE` — all optional.
+`AUTOCOMPLETE_MODELS`, `VOICE_TTS_VOICE` — all optional. `YACO_PATH` names the `yaco`
+that the app runs, in place of the first one on `PATH`.
 
 Set these in the server's environment, or in a `.env` file in the directory you
 start `yaco-app` from.

@@ -34,7 +34,6 @@ type SessionStatus = 'starting' | 'processing' | 'idle' | 'blocked' | 'crashed'
 type BlockReason = 'permission' | 'question' | 'trust'
 // Agent providers are open catalog ids (e.g. 'claude', 'codex') validated
 // against the CLI provider catalog; 'shell' is the non-agent session type.
-// The server no longer constrains this to a closed union or infers it by name.
 type SessionProvider = string
 
 interface AgentSession {
@@ -49,6 +48,8 @@ interface AgentSession {
   worktree?: string      // slug extracted from sessionPath (e.g. "my-feature")
   spawnedBy?: 'user:web' | 'user:terminal' | 'agent'  // spawn source (best-effort; legacy state omits it)
   parentSession?: string // parent handle; present only when spawnedBy === 'agent'
+  notice?: string
+  sessionPath?: string
 }
 ```
 
@@ -68,6 +69,8 @@ interface ProviderUsage {
   checkedAt: string       // ISO 8601
   windows: UsageWindow[]
   error?: { code: string; message: string }
+  account?: string        // a saved login that is not live
+  saveError?: string
 }
 ```
 
@@ -79,6 +82,8 @@ interface FileNode {
   path: string           // project-relative path
   type: 'file' | 'dir'
   children?: FileNode[]  // present only for directories
+  gitignored?: boolean
+  colocated?: true       // the folder is a git repository of its own
 }
 
 interface GitChange {
@@ -91,7 +96,7 @@ interface GitChange {
 
 ### Session Status
 
-- Derived from yaco agent live state: `processing` or `idle`
+- One of `starting`, `processing`, `idle`, `blocked`, `crashed`, from the state file of the session
 - Idle detection: the provider's **Stop hook** writes `idle` to the session state file — Claude and Codex both install one (a capture-pane regex is the fallback when a hook event is missed).
 - Whether an idle then *notifies* ("your turn") is a separate, provider-agnostic decision in the attention engine (`MIN_PROCESSING_MS` work span + `EDGE_DEBOUNCE_MS` debounce) → see [notifications](../ui/notifications.md).
 
@@ -108,6 +113,8 @@ type FileState = {
   serverContent: string | null
   draft: string | null        // null = clean (editor shows disk content)
   baseRevision: number | null // server revision for conflict detection
+  serverRevision: number | null
+  loadError: { status: number; message: string } | null
   viewportLine: number        // source line for editor/preview sync
   status: FileStatus
   editedAt: number

@@ -31,17 +31,18 @@ Hono-based Node.js backend serving HTTP API, terminal and voice WebSockets, SSE 
 
 ## Initialization Sequence
 
-1. Create Hono app with CORS middleware, and `gzipJson` on `/api/*`
+1. Create the Hono app with, in this order: page headers, `Host` check, CORS, and on `/api/*` the `Origin` check and `gzipJson`
 2. Register API route groups (`/api/projects`, `/api/files`, etc.)
 3. Register health check (`/api/health`) and UI catch-all (`GET *`)
-4. Start HTTP server on `WORKFLOW_PORT` (default 3001)
-5. After the HTTP server is listening, start runtime services:
-   - `ensureYacoHome()` — create `${YACO_HOME:-~/.yaco}/` if missing, and make it private (0700)
+4. Before the bind: `ensureYacoHome()` (creates `${YACO_HOME:-~/.yaco}/`, private, 0700), set the executable bit of the `spawn-helper` of node-pty, and delete old live-text files. A failure ends the process
+5. Start HTTP server on `WORKFLOW_PORT` (default 3001)
+6. After the HTTP server is listening, start runtime services:
    - `loadProjects()` — read project registry
    - `startSessionReconciler()` — session health/drift GC + safety pass; polls at 60s normally and ~8s while any agent is `processing`, `starting` or at a startup screen, so interrupt reconciliation and a [stopped start](../../cli/lifecycle.md#unknown-startup-screens) converge quickly only then
    - `startProjectWatchers()` — global session/project watchers (which wake the attention engine on session/task writes), then recursive project watchers
    - `startAttentionEngine()` — Facet B: boot reconciliation (id-scan `events.jsonl` for open ACT conditions) + change-driven edge detection + the 60s safety tick. Started **after** the watchers so their notify hooks reach a live engine
-6. Attach separate no-server WebSocket handlers for terminal connections and the exact `/ws/voice/codex` bridge
+   - `startScheduler()`, the cleanup of old uploads (then each hour), and the channels that are on
+7. Attach separate no-server WebSocket handlers for terminal connections and the exact `/ws/voice/codex` bridge
 
 Runtime watchers intentionally start only after the port bind succeeds. A duplicate `tsx watch` child that loses the `:3001` race exits without installing recursive project watchers, so it cannot consume inotify slots or starve the critical `${YACO_HOME:-~/.yaco}/sessions` watcher.
 
@@ -50,8 +51,8 @@ Runtime watchers intentionally start only after the port bind succeeds. A duplic
 The WebSocket server handles upgrade requests at `/ws/terminal/:name`.
 
 Flow:
-1. Validate origin against allowlist
-2. Validate session name against `[a-zA-Z0-9_.-]+`
+1. Check `Host` and `Origin`
+2. Check the session name: `[a-zA-Z0-9_.-]+`, and no `-` at the start
 3. Parse `cols`, `rows`, and validated attach-time terminal palette params (`fg`, `bg`, `cursor`)
 4. Call `attachSession(name, cols, rows)` to get a PTY handle. `attachSession` calls `assertCanSpawn()` from `pty-capacity.ts` and spawns a new `tmux attach-session` client for shell and agent sessions alike. The socket is paused until the handlers of steps 9–12 are there, so input that arrives during the attach is not lost
 5. Each socket owns one `TerminalConnection` record; `cleanupConnection()` is the single path that disposes subs, calls `releasePty()`, and removes the record — `proc.onExit`, `ws.on('close')`, `ws.on('error')`, and shutdown all route through it
@@ -141,9 +142,16 @@ does not disable MediaRecorder capture.
 | `WORKFLOW_PORT` | `3001` | Server listen port |
 | `WORKFLOW_CORS_ORIGINS` | unset | Comma-separated allowed origins (overrides private-network defaults) |
 | `YACO_ALLOWED_HOSTNAMES` | unset | Comma-separated hostnames trusted in addition to loopback, `.local`, and private-LAN addresses — how you reach the app under a LAN or tailnet name. A leading dot allows the subdomains of a domain (`.example.ts.net`), not the domain itself; a bare `.` is dropped with a warning. For origins, ignored when `WORKFLOW_CORS_ORIGINS` is set. The server answers only to these names and to IP addresses. Also read by the Vite dev server for `server.allowedHosts` |
+| `YACO_HOME` | `~/.yaco` | Runtime state root |
+| `YACO_PATH`, `YACO_BIN_DIR` | unset | The `yaco` that the server runs: the file `YACO_PATH`, else `$YACO_BIN_DIR/yaco`, else the first one on `PATH` |
+| `TZ` | zone of the computer | When it is set, schedules keep this zone and do not follow a change of the computer |
+| `SHELL` | `bash` | The shell of a new shell session |
 | `CODEX_HOME` | `~/.codex` | Optional Codex state root. `yaco-codex-transcribe` reads `auth.json` on each inspection/request; YACO never refreshes tokens or writes this file. |
 | `GROQ_API_KEY` | unset | Groq API key for Groq STT + formatter and the read-back **spoken rewrite**. It is not required for Codex raw transcription. TTS itself (edge-tts) is keyless, so read-back works without it (raw text). Set in `server/.env` |
 | `GROQ_TRANSCRIPTION_MODEL` | `whisper-large-v3-turbo` | Whisper model for speech-to-text |
 | `GROQ_FORMATTER_MODEL` | unset | Optional single LLM formatter override. Ignored when `VOICE_FORMATTER_MODELS` is set; otherwise the built-in chain starts with `openai/gpt-oss-120b` |
+| `VOICE_FORMATTER_MODELS` | built-in chain | Comma-separated Groq models for the transcript formatter |
+| `VOICE_FORMATTER_BASE_URL`, `AUTOCOMPLETE_BASE_URL` | `https://api.groq.com/openai/v1` | Base URL of an OpenAI-compatible API for the formatter with the spoken rewrite, and for inline suggestions |
+| `AUTOCOMPLETE_MODELS` | built-in chain | Comma-separated models for inline suggestions; `AUTOCOMPLETE_MODEL` names one |
 | `VOICE_TTS_VOICE` | `zh-CN-XiaoxiaoNeural` | edge-tts neural voice for notification read-back. The `*MultilingualNeural` voices return empty audio from the endpoint — use a standard neural voice |
 | `VOICE_SPEAK_MODELS` | unset | Comma-separated Groq models for the spoken paraphrase (quality-first); falls back to a built-in chain led by `openai/gpt-oss-120b` (small/fast models translate 中文→English) |

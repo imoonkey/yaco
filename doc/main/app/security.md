@@ -45,7 +45,7 @@ The file content endpoint (`PUT /api/files/:project/content`) validates the targ
 
 ## HTML in the Page
 
-Text of a file, an agent or a diagram that becomes HTML goes through `sanitizeHtml` directly before it enters the page: the Markdown preview, the chat and the Mermaid diagrams. It drops scripts, event handlers, `javascript:` and `data:` links, frames, forms, `name`, and in documents also styles. A `target` always gets `rel="noopener noreferrer"`, and the preview opens each link itself, in a new tab. The HTML file preview does not use it: it runs in a sandboxed frame with an origin of its own. All other text goes through React or CodeMirror, which escape it. The only other HTML is the set of file icons that ships with the app.
+Text of a file, an agent or a diagram that becomes HTML goes through `sanitizeHtml` directly before it enters the page: the Markdown preview, the chat and the Mermaid diagrams. It drops scripts, event handlers, `javascript:` and `data:` links, frames, forms, and popover and command attributes, and in documents also styles and `name`. A `target` always gets `rel="noopener noreferrer"`, and the preview opens each link itself, in a new tab. The HTML file preview does not use it: it runs in a sandboxed frame with an origin of its own. All other text goes through React or CodeMirror, which escape it. The only other HTML is the set of file icons that ships with the app.
 
 **Code path**: `ui/src/lib/sanitizeHtml.ts`
 

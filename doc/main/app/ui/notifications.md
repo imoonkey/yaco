@@ -84,9 +84,8 @@ Recompute triggers: session fs-watch, task fs-watch, pin change
 User-interrupted idles are deliberately **silent**. The CLI reconciler marks
 only interrupt-derived `idle` corrections with `idleReason:'interrupted'`; the
 engine skips live `session_idle` edge creation for that generation, boot
-reconciliation does not create a missing idle event for it, and the projector /
-legacy progress scanner defensively hide only the current interrupted idle
-generation. Older normal idle history for the same session remains visible.
+reconciliation does not create a missing idle event for it, and the projector
+hides only the current interrupted idle generation. Older normal idle history for the same session remains visible.
 
 **Boot reconciliation.** An empty cache cannot mean "no edges happened" — a
 crash/block while the server was down must surface. On startup the engine treats
@@ -210,8 +209,7 @@ Stop, as the status does.
 
 ## SSE Delivery — `notify.ts`
 
-The SSE registry is unchanged transport; the inbox dispatch is gone. Current
-exports:
+Exports:
 
 - `broadcastAttention(snapshot)` — pushes the live part of the projected
   `AttentionSnapshot` as an `attention` SSE event: the body of
@@ -225,9 +223,6 @@ exports:
   these mutations also pushes the snapshot.
 - `emitRefresh(channel, scopes?)` — lightweight refresh signal without content; `scopes` names the projects that changed.
 - `addSSEClient` / `removeSSEClient` — registry for `/api/notifications/stream`.
-
-There is no `emitNotification`, no `dispatch()`, no `notification` per-item SSE
-event, and no `notifications:changed` event anymore.
 
 ## Client Consumer — `useAttention`
 
@@ -258,10 +253,6 @@ event, and no `notifications:changed` event anymore.
   POSTs `/attention/dismiss` with the row's `{project,kind,key,generation}`; on
   204 it optimistically drops the row + decrements the badge, on 409 it silently
   refetches (the row resolved/re-entered between render and click).
-
-The deleted `useSessionUnreadState` (capped unread counts + visibility
-auto-advance) and the inbox role of `useNotifications` are gone — their watermark
-store is now the server-side REVIEW ack.
 
 ## Web Push
 
@@ -371,7 +362,7 @@ Escape to dismiss.
 
 ## Voice read-back (TTS)
 
-Speaks the surfaced notification aloud when the app is foreground — the output
+Speaks the surfaced notification aloud — the output
 half of voice (STT input is `useVoice`; -> See: [../frontend/hooks.md](../frontend/hooks.md#usevoicets)).
 **Server-first neural** with a browser fallback: the notice is paraphrased into
 natural spoken text (Groq) and synthesized with a neural voice (edge-tts), played
@@ -390,9 +381,7 @@ on no audio path at all:         toast still shows, silent        [silent]
 ```
 
 - **Trigger.** `App.tsx` passes `onSpeak = speak(speechTextFor(items))` to
-  `useAttention`, which calls it only in `surfaceInterrupts`' visible branch — so
-  read-back fires exactly where a toast does (spoken == toasted), never for a
-  hidden/backgrounded tab. ACT + REVIEW interrupts speak; FYI never interrupts.
+  `useAttention`, which calls it for each batch that it surfaces, also in a hidden tab. ACT + REVIEW interrupts speak; FYI never interrupts.
 - **What it says.** `speechTextFor`: single item → `"<stateLabel>. <notice>"`
   (empty notice → just the label, e.g. `Crashed (exit 1)`); a burst → a count
   summary (`"N agents need your attention"`), never N messages.

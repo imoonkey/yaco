@@ -25,9 +25,9 @@ Source-of-truth boundaries for the workflow system's data.
 | Task graph | Source artifact | `.yaco/plan/tasks/**/tasks.json` | Tasks API → Frontend |
 | Task artifact bundles | Source artifact | `.yaco/plan/all/**` with `.yaco/plan/{active,backlog,archive}` symlink views | Editor, design skills (opaque doc folders — not parsed by the server) |
 | Attention feed | Server projection | `events.jsonl` + ack/clear watermarks + live snapshot | Attention engine → `attention` SSE / `GET /attention/feed` → Frontend |
-| Session list | Server (poller cache) | In-memory | Frontend (via API) |
+| Session list | Server | State files, read for each request | Frontend (via API) |
 | Session status | yaco agent / Workflow shell state + tmux | State files + live tmux checks (incl. `crashed`) | Server poller → Frontend |
-| File tree | Server (cached) | In-memory (server + client) | Frontend |
+| File tree | Filesystem | Live read; client state | Frontend |
 | Git status | git CLI | Live query | Frontend (via API) |
 | Workspace UI state | Frontend | localStorage | Frontend only |
 | Open file drafts | Frontend | In-memory (React state) | Frontend only |
@@ -44,15 +44,16 @@ Filesystem (`projects.json`, `tasks.json`, `events.jsonl`)
 
 ```
 yaco agent state files / Workflow shell state files + tmux
-  → Session poller (30s interval + SSE refresh)
-  → Cached session list
-  → SSE refresh signal on changes
+  → Watcher; the reconciler checks each 60 s, or 8 s while a session starts or works
+  → SSE refresh signal on changes; the client also polls each 30 s
+  → Server reads the state files for each request
   → Frontend re-fetches → UI render
 ```
 
 ## Ownership Rules
 
-- **Server writes**: project registry, attention events (`events.jsonl`, via the attention engine)
+- **`yaco project` writes**: project registry; the server runs it
+- **Server writes**: attention events (`events.jsonl`, via the attention engine)
 - **Frontend writes**: localStorage workspace state, file content (via API), file operations (via API), task mutations (via Tasks API, which spawns `yaco task set|rm|archive --json` and unwraps the envelope)
 - **Agent writes**: tasks (via the same `yaco task` CLI surface)
 - **Neither rewrites the other's owned state directly** — all cross-boundary mutations go through the API
