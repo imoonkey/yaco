@@ -35,7 +35,7 @@ function makeSessionsMgr(sessions: AgentSession[], loaded = true) {
 }
 
 function Harness({ sessions, loaded }: { sessions: AgentSession[]; loaded?: boolean }) {
-  const { sessionsBody } = useWorkspaceSessionSection({
+  const { sessionsActions, sessionsSearch, sessionsBody } = useWorkspaceSessionSection({
     sessionsMgr: makeSessionsMgr(sessions, loaded),
     shownSessions: new Set<string>(),
     focusedSession: '',
@@ -49,7 +49,7 @@ function Harness({ sessions, loaded }: { sessions: AgentSession[]; loaded?: bool
     refreshSessions: vi.fn<() => Promise<void>>(),
   })
 
-  return <>{sessionsBody}</>
+  return <>{sessionsActions}{sessionsSearch}{sessionsBody}</>
 }
 
 describe('useWorkspaceSessionSection', () => {
@@ -72,6 +72,12 @@ describe('useWorkspaceSessionSection', () => {
     expect(screen.queryByText('No live sessions')).toBeNull()
     rerender(<Harness sessions={[]} />)
     expect(screen.getByText('No live sessions')).toBeTruthy()
+  })
+
+  it('takes the keys in the session search when it opens', () => {
+    render(<Harness sessions={[makeSession('codex-a', 'idle')]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search sessions' }))
+    expect(document.activeElement).toBe(screen.getByPlaceholderText('Search live sessions...'))
   })
 
   it('keeps an inline rename draft when a starting session becomes idle', () => {

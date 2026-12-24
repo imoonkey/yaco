@@ -1,6 +1,8 @@
+import type { Ref } from 'react'
 import { PanelSearchBox } from './PanelSearchBox'
 
 export function SessionSearchBox({
+  ref,
   value,
   placeholder,
   resultCount,
@@ -9,6 +11,7 @@ export function SessionSearchBox({
   onChange,
   onClear,
 }: {
+  ref?: Ref<HTMLInputElement>
   value: string
   placeholder: string
   resultCount: number
@@ -21,6 +24,7 @@ export function SessionSearchBox({
 
   return (
     <PanelSearchBox
+      ref={ref}
       value={value}
       placeholder={placeholder}
       countLabel={hasQuery ? `${resultCount}/${totalCount}` : undefined}
