@@ -123,6 +123,21 @@ describe('server WebSocket upgrade routing', () => {
     ws.close()
   })
 
+  it('answers a resize with an empty message', async () => {
+    const name = `resize-answer-${process.pid}`
+    tmux('new-session', '-d', '-s', name, 'cat')
+    try {
+      const ws = await connect(`/ws/terminal/${name}`)
+      const messages: string[] = []
+      ws.on('message', data => messages.push(data.toString()))
+      ws.send(JSON.stringify({ type: 'resize', cols: 80, rows: 24 }))
+      await vi.waitFor(() => expect(messages).toContain(''), { timeout: 4_000 })
+      ws.close()
+    } finally {
+      tmux('kill-session', '-t', name)
+    }
+  }, 15_000)
+
   it('keeps the input that arrives while a shell session attaches', async () => {
     const name = `early-input-${process.pid}`
     tmux('new-session', '-d', '-s', name, 'cat')

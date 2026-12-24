@@ -17,6 +17,8 @@ export const PUSH_DELAY_MS = 5_000
 interface Pending {
   shownOn: Set<string>
   timer: ReturnType<typeof setTimeout>
+  /** Its delivery runs: another name of the session makes no second push. */
+  sending: boolean
 }
 
 /** Sends `item` to every device whose endpoint is not in `shownOn`. The set is live:
@@ -49,7 +51,7 @@ export class PushQueue {
     }
     for (const [generation, item] of actionable) {
       if (!item.interrupt || this.pending.has(generation)) continue
-      this.pending.set(generation, { shownOn: new Set(), timer: this.schedule(generation) })
+      this.pending.set(generation, { shownOn: new Set(), timer: this.schedule(generation), sending: false })
     }
   }
 
@@ -64,7 +66,7 @@ export class PushQueue {
   /** The session of an item has another name now. */
   rename(from: string, to: string): void {
     const entry = this.pending.get(from)
-    if (!entry) return
+    if (!entry || entry.sending) return
     this.drop(from, entry)
     this.pending.set(to, { ...entry, timer: this.schedule(to) })
   }
@@ -87,7 +89,10 @@ export class PushQueue {
       const item = pushItems(snapshot).find((i) => i.generation === generation)
       const entry = this.pending.get(generation)
       if (snapshot.hidden.includes(generation)) hidden = entry
-      if (item && entry) await this.deliver(item, entry.shownOn)
+      if (item && entry) {
+        entry.sending = true
+        await this.deliver(item, entry.shownOn)
+      }
     } finally {
       this.pending.delete(generation)
     }

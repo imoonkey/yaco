@@ -148,7 +148,7 @@ beforeEach(() => {
       wsInstances.push(this)
       setTimeout(() => {
         this.onopen?.(new Event('open'))
-        this.onmessage?.({ data: '' } as MessageEvent) // The repaint of tmux.
+        this.onmessage?.({ data: 'repaint' } as MessageEvent) // The repaint of tmux.
       }, 0)
     }
     send(data: string) { wsSends.push(data) }
@@ -599,6 +599,62 @@ describe('Terminal in a page that was in the background', () => {
     expect(wsSends.map(s => JSON.parse(s).type)).toEqual(['resize'])
     expect(wsInstances).toHaveLength(1)
   })
+
+  it('replaces a socket that does not answer that write, and sends the paste of the meantime there', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" sendTextKey={0} />)
+    vi.advanceTimersByTime(0)
+    setHidden(true)
+    setHidden(false)
+    wsInstances[0].onmessage?.({ data: 'output from before the sleep' } as MessageEvent)
+    setHidden(true)
+    setHidden(false)
+    rerender(<Terminal sessionName="session-a" sendTextKey={1} sendText="paste" />)
+    vi.advanceTimersByTime(4_999)
+    expect(wsInstances).toHaveLength(1)
+    expect(wsSends.some(s => s.includes('paste'))).toBe(false)
+    vi.advanceTimersByTime(1)
+    expect(wsInstances).toHaveLength(2)
+    vi.advanceTimersByTime(1)
+    expect(wsSends.filter(s => s.includes('paste'))).toHaveLength(1)
+  })
+
+  it('checks a pane that was hidden when it is shown', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" />)
+    vi.advanceTimersByTime(0)
+    rerender(<Terminal sessionName="session-a" visible={false} />)
+    vi.advanceTimersByTime(60_000)
+    rerender(<Terminal sessionName="session-a" visible />)
+    vi.advanceTimersByTime(5_000)
+    expect(wsInstances).toHaveLength(2)
+  })
+
+  it('waits for the answer while output comes', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    vi.advanceTimersByTime(0)
+    setHidden(true)
+    setHidden(false)
+    for (let i = 0; i < 5; i++) {
+      vi.advanceTimersByTime(4_000)
+      wsInstances[0].onmessage?.({ data: 'output' } as MessageEvent)
+    }
+    expect(wsInstances).toHaveLength(1)
+    vi.advanceTimersByTime(5_000)
+    expect(wsInstances).toHaveLength(2)
+  })
+
+  it('keeps a socket that answers', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    vi.advanceTimersByTime(0)
+    setHidden(true)
+    setHidden(false)
+    wsInstances[0].onmessage?.({ data: '' } as MessageEvent)
+    vi.advanceTimersByTime(30_000)
+    expect(wsInstances).toHaveLength(1)
+  })
 })
 
 describe('Terminal that becomes visible while the user types elsewhere', () => {
@@ -733,7 +789,8 @@ describe('Input while the socket is not open', () => {
     ws.readyState = 1
     ws.onopen?.(new Event('open'))
   }
-  const repaint = () => wsInstances.at(-1)!.onmessage?.({ data: '' } as MessageEvent)
+  const message = (data: string) => wsInstances.at(-1)!.onmessage?.({ data } as MessageEvent)
+  const repaint = () => message('repaint')
   const close = () => {
     const ws = wsInstances.at(-1)!
     ws.readyState = 3
@@ -756,6 +813,8 @@ describe('Input while the socket is not open', () => {
     open()
     pressLeft()
     expect(sent(), 'an open socket is not yet an attached terminal').toEqual([])
+    message('')
+    expect(sent(), 'an answer to a resize can come before tmux draws').toEqual([])
     repaint()
     expect(sent()).toEqual(['input:\x1bOD', 'text-paste:dictated', 'input:\x1bOD', 'input:\x1bOD'])
   })
@@ -785,7 +844,7 @@ describe('Input while the socket is not open', () => {
     vi.advanceTimersByTime(3_000)
     pressLeft()
     wsInstances[0].readyState = 1
-    late?.({ data: '' } as MessageEvent)
+    late?.({ data: 'repaint' } as MessageEvent)
     expect(sent()).toHaveLength(1)
   })
 

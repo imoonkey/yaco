@@ -526,6 +526,44 @@ describe('refetch of open files', () => {
     expect(content()).toBe('mine')
   })
 
+  it.each(['first read', 'read of an opened tab'])('a late 404 of the %s does not hide the content of a later read', async (kind) => {
+    const pending: Array<(status: number, body?: unknown) => void> = []
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(res => {
+      pending.push((status, body) => res({ ok: status === 200, status, json: () => Promise.resolve(body) }))
+    })))
+    const { result } = mount(['a.ts'])
+    if (kind === 'read of an opened tab') {
+      await act(async () => { pending.shift()!(200, { content: 'zero', revision: 1 }) })
+      act(() => { result.current.fetchForTab('a.ts') })
+    }
+    act(() => { sseCallback!() })
+    const early = pending.shift()!
+    const later = pending.shift()
+    await act(async () => { later?.(200, { content: 'good', revision: 2 }) })
+    await act(async () => { early(404) })
+    await act(async () => { pending.shift()?.(200, { content: 'good', revision: 2 }) })
+    expect(result.current.files['a.ts']).toMatchObject({ serverContent: 'good', status: 'clean' })
+  })
+
+  it('a worktree switch cancels the reads of the worktree before', () => {
+    const signals: AbortSignal[] = []
+    vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => { signals.push(init.signal!); return new Promise(() => {}) }))
+    const { rerender } = mount(['a.ts'])
+    rerender({ wt: '/wt/B' })
+    expect(signals.map(s => s.aborted)).toEqual([true, false])
+  })
+
+  it('a read that ended leaves no listener behind', async () => {
+    const add = vi.spyOn(AbortSignal.prototype, 'addEventListener')
+    const { pending } = await setup()
+    act(() => { sseCallback!() })
+    await act(async () => { pending.shift()!('one', 2) })
+    const ends = add.mock.calls.map(([, , options]) => (options as AddEventListenerOptions | undefined)?.signal).filter(s => s != null)
+    expect(ends.length).toBeGreaterThan(0)
+    expect(ends.every(signal => signal.aborted)).toBe(true)
+    add.mockRestore()
+  })
+
   it('reads nothing in a hidden document', async () => {
     const { pending } = await setup()
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)

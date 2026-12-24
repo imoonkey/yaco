@@ -45,6 +45,25 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
     test.describe('desktop', () => {
       test.use({ viewport: { width: 1280, height: 800 } })
 
+      test('a session that is renamed elsewhere keeps its tab, and a new one with the old name does not take it', async ({ page }) => {
+        const tabs = page.locator('[data-testid="group-tab"][data-tab-kind="terminal"]')
+        await page.goto('/')
+        await waitForAppReady(page)
+        await selectProject(page, project.name)
+        await row(page, session.name, false).click()
+        await expect(xterm(page)).toContainText('FAKE AGENT READY')
+        const before = session.name
+        session.rename(`${before}-new`)
+        await expect(tabs).toHaveAttribute('title', `${before}-new`)
+        const other = new FakeSession(project, provider)
+        extra.push(other)
+        other.rename(before)
+        await expect(row(page, before, false)).toBeVisible()
+        await expect(tabs).toHaveCount(1)
+        await expect(tabs).toHaveAttribute('title', `${before}-new`)
+        await expect(xterm(page)).toContainText('FAKE AGENT READY')
+      })
+
       test('from the second switch on nothing loads and nothing attaches, and the focus follows', async ({ page }) => {
         const sockets: string[] = []
         page.on('websocket', ws => { if (ws.url().includes('/ws/terminal/')) sockets.push(ws.url()) })

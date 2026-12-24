@@ -473,6 +473,8 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
         const msg = JSON.parse(str)
         if (msg.type === 'resize') {
           resizePty(proc, msg.cols, msg.rows)
+          // Shows nothing in the terminal, and tells the page that this socket is alive.
+          if (ws.readyState === WebSocket.OPEN) ws.send('')
           return
         }
         if (msg.type === 'terminal-theme') {

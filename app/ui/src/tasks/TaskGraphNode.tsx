@@ -115,7 +115,7 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
   // Group affordances: chevron and progress
   const hasGroupAffordances = task.hasChildren
   const chevronWidth = hasGroupAffordances ? 18 : 0
-  const estimateWidth = task.estimate ? 11 : 0
+  const estimateWidth = task.estimate ? 4 + 7 * task.estimate.length : 0
   const progressText = group ? `${group.progress.done}/${group.progress.total}` : ''
   // Always reserve the right-number column (even when this row has no count) so the
   // metadata rails right-align to the same edge across every row.

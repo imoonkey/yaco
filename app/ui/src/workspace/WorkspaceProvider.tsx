@@ -15,7 +15,7 @@ import { diffTabId, isFileTab, mobilePaneToDock, TASKS_INSTANCE_ID, type LayoutN
 import { useIsMobile, useIsLandscape, useIsTouch } from '../hooks/useIsMobile'
 import { useFileTree, useHistory } from '../hooks/useApi'
 import { useWorkspaceData } from './resources'
-import { resolveSessionClick, resolveOpenBeside, stepSessionMisses, STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
+import { resolveSessionClick, resolveOpenBeside, stepSessionMisses, findRenames, sessionIdsByName, STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
 import {
   collapsePanel as modelCollapsePanel,
   resizeSplitChild as modelResizeSplitChild,
@@ -33,7 +33,7 @@ import {
 } from './panelLayoutModel'
 import { toast } from 'sonner'
 import { showChatEnd } from '../chat/sessionStore'
-import type { Project } from '../types'
+import type { AgentSession, Project } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './visibility'
 import type { AttentionBadge, AttentionTaskIds } from '../hooks/useAttention'
@@ -236,15 +236,22 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   // session absent from the live handles for 2 polls closes its terminal pane(s) →
   // the session goes to History. It counts answers, not changes of the session list:
   // the second answer without the session is often equal to the first.
-  const reconcileSessions = useCallback((live: Set<string>) => {
-    const bindings = bindingsRef.current
+  // A session that another window or the CLI renamed keeps its terminal.
+  const sessionIdsRef = useRef<ReadonlyMap<string, string>>(new Map())
+  const reconcileSessions = useCallback((sessions: AgentSession[]) => {
+    const ids = sessionIdsByName(sessions, sessionIdsRef.current)
+    const renames = findRenames(new Set(Object.values(bindingsRef.current)), sessionIdsRef.current, ids)
+    sessionIdsRef.current = ids
+    for (const [from, to] of renames) renameBoundTerminals(from, to)
+    const live = new Set(sessions.map(s => s.name))
+    const bindings = Object.fromEntries(Object.entries(bindingsRef.current).filter(([, session]) => !renames.has(session)))
     const bound = new Set(Object.values(bindings).filter(Boolean))
     const { next, dead } = stepSessionMisses(missRef.current, bound, live)
     missRef.current = next
     for (const [id, session] of Object.entries(bindings)) {
       if (dead.includes(session)) closeGroupTab(groupForInstance(id), id, true)
     }
-  }, [closeGroupTab, groupForInstance])
+  }, [closeGroupTab, groupForInstance, renameBoundTerminals])
 
   // Single shared resources: one git poller, one sessions poller + manager.
   // Sessions take the BASE projectPath (new-session cwd), decoupled from the

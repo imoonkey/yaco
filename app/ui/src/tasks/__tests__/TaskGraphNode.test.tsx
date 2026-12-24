@@ -44,6 +44,16 @@ function renderNode(props: { isAttentionBlocked?: boolean; isAttentionDone?: boo
   )
 }
 
+describe('TaskGraphNode — estimate', () => {
+  it.each(['m', 'xs'])('keeps the title clear of the estimate "%s"', (estimate) => {
+    const { container } = renderNode({ taskOver: { estimate } })
+    const [badge, title] = [...container.querySelectorAll('text')]
+    expect(badge.textContent).toBe(estimate)
+    const gap = Number(title.getAttribute('x')) - Number(badge.getAttribute('x'))
+    expect(gap).toBeGreaterThanOrEqual(estimate.length * 7 + 4)
+  })
+})
+
 describe('TaskGraphNode — attention chips', () => {
   it('renders a blocked chip for a task_blocked in needs-you', () => {
     const { container } = renderNode({ isAttentionBlocked: true })
