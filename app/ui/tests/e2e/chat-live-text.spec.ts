@@ -105,7 +105,7 @@ for (const phone of [true, false]) {
         second.log()
         await expect(preview(page)).toHaveCount(0)
         session.hook('Stop', 'A')
-        await expect(chat(page).getByRole('status')).toHaveText('')
+        await expect(page.getByTestId('chat-working')).toHaveText('')
         const frames = await stop()
         expectOnce(frames, words)
         const changes = frames.flatMap((frame, i) => (i > 0 && frames[i - 1]!.preview && !frame.preview ? [[frames[i - 1]!, frame] as const] : []))
