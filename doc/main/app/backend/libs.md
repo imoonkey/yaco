@@ -226,7 +226,7 @@ Watches a directory tree and reports the path of each change.
 - **Linux**: one `fs.watch` (inotify watch) for each directory that is not ignored. The watch of a directory reports its files. `watchTree` sets the watch, then reads the directory, so no entry is lost between the two.
 - A `rename` event closes the old watch of that name, and a directory at that path gets a new one. The entries of a new directory are reported as changes.
 - Events are lost when the queue of the kernel is full, and Node does not tell. One second after an event, the watcher reads that directory again and adds each subdirectory without a watch.
-- When no inotify watch is left (`fs.inotify.max_user_watches`), it logs one warning for each project. The directories with a watch continue to work.
+- When no inotify watch is left (`fs.inotify.max_user_watches`), it logs one warning for each scan of a project, and the directories with a watch continue to work. A worktree whose root has no watch tries and logs again at each request.
 - **Other systems**: chokidar v3, which uses one FSEvents stream on macOS.
 - `isCurrent()` compares the device, inode and creation time of the root with those at the start.
 
