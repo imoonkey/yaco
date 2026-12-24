@@ -17,6 +17,7 @@ import {
   followOutput,
   DEFAULT_MAX_LIFETIME_MS,
   type FollowEndReason,
+  type FollowFrame,
 } from "../../lib/core/agent/providers/follow.ts";
 import { wentOn } from "../../lib/core/agent/providers/last-turn.ts";
 import type { AgentOutputEvent, OutputCursor, ProviderOutput } from "../../lib/core/agent/providers/types.ts";
@@ -143,6 +144,11 @@ export function parseOutputFollowArgs(args: string[]): OutputFollowArgs {
   return { handle, cursor, offset };
 }
 
+/** A frame as one line for any reader: `node:readline` also ends a line at U+2028 and
+ *  U+2029, which JSON leaves as they are. */
+const frameLine = (frame: FollowFrame): string =>
+  `${JSON.stringify(frame).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029")}\n`;
+
 export async function runOutputFollow(
   args: OutputFollowArgs,
   writer: FrameWriter,
@@ -178,7 +184,7 @@ export async function runOutputFollow(
     sourcePath,
     startOffset: args.offset ?? cursor.offset,
     classify: (line) => output.classifyLine(line),
-    emit: (frame) => writer.write(JSON.stringify(frame) + "\n"),
+    emit: (frame) => writer.write(frameLine(frame)),
     maxLifetimeMs: args.maxLifetimeMs ?? envMaxLifetimeMs(),
     signal,
   });

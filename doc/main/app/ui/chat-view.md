@@ -71,7 +71,7 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 
 **Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". Closed, it is grey and gives only the counts. It opens to its calls, and a call opens to its input and result, with the exit code and duration when the log has them. A group of one call opens directly to them. A `thought` is a closed row of the group and does not part it. Open rows are kept by call, because an older page can extend a group at its top. A group draws again only when its calls, results or open rows change, because each new item draws the list again. Typed text and the [live text](#live-text) do not draw the list of the log again (`Blocks`). A result is matched to its call by id, and is dropped if the call is not loaded.
 
-**A call that may not have run** is not said to be done: the group says "Requested 1 command", not "Ran". That is a call with no result, and a failed one with no exit code: it can have been declined, blocked or invalid. A call with no result says "No result yet" while its turn goes on, and "No result" after that. Some calls never get one: Codex logs `ImageView` and `clock.sleep` with none.
+**A call that may not have run** is not said to be done: the group says "Requested 1 command", not "Ran". That is a call with no result, and a failed one with no exit code: it can have been declined, blocked or invalid. A call with no result says "No result yet" while its turn goes on, and "No result" after that.
 
 **A call that runs** is "Running 1 command", or "Ran 2 commands, running 1". The log cannot tell this: the ids come from [what the agent does now](#what-the-agent-does-now).
 

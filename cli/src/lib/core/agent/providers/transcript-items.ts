@@ -241,6 +241,10 @@ function claudeUserText(raw: string): ChatContent[] {
   if (text.startsWith("<local-command-stdout>")) {
     return message("notice", stripAnsi(tagText(text, "local-command-stdout")));
   }
+  if (text.startsWith("<bash-input>")) return message("user", `! ${tagText(text, "bash-input")}`);
+  if (text.startsWith("<bash-stdout>")) {
+    return message("notice", stripAnsi([tagText(text, "bash-stdout"), tagText(text, "bash-stderr")].filter(Boolean).join("\n")));
+  }
   if (text.startsWith("<task-notification>")) {
     return message("notice", unescapeXml(tagText(text, "summary")));
   }
@@ -465,26 +469,26 @@ function codexMcpCall(item: Json): ChatContent[] {
     item.id, "other", `${required(item.server)}.${required(item.tool)}`, fieldSummary(item.arguments), fieldLines(item.arguments),
   );
   if (item.error) return [call, toolResult(item.id, item.error.message ?? fieldText(item.error), true)];
-  if (!item.result) return [call];
-  return [call, toolResult(item.id, blockText(item.result.content), item.result.isError === true)];
+  return [call, toolResult(item.id, blockText(item.result?.content), item.status === "failed" || item.result?.isError === true)];
 }
 
-/** A built-in extension: its `kind` names it, its other fields are arguments. */
+/** A built-in extension: its `kind` names it, its other fields are arguments. `result` is
+ *  the data of a picture. */
 function codexExtension(item: Json): ChatContent[] {
-  const { type: _type, id, kind, results, ...input } = item;
-  const call = toolCall(id, "other", kind, input.query || fieldSummary(input), fieldLines(input));
-  if (!Array.isArray(results)) return [call];
-  const text = results.map((r) => [r.title, r.url, r.snippet].filter(Boolean).join("\n")).join("\n\n");
-  return [call, toolResult(id, text, false)];
+  const { type: _type, id, kind, results, result: _result, ...input } = item;
+  const call = toolCall(id, "other", kind, fieldSummary({ ...input, query: input.query || undefined }), fieldLines(input));
+  const text = (Array.isArray(results) ? results : [])
+    .map((r) => [r.title, r.url, r.snippet].filter(Boolean).join("\n")).join("\n\n");
+  return [call, toolResult(id, text, input.status === "failed")];
 }
 
 function codexCollabCall(item: Json): ChatContent[] {
   const { type: _type, id, tool, status, agents_states: states, ...input } = item;
   const call = toolCall(id, "other", tool, input.prompt ?? "", fieldLines(input));
-  if (present(states).length === 0) return [call];
   return [call, toolResult(id, fieldLines(states), status === "failed")];
 }
 
+/** Codex logs a call when it is complete, so each one has a result, if only an empty one. */
 function codexItem(item: Json): ChatContent[] {
   switch (item?.type) {
     case "UserMessage":
@@ -505,7 +509,7 @@ function codexItem(item: Json): ChatContent[] {
       return codexExtension(item);
     case "ImageView": {
       const path = localPath(item.path);
-      return [toolCall(item.id, "read", "View image", path, path, path)];
+      return [toolCall(item.id, "read", "View image", path, path, path), toolResult(item.id, "", false)];
     }
     case "SubAgentActivity":
       return codexSubAgent(item);
@@ -518,12 +522,32 @@ function codexItem(item: Json): ChatContent[] {
   }
 }
 
+/** Codex before 0.147 logged an item as an event of its own, with the fields of the item. */
+const CODEX_OLD_ITEMS = new Map<string, object>([
+  ["user_message", { type: "UserMessage" }],
+  ["agent_message", { type: "AgentMessage" }],
+  ["exec_command_end", { type: "CommandExecution" }],
+  ["patch_apply_end", { type: "FileChange" }],
+  ["web_search_end", { type: "Extension", kind: "web.search" }],
+  ["context_compacted", { type: "ContextCompaction" }],
+]);
+
+/** The item that a record completes, if any. */
+function codexItemOf({ type, payload }: Json): Json {
+  if (type !== "event_msg") return undefined;
+  if (payload?.type === "item_completed") return payload.item;
+  const old = CODEX_OLD_ITEMS.get(payload?.type);
+  if (!old) return undefined;
+  const { call_id: id, message: content, ...fields } = payload;
+  return { ...fields, content, ...old, id };
+}
+
 function codexContents(e: Json): ChatContent[] {
   if (e.type !== "event_msg") return [];
   const payload = e.payload;
+  const item = codexItemOf(e);
+  if (item) return codexItem(item);
   switch (payload?.type) {
-    case "item_completed":
-      return codexItem(payload.item);
     case "task_complete":
       return turnEnd(payload.duration_ms);
     case "turn_aborted":
@@ -540,7 +564,7 @@ function codexContents(e: Json): ChatContent[] {
 const CODEX_TEXTS = new Set(["AgentMessage", "Plan", "Reasoning"]);
 
 function codexLink(e: Json): LineLink {
-  const item = e.payload?.item;
+  const item = codexItemOf(e);
   if (CODEX_TEXTS.has(item?.type)) return { cwd: null };
   return item?.type === "CommandExecution" && typeof item.cwd === "string" ? { cwd: localPath(item.cwd) } : {};
 }

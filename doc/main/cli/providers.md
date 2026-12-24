@@ -295,7 +295,8 @@ Contract details:
   `preview = collapseWhitespace(text).slice(0, N)`. Path resolution reuses the
   `output` log-path helpers (`resolveClaudeLogPath` / `resolveCodexLogPath`)
   and the pending-session guard.
-- **Event-loop budget.** The scan yields every 256 KB consumed, and `--role` /
+- **Event-loop and memory budget.** The log is read in chunks of 256 KB (`readLines` in
+  `providers/output.ts`) with a yield between them, and `--role` /
   `--type` are applied as it goes so only kept rows are materialized. Bytes, not
   lines: a real 38 MB log here is 854 records, sixteen of them over a megabyte.
   What that cannot bound is one record's own parse — measured 2 ms for a 1.36 MB
@@ -518,6 +519,8 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | another `user` with `isMeta`, or with `isCompactSummary` | none |
 | `user` starting `<command-name>` or `<command-message>` | `user` `/x <args>` |
 | `user` starting `<local-command-stdout>` | `notice`, ANSI stripped; none if empty |
+| `user` starting `<bash-input>` | `user` `! <command>`: the user ran it with `!` |
+| `user` starting `<bash-stdout>` | `notice` with its output and errors, ANSI stripped; none if empty |
 | `user` starting `<task-notification>` | `notice` with its `<summary>` |
 | `user` starting `[Request interrupted by user` | `interrupted` |
 | `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file has none: its content is the input of the call. `exitCode` when the first line of an error is "Exit code N" |
@@ -531,7 +534,8 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `system` / `turn_duration` | `turn_end` |
 | `attachment` / `read_truncation_notice` | `info` with the lines that were read |
 
-**Codex records** (`event_msg` only; `response_item` repeats them with injected context)
+**Codex records** (`event_msg` only; `response_item` repeats them with injected context).
+A call is logged when it is complete, so each `tool` has a `tool_result`, if only an empty one.
 
 | Record | Items |
 |---|---|
@@ -539,13 +543,14 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `item_completed` / `Reasoning` | `thought` with its summary; none without one |
 | `item_completed` / `CommandExecution` | `tool` (run, without the `bash -lc` wrapper) + `tool_result` with `exitCode` and `durationMs`; error if the exit code is not 0. A declined one has no output or code: its text is the status |
 | `item_completed` / `FileChange` | `tool` (edit; file names) + `tool_result` with one `diff` of all files, each under a heading. An added or deleted file counts all its lines |
-| `item_completed` / `McpToolCall`, `Extension`, `ImageView`, `CollabAgentToolCall` | `tool`, + `tool_result` when there is a result |
+| `item_completed` / `McpToolCall`, `Extension`, `ImageView`, `CollabAgentToolCall` | `tool` + `tool_result`. The data of a generated picture is left out; its path is an argument |
 | `item_completed` / `ContextCompaction` | `notice` "Conversation compacted" |
 | `item_completed` / `SubAgentActivity` | `info` when it starts, completes or is interrupted; none for `interacted`, the talk between agents |
 | `item_completed` / another type | `info` "Not shown: <type>" |
 | `task_complete` | `turn_end` when it has `duration_ms` |
 | `turn_aborted` | `interrupted` when that is the reason, else `notice` |
 | `error` | `notice` with the message |
+| `user_message`, `agent_message`, `context_compacted`, `exec_command_end`, `patch_apply_end`, `web_search_end` | up to the first builds of Codex 0.147, as the item of today. No record is logged in both forms. From 0.129 on, a command of that time is only in a `response_item` and is not shown. A turn that was taken back (`thread_rolled_back`) stays |
 
 A path can be a `file:` URL; items have the plain path. Every other record gives none:
 bookkeeping, settings, file history, `pr-link`, and records of sub-agents. Codex logs a command when it completes, so a running
