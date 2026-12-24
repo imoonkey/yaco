@@ -522,6 +522,13 @@ function codexItem(item: Json): ChatContent[] {
   }
 }
 
+/** Codex before 0.147 logged a call as an event of its own, with the fields of the item. */
+const CODEX_OLD_CALLS = new Map<string, object>([
+  ["exec_command_end", { type: "CommandExecution" }],
+  ["patch_apply_end", { type: "FileChange" }],
+  ["web_search_end", { type: "Extension", kind: "web.search" }],
+]);
+
 function codexContents(e: Json): ChatContent[] {
   if (e.type !== "event_msg") return [];
   const payload = e.payload;
@@ -536,8 +543,19 @@ function codexContents(e: Json): ChatContent[] {
         : message("notice", `Turn stopped: ${payload.reason}`);
     case "error":
       return message("notice", payload.message);
-    default:
-      return [];
+    // These three are of Codex before 0.147 too.
+    case "user_message":
+      return codexUserText(payload.message);
+    case "agent_message":
+      return message("assistant", payload.message);
+    case "context_compacted":
+      return [COMPACTED];
+    default: {
+      const call = CODEX_OLD_CALLS.get(payload?.type);
+      if (!call) return [];
+      const { call_id: id, ...fields } = payload;
+      return codexItem({ ...fields, ...call, id });
+    }
   }
 }
 

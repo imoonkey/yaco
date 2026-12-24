@@ -549,6 +549,7 @@ A call is logged when it is complete, so each `tool` has a `tool_result`, if onl
 | `task_complete` | `turn_end` when it has `duration_ms` |
 | `turn_aborted` | `interrupted` when that is the reason, else `notice` |
 | `error` | `notice` with the message |
+| `user_message`, `agent_message`, `context_compacted`, `exec_command_end`, `patch_apply_end`, `web_search_end` | before Codex 0.147, as the item of today. No log has both forms. From 0.130 to 0.146 a command is only in a `response_item` and is not shown. A turn that was taken back (`thread_rolled_back`) stays |
 
 A path can be a `file:` URL; items have the plain path. Every other record gives none:
 bookkeeping, settings, file history, `pr-link`, and records of sub-agents. Codex logs a command when it completes, so a running

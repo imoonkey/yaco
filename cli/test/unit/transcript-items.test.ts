@@ -556,6 +556,32 @@ describe("codex records", () => {
     expect(codexEvent({ type: "task_complete", last_agent_message: "Done." })).toEqual([]);
   });
 
+  it("the records of Codex before 0.147", () => {
+    expect(codexEvent({ type: "user_message", message: "Fix it\n", images: [], local_images: [], text_elements: [] }))
+      .toEqual([{ kind: "user", text: "Fix it" }]);
+    expect(codexEvent({ type: "agent_message", message: "Done.", phase: "final_answer", memory_citation: null }))
+      .toEqual([{ kind: "assistant", text: "Done." }]);
+    expect(codexEvent({
+      type: "exec_command_end", call_id: "call_1", process_id: "1", turn_id: "n-1", command: ["/bin/bash", "-lc", "ls"], cwd: "/r",
+      parsed_cmd: [], source: "agent", stdout: "", stderr: "", aggregated_output: "a.ts\n", exit_code: 0,
+      duration: { secs: 1, nanos: 0 }, formatted_output: "a.ts\n", status: "completed",
+    })).toEqual([
+      { kind: "tool", callId: "call_1", action: "run", name: "Shell", summary: "ls", input: "ls" },
+      { kind: "tool_result", callId: "call_1", text: "a.ts\n", isError: false, exitCode: 0, durationMs: 1000 },
+    ]);
+    expect(codexEvent({
+      type: "patch_apply_end", call_id: "call_2", turn_id: "n-1", stdout: "ok", stderr: "", success: true, status: "completed",
+      changes: { "/r/new.ts": { type: "add", content: "one\n" } },
+    })).toMatchObject([
+      { kind: "tool", callId: "call_2", action: "edit", path: "/r/new.ts" },
+      { kind: "tool_result", callId: "call_2", isError: false, diff: { added: 1, removed: 0 } },
+    ]);
+    expect(codexEvent({ type: "web_search_end", call_id: "ws_1", query: "tmux paste", action: { type: "search" } })).toEqual([
+      { kind: "tool", callId: "ws_1", action: "other", name: "web.search", summary: "tmux paste", input: 'query: tmux paste\naction: {"type":"search"}' },
+      { kind: "tool_result", callId: "ws_1", text: "", isError: false },
+    ]);
+  });
+
   it("nothing from bookkeeping and response items", () => {
     expect(codexEvent({ type: "token_count", info: {} })).toEqual([]);
     const injected = { type: "message", role: "user", content: [{ type: "input_text", text: "<environment_context>" }] };
