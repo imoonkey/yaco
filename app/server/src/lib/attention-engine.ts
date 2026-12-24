@@ -24,6 +24,7 @@
 
 import type { YacoEvent, EventInput } from './eventsLog'
 import {
+  ACT_TYPES,
   projectAttention,
   hiddenQuestions,
   openAndReviewGenerations,
@@ -62,10 +63,6 @@ export const SAFETY_TICK_MS = 60_000
  *  task leaves the archive) is no news when it is older than this: no interrupt. */
 export const OLD_EDGE_MS = 10 * 60_000
 
-/** ACT generation types that can carry a dismiss tombstone (REVIEW idle/done can
- *  not be dismissed). Used to prune the tombstone store to live `rawAct`. */
-const ACT_GENERATION_TYPES = new Set<AttentionType>(['session_blocked', 'session_crashed', 'task_blocked'])
-
 // ── Injectable dependencies (`attention-runtime` has the real ones) ─────────
 
 export interface AttentionEngineDeps {
@@ -91,11 +88,11 @@ export interface AttentionEngineDeps {
 
 interface SessionCacheEntry {
   status: LiveSession['status']
-  isActive: boolean
   statusEnteredAt?: string
   /** ms the session entered the FIRST active status (see `isActive`) of its
    *  current active span — carried across the span and into idle so the
-   *  MIN_PROCESSING work-duration gate is fixed at idle entry. */
+   *  MIN_PROCESSING work-duration gate is fixed at idle entry. Undefined in any
+   *  other status. */
   activeSince?: number
 }
 
@@ -113,12 +110,14 @@ function isActive({ status, blockReason }: LiveSession): boolean {
   return status === 'processing' || (status === 'blocked' && blockReason !== undefined && blockReason !== 'trust')
 }
 
-/** ms a session's active span started, parsed from its `statusEnteredAt`. undefined
- *  for a non-active status or an unparseable timestamp. */
-function activeSinceFrom(s: LiveSession): number | undefined {
-  if (!isActive(s)) return undefined
-  const ms = Date.parse(s.workingSince ?? s.statusEnteredAt ?? '')
-  return Number.isFinite(ms) ? ms : undefined
+function cacheEntry(prev: SessionCacheEntry | undefined, s: LiveSession, now: number): SessionCacheEntry {
+  const { status, statusEnteredAt } = s
+  let activeSince = status === 'idle' ? prev?.activeSince : undefined
+  if (isActive(s)) {
+    const since = Date.parse(s.workingSince ?? statusEnteredAt ?? '')
+    activeSince = (prev?.status === 'idle' ? undefined : prev?.activeSince) ?? (Number.isFinite(since) ? since : now)
+  }
+  return { status, statusEnteredAt, activeSince }
 }
 
 /** True when an idle session's turn did ≥ MIN_PROCESSING of real work: idle entry
@@ -182,7 +181,7 @@ export class AttentionEngine {
   // ── Boot reconciliation (R3) ───────────────────────────────────────────────
 
   /** Treat the current snapshot as truth for open ACT + current REVIEW; ensure
-   *  each generation's event exists by id-scan; seed caches; mark every
+   *  each generation's event exists; seed caches; mark every
    *  boot-discovered generation as known so it surfaces without re-toasting. */
   private async boot(): Promise<void> {
     const snapshot = await this.readSnapshot()
@@ -190,27 +189,14 @@ export class AttentionEngine {
     // Seed caches so the first live recompute diffs against the boot truth (no
     // phantom edges from an empty cache).
     for (const s of snapshot.sessions) {
-      this.sessionCache.set(sKey(s.project, s.name), {
-        status: s.status,
-        isActive: isActive(s),
-        statusEnteredAt: s.statusEnteredAt,
-        activeSince: activeSinceFrom(s),
-      })
+      this.sessionCache.set(sKey(s.project, s.name), cacheEntry(undefined, s, snapshot.nowMs))
     }
     for (const t of snapshot.tasks) {
       this.taskCache.set(sKey(t.project, t.id), { state: t.state, stateEnteredAt: t.stateEnteredAt })
     }
 
-    // Index acked generations: a REVIEW generation whose ts ≤ its watermark is
-    // already seen on another device/run → known, no toast.
-    const conditions = openAndReviewGenerations(snapshot)
-    for (const cond of conditions) {
-      const projectId = cond.subject.project
-      const existing = await this.findEvent(projectId, cond.generation)
-      if (!existing) {
-        await this.appendEdge(projectId, cond.type, cond.generation, cond.subject, cond.meta, cond.tsMs)
-      }
-      // Boot-discovered OR pre-existing → known (surfaces, never re-toasts).
+    for (const cond of openAndReviewGenerations(snapshot)) {
+      await this.appendEdge(cond.subject.project, cond.type, cond.generation, cond.subject, cond.meta, cond.tsMs)
       this.knownGenerations.add(cond.generation)
     }
 
@@ -269,7 +255,7 @@ export class AttentionEngine {
     if (stored.size === 0) return stored
     const liveActGenerations = new Set(
       openAndReviewGenerations(input)
-        .filter((c) => ACT_GENERATION_TYPES.has(c.type))
+        .filter((c) => ACT_TYPES.has(c.type))
         .map((c) => c.generation)
         .concat(hiddenQuestions(input.sessions)),
     )
@@ -293,18 +279,11 @@ export class AttentionEngine {
       liveSessionKeys.add(key)
       const prev = this.sessionCache.get(key)
 
-      // Track the start of the active span: set on the first active observation,
-      // preserved across processing↔blocked and into idle (so the work-duration
-      // gate is fixed at idle entry), cleared on starting/crashed and at a startup screen.
-      let activeSince = prev?.activeSince
-      if (isActive(s)) {
-        if (!prev || !prev.isActive) activeSince = activeSinceFrom(s) ?? now
-      } else if (s.status !== 'idle') {
-        activeSince = undefined
-      }
+      const entry = cacheEntry(prev, s, now)
 
       // ── Crash edge — immediate, never debounced ─────────────────────────────
-      if (s.status === 'crashed' && s.statusEnteredAt && this.statusEntered(prev, s)) {
+      if (s.status === 'crashed' && s.statusEnteredAt
+        && (prev?.status !== 'crashed' || prev.statusEnteredAt !== s.statusEnteredAt)) {
         await this.appendSessionEdge('session_crashed', s, now, !prev)
       }
 
@@ -314,7 +293,7 @@ export class AttentionEngine {
       // ≥MIN_PROCESSING work span (idle entry − active span start).
       const debounced: 'session_blocked' | 'session_idle' | null =
         s.status === 'blocked' ? 'session_blocked'
-        : s.status === 'idle' && idleNotifiable(s) && idleIsRealWork(s, activeSince) ? 'session_idle'
+        : s.status === 'idle' && idleNotifiable(s) && idleIsRealWork(s, entry.activeSince) ? 'session_idle'
         : null
       if (debounced && s.statusEnteredAt) await this.evaluateDebouncedEdge(key, debounced, s, now)
       else this.clearWakeTimer(key)
@@ -322,7 +301,7 @@ export class AttentionEngine {
       // Commit the cache LAST: an append above that throws leaves the prior
       // generation uncached, so the edge is retried on the next recompute rather
       // than swallowed (e.g. a crash whose event write failed).
-      this.sessionCache.set(key, { status: s.status, isActive: isActive(s), statusEnteredAt: s.statusEnteredAt, activeSince })
+      this.sessionCache.set(key, entry)
     }
 
     // Prune sessions that disappeared (frees the cache + any wake timer).
@@ -346,11 +325,6 @@ export class AttentionEngine {
     for (const key of [...this.taskCache.keys()]) {
       if (!liveTaskKeys.has(key)) this.taskCache.delete(key)
     }
-  }
-
-  /** True iff `s` represents a different status generation than the cache. */
-  private statusEntered(prev: SessionCacheEntry | undefined, s: LiveSession): boolean {
-    return !prev || prev.status !== s.status || prev.statusEnteredAt !== s.statusEnteredAt
   }
 
   // ── Debounced session edge (blocked + idle) ─────────────────────────────────
@@ -410,7 +384,6 @@ export class AttentionEngine {
     nowMs: number,
     firstSeen = false,
   ): Promise<void> {
-    if (type === 'session_idle' && !idleNotifiable(s)) return
     const generation = sessionGenerationId(type, s.project, s.name, s.statusEnteredAt!)
     // Record the edge-time owner for FYI history fallback; the projector
     // recomputes owner with LIVE pins, so a later pin still reclassifies.
@@ -469,11 +442,6 @@ export class AttentionEngine {
     })
   }
 
-  private async findEvent(projectId: string, generation: string): Promise<YacoEvent | null> {
-    const events = await this.deps.readEvents(projectId)
-    return events.find((e) => e.id === generation) ?? null
-  }
-
   // ── Project + push ──────────────────────────────────────────────────────────
 
   /** Build the snapshot from the live inputs + the durable events of every
@@ -491,7 +459,7 @@ export class AttentionEngine {
       surfaced.add(item.generation)
     }
     for (const [generation, type] of this.liveEdgeGenerations) {
-      if (!surfaced.has(generation) && ACT_GENERATION_TYPES.has(type)) continue
+      if (!surfaced.has(generation) && ACT_TYPES.has(type)) continue
       this.liveEdgeGenerations.delete(generation)
       this.knownGenerations.add(generation)
     }
