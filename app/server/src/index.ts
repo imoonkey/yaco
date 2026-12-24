@@ -59,6 +59,7 @@ import { writeImageToClipboard, ClipboardWriteError } from './lib/clipboard-writ
 import { makeSpawnHelperExecutable } from './lib/spawn-helper.js'
 import { sweepUploads } from './lib/uploads.js'
 import { PtyCapacityError, sweep, PTY_SWEEP_INTERVAL_MS } from './lib/pty-capacity.js'
+import { versionNotice } from './lib/version-notice.js'
 import { SESSION_NAME_RE } from './lib/session-names.js'
 import { DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS, UPLOAD_SWEEP_INTERVAL_MS, WS_PING_INTERVAL_MS } from './lib/constants.js'
 import {
@@ -223,6 +224,7 @@ app.route('/api/wechat', wechatRoutes)
 app.route('/api/whatsapp', whatsappRoutes)
 
 app.get('/api/health', (c) => c.json({ ok: true }))
+app.get('/api/version', async (c) => c.json({ notice: await versionNotice() }))
 app.all('/api/*', (c) => fail(c, 404, `no API route ${c.req.method} ${c.req.path}`))
 app.get('*', async (c) => serveUiApp(c.req.path, c.req.header('accept-encoding')))
 

@@ -191,7 +191,7 @@ visible to users rather than to the build.
 | Running at the upgrade | Effect |
 |---|---|
 | an agent session | none: it keeps its wrapper (see [Agent-wrapper write](#agent-wrapper-write)). A hook that fires while npm replaces the package, about 0.2 s, fails once; the next event repairs the state |
-| the app server | it keeps its old code until a restart, but calls the installed `yaco` for each write of tasks, projects, schedules and sessions. Restart it after the install |
+| the app server | it keeps its old code until a restart, but calls the installed `yaco` for each write of tasks, projects, schedules and sessions. Restart it after the install; the page says so when the versions differ |
 | a `yaco` command | it ends with the code that it started with. When a release changes the lock protocol, let each `yaco task`, `project` and `schedule` command end first |
 
 An install that is stopped at any point is repaired by a second run of the same command.

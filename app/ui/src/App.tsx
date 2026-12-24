@@ -14,6 +14,7 @@ import { syncPush } from './lib/webPush'
 import { usePushNavigation } from './hooks/usePushNavigation'
 import { useVoice } from './hooks/useVoice'
 import { dictate } from './chat/dictation'
+import { useVersionNotice } from './hooks/useVersionNotice'
 import { useSpeech } from './hooks/useSpeech'
 import { speechTextFor } from './lib/attentionContent'
 import { useKeyboardViewport } from './hooks/useKeyboardViewport'
@@ -111,6 +112,7 @@ function Clock({ onPulse }: { onPulse?: (type: 'light' | 'strong') => void }) {
 
 function App() {
   useKeyboardViewport()
+  useVersionNotice()
   const isMobile = useIsMobile()
   const [projectName, setProjectName] = useState<string>(loadProject)
   const [projectOrder, setProjectOrder] = useState<string[]>([])
