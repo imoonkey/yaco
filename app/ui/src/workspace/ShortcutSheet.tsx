@@ -1,9 +1,5 @@
 import { DialogShell } from '../components/DialogShell'
-
-const isMac = navigator.platform.startsWith('Mac')
-const META = isMac ? '⌘' : 'Meta'
-const MOD = isMac ? '⌘' : 'Ctrl'
-const CTRL = isMac ? '⌃' : 'Ctrl'
+import { CTRL, isMac, META, MOD } from './keyLabels'
 
 type Shortcut = { readonly keys: string; readonly label: string }
 type Group = { readonly title: string; readonly shortcuts: readonly Shortcut[] }
@@ -96,15 +92,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
                   <span className="text-ui-xl" style={{ color: 'var(--sol-text)' }}>
                     {s.label}
                   </span>
-                  <kbd
-                    className="text-ui-md px-1.5 py-0.5 rounded shrink-0"
-                    style={{
-                      fontFamily: 'var(--font-mono)',
-                      color: 'var(--sol-text)',
-                      backgroundColor: 'var(--sol-code-bg)',
-                      border: '1px solid var(--sol-border)',
-                    }}
-                  >
+                  <kbd className="kbd">
                     {s.keys}
                   </kbd>
                 </div>

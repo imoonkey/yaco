@@ -1300,6 +1300,8 @@ button, input, textarea, select { text-rendering: inherit; }
   background: var(--sol-subtle-bg);
 }
 
+.kbd { flex-shrink: 0; display: inline-block; padding: 1px 5px; border: 1px solid var(--sol-border); border-radius: calc(4px * var(--round, 1)); background: var(--sol-code-bg); color: var(--sol-text); font-family: var(--font-mono); font-size: var(--text-ui-xs); line-height: 16px; }
+
 /* Projects on a phone: one row to swipe, so that the sessions come first. */
 .project-strip { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; scrollbar-width: none; }
 .project-strip > * { flex-shrink: 0; }

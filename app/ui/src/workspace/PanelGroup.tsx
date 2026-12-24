@@ -9,7 +9,7 @@
 // (so the geometry probe + focus tracking resolve) and `data-focused`/`data-active`
 // from `paneMarker`. The GROUP-level active/inactive distinction is rendered as tab-
 // label text emphasis in `GroupTabBar` (VSCode-style), not a coloured pane border.
-// An EMPTY group renders the tab bar with NO body wrapper — a valid render state.
+// An EMPTY group renders the tab bar and `EmptyGroup`, with NO body wrapper.
 //
 // The active tab is not the only MOUNTED one: recently visited terminal tabs stay
 // mounted and hidden (`mountedTabs`), because a terminal body owns an xterm and a
@@ -31,6 +31,7 @@ import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import { PanelHost } from './PanelHost'
 import { GroupTabBar } from './GroupTabBar'
 import { DropOverlay } from './DropOverlay'
+import { EmptyGroup } from './EmptyGroup'
 import {
   useWorkspaceSelection, useWorkspaceCommands, useWorkspaceLayout,
   type PanelId, type SplitSide,
@@ -199,6 +200,7 @@ export function PanelGroup({ group, sizing, isMain, markerFor }: PanelGroupProps
         onMoveTabToSplit={commands.moveTabToSplit}
         onMoveGroup={commands.moveGroup}
       >
+        {group.tabs.length === 0 && region === 'center' && <EmptyGroup groupId={group.id} />}
         {mounted.map((tab) => {
           const isActive = tab.instanceId === group.activeTab
           // A kept-but-hidden body stays laid out at the body's full size —
