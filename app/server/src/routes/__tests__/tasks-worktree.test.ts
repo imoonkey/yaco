@@ -92,4 +92,22 @@ describe('GET /:project — worktree enrichment', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ tasks: {} })
   })
+
+  it('shows requests during a read the change that came before them, with one more read', async () => {
+    seedTasks({ T1: { title: 'Task 1', state: 'ready' } })
+    let release = () => {}
+    getWorktreeStatusesMock.mockResolvedValue(new Map())
+      .mockReturnValueOnce(new Promise(resolve => { release = () => resolve(new Map()) }))
+    const stateOf = async () => (await (await taskRoutes.request('/test-project')).json()).tasks.T1.state
+
+    const early = stateOf()
+    await vi.waitFor(() => expect(getWorktreeStatusesMock).toHaveBeenCalled())
+    seedTasks({ T1: { title: 'Task 1', state: 'done' } })
+    const later = [stateOf(), stateOf(), stateOf()]
+    await new Promise(resolve => setTimeout(resolve, 20)) // The requests reach the route.
+    release()
+    expect(await early).toBe('ready')
+    expect(await Promise.all(later)).toEqual(['done', 'done', 'done'])
+    expect(getWorktreeStatusesMock).toHaveBeenCalledTimes(2)
+  })
 })
