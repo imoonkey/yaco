@@ -21,14 +21,14 @@
  *  storm pays detection once. No watchers.
  */
 
-import { execFile } from 'child_process'
+import { execFile, type ExecFileException } from 'child_process'
 import { promisify } from 'util'
 import { existsSync } from 'fs'
 import { readdir, realpath, stat } from 'fs/promises'
 import { join } from 'path'
 import { PLAN_DIR } from 'yaco-cli/core/paths'
 import { getProjectGitignore } from './gitignore'
-import { GIT_MAX_BUFFER } from './constants'
+import { GIT_COMMAND_TIMEOUT_MS, GIT_MAX_BUFFER } from './constants'
 import { gitReadOptions } from './gitReadOptions'
 
 const exec = promisify(execFile)
@@ -55,12 +55,13 @@ export async function getColocatedRepos(projectPath: string): Promise<string[]> 
   const cached = cache.get(key)
   if (cached && Date.now() - cached.ts < CACHE_TTL_MS) return cached.repos
 
-  const repos = await detect(projectPath)
+  const repos = await detect(projectPath, cached?.repos)
   cache.set(key, { repos, ts: Date.now() })
   return repos
 }
 
-async function detect(projectPath: string): Promise<string[]> {
+/** Without an answer of git in time: the repos `known` from before, else each candidate. */
+async function detect(projectPath: string, known?: string[]): Promise<string[]> {
   const projectReal = await realpath(projectPath).catch(() => null)
   const candidates = [...(await childDirNames(projectPath)), PLAN_DIR]
   const repos: string[] = []
@@ -70,10 +71,11 @@ async function detect(projectPath: string): Promise<string[]> {
   if (repos.length === 0) return []
 
   const tracked = await trackedPaths(projectPath)
+  if (!tracked && known) return known
   const ig = await getProjectGitignore(projectPath)
 
   return repos
-    .filter((rel) => !tracked.some((p) => p === rel || p.startsWith(`${rel}/`)))
+    .filter((rel) => !tracked?.some((p) => p === rel || p.startsWith(`${rel}/`)))
     .filter((rel) => !(ig?.ignores(`${rel}/`) ?? false))
     .sort()
 }
@@ -106,15 +108,17 @@ async function isRepoDir(projectPath: string, projectReal: string | null, rel: s
 
 /** Paths present in the host index (one `git ls-files -z`). A nested repo is
  *  never descended into, and a submodule gitlink lists as its own dir — both
- *  land here correctly. Non-git host → empty. */
-async function trackedPaths(projectPath: string): Promise<string[]> {
+ *  land here correctly. Non-git host → empty.
+ *  Null when git does not answer in time. */
+async function trackedPaths(projectPath: string): Promise<string[] | null> {
   try {
     const { stdout } = await exec('git', ['ls-files', '-z'], {
       ...gitReadOptions(projectPath),
       maxBuffer: GIT_MAX_BUFFER,
+      timeout: GIT_COMMAND_TIMEOUT_MS,
     })
     return stdout.split('\0').filter(Boolean)
-  } catch {
-    return []
+  } catch (e) {
+    return (e as ExecFileException).killed ? null : []
   }
 }
