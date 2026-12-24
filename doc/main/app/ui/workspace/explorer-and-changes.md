@@ -93,11 +93,11 @@ manual sync controls land consistently across workspace sections:
 | Delete | Context menu | `POST /api/files/:project/delete` |
 | Reveal | Context menu | `POST /api/files/:project/reveal` |
 
-All mutations are **optimistic**: the tree is patched locally before the server call completes. On failure, the tree is refreshed from the server.
+All mutations but a create are **optimistic**: the tree is patched locally before the server call completes. On failure, the tree is refreshed from the server.
 
 **Tab retargeting (rename/move):** When a file or directory is renamed or moved, every editor tab's `tabId` across all groups (`retargetPaths` → `RETARGET_PATHS`), the file state entries (in `useFileState`), and `selectedFilePath` are updated to reflect the new path. Diff tabs (`diff:<path>`) are retargeted on their underlying path, preserving `base`/`compare` refs. Directory renames retarget all descendant paths. If the user switched the worktree before the server answered a rename, a move or a delete, only the file state of the worktree of that request changes; the tabs and the selection stay. A new file then does not open.
 
-**Delete cleanup:** When a file or directory is deleted, all tabs under that path are closed immediately, and their file state entries are removed.
+**Delete cleanup:** When a file or directory is deleted, all tabs under that path are closed when the server confirms, and their file state entries are removed.
 
 All operations also trigger file tree refresh via SSE `filetree` channel. **Important:** parent directories must be registered via `useFileTree.expandDir()` (not just react-arborist's internal `open()`) for SSE refresh to re-fetch their children. `onCreate` and `handleExpandFolder` both call `expandDir` for this reason.
 
@@ -143,7 +143,7 @@ settles.
 
 ## File Search (Cmd+P)
 
-Quick-open modal for navigating to any file or directory.
+Quick-open modal for navigating to any file.
 
 ### Data Source
 
@@ -152,17 +152,11 @@ Fetches `GET /api/files/:project/search-index` on each open. Uses `git ls-files 
 ### Behavior
 
 - Search bar with fuzzy match on file path and name
-- Results include both files and directories (directories derived from file paths)
+- Results are files only. With no query, the list has the recent files
 - File selected → opens as **preview tab** (temporary), explorer reveals the file (expands all ancestor dirs)
-- Directory selected → expands in explorer, no editor tab
 - `.gitignore` toggle: includes gitignored files (except hardcoded IGNORE dirs like `node_modules`, `.git`, `build`)
 - Keyboard: Arrow Up/Down, Enter to select, Escape to close
 
 ## File Tree Caching
 
-Two-level cache prevents slow loading on project switches:
-
-1. **Server cache**: in-process `Map<project, FileNode[]>`, invalidated on structural changes
-2. **Client cache**: module-level Map, shown immediately on project revisit
-
-Background refresh updates both caches without blocking the UI.
+The file tree has no cache. A project or worktree switch shows a skeleton until the root is read.

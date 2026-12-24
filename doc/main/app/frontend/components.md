@@ -82,8 +82,7 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId
 │   │     switching modes is non-disorienting.
 │   └── TaskGraphTooltip — hover overlay (title, description, progress, full
 │         metadata chips: id/priority/workset/agents/tags)
-└── TaskDetailPanel — shared right overlay (editable; archive tasks are in the
-    │   map now, so no read-only mode is wired)
+└── TaskDetailPanel — shared right overlay (editable, also for archive tasks)
     ├── Desktop: slide-right overlay below the toolbar, at the right edge; left edge
     │   resizes width without shrinking the graph workspace underneath
     ├── Mobile: bottom sheet (75vh max) with backdrop overlay + close button
@@ -103,8 +102,8 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId
 Workset is a filter, not a view: the workspace receives all worksets and shows
 `active + backlog` by default; archive is hidden until enabled in the toolbar.
 The visible-set filter is applied before layout in `TaskGraphScreen` (drop tasks
-whose workset is disabled). A filter or a collapse that hides the selected task
-clears the selection and closes the detail panel. An update of the tasks does
+whose workset is disabled). A filter that hides the selected task
+clears the selection and closes the detail panel. A collapse of its group selects that group. An update of the tasks does
 not while the panel is open: a task that an agent moves out of the filter stays. An update also
 keeps the rows on screen where they are (`viewShift.ts`), except at the top.
 A failed read shows its error above the graph, which then has the last tasks.
@@ -314,12 +313,11 @@ xterm.js wrapper with WebSocket PTY connection.
 - Touch-to-WheelEvent bridge for mobile scroll
 - Ctrl/Shift modifier state management (shared with TerminalKeyBar)
 - Mobile IME workaround (capture-phase input listener)
-- Terminal resize handling, including the xterm DOM renderer's internal scrollbar width so the rightmost glyph is not drawn under the scrollbar gutter
-- Codex-only browser overlay that frames visible `›` input prompt rows for stable input-row identification
+- Terminal resize handling; one cell at the right stays free, so that the last glyph is not cut
 - Copy shortcut (`Cmd+C` / `Ctrl+Shift+C`)
 - Close shortcut (`Cmd+W` for detach)
 - Renders `TerminalKeyBar` on touch devices for special key input
-- Auto-focuses xterm on `sessionName` prop change so session switches (click, `Cmd+Ctrl+N`, cycle) land the caret directly in the terminal. xterm instance is reused across session changes — lifecycle is keyed on `containerReady`, not `sessionName`.
+- A session switch gives the focus to xterm, by the rules in [sessions-and-terminal.md](../ui/workspace/sessions-and-terminal.md). xterm instance is reused across session changes — lifecycle is keyed on `containerReady`, not `sessionName`.
 
 ### TerminalKeyBar
 
@@ -327,7 +325,7 @@ xterm.js wrapper with WebSocket PTY connection.
 
 Touch-only key bar for terminal special keys missing from virtual keyboards.
 
-**Props**: `{ sendInput, resolveInput?, modifiers: Modifiers, onModifierChange: (m: Modifiers) => void, onOpenCompose? }`
+**Props**: `{ sendInput, resolveInput?, modifiers: Modifiers, onModifierChange: (m: Modifiers) => void, onOpenCompose?, onOpenCopy }`
 
 **Responsibilities**:
 - Primary row: Esc, Tab, PgU, PgD, ↵, arrows, compose launcher (SquarePen icon), copy (Copy icon), expand toggle (···)
@@ -335,7 +333,7 @@ Touch-only key bar for terminal special keys missing from virtual keyboards.
 - Hold-to-repeat on arrow keys (400ms delay, 80ms interval)
 - Dynamic arrow key resolution (CSI vs SS3 via resolveInput)
 - Modifier state managed by parent Terminal component (shared with `onData` interception)
-- Compose launcher: `onOpenCompose()` opens the shared `ComposeTray` (type / paste / record → Insert), replacing the old inline paste textarea — paste/type now lives in the one unified tray for both terminal and editor.
+- Compose launcher: `onOpenCompose()` opens the shared `ComposeTray` (type / paste / record → Insert), the one tray for both terminal and editor.
 - All buttons use `flex-1` for adaptive full-width layout
 
 ## Supporting Components
@@ -356,7 +354,7 @@ Reusable dialog/panel chrome that extracts shared overlay, glass card, animation
 - Focus trapping: Tab/Shift+Tab cycles within the shell (overlay mode only — non-overlay panels don't trap to avoid blocking keyboard access to visible content)
 - Focus restoration: saves `document.activeElement` on mount, restores on unmount
 - Auto-focus: optional ref-based initial focus target
-- ARIA dialog semantics: overlay shells get `role="dialog"` + `aria-modal="true"`, with optional `aria-labelledby`/`aria-describedby`
+- ARIA dialog semantics: overlay shells get `role="dialog"` + `aria-modal="true"`, with optional `aria-labelledby`
 - `useDialogClose()` context hook for children to trigger animated close
 
 ### BadgeCount
@@ -369,7 +367,7 @@ Reusable attention badge: a count in a tier-colored circle (red → orange → y
 
 **File**: `ui/src/components/NotificationBell.tsx`
 
-Self-contained bell icon with the global attention badge and a panel dropdown (Needs-you / Ready / Recent sections). Manages open/close state internally; the first open is the user gesture that may request OS notification permission. A 🔊 read-aloud toggle (voice read-back) sits beside the bell, shown when the browser supports `speechSynthesis`. Used in desktop header (App.tsx) and mobile header (`MobilePanelProjection`, via the `notificationBell` node).
+Self-contained bell icon with the global attention badge and a panel dropdown (Needs-you / Ready / Recent sections). Manages open/close state internally; the first open is the user gesture that may request OS notification permission. A 🔊 read-aloud toggle (voice read-back) sits beside the bell, shown when the browser can play audio. Used in desktop header (App.tsx) and mobile header (`MobilePanelProjection`, via the `notificationBell` node).
 
 -> See: [../ui/notifications.md](../ui/notifications.md) for full notification pipeline docs
 
@@ -377,4 +375,4 @@ Self-contained bell icon with the global attention badge and a panel dropdown (N
 Reusable horizontal tab switcher for mobile views. Used by `MobilePanelProjection`.
 
 ### ProviderIcon
-Session provider icon: SVG terminal icon for shell, static assets for Claude/Codex.
+Session provider icon: SVG terminal icon for shell, a static asset for Claude, inline SVG for Codex.

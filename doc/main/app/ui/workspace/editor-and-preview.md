@@ -31,7 +31,7 @@ The working area is a grid of **groups**; each group's strip mixes one **editor 
 - **Reorder.** Tabs drag-reorder within their group (`moveTab` onto the same group); editor and terminal tabs share one freely-orderable strip.
 - **Editor view controls.** The active editor tab's view toggles — the inline-suggestion sparkle and the md/html icon-only **edit | split | preview** mode toggle — render **right-aligned in the group tab bar** (`EditorActions`), not in the editor body. The middle split icon reflects the current preview split direction; when split mode is active, clicking that same icon toggles direction. On mobile (no tab bar) the controls sit in the projected editor tab row with the mic. The mode toggle writes the active tab's **per-tab** view via `setTabView(instanceId, patch)`; the suggestions sparkle writes the **global** `setAutocomplete`.
 - **Dirty-close confirm.** "Close Without Saving" on the last tab of a dirty file confirms and clears the draft first; it **no-ops when the same path is open in another tab** (closing one tab while another shows it loses nothing).
-- **Close.** Closing a tab via its `×` removes it (`closeGroupTab`); the active tab falls to its neighbour. Closing the last tab in a non-last group removes the now-empty group (`closeGroup`); the final group stays alive, empty (`ensureCenterGroup`). An empty group is closable via its tab-bar **Close Group** item or `Cmd+W` when it is the active group.
+- **Close.** The `×` of the last tab of a dirty file asks before it discards the draft. If another tab shows the file, `×` closes at once and the draft stays. **Close Without Saving** discards the draft at once, for all tabs of the file. `Cmd+W` closes the tab and keeps the draft. After a close (`closeGroupTab`) the active tab falls to its neighbour. Closing the last tab in a non-last group removes the now-empty group (`closeGroup`); the final group stays alive, empty (`ensureCenterGroup`). An empty group is closable via its tab-bar **Close Group** item or `Cmd+W` when it is the active group.
 
 The md/html view (`previewMode` / `splitDirection` / `splitSize`) is **per-tab** — carried on the editor `GroupTab` (omitted when the default `edit`/`horizontal`/`50`), so two tabs hold independent views (preview an HTML while split-editing a Markdown), and the mode travels with the tab on a move + survives reload. `editorTabView(tab)` reads it with defaults. Only **inline-suggestions** (`autocompleteEnabled`) stays global (in `WorkspaceLayout`).
 
@@ -55,7 +55,7 @@ The editor uses CodeMirror 6 with two-tier language loading:
 | State | Indicator | Close Behavior |
 |-------|-----------|----------------|
 | Clean | Close button (`×`) on right side | Close immediately |
-| Dirty | Black dot on right side (replaces `×`) | Close immediately (draft discarded) |
+| Dirty | Black dot on right side (replaces `×`) | `×` asks, then discards the draft |
 | Preview | *Italic* tab title | Replaced by next single-click in explorer |
 | Diff | File path + "diff" styling | Close immediately |
 | Terminal | Session label + status dot | Close detaches the pane; the session keeps running |
@@ -70,7 +70,7 @@ VS Code-style preview behavior. At most one preview tab exists **per group** at 
 | Double-click in explorer | Opens **pinned tab** — normal title, persists |
 | Double-click preview tab header | Pins it |
 | Edit content in preview tab | Auto-pins it |
-| `Cmd+P` file search | Opens pinned (intentional navigation) |
+| `Cmd+P` file search | Opens a **preview tab** |
 
 State is persisted to localStorage alongside other workspace state.
 
@@ -109,7 +109,7 @@ Both the editor and markdown preview derive from the same `draft` value (`draft 
 - Editor diff gutter: from a **throttled** copy (`useThrottledValue`, 120ms) of the same value.
 - Save: writes the live `draft` to the server.
 
-Both the debounce and throttle are keyed on the file path so a tab switch adopts the new file's content immediately (no stale cross-file frame). They are render-only gates — the live `draft` still drives the editor, save, conflict, and persistence paths, so those are never out of sync. (Perf: keeping the live `draft` out of `selection` + debouncing the preview is what stopped typing in a 420KB file from lagging and stalling the adjacent terminal — see [state.md](../../frontend/state.md#architecture) and [PROGRESS](../../../../PROGRESS.md).)
+Both the debounce and throttle are keyed on the file path so a tab switch adopts the new file's content immediately (no stale cross-file frame). They are render-only gates — the live `draft` still drives the editor, save, conflict, and persistence paths, so those are never out of sync. -> See: [state.md](../../frontend/state.md#architecture)
 
 ## Preview Mode
 
@@ -139,7 +139,7 @@ HTML over the cap **still previews**: `HtmlPreview` fetches `/raw` (20 MB) as **
 - Tables are wrapped in a `.table-scroll` div via custom `renderer.table` in `markdown.ts`, enabling horizontal scroll for wide tables.
 - **`/discuss` Q&A tinting**: a custom `renderer.blockquote` in `markdown.ts` tags blockquotes whose leading marker is `**Q{n}**` or `**A{n}**` (the `/discuss` skill convention) with `discuss-q` / `discuss-a` classes, plus `discuss-new` when the marker carries `<mark>` (the newest round). `.markdown-preview` washes questions blue and replies cyan, and renders the newest round as a page-background cutout with a contrasting magenta rim, so multi-round in-doc Q&A is scannable from the preview. Plain blockquotes match nothing and keep the default style; the markdown source stays plain `>` / `>>`.
 - **YAML frontmatter**: a leading `---` fence (GitHub-style, closed by `---` or `...`) is rendered as a bordered key/value metadata table (`.markdown-frontmatter`) instead of being mis-parsed by `marked` as a setext heading. `extractFrontmatter()` in `markdown.ts` detects the block and reports its line span; a minimal indentation-based `parseYaml` (no extra dependency) handles scalar maps, nested maps (rendered as sub-tables), block lists, and inline `[a, b]` flow lists, degrading unknown shapes to plain text. The frontmatter renders as its own `.markdown-block` and the body is lexed with the line counter offset past the fence so scroll-sync anchors stay aligned.
-- **innerHTML management**: does NOT use `dangerouslySetInnerHTML` (React 19 re-applies it on every render). Instead, manages innerHTML manually via `useLayoutEffect` + `appliedHtmlRef`. Only sets innerHTML when the HTML string actually changes. Saves and restores `<pre>` horizontal scroll positions across DOM recreation.
+- **innerHTML management**: does NOT use `dangerouslySetInnerHTML` (React 19 re-applies it on every render). Instead, manages innerHTML manually via `useLayoutEffect` + `appliedDomKeyRef`. Only sets innerHTML when the HTML string actually changes. Saves and restores `<pre>` horizontal scroll positions across DOM recreation.
 - **Mermaid diagrams**: ` ```mermaid ` code fences render as SVG diagrams inline via the `mermaid` library. Mermaid is loaded lazily on first use via `loadMermaid()` from `workspace/markdown.ts` (dynamic `import('mermaid')` + memoized `initialize({ startOnLoad: false, theme: 'neutral' })`) so the ~500KB core stays out of the main bundle. Rendering uses `mermaid.render(id, source)` per diagram in a `useEffect`, reading `textContent` (not `innerHTML`) to avoid HTML entity issues. Parse errors display inline as red text — but note `mermaid.render()` also leaks its own error diagram as a direct `document.body` child (`#dmermaid-…`) and throws without removing it, so the loop must sweep `body > [id^="dmermaid-"]` each pass and drop `#d<id>` on failure; otherwise a transient broken edit leaves a "Syntax error" bomb floating over the preview that survives every later valid render (until reload). When mermaid diagrams are present, `setHtml` is deferred until all diagrams are rendered in a detached DOM — prevents flash of raw mermaid source on each keystroke.
 
 ### HTML rendering
@@ -152,7 +152,7 @@ HTML over the cap **still previews**: `HtmlPreview` fetches `/raw` (20 MB) as **
 
 The first row is the header; rows are squared to the widest row so a ragged file never shifts cells into the wrong column. Column widths come from the longest value in the first 200 rows, clamped to 6–48 `ch`. The base font size (`--text-ui-xl`, matching the markdown preview) sits on the outer wrapper so those `ch` widths resolve against the same font the cells render in. Rows are banded by display position, mixing `--sol-muted` into the editor background rather than washing the translucent `--sol-subtle-bg` over it, so both row colours are opaque.
 
-**Scroll cost** is the design constraint, since the virtualizer re-renders its whole window on every scroll frame and React Compiler skips this component (both TanStack hooks return functions it cannot memoize safely). Two things follow. Rows render through a `memo`'d `DelimitedRow` taking only primitives — `start` and `banded` derive from an index that does not move for a given row, so scrolling reconciles only the rows genuinely entering the window rather than all ~50 rows × N cells. And the row-number gutter is deliberately **not** frozen: `position: sticky` plus a stacking context on every rendered row measured, at 4× CPU throttle over 5 trials, at p95 31.5ms vs 25.8ms and double the dropped frames. Measured together on a 3000×12 file, vertical scroll went from p50 25.8ms / p95 37.3ms / 12-of-90 frames over 32ms to p50 17.0 / p95 25.8 / 2-of-90. The memo was the dominant win; `overscan` also dropped 16 → 6. Restoring a frozen gutter means one sticky overlay column outside the row markup, not sticky cells per row.
+**Scroll cost** is the design constraint, since React Compiler skips this component (both TanStack hooks return functions it cannot memoize safely). The rendered window moves in blocks of 8 rows, so most scroll frames render nothing. Rows render through a `memo`'d `DelimitedRow` taking only primitives, so a scroll reconciles only the rows that enter the window. The row-number gutter is deliberately **not** frozen: `position: sticky` on every rendered row doubles the dropped frames. A frozen gutter needs one sticky overlay column outside the row markup.
 
 **Text selection**: `DesktopPanelTreeLayout` puts `select-none` on the whole panel tree so its hand-rolled pane drags don't paint a selection, and that inherits into every panel. A reading surface has to opt back in or its text cannot be selected or copied at all — this preview sets `user-select: text` on its root the way `TerminalPanel` does, and `.markdown-preview` carries the same opt-in in `index.css` for the same reason. It reverts to `none` mid column-drag so resizing doesn't smear a selection across cells.
 
@@ -164,7 +164,7 @@ Both the wrap mode and the column widths are view state local to the component; 
 
 **Sorting** comes from `@tanstack/react-table` — headless, so it contributes the row model only and the markup/styling stay ours. Clicking a header button cycles asc → desc → unsorted; shift-click adds a sort level. Every column uses the `alphanumeric` sorting function: CSV values are all strings, and it compares embedded numbers numerically so `"99"` sorts below `"100"`. Sorting spans the whole file, not the rendered window (the sorted row model feeds the virtualizer), and resets the scroll offset so a new order doesn't strand the reader mid-file. The row-number gutter shows `row.index + 1` — the row's position in the **file**, not the display position, so a sorted view still points back at the source line. `aria-sort` is mirrored on each `columnheader`.
 
-Rows are windowed with `@tanstack/react-virtual`, so a file at the 1 MB cap costs the same to scroll as a small one. Virtualization needs absolutely-positioned rows, which native table layout cannot express, so the table elements carry `display: grid` — that drops implicit table semantics, hence the explicit `role="table"/"row"/"columnheader"/"rowheader"/"cell"` on every element. The header row is `position: sticky` and the row-number gutter is `sticky left: 0`.
+Rows are windowed with `@tanstack/react-virtual`, so a file at the 1 MB cap costs the same to scroll as a small one. Virtualization needs absolutely-positioned rows, which native table layout cannot express, so the table elements carry `display: grid` — that drops implicit table semantics, hence the explicit `role="table"/"row"/"columnheader"/"rowheader"/"cell"` on every element. The header row is `position: sticky`; the row-number gutter scrolls with the data.
 
 There is no scroll sync for CSV (no source-line anchors); split mode shows two independently scrolling panes.
 
@@ -218,7 +218,7 @@ Clicking links in the preview intercepts navigation to keep the SPA intact:
 |-----------|----------|
 | Relative file path (`./foo.md`, `../bar.ts`) | Resolved against current file's directory via `resolveRelativePath()`, opened as editor tab via `onNavigateToFile` |
 | Folder path (trailing `/`, e.g., `backend/`) | Resolved against current file's directory, expands the target folder in the file explorer sidebar via `onNavigateDir` |
-| External URL (`http://`, `https://`) | Opens in a new browser tab (`window.open`) |
+| Link with a scheme (`https:`, `mailto:`) or `//`, also in a diagram or a formula | Opens in a new browser tab |
 | Anchor-only (`#heading`) | Scrolls the preview to the matching heading via `scrollIntoView` on the element with the corresponding `id` |
 
 **Folder links** — hrefs ending with `/` are detected as directory references. Instead of opening a non-existent file, the click handler delegates to `onNavigateDir`, which expands the folder in the sidebar explorer.
@@ -229,7 +229,7 @@ Clicking links in the preview intercepts navigation to keep the SPA intact:
 
 **Image src rewriting** — relative `<img src>` URLs are rewritten in the same `useLayoutEffect` that sets `innerHTML` (right after the HTML mounts, before `buildAnchorCache`). Each `<img[src]>` whose value lacks a scheme (`http:`, `https:`, `data:`, `blob:`, `//…`) is resolved against `filePath` via `resolveRelativePath` and pointed at the server's `rawFileUrl(projectName, resolvedPath, worktree)` endpoint (`/api/files/<project>/raw?path=…&worktree=…`). This mirrors the `<a>` handling so READMEs with `<img src="doc/screenshots/foo.png" />` render correctly in preview. `MarkdownPreview` therefore takes `projectName` and `worktree` props in addition to `filePath`. Markdown image syntax is rewritten by the same pass since `marked` emits a plain `<img src>`.
 
--> See: `ui/src/workspace/markdown.ts` (`resolveRelativePath`, `slugify`, `renderer.heading`), `ui/src/workspace/MarkdownPreview.tsx` (click handler + props), `ui/src/workspace/WorkspaceScreen.tsx` (wiring)
+-> See: `ui/src/workspace/markdown.ts` (`resolveRelativePath`, `slugify`, `renderer.heading`), `ui/src/workspace/MarkdownPreview.tsx` (click handler + props), `ui/src/workspace/panels/EditorPanel.tsx` (wiring)
 
 ## Editor Features
 
@@ -242,11 +242,11 @@ Clicking links in the preview intercepts navigation to keep the SPA intact:
 - **Auto-close brackets**: automatically closes `()`, `[]`, `{}`, quotes (`closeBrackets` + `closeBracketsKeymap` from `@codemirror/autocomplete`)
 - **Indent on input**: auto-indents after language-aware triggers (`indentOnInput`)
 - **Code folding**: fold gutter with clickable markers + keyboard shortcuts (`foldGutter` + `foldKeymap`)
-- **Read-only mode**: used for diff view
+- **Read-only mode**: for a file that is not UTF-8 text
 
 ## Inline Suggestions
 
-Single-line, markdown-only ghost-text suggestions that continue the sentence, list item, or table row the user is writing. **Off by default** — the user opts in per `(project, worktree)`.
+Markdown-only ghost-text suggestions of at most two lines that continue the sentence, list item, or table row the user is writing. **Off by default** — the user opts in per project.
 
 -> See: `ui/src/lib/editor/inlineAutocomplete.ts`, `ui/src/components/Editor.tsx`, `ui/src/workspace/WorkspaceEditorColumn.tsx`
 
@@ -254,12 +254,12 @@ Single-line, markdown-only ghost-text suggestions that continue the sentence, li
 
 The extension only mounts, and only requests a suggestion, when **all** guards pass:
 
-- File is `.md` or `.markdown` (no other extension is eligible — not code, `.html`, `.txt`, or binary).
+- File is `.md`, `.markdown` or `.mdx`.
 - Editor is editable (not read-only, not a diff tab).
 - Cursor is **not inside a fenced code block** (` ``` ` / `~~~`).
 - Cursor is **not mid-word** (skipped when word chars sit on both sides).
 - Selection is empty and the transaction is genuine user typing (not paste, programmatic sync, accept, save, or jump).
-- File path does not match the secret-glob exclusion (`.env*`, `*.pem`, `*.key`, `*.crt`, `id_rsa*`, `.ssh/**`, `secrets/**`).
+- File path does not match the secret-glob exclusion (`.env*`, `*.pem`, `*.key`, `*.crt`, `id_rsa`, `.ssh/**`, `secrets/**`). The server also excludes `id_rsa*`.
 
 Typing is debounced by `SUGGESTION_DEBOUNCE_MS` (1000ms). Any cursor move, edit, blur, paste, mode toggle, or disable cancels pending/in-flight work and clears the ghost.
 
@@ -270,15 +270,14 @@ When a ghost suggestion is visible:
 | Key | Action |
 |-----|--------|
 | `Tab` | Accept the full suggestion |
-| `Mod-→` (accept next word) | Insert up to the next word boundary, re-anchor the remaining suggestion locally — **no** server call |
 | `Esc` | Dismiss |
-| `Alt-\` | Manual trigger — request a suggestion at the cursor immediately (still respects file-scope, fenced-code, secret, and availability guards) |
+| `Alt-Tab` | Manual trigger — request a suggestion at the cursor immediately (still respects file-scope, fenced-code, secret, and availability guards) |
 
 Continuing to type clears the current ghost.
 
 ### Toggle
 
-The tab-bar AI toggle is relabeled **"inline suggestions"**, defaults to off, and persists per `(project, worktree)`. Its tooltip states plainly that enabling it sends nearby markdown text to the model provider. A server env switch (missing `GROQ_API_KEY`) reports the feature unavailable.
+The tab-bar AI toggle **"inline suggestions"** defaults to off, and persists per project. Its tooltip states plainly that enabling it sends nearby markdown text to the model provider. A server env switch (missing `GROQ_API_KEY`) reports the feature unavailable.
 
 ### Privacy
 
@@ -326,7 +325,6 @@ The extension is always installed; empty hunks is the no-op case.
 
 ### Known Limitations (v1)
 
-- No live unsaved-buffer-vs-HEAD diff
 - No stage/revert controls in popup
 - No syntax highlighting inside popup
 
@@ -339,7 +337,7 @@ Rich diff rendering for git-changed files. Uses `DiffTab` component (`ui/src/wor
 - **Unified view**: dual old/new line numbers, word-level highlights for modified rows
 - **Split view**: side-by-side 5-column grid (desktop only, hidden on mobile)
 - **Syntax highlighting**: per-line tokenization reusing the editor's Lezer parsers + `editorHighlight` style (`lib/diffHighlight.ts`); syntax drives foreground, add/del drive background tint, word-diff backgrounds layer on top via `mergeSyntaxAndWord`. Per-line (GitHub-style) since a diff only carries hunk fragments — multi-line constructs may be approximate. Falls back to plain text for unsupported languages or before the async parser loads.
-- **View mode**: persisted to `localStorage["workflow-diff-viewmode"]`
+- **View mode**: persisted to `localStorage["yaco-diff-viewmode"]`
 - **Navigation**: `j`/`k` keyboard shortcuts, toolbar prev/next buttons, "Change X of N" indicator
 - **Context collapse**: long in-hunk context runs collapse with expand-on-click; inter-hunk gaps show non-expandable "N unchanged lines omitted"
 - **Single line number column**: all-added files show only new line numbers, all-deleted show only old

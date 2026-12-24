@@ -97,7 +97,7 @@ editing the same doc an agent is writing into.
 </picture>
 
 Sessions and tasks raise their own notifications with the actual content, not a
-template. The bell dismisses them; the history tab keeps the past ones in
+template. The bell dismisses them; its Recent section keeps the past ones in
 muted past tense.
 
 ## Watch it work

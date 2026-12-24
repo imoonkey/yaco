@@ -35,9 +35,8 @@ End-to-end user flows across explorer, changes, editor, and sessions.
 3. User types filename — results filter by path or name match
 4. Keyboard navigation: Arrow Up/Down to move, Enter to select, Escape to close
 5. **File selected:** opens as **preview tab** (italic title, replaced by next search open), explorer expands all ancestor directories and highlights the file
-6. **Directory selected:** expands the directory in explorer (no editor tab opened)
-7. `.gitignore` toggle button in search bar: when active, also includes gitignored files (filtered by hardcoded IGNORE list)
-8. Each Cmd+P open re-fetches fresh index (component remounts)
+6. `.gitignore` toggle button in search bar: when active, also includes gitignored files (filtered by hardcoded IGNORE list)
+7. Each Cmd+P open re-fetches fresh index (component remounts)
 
 ## Flow: View Git Changes
 
@@ -45,19 +44,17 @@ End-to-end user flows across explorer, changes, editor, and sessions.
 2. Changed files listed with M/A/D/U badges
 3. Click a changed file → opens Diff as a **preview tab** (italic title, replaced by next change click)
 4. Diff shows unified format: green additions, red deletions, blue hunks
-5. Click the same change row again while diff is active → opens the raw file for editing (pinned tab)
-6. Click a changed **folder** → expands it in the explorer (no diff tab)
-7. Click the parent directory breadcrumb on a change row → expands that parent in the explorer
-8. Diff content is cached per path — revisiting a diff tab does not re-fetch
+5. Click a changed **folder** → expands it in the explorer (no diff tab)
+6. Click the folder text of a change row → shows the changed file in the explorer
+7. A diff tab fetches its diff when it is shown
 
 ## Flow: Markdown Preview
 
 1. Open a `.md` file (enters FileEdit)
-2. Click Preview button or `Cmd+Shift+V`
+2. `Cmd+Shift+V` goes to split, then preview, then back to edit; the toolbar selects one directly
 3. Preview renders the current draft (same content as editor, not refetched)
 4. Preview is positioned at the same source line as the editor viewport
-5. Click in preview → returns to FileEdit near the clicked block
-6. `Cmd+Shift+V` again → returns to FileEdit at the anchored source line
+5. Double-click in the preview → goes to that line in the editor
 
 ## Flow: Start a Terminal Session
 
@@ -86,7 +83,7 @@ End-to-end user flows across explorer, changes, editor, and sessions.
 
 1. Right-click / long-press a session row → **"Open beside"** (`openBeside`)
 2. If the session is already shown → its terminal tab is focused; else an empty group is split and a **new** terminal tab opens in it bound to the session (1-per-session guard)
-3. Both terminals tile and both sessions are marked read while visible
+3. Both terminals tile. Only the session of the active terminal is marked read
 4. When a session ends (`/exit`, kill, or crash), the reconcile closes its terminal tab after 2 missed polls → the session moves to History
 
 ## Flow: Detach/Kill Session
@@ -96,11 +93,10 @@ End-to-end user flows across explorer, changes, editor, and sessions.
 
 ## Flow: Project Switch
 
-1. User clicks a different project in bottom tab bar
+1. User clicks a different project in the Projects panel
 2. Current workspace state saved to localStorage
 3. New project's saved state restored from localStorage
 4. File tree, git status, sessions re-fetched for new project
-5. Cached file tree shown immediately, background refresh updates
 
 ## Flow: Explorer CRUD
 
@@ -126,7 +122,7 @@ End-to-end user flows across explorer, changes, editor, and sessions.
 ### Delete
 1. Context menu → Delete
 2. `POST /api/files/:project/delete` called
-3. Tree refreshes, related open tabs remain (content becomes stale on next fetch)
+3. The tree changes at once. When the server confirms, all tabs below that path close
 
 ### Copy Path
 1. Right-click file → "Copy Relative Path" → project-relative path copied to clipboard
