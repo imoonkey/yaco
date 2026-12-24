@@ -1,0 +1,46 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, expect, it } from "vitest";
+
+import { runAllChecks } from "../../../src/commands/doctor.ts";
+import { runCli } from "../../helpers/cli-process.ts";
+
+let repo: string;
+beforeEach(() => { repo = mkdtempSync(join(tmpdir(), "yaco-old-layout-")); });
+afterEach(() => rmSync(repo, { recursive: true, force: true }));
+
+function write(path: string, text: string): void {
+  mkdirSync(dirname(join(repo, path)), { recursive: true });
+  writeFileSync(join(repo, path), text);
+}
+const TASKS = JSON.stringify({ a: { title: "A", state: "ready" } });
+const list = async (...flags: string[]) => (await runCli(["task", "list", "--repo", repo, ...flags])).stdout;
+const doctor = async () => (await runAllChecks(repo)).checks.find((c) => c.name === "task-graph")!;
+
+it.each(["plan/tasks/tasks.json", "plan/tasks/a/tasks.json"])("names the move when the tasks are in %s", async (file) => {
+  write(file, TASKS);
+  const command = "mkdir -p .yaco && mv plan .yaco/plan";
+  expect(await list()).toContain(command);
+  expect(JSON.parse(await list("--json")).data).toMatchObject({ tasks: {}, hint: expect.stringContaining(command) });
+  expect(await doctor()).toMatchObject({ status: "skip", detail: expect.stringContaining(command) });
+});
+
+it("names the move when a yaco.toml says where the tasks are", async () => {
+  write("yaco.toml", '[paths]\ntasks = "work/tasks"\n');
+  expect(await list()).toContain("yaco.toml");
+  expect((await doctor()).detail).toContain("yaco.toml");
+});
+
+it("says nothing about a plan folder of the project itself, or after the move", async () => {
+  write("plan/tasks/first.md", "# My plan\n");
+  write(".worktrees/x/file", "");
+  expect(await list()).not.toContain("mv plan");
+  expect((await doctor()).detail).not.toContain("mv plan");
+
+  write("plan/tasks/tasks.json", TASKS);
+  mkdirSync(join(repo, ".yaco/plan"), { recursive: true });
+  expect(await list()).not.toContain("mv plan");
+  expect(JSON.parse(await list("--json")).data).not.toHaveProperty("hint");
+  expect((await doctor()).detail).not.toContain("mv plan");
+});

@@ -322,7 +322,7 @@ rollback path:
 
 | Export | Shape | Replaces | Server consumer |
 |---|---|---|---|
-| `yaco-cli/core/task#readTaskList` | `Result<{tasks, tasksPath, tasksFile}>` | `yaco task list --workset all --json` | `GET /api/tasks/:project` |
+| `yaco-cli/core/task#readTaskList` | `Result<{tasks, tasksPath, tasksFile, hint?}>` | `yaco task list --workset all --json` | `GET /api/tasks/:project` |
 | `yaco-cli/core/agent/summaries#readSessionSummaries` | per-session `{handle,sessionId,provider,label}` | `yaco agent summaries --path <p> --json` | session-list labels (app-side cache; misses only) |
 | `yaco-cli/core/agent#providerCatalog` | provider catalog `{id,label,executable}` | `yaco agent providers --json` | provider-start validation |
 | `yaco-cli/core/agent/messages#readMessageRows` | indexed message rows, `role`/`type`/`range` filtered | a metadata sweep plus one child per kept row | channel `/last` |

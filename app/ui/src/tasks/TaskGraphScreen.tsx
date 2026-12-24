@@ -36,7 +36,7 @@ type TaskGraphScreenProps = {
 }
 
 export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, onSelectTask, onOpenTask, onCloseTask, openTaskId, activeSession, attentionTaskIds = EMPTY_ATTENTION_TASK_IDS }: TaskGraphScreenProps) {
-  const { status, graph, error, warnings, refresh } = useTaskGraph(projectName)
+  const { status, graph, error, warnings, hint, refresh } = useTaskGraph(projectName)
   const isMobile = useIsMobile()
   // Gantt needs real horizontal room; gate it on viewport width (not platform) so
   // a landscape phone qualifies but a portrait one does not.
@@ -214,7 +214,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
   }
 
   if (graph.tasks.size === 0) {
-    return <TaskGraphStatusPane status="empty" />
+    return <TaskGraphStatusPane status="empty" hint={hint} />
   }
 
   // --- Main render ---

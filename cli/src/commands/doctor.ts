@@ -44,6 +44,7 @@ import {
   TASKS_DIR,
 } from "../lib/core/paths/index.ts";
 import { loadTaskStore, validateGraph } from "../lib/core/task/index.ts";
+import { oldLayoutHint } from "../lib/core/task/read.ts";
 import { listProviders } from "../lib/core/agent/providers/index.ts";
 import { userHome } from "../lib/core/agent/providers/provider-home.ts";
 
@@ -485,7 +486,8 @@ async function checkTaskGraph(repoRoot: string): Promise<CheckResult> {
       // that loads but does not validate.
       const reason = unreadableReason(tasksPath);
       if (reason === null) {
-        return skip("task-graph", `${tasksPath} absent — no task graph yet (\`yaco task set\` creates one)`);
+        const next = await oldLayoutHint(repoRoot) ?? "no task graph yet (`yaco task set` creates one)";
+        return skip("task-graph", `${tasksPath} absent — ${next}`);
       }
       return fail("task-graph", `${tasksPath}: ${reason}`);
     }

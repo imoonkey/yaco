@@ -109,6 +109,10 @@ to the nearest component that exists on disk rather than testing the leaf alone 
 `.yaco/plan -> /moved/private-plan` breaks `.yaco/plan/tasks` just as
 `.yaco/plan/tasks -> /moved` does, and the extracted *root* is the likelier shape.
 
+In a project with the layout of yaco 0.1.0 (task files in `plan/tasks`, or a
+`yaco.toml`, and no `.yaco/plan`) the skip says how to move the plan in place of
+"no task graph yet". -> See: [task.md](task.md#cli-surface)
+
 ## The execution probe — `which` is not enough
 
 `tmux`, `git` and `providers` locate their executable with `which` and then

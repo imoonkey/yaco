@@ -310,7 +310,7 @@ Both halves share one error table. A spawned failure arrives as the `{ok:false,e
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/tasks/:project` | In process: `readTaskList({repoRoot: project.path, workset: 'all'})` — **no spawn**. Returns **all worksets** (active, backlog, archive); the workspace filters client-side. Response enriched with `worktreeStatus` for each task that has a `worktree` field (resolved via `getWorktreeStatuses`). Concurrent identical GETs coalesce on `tasksInflight`, keyed by effective project path |
+| GET | `/api/tasks/:project` | In process: `readTaskList({repoRoot: project.path, workset: 'all'})` — **no spawn**. Returns **all worksets** (active, backlog, archive); the workspace filters client-side. Response enriched with `worktreeStatus` for each task that has a `worktree` field (resolved via `getWorktreeStatuses`). `hint` tells how to move the plan of a project with an old layout; the empty task graph shows it. Concurrent identical GETs coalesce on `tasksInflight`, keyed by effective project path |
 | PATCH | `/api/tasks/:project/:taskId` | Partial task update (`yaco task set <id> --data <json> --json`); returns the updated task body |
 | PUT | `/api/tasks/:project/:taskId` | Create task — requires `title`, `description`, `acceptCriteria`. Same `yaco task set` envelope as PATCH |
 | DELETE | `/api/tasks/:project/:taskId` | `yaco task rm <id> --json`; returns `{deleted: true}` |
