@@ -8,7 +8,8 @@
  *      is late finds that name gone, and cannot hurt the lock that replaced it;
  *    - a release deletes only the file of its own owner.
  *
- *  A local stale lock (same hostname, dead PID) is reclaimed silently. Cross-host
+ *  A local stale lock (same hostname, and its PID is dead or, on Linux, belongs to
+ *  a newer process) is reclaimed silently. Cross-host
  *  locks are NEVER auto-broken — manual `rm -rf <tasks-file>.lock.d` is the
  *  escape hatch.
  */
@@ -36,6 +37,8 @@ export interface LockOwner {
   hostname: string;
   startedAt: string;
   command: string;
+  /** `processStart(pid)`, where the platform gives it. */
+  processStart?: string;
 }
 
 export interface AcquireOptions {
@@ -64,11 +67,13 @@ function* lockAttempts(tasksPath: string, opts: AcquireOptions): Generator<numbe
   mkdirSync(dirname(lockPath), { recursive: true });
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TASK_LOCK_TIMEOUT_MS;
   const pollMs = opts.pollMs ?? 50;
+  const pid = opts.pid ?? process.pid;
   const owner: LockOwner = {
-    pid: opts.pid ?? process.pid,
+    pid,
     hostname: opts.hostname ?? hostname(),
     startedAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
     command: opts.command ?? "yaco task",
+    processStart: processStart(pid),
   };
   const deadline = Date.now() + timeoutMs;
 
@@ -194,7 +199,7 @@ export function describeLock(
     };
   }
   const sameHost = owner.hostname === host;
-  const aliveResult = sameHost ? isPidAlive(owner.pid) : undefined;
+  const aliveResult = sameHost ? isOwnerAlive(owner) : undefined;
   const pidAlive: boolean | undefined =
     aliveResult === null ? undefined : aliveResult;
   const reclaimable = sameHost && pidAlive === false;
@@ -204,7 +209,7 @@ export function describeLock(
       `cross-host lock from ${owner.hostname} (pid ${owner.pid}) — not auto-reclaimed`,
     );
   } else if (pidAlive === false) {
-    notes.push(`local stale lock (pid ${owner.pid} dead) — would be reclaimed on next acquire`);
+    notes.push(`local stale lock (pid ${owner.pid} is dead or was used again) — would be reclaimed on next acquire`);
   }
   return { held: true, owner, ageMs, sameHost, pidAlive, reclaimable, notes };
 }
@@ -268,7 +273,27 @@ function parseOwner(file: string): LockOwner | null {
 
 function canReclaim(owner: LockOwner, currentHost: string): boolean {
   if (owner.hostname !== currentHost) return false;
-  return isPidAlive(owner.pid) === false;
+  return isOwnerAlive(owner) === false;
+}
+
+/** A PID that is alive can belong to a newer process: then its start time is different.
+ *  Without both start times, the PID alone decides. */
+function isOwnerAlive({ pid, processStart: started }: LockOwner): boolean | null {
+  const alive = isPidAlive(pid);
+  const current = alive && started ? processStart(pid) : undefined;
+  return current !== undefined && current !== started ? false : alive;
+}
+
+/** The start time of a process, in clock ticks after boot. Linux only: elsewhere it
+ *  costs a child process, and the session state takes a lock at each hook. */
+function processStart(pid: number): string | undefined {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf-8");
+    // Field 22. The name of the command, field 2, can contain spaces and parentheses.
+    return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19];
+  } catch {
+    return undefined;
+  }
 }
 
 /** True if pid exists, false if known-dead, null if unknown (permission). */
