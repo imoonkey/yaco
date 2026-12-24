@@ -5,7 +5,7 @@ import type { LiveTurn } from '../chat/live'
 import type { ChatPage } from '../chat/transcript'
 import type { SearchEntry } from '../lib/fuzzySearch'
 import { useSSERefresh, type RefreshScope } from './useSSE'
-import { ApiError } from '../lib/apiError'
+import { assertOk } from '../lib/apiError'
 import { coalesce, keepEqual } from '../lib/refresh'
 
 export const API = '/api'
@@ -22,10 +22,7 @@ export function appendWorktree(url: string, worktree?: string | null): string {
 
 export async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${API}${path}`, signal ? { signal } : undefined)
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body)
-  }
+  await assertOk(res)
   return res.json()
 }
 
@@ -35,10 +32,7 @@ async function postJson<T>(path: string, body?: unknown): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
   })
-  if (!res.ok) {
-    const resBody = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, resBody)
-  }
+  await assertOk(res)
   return res.json()
 }
 
@@ -513,7 +507,7 @@ export async function uploadImage(image: Blob): Promise<string> {
     headers: { 'Content-Type': 'application/octet-stream' },
     body: image,
   })
-  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
+  await assertOk(res)
   return (await res.json() as { name: string }).name
 }
 
@@ -575,10 +569,7 @@ export async function saveFileContent(projectName: string, filePath: string, con
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content, baseRevision }),
   })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body)
-  }
+  await assertOk(res)
   return res.json()
 }
 

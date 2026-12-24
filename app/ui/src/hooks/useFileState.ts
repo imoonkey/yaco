@@ -2,7 +2,7 @@ import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } fr
 import { useSSERefresh } from './useSSE'
 import { API, appendWorktree } from './useApi'
 import { toast } from 'sonner'
-import { ApiError } from '../lib/apiError'
+import { ApiError, assertOk } from '../lib/apiError'
 import { offerCopy } from '../lib/offerCopy'
 import {
   type FileState,
@@ -36,11 +36,8 @@ async function fetchContent(
     `${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, worktree)}`,
     signal ? { signal } : undefined,
   )
-  if (!res.ok) {
-    if (res.status === 404) return null
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body)
-  }
+  if (res.status === 404) return null
+  await assertOk(res)
   return res.json()
 }
 
@@ -393,7 +390,7 @@ export function useFileState(
           dispatch({ type: 'SAVE_CONFLICT' })
           return { conflict: true, revision: written }
         }
-        if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
+        await assertOk(res)
         const { revision } = await res.json() as { revision: number }
         dispatch({ type: 'SAVE_SUCCESS', content, revision })
         if (res.status === 201) toast.success(`${path} was deleted on disk. The save created it again.`)

@@ -16,18 +16,6 @@ vi.mock('../useSSE', () => ({
   useSSERefresh: (channel: string, callback: () => void) => { sseReconnect.set(channel, callback) },
 }))
 
-vi.mock('../../lib/apiError', () => ({
-  ApiError: class extends Error {
-    status: number
-    body: unknown
-    constructor(status: number, body: unknown) {
-      super(`ApiError ${status}`)
-      this.status = status
-      this.body = body
-    }
-  },
-}))
-
 // Toast spy — assert toast fired / suppressed without rendering sonner.
 const toastCustom = vi.fn()
 vi.mock('sonner', () => ({ toast: { custom: (...a: unknown[]) => toastCustom(...a), dismiss: vi.fn() } }))

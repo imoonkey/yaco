@@ -11,18 +11,6 @@ vi.mock('../useSSE', () => ({
   },
 }))
 
-vi.mock('../../lib/apiError', () => ({
-  ApiError: class extends Error {
-    status: number
-    body: unknown
-    constructor(status: number, body: unknown) {
-      super(`ApiError ${status}`)
-      this.status = status
-      this.body = body
-    }
-  },
-}))
-
 const { usePinnedSessions } = await import('../usePinnedSessions')
 
 type Resolver = (data: unknown) => void

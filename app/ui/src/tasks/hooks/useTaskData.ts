@@ -1,24 +1,14 @@
 import { useState, useCallback, useMemo } from 'react'
-import { usePolling } from '../../hooks/useApi'
-import { ApiError } from '../../lib/apiError'
+import { API, usePolling } from '../../hooks/useApi'
+import { assertOk } from '../../lib/apiError'
 import { fetchTasks } from '../fetchTasks'
 import { normalizeTask, normalizeTaskMap, type TaskV2, type RawTaskV2 } from '../model/taskModel'
 import { toast } from 'sonner'
 
-const API = '/api'
 const POLL_INTERVAL = 60_000
 const NO_TASKS = new Map<string, TaskV2>()
 
 export type UpdateTask = (id: string, patch: Partial<RawTaskV2>) => Promise<void>
-
-async function fetchApi<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, init)
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body)
-  }
-  return res.json()
-}
 
 export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; updateTask: UpdateTask } {
   const fetcher = useCallback((signal: AbortSignal) => fetchTasks(projectName, signal), [projectName])
@@ -36,8 +26,6 @@ export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; 
     void refresh()
   }, [refresh])
 
-  const base = `/tasks/${encodeURIComponent(projectName)}`
-
   const updateTask = useCallback(async (id: string, patch: Partial<RawTaskV2>) => {
     const existing = tasks.get(id)
     if (existing) {
@@ -45,16 +33,17 @@ export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; 
       setTasks(new Map(tasks).set(id, normalizeTask(id, merged as RawTaskV2)))
     }
     try {
-      await fetchApi(`${base}/${encodeURIComponent(id)}`, {
+      const res = await fetch(`${API}/tasks/${encodeURIComponent(projectName)}/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
       })
+      await assertOk(res)
     } catch (e) {
       revert()
       toast.error(e instanceof Error ? e.message : 'Failed to update task')
     }
-  }, [tasks, setTasks, base, revert])
+  }, [tasks, setTasks, projectName, revert])
 
   return { tasks, updateTask }
 }

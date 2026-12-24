@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, createElement } from 'react'
 import { toast } from 'sonner'
 import { SquareTerminal, ListChecks } from 'lucide-react'
 import { addSSEListener, useSSERefresh } from './useSSE'
-import { ApiError } from '../lib/apiError'
+import { assertOk } from '../lib/apiError'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { identityKey, stateLabel, noticeDisplay } from '../lib/attentionContent'
 import { reportShown } from '../lib/webPush'
@@ -97,10 +97,7 @@ function normalizeSnapshot(raw: Partial<AttentionSnapshot> | null | undefined): 
 
 async function fetchFeed(limit: number, signal?: AbortSignal): Promise<Partial<AttentionSnapshot> & { recent?: unknown }> {
   const res = await fetch(`/api/attention/feed?limit=${limit}`, signal ? { signal } : undefined)
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body)
-  }
+  await assertOk(res)
   return res.json()
 }
 
@@ -110,49 +107,13 @@ export async function fetchRecent(signal: AbortSignal): Promise<AttentionItem[]>
   return Array.isArray(recent) ? recent : []
 }
 
-async function postAck(scope: 'session' | 'task', project: string, key: string): Promise<void> {
-  const res = await fetch('/api/attention/ack', {
+async function post(path: 'ack' | 'clear' | 'dismiss', body: Record<string, string>): Promise<void> {
+  const res = await fetch(`/api/attention/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ scope, project, key }),
+    body: JSON.stringify(body),
   })
-  if (!res.ok) {
-    const resBody = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, resBody)
-  }
-}
-
-async function postClear(project: string): Promise<void> {
-  const res = await fetch('/api/attention/clear', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ project }),
-  })
-  if (!res.ok) {
-    const resBody = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, resBody)
-  }
-}
-
-/** Generation-exact ACT dismiss. The server requires an exact `needsYou` match and
- *  returns 409 on a stale click (the row resolved/re-entered); the caller refreshes
- *  the snapshot either way (204 drops the row, 409 reconciles), so a 409 is not an
- *  error to surface — it throws and the caller swallows it. */
-async function postDismiss(
-  project: string,
-  kind: 'session' | 'task',
-  key: string,
-  generation: string,
-): Promise<void> {
-  const res = await fetch('/api/attention/dismiss', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ project, kind, key, generation }),
-  })
-  if (!res.ok) {
-    const resBody = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, resBody)
-  }
+  await assertOk(res)
 }
 
 // ── Interrupt presentation ─────────────────────────────────────────────────────
@@ -231,13 +192,13 @@ export function useAttention(
   useEffect(() => { onSpeakRef.current = onSpeak }, [onSpeak])
 
   const ackSession = useCallback((project: string, sessionName: string) => {
-    postAck('session', project, sessionName).catch(() => { /* server resyncs via SSE */ })
+    post('ack', { scope: 'session', project, key: sessionName }).catch(() => { /* server resyncs via SSE */ })
   }, [])
   const ackTask = useCallback((project: string, taskId: string) => {
-    postAck('task', project, taskId).catch(() => { /* server resyncs via SSE */ })
+    post('ack', { scope: 'task', project, key: taskId }).catch(() => { /* server resyncs via SSE */ })
   }, [])
   const clear = useCallback((project: string) => {
-    postClear(project).catch(() => { /* server resyncs via SSE */ })
+    post('clear', { project }).catch(() => { /* server resyncs via SSE */ })
   }, [])
 
   /** visible && window-focused && this is the attached session (spec §5.5, M10). */
@@ -418,7 +379,9 @@ export function useAttention(
   const dismissNeedsYou = useCallback((item: AttentionItem) => {
     const s = item.subject
     const key = s.kind === 'session' ? s.sessionName : s.taskId
-    postDismiss(s.project, s.kind, key, item.generation)
+    // The server wants the exact generation: a stale click gets 409, and the refresh below
+    // shows what is true.
+    post('dismiss', { project: s.project, kind: s.kind, key, generation: item.generation })
       .then(() => {
         setSnapshot((prev) => {
           const needsYou = prev.needsYou.filter((it) => it.generation !== item.generation)
