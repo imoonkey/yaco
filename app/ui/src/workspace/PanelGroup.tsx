@@ -28,7 +28,6 @@ export function PanelGroup({ group, sizing, isMain, markerFor }: PanelGroupProps
   const { layout, panelLayout } = useWorkspaceLayout()
   const tree = panelLayout.desktop
   const isActiveGroup = selection.activeGroupId === group.id
-  // The last group must stay.
   const canCloseGroup = groupCount(tree) > 1
 
   const region = useMemo<Region>(() => {

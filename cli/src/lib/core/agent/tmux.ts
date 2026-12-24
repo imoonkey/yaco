@@ -17,6 +17,7 @@ const RGB_TERMINAL_FEATURES = [
   "tmux-256color:RGB",
   "screen-256color:RGB",
 ] as const;
+// Lazy: the provider registry imports this module too.
 let _knownAgentCommands: Set<string> | null = null;
 function knownAgentCommands(): Set<string> {
   return (_knownAgentCommands ??= new Set(listProviders().map((p) => p.executable)));

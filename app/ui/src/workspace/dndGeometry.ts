@@ -37,7 +37,6 @@ export function sidebarInsertIndex(itemRects: readonly Rect[], y: number): numbe
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v)
 
-/** The central third of both axes is `center`; elsewhere the nearest edge wins. */
 export function bodyDropZone(rect: Rect, point: Point): BodyZone {
   if (rect.width <= 0 || rect.height <= 0) return 'center'
   const fx = clamp01((point.x - rect.x) / rect.width)
@@ -56,7 +55,7 @@ export const EDGE_BAND_PX = 24
 const SPLIT_ZONES: readonly Zone[] = ['left', 'right', 'up', 'down']
 
 /** Left has docks only, right has docks and one group, the center has no docks. An empty set is
- * an illegal drop. `normalize` in panelLayoutModel enforces the same rules. */
+ * an illegal drop. `normalizeRegions` in panelLayoutModel is the gate that decides. */
 export function legalZones(payload: DropPayload, target: DropTarget): Set<Zone> {
   const { kind: pk } = payload
   const { region, kind } = target

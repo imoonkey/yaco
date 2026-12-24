@@ -58,7 +58,7 @@ function clear() {
   setPayload(null)
 }
 
-/** Drags of the project and session lists carry only text/plain. */
+/** A drop target must check this and `peek()`. Drags of the lists carry only text/plain. */
 export function isPaneDrag(e: React.DragEvent): boolean {
   return !!e.dataTransfer && Array.from(e.dataTransfer.types).includes(PANE_MIME)
 }

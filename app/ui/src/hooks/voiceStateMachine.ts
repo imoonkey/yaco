@@ -177,7 +177,6 @@ export function voiceReducer(state: VoiceReducerState, event: VoiceEvent): Voice
       return state
 
     case 'DISCARD':
-      // In `idle` it dismisses the failure of a chat take.
       if (phase.phase === 'idle' && !phase.failure) return state
       return { ...state, phase: IDLE }
 

@@ -102,7 +102,6 @@ function parseAcceptEncoding(header: string): ParsedEntry[] {
   return entries
 }
 
-/** Null drops the entry; a number outside [0, 1] is clamped. */
 function parseQValue(v: string): number | null {
   if (v.length === 0) return null
   const n = Number(v)

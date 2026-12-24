@@ -1,5 +1,5 @@
-// Exactly one visible child of a split has `grow` and takes the slack. A collapsed panel in a
-// column is only its header and has no size.
+// One expanded child of a split has `grow` and takes the slack; none when all are collapsed. A
+// collapsed panel in a column is only its header and has no size.
 import { getPanelMeta } from './panelMeta'
 import { minForChild } from './panelLayoutModel'
 import type { PanelId } from './context'
@@ -39,7 +39,7 @@ export function canonicalizeSplit(split: SplitNode): SplitNode {
     }
     if (c === absorber) return c.grow === true ? c : { ...c, grow: true }
     if (c.grow === true) {
-      // The grow child beside it is collapsed.
+      // A second expanded grow child: only one takes the slack.
       const { grow: _grow, ...rest } = c
       return rest
     }

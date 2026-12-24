@@ -56,7 +56,6 @@ export function TerminalPanel() {
   const focusTerminal = () => {
     commands.focusPane('terminal', instanceId)
   }
-  // A click or a key in a preview terminal makes its tab permanent.
   const interactTerminal = () => {
     commands.focusPane('terminal', instanceId)
     commands.pinTab(instanceId)

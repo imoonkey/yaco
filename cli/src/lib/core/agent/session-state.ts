@@ -49,7 +49,6 @@ export function withStateLock<T>(handle: string, fn: () => T): T {
   });
 }
 
-/** Null when the session was replaced or is gone, or when `change` returns null. */
 export function updateState(
   { handle, createdAt }: Pick<SessionState, "handle" | "createdAt">,
   change: (current: SessionState) => SessionState | null,

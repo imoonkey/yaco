@@ -38,6 +38,7 @@ const app = new Hono()
  * it. */
 const sessionRuns: Runs<unknown[]> = new Map()
 
+/** The watcher of the sessions is debounced, so push the change at once. */
 function signalSessionsChange(): void {
   invalidateSummaryCache()
   emitRefresh('sessions')

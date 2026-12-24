@@ -113,7 +113,8 @@ function isUsableRow(row: unknown): row is AgentSessionRow {
   return typeof r.name === 'string' && typeof r.provider === 'string' && VALID_STATUSES.has(r.status)
 }
 
-/** The one call that changes state files. Display reads must not use `--reconcile`. */
+/** The only read that also repairs and deletes state files: display reads must not use
+ * `--reconcile`. */
 export async function fetchAllSessionsFromCli(
   projects: Pick<Project, 'name' | 'path'>[],
 ): Promise<AgentSession[]> {
@@ -167,6 +168,7 @@ export async function captureSession(handle: string, lines: number): Promise<str
   return (data as { text: string }).text
 }
 
+/** `args` come from a chat: they stay after the handle, so that they cannot name another session. */
 export async function inspectSessionMessages(handle: string, args: string[]): Promise<string> {
   validateSessionName(handle)
   return spawnOutput(YACO_PATH, ['agent', 'messages', handle, ...args], YACO_AGENT_COMMAND_TIMEOUT_MS)

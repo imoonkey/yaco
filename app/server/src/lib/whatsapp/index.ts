@@ -30,7 +30,7 @@ function cleanupStaleChromeSingleton(): void {
       if (cmdline.includes(PROFILE_DIR)) {
         try {
           process.kill(pid, 'SIGTERM')
-          // A busy wait is safe: at the start nothing else runs.
+          // Stops the event loop for up to 1 s, also when a route starts the channel.
           const deadline = Date.now() + 1000
           while (Date.now() < deadline) {
             try { readFileSync(`/proc/${pid}/cmdline`) } catch { break }

@@ -51,9 +51,9 @@ function toRel(projectPath: string, absPath: string): string | null {
   return sep === '/' ? rel : rel.split(sep).join('/')
 }
 
-/** `undefined` leaves it to .gitignore. A git status writes `index.lock`, so that would be a
- * loop. A worktree directory is watched but not its contents: `ensureWorktreeWatched` does that
- * for the open ones. */
+/** `undefined` leaves it to .gitignore. Each git command of an agent writes `index.lock`,
+ * so it gives no signal. A worktree directory is watched but not its contents:
+ * `ensureWorktreeWatched` does that for the open ones. */
 export function hardVerdict(rel: string): boolean | undefined {
   const segs = rel.split('/')
   if (segs.includes('node_modules')) return true

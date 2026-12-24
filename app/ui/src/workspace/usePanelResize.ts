@@ -102,7 +102,6 @@ function commit(cfg: ResizeConfig, plan: ResizePlan, targetRaw: number): void {
     : Infinity
 
   const lo = targetMin - plan.targetStart
-  // When max < min, min wins.
   const hi = Math.max(lo, Math.min(targetMax - plan.targetStart, counterFloor))
   const delta = clamp(targetRaw - plan.targetStart, lo, hi)
 

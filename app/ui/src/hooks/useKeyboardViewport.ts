@@ -8,6 +8,7 @@ import { useEffect } from 'react'
 const TAP_MS = 500
 const ROTATION_MS = 300
 
+// Shared by all callers of the hook: only App.tsx may call it.
 let cachedKbHeight: number | null = null
 let cachedOrientation: 'portrait' | 'landscape' | null = null
 
