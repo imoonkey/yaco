@@ -599,6 +599,7 @@ describe("G9: start throws when session dies during bootstrap", () => {
     }).toThrow(`Session "${handle}" died during bootstrap`);
 
     expect(readState(handle)).toBeNull();
+    expect(m.resolveSessionIdCalls).toBe(1); // No wait for the id of a dead session.
   });
 });
 

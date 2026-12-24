@@ -238,6 +238,7 @@ function waitForSessionId(
     // Try provider storage correlation (adapter-owned scan/DB lookup)
     const resolved = prov.sessionId.resolve({ pid, sessionCreatedMs, sessionPath });
     if (resolved) return resolved.sessionId;
+    if (checkSessionAlive(handle) === false) break;
     sleepSync(SID_POLL_MS);
   }
   return pending;
