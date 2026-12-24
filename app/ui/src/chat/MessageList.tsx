@@ -16,6 +16,7 @@ import { NoticeText } from './NoticeText'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { isCommand, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
 import { UserText } from './UserText'
+import { WorkingLine, type Work } from './WorkingLine'
 
 /** Within this distance the user is at the bottom and follows the tail. */
 const BOTTOM_PX = 32
@@ -29,6 +30,8 @@ export interface MessageListProps {
   busy: boolean
   /** The last turn has not ended: a call with no result can still get one. */
   turnOpen: boolean
+  /** Null when the agent is not at work. */
+  work: Work | null
   /** The ids of the calls that run now. */
   running: ReadonlySet<string>
   /** Where the files of the session are. Absent when they cannot open: a path is then
@@ -42,7 +45,7 @@ export interface MessageListProps {
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of
  *  one content. */
-export function MessageList({ page, sent, busy, turnOpen, running, place, onOpenFile, onNearStart, onDismiss }: MessageListProps) {
+export function MessageList({ page, sent, busy, turnOpen, work, running, place, onOpenFile, onNearStart, onDismiss }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const [frozen, setFrozen] = useState<FrozenTail | null>(null)
@@ -99,7 +102,7 @@ export function MessageList({ page, sent, busy, turnOpen, running, place, onOpen
           runTextControl(e, onOpenFile)
         }}
       >
-        <div className="chat-column flex flex-col gap-3 px-3 py-3 mb-auto">
+        <div className="chat-column flex flex-col gap-3 px-3 pt-3 mb-auto">
           {hasOlder && (
             <div ref={olderRef} className="text-center text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>
               Loading earlier messages…
@@ -121,6 +124,10 @@ export function MessageList({ page, sent, busy, turnOpen, running, place, onOpen
           {blocks.length === 0 && tail.sent.length === 0 && !hasOlder && (
             <p className="py-8 text-center text-ui-lg" style={{ color: 'var(--sol-text)' }}>No messages yet</p>
           )}
+          {/* Always there, so that no message moves when the work starts or ends. */}
+          <div role="status" data-testid="chat-working" className="chat-working flex items-center gap-1.5 text-ui-md">
+            {work && <WorkingLine {...work} />}
+          </div>
         </div>
       </div>
       {tail.hasNew && (

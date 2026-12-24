@@ -1,3 +1,7 @@
+## 2026-12-23: The working row of Chat is below the newest message
+
+- `Working 1:23 · npm test` was in the box of the composer, next to its buttons. It is now the last row of the messages, with the full width for the command. Its place is always there, so no message moves.
+
 ## 2026-12-23: Voice input gives the raw transcript by default
 
 - Auto format is off by default, in the compose tray and in Chat. A browser that has a stored choice keeps it. The checkbox and the Format button stay.

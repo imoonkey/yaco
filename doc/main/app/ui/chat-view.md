@@ -101,15 +101,16 @@ A file that is nowhere gives "File not found" with the name. An absolute path is
 
 ## What the agent does now
 
-The foot row says `Working 1:23 · npm test +1`: the time of the turn, the newest call that runs, and how many others run. The time comes first, so that a phone cuts the command. A call with no command, file, pattern or query shows the name of its tool.
+The last row of the messages says `Working 1:23 · npm test +1`: the time of the turn, the newest call that runs, and how many others run. The time comes first, so that a phone cuts the command. A call with no command, file, pattern or query shows the name of its tool.
 
 The data is `live` in the answer to each `/chat` read: `{ turn, startedAt, tools: [{ id, tool, detail, startedAt }] }`, or null with no open turn. The hooks of the agent write it. -> See: [state-contract.md](../../cli/state-contract.md#running-tools)
 
 - **It is no part of the transcript.** `useChatTranscript` holds it next to `page`. Each read of newer items sets it, also when the log has nothing new and also to null; a read of older pages does not. It is not in the page cache, so a switch starts without it.
 - **It shows only while the agent works.** An interrupt has no hook, so its call stays in the data until the next prompt. An interrupt in the log that is newer than the start of the turn ends it on the screen, also after the next send (`openTurn`).
 - **A result in the log ends a call too** (`runningTools`). No hook follows a call that was declined. When the page does not reach back to the start of a call, older pages are read first, and the call is not shown until then.
+- **The row is below the newest message and scrolls with it.** Its place is always there, so no message moves when the work starts or ends. A user who scrolled up sees Stop in the composer.
 - **The clock** starts with the turn. It goes on over a permission and a queued prompt. The end of a turn can be read before the status says it, and the clock does not jump then. For a session whose hooks name no turn, it counts from the status.
-- Codex logs a command only at its end, so only the foot row shows it while it runs.
+- Codex logs a command only at its end, so only this row shows it while it runs.
 - While a permission is open, the row is empty. No hook tells that the user approved in the terminal, so the status then stays `blocked` until the call ends. An Allow from Chat sets `processing` at once.
 
 Hook to screen, live, three samples each: 137 to 151 ms (Claude, desktop size) and 34 to 180 ms (Codex, phone size).
@@ -120,7 +121,7 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 
 - **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". A tap on it, or a scroll to the bottom, ends the freeze.
 - **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only taps write it: the pill, and a disclosure (a tool row, a folded prompt), whose top stays where it is while it opens downward, also when that is below the visible area.
-- **The foot row of the composer has a constant height.** It shows the status or a take, Stop, the mic and Send. A row that comes and goes would move the text that the user reads.
+- **The foot row of the composer has a constant height.** It shows a problem of the session (`Starting…`, `Reconnecting…`, `Crashed`), a suggested reply or a take, Stop, the mic and Send. A row that comes and goes would move the text that the user reads.
 
 ## Composer
 
