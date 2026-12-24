@@ -29,6 +29,8 @@ export interface MessageListProps {
   busy: boolean
   /** The last turn has not ended: a call with no result can still get one. */
   turnOpen: boolean
+  /** The ids of the calls that run now. */
+  running: ReadonlySet<string>
   /** Of the session: what a path in the text is relative to. Absent when its files cannot
    *  open: a path is then text. */
   folder?: string
@@ -40,7 +42,7 @@ export interface MessageListProps {
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of
  *  one content. */
-export function MessageList({ page, sent, busy, turnOpen, folder, onOpenFile, onNearStart, onDismiss }: MessageListProps) {
+export function MessageList({ page, sent, busy, turnOpen, running, folder, onOpenFile, onNearStart, onDismiss }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const [frozen, setFrozen] = useState<FrozenTail | null>(null)
@@ -106,7 +108,7 @@ export function MessageList({ page, sent, busy, turnOpen, folder, onOpenFile, on
           {blocks.map(block => (
             <div key={block.key} className="chat-block" data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}>
               {block.kind === 'tools'
-                ? <ToolGroup steps={block.steps} disclosures={disclosures} pendingFrom={pendingFrom} folder={folder} render={render} />
+                ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} folder={folder} render={render} />
                 : <Message item={block.item} render={render} open={openRows.has(block.key)} onToggle={setRows} />}
             </div>
           ))}

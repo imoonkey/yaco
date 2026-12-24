@@ -1,7 +1,7 @@
 /** The watch on the log of a visible Chat: real files and real `fs.watch`. The number of
  *  watches is read from the calls, because `close` is what gives an inotify watch back. */
 
-import { appendFileSync, closeSync, mkdtempSync, openSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, mkdirSync, mkdtempSync, openSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -30,7 +30,7 @@ vi.mock('node:fs/promises', async (original) => {
 })
 
 import { addSSEClient, removeSSEClient } from '../notify'
-import { JOIN_MS, LEASE_MS, stopChatWatches, watchChatLog } from '../chat-watch'
+import { JOIN_MS, LEASE_MS, stopChatWatches, watchChat } from '../chat-watch'
 
 let dir: string
 let log: string
@@ -61,7 +61,7 @@ afterEach(() => {
 
 describe('signal', () => {
   it('names the session, once for the writes of 50 ms', async () => {
-    await watchChatLog('a', log)
+    await watchChat('a', 'log', log)
     for (let i = 0; i < 4; i++) {
       appendFileSync(log, 'more\n')
       await sleep(5)
@@ -74,7 +74,7 @@ describe('signal', () => {
   })
 
   it('comes while the agent writes without a pause', async () => {
-    await watchChatLog('a', log)
+    await watchChat('a', 'log', log)
     const until = Date.now() + JOIN_MS * 8
     while (Date.now() < until) {
       appendFileSync(log, 'more\n')
@@ -86,7 +86,7 @@ describe('signal', () => {
   it('does not come from a log that nobody reads', async () => {
     const other = join(dir, 'other.jsonl')
     writeFileSync(other, '')
-    await watchChatLog('a', log)
+    await watchChat('a', 'log', log)
     appendFileSync(other, 'more\n')
     await settle()
     expect(signals).toEqual([])
@@ -95,8 +95,8 @@ describe('signal', () => {
 
 describe('the watched file', () => {
   it('has one watch for all its readers, also when they come at once', async () => {
-    await Promise.all([watchChatLog('a', log), watchChatLog('a', log), watchChatLog('a', log)])
-    await watchChatLog('a', log)
+    await Promise.all([watchChat('a', 'log', log), watchChat('a', 'log', log), watchChat('a', 'log', log)])
+    await watchChat('a', 'log', log)
     expect(fsWatch.open).toBe(1)
     expect(signals).toEqual([])
   })
@@ -104,8 +104,8 @@ describe('the watched file', () => {
   it('moves to a new log, and tells the other readers', async () => {
     const next = join(dir, 'next.jsonl')
     writeFileSync(next, '')
-    await watchChatLog('a', log)
-    await watchChatLog('a', next)
+    await watchChat('a', 'log', log)
+    await watchChat('a', 'log', next)
     expect(signals).toEqual(['a'])
     expect(fsWatch.open).toBe(1)
     appendFileSync(log, 'old\n')
@@ -120,8 +120,8 @@ describe('the watched file', () => {
     sameInode.on = true
     const next = join(dir, 'mount.jsonl')
     writeFileSync(next, '')
-    await watchChatLog('a', log)
-    await watchChatLog('a', next)
+    await watchChat('a', 'log', log)
+    await watchChat('a', 'log', next)
     signals = []
     appendFileSync(next, 'new\n')
     await settle()
@@ -139,11 +139,11 @@ describe('the watched file', () => {
     ['replaced by a file with the same inode number', () => { unlinkSync(log); writeFileSync(log, 'two\n') }],
   ])('is found again when it was %s', async (how, replace) => {
     sameInode.on = how.includes('same inode')
-    await watchChatLog('a', log)
+    await watchChat('a', 'log', log)
     replace()
     await settle()
     expect(signals).toEqual(['a'])
-    await watchChatLog('a', log) // The read that the signal asks for.
+    await watchChat('a', 'log', log) // The read that the signal asks for.
     signals = []
     appendFileSync(log, 'more\n')
     await settle()
@@ -153,12 +153,46 @@ describe('the watched file', () => {
 
   it('can be missing: the read that finds it sets the watch', async () => {
     const late = join(dir, 'late.jsonl')
-    await watchChatLog('a', null)
-    await watchChatLog('a', late)
+    await watchChat('a', 'log', null)
+    await watchChat('a', 'log', late)
     expect(fsWatch.open).toBe(0)
     writeFileSync(late, '')
-    await watchChatLog('a', late)
+    await watchChat('a', 'log', late)
     appendFileSync(late, 'first\n')
+    await settle()
+    expect(signals).toEqual(['a'])
+  })
+})
+
+describe('the folder of the running tools', () => {
+  it('signals each call that starts or ends, with one watch beside that of the log', async () => {
+    const tools = join(dir, 'tools')
+    mkdirSync(tools)
+    await Promise.all([watchChat('a', 'log', log), watchChat('a', 'tools', tools)])
+    writeFileSync(join(tools, 'A.t1.json'), '{}')
+    await settle()
+    expect(signals).toEqual(['a'])
+    // The read that the signal asks for renews the lease and signals nothing.
+    await watchChat('a', 'tools', tools)
+    await settle()
+    expect(signals).toEqual(['a'])
+    unlinkSync(join(tools, 'A.t1.json'))
+    await settle()
+    expect(signals).toEqual(['a', 'a'])
+    expect(fsWatch.open).toBe(2)
+  })
+
+  it('is found again when it was deleted and made again', async () => {
+    const tools = join(dir, 'tools')
+    mkdirSync(tools)
+    sameInode.on = true
+    await watchChat('a', 'tools', tools)
+    rmSync(tools, { recursive: true })
+    mkdirSync(tools)
+    await settle()
+    await watchChat('a', 'tools', tools)
+    signals = []
+    writeFileSync(join(tools, 'A.t1.json'), '{}')
     await settle()
     expect(signals).toEqual(['a'])
   })
@@ -167,9 +201,9 @@ describe('the watched file', () => {
 describe('lease', () => {
   it('ends when no read renews it', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    await watchChatLog('a', log)
+    await watchChat('a', 'log', log)
     vi.advanceTimersByTime(LEASE_MS - 1)
-    await watchChatLog('a', log)
+    await watchChat('a', 'log', log)
     vi.advanceTimersByTime(LEASE_MS - 1)
     expect(fsWatch.open).toBe(1)
     vi.advanceTimersByTime(1)
@@ -183,7 +217,7 @@ describe('lease', () => {
   it('a watch that cannot be set is no error', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     fsWatch.fail = true
-    await expect(watchChatLog('a', log)).resolves.toBeUndefined()
+    await expect(watchChat('a', 'log', log)).resolves.toBeUndefined()
     expect(warn).toHaveBeenCalledOnce()
     warn.mockRestore()
   })

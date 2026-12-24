@@ -413,7 +413,7 @@ export async function list(options: ListOptions = {}): Promise<string> {
   // One tmux + ps read serves the dead-filter and every resolver below.
   const probe = snapshotTmuxProbe();
 
-  // GC + breadcrumb cleanup ONLY in the mutating path. The PID guard makes
+  // GC + orphan cleanup ONLY in the mutating path. The PID guard makes
   // deletion socket-safe: a `list` run on the wrong tmux socket sees every
   // session as dead via has-session, but must not wipe state for live processes.
   if (options.reconcile) {

@@ -9,9 +9,11 @@ import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./promp
 import { QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
 import { followSession, updateState } from "./session-state.ts";
 import { hasSession } from "./tmux.ts";
+import { applyToolEvent } from "./live-store.ts";
+import { keyArgument } from "./tool-input.ts";
 import { readStates, resolveWhoamiMatch } from "./whoami.ts";
 import { sleepSync } from "../sleep.ts";
-import { clampNotice, PENDING_SESSION_ID, setStatus, type HookEvent, type SessionState } from "./model.ts";
+import { clampNotice, endTurn, openTurn, PENDING_SESSION_ID, setStatus, type HookEvent, type SessionState } from "./model.ts";
 import {
   claudeOutput,
   codexOutput,
@@ -47,8 +49,11 @@ export interface HookInput {
   tool_input?: unknown;
   /** What the tool gave back: the answers of a question. */
   tool_response?: unknown;
-  /** Absent on a PermissionRequest. */
+  /** Absent on a PermissionRequest. The log of the provider has the same id. */
   tool_use_id?: string;
+  /** The turn of the event: Claude, then Codex. */
+  prompt_id?: string;
+  turn_id?: string;
   /** Subagents only: they share the session id of their parent. */
   agent_id?: string;
   agent_type?: string;
@@ -68,30 +73,12 @@ function questionNotice(toolInput: unknown): string | undefined {
   return typeof first?.question === "string" && first.question.trim() ? first.question : undefined;
 }
 
-/** A string or string[] argument rendered as one line, or undefined when neither. */
-function argString(value: unknown): string | undefined {
-  if (typeof value === "string" && value.trim()) return value;
-  if (Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === "string")) {
-    return (value as string[]).join(" ");
-  }
-  return undefined;
-}
-
 /** Extract the line-2 detail for a `blocked(permission)` edge: `${tool}: ${arg}`.
- *  Provider-aware key pick — Claude `command` (Bash) / `file_path` (Edit/Write),
- *  Codex `cmd` (`exec_command`) — falling back to the first string-ish arg. Pure
- *  `tool_input`-derived: returns undefined when there is no arg to show, so a
+ *  Pure `tool_input`-derived: returns undefined when there is no arg to show, so a
  *  payload-less re-affirmation never overwrites a richer existing notice. The
  *  bare tool name is handled by the caller (fills only an empty notice). */
 function permissionNotice(toolName: string | undefined, toolInput: unknown): string | undefined {
-  const ti = toolInput && typeof toolInput === "object" ? (toolInput as Record<string, unknown>) : {};
-  let keyArg = argString(ti.command) ?? argString(ti.cmd) ?? argString(ti.file_path);
-  if (!keyArg) {
-    for (const value of Object.values(ti)) {
-      keyArg = argString(value);
-      if (keyArg) break;
-    }
-  }
+  const keyArg = keyArgument(toolInput);
   if (!keyArg) return undefined;
   return toolName ? `${toolName}: ${keyArg}` : keyArg;
 }
@@ -103,6 +90,34 @@ function fillNotice(next: SessionState, raw: string | undefined): void {
   if (!raw) return;
   const notice = clampNotice(raw);
   if (notice) next.notice = notice;
+}
+
+const TURN_ID = /^[A-Za-z0-9_-]{1,100}$/;
+
+/** The turn of the main agent that an event belongs to. */
+export function turnOf(input: HookInput): string | undefined {
+  const id = input.prompt_id ?? input.turn_id;
+  return !input.agent_id && typeof id === "string" && TURN_ID.test(id) ? id : undefined;
+}
+
+/** The event is of a turn that is over, so it must not change the status of what came
+ *  after it. Hooks are separate processes, and an interrupted turn has no `Stop`. */
+function isLate(state: SessionState, event: HookEvent, turn: string | undefined): boolean {
+  if (turn === undefined || !state.pastTurns?.includes(turn)) return false;
+  switch (event) {
+    case "PostToolUse":
+    case "PostToolUseFailure":
+      return true;
+    case "Stop":
+    case "StopFailure":
+      // The last turn can end a second time, with a newer closing message.
+      return state.status !== "idle" || turn !== state.pastTurns.at(-1);
+    case "PreToolUse":
+      // The last turn goes on if no other is open: a Stop hook of the user can demand that.
+      return state.turn !== undefined || turn !== state.pastTurns.at(-1);
+    default:
+      return false;
+  }
 }
 
 /** `blocked` on a question or a permission, with what the agent asks as the notice. */
@@ -143,7 +158,9 @@ export function applyHookEvent(
   toolInput?: unknown,
   /** The agent process of this session ran the hook itself. */
   fromAgent = false,
+  turn?: string,
 ): SessionState | null {
+  if (isLate(state, event, turn)) return null;
   const next: SessionState = { ...state };
   // PreToolUse → blocked(question); Post(Failure) → processing: answered or cancelled.
   const isQuestionTool = toolName !== undefined && QUESTION_TOOLS.has(toolName);
@@ -167,6 +184,7 @@ export function applyHookEvent(
       return next;
     case "UserPromptSubmit":
       setStatus(next, "processing");
+      if (turn) openTurn(next, turn);
       if ((!next.sessionId || next.sessionId === PENDING_SESSION_ID) && sessionId) {
         next.sessionId = sessionId;
       }
@@ -174,10 +192,12 @@ export function applyHookEvent(
     case "Stop":
     case "StopFailure":
       setStatus(next, "idle");
+      if (turn) endTurn(next, turn); // Also one that nothing opened.
       return next;
     case "PreToolUse":
       // A question tool pauses the agent on the user; any other tool means work
-      // is in progress.
+      // is in progress. A turn that a background task starts has no prompt event.
+      if (turn) openTurn(next, turn);
       if (isQuestionTool) setBlocked(next, toolName, toolInput);
       else setStatus(next, "processing");
       return next;
@@ -252,6 +272,7 @@ export function processHookEvent(
     input.tool_name,
     input.tool_input,
     process.ppid === state.pid,
+    turnOf(input),
   );
 }
 
@@ -268,7 +289,8 @@ function nextState(state: SessionState, eventName: string, input: HookInput, ses
   const { open } = readOpenPromptsSync(state.handle, state.createdAt);
   // The same prompt is still the first one: no new status edge, so no new notification.
   const unchanged = oldest !== undefined && oldest.id === open[0]?.id;
-  const base = unchanged ? { ...state, sessionId: (accepted ?? state).sessionId } : accepted ?? state;
+  const { sessionId, turn, pastTurns } = accepted ?? state;
+  const base = unchanged ? { ...state, sessionId, turn, pastTurns } : accepted ?? state;
   const next = withOpenPrompts(base, open);
   // The stale check of a `blocked` state counts from its last write.
   const isRepeat = next.status === "blocked" && JSON.stringify(next) === JSON.stringify(state);
@@ -304,6 +326,7 @@ export async function runHookEventForSession(
     const call = readMainRecordId(state.handle, state.createdAt);
     if (isStop && call !== null && call !== lastCall) return null;
     const next = nextState(state, eventName, input, sessionAlive);
+    trackTools(state, eventName as HookEvent, input);
     if (next?.status === "idle") fillNotice(next, closing ?? undefined);
     return next;
   };
@@ -313,6 +336,19 @@ export async function runHookEventForSession(
   if (moved) written = updateState(moved, change);
   if (written && !isResolvedSessionId(before.sessionId) && (eventName === "SessionStart" || eventName === "UserPromptSubmit")) {
     recordOriginIfResolved(written);
+  }
+}
+
+/** Keep the running tools in step. An end that is late for the status still ends its own
+ *  tool, but a start that is late starts nothing. */
+function trackTools(state: SessionState, event: HookEvent, input: HookInput): void {
+  const turn = turnOf(input);
+  if (!turn || (event === "PreToolUse" && isLate(state, event, turn))) return;
+  try {
+    applyToolEvent(state.handle, event, turn, input);
+  } catch (error) {
+    // They are only shown: the status must be written without them.
+    console.error(`yaco: cannot keep the running tools of ${state.handle}: ${(error as Error).message}`);
   }
 }
 

@@ -730,6 +730,111 @@ describe("Stop debounce — runHookEventForSession", () => {
   });
 });
 
+describe("late events of a turn that is over", () => {
+  /** The states after these events of one session, as its hook processes see them. */
+  function play(...events: [name: string, turn: string | undefined, extra?: object][]): SessionState {
+    return events.reduce((state, [name, turn, extra]) =>
+      processHookEvent(state, name, { ...(turn && { prompt_id: turn }), tool_name: "Bash", ...extra }) ?? state,
+    makeState({ status: "idle" }));
+  }
+
+  it("a Stop of turn A does not end turn B, which was sent while A still ran", () => {
+    const state = play(["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["Stop", "A"]);
+    expect(state).toMatchObject({ status: "processing", turn: { id: "B" } });
+    expect(play(["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["StopFailure", "A"]).status).toBe("processing");
+  });
+
+  it("a Stop of turn A does not end the work that a send has announced", () => {
+    const idle = play(["UserPromptSubmit", "A"], ["Stop", "A"]);
+    setStatus(idle, "processing");
+    expect(processHookEvent(idle, "Stop", { prompt_id: "A" })).toBeNull();
+  });
+
+  it("a PostToolUse after the Stop of its turn leaves the session idle", () => {
+    for (const post of ["PostToolUse", "PostToolUseFailure"]) {
+      expect(play(["UserPromptSubmit", "A"], ["PreToolUse", "A"], ["Stop", "A"], [post, "A"]).status).toBe("idle");
+      expect(play(["Stop", "A"], [post, "A"]).status).toBe("idle");
+    }
+  });
+
+  it("a PostToolUse or PreToolUse of turn A does not take away what turn B asks", () => {
+    for (const late of ["PostToolUse", "PreToolUse"]) {
+      expect(play(["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["PermissionRequest", "B"], [late, "A"]))
+        .toMatchObject({ status: "blocked", turn: { id: "B" } });
+    }
+  });
+
+  it("holds after the next turn has ended too", () => {
+    const ended = play(["UserPromptSubmit", "A"], ["PreToolUse", "A"], ["UserPromptSubmit", "B"], ["Stop", "B"]);
+    for (const late of ["PostToolUse", "PostToolUseFailure", "PreToolUse"]) {
+      expect(processHookEvent(ended, late, { prompt_id: "A", tool_name: "Bash" })).toBeNull();
+    }
+    const asks: [string, string][] = [["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["Stop", "B"], ["UserPromptSubmit", "C"], ["PermissionRequest", "C"]];
+    for (const late of ["PostToolUse", "PreToolUse", "Stop"]) expect(play(...asks, [late, "A"]).status).toBe("blocked");
+  });
+
+  it("a Stop of an older turn does not take the right to go on from the last one", () => {
+    const state = play(["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["Stop", "B"], ["Stop", "A"], ["PreToolUse", "B"]);
+    expect(state).toMatchObject({ status: "processing", turn: { id: "B" } });
+  });
+
+  it("keeps a bounded number of turns", () => {
+    const state = play(...Array.from({ length: 30 }, (_, n): [string, string] => ["UserPromptSubmit", `T${n}`]));
+    expect(state.pastTurns).toHaveLength(8);
+    expect(state.pastTurns!.at(-1)).toBe("T28");
+  });
+
+  it("reads the turn of Codex too", () => {
+    const codex = (turn: string) => ({ turn_id: turn, prompt_id: undefined });
+    expect(play(["UserPromptSubmit", "", codex("A")], ["UserPromptSubmit", "", codex("B")], ["Stop", "", codex("A")]).status).toBe("processing");
+  });
+
+  it("goes on when the same turn calls a tool after its Stop, as a Stop hook can demand", () => {
+    const state = play(["UserPromptSubmit", "A"], ["Stop", "A"], ["PreToolUse", "A"], ["PermissionRequest", "A"], ["PostToolUse", "A"]);
+    expect(state).toMatchObject({ status: "processing", turn: { id: "A" } });
+    expect(play(["UserPromptSubmit", "A"], ["Stop", "A"], ["PreToolUse", "A"], ["Stop", "A"]).status).toBe("idle");
+  });
+
+  it("ends with the Stop of its own turn, also of one that no prompt opened", () => {
+    expect(play(["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["Stop", "B"]).status).toBe("idle");
+    expect(play(["UserPromptSubmit", "A"], ["Stop", "A"], ["PreToolUse", "C"], ["Stop", "C"]).status).toBe("idle");
+    expect(play(["UserPromptSubmit", "A"], ["Stop", "C"]).status).toBe("idle");
+  });
+
+  it("keeps the last-event rule for an event with no turn, with a bad one, or of a subagent", () => {
+    for (const extra of [{ prompt_id: undefined }, { prompt_id: "../A" }, { prompt_id: "A", agent_id: "s1" }]) {
+      expect(play(["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["Stop", undefined, extra]).status).toBe("idle");
+      expect(play(["UserPromptSubmit", "A"], ["Stop", "A"], ["PostToolUse", undefined, extra]).status).toBe("processing");
+    }
+  });
+
+  it("opens no turn with an id that cannot be part of a file name", () => {
+    for (const id of ["../A", "a.b", "", 7]) {
+      expect(processHookEvent(makeState(), "UserPromptSubmit", { prompt_id: id as string })!.turn).toBeUndefined();
+    }
+  });
+
+  it("dates a turn once: a queued prompt and a permission keep its start", () => {
+    const first = play(["UserPromptSubmit", "A"]);
+    first.turn!.startedAt = "2026-01-01T00:00:00.000Z";
+    let state = first;
+    for (const name of ["UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse"]) {
+      state = processHookEvent(state, name, { prompt_id: "A", tool_name: "Bash" })!;
+    }
+    expect(state.turn).toEqual(first.turn);
+    expect(processHookEvent(state, "UserPromptSubmit", { prompt_id: "B" })!.turn!.startedAt).not.toBe(first.turn!.startedAt);
+  });
+
+  it("has no open turn while the session is idle or crashed, whoever wrote that", () => {
+    for (const status of ["idle", "crashed"] as const) {
+      const state = play(["UserPromptSubmit", "A"]);
+      setStatus(state, status);
+      expect(state.turn).toBeUndefined();
+      expect(state.pastTurns).toEqual(["A"]);
+    }
+  });
+});
+
 describe("Provider idle notice — Stop final message tail", () => {
   const ORIGINAL_SESSIONS_DIR = process.env["YACO_AGENT_SESSIONS_DIR"];
   const ORIGINAL_HOME = process.env["HOME"];
