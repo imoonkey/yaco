@@ -6,9 +6,9 @@ import type { OpenPrompts } from "../../lib/core/agent/prompts.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 import { turnStateFromTranscript, type TranscriptTurnState } from "../../lib/core/agent/providers/output.ts";
 import { getProvider, hasProvider, listProviders } from "../../lib/core/agent/providers/index.ts";
-import { isResolvedSessionId, recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
+import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
 import { readState, updateState, isStale, deleteSession, cleanupOrphans, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
-import { validateName, setStatus, PENDING_SESSION_ID, type SessionState, type RuntimeSessionState } from "../../lib/core/agent/model.ts";
+import { isResolvedSessionId, validateName, setStatus, PENDING_SESSION_ID, type SessionState, type RuntimeSessionState } from "../../lib/core/agent/model.ts";
 import { resolveProjectForPath, toSessionRow, type AgentSessionRow, type ProjectRef } from "../../lib/core/agent/index.ts";
 import { readProjects } from "../../lib/core/paths/index.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
@@ -67,7 +67,7 @@ function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxP
     changed = true;
   }
 
-  if (state.sessionId && state.sessionId !== PENDING_SESSION_ID) {
+  if (isResolvedSessionId(state.sessionId)) {
     return { state, changed };
   }
 

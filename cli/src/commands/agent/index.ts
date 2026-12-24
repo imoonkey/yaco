@@ -53,7 +53,7 @@ import {
   waitForAgentCompletion,
   type WaitOrigin,
 } from "./output.ts";
-import { parseWaitArgs, runWait, WAIT_USAGE } from "./wait.ts";
+import { parseWaitArgs, WAIT_USAGE } from "./wait.ts";
 import { handleHookEvent } from "./hook-event.ts";
 import { handleHooksInstall } from "./hooks/install.ts";
 
@@ -477,8 +477,8 @@ export async function handleAgent(
       if (rest.includes("--help") || rest.includes("-h")) {
         return ok({ help: `${WAIT_USAGE}\n` });
       }
-      const waitArgs = parseWaitArgs(rest);
-      const result = await runWait(waitArgs);
+      const { handle, origin, timeoutMs } = parseWaitArgs(rest);
+      const result = await waitForAgentCompletion(handle, origin, { timeoutMs });
       return dual(opts.json, result, () => result.text);
     }
 

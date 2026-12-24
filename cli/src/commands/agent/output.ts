@@ -102,9 +102,9 @@ export const OUTPUT_FOLLOW_USAGE =
  *  `--cursor ''` / `--cursor=`, `--cursor --all`) as USAGE before any state read
  *  or stream. Token binding to the session/provider is a separate check that
  *  surfaces well-formed-but-wrong tokens (foreign id, raw path) as INVALID. */
-function requireCursorValue(value: string | undefined): string {
+export function requireCursorValue(usage: string, value: string | undefined): string {
   if (value === undefined || value === "" || value.startsWith("-")) {
-    throw new CliError(ErrCode.USAGE, `${OUTPUT_FOLLOW_USAGE} (--cursor requires a value)`);
+    throw new CliError(ErrCode.USAGE, `${usage} (--cursor requires a value)`);
   }
   return value;
 }
@@ -124,8 +124,8 @@ export function parseOutputFollowArgs(args: string[]): OutputFollowArgs {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--json") continue; // envelope mode is the dispatcher's concern
-    if (arg === "--cursor") { cursor = requireCursorValue(args[++i]); continue; }
-    if (arg.startsWith("--cursor=")) { cursor = requireCursorValue(arg.slice("--cursor=".length)); continue; }
+    if (arg === "--cursor") { cursor = requireCursorValue(OUTPUT_FOLLOW_USAGE, args[++i]); continue; }
+    if (arg.startsWith("--cursor=")) { cursor = requireCursorValue(OUTPUT_FOLLOW_USAGE, arg.slice("--cursor=".length)); continue; }
     if (arg === "--offset") { offset = parseByteOffset(args[++i]); continue; }
     if (arg.startsWith("--offset=")) { offset = parseByteOffset(arg.slice("--offset=".length)); continue; }
     if (arg.startsWith("-")) {

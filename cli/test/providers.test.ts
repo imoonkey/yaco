@@ -9,7 +9,6 @@ import {
 import { isIdle } from "../src/lib/core/agent/providers/idle.ts";
 import { isInputEmpty } from "../src/lib/core/agent/providers/input-box.ts";
 import { providerCatalog } from "../src/lib/core/agent/provider-catalog.ts";
-import { PENDING_SESSION_ID } from "../src/lib/core/agent/model.ts";
 
 /** Mirror the runtime start flow: resume-normalize, name-normalize, assemble. */
 function startCommand(id: string, args: string[], handle = ""): string {
@@ -288,7 +287,6 @@ describe("terminal runtime compatibility", () => {
 describe("session-id strategy", () => {
   it("claude polls provider storage and exposes its env key", () => {
     const sid = getProvider("claude").sessionId;
-    expect(sid.pendingValue).toBe(PENDING_SESSION_ID);
     expect(sid.envKeys).toEqual(["CLAUDE_CODE_SESSION_ID"]);
     expect(sid.startResolution).toBe("poll-provider-storage");
   });

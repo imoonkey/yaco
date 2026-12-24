@@ -17,6 +17,7 @@ import type { StartupInterstitial, TuiProvider } from "../../lib/core/agent/prov
 import {
   buildDefaultSessionName,
   extractName,
+  isResolvedSessionId,
   isValidSessionHandle,
   resolveName,
   setStatus,
@@ -222,18 +223,17 @@ function waitForSessionId(
   sessionPath?: string,
 ): string {
   const start = Date.now();
-  const pending = prov.sessionId.pendingValue;
   while (Date.now() - start < SID_POLL_TIMEOUT_MS) {
     // Check state file (hook may have written sessionId)
     const state = readState(handle);
-    if (state?.sessionId && state.sessionId !== pending) return state.sessionId;
+    if (state && isResolvedSessionId(state.sessionId)) return state.sessionId;
     // Try provider storage correlation (adapter-owned scan/DB lookup)
     const resolved = prov.sessionId.resolve({ pid, sessionCreatedMs, sessionPath });
     if (resolved) return resolved.sessionId;
     if (checkSessionAlive(handle) === false) break;
     sleepSync(SID_POLL_MS);
   }
-  return pending;
+  return PENDING_SESSION_ID;
 }
 
 /** Derive session lineage from the environment at start, before writing state.
@@ -471,7 +471,7 @@ export function start(provider: string, args: string[]): SessionState {
   if (!resumeId) {
     if (prov.sessionId.startResolution === "state-file-only") {
       // Trust hook-written state; provider storage is not scanned at start.
-      sessionId = readState(resolvedName)?.sessionId || prov.sessionId.pendingValue;
+      sessionId = readState(resolvedName)?.sessionId || PENDING_SESSION_ID;
     } else {
       sessionId = waitForSessionId(resolvedName, pid ?? 0, prov, new Date(createdAt).getTime(), cwd);
     }

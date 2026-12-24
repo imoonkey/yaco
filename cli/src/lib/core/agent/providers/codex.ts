@@ -1,6 +1,6 @@
 /** Codex TUI provider adapter. */
 
-import { resolveSessionId, PENDING_SESSION_ID } from "../session-id.ts";
+import { resolveSessionId } from "../session-id.ts";
 import { shellEscape } from "./shell-escape.ts";
 import { hasPermissionFlag, stripNameFlag, extractResume, stripResume } from "./args.ts";
 import { codexHooks } from "./hooks.ts";
@@ -103,7 +103,6 @@ export const codexProvider: TuiProvider = {
   },
 
   sessionId: {
-    pendingValue: PENDING_SESSION_ID,
     envKeys: ["CODEX_THREAD_ID"],
     startResolution: "state-file-only",
     resolve: (ctx) => resolveSessionId(ctx.pid, "codex", ctx.sessionCreatedMs, ctx.sessionPath),

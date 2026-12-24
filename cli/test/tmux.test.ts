@@ -49,7 +49,7 @@ describe("tmux exact-match safety", () => {
 
 describe("Codex OSC color response handling", () => {
   it("responds to observed OSC color queries instead of blind timed sends", () => {
-    expect(src).toContain('execTmux(["pipe-pane", "-o", "-t", target, `bash -lc ${shellQuote(script)}`]);');
+    expect(src).toContain('execTmux(["pipe-pane", "-o", "-t", target, `bash -lc ${shellEscape(script)}`]);');
     expect(src).toContain('query10=$');
     expect(src).toContain('query11=$');
     expect(src).toContain('tmux send-keys -t "$target" -H $hex');

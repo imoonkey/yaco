@@ -11,7 +11,7 @@ import { kill } from "../../src/commands/agent/kill.ts";
 import { status } from "../../src/commands/agent/status.ts";
 import { readState, writeState, deleteState, statePath } from "../../src/lib/core/agent/session-state.ts";
 import { hasSession, isTmuxAvailable } from "../../src/lib/core/agent/tmux.ts";
-import { PENDING_SESSION_ID } from "../../src/lib/core/agent/session-id.ts";
+import { PENDING_SESSION_ID } from "../../src/lib/core/agent/model.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 
 // ---------------------------------------------------------------------------

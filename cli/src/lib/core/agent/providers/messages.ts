@@ -25,19 +25,6 @@ function safeStringify(v: unknown): string {
   }
 }
 
-/** First-seen, order-preserving de-dupe of type tokens. */
-function dedupe(types: string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const t of types) {
-    if (!seen.has(t)) {
-      seen.add(t);
-      out.push(t);
-    }
-  }
-  return out;
-}
-
 function tsOf(entry: { timestamp?: unknown }): string | null {
   return typeof entry.timestamp === "string" ? entry.timestamp : null;
 }
@@ -117,7 +104,7 @@ function parseClaudeLine(line: string): ParsedMessage | null {
   // Any other content shape still yields a row (inclusion is by top-level type)
   // with empty text — never a skip, so indices stay frozen.
 
-  return { role, types: dedupe(types), text: segments.join("\n"), ts: tsOf(entry) };
+  return { role, types: [...new Set(types)], text: segments.join("\n"), ts: tsOf(entry) };
 }
 
 export function claudeMessages(): ProviderMessages {
@@ -201,7 +188,7 @@ function parseCodexLine(line: string): ParsedMessage | null {
     if (p.role === "developer") return null; // injected sandbox/system prompt
     const role: MessageRole = p.role === "user" ? "user" : "assistant";
     const { text, types } = renderCodexContent(p.content);
-    return { role, types: dedupe(types), text, ts };
+    return { role, types: [...new Set(types)], text, ts };
   }
   if (pt === "reasoning") {
     return { role: "assistant", types: ["thinking"], text: renderCodexReasoning(p), ts };

@@ -1,6 +1,6 @@
 /** Claude TUI provider adapter. */
 
-import { resolveSessionId, PENDING_SESSION_ID } from "../session-id.ts";
+import { resolveSessionId } from "../session-id.ts";
 import { shellEscape } from "./shell-escape.ts";
 import { hasNameFlag, hasPermissionFlag, extractResume, stripResume } from "./args.ts";
 import { claudeHooks } from "./hooks.ts";
@@ -74,7 +74,6 @@ export const claudeProvider: TuiProvider = {
   },
 
   sessionId: {
-    pendingValue: PENDING_SESSION_ID,
     envKeys: ["CLAUDE_CODE_SESSION_ID"],
     startResolution: "poll-provider-storage",
     resolve: (ctx) => resolveSessionId(ctx.pid, "claude", ctx.sessionCreatedMs, ctx.sessionPath),

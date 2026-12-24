@@ -101,8 +101,6 @@ export interface SessionIdContext {
 }
 
 export interface ProviderSessionId {
-  /** Sentinel used until the real session id resolves. */
-  pendingValue: string;
   /** Env vars that carry this provider's session id inside the TUI. */
   envKeys: readonly string[];
   startResolution: StartResolution;
@@ -314,5 +312,3 @@ export interface TuiProvider {
   output?: ProviderOutput;
   projectMove?: ProviderProjectMove;
 }
-
-export type { SessionIdResult } from "../session-id.ts";

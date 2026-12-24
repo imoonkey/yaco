@@ -142,6 +142,10 @@ export function openTurn(state: SessionState, id: string): void {
 /** Sentinel sessionId written before the hook reports the real one. */
 export const PENDING_SESSION_ID = "pending:awaiting-first-prompt";
 
+export function isResolvedSessionId(sessionId: string | undefined | null): sessionId is string {
+  return Boolean(sessionId && sessionId !== PENDING_SESSION_ID);
+}
+
 /** Provider hook events recognized by the TS hook-event handler. */
 export type HookEvent =
   | "SessionStart"

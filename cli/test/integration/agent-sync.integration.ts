@@ -12,7 +12,7 @@ import { rename } from "../../src/commands/agent/rename.ts";
 import { status } from "../../src/commands/agent/status.ts";
 import { readState, writeState, deleteState } from "../../src/lib/core/agent/session-state.ts";
 import { hasSession, isTmuxAvailable } from "../../src/lib/core/agent/tmux.ts";
-import { PENDING_SESSION_ID } from "../../src/lib/core/agent/session-id.ts";
+import { PENDING_SESSION_ID } from "../../src/lib/core/agent/model.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 
 function cliAvailable(cmd: string): boolean {

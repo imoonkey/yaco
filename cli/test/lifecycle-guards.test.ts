@@ -213,7 +213,6 @@ vi.mock("../src/lib/core/agent/lifecycle.ts", async (importOriginal) => ({
 
 vi.mock("../src/lib/core/agent/session-id.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/core/agent/session-id.ts")>()),
-  PENDING_SESSION_ID: "pending:awaiting-first-prompt",
   resolveSessionId: () => {
     m.resolveSessionIdCalls++;
     return m.config.resolveSessionIdResult;

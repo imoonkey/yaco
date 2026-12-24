@@ -4,7 +4,7 @@
  *  provider fires hook event X". The CLI entry point (commands/agent/hook-event.ts)
  *  wires stdin / live tmux into this function — everything testable lives here.
  */
-import { isResolvedSessionId, recordOriginIfResolved } from "./origin.ts";
+import { recordOriginIfResolved } from "./origin.ts";
 import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
 import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
 import { followSession, updateState } from "./session-state.ts";
@@ -14,15 +14,13 @@ import { applyToolEvent } from "./live-store.ts";
 import { keyArgument } from "./tool-input.ts";
 import { readStates, resolveWhoamiMatch } from "./whoami.ts";
 import { sleepSync } from "../sleep.ts";
-import { clampNotice, endTurn, openTurn, PENDING_SESSION_ID, setStatus, type HookEvent, type SessionState } from "./model.ts";
+import { clampNotice, endTurn, isResolvedSessionId, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
 import {
   claudeOutput,
   codexOutput,
   lastFinalFromTranscript,
   resolveCodexLogPath,
 } from "./providers/output.ts";
-
-export type { HookEvent } from "./model.ts";
 
 /** Re-check window for Stop/StopFailure debounce. The provider event loop
  *  can re-emit Stop for turn N concurrently with UserPromptSubmit for
@@ -189,7 +187,7 @@ export function applyHookEvent(
       if (turn) openTurn(next, turn);
       // Also a message during the turn: that answers what the agent asked.
       if (turn) next.turn = { id: next.turn!.id, startedAt: next.turn!.startedAt };
-      if ((!next.sessionId || next.sessionId === PENDING_SESSION_ID) && sessionId) {
+      if (!isResolvedSessionId(next.sessionId) && sessionId) {
         next.sessionId = sessionId;
       }
       return next;
