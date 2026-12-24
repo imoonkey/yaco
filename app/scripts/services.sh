@@ -95,7 +95,7 @@ resolve_node_bin_dir() {
 }
 
 # YACO_ALLOWED_HOSTNAMES has to reach the Vite dev server through the service
-# environment, because vite.config.ts reads process.env and never loads a .env.
+# environment, because vite.config.ts reads this variable only from process.env.
 # Trim around the commas exactly as the app parsers trim each entry, then refuse
 # anything left that is not hostname text. `desktop, laptop` is accepted because
 # both parsers accept it; `desk top` or a line-wrapped value is refused rather

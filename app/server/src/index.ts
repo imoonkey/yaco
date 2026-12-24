@@ -227,6 +227,11 @@ app.all('/api/*', (c) => fail(c, 404, `no API route ${c.req.method} ${c.req.path
 app.get('*', async (c) => serveUiApp(c.req.path, c.req.header('accept-encoding')))
 
 const port = Number(process.env.WORKFLOW_PORT ?? 3001)
+const listenAddress = process.env.YACO_LISTEN_ADDRESS || undefined // All interfaces.
+
+function urlHost(address: string): string {
+  return address.includes(':') ? `[${address}]` : address
+}
 
 async function startRuntime(): Promise<void> {
   const projects = await loadProjects()
@@ -269,8 +274,8 @@ try {
 }
 
 // Start HTTP server
-const server = serve({ fetch: app.fetch, port }, () => {
-  console.log(`YACO server running on http://localhost:${port}`)
+const server = serve({ fetch: app.fetch, port, hostname: listenAddress }, () => {
+  console.log(`YACO server running on http://${listenAddress ? urlHost(listenAddress) : 'localhost'}:${port}`)
   void startRuntime().catch((err) => {
     console.error('[startup] runtime init failed:', err)
     cleanupTerminalResources()
@@ -280,7 +285,11 @@ const server = serve({ fetch: app.fetch, port }, () => {
 })
 
 server.on('error', (err: NodeJS.ErrnoException) => {
-  console.error(`[startup] failed to listen on port ${port}:`, err)
+  if (listenAddress && ['EADDRNOTAVAIL', 'ENOTFOUND', 'EAI_AGAIN', 'EINVAL'].includes(err.code ?? '')) {
+    console.error(`[startup] YACO_LISTEN_ADDRESS=${listenAddress} is not an address of this computer (${err.code}). Use an IP address without a port, such as 127.0.0.1.`)
+  } else {
+    console.error(`[startup] failed to listen on port ${port}:`, err)
+  }
   process.exit(1)
 })
 

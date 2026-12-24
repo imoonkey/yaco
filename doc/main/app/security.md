@@ -4,6 +4,7 @@ Cross-cutting security controls for the workflow system.
 
 ## Owns
 
+- Listen address
 - Input validation rules for session names and file paths
 - Origin and host validation for HTTP and WebSocket requests
 - Sanitizing of HTML in the page
@@ -66,6 +67,19 @@ Images for chat messages are private files: folder `${YACO_HOME}/uploads` 0700, 
 A schedule starts an agent with the rights of the user, so its routes have the origin rules of the other routes, and each write must have the JSON content type. A page of another origin then needs a preflight, which fails. The name, project, provider, prompt and cron text are validated, and the project again at each run. The file is private (0600).
 
 **Code path**: `cli/src/lib/core/schedule/model.ts`, `server/src/routes/schedules.ts`
+
+## Listen Address
+
+There is no login: whoever reaches the port has a shell with the rights of the user. The server listens on all interfaces by default. `YACO_LISTEN_ADDRESS` limits it to one IP address.
+
+The recommended setup behind a proxy on the same computer (`tailscale serve`, nginx, Caddy) is `YACO_LISTEN_ADDRESS=127.0.0.1` in the `.env` of the server, and the name of the proxy in `YACO_ALLOWED_HOSTNAMES`. Then other computers reach the app only through the proxy. Other users of this computer still reach the port.
+
+- `127.0.0.1` is always there. The address of a VPN is not there before the VPN runs, and a server that starts first ends with an error.
+- An address that this computer does not have, or one with a port, is an error with the name of the variable. The server never listens on another address instead.
+- The Vite dev server proxies the API, so it listens on the same address.
+- The CLI and the hooks do not use the port: they work through files and tmux.
+
+**Code path**: `server/src/index.ts`, `ui/vite.config.ts`
 
 ## CORS and Origin Validation
 
