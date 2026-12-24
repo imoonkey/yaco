@@ -55,8 +55,9 @@ One rule — **a step earns its cost** — and each consequence lives in exactly
 | consequence | owner |
 |-------------|-------|
 | depth follows stakes: shipped code gets every step in full, a demo the shortest pass that shows it correct and simple | `implement` → Principles; `code-review` defines severity as what the issue costs *this* code |
-| checks follow the change: what the diff can break while iterating, everything once at the end | `verify`; `implement` schedules no full run of its own — Finish's `yaco gate` is it |
-| evidence is filed only for a reader: review/qa reports become artifacts only where `scripts/gate.sh` exists | `implement` → Evidence; `code-review` and `qa` only define the report |
+| checks follow the change: a leaf runs what its diff can break; everything runs at the key points (a milestone after its leaves merge, a leaf that goes to `main`, a deploy or push), and CI runs once at the end | `verify` defines both sizes; `implement` → Finish and `orchestrate` → Merge up say when |
+| one independent review of the complete change of a leaf; another round only while a critical or high finding is open, over the fixes alone | `implement` → `/code-review` |
+| evidence is filed only for a reader: reports and check output become files only for a gate or an orchestrator | `implement` → Evidence; `code-review` and `qa` only define the report |
 | context is kept lean: compact below ~60% left at a natural break, workers and self | `yaco-agent` → Context |
 | agents report by one message and do not poll; the message is the event, the file is the state | `yaco-agent` → Talking between agents; `orchestrate` puts it in the worker prompt |
 
@@ -70,10 +71,12 @@ defined **once**, as the fixed recipe in [`implement`](../../../agent-config/glo
 re-describe those steps; it dispatches a worker that runs `/implement <task>` and keeps
 only the orchestration layer `/implement` has no concept of: selecting ready leaves (each
 isolated in its own worktree), parallelizing, **gatekeeping** their output, **merging each
-passed leaf up its worktree/branch DAG, and marking done only after that merge lands**. The
+passed leaf up its worktree/branch DAG, and marking done only after that merge lands and the
+complete checks pass** (until then a leaf in a milestone stays `running` with the note `landed <sha>`). The
 worker runs the full recipe but defers its "done" decision — orchestrate is the external
-gatekeeper that, by **reading one `yaco gate` result** (the floor checks the diff owes —
-verify/doc/review/qa — plus `dirty`) and the two overlays the diff-only gate can't see
+gatekeeper that, by **reading evidence** (one `yaco gate` result for a leaf that goes to `main`;
+for a leaf in a milestone, its saved check output and reports, because the complete gate runs on
+the milestone after the merge) and the two overlays the diff-only gate can't see
 (acceptCriteria, review independence), decides the work is *ready to merge*, never by
 redoing it: a not-yet-met criterion (missing *or* failed) bounces back to the worker to keep
 finishing its recipe, and only non-convergence (or a human-gate) blocks. This split is why a

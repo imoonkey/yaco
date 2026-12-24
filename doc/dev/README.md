@@ -132,5 +132,5 @@ is an ancestor of HEAD with no code (`review`: `^(src|cli|app)/`) / no `app/ui`
 code commit correctly stales it. A diff that touches only `doc/` and `.yaco/plan/`
 is doc-only (`^(doc|\.yaco/plan)/`). The thin `yaco gate` verb wraps these scripts
 ([`main/cli/gate.md`](../main/cli/gate.md)), and the skills call them: `/verify` runs
-`scripts/verify.sh`, `/implement` self-checks with `yaco gate`, and `/orchestrate`
-gatekeeps on its result. `scripts/gate.test.sh` is a hermetic test of the floor mapping.
+`scripts/verify.sh`, `/implement` self-checks with `yaco gate` when its change goes to `main`,
+and `/orchestrate` gatekeeps on its result, for a milestone after its leaves are merged. `scripts/gate.test.sh` is a hermetic test of the floor mapping.
