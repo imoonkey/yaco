@@ -43,7 +43,7 @@ An editor tab's body is always in exactly one of these states:
 ### Empty
 
 - The group has no tabs (`activeTab === ''`)
-- Renders an empty placeholder with a Split affordance; the final group always survives empty (`ensureFirstGroup`)
+- Renders an empty placeholder with a Split affordance; the final group always survives empty (`ensureCenterGroup`)
 - Triggered by: closing the last tab in the only group, initial workspace load with no saved tabs
 
 ### FileEdit
