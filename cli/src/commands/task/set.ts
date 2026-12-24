@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
-import { findGateScript, runGate } from "../../lib/core/gate/index.ts";
+import { findGateScript, headSha, runGate } from "../../lib/core/gate/index.ts";
 import {
   checkCycles,
   hasChildren,
@@ -64,7 +64,8 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
   // application of the payload that nobody saves. The second one, under the lock,
   // is on a new read.
   const preview = data["state"] === "done" ? await applySet(paths.tasksPath, id, data) : null;
-  if (preview && needsGate(preview.store.tasks, id, preview.oldState)) assertGateGreen(id, opts.json);
+  const gatedSha =
+    preview && needsGate(preview.store.tasks, id, preview.oldState) ? assertGateGreen(id, opts.json) : null;
 
   const { action, task, tasksFile, warnings } = await withLock(
     paths.tasksPath,
@@ -74,6 +75,12 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
         throw new CliError(
           ErrCode.CONFLICT,
           `the state of task '${id}' changed from '${preview.oldState}' to '${oldState}' during the write; try again`,
+        );
+      }
+      if (gatedSha !== null && headSha(process.cwd()) !== gatedSha) {
+        throw new CliError(
+          ErrCode.CONFLICT,
+          `HEAD moved from ${gatedSha.slice(0, 7)} while the gate ran; try again to gate the new commit`,
         );
       }
       const tasks = store.tasks;
@@ -267,6 +274,7 @@ function needsGate(tasks: TaskGraph, id: string, oldState: State | undefined): b
 }
 
 /** Refuse when the repo's exit gate is red or the session's worktree is dirty.
+ *  Returns the commit that passed, or null when the gate is dormant.
  *
  *  Gates `process.cwd()` (the session's tree, like `yaco gate`). Dormant when
  *  the worktree has no `scripts/gate.sh` — gating is opt-in (see findGateScript),
@@ -276,15 +284,15 @@ function needsGate(tasks: TaskGraph, id: string, oldState: State | undefined): b
  *  must leave the task-set process's stderr as exactly the one-line
  *  `{ok:false,error}` envelope (app/server reads the whole stderr and JSON.parses
  *  it). In text mode we stream it so a human watches verify progress live. */
-function assertGateGreen(id: string, json: boolean): void {
+function assertGateGreen(id: string, json: boolean): string | null {
   const cwd = process.cwd();
-  if (!findGateScript(cwd)) return; // project hasn't adopted the gate → dormant
+  if (!findGateScript(cwd)) return null; // project hasn't adopted the gate → dormant
 
   const { data } = runGate(cwd, { stderr: json ? "ignore" : "inherit" });
   const failed = (Object.keys(data.checks) as (keyof typeof data.checks)[]).filter(
     (name) => data.checks[name] === "fail",
   );
-  if (failed.length === 0 && !data.dirty) return;
+  if (failed.length === 0 && !data.dirty) return data.sha;
 
   const gaps: string[] = [];
   if (failed.length > 0) gaps.push(`failing checks: ${failed.join(", ")}`);
