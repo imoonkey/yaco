@@ -608,8 +608,8 @@ describe("yaco worktree — strict per-subcommand flag validation", () => {
     expectUsage(["worktree", "create", "foo", "--force", "--json"], /--force/);
   });
 
-  it("cleanup rejects --base", () => {
-    expectUsage(["worktree", "cleanup", "foo", "--base", "dev", "--json"], /--base/);
+  it("cleanup rejects --base with --force", () => {
+    expectUsage(["worktree", "cleanup", "foo", "--base", "dev", "--force", "--json"], /--base/);
   });
 
   it("cleanup rejects --mode", () => {

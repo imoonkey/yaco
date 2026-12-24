@@ -3,7 +3,7 @@
  *  Subcommands:
  *    create  <slug> [--base <branch>]
  *    merge   <slug> [--mode pr|local] [--base <branch>]
- *    cleanup <slug> [--force]
+ *    cleanup <slug> [--base <branch> | --force]
  *    cleanup --merged [--base <branch>] [--yes]
  *
  *  All subcommands accept `--json`. Slug = lowercase alphanumeric + hyphens
@@ -12,6 +12,7 @@
  *  resolved per-invocation from cwd via `git rev-parse --git-common-dir`.
  */
 
+import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
@@ -24,11 +25,13 @@ const HELP = `yaco worktree — create, merge, and clean up git worktrees per ta
 Usage:
   yaco worktree create  <slug> [--base <branch>]                 [--json]
   yaco worktree merge   <slug> [--mode pr|local] [--base <branch>] [--json]
-  yaco worktree cleanup <slug> [--force]                          [--json]
+  yaco worktree cleanup <slug> [--base <branch> | --force]         [--json]
   yaco worktree cleanup --merged [--base <branch>] [--yes]        [--json]
 
 Flags:
-  --base <branch>     Base branch (default: main)
+  --base <branch>     Base branch (default: main). cleanup <slug>: the branch that has
+                      its commits (default: its upstream, else HEAD of the
+                      primary checkout)
   --mode <pr|local>   Merge strategy (default: pr)
   --force             cleanup: delete also a dirty worktree, an unmerged branch,
                       ignored .env files, and the folder of a session
@@ -162,10 +165,7 @@ export function handleWorktree(
   const json = opts.json || parsed.flags.json;
 
   if (!(sub in ALLOWED_FLAGS)) {
-    throw new CliError(
-      ErrCode.USAGE,
-      `unknown subcommand: worktree ${sub}. Run \`yaco worktree --help\`.`,
-    );
+    throw unknownSubcommand("worktree", sub, HELP, " `git worktree list` shows the worktrees.");
   }
 
   rejectExtraFlags(parsed, sub);
@@ -179,8 +179,9 @@ export function handleWorktree(
       }
       return runCleanupMerged({ json, base, yes });
     }
-    if (base !== undefined || yes) {
-      throw new CliError(ErrCode.USAGE, `${yes ? "--yes" : "--base"} needs --merged for 'worktree cleanup'`);
+    if (yes) throw new CliError(ErrCode.USAGE, "--yes needs --merged for 'worktree cleanup'");
+    if (base !== undefined && force) {
+      throw new CliError(ErrCode.USAGE, "--base and --force are mutually exclusive: --force deletes also an unmerged branch");
     }
   }
 
@@ -218,6 +219,6 @@ export function handleWorktree(
       );
     }
     default: // cleanup: ALLOWED_FLAGS has no other name.
-      return runCleanup(slug, { json, force: parsed.flags.force });
+      return runCleanup(slug, { json, force: parsed.flags.force, base: parsed.flags.base });
   }
 }

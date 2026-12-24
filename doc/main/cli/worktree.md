@@ -46,7 +46,7 @@ yaco worktree cleanup --merged [--base <branch>] [--yes]         [--json]
   (`--json` / `--help` always allowed) with `USAGE` exit 2. Allowed sets:
   - `create`: `--base`
   - `merge`: `--base`, `--mode`
-  - `cleanup <slug>`: `--force`
+  - `cleanup <slug>`: `--base` or `--force`
   - `cleanup --merged`: `--base`, `--yes`; no slug
 
 There is **no** `yaco worktree list` / `status` command. A worktree is a git
@@ -183,13 +183,18 @@ refuses a dirty primary checkout.
 Result (pr): `{ mode: "pr", slug, branch, base, url }`.
 Result (local): `{ mode: "local", slug, branch, base, merged: true }`.
 
-### `cleanup <slug> [--force]`
+### `cleanup <slug> [--base <branch> | --force]`
 
 Conservative two-step: `git worktree remove <dir>` then `git branch -d
 task/<slug>`. `git branch -d` refuses unmerged branches by default — this
 is the safety net. `--force` switches to `git worktree remove --force` and
 `git branch -D` (deletes unmerged branches and force-removes dirty
 worktrees).
+
+`git branch -d` compares with the upstream of the branch, or without one with HEAD of the
+primary checkout. For a leaf that is merged into a milestone, name the milestone: `--base task/<milestone>`. If that local
+branch does not have all commits of the leaf, the command stops with `CONFLICT` before it
+removes something. All other checks stay.
 
 Without `--force` it also keeps, with `CONFLICT`, a worktree that `cleanup --merged`
 keeps by its rules 4, 5, 6 and 9 below: a session, changes, local ignored files, or a
@@ -265,14 +270,14 @@ On a failure, the same value is in `error.details`.
 | Worktree dir absent on `merge` | `NOT_FOUND` | 1 |
 | Dirty worktree (or dirty primary on `local`) | `CONFLICT` | 1 |
 | Rebase conflict in `local` mode (rebase aborted) | `CONFLICT` | 1 |
-| `git branch -d` refused (unmerged) | `CONFLICT` | 1 |
+| `git branch -d` refused (unmerged), or the branch is not merged into `--base` | `CONFLICT` | 1 |
 | `cleanup <slug>`: a session, changes or local ignored files in the worktree, or its state cannot be read | `CONFLICT` | 1 |
 | `cleanup <slug>`: commits on a detached HEAD that no ref has | `CONFLICT` | 1 |
 | `info/exclude` cannot be written | `IO` | 1 |
 | `git push` / `git checkout` / `git merge` failed (non-conflict) | `IO` | 1 |
 | `git worktree remove` failed | `CONFLICT` | 1 |
 | `cleanup --merged --yes`: a deletion did not complete | `CONFLICT` | 1 |
-| `cleanup --merged`: `--base` is not a local branch | `NOT_FOUND` | 1 |
+| `cleanup`: `--base` is not a local branch | `NOT_FOUND` | 1 |
 | `gh` not on PATH | `ENV` | 3 |
 | `gh pr create` exited non-zero | `IO` | 1 |
 | `gh pr create` succeeded but no PR URL in output | `INVALID` | 1 |

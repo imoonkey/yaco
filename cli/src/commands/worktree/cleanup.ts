@@ -13,10 +13,11 @@ import {
 export interface CleanupHandlerOpts {
   json: boolean;
   force?: boolean;
+  base?: string;
 }
 
 export function runCleanup(slug: string, opts: CleanupHandlerOpts): Result<unknown> {
-  const result = cleanupWorktree(slug, { force: opts.force });
+  const result = cleanupWorktree(slug, { force: opts.force, base: opts.base });
   return dual(opts.json, result, () =>
     `cleaned up '${result.slug}' (worktree: ${result.removed.worktree ? "removed" : "absent"}, branch: ${result.removed.branch ? "removed" : "absent"})\n`,
   );

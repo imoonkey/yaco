@@ -42,7 +42,7 @@ function killOne(name: string, state: SessionState | null): void {
     if (alive === null) {
       throw new Error(`Cannot determine tmux status for "${name}" — state preserved`);
     }
-    if (!alive && !state) throw new Error(`Session "${name}" not found`);
+    if (!alive && !state) throw new CliError(ErrCode.NOT_FOUND, `Session "${name}" not found`);
 
     const oldWrapper = alive && state ? oldWrapperPid(name, state) : null;
 

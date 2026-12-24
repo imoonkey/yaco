@@ -177,7 +177,7 @@ yaco agent messages <handle> --range -20.. --preview --json     # last 20, with 
 
 # Pull one full message by index (negative counts from the end)
 yaco agent messages <handle> --index 47 --json
-yaco agent messages <handle> --index -1                         # last message, text raw
+yaco agent messages <handle> --role assistant --type text --index -1   # last answer, text raw
 ```
 
 For a large session, **start with `--summary`** — the role/kind/tool histograms and the
