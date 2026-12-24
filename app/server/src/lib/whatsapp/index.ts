@@ -403,17 +403,22 @@ async function startClient(): Promise<void> {
     void handleMessage(msg)
   })
 
-  await wa.initialize().catch(async (err) => {
+  try {
+    await wa.initialize()
+    if (!superseded()) return
+  } catch (err) {
     // A stop tears the client down mid-initialize; the resulting rejection is
     // the stop working, not a failure to report over the state it left.
-    if (superseded()) return
-    endSession()
-    setState({ phase: 'failed', error: (err as Error).message, ready: false, qrAscii: undefined, qrRaw: undefined })
-    console.error('[whatsapp] initialize failed:', err)
-    // The browser can be up although its page did not load.
-    await releaseSession(async () => {
-      try { await wa.destroy() } catch (e) { console.warn('[whatsapp] destroy failed:', e) }
-    })
+    if (!superseded()) {
+      endSession()
+      setState({ phase: 'failed', error: (err as Error).message, ready: false, qrAscii: undefined, qrRaw: undefined })
+      console.error('[whatsapp] initialize failed:', err)
+    }
+  }
+  // The browser can be up although the page did not load, or although a stop
+  // destroyed the client: during the launch, the client does not have it yet.
+  await releaseSession(async () => {
+    try { await wa.destroy() } catch (e) { console.warn('[whatsapp] destroy failed:', e) }
   })
 }
 

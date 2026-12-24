@@ -47,11 +47,17 @@ class Client extends EventEmitter {
   }
   async initialize() {
     fake.initialized++
+    if (globalThis.__launch) {
+      await globalThis.__launch
+      this.browser = true
+      fake.log.push('launched')
+    }
     if (globalThis.__failInitialize) throw new Error('navigation timed out')
   }
   async logout() {}
   async destroy() {
     const n = ++fake.destroyed
+    if (this.browser) fake.log.push('browser closed')
     fake.log.push('destroy#' + n + ':start')
     await new Promise((resolve) => setTimeout(resolve, ${DESTROY_DELAY_MS}))
     fake.log.push('destroy#' + n + ':end')
@@ -83,6 +89,8 @@ const MODES = [
   'restart-during-logout',
   'stale-readiness',
   'failed-initialize',
+  'shutdown-during-launch',
+  'shutdown-during-failed-launch',
 ] as const
 type Mode = typeof MODES[number]
 
@@ -162,6 +170,18 @@ switch (mode) {
     fake().log.push(`phase:${getLoginState().phase} initialized:${isInitialized()}`)
     flags.__failInitialize = false
     await initWhatsApp()
+    break
+  }
+  // The stop comes before the client has the browser, so its destroy() closes nothing.
+  case 'shutdown-during-launch':
+  case 'shutdown-during-failed-launch': {
+    const flags = globalThis as { __launch?: Promise<void>; __failInitialize?: boolean }
+    flags.__launch = settle(LOAD_DELAY_MS + 300)
+    flags.__failInitialize = mode === 'shutdown-during-failed-launch'
+    const started = initWhatsApp()
+    await settle(LOAD_DELAY_MS + 100)
+    await shutdownWhatsApp()
+    await started
     break
   }
 }
