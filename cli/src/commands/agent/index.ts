@@ -37,7 +37,7 @@ import { capture } from "./capture.ts";
 import { kill, killAll } from "./kill.ts";
 import { markCrashed } from "./mark-crashed.ts";
 import { rename } from "./rename.ts";
-import { status, list } from "./status.ts";
+import { status, renderStatus, list, renderList } from "./status.ts";
 import { whoami } from "./whoami.ts";
 import { HISTORY_USAGE, parseHistoryArgs, runHistory, renderHistory } from "./history.ts";
 import { runSummaries } from "./summaries.ts";
@@ -555,19 +555,9 @@ export async function handleAgent(
           "yaco agent list: --all and --path are mutually exclusive",
         );
       }
-      const json = parsed.options.json || opts.json;
-      const output = await list({
-        json,
-        all: parsed.options.all,
-        path: parsed.options.path,
-        reconcile: parsed.options.reconcile,
-      });
-      // list() returns a string (JSON array or text table). Pre-parse for the
-      // JSON envelope so the dispatcher emits one `{ok,data:[...]}` line.
-      if (json) {
-        return ok(JSON.parse(output));
-      }
-      return ok({ text: output });
+      const { json, all, path, reconcile } = parsed.options;
+      const rows = await list({ all, path, reconcile });
+      return dual(json || opts.json, rows, () => renderList(rows));
     }
 
     case "status": {
@@ -579,14 +569,8 @@ export async function handleAgent(
           "yaco agent status <name> [--reconcile] [--json]. Use `yaco agent list` to enumerate sessions.",
         );
       }
-      const json = parsed.options.json || opts.json;
-      const output = await status(name, { json, reconcile: parsed.options.reconcile });
-      // status() returns a string (JSON or the text detail block). Pre-parse for
-      // the JSON envelope; text mode carries the block raw via `{text}`.
-      if (json) {
-        return ok(JSON.parse(output));
-      }
-      return ok({ text: output });
+      const state = await status(name, { reconcile: parsed.options.reconcile });
+      return dual(parsed.options.json || opts.json, state, () => renderStatus(state));
     }
 
     case "whoami": {
@@ -603,8 +587,7 @@ export async function handleAgent(
         );
       }
 
-      if (parsed.options.json || opts.json) return ok(identity);
-      return ok({ text: identity.handle });
+      return dual(parsed.options.json || opts.json, identity, () => identity.handle);
     }
 
     case "history": {

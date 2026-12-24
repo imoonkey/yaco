@@ -136,7 +136,7 @@ describe("runtime metadata repair", () => {
       const live = readState(handle)!;
       writeState({ ...live, pid: 0, sessionId: "" });
 
-      const repaired = JSON.parse(await status(handle, { json: true }));
+      const repaired = await status(handle);
       expect(repaired.pid).toBe(live.pid);
       expect(repaired.sessionId).toBe(live.sessionId);
       expect(processCommand(repaired.pid)).toBe("claude");
@@ -160,7 +160,7 @@ describe("runtime metadata repair", () => {
       const live = readState(handle)!;
       writeState({ ...live, pid: 0, sessionId: "" });
 
-      const repaired = JSON.parse(await status(handle, { json: true }));
+      const repaired = await status(handle);
       expect(repaired.pid).toBe(live.pid);
       if (live.sessionId && live.sessionId !== PENDING_SESSION_ID) {
         expect(repaired.sessionId).toBe(live.sessionId);
@@ -277,7 +277,7 @@ describe("session resume", () => {
       try {
         await waitFor(async () => {
           try {
-            const state = JSON.parse(await status(first, { json: true, reconcile: true }));
+            const state = await status(first, { reconcile: true });
             return !!state.sessionId && state.sessionId !== PENDING_SESSION_ID;
           } catch {
             return false;
