@@ -103,6 +103,19 @@ describe('useFileTree worktree race guard', () => {
     expect(srcOnB.children).toEqual([file('src/real.ts')])
   })
 
+  it('an expandDir from before a switch does not mark the folder of the new tree as loaded', async () => {
+    const { result, rerender } = renderHook(({ wt }: { wt: string | null }) => useFileTree('proj', wt), { initialProps: { wt: null as string | null } })
+    const { expandDir: old } = result.current
+    rerender({ wt: '/wt/B' })
+    await waitFor(() => expect(pending.some(p => isRoot(p) && hasWt(p))).toBe(true))
+    await act(async () => { take(p => isRoot(p) && hasWt(p)).resolve([dir('src')]) })
+    act(() => { void old('src') })
+    expect(pending.some(isChild)).toBe(false)
+    act(() => { void result.current.expandDir('src') })
+    await act(async () => { take(isChild).resolve([file('src/b.ts')]) })
+    expect(result.current.data![0].children!.map(n => n.path)).toEqual(['src/b.ts'])
+  })
+
   it('clears the previous worktree tree synchronously on switch (no stale rows arm a destructive op against the new worktree)', async () => {
     const { result, rerender } = renderHook(
       ({ wt }: { wt: string | null }) => useFileTree('proj', wt),

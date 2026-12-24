@@ -159,43 +159,8 @@ export function useFileState(
     })
   }, [setActiveFiles])
 
-  // --- Hydration: fetch the active worktree's bytes for open file tabs ---
-  // Runs on mount AND on every worktree switch (the editor must show the selected
-  // worktree's version of each open path — design §P3 "switching re-points open
-  // editors"). Captured-worktree key + AbortController guard: a fetch issued for
-  // worktree A that resolves after a switch to B is aborted on cleanup, and if it
-  // still resolved it is dropped — never reconciled into B's bucket (no cross-
-  // worktree leak). First run uses the mount snapshot; a later switch re-fetches
-  // the live open-tab set.
-  const firstHydrate = useRef(true)
-  useEffect(() => {
-    const key = worktree ?? projectPath
-    // The epoch controller for THIS worktree — stored so fetchForTab / acceptDisk
-    // ride the same abort, and cleanup cancels every read when the worktree changes.
-    const ac = new AbortController()
-    wtAbortRef.current = ac
-    const source = firstHydrate.current ? initialOpenTabs : openTabsRef.current
-    firstHydrate.current = false
-
-    const fileTabs = source.filter(t => isFileTab(t) && !isBinaryPreviewFile(t))
-    for (const path of fileTabs) {
-      fetchContent(projectName, path, worktree, ac.signal).then(result => {
-        if (ac.signal.aborted || projectRef.current !== projectName || worktreeKeyRef.current !== key) return
-        setActiveFiles(prev => {
-          const next = reconcileFile(prev[path], result)
-          return next === prev[path] ? prev : { ...prev, [path]: next }
-        })
-      }).catch(err => {
-        if (err?.name === 'AbortError' || ac.signal.aborted || projectRef.current !== projectName || worktreeKeyRef.current !== key) return
-        recordLoadError(path, err)
-      })
-    }
-    return () => ac.abort()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [worktree])
-
-  // --- SSE: refetch open file tabs, each file one read at a time ---
-  const refetch = useCallback(async (path: string, signal: AbortSignal) => {
+  /** Read a file of this worktree and show it. An answer after a switch is dropped. */
+  const loadFile = useCallback(async (path: string, signal: AbortSignal) => {
     const outdated = () => signal.aborted || worktreeKeyRef.current !== worktreeKey
     if (outdated()) return
     try {
@@ -209,9 +174,33 @@ export function useFileState(
       if (!outdated()) recordLoadError(path, err)
     }
   }, [projectName, worktree, worktreeKey, recordLoadError, setActiveFiles])
+
+  // --- Hydration: fetch the active worktree's bytes for open file tabs ---
+  // Runs on mount AND on every worktree switch (the editor must show the selected
+  // worktree's version of each open path — design §P3 "switching re-points open
+  // editors"). Captured-worktree key + AbortController guard: a fetch issued for
+  // worktree A that resolves after a switch to B is aborted on cleanup, and if it
+  // still resolved it is dropped — never reconciled into B's bucket (no cross-
+  // worktree leak). First run uses the mount snapshot; a later switch re-fetches
+  // the live open-tab set.
+  const firstHydrate = useRef(true)
+  useEffect(() => {
+    // The epoch controller for THIS worktree — stored so fetchForTab / acceptDisk
+    // ride the same abort, and cleanup cancels every read when the worktree changes.
+    const ac = new AbortController()
+    wtAbortRef.current = ac
+    const source = firstHydrate.current ? initialOpenTabs : openTabsRef.current
+    firstHydrate.current = false
+
+    source.filter(t => isFileTab(t) && !isBinaryPreviewFile(t)).forEach(path => { void loadFile(path, ac.signal) })
+    return () => ac.abort()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [worktree])
+
+  // --- SSE: refetch open file tabs, each file one read at a time ---
   // `coalesceEach` calls nothing during render.
   // eslint-disable-next-line react-hooks/refs
-  const refetchFile = useMemo(() => coalesceEach(refetch), [refetch])
+  const refetchFile = useMemo(() => coalesceEach(loadFile), [loadFile])
   const refetchOpenFiles = useCallback(() => {
     if (document.hidden) return
     openTabsRef.current.filter(t => isFileTab(t) && !isBinaryPreviewFile(t)).forEach(path => { void refetchFile(path) })
@@ -457,7 +446,7 @@ export function useFileState(
     if (usedCached) {
       setFilesIn(key, prev => {
         const existing = prev[path] ?? defaultFileState()
-        return { ...prev, [path]: fileTransition(existing, { type: 'ACCEPT_DISK_CACHED', content: cachedContent!, revision: cachedRevision! }) }
+        return { ...prev, [path]: fileTransition(existing, { type: 'ACCEPT_DISK', content: cachedContent!, revision: cachedRevision!, readOnly: existing.readOnly }) }
       })
     }
     fetchContent(project, path, wt, signal).then(result => {

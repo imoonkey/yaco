@@ -13,11 +13,11 @@
  */
 
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { mkdirSync, renameSync, rmSync, statSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { rmSync, statSync, readFileSync } from "node:fs";
 import type { Readable } from "node:stream";
 import { CliError, ErrCode } from "../../errors.ts";
 import { usageCacheFile } from "../../paths/yaco-home.ts";
+import { writePrivateJson } from "../../replace-file.ts";
 import { autosaveAccount, credentialFile, liveHome, profileFile, stopRequested, withProfile } from "../accounts.ts";
 import { refreshCommand } from "./refresh-command.ts";
 
@@ -760,12 +760,7 @@ function writeCache(usage: ProviderUsage, account: string | undefined, generatio
 
 function writeCacheFile(path: string, entry: CacheEntry | Hold): void {
   try {
-    mkdirSync(dirname(path), { recursive: true });
-    // Write-then-rename so a concurrent reader sees either the old file or the
-    // new one, never a half-written one.
-    const temp = `${path}.${process.pid}.tmp`;
-    writeFileSync(temp, JSON.stringify(entry), { mode: 0o600 });
-    renameSync(temp, path);
+    writePrivateJson(path, entry);
   } catch {
     // A cache that cannot be written only costs a re-probe next time.
   }

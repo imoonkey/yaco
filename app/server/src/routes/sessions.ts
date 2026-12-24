@@ -15,6 +15,7 @@ import { readSessionState } from '../lib/session-state'
 import { requireJson } from '../middleware/json'
 import { buildContinuePrompt, TranscriptChanged } from '../lib/session-continue'
 import { fail } from '../lib/response'
+import { shareRunning } from '../lib/share-running'
 import { extractWorktreeSlug } from '../lib/worktree'
 import { emitRefresh } from '../lib/notify'
 import { watchChat } from '../lib/chat-watch'
@@ -96,14 +97,7 @@ const withState = createMiddleware<{ Variables: { state: AgentSessionState } }>(
 
 app.get('/', async (c) => {
   const projectName = c.req.query('project') ?? null
-  const key = projectName ?? ''
-  let pending = sessionsInflight.get(key)
-  if (!pending) {
-    pending = buildSessionsResponse(projectName)
-      .finally(() => sessionsInflight.delete(key))
-    sessionsInflight.set(key, pending)
-  }
-  return c.json(await pending)
+  return c.json(await shareRunning(sessionsInflight, projectName ?? '', () => buildSessionsResponse(projectName)))
 })
 
 app.post('/start', requireJson, async (c) => {

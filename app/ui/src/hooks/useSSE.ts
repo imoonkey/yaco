@@ -33,18 +33,13 @@ function concerns(shown: RefreshScope, signal: SignalScope): boolean {
   return signal.worktree === undefined || shown.worktree === undefined || signal.worktree === shown.worktree
 }
 
-function fireChannel(channel: string, scopes?: SignalScope[]): void {
-  const cbs = refreshCallbacks.get(channel)
-  if (cbs) for (const cb of cbs) cb(scopes)
-}
-
 function debouncedFireChannel(channel: string, scopes?: SignalScope[]): void {
   const key = JSON.stringify([channel, scopes])
   const existing = refreshTimers.get(key)
   if (existing) clearTimeout(existing)
   refreshTimers.set(key, setTimeout(() => {
     refreshTimers.delete(key)
-    fireChannel(channel, scopes)
+    refreshCallbacks.get(channel)?.forEach(cb => cb(scopes))
   }, 150))
 }
 
