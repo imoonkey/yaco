@@ -109,7 +109,7 @@ function isActiveStatus(status: LiveSession['status']): boolean {
  *  for a non-active status or an unparseable timestamp. */
 function activeSinceFrom(s: LiveSession): number | undefined {
   if (!isActiveStatus(s.status)) return undefined
-  const ms = Date.parse(s.statusEnteredAt ?? '')
+  const ms = Date.parse(s.workingSince ?? s.statusEnteredAt ?? '')
   return Number.isFinite(ms) ? ms : undefined
 }
 

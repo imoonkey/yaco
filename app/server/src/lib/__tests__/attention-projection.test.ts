@@ -247,6 +247,12 @@ describe('ACT disposition — owner routing for delegated session_blocked', () =
       }),
     )
 
+  it('a parent that asked a question but goes on with its work still owns the block', () => {
+    const parent = sess({ name: 'parent', status: 'blocked', blockReason: 'question', statusEnteredAt: T_BLOCK, workingSince: T_BLOCK, spawnedBy: 'user:web' })
+    expect(delegated({ ...parent, workingSince: undefined }, ENTERED + 1_000).needsYou).toHaveLength(2)
+    expect(delegated(parent, ENTERED + 1_000).needsYou).toHaveLength(1)
+  })
+
   it('fresh `processing` same-project parent SUPPRESSES — shown nowhere', () => {
     const childGen = sessionGenerationId('session_blocked', 'proj', 'child', T_BLOCK)
     const snap = projectAttention(

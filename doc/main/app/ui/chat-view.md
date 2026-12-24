@@ -175,8 +175,8 @@ Codex by default asks with a tool that does not stop it (`request_user_input_asy
 - **One question** has its options as buttons below the text. A tap sends the label as a normal message, and the draft stays. Own words, and a question with no options, use the composer.
 - **Several questions** in one call are one form in the place of the text, with the fields of `PromptCard`, and go out as one message: each question as a quote, then its answer. The first message settles all of them in Codex, so one message for each would lose the rest.
 - **Only the newest open question has choices** (`openQuestion`). It is over when a user message, a reply in the terminal or an interrupt comes after it in the log. It is not over at the end of its turn: the terminal drops it then, but the agent takes a late answer, which starts a new turn.
-- **No answer goes out twice.** The buttons are disabled while a message is on its way, a dialog is open, or the log is not current. After a refusal they can be tapped again, and the label does not go to the draft.
-- **The agent wrote the options**, so what is sent is what the button shows, with hidden characters written as `\u202e`. An option that starts with `/` or `!` would be a command: it goes under a quote of its question.
+- **No answer goes out twice.** The buttons are disabled while a message is on its way, a dialog is open, or the log is not current. After a refusal they can be tapped again, and the label does not go to the draft. When it is not known if the answer arrived, its bubble says "Not confirmed".
+- **The agent wrote the options**, so what is sent is what the button shows, with hidden characters written as `\u202e`. An option that starts with `/` or `!` would be a command, and one that is the path of an image would be attached. These go as `Answer: …` under a quote of the question, as in the form.
 - While the user reads further up, the choices stay in the frozen list, and an answer that is not shown yet disables them.
 
 ## Permissions

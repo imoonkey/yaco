@@ -183,6 +183,19 @@ describe('engine — change-driven edge detection', () => {
     expect(state.lastSnapshot?.ready.some((i) => i.type === 'session_idle')).toBe(true)
   })
 
+  it('counts the work before a question that the engine saw first', async () => {
+    const { state, engine } = harness()
+    await engine.start()
+    const asked = state.nowMs
+    state.sessions = [sess({ name: 'w', status: 'blocked', blockReason: 'question', statusEnteredAt: ISO(asked), workingSince: ISO(asked - 60_000), spawnedBy: 'user:web' })]
+    await engine.recompute()
+    const idleAt = asked + MIN_PROCESSING_MS - 500
+    state.sessions = [sess({ name: 'w', status: 'idle', statusEnteredAt: ISO(idleAt), spawnedBy: 'user:web' })]
+    state.nowMs = idleAt + EDGE_DEBOUNCE_MS
+    await engine.recompute()
+    expect((state.events.get('proj') ?? []).map((e) => e.kind)).toContain('session_idle')
+  })
+
   it('interrupt-derived idle produces no live session_idle edge', async () => {
     const { state, engine } = harness()
     await engine.start()

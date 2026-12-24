@@ -629,7 +629,8 @@ describe("codex start waits until its own /rename was taken", () => {
 
   it.each([
     ["a prompt", ["Fix it", "--name"], 10_000, 15_000],
-    ["a prompt after the name", ["--name", "Fix it"], 10_000, 15_000],
+    ["a prompt after the name", ["--name", "Fix"], 10_000, 15_000],
+    ["a prompt after a flag with no value", ["--name", "--no-alt-screen", "Fix it"], 10_000, 15_000],
     ["no prompt", ["-c", "a=b", "--name"], 0, 5_000],
   ])("with %s, types into an idle screen only when no turn can be about to start", (_, args, min, max) => {
     const handle = `${TEST_PREFIX}-codex-prompt`;

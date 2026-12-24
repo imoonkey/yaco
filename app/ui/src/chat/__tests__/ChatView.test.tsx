@@ -1380,14 +1380,35 @@ describe('a question that does not stop the agent', () => {
   })
 
   it.each([
-    ['/compact', '> Which fruit?\n\n/compact'],
-    [' !rm x', '> Which fruit?\n\n !rm x'],
+    ['/compact', '> Which fruit?\nAnswer: /compact'],
+    [' !rm x', '> Which fruit?\nAnswer:  !rm x'],
+    ['out/chart.PNG', '> Which fruit?\nAnswer: out/chart.PNG'],
     ['a\u001b[201~b', 'a\\u001b[201~b'],
   ])('the option %j cannot act as a command or a key', async (option, sent) => {
     api.sendToSession.mockResolvedValue(undefined)
     await open({ title: 'Which\nfruit?', options: [option] })
     fireEvent.click(screen.getByTestId('chat-choices').querySelector('button')!)
     expect(api.sendToSession.mock.calls).toEqual([['a-1', sent, []]])
+  })
+
+  it('an answer that possibly arrived says so, until the log settles it', async () => {
+    api.sendToSession.mockRejectedValue(new Error('timeout'))
+    await open(FRUIT)
+    fireEvent.click(button('Banana'))
+    await tick()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByTestId('chat-sent').textContent).toContain('Not confirmed')
+    add(user(20, 'Banana'))
+    await tick()
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
+
+  it('takes no answer while the log cannot be read', async () => {
+    await open(FRUIT)
+    api.fetchChatPage.mockRejectedValue(new Error('offline'))
+    signal('a-1')
+    await tick()
+    expect(button('Banana').disabled).toBe(true)
   })
 
   it('takes no answer while a dialog is open', async () => {
@@ -1410,6 +1431,6 @@ describe('a question that does not stop the agent', () => {
     expect(sendAll().disabled).toBe(true)
     fireEvent.change(screen.getByRole('textbox', { name: 'Your own answer: Name?' }), { target: { value: ' Bo ' } })
     fireEvent.click(sendAll())
-    expect(api.sendToSession.mock.calls).toEqual([['a-1', '> Which fruit?\n\nBanana\n\n> Which colour?\n\npink\n\n> Name?\n\nBo', []]])
+    expect(api.sendToSession.mock.calls).toEqual([['a-1', '> Which fruit?\nAnswer: Banana\n\n> Which colour?\nAnswer: pink\n\n> Name?\nAnswer: Bo', []]])
   })
 })

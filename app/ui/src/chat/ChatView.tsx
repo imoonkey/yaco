@@ -111,11 +111,13 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
       const sameLog = logId === null || logId === now.page?.logId
       const open = refused || !sameLog ? now.sent : answered(now)
       const delivered = !open.some(m => m.id === id)
+      // The button of an answer is still there, so its message can stay and say what is not known.
+      const unsure = answer !== undefined && !refused && sameLog
       updateChatSession(name, s => ({
-        sent: open.filter(m => m.id !== id),
+        sent: open.flatMap(m => (m.id !== id ? m : unsure ? { ...m, state: 'unconfirmed' as const } : [])),
         ...(!delivered && answer === undefined && { draft: joinDraft(text, s.draft), images: [...files, ...s.images] }),
       }))
-      if (!delivered) setError(`Not sent: ${errorText(e)}`)
+      if (!delivered && !unsure) setError(`Not sent: ${errorText(e)}`)
     } finally {
       trimClosedPages()
     }
@@ -170,7 +172,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
           <MessageList
             key={page.epoch} handle={name} page={page} sent={sent} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
             running={running} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onDismiss={dismiss}
-            onAnswer={disabled || !current || stopping || sent.some(m => m.state !== 'unconfirmed') ? null : text => void send(text)}
+            onAnswer={disabled || failed || !current || stopping || sent.some(m => m.state !== 'unconfirmed') ? null : text => void send(text)}
           />
         )
         : (

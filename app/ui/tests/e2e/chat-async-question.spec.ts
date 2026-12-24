@@ -72,7 +72,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(send).toBeDisabled()
       await choices(page).getByRole('textbox', { name: 'Your own answer: Which name?' }).fill('list.txt')
       await send.click()
-      await expect(users(page).last()).toContainText(/Which fruit do you want\?\s*Banana\s*> Which name\?\s*list\.txt/)
+      await expect(users(page).last()).toContainText(/Which fruit do you want\?\s*Answer: Banana\s*> Which name\?\s*Answer: list\.txt/)
       await expect(choices(page)).toHaveCount(0)
     })
 

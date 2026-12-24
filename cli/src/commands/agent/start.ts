@@ -319,10 +319,10 @@ export function stripResume(args: string[]): string[] {
 }
 
 
-/** An argument that is no flag and does not follow one. What follows a flag can be its
- *  value: then the start is as fast as one with no prompt. */
+/** An argument that is no flag. One word after a flag is taken as its value: then the start
+ *  is as fast as one with no prompt. */
 export function hasPrompt(args: readonly string[]): boolean {
-  return args.some((arg, i) => !arg.startsWith("-") && !args[i - 1]?.startsWith("-"));
+  return args.some((arg, i) => !arg.startsWith("-") && (/\s/.test(arg) || !args[i - 1]?.startsWith("-")));
 }
 
 /** Submit the adapter's post-start inputs. False when the provider did not take

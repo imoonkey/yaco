@@ -6,10 +6,12 @@ import { showHidden } from './showHidden'
 import { isComplete, NO_CHOICE, updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
 import type { AskedQuestion } from './transcript'
 
-const inQuote = (title: string, answer: string) => `> ${showHidden(title).replace(/\s+/g, ' ')}\n\n${answer}`
+/** The answer does not start its line: the terminal takes a line that is the path of an
+ *  image as the image. */
+const inQuote = (title: string, answer: string) => `> ${showHidden(title).replace(/\s+/g, ' ')}\nAnswer: ${answer}`
 
-/** The agent writes the options, and at the start of a message these run a command. */
-const COMMAND_SIGN = /^\s*[/!]/
+/** The agent writes the options. As a whole message these are a command, or can be an image. */
+const NOT_PLAIN = /^\s*[/!]|\.[a-z]{3,4}\W*$/i
 
 export interface AsyncQuestionProps {
   handle: string
@@ -36,7 +38,7 @@ function Choices({ question: { title, options }, onAnswer }: { question: AskedQu
         return (
           <button
             key={i} type="button" disabled={!onAnswer}
-            onClick={() => onAnswer?.(COMMAND_SIGN.test(label) ? inQuote(title, label) : label)}
+            onClick={() => onAnswer?.(NOT_PLAIN.test(label) ? inQuote(title, label) : label)}
             className="chat-plain-button chat-choice px-3 text-left text-ui-md font-medium cursor-pointer"
           >
             {label}

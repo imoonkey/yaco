@@ -97,6 +97,9 @@ export interface LiveSession {
   idleReason?: 'interrupted'
   spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
   parentSession?: string
+  /** Set when the session is `blocked` only for the user: it asked, and goes on with the
+   *  work that it began then. */
+  workingSince?: string
   /** Transient line-2 content for the current attention state (CLI-captured). */
   notice?: string
 }
@@ -405,7 +408,8 @@ function ownerDisposition(
   const enteredMs = Date.parse(session.statusEnteredAt ?? '')
   const fresh =
     Number.isFinite(enteredMs) && enteredMs <= nowMs && nowMs - enteredMs < GRACE_MS // future-dated/unparseable ⇒ not fresh
-  if (parent.status === 'processing' && fresh) return 'SUPPRESS'
+  const works = parent.status === 'processing' || parent.workingSince !== undefined
+  if (works && fresh) return 'SUPPRESS'
   return 'SURFACE' // parent gone / idle / starting / grace-expired / future-dated / unparseable
 }
 
