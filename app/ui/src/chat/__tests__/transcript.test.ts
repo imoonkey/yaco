@@ -323,6 +323,12 @@ describe('frozen tail', () => {
   it('has nothing new while the log does not grow', () => {
     expect(visibleTail(now, [], null, { end: 300, sent, preview: null }).hasNew).toBe(false)
   })
+  it('tells of a message that was sent after the freeze', () => {
+    const frozen = { end: 300, sent, preview: null }
+    const next: SentMessage = { ...sent[0]!, id: 2 }
+    expect(visibleTail(now, [...sent, next], null, frozen)).toEqual({ sent, preview: null, hasNew: true })
+    expect(visibleTail(now, sent, null, frozen).hasNew).toBe(false)
+  })
   it('keeps the preview that was on the screen, and tells that it grew', () => {
     const then = { id: 'm', startedAt: '', text: 'a', final: false }
     const more = { ...then, text: 'ab' }

@@ -161,8 +161,8 @@ A reply of Claude is on the screen while it is written. It is below the last ite
 
 The scroller is a reversed column (`flex-direction: column-reverse`) with one child that holds the items in normal order. The browser then holds the bottom, and an older page added at the top moves nothing.
 
-- **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". A tap on it, or a scroll to the bottom, ends the freeze.
-- **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only taps write it: the pill, a [jump to a prompt](#prompt-bar), and a disclosure (a tool row, a folded prompt), whose top stays where it is while it opens downward, also when that is below the visible area.
+- **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". A tap on it, a send from the composer, or a scroll to the bottom ends the freeze. An answer to a [question beside the work](#questions-beside-the-work) does not: it shows the pill.
+- **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only what the user does on purpose writes it: the pill, a send, a [jump to a prompt](#prompt-bar), and a disclosure (a tool row, a folded prompt), whose top stays where it is while it opens downward, also when that is below the visible area.
 - **The foot row of the composer has a constant height.** It shows a problem of the session (`Starting…`, `Reconnecting…`, `Crashed`), a suggested reply or a take, Stop, the mic and Send. A row that comes and goes would move the text that the user reads.
 
 ## Prompt bar

@@ -2,7 +2,7 @@
 // itself holds the bottom: new items need no scroll, and an older page added at the
 // top moves nothing. No scroll or touch handler writes `scrollTop` — that would end
 // the momentum of a touch scroll on iOS. Only taps do.
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -29,7 +29,13 @@ const BOTTOM_PX = 32
 /** How far above the viewport the older pages start to load. */
 const OLDER_MARGIN = '800px 0px 0px 0px'
 
+export interface MessageListHandle {
+  /** For a tap of the user: go to the live end. */
+  jumpToEnd: () => void
+}
+
 export interface MessageListProps {
+  ref?: Ref<MessageListHandle>
   handle: string
   page: ChatPage
   sent: SentMessage[]
@@ -58,7 +64,7 @@ export interface MessageListProps {
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of
  *  one content. */
-export function MessageList({ handle, page, sent, preview, busy, turnOpen, work, running, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
+export function MessageList({ ref, handle, page, sent, preview, busy, turnOpen, work, running, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const [frozen, setFrozen] = useState<FrozenTail | null>(null)
@@ -103,6 +109,7 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
     scrollerRef.current!.scrollTop = 0
     nav.reset()
   }
+  useImperativeHandle(ref, () => ({ jumpToEnd }))
 
   const dismiss = (id: number) => {
     setFrozen(held => held && { ...held, sent: held.sent.filter(message => message.id !== id) })

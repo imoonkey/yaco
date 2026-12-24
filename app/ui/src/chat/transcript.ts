@@ -383,5 +383,6 @@ export function visibleTail(page: ChatPage, sent: SentMessage[], preview: LiveTe
   if (!frozen) return { sent, preview, hasNew: false }
   const logged = page.items.some(item => item.kind !== 'branch' && offsetOf(item) >= frozen.end)
   const written = preview !== null && preview.text !== frozen.preview?.text
-  return { sent: frozen.sent, preview: frozen.preview, hasNew: logged || written }
+  const sentSince = sent.some(({ id }) => !frozen.sent.some(held => held.id === id))
+  return { sent: frozen.sent, preview: frozen.preview, hasNew: logged || written || sentSince }
 }

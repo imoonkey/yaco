@@ -11,7 +11,7 @@ import { StatusBar } from './StatusBar'
 import { dictate } from './dictation'
 import { useImageDrop } from './images'
 import { openTurn, runningTools } from './live'
-import { MessageList } from './MessageList'
+import { MessageList, type MessageListHandle } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
 import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
@@ -90,6 +90,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
   // current: they note the log and its end, and what is older must not settle them.
   const sending = sent.some(m => m.state === 'sending')
 
+  const listRef = useRef<MessageListHandle>(null)
   /** Send the draft, or the `answer` to a question: its button stays when that fails. */
   const send = async (answer?: string) => {
     if (!page || sending || stopping) return
@@ -99,6 +100,8 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
     updateChatSession(name, s => ({
       held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
+    // The choices of a question are in what the user reads: an answer leaves it there.
+    if (answer === undefined) listRef.current?.jumpToEnd()
     /** What is open when the message itself has its answer. */
     const answered = (s: ChatSession) => {
       const open = s.sent.flatMap(m => (m.id !== id ? m : m.seen ? [] : { ...m, state: 'pending' as const }))
@@ -178,7 +181,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
       {page
         ? (
           <MessageList
-            key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
+            ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
             work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
             running={running} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss}
             onAnswer={disabled || failed || !current || stopping || sent.length > 0 ? null : answer}

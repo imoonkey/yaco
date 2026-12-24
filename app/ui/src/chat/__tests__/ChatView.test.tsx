@@ -93,6 +93,19 @@ beforeEach(() => {
 })
 afterEach(() => { vi.resetModules(); localStorage.clear(); cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
+it('a send shows its message also when the user has scrolled up', async () => {
+  mount()
+  await tick()
+  const scroller = screen.getByTestId('chat-scroller')
+  Object.defineProperty(scroller, 'scrollTop', { value: -500, writable: true })
+  fireEvent.scroll(scroller)
+  type('next')
+  enter()
+  expect(screen.getByTestId('chat-sent').textContent).toContain('next')
+  expect(scroller.scrollTop).toBe(0)
+  await tick()
+})
+
 it('typed text and a reply that is written now do not draw the log again', async () => {
   let drawn = 0
   const prompt = Object.defineProperty(user(0, 'hello'), 'folder', { get: () => { drawn++ } })
