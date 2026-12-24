@@ -1,6 +1,6 @@
-import { memo, useMemo } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { Folder, FolderOpen } from 'lucide-react'
-import { getIcon } from '../lib/setiIcons'
+import { getIcon, loadMoreIcons } from '../lib/setiIcons'
 
 // --- Seti color name to hex (VS Code Seti icon theme, light background) ---
 const SETI_COLORS: Record<string, string> = {
@@ -12,15 +12,17 @@ const SETI_COLORS: Record<string, string> = {
   pink: '#c54b7b', white: '#808080', ignore: '#808080',
 }
 
-const svgCache = new Map<string, { svg: string; color: string }>()
+const htmlCache = new Map<string, string>()
 
-function getSetiIcon(name: string): { svg: string; color: string } {
-  const cached = svgCache.get(name)
-  if (cached) return cached
-  const result = getIcon(name)
-  const entry = { svg: result.svg, color: SETI_COLORS[result.color] || 'var(--sol-muted)' }
-  svgCache.set(name, entry)
-  return entry
+/** The markup of the icon, and if it is the final one. */
+function iconHtml(name: string): { html: string; complete: boolean } {
+  const cached = htmlCache.get(name)
+  if (cached) return { html: cached, complete: true }
+  const { svg, color, complete } = getIcon(name)
+  const fill = SETI_COLORS[color] || 'var(--sol-muted)'
+  const html = svg.replace('<svg ', `<svg width="16" height="16" style="fill:${fill}" `)
+  if (complete) htmlCache.set(name, html)
+  return { html, complete }
 }
 
 // --- Icons (shared with Workspace) ---
@@ -30,9 +32,15 @@ function getSetiIcon(name: string): { svg: string; color: string } {
 // wasteful repaint that flickers the pointer over the row (visible on remote
 // displays). memo skips the re-render entirely when `name`/`open` is unchanged.
 export const FileTypeIcon = memo(function FileTypeIcon({ name }: { name: string }) {
-  const { svg, color } = useMemo(() => getSetiIcon(name), [name])
-  const colored = svg.replace('<svg ', `<svg width="16" height="16" style="fill:${color}" `)
-  return <span className="shrink-0 inline-flex" dangerouslySetInnerHTML={{ __html: colored }} />
+  const [, setLoaded] = useState(false)
+  const { html, complete } = iconHtml(name)
+  useEffect(() => {
+    if (complete) return
+    let mounted = true
+    void loadMoreIcons().then(() => { if (mounted) setLoaded(true) })
+    return () => { mounted = false }
+  }, [complete, name])
+  return <span className="shrink-0 inline-flex" dangerouslySetInnerHTML={{ __html: html }} />
 })
 
 export const FolderIcon = memo(function FolderIcon({ open }: { open?: boolean }) {
