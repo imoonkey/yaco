@@ -371,7 +371,7 @@ Left at an empty prompt of Claude opens its agents view and moves the conversati
 ~/.claude/jobs/<parkedJobId>/state.json       resumeSessionId: the conversation now, also after a /clear or /resume in the job
 ```
 
-- A hook with exactly that `resumeSessionId` moves the session to it, at any event but the `SessionStart` of the `fork`: the new log comes with the first prompt, and until then the old one is shown. An agent that runs in the job has another id, so it changes nothing.
+- A hook with exactly that `resumeSessionId` moves the session to it, at any event but the `SessionStart` of the `fork`: the new log comes with the first prompt, and until then the old one is shown. Claude makes that log after the hook of the prompt, so Chat reads the old one (`movedFrom`) while the new one is missing. An agent that runs in the job has another id, so it changes nothing.
 - Reconcile does the same when the new log is there and its hooks were lost.
 - The new log starts at the last compaction. What is before it stays in the old log, which has a row of its own in the history.
 - `kill` runs `claude stop <parkedJobId>`, because the daemon goes on without the pane, but not when another session shows the same job: then `claude stop <id>` ends it. The conversation can be resumed. When the agent ends in another way, its job goes on.

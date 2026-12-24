@@ -9,6 +9,7 @@ import { resolveSendWaitOrigin, waitForAgentCompletion, type WaitOrigin } from "
 import { reconcileSession, resolveSession } from "../../../src/commands/agent/status.ts";
 import { runHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
 import { encodeCursorToken } from "../../../src/lib/core/agent/providers/output.ts";
+import { readChatPage } from "../../../src/lib/core/agent/providers/transcript.ts";
 import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 import { encodeClaudeCwd } from "../../../src/lib/core/project/encode.ts";
 
@@ -120,6 +121,28 @@ describe("a hook of the job", () => {
     else rmSync(path);
     await hook("UserPromptSubmit", job?.resumeSessionId ?? JOB, { prompt: "go on" });
     expect(readState("worker")?.sessionId).toBe(OLD);
+  });
+});
+
+describe("the chat", () => {
+  const texts = async () => {
+    const page = await readChatPage(readState("worker")!);
+    if (!page.ok) throw new Error(page.message);
+    return page.value.items.map((item) => ("text" in item ? item.text : item.kind));
+  };
+
+  it("shows the old log until the new one is there", async () => {
+    park(JOB);
+    await hook("UserPromptSubmit", JOB, { prompt: "go on" });
+    expect(await texts()).toEqual(["old"]);
+    writeLog(JOB, answer("new", "2026-12-24T03:00:00.000Z"));
+    expect(await texts()).toEqual(["new"]);
+  });
+
+  it("is empty after a /clear in the job", async () => {
+    park(CLEARED);
+    writeState({ ...STATE, sessionId: CLEARED });
+    expect(await texts()).toEqual([]);
   });
 });
 

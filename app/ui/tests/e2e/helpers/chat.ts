@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { serverHome } from './cleanup'
@@ -40,7 +41,7 @@ export class FakeSession {
     this.name = `${provider}-${runTag()}`
     this.provider = provider
     this.path = project.path
-    this.sessionId = `seed-${this.name}`
+    this.sessionId = provider === 'claude' ? randomUUID() : `seed-${this.name}`
     this.log = this.newLog()
     this.setStatus('idle')
     execFileSync('tmux', ['new-session', '-d', '-s', this.name, '-x', '100', '-y', '30', process.execPath, FAKE_AGENT, provider, this.log])
@@ -62,6 +63,34 @@ export class FakeSession {
     this.log = this.newLog()
     this.setStatus('idle')
   }
+
+  /** What Claude does at Left in an empty prompt: a job of its daemon goes on with the
+   *  conversation under a new id. Its log is not there yet: `begin` makes it, with a copy of
+   *  the last `kept` records. */
+  moveToDaemon(kept: number): { begin: () => void } {
+    const old = { log: this.log, sessionId: this.sessionId }
+    this.sessionId = randomUUID()
+    this.log = join(dirname(old.log), `${this.sessionId}.jsonl`)
+    const head = readFileSync(old.log, 'utf-8').split('\n').filter(Boolean).slice(-kept).map(line => `${line}\n`).join('')
+    const pid = Number(execFileSync('tmux', ['display-message', '-p', '-t', `=${this.name}:`, '#{pane_pid}'], { encoding: 'utf-8' }))
+    const job = this.sessionId.slice(0, 8)
+    const claude = join(serverHome(), '.claude')
+    const write = (path: string, value: object) => {
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, JSON.stringify(value))
+      this.logs.push(path)
+    }
+    write(join(claude, 'jobs', job, 'state.json'), { sessionId: this.sessionId, resumeSessionId: this.sessionId, createdAt: new Date().toISOString() })
+    write(join(claude, 'sessions', `${pid}.json`), { pid, sessionId: old.sessionId, kind: 'interactive', parkedJobId: job })
+    write(`${old.log}.moved`, { path: this.log, head })
+    this.logs.push(this.log)
+    const state = join(requireEphemeralHome(), 'sessions', `${this.name}.json`)
+    writeFileSync(state, JSON.stringify({ ...JSON.parse(readFileSync(state, 'utf-8')), pid }))
+    appendFileSync(old.log, toLines([{ type: 'continued-in', timestamp: new Date().toISOString(), sessionId: old.sessionId, continuedInSessionId: this.sessionId }]))
+    return { begin: () => writeFileSync(this.log, head) }
+  }
+
+  hasLog(): boolean { return existsSync(this.log) }
 
   /** What `yaco agent rename` does: the same session has another name. */
   rename(name: string): void {
@@ -134,7 +163,7 @@ export class FakeSession {
 
   private fire(event: string, payload: object): void {
     const { args, home, payload: input } = this.hookCall(event, payload)
-    execFileSync(process.execPath, args, { env: { ...process.env, YACO_HOME: home }, input: JSON.stringify(input) })
+    execFileSync(process.execPath, args, { env: { ...process.env, YACO_HOME: home, HOME: serverHome() }, input: JSON.stringify(input) })
   }
 
   /** Press keys in the terminal, as a user there does. */

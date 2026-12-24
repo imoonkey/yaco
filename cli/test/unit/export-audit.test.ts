@@ -495,6 +495,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
     files: [
       "src/lib/core/agent/agent-message.ts",
       "src/lib/core/agent/background.ts",
+      "src/lib/core/agent/claude-job.ts",
       "src/lib/core/agent/live.ts",
       "src/lib/core/agent/model.ts",
       "src/lib/core/agent/providers/chat-log.ts",
