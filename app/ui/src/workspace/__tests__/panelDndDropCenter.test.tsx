@@ -313,7 +313,7 @@ describe('GroupTabBar — cross-group move + group merge', () => {
 
 function renderPanelGroup(group: TabsNode, tree: LayoutNode) {
   const commands = {
-    selectTab: vi.fn(), closePane: vi.fn(), splitGroup: vi.fn(), reorderGroupTab: vi.fn(),
+    selectTab: vi.fn(), closePane: vi.fn(), splitGroup: vi.fn(),
     closeGroup: vi.fn(), setActiveGroup: vi.fn(), setTabView: vi.fn(), setAutocomplete: vi.fn(), acceptDisk: vi.fn(),
     moveTab: vi.fn(), moveTabToSplit: vi.fn(), moveGroup: vi.fn(),
     actions: { filesRef: { current: {} } },

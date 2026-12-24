@@ -812,6 +812,20 @@ describe('moveLeaf — basis preservation on reorder (FIX 1)', () => {
     const out = moveLeaf(sidebarTree(), 'files', { targetId: 'projects', side: 'above' })
     expect(basisOf(out.desktop, 'files')).toBe(DEFAULT_SPLIT_BASIS.col)
   })
+
+  it('moves the same leaf: its custom id and its collapsed flag stay', () => {
+    const base = layoutWith({
+      kind: 'split', id: 'root', axis: 'row', children: [
+        { node: dockLeaf('files') },
+        { grow: true, node: group('group:1', []) },
+        { basis: 420, node: { kind: 'leaf', id: 'sess-custom', panel: 'sessions', collapsed: true } },
+      ],
+    })
+    const out = moveLeaf(base, 'sess-custom', { targetId: 'files', side: 'below' })
+    const left = asSplit(regionsOf(out.desktop).left!)
+    expect(left.children[1].node).toMatchObject({ id: 'sess-custom', panel: 'sessions', collapsed: true })
+    expect(regionsOf(out.desktop).right).toBeNull()
+  })
 })
 
 describe('relayoutToViewport — proportional viewport rescale', () => {

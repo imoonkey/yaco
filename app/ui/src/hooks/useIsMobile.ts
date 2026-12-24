@@ -18,8 +18,8 @@ function useMediaQuery(query: string): boolean {
   return matches
 }
 
-export function useIsMobile(maxWidth = 768): boolean {
-  const narrowWidth = useMediaQuery(`(max-width: ${maxWidth}px)`)
+export function useIsMobile(): boolean {
+  const narrowWidth = useMediaQuery('(max-width: 768px)')
   const landscapePhone = useMediaQuery('(max-height: 500px) and (pointer: coarse)')
   return narrowWidth || landscapePhone
 }
@@ -27,8 +27,8 @@ export function useIsMobile(maxWidth = 768): boolean {
 // Width-only check (ignores pointer/orientation): true when the viewport is wide
 // enough for layouts that need real horizontal room, e.g. the two-pane Gantt.
 // A landscape phone is wide enough; a portrait phone is not.
-export function useIsWideViewport(minWidth = 768): boolean {
-  return useMediaQuery(`(min-width: ${minWidth}px)`)
+export function useIsWideViewport(): boolean {
+  return useMediaQuery('(min-width: 768px)')
 }
 
 export function useIsTouch(): boolean {

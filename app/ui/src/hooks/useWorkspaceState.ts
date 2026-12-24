@@ -1,23 +1,13 @@
 import { useCallback, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import {
   type PersistedDraftsByWorktree, type PersistedDraftEntry, type FileState, type LayoutNode,
-  isFileTab, parseDiffTab,
+  isFileTab,
 } from './workspaceTypes'
 import { isBinaryPreviewFile } from '../lib/binaryFiles'
 import { usePersistence } from './usePersistence'
 import { useFileState } from './useFileState'
 import { useLayoutState, editorTabByInstance } from './useLayoutState'
-import { editorTabPaths, editorInstancesInOrder, groupOf } from '../workspace/panelLayoutModel'
-
-// Re-export shared types and guards so existing consumers don't break
-export { type FileStatus, type FileState, type PreviewMode, type SplitDirection, type WorkspaceLayout, DEFAULT_LAYOUT, isDiffTab, isFileTab, parseDiffTab } from './workspaceTypes'
-
-/** The underlying file path of an editor tab id (a diff tab's target, else itself). */
-function tabFilePath(tabId: string): string | null {
-  const diff = parseDiffTab(tabId)
-  if (diff) return diff.path
-  return isFileTab(tabId) ? tabId : null
-}
+import { editorTabPaths, editorInstancesInOrder, groupOf, tabIdToPath } from '../workspace/panelLayoutModel'
 
 /** A stable, collision-free signature for the shared-buffer keep-set. JSON (not a
  *  space-join) so a filename-legal character — a space in "src/my file.ts" — never
@@ -79,20 +69,14 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
   const ls = useLayoutState(initialLayout, dirtyPathsRef)
   const {
     openTab,
-    openPreviewTab,
-    openDiffTab,
     openRoutedTab,
-    openRoutedDiffTab,
     openRoutedPreviewTab,
-    openRoutedBoundTerminalTab,
     resolveEditorTarget,
     newCenterGroup,
     panelLayout,
     pinTab,
     retargetPaths: retargetLayoutPaths,
     closeTabsUnder,
-    activeTerminalId,
-    bindTerminal,
     addRecentFile,
   } = ls
 
@@ -181,14 +165,6 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     return instanceId
   }, [openTab, addRecentFile, fetchForTab])
 
-  const openDiffInGroup = useCallback((groupId: string, tabId: string) => {
-    openDiffTab(groupId, tabId)
-  }, [openDiffTab])
-
-  const previewDiffInGroup = useCallback((groupId: string, tabId: string) => {
-    openPreviewTab(groupId, tabId)
-  }, [openPreviewTab])
-
   // --- Routed open helpers (kind-aware; design: separateKinds) ---
   // Each dispatches a reducer-owned OPEN_ROUTED_* (the reducer resolves the target
   // group + creates one if needed, atomically) and rides the PATH-keyed effects the
@@ -210,18 +186,6 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     if (!loaded && !isBinaryPreviewFile(path)) fetchForTab(path)
   }, [openRoutedPreviewTab, addRecentFile, fetchForTab, filesRef])
 
-  const openDiffRouted = useCallback((tabId: string) => {
-    openRoutedDiffTab(tabId)
-  }, [openRoutedDiffTab])
-
-  const previewDiffRouted = useCallback((tabId: string) => {
-    openRoutedPreviewTab(tabId)
-  }, [openRoutedPreviewTab])
-
-  const openBoundTerminalRouted = useCallback((session: string, preview = false) => {
-    openRoutedBoundTerminalTab(session, preview)
-  }, [openRoutedBoundTerminalTab])
-
   // Go-to-line stays command-resolved: the PURE resolver picks the editor home (a new
   // center group when none), we open there and RETURN the opened instanceId so the
   // caller stamps the jump on exactly that tab — synchronous, no reducer round-trip,
@@ -239,7 +203,7 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     const tree: LayoutNode = panelLayout.desktop
     for (const id of editorInstancesInOrder(tree)) {
       const tab = editorTabByInstance(tree, id)
-      if (tab && tab.kind === 'editor' && tab.preview && tabFilePath(tab.tabId) === path) {
+      if (tab && tab.kind === 'editor' && tab.preview && tabIdToPath(tab.tabId) === path) {
         const g = groupOf(tree, id)
         if (g) pinTab(g, id)
       }
@@ -296,23 +260,15 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     return true
   }, [closeTabsUnder, removeFilesUnder, onScreen])
 
-  // Bind the active terminal to a session (compat for the legacy setActiveSession).
-  const setActiveSession = useCallback((name: string) => {
-    if (activeTerminalId) bindTerminal(activeTerminalId, name)
-  }, [activeTerminalId, bindTerminal])
-
   return {
     // selection
     activeGroupId: ls.activeGroupId,
     activeEditorTab: ls.activeEditorTab,
     activeEditorTabId: ls.activeEditorTabId,
-    activeEditorPath: ls.activeEditorPath,
     activeSession: ls.activeSession,
     activeEditorId: ls.activeEditorId,
     activeTerminalId: ls.activeTerminalId,
     terminalBindings: ls.terminalBindings,
-    editorMru: ls.editorMru,
-    terminalMru: ls.terminalMru,
     focusedPane: ls.focusedPane,
     // orthogonal
     mobilePane: ls.mobilePane,
@@ -324,8 +280,6 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     dirtyTabs,
     conflictTabs,
     recentFiles: ls.recentFiles,
-    fetchForTab,
-    addRecentFile: ls.addRecentFile,
     setMobilePane: ls.setMobilePane,
     updateLayout: ls.updateLayout,
     // file actions
@@ -336,24 +290,19 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     updateFileViewport,
     retargetPaths,
     onDeletePath,
-    setActiveSession,
     // composed open helpers (group-targeted)
     openFileInGroup,
-    openDiffInGroup,
-    previewDiffInGroup,
+    previewDiffInGroup: ls.openPreviewTab,
     // routed open helpers (kind-aware; design: separateKinds)
     openFileRouted,
     previewFileRouted,
-    openDiffRouted,
-    previewDiffRouted,
-    openBoundTerminalRouted,
+    openDiffRouted: ls.openRoutedTab,
+    previewDiffRouted: ls.openRoutedPreviewTab,
+    openBoundTerminalRouted: ls.openRoutedBoundTerminalTab,
     openFileAtLineRouted,
     toggleSeparateKinds: ls.toggleSeparateKinds,
     // group dispatchers + resolution
-    openTab: ls.openTab,
     openTasksTab: ls.openTasksTab,
-    openPreviewTab: ls.openPreviewTab,
-    openDiffTab: ls.openDiffTab,
     openBoundTerminalTab: ls.openBoundTerminalTab,
     pinTab: ls.pinTab,
     setTabView: ls.setTabView,
@@ -362,7 +311,6 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     setActiveGroupTab: ls.setActiveGroupTab,
     setActiveGroup: ls.setActiveGroup,
     splitGroup: ls.splitGroup,
-    reorderGroupTab: ls.reorderGroupTab,
     moveTab: ls.moveTab,
     moveTabToSplit: ls.moveTabToSplit,
     moveGroup: ls.moveGroup,

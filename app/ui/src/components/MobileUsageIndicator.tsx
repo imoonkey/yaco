@@ -8,7 +8,7 @@ import { DialogShell, useDialogClose } from './DialogShell'
 import { UsageCards } from './UsageCards'
 import { compactGroups, peakPercent, summaryLabel, tone, type UsageGroup, type UsageState } from './usageModel'
 
-export function MobileUsageIndicator({ state, size = 15 }: { state: UsageState; size?: number }) {
+export function MobileUsageIndicator({ state }: { state: UsageState }) {
   const [open, setOpen] = useState(false)
   const groups = useMemo(() => compactGroups(state.data), [state.data])
   const peak = peakPercent(groups)
@@ -24,7 +24,7 @@ export function MobileUsageIndicator({ state, size = 15 }: { state: UsageState; 
           title="Usage"
           aria-label={summary ? `Usage. ${summary}` : 'Usage'}
         >
-          <Gauge size={size} />
+          <Gauge size={15} />
         </button>
         {peak !== null && (
           <span

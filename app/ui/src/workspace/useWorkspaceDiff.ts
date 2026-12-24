@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { fetchGitBaseline, fetchGitDiff } from '../hooks/useApi'
 import { buildEditorBufferDiff } from '../lib/editorBufferDiff'
 import { parseDiff, type DiffHunk, type ParsedFileDiff } from '../lib/parseDiff'
@@ -13,7 +13,6 @@ export type DiffState = {
   raw: string | null
   parsed: ParsedFileDiff | null
   loading: boolean
-  error: boolean
 }
 
 interface UseWorkspaceDiffOpts {
@@ -27,24 +26,17 @@ interface UseWorkspaceDiffOpts {
   compareHead?: string | null
 }
 
-type BaselineState = {
-  content: string
-  exists: boolean
-  loaded: boolean
-  loading: boolean
-  error: boolean
-}
-
 export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
   const {
     activeDiffPath, activeFilePath, activeFileContent,
     projectName, worktree, gitData, compareBase, compareHead,
   } = opts
 
-  const [cache, setCache] = useState<Record<string, DiffState>>({})
-  const [baselineCache, setBaselineCache] = useState<Record<string, BaselineState>>({})
+  // One diff and one baseline, each with the key that it belongs to.
+  const [diff, setDiff] = useState<(DiffState & { key: string }) | null>(null)
+  const [baseline, setBaseline] = useState<{ key: string; content: string; exists: boolean } | null>(null)
 
-  // Cache key: include the worktree (so a switch re-points to that worktree's diff
+  // The key includes the worktree (so a switch re-points to that worktree's diff
   // instead of showing the previous one — and never collides across worktrees on the
   // same path) and the refs when present (so switching refs triggers a re-fetch).
   const activeDiffCacheKey = activeDiffPath
@@ -56,77 +48,31 @@ export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
     : null
   const activeFileContentReady = activeFileContent != null
 
-  // Deduplicated set of cache keys to keep
-  const keysToFetch = useMemo(() => {
-    const keys = new Set<string>()
-    if (activeDiffCacheKey) keys.add(activeDiffCacheKey)
-    return keys
-  }, [activeDiffCacheKey])
-
-  // Fetch diffs for active paths. Re-runs on gitData change to pick up
-  // new git state, but keeps stale data visible until the fetch completes
-  // (no flash to "Loading...").
+  // Fetch the diff of the active path. Re-runs on gitData change to pick up new git
+  // state, but keeps stale data visible until the fetch completes (no flash to
+  // "Loading...").
   useEffect(() => {
-    const controllers: AbortController[] = []
-
-    // Build a map from cache key to { path, base?, compare? } for fetching
-    const fetchEntries: { key: string; path: string; base?: string; compare?: string }[] = []
-    if (activeDiffCacheKey && activeDiffPath) {
-      fetchEntries.push({
-        key: activeDiffCacheKey,
-        path: activeDiffPath,
-        base: compareBase ?? undefined,
-        compare: compareHead ?? undefined,
-      })
-    }
-
-    for (const entry of fetchEntries) {
-      const controller = new AbortController()
-      controllers.push(controller)
-
-      // Set loading only if we don't have data yet (avoid flash). Parsed diffs
-      // arrive via the async fetchGitDiff().then below — this only flips loading.
+    if (!activeDiffCacheKey || !activeDiffPath) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setCache(prev => {
-        const current = prev[entry.key]
-        if (current?.parsed) return prev // keep showing stale data while re-fetching
-        if (current?.loading) return prev
-        return {
-          ...prev,
-          [entry.key]: {
-            raw: null,
-            parsed: null,
-            loading: true,
-            error: false,
-          },
-        }
+      setDiff(null)
+      return
+    }
+    const key = activeDiffCacheKey
+    const controller = new AbortController()
+    setDiff(prev => prev?.key === key && (prev.parsed || prev.loading) ? prev : { key, raw: null, parsed: null, loading: true })
+
+    fetchGitDiff(projectName, activeDiffPath, compareBase ?? undefined, compareHead ?? undefined, worktree)
+      .then(raw => {
+        if (controller.signal.aborted) return
+        // An equal answer renders nothing.
+        setDiff(prev => prev?.raw === raw ? prev : { key, raw, parsed: parseDiff(raw, activeDiffPath), loading: false })
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        setDiff(prev => prev && { ...prev, loading: false })
       })
 
-      fetchGitDiff(projectName, entry.path, entry.base, entry.compare, worktree)
-        .then(raw => {
-          if (controller.signal.aborted) return
-          setCache(prev => {
-            // Skip update if raw diff hasn't changed (avoids re-render)
-            if (prev[entry.key]?.raw === raw) return prev
-            const parsed = parseDiff(raw, entry.path)
-            return { ...prev, [entry.key]: { raw, parsed, loading: false, error: false } }
-          })
-        })
-        .catch(() => {
-          if (controller.signal.aborted) return
-          setCache(prev => ({
-            ...prev,
-            [entry.key]: {
-              raw: prev[entry.key]?.raw ?? null,
-              parsed: prev[entry.key]?.parsed ?? null,
-              loading: false,
-              error: true,
-            },
-          }))
-        })
-    }
-
-    return () => { controllers.forEach(c => c.abort()) }
+    return () => controller.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeDiffCacheKey, projectName, worktree, gitData, compareBase, compareHead])
 
@@ -136,67 +82,17 @@ export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
   useEffect(() => {
     if (!activeFilePath || !editorBaselineKey || !activeFileContentReady) return
     const controller = new AbortController()
-
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setBaselineCache(prev => {
-      const current = prev[editorBaselineKey]
-      if (current?.loading) return prev
-      return {
-        [editorBaselineKey]: {
-          content: current?.content ?? '',
-          exists: current?.exists ?? false,
-          loaded: current?.loaded ?? false,
-          loading: true,
-          error: false,
-        },
-      }
-    })
-
+    setBaseline(prev => prev?.key === editorBaselineKey ? prev : null)
     fetchGitBaseline(projectName, activeFilePath, worktree)
-      .then(result => {
-        if (controller.signal.aborted) return
-        setBaselineCache({
-          [editorBaselineKey]: {
-            content: result.content,
-            exists: result.exists,
-            loaded: true,
-            loading: false,
-            error: false,
-          },
-        })
+      .then(({ content, exists }) => {
+        if (!controller.signal.aborted) setBaseline({ key: editorBaselineKey, content, exists })
       })
-      .catch(() => {
-        if (controller.signal.aborted) return
-        setBaselineCache(prev => ({
-          [editorBaselineKey]: {
-            content: prev[editorBaselineKey]?.content ?? '',
-            exists: prev[editorBaselineKey]?.exists ?? false,
-            loaded: prev[editorBaselineKey]?.loaded ?? false,
-            loading: false,
-            error: true,
-          },
-        }))
-      })
-
+      .catch(() => {}) // The last baseline stays until the next git signal.
     return () => controller.abort()
   }, [activeFilePath, activeFileContentReady, editorBaselineKey, projectName, worktree, gitData])
 
-  // Clean up cache entries when keys are no longer needed
-  const prevKeysRef = useRef(keysToFetch)
-  useEffect(() => {
-    const prev = prevKeysRef.current
-    prevKeysRef.current = keysToFetch
-    const removed = [...prev].filter(p => !keysToFetch.has(p))
-    if (removed.length === 0) return
-    setCache(prev => {
-      const next = { ...prev }
-      for (const p of removed) delete next[p]
-      return next
-    })
-  }, [keysToFetch])
-
-  // Diff tab consumes this (look up by cache key which includes refs)
-  const activeDiff = activeDiffCacheKey ? cache[activeDiffCacheKey] ?? null : null
+  const activeDiff = diff?.key === activeDiffCacheKey ? diff : null
 
   // Editor gutter consumes this. The buffer content is throttled so a large file is
   // re-diffed at most ~8/s while typing, not per keystroke; the live `draft` (and
@@ -204,20 +100,9 @@ export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
   // the "no content yet" guard still fires immediately.
   const throttledContent = useThrottledValue(activeFileContent, EDITOR_DIFF_THROTTLE_MS, activeFilePath)
   const editorDiffHunks = useMemo<DiffHunk[]>(() => {
-    if (!activeFilePath || !editorBaselineKey || throttledContent == null) return []
-    const baseline = baselineCache[editorBaselineKey]
-    if (!baseline?.loaded) return []
+    if (!activeFilePath || throttledContent == null || baseline?.key !== editorBaselineKey) return []
     return buildEditorBufferDiff(activeFilePath, baseline.content, throttledContent, baseline.exists).hunks
-  }, [activeFilePath, throttledContent, editorBaselineKey, baselineCache])
+  }, [activeFilePath, throttledContent, editorBaselineKey, baseline])
 
-  const clearDiff = (key: string) => {
-    setCache(prev => {
-      if (!(key in prev)) return prev
-      const next = { ...prev }
-      delete next[key]
-      return next
-    })
-  }
-
-  return { diffs: cache, activeDiff, editorDiffHunks, clearDiff }
+  return { activeDiff, editorDiffHunks }
 }

@@ -1,15 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { addSSEListener } from './useSSE'
-import { ApiError } from '../lib/apiError'
+import { assertOk } from '../lib/apiError'
 
 const SAVE_DEBOUNCE_MS = 400
 
 async function fetchPinned(project: string, signal: AbortSignal): Promise<string[]> {
   const res = await fetch(`/api/ui-state/pinned-sessions?project=${encodeURIComponent(project)}`, { signal })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body)
-  }
+  await assertOk(res)
   const data = await res.json()
   return Array.isArray(data) ? data.filter((s): s is string => typeof s === 'string') : []
 }
@@ -20,10 +17,7 @@ async function putPinned(project: string, sessions: string[]): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sessions }),
   })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body)
-  }
+  await assertOk(res)
 }
 
 export function usePinnedSessions(project: string): {

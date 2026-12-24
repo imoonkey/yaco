@@ -20,8 +20,7 @@
 //     bounds an active drag; viewport resizes are handled by the provider's
 //     proportional relayout (`relayoutToViewport` in WorkspaceProvider), not here.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getPanelMeta } from './panelMeta'
-import { DEFAULT_MIN_SIZE } from './panelLayoutModel'
+import { minForChild } from './panelLayoutModel'
 import type { SplitAxis, SplitChild, SplitNode } from '../hooks/workspaceTypes'
 
 /** Resolve a child's min / max basis (px) along the split axis. The renderer
@@ -100,16 +99,8 @@ function basisOf(child: SplitChild, fallback: number): number {
   return typeof child.basis === 'number' && Number.isFinite(child.basis) ? child.basis : fallback
 }
 
-/** Default min: the panel's metadata min size along the axis, falling back to
- *  DEFAULT_MIN_SIZE for non-leaf nodes and unregistered panels. */
-const registryMin: BasisResolver = (child, axis) => {
-  const fallback = axis === 'row' ? DEFAULT_MIN_SIZE.width : DEFAULT_MIN_SIZE.height
-  const node = child.node
-  if (node.kind !== 'leaf') return fallback
-  const min = getPanelMeta(node.panel)?.minSize
-  if (!min) return fallback
-  return axis === 'row' ? min.width : min.height
-}
+/** Default min: the min size of the panel. */
+const registryMin: BasisResolver = (child, axis) => minForChild(child.node, axis)
 
 const noMax: BasisResolver = () => Infinity
 

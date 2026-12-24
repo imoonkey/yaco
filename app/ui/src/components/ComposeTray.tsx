@@ -306,7 +306,7 @@ export function ComposeTray({
               </>
             ) : takeInFlight ? (
               <span style={PROGRESS_STYLE} aria-live="polite">
-                <LoaderCircle size={14} style={{ animation: 'voice-spin 0.8s linear infinite' }} aria-hidden="true" />
+                <LoaderCircle size={14} style={{ animation: 'spinner 0.8s linear infinite' }} aria-hidden="true" />
                 {state === 'transcribing' ? 'Transcribing…' : 'Starting…'}
               </span>
             ) : (
@@ -328,7 +328,7 @@ export function ComposeTray({
                   title={formatterAvailable ? 'Polish the whole draft with the formatter' : 'Formatter unavailable'}
                 >
                   {formatting
-                    ? <LoaderCircle size={14} style={{ animation: 'voice-spin 0.8s linear infinite' }} aria-hidden="true" />
+                    ? <LoaderCircle size={14} style={{ animation: 'spinner 0.8s linear infinite' }} aria-hidden="true" />
                     : <Wand size={14} />} Format
                 </button>
                 {preFormat !== null && (

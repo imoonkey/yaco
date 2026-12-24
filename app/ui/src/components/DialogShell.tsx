@@ -44,10 +44,8 @@ export function DialogShell({
   style,
   animation = 'dialog',
   autoFocusRef,
-  restoreFocus = true,
   dismissOnOverlayClick = true,
   ariaLabelledBy,
-  ariaDescribedBy,
 }: {
   onClose: () => void
   children: ReactNode
@@ -58,15 +56,11 @@ export function DialogShell({
   style?: CSSProperties
   animation?: 'dialog' | 'panel' | 'sheet'
   autoFocusRef?: RefObject<HTMLElement | null>
-  restoreFocus?: boolean
   dismissOnOverlayClick?: boolean
   ariaLabelledBy?: string
-  ariaDescribedBy?: string
 }) {
   const shellRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<Element | null>(null)
-  const restoreFocusRef = useRef(restoreFocus)
-  useEffect(() => { restoreFocusRef.current = restoreFocus }, [restoreFocus])
 
   const [exiting, setExiting] = useState(false)
 
@@ -89,7 +83,7 @@ export function DialogShell({
         const idx = shellStack.indexOf(el)
         if (idx !== -1) shellStack.splice(idx, 1)
       }
-      if (restoreFocusRef.current && triggerRef.current instanceof HTMLElement) {
+      if (triggerRef.current instanceof HTMLElement) {
         triggerRef.current.focus()
       }
     }
@@ -160,7 +154,6 @@ export function DialogShell({
           role: 'dialog',
           'aria-modal': true,
           'aria-labelledby': ariaLabelledBy,
-          'aria-describedby': ariaDescribedBy,
         } : {})}
       >
         {children}

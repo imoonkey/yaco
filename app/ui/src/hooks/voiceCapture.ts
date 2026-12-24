@@ -6,6 +6,7 @@ import codexPcmProcessorUrl from '../audio/codexPcmProcessor.ts?worker&url'
 
 const ELAPSED_INTERVAL_MS = 1000
 const PCM_DRAIN_TIMEOUT_MS = 1000
+const RECORDER_STOP_GRACE_MS = 500
 
 // Overall session cap. The module reports elapsed time; the consuming hook
 // enforces the cap by calling stop() (the single path that finalizes a take).
@@ -72,10 +73,9 @@ export interface CaptureSession {
 
 export interface CaptureCallbacks {
   onElapsed?: (ms: number) => void
-  onError?: (message: string) => void
-  /** Reserved seam for a future silence auto-stop layer (an AnalyserNode RMS
-   *  watcher would call the session's own stop()). Unused in v1. */
-  onAutoStop?: (blob: Blob | null) => void
+  /** Called once when the recording ends without stop(): the microphone went away, or
+   *  the recorder failed. stop() still gives the audio up to then. */
+  onEnded?: () => void
 }
 
 export interface PcmCaptureSink {
@@ -158,11 +158,20 @@ export async function startCaptureSession(
   recorder.ondataavailable = (event: BlobEvent) => {
     if (event.data.size > 0) chunks.push(event.data)
   }
-  // A fatal recorder error must free the mic itself — the caller may not hold
-  // the session yet when the browser queues an immediate post-start failure.
+  // The recorder sends its last audio, then `stop`, when the last track ends.
+  let ended = false
+  const end = (): void => {
+    if (ended || stopped || released) return
+    ended = true
+    if (elapsedTimer) clearInterval(elapsedTimer)
+    stopTracks()
+    callbacks.onEnded?.()
+  }
+  recorder.onstop = end
+  // Free the mic at once. `stop` normally follows an error with the audio up to then.
   recorder.onerror = () => {
-    callbacks.onError?.('Recording failed.')
-    void release()
+    stopTracks()
+    setTimeout(end, RECORDER_STOP_GRACE_MS)
   }
 
   if (pcmSink) {

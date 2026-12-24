@@ -4,15 +4,14 @@
 //
 // It hosts the single-poller composition through `useWorkspaceData` (one git
 // poller, one sessions poller, one sessions manager) and the cross-cutting
-// commands that phase-3 panels consume as pure read-then-command clients. The
-// file tree, diff cache, voice, history, and compare state remain in the
-// renderer; the few commands that need file-tree primitives or a post-session
-// refresh call through the renderer-registered `controllers` ref.
+// commands that the panels consume as pure read-then-command clients. The diff
+// cache, voice, and compare state remain in the renderer; the reveal commands call
+// through the `controllers` ref that FilesPanel registers.
 import {
   useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react'
-import { useWorkspaceState, isFileTab } from '../hooks/useWorkspaceState'
-import { mobilePaneToDock, TASKS_INSTANCE_ID, type LayoutNode } from '../hooks/workspaceTypes'
+import { useWorkspaceState } from '../hooks/useWorkspaceState'
+import { diffTabId, isFileTab, mobilePaneToDock, TASKS_INSTANCE_ID, type LayoutNode } from '../hooks/workspaceTypes'
 import { useIsMobile, useIsLandscape, useIsTouch } from '../hooks/useIsMobile'
 import { useFileTree, useHistory } from '../hooks/useApi'
 import { useWorkspaceData } from './resources'
@@ -29,8 +28,6 @@ import {
   groupOf,
   regionsOf,
   setActiveDock as modelSetActiveDock,
-  movePanel as modelMovePanel,
-  splitPanel as modelSplitPanel,
   resetLayout as modelResetLayout,
   relayoutToViewport as modelRelayoutToViewport,
 } from './panelLayoutModel'
@@ -48,7 +45,7 @@ import {
   type WorkspaceCommands, type WorkspaceControllers, type WorkspaceRawActions,
   type WorkspaceControllerRegistry, type FileRevealIntent, type WorkspacePanelResources,
   type FocusTarget, type JumpRequest, type PanelId,
-  type PanelPlacement, type SplitSide,
+  type SplitSide,
 } from './context'
 import type { ResizeSplitOptions } from './panelLayoutModel'
 
@@ -87,9 +84,7 @@ export type WorkspaceProviderProps = {
 const ATTACH_INTENT_MS = 10_000
 
 const NOOP_CONTROLLERS: WorkspaceControllers = {
-  revealParents: async () => {},
   drainReveal: () => {},
-  onSessionChange: () => {},
 }
 
 /** Terminal-tab instance ids actually visible in the layout (not under a hidden
@@ -101,13 +96,6 @@ function visibleTerminalIds(node: LayoutNode, out: string[] = []): string[] {
     for (const c of node.children) if (c.hidden !== true) visibleTerminalIds(c.node, out)
   }
   return out
-}
-
-/** Build a self-describing compare diff tab id (design: ChangesPanel). */
-function diffTabId(path: string, base?: string, compare?: string): string {
-  return base && compare
-    ? `diff:${path}?base=${encodeURIComponent(base)}&compare=${encodeURIComponent(compare)}`
-    : `diff:${path}`
 }
 
 export function WorkspaceProvider(props: WorkspaceProviderProps) {
@@ -135,17 +123,17 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   // active bucket. Layout/open-tabs stay project-global.
   const ws = useWorkspaceState(projectName, projectPath, worktree)
   const {
-    activeGroupId, activeEditorTab, activeEditorTabId, activeEditorPath, activeSession,
+    activeGroupId, activeEditorTab, activeEditorTabId, activeSession,
     mobilePane, layout, panelLayout, setPanelLayout, files, filesRef, dirtyTabs, conflictTabs, recentFiles,
-    terminalBindings, editorMru, terminalMru, focusedPane,
+    terminalBindings, focusedPane,
     activeEditorId, activeTerminalId,
     // group dispatchers + resolution
     focusPane, bindTerminal, movePane, moveLeafToEdge,
     splitGroup, openBoundTerminalTab, closeGroupTab, closeGroup, setActiveGroupTab, setActiveGroup,
     openTasksTab,
-    pinTab, reorderGroupTab, moveTab, moveTabToSplit, moveGroup,
+    pinTab, moveTab, moveTabToSplit, moveGroup,
     setTabView,
-    openFileInGroup, openDiffInGroup, previewDiffInGroup,
+    openFileInGroup, previewDiffInGroup,
     openFileRouted, previewFileRouted, openDiffRouted, previewDiffRouted,
     openBoundTerminalRouted, openFileAtLineRouted, toggleSeparateKinds,
     resolveTarget, groupForInstance,
@@ -172,7 +160,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     if (isFileTab(activeEditorTabId)) setSelectedFilePath(activeEditorTabId)
   }
 
-  // Renderer-registered callbacks (file reveal + post-session refresh) and the
+  // The FilesPanel-registered reveal callback and the
   // deferred reveal-intent buffer (drained by the Files renderer on registration).
   const controllersRef = useRef<WorkspaceControllers>(NOOP_CONTROLLERS)
   const revealBufferRef = useRef<FileRevealIntent | null>(null)
@@ -322,14 +310,6 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     if (latestRef.current.isMobile) setMobilePane('terminal')
     else updateLayout({ showRightPanel: true })
   }, [setMobilePane, updateLayout])
-
-  const splitEditor = useCallback((sourceId: string, side: SplitSide) => {
-    splitGroup(groupForInstance(sourceId), side)
-  }, [splitGroup, groupForInstance])
-
-  const splitTerminal = useCallback((sourceId: string | null, side: SplitSide) => {
-    splitGroup(sourceId ? groupForInstance(sourceId) : resolveTarget(), side)
-  }, [splitGroup, groupForInstance, resolveTarget])
 
   // clickSession: focus the terminal tab already showing the session — and PROMOTE
   // it to pinned if it was the group's preview (a session tab behaves like a file
@@ -500,8 +480,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [attachIntent, clearAttachIntent, projectName, sessionsLoaded, liveSessionHandles, clickSession])
 
   // --- Raw passthroughs (drive the unchanged renderer + keyboard) ---
-  // The active-resolving variants target the resolved group; the instance-scoped
-  // (*In) variants target a specific tab instance's group. Tab id → instance is
+  // The active-resolving variants target the resolved group; the (*In) variant
+  // targets a specific tab instance's group. Tab id → instance is
   // resolved against the live tree at call time.
   const activeGroupTabInstance = useCallback((tabId: string): { groupId: string; instanceId: string } | null => {
     const groupId = resolveTarget()
@@ -518,20 +498,13 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     updateLayout,
     openFileTab: (path: string) => openFileRouted(path),
     openPreviewTab: (path: string) => previewFileRouted(path),
-    openDiffTab: (path: string) => openDiffRouted(`diff:${path}`),
-    openPreviewDiffTab: (path: string) => previewDiffRouted(`diff:${path}`),
-    openPreviewDiffTabById: (tabId: string) => previewDiffRouted(tabId),
-    // Instance-scoped pass-throughs route to the given tab instance's group.
-    openFileTabIn: (instanceId: string, path: string) => openFileInGroup(groupForInstance(instanceId), path),
-    openDiffTabIn: (instanceId: string, path: string) => openDiffInGroup(groupForInstance(instanceId), `diff:${path}`),
     openPreviewDiffTabByIdIn: (instanceId: string, tabId: string) => previewDiffInGroup(groupForInstance(instanceId), tabId),
     setJumpRequest,
     setShowSearch,
     filesRef,
   }), [
     activeGroupTabInstance, setActiveGroupTab, setMobilePane, updateLayout,
-    openFileRouted, previewFileRouted, openDiffRouted, previewDiffRouted,
-    openFileInGroup, openDiffInGroup, previewDiffInGroup,
+    openFileRouted, previewFileRouted, previewDiffInGroup,
     groupForInstance, filesRef,
   ])
 
@@ -594,14 +567,12 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     setMobilePane('editor')
   }, [openDiffRouted, previewDiffRouted, setMobilePane])
 
-  // closeTab/selectTab act on `id` when given (a pane's own tab — the tab IS the
-  // instance now), else the active editor tab.
-  const closeTab = useCallback((tab: string, id?: string) => {
-    if (id) { closeGroupTab(groupForInstance(id), id); return }
+  const closeTab = useCallback((tab: string) => {
     const hit = activeGroupTabInstance(tab)
     if (hit) closeGroupTab(hit.groupId, hit.instanceId)
-  }, [closeGroupTab, groupForInstance, activeGroupTabInstance])
+  }, [closeGroupTab, activeGroupTabInstance])
 
+  // selectTab acts on `id` when given (a pane's own tab), else the active editor tab.
   const selectTab = useCallback((tab: string, id?: string) => {
     if (id) { setActiveGroupTab(groupForInstance(id), id) }
     else { const hit = activeGroupTabInstance(tab); if (hit) setActiveGroupTab(hit.groupId, hit.instanceId) }
@@ -749,14 +720,6 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const resizeSplitChild = useCallback((splitId: string, childId: string, basis: number, options?: ResizeSplitOptions) => {
     setPanelLayout((prev) => modelResizeSplitChild(prev, splitId, childId, basis, options))
   }, [setPanelLayout])
-  // Tasks is a dock leaf (no main-tabs panel switch) — the legacy command is inert.
-  const activateTabsPanel = useCallback((_tabsId: string, _panel: PanelId) => {}, [])
-  const movePanel = useCallback((panel: PanelId, placement: PanelPlacement) => {
-    setPanelLayout((prev) => modelMovePanel(prev, panel, placement))
-  }, [setPanelLayout])
-  const splitPanel = useCallback((target: PanelId, panel: PanelId, side: SplitSide) => {
-    setPanelLayout((prev) => modelSplitPanel(prev, target, panel, side))
-  }, [setPanelLayout])
   const resetLayout = useCallback(() => {
     setPanelLayout((prev) => modelResetLayout(prev))
   }, [setPanelLayout])
@@ -765,31 +728,31 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [updateLayout])
 
   const commands = useMemo<WorkspaceCommands>(() => ({
-    openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, closeTab, selectTab,
+    openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, selectTab,
     saveFile, forceSave, acceptDisk,
     updateDraft: updateFileDraft, updateViewport: updateFileViewport,
     retargetPaths, deletePath,
-    splitEditor, openToSide, splitTerminal, closePane, focusPane, movePane, moveLeafToEdge,
-    splitGroup, reorderGroupTab, closeGroup, setActiveGroup, pinTab: pinFocusedTab,
+    openToSide, closePane, focusPane, movePane, moveLeafToEdge,
+    splitGroup, closeGroup, setActiveGroup, pinTab: pinFocusedTab,
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openBeside, detachSession,
     setSelectedFilePath, setExplorerFocusedPath, setFocusTarget,
     revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,
-    toggleTasks, closeTasks,
-    collapsePanel, resizeSplitChild, toggleDock, toggleActivity, activateTabsPanel,
-    movePanel, splitPanel, resetLayout, setTabView, setAutocomplete, toggleSeparateKinds,
+    toggleTasks,
+    collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
+    resetLayout, setTabView, setAutocomplete, toggleSeparateKinds,
     actions: rawActions,
   }), [
-    openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, closeTab, selectTab,
+    openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, selectTab,
     saveFile, forceSave, acceptDisk, updateFileDraft, updateFileViewport, retargetPaths, deletePath,
-    splitEditor, openToSide, splitTerminal, closePane, focusPane, movePane, moveLeafToEdge,
-    splitGroup, reorderGroupTab, closeGroup, setActiveGroup, pinFocusedTab,
+    openToSide, closePane, focusPane, movePane, moveLeafToEdge,
+    splitGroup, closeGroup, setActiveGroup, pinFocusedTab,
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openBeside, detachSession, setFocusTarget,
     revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,
-    toggleTasks, closeTasks,
-    collapsePanel, resizeSplitChild, toggleDock, toggleActivity, activateTabsPanel,
-    movePanel, splitPanel, resetLayout, setTabView, setAutocomplete, toggleSeparateKinds, rawActions,
+    toggleTasks,
+    collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
+    resetLayout, setTabView, setAutocomplete, toggleSeparateKinds, rawActions,
   ])
 
   // --- Context values ---
@@ -797,7 +760,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     project: { name: projectName, path: projectPath, worktree, effectivePath },
     viewport: { isMobile, isLandscape, isTouch },
     projects, activeProject, worktrees, activeWorktree,
-    badgesByProject, badgesBySession, readySessionKeys, attentionTaskIds,
+    badgesByProject, attentionTaskIds,
     projectSessionCounts, notificationBell, usageIndicator,
     selectProject: onProjectSelect,
     selectWorktree: onWorktreeSelect,
@@ -808,20 +771,20 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     markAllRead: onMarkAllRead,
   }), [
     projectName, projectPath, worktree, effectivePath, isMobile, isLandscape, isTouch,
-    projects, activeProject, worktrees, activeWorktree, badgesByProject, badgesBySession,
-    readySessionKeys, attentionTaskIds, projectSessionCounts, notificationBell, usageIndicator,
+    projects, activeProject, worktrees, activeWorktree, badgesByProject,
+    attentionTaskIds, projectSessionCounts, notificationBell, usageIndicator,
     onProjectSelect, onWorktreeSelect,
     onProjectReorder, onProjectRemove, onAddProject, onOpenSchedules, onMarkAllRead,
   ])
 
   const selection = useMemo<WorkspaceSelection>(() => ({
-    activeGroupId, activeEditorTab, activeEditorTabId, activeEditorPath, activeSession,
-    terminalBindings, editorMru, terminalMru, focusedPane,
+    activeGroupId, activeEditorTab, activeEditorTabId, activeSession,
+    terminalBindings, focusedPane,
     activeEditorId, activeTerminalId,
     selectedFilePath, explorerFocusedPath, focusTarget, recentFiles, showSearch,
   }), [
-    activeGroupId, activeEditorTab, activeEditorTabId, activeEditorPath, activeSession,
-    terminalBindings, editorMru, terminalMru, focusedPane,
+    activeGroupId, activeEditorTab, activeEditorTabId, activeSession,
+    terminalBindings, focusedPane,
     activeEditorId, activeTerminalId,
     selectedFilePath, explorerFocusedPath, focusTarget, recentFiles, showSearch,
   ])

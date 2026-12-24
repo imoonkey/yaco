@@ -21,7 +21,6 @@
   --lh-normal: 1.5;
 
   /* Elevation (light) */
-  --elevation-0: none;
   --elevation-1: 0 1px 2px rgba(0,0,0,0.06), 0 1px 3px rgba(0,0,0,0.04);
   --elevation-2: 0 2px 8px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06);
   --elevation-3: 0 8px 24px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.08);
@@ -29,18 +28,12 @@
   /* Transitions */
   --transition-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
   --transition-normal: 200ms cubic-bezier(0.2, 0, 0, 1);
-  --transition-slow: 300ms cubic-bezier(0.16, 1, 0.3, 1);
-
-  /* Spacing */
-  --header-h: 28px;
-  --breadcrumb-h: 28px;
 
   /* Backdrop blur */
   --backdrop-blur: blur(12px) saturate(150%);
 
   /* Status colors (light) */
   --sol-status-active: var(--sol-cyan);
-  --sol-status-idle: var(--sol-base1);
   --sol-status-error: var(--sol-red);
   --sol-status-warning: var(--sol-yellow);
 
@@ -92,8 +85,6 @@
   --sol-sidebar-bg: #eee8d5;
   --sol-editor-bg: #fdf6e3;
   --sol-list-active-bg: #dfca88;
-  --sol-list-active-fg: #6c6c6c;
-  --sol-list-hover-bg: #dfca8844;
   /* Semantic workspace vars (light) */
   --sol-bg: #eee8d5;
   --sol-text: #586e75;
@@ -105,7 +96,6 @@
   --sol-text-brown: #584c27;
   --sol-muted: #93a1a1;
   --sol-accent: #268bd2;
-  --sol-sash: #584c27;
   --sol-hover-bg: #dfca8844;
   --sol-editor-fg: #657b83;
   --sol-input-fg: #586e75;
@@ -115,9 +105,6 @@
   --sol-editor-widget-bg: #eee8d5;
   --sol-editor-linenum-active: #567983;
   --sol-search-match-bg: #dfca8866;
-  --sol-editor-whitespace: #586e7580;
-  --sol-editor-indent-guide: #586e7580;
-  --sol-editor-indent-guide-active: #081e2580;
   /* Syntax highlighting semantic vars (light: base1=comment, base01=emphasis) */
   --sol-syntax-comment: #93a1a1;
   --sol-syntax-modifier: #586e75;
@@ -160,8 +147,6 @@
   --sol-sidebar-bg: #00212b;
   --sol-editor-bg: #002b36;
   --sol-list-active-bg: #005a6f;
-  --sol-list-active-fg: #d6dbdb;
-  --sol-list-hover-bg: #004454aa;
   /* Semantic workspace vars (dark) */
   --sol-bg: #00212b;
   --sol-text: #839496;
@@ -173,7 +158,6 @@
   --sol-text-brown: #93a1a1;
   --sol-muted: #586e75;
   --sol-accent: #268bd2;
-  --sol-sash: #93a1a1;
   --sol-hover-bg: #004454aa;
   --sol-editor-fg: #839496;
   --sol-input-fg: #93a1a1;
@@ -183,9 +167,6 @@
   --sol-editor-widget-bg: #00212b;
   --sol-editor-linenum-active: #949494;
   --sol-search-match-bg: #005a6f;
-  --sol-editor-whitespace: #93a1a180;
-  --sol-editor-indent-guide: #93a1a180;
-  --sol-editor-indent-guide-active: #c3e1e180;
   /* Syntax highlighting semantic vars (dark: base01=comment, base1=emphasis) */
   --sol-syntax-comment: #586e75;
   --sol-syntax-modifier: #93a1a1;
@@ -234,14 +215,11 @@
   --color-sol-muted: var(--sol-muted);
   --color-sol-accent: var(--sol-accent);
   --color-sol-hover-bg: var(--sol-hover-bg);
-  --color-sol-sash: var(--sol-sash);
   --color-sol-input-bg: var(--sol-input-bg);
   --color-sol-tabs-bg: var(--sol-tabs-bg);
   --color-sol-tab-bg: var(--sol-tab-bg);
   --color-sol-sidebar-bg: var(--sol-sidebar-bg);
   --color-sol-list-active-bg: var(--sol-list-active-bg);
-  --color-sol-list-active-fg: var(--sol-list-active-fg);
-  --color-sol-list-hover-bg: var(--sol-list-hover-bg);
   --color-sol-focus-border: var(--sol-focus-border);
   --color-sol-editor-cursor: var(--sol-editor-cursor);
   --color-sol-editor-selection-bg: var(--sol-editor-selection-bg);
@@ -249,17 +227,11 @@
   --color-sol-editor-widget-bg: var(--sol-editor-widget-bg);
   --color-sol-editor-linenum-active: var(--sol-editor-linenum-active);
   --color-sol-search-match-bg: var(--sol-search-match-bg);
-  --color-sol-editor-whitespace: var(--sol-editor-whitespace);
-  --color-sol-editor-indent-guide: var(--sol-editor-indent-guide);
-  --color-sol-editor-indent-guide-active: var(--sol-editor-indent-guide-active);
   --color-sol-syntax-comment: var(--sol-syntax-comment);
   --color-sol-syntax-modifier: var(--sol-syntax-modifier);
   --color-sol-warning: var(--sol-warning);
   --color-sol-diff-add: var(--sol-diff-add);
   --color-sol-diff-del: var(--sol-diff-del);
-  /* Design system tokens */
-  --font-family-ui: var(--font-ui);
-  --font-family-mono: var(--font-mono);
 }
 
 /* UI font-size scale — `static` emits all tokens unconditionally so inline
@@ -293,9 +265,6 @@
 @keyframes voice-pulse {
   0%, 100% { opacity: 1; }
   50%      { opacity: 0.3; }
-}
-@keyframes voice-spin {
-  to { transform: rotate(360deg); }
 }
 
 /* Rhythm pulse — ambient time awareness vignette */
@@ -1198,28 +1167,12 @@ body {
   scrollbar-width: thin;
 }
 
-/* Hide scrollbar — used for horizontal pill overflow on mobile */
-.no-scrollbar { scrollbar-width: none; }
-.no-scrollbar::-webkit-scrollbar { display: none; }
-
 /* xterm v6 DOM renderer clips each row with inline `overflow:hidden`.
    Keep that vertical clipping, but extend the right padding box by one cell so
    the final glyph is not clipped by subpixel font/DPR rounding at the edge. */
 .yaco-terminal-xterm .xterm-rows > div {
   box-sizing: content-box;
   padding-right: var(--yaco-terminal-right-clip-cushion, 0px);
-}
-
-/* Elevation utilities */
-.elevation-1 { box-shadow: var(--elevation-1); }
-.elevation-2 { box-shadow: var(--elevation-2); }
-.elevation-3 { box-shadow: var(--elevation-3); }
-
-/* Backdrop blur for overlays */
-@supports (backdrop-filter: blur(1px)) {
-  .surface-blur {
-    backdrop-filter: var(--backdrop-blur);
-  }
 }
 
 /* Focus ring */
@@ -1391,11 +1344,6 @@ body {
 
 /* ═══ Keyframe Animations ═══ */
 
-@keyframes dialog-enter {
-  from { opacity: 0; transform: scale(0.96) translateY(8px); }
-  to   { opacity: 1; transform: scale(1) translateY(0); }
-}
-
 @keyframes overlay-enter {
   from { opacity: 0; }
   to   { opacity: 1; }
@@ -1490,12 +1438,6 @@ body {
 @keyframes swap-rotate {
   from { transform: rotate(0deg); }
   to   { transform: rotate(180deg); }
-}
-
-/* Subtle fade-in for change items entering the list */
-@keyframes change-item-in {
-  from { opacity: 0; transform: translateX(-4px); }
-  to   { opacity: 1; transform: translateX(0); }
 }
 
 /* Skeleton loading for change lists */

@@ -2,7 +2,7 @@ import { useMemo, useCallback, useEffect, useRef } from 'react'
 import { X, ExternalLink, Terminal, Tag, FileCode, Link2, ChevronRight, FileText, FolderGit2, GitBranch } from 'lucide-react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import type { TaskV2, TaskState, Priority, RawTaskV2 } from './model/taskModel'
-import type { TaskMutations } from './hooks/useTaskData'
+import type { UpdateTask } from './hooks/useTaskData'
 import { STATE_COLORS } from './taskGraphConstants'
 import { StateDot } from './shared/StateDot'
 import { InlineEdit } from './shared/InlineEdit'
@@ -174,7 +174,7 @@ function ChildrenProgressBar({ leaves }: { leaves: TaskV2[] }) {
 }
 
 export type TaskDetailPanelProps = {
-  task: TaskV2 | null
+  task: TaskV2
   allTasks: Map<string, TaskV2>
   onClose: () => void
   onSelectTask: (id: string) => void
@@ -184,8 +184,7 @@ export type TaskDetailPanelProps = {
   liveSessionHandles?: Set<string>
   // The currently attached terminal session handle, if any.
   activeSession?: string | null
-  mutate: TaskMutations
-  readOnly?: boolean
+  updateTask: UpdateTask
   width?: number
   isResizing?: boolean
   onResizeStart?: (e: React.MouseEvent) => void
@@ -200,8 +199,7 @@ export function TaskDetailPanel({
   onOpenFile,
   liveSessionHandles,
   activeSession,
-  mutate,
-  readOnly = false,
+  updateTask,
   width = 380,
   isResizing = false,
   onResizeStart,
@@ -219,13 +217,11 @@ export function TaskDetailPanel({
   }, [onClose])
 
   const patch = useCallback((field: string, value: unknown) => {
-    if (!task) return
-    mutate.updateTask(task.id, { [field]: value } as Partial<RawTaskV2>)
-  }, [task, mutate])
+    updateTask(task.id, { [field]: value } as Partial<RawTaskV2>)
+  }, [task.id, updateTask])
 
-  const taskId = task?.id
+  const taskId = task.id
   const children = useMemo(() => {
-    if (!taskId) return []
     const kids = Array.from(allTasks.values()).filter(t => t.parent === taskId)
     return kids.sort((a, b) => {
       const sp = (STATE_PRIORITY[a.state] ?? 4) - (STATE_PRIORITY[b.state] ?? 4)
@@ -234,11 +230,9 @@ export function TaskDetailPanel({
   }, [allTasks, taskId])
 
   const leafDescendants = useMemo(
-    () => taskId && children.length > 0 ? getLeafDescendants(taskId, allTasks) : [],
+    () => children.length > 0 ? getLeafDescendants(taskId, allTasks) : [],
     [taskId, allTasks, children.length],
   )
-
-  if (!task) return null
 
   const deps = task.depends
     .map(id => allTasks.get(id))
@@ -273,7 +267,6 @@ export function TaskDetailPanel({
       <InlineEdit
         value={task.title}
         onSave={v => patch('title', v)}
-        readOnly={readOnly}
         displayClassName="text-ui-2xl font-bold tracking-[-0.02em] leading-tight"
         className="text-ui-2xl font-bold tracking-[-0.02em]"
       />
@@ -287,7 +280,6 @@ export function TaskDetailPanel({
             onSave={v => patch('state', v)}
             type="dropdown"
             options={stateOptions}
-            readOnly={readOnly}
             displayClassName="text-ui-sm font-semibold"
           />
         </div>
@@ -298,7 +290,6 @@ export function TaskDetailPanel({
             onSave={v => patch('priority', v)}
             type="dropdown"
             options={ALL_PRIORITIES}
-            readOnly={readOnly}
             displayClassName="text-ui-sm font-semibold"
           />
         </div>
@@ -309,7 +300,6 @@ export function TaskDetailPanel({
             onSave={v => patch('estimate', v || null)}
             type="dropdown"
             options={ESTIMATE_OPTIONS}
-            readOnly={readOnly}
             displayClassName="text-ui-sm font-semibold"
           />
         </div>
@@ -443,7 +433,6 @@ export function TaskDetailPanel({
           onSave={v => patch('description', v || null)}
           type="textarea"
           placeholder="Add description..."
-          readOnly={readOnly}
           displayClassName="whitespace-pre-wrap"
         />
       </div>
@@ -559,7 +548,6 @@ export function TaskDetailPanel({
           onSave={v => patch('note', v || null)}
           type="textarea"
           placeholder="Add notes..."
-          readOnly={readOnly}
           displayClassName="whitespace-pre-wrap"
         />
       </div>
@@ -602,14 +590,6 @@ export function TaskDetailPanel({
                 <span className="text-ui-xs font-semibold uppercase tracking-[0.06em]" style={{ color: 'var(--sol-text)' }}>
                   Task Details
                 </span>
-                {readOnly && (
-                  <span
-                    className="text-ui-2xs font-semibold uppercase tracking-[0.04em] px-1.5 py-0.5 rounded"
-                    style={{ color: 'var(--sol-text-faint)', backgroundColor: 'var(--sol-subtle-bg)' }}
-                  >
-                    Archived
-                  </span>
-                )}
               </span>
               <button
                 onClick={onClose}
@@ -670,14 +650,6 @@ export function TaskDetailPanel({
           <span className="text-ui-xs font-semibold uppercase tracking-[0.06em]" style={{ color: 'var(--sol-text)' }}>
             Task Details
           </span>
-          {readOnly && (
-            <span
-              className="text-ui-2xs font-semibold uppercase tracking-[0.04em] px-1.5 py-0.5 rounded"
-              style={{ color: 'var(--sol-text-faint)', backgroundColor: 'var(--sol-subtle-bg)' }}
-            >
-              Archived
-            </span>
-          )}
         </span>
         <button
           onClick={onClose}

@@ -22,7 +22,7 @@
 // (eligibility/handlers decided by the screen) and the `editorInsert` the screen
 // routes to it on confirm.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { isDiffTab, isFileTab, parseDiffTab } from '../../hooks/useWorkspaceState'
+import { isDiffTab, isFileTab, parseDiffTab } from '../../hooks/workspaceTypes'
 import { editorTabByInstance } from '../../hooks/useLayoutState'
 import { editorTabView } from '../panelLayoutModel'
 import { fetchGitCompare } from '../../hooks/useApi'

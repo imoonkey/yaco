@@ -7,8 +7,7 @@
 //   - search mode → lazy text-search body + the search toolbar, title "Search"
 //   - toolbar actions route through commands (search swap, quick open) and through
 //     the panel-local seam to the body (refresh re-fetches the tree)
-//   - the file-reveal controller registers without clobbering `onSessionChange`
-//     and drains a buffered reveal intent on mount
+//   - the file-reveal controller registers and drains a buffered reveal intent on mount
 //
 // The mock provider + helpers are inlined and FilesPanel-prefixed so the 7 panel
 // workers sharing panels/__tests__/ never collide on merge.
@@ -109,7 +108,7 @@ function renderFilesPanel(opts: RenderOpts = {}) {
   } as unknown as WorkspaceData
 
   const selection = {
-    selectedFilePath: null, activeGroupId: 'group:1', activeEditorTabId: null, activeEditorPath: null,
+    selectedFilePath: null, activeGroupId: 'group:1', activeEditorTabId: null,
   } as unknown as WorkspaceSelection
 
   const layout = {
@@ -136,14 +135,11 @@ function renderFilesPanel(opts: RenderOpts = {}) {
       openPreviewTab: vi.fn(),
       setMobilePane: vi.fn(),
       setActiveTab: vi.fn(),
-      openDiffTab: vi.fn(),
-      openPreviewDiffTab: vi.fn(),
     },
   } as unknown as WorkspaceCommands
 
-  const onSessionChange = vi.fn()
   const controllers: { current: WorkspaceControllers } = {
-    current: { revealParents: vi.fn(async () => {}), drainReveal: vi.fn(), onSessionChange },
+    current: { drainReveal: vi.fn() },
   }
   const initialControllers = { ...controllers.current }
   const revealBuffer: { current: FileRevealIntent | null } = { current: opts.revealIntent ?? null }
@@ -172,7 +168,7 @@ function renderFilesPanel(opts: RenderOpts = {}) {
     </WorkspaceEnvContext.Provider>,
   )
 
-  return { ...view, setFilesMode, showQuickOpen, updateLayout, controllers, initialControllers, onSessionChange, selectWorktree }
+  return { ...view, setFilesMode, showQuickOpen, updateLayout, controllers, initialControllers, selectWorktree }
 }
 
 describe('FilesPanel — chrome is framed (project-name title + explorer toolbar)', () => {
@@ -277,34 +273,28 @@ describe('FilesPanel — search mode (matches the current inline text-search bod
 })
 
 describe('FilesPanel — file-reveal controller', () => {
-  it('registers reveal callbacks without clobbering SessionsPanel onSessionChange', async () => {
-    const { controllers, initialControllers, onSessionChange } = renderFilesPanel({ showTextSearch: false })
+  it('registers its reveal callback', async () => {
+    const { controllers, initialControllers } = renderFilesPanel({ showTextSearch: false })
 
     await waitFor(() => {
       expect(controllers.current.drainReveal).not.toBe(initialControllers.drainReveal)
     })
-    expect(controllers.current.revealParents).not.toBe(initialControllers.revealParents)
-    // onSessionChange is owned by SessionsPanel — the patch must leave it intact.
-    expect(controllers.current.onSessionChange).toBe(onSessionChange)
   })
 
-  it('clears its reveal callbacks on unmount without touching onSessionChange', async () => {
-    const { unmount, controllers, initialControllers, onSessionChange } =
+  it('clears its reveal callback on unmount', async () => {
+    const { unmount, controllers, initialControllers } =
       renderFilesPanel({ showTextSearch: false })
 
     await waitFor(() => {
       expect(controllers.current.drainReveal).not.toBe(initialControllers.drainReveal)
     })
     const registeredDrain = controllers.current.drainReveal
-    const registeredReveal = controllers.current.revealParents
 
     unmount()
 
     // Stale closures are cleared (ownership-checked) so the provider stops calling
     // a hidden/unmounted FilesPanel's reveal handlers.
     expect(controllers.current.drainReveal).not.toBe(registeredDrain)
-    expect(controllers.current.revealParents).not.toBe(registeredReveal)
-    expect(controllers.current.onSessionChange).toBe(onSessionChange)
   })
 
   it('drains a buffered file reveal intent on mount (reveals the Files surface)', async () => {

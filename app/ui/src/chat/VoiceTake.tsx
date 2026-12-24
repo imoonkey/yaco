@@ -35,7 +35,7 @@ export function MicButton({ voice, handle }: { voice: ChatVoice; handle: string 
     <button type="button" onMouseDown={keepFocus} onClick={voice.onStop} disabled={!recording} aria-label="Finish recording" title="Finish recording" className="chat-round-button" data-variant="finish">
       {recording
         ? <Check size={16} aria-hidden="true" />
-        : <LoaderCircle size={14} aria-hidden="true" style={{ animation: 'voice-spin 0.8s linear infinite' }} />}
+        : <LoaderCircle size={14} aria-hidden="true" style={{ animation: 'spinner 0.8s linear infinite' }} />}
     </button>
   )
 }

@@ -9,13 +9,10 @@
 //   layout    — panel/section visibility + sizes
 //   commands  — the stable command surface (separated from selection)
 //
-// Plus one INTERNAL context (`controllers`) the renderer uses to register the
-// file-tree-owned callbacks (reveal + post-session-change refresh) the provider
-// commands need but cannot own while the file tree lives outside the provider.
-// It is not part of the public five and dissolves when FilesPanel/SessionsPanel
-// take ownership in phase 3.
+// Plus one INTERNAL context (`controllers`) in which FilesPanel registers the
+// reveal callback that the provider commands need.
 import { createContext, useContext, type ReactNode, type MutableRefObject, type Dispatch, type SetStateAction } from 'react'
-import type { Project, GitChange, AgentSession, SessionProvider, FileNode, HistorySession } from '../types'
+import type { Project, FileNode, HistorySession } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import type {
   FileState, EditorTabView, MobilePane, WorkspaceLayout,
@@ -71,9 +68,6 @@ export type WorkspaceEnv = {
   activeWorktree: string | null
   // Attention (Facet B) — actionable badges, separate from status counts.
   badgesByProject: Record<string, AttentionBadge>
-  badgesBySession: Record<string, AttentionBadge>
-  // `proj::name` of sessions with an unacked owned REVIEW (the "↩ your turn" chip).
-  readySessionKeys: Set<string>
   // Task-graph attention chips for the ACTIVE project (blocked / done task ids).
   attentionTaskIds: AttentionTaskIds
   projectSessionCounts: Record<string, { active: number; total: number }>
@@ -117,15 +111,12 @@ export type WorkspaceSelection = {
   activeGroupId: string
   // The active editor instance's tab payload (NULLABLE — empty group / no editor):
   // `activeEditorTab` is the GroupTab, `activeEditorTabId` its `tabId` (file path or
-  // diff id), `activeEditorPath` the underlying file path (diff → its target path).
+  // diff id).
   activeEditorTab: GroupTab | null
   activeEditorTabId: string | null
-  activeEditorPath: string | null
   // Per-instance state (design: §C). The renderer + instance-aware panels read
   // these; a read for a missing id defaults to unbound / reconciled focus.
   terminalBindings: Record<string, string>
-  editorMru: string[]
-  terminalMru: string[]
   focusedPane: FocusedPane
   activeEditorId: string
   activeTerminalId: string | null
@@ -158,11 +149,6 @@ export type PanelId =
 
 export type SplitSide = 'left' | 'right' | 'above' | 'below'
 
-export type PanelPlacement =
-  | { kind: 'split'; target: PanelId; side: SplitSide }
-  | { kind: 'tabs'; tabsId: string; index?: number }
-  | { kind: 'default' }
-
 /** Raw layout/tab/session mutators from `useWorkspaceState`, threaded so the
  *  phase-1 renderer (and the keyboard/nav consumers) drive the unchanged
  *  `WorkspaceLayout` + child components with identical semantics. Phase-3 panels
@@ -173,14 +159,7 @@ export type WorkspaceRawActions = {
   updateLayout: (patch: Partial<WorkspaceLayout>) => void
   openFileTab: (path: string) => void
   openPreviewTab: (path: string) => void
-  openDiffTab: (path: string) => void
-  openPreviewDiffTab: (path: string) => void
-  openPreviewDiffTabById: (tabId: string) => void
-  // Instance-scoped openers — route to a SPECIFIC editor instance (not the active
-  // one), so a non-active pane (compare-nav, tab promotion) opens in itself. They
-  // seed/focus per the reducer's existing transitions; no active-instance resolve.
-  openFileTabIn: (instanceId: string, path: string) => void
-  openDiffTabIn: (instanceId: string, path: string) => void
+  // Opens in the group of a SPECIFIC editor instance, not of the active one.
   openPreviewDiffTabByIdIn: (instanceId: string, tabId: string) => void
   setJumpRequest: (req: JumpRequest | null) => void
   setShowSearch: (value: boolean | ((prev: boolean) => boolean)) => void
@@ -198,9 +177,7 @@ export type WorkspaceCommands = {
   openFileAtLine: (path: string, line: number, column?: number) => void
   openDiff: (path: string, opts?: { preview?: boolean; base?: string; compare?: string }) => void
   openDiffTabId: (tabId: string, opts?: { preview?: boolean }) => void
-  // selectTab/closeTab act on `id` when given (a pane's own tab bar), else the
-  // active editor (the old global call sites).
-  closeTab: (tab: string, id?: string) => void
+  // selectTab acts on `id` when given (a pane's own tab bar), else the active editor.
   selectTab: (tab: string, id?: string) => void
 
   // Editor file state
@@ -214,9 +191,7 @@ export type WorkspaceCommands = {
   deletePath: (path: string, worktree: string | null) => void
 
   // Multi-instance structural commands (design: §C table)
-  splitEditor: (sourceId: string, side: SplitSide) => void
   openToSide: (path: string, side?: SplitSide) => void
-  splitTerminal: (sourceId: string | null, side: SplitSide) => void
   closePane: (id: string, passive?: boolean) => void
   focusPane: (kind: FocusTarget, instanceId: string) => void
   movePane: (id: string, placement: PanePlacement) => void
@@ -228,11 +203,10 @@ export type WorkspaceCommands = {
   // bar drives these directly by group id — `splitGroup` spawns a sibling group
   // seeded from the source's active tab (duplicate editor / move terminal), or an
   // EMPTY group when `seed` is false (openToSide/openBeside) or the source is empty;
-  // `reorderGroupTab` is the within-group drag, `closeGroup` removes a group,
+  // `closeGroup` removes a group,
   // `setActiveGroup` focuses an (empty) group as the open/close target, `pinTab`
   // clears a tab's preview flag.
   splitGroup: (groupId: string, side: SplitSide, seed?: boolean) => void
-  reorderGroupTab: (groupId: string, instanceId: string, toIndex: number) => void
   closeGroup: (groupId: string) => void
   setActiveGroup: (groupId: string) => void
   pinTab: (instanceId: string) => void
@@ -264,18 +238,14 @@ export type WorkspaceCommands = {
   closeFocusedSurface: () => boolean
 
   // Tasks (singleton working-area tab): toggle is "无则建/有则聚焦或关闭" — absent →
-  // open+focus; focused → close; present-but-unfocused → focus. close removes it.
+  // open+focus; focused → close; present-but-unfocused → focus.
   toggleTasks: () => void
-  closeTasks: () => void
 
   // Layout
   collapsePanel: (panel: PanelId, collapsed: boolean) => void
   resizeSplitChild: (splitId: string, childId: string, basis: number, options?: ResizeSplitOptions) => void
   toggleDock: () => void
   toggleActivity: () => void
-  activateTabsPanel: (tabsId: string, panel: PanelId) => void
-  movePanel: (panel: PanelId, placement: PanelPlacement) => void
-  splitPanel: (target: PanelId, panel: PanelId, side: SplitSide) => void
   resetLayout: () => void
   /** Patch the PER-TAB md/html view (previewMode/splitDirection/splitSize) of the
    *  editor tab `instanceId`. A default value clears its field (normalized away). */
@@ -378,19 +348,11 @@ export type FileRevealIntent =
   | { kind: 'file'; path: string; key: number }
   | { kind: 'folder'; path: string; key: number }
 
-/** The FilesPanel-registered reveal callbacks the provider's reveal buffer drains.
- *  `drainReveal` is the live one (it needs the FileExplorer ref to expand/focus a
- *  node). `revealParents` and `onSessionChange` are now provider-owned (parent
- *  loading uses the always-on file tree's `expandDir`; history refresh is wired in
- *  the provider) — they remain on the registry only as the reveal-controller
- *  registration contract FilesPanel patches without clobbering its neighbours. */
+/** The FilesPanel-registered callback that drains the provider's reveal buffer (it
+ *  needs the FileExplorer ref to expand and focus a node). */
 export type WorkspaceControllers = {
-  /** Load every parent directory of a path so it appears in the tree. */
-  revealParents: (path: string) => Promise<void>
   /** Drain the latest unconsumed reveal intent from the provider buffer. */
   drainReveal: () => void
-  /** Refresh history-derived state after a session is killed/renamed. */
-  onSessionChange: () => void
 }
 
 /** Provider → renderer wiring: the controllers the renderer registers into, and
@@ -454,6 +416,3 @@ export const useOptionalWorkspacePanelResources = (): WorkspacePanelResources | 
 /** The single screen-level voice surface (inert default outside the screen). */
 export const useWorkspaceVoiceSurface = (): WorkspaceVoiceSurface =>
   useContext(WorkspaceVoiceContext)
-
-// Re-exported for the data-resource consumers.
-export type { GitChange, AgentSession, SessionProvider }

@@ -11,7 +11,7 @@
 //
 // This is the same seam the phase-5 tree renderer will reuse, so collapse/size
 // wiring lives in the renderer, not smeared across the panels.
-import { createContext, useContext, type CSSProperties } from 'react'
+import { createContext, useContext } from 'react'
 
 export type PanelChromeSlot = {
   /** Section collapsed? Drives the header chevron/aria-expanded and hides the body. */
@@ -20,11 +20,9 @@ export type PanelChromeSlot = {
   onToggle: () => void
   /** Outer panel container className (default: a full-height flex column). */
   containerClassName?: string
-  containerStyle?: CSSProperties
-  /** Body wrapper className/style — carries the section's height/flex so the body
+  /** Body wrapper className — carries the section's height/flex so the body
    *  measures exactly like the old per-section wrapper (default: flex-1 fill). */
   bodyClassName?: string
-  bodyStyle?: CSSProperties
 }
 
 /** Keyed by panel id (string, not PanelId) so a stale/garbage id from a corrupt

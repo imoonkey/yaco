@@ -69,9 +69,3 @@ const REGISTRY: ReadonlyMap<string, PanelDefinition> = new Map(
 export function getPanelDefinition(id: unknown): PanelDefinition | undefined {
   return typeof id === 'string' ? REGISTRY.get(id) : undefined
 }
-
-/** All registered panels in registration order — used by the mobile projection
- *  and tree renderer to read dock/order/min-size metadata. */
-export function allPanelDefinitions(): readonly PanelDefinition[] {
-  return PANEL_DEFINITIONS
-}

@@ -213,6 +213,34 @@ describe('voiceCapture', () => {
     expect(trackStop).toHaveBeenCalledTimes(1)
   })
 
+  it('a recording that the browser ends frees the mic, tells it once, and keeps its audio', async () => {
+    const onEnded = vi.fn()
+    const session = await startCaptureSession({ onEnded })
+    FakeMediaRecorder.instances[0]!.stop() // What the browser does when the last track ends.
+    expect(onEnded).toHaveBeenCalledTimes(1)
+    expect(trackStop).toHaveBeenCalled()
+    expect(await (await session.stop())!.text()).toBe('audio-bytes')
+    await session.release()
+    expect(onEnded).toHaveBeenCalledTimes(1)
+  })
+
+  it('a recorder error frees the mic at once and ends the recording, also with no stop event', async () => {
+    vi.useFakeTimers()
+    const onEnded = vi.fn()
+    await startCaptureSession({ onEnded })
+    FakeMediaRecorder.instances[0]!.onerror!()
+    expect(trackStop).toHaveBeenCalled()
+    vi.advanceTimersByTime(500)
+    expect(onEnded).toHaveBeenCalledTimes(1)
+  })
+
+  it('stop() and release() do not count as an end', async () => {
+    const onEnded = vi.fn()
+    await (await startCaptureSession({ onEnded })).stop()
+    await (await startCaptureSession({ onEnded })).release()
+    expect(onEnded).not.toHaveBeenCalled()
+  })
+
   it('stop() resolves the complete Blob once and is idempotent', async () => {
     const session = await startCaptureSession({})
     const blob = await session.stop()

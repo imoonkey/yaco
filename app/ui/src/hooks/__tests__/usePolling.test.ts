@@ -8,18 +8,6 @@ vi.mock('../useSSE', () => ({
   useSSERefresh: (_channel: string, cb: () => void) => { sseCallback = cb },
 }))
 
-vi.mock('../../lib/apiError', () => ({
-  ApiError: class extends Error {
-    status: number
-    body: unknown
-    constructor(status: number, body: unknown) {
-      super(`ApiError ${status}`)
-      this.status = status
-      this.body = body
-    }
-  },
-}))
-
 const { useFileTree, useGitStatus, usePolling, useProjects, useSessions } = await import('../useApi')
 
 afterEach(() => {
