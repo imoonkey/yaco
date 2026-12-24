@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   writeState,
   readState,
-  deleteState,
   listByPath,
   type SessionState,
 } from "../src/lib/core/agent/session-state.ts";
@@ -47,15 +49,18 @@ function testSessionHandles(): string[] {
 }
 
 describe("kill", () => {
+  let home: string;
+
   beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), "yaco-kill-"));
+    vi.stubEnv("YACO_HOME", home);
     tmux.aliveResult = () => true;
     tmux.killCalled = false;
   });
 
   afterEach(() => {
-    for (const suffix of ["live", "dead", "uncertain", "a", "b"]) {
-      deleteState(`${testPrefix}-${suffix}`);
-    }
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
   });
 
   it("kills live tmux session and deletes state", () => {

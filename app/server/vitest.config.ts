@@ -13,6 +13,7 @@ export default defineConfig({
       {
         test: {
           name: 'unit',
+          setupFiles: ['../../cli/test/hermetic-env.setup.ts'],
           // Tests sit beside their subject in `src/**/__tests__/` and, for a
           // few older ones, in `test/`.
           include: ['src/**/*.test.ts', 'test/**/*.test.ts'],

@@ -195,7 +195,8 @@ worktrees).
 
 Without `--force` it also keeps, with `CONFLICT`, a worktree that `cleanup --merged`
 keeps by its rules 4, 5, 6 and 9 below: a session, changes, local ignored files, or a
-state that cannot be read. The message names all the reasons.
+state that cannot be read. The message names all the reasons. End its sessions first
+(`yaco agent kill <handle>`).
 
 Commits on a detached HEAD that no branch, tag or remote branch has are a
 `CONFLICT` too, because they would go with the worktree.
@@ -223,7 +224,7 @@ deletes nothing without `--yes`.
 `--base task/<milestone>`. The command does not accept "contained in some other
 branch", because two branches at one commit would each permit the deletion of the
 other. A squash merge or a rebase merge on GitHub is not an ancestor, so that
-worktree is kept; remove it with `cleanup <slug> --force`.
+worktree is kept; end its sessions, then remove it with `cleanup <slug> --force`.
 
 A worktree is kept when one of these applies. The first one is the reason:
 

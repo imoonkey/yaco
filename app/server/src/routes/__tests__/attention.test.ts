@@ -535,4 +535,19 @@ describe('attention SSE push', () => {
     expect(body.recent[0].tsMs).toBe(120_000) // newest first
     expect(body.nextBefore).toBe(`71000:${rows[70]!.generation}`) // same cursor GET /feed would give
   })
+
+  it('pushes a snapshot only when it differs from the last push or a client joined', () => {
+    const pushes: string[] = []
+    const writer = (event: string, data: string) => { if (event === 'attention') pushes.push(data) }
+    notify.addSSEClient(writer)
+    try {
+      const snapshot = (tsMs: number) => ({ ...emptySnapshot(), recent: [recentRow(tsMs)] })
+      for (const tsMs of [1000, 1000, 2000, 2000, 1000]) notify.broadcastAttention(snapshot(tsMs))
+      notify.addSSEClient(writer)
+      notify.broadcastAttention(snapshot(1000))
+    } finally {
+      notify.removeSSEClient(writer)
+    }
+    expect(pushes.map(data => JSON.parse(data).recent[0].tsMs)).toEqual([1000, 2000, 1000, 1000])
+  })
 })
