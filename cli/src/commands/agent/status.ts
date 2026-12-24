@@ -16,11 +16,7 @@ import { which } from "../../lib/core/which.ts";
 import { basename } from "node:path";
 import { statSync } from "node:fs";
 
-export type { RuntimeSessionState } from "../../lib/core/agent/model.ts";
-
 const SECOND_LOOK_MS = 300;
-
-type SessionStatusValue = "idle" | "processing" | "starting" | "stopped" | "not found" | "blocked";
 
 /** Outcome of a pure metadata backfill: the (in-place mutated) state plus a
  *  flag telling the mutating caller whether a field changed and is worth

@@ -15,7 +15,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { execSync } from "child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "fs";
-import { homedir, tmpdir } from "os";
+import { tmpdir } from "os";
 import { join } from "path";
 import { start } from "../../src/commands/agent/start.ts";
 import { send } from "../../src/commands/agent/send.ts";

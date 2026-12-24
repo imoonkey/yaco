@@ -8,7 +8,6 @@ import { send } from "../../src/commands/agent/send.ts";
 import { inputTarget } from "../../src/lib/core/agent/guarded-input.ts";
 import { capture } from "../../src/commands/agent/capture.ts";
 import { kill } from "../../src/commands/agent/kill.ts";
-import { rename } from "../../src/commands/agent/rename.ts";
 import { status } from "../../src/commands/agent/status.ts";
 import { readState, writeState, deleteState, statePath } from "../../src/lib/core/agent/session-state.ts";
 import { hasSession, isTmuxAvailable } from "../../src/lib/core/agent/tmux.ts";
@@ -40,16 +39,6 @@ const codexIt = tmux && hasCodex ? it.sequential : it.skip;
 // ---------------------------------------------------------------------------
 
 const TEST_PREFIX = `agent-test-${process.pid}`;
-const DOCUMENTED_STATE_FIELDS = [
-  "createdAt",
-  "handle",
-  "pid",
-  "provider",
-  "sessionId",
-  "sessionPath",
-  "status",
-];
-
 // ---------------------------------------------------------------------------
 // Cleanup
 // ---------------------------------------------------------------------------

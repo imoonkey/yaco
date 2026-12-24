@@ -74,7 +74,7 @@ it("takes the next name when another start was faster", () => {
 it("no other session can take the name before a startup key", () => {
   m.screen = TRUST;
   m.onKey = (handle) => { expect(() => kill(handle)).toThrow(locked); };
-  start("codex", [], "other");
+  start("codex", ["--name", "other"]);
   expect(m.keys.length).toBeGreaterThan(0);
 });
 
@@ -86,7 +86,7 @@ it.each([
   let looks = 0;
   // After the creation: the poll looks for the tmux session first.
   m.onLook = (handle) => { if (m.live.has(handle) && ++looks === 1) change(handle); };
-  try { start("codex", [], "other"); } catch { /* It says that its session died. */ }
+  try { start("codex", ["--name", "other"]); } catch { /* It says that its session died. */ }
   expect(looks).toBeGreaterThan(0);
   expect(m.keys).toEqual([]);
 });

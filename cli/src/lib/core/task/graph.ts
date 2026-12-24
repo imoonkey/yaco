@@ -9,7 +9,6 @@
 
 import { CliError, ErrCode } from "../errors.ts";
 import {
-  STATES,
   DEFAULT_WORKSET,
   TERMINAL,
   isState,

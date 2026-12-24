@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from "fs";
+import { describe, it, expect } from "vitest";
+import { readdirSync, readFileSync } from "fs";
 import { join } from "path";
-import { tmpdir, homedir } from "os";
+import { homedir } from "os";
 import { DatabaseSync } from "node:sqlite";
 
 import { resolveSessionId, PENDING_SESSION_ID } from "../src/lib/core/agent/session-id.ts";

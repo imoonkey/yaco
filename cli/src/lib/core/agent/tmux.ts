@@ -2,7 +2,6 @@ import { execFileSync, execSync } from "child_process";
 import { readFileSync } from "fs";
 import { cgroupEscapePrefix, cgroupLeaf, needsCgroupEscape } from "./tmux-escape.ts";
 import { listProviders } from "./providers/index.ts";
-import { stripAnsi } from "./model.ts";
 import { CliError, ErrCode } from "../errors.ts";
 import { yacoExecutable } from "../../../package-root.ts";
 
