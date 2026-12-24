@@ -102,10 +102,10 @@ All file routes support a `?worktree=<abspath>` query param — when present, `w
 | GET | `/api/files/:project/children?dir=...` | One directory's immediate children (lazy expand on demand). Flags colocated-repo dirs the same way at any depth, so `?dir=.yaco` returns `plan` with `colocated: true` |
 | GET | `/api/files/:project/content?path=...` | Read file — returns `{ content, path, revision }` (max 1MB → **413** above; the editor then shows a *too large* notice, HTML still previews via `/raw`) |
 | GET | `/api/files/:project/raw?path=...` | Serve raw file inline, streamed; honours a single `Range: bytes=` (**206**, unsatisfiable → **416**). Max 20MB, except video (uncapped — played by range). MIME map: `.png/.jpg/.jpeg/.gif/.svg/.webp/.ico/.bmp` + `.pdf` + `.mp4/.m4v/.mov/.webm`; everything else → `application/octet-stream`. **`.html` is deliberately not mapped** — octet-stream means `GET /raw?path=…html` can't render attacker HTML on the app origin; the HTML preview fetches it **as text** instead (see [editor-and-preview](../ui/workspace/editor-and-preview.md#large-files-over-the-content-cap)) |
-| PUT | `/api/files/:project/content?path=...` | Write file (`{ content, baseRevision? }`) — returns `{ ok, revision }` or 409 on conflict |
+| PUT | `/api/files/:project/content?path=...` | Write file (`{ content, baseRevision? }`) — returns `{ revision }`, 409 on conflict, or 415 when the file on disk is not UTF-8. This route, `/raw` and the read answer 400 for all that is not a regular file |
 | POST | `/api/files/:project/create-file` | Create empty file (`{ path }`) — mkdir -p parents |
 | POST | `/api/files/:project/create-dir` | Create directory (`{ path }`) |
-| POST | `/api/files/:project/rename` | Rename file/folder (`{ oldPath, newPath }`) |
+| POST | `/api/files/:project/rename` | Rename file/folder (`{ oldPath, newPath }`). 409 when `newPath` exists |
 | POST | `/api/files/:project/move` | Move to directory (`{ sourcePath, destDir }`) |
 | POST | `/api/files/:project/delete` | Delete file/folder recursively (`{ path }`) |
 | POST | `/api/files/:project/reveal` | Reveal file in OS file manager (`{ path }`) — `open -R` on macOS, `xdg-open` on Linux |
@@ -116,7 +116,7 @@ All git routes support the `?worktree=<abspath>` query param via `withProject` m
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/git/:project/refs` | Branches, tags, recent commits (500) — returns `{ branches: string[], tags: string[], recentCommits: { hash, subject, date, author }[] }`. 5s in-memory cache per project. Log format: `%h\t%ci\t%an\t%s` |
+| GET | `/api/git/:project/refs` | Branches, tags, recent commits (500) — returns `{ branches: string[], tags: string[], recentCommits: { hash, subject, date, author }[] }`. 5s in-memory cache per checkout. Log format: `%h\t%ci\t%an\t%s` |
 | GET | `/api/git/:project/status` | Git status — returns `{ changes: [{ path, status }], stale: boolean, stats? }`. Aggregates the host **plus every colocated repo** (`git status` + `git diff --shortstat` per repo), prefixing a colocated repo's paths with `<repo>/`; deterministic order (host first, repos sorted by prefix), one shared `seen` set. Snapshots key by `<effectivePath>\0<repoPrefix>` (so a worktree never inherits the primary's colocated changes). Partial failure: `stale:true` if any repo's git fails (that repo falls back to its last snapshot); `stats` is summed across repos and omitted while stale |
 | GET | `/api/git/:project/diff?path=...` | Unified diff for a file. Optional `&base=REF&compare=REF` for ref-to-ref diff (host-rooted); without them falls back through: `git diff HEAD` → `git diff --cached HEAD` (staged) → `--no-index /dev/null` (untracked), run in the file's **owning repo** via `resolveFileRepo(..., "deny")` — a colocated logical path (`.yaco/plan/foo.md`, path-boundary so `.yaco/plan2/x` ≠ `.yaco/plan`) diffs against that repo's HEAD (works for deleted files); a host symlink is never followed outside the project (git never runs in an external location) |
 | GET | `/api/git/:project/baseline?path=...` | File's HEAD content for editor-buffer diffing (gutter) — returns `{ content, exists }`. Via `resolveFileRepo(..., "preserve")`: an existing file follows its symlink target's HEAD blob (so the gutter diffs real content, not the link text); a deleted colocated file resolves to its own repo's HEAD; `exists:false` when untracked or the target is outside any repo |
@@ -328,7 +328,7 @@ The read moved because it was the app's most expensive route: **181.6 ms → 28.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/search/:project/text` | Cross-file text search via ripgrep — streams NDJSON |
+| GET | `/api/search/:project/text` | Cross-file text search via ripgrep — streams NDJSON. A line over 500 characters is cut to the part around the match |
 
 **Query params:**
 - `q` (required) — search pattern
