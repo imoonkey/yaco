@@ -147,7 +147,7 @@ describe('GET /:handle/chat', () => {
     const text = async () => (await (await sessionRoutes.request('/writer/chat')).json()).live.text
     expect(await text()).toBeUndefined()
     addSSEClient(client)
-    const piece = (index: number, delta: string) => appendFileSync(file, `1800000000\t${JSON.stringify({ prompt_id: 'A', message_id: 'm', index, final: false, delta })}\n`)
+    const piece = (index: number, delta: string) => appendFileSync(file, `1800000000\t${JSON.stringify({ session_id: 'id-writer', prompt_id: 'A', message_id: 'm', index, final: false, delta })}\n`)
     piece(0, 'Hello')
     await vi.waitFor(() => expect(signals).toEqual(['writer']))
     expect(await text()).toEqual({ id: 'm', startedAt: '2027-01-15T08:00:00.000Z', text: 'Hello', final: false })
@@ -158,6 +158,18 @@ describe('GET /:handle/chat', () => {
     await new Promise(resolve => setTimeout(resolve, 200))
     expect(signals).toHaveLength(2)
     removeSSEClient(client)
+  })
+
+  it('answers with the tools also when the text cannot be read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    writeState('noText', 'processing', { turn: { id: 'A', startedAt: '2026-12-23T10:00:00.000Z' } })
+    mkdirSync(join(home, 'yaco', 'live-text', 'id-noText.jsonl'), { recursive: true })
+    mkdirSync(join(home, 'yaco', 'running', 'noText'), { recursive: true })
+    writeFileSync(join(home, 'yaco', 'running', 'noText', 'A.t1.json'), JSON.stringify({ id: 't1', startedAt: '' }))
+    const { live } = await (await sessionRoutes.request('/noText/chat')).json()
+    expect(live).toEqual({ turn: 'A', startedAt: '2026-12-23T10:00:00.000Z', tools: [{ id: 't1', startedAt: '' }] })
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
   })
 
   it('answers with the page also when the running tools cannot be read', async () => {

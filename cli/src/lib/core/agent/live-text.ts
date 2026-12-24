@@ -11,18 +11,19 @@ import type { SessionState } from "./model.ts";
 
 /** The hook: `<seconds>\t<payload>`. It is a shell command and not a script, so no file has
  *  to be planted, and the home is that of the session. With no file it ends before it reads
- *  the payload. It must not print or fail: Claude would show that. */
+ *  the payload. It must not print or fail: Claude would show that. The id is a file name,
+ *  so it has no dot and no slash. */
 export const LIVE_TEXT_COMMAND = [
   'f="${YACO_HOME:-$HOME/.yaco}/live-text/$CLAUDE_CODE_SESSION_ID.jsonl"',
   '[ -f "$f" ] || exit 0',
+  'case "$CLAUDE_CODE_SESSION_ID" in *[!A-Za-z0-9-]*) exit 0;; esac',
   "umask 077",
-  "t=$(date +%s)",
-  "p=$(cat)",
-  `{ printf '%s\\t%s\\n' "$t" "$p" >> "$f"; } 2>/dev/null`,
+  `{ t=$(date +%s) && p=$(cat) && printf '%s\\t%s\\n' "$t" "$p" >> "$f"; } 2>/dev/null`,
   "exit 0",
 ].join("; ");
-/** What tells this command from one of the user. */
-export const LIVE_TEXT_MARK = "/live-text/$CLAUDE_CODE_SESSION_ID.jsonl";
+/** Each version of the command starts so, and no command of a user does. */
+const LIVE_TEXT_START = LIVE_TEXT_COMMAND.slice(0, LIVE_TEXT_COMMAND.indexOf(";"));
+export const isLiveTextCommand = (command: string): boolean => command.startsWith(LIVE_TEXT_START);
 
 /** A reply that is written now. */
 export interface LiveText {
@@ -63,6 +64,7 @@ const missingAs = <T>(value: T) => (error: unknown): T => {
 };
 
 interface Piece {
+  session_id: string;
   prompt_id: string;
   message_id: string;
   index: number;
@@ -88,13 +90,13 @@ export async function readLiveText(state: SessionState, turn: string): Promise<L
   const messages = new Map<string, { at: string; piece: Piece }[]>();
   for (const line of (await readFile(path, "utf-8").catch(missingAs(""))).split("\n")) {
     if (!line.includes(turn)) continue;
-    const tab = line.indexOf("\t");
-    const piece = parsePiece(line.slice(tab + 1));
-    if (piece?.prompt_id !== turn || piece.agent_id) continue;
+    const [, at, payload] = /^(\d{10})\t(.*)$/.exec(line) ?? [];
+    const piece = parsePiece(payload ?? "");
+    if (!at || piece?.prompt_id !== turn || piece.session_id !== state.sessionId || piece.agent_id) continue;
     const pieces = messages.get(piece.message_id) ?? [];
     messages.set(piece.message_id, pieces);
     // Claude runs the hooks of one message at the same time, so the lines have no order.
-    pieces[piece.index] = { at: line.slice(0, tab), piece };
+    pieces[piece.index] = { at, piece };
   }
   const [id, pieces = []] = [...messages].at(-1) ?? [];
   const joined: typeof pieces = [];

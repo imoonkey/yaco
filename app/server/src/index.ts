@@ -227,7 +227,6 @@ async function startRuntime(): Promise<void> {
 
   const projects = await loadProjects()
   startSessionReconciler()
-  await startLiveText() // Before the first chat read.
   await startProjectWatchers(projects)
   // Attention engine (Facet B): boot reconciliation + change-driven edges.
   // Started after the watchers so their notify hooks reach a live engine.
@@ -257,6 +256,7 @@ function deleteOldUploads(): void {
 // Top-level await is supported (ES2022 + ESNext modules).
 try {
   await ensureYacoHome()
+  await startLiveText() // Before the first chat read makes a file.
 } catch (err) {
   console.error('[startup] bootstrap failed:', err)
   process.exit(1)

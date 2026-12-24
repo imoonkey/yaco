@@ -427,7 +427,6 @@ const EXPECTED: Record<string, ExpectedExport> = {
   // What runs in a session now. The writer is `live-store.ts`, which no export reaches.
   "./core/agent/live": {
     files: [
-      "src/lib/core/agent/live-text.ts",
       "src/lib/core/agent/live.ts",
       "src/lib/core/paths/yaco-home.ts",
     ],
@@ -455,10 +454,10 @@ const EXPECTED: Record<string, ExpectedExport> = {
     names: {
       "src/lib/core/agent/live-text.ts": [
         "LIVE_TEXT_COMMAND",
-        "LIVE_TEXT_MARK",
         "LiveText",
         "dropAllLiveText",
         "dropLiveText",
+        "isLiveTextCommand",
         "liveTextFile",
         "openLiveText",
         "readLiveText",

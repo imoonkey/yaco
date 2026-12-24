@@ -17,7 +17,7 @@ import { randomUUID } from "crypto";
 import { parse as parseToml } from "smol-toml";
 import { packagedAssetPath, yacoExecutable } from "../../../package-root.ts";
 import { getYacoHome, agentWrapperPath } from "../paths/yaco-home.ts";
-import { LIVE_TEXT_COMMAND, LIVE_TEXT_MARK } from "./live-text.ts";
+import { isLiveTextCommand, LIVE_TEXT_COMMAND } from "./live-text.ts";
 import { getProvider } from "./providers/index.ts";
 import { CliError, ErrCode } from "../errors.ts";
 
@@ -220,7 +220,7 @@ const CODEX_HOOK_EVENTS = [
  *  only appends a line. */
 function isYacoHookCommand(command: unknown): boolean {
   if (typeof command !== "string") return false;
-  return command.includes(LIVE_TEXT_MARK) || /\bagent\s+hook-event\b/.test(command);
+  return isLiveTextCommand(command) || /\bagent\s+hook-event\b/.test(command);
 }
 
 /** True if a hook group was authored by yaco. The hook *command* is the

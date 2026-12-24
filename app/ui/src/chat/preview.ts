@@ -7,7 +7,7 @@ import type { ChatPage } from './transcript'
 /** The clock of the hook has seconds, and a record can have its time before the first line. */
 const SLACK_MS = 3000
 
-/** The text to draw below `page`, or null. It is one test on what is on screen, with no
+/** The text to draw below `page`, or null; without the space at its ends, as in the log. It is one test on what is on screen, with no
  *  memory: a reply that starts with the words of an earlier one is hidden only until it
  *  differs, and those words are on screen then. */
 export function previewOf(turn: LiveTurn | null, page: ChatPage | null): LiveText | null {
@@ -26,5 +26,5 @@ export function previewOf(turn: LiveTurn | null, page: ChatPage | null): LiveTex
     const record = item.text.trim()
     return live.final ? record === text : record.startsWith(text)
   })
-  return logged ? null : live
+  return logged ? null : { ...live, text }
 }

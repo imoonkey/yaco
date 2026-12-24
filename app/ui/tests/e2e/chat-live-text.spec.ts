@@ -13,25 +13,29 @@ const preview = (page: Page) => page.getByTestId('chat-preview')
 interface Frame { counts: number[]; above: number; preview: boolean; bottom: number }
 
 /** Look at each frame from now on: how often each of `words` is on the screen, and where the
- *  row before the reply is. */
-async function watchFrames(page: Page, words: string[], above: string): Promise<() => Promise<Frame[]>> {
-  await page.evaluate(([words, above]) => {
+ *  row right before the reply is. */
+async function watchFrames(page: Page, words: string[]): Promise<() => Promise<Frame[]>> {
+  await page.evaluate((words) => {
     const frames: Frame[] = []
     const win = window as unknown as { frames: Frame[]; watching: boolean }
     Object.assign(win, { frames, watching: true })
+    /** The row before the last preview, also when that is gone. */
+    let above: Element | null = null
     const look = () => {
       const scroller = document.querySelector('[data-testid="chat-scroller"]')!
-      const row = [...scroller.querySelectorAll('.chat-block')].find(block => block.textContent!.includes(above as string))!
+      const preview = scroller.querySelector('[data-testid="chat-preview"]')
+      if (preview) above = preview.previousElementSibling
+      const text = (scroller as HTMLElement).innerText // Only what is drawn.
       frames.push({
-        counts: (words as string[]).map(word => scroller.textContent!.split(word).length - 1),
-        above: row.getBoundingClientRect().top,
-        preview: !!scroller.querySelector('[data-testid="chat-preview"]'),
+        counts: words.map(word => text.split(word).length - 1),
+        above: above?.getBoundingClientRect().top ?? 0,
+        preview: !!preview,
         bottom: [...scroller.querySelectorAll('.chat-block')].at(-1)!.getBoundingClientRect().bottom,
       })
       if (win.watching) requestAnimationFrame(look)
     }
     look()
-  }, [words, above] as const)
+  }, words)
   return () => page.evaluate(() => {
     const win = window as unknown as { frames: Frame[]; watching: boolean }
     win.watching = false
@@ -84,9 +88,9 @@ for (const phone of [true, false]) {
       test(`the text grows, and its record takes its place without a move (${long ? 'long' : 'short'} chat)`, async ({ page }) => {
         await open(page, { long })
         const words = ['Alpha', 'Bravo', 'Charlie', 'Delta']
-        const stop = await watchFrames(page, words, 'Tell me more')
+        const stop = await watchFrames(page, words)
         const first = session.reply('A')
-        first.piece('## Alpha\n\n')
+        first.piece('    ## Alpha\n\n') // The log has no space at the ends.
         await expect(preview(page).getByRole('heading', { name: 'Alpha' })).toBeVisible()
         first.piece('A line with **Bravo**.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n')
         await expect(preview(page).getByRole('table')).toBeVisible()
@@ -94,9 +98,8 @@ for (const phone of [true, false]) {
         await expect(preview(page)).toContainText('Charlie')
         first.log()
         await expect(preview(page)).toHaveCount(0)
-        // The next one starts with the words of this one.
         const second = session.reply('A')
-        second.piece('## Alpha\n\n'.replace('Alpha', 'Next'))
+        second.piece('## Next\n\n')
         second.piece('Delta is last.', true)
         await expect(preview(page)).toContainText('Delta')
         second.log()
@@ -116,7 +119,7 @@ for (const phone of [true, false]) {
 
     test('two replies with the same first sentence are both there once', async ({ page }) => {
       await open(page)
-      const stop = await watchFrames(page, ['Echo', 'Foxtrot'], 'Tell me more')
+      const stop = await watchFrames(page, ['Echo', 'Foxtrot'])
       const first = session.reply('A')
       first.piece('Done.\n\n')
       first.piece('Echo is good.', true)

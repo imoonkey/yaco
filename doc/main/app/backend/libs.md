@@ -227,10 +227,10 @@ Watches what a visible Chat reads now: the provider log, the folder of the runni
 
 Asks the hook of Claude for the text of a reply while a visible Chat reads the session.
 
-**Exports**: `leaseLiveText()`, `startLiveText()`, `stopLiveText()`
+**Exports**: `leaseLiveText()`, `liveTextOf()`, `startLiveText()`, `stopLiveText()`
 
 - `leaseLiveText(session)` — called by each `/chat` read. It makes the live file and keeps it for 10 s; null when the agent has no such hook or the file cannot be made.
-- `startLiveText()` deletes what a crashed server left, `stopLiveText()` deletes its own files at the exit. -> See: [state-contract.md](../../cli/state-contract.md#live-text)
+- `startLiveText()` deletes what a crashed server left, `stopLiveText()` deletes its own files at the exit; from then on no read makes one. -> See: [state-contract.md](../../cli/state-contract.md#live-text)
 
 ### worktree.ts (160 lines)
 

@@ -15,6 +15,7 @@ const file = (id = 'abc') => join(home, 'live-text', `${id}.jsonl`)
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'yaco-live-text-'))
   process.env.YACO_HOME = home
+  void startLiveText() // It has nothing to delete here.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 })
 afterEach(() => {
@@ -52,6 +53,14 @@ it('leaves no file at the end, and takes those of a crash at the start', async (
   writeFileSync(file('lost'), '')
   await startLiveText()
   expect(existsSync(file('lost'))).toBe(false)
+})
+
+it('makes none after the end, also for a read that was under way', async () => {
+  const underWay = leaseLiveText(session())
+  stopLiveText()
+  expect(await underWay).toBeNull()
+  expect(await leaseLiveText(session('claude', 'late'))).toBeNull()
+  expect([file(), file('late')].some(existsSync)).toBe(false)
 })
 
 it('a file that cannot be made is a warning', async () => {

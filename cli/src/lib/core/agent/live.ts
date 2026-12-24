@@ -8,7 +8,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runningDir } from "../paths/yaco-home.ts";
-import { readLiveText, type LiveText } from "./live-text.ts";
 import type { SessionState } from "./model.ts";
 
 /** A call that has begun and not ended. */
@@ -26,8 +25,6 @@ export interface LiveTurn {
   startedAt: string;
   /** Oldest first. */
   tools: RunningTool[];
-  /** Absent when no hook tells it. */
-  text?: LiveText;
 }
 
 /** Beside the session states, also when an override moves those. */
@@ -66,9 +63,7 @@ async function readTools(handle: string, turn: string): Promise<RunningTool[]> {
 }
 
 /** The open turn of a session, or null when it has none. */
-export async function readLiveTurn(state: SessionState): Promise<LiveTurn | null> {
-  const { handle, status, turn } = state;
+export async function readLiveTurn({ handle, status, turn }: SessionState): Promise<LiveTurn | null> {
   if (!turn || (status !== "processing" && status !== "blocked")) return null;
-  const [tools, text] = await Promise.all([readTools(handle, turn.id), readLiveText(state, turn.id)]);
-  return { turn: turn.id, startedAt: turn.startedAt, tools, ...(text && { text }) };
+  return { turn: turn.id, startedAt: turn.startedAt, tools: await readTools(handle, turn.id) };
 }

@@ -7,7 +7,6 @@ import { join } from "node:path";
 import {
   dropAllLiveText, LIVE_TEXT_COMMAND, liveTextFile, openLiveText, readLiveText,
 } from "../src/lib/core/agent/live-text.ts";
-import { readLiveTurn } from "../src/lib/core/agent/live.ts";
 import type { SessionState } from "../src/lib/core/agent/model.ts";
 
 const SID = "11111111-2222-3333-4444-555555555555";
@@ -34,8 +33,8 @@ afterEach(() => {
 const payload = (index: number, delta: string, extra: object = {}) => ({
   session_id: SID, prompt_id: "A", hook_event_name: "MessageDisplay", message_id: "m1", index, final: false, delta, ...extra,
 });
-function runHook(input: object, env: Record<string, string> = {}) {
-  const run = spawnSync("sh", ["-c", LIVE_TEXT_COMMAND], {
+function runHook(input: object, env: Record<string, string> = {}, shell = "/bin/sh") {
+  const run = spawnSync(shell, ["-c", LIVE_TEXT_COMMAND], {
     input: JSON.stringify(input), encoding: "utf-8",
     env: { PATH: process.env["PATH"]!, HOME: "/nonexistent", YACO_HOME: home, CLAUDE_CODE_SESSION_ID: SID, ...env },
   });
@@ -59,7 +58,8 @@ describe("the hook command", () => {
     await openLiveText(liveTextFile(state({ sessionId: other }))!);
     const before = Math.floor(Date.now() / 1000) * 1000;
     runHook(payload(0, text));
-    runHook(payload(0, "not here"), { CLAUDE_CODE_SESSION_ID: other });
+    runHook(payload(0, "of the other", { session_id: other }), { CLAUDE_CODE_SESSION_ID: other });
+    expect((await readLiveText(state({ sessionId: other }), "A"))!.text).toBe("of the other");
     const live = (await read())!;
     expect(live).toMatchObject({ id: "m1", text, final: false });
     expect(Date.parse(live.startedAt)).toBeGreaterThanOrEqual(before);
@@ -74,6 +74,21 @@ describe("the hook command", () => {
     writeFileSync(own, "");
     runHook(payload(0, "a"), { YACO_HOME: "", HOME: join(home, "user") });
     expect(readFileSync(own, "utf-8")).toContain('"delta":"a"');
+  });
+
+  it("does not follow an id that is a path", () => {
+    mkdirSync(join(home, "live-text"));
+    writeFileSync(join(home, "other.jsonl"), "");
+    runHook(payload(0, "a"), { CLAUDE_CODE_SESSION_ID: "../other" });
+    expect(readFileSync(join(home, "other.jsonl"), "utf-8")).toBe("");
+  });
+
+  it("is silent and writes nothing when a program is missing, in each shell", async () => {
+    await openLiveText(file);
+    for (const shell of ["/bin/sh", "/bin/bash"]) runHook(payload(0, "a"), { PATH: "/nonexistent" }, shell);
+    expect(readFileSync(file, "utf-8")).toBe("");
+    runHook(payload(0, "a"), {}, "/bin/bash");
+    expect((await read())!.text).toBe("a");
   });
 
   it("is silent when it cannot write", async () => {
@@ -147,19 +162,20 @@ describe("the text", () => {
     expect(await read()).toBeUndefined();
   });
 
-  it("skips broken lines, other turns and subagents", async () => {
+  it("skips broken lines, other turns, other sessions and subagents", async () => {
     line(payload(0, "a"));
+    line(payload(0, "x", { message_id: "m4", session_id: "other" }));
+    appendFileSync(file, `99999999999999999\t${JSON.stringify(payload(0, "x", { message_id: "m5" }))}\n\t${JSON.stringify(payload(0, "x", { message_id: "m6" }))}\n`);
     appendFileSync(file, `1800000000\t{"prompt_id":"A","message_id":"m2","ind\nA\n1800000000\tnull A\n1800000000\t"A"\n`);
     line(payload(0, "x", { message_id: "m2", prompt_id: "B", note: "A" }));
     line(payload(0, "x", { message_id: "m3", agent_id: "sub" }));
     expect(await read()).toMatchObject({ id: "m1", text: "a" });
   });
 
-  it("comes with the open turn only", async () => {
+  it("is that of the turn that is asked for", async () => {
     line(payload(0, "a"));
-    const turn = { id: "A", startedAt: "2026-12-23T10:00:00.000Z" };
-    expect(await readLiveTurn(state({ turn }))).toMatchObject({ turn: "A", text: { text: "a" } });
-    expect(await readLiveTurn(state({ turn: { ...turn, id: "B" } }))).toEqual({ turn: "B", startedAt: turn.startedAt, tools: [] });
-    expect(await readLiveTurn(state({ turn, status: "idle" }))).toBeNull();
+    expect(await readLiveText(state(), "B")).toBeUndefined();
+    rmSync(file);
+    expect(await read()).toBeUndefined();
   });
 });

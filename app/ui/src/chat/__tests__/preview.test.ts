@@ -25,6 +25,8 @@ describe('previewOf', () => {
   it('does not depend on space at the ends', () => {
     expect(shown(live(10, 'Hello.\n\n', true), says(11, '\nHello.'))).toBeNull()
     expect(shown(live(10, ' \n'))).toBeNull()
+    // Four spaces would be a code block, and the log has none.
+    expect(shown(live(10, '    # Title\n\n'))).toBe('# Title')
   })
   it('a record can have its time a little before the first line', () => {
     expect(shown(live(10, 'Hello.', true, 10), says(8, 'Hello.'))).toBeNull()
