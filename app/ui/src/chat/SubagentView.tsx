@@ -58,7 +58,8 @@ export function SubagentView({ handle, id, agent, process, visible, place, onOpe
           <span className="min-w-0 truncate text-ui-md font-semibold" style={{ color: 'var(--sol-text-dark)' }}>{name}</span>
           {role && <span className="min-w-0 truncate text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>{role}</span>}
           <span className="flex-1" />
-          {agent && <SubagentFacts agent={agent} />}
+          {/* While it works, the last row of the messages has the clock. */}
+          {agent && !isWorking && <SubagentFacts agent={agent} />}
         </div>
       </header>
       {page

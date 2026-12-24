@@ -163,7 +163,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   return (
     <div className="relative flex-1 min-h-0 flex flex-col">
     {/* It keeps its size and its place below the transcript of a subagent. */}
-    <div inert={openAgent !== null} className="flex-1 min-h-0 flex flex-col">
+    <div inert={openAgent !== null} className="isolate flex-1 min-h-0 flex flex-col">
     {(prompts.length > 0 || hasOlder) && (
       <PromptBar
         prompts={prompts} current={nav.current} hasOlder={hasOlder} open={nav.listOpen} onOpenChange={nav.setListOpen} onChoose={nav.jumpTo}
