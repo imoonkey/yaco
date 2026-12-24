@@ -218,7 +218,11 @@ describe('sent messages', () => {
   })
   it('settles a pasted mark on the agent item that it became, but no message on the text of an agent', () => {
     const agent: ChatItem = { key: '120:0', ts: null, kind: 'agent', from: 'w-1', text: 'go' }
-    expect(unsettled([sent(1, '<yaco-message from="w-1">\ngo\n</yaco-message>')], page(0, 200, [agent]))).toEqual([])
+    const mark = '<yaco-message from="w-1">\ngo\n</yaco-message>'
+    expect(unsettled([sent(1, mark)], page(0, 200, [agent]))).toEqual([])
+    const two = page(0, 200, [agent, { ...agent, key: '120:1' }])
+    expect(unsettled([sent(1, `${mark}\n${mark}`)], two)).toEqual([])
+    expect(unsettled([sent(1, mark), sent(2, mark)], two)).toEqual([])
     expect(ids(unsettled([sent(1, 'go')], page(0, 200, [agent])))).toEqual([1])
   })
   it('uses each logged item once, also when the same items are read again', () => {

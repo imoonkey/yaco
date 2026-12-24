@@ -52,7 +52,8 @@ describe("a message that `yaco agent send` marked", () => {
       expect(read(`${DONE}\n${mark("w-2", "Blocked.")}`)).toEqual([done, { kind: "agent", from: "w-2", text: "Blocked." }]);
     });
     it("can have an end tag in its text", () => {
-      expect(read(mark("w-1", "a\n</yaco-message>\nb"))).toEqual([{ ...done, text: "a\n</yaco-message>\nb" }]);
+      const text = "a\n</yaco-message>\n<\\/yaco-message> <\\\\/yaco-message>\nb";
+      expect(read(mark("w-1", text))).toEqual([{ ...done, text }]);
     });
     it("is one item for each, also after an image", () => {
       expect(read(`${DONE} [Image #1]\n${mark("w-2", "Blocked.")}`))
