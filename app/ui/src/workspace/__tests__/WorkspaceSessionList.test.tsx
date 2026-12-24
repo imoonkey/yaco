@@ -102,3 +102,10 @@ describe('SessionItem — continue', () => {
     expect(screen.queryByRole('menuitem', { name: /^Continue in/ })).toBeNull()
   })
 })
+
+describe('SessionItem — blocked', () => {
+  it.each([['trust', 'needs trust review'], [undefined, 'needs you']] as const)('with the reason %s reads "%s"', (blockReason, label) => {
+    render(<SessionItem {...baseProps()} session={makeSession({ status: 'blocked', blockReason })} />)
+    expect(screen.getByTitle(label)).toBeTruthy()
+  })
+})
