@@ -18,9 +18,9 @@ import { ImagePreview } from './ImagePreview'
 import { PdfPreview } from './PdfPreview'
 import { VideoPreview } from './VideoPreview'
 import { HtmlPreview } from './HtmlPreview'
+import { LazyMarkdownPreview } from './partsAhead'
 
 const LazyDiffTab = lazy(() => import('./diff/DiffTab').then((m) => ({ default: m.DiffTab })))
-const LazyMarkdownPreview = lazy(() => import('./MarkdownPreview').then((m) => ({ default: m.MarkdownPreview })))
 const LazyDelimitedPreview = lazy(() => import('./DelimitedPreview').then((m) => ({ default: m.DelimitedPreview })))
 
 const Loading = <div className="flex items-center justify-center h-full"><div className="loading-spinner" /></div>
