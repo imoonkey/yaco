@@ -5,7 +5,7 @@ import { join } from 'path'
 
 const root = await mkdtemp(join(tmpdir(), 'browse-'))
 const home = join(root, 'user')
-vi.mock('os', async (original) => ({ ...await original<typeof import('os')>(), homedir: () => home }))
+vi.mock('os', async (original) => ({ ...await original<typeof import('os')>(), homedir: () => `${home}/` }))
 
 const { browseRoutes } = await import('../browse')
 const browse = (prefix: string) => browseRoutes.request(`/?prefix=${encodeURIComponent(prefix)}`)

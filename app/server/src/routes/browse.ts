@@ -3,7 +3,7 @@ import { readdir, stat } from 'fs/promises'
 import { homedir } from 'os'
 import { join, resolve } from 'path'
 
-const HOME = homedir()
+const HOME = resolve(homedir())
 
 const app = new Hono()
 
