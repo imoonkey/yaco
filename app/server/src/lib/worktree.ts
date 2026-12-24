@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from 'fs'
+import { realpathSync } from 'fs'
 import { execFile } from 'child_process'
 import { worktreePath, worktreeBranch } from 'yaco-cli/core/worktree'
 import { gitReadOptions } from './gitReadOptions'
@@ -130,10 +130,6 @@ function isRegistered(dir: string, registered: Set<string>): boolean {
   }
 }
 
-function inactive(branch: string): WorktreeStatus {
-  return { active: false, dirty: false, branch, ahead: 0, behind: 0 }
-}
-
 /** Ahead/behind vs main of every local branch, from one git call. Empty when
  *  the repo has no `main`. */
 async function branchAheadBehind(primaryRoot: string): Promise<Map<string, AheadBehind>> {
@@ -225,10 +221,6 @@ export function extractWorktreeSlug(sessionPath: string, worktreesPath: string):
   return session.slice(worktrees.length + 1).split('/')[0] || undefined
 }
 
-function registeredPaths(entries: WorktreeEntry[]): Set<string> {
-  return new Set(entries.map(e => e.path))
-}
-
 /** Batch-resolve worktree statuses for all unique slugs found in tasks.
  *  Calls `git worktree list` once and shares the result across all slugs. */
 export async function getWorktreeStatuses(
@@ -243,13 +235,13 @@ export async function getWorktreeStatuses(
   const results = new Map<string, WorktreeStatus>()
   if (slugs.size === 0) return results
 
-  const registered = registeredPaths(await listRegisteredWorktrees(projectPath))
+  const registered = new Set((await listRegisteredWorktrees(projectPath)).map(e => e.path))
   const live: Array<{ slug: string; path: string; branch: string }> = []
   for (const slug of slugs) {
     const path = worktreePath(projectPath, slug)
     const branch = worktreeBranch(slug)
-    if (existsSync(path) && isRegistered(path, registered)) live.push({ slug, path, branch })
-    else results.set(slug, inactive(branch))
+    if (isRegistered(path, registered)) live.push({ slug, path, branch })
+    else results.set(slug, { active: false, dirty: false, branch, ahead: 0, behind: 0 })
   }
   const statuses = await worktreeStatuses(projectPath, live)
   live.forEach(({ slug }, i) => results.set(slug, statuses[i]))
