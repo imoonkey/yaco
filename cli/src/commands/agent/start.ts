@@ -104,6 +104,7 @@ export function handleStartupInterstitial(
   interstitials: readonly StartupInterstitial[],
   handled: Map<string, number>,
   sessionPath: string,
+  args: readonly string[],
 ): InterstitialOutcome {
   for (let i = 0; i < interstitials.length; i++) {
     const interstitial = interstitials[i]!;
@@ -118,7 +119,7 @@ export function handleStartupInterstitial(
     // Fail-closed trust gate: a genuinely-current guarded dialog YACO cannot
     // vouch for must not be auto-dismissed. Mark handled (don't re-write every
     // poll), block the session, send no keys.
-    if (interstitial.guard && !interstitial.guard(sessionPath)) {
+    if (interstitial.guard && !interstitial.guard(sessionPath, args)) {
       handled.set(key, Date.now());
       const state = readState(handle);
       if (state) {
@@ -145,6 +146,7 @@ interface StartupPane {
   handle: string;
   prov: TuiProvider;
   sessionPath: string;
+  args: readonly string[];
   createdAt: string;
   /** When each interstitial was last answered. */
   handled: Map<string, number>;
@@ -153,7 +155,7 @@ interface StartupPane {
 /** Poll until the status settles, or the screen stays settled for
  *  `stableMs`, answering startup dialogs on the way. False when the session is gone, a dialog blocks it, or time runs out. */
 function pollStartup(
-  { handle, prov, sessionPath, createdAt, handled }: StartupPane,
+  { handle, prov, sessionPath, args, createdAt, handled }: StartupPane,
   statusSettled: (status: SessionState["status"]) => boolean,
   screenSettled: (output: string) => boolean,
   stableMs = STABLE_IDLE_MS,
@@ -170,7 +172,7 @@ function pollStartup(
       const { output, outcome } = withSendLockSync(handle, "yaco agent start", () => {
         if (readState(handle)?.createdAt !== createdAt) return { output: "", outcome: "replaced" as const };
         const output = stripAnsi(capturePane(handle, 80, true));
-        return { output, outcome: handleStartupInterstitial(handle, output, prov.command.startupInterstitials ?? [], handled, sessionPath) };
+        return { output, outcome: handleStartupInterstitial(handle, output, prov.command.startupInterstitials ?? [], handled, sessionPath, args) };
       });
       if (outcome === "replaced") return false;
       // A failed trust gate already wrote blocked(trust); bail so the session
@@ -462,7 +464,7 @@ export function start(provider: string, args: string[]): SessionState {
     syncStateAfterStart(state, pid, false, resumeId ?? "");
   }
 
-  const pane: StartupPane = { handle: resolvedName, prov, sessionPath: cwd, createdAt, handled: new Map() };
+  const pane: StartupPane = { handle: resolvedName, prov, sessionPath: cwd, args, createdAt, handled: new Map() };
   const typesOverPrompt = postStartInputs.length > 0 && hasPrompt(stripNameFlag(stripResume(args)), prov.command.valueFlags ?? []);
   const ready = waitForReady(pane, typesOverPrompt ? PROMPT_IDLE_MS : STABLE_IDLE_MS) && submitPostStartInputs(pane, postStartInputs);
 
