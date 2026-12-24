@@ -369,9 +369,9 @@ function App() {
     <div className="flex flex-col h-full bg-[var(--sol-bg)]">
       {!isMobile && (
         <div className="flex h-10 shrink-0 items-center gap-3 px-3" style={{ color: 'var(--sol-text-dim)' }}>
-          <span className="min-w-0 flex-1 truncate text-ui-lg font-semibold">{activeProject || 'YACO'}</span>
+          <span className="min-w-0 truncate text-ui-lg font-semibold">{activeProject || 'YACO'}</span>
           <NextUp waiting={snapshot.needsYou} viewed={activeTarget} onOpen={handleNotificationClick} />
-          <span className="flex flex-[1_0_auto] items-center justify-end gap-2">
+          <span className="flex shrink-0 items-center gap-2">
             <UsageQuotaRail state={usage} />
             <span ref={setVoiceSlot} className="flex items-center" />
             <NotificationBell {...notificationBellProps} />

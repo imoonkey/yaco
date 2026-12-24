@@ -11,20 +11,41 @@ const item = (sessionName: string, tsMs: number): AttentionItem => ({
 
 afterEach(cleanup)
 
+const FIRST = item('first', 9)
+
 describe('NextUp', () => {
-  it('opens the one that waits longest and counts the rest', () => {
+  it('opens the first one in the order of the bell and counts the rest', () => {
     const onOpen = vi.fn()
-    const oldest = item('old', 1)
-    render(<NextUp waiting={[item('new', 3), oldest, item('mid', 2)]} viewed={null} onOpen={onOpen} />)
-    expect(screen.getByText('Question of old')).toBeTruthy()
+    render(<NextUp waiting={[FIRST, item('old', 1), item('mid', 2)]} viewed={null} onOpen={onOpen} />)
+    expect(screen.getByText('Question of first')).toBeTruthy()
     expect(screen.getByText('2 more')).toBeTruthy()
     fireEvent.click(screen.getByRole('button'))
-    expect(onOpen).toHaveBeenCalledWith(oldest)
+    expect(onOpen).toHaveBeenCalledWith(FIRST)
   })
 
-  it('leaves out the session on the screen', () => {
-    render(<NextUp waiting={[item('old', 1)]} viewed={{ project: 'shop', sessionName: 'old' }} onOpen={vi.fn()} />)
-    expect(screen.queryByRole('button')).toBeNull()
-    expect(screen.getByText('No other session waits for you')).toBeTruthy()
+  it('leaves out the session on the screen, and says nothing when none is left', () => {
+    const { container } = render(<NextUp waiting={[FIRST]} viewed={{ project: 'shop', sessionName: 'first' }} onOpen={vi.fn()} />)
+    expect(container.textContent).toBe('')
+    expect(container.querySelector('.next-up-place')).toBeTruthy()
+  })
+
+  it('keeps its session below a pointer, also when that one no longer waits', () => {
+    const onOpen = vi.fn()
+    const strip = (waiting: AttentionItem[]) => <NextUp waiting={waiting} viewed={null} onOpen={onOpen} />
+    const { container, rerender } = render(strip([FIRST]))
+    fireEvent.pointerEnter(screen.getByRole('button'))
+    rerender(strip([item('other', 3), item('third', 4)]))
+    expect(screen.getByText('Question of first')).toBeTruthy()
+    expect(screen.queryByText('1 more')).toBeNull()
+    rerender(strip([]))
+    fireEvent.click(screen.getByRole('button'))
+    expect(onOpen).toHaveBeenCalledWith(FIRST)
+    fireEvent.pointerLeave(screen.getByRole('button'))
+    expect(container.textContent).toBe('')
+  })
+
+  it('leaves the focus where it is on a click', () => {
+    render(<NextUp waiting={[FIRST]} viewed={null} onOpen={vi.fn()} />)
+    expect(fireEvent.mouseDown(screen.getByRole('button'))).toBe(false)
   })
 })

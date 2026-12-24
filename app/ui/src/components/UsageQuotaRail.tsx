@@ -1,11 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ChevronDown, ChevronUp, RefreshCw } from 'lucide-react'
 import { ProviderIcon } from './SessionIcons'
 import { UsageCards } from './UsageCards'
 import { AccountList } from './AccountList'
 import {
-  compactGroups, highestPercent, staleNote, summaryLabel, tone, type UsageState,
+  compactGroups, localTime, remainingTime, staleNote, summaryLabel, tightestMetric, tone, type UsageState,
 } from './usageModel'
+
+function quotaFill(percent: number): CSSProperties {
+  return {
+    '--usage-fill': `${Math.min(100, Math.max(0, percent))}%`,
+    '--usage-fill-color': tone(percent),
+  } as CSSProperties
+}
 
 interface UsageQuotaRailProps {
   state: UsageState
@@ -62,29 +69,39 @@ export function UsageQuotaRail({ state }: UsageQuotaRailProps) {
           <span className="flex items-center px-3 text-ui-xs">No quota reported</span>
         )}
 
-        {groups.length > 0 && (
-          <span className="flex items-center gap-2.5 px-2.5">
-            {groups.map((group) => (
-              <span
-                key={group.key}
-                className={`flex items-center gap-1 text-ui-md whitespace-nowrap ${staleNote(group.usage) ? 'opacity-60' : ''}`}
-                title={staleNote(group.usage)}
-              >
+        {groups.map((group, index) => {
+          const tightest = tightestMetric(group.metrics)
+          return (
+            <span
+              key={group.key}
+              className={`flex items-stretch ${index > 0 ? 'border-l' : ''} ${staleNote(group.usage) ? 'opacity-60' : ''}`}
+              title={staleNote(group.usage)}
+              style={{ borderColor: 'var(--sol-border)' }}
+            >
+              <span className="flex items-center gap-1.5 pl-2.5 pr-1" title={group.label}>
                 <ProviderIcon provider={group.key} className="h-4 w-4 shrink-0" />
-                {highestPercent(group.metrics) === null ? (
-                  <span style={{ color: 'var(--sol-text-faint)' }}>—</span>
-                ) : (
-                  <span
-                    className="text-ui-md tabular-nums font-semibold"
-                    style={{ color: tone(highestPercent(group.metrics) ?? 0) }}
-                  >
-                    {Math.round(highestPercent(group.metrics) ?? 0)}%
-                  </span>
-                )}
+                {!tightest && <span className="pr-1.5" style={{ color: 'var(--sol-text-faint)' }}>—</span>}
               </span>
-            ))}
-          </span>
-        )}
+              {group.metrics.map((item) => (
+                <span
+                  key={item.key}
+                  className={`usage-quota-metric items-center gap-1 px-2 whitespace-nowrap text-ui-md ${item === tightest ? 'flex' : 'hidden min-[1400px]:flex'}`}
+                  style={quotaFill(item.percent)}
+                >
+                  <span style={{ color: 'var(--sol-text)' }}>{item.label}</span>{' '}
+                  <span className="tabular-nums font-semibold" style={{ color: tone(item.percent) }}>{Math.round(item.percent)}%</span>{' '}
+                  <span
+                    className="text-ui-sm tabular-nums"
+                    style={{ color: 'var(--sol-text)' }}
+                    title={item.resetsAt ? `Resets ${localTime(item.resetsAt)}` : 'Reset time not reported'}
+                  >
+                    {remainingTime(item.resetsAt, nowMs)}
+                  </span>
+                </span>
+              ))}
+            </span>
+          )
+        })}
         </div>
         <button
           type="button"

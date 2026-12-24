@@ -157,12 +157,12 @@ export function summaryLabel(groups: UsageGroup[]): string {
     .join(', ')
 }
 
-export function highestPercent(metrics: UsageMetric[]): number | null {
-  return metrics.length > 0 ? Math.max(...metrics.map((item) => item.percent)) : null
+export function tightestMetric(metrics: UsageMetric[]): UsageMetric | null {
+  return metrics.reduce<UsageMetric | null>((top, item) => top && top.percent >= item.percent ? top : item, null)
 }
 
 /** The single headline number across every provider — what the mobile icon shows. */
 export function peakPercent(groups: UsageGroup[]): number | null {
-  const peaks = groups.map((group) => highestPercent(group.metrics)).filter((value): value is number => value !== null)
+  const peaks = groups.map((group) => tightestMetric(group.metrics)?.percent ?? null).filter((value): value is number => value !== null)
   return peaks.length > 0 ? Math.max(...peaks) : null
 }
