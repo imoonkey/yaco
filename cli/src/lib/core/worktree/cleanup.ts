@@ -17,6 +17,9 @@ import { worktreeBranch, worktreePath } from "./convention.ts";
 
 export interface CleanupOptions {
   force?: boolean;
+  /** The local branch that must have all commits of the worktree's branch. Without it,
+   *  git compares with the branch of the primary checkout. */
+  base?: string;
   cwd?: string;
 }
 
@@ -45,6 +48,8 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
     removed: { worktree: false, branch: false },
   };
 
+  if (opts.base !== undefined) assertMergedInto(repoRoot, branch, opts.base);
+
   if (existsSync(worktreeDir)) {
     if (!force) {
       assertNothingToKeep(realpathSync(worktreeDir));
@@ -67,18 +72,31 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
   }
 
   if (branchExists(repoRoot, branch)) {
-    const flag = force ? "-D" : "-d";
-    const r = runGit(["branch", flag, branch], repoRoot);
+    // Again: a commit can come before the worktree goes.
+    if (opts.base !== undefined) assertMergedInto(repoRoot, branch, opts.base);
+    const flag = force || opts.base !== undefined ? "-D" : "-d";
+    const r = runGit(["-c", "advice.forceDeleteBranch=false", "branch", flag, branch], repoRoot);
     if (r.status !== 0) {
       throw new CliError(
         ErrCode.CONFLICT,
-        `git branch ${flag} ${branch} failed (unmerged? use --force): ${r.stderr.trim() || `exit ${r.status}`}`,
+        `${result.removed.worktree ? "the worktree is removed, but " : ""}${branch} stays: ${r.stderr.trim() || `exit ${r.status}`}. ` +
+          `If another branch has its commits: \`yaco worktree cleanup ${slug} --base <branch>\`. --force deletes them`,
       );
     }
     result.removed.branch = true;
   }
 
   return result;
+}
+
+function assertMergedInto(repoRoot: string, branch: string, base: string): void {
+  if (!branchExists(repoRoot, branch)) return;
+  if (base === branch) throw new CliError(ErrCode.USAGE, `--base ${base} is the branch itself`);
+  if (!branchExists(repoRoot, `refs/heads/${base}`)) {
+    throw new CliError(ErrCode.NOT_FOUND, `--base ${base} is not a local branch`);
+  }
+  const r = runGit(["merge-base", "--is-ancestor", `refs/heads/${branch}`, `refs/heads/${base}`], repoRoot);
+  if (r.status !== 0) throw new CliError(ErrCode.CONFLICT, `${branch} is not merged into ${base}`);
 }
 
 /** Names all the reasons, because `--force` goes past all of them. */

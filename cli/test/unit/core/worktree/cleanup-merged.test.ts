@@ -401,3 +401,32 @@ describe("worktree cleanup <slug>", () => {
     expect(existsSync(join(repo, ".env"))).toBe(true);
   });
 });
+
+describe("cleanup <slug> --base", () => {
+  const clean = (slug: string, base?: string) => cleanupWorktree(slug, { cwd: inRoot(repo), base });
+
+  it("deletes a leaf that is merged into the named branch only", () => {
+    const milestone = worktree("milestone");
+    const leaf = worktree("leaf", "task/milestone");
+    git(milestone, "merge", "-q", "--no-edit", "task/leaf");
+
+    expect(clean("leaf", "task/milestone").removed).toEqual({ worktree: true, branch: true });
+    expect(existsSync(leaf)).toBe(false);
+    expect(hasBranch("task/leaf")).toBe(false);
+  });
+
+  it("refuses before it deletes something", () => {
+    const dir = worktree("leaf");
+    expect(() => clean("leaf", "main")).toThrow(/not merged into main/);
+    expect(() => clean("leaf", "task/leaf")).toThrow(/itself/);
+    expect(() => clean("leaf", "nope")).toThrow(/not a local branch/);
+    expect(existsSync(dir)).toBe(true);
+    expect(hasBranch("task/leaf")).toBe(true);
+  });
+
+  it("without --base, the refusal names it", () => {
+    worktree("leaf");
+    expect(() => clean("leaf")).toThrow(/cleanup leaf --base <branch>/);
+    expect(hasBranch("task/leaf")).toBe(true);
+  });
+});
