@@ -182,17 +182,17 @@ worktree is kept; remove it with `cleanup <slug> --force`.
 A worktree is kept when one of these applies. The first one is the reason:
 
 1. It is not `.yaco/worktrees/<slug>` on `task/<slug>` (an external path, a
-   detached HEAD), or it is the base.
-2. Git has a lock on it, or its folder is missing.
+   detached HEAD), it is the base, or its branch has another checkout.
+2. Git has a lock on it, its folder is missing, or its path goes through a symlink.
 3. The current directory is in it.
 4. A yaco session has its `sessionPath` in it, whatever its status: a crashed
    session needs the folder to resume.
 5. It has uncommitted or untracked files, also if `status.showUntrackedFiles`
-   hides them.
-6. It has an ignored `.env*` file or an ignored `.yaco/plan` folder. A symlink
-   does not count.
+   hides them, or it has a `skip-worktree` or `assume-unchanged` file.
+6. It has an ignored `.env*` file or an ignored `.yaco/plan` folder (a symlink
+   does not count), or a git repository in an ignored folder.
 7. Its branch has no commits of its own: the tip is still the first entry of the
-   reflog. A new worktree is an ancestor of the base too.
+   reflog, or there is no reflog. A new worktree is an ancestor of the base too.
 8. It is not merged into the base.
 9. Its state, or one session state file, cannot be read.
 

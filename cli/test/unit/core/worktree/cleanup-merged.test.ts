@@ -3,11 +3,13 @@
 
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -160,6 +162,48 @@ describe("worktree cleanup --merged", () => {
     expectKept("untracked", "uncommitted or untracked files");
   });
 
+  it.each(["--skip-worktree", "--assume-unchanged"])("keeps an edit that git hides with %s", (flag) => {
+    const dir = mergedWorktree("hidden");
+    git(dir, "update-index", flag, "hidden.txt");
+    write(join(dir, "hidden.txt"), "local\n");
+    expectKept("hidden", "skip-worktree or assume-unchanged files");
+  });
+
+  it("keeps a worktree with a folder that git cannot read", () => {
+    const dir = join(mergedWorktree("private"), "priv");
+    mkdirSync(inRoot(dir));
+    write(join(dir, "note.txt"));
+    chmodSync(inRoot(dir), 0o300);
+    try {
+      expectKept("private", /^cannot read its state/);
+    } finally {
+      chmodSync(inRoot(dir), 0o700);
+    }
+  });
+
+  it("keeps a branch without a reflog, and a branch with another checkout", () => {
+    mergedWorktree("no-reflog");
+    git(repo, "reflog", "expire", "--expire=all", "refs/heads/task/no-reflog");
+    mergedWorktree("twice");
+    git(repo, "worktree", "add", "-q", "-f", join(root, "second"), "task/twice");
+    expectKept("no-reflog", /^no reflog/);
+    expectKept("twice", "its branch has another checkout");
+  });
+
+  it("keeps worktrees behind a symlink", () => {
+    const dir = mergedWorktree("moved-away");
+    renameSync(inRoot(join(repo, ".yaco/worktrees")), inRoot(join(root, "elsewhere")));
+    symlinkSync(join(root, "elsewhere"), inRoot(join(repo, ".yaco/worktrees")));
+    expectKept("moved-away", "its path goes through a symlink", { cwd: dir });
+  });
+
+  it("keeps an ignored folder that is a git repository", () => {
+    const dist = join(mergedWorktree("nested"), "dist");
+    mkdirSync(inRoot(dist));
+    git(dist, "init", "-q");
+    expectKept("nested", "has a git repository in an ignored folder");
+  });
+
   it("keeps a real .env file at any depth, but not a link or other ignored files", () => {
     const nested = mergedWorktree("nested-env");
     mkdirSync(inRoot(join(nested, "app/server")), { recursive: true });
@@ -175,10 +219,10 @@ describe("worktree cleanup --merged", () => {
     expect(existsSync(join(repo, ".env"))).toBe(true);
   });
 
-  it.each([["plain", false], ["with its own git", true]])("keeps a local plan folder (%s)", (_name, nestedRepo) => {
+  it.each([["plain", false], ["with its own git", true], ["empty", null]])("keeps a local plan folder (%s)", (_name, nestedRepo) => {
     const plan = join(mergedWorktree("local-plan"), ".yaco/plan");
     mkdirSync(inRoot(plan), { recursive: true });
-    write(join(plan, "tasks.json"));
+    if (nestedRepo !== null) write(join(plan, "tasks.json"));
     if (nestedRepo) git(plan, "init", "-q");
     expectKept("local-plan", "has a local plan folder");
   });
@@ -189,6 +233,20 @@ describe("worktree cleanup --merged", () => {
     session("w-busy", JSON.stringify({ handle: "w-busy", sessionPath: join(dir, "app"), status }));
     expectKept("busy", "session w-busy works there");
     expect(existsSync(join(repo, ".yaco/worktrees/busy-old"))).toBe(false);
+  });
+
+  it("finds a session through a link, also when its folder is gone", () => {
+    const dir = mergedWorktree("aliased");
+    symlinkSync(dir, inRoot(join(root, "alias")));
+    session("w-gone", JSON.stringify({ handle: "w-gone", sessionPath: join(root, "alias/gone"), status: "crashed" }));
+    expectKept("aliased", "session w-gone works there");
+  });
+
+  it("keeps all worktrees when a session state cannot be read: a dangling link", () => {
+    mergedWorktree("done");
+    mkdirSync(inRoot(join(root, "home/sessions")), { recursive: true });
+    symlinkSync("nowhere", inRoot(join(root, "home/sessions/dangle.json")));
+    expectKept("done", /cannot read the session state/);
   });
 
   it("keeps all worktrees when a session state cannot be read", () => {
@@ -215,6 +273,13 @@ describe("worktree cleanup --merged", () => {
       here: "the current directory is in it",
     });
     expect(hasBranch("task/missing")).toBe(true);
+  });
+
+  it("stops before the first deletion when the list of git cannot be read", () => {
+    const dir = mergedWorktree("done");
+    git(repo, "worktree", "add", "-q", "--detach", join(root, "two\n\nlines"));
+    expect(() => row("done", { run: true })).toThrow(/git worktree list/);
+    expect(existsSync(dir)).toBe(true);
   });
 
   it("keeps the branch when it moves during the deletion, and exits 1", () => {
@@ -256,6 +321,7 @@ esac
       expect(yaco(...args).status, args.join(" ")).toBe(2);
     }
     expect(yaco("--merged", "--base", "nope").status).toBe(1);
+    expect(yaco("--merged", "--base", "main@{0}").status).toBe(1);
     expect(existsSync(join(repo, ".yaco/worktrees/done"))).toBe(true);
   });
 });
