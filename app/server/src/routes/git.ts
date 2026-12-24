@@ -1,10 +1,8 @@
 import { Hono } from 'hono'
-import { execFile } from 'child_process'
 import { existsSync } from 'fs'
 import { realpath } from 'fs/promises'
 import { join, dirname, basename, sep } from 'path'
-import { GIT_COMMAND_TIMEOUT_MS } from '../lib/constants'
-import { gitReadOptions } from '../lib/gitReadOptions'
+import { readGit, type GitRead } from '../lib/read-git'
 import { fail } from '../lib/response'
 import { shareNext, type Runs } from '../lib/share-running'
 import { getColocatedRepos } from '../lib/colocatedRepos'
@@ -17,27 +15,16 @@ export interface GitChange {
 
 interface GitOutput { stdout: string; ok: boolean; code?: number | string; timedOut?: boolean }
 
-function git(cwd: string, args: string[]): Promise<GitOutput> {
-  let options: ReturnType<typeof gitReadOptions>
+async function git(cwd: string, args: string[]): Promise<GitOutput> {
+  let read: GitRead
   try {
-    options = gitReadOptions(cwd)
+    read = await readGit(cwd, args)
   } catch {
-    return Promise.resolve({ stdout: '', ok: false, code: 128 }) // The answer of git without a repository.
+    return { stdout: '', ok: false, code: 128 } // The answer of git without a repository.
   }
-  return new Promise((resolve) => {
-    execFile('git', args, {
-      ...options,
-      encoding: 'utf-8',
-      timeout: GIT_COMMAND_TIMEOUT_MS,
-      maxBuffer: 32 * 1024 * 1024,
-    }, (err, stdout) => {
-      // Always return whatever stdout was captured. Some commands (e.g.
-      // `git diff --no-index`) exit with code 1 to signal "differences
-      // found" — that is success, not failure, and stdout is the diff.
-      const code = err?.code ?? undefined
-      resolve({ stdout: (stdout as unknown as string) ?? '', ok: !err, code, timedOut: err?.killed })
-    })
-  })
+  // `git diff --no-index` exits with 1 when it found differences, and stdout is the diff.
+  const { stdout, error } = read
+  return { stdout, ok: !error, code: error?.code ?? undefined, timedOut: error?.killed }
 }
 
 function parseStatus(xy: string): GitChange['status'] {
