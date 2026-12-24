@@ -877,7 +877,7 @@ describe('openAndReviewGenerations — boot reconciliation surface', () => {
       input({
         sessions: [
           sess({ name: 'c', status: 'crashed', statusEnteredAt: 'Tc', exitCode: 2 }),
-          sess({ name: 'i', status: 'idle', statusEnteredAt: 'Ti', spawnedBy: 'user:web' }),
+          sess({ name: 'i', status: 'idle', statusEnteredAt: 'Ti', spawnedBy: 'user:web', notice: 'Done.' }),
         ],
         tasks: [
           task({ id: 'd', state: 'done', stateEnteredAt: 'Td', agents: ['x'] }),

@@ -92,9 +92,16 @@ generation. Older normal idle history for the same session remains visible.
 crash/block while the server was down must surface. On startup the engine treats
 the current snapshot as truth for open ACT + current REVIEW, derives each
 generation id, and id-scans `events.jsonl`; missing events are appended
-idempotently. `interrupt` is set `true` only for a genuinely new live edge
-observed after boot (`liveEdgeGenerations` ∧ ¬`knownGenerations`) — never for a
-pre-existing / acked / boot-discovered condition, so a restart never re-toasts.
+idempotently. An idle session with no `notice` has no finished turn (it was only
+started or restored), so boot makes no "Your turn" for it. `interrupt` is set `true`
+only for a genuinely new live edge observed after boot — never for a pre-existing /
+acked / boot-discovered condition, so a restart never re-toasts.
+
+**One interrupt, at the edge.** A REVIEW interrupts in the pass that finds its edge or
+never: a later pin shows an old idle in Ready with no toast and no push. An ACT that its
+parent agent owns can still interrupt later, when it escalates. A task or a crash that
+the engine sees for the first time (a project is added, a task leaves the archive)
+does not interrupt when its edge is older than `OLD_EDGE_MS` (10 min).
 
 `attention-runtime.ts` wires the engine to the concrete fs readers
 (`readAllSessionsFromStateFiles` — a **hot** state-file read carrying

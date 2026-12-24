@@ -789,9 +789,10 @@ export function openAndReviewGenerations(input: ProjectionInput): {
   }
 
   // Current REVIEW conditions: owned-idle sessions + done tasks from the live
-  // snapshot (so a crash/idle present at boot ensures its event exists).
+  // snapshot (so a crash/idle present at boot ensures its event exists). An idle
+  // session with no notice has no finished turn: it was only started or restored.
   for (const s of input.sessions) {
-    if (s.status !== 'idle' || !s.statusEnteredAt) continue
+    if (s.status !== 'idle' || !s.statusEnteredAt || !s.notice) continue
     if (!idleNotifiable(s)) continue
     const pinned = isPinned(input.pins, s.project, s.name)
     const owner = ownerClass(s, pinned)
