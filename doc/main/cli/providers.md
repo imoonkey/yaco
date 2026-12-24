@@ -444,7 +444,7 @@ Both logs have the marks in the text of the message.
 
 `readChatPage(session, cursor?, onLog?)` in `providers/transcript.ts` reads the chat of a
 live session as `ChatItem`s: `user`, `assistant`, `thought`, `notice`, `info`, `recap`,
-`interrupted`, `turn_end`, `tool`, `tool_result`. An `info` is a line beside the
+`interrupted`, `turn_end`, `tool`, `tool_result`, `branch`. An `info` is a line beside the
 conversation: it starts, ends and answers nothing. `app/server` calls it in process through
 `yaco-cli/core/agent/transcript`. Provider differences end in
 `providers/transcript-items.ts` (one log line → 0..n items); `transcript-diff.ts` makes
@@ -472,11 +472,34 @@ results above 4000 characters keep the first 2500 and the last 1500, with the co
 what is missing. A diff that is too long loses the middle of its long lines, then
 whole lines; its counts are those of the whole change.
 
+**Left branches (Claude).** The log is a tree. A prompt that was taken back with Escape
+before any output, or rewound with a double Escape, stays in it. The next record then has
+the same parent, and all from the old prompt up to that record is not in the context of
+the agent. The reader does not remove it: a poll reads the new record when the old ones
+are already with the caller, and an older page is read after the newer ones. In its place,
+an item of a record that can leave a branch has a `parentId`, and the caller applies one
+rule: **an item with the `parentId` of an earlier `user` item drops all from that item up
+to itself.**
+
+| Case | `parentId` |
+|---|---|
+| `user` without a tool result, `system`, `attachment` | the parent of the record |
+| tool result, assistant | none. Parallel tool calls share parents, and all of them are in the conversation |
+| compaction | its `logicalParentUuid`: `/compact` can follow a prompt that was taken back |
+| the prompt that starts the first turn (`turnPosition` 1, 1) | a fixed name. After a rewind to the first prompt, Claude names the last record as the parent of the new one, as if nothing was left |
+| `attachment` / `session_cron_carry`, `system` / `informational` without text | the parent, on an item `branch` that draws nothing: a rewind can start with such a record |
+
+A backward page does not start inside a left branch: it goes on until it has the parent of
+its oldest such record, within the 8 MB. Without this the end of a left branch would show
+until the next page. In 2050 logs of 30 days the rule finds 275 left branches (largest
+1.2 MB) and drops no record that a shown one follows.
+
 **Codex rollouts.** When the user rewinds, Codex continues the session in a new file,
 `rollout-<time>-<sessionId>_<segmentId>.jsonl`, and stops writing to the old one.
 `resolveCodexLogPath` returns the newest, so the reader follows, under a new `logId`.
 The new file does not repeat the earlier conversation, and the reader does not show
-it. The path is not cached, because a cached one would hide the new segment; the
+it. A prompt that was stopped before any output stays in the log, and in the Codex
+terminal too. The path is not cached, because a cached one would hide the new segment; the
 directory walk stops at the newest match (0.3–2 ms for a session of the last week).
 
 **Claude records** (`isSidechain` skipped)
@@ -495,7 +518,8 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `system` / `local_command` | as a `user` record with that text |
 | `system` / `compact_boundary` | `notice` "Conversation compacted" |
 | `system` / `away_summary` | `recap` |
-| `system` / `informational` | `info`; none if empty (state of a plugin) |
+| `system` / `informational` | `info`; `branch` if empty (state of a plugin) |
+| `attachment` / `session_cron_carry` | `branch` |
 | `system` / `scheduled_task_fire` | `notice`: it starts a turn |
 | `system` / `turn_duration` | `turn_end` |
 | `attachment` / `read_truncation_notice` | `info` with the lines that were read |

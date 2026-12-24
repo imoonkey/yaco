@@ -21,7 +21,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-rewind.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -55,7 +55,14 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 
 **Merge rule.** A page is appended when its `logId` is that of the page held and its `start` is the offset that was asked for. If not, it replaces everything, and the list starts new: scroll, freeze and open rows are those of one content. This one rule covers `/clear`, a resume, a truncated log and a long sleep.
 
-**Page cache.** `pageCache.ts` keeps what a closed chat read last, in memory. The chat shows it at once when it opens again, and then reads what is newer; the merge rule decides if that is appended or replaces it. The cache holds about the newest 60 items of each chat, one page of the server, for the 10 chats that closed last. The cut is between two log records, so `start` stays the start of a line and an older page joins there. A page that a sent message waits on stays whole and is not dropped until the message is settled.
+**Left branches.** The chat shows what the agent has in its context. A prompt that was taken back or rewound in Claude stays in the log with all that came of it, and `liveItems` drops it for the drawing. -> See: [providers.md](../../cli/providers.md#chat-transcript)
+
+- The pages that are held keep every item. A left record still settles the message that it is of, ends the note after a Stop, and is the last event until a new one comes. The prompt history has the left prompts too, as that of the terminal does.
+- A branch goes away when the next prompt is in the log, not at the rewind: until then the log does not say it.
+- `liveItems` runs after the cut of the frozen tail. So a branch that is left while the user reads it stays until the user goes to the end of the list.
+- Codex goes on in a new log after a rewind, and the merge rule replaces the page.
+
+**Page cache.** `pageCache.ts` keeps what a closed chat read last, in memory. The chat shows it at once when it opens again, and then reads what is newer; the merge rule decides if that is appended or replaces it. The cache holds about the newest 60 items of each chat, one page of the server, for the 10 chats that closed last. The cut is between two log records, so `start` stays the start of a line and an older page joins there. It is at an item that is shown, not inside a left branch. A page that a sent message waits on stays whole and is not dropped until the message is settled.
 
 A cached page can be old: the log can be longer now, or another one. So Send, Stop and the 15 s of a sent message wait until the log was read once since the pane is on screen, and again when an older page shows that the log is another one. Each of them notes the log and its end, and an old end would let an older record settle a new message. Text and focus do not wait.
 
@@ -65,7 +72,7 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 
 **Edits.** `ToolDiff` draws the diff of the result in place of the input, in the colors of the diff view and with the signs. The row has the file name, then the folder, then the counts, so that a narrow row cuts the folder. A group of one call has them in its own row. A failed edit shows its error too.
 
-**Events.** `info` (a line beside the conversation) and `turn_end` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. `turn_end` is drawn as "Worked for 2m 14s · 14:05" from 10 s on.
+**Events.** `info` (a line beside the conversation), `turn_end` and `branch` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. `turn_end` is drawn as "Worked for 2m 14s · 14:05" from 10 s on.
 
 **Long prompts.** A user message above 600 characters or 8 lines is clipped to 8 drawn lines, with "Show all". The rule reads only the text, so the first layout is final. A sent bubble has the same rule.
 

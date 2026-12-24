@@ -20,13 +20,19 @@ import {
   parseClaudeLine,
   parseCodexLine,
   type ChatContent,
+  type LineLink,
   type LineParser,
 } from "./transcript-items.ts";
 
 export type { ChatContent, ToolAction } from "./transcript-items.ts";
 
-/** `key` is `<record byte offset>:<n>`, stable over all reads of one log. */
-export type ChatItem = { key: string; ts: string | null } & ChatContent;
+/** `key` is `<record byte offset>:<n>`, stable over all reads of one log.
+ *
+ *  A log can be a tree: after a rewind, or a prompt that was taken back, the next
+ *  record has the `parentId` of an earlier `user` item. All from that item up to the
+ *  record is a branch that was left. Pages contain it, because an older page and a
+ *  poll cannot know it; the caller drops it when it has both items. */
+export type ChatItem = { key: string; ts: string | null; parentId?: string } & ChatContent;
 
 export interface ChatPage {
   /** Identifies the log *file*; offsets of two different ids do not compare.
@@ -75,14 +81,16 @@ async function readBytes(file: FileHandle, from: number, to: number): Promise<Bu
   return buffer;
 }
 
-function itemsOf(record: Buffer, offset: number, parseLine: LineParser): ChatItem[] {
+function readRecord(record: Buffer, offset: number, parseLine: LineParser): LineLink & { items: ChatItem[] } {
   // A failed JSON parse per blank line would add up to seconds in a run of them.
-  if (!record.some((byte) => byte > SPACE)) return [];
-  const { ts, contents } = parseLine(record.toString("utf-8"));
-  return contents.map((content, n) => ({ key: `${offset}:${n}`, ts, ...content }));
+  if (!record.some((byte) => byte > SPACE)) return { items: [] };
+  const { ts, id, parentId, contents } = parseLine(record.toString("utf-8"));
+  const items = contents.map((content, n) => ({ key: `${offset}:${n}`, ts, ...(parentId && { parentId }), ...content }));
+  return { id, parentId, items };
 }
 
-/** The page that ends at the last line boundary at or before `limit`. */
+/** The page that ends at the last line boundary at or before `limit`. It does not start
+ *  inside a branch that was left: what is drawn of it would go away with the next page. */
 async function readBackward(file: FileHandle, limit: number, parseLine: LineParser): Promise<PageRange> {
   const newestFirst: ChatItem[][] = [];
   let itemCount = 0;
@@ -91,9 +99,12 @@ async function readBackward(file: FileHandle, limit: number, parseLine: LinePars
   let end = 0;
   /** The later parts of the record whose start is not found yet. */
   let rest: Buffer[] = [];
+  /** The record that the oldest one follows, until it is read. */
+  let parent: string | undefined;
 
   const takeRecord = (offset: number, head: Buffer): void => {
-    const items = itemsOf(rest.length === 0 ? head : Buffer.concat([head, ...rest]), offset, parseLine);
+    const { id, parentId, items } = readRecord(rest.length === 0 ? head : Buffer.concat([head, ...rest]), offset, parseLine);
+    if (id !== undefined && (parent === undefined || id === parent)) parent = parentId;
     rest = [];
     start = offset;
     itemCount += items.length;
@@ -111,7 +122,7 @@ async function readBackward(file: FileHandle, limit: number, parseLine: LinePars
       if (start === null) start = end = lo + i + 1;
       else takeRecord(lo + i + 1, chunk.subarray(i + 1, recordEnd));
       recordEnd = i;
-      if (itemCount >= PAGE_ITEMS) return page();
+      if (itemCount >= PAGE_ITEMS && parent === undefined) return page();
     }
     if (start !== null) {
       const head = chunk.subarray(0, recordEnd);
@@ -143,7 +154,7 @@ async function readForward(
   const items: ChatItem[] = [];
   let start = after - from;
   for (let nl = bytes.indexOf(NEWLINE, start); nl !== -1; nl = bytes.indexOf(NEWLINE, start)) {
-    for (const item of itemsOf(bytes.subarray(start, nl), from + start, parseLine)) items.push(item);
+    for (const item of readRecord(bytes.subarray(start, nl), from + start, parseLine).items) items.push(item);
     start = nl + 1;
   }
   return { items, start: after, end: from + start };

@@ -248,6 +248,42 @@ describe("log lookup", () => {
     }
   });
 
+  describe("a log that is a tree", () => {
+    const record = (uuid: string, parentUuid: string | null, type: string, content: unknown): string =>
+      `${JSON.stringify({ type, uuid, parentUuid, message: { content } })}\n`;
+    const reply = (uuid: string, parent: string) => record(uuid, parent, "assistant", [{ type: "text", text: uuid }]);
+    const turns = (from: number, count: number, parent: string) => Array.from({ length: count }, (_, i) => {
+      const n = from + i;
+      return record(`p${n}`, i === 0 ? parent : `a${n - 1}`, "user", `p${n}`) + reply(`a${n}`, `p${n}`);
+    }).join("");
+
+    it("gives the parent on what can leave a branch, in both directions", async () => {
+      writeFileSync(log, reply("a0", "r") + record("p1", "a0", "user", "helo") + record("p2", "a0", "user", "hello") + reply("a2", "p2"));
+      const { items, end } = await read();
+      expect(items.map((i) => [texts([i])[0], i.parentId])).toEqual([["a0", undefined], ["helo", "a0"], ["hello", "a0"], ["a2", undefined]]);
+      expect((await read({ after: 0 })).items).toEqual(items);
+      appendFileSync(log, record("p3", "a0", "user", "hello!"));
+      expect((await read({ after: end })).items).toMatchObject([{ text: "hello!", parentId: "a0" }]);
+    });
+
+    it("does not start a page inside a branch that was left", async () => {
+      // The 60 items of the newest page would end in the middle of the left branch.
+      writeFileSync(log, turns(0, 40, "r") + turns(40, 25, "a39") + turns(65, 20, "a39"));
+      const newest = await read();
+      expect(texts(newest.items).slice(0, 2)).toEqual(["a39", "p40"]);
+      expect(texts(newest.items)).toHaveLength(1 + 50 + 40);
+      const pages = await backwardPages();
+      expect(pages.flatMap((p) => p.items)).toEqual(await forwardParse(newest.end));
+    });
+
+    it("does not look for a parent past the budget of a page", async () => {
+      writeFileSync(log, user("old") + noise(9 * MB) + turns(0, 40, "r") + record("last", "gone", "user", "last"));
+      const newest = await read();
+      expect(newest.start).toBeGreaterThan(0);
+      expect(texts(newest.items)).toHaveLength(81);
+    });
+  });
+
   it("follows Codex to the segment that a rewind opens, under a new logId", async () => {
     const codex = session({ provider: "codex" });
     const first = `rollout-2026-12-14T01-00-00-${SESSION_ID}`;

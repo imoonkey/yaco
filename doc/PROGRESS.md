@@ -1,3 +1,10 @@
+## 2026-12-23: Chat shows only the branch that goes on
+
+- A Claude prompt that was taken back with Escape and corrected was in Chat two times. After a rewind, the left turns stayed. Now both are gone when the next prompt is in the log, as in the terminal. The first prompt of a session is covered too.
+- A page of the reader does not start inside a left branch. A reader who scrolled up keeps what is on the screen until the end of the list.
+- Codex has no such duplicate: it goes on in a new log after a rewind.
+- **Verification:** live Claude 2.1.357 and Codex 0.180.0, with the terminal as the reference. In 2050 real logs of 30 days, 275 left branches are dropped and no record of a live one.
+
 ## 2026-12-23: Questions are answered in Chat
 
 - When Claude or Codex asks a question, Chat shows it as a card: single select, multi select (Claude), several questions, and own words. "Send answer" presses the keys in the terminal. It works on a phone.

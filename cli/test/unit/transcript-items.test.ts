@@ -155,10 +155,10 @@ describe("claude records", () => {
 
   const system = (subtype: string, fields: object) => claude({ type: "system", subtype, isMeta: false, ...fields });
 
-  it("a message of Claude Code to the user is info, and one without text nothing", () => {
+  it("a message of Claude Code to the user is info, and one without text only a place in the tree", () => {
     expect(system("informational", { level: "warning", content: "Backgrounding after the current tool finishes…" }))
       .toEqual([{ kind: "info", text: "Backgrounding after the current tool finishes…" }]);
-    expect(system("informational", { level: "info", content: "", pluginRow: { plugin: "p", name: "state:kept" } })).toEqual([]);
+    expect(system("informational", { level: "info", content: "", pluginRow: { plugin: "p", name: "state:kept" } })).toEqual([{ kind: "branch" }]);
   });
 
   it("a scheduled task, which starts a turn", () => {
@@ -234,6 +234,46 @@ describe("claude records", () => {
     const notice = [{ kind: "notice", text: "Conversation compacted" }];
     expect(claude(boundary)).toEqual(notice);
     expect(claude({ ...boundary, isMeta: true })).toEqual(notice);
+  });
+
+  describe("the place in the tree", () => {
+    const link = (entry: object) => {
+      const { id, parentId } = parseClaudeLine(JSON.stringify({ uuid: "u", parentUuid: "p", ...entry }));
+      return { id, parentId };
+    };
+    const result = { type: "tool_result", tool_use_id: "t", content: "ok" };
+
+    it.each([
+      ["prompt", { type: "user", message: { content: "hi" } }],
+      ["line of the TUI", { type: "system", subtype: "informational", content: "" }],
+      ["attachment", { type: "attachment", attachment: { type: "session_cron_carry" } }],
+      ["compaction", { type: "system", subtype: "compact_boundary", parentUuid: null, logicalParentUuid: "p" }],
+    ])("%s: it can leave a branch", (_name, entry) => {
+      expect(link(entry)).toEqual({ id: "u", parentId: "p" });
+    });
+    it.each([
+      ["tool result, because parallel ones share parents", { type: "user", message: { content: [result] } }],
+      ["tool result with text", { type: "user", message: { content: [result, { type: "text", text: "no" }] } }],
+      ["reply", { type: "assistant", message: { content: [] } }],
+      ["first record", { type: "user", parentUuid: null, message: { content: "hi" } }],
+    ])("%s: it cannot", (_name, entry) => {
+      expect(link(entry)).toEqual({ id: "u", parentId: undefined });
+    });
+    it("a first prompt that is sent again: the same place as the one before, whatever the log names as its parent", () => {
+      const prompt = (parentUuid: string | null, promptIndex: number, turnIndex: number, extra = {}) =>
+        link({ type: "user", parentUuid, turnPosition: { promptIndex, turnIndex }, message: { content: "hi" }, ...extra }).parentId;
+      expect(prompt(null, 1, 1)).toBeTypeOf("string");
+      expect(prompt("last", 1, 1)).toBe(prompt(null, 1, 1));
+      expect(prompt("last", 2, 2)).toBe("last");
+      expect(prompt("last", 1, 2)).toBe("last"); // A message or notice within the first prompt.
+      expect(prompt("last", 1, 1, { isCompactSummary: true })).toBe("last");
+    });
+    it("none for a record of a sub-agent", () => {
+      expect(link({ type: "user", isSidechain: true, message: { content: "hi" } })).toEqual({ id: undefined, parentId: undefined });
+    });
+    it("a record with no text that a rewind can start with", () => {
+      expect(claude({ type: "attachment", attachment: { type: "session_cron_carry" } })).toEqual([{ kind: "branch" }]);
+    });
   });
 
   it("nothing from other, malformed and surprising records", () => {

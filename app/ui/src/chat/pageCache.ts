@@ -1,7 +1,7 @@
 // What a closed chat keeps of its log, so that it is drawn at once when it opens again.
 // -> See: doc/main/app/ui/chat-view.md
 import { getChatSession, updateChatSession } from './sessionStore'
-import { offsetOf, type Transcript } from './transcript'
+import { liveItems, offsetOf, type Transcript } from './transcript'
 
 /** About one page of the server. */
 const KEPT_ITEMS = 60
@@ -11,9 +11,10 @@ const KEPT_CHATS = 10
 let closed: string[] = []
 
 /** The newest items of `page`. It is cut between two log records: `start` is then the
- *  start of a line, where an older page can end. */
+ *  start of a line, where an older page can end. The first is a live one: the prompt
+ *  that shows that a branch was left must not be cut off from the rest of it. */
 export function newestPart(page: Transcript): Transcript {
-  const oldest = page.items.at(-KEPT_ITEMS)
+  const oldest = liveItems(page.items).at(-KEPT_ITEMS)
   if (!oldest) return page
   const start = offsetOf(oldest)
   const items = page.items.filter(item => offsetOf(item) >= start)

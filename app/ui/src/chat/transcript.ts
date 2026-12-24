@@ -4,11 +4,12 @@
 
 export type ToolAction = 'run' | 'edit' | 'read' | 'other'
 
-/** `key` is `<byte offset of the log record>:<n>`, the same in every read. */
-export type ChatItem = { key: string; ts: string | null } & (
+/** `key` is `<byte offset of the log record>:<n>`, the same in every read. An item that
+ *  can leave a branch of the conversation has the id of the record that it follows. */
+export type ChatItem = { key: string; ts: string | null; parentId?: string } & (
   | { kind: 'user' | 'assistant' | 'notice' | 'recap' | 'info'; text: string }
   | { kind: 'thought'; text: string }
-  | { kind: 'interrupted' }
+  | { kind: 'interrupted' | 'branch' }
   | { kind: 'turn_end'; durationMs: number }
   | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; input: string; path?: string }
   | { kind: 'tool_result'; callId: string; text: string; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
@@ -24,7 +25,7 @@ type ItemOf<K extends ChatItem['kind']> = ChatItem & { kind: K }
 type ToolItem = ItemOf<'tool'>
 type ToolResultItem = ItemOf<'tool_result'>
 export type ThoughtItem = ItemOf<'thought'>
-export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem | ThoughtItem>
+export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem | ThoughtItem | ItemOf<'branch'>>
 
 /** A byte range of one log. `logId` names the log file and is null while the
  *  session has none; offsets of two logs do not compare. `start === 0` means
@@ -38,9 +39,9 @@ export interface ChatPage {
 
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)
 
-/** A line beside the conversation, or the end of a turn, is no event of it: it answers
+/** A line beside the conversation, the end of a turn, or a new branch is no event of it: it answers
  *  nothing, and what was the last event before it still is. */
-const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end'
+const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end' && item.kind !== 'branch'
 
 export const lastEvent = (page: ChatPage): ChatItem | undefined => page.items.findLast(isEvent)
 
@@ -91,6 +92,27 @@ export function mergeOlder(held: Transcript, page: ChatPage): Transcript | null 
   return { ...held, items: [...page.items, ...held.items], start: page.start }
 }
 
+/** What the agent has in its context. A prompt that was taken back or rewound stays in the
+ *  log, with all that came of it, until an item that follows the same record: there the
+ *  conversation goes on. For drawing only: a left record still proves that a sent
+ *  message arrived. */
+export function liveItems(items: ChatItem[]): ChatItem[] {
+  const live: ChatItem[] = []
+  /** The place in `live` of the prompt after each record. */
+  const prompts = new Map<string, number>()
+  for (const item of items) {
+    const { kind, parentId } = item
+    if (parentId !== undefined) {
+      const at = prompts.get(parentId)
+      if (at !== undefined && live[at]?.parentId === parentId) live.length = at
+      if (kind === 'user') prompts.set(parentId, live.length)
+      else prompts.delete(parentId)
+    }
+    if (kind !== 'branch') live.push(item)
+  }
+  return live
+}
+
 // --- Blocks -----------------------------------------------------------------
 
 export interface ToolCall {
@@ -119,7 +141,7 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
 
   const blocks: ChatBlock[] = []
   for (const item of items) {
-    if (item.kind === 'tool_result') continue
+    if (item.kind === 'tool_result' || item.kind === 'branch') continue
     if (item.kind === 'turn_end' && item.durationMs < TURN_END_MIN_MS) continue
     if (item.kind !== 'tool' && item.kind !== 'thought') {
       blocks.push({ kind: 'message', key: item.key, item })
@@ -261,7 +283,8 @@ export interface FrozenTail {
 export function visibleTail(page: ChatPage, sent: SentMessage[], frozen: FrozenTail | null): {
   items: ChatItem[]; sent: SentMessage[]; hasNew: boolean
 } {
-  if (!frozen) return { items: page.items, sent, hasNew: false }
-  const items = page.items.filter(item => offsetOf(item) < frozen.end)
-  return { items, sent: frozen.sent, hasNew: items.length < page.items.length }
+  if (!frozen) return { items: liveItems(page.items), sent, hasNew: false }
+  // Cut first: a branch that is left after the freeze stays in what the user reads.
+  const items = liveItems(page.items.filter(item => offsetOf(item) < frozen.end))
+  return { items, sent: frozen.sent, hasNew: page.items.some(item => item.kind !== 'branch' && offsetOf(item) >= frozen.end) }
 }

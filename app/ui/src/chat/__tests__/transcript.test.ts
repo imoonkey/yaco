@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  callsOf, isAnswered, lastEvent, mergeNewer, openTurnStart, mergeOlder, toBlocks, toolGroupLabel, unsettled, visibleTail,
+  callsOf, isAnswered, lastEvent, liveItems, mergeNewer, openTurnStart, mergeOlder, toBlocks, toolGroupLabel, unsettled, visibleTail,
   type ChatItem, type ChatPage, type SentMessage, type ToolAction, type ToolCall, type Transcript,
 } from '../transcript'
 
@@ -15,6 +15,67 @@ const turnEnd = (offset: number, durationMs = 60_000): ChatItem => ({ key: `${of
 const page = (start: number, end: number, items: ChatItem[], logId: string | null = 'log'): ChatPage => ({ logId, start, end, items })
 
 const held = (...args: Parameters<typeof page>): Transcript => ({ ...page(...args), epoch: 7 })
+
+/** `item` as a record that follows the record `parentId`. */
+const after = (parentId: string, item: ChatItem): ChatItem => ({ ...item, parentId })
+const reply = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'assistant', text: `a${offset}` })
+const branch = (offset: number, parentId: string): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'branch', parentId })
+const offsets = (items: ChatItem[]) => items.map(item => Number.parseInt(item.key, 10))
+
+describe('live items', () => {
+  const first = [after('r', user(0)), reply(10)]
+  it.each<[string, ChatItem[], number[]]>([
+    ['a prompt that was corrected before any output', [after('x', user(20)), after('x', user(30)), reply(40)], [0, 10, 30, 40]],
+    ['a prompt that was corrected two times', [after('x', user(20)), after('x', user(30)), after('x', user(40))], [0, 10, 40]],
+    ['a rewind of several turns', [after('x', user(20)), reply(30), after('y', user(40)), tool(50, 'c'), result(60, 'c'), after('z', interrupted(70)), after('x', user(80)), reply(90)], [0, 10, 80, 90]],
+    ['a rewind inside a branch that a second one leaves', [after('x', user(20)), after('y', user(30)), after('y', user(40)), after('x', user(50))], [0, 10, 50]],
+    ['a prompt that was taken back before a line of the TUI', [after('x', user(20)), after('x', info(30)), after('i', user(40))], [0, 10, 30, 40]],
+    ['a rewind whose first record has no text', [after('x', user(20)), reply(30), branch(40, 'x'), after('b', user(50))], [0, 10, 50]],
+  ])('drops %s', (_name, items, live) => {
+    expect(offsets(liveItems([...first, ...items]))).toEqual(live)
+  })
+  it.each<[string, ChatItem[]]>([
+    ['a line that has the parent of another line', [after('x', info(20)), after('x', user(30))]],
+    ['a prompt after a line that took the place of a prompt', [after('x', info(20)), after('x', turnEnd(30))]],
+    ['items with no parent, as those of Codex', [user(20), user(30)]],
+    ['a prompt whose sibling is not loaded', [after('x', user(20))]],
+  ])('keeps %s', (_name, items) => {
+    expect(liveItems([...first, ...items])).toEqual([...first, ...items])
+  })
+  it('keeps a line that took the place of a prompt', () => {
+    expect(offsets(liveItems([after('x', user(0)), after('x', info(10)), after('x', user(20))]))).toEqual([10, 20])
+  })
+  it('drops nothing live for a prompt that follows a left one', () => {
+    const items = [...first, after('x', user(20)), after('y', user(30)), after('x', user(40)), reply(50), after('y', user(60))]
+    expect(offsets(liveItems(items))).toEqual([0, 10, 40, 50, 60])
+  })
+  it('gives the same over any page border', () => {
+    const all = [...first, after('x', user(20)), reply(30), after('x', user(40))]
+    let read = held(40, 50, [all[4]!])
+    read = mergeOlder(read, page(20, 40, all.slice(2, 4)))!
+    read = mergeOlder(read, page(0, 20, all.slice(0, 2)))!
+    expect(offsets(liveItems(read.items))).toEqual([0, 10, 40])
+  })
+  it('settles a message that was taken back, and not the one after it', () => {
+    const sentAt = (id: number, text: string, at: number): SentMessage => ({ id, text, state: 'pending', queued: false, logId: 'log', after: at })
+    const now = page(0, 50, [...first, after('x', user(20, 'helo')), after('x', user(30, 'hello'))])
+    expect(unsettled([sentAt(1, 'helo', 20), sentAt(2, 'hello', 25)], now)).toEqual([])
+    const same = page(0, 30, [...first, after('x', user(20, 'hi'))])
+    expect(unsettled([sentAt(1, 'hi', 20), sentAt(2, 'hi', 25)], same).map(m => m.id)).toEqual([2])
+  })
+  it('does not change what the user reads after a freeze', () => {
+    const now = page(0, 50, [...first, after('x', user(20)), reply(30), after('x', user(40))])
+    const read = visibleTail(now, [], { end: 40, sent: [] })
+    expect(offsets(read.items)).toEqual([0, 10, 20, 30])
+    expect(read.hasNew).toBe(true)
+    expect(offsets(visibleTail(now, [], null).items)).toEqual([0, 10, 40])
+  })
+  it('has nothing new to show for a branch alone, and it is no event', () => {
+    const now = page(0, 50, [...first, after('x', user(20)), branch(30, 'x')])
+    expect(visibleTail(now, [], { end: 30, sent: [] }).hasNew).toBe(false)
+    expect(lastEvent(now)?.key).toBe('20:0')
+  })
+})
 
 describe('page merge', () => {
   const now = held(100, 200, [user(100)])

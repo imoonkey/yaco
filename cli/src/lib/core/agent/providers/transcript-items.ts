@@ -21,6 +21,8 @@ type TextKind = "user" | "assistant" | "notice" | "recap" | "thought" | "info";
 export type ChatContent =
   | { kind: TextKind; text: string }
   | { kind: "interrupted" }
+  /** Draws nothing. The conversation goes on from `parentId` of its item. */
+  | { kind: "branch" }
   /** The turn before it is over, after `durationMs` of work. */
   | { kind: "turn_end"; durationMs: number }
   | {
@@ -43,7 +45,16 @@ interface ResultFacts {
   durationMs?: number;
 }
 
-export interface LineContent {
+/** The place of a record in a log that is a tree. */
+export interface LineLink {
+  id?: string;
+  /** What it follows: the id of a record, or a fixed name for the start of the log.
+   *  Absent when the record cannot leave a branch: parallel tool results share
+   *  parents too, and all of them are in the conversation. */
+  parentId?: string;
+}
+
+export interface LineContent extends LineLink {
   ts: string | null;
   contents: ChatContent[];
 }
@@ -52,18 +63,19 @@ export type LineParser = (line: string) => LineContent;
 
 const SUMMARY_MAX = 160;
 const COMPACTED: ChatContent = { kind: "notice", text: "Conversation compacted" };
+const BRANCH: ChatContent = { kind: "branch" };
 
 /** Provider JSON is external input with no schema: optional fields are read as
  *  possibly absent, and a record without a field that an item needs throws
  *  inside `lineParser`, which turns it into "no items". */
 type Json = any;
 
-function lineParser(contentsOf: (entry: Json) => ChatContent[]): LineParser {
+function lineParser(contentsOf: (entry: Json) => ChatContent[], linkOf: (entry: Json) => LineLink = () => ({})): LineParser {
   return (line) => {
     try {
       const entry = JSON.parse(line);
       const ts = typeof entry.timestamp === "string" ? entry.timestamp : null;
-      return { ts, contents: contentsOf(entry) };
+      return { ts, ...linkOf(entry), contents: contentsOf(entry) };
     } catch {
       return { ts: null, contents: [] };
     }
@@ -255,6 +267,10 @@ function claudeAttachment(attachment: Json): ChatContent[] {
       return attachment.isMeta ? [] : claudeUserText(userText(attachment.prompt));
     case "read_truncation_notice":
       return truncatedRead(required(attachment.banner));
+    // After a rewind it can come before the new prompt, and is then the record that
+    // has the parent of the old one.
+    case "session_cron_carry":
+      return [BRANCH];
     default:
       return [];
   }
@@ -266,8 +282,10 @@ function claudeSystem(e: Json): ChatContent[] {
       return message("recap", blockText(e.content));
     case "local_command":
       return claudeUserText(blockText(e.content));
-    case "informational":
-      return message("info", stripAnsi(blockText(e.content)));
+    case "informational": {
+      const info = message("info", stripAnsi(blockText(e.content)));
+      return info.length > 0 ? info : [BRANCH];
+    }
     case "scheduled_task_fire":
       return message("notice", blockText(e.content));
     case "turn_duration":
@@ -275,6 +293,24 @@ function claudeSystem(e: Json): ChatContent[] {
     default:
       return [];
   }
+}
+
+/** After a rewind to the first prompt, the log names the last record as the parent of the
+ *  new one, as if nothing was left. Only the turn number says that it is the first again. */
+const FIRST_TURN = "first-turn";
+
+function startsFirstTurn(e: Json): boolean {
+  return e.type === "user" && !e.isCompactSummary && e.turnPosition?.promptIndex === 1 && e.turnPosition.turnIndex === 1;
+}
+
+function claudeLink(e: Json): LineLink {
+  if (e.isSidechain || typeof e.uuid !== "string") return {};
+  const content = e.message?.content;
+  const canLeave = e.type === "system" || e.type === "attachment"
+    || (e.type === "user" && !(Array.isArray(content) && content.some((b) => b?.type === "tool_result")));
+  // A compaction starts a new tree, and names the record that it follows elsewhere.
+  const parentId = startsFirstTurn(e) ? FIRST_TURN : e.parentUuid ?? e.logicalParentUuid;
+  return { id: e.uuid, ...(canLeave && typeof parentId === "string" && { parentId }) };
 }
 
 function claudeContents(e: Json): ChatContent[] {
@@ -460,5 +496,5 @@ function codexContents(e: Json): ChatContent[] {
   }
 }
 
-export const parseClaudeLine: LineParser = lineParser(claudeContents);
+export const parseClaudeLine: LineParser = lineParser(claudeContents, claudeLink);
 export const parseCodexLine: LineParser = lineParser(codexContents);

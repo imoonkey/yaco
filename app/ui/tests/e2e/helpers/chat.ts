@@ -25,6 +25,8 @@ export class FakeSession {
   private sessionId: string
   private readonly path: string
   private n = 0
+  /** What the next record of a Claude log follows, when that is not the last one. */
+  private parent: number | null = null
 
   constructor(project: FixtureProject, provider: Provider) {
     requireEphemeralHome() // Before the first write: a real home gets no fixture logs.
@@ -103,10 +105,19 @@ export class FakeSession {
     execFileSync('tmux', ['send-keys', '-t', `=${this.name}:`, ...keys])
   }
 
+  /** The number of the last event. */
+  get last(): number { return this.n - 1 }
+
+  /** A rewind of Claude: the next event follows event `n`, and all since then is left. */
+  rewindTo(n: number): void { this.parent = n }
+
   /** Append one event to the log, as the agent would. */
   write<E extends EventName>(event: E, ...args: Parameters<(typeof RECORDS)['claude'][E]> extends [number, ...infer Rest] ? Rest : never): void {
     const make = RECORDS[this.provider][event] as (n: number, ...rest: unknown[]) => object[]
-    appendFileSync(this.log, toLines(make(this.n++, ...args)))
+    const records = make(this.n++, ...args)
+    if (this.parent !== null) records[0] = { ...records[0], parentUuid: `uuid-${this.parent}` }
+    this.parent = null
+    appendFileSync(this.log, toLines(records))
   }
 
   dispose(): void {

@@ -25,6 +25,14 @@ describe('newestPart', () => {
     const older = { logId: 'log', items: records(40), start: 0, end: 400 }
     expect(mergeOlder(cut, older)!.items).toEqual(records(100))
   })
+  it('does not start inside a branch that was left', () => {
+    const prompt = (n: number): ChatItem => ({ key: `${n * 10}:0`, ts: null, kind: 'user', text: `p${n}`, parentId: 'x' })
+    const items = [...records(30), prompt(30), ...records(80).slice(31), prompt(80), ...records(100).slice(81)]
+    const cut = newestPart(pageOf(items)) // 20 live ones from the new prompt on, so 40 before the left one, of 30.
+    expect(cut.start).toBe(0)
+    const longer = [...records(80), prompt(80), ...records(130).slice(81), prompt(130), ...records(150).slice(131)]
+    expect(newestPart(pageOf(longer)).start).toBe(400)
+  })
   it('never cuts a record in two', () => {
     const items = [...record(0), ...record(1, 5), ...records(60).slice(2)] // 58 single items after the 5.
     const cut = newestPart(pageOf(items))
