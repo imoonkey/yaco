@@ -587,6 +587,8 @@ describe("codex records", () => {
     expect(cwdOf({ type: "exec_command_end", call_id: "c", command: ["ls"], cwd: "/r/sub", exit_code: 0 })).toBe("/r/sub");
     expect(cwdOf({ type: "agent_message", message: "See a.ts" })).toBeNull();
     expect(cwdOf({ type: "user_message", message: "Go" })).toBeUndefined();
+    const repeated = { timestamp: TS, type: "response_item", payload: { type: "agent_message", content: [] } };
+    expect(parseCodexLine(JSON.stringify(repeated))).not.toHaveProperty("cwd");
   });
 
   it("a web search without a query says what it did", () => {

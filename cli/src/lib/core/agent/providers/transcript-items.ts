@@ -532,8 +532,9 @@ const CODEX_OLD_ITEMS = new Map<string, object>([
   ["context_compacted", { type: "ContextCompaction" }],
 ]);
 
-/** The item that an event completes, if any. */
-function codexItemOf(payload: Json): Json {
+/** The item that a record completes, if any. */
+function codexItemOf({ type, payload }: Json): Json {
+  if (type !== "event_msg") return undefined;
   if (payload?.type === "item_completed") return payload.item;
   const old = CODEX_OLD_ITEMS.get(payload?.type);
   if (!old) return undefined;
@@ -544,7 +545,7 @@ function codexItemOf(payload: Json): Json {
 function codexContents(e: Json): ChatContent[] {
   if (e.type !== "event_msg") return [];
   const payload = e.payload;
-  const item = codexItemOf(payload);
+  const item = codexItemOf(e);
   if (item) return codexItem(item);
   switch (payload?.type) {
     case "task_complete":
@@ -563,7 +564,7 @@ function codexContents(e: Json): ChatContent[] {
 const CODEX_TEXTS = new Set(["AgentMessage", "Plan", "Reasoning"]);
 
 function codexLink(e: Json): LineLink {
-  const item = codexItemOf(e.payload);
+  const item = codexItemOf(e);
   if (CODEX_TEXTS.has(item?.type)) return { cwd: null };
   return item?.type === "CommandExecution" && typeof item.cwd === "string" ? { cwd: localPath(item.cwd) } : {};
 }
