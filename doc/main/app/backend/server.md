@@ -24,7 +24,7 @@ Hono-based Node.js backend serving HTTP API, terminal and voice WebSockets, SSE 
 
 | Layer | Tech |
 |-------|------|
-| Runtime | Node.js 22 + tsx |
+| Runtime | Node.js (24.15 or later) + tsx |
 | Framework | Hono (HTTP via @hono/node-server) |
 | WebSocket | ws (on same HTTP server) |
 | Terminal | node-pty 1.0 (PTY for tmux attach clients) |
@@ -133,12 +133,6 @@ instantiates that AudioWorklet only when a caller supplies a PCM sink. It
 converts mono input into bounded PCM16 frames. The one-argument capture path
 fetches no worklet and creates no `AudioContext`; worklet failure therefore
 does not disable MediaRecorder capture.
-
-The former self-hosted Silero/onnxruntime VAD (`/assets/vad/<version>/`, ~13
-MB, copied via `viteStaticCopy`, with `.wasm`/`.onnx` MIME entries) remains
-removed. Nothing under `/assets/vad/` is served, and `MIME_TYPES` no longer
-carries `.wasm`/`.onnx`.
-
 
 ## Environment Variables
 
