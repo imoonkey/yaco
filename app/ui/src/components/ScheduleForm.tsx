@@ -51,8 +51,11 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
 
   const save = (e: FormEvent) => {
     e.preventDefault()
-    const input = { name, project, provider, prompt, cron: toCron(when), enabled: schedule?.enabled ?? true }
-    void submit(() => (schedule ? updateSchedule(schedule.id, input) : createSchedule(input)))
+    const input = { name, project, provider, prompt, cron: toCron(when) }
+    if (!schedule) return void submit(() => createSchedule({ ...input, enabled: true }))
+    const changes = Object.fromEntries(Object.entries(input).filter(([key, value]) => value !== schedule[key as keyof typeof input]))
+    if (Object.keys(changes).length === 0) return onDone()
+    void submit(() => updateSchedule(schedule.id, changes))
   }
 
   return (

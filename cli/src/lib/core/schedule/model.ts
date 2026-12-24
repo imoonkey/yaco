@@ -42,6 +42,7 @@ function parseFields(value: unknown): ScheduleInput | string {
   if (typeof name !== "string" || !NAME.test(name)) {
     return 'the name must have 1 to 40 letters, digits, "-" or "_", and start with a letter or a digit';
   }
+  if (UUID.test(name)) return "the name must not look like an id";
   if (typeof enabled !== "boolean") return "enabled must be true or false";
   if (typeof project !== "string") return "project required";
   if (typeof provider !== "string") return "provider required";

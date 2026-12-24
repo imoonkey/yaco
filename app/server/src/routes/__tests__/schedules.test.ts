@@ -44,15 +44,15 @@ describe('/api/schedules', () => {
   it('makes each change through the CLI', async () => {
     expect(await (await send('POST', '/', INPUT)).json()).toEqual({ id: 'x' })
     await send('POST', '/', { ...INPUT, enabled: false })
-    await send('PUT', '/x', INPUT)
-    await send('PUT', '/x', { ...INPUT, enabled: false })
+    await send('PATCH', '/x', { ...INPUT, prompt: '--x' })
+    await send('PATCH', '/x', { enabled: false })
     await send('DELETE', '/x')
     await send('POST', '/--due=now/run')
     expect(args()).toEqual([
       ['schedule', 'add', ...FLAGS, '--json', '--', 'triage'],
       ['schedule', 'add', ...FLAGS, '--off', '--json', '--', 'triage'],
-      ['schedule', 'set', '--name=triage', ...FLAGS, '--on', '--json', '--', 'x'],
-      ['schedule', 'set', '--name=triage', ...FLAGS, '--off', '--json', '--', 'x'],
+      ['schedule', 'set', '--name=triage', ...FLAGS.map((flag) => (flag === '--prompt=look' ? '--prompt=--x' : flag)), '--on', '--json', '--', 'x'],
+      ['schedule', 'set', '--off', '--json', '--', 'x'],
       ['schedule', 'rm', '--json', '--', 'x'],
       ['schedule', 'run', '--json', '--', '--due=now'],
     ])
@@ -76,7 +76,9 @@ describe('/api/schedules', () => {
     const headers = { 'content-type': 'application/json' }
     expect((await scheduleRoutes.request('/', { method: 'POST', headers, body: '{' })).status).toBe(400)
     expect((await send('POST', '/', { ...INPUT, project: 3 })).status).toBe(400)
-    expect((await send('PUT', '/x', { ...INPUT, cron: 'x' })).status).toBe(400)
+    for (const change of [{ cron: 3 }, { prompt: 'a\0b' }, { due: 'now' }, { enabled: 'yes' }]) {
+      expect((await send('PATCH', '/x', change)).status).toBe(400)
+    }
     expect(yaco).not.toHaveBeenCalled()
   })
 

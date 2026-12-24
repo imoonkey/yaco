@@ -4,6 +4,7 @@
  *  that minute, so "Run now", the CLI and the timer start one session in a minute, also
  *  after a restart. A missed time is lost. */
 
+import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -40,11 +41,12 @@ async function claim(id: string, minute: number): Promise<void> {
 }
 
 async function start(schedule: Schedule, now: Date): Promise<RunResult> {
-  const project = readProjects().find((p) => p.name === schedule.project);
-  if (!project) return { error: `project "${schedule.project}" not found` };
   const two = (value: number) => String(value).padStart(2, "0");
   const stamp = `${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}`;
   try {
+    const project = readProjects().find((p) => p.name === schedule.project);
+    if (!project) throw new Error(`project "${schedule.project}" not found`);
+    if (!existsSync(project.path)) throw new Error(`the folder of project "${project.name}" is gone: ${project.path}`);
     const { handle, createdAt } = await startSession(
       schedule.provider, `${schedule.name}-${stamp}`, project.path, schedule.prompt,
     );

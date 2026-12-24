@@ -101,6 +101,16 @@ function viewOf(schedule: Schedule, last: Run | null, sessions: RunSession[], no
   };
 }
 
+/** One schedule, whatever state the runs of the others are in. */
+export async function readScheduleView(
+  schedule: Schedule, now: Date, readSessions: () => RunSession[],
+): Promise<ScheduleView> {
+  const last = await readLastRun(schedule.id);
+  return viewOf(schedule, last, readSessions(), now);
+}
+
+export const localTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 /** All schedules, for the dialog and for `yaco schedule list`. `readSessions` runs after the
  *  read of the runs, so the session of a run is in its answer. */
 export async function readScheduleList(
@@ -111,7 +121,7 @@ export async function readScheduleList(
   const runs = await Promise.all(schedules.map(({ id }) => readLastRun(id)));
   const sessions = await readSessions();
   return {
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timeZone: localTimeZone(),
     schedules: schedules.map((schedule, index) => viewOf(schedule, runs[index] ?? null, sessions, now)),
   };
 }

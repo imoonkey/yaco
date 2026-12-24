@@ -417,7 +417,7 @@ async function startWithHandle(
   const deadline = Date.now() + STATE_POLL_TIMEOUT_MS
   while (Date.now() < deadline) {
     if (exitCode !== null && exitCode !== 0) {
-      throw new Error(`yaco agent start exit ${exitCode}: ${stderr}`)
+      throw new Error(`yaco agent start exit ${exitCode}: ${parseFailureEnvelope(stderr.trim())?.message ?? stderr}`)
     }
     const state = await readSessionState(handle)
     // A start of another process can take the handle after the check. A resume can tell.

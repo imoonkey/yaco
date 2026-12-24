@@ -24,7 +24,7 @@ afterAll(() => {
 
 beforeEach(() => {
   process.env.YACO_HOME = mkdtempSync(join(home, 'case-'))
-  writeFileSync(join(process.env.YACO_HOME, 'projects.json'), JSON.stringify([{ id: 'demo', path: '/demo' }]))
+  writeFileSync(join(process.env.YACO_HOME, 'projects.json'), JSON.stringify([{ id: 'demo', path: home }]))
   fake.states = []
   fake.start.mockReset().mockImplementation(async (_provider: string, handle: string) => {
     const state = { handle, createdAt: `created-${handle}`, status: 'processing' }
@@ -44,7 +44,7 @@ describe('runDue', () => {
   it('starts a session that is due, in its project', async () => {
     await entry()
     await runDue(NINE)
-    expect(fake.start.mock.calls).toEqual([['claude', 'triage-1224-0900', '/demo', 'look']])
+    expect(fake.start.mock.calls).toEqual([['claude', 'triage-1224-0900', home, 'look']])
     expect(await lastRun()).toMatchObject({ at: new Date('2026-12-24T09:00').toISOString(), project: 'demo', session: 'triage-1224-0900' })
   })
 
@@ -110,6 +110,21 @@ describe('runDue', () => {
     await runDue(NINE)
     expect(fake.start).not.toHaveBeenCalled()
     expect((await lastRun())?.error).toBe('project "demo" not found')
+  })
+
+  it('gives an error when the folder of the project is gone', async () => {
+    writeFileSync(join(process.env.YACO_HOME!, 'projects.json'), JSON.stringify([{ id: 'demo', path: join(home, 'none') }]))
+    await entry()
+    await runDue(NINE)
+    expect(fake.start).not.toHaveBeenCalled()
+    expect((await lastRun())?.error).toContain('the folder of project "demo" is gone')
+  })
+
+  it('keeps the error of a project list that cannot be read', async () => {
+    const { id } = await entry()
+    writeFileSync(join(process.env.YACO_HOME!, 'projects.json'), '{')
+    expect((await runSchedule(id, NINE)).error).toBeTruthy()
+    expect((await lastRun())?.error).toBeTruthy()
   })
 
   it('starts one session when two processes have the same minute', async () => {

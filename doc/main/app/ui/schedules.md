@@ -38,7 +38,7 @@ The form has presets (hourly, daily, weekdays, weekly) and a cron text for all o
 - While the last run is `starting`, `processing` or `blocked`, a new run is skipped, and the row says so. An idle session does not block. "Run now" and `yaco schedule run` obey the same rule.
 - One schedule starts at most one session in a minute, also after a restart.
 - Just before a start, the schedule is read again: one that is deleted, turned off or moved to another time in the meantime does not start.
-- Changes and claims hold one lock, so changes of the dialog and of the CLI at the same moment all stay, and two servers or a "Run now" in the same minute start one session.
+- Changes and claims hold one lock, and the dialog sends only the fields that the user changed. So changes of the dialog and of the CLI to different fields all stay, the last change of one field wins, and two servers or a "Run now" in the same minute start one session.
 - Two schedules with the same name that start in the same second from two processes can both link to one of the two sessions.
 - A run that is due while the server is down, or while the computer sleeps, is lost. A start that fails is not tried again.
 - "Run now" also works for a schedule that is off.

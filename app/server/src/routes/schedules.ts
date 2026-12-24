@@ -3,7 +3,7 @@
 
 import { Hono, type Context } from 'hono'
 import { CliError, ErrCode } from 'yaco-cli/core/errors'
-import { checkScheduleInput, readScheduleList, type ScheduleView } from 'yaco-cli/core/schedule'
+import { checkScheduleInput, readScheduleList, type ScheduleInput, type ScheduleView } from 'yaco-cli/core/schedule'
 import { readStateFiles, runYacoJson, YacoCommandError } from '../lib/agent'
 import { emitRefresh } from '../lib/notify'
 import { fail } from '../lib/response'
@@ -14,12 +14,14 @@ const CHANGE_TIMEOUT_MS = 10_000
 /** A start takes 10 s at most, and it takes the lock two times. */
 const RUN_TIMEOUT_MS = 30_000
 
+const TEXT_FIELDS = new Set(['name', 'project', 'provider', 'prompt', 'cron'])
+
 const app = new Hono()
 
 app.onError((err, c) => {
   const code = err instanceof CliError || err instanceof YacoCommandError ? err.code : undefined
   const message = err instanceof YacoCommandError ? err.reason : err.message
-  if (code === ErrCode.INVALID) return fail(c, 400, message)
+  if (code === ErrCode.INVALID || code === ErrCode.USAGE) return fail(c, 400, message)
   if (code === ErrCode.NOT_FOUND) return fail(c, 404, message)
   if (code === ErrCode.CONFLICT) return fail(c, 409, message)
   console.error('[schedules]', err)
@@ -27,13 +29,24 @@ app.onError((err, c) => {
 })
 
 // A schedule starts an agent with the rights of the user.
-app.on(['POST', 'PUT', 'DELETE'], '*', requireJson)
+app.on(['POST', 'PATCH', 'DELETE'], '*', requireJson)
 
-/** The flags for the schedule in the body, but not its name. As `--key=value`, a text is
- *  never a flag. */
-async function bodyOf(c: Context): Promise<{ name: string; enabled: boolean; flags: string[] }> {
-  const { name, enabled, ...texts } = checkScheduleInput(await c.req.json().catch(() => null))
-  return { name, enabled, flags: Object.entries(texts).map(([key, value]) => `--${key}=${value}`) }
+const bodyOf = (c: Context): Promise<unknown> => c.req.json().catch(() => null)
+
+/** As `--key=value`, a text is never a flag. */
+const textFlags = (texts: Partial<ScheduleInput>): string[] =>
+  Object.entries(texts).map(([key, value]) => `--${key}=${value}`)
+
+/** The flags for the fields in `body`. The CLI checks their values. */
+function changeFlags(body: unknown): string[] {
+  const { enabled, ...texts } = (body ?? {}) as Record<string, unknown>
+  for (const [key, value] of Object.entries(texts)) {
+    if (!TEXT_FIELDS.has(key) || typeof value !== 'string' || value.includes('\0')) {
+      throw new CliError(ErrCode.INVALID, `the ${key} is not valid`)
+    }
+  }
+  if (enabled !== undefined && typeof enabled !== 'boolean') throw new CliError(ErrCode.INVALID, 'enabled must be true or false')
+  return [...textFlags(texts), ...(enabled === undefined ? [] : [enabled ? '--on' : '--off'])]
 }
 
 /** Run `yaco schedule <command>` for one schedule. After the `--`, `ref` is never a flag. */
@@ -50,14 +63,14 @@ async function change(command: 'add' | 'set' | 'rm' | 'run', ref: string, flags:
 app.get('/', async (c) => c.json(await readScheduleList(new Date(), readStateFiles)))
 
 app.post('/', async (c) => {
-  const { name, enabled, flags } = await bodyOf(c)
-  const added = await change('add', name, enabled ? flags : [...flags, '--off'])
+  const { name, enabled, ...texts } = checkScheduleInput(await bodyOf(c))
+  const added = await change('add', name, [...textFlags(texts), ...(enabled ? [] : ['--off'])])
   return c.json(added as ScheduleView)
 })
 
-app.put('/:id', async (c) => {
-  const { name, enabled, flags } = await bodyOf(c)
-  await change('set', c.req.param('id'), [`--name=${name}`, ...flags, enabled ? '--on' : '--off'])
+/** Change only the fields in the body: an open form can have old values of the others. */
+app.patch('/:id', async (c) => {
+  await change('set', c.req.param('id'), changeFlags(await bodyOf(c)))
   return c.json({})
 })
 

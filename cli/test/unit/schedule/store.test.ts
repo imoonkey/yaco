@@ -27,7 +27,7 @@ const INPUT: ScheduleInput = { name: "triage", project: "demo", provider: "codex
 
 describe("validation", () => {
   it.each([
-    ["name", ""], ["name", "-x"], ["name", "a b"], ["name", "../x"], ["name", "a".repeat(41)], ["name", "a.b"],
+    ["name", ""], ["name", "-x"], ["name", "a b"], ["name", "../x"], ["name", "a".repeat(41)], ["name", "a.b"], ["name", "00000000-0000-4000-8000-000000000001"],
     ["project", "none"], ["project", 3], ["provider", "shell"], ["provider", "none"],
     ["prompt", "  "], ["prompt", "--dangerous"], ["prompt", "a\0b"], ["prompt", "x".repeat(8193)], ["prompt", "'".repeat(2049)], ["prompt", "中".repeat(2731)],
     ["cron", "x"], ["cron", "0 0 30 2 *"], ["cron", null], ["enabled", "yes"],

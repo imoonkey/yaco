@@ -15,7 +15,7 @@ import { ok, type Result } from "../../lib/core/result.ts";
 import { readSchedules, type Schedule, type ScheduleInput } from "../../lib/core/schedule/model.ts";
 import { runDue, runSchedule } from "../../lib/core/schedule/run.ts";
 import { addSchedule, changeSchedule, findSchedule, removeSchedule } from "../../lib/core/schedule/store.ts";
-import { isSchedulerRunning, readScheduleList } from "../../lib/core/schedule/view.ts";
+import { isSchedulerRunning, localTimeZone, readScheduleList, readScheduleView } from "../../lib/core/schedule/view.ts";
 import { renderList, renderSchedule } from "./render.ts";
 
 const HELP = `yaco schedule — agent sessions that start at set times
@@ -67,6 +67,9 @@ interface Values {
   prompt?: string; file?: string; stdin?: boolean;
   on?: boolean; off?: boolean; due?: string;
 }
+
+/** How late the timer of the server can be. */
+const DUE_LIMIT_MS = 2 * 60_000;
 
 const usage = (message: string): CliError =>
   new CliError(ErrCode.USAGE, `${message}. Run \`yaco schedule --help\`.`);
@@ -127,7 +130,8 @@ export async function handleSchedule(argv: string[], opts: { json: boolean }): P
 
 async function runAllDue(json: boolean, due: string): Promise<Result<unknown>> {
   const now = new Date(due);
-  if (Number.isNaN(now.getTime())) throw usage("--due must be an ISO time");
+  // A run claims its minute, so a time that is far away would block the true ones.
+  if (!(Math.abs(Date.now() - now.getTime()) < DUE_LIMIT_MS)) throw usage("--due must be the present time");
   const errors = await runDue(now);
   if (errors.length > 0) throw new CliError(ErrCode.IO, errors.join("; "));
   return dual(json, {}, () => "done");
@@ -173,8 +177,9 @@ async function readList() {
 }
 
 /** The answer to a change: the schedule as `list` has it, with its next time. */
-async function report(json: boolean, verb: string, { id }: Schedule): Promise<Result<unknown>> {
-  const { schedules, ...rest } = await readList();
-  const data = { ...rest, schedule: findSchedule(schedules, id) as typeof schedules[number] };
+async function report(json: boolean, verb: string, changed: Schedule): Promise<Result<unknown>> {
+  const now = new Date();
+  const [schedule, isServerRunning] = await Promise.all([readScheduleView(changed, now, readStates), isSchedulerRunning(now)]);
+  const data = { timeZone: localTimeZone(), isServerRunning, schedule };
   return dual(json, data, () => `${verb} ${renderSchedule(data)}`);
 }

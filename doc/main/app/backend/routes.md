@@ -83,7 +83,7 @@ Sessions that start at set times (`routes/schedules.ts`). The GET reads in proce
 |--------|------|-------------|
 | GET | `/api/schedules` | `{timeZone, schedules}`. A schedule is `{id, name, project, provider, prompt, cron, enabled, nextRun, lastRun}`; `lastRun` is null or `{at, project?, session?, error?, skippedAt?}` |
 | POST | `/api/schedules` | Create one from `{name, project, provider, prompt, cron, enabled}`. 400 with the reason |
-| PUT | `/api/schedules/:id` | Replace all fields. The project of a schedule that is off can be a removed one |
+| PATCH | `/api/schedules/:id` | Change the fields in the body. The project of a schedule that is off can be a removed one |
 | DELETE | `/api/schedules/:id` | Delete it and its last run. Its sessions stay |
 | POST | `/api/schedules/:id/run` | Start it now. 409 while the last run works, or when it started in this minute. A start that fails answers 500 with the reason, and `lastRun.error` has it too |
 

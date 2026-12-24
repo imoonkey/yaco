@@ -17,7 +17,9 @@ const TIMEOUT_MS = 10_000;
 /** Start a session with the name `name`, or `name-2`, … when it is taken. It returns when
  *  the terminal is there; `agent start` goes on alone, also after this process ends, so its
  *  errors go to a file and not to a pipe. */
-export async function startSession(provider: string, name: string, cwd: string, prompt: string): Promise<SessionState> {
+export async function startSession(
+  provider: string, name: string, cwd: string, prompt: string, timeoutMs = TIMEOUT_MS,
+): Promise<SessionState> {
   const handles = listStateHandles();
   const handle = resolveName(name, (taken) => handles.includes(taken) || hasSession(taken));
   // The user made the schedule: the session has no parent, also when an agent runs this.
@@ -26,7 +28,7 @@ export async function startSession(provider: string, name: string, cwd: string, 
   const errorFile = join(dir, "stderr");
   const stderr = openSync(errorFile, "w", 0o600);
   try {
-    const child = spawn(yacoExecutable(), ["agent", "start", provider, "--json", prompt, "-n", handle], {
+    const child = spawn(yacoExecutable(), ["agent", "start", provider, prompt, "-n", handle, "--json"], {
       cwd,
       detached: true,
       stdio: ["ignore", "ignore", stderr],
@@ -36,15 +38,21 @@ export async function startSession(provider: string, name: string, cwd: string, 
     child.on("error", (err) => { spawnError = err; });
     child.unref();
 
-    const deadline = Date.now() + TIMEOUT_MS;
+    const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       if (spawnError) throw spawnError;
-      if (child.exitCode) throw new Error(errorOf(readFileSync(errorFile, "utf-8")) || `yaco agent start exit ${child.exitCode}`);
+      const failed = child.exitCode || child.signalCode;
+      if (failed) throw new Error(errorOf(readFileSync(errorFile, "utf-8")) || `yaco agent start ended with ${failed}`);
       const state = readState(handle);
       if (state && state.pid > 0) return state;
       await sleep(POLL_MS);
     }
-    throw new Error("timeout: the session has no process");
+    // A session that is there can still get to work, so it is the session of this run. With
+    // none, stop the start: a late session would be in no run.
+    const late = readState(handle);
+    if (late) return late;
+    process.kill(-child.pid!, "SIGTERM");
+    throw new Error("timeout: the session did not start");
   } finally {
     closeSync(stderr);
     rmSync(dir, { recursive: true, force: true });

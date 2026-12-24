@@ -18,6 +18,11 @@ describe("helpText", () => {
 });
 
 describe("dispatch", () => {
+  it("is in JSON mode also when a positional follows --json", async () => {
+    expect((await dispatch(["schedule", "rm", "--json", "none"])).json).toBe(true);
+    expect((await dispatch(["project", "current", "--", "--json"])).json).toBe(false);
+  });
+
   it("returns help on empty argv", async () => {
     const { result, json } = await dispatch([]);
     expect(json).toBe(false);

@@ -48,7 +48,11 @@ it('asks the CLI to start what is due, sees a change of the file, and does not m
   expect(args).toEqual(['schedule', 'run', '--due', new Date('2026-12-24T09:03:01').toISOString(), '--json'])
   save('* * * * *', false)
   await nextMinute()
-  expect(yaco).toHaveBeenCalledTimes(1)
+  save('5 9 * * *')
+  await nextMinute()
+  // The minutes come in order, so a late start of a wrong one would be in the list too.
+  await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(2))
+  expect((yaco.mock.calls[1] as unknown as [string[]])[0][3]).toBe(new Date('2026-12-24T09:05:01').toISOString())
 })
 
 it('has a tick file while it runs', async () => {

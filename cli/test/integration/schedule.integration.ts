@@ -99,6 +99,15 @@ describe.skipIf(!hasTmux).sequential("yaco schedule", () => {
       .toMatchObject({ id: added.schedule.id, name: "daily", prompt: "from a file", cron: "0 3 * * *", nextRun: null });
     expect(list()).toHaveLength(1);
 
+    // A flag before the name, and a broken run of another schedule.
+    const runs = join(sandbox, "yaco", "schedule-runs", added.schedule.id);
+    mkdirSync(runs, { recursive: true });
+    writeFileSync(join(runs, "1.json"), "{");
+    const early = runCli(["schedule", "add", "--json", "other", "--cron", "0 3 * * *", "--prompt", "y"], { cwd: project, env });
+    expect(JSON.parse(early.stdout)).toMatchObject({ ok: true, data: { schedule: { name: "other" } } });
+    rmSync(runs, { recursive: true });
+    yaco(["rm", "other"]);
+
     const text = runCli(["schedule", "list"], { cwd: project, env }).stdout;
     expect(text).toContain('daily  demo  codex  "0 3 * * *"  off  never ran');
     expect(text).toContain("the YACO server does not run");
@@ -117,13 +126,14 @@ describe.skipIf(!hasTmux).sequential("yaco schedule", () => {
     expect(list()).toEqual([]);
   });
 
-  it("runs now with the server down, and not again while that run works", () => {
+  it("runs now with the server down, and only one time in a minute", () => {
     yaco(["add", "now", "--cron", "0 3 * * *", "--provider", "codex", "--prompt", "look", "--off"]);
     const { schedule } = yaco(["run", "now"]);
     expect(schedule.lastRun?.session).toMatch(/^now-\d{4}-\d{4}$/);
     const state = JSON.parse(readFileSync(join(sandbox, "yaco", "sessions", `${schedule.lastRun!.session}.json`), "utf-8"));
     expect(state).toMatchObject({ provider: "codex", sessionPath: project, spawnedBy: "user:web" });
     expect(failure(["run", "now"])).toMatchObject({ code: "CONFLICT" });
+    expect(failure(["run", "--due", "2099-01-01T00:00:00Z"])).toMatchObject({ code: "USAGE" });
   });
 
   it("keeps the error of a start that fails", () => {
@@ -131,7 +141,7 @@ describe.skipIf(!hasTmux).sequential("yaco schedule", () => {
     const claude = spawnSync("which", ["claude"], { env }).status === 0;
     if (claude) return; // The real one is outside HOME: do not start it.
     expect(failure(["run", "broken"])).toMatchObject({ code: "IO", message: expect.stringContaining("claude not found") });
-    expect(find("broken").lastRun?.error).toContain("claude not found");
+    expect(find("broken").lastRun?.error).toMatch(/^claude not found/);
   });
 
   it("shares the file with a running server, which starts what the CLI added", async () => {

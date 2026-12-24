@@ -115,7 +115,8 @@ async function dispatch(argv: string[]): Promise<{
   json: boolean;
 }> {
   const top = parseArgs(argv);
-  const json = top.flags["json"] === true;
+  // Also when a positional follows it, which the parser then takes as its value.
+  const json = "json" in top.flags;
 
   // First positional is the area. With no area, bare --help/--json (or no
   // args) all resolve to top-level help.
