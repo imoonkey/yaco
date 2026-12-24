@@ -253,6 +253,13 @@ describe('attachSession', () => {
     ])
   })
 
+  it('gives tmux the folder as plain text, not as a format', async () => {
+    await startShellSession('/tmp/a#(id) #{pid};', 'workflow', 'shell-1')
+
+    const args = tmuxSpawnMock.mock.calls.map(call => call[1] as string[]).find(([command]) => command === 'new-session')!
+    expect(args[args.indexOf('-c') + 1]).toBe('/tmp/a##(id) ##{pid}\\;')
+  })
+
   it('keeps a new shell session that is listed while tmux starts it', async () => {
     const answer = tmuxSpawnMock.getMockImplementation()!
     let listed: Promise<unknown> | undefined

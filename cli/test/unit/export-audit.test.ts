@@ -334,6 +334,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "cgroupEscapePrefix",
         "cgroupLeaf",
         "needsCgroupEscape",
+        "tmuxFolder",
       ],
     },
   },
