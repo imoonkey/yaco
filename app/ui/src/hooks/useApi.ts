@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react'
 import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, PromptReply } from '../types'
 import type { ComposerCatalog } from '../chat/picker'
 import type { LiveTurn } from '../chat/live'
@@ -6,6 +6,7 @@ import type { ChatPage } from '../chat/transcript'
 import type { SearchEntry } from '../lib/fuzzySearch'
 import { useSSERefresh } from './useSSE'
 import { ApiError } from '../lib/apiError'
+import { coalesce, keepEqual } from '../lib/refresh'
 
 export const API = '/api'
 const FILE_TREE_FALLBACK_MS = 60_000
@@ -61,43 +62,46 @@ export function useSSETick(sseChannel: string): { tick: number; refresh: () => v
   return { tick, refresh }
 }
 
-/** Generic polling hook with optional SSE-triggered refresh.
- *
- *  SSE signals call load() directly instead of restarting the effect.
- *  A monotonic sequence counter ensures only the most recent fetch wins,
- *  preventing starvation when rapid SSE signals arrive faster than git
- *  commands complete. */
+/** Generic polling hook with optional SSE-triggered refresh. One request at a time
+ *  (`coalesce`); none in a hidden document, because the SSE stream opens again when the
+ *  document is shown and refreshes all. An answer with the same content keeps `data`. */
 export function usePolling<T>(fetcher: () => Promise<T>, intervalMs: number, sseChannel?: string): AsyncData<T> & { refresh: () => Promise<void> } {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [loading, setLoading] = useState(true)
-  const seqRef = useRef(0)
+  /** The fetcher that the mounted hook uses now; the answers of all others are dropped. */
+  const activeRef = useRef<(() => Promise<T>) | null>(null)
 
-  const load = useCallback(async () => {
-    if (typeof document !== 'undefined' && document.hidden) return
-    const seq = ++seqRef.current
-    try {
-      const result = await fetcher()
-      // Only accept the response if no newer fetch has started
-      if (seq === seqRef.current) { setData(result); setError(null); setLoading(false) }
-    } catch (e) {
-      if (seq === seqRef.current) { setError(e instanceof Error ? e : new Error(String(e))); setLoading(false) }
-    }
+  const refresh = useMemo(() => {
+    let started = 0
+    let settled = 0
+    return coalesce(async () => {
+      if (document.hidden || activeRef.current !== fetcher) return
+      const seq = ++started
+      const settle = (apply: () => void) => {
+        if (activeRef.current !== fetcher || seq < settled) return
+        settled = seq
+        apply()
+        setLoading(false)
+      }
+      try {
+        const result = await fetcher()
+        settle(() => { setData(prev => keepEqual(prev, result)); setError(null) })
+      } catch (e) {
+        settle(() => setError(e instanceof Error ? e : new Error(String(e))))
+      }
+    })
   }, [fetcher])
 
-  const refresh = useCallback(() => load(), [load])
-
-  // Wire SSE refresh signal to immediate re-fetch (no effect restart)
   useSSERefresh(sseChannel ?? '', () => { void refresh() })
 
   // Initial fetch + polling interval — restarts when fetcher changes (e.g. project switch)
   useEffect(() => {
-    // load() sets state only after its await — no synchronous cascading render.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load()
-    const id = setInterval(load, intervalMs)
-    return () => clearInterval(id)
-  }, [load, intervalMs])
+    activeRef.current = fetcher
+    void refresh()
+    const id = setInterval(refresh, intervalMs)
+    return () => { activeRef.current = null; clearInterval(id) }
+  }, [fetcher, refresh, intervalMs])
 
   return { data, error, loading, refresh }
 }
@@ -125,7 +129,7 @@ export function useUsage(): UsageState {
   const refreshInFlightRef = useRef(false)
 
   const loadUsage = useCallback(async () => {
-    if (refreshInFlightRef.current) return
+    if (document.hidden || refreshInFlightRef.current) return
     const seq = ++pollSeqRef.current
     const refreshSeq = refreshSeqRef.current
     try {
@@ -171,8 +175,10 @@ export function useUsage(): UsageState {
   // refresh may be in flight. Keep data from the previous tick so percentages
   // never disappear as a fresh request races.
   useEffect(() => {
-    const id = setInterval(() => { void loadUsage() }, 60_000)
-    return () => clearInterval(id)
+    const load = () => { void loadUsage() }
+    const id = setInterval(load, 60_000)
+    document.addEventListener('visibilitychange', load)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', load) }
   }, [loadUsage])
 
   return { data, error, loading, refreshing, refresh: refreshUsage }
@@ -352,11 +358,9 @@ export function useFileTree(projectName: string | null, worktree?: string | null
   }, [projectName, worktree, mergeChildren])
 
   // SSE refresh: reload root + all expanded dirs
-  const refreshExpanded = useCallback(async () => {
-    if (!projectName) return
+  const reload = useCallback(async () => {
+    if (!projectName || document.hidden || worktreeRef.current !== worktree) return
 
-    // Abort any in-flight refresh cycle
-    refreshAbortRef.current?.abort()
     const ac = new AbortController()
     refreshAbortRef.current = ac
     const captured = worktree
@@ -391,7 +395,7 @@ export function useFileTree(projectName: string | null, worktree?: string | null
       for (const r of results) {
         if (r) tree = updateNodeChildren(tree, r.dirPath, r.children)
       }
-      setData(tree)
+      setData(prev => keepEqual(prev, tree))
       setError(null)
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
@@ -400,6 +404,9 @@ export function useFileTree(projectName: string | null, worktree?: string | null
       setError(e instanceof Error ? e : new Error(String(e)))
     }
   }, [projectName, worktree])
+  // `coalesce` calls nothing during render.
+  // eslint-disable-next-line react-hooks/refs
+  const refreshExpanded = useMemo(() => coalesce(reload), [reload])
 
   useSSERefresh('filetree', refreshExpanded)
 

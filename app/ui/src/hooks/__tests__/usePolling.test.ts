@@ -28,9 +28,8 @@ afterEach(() => {
   sseCallback = null
 })
 
-describe('usePolling sequence counter (fetch starvation fix)', () => {
-  it('only applies the last fetch result when multiple rapid fetches fire', async () => {
-    // Track resolve functions for each fetch call
+describe('usePolling', () => {
+  it('shows each answer while signals come faster than the answers, one request at a time', async () => {
     const resolvers: Array<(v: unknown) => void> = []
     vi.stubGlobal('fetch', vi.fn(() => {
       return new Promise(resolve => {
@@ -41,52 +40,25 @@ describe('usePolling sequence counter (fetch starvation fix)', () => {
     }))
 
     const { result } = renderHook(() => useProjects())
-
-    // Wait for initial fetch to be issued
-    await waitFor(() => expect(resolvers.length).toBe(1))
-
-    // Fire two rapid SSE refreshes before initial fetch resolves
-    act(() => { sseCallback?.() })
-    act(() => { sseCallback?.() })
-    await waitFor(() => expect(resolvers.length).toBe(3))
-
-    // Resolve all three in order — only the last should win
-    await act(async () => { resolvers[0]([{ name: 'stale-1' }]) })
-    await act(async () => { resolvers[1]([{ name: 'stale-2' }]) })
-    await act(async () => { resolvers[2]([{ name: 'latest' }]) })
-
-    await waitFor(() => {
-      expect(result.current.data).toEqual([{ name: 'latest' }])
-    })
+    for (let n = 0; n < 3; n++) {
+      act(() => { sseCallback?.(); sseCallback?.() })
+      expect(resolvers).toHaveLength(n + 1)
+      await act(async () => { resolvers[n]([{ name: `answer-${n}` }]) })
+      expect(result.current.data).toEqual([{ name: `answer-${n}` }])
+    }
   })
 
-  it('stale fetch resolving after latest does not overwrite', async () => {
-    const resolvers: Array<(v: unknown) => void> = []
-    vi.stubGlobal('fetch', vi.fn(() => {
-      return new Promise(resolve => {
-        resolvers.push((data: unknown) => {
-          resolve({ ok: true, json: () => Promise.resolve(data) })
-        })
-      })
-    }))
-
-    const { result } = renderHook(() => useProjects())
-
-    await waitFor(() => expect(resolvers.length).toBe(1))
-
-    // Trigger a second fetch via SSE
-    act(() => { sseCallback?.() })
-    await waitFor(() => expect(resolvers.length).toBe(2))
-
-    // Resolve the SECOND (latest) fetch first
-    await act(async () => { resolvers[1]([{ name: 'latest' }]) })
-    await waitFor(() => expect(result.current.data).toEqual([{ name: 'latest' }]))
-
-    // Now resolve the FIRST (stale) fetch — should NOT overwrite
-    await act(async () => { resolvers[0]([{ name: 'stale' }]) })
-
-    // Data should still be 'latest'
-    expect(result.current.data).toEqual([{ name: 'latest' }])
+  it('an answer with the same content keeps the data and does not render', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => [{ name: 'same' }] })))
+    let renders = 0
+    const { result } = renderHook(() => { renders++; return useProjects() })
+    await waitFor(() => expect(result.current.data).toEqual([{ name: 'same' }]))
+    const { data } = result.current
+    const before = renders
+    await act(async () => { sseCallback?.() })
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(result.current.data).toBe(data)
+    expect(renders).toBeLessThanOrEqual(before + 1) // React can render once more before it bails out.
   })
 
   it('SSE refresh triggers a new fetch call', async () => {

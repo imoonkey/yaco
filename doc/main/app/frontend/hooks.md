@@ -115,7 +115,7 @@ Generic data fetching layer. All hooks follow the same pattern: immediate fetch,
 
 Most data hooks return `{ data, error, refresh }`.
 
-`useUsage` returns `{ data, error, loading, refreshing, refresh }`. Its ordinary load calls cached `GET /api/usage`; `refresh()` calls `POST /api/usage/refresh`. Separate poll and refresh sequence counters make manual refresh authoritative over an overlapping poll, while the last successful `data` stays rendered during either request.
+`useUsage` returns `{ data, error, loading, refreshing, refresh }`. Its ordinary load calls cached `GET /api/usage`; `refresh()` calls `POST /api/usage/refresh`. Separate poll and refresh sequence counters make manual refresh authoritative over an overlapping poll, while the last successful `data` stays rendered during either request. It does not poll while the document is hidden, and loads when the document is shown.
 
 `useHistory` is on-demand only — not polled, not SSE-driven. Fetches when `refresh()` is called (first History tab open, after resume/close/rename). Returns `{ data, error, loading, refresh }`.
 
@@ -130,11 +130,9 @@ Enumerates every git-registered worktree of a project (primary + linked, incl. m
 Behavior:
 - Fetches `GET /api/worktrees/:project` (git-sourced via `git worktree list`), which includes the primary checkout — so manually-created and task-less worktrees appear (unlike the old task-derived list, which only surfaced active-task-linked worktrees)
 - Returns the server's list as-is (primary first); no client-side filter/dedup/sort
-- SSE `filetree` + `worktrees` channels trigger refresh
-- 60s polling fallback
-- Stale-fetch guard via `currentProject` ref — prevents project-switch race conditions where old project's response overwrites new project's worktree list
-- Resets to `[]` immediately on project change (before async fetch)
-- API errors are non-fatal (returns empty array)
+- A thin layer on `usePolling`: channels `filetree` + `worktrees`, 60s fallback
+- The answer carries its project, so a project change shows `[]` at once and never the list of the project before
+- API errors are non-fatal (the last list stays)
 
 `useFileTree` uses lazy loading (VS Code pattern):
 - Returns `{ data, error, refresh, expandDir, patchTree }`
@@ -142,7 +140,7 @@ Behavior:
 - `expandDir(path)` fetches one directory's children on demand via `/api/files/:project/children?dir=path`
 - `patchTree(fn)` exposes the tree setter for optimistic mutations from FileExplorer
 - Tracks loaded directories in a `Set`; skips re-fetch for already-loaded dirs
-- SSE `filetree` refresh re-fetches root + all expanded dirs in batches of 6 (AbortController cancels previous cycle)
+- SSE `filetree` refresh re-fetches root + all expanded dirs in batches of 6, one cycle at a time (`coalesce`)
 - **Worktree race guard (design §P3)**: root load (`loadRoot`), child loads (`expandDir`), and the SSE refresh all capture their `worktree` and drop a result whose captured worktree ≠ current — on both the success and the failure path (a stale failure never `setError`s on the new worktree nor deletes its `loadedDirs`). The current-worktree ref is updated in a `useLayoutEffect`, so it is current before any fetch callback runs; a per-worktree-epoch AbortController cancels the previous worktree's in-flight loads. With no remount, the load effect also **clears `data` + `loadedDirs` pre-paint (`useLayoutEffect`)** on a worktree switch, so the explorer never renders the old worktree's rows (which a destructive op — delete/move/rename — would otherwise execute against the newly selected worktree).
 - Focus/visibility-triggered refresh
 

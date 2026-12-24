@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useSSERefresh } from '../../hooks/useSSE'
 import { ApiError } from '../../lib/apiError'
+import { coalesce } from '../../lib/refresh'
+import { fetchTasks } from '../fetchTasks'
 import { normalizeTask, normalizeTaskMap, type TaskV2, type RawTaskV2 } from '../model/taskModel'
 import { toast } from 'sonner'
 
@@ -35,43 +37,28 @@ export function useTaskData(projectName: string): UseTaskDataResult {
   const [tasks, setTasks] = useState<Map<string, TaskV2>>(new Map())
   const [error, setError] = useState<Error | null>(null)
   const [loading, setLoading] = useState(true)
-  const initialLoad = useRef(true)
-  const [tick, setTick] = useState(0)
 
-  const refresh = useCallback(() => setTick(t => t + 1), [])
+  const load = useMemo(() => coalesce(async () => {
+    if (document.hidden) return
+    try {
+      const { tasks } = await fetchTasks(projectName)
+      setTasks(normalizeTaskMap(tasks))
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e : new Error(String(e)))
+    }
+    setLoading(false)
+  }), [projectName])
+  const refresh = useCallback(() => { void load() }, [load])
   // 'tasks' fires only on plan/tasks writes (not every file change), so the task
   // payload isn't refetched on unrelated edits — same channel as useTaskGraph.
   useSSERefresh('tasks', refresh)
 
   useEffect(() => {
-    let cancelled = false
-
-    const load = async () => {
-      if (initialLoad.current) {
-        setLoading(true)
-        initialLoad.current = false
-      }
-      try {
-        const res = await fetchApi<{ tasks: Record<string, RawTaskV2> }>(
-          `/tasks/${encodeURIComponent(projectName)}`
-        )
-        if (!cancelled) {
-          setTasks(normalizeTaskMap(res.tasks))
-          setError(null)
-          setLoading(false)
-        }
-      } catch (e) {
-        if (!cancelled) {
-          setError(e instanceof Error ? e : new Error(String(e)))
-          setLoading(false)
-        }
-      }
-    }
-
-    void load()
-    const id = setInterval(load, POLL_INTERVAL)
-    return () => { cancelled = true; clearInterval(id) }
-  }, [projectName, tick])
+    refresh()
+    const id = setInterval(refresh, POLL_INTERVAL)
+    return () => clearInterval(id)
+  }, [refresh])
 
   const base = `/tasks/${encodeURIComponent(projectName)}`
 

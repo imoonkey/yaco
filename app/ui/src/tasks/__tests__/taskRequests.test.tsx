@@ -1,0 +1,52 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { act, cleanup, renderHook } from '@testing-library/react'
+
+const signals: Array<() => void> = []
+vi.mock('../../hooks/useSSE', () => ({
+  useSSERefresh: (channel: string, callback: () => void) => { if (channel === 'tasks') signals.push(callback) },
+}))
+const { useTaskGraph } = await import('../../hooks/useTaskGraph')
+const { useTaskData } = await import('../hooks/useTaskData')
+
+const answer = (title: string) => ({ ok: true, json: async () => ({ tasks: { a: { title, parent: null, depends: [], state: 'ready' } } }) })
+const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(1) })
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); signals.length = 0 })
+
+const mount = () => renderHook(() => ({ graph: useTaskGraph('p'), detail: useTaskData('p') }))
+
+it('the graph and the detail panel share one request, at mount and for a signal', async () => {
+  const fetch = vi.fn(async () => answer('one'))
+  vi.stubGlobal('fetch', fetch)
+  const { result } = mount()
+  await settle()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(result.current.graph.graph?.tasks.get('a')?.title).toBe('one')
+  expect(result.current.detail.tasks.get('a')?.title).toBe('one')
+
+  fetch.mockResolvedValue(answer('two'))
+  act(() => { for (const signal of signals.slice(-2)) signal() })
+  await settle()
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(result.current.graph.graph?.tasks.get('a')?.title).toBe('two')
+  expect(result.current.detail.tasks.get('a')?.title).toBe('two')
+})
+
+it('a failed refresh keeps the painted graph; a first load that fails says why', async () => {
+  const fetch = vi.fn(async (): Promise<unknown> => answer('one'))
+  vi.stubGlobal('fetch', fetch)
+  const { result, unmount } = mount()
+  await settle()
+  const missing = { ok: false, status: 404, json: async () => ({}) }
+  fetch.mockResolvedValue(missing)
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(result.current.graph.status).toBe('ready')
+
+  unmount()
+  const first = mount()
+  await settle()
+  expect(first.result.current.graph.status).toBe('missing')
+})
