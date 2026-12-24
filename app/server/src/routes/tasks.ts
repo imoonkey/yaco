@@ -17,6 +17,7 @@ import { readTaskList } from 'yaco-cli/core/task'
 import { isErr } from 'yaco-cli/core/result'
 import { fail } from '../lib/response'
 import { withProject, type ProjectEnv } from '../middleware/project'
+import type { Project } from '../lib/projects'
 import { emitRefresh } from '../lib/notify'
 import { getWorktreeStatuses } from '../lib/worktree'
 import { YACO_PATH, YACO_TASK_COMMAND_TIMEOUT_MS } from '../lib/constants'
@@ -122,12 +123,13 @@ interface TasksResponse { tasks: Record<string, Record<string, unknown>> }
  *  (so worktree variants don't share the main repo's promise). */
 const tasksInflight = new Map<string, Promise<TasksResponse | CliFailure>>()
 
-function invalidateTasksCache(projectPath: string): void {
-  tasksInflight.delete(projectPath)
+function invalidateTasksCache(project: Project): void {
+  tasksInflight.delete(project.path)
   // Push the dedicated 'tasks' channel so the Task Graph / Gantt / detail views
   // (which subscribe to 'tasks', not 'filetree') repaint immediately on an
   // app-initiated mutation, without waiting on the file watcher or 60s poll.
-  emitRefresh('tasks')
+  emitRefresh('tasks', [{ project: project.name }])
+  emitRefresh('filetree', [{ project: project.name }])
 }
 
 async function buildTasksResponse(projectPath: string): Promise<TasksResponse | CliFailure> {
@@ -184,8 +186,7 @@ app.patch('/:project/:taskId', withProject, async (c) => {
   const task = (result.data['task'] && typeof result.data['task'] === 'object')
     ? result.data['task']
     : {}
-  invalidateTasksCache(proj.path)
-  emitRefresh('filetree')
+  invalidateTasksCache(proj)
   return c.json(task)
 })
 
@@ -210,8 +211,7 @@ app.put('/:project/:taskId', withProject, async (c) => {
   const task = (result.data['task'] && typeof result.data['task'] === 'object')
     ? result.data['task']
     : {}
-  invalidateTasksCache(proj.path)
-  emitRefresh('filetree')
+  invalidateTasksCache(proj)
   return c.json(task)
 })
 
@@ -224,8 +224,7 @@ app.delete('/:project/:taskId', withProject, async (c) => {
   const result = await runYacoTask(['rm', taskId], proj.path)
   if (!result.ok) return failFromCli(c, result)
 
-  invalidateTasksCache(proj.path)
-  emitRefresh('filetree')
+  invalidateTasksCache(proj)
   return c.json({ deleted: true })
 })
 
@@ -238,8 +237,7 @@ app.post('/:project/:taskId/archive', withProject, async (c) => {
   const result = await runYacoTask(['archive', taskId], proj.path)
   if (!result.ok) return failFromCli(c, result)
 
-  invalidateTasksCache(proj.path)
-  emitRefresh('filetree')
+  invalidateTasksCache(proj)
   return c.json({ archived: true })
 })
 
@@ -271,8 +269,7 @@ app.post('/:project/bulk', withProject, async (c) => {
     updated.push(id)
   }
 
-  invalidateTasksCache(proj.path)
-  emitRefresh('filetree')
+  invalidateTasksCache(proj)
   return c.json({ updated })
 })
 

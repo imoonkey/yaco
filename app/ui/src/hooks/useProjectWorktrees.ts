@@ -29,8 +29,9 @@ export function useProjectWorktrees(projectName: string | null): WorktreeInfo[] 
   const fetcher = useCallback(async (signal: AbortSignal) => (projectName
     ? (await fetchJson<{ worktrees?: WorktreeInfo[] }>(`/worktrees/${encodeURIComponent(projectName)}`, signal)).worktrees ?? NONE
     : NONE), [projectName])
-  const { data, refresh } = usePolling(fetcher, 60_000, 'worktrees')
-  useSSERefresh('filetree', () => { void refresh() })
+  const scope = { project: projectName }
+  const { data, refresh } = usePolling(fetcher, 60_000, 'worktrees', { scope })
+  useSSERefresh('filetree', () => { void refresh() }, scope)
 
   return data ?? NONE
 }

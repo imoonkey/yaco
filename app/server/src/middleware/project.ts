@@ -55,7 +55,7 @@ export const withProject = createMiddleware<ProjectEnv>(async (c, next) => {
     } else {
       // Arm this checkout's watcher so its filetree/git SSE goes live. Not
       // awaited — the initial scan must never sit in front of the response.
-      void ensureWorktreeWatched(resolved).catch(err => {
+      void ensureWorktreeWatched(resolved, { project: proj.name, worktree }).catch(err => {
         console.warn(`[project] failed to watch worktree ${resolved}:`, err)
       })
       c.set('project', { ...proj, path: resolved })
