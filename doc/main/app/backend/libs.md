@@ -144,7 +144,7 @@ SSE broadcast registry + push helpers.
 **Exports**: `broadcastAttention()`, `broadcastChange()`, `broadcastChat()`, `emitRefresh()`, `addSSEClient()`, `removeSSEClient()`
 
 - `broadcastAttention(snapshot)` — pushes the live part of the projected `AttentionSnapshot` (no Recent rows) as an `attention` SSE event (handled client-side directly, so hidden tabs still get it). Sent only when the live part or the first Recent page changed, or a client joined since
-- `broadcastChange('ui-state:changed')` — typed re-fetch signal for other devices (ack/clear/pin mutations)
+- `broadcastChange('ui-state:changed')` — typed re-fetch signal for all clients, also the one that made the change (ack/clear/dismiss/pin mutations)
 - `broadcastChat(handle)` — there is something new to read in the chat of `handle`; no content
 - `emitRefresh(channel, scopes?)` — lightweight refresh signal without content. With `scopes`, a client that opened the stream with `?scoped=1` gets `refresh:scoped`; all others get `refresh`
 - `addSSEClient` / `removeSSEClient` — registry for `/api/notifications/stream`
