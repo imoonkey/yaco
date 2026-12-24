@@ -91,6 +91,14 @@ describe('page merge', () => {
     expect(mergeNewer(known, page(900, 950, [])).context).toEqual({})
     expect(mergeOlder(known, { ...page(20, 100, []), context: { model: 'old', tokens: null } })!.context).toEqual(known.context)
   })
+  it('takes a change of the branch without a new record, and is the same object without one', () => {
+    const known = { ...now, context: { place: { path: '/a', branch: 'one' } } }
+    const same = { ...page(200, 200, []), context: { place: { path: '/a', branch: 'one' } } }
+    expect(mergeNewer(known, same)).toBe(known)
+    const next = mergeNewer(known, { ...same, context: { place: { path: '/a', branch: 'two' } } })
+    expect(next).toEqual({ ...known, context: { place: { path: '/a', branch: 'two' } } })
+    expect(next.items).toBe(known.items)
+  })
   it('puts an older page in front', () => {
     expect(mergeOlder(now, page(20, 100, [user(20)]))).toEqual(held(20, 200, [user(20), user(100)]))
   })

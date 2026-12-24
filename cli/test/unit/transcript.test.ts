@@ -175,7 +175,7 @@ describe("partial last line", () => {
 
   it("alone in the log is an empty page at 0", async () => {
     writeFileSync(log, '{"type":"user"');
-    expect(await read()).toEqual({ logId: SESSION_ID, items: [], start: 0, end: 0, context: {} });
+    expect(await read()).toEqual({ logId: SESSION_ID, items: [], start: 0, end: 0, context: { background: null } });
   });
 });
 
@@ -225,7 +225,7 @@ describe("before", () => {
   it("0 is an empty page, and past the end is the newest page", async () => {
     writeFileSync(log, user("a") + user("b"));
     expect(await read({ before: 0 })).toMatchObject({ items: [], start: 0, end: 0 });
-    expect(await read({ before: 10_000 })).toEqual(await read());
+    expect(await read({ before: 10_000 })).toEqual({ ...(await read()), context: {} });
   });
 });
 
@@ -314,7 +314,9 @@ describe("log lookup", () => {
       ["many texts that look for a command", RUN + filler(1024).repeat(9000), SAY.repeat(3000), null],
       ["a run of blank lines", filler(300_000) + RUN + "\n".repeat(262_656) + "{}\n".repeat(8), SAY, "doc"],
     ])("reads each part of the log about once for %s", async (_name, older, texts, folder) => {
-      write(older + texts);
+      // It names the folder of the session, so no other read looks for that.
+      const turn = '{"type":"turn_context","payload":{"cwd":"/w"}}\n';
+      write(older + turn + texts);
       const handle = await open(log, "a");
       const reads = vi.spyOn(Object.getPrototypeOf(handle) as typeof handle, "read");
       await handle.close();

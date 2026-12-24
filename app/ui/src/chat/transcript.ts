@@ -42,8 +42,8 @@ export interface ChatPage {
   context: SessionContext
 }
 
-/** The model and the context window, as far as a page says something about them. The
- *  newest page says all that is known. */
+/** The state of the session, as far as a page says something about it. The newest page says
+ *  all that is known. */
 export interface SessionContext {
   model?: string
   effort?: string | null
@@ -54,6 +54,12 @@ export interface SessionContext {
     /** Percent, as the terminal shows it. */
     left: number | null
   } | null
+  /** Null for the default mode. */
+  mode?: { text: string; tone: 'bypass' | 'edits' | 'auto' | 'plan' | 'read' } | null
+  /** Where the agent works. */
+  place?: { path: string; branch: string | null }
+  /** What runs in the background; null when it is not known. */
+  background?: { shell?: number; monitor?: number; agent?: number } | null
 }
 
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)
@@ -100,8 +106,11 @@ export function mergeNewer(held: Transcript | null, page: ChatPage): Transcript 
   if (!held || page.logId !== held.logId || page.start !== held.end) {
     return { ...page, epoch: (held?.epoch ?? 0) + 1 }
   }
-  if (page.end === held.end) return held
-  return { ...held, items: [...held.items, ...page.items], end: page.end, context: { ...held.context, ...page.context } }
+  // The branch and the background work change without a new record.
+  const merged = { ...held.context, ...page.context }
+  const context = JSON.stringify(merged) === JSON.stringify(held.context) ? held.context : merged
+  if (page.end === held.end) return context === held.context ? held : { ...held, context }
+  return { ...held, items: [...held.items, ...page.items], end: page.end, context }
 }
 
 /** Put the page before `held` in front of it, or null when they do not join: the

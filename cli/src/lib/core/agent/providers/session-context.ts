@@ -1,7 +1,8 @@
-/** One provider log record → what it changes in the model and the context of the session.
+/** One provider log record → what it changes in the state of the session that a TUI shows
+ *  below its input: model, context left, permission mode and folder.
  *
  *  All provider differences of that state end here: the name of a model, the size of its
- *  window, and how the TUI counts what is left.
+ *  window, how the TUI counts what is left, and the words for a mode.
  *
  *  -> See: `doc/main/cli/providers.md#model-and-context`. */
 
@@ -18,6 +19,13 @@ export interface ContextTokens {
   left: number | null;
 }
 
+/** What the agent may do without asking, in the words of its TUI. `tone` is what they mean:
+ *  nothing is asked at all, only edits pass, a classifier decides, only plans, only reads. */
+export interface PermissionMode {
+  text: string;
+  tone: "bypass" | "edits" | "auto" | "plan" | "read";
+}
+
 /** A field that is absent did not change. */
 export interface SessionContext {
   model?: string;
@@ -25,6 +33,10 @@ export interface SessionContext {
   effort?: string | null;
   /** Null after a compact, until the next answer tells the new number. */
   tokens?: ContextTokens | null;
+  /** Null for the default mode. */
+  mode?: PermissionMode | null;
+  /** Absolute: where the agent works. */
+  cwd?: string;
 }
 
 /** Provider JSON is external input with no schema. */
@@ -67,10 +79,23 @@ function claudeModelName(id: string): string {
   return `${family[0]!.toUpperCase()}${family.slice(1)} ${minor ? `${major}.${minor}` : major}`;
 }
 
+const CLAUDE_MODES = new Map<string, PermissionMode>([
+  ["bypassPermissions", { text: "bypass permissions on", tone: "bypass" }],
+  ["dontAsk", { text: "don't ask on", tone: "bypass" }],
+  ["acceptEdits", { text: "accept edits on", tone: "edits" }],
+  ["auto", { text: "auto mode on", tone: "auto" }],
+  ["plan", { text: "plan mode on", tone: "plan" }],
+]);
+
 /** `model` is the id without its date here, and `tokens` has no window: the log does not
  *  say it. `resolveClaudeContext` completes both. */
 export function claudeContext(e: Json): SessionContext {
   if (e.isSidechain) return {};
+  if (e.type === "permission-mode") return { mode: CLAUDE_MODES.get(e.permissionMode) ?? null };
+  return { ...(typeof e.cwd === "string" && { cwd: e.cwd }), ...claudeTokens(e) };
+}
+
+function claudeTokens(e: Json): SessionContext {
   if (e.type === "system" && e.subtype === "compact_boundary") return { tokens: null };
   const { model, usage } = e.message ?? {};
   if (e.type !== "assistant" || typeof model !== "string" || model === "<synthetic>") return {};
@@ -97,11 +122,25 @@ export async function resolveClaudeContext(context: SessionContext): Promise<Ses
  *  that a new session has 100% left (`BASELINE_TOKENS` in codex-rs). */
 const CODEX_BASE_TOKENS = 12_000;
 
+/** The footer of the TUI names the sandbox. `Workspace` is the default. */
+const CODEX_MODES = new Map<string, PermissionMode>([
+  ["danger-full-access", { text: "Full Access", tone: "bypass" }],
+  ["read-only", { text: "Read Only", tone: "read" }],
+]);
+
+function codexTurn({ model, effort, cwd, sandbox_policy: sandbox }: Json): SessionContext {
+  return {
+    ...modelOf(model, effort),
+    ...(typeof cwd === "string" && { cwd }),
+    ...(typeof sandbox?.type === "string" && { mode: CODEX_MODES.get(sandbox.type) ?? null }),
+  };
+}
+
 /** A `token_count` with the new number follows a `compacted` record. The item
  *  `ContextCompaction` comes after both, so it says nothing here. */
 export function codexContext(e: Json): SessionContext {
   const { payload } = e;
-  if (e.type === "turn_context") return modelOf(payload?.model, payload?.effort);
+  if (e.type === "turn_context") return codexTurn(payload ?? {});
   if (e.type === "compacted") return { tokens: null };
   if (e.type !== "event_msg" || payload?.type !== "token_count") return {};
   const used = payload.info?.last_token_usage?.total_tokens;

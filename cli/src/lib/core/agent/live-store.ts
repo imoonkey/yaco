@@ -4,6 +4,7 @@
 
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { BACKGROUND_FILE } from "./background.ts";
 import { isOfTurn, runningToolsDir, toolFile, type RunningTool } from "./live.ts";
 import { clampNotice, type HookEvent } from "./model.ts";
 import { toolSubject } from "./tool-input.ts";
@@ -27,7 +28,7 @@ export function applyToolEvent(handle: string, event: HookEvent, turn: string, i
   switch (event) {
     case "UserPromptSubmit":
       mkdirSync(dir, { recursive: true, mode: 0o700 });
-      return removeFiles(dir, (file) => !isOfTurn(file, turn));
+      return removeFiles(dir, (file) => !isOfTurn(file, turn) && file !== BACKGROUND_FILE);
     case "PreToolUse":
       return addTool(dir, turn, input);
     case "PostToolUse":

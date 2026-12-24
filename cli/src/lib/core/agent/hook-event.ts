@@ -9,6 +9,7 @@ import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./promp
 import { QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
 import { followSession, updateState } from "./session-state.ts";
 import { hasSession } from "./tmux.ts";
+import { applyBackgroundEvent, logPosition, type BackgroundEvent } from "./background-store.ts";
 import { applyToolEvent } from "./live-store.ts";
 import { keyArgument } from "./tool-input.ts";
 import { readStates, resolveWhoamiMatch } from "./whoami.ts";
@@ -36,7 +37,7 @@ export type { HookEvent } from "./model.ts";
  *  start + pause + write) under ~300ms. */
 export const STOP_DEBOUNCE_MS = 120;
 
-export interface HookInput {
+export interface HookInput extends BackgroundEvent {
   hook_event_name?: string;
   session_id?: string;
   notification_type?: string;
@@ -58,7 +59,7 @@ export interface HookInput {
   agent_id?: string;
   agent_type?: string;
   cwd?: string;
-  /** Stop-hook transcript path (Claude). Read tail-only to fill the idle notice. */
+  /** The log of the session (Claude). A Stop reads its tail to fill the idle notice. */
   transcript_path?: string;
 }
 
@@ -310,6 +311,7 @@ export async function runHookEventForSession(
   if (!before) return;
 
   const isStop = eventName === "Stop" || eventName === "StopFailure";
+  const log = before.provider === "claude" && input.transcript_path ? logPosition(input.transcript_path) : null;
   const lastCall = readMainRecordId(before.handle, before.createdAt);
   if (isStop) sleepSync(STOP_DEBOUNCE_MS);
   const closing = isStop ? await idleFinalMessage(before, input) : null;
@@ -326,7 +328,8 @@ export async function runHookEventForSession(
     const call = readMainRecordId(state.handle, state.createdAt);
     if (isStop && call !== null && call !== lastCall) return null;
     const next = nextState(state, eventName, input, sessionAlive);
-    trackTools(state, eventName as HookEvent, input);
+    trackLive(state, "running tools", () => trackTools(state, eventName as HookEvent, input));
+    if (log) trackLive(state, "background work", () => applyBackgroundEvent(state, eventName as HookEvent, input, log));
     if (next?.status === "idle") fillNotice(next, closing ?? undefined);
     return next;
   };
@@ -339,17 +342,21 @@ export async function runHookEventForSession(
   }
 }
 
+/** What the agent does is only shown: the status must be written without it. */
+function trackLive({ handle }: SessionState, what: string, track: () => void): void {
+  try {
+    track();
+  } catch (error) {
+    console.error(`yaco: cannot keep the ${what} of ${handle}: ${(error as Error).message}`);
+  }
+}
+
 /** Keep the running tools in step. An end that is late for the status still ends its own
  *  tool, but a start that is late starts nothing. */
 function trackTools(state: SessionState, event: HookEvent, input: HookInput): void {
   const turn = turnOf(input);
   if (!turn || (event === "PreToolUse" && isLate(state, event, turn))) return;
-  try {
-    applyToolEvent(state.handle, event, turn, input);
-  } catch (error) {
-    // They are only shown: the status must be written without them.
-    console.error(`yaco: cannot keep the running tools of ${state.handle}: ${(error as Error).message}`);
-  }
+  applyToolEvent(state.handle, event, turn, input);
 }
 
 /** The agent's closing message, for the idle ("Your turn") notice. Claude reads the

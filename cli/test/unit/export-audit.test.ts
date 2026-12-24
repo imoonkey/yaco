@@ -494,16 +494,20 @@ const EXPECTED: Record<string, ExpectedExport> = {
   // exports, because a published one would be a second way into a log.
   "./core/agent/transcript": {
     files: [
+      "src/lib/core/agent/background.ts",
+      "src/lib/core/agent/live.ts",
       "src/lib/core/agent/model.ts",
       "src/lib/core/agent/providers/output.ts",
       "src/lib/core/agent/providers/provider-home.ts",
       "src/lib/core/agent/providers/session-context.ts",
+      "src/lib/core/agent/providers/session-place.ts",
       "src/lib/core/agent/providers/transcript-context.ts",
       "src/lib/core/agent/providers/transcript-diff.ts",
       "src/lib/core/agent/providers/transcript-items.ts",
       "src/lib/core/agent/providers/transcript.ts",
       "src/lib/core/agent/words.ts",
       "src/lib/core/errors.ts",
+      "src/lib/core/paths/yaco-home.ts",
       "src/lib/core/project/encode.ts",
       "src/lib/core/result.ts",
     ],
@@ -517,6 +521,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "ChatCursor",
         "ChatItem",
         "ChatPage",
+        "PageContext",
         "readChatPage",
       ],
     },

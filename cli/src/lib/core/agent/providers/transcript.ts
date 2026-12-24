@@ -2,8 +2,9 @@
  *
  *  Byte offsets are the cursor. A log reaches hundreds of megabytes, so no read depends
  *  on its size. The newest and the older pages scan backward in chunks, 8 MB at most or
- *  one larger record; the newest one looks in that scan for the model and the tokens too
- *  (`session-context.ts`). A poll reads what was appended. All also read the records
+ *  one larger record; the newest one looks in that scan for the state of the session too
+ *  (`session-context.ts`). A poll reads what was appended, and further back to the folder
+ *  of the agent, 8 MB at most, because its branch changes without a record. All also read the records
  *  before the page that its items depend on, up to 8 MB before the item
  *  (`transcript-context.ts`).
  *  Both ends of a page are line boundaries, which makes pages join exactly and
@@ -17,9 +18,11 @@ import { open, type FileHandle } from "node:fs/promises";
 import { basename, relative } from "node:path";
 import { CliError, ErrCode, toErr } from "../../errors.ts";
 import { ok, type Result } from "../../result.ts";
+import { readBackground, type BackgroundCount } from "../background.ts";
 import type { SessionState } from "../model.ts";
 import { NEWLINE, resolveClaudeLogPath, resolveCodexLogPath } from "./output.ts";
 import { resolveClaudeContext, type SessionContext } from "./session-context.ts";
+import { readPlace, type SessionPlace } from "./session-place.ts";
 import { contextsOf, type LogRecord, type ReadOlder, type RecordContext } from "./transcript-context.ts";
 import {
   parseClaudeLine,
@@ -54,9 +57,17 @@ export interface ChatPage {
   /** The byte range the page covers. `start === 0` means nothing is older. */
   start: number;
   end: number;
-  /** What the page changes in the model and the context of the session. The newest page
-   *  has all that is known, also from before its start. */
-  context: SessionContext;
+  /** What the page changes in the state of the session. The newest page has all that is
+   *  known, also from before its start. */
+  context: PageContext;
+}
+
+export interface PageContext extends Omit<SessionContext, "cwd"> {
+  /** Where the agent works, as it is at the read. Absent when the log does not say it near
+   *  its end, and on a page that ends before that. */
+  place?: SessionPlace;
+  /** What runs in the background at the read. Null when it is not known; absent as `place`. */
+  background?: BackgroundCount | null;
 }
 
 /** `before` asks for the page that ends there, `after` for what was appended
@@ -74,6 +85,8 @@ const FORWARD_MAX_BYTES = 4 * 1024 * 1024;
 interface ChatProvider {
   resolveLogPath(session: SessionState): string | null | Promise<string | null>;
   parseLine: LineParser;
+  /** In each record that says where the agent works. */
+  cwdMark: string;
   /** Add what the log does not say. */
   resolveContext?(context: SessionContext): Promise<SessionContext>;
 }
@@ -81,8 +94,8 @@ interface ChatProvider {
 /** A Map keeps membership to listed ids only. `test/unit/transcript.test.ts`
  *  fails closed when a registered provider is missing here. */
 const CHAT_PROVIDERS = new Map<string, ChatProvider>([
-  ["claude", { resolveLogPath: resolveClaudeLogPath, parseLine: parseClaudeLine, resolveContext: resolveClaudeContext }],
-  ["codex", { resolveLogPath: resolveCodexLogPath, parseLine: parseCodexLine }],
+  ["claude", { resolveLogPath: resolveClaudeLogPath, parseLine: parseClaudeLine, cwdMark: '"cwd":', resolveContext: resolveClaudeContext }],
+  ["codex", { resolveLogPath: resolveCodexLogPath, parseLine: parseCodexLine, cwdMark: '"turn_context"' }],
 ]);
 
 /** Bytes `[from, to)`. A short read means the log shrank under us, which leaves
@@ -160,8 +173,11 @@ interface RecordRange {
   older?: { records: LogRecord[]; start: number };
 }
 
-/** With `findContext` the scan goes on behind the full page until the model and the tokens
- *  are known: a long turn names the model only at its start. Both have one budget. */
+const isComplete = ({ model, tokens, mode, cwd }: SessionContext): boolean =>
+  model !== undefined && tokens !== undefined && mode !== undefined && cwd !== undefined;
+
+/** With `findContext` the scan goes on behind the full page until the context is complete:
+ *  a long turn names the model only at its start. Both have one budget. */
 async function readBackward(file: FileHandle, limit: number, parse: RecordParser, findContext: boolean): Promise<RecordRange> {
   const records: LogRecord[] = [];
   const older: LogRecord[] = [];
@@ -176,7 +192,7 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
       context = { ...record.context, ...context };
     }
     if (itemCount >= PAGE_ITEMS) pageStart ??= offset;
-    return pageStart !== null && (!findContext || (context.model !== undefined && context.tokens !== undefined));
+    return pageStart !== null && (!findContext || isComplete(context));
   });
   return { records, start: pageStart ?? start, end, context, older: { records: older, start } };
 }
@@ -237,6 +253,35 @@ function itemsOf({ offset, ts, contents }: LogRecord, { leaves, cwd }: RecordCon
   }));
 }
 
+/** The folder that the last record before `limit` with one names. */
+async function lastCwd(file: FileHandle, limit: number, { parseLine, cwdMark }: ChatProvider): Promise<string | undefined> {
+  let cwd: string | undefined;
+  await scanBackward(file, limit, (record) => {
+    if (record.includes(cwdMark)) cwd = parseLine(record.toString("utf-8")).context.cwd;
+    return cwd !== undefined;
+  });
+  return cwd;
+}
+
+/** `log.size` is the end of the log. The scan of a newest page has looked for the folder
+ *  already; a page of what was appended says it only when it changed. */
+async function pageContext(
+  session: SessionState,
+  provider: ChatProvider,
+  log: { file: FileHandle; id: string; size: number },
+  { context, start }: RecordRange,
+  kind: "newest" | "appended" | "older",
+): Promise<PageContext> {
+  const { cwd, ...known } = await provider.resolveContext?.(context) ?? context;
+  if (kind === "older") return known;
+  const path = cwd ?? (kind === "appended" ? await lastCwd(log.file, start, provider) : undefined);
+  return {
+    ...known,
+    ...(path !== undefined && { place: await readPlace(path) }),
+    background: await readBackground(session, log.id, log.size, (from) => readBytes(log.file, from, log.size)),
+  };
+}
+
 async function openLog(path: string | null): Promise<FileHandle | null> {
   if (!path) return null;
   try {
@@ -284,7 +329,9 @@ export async function readChatPage(
       const { records, start, end } = range;
       const contexts = await contextsOf(records, olderReader(file, range, parse));
       const items = records.map((record, i) => itemsOf(record, contexts[i]!, session.sessionPath)).reverse().flat();
-      return ok({ logId: basename(path, ".jsonl"), items, start, end, context: await provider.resolveContext?.(range.context) ?? range.context });
+      const logId = basename(path, ".jsonl");
+      const context = await pageContext(session, provider, { file, id: logId, size }, range, appended ? "appended" : before === null ? "newest" : "older");
+      return ok({ logId, items, start, end, context });
     } finally {
       await file.close();
     }

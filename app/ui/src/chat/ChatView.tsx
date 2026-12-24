@@ -7,7 +7,7 @@ import { ApiError } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
 import type { AgentSession, SessionStatus } from '../types'
 import { Composer } from './Composer'
-import { ContextLine } from './ContextLine'
+import { StatusBar } from './StatusBar'
 import { dictate } from './dictation'
 import { useImageDrop } from './images'
 import { openTurn, runningTools } from './live'
@@ -217,7 +217,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
           enterSends={!isMobile}
           focused={visible && focused && !isMobile && page !== null}
         />
-        <ContextLine context={page?.context} />
+        <StatusBar context={page?.context} />
       </div>
     </div>
   )

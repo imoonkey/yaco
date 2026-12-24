@@ -21,7 +21,8 @@ const claudeAnswer = (used: number, model = "claude-opus-5-6", extra: object = {
   },
 });
 const compactBoundary = { type: "system", subtype: "compact_boundary", compactMetadata: { postTokens: 17_700 } };
-const turnContext = (model = "gpt-6.3-astra", effort: string | null = "medium"): object => ({ type: "turn_context", payload: { model, effort } });
+const turnContext = (model = "gpt-6.3-astra", effort: string | null = "medium", extra: object = {}): object => ({ type: "turn_context", payload: { model, effort, ...extra } });
+const claudeMode = (permissionMode: string): object => ({ type: "permission-mode", permissionMode, sessionId: "id-1" });
 const tokenCount = (used: number, window: number | null = 258_400): object => ({
   type: "event_msg",
   payload: { type: "token_count", info: { total_token_usage: { total_tokens: 9 * M }, last_token_usage: { total_tokens: used }, model_context_window: window } },
@@ -42,6 +43,22 @@ describe("Claude records", () => {
     expect(contextOf(compactBoundary)).toEqual({ tokens: null });
   });
   it.each([
+    ["bypassPermissions", { text: "bypass permissions on", tone: "bypass" }],
+    ["dontAsk", { text: "don't ask on", tone: "bypass" }],
+    ["acceptEdits", { text: "accept edits on", tone: "edits" }],
+    ["auto", { text: "auto mode on", tone: "auto" }],
+    ["plan", { text: "plan mode on", tone: "plan" }],
+    ["default", null],
+    ["a new one", null],
+  ])("the mode %s", (id, mode) => {
+    expect(contextOf(claudeMode(id))).toEqual({ mode });
+  });
+  it("each record says where the agent works, and one of a subagent does not", () => {
+    expect(contextOf({ type: "user", cwd: "/work/a", message: { content: "hi" } })).toEqual({ cwd: "/work/a" });
+    expect(contextOf({ ...compactBoundary, cwd: "/work/a" })).toEqual({ cwd: "/work/a", tokens: null });
+    expect(contextOf({ type: "user", cwd: "/work/a", isSidechain: true })).toEqual({});
+  });
+  it.each([
     ["a subagent", claudeAnswer(1000, "claude-haiku-4-5", { isSidechain: true })],
     ["an error of the API", claudeAnswer(1000, "<synthetic>")],
     ["an answer with no usage", { type: "assistant", message: { model: "claude-opus-5-6", content: [] } }],
@@ -57,6 +74,13 @@ describe("Codex records", () => {
   it("a turn has the model and the effort", () => {
     expect(contextOf(turnContext())).toEqual({ model: "gpt-6.3-astra", effort: "medium" });
     expect(contextOf(turnContext("gpt-7", null))).toEqual({ model: "gpt-7", effort: null });
+  });
+  it.each([
+    ["danger-full-access", { text: "Full Access", tone: "bypass" }],
+    ["read-only", { text: "Read Only", tone: "read" }],
+    ["workspace-write", null],
+  ])("the sandbox %s", (type, mode) => {
+    expect(contextOf(turnContext("gpt-7", null, { cwd: "/work/a", sandbox_policy: { type } }))).toEqual({ model: "gpt-7", effort: null, cwd: "/work/a", mode });
   });
   // Pairs read from the status line of Codex 0.180.0.
   it.each([
@@ -121,7 +145,11 @@ describe("pages", () => {
     expect(result.value.logId).not.toBeNull();
     return result.value;
   }
-  const contextOf = async (...args: Parameters<typeof pageOf>) => (await pageOf(...args)).context;
+  /** Without the background work: `background.test.ts` has that. */
+  const contextOf = async (...args: Parameters<typeof pageOf>) => {
+    const { background, ...context } = (await pageOf(...args)).context;
+    return context;
+  };
 
   it.each([
     ["claude-fable-5-2", "Fable 5.2"],
@@ -225,6 +253,27 @@ describe("pages", () => {
     expect(await contextOf("claude", log, { after: head.length })).toEqual({});
     const many = text([claudeAnswer(410_000), ...Array.from({ length: 200 }, () => user)]);
     expect(await contextOf("claude", many, { before: many.length })).toEqual({});
+  });
+
+  it("each read tells the place, also when nothing new says it", async () => {
+    const work = join(home, "work");
+    mkdirSync(join(work, ".git"), { recursive: true });
+    const head = (branch: string) => writeFileSync(join(work, ".git", "HEAD"), `ref: refs/heads/${branch}\n`);
+    head("one");
+    const turn = { claude: { ...user, cwd: work }, codex: turnContext("gpt-7", null, { cwd: work }) };
+    for (const provider of ["claude", "codex"] as const) {
+      const log = text([{ type: "noise", cwd: 1 }, turn[provider], noise(MB)]);
+      head("one");
+      expect((await contextOf(provider, log)).place).toEqual({ path: work, branch: "one" });
+      head("two");
+      expect(await contextOf(provider, log, { after: log.length })).toEqual({ place: { path: work, branch: "two" } });
+      expect(await contextOf(provider, log, { before: log.length })).not.toHaveProperty("place");
+    }
+  });
+
+  it("the newest folder and mode win", async () => {
+    const log = text([claudeMode("plan"), { ...user, cwd: "/work/a" }, claudeMode("bypassPermissions"), { ...user, cwd: "/work/b" }]);
+    expect(await contextOf("claude", log)).toEqual({ mode: { text: "bypass permissions on", tone: "bypass" }, place: { path: "/work/b", branch: null } });
   });
 
   it("a session with no answer yet has none", async () => {

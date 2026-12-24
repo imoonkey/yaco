@@ -170,7 +170,16 @@ export class FakeSession {
   /** Run a hook of the agent, as its provider does: the command that `yaco install` sets
    *  gets the payload on stdin. */
   hook(event: string, turn: string, payload: object = {}): void {
-    this.fire(event, { hook_event_name: event, [this.provider === 'claude' ? 'prompt_id' : 'turn_id']: turn, ...payload })
+    this.fire(event, { hook_event_name: event, transcript_path: this.log, [this.provider === 'claude' ? 'prompt_id' : 'turn_id']: turn, ...payload })
+  }
+
+  /** Claude starts a shell in the background, or tells that it ended. */
+  shell(turn: string, id: string): void {
+    this.hook('PostToolUse', turn, { tool_name: 'Bash', tool_response: { stdout: '', backgroundTaskId: id } })
+  }
+  shellEnds(id: string): void {
+    const content = `<task-notification>\n<task-id>${id}</task-id>\n<status>completed</status>\n<summary>It ended</summary>\n</task-notification>`
+    appendFileSync(this.log, toLines([{ type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), sessionId: this.sessionId, content }]))
   }
 
   /** A command that runs, in the log and in the hooks. It returns what ends it. */
