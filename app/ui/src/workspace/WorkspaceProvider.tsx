@@ -220,7 +220,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   // rename). Also drop the old name from the miss map, so a reconcile poll that
   // races the rebind can never mistake the renamed-away session for a death.
   // A name that a terminal shows already gets no second one. The chat draft moves too.
-  const followRenames = useCallback((renames: ReadonlyMap<string, string>) => {
+  const followRenames = useCallback((renames: ReadonlyMap<string, string>, stored: ReadonlyMap<string, string>) => {
     const bindings = Object.entries(bindingsRef.current)
     const bound = new Set(bindings.map(([, session]) => session))
     for (const [id, session] of bindings) {
@@ -229,9 +229,12 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
       bindTerminal(id, name)
       missRef.current.delete(session)
     }
-    renameChatSessions(renames)
+    renameChatSessions(renames, stored)
   }, [bindTerminal])
-  const onRenamed = useCallback((from: string, to: string) => followRenames(new Map([[from, to]])), [followRenames])
+  const onRenamed = useCallback((from: string, to: string) => {
+    const renames = new Map([[from, to]])
+    followRenames(renames, renames)
+  }, [followRenames])
 
   // A new session is shown through the create-or-focus-or-bind path (clickSession,
   // defined below) via a ref, so the sessions resource never no-op binds against
@@ -246,13 +249,14 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   // A session that another window or the CLI renamed keeps its terminal and its chat draft.
   const sessionIdsRef = useRef<ReadonlyMap<string, string> | null>(null)
   const reconcileSessions = useCallback((sessions: AgentSession[]) => {
-    const before = sessionIdsRef.current ?? loadSessionIds(projectName)
+    const stored = loadSessionIds(projectName)
+    const before = sessionIdsRef.current ?? stored
     const ids = sessionIdsByName(sessions, before)
     const renames = findRenames(before, ids)
     sessionIdsRef.current = ids
     saveSessionIds(projectName, ids)
     const shown = Object.values(bindingsRef.current)
-    if (renames.size > 0) followRenames(renames)
+    if (renames.size > 0) followRenames(renames, findRenames(stored, sessionIdsByName(sessions, stored)))
     const live = new Set(sessions.map(s => s.name))
     const isFollowed = (session: string) => renames.has(session) && !shown.includes(renames.get(session)!)
     const bindings = Object.fromEntries(Object.entries(bindingsRef.current).filter(([, session]) => !isFollowed(session)))

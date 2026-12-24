@@ -232,7 +232,7 @@ State is split between server files (shared across devices via REST + SSE) and `
 - Workspace group tree (editor-tab payload) + per-instance terminal bindings / MRU + active group (`yaco-workspace:<project>`)
 - Editor drafts, keyed by path (`yaco-drafts:<project>`)
 - `mobilePane` selection
-- Provider id of each session by its name, of the last poll (`yaco-session-ids:<project>`), so that a rename from before a reload is found
+- Provider id and project of each session by its name, of the last poll of any window (`yaco-session-ids`), so that a rename from before a reload is found, and one window moves the stored chat draft
 - Theme
 
 ### REST endpoints

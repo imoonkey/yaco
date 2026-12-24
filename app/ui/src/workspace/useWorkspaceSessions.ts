@@ -107,21 +107,29 @@ export function findRenames(before: ReadonlyMap<string, string>, now: ReadonlyMa
   return renames
 }
 
-const sessionIdsKey = (project: string) => `yaco-session-ids:${project}`
+const SESSION_IDS_KEY = 'yaco-session-ids'
+type StoredIds = Record<string, { project: string; id: string }>
 
-/** The ids of the last answer, also of the page before a reload: a rename in between shows. */
-export function loadSessionIds(project: string): Map<string, string> {
+function readStoredIds(): StoredIds {
   try {
-    return new Map(Object.entries(JSON.parse(localStorage.getItem(sessionIdsKey(project)) ?? '{}') as Record<string, string>))
+    return JSON.parse(localStorage.getItem(SESSION_IDS_KEY) ?? '{}') as StoredIds
   } catch (e) {
     console.warn('[sessions] cannot read the session ids:', e)
-    return new Map()
+    return {}
   }
 }
 
+/** The ids of the last answer that any window of this browser got. A name is that of one
+ *  session, so a session of another project with the same name takes its place. */
+export function loadSessionIds(project: string): Map<string, string> {
+  return new Map(Object.entries(readStoredIds()).flatMap(([name, stored]) => (stored.project === project ? [[name, stored.id] as const] : [])))
+}
+
 export function saveSessionIds(project: string, ids: ReadonlyMap<string, string>): void {
-  const text = JSON.stringify(Object.fromEntries(ids))
-  if (localStorage.getItem(sessionIdsKey(project)) !== text) store(sessionIdsKey(project), text)
+  const stored = readStoredIds()
+  const others = Object.entries(stored).filter(([, session]) => session.project !== project)
+  const text = JSON.stringify(Object.fromEntries([...others, ...[...ids].map(([name, id]) => [name, { project, id }] as const)]))
+  if (text !== JSON.stringify(stored)) store(SESSION_IDS_KEY, text)
 }
 
 // --- Hook -------------------------------------------------------------------

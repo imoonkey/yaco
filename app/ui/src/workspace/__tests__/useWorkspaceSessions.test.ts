@@ -5,6 +5,9 @@ import {
   useWorkspaceSessions,
   resolveSessionClick,
   resolveOpenBeside,
+  findRenames,
+  loadSessionIds,
+  saveSessionIds,
   STARTING_SESSION_PREFIX,
 } from '../useWorkspaceSessions'
 import { toast } from 'sonner'
@@ -69,6 +72,18 @@ describe('resolveOpenBeside', () => {
 
   it('signals create for a not-yet-shown session', () => {
     expect(resolveOpenBeside('s9', { terminal: 's1' })).toEqual({ kind: 'create' })
+  })
+})
+
+describe('the stored session ids', () => {
+  afterEach(() => { localStorage.clear() })
+
+  it('a name that a session of another project has now is no old name of this project', () => {
+    saveSessionIds('p', new Map([['x', '1'], ['z', '3']]))
+    expect(findRenames(loadSessionIds('p'), new Map([['y', '1'], ['z', '3']]))).toEqual(new Map([['x', 'y']]))
+    saveSessionIds('q', new Map([['x', '9']]))
+    expect(loadSessionIds('p')).toEqual(new Map([['z', '3']]))
+    expect(findRenames(loadSessionIds('p'), new Map([['y', '1'], ['z', '3']]))).toEqual(new Map())
   })
 })
 

@@ -153,42 +153,61 @@ export function chatOwner(handle: string): ChatOwner {
 const hasWork = ({ draft, images, uploading, sent, stopping, held, choices, unsureAnswer }: ChatSession): boolean =>
   draft !== '' || images.length + uploading + sent.length > 0 || stopping || held !== null || unsureAnswer !== null || Object.keys(choices).length > 0
 
-/** Take all that the page holds of `handle`, so that a new session with this name starts empty. */
-function takeOut(handle: string) {
-  const taken = {
-    session: sessions.get(handle),
-    owner: owners.get(handle),
-    stored: [draftKey, sentKey, imagesKey, uploadingKey].map(keyOf => {
-      const value = localStorage.getItem(keyOf(handle))
-      if (value !== null) localStorage.removeItem(keyOf(handle))
-      return { keyOf, value, failed: unsaved.delete(keyOf(handle)) }
-    }),
+/** `session` with what is stored of `handle`: another window can have written that last. */
+function withStored(handle: string, session: ChatSession): ChatSession {
+  const isNewest = (key: string, held: string) => unsaved.has(key) || (localStorage.getItem(key) ?? '') === held
+  return {
+    ...session,
+    draft: isNewest(draftKey(handle), session.draft) ? session.draft : localStorage.getItem(draftKey(handle)) ?? '',
+    images: isNewest(imagesKey(handle), toJson(session.images)) ? session.images : loadList<string>(imagesKey(handle)),
+    sent: isNewest(sentKey(handle), toJson(session.sent)) ? session.sent : loadSent(handle),
   }
-  sessions.delete(handle)
-  owners.delete(handle)
-  return taken
 }
 
-/** Sessions have new names (old name → new name). More than one source can report a rename,
- *  and another window can have moved what is stored: a name with nothing replaces nothing. */
-export function renameChatSessions(renames: ReadonlyMap<string, string>): void {
+/** Take what this window holds of `handle`, and with `isStored` what the browser stores of it. */
+function takeOut(handle: string, isStored: boolean) {
+  const owner = owners.get(handle)
+  const session = isStored ? withStored(handle, getChatSession(handle)) : sessions.get(handle)
+  if (isStored) for (const keyOf of [draftKey, sentKey, imagesKey, uploadingKey]) save(keyOf(handle), '')
+  sessions.delete(handle)
+  owners.delete(handle)
+  return { session, owner }
+}
+
+/** All of both: nothing that the user wrote is replaced. */
+function join(present: ChatSession, moved: ChatSession): ChatSession {
+  return {
+    ...present,
+    draft: joinDraft(present.draft, moved.draft),
+    images: [...present.images, ...moved.images],
+    uploading: present.uploading + moved.uploading,
+    sent: [...present.sent.filter(m => !moved.sent.some(({ id }) => id === m.id)), ...moved.sent],
+    stopping: present.stopping || moved.stopping,
+    held: present.held ?? moved.held,
+    choices: { ...moved.choices, ...present.choices },
+    unsureAnswer: present.unsureAnswer ?? moved.unsureAnswer,
+    page: present.page ?? moved.page,
+    place: present.place ?? moved.place,
+  }
+}
+
+/** Sessions have new names (old name → new name). `stored` are the renames for which this
+ *  window moves what the browser stores: all windows share that, and one moves it. More than
+ *  one source can report a rename: a name with nothing replaces nothing. */
+export function renameChatSessions(renames: ReadonlyMap<string, string>, stored: ReadonlyMap<string, string>): void {
   // All are taken out first: a new name can be the old name of another one.
-  const moves = [...renames].map(([from, to]) => ({ to, ...takeOut(from) }))
-  for (const { to, session, owner, stored } of moves) {
-    const isStored = stored.some(({ value }) => value !== null)
-    for (const { keyOf, value, failed } of stored) {
-      if (isStored) save(keyOf(to), value ?? '')
-      if (failed) unsaved.add(keyOf(to))
-    }
-    if (isStored) sessions.delete(to)
-    if (session) {
-      const present = getChatSession(to)
-      sessions.set(to, hasWork(session) ? session : { ...present, page: present.page ?? session.page, place: present.place ?? session.place })
-    }
+  const moves = [...renames].map(([from, to]) => ({ to, isStored: stored.get(from) === to, ...takeOut(from, stored.get(from) === to) }))
+  for (const { to, isStored, session, owner } of moves) {
     if (owner) {
       owner.name = to
       owners.set(to, owner)
     }
+    if (!session) continue
+    const present = withStored(to, getChatSession(to))
+    sessions.set(to, present)
+    if (!hasWork(session)) updateChatSession(to, () => ({ page: present.page ?? session.page, place: present.place ?? session.place }))
+    else if (isStored) updateChatSession(to, () => (hasWork(present) ? join(present, session) : session))
+    else sessions.set(to, { ...join(present, session), draft: present.draft, images: present.images })
   }
   for (const listener of listeners) listener()
 }
