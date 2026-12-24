@@ -430,6 +430,8 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 80px;
 }
+/* It takes the place of the space below the last message. */
+.chat-working { height: 24px; margin-top: -6px; padding-bottom: 6px; }
 /* The copy button of a message is below its last line, in the gap to the next block, and so
    takes no height. The block reaches into the gap, because `content-visibility` clips it. */
 .chat-block[data-copyable] {
@@ -628,10 +630,10 @@
 .chat-composer[data-disabled] textarea { color: var(--sol-text-disabled); cursor: not-allowed; }
 /* It covers the transcript and does not move it. `cqh` follows the keyboard of a phone. */
 .chat-view { container-type: size; --chat-gap: 10px; }
-/* The text size of the terminal. A phone keeps the UI scale. */
+/* 13 px UI text looks as large as the 12 px mono text of the terminal. A phone keeps the UI scale. */
 @media (pointer: fine) {
-  .chat-view { --text-ui-2xl: 14px; --text-ui-xl: 12px; --text-ui-lg: 12px; --chat-gap: 8px; }
-  .markdown-preview.chat-markdown { line-height: 18px; }
+  .chat-view { --text-ui-2xl: 15px; --text-ui-xl: 13px; --chat-gap: 8px; }
+  .markdown-preview.chat-markdown { line-height: 19px; }
 }
 .chat-picker {
   position: absolute;
@@ -704,6 +706,12 @@
 .chat-question-row:is(label) { cursor: pointer; }
 .chat-question-input { field-sizing: content; max-height: 8lh; color: var(--sol-text-dark); border-bottom: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); }
 .chat-question-input:focus-visible { border-color: var(--sol-blue); box-shadow: none; outline: none; }
+.chat-permission-text {
+  font-family: var(--font-mono); font-size: var(--text-ui-md); line-height: var(--lh-normal); color: var(--sol-text-dark);
+  white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 8px; border-left: 2px solid var(--sol-text-dim);
+}
+.chat-permission-old { border-color: var(--sol-red); }
+.chat-permission-new { border-color: var(--sol-diff-add); }
 .chat-question-button { height: 32px; }
 @media (pointer: coarse) { .chat-question-button { height: 44px; } }
 .chat-plain-button { border-radius: 8px; border: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); color: var(--sol-text-dark); }

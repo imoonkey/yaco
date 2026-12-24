@@ -94,7 +94,18 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         expect(await row(page).evaluate(el => getComputedStyle(el.querySelector('span')!).color)).not.toBe(quiet)
         session.write('compacted', 21_881, 380_000)
         await expect(row(page)).toHaveText(compactShown)
-        expect(await boxTop(page)).toBe(top)
+
+        // The agent works: that row is above the composer, and this one stays below it.
+        session.hook('UserPromptSubmit', 'A')
+        session.run('A', 'npm test')
+        const working = page.getByTestId('chat-working')
+        await expect(working).toContainText('npm test')
+        await page.screenshot({ path: info.outputPath('working.png') })
+        const composerTop = await boxTop(page)
+        const above = (await working.boundingBox())!
+        expect(above.y + above.height).toBeLessThanOrEqual(composerTop)
+        expect((await row(page).boundingBox())!.y).toBeGreaterThan(composerTop)
+        expect(composerTop).toBe(top)
       })
 
       test('a long name is cut on its line, and a reload finds a number from before the page', async ({ page }) => {

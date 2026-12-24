@@ -77,7 +77,7 @@ export function TerminalPanel() {
 
   const bound = selection.terminalBindings[instanceId] ?? ''
   const sessionInfo = data.sessions.projectSessions.find(s => s.name === bound) ?? null
-  const chatFiles = useChatFiles(sessionInfo?.sessionPath)
+  const chatFiles = useChatFiles(bound, sessionInfo?.sessionPath)
 
   // The screen routes `terminalSend` with the target instanceId frozen at record
   // start. Consume it IFF it targets THIS pane — read structurally, like

@@ -1,7 +1,8 @@
 /** Paging tests for `readChatPage`: byte ranges, joins, fallbacks, log lookup. */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PENDING_SESSION_ID, type SessionState } from "../../src/lib/core/agent/model.ts";
@@ -246,6 +247,162 @@ describe("log lookup", () => {
     for (const provider of ["claude", "codex"]) {
       expect(await read(undefined, session({ provider, sessionId: PENDING_SESSION_ID }))).toEqual(NO_LOG);
     }
+  });
+
+  it("gives where the agent worked, seen from the folder of the session", async () => {
+    const said = (cwd: string) => `${JSON.stringify({ type: "assistant", uuid: cwd, cwd, message: { content: [{ type: "text", text: "x" }] } })}\n`;
+    writeFileSync(log, said(CWD) + said(`${CWD}/doc/a`) + said("/work/other") + user("hi"));
+    expect((await read()).items.map((i) => i.folder)).toEqual([undefined, "doc/a", "../other", undefined]);
+  });
+
+  it("gives a Codex text the folder of the last command before it, over pages and polls", async () => {
+    const codex = session({ provider: "codex" });
+    const line = (item: object) => `${JSON.stringify({ type: "event_msg", payload: { type: "item_completed", item: { id: "i", ...item } } })}\n`;
+    const run = (cwd: string) => line({ type: "CommandExecution", command: ["ls"], cwd: `file://${cwd}`, exit_code: 0 });
+    const say = (text: string) => line({ type: "AgentMessage", content: [{ type: "Text", text }] });
+    const name = `rollout-2026-12-14T01-00-00-${SESSION_ID}`;
+    const dir = join(home, ".codex", "sessions", "2026", "12", "14");
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, `${name}.jsonl`);
+    writeFileSync(file, say("before") + run(`${CWD}/doc`) + Array.from({ length: 100 }, (_, n) => say(`m${n}`)).join(""));
+    const newest = await read(undefined, codex);
+    expect(newest.start).toBeGreaterThan(0);
+    expect(new Set(newest.items.map((i) => i.folder))).toEqual(new Set(["doc"]));
+    expect((await read({ before: newest.start }, codex)).items[0]).toMatchObject({ text: "before" });
+    expect((await read({ before: newest.start }, codex)).items[0]!.folder).toBeUndefined();
+
+    appendFileSync(file, say("poll"));
+    const poll = await read({ after: newest.end }, codex);
+    expect(poll.items).toMatchObject([{ text: "poll", folder: "doc" }]);
+    appendFileSync(file, run(CWD) + say("back"));
+    expect((await read({ after: poll.end }, codex)).items.at(-1)!.folder).toBeUndefined();
+  });
+
+  describe("the folder of a Codex text whose last command is far back", () => {
+    const codex = session({ provider: "codex" });
+    const line = (item: object) => `${JSON.stringify({ type: "event_msg", payload: { type: "item_completed", item: { id: "i", ...item } } })}\n`;
+    const RUN = line({ type: "CommandExecution", command: ["ls"], cwd: `${CWD}/doc`, exit_code: 0 });
+    const SAY = line({ type: "AgentMessage", content: [{ type: "Text", text: "x" }] });
+    /** A record of `bytes` in all. */
+    const filler = (bytes: number) => noise(bytes - noise(0).length);
+    const write = (text: string): void => {
+      const dir = join(home, ".codex", "sessions", "2026", "12", "14");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, `rollout-2026-12-14T01-00-00-${SESSION_ID}.jsonl`), text);
+    };
+    const foldersOf = ({ items }: ChatPage) => items.filter((i) => i.kind === "assistant").map((i) => i.folder);
+
+    it.each<[string, string, (string | null | undefined)[]]>([
+      ["beyond the horizon", RUN + SAY + noise(MB).repeat(9) + SAY + SAY, [null, null]],
+      ["within it, from text to text", RUN + SAY + noise(MB).repeat(4) + SAY + noise(MB).repeat(3) + SAY, ["doc", "doc", "doc"]],
+      ["nowhere: that of the session", noise(MB).repeat(2) + SAY, [undefined]],
+      ["behind more records than a call can have arguments", `${RUN}${"{}\n".repeat(180_000)}${SAY}`, ["doc"]],
+    ])("%s", async (_name, text, expected) => {
+      write(text);
+      expect(foldersOf(await read(undefined, codex))).toEqual(expected);
+    });
+
+    it("exactly at the horizon: the same in a poll and in a page", async () => {
+      const fill = filler(Math.floor((8 * MB) / 40)).repeat(39);
+      const text = RUN + fill + filler(8 * MB - fill.length);
+      write(text + SAY);
+      expect(foldersOf(await read({ after: text.length }, codex))).toEqual([null]);
+      expect(foldersOf(await read(undefined, codex))).toEqual([null]);
+    });
+
+    it.each<[string, string, string, string | null]>([
+      ["many texts that look for a command", RUN + filler(1024).repeat(9000), SAY.repeat(3000), null],
+      ["a run of blank lines", filler(300_000) + RUN + "\n".repeat(262_656) + "{}\n".repeat(8), SAY, "doc"],
+    ])("reads each part of the log about once for %s", async (_name, older, texts, folder) => {
+      write(older + texts);
+      const handle = await open(log, "a");
+      const reads = vi.spyOn(Object.getPrototypeOf(handle) as typeof handle, "read");
+      await handle.close();
+      try {
+        const page = await read({ after: older.length }, codex);
+        expect(new Set(foldersOf(page))).toEqual(new Set([folder]));
+        const calls = reads.mock.calls as unknown as [Buffer, number, number][];
+        const bytes = calls.reduce((sum, [, , length]) => sum + length, 0);
+        expect(bytes).toBeLessThan(2.5 * page.end);
+      } finally {
+        reads.mockRestore();
+      }
+    });
+  });
+
+  describe("a log that is a tree", () => {
+    const record = (uuid: string, parentUuid: string | null, type: string, extra: object): string =>
+      `${JSON.stringify({ type, uuid, parentUuid, ...extra })}\n`;
+    const ask = (uuid: string, parent: string | null, extra: object = {}) => record(uuid, parent, "user", { message: { content: uuid }, ...extra });
+    const reply = (uuid: string, parent: string) => record(uuid, parent, "assistant", { message: { content: [{ type: "text", text: uuid }] } });
+    const recap = (uuid: string, parent: string) => record(uuid, parent, "system", { subtype: "away_summary", content: uuid });
+    const cron = (uuid: string, parent: string) => record(uuid, parent, "attachment", { attachment: { type: "session_cron_carry" } });
+    const compaction = (uuid: string, parent: string) => record(uuid, null, "system", { subtype: "compact_boundary", logicalParentUuid: parent });
+    const FIRST = { turnPosition: { promptIndex: 1, turnIndex: 1 } };
+    const turns = (from: number, count: number, parent: string) => Array.from({ length: count }, (_, i) => {
+      const n = from + i;
+      return ask(`p${n}`, i === 0 ? parent : `a${n - 1}`) + reply(`a${n}`, `p${n}`);
+    }).join("");
+    /** Each item that leaves a branch, with the text of the item where the branch starts. */
+    const left = (items: ChatItem[]) => items.flatMap((i) => (i.leaves === undefined ? []
+      : [[texts([i])[0], texts([items.find((other) => other.key === `${i.leaves}:0`)!])[0]]]));
+
+    it.each<[string, string, string[][]]>([
+      ["a prompt that was corrected", ask("helo", "a0") + ask("hello", "a0") + reply("a", "hello"), [["hello", "helo"]]],
+      ["two times", ask("h", "a0") + ask("he", "a0") + ask("hey", "a0"), [["he", "h"], ["hey", "he"]]],
+      ["a rewind of several turns", turns(1, 3, "a0") + ask("new", "a0"), [["new", "p1"]]],
+      ["a recap after a prompt that was taken back, which stays", ask("p", "a0") + recap("r", "a0") + ask("q", "r"), [["r", "p"]]],
+      ["a rewind that starts with a record without content", turns(1, 1, "a0") + cron("c", "a0") + ask("new", "c"), [["branch", "p1"]]],
+      ["a /compact after a prompt that was taken back", ask("p", "a0") + compaction("c", "a0"), [["Conversation compacted", "p"]]],
+      ["a rewind to the first prompt, which the log does not say", reply("a", "p0") + ask("again", "a", FIRST), [["again", "p0"]]],
+      ["the first prompt, and then a /compact", ask("again", "a0", FIRST) + compaction("c", "a0"), [["again", "p0"], ["Conversation compacted", "again"]]],
+    ])("says what is left: %s", async (_name, tail, expected) => {
+      writeFileSync(log, ask("p0", null, FIRST) + reply("a0", "p0") + tail);
+      expect(left((await read()).items)).toEqual(expected);
+    });
+
+    it("says what is left: a command before the first prompt", async () => {
+      writeFileSync(log, recap("r", "x") + ask("command", "r") + ask("p0", "r", FIRST));
+      expect(left((await read()).items)).toEqual([["p0", "command"]]);
+    });
+
+    it.each<[string, string]>([
+      ["parallel tool results", ["t1", "t2"].map((t, i) => record(t, i ? "t1" : "a0", "assistant", { message: { content: [{ type: "tool_use", id: t, name: "Bash", input: {} }] } })).join("")
+        + ["t1", "t2"].map((t) => record(`r${t}`, t, "user", { message: { content: [{ type: "tool_result", tool_use_id: t, content: "ok" }] } })).join("") + ask("next", "rt2")],
+      ["two records after the same one, with no prompt between", recap("r", "a0") + ask("p", "a0")],
+      ["a prompt after a recap that took the place of one", recap("r", "a0") + recap("s", "a0")],
+      ["a prompt after one that is not in the log", ask("p", "gone")],
+      ["a compaction in a row", ask("p", "a0") + compaction("c", "p")],
+      ["a record of the first prompt that is not for a person", ask("m", "a0", { ...FIRST, isMeta: true }) + reply("b", "m")],
+      ["messages that were queued in the first turn", ask("q", "a0", { turnPosition: { promptIndex: 1, turnIndex: 2 } })],
+    ])("says nothing for %s", async (_name, tail) => {
+      writeFileSync(log, ask("p0", null, FIRST) + reply("a0", "p0") + tail);
+      expect(left((await read()).items)).toEqual([]);
+    });
+
+    it("says the same in each page and poll, however far back the branch starts", async () => {
+      writeFileSync(log, turns(0, 40, "r") + turns(40, 80, "a39"));
+      const { end } = await read();
+      appendFileSync(log, turns(120, 45, "a39"));
+      const all = await forwardParse(end);
+      expect(left(all)).toEqual([["p120", "p40"]]);
+      expect((await read({ after: end })).items).toEqual(all.filter((i) => Number.parseInt(i.key, 10) >= end));
+      expect((await backwardPages()).flatMap((p) => p.items)).toEqual(all);
+    });
+
+    it("looks 8 MB back from the record, the same in each read", async () => {
+      const q = ask("q", "a0");
+      for (const [between, leaves] of [[7, 0], [9, undefined]] as const) {
+        writeFileSync(log, ask("p", "a0") + noise(MB).repeat(between) + q);
+        const poll = await read({ after: statSync(log).size - q.length });
+        expect(texts(poll.items)).toEqual(["q"]);
+        expect(poll.items[0]!.leaves).toBe(leaves);
+        // The newest page has the records between the two.
+        writeFileSync(log, ask("p", "a0") + noise(MB / 8).repeat(between * 8) + q);
+        expect((await read()).items.at(-1)).toMatchObject({ text: "q" });
+        expect((await read()).items.at(-1)!.leaves).toBe(leaves);
+      }
+    });
   });
 
   it("follows Codex to the segment that a rewind opens, under a new logId", async () => {

@@ -276,9 +276,9 @@ export async function interruptAgentSession(handle: string): Promise<boolean> {
   return (data as { interrupted: boolean }).interrupted
 }
 
-/** Answer the question on the screen of a session via `yaco agent answer`, which checks
+/** Answer the question or permission request on the screen of a session via `yaco agent answer`, which checks
  *  both. True when this answer had already gone out. */
-export async function answerAgentSession(handle: string, request: { id: unknown; answers: unknown }): Promise<boolean> {
+export async function answerAgentSession(handle: string, request: { id: unknown; answers?: unknown; decision?: unknown }): Promise<boolean> {
   validateSessionName(handle)
   const data = await runYacoAgentJson(
     ['agent', 'answer', handle, '--stdin', '--json'],

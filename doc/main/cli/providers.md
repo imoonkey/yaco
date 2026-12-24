@@ -444,7 +444,7 @@ Both logs have the marks in the text of the message.
 
 `readChatPage(session, cursor?, onLog?)` in `providers/transcript.ts` reads the chat of a
 live session as `ChatItem`s: `user`, `assistant`, `thought`, `notice`, `info`, `recap`,
-`interrupted`, `turn_end`, `tool`, `tool_result`. An `info` is a line beside the
+`interrupted`, `turn_end`, `tool`, `tool_result`, `branch`. An `info` is a line beside the
 conversation: it starts, ends and answers nothing. `app/server` calls it in process through
 `yaco-cli/core/agent/transcript`. Provider differences end in
 `providers/transcript-items.ts` (one log line → 0..n items); `transcript-diff.ts` makes
@@ -472,11 +472,42 @@ results above 4000 characters keep the first 2500 and the last 1500, with the co
 what is missing. A diff that is too long loses the middle of its long lines, then
 whole lines; its counts are those of the whole change.
 
+**Context.** What a record means can depend on records before it, on an older page.
+`transcript-context.ts` finds that in the log, so each item says it whole and pages join
+in any order. It looks back from the item until it has the answer: a few records as a rule,
+8 MB at most. The limit counts from the item, so each read says the same of it. An item
+whose prompt is farther back is shown, and one whose folder is farther back says that it is
+not known.
+
+**Left branches (Claude).** The log is a tree. A prompt that was taken back with Escape
+before any output, or rewound with a double Escape, stays in it, with all that came of it.
+The item where the conversation goes on has `leaves`, the offset of that prompt: all from
+there up to the item is not in the context of the agent. Pages contain the left items, and
+the caller does not show them.
+
+A record leaves a branch when the nearest record before it that follows the same parent is
+a prompt. Special cases:
+
+| Case | Rule |
+|---|---|
+| tool result, assistant | leaves nothing. Parallel tool calls share parents, and all of them are in the conversation |
+| compaction | its parent is `logicalParentUuid`: `/compact` can follow a prompt that was taken back |
+| the prompt that starts the first turn (`turnPosition` 1, 1) | leaves the one before it. After a rewind to the first prompt, Claude names the last record as the parent of the new one, as if nothing was left |
+| a record without items, such as `session_cron_carry` | an item `branch`, only when it leaves one |
+
+In 2060 logs of 30 days this finds 313 such items and hides no record that a shown one follows.
+
+**Folder.** `folder` is where the agent worked, relative to the folder of the session, and
+absent for that one. Claude has it on each assistant record (`cwd`). Codex has it only on a
+command (a `file:` URL), so a Codex text has that of the last command before it. It is null
+when that command is too far back: real logs have up to 46 MB between the two.
+
 **Codex rollouts.** When the user rewinds, Codex continues the session in a new file,
 `rollout-<time>-<sessionId>_<segmentId>.jsonl`, and stops writing to the old one.
 `resolveCodexLogPath` returns the newest, so the reader follows, under a new `logId`.
 The new file does not repeat the earlier conversation, and the reader does not show
-it. The path is not cached, because a cached one would hide the new segment; the
+it. A prompt that was stopped before any output stays in the log, and in the Codex
+terminal too. The path is not cached, because a cached one would hide the new segment; the
 directory walk stops at the newest match (0.3–2 ms for a session of the last week).
 
 **Claude records** (`isSidechain` skipped)
@@ -525,7 +556,7 @@ or interrupted one is not in the transcript.
 Each page has `context: { model?, effort?, tokens? }`: what its records change, the newest
 last. An absent field did not change. `tokens` is `{ used, window, left }`, or null after a
 compact until the next answer. `left` is the percent that the TUI shows, and is null when
-the window is not known. The rules are in `providers/transcript-context.ts`.
+the window is not known. The rules are in `providers/session-context.ts`.
 
 | | Claude | Codex |
 |---|---|---|

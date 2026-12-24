@@ -3,6 +3,33 @@
 - A row below the composer says `Opus 5.6 medium · 59% left (1M)`, for Claude and Codex, with the percent of the terminal. From 20% down it is a warning.
 - The window is the setting of the user (Claude: `autoCompactWindow`; Codex: the log). Without one the row gives the tokens used and no percent.
 
+## 2026-12-23: The working row of Chat is below the newest message
+
+- `Working 1:23 · npm test` was in the box of the composer, next to its buttons. It is now the last row of the messages, with the full width for the command. Its place is always there, so no message moves.
+
+## 2026-12-23: Voice input gives the raw transcript by default
+
+- Auto format is off by default, in the compose tray and in Chat. A browser that has a stored choice keeps it. The checkbox and the Format button stay.
+
+## 2026-12-24: Permission requests are answered in Chat
+
+- When Claude or Codex wants to run a command, Chat shows the complete command with "Allow once" and "Deny". For Claude also a new file and an edit. There is no "always allow".
+- `yaco agent answer` takes `{"id","decision"}`. It presses one key, and only when the whole dialog is equal to what the hook said. What the terminal hides, does not show or shows in a form that is not known stays in Terminal, and so do all file edits of Codex. With several requests open, a key goes out only when no other one could be the shown one.
+- **Fix:** Claude does not wait for its hooks, and in 2 of 10 permissions the `PermissionRequest` came before its `PreToolUse`. That made this prompt and all later ones of the turn Terminal only. The two are now paired.
+- **Verification:** live Claude 2.1.357 and Codex 0.180.0 at 120x40 and 46x34: Allow ran the command once, Deny did not run it, the next request asked again, and the id of a replaced request got no key. A real dialog matched at each width from 40 to 100 columns. 14 of 14 requests in a row could be answered in Claude. About 80 mutants of the rules.
+
+## 2026-12-24: A path in Chat opens from the folder where the agent works
+
+- A tap on `todo.md` opened only a file in the folder of the session. Now Chat looks in the folder where the agent was when it wrote the message, in the parents of it, and then in the search index. When several files match, the closest one opens and a message names it.
+- A path anywhere in the open checkout is a control, not only one below the folder of the session.
+
+## 2026-12-23: Chat shows only the branch that goes on
+
+- A Claude prompt that was taken back with Escape and corrected was in Chat two times. After a rewind, the left turns stayed. Now both are gone when the next prompt is in the log, as in the terminal. The first prompt of a session is covered too.
+- The server finds what is left, also when it starts on an older page. A reader who scrolled up keeps what is on the screen until the end of the list.
+- Codex has no such duplicate: it goes on in a new log after a rewind.
+- **Verification:** live Claude 2.1.357 and Codex 0.180.0, with the terminal as the reference. In 2060 real logs of 30 days, 313 items leave a branch and no record of a live one is hidden.
+
 ## 2026-12-23: Chat shows the running command and the time of the turn
 
 - The foot row of Chat says `Working 1:23 · npm test`, and a tool group says "Running 1 command" until the call ends. The clock goes on over a permission and a queued prompt.
@@ -10,9 +37,9 @@
 - **Fix:** a late `Stop` of one turn marked the next turn `idle`, and a late `PostToolUse` set `processing` after `idle`. The hooks now compare the turn id of the payload (`prompt_id` in Claude, `turn_id` in Codex).
 - **Verification:** live Claude 2.1.357 and Codex 0.180.0: a running, failed, declined and interrupted command, and a permission between two commands; hook to screen 180 ms or less. `chat-progress.spec.ts` runs the real hook command for both providers at phone and desktop size.
 
-## 2026-12-24: Chat text has the size of the terminal on a desktop; long notices are closed
+## 2026-12-24: Smaller Chat text on a desktop; long notices are closed
 
-- Messages and the input are 12 px on a line of 18 px, not 14 px on 22 px. A touch device is as before.
+- Messages and the input are 13 px on a line of 19 px, not 14 px on 22 px. A touch device is as before.
 - A notice of several lines or above 160 characters is one row that opens, for example a background command that the agent quotes whole.
 
 ## 2026-12-23: Questions are answered in Chat

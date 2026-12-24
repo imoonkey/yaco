@@ -41,6 +41,12 @@ export const RECORDS = {
         },
       },
     ],
+    /** The agent goes to `cwd`, runs a command there and says `text`. */
+    workIn: (n, cwd, text) => [
+      { ...claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command: 'ls' } }]), cwd },
+      claudeRecord(n, 'user', [{ type: 'tool_result', tool_use_id: `toolu_${n}`, content: 'ok' }]),
+      { ...claudeRecord(n, 'assistant', [{ type: 'text', text }]), cwd },
+    ],
     turnEnd: (n, durationMs) => [{ ...claudeRecord(n, 'user', ''), type: 'system', message: undefined, subtype: 'turn_duration', durationMs, isMeta: false }],
     recap: (n, text) => [{ ...claudeRecord(n, 'user', ''), type: 'system', message: undefined, subtype: 'away_summary', content: text, isMeta: false }],
     /** An answer with what the log says about the model and its context. */
@@ -67,6 +73,13 @@ export const RECORDS = {
       type: 'FileChange', status: 'completed', stdout: 'Success. Updated the following files.', stderr: '',
       changes: { [path]: { type: 'update', unified_diff: `@@ -1 +1 @@\n-${before}\n+${after}\n`, move_path: null } },
     })],
+    workIn: (n, cwd, text) => [
+      codexItem(n, {
+        type: 'CommandExecution', process_id: `${n}`, command: ['/bin/bash', '-lc', 'ls'], cwd: `file://${cwd}`,
+        status: 'completed', aggregated_output: 'ok', exit_code: 0, duration: { secs: 1, nanos: 0 },
+      }),
+      codexItem(n, { type: 'AgentMessage', content: [{ type: 'Text', text }], phase: 'final_answer' }),
+    ],
     turnEnd: (n, durationMs) => [codexEvent(n, { type: 'task_complete', turn_id: `turn-${n}`, last_agent_message: null, duration_ms: durationMs })],
     answer: (n, text, { model, effort, used, window }) => [
       { ...codexEvent(n, { turn_id: `turn-${n}`, cwd: '/repo', model, effort }), type: 'turn_context' },

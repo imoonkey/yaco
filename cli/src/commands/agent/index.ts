@@ -3,7 +3,7 @@
  *  Subcommands:
  *    start <provider> [yaco-flags] [-- ...passthrough]    Start a session
  *    send <name> "message" | --stdin                      Send a message
- *    answer <name> --stdin                                Answer an open question
+ *    answer <name> --stdin                                Answer an open question or permission
  *    interrupt <name>                                     Stop the current turn
  *    capture <name>                                       Capture pane buffer
  *    list [--all] [--path <p>] [--reconcile]              List live sessions
@@ -65,7 +65,8 @@ Usage:
   yaco agent send <name> --stdin                (read message from stdin)
                           [--if-ready]         (refuse unless idle or processing)
                           [--image <path>]     (attach an image file; can repeat)
-  yaco agent answer <name> --stdin              (answer the question on its screen: {"id","answers":[{"options":[0],"text"}]})
+  yaco agent answer <name> --stdin              (answer the question on its screen: {"id","answers":[{"options":[0],"text"}]},
+                                                 or the permission request: {"id","decision":"allow"|"deny"})
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
   yaco agent wait <name> (--from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]
   yaco agent capture <name> [--lines <n>] [--strip-ansi true|false]

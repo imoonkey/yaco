@@ -1,4 +1,5 @@
-/** `yaco agent answer <name> --stdin` — answer the question that a session shows.
+/** `yaco agent answer <name> --stdin` — answer the question or the permission
+ *  request that a session shows.
  *
  *  An answer is for one prompt, by its id. Each key needs a fresh screen that shows this
  *  prompt, word for word, and no other record that could be meant. A result is written
@@ -7,20 +8,20 @@
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { inputTarget, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
-import { validateName } from "../../lib/core/agent/model.ts";
-import { readOpenPromptsSync, readResultsSync, saveResult } from "../../lib/core/agent/prompt-store.ts";
-import type { PromptQuestion, PromptResult, QuestionAnswer } from "../../lib/core/agent/prompts.ts";
-import { matchPrompt, REASONS, type PromptMatch } from "../../lib/core/agent/prompt-view.ts";
+import { setStatus, stripAnsi, validateName } from "../../lib/core/agent/model.ts";
+import { withOpenPrompts } from "../../lib/core/agent/hook-event.ts";
+import { deleteOpenRecords, readOpenPromptsSync, readResultsSync, saveResult } from "../../lib/core/agent/prompt-store.ts";
+import type { PromptQuestion, PromptReply, PromptResult, QuestionAnswer } from "../../lib/core/agent/prompts.ts";
+import { matchPrompt, REASONS, type PromptMatch, type QuestionMatch } from "../../lib/core/agent/prompt-view.ts";
 import { isPlaceholderText, isUntouched, type Dialog } from "../../lib/core/agent/providers/dialog.ts";
-import { nextKey, type DialogStep } from "../../lib/core/agent/providers/dialog-keys.ts";
-import { readState, withStateLock } from "../../lib/core/agent/session-state.ts";
+import { nextKey, permissionKey, type DialogStep } from "../../lib/core/agent/providers/dialog-keys.ts";
+import { showsBusy } from "../../lib/core/agent/providers/idle.ts";
+import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
+import { readState, withStateLock, writeState } from "../../lib/core/agent/session-state.ts";
 import { captureScreen, pasteText, sendRawKeys } from "../../lib/core/agent/tmux.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 
-export interface AnswerRequest {
-  id: string;
-  answers: QuestionAnswer[];
-}
+export type AnswerRequest = PromptReply & { id: string };
 
 const MAX_TEXT_CHARS = 500;
 /** A hook can be later than the paint of its dialog. */
@@ -50,8 +51,12 @@ export function parseAnswerRequest(raw: string): AnswerRequest {
   } catch {
     throw invalid("not JSON");
   }
-  const { id, answers } = (value ?? {}) as Record<string, unknown>;
+  const { id, answers, decision } = (value ?? {}) as Record<string, unknown>;
   if (typeof id !== "string" || !id) throw invalid("id required");
+  if (decision !== undefined) {
+    if (answers !== undefined || (decision !== "allow" && decision !== "deny")) throw invalid("decision must be allow or deny, with no answers");
+    return { id, decision };
+  }
   if (!Array.isArray(answers) || answers.length === 0) throw invalid("answers required");
   return { id, answers: answers.map(parseAnswer) };
 }
@@ -102,9 +107,11 @@ const ended = () => new CliError(ErrCode.CONFLICT, "the session ended or was rep
 const partial = () => new CliError(ErrCode.CONFLICT, REASONS.partial, { partial: true });
 const unknown = () => new CliError(ErrCode.INTERNAL, REASONS.unknown, { unknown: true });
 
-function repeat(held: PromptResult, { answers }: AnswerRequest): false {
+const replyOf = (reply: PromptReply): PromptReply => ("answers" in reply ? { answers: reply.answers } : { decision: reply.decision });
+
+function repeat(held: PromptResult, request: AnswerRequest): false {
   if (held.state === "partial") throw partial();
-  if (JSON.stringify(held.answers) !== JSON.stringify(answers)) throw new CliError(ErrCode.CONFLICT, REASONS.confirmed);
+  if (JSON.stringify(replyOf(held)) !== JSON.stringify(replyOf(request))) throw new CliError(ErrCode.CONFLICT, REASONS.confirmed);
   if (held.state === "unknown") throw unknown();
   return false;
 }
@@ -112,9 +119,7 @@ function repeat(held: PromptResult, { answers }: AnswerRequest): false {
 /** The review comes after the last question. */
 const pageOf = (dialog: Dialog): number => (dialog.kind === "review" ? dialog.total : dialog.index);
 
-interface Look extends PromptMatch {
-  at: number;
-}
+type Look = PromptMatch & { at: number };
 
 /** One answer on its way, under the send lock. */
 class Answering {
@@ -129,16 +134,17 @@ class Answering {
     this.lookUntouched();
     sleepSync(SECOND_LOOK_MS);
     this.lookUntouched();
+    let lastKey: string;
     try {
-      this.pressUntilLast();
+      lastKey = this.pressUntilLast();
     } catch (error) {
       if (this.save(this.touched ? "partial" : null)) return;
       throw this.touched ? partial() : error;
     }
-    // From here on the result is `unknown` until a hook confirms it: also a key that failed
+    // From here on the result is `unknown` until something proves it: also a key that failed
     // can have arrived.
     try {
-      sendRawKeys(this.target.handle, "Enter");
+      sendRawKeys(this.target.handle, lastKey);
     } catch {
       throw unknown();
     }
@@ -153,27 +159,43 @@ class Answering {
     if (readState(handle)?.createdAt !== createdAt) throw ended();
     const match = matchPrompt(readOpenPromptsSync(handle, createdAt), screen, provider);
     if (typeof match === "string") throw new CliError(ErrCode.CONFLICT, match);
-    if (match.record.id !== this.request.id) throw new CliError(ErrCode.CONFLICT, "the terminal shows another question now");
+    if (match.record.id !== this.request.id) throw new CliError(ErrCode.CONFLICT, "the terminal shows another prompt now");
     return { ...match, at };
   }
 
   private lookUntouched(): void {
-    const { questions, dialog } = this.look();
-    checkAnswers(questions, this.request.answers);
-    if (!isUntouched(dialog)) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
+    const seen = this.look();
+    if ("permission" in seen) return void this.decision();
+    checkAnswers(seen.questions, this.answers());
+    if (!isUntouched(seen.dialog)) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
   }
 
-  private nextStep({ dialog, questions }: Look): DialogStep {
+  private answers(): QuestionAnswer[] {
+    if ("answers" in this.request) return this.request.answers;
+    throw invalid("this prompt is a question");
+  }
+
+  private decision(): "allow" | "deny" {
+    if ("decision" in this.request) return this.request.decision;
+    throw invalid("this prompt is a permission request");
+  }
+
+  private nextStep(seen: Look): DialogStep {
+    if ("permission" in seen) return { key: permissionKey(seen.dialog, this.decision()), commit: true, isDone: () => false };
+    return this.nextQuestionStep(seen);
+  }
+
+  private nextQuestionStep({ dialog, questions }: QuestionMatch): DialogStep {
     const isBegun = pageOf(dialog) !== this.page || (!this.touched && !isUntouched(dialog));
     if (isBegun) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
-    const step = nextKey(dialog, questions, this.request.answers);
+    const step = nextKey(dialog, questions, this.answers());
     if (!step) throw new CliError(ErrCode.CONFLICT, REASONS.notShown);
     return step;
   }
 
-  /** Each round is one key, decided from its own look. Returns when that look allows the
-   *  last key, with the result already written. */
-  private pressUntilLast(): void {
+  /** Each round is one key, decided from its own look. Returns the last key when that look
+   *  allows it, with the result already written. */
+  private pressUntilLast(): string {
     let saved = false;
     while (Date.now() < this.deadline) {
       const seen = this.look();
@@ -184,7 +206,7 @@ class Answering {
         continue; // Look again: the write took time.
       }
       if (Date.now() - seen.at > LOOK_MAX_AGE_MS) continue;
-      if (step.commit) return;
+      if (step.commit && "key" in step) return step.key;
       if ("paste" in step) {
         pasteText(this.target.handle, [step.paste], () => {
           this.refresh(seen, step.paste); // To load the text took time.
@@ -213,7 +235,7 @@ class Answering {
     const until = Date.now() + EFFECT_WAIT_MS;
     while (true) {
       const seen = this.lookOrNull();
-      if (seen && step.isDone(seen.dialog)) {
+      if (seen && "questions" in seen && step.isDone(seen.dialog)) {
         this.page = pageOf(seen.dialog);
         return;
       }
@@ -233,26 +255,63 @@ class Answering {
   }
 
   /** The hook of the call compares what the provider took with the result, and also closes
-   *  the record and sets the status. The screen proves nothing: a cancel closes the dialog too. */
+   *  the record and sets the status. For a question the screen proves nothing: a cancel
+   *  closes the dialog too. A permission has no other proof in time: the hook after Allow
+   *  comes when the command ends, and a denial has none. */
   private isConfirmed(): boolean {
     const until = Date.now() + CONFIRM_WAIT_MS;
+    let goneAt: number | null = null;
     while (Date.now() < until) {
       sleepSync(POLL_MS);
       if (this.hasProof()) return true;
+      if ("answers" in this.request) continue;
+      const screen = captureScreen(this.target.handle);
+      if (!this.isGone(screen)) goneAt = null;
+      else if (goneAt === null) goneAt = Date.now();
+      else if (Date.now() - goneAt >= SECOND_LOOK_MS) return this.close(screen);
     }
     return false;
+  }
+
+  /** Something that is known has taken the place of the dialog. */
+  private isGone(screen: string): boolean {
+    const { handle, createdAt, provider } = this.target;
+    if (inputBoxOpen(screen, provider)) return true;
+    const next = matchPrompt(readOpenPromptsSync(handle, createdAt), screen, provider);
+    return typeof next !== "string" && next.record.id !== this.request.id;
+  }
+
+  /** Do for a permission what no hook does now: confirm the result, close the record and
+   *  set the status. False when a hook was here first and did not confirm it. */
+  private close(screen: string): boolean {
+    const { handle, createdAt, provider } = this.target;
+    return withStateLock(handle, () => {
+      if (this.hasProof()) return true;
+      const state = readState(handle);
+      const { open } = readOpenPromptsSync(handle, createdAt);
+      const own = open.find((record) => record.id === this.request.id);
+      if (state?.createdAt !== createdAt || state.status === "crashed" || !own) return false;
+      saveResult(handle, createdAt, own.id, { ...this.request, state: "confirmed" });
+      deleteOpenRecords(handle, [own]);
+      if (own !== open[0]) return true; // The state is about the oldest one.
+      // A denial ends the turn of the main agent, but not that of a subagent.
+      const isEnd = this.decision() === "deny" && own.agentType === undefined && !showsBusy(stripAnsi(screen));
+      const next = { ...state };
+      setStatus(next, isEnd ? "idle" : "processing");
+      writeState(withOpenPrompts(next, open.slice(1)));
+      return true;
+    });
   }
 
   /** True, and nothing written, when a hook has confirmed the answer: somebody in the
    *  terminal pressed the same last key first. */
   private save(state: PromptResult["state"] | null): boolean {
-    const { id, answers } = this.request;
     const { handle, createdAt } = this.target;
     return withStateLock(handle, () => {
       if (this.hasProof()) return true;
       const session = readState(handle);
       if (session?.createdAt !== createdAt || session.status === "crashed") throw ended(); // Its prompts are deleted.
-      saveResult(handle, createdAt, id, state && { id, answers, state });
+      saveResult(handle, createdAt, this.request.id, state && { ...this.request, state });
       return false;
     });
   }

@@ -1,110 +1,83 @@
-/** One provider log record → what it changes in the model and the context of the session.
+/** What a record of a log means can depend on records before it: which branch it leaves,
+ *  and where the agent worked. Both are resolved here, over the start of a page, so that
+ *  each item says it whole and the pages join in any order.
  *
- *  All provider differences of that state end here: the name of a model, the size of its
- *  window, and how the TUI counts what is left.
- *
- *  -> See: `doc/main/cli/providers.md#model-and-context`. */
+ *  -> See: `doc/main/cli/providers.md#chat-transcript`. */
 
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { userHome } from "./provider-home.ts";
+import type { LineContent } from "./transcript-items.ts";
 
-export interface ContextTokens {
-  used: number;
-  /** What the agent can fill before it compacts, a setting of the user. Null when it is
-   *  not known. */
-  window: number | null;
-  /** The percent that the TUI shows as left; null without a window. */
-  left: number | null;
+/** A line of the log. */
+export interface LogRecord extends LineContent {
+  offset: number;
 }
 
-/** A field that is absent did not change. */
-export interface SessionContext {
-  model?: string;
-  /** Null when the model has none. */
-  effort?: string | null;
-  /** Null after a compact, until the next answer tells the new number. */
-  tokens?: ContextTokens | null;
+export interface RecordContext {
+  /** The conversation goes on here from an earlier record: all from this offset up to the
+   *  record is a branch that was left, and not in the context of the agent. */
+  leaves?: number;
+  /** Absolute: where the agent worked. Null when that is too far back to know. */
+  cwd?: string | null;
 }
 
-/** Provider JSON is external input with no schema. */
-type Json = any;
+/** How far before a record its context is looked for, in bytes. It counts from the record,
+ *  not from the page, so that each read says the same of it. */
+const HORIZON = 8 * 1024 * 1024;
 
-function contextTokens(used: number, window: number | null, base = 0): ContextTokens {
-  if (window === null || window <= base) return { used, window: null, left: null };
-  const left = Math.round((100 * (window - Math.max(used, base))) / (window - base));
-  return { used, window, left: Math.max(0, left) };
-}
+const isPrompt = ({ contents }: LogRecord): boolean => contents.some(({ kind }) => kind === "user");
+const isFirstPrompt = (record: LogRecord): boolean => record.startsFirstTurn === true && isPrompt(record);
 
-const isCount = (n: Json): n is number => Number.isSafeInteger(n) && n >= 0;
+/** Gives some of the records before the last ones, or none at the start of the log. */
+export type ReadOlder = () => Promise<LogRecord[]>;
 
-function modelOf(model: Json, effort: Json): Pick<SessionContext, "model" | "effort"> {
-  return typeof model === "string" ? { model, effort: typeof effort === "string" ? effort : null } : {};
-}
+/** The context of each record of `page`. Records are the newest first, here and from
+ *  `readOlder`. */
+export async function contextsOf(page: LogRecord[], readOlder: ReadOlder): Promise<RecordContext[]> {
+  const log = [...page];
 
-// -- Claude --
-
-/** Claude Code refuses a smaller setting. */
-const CLAUDE_MIN_WINDOW = 100_000;
-
-/** The auto-compact window that the user set for `model`, from which the TUI counts.
- *  A value for the model wins over the one for all models, and "auto" names no size.
- *  Source: https://code.claude.com/docs/en/settings-reference (2026-12-24). */
-async function claudeWindow(model: string): Promise<number | null> {
-  try {
-    const settings: Json = JSON.parse(await readFile(join(userHome(), ".claude", "settings.json"), "utf-8"));
-    const window = settings.modelSettings?.[model]?.autoCompactWindow ?? settings.autoCompactWindow;
-    return isCount(window) && window >= CLAUDE_MIN_WINDOW ? window : null;
-  } catch {
-    return null; // No settings, or none that can be read: the window is not known.
+  /** False at the start of the log. */
+  async function readMore(): Promise<boolean> {
+    const older = await readOlder();
+    for (const record of older) log.push(record);
+    return older.length > 0;
   }
-}
 
-/** `claude-opus-5-6` → "Opus 5.6". An id of another form stays as it is. */
-function claudeModelName(id: string): string {
-  const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(id) ?? [];
-  if (!family) return id;
-  return `${family[0]!.toUpperCase()}${family.slice(1)} ${minor ? `${major}.${minor}` : major}`;
-}
+  /** The nearest record before the one at `index` that passes, within the horizon. */
+  async function findBefore(index: number, test: (record: LogRecord) => boolean): Promise<LogRecord | undefined> {
+    const end = log[index]!.offset - HORIZON;
+    for (let i = index + 1; i < log.length || (await readMore()); i++) {
+      if (log[i]!.offset < end) return undefined;
+      if (test(log[i]!)) return log[i];
+    }
+    return undefined;
+  }
 
-/** `model` is the id without its date here, and `tokens` has no window: the log does not
- *  say it. `resolveClaudeContext` completes both. */
-export function claudeContext(e: Json): SessionContext {
-  if (e.isSidechain) return {};
-  if (e.type === "system" && e.subtype === "compact_boundary") return { tokens: null };
-  const { model, usage } = e.message ?? {};
-  if (e.type !== "assistant" || typeof model !== "string" || model === "<synthetic>") return {};
-  const used = [usage?.input_tokens, usage?.cache_creation_input_tokens, usage?.cache_read_input_tokens]
-    .reduce((sum: number, n: Json) => sum + (isCount(n) ? n : 0), 0);
-  if (used === 0) return {};
-  return { ...modelOf(model.replace(/-\d{8}$/, ""), e.effort), tokens: contextTokens(used, null) };
-}
+  /** The offset of the prompt that starts the branch. It follows the same record. */
+  async function leftFrom(index: number): Promise<number | undefined> {
+    const record = log[index]!;
+    const first = isFirstPrompt(record) ? await findBefore(index, isFirstPrompt) : undefined;
+    if (first) return first.offset;
+    const { parentId } = record;
+    if (parentId === undefined) return undefined;
+    const found = await findBefore(index, (other) => other.id === parentId || other.parentId === parentId);
+    return found && found.id !== parentId && isPrompt(found) ? found.offset : undefined;
+  }
 
-/** The model and the tokens of a page come from the same records, so tokens have a model. */
-export async function resolveClaudeContext(context: SessionContext): Promise<SessionContext> {
-  const { model, tokens } = context;
-  if (model === undefined) return context;
-  return {
-    ...context,
-    model: claudeModelName(model),
-    ...(tokens && { tokens: contextTokens(tokens.used, await claudeWindow(model)) }),
-  };
-}
+  /** The place of the last command before the record, or how far it was looked for. The
+   *  next text is older, so its search goes on from here. */
+  let command = 0;
+  async function commandCwd(index: number): Promise<string | null | undefined> {
+    const end = log[index]!.offset - HORIZON;
+    for (command = Math.max(command, index + 1); command < log.length || (await readMore()); command++) {
+      const { offset, cwd } = log[command]!;
+      if (offset < end) return null;
+      if (typeof cwd === "string") return cwd;
+    }
+    return undefined;
+  }
 
-// -- Codex --
-
-/** What each Codex request holds before the user types. The TUI counts from there, so
- *  that a new session has 100% left (`BASELINE_TOKENS` in codex-rs). */
-const CODEX_BASE_TOKENS = 12_000;
-
-/** A `token_count` with the new number follows a `compacted` record. The item
- *  `ContextCompaction` comes after both, so it says nothing here. */
-export function codexContext(e: Json): SessionContext {
-  const { payload } = e;
-  if (e.type === "turn_context") return modelOf(payload?.model, payload?.effort);
-  if (e.type === "compacted") return { tokens: null };
-  if (e.type !== "event_msg" || payload?.type !== "token_count") return {};
-  const used = payload.info?.last_token_usage?.total_tokens;
-  const window = payload.info?.model_context_window;
-  return isCount(used) ? { tokens: contextTokens(used, isCount(window) ? window : null, CODEX_BASE_TOKENS) } : {};
+  const contexts: RecordContext[] = [];
+  for (const [index, { cwd }] of page.entries()) {
+    contexts.push({ leaves: await leftFrom(index), cwd: cwd === null ? await commandCwd(index) : cwd });
+  }
+  return contexts;
 }

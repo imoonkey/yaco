@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+//
+// The card of a permission request over a stubbed API. The real keys are in the e2e spec.
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AgentSession, ChatPrompt } from '../../types'
+import { ApiError } from '../../lib/apiError'
+import { PromptCard } from '../PromptCard'
+
+const api = vi.hoisted(() => ({ fetchPrompt: vi.fn(), answerPrompt: vi.fn() }))
+vi.mock('../../hooks/useApi', () => api)
+
+const session: AgentSession = {
+  name: 'a-1', provider: 'claude', status: 'blocked', blockReason: 'permission', notice: 'Bash: ls', statusEnteredAt: 't0', project: 'p', summary: '',
+}
+const COMMAND = 'cat > a <<EOF\nrow\nEOF'
+const prompt = (extra: Partial<ChatPrompt> = {}): ChatPrompt => ({
+  id: 'p1', permission: { kind: 'command', command: COMMAND, description: 'Write a' }, cwd: '/work', answerable: true, ...extra,
+})
+const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
+const card = () => screen.getByTestId('chat-permission')
+const buttons = () => screen.getAllByRole('button').map(b => b.textContent?.trim())
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  api.fetchPrompt.mockReset().mockResolvedValue(prompt())
+  api.answerPrompt.mockReset().mockResolvedValue(undefined)
+})
+afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
+
+async function mount() {
+  render(<PromptCard session={session} visible />)
+  await tick()
+}
+
+it.each([['Allow once', 'allow'], ['Deny', 'deny']])('%s sends the decision for this prompt', async (name, decision) => {
+  await mount()
+  await tick(600)
+  fireEvent.click(button(name))
+  await tick()
+  expect(api.answerPrompt.mock.calls).toEqual([['a-1', 'p1', { decision }]])
+  expect(screen.queryByTestId('chat-permission')).toBeNull()
+})
+
+it('has the complete command before the buttons, and no "always"', async () => {
+  await mount()
+  const text = card().querySelector('pre')!
+  expect(text.textContent).toBe(COMMAND)
+  expect(card().textContent).toContain('In /work')
+  expect(card().textContent).toContain('Write a')
+  expect(card().textContent).toContain('Deny stops the current turn')
+  expect(text.compareDocumentPosition(button('Allow once'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(buttons()).toEqual(['Open Terminal', 'Deny', 'Allow once'])
+  expect(document.activeElement).toBe(document.body)
+})
+
+it('takes no tap for 600 ms after a request appears, or can be answered', async () => {
+  api.fetchPrompt.mockResolvedValue(prompt({ answerable: false, reason: 'It is not certain' }))
+  await mount()
+  await tick(1000)
+  expect(buttons()).toEqual(['Open Terminal'])
+  api.fetchPrompt.mockResolvedValue(prompt())
+  await tick(1000)
+  expect(button('Allow once').disabled).toBe(true)
+  await tick(599)
+  fireEvent.click(button('Allow once'))
+  expect(api.answerPrompt).not.toHaveBeenCalled()
+  await tick(1)
+  expect(button('Allow once').disabled).toBe(false)
+  api.fetchPrompt.mockResolvedValue(prompt({ id: 'p2' }))
+  await tick(1400)
+  expect(button('Allow once').disabled).toBe(true)
+  expect(button('Deny').disabled).toBe(true)
+})
+
+it('a request that Chat cannot check shows all of it and why', async () => {
+  api.fetchPrompt.mockResolvedValue(prompt({ answerable: false, reason: 'the terminal hides a part of it' }))
+  await mount()
+  await tick(600)
+  expect(card().querySelector('pre')!.textContent).toBe(COMMAND)
+  expect(screen.getByRole('status').textContent).toBe('the terminal hides a part of it')
+  expect(buttons()).toEqual(['Open Terminal'])
+})
+
+it('a kind that is not known has the notice of the session and why', async () => {
+  api.fetchPrompt.mockResolvedValue({ id: 'p1', answerable: false, reason: 'Chat cannot check this request.' })
+  await mount()
+  expect(screen.getByRole('alert').textContent).toContain('Bash: lsChat cannot check')
+})
+
+it('names a subagent and gives the warning of the terminal', async () => {
+  api.fetchPrompt.mockResolvedValue(prompt({ agentType: 'Explore', note: 'A variable cannot be checked' }))
+  await mount()
+  expect(card().textContent).toContain('From a subagent (Explore)')
+  expect(card().textContent).toContain('A variable cannot be checked')
+  expect(card().textContent).not.toContain('Deny stops')
+})
+
+it('says that a command runs in the background, and its time limit', async () => {
+  api.fetchPrompt.mockResolvedValue(prompt({ permission: { kind: 'command', command: 'ls', background: true, timeoutMs: 600_000 } }))
+  await mount()
+  expect(card().textContent).toContain('It runs in the background.')
+  expect(card().textContent).toContain('Time limit: 600 s')
+})
+
+it('shows both sides of an edit, and that one is empty', async () => {
+  api.fetchPrompt.mockResolvedValue(prompt({ permission: { kind: 'edit', path: '/work/a.txt', before: 'one\ntwo', after: '' } }))
+  await mount()
+  expect(card().textContent).toContain('/work/a.txt')
+  expect(card().textContent).toContain('Old textone\ntwo')
+  expect(card().textContent).toContain('New text: nothing')
+})
+
+it('a decision that is not confirmed leaves only Open Terminal', async () => {
+  api.answerPrompt.mockRejectedValue(new ApiError(500, { error: 'Not confirmed. Check Terminal.', unknown: true }))
+  await mount()
+  await tick(600)
+  fireEvent.click(button('Allow once'))
+  await tick(2000)
+  expect(screen.getByRole('status').textContent).toBe('Not confirmed. Check Terminal.')
+  expect(buttons()).toEqual(['Open Terminal'])
+})
