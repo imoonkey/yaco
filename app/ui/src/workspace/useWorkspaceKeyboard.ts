@@ -140,7 +140,6 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
         const target = orderedSessions[Number(e.code.slice(5)) - 1]
         if (target) {
           clickSession(target.name)
-          setFocusTarget('session')
           if (isMobile) actions.setMobilePane('terminal')
         }
         return
@@ -177,7 +176,6 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
             ? (cur + 1) % orderedSessions.length
             : (cur - 1 + orderedSessions.length) % orderedSessions.length
         clickSession(orderedSessions[next].name)
-        setFocusTarget('terminal')
         if (isMobile) actions.setMobilePane('terminal')
         return
       }

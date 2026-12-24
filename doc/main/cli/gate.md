@@ -31,12 +31,13 @@ yaco gate [--base <ref>] [--json]
 | `--json` | Emit `{ok, data:{base, sha, checks, dirty}}` on stdout (see envelope). |
 
 `data.checks` is `{verify, doc, review, qa}`, each `pass`/`fail`/`skip` — verbatim
-from `gate.sh`. `data.dirty` is whether the worktree has uncommitted changes.
+from `gate.sh`. `data.sha` is HEAD at the start of the gate. `data.dirty` is whether
+the worktree had uncommitted changes at the start or at the end of the gate.
 
 **The gate is a per-repo opt-in.** A repo with no `scripts/gate.sh` returns every
 check as `skip` (`ok:true`, exit 0) with `sha` = HEAD and `base` = `--base` or
-HEAD itself — no merge-base is computed. A repo with no commit at all (unborn
-HEAD) has no sha to report and is an `ENV` error, script or not.
+HEAD itself — no merge-base is computed; before the first commit (unborn HEAD) both
+are `""`. With the script, an unborn HEAD is an `ENV` error.
 
 ## Root resolution — the session's worktree, not the primary checkout
 
@@ -60,7 +61,7 @@ emits the result on stdout, exit code carrying the verdict:
 | all checks green/skip | `{"ok":true,"data":{…}}` | (gate.sh progress, streamed) | `0` |
 | some check `fail` | `{"ok":false,"data":{…}}` | (gate.sh progress, streamed) | `1` |
 | no `scripts/gate.sh` | `{"ok":true,"data":{…all skip}}` | empty | `0` |
-| couldn't run (not a repo / unborn HEAD) | empty | `{"ok":false,"error":{code:"ENV"…}}` | `3` |
+| couldn't run (not a repo / unborn HEAD with a script) | empty | `{"ok":false,"error":{code:"ENV"…}}` | `3` |
 
 `ok` mirrors the verdict in BOTH the green and red cases so a caller reads `ok`
 and `checks` together — unlike `doctor`'s always-`ok:true`. **`dirty` does not

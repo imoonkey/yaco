@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { useState, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useMemo, type Ref } from 'react'
 import { createFile, saveFileContent } from '../hooks/useApi'
 import { TASKS_FILE_PATH, useTaskGraph } from '../hooks/useTaskGraph'
@@ -11,6 +12,7 @@ import { TaskGraphStatusPane } from './TaskGraphStatusPane'
 import { useTaskGraphInteraction } from './useTaskGraphInteraction'
 import { useTaskGraphKeyboard } from './useTaskGraphKeyboard'
 import { keepTaskPlace, taskPlace } from './taskPlaces'
+import { rowWindow, scrollStep } from './rowWindow'
 import { viewShift } from './viewShift'
 import { computeLinkedTaskIds, EMPTY_HIGHLIGHT, type Selection } from './taskGraphSelection'
 import type { AttentionTaskIds } from '../hooks/useAttention'
@@ -43,8 +45,10 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
   const scrollRef = useRef<HTMLDivElement>(null)
   const resizeObserverRef = useRef<ResizeObserver | null>(null)
   const [containerWidth, setContainerWidth] = useState(0)
+  const [containerHeight, setContainerHeight] = useState(0)
+  const [step, setStep] = useState(0)
 
-  // Track scroll-container width for width-driven layout (clientWidth excludes the
+  // Track the scroll-container size, for the rows in the view and for width-driven layout (clientWidth excludes the
   // vertical scrollbar, so the SVG fits exactly and never adds a horizontal scrollbar).
   // A callback ref binds the observer whenever the scroll container mounts — including
   // the loading→ready transition, which a mount-time effect would miss (the div does
@@ -54,11 +58,16 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     resizeObserverRef.current?.disconnect()
     resizeObserverRef.current = null
     if (!el) return
-    const ro = new ResizeObserver(() => setContainerWidth(el.clientWidth))
+    const measure = () => {
+      setContainerWidth(el.clientWidth)
+      setContainerHeight(el.clientHeight)
+    }
+    const ro = new ResizeObserver(measure)
     ro.observe(el)
     resizeObserverRef.current = ro
-    setContainerWidth(el.clientWidth)
+    measure()
     el.scrollTop = taskPlace(projectName).scrollTop
+    setStep(scrollStep(el.scrollTop))
   }, [projectName])
 
   const ix = useTaskGraphInteraction(projectName, graph, isMobile, selection, onSelectTask)
@@ -82,6 +91,9 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     return computeDisplayLayout(model, viewState, containerWidth)
   }, [graph, ix.collapsedTaskIds, ix.filters, isGantt, containerWidth, ix.ganttLeftWidth])
 
+  const graphHeight = displayLayout?.bounds.height ?? 0
+  const rows = useMemo(() => rowWindow(step, containerHeight, graphHeight), [step, containerHeight, graphHeight])
+
   // Tasks linked to the active terminal session get a distinct highlight on their
   // visible nodes. Independent of selection/search/dependency state and adds no edge.
   const linkedTaskIds = useMemo(
@@ -100,7 +112,9 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     const top = taskPlace(projectName).scrollTop
     if (!el || !shown.layout || !displayLayout || shown.graph === graph || top === 0) return
     const shift = viewShift(shown.layout.nodes, displayLayout.nodes, top, top + el.clientHeight)
-    if (shift !== 0) el.scrollTop = top + shift
+    if (shift === 0) return
+    el.scrollTop = top + shift
+    setStep(scrollStep(el.scrollTop))
   }, [projectName, graph, displayLayout])
 
   // A filter or a collapse that hides the selected task clears the selection, and with it
@@ -243,7 +257,11 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
             className="absolute inset-0 overflow-y-scroll overflow-x-auto"
             onScroll={(e) => {
               ix.clearTooltip()
-              if (e.target === e.currentTarget) keepTaskPlace(projectName, { scrollTop: e.currentTarget.scrollTop })
+              if (e.target !== e.currentTarget) return
+              const { scrollTop } = e.currentTarget
+              keepTaskPlace(projectName, { scrollTop })
+              // In the same frame, or a jump of the scrollbar shows an empty graph first.
+              if (scrollStep(scrollTop) !== step) flushSync(() => setStep(scrollStep(scrollTop)))
             }}
             onClick={ix.handleClearSelection}
           >
@@ -255,6 +273,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
             {isGantt ? (
               <TaskGanttCanvas
                 graph={graph}
+                rows={rows}
                 layout={displayLayout as GanttLayout}
                 searchMatchIds={ix.searchMatchIds}
                 linkedTaskIds={linkedTaskIds}
@@ -273,6 +292,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
             ) : (
               <TaskGraphCanvas
                 graph={graph}
+                rows={rows}
                 layout={displayLayout}
                 searchMatchIds={ix.searchMatchIds}
                 linkedTaskIds={linkedTaskIds}

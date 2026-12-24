@@ -1,5 +1,4 @@
 import * as pty from 'node-pty'
-import type { IPty } from 'node-pty'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { readFile } from 'fs/promises'
 import { homedir } from 'os'
@@ -9,6 +8,7 @@ import { validateSessionName } from './session-names'
 import { buildChildProcessEnv } from './ssh-auth'
 import { discoverClipboardEnv } from './clipboard-env'
 import { assertCanSpawn } from './pty-capacity'
+import type { Pty } from './pty-io'
 import { shellSessionsDir } from 'yaco-cli/core/paths'
 import { cgroupEscapeArgv, cgroupLeaf, needsCgroupEscape } from 'yaco-cli/core/agent/tmux-escape'
 
@@ -435,7 +435,7 @@ export async function reconcileShellSessionExit(name: string): Promise<boolean> 
 }
 
 /** Spawn a PTY attached to a tmux session. */
-export async function attachSession(sessionName: string, cols: number, rows: number): Promise<IPty> {
+export async function attachSession(sessionName: string, cols: number, rows: number): Promise<Pty> {
   validateSessionName(sessionName)
   assertCanSpawn()
   await pushClipboardEnvToTmux()
@@ -482,27 +482,4 @@ export async function attachSession(sessionName: string, cols: number, rows: num
   })
 
   return proc
-}
-
-/** node-pty has these members, its types do not. */
-type PtyInternals = { destroy(): void; _writable?: boolean; _writeStream?: { _writeQueue?: unknown[] } }
-const WRITE_CHECK_MS = 5
-const WRITE_CHECKS = 200
-
-/** Detach a PTY, after its last write, or without the rest of its input when nothing
- *  reads it for 1 s. node-pty writes on another thread, to the number of the fd: after a
- *  close, that number can belong to another socket or file. */
-export function releaseSession(proc: IPty, checksLeft = WRITE_CHECKS): void {
-  const internals = proc as IPty & PtyInternals
-  const queue = internals._writeStream?._writeQueue
-  if (queue?.length && internals._writable && checksLeft > 0) {
-    setTimeout(releaseSession, WRITE_CHECK_MS, proc, checksLeft - 1)
-    return
-  }
-  if (queue) queue.length = 0
-  // SIGHUP before destroy — faster child termination. node-pty's destroy()
-  // queues SIGHUP behind its socket-close event, which on macOS occasionally
-  // lags. Sending it directly shortens the window.
-  try { proc.kill('SIGHUP') } catch { /* already dead */ }
-  internals.destroy()
 }
