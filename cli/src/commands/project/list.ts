@@ -1,9 +1,3 @@
-/** `yaco project list` — list registered YACO projects.
- *
- *  JSON mode returns `{ projects, projectsFile }` so callers learn both the
- *  registered set and the on-disk registry location in one envelope.
- */
-
 import { type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import {

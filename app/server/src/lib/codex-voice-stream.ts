@@ -10,8 +10,6 @@ const MIN_SAMPLE_RATE_HZ = 8_000
 const MAX_SAMPLE_RATE_HZ = 96_000
 const START_IDLE_TIMEOUT_MS = 10_000
 const AUDIO_IDLE_TIMEOUT_MS = 30_000
-// Ten seconds of 96 kHz audio produces at most 938 normal 1024-sample frames.
-// Bound array/object overhead separately from the PCM-byte budget.
 const MAX_PENDING_FRAMES = 1_024
 
 export type CodexVoiceStreamBridge = {
@@ -19,7 +17,6 @@ export type CodexVoiceStreamBridge = {
   close(): void
 }
 
-/** Owns every browser-side Codex voice take without exposing upstream details. */
 export function createCodexVoiceStreamBridge(): CodexVoiceStreamBridge {
   const connections = new Set<VoiceConnection>()
   let closed = false

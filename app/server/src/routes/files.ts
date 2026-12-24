@@ -26,10 +26,6 @@ export interface FileNode {
   colocated?: true
 }
 
-/** List one directory level, marking gitignored entries. Dirs get children: [] (expandable).
- *  relPrefix overrides relative-path computation (needed for symlinked dirs outside the project).
- *  colocated holds the host's detected colocated-repo paths: a dir node whose relPath is one
- *  of them is flagged `colocated: true`, at any depth (`.yaco/plan` sits at depth 2). */
 async function listDir(absDir: string, basePath: string, ig: Ignore | null, relPrefix?: string, colocated?: Set<string>): Promise<FileNode[]> {
   let entries
   try {
@@ -41,14 +37,13 @@ async function listDir(absDir: string, basePath: string, ig: Ignore | null, relP
 
   const filtered = entries.filter(e => !shouldIgnoreEntry(e.name))
 
-  // Resolve symlinks to determine actual type (Dirent.isDirectory() returns false for symlinks)
   const resolved = await Promise.all(filtered.map(async (entry) => {
     let isDir = entry.isDirectory()
     if (entry.isSymbolicLink()) {
       try {
         const info = await stat(join(absDir, entry.name))
         isDir = info.isDirectory()
-      } catch { /* broken symlink — treat as file */ }
+      } catch { /* a dead link counts as a file */ }
     }
     return { entry, isDir }
   }))
@@ -70,21 +65,19 @@ async function listDir(absDir: string, basePath: string, ig: Ignore | null, relP
   })
 }
 
-/** Resolve real path and verify it stays within the project */
 type ResolveResult = { path: string } | { error: 'not_found' | 'forbidden' }
 
 async function resolveAndValidate(projectPath: string, filePath: string): Promise<ResolveResult> {
   const absPath = join(projectPath, filePath)
   if (!existsSync(absPath)) return { error: 'not_found' }
-  // Block ../../ traversal in the request path itself, but allow symlinks that point outside
+  // Stop `../` in the path itself, but follow a link that points outside.
   const normalizedProject = normalize(projectPath).replace(/\/+$/, '')
   if (!normalize(absPath).startsWith(normalizedProject + '/')) return { error: 'forbidden' }
   const resolved = await realpath(absPath)
   return { path: resolved }
 }
 
-/** Find a directory entry inside the project without following it: a symlink is the entry,
- *  not its target. For the operations that change the entry itself. */
+/** Does not follow a link: the operations that change the entry must not change its target. */
 async function resolveEntry(projectPath: string, filePath: string): Promise<ResolveResult> {
   const root = resolve(projectPath)
   const absPath = resolve(root, `./${filePath}`)
@@ -92,7 +85,6 @@ async function resolveEntry(projectPath: string, filePath: string): Promise<Reso
   return lstat(absPath).then(() => ({ path: absPath }), () => ({ error: 'not_found' }))
 }
 
-/** Validate a relative path for creation (path may not exist yet) */
 function validateNewPath(projectPath: string, filePath: string): string | null {
   if (!filePath || filePath.includes('..') || normalize(filePath) !== filePath.replace(/\\/g, '/')) return null
   const normalizedProject = normalize(projectPath).replace(/\/+$/, '')
@@ -106,23 +98,18 @@ const NOT_A_FILE = 'not a regular file'
 
 const app = new Hono<ProjectEnv>()
 
-// GET /:project — root-level entries (lazy: dirs have children: [])
 app.get('/:project', withProject, async (c) => {
   const proj = c.var.project
 
   const ig = await getProjectGitignore(proj.path)
-  // One detection per request (cached by realpath) flags colocated-repo roots.
   const colocated = new Set(await getColocatedRepos(proj.path))
   const tree = await listDir(proj.path, proj.path, ig, undefined, colocated)
   return c.json(tree)
 })
 
-// GET /:project/search-index — flat list of all file paths (for Cmd+P search)
-// ?ignored=true to also include gitignored files (filtered by hardcoded IGNORE list)
 app.get('/:project/search-index', withProject, async (c) =>
   c.json(await buildSearchIndex(c.var.project.path, c.req.query('ignored') === 'true')))
 
-// GET /:project/children?dir=<relPath> — one directory's immediate children
 app.get('/:project/children', withProject, async (c) => {
   const proj = c.var.project
   const dirPath = c.req.query('dir')
@@ -175,7 +162,6 @@ const RAW_MIME: Record<string, string> = {
 
 type ByteRange = { start: number; end: number }
 
-// A single `bytes=` range as inclusive offsets; null when it cannot be satisfied.
 function parseRange(header: string, size: number): ByteRange | null {
   const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
   if (!match || (!match[1] && !match[2])) return null
@@ -198,7 +184,6 @@ app.get('/:project/raw', withProject, async (c) => {
 
   const ext = extname(result.path).toLowerCase()
   const mime = RAW_MIME[ext] ?? 'application/octet-stream'
-  // Video is streamed and seeked by range, so only whole-file consumers are capped.
   if (!mime.startsWith('video/') && info.size > RAW_FILE_SIZE_LIMIT) return fail(c, 413, 'file too large')
 
   const headers = {
@@ -240,8 +225,8 @@ app.put('/:project/content', withProject, async (c) => {
   const result = await resolveAndValidate(proj.path, filePath)
   if ('error' in result) {
     if (result.error === 'forbidden') return fail(c, 403, 'Path traversal denied')
-    // The file was deleted under the editor: a save creates it again. A dead link is an
-    // entry, and a write through it could land outside the project.
+    // The file was deleted under the editor: a save creates it again. A dead link is an entry, and
+    // a write through it could land outside the project.
     const absPath = validateNewPath(proj.path, filePath)
     if (!absPath || await lstat(absPath).catch(() => null)) return fail(c, 404, 'File not found')
     await mkdir(dirname(absPath), { recursive: true })
@@ -262,7 +247,6 @@ app.put('/:project/content', withProject, async (c) => {
       return c.json({ error: 'revision conflict', currentRevision: info.mtimeMs }, 409)
     }
 
-    // The editor got U+FFFD for each byte that is not UTF-8, so its text cannot restore them.
     if (!isUtf8(await readFile(result.path))) return fail(c, 415, 'the file is not UTF-8 text')
 
     await writeFile(result.path, content, 'utf-8')

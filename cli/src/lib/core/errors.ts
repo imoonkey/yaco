@@ -1,10 +1,3 @@
-/** CLI error codes and the canonical error class.
- *
- *  Throw CliError at any layer; the dispatcher catches it and turns it
- *  into an Err Result (text or JSON). Codes are short, SHOUTY_SNAKE
- *  strings so machine consumers can match without parsing prose.
- */
-
 import { err, type Err } from "./result.ts";
 
 export const ErrCode = {
@@ -38,23 +31,12 @@ export class CliError extends Error {
   }
 }
 
-/** Convert anything thrown into an Err Result. CliError keeps its code;
- *  any other thrown value is wrapped as INTERNAL. */
 export function toErr(thrown: unknown): Err {
   if (thrown instanceof CliError) return thrown.toResult();
   if (thrown instanceof Error) return err(ErrCode.INTERNAL, thrown.message);
   return err(ErrCode.INTERNAL, String(thrown));
 }
 
-/** Canonical exit code table (yaco CLI contract):
- *    0   success
- *    1   domain/runtime: NOT_FOUND, INVALID, CONFLICT, IO, TIMEOUT, RATE_LIMIT
- *    2   usage:          USAGE
- *    3   environment:    ENV
- *    4   lock:           LOCK
- *    5   internal:       INTERNAL (and any unknown code)
- *    130 interrupted (signal handler; not wired in this task)
- */
 export function exitCodeFor(code: string): number {
   switch (code) {
     case ErrCode.USAGE:

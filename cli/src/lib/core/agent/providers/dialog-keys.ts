@@ -1,9 +1,6 @@
-/** The next key that brings a dialog to an answer, decided from a fresh screen.
- *  Pure: the loop around it is in `commands/agent/answer.ts`.
- *
- *  Digits are never used for a question: in a permission dialog, 2 or 3 is "always allow".
- *  A key goes out only when the screen names it, so a TUI that changes its keys gets none.
- *  -> See: `doc/main/cli/prompts.md#keys`. */
+/** A question never gets a digit: in a permission dialog, 2 or 3 is "always allow". A key goes
+ * out only when the screen names it, so a TUI that changes its keys gets none. -> See:
+ * `doc/main/cli/prompts.md#keys` */
 
 import type { PromptQuestion, QuestionAnswer } from "../prompts.ts";
 import type { Dialog, QuestionDialog, ReviewDialog } from "./dialog.ts";
@@ -13,25 +10,20 @@ import { showsText } from "./screen-text.ts";
 export type DialogKey = "Up" | "Down" | "Space" | "Tab" | "Enter" | "Escape" | PermissionDialog["allowKey"];
 
 export type DialogStep = ({ key: DialogKey } | { paste: string }) & {
-  /** The TUI sends the answer with this key. */
   commit: boolean;
-  /** The screen after the key; not asked for a commit. */
   isDone(next: Dialog): boolean;
 };
 
-/** The one key that answers a permission request. It does not depend on the current row:
- *  Enter would, and that row can be "always allow". */
+/** It does not depend on the current row: Enter would, and that row can be "always allow". */
 export const permissionKey = ({ allowKey }: PermissionDialog, decision: "allow" | "deny"): DialogKey =>
   (decision === "allow" ? allowKey : "Escape");
 
 const step = (key: DialogKey, isDone: (next: Dialog) => boolean): DialogStep => ({ key, commit: false, isDone });
 
-/** Null: the dialog is not on the way to this answer, or the key is not named. */
 export function nextKey(dialog: Dialog, questions: PromptQuestion[], answers: QuestionAnswer[]): DialogStep | null {
   return dialog.kind === "review" ? reviewKey(dialog, questions, answers) : questionKey(dialog, answers[dialog.index]!);
 }
 
-/** A question of the same place. */
 const isAt = (next: Dialog, index: number): next is QuestionDialog => next.kind === "question" && next.index === index;
 
 function moveTo(dialog: Dialog, row: number): DialogStep {
@@ -42,7 +34,6 @@ function moveTo(dialog: Dialog, row: number): DialogStep {
 }
 
 function questionKey(dialog: QuestionDialog, goal: QuestionAnswer): DialogStep | null {
-  // The questions before this one have their answer, and no other has.
   if (dialog.answered !== dialog.index) return null;
   const textRow = dialog.options.length;
 
@@ -65,7 +56,7 @@ function questionKey(dialog: QuestionDialog, goal: QuestionAnswer): DialogStep |
   return dialog.cursor === row ? enterKey(dialog, row) : moveTo(dialog, row);
 }
 
-/** Paste the text line by line: Claude folds a paste of several lines into a block. */
+/** Line by line: Claude folds a paste of several lines into a block. */
 function textKey(dialog: QuestionDialog, text: string): DialogStep | null {
   const { index, cursor } = dialog;
   const textRow = dialog.options.length;
@@ -73,7 +64,6 @@ function textKey(dialog: QuestionDialog, text: string): DialogStep | null {
   if (dialog.headers === null && !dialog.notesOpen) {
     return dialog.hints.includes("tab to add notes") ? step("Tab", (next) => isAt(next, index) && next.notesOpen) : null;
   }
-  // Each part ends with a word, so each has a screen of its own.
   const parts = text.match(/\n*[^\n]+/g)!;
   const upTo = (count: number) => parts.slice(0, count).join("");
   const shows = (shown: QuestionDialog, count: number) =>
@@ -90,7 +80,6 @@ function enterKey(dialog: QuestionDialog, row: number): DialogStep | null {
     : dialog.multi ? "enter to confirm"
     : row === dialog.options.length ? "enter to submit" : "enter to select";
   if (!dialog.hints.includes(name)) return null;
-  // Claude shows a review after several questions.
   const commit = isCodex ? isLast : dialog.total === 1;
   const { index } = dialog;
   return {

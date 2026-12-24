@@ -9,7 +9,6 @@ interface CacheEntry {
 
 const cache = new Map<string, CacheEntry>()
 
-/** Load and cache the root .gitignore for a project. Returns null if no .gitignore exists. */
 export async function getProjectGitignore(projectPath: string): Promise<Ignore | null> {
   const filePath = join(projectPath, '.gitignore')
 
@@ -17,7 +16,6 @@ export async function getProjectGitignore(projectPath: string): Promise<Ignore |
   try {
     info = await stat(filePath)
   } catch (e) {
-    // Expected: .gitignore doesn't exist for this project
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
       console.warn(`[gitignore] failed to stat ${filePath}:`, e)
     }
@@ -40,7 +38,6 @@ export async function getProjectGitignore(projectPath: string): Promise<Ignore |
   return ig
 }
 
-/** Clear cached gitignore for a project (call when .gitignore changes). */
 export function clearGitignoreCache(projectPath: string): void {
   cache.delete(projectPath)
 }

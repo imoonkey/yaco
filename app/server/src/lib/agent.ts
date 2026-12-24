@@ -26,22 +26,14 @@ import {
   YACO_PATH,
 } from './constants'
 
-/** Re-exported for project-watcher.ts, which filters by project subtree. */
 export { isPathDescendantOrEqual } from 'yaco-cli/core/agent'
 
-/** A session row of the CLI. `projectPath` is always there; it is optional only for the
- *  fixtures of the tests. */
 export type AgentSession = Omit<AgentSessionRow, 'projectPath'> & Partial<Pick<AgentSessionRow, 'projectPath'>>
 
-/** Raw shape of `<AGENT_SESSIONS_DIR>/<handle>.json` state files
- *  (`${YACO_HOME:-~/.yaco}/sessions/`, see constants.ts AGENT_SESSIONS_DIR).
- *  Written by the `yaco agent` runtime; read here. The `provider` field is
- *  trusted verbatim — YACO owns these files, so the app does not re-infer it. */
 export type AgentSessionState = Omit<AgentSessionRow, 'name' | 'project' | 'projectPath' | 'question'> & {
   handle: string
   createdAt: string
   parentCreatedAt?: string
-  /** The pane of the agent, in a tmux session that yaco did not start. */
   pane?: string
 }
 
@@ -77,15 +69,10 @@ export async function readStateFiles(): Promise<AgentSessionState[]> {
   return states.map((state) => {
     const { parentSession, parentCreatedAt } = state
     const current = parentSession && createdAt.get(parentSession)
-    // Another session has the name of the parent now.
     return parentCreatedAt && current && current !== parentCreatedAt ? { ...state, parentSession: undefined } : state
   })
 }
 
-/** Read sessions from `<AGENT_SESSIONS_DIR>/*.json` state files
- *  (primary source of truth; see constants.ts AGENT_SESSIONS_DIR). Projection
- *  uses the shared yaco-cli/core/agent helper so app hot reads and the CLI
- *  agree on the row shape — without pulling reconcile into the hot path. */
 export async function readSessionsFromStateFiles(project: Pick<Project, 'name' | 'path'>): Promise<AgentSession[]> {
   const sessions: AgentSession[] = []
 
@@ -100,7 +87,6 @@ export async function readSessionsFromStateFiles(project: Pick<Project, 'name' |
   return sessions
 }
 
-/** Read sessions from state files across all projects */
 export async function readAllSessionsFromStateFiles(projects: Pick<Project, 'name' | 'path'>[]): Promise<AgentSession[]> {
   const all: AgentSession[] = []
 
@@ -118,20 +104,14 @@ export async function readAllSessionsFromStateFiles(projects: Pick<Project, 'nam
   return all
 }
 
-/** True when a CLI `agent list` row is structurally usable. */
 function isUsableRow(row: unknown): row is AgentSessionRow {
   if (!row || typeof row !== 'object') return false
   const r = row as AgentSessionRow
   return typeof r.name === 'string' && typeof r.provider === 'string' && VALID_STATUSES.has(r.status)
 }
 
-/** Fetch authoritative session snapshot from `yaco agent list --reconcile --all
- *  --json`. This is the app's single mutation point: `--reconcile` makes the CLI
- *  GC confirmed-dead tombstones, clean orphan breadcrumbs, and persist
- *  stale-status corrections (pid-guarded, socket-safe). Only the 60s reconcile
- *  loop calls this; display reads use the pure `yaco agent list` (queryAgentStatus)
- *  or direct state-file reads. Rows arrive already projected to project name via
- *  the shared registry; sessions whose project isn't loaded here are dropped. */
+/** The only read that also repairs and deletes state files: display reads must not use
+ * `--reconcile`. */
 export async function fetchAllSessionsFromCli(
   projects: Pick<Project, 'name' | 'path'>[],
 ): Promise<AgentSession[]> {
@@ -145,9 +125,7 @@ export async function fetchAllSessionsFromCli(
   return (data as unknown[]).filter(isUsableRow).filter(row => known.has(row.project))
 }
 
-/** Send a message to an agent session via `yaco agent send`. The text goes
- *  through stdin: as an argument, one that starts with `-` parses as a flag.
- *  `images` are absolute paths. */
+/** Through stdin: as an argument, a text that starts with `-` parses as a flag. */
 export async function sendToSession(
   handle: string, message: string, { ifReady = false, images = [] }: { ifReady?: boolean; images?: string[] } = {},
 ): Promise<void> {
@@ -159,8 +137,6 @@ export async function sendToSession(
   )
 }
 
-/** Stop the current turn of an agent session via `yaco agent interrupt`. False when no
- *  turn runs. Like a send, it refuses with CONFLICT while a dialog is open. */
 export async function interruptAgentSession(handle: string): Promise<boolean> {
   validateSessionName(handle)
   const data = await runYacoJson(
@@ -170,8 +146,6 @@ export async function interruptAgentSession(handle: string): Promise<boolean> {
   return (data as { interrupted: boolean }).interrupted
 }
 
-/** Answer the question or permission request on the screen of a session via `yaco agent answer`, which checks
- *  both. True when this answer had already gone out. */
 export async function answerAgentSession(handle: string, request: { id: unknown; answers?: unknown; decision?: unknown }): Promise<boolean> {
   validateSessionName(handle)
   const data = await runYacoJson(
@@ -182,10 +156,6 @@ export async function answerAgentSession(handle: string, request: { id: unknown;
   return (data as { already?: boolean }).already === true
 }
 
-/** Capture the last `lines` lines of an agent session's tmux pane,
- *  ANSI-stripped. Reads tmux scrollback directly — works regardless of
- *  whether a channel tap was previously acquired. In `--json` mode
- *  `yaco agent capture` wraps the pane buffer as `{ok:true,data:{text}}`. */
 export async function captureSession(handle: string, lines: number): Promise<string> {
   validateSessionName(handle)
   const data = await runYacoJson(
@@ -195,10 +165,7 @@ export async function captureSession(handle: string, lines: number): Promise<str
   return (data as { text: string }).text
 }
 
-/** Forward arbitrary `yaco agent messages` flags in TEXT mode and return the
- *  CLI's rendered output verbatim (meta table / full message / summary). The
- *  handle is fixed by position so caller-supplied args can only navigate, not
- *  retarget; the CLI's strict allowlist parser rejects unknown flags. */
+/** `args` come from a chat: they stay after the handle, so that they cannot name another session. */
 export async function inspectSessionMessages(handle: string, args: string[]): Promise<string> {
   validateSessionName(handle)
   return spawnOutput(YACO_PATH, ['agent', 'messages', handle, ...args], YACO_AGENT_COMMAND_TIMEOUT_MS)
@@ -207,8 +174,6 @@ export async function inspectSessionMessages(handle: string, args: string[]): Pr
 const STATE_POLL_MS = 200
 const STATE_POLL_TIMEOUT_MS = 10_000
 
-/** Reject a start request for a provider the CLI catalog does not know.
- *  Shell never reaches here — callers route shell through its own start path. */
 function assertKnownAgentProvider(provider: string): void {
   const catalog = providerCatalog()
   if (catalog.some(p => p.id === provider)) return
@@ -216,16 +181,13 @@ function assertKnownAgentProvider(provider: string): void {
   throw new Error(`unknown agent provider: ${provider}${known ? ` (known: ${known})` : ''}`)
 }
 
-/** Handles that a start in this process has chosen and that can have no state file yet. */
 const reservedHandles = new Set<string>()
 
-/** A state file or a tmux session has this handle. */
 async function isHandleTaken(handle: string): Promise<boolean> {
   if (existsSync(join(AGENT_SESSIONS_DIR, `${handle}.json`))) return true
   return spawnOutput('tmux', ['has-session', '-t', `=${handle}`], YACO_AGENT_COMMAND_TIMEOUT_MS).then(() => true, () => false)
 }
 
-/** Reserve `name`, or the first free one of `name-2`, `name-3`, … */
 async function reserveHandle(name: string): Promise<string> {
   for (let n = 1; ; n++) {
     const handle = n === 1 ? name : `${name}-${n}`
@@ -236,16 +198,8 @@ async function reserveHandle(name: string): Promise<string> {
   }
 }
 
-/** Start a new agent session via `yaco agent start <provider>`. Returns as
- *  soon as the tmux session is attachable (state file has PID), without
- *  waiting for the agent to become idle. The yaco process continues in the
- *  background (waitForReady, /rename, sessionId resolution, etc.).
- *
- *  The handle is chosen here, so the state file of this start is known: other sessions
- *  can start in the same folder at the same time. Without a name it is a word-based one.
- *
- *  Always uses the canonical `yaco agent start <provider>` form; the
- *  top-level `yaco <provider>` shortcut is reserved for human callers. */
+/** Returns when the state file has the PID; the CLI goes on in the background. The handle is
+ * chosen here, because other sessions can start in the same folder at the same time. */
 export async function startAgentSession(
   provider: string,
   name: string | undefined,
@@ -275,12 +229,8 @@ async function startWithHandle(
   }
   args.push('-n', handle)
 
-  // Spawn yaco — it handles waitForReady / /rename / sessionId in background.
-  // A web-created session is by definition spawnedBy=user:web. Scrub any
-  // inherited YACO_AGENT_HANDLE so lineage derivation can't mis-parent it under
-  // whatever launched this daemon (deriveSessionLineage checks YACO_AGENT_HANDLE
-  // before the user:web marker; the var leaks in when the server itself was
-  // started from inside an agent session).
+  // A server that was started in an agent session has its YACO_AGENT_HANDLE, and that would become
+  // the parent of this session.
   const childEnv: NodeJS.ProcessEnv = { ...await buildChildProcessEnv(), YACO_AGENT_SPAWNED_BY: 'user:web' }
   delete childEnv.YACO_AGENT_HANDLE
   const proc = spawn(YACO_PATH, args, {
@@ -309,9 +259,6 @@ async function startWithHandle(
   throw new Error('timeout waiting for session tmux process')
 }
 
-/** Query the yaco agent CLI for live sessions at a given path. PURE read —
- *  `yaco agent list --path` performs no GC or status-correction writes. Used by
- *  the resume idempotency preflight; mutation belongs to the reconcile loop. */
 export async function queryAgentStatus(cwd: string): Promise<AgentSession[]> {
   try {
     const data = await runYacoJson(
@@ -324,12 +271,9 @@ export async function queryAgentStatus(cwd: string): Promise<AgentSession[]> {
   }
 }
 
-/** Close an agent session via `yaco agent kill` (handles state file cleanup).
- *  kill is handle-global — no project/cwd resolution needed. */
 export async function closeAgentSession(handle: string): Promise<void> {
   validateSessionName(handle)
-  // Terminate any live channel output-follow child first so it doesn't linger
-  // (polling a now-static log) until the app timeout after the session is gone.
+  // Before the kill, or the follower polls a dead log until its timeout.
   cancelAgentOutput(handle)
   await runYacoJson(
     ['agent', 'kill', handle, '--json'],
@@ -337,13 +281,11 @@ export async function closeAgentSession(handle: string): Promise<void> {
   )
 }
 
-/** Rename an agent session via `yaco agent rename`.
- *  rename is handle-global — no project/cwd resolution needed. */
 export async function renameAgentSession(oldHandle: string, newHandle: string): Promise<void> {
   validateSessionName(oldHandle)
   validateSessionName(newHandle)
   await runYacoJson(
     ['agent', 'rename', oldHandle, newHandle, '--json'],
-    YACO_AGENT_SEND_TIMEOUT_MS, // It waits for a send of the same session.
+    YACO_AGENT_SEND_TIMEOUT_MS,
   )
 }

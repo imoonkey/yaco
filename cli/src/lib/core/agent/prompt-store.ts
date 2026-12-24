@@ -1,6 +1,5 @@
-/** The writer of the prompt records, and the event table that keeps them. Call it under
- *  the state lock of the session: a record and the status change together.
- *  -> See: `doc/main/cli/prompts.md`. */
+/** Call it under the state lock of the session: a record and the status change together. -> See:
+ * `doc/main/cli/prompts.md` */
 
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -23,12 +22,10 @@ const MAIN = "_main";
 const UNKNOWN = "_unknown";
 const AGENT_ID = /^[A-Za-z0-9-]{1,64}$/;
 
-/** The part of a hook payload that a record is made of. */
 export interface PromptEvent {
   event: HookEvent;
   tool?: string;
   input?: unknown;
-  /** Of a call that is done. */
   response?: unknown;
   toolUseId?: string;
   agentId?: string;
@@ -65,7 +62,6 @@ function newRecord(event: PromptEvent, session: string, open: boolean): PromptRe
   };
 }
 
-/** It is open, but not known which call it is: no hook of a call removes it. */
 function marker(event: PromptEvent, session: string): PromptRecord {
   const { toolUseId: _, ...record } = newRecord(event, session, true);
   return { ...record, terminalOnly: true };
@@ -88,7 +84,6 @@ function pairEarly({ early, terminalOnly: _, ...rest }: PromptRecord, { tool, in
   return early && toolUseId && isSame ? { ...rest, toolUseId } : null;
 }
 
-/** The record of one agent after an event of that agent; null when it has none. */
 export function nextRecord(current: PromptRecord | null, event: PromptEvent, session: string): PromptRecord | null {
   const isQuestion = QUESTION_TOOLS.has(event.tool ?? "");
   const isUnknownAgent = agentKey(event.agentId) === UNKNOWN;
@@ -98,7 +93,7 @@ export function nextRecord(current: PromptRecord | null, event: PromptEvent, ses
       if (isUnknownAgent) return isQuestion ? marker(event, session) : null;
       return newRecord(event, session, isQuestion);
     case "PermissionRequest": {
-      if (isQuestion) return current; // Its PreToolUse opened the record.
+      if (isQuestion) return current;
       if (current?.open) return afterOtherCall(current, event, session);
       if (!current || !isCall(current.call, callText(event.tool ?? "", event.input))) {
         return { ...marker(event, session), ...(isUnknownAgent ? {} : { early: true }) };
@@ -139,7 +134,6 @@ export function readOpenPromptsSync(handle: string, session: string): OpenPrompt
   return { open, complete: complete && files.length <= MAX_PROMPT_FILES };
 }
 
-/** Apply a hook event that the session accepted. */
 export function applyPromptEvent(handle: string, session: string, event: PromptEvent): void {
   const dir = promptDir(handle);
   if (event.event === "SessionStart") return clearRecords(handle);
@@ -155,8 +149,8 @@ export function applyPromptEvent(handle: string, session: string, event: PromptE
   if (current) settleResult(handle, session, current.id, event);
 }
 
-/** The prompt is closed. Somebody can have answered it in the terminal, so its result is
- *  confirmed only when the provider reports the same answers. A call that ran was allowed. */
+/** Somebody can have answered it in the terminal, so its result is confirmed only when the
+ * provider reports the same answers. A call that ran was allowed. */
 function settleResult(handle: string, session: string, id: string, { event, input, response }: PromptEvent): void {
   const held = readResultsSync(handle).find((result) => result.id === id);
   if (!held) return;
@@ -165,14 +159,12 @@ function settleResult(handle: string, session: string, id: string, { event, inpu
   saveResult(handle, session, id, isProven ? { ...held, state: "confirmed" } : held);
 }
 
-/** The call that the main agent made last, while it is not known to be done. */
 export function readMainRecordId(handle: string, session: string): string | null {
   const raw = readIfPresent(join(promptDir(handle), `${MAIN}.json`));
   const record = raw === null ? null : parseRecord(raw);
   return record?.session === session ? record.id : null;
 }
 
-/** A subagent that ends with a call that a rule denied leaves its closed record. */
 function dropOldClosedRecords(dir: string): void {
   for (const file of readRecordFiles(dir)) {
     const path = join(dir, file);
@@ -181,8 +173,6 @@ function dropOldClosedRecords(dir: string): void {
   }
 }
 
-/** Delete these prompts, and the files that are no records. A closed record stays: its call
- *  can ask next. */
 export function deleteOpenRecords(handle: string, open: PromptRecord[]): void {
   const ids = new Set(open.map((record) => record.id));
   const dir = promptDir(handle);
@@ -193,7 +183,6 @@ export function deleteOpenRecords(handle: string, open: PromptRecord[]): void {
   }
 }
 
-/** Delete the records, but not the results: a retry can come later. */
 export function clearRecords(handle: string): void {
   const dir = promptDir(handle);
   for (const file of readRecordFiles(dir)) rmSync(join(dir, file), { force: true });
@@ -213,7 +202,6 @@ export function readResultsSync(handle: string): PromptResult[] {
   return raw === null ? [] : parseResults(raw);
 }
 
-/** Set the result of one prompt, or remove it. The results of open prompts are all kept. */
 export function saveResult(handle: string, session: string, id: string, result: PromptResult | null): void {
   const openIds = new Set(readOpenPromptsSync(handle, session).open.map((record) => record.id));
   const all = [...readResultsSync(handle).filter((held) => held.id !== id), ...(result ? [result] : [])];

@@ -1,25 +1,4 @@
-/** Colocated-repo detection.
- *
- *  A "colocated repo" is a directory that is its own git repo but is
- *  deliberately not part of the host repo — a private `.yaco/plan` excluded via
- *  `.git/info/exclude` is the motivating instance. The app mirrors its read-only
- *  git surfaces (status / diff / search-index) across the host plus every
- *  detected colocated repo, so they show up first-class without entering host git.
- *
- *  Candidates are every depth-1 child with a `.git`, plus `.yaco/plan` when it
- *  has one. A candidate `X` is detected when:
- *    - `X/.git` exists (dir OR worktree-style file), AND
- *    - nothing at or under `X` is in the host index (excludes submodule gitlinks
- *      and a normally-tracked dir), AND
- *    - `X` is NOT matched by the host's root working-tree `.gitignore`
- *      (excludes node_modules & friends) — the same source the tree's dimming
- *      uses, so detection and dimming can never disagree.
- *
- *  The host-index half is one `git ls-files -z` read, not a git process per
- *  candidate; the `.gitignore` half reuses getProjectGitignore.
- *  Result is cached by realpath(projectPath) for a short TTL — a /status poll
- *  storm pays detection once. No watchers.
- */
+/** -> See: `colocatedRepos` in doc/main/app/backend/libs.md */
 
 import type { ExecFileException } from 'child_process'
 import { existsSync } from 'fs'
@@ -29,7 +8,6 @@ import { PLAN_DIR } from 'yaco-cli/core/paths'
 import { getProjectGitignore } from './gitignore'
 import { readGit } from './read-git'
 
-/** Short TTL: detection is cheap but a status poll fires every couple seconds. */
 const CACHE_TTL_MS = 2_000
 
 interface CacheEntry {
@@ -39,13 +17,10 @@ interface CacheEntry {
 
 const cache = new Map<string, CacheEntry>()
 
-/** For tests. */
 export function clearColocatedReposCache(): void {
   cache.clear()
 }
 
-/** Detected colocated-repo paths (relative to projectPath), sorted.
- *  Cached by realpath(projectPath) for CACHE_TTL_MS. */
 export async function getColocatedRepos(projectPath: string): Promise<string[]> {
   const key = await realpath(projectPath).catch(() => projectPath)
   const cached = cache.get(key)
@@ -56,7 +31,6 @@ export async function getColocatedRepos(projectPath: string): Promise<string[]> 
   return repos
 }
 
-/** Without an answer of git in time: the candidates that are `known` from before, else each one. */
 async function detect(projectPath: string, known?: string[]): Promise<string[]> {
   const projectReal = await realpath(projectPath).catch(() => null)
   const candidates = [...(await childDirNames(projectPath)), PLAN_DIR]
@@ -75,7 +49,6 @@ async function detect(projectPath: string, known?: string[]): Promise<string[]> 
     .sort()
 }
 
-/** Depth-1 child names, `.git` excluded. */
 async function childDirNames(projectPath: string): Promise<string[]> {
   try {
     const entries = await readdir(projectPath, { withFileTypes: true })
@@ -85,9 +58,7 @@ async function childDirNames(projectPath: string): Promise<string[]> {
   }
 }
 
-/** True when `rel` is a directory (following a symlink) holding a `.git` — a dir
- *  (normal repo) or a file (linked worktree) — and does not resolve back into the
- *  host tree (loop -> ., link -> ..), which would alias the host as a colocated repo. */
+/** Not a link that leads back into the host (loop -> ., link -> ..). */
 async function isRepoDir(projectPath: string, projectReal: string | null, rel: string): Promise<boolean> {
   const abs = join(projectPath, rel)
   let real: string
@@ -95,16 +66,12 @@ async function isRepoDir(projectPath: string, projectReal: string | null, rel: s
     real = await realpath(abs)
     if (!(await stat(real)).isDirectory()) return false
   } catch {
-    return false // absent or a broken symlink
+    return false
   }
   if (projectReal && (real === projectReal || projectReal.startsWith(`${real}/`))) return false
   return existsSync(join(abs, '.git'))
 }
 
-/** Paths present in the host index (one `git ls-files -z`). A nested repo is
- *  never descended into, and a submodule gitlink lists as its own dir — both
- *  land here correctly. Non-git host → empty.
- *  Null when git does not answer in time. */
 async function trackedPaths(projectPath: string): Promise<string[] | null> {
   try {
     const { stdout, error } = await readGit(projectPath, ['ls-files', '-z'])

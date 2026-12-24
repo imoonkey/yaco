@@ -1,9 +1,5 @@
-/** The push identity of this server and the devices that subscribed to it: one
- *  private file, `${YACO_HOME}/web-push.json`, mode 0600. This process is its only
- *  writer, so it is read once and then kept in memory.
- *
- *  The key pair is made once. A subscription is bound to it, so a file that cannot
- *  be read is an error to repair, never a reason to make new keys. */
+/** This process is the only writer, so the file is read once. A subscription is bound to the key
+ * pair: a file that cannot be read is an error to repair, never a reason to make new keys. */
 
 import { createECDH } from 'node:crypto'
 import { chmod, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -11,12 +7,10 @@ import { generateVAPIDKeys, type VapidKeys } from 'web-push'
 import { withKeyedLock } from '../keyed-lock'
 import { decodeKey, parseSubscription, type PushSubscription } from './subscription'
 
-/** One user has a few devices; the cap only bounds the file and the fan-out. */
 export const MAX_SUBSCRIPTIONS = 20
 
 interface PushState {
   vapid: VapidKeys
-  /** Oldest first. */
   subscriptions: PushSubscription[]
 }
 
@@ -28,7 +22,7 @@ function isKeyPair({ publicKey, privateKey }: Partial<VapidKeys>): boolean {
     ecdh.setPrivateKey(secret)
     return ecdh.getPublicKey('base64url') === publicKey
   } catch {
-    return false // not in the range of the curve
+    return false
   }
 }
 
@@ -63,7 +57,6 @@ export class PushStore {
     this.file = file
   }
 
-  /** The key pair, made and saved on first use. */
   vapidKeys(): Promise<VapidKeys> {
     return withKeyedLock(this.file, async () => {
       const state = await this.load()
@@ -78,7 +71,6 @@ export class PushStore {
     return withKeyedLock(this.file, async () => (await this.load())?.subscriptions ?? [])
   }
 
-  /** Add a device, or refresh the keys of a known one. */
   add(subscription: PushSubscription): Promise<void> {
     return withKeyedLock(this.file, async () => {
       const state = await this.load()

@@ -1,5 +1,4 @@
-/** Left at an empty prompt of Claude moves the conversation to a job of `claude daemon`.
- *  -> See: `doc/main/cli/state-contract.md#a-conversation-in-the-background`. */
+/** -> See: `doc/main/cli/state-contract.md#a-conversation-in-the-background` */
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,10 +7,8 @@ import { userHome } from "./providers/provider-home.ts";
 
 export interface ClaudeJob {
   id: string;
-  /** Of the conversation now: a `/clear` or `/resume` in the job changes it. */
   sessionId: string;
   movedFrom: string | null;
-  /** In ms. The new log starts with a copy of older records. */
   movedAt: number;
 }
 
@@ -40,5 +37,5 @@ export function claudeJobOf({ provider, pid }: Pick<SessionState, "provider" | "
   return sessionId && createdAt ? { id, sessionId, movedFrom: field(paneRecord, "sessionId", SESSION_ID), movedAt: Date.parse(createdAt) } : null;
 }
 
-/** The user can open another conversation in the job, which has its name from the id of the first. */
+/** The user can open another conversation in the job, which keeps the id of the first. */
 export const isMovedConversation = ({ id, sessionId }: ClaudeJob): boolean => sessionId.startsWith(id);

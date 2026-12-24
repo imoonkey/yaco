@@ -8,11 +8,8 @@ export interface ClipboardEnv {
   WAYLAND_DISPLAY?: string
 }
 
-// On GNOME/Wayland the YACO server (started by systemd-user) lacks DISPLAY
-// and XAUTHORITY because they live in the graphical-session env, not the
-// service env. xclip and arboard-based tools (codex) refuse to talk to the
-// X server without them. mutter writes a per-session Xauthority cookie to
-// /run/user/$UID/.mutter-Xwaylandauth.<random> — discover it dynamically.
+// A systemd service does not have DISPLAY and XAUTHORITY of the GNOME session, and xclip and Codex
+// need them. mutter gives its cookie a random name for each session.
 export function discoverClipboardEnv(): ClipboardEnv {
   if (platform() !== 'linux') return {}
 

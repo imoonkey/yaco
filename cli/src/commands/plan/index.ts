@@ -1,11 +1,3 @@
-/** `yaco plan <subcommand>` — manage the project's plan repo.
- *
- *  Subcommands:
- *    init  Promote `.yaco/plan` into a private, colocated git repo: in-place
- *          `git init`, a default plan .gitignore, and a `/.yaco/plan` entry in
- *          the host's info/exclude so the host repo never tracks it. Idempotent. `--remote <url>` adds an origin (never pushes).
- */
-
 import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
 import { handlePlanInit } from "./init.ts";

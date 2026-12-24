@@ -1,15 +1,3 @@
-/** `yaco task set <id> --data | --stdin | --file` — create or update a task.
- *
- *    1. validate types of incoming JSON
- *    2. for a leaf that enters `done`, run the exit gate
- *    3. acquire the file lock
- *    4. read tasks, capture old state
- *    5. merge (existing) or build (new), respecting created/updated semantics
- *    6. enforce leaf acceptCriteria, then refs / state / cycles / derivation
- *    7. save
- *    8. emit advisory if the worktree slug crosses repos
- */
-
 import { readFileSync } from "node:fs";
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
@@ -60,9 +48,8 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
 
   const paths = resolveTaskPaths(opts.repo);
 
-  // The gate can run for minutes, so it runs before the lock, on a first
-  // application of the payload that nobody saves. The second one, under the lock,
-  // is on a new read.
+  // The gate can run for minutes, so it runs before the lock, on a first application of the payload
+  // that nobody saves. The second one, under the lock, is on a new read.
   const preview = data["state"] === "done" ? await applySet(paths.tasksPath, id, data) : null;
   const gatedSha =
     preview && needsGate(preview.store.tasks, id, preview.oldState) ? assertGateGreen(id, opts.json) : null;
@@ -112,8 +99,6 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
   );
 }
 
-/** Load the graph and apply the payload to it in memory, with every check except
- *  the gate. It saves nothing. */
 async function applySet(
   tasksPath: string,
   id: string,
@@ -124,8 +109,6 @@ async function applySet(
   const now = nowIso();
   const existed = id in tasks;
   const oldState: State | undefined = tasks[id]?.state;
-  // Snapshot every task's state BEFORE the whole mutation so stateEnteredAt
-  // can be stamped on the edited task AND any re-derived milestone (R5).
   const beforeStates = new Map<string, State | undefined>();
   for (const [tid, t] of Object.entries(tasks)) beforeStates.set(tid, t.state);
 
@@ -165,14 +148,9 @@ async function applySet(
   validateState(tasks, id, oldState, tasks[id]!.state as string);
   checkCycles(tasks);
   deriveMilestoneStates(tasks);
-  // Stamp stateEnteredAt for every task whose state changed across the whole
-  // mutation — the edited task and any milestone the derivation moved (R5).
   for (const [tid, t] of Object.entries(tasks)) {
     if (t.state !== beforeStates.get(tid)) {
       t.stateEnteredAt = now;
-      // Same invariant as applyBlockReason, for the state changes that
-      // payload never named: a blocked leaf that just gained a child is a
-      // milestone now, and the derivation above rolled it off `blocked`.
       if (t.state !== "blocked") delete t.blockReason;
     }
   }
@@ -211,8 +189,6 @@ function parsePayload(opts: SetOpts): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
-/** Read a user-supplied --file path. A missing path is a usage bug
- *  (exit 2); other read errors (permission, IO) surface as IO (exit 1). */
 function readPayloadFile(path: string): string {
   try {
     return readFileSync(path, "utf-8");
@@ -228,20 +204,6 @@ function readPayloadFile(path: string): string {
   }
 }
 
-/** Keep `blockReason` present only where it means something: alongside
- *  `state: "blocked"`. The same invariant `setStatus` keeps for agent sessions
- *  (`lib/core/agent/model.ts`), for the same field and the same reason.
- *
- *  Enforced on the write rather than refused at it, so unblocking a task stays
- *  ONE write: `{"state":"ready"}` cannot leave the old reason behind, and no
- *  caller has to remember a second call. Rejecting the pair instead would make
- *  every caller that forgets — `app/server`'s task routes, a skill, a human —
- *  produce exactly the contradiction this guards against.
- *
- *  A reason the caller named in *this* payload is different: dropping that
- *  would be a silent failure, so a blockReason written onto a task that is not
- *  becoming blocked is an error. `null` is the explicit clear. Only a value
- *  nobody mentioned in this write is dropped quietly. */
 function applyBlockReason(task: Task, id: string, asked: unknown): void {
   if (task.state !== "blocked") {
     if (asked !== undefined && asked !== null) {
@@ -257,36 +219,20 @@ function applyBlockReason(task: Task, id: string, asked: unknown): void {
   if (asked === null) delete task.blockReason;
 }
 
-/** Current UTC as `YYYY-MM-DDTHH:MM:SSZ`, with no fractional seconds. */
 function nowIso(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
-/** Set-done gate guard (T3): only an explicit leaf→done transition is gated.
- *   - `tasks[id].state === "done"` is always the explicit result of the payload —
- *     the derivation only rewrites tasks that have children, never a leaf — so a
- *     milestone reaching `done` is a different id this never sees (and
- *     validateState already forbids setting a milestone's state directly).
- *   - `oldState !== "done"` skips an idempotent re-set of an already-done leaf,
- *     so editing a finished task doesn't re-run a multi-minute gate. */
 function needsGate(tasks: TaskGraph, id: string, oldState: State | undefined): boolean {
   return tasks[id]?.state === "done" && oldState !== "done" && !hasChildren(tasks, id);
 }
 
-/** Refuse when the repo's exit gate is red or the session's worktree is dirty.
- *  Returns the commit that passed, or null when the gate is dormant.
- *
- *  Gates `process.cwd()` (the session's tree, like `yaco gate`). Dormant when
- *  the worktree has no `scripts/gate.sh` — gating is opt-in (see findGateScript),
- *  so non-adopting projects keep marking leaves done.
- *
- *  Under `--json` we DISCARD gate.sh's stderr (`stderr:"ignore"`): a red gate
- *  must leave the task-set process's stderr as exactly the one-line
- *  `{ok:false,error}` envelope (app/server reads the whole stderr and JSON.parses
- *  it). In text mode we stream it so a human watches verify progress live. */
+/** Checks the current folder, as `yaco gate` does. Gives the commit that passed, or null in a
+ * repo without `scripts/gate.sh`. With `--json` the output of the gate is dropped: `app/server`
+ * parses all of stderr as one envelope. */
 function assertGateGreen(id: string, json: boolean): string | null {
   const cwd = process.cwd();
-  if (!findGateScript(cwd)) return null; // project hasn't adopted the gate → dormant
+  if (!findGateScript(cwd)) return null;
 
   const { data } = runGate(cwd, { stderr: json ? "ignore" : "inherit" });
   const failed = (Object.keys(data.checks) as (keyof typeof data.checks)[]).filter(
@@ -305,8 +251,6 @@ function assertGateGreen(id: string, json: boolean): string | null {
   );
 }
 
-/** Advisory: if multiple tasks share a worktree slug but their scope
- *  globs resolve to different repo sets, surface a heads-up. */
 function checkWorktreeScope(tasks: TaskGraph, wt: string): string | null {
   const scoped = Object.entries(tasks)
     .filter(([, v]) => v.worktree === wt && Array.isArray(v.scope) && v.scope.length > 0)
@@ -322,8 +266,6 @@ function checkWorktreeScope(tasks: TaskGraph, wt: string): string | null {
   return null;
 }
 
-/** Pick the repo hint from a scope glob. Repo-relative entries collapse
- *  to ".", absolute/`~/` entries reduce to their leading 3 segments. */
 function scopeRepo(entry: string): string {
   if (!(entry.startsWith("~/") || entry.startsWith("/"))) return ".";
   const prefix = entry.split("*")[0]!.replace(/\/+$/g, "");

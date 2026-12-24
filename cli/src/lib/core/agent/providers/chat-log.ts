@@ -1,6 +1,3 @@
-/** The provider log that the chat, the context and the last answer are read from: where it
- *  is, how a line of it reads, and a scan from its end that does not depend on its size. */
-
 import { existsSync } from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
 import { CliError, ErrCode } from "../../errors.ts";
@@ -16,9 +13,7 @@ export const SCAN_BYTES = 8 * 1024 * 1024;
 export interface ChatProvider {
   resolveLogPath(session: SessionState): string | null | Promise<string | null>;
   parseLine: LineParser;
-  /** In each record that says where the agent works. */
   cwdMark: string;
-  /** Add what the log does not say. */
   resolveContext?(context: SessionContext): Promise<SessionContext>;
 }
 
@@ -32,14 +27,12 @@ function claudeChatLog(session: SessionState): string | null {
   return resolveClaudeLogPath({ ...session, sessionId: job.movedFrom });
 }
 
-/** A Map keeps membership to listed ids only. `test/unit/transcript.test.ts`
- *  fails closed when a registered provider is missing here. */
+/** A Map, because an object also has the keys `toString` and `constructor`. */
 export const CHAT_PROVIDERS = new Map<string, ChatProvider>([
   ["claude", { resolveLogPath: claudeChatLog, parseLine: parseClaudeLine, cwdMark: '"cwd":', resolveContext: resolveClaudeContext }],
   ["codex", { resolveLogPath: resolveCodexLogPath, parseLine: parseCodexLine, cwdMark: '"turn_context"' }],
 ]);
 
-/** Null while there is no log. */
 export async function openLog(path: string | null): Promise<FileHandle | null> {
   if (!path) return null;
   try {
@@ -50,8 +43,7 @@ export async function openLog(path: string | null): Promise<FileHandle | null> {
   }
 }
 
-/** Bytes `[from, to)`. A short read means the log shrank under us, which leaves
- *  every offset in hand meaningless. */
+/** A short read means that the log got shorter: then no offset is right any more. */
 export async function readBytes(file: FileHandle, from: number, to: number): Promise<Buffer> {
   const buffer = Buffer.allocUnsafe(to - from);
   let filled = 0;
@@ -63,19 +55,14 @@ export async function readBytes(file: FileHandle, from: number, to: number): Pro
   return buffer;
 }
 
-/** The records that end at the last line boundary at or before `limit`, the newest
- *  first, until `take` returns true, byte 0, or the scan budget. With `oneAtLeast` a record
- *  that is larger than the budget is read too. */
 export async function scanBackward(
   file: FileHandle,
   limit: number,
   take: (record: Buffer, offset: number) => boolean,
   { oneAtLeast = true, budget = SCAN_BYTES } = {},
 ): Promise<{ start: number; end: number }> {
-  /** Start of the oldest record read so far; null until the first boundary. */
   let start: number | null = null;
   let end = 0;
-  /** The later parts of the record whose start is not found yet. */
   let rest: Buffer[] = [];
 
   const takeRecord = (offset: number, head: Buffer): boolean => {
@@ -100,8 +87,8 @@ export async function scanBackward(
       const head = chunk.subarray(0, recordEnd);
       if (lo === 0) takeRecord(0, head);
       else rest.unshift(head);
-      // At least one record per page, or a record larger than the budget would
-      // stop every page at the same offset.
+      // One record at least, or one that is larger than the budget would stop every page at the
+      // same offset.
       if (limit - lo >= budget && (start < end || !oneAtLeast)) break;
     }
     hi = lo;

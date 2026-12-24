@@ -16,7 +16,6 @@ export async function initWeChat(): Promise<void> {
     return
   }
 
-  // Reap orphaned tap fifos from a prior crashed run before any tap acquire.
   sweepStaleTaps()
 
   if (!isLoggedIn()) {

@@ -1,8 +1,3 @@
-/** Worktree slug validation.
- *
- *  Slug = lowercase alphanumeric + hyphens, no leading/trailing hyphen.
- */
-
 import { CliError, ErrCode } from "../errors.ts";
 
 const SLUG_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;

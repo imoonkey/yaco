@@ -1,11 +1,6 @@
-// ---------------------------------------------------------------------------
-// Voice prompt templates: Whisper initial_prompt + formatter system prompt
-// ---------------------------------------------------------------------------
-
 const WHISPER_PROMPT =
   '我在 IDE 里做开发，用 Claude、Codex 这些 AI coding agent (orchestrated by yaco)。说的内容可能插入到 code editor、agent 的 chatbox，或者直接输入到 shell terminal。'
 
-/** Char budget for the optional Whisper vocab-bias context (Groq 224-token cap) */
 const WHISPER_CONTEXT_MAX_CHARS = 120
 
 const FORMATTER_CORE = `You are a speech-to-writing formatter. The user input
@@ -127,7 +122,6 @@ Output:
 Input: what features does this app still need
 Output: What features does this app still need?`
 
-/** Extension → human-readable file type label */
 export const FILE_TYPE_MAP: Record<string, string> = {
   ts: 'TypeScript',
   tsx: 'TypeScript (React)',
@@ -162,12 +156,10 @@ export const FILE_TYPE_MAP: Record<string, string> = {
   svelte: 'Svelte',
 }
 
-/** Generic bilingual base sentence for Whisper initial_prompt conditioning */
 export function buildWhisperPrompt(context?: string): string {
   const bias = context?.trim()
   if (!bias) return WHISPER_PROMPT
-  // Vocabulary/style bias only. Groq caps the Whisper prompt at 224 tokens, so
-  // keep context tiny and take the recent tail — it must never crowd the base.
+  // Groq takes 224 tokens at most, and the base sentence must fit.
   const capped =
     bias.length > WHISPER_CONTEXT_MAX_CHARS
       ? bias.slice(-WHISPER_CONTEXT_MAX_CHARS)
@@ -175,7 +167,6 @@ export function buildWhisperPrompt(context?: string): string {
   return `${WHISPER_PROMPT} ${capped}`
 }
 
-/** Shared formatter system prompt with optional context snippet */
 export function buildFormatterPrompt(
   surface?: string,
   filePath?: string,
@@ -189,11 +180,6 @@ export function buildFormatterUserMessage(rawTranscript: string): string {
   const escaped = rawTranscript.replaceAll('</raw_transcript>', '<\\/raw_transcript>')
   return `Below is the raw transcript from one voice input. Rewrite it according to the system rules.\n\n<raw_transcript>\n${escaped}\n</raw_transcript>\n\nReturn only the rewritten text.`
 }
-
-// ---------------------------------------------------------------------------
-// Speakify: rewrite a written status notification into a short spoken sentence
-// for neural TTS. The inverse of the formatter (writing → speech).
-// ---------------------------------------------------------------------------
 
 const SPEAKIFY_CORE = `You convert an AI coding agent's status notification into
 natural spoken text for text-to-speech. Render it the way a person would say it
@@ -219,8 +205,6 @@ aloud, preserving the information — this is a paraphrase, not a summary.
 - Length follows the content: as long as it takes to convey it naturally, no more.
 - Output only the spoken text. No preamble, no quotes, no markdown.`
 
-/** System prompt for the spoken paraphrase (same low temperature as the formatter;
- *  reuses the formatter's cleanFormatterOutput post-processing). */
 export function buildSpeakifyPrompt(): string {
   return SPEAKIFY_CORE
 }

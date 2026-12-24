@@ -19,9 +19,6 @@ app.get('/status', (c) => {
   })
 })
 
-/** Switch the channel on or off at runtime. Off releases the SDK connection but
- *  keeps the credentials on disk, so switching back on reconnects without a QR
- *  scan. Dropping the account is `/logout`, a separate and destructive action. */
 app.post('/enabled', async (c) => {
   const { enabled } = await c.req.json<{ enabled?: unknown }>()
   if (typeof enabled !== 'boolean') return fail(c, 400, 'enabled must be a boolean')
@@ -30,9 +27,8 @@ app.post('/enabled', async (c) => {
   if (enabled) {
     await initWeChat()
   } else {
-    // Preempt, never refuse. An unscanned QR keeps the login flow in flight
-    // indefinitely, so gating "off" on it would strand the user with a channel
-    // they cannot stop.
+    // Do not refuse it during a login: a QR that nobody scans would keep the channel on without
+    // end.
     resetLoginState()
     shutdownWeChat()
   }
@@ -51,8 +47,6 @@ app.post('/login/reset', (c) => {
   return c.json(getLoginState())
 })
 
-/** Drop the account credentials. The next login needs a fresh QR scan — to
- *  merely stop the channel, use `/enabled`. */
 app.post('/logout', (c) => {
   resetLoginState()
   shutdownWeChat()

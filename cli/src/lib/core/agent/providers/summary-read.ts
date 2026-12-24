@@ -1,22 +1,4 @@
-/** The one session-summary read, shared by `yaco agent summaries` and
- *  `app/server`'s session list.
- *
- *  A summary is the first meaningful thing a session was asked to do. Both
- *  providers answer it from the *head* of a log that can be tens of megabytes,
- *  so this reader scans in bounded chunks and stops at the first line that
- *  qualifies. That is not an approximation of the whole-file scan it replaces:
- *  `firstMeaningfulMessage` judges each text independently of the ones around
- *  it, so reading in order and stopping early returns the same label the whole
- *  file would — it just stops paying for the rest of it.
- *
- *  The sessions are explicit inputs. Resolving which sessions live under a
- *  project is the caller's job (the CLI enumerates its state files; the app
- *  already holds its own list and passes exactly the ones it is missing), which
- *  is what keeps this module free of ambient per-request state and of the
- *  mutation modules an exported closure may not reach. Failures come back as
- *  `Result`, never as a throw.
- *
- *  -> See: `doc/main/cli/exports.md` (the six eligibility rules this obeys). */
+/** -> See: `doc/main/cli/providers.md#session-summaries`, `doc/main/cli/exports.md` */
 
 import { open } from "node:fs/promises";
 import { toErr } from "../../errors.ts";
@@ -26,10 +8,6 @@ import { NEWLINE, resolveClaudeLogPath, resolveCodexLogPaths } from "./output.ts
 import { extractUserText, firstMeaningfulMessage } from "./prompt-label.ts";
 import { codexThreadRow } from "./codex-thread.ts";
 
-/** Everything a summary is derived from, and nothing else. A `SessionState`
- *  satisfies it, so the CLI passes its state files through unchanged; the app
- *  maps its own session row. Spelling the input this narrowly is what makes two
- *  concurrent calls on different projects structurally unable to cross. */
 export interface SummaryTarget {
   handle: string;
   provider: string;
@@ -37,7 +15,6 @@ export interface SummaryTarget {
   sessionPath: string;
 }
 
-/** A per-live-session display label, keyed back to the session by `handle`. */
 export interface SessionSummary {
   handle: string;
   sessionId: string;
@@ -45,48 +22,19 @@ export interface SessionSummary {
   label: string;
 }
 
-/** Bytes read per scan step.
- *
- *  A provider log is input-sized — 38 MB at the top of the local Claude corpus,
- *  35 MB for Codex rollouts — and the previous reader decoded and parsed all of
- *  it to find a label that is almost always in the first record: 241 ms of
- *  uninterrupted work on that 38 MB log, against 0.58 ms for its first chunk.
- *  Between chunks the loop yields, so even a label buried deep in a log is paid
- *  for in bounded instalments. -> See: `test/bench/summary-stall.ts`. */
+/** The loop yields between two chunks, because a log can have tens of megabytes. -> See:
+ * `test/bench/summary-stall.ts` */
 const SCAN_CHUNK_BYTES = 256 * 1024;
 
-/** The largest record this reader will decode.
- *
- *  Chunking bounds how long the *scan* blocks the thread, but not one record:
- *  a JSONL record is decoded, `JSON.parse`d and collapsed in one uninterruptible
- *  go, and that cost is linear in its length — ~2 ms per MB, so a 36 MB record
- *  is ~73 ms, two to three times the whole subprocess route this replaces.
- *
- *  A record above this cap is skipped without being decoded, and the scan
- *  continues past it. That is a real behaviour change and it is bounded by
- *  evidence: across the 300 largest logs in the local corpus (1.15 GB) the
- *  largest record of any kind is 4.15 MB and the largest *user* record — the
- *  only kind that can be a label — is 0.85 MB. At this cap the worst single
- *  record costs 7.4 ms, inside the in-process route's own p95 rather than
- *  merely inside the subprocess bound.
- *
- *  -> See: `test/bench/summary-stall.ts --long-record`. */
+/** One record is parsed in one go, about 2 ms for each MB, so a larger one is skipped. The
+ * largest user record in 1.15 GB of real logs has 0.85 MB. */
 const MAX_RECORD_BYTES = 4 * 1024 * 1024;
 
-/** How many sessions are summarized at once. Same width as the task store's
- *  chunked reader, and for the same reason: wide enough that the reads overlap,
- *  narrow enough that one chunk's synchronous tail stays short. */
 const READ_CONCURRENCY = 8;
 
-/** The texts one log line contributes, in the order they were written. */
 type TextsOfLine = (line: string) => string[];
 
-/** Resolve one session's label, or null when the provider has nothing to say
- *  yet. Provider readers own their own I/O failures: a missing or unreadable
- *  log is "no label", never an error — the session simply has none. */
 type ProviderSummary = (target: SummaryTarget) => Promise<string | null>;
-
-// -- Claude --
 
 function claudeTexts(line: string): string[] {
   try {
@@ -103,8 +51,6 @@ async function claudeLabel(target: SummaryTarget): Promise<string | null> {
   const path = resolveClaudeLogPath(target);
   return path ? firstLabelInLog(path, claudeTexts, target.handle) : null;
 }
-
-// -- Codex --
 
 function codexTexts(line: string): string[] {
   try {
@@ -125,14 +71,6 @@ function codexTexts(line: string): string[] {
   }
 }
 
-/** Codex auto-renames the thread `title` to the YACO handle on start, so the
- *  real signal is `first_user_message`; the rollout log is the fallback, and
- *  `title` only when it is not a handle echo.
- *
- *  Each day's rollout for the session is tried, newest day first, until one
- *  produces a label. Stopping at the newest would lose a real prompt whenever a
- *  session has been resumed into a fresh rollout that opens with nothing but a
- *  filtered context block. */
 async function codexLabel(target: SummaryTarget): Promise<string | null> {
   const row = codexThreadRow(target.sessionId);
   const first = firstMeaningfulMessage([row?.first ?? ""], target.handle);
@@ -146,18 +84,10 @@ async function codexLabel(target: SummaryTarget): Promise<string | null> {
   return firstMeaningfulMessage([row?.title ?? ""], target.handle);
 }
 
-// -- The bounded scan --
-
-/** A record being accumulated across chunk boundaries.
- *
- *  Once `bytes` passes the cap the buffers are dropped and never taken again:
- *  an oversized record is skipped whole, so it costs neither the decode nor the
- *  memory to hold it. */
 class PendingRecord {
   #parts: Buffer[] = [];
   #bytes = 0;
 
-  /** Buffer a fragment. */
   push(part: Buffer): void {
     this.#bytes += part.length;
     if (this.#bytes > MAX_RECORD_BYTES) this.#parts.length = 0;
@@ -168,8 +98,6 @@ class PendingRecord {
     return this.#bytes === 0;
   }
 
-  /** Complete the record with its final fragment and reset. Returns the decoded
-   *  line, or null when the record is over the cap. */
   take(tail: Buffer): string | null {
     const bytes = this.#bytes + tail.length;
     const parts = this.#parts;
@@ -182,15 +110,8 @@ class PendingRecord {
   }
 }
 
-/** Scan a JSONL log from the head and return the first meaningful label in it.
- *
- *  Framing is on newline bytes and only complete records are decoded: a newline
- *  byte never occurs inside a UTF-8 multibyte sequence, so this reads exactly
- *  the strings a whole-file decode would produce, including when a code point
- *  straddles a read boundary. A record spanning chunks is accumulated rather
- *  than re-concatenated on every step, so its cost is its own length and not
- *  its length squared — and a record over `MAX_RECORD_BYTES` is skipped
- *  undecoded rather than paid for. */
+/** Splits at newline bytes, which are never a part of another UTF-8 character, so a character
+ * across two chunks stays whole. */
 async function firstLabelInLog(
   path: string,
   textsOf: TextsOfLine,
@@ -228,8 +149,6 @@ async function firstLabelInLog(
       if (offset < size) await new Promise<void>((resolve) => setImmediate(resolve));
     }
 
-    // A trailing record with no newline after it still counts, exactly as
-    // splitting the whole file on "\n" would have counted it.
     if (pending.empty) return null;
     const line = pending.take(EMPTY);
     return line === null ? null : firstMeaningfulMessage(textsOf(line), handle);
@@ -242,17 +161,8 @@ async function firstLabelInLog(
 
 const EMPTY = Buffer.alloc(0);
 
-// -- The composed read --
-
-/** Providers whose sessions can be summarized — the single answer to "which
- *  summarizer does this provider use", for the CLI and the app alike.
- *
- *  Deliberately not `getProvider(id).history`: the TUI registry reaches tmux and
- *  the session lifecycle, which no exported closure may. `test/summary.test.ts`
- *  fails closed if a registered provider has no entry here.
- *
- *  A Map keeps membership to listed ids only — a plain object would resolve
- *  inherited keys like "toString" or "constructor". */
+/** Not `getProvider(id).history`, because no exported module may reach tmux. A Map, because an
+ * object also has the keys `toString` and `constructor`. */
 const SUMMARY_PROVIDERS = new Map<string, ProviderSummary>([
   ["claude", claudeLabel],
   ["codex", codexLabel],
@@ -262,14 +172,6 @@ export function summarizerForProvider(provider: string): ProviderSummary | null 
   return SUMMARY_PROVIDERS.get(provider) ?? null;
 }
 
-/** Resolve a display label for each of `targets`, in the order given.
- *
- *  A target is dropped rather than reported when it cannot have a label yet:
- *  its session id is still pending, its provider has no summarizer, or the
- *  provider found nothing to say. That is the list contract this read has
- *  always had — one record per session that *has* a label — and it is why an
- *  unregistered provider is a dropped row here where `readMessageRows`, which
- *  answers about one named session, returns `INVALID`. */
 export async function readSessionSummaries(
   targets: readonly SummaryTarget[],
 ): Promise<Result<SessionSummary[]>> {

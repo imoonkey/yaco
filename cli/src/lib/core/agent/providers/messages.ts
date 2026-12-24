@@ -1,20 +1,9 @@
-/** Full-inventory message readers for `yaco agent messages`.
- *
- *  Parallel to output.ts (turn-completion only): this reconstructs EVERY
- *  message in a provider's session log as a normalized row with a stable index.
- *
- *  Inclusion is keyed on a coarse, FROZEN discriminator — Claude
- *  user/assistant non-sidechain lines, Codex non-developer response_items —
- *  never on the fine-grained block/payload kind. Unknown kinds reconstruct to a
- *  generic `[<type>]` placeholder, so enriching reconstruction later can never
- *  insert or drop a row: historical indices stay put. Path resolution reuses
- *  output.ts so provider-home encoding lives in one place. */
+/** The index of a message must never change. So the coarse type decides which lines count, and an
+ * unknown kind gives a `[<type>]` row and is not skipped. -> See: doc/main/cli/providers.md */
 
 import { resolveClaudeLogPath, resolveCodexLogPath } from "./output.ts";
 import type { MessageRole, ParsedMessage, ProviderMessages } from "./types.ts";
 
-/** JSON.stringify that never throws and renders a string verbatim / undefined
- *  as "". Parsed-JSON input can't be circular, but guard anyway. */
 function safeStringify(v: unknown): string {
   if (v === undefined || v === null) return "";
   if (typeof v === "string") return v;
@@ -29,8 +18,6 @@ function tsOf(entry: { timestamp?: unknown }): string | null {
   return typeof entry.timestamp === "string" ? entry.timestamp : null;
 }
 
-// -- Claude --
-
 interface ClaudeBlock {
   type?: string;
   text?: string;
@@ -40,8 +27,6 @@ interface ClaudeBlock {
   content?: unknown;
 }
 
-/** Render a tool_result block's `content`: a string, or an array of nested
- *  text/image/other blocks joined by newline. */
 function renderClaudeToolResult(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
@@ -56,7 +41,6 @@ function renderClaudeToolResult(content: unknown): string {
     .join("\n");
 }
 
-/** One Claude content block → its (text segment, type token). */
 function renderClaudeBlock(b: ClaudeBlock): { text: string; type: string } {
   switch (b.type) {
     case "text":
@@ -101,8 +85,6 @@ function parseClaudeLine(line: string): ParsedMessage | null {
       types.push(type);
     }
   }
-  // Any other content shape still yields a row (inclusion is by top-level type)
-  // with empty text — never a skip, so indices stay frozen.
 
   return { role, types: [...new Set(types)], text: segments.join("\n"), ts: tsOf(entry) };
 }
@@ -113,8 +95,6 @@ export function claudeMessages(): ProviderMessages {
     parseLine: parseClaudeLine,
   };
 }
-
-// -- Codex --
 
 interface CodexPayload {
   type?: string;
@@ -128,7 +108,6 @@ interface CodexPayload {
   summary?: unknown;
 }
 
-/** Codex message content: input_text/output_text → text, *_image → [image]. */
 function renderCodexContent(content: unknown): { text: string; types: string[] } {
   if (!Array.isArray(content)) return { text: "", types: [] };
   const segments: string[] = [];
@@ -150,7 +129,6 @@ function renderCodexContent(content: unknown): { text: string; types: string[] }
   return { text: segments.join("\n"), types };
 }
 
-/** Codex reasoning summary array → joined text (often empty). */
 function renderCodexReasoning(p: CodexPayload): string {
   if (!Array.isArray(p.summary)) return "";
   return p.summary
@@ -163,7 +141,6 @@ function renderCodexReasoning(p: CodexPayload): string {
     .join("\n");
 }
 
-/** Text inside a tool call: arguments string, else input, else query. */
 function codexCallText(p: CodexPayload): string {
   if (typeof p.arguments === "string") return p.arguments;
   if (p.input !== undefined) return safeStringify(p.input);
@@ -200,8 +177,6 @@ function parseCodexLine(line: string): ParsedMessage | null {
   if (pt.endsWith("_output")) {
     return { role: "user", types: ["tool_result"], text: safeStringify(p.output), ts };
   }
-  // Unknown response_item kind: keep as a row (placeholder) so indices stay
-  // frozen. Honor an explicit role when present, else default to assistant.
   const role: MessageRole = p.role === "user" ? "user" : "assistant";
   return { role, types: [pt || "unknown"], text: "", ts };
 }

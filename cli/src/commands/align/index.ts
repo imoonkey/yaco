@@ -1,15 +1,3 @@
-/** `yaco align <subcommand>` — area dispatcher.
- *
- *  The align module internalizes the whole `status.txt` protocol behind four
- *  verbs so the grammar + state machine live in one place and illegal
- *  transitions are unrepresentable:
- *
- *    init     create the bundle + status.txt (first mover, once)
- *    wait     block until your turn or DONE; opens your turn (process-owning)
- *    handoff  close your turn — vote is inferred from final/ edits
- *    status   read coordination state (non-blocking, for the orchestrator)
- */
-
 import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
@@ -52,8 +40,6 @@ export async function handleAlign(
       return args.help ? ok({ help: HELP }) : runHandoff(args);
     case "wait":
       if (args.help) return ok({ help: WAIT_HELP });
-      // runWait always terminates the process; the throw is for the type
-      // checker — control never returns to the dispatcher.
       await runWait(args);
       throw new CliError(ErrCode.INTERNAL, "runWait returned unexpectedly");
     default:

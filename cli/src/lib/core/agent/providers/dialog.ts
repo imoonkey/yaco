@@ -1,12 +1,6 @@
-/** The question dialog that an agent TUI shows, read from a capture of the visible pane.
- *
- *  Strict: a dialog is read only when every line of it, from its title to its footer at
- *  the bottom of the pane, fits the grammar. A key goes out only after that and after a
- *  full comparison with what the hook said, so a TUI that changes its words turns the
- *  feature off instead of taking a wrong key.
- *
- *  Pure and exported: the app server reads one capture through it.
- *  -> See: `doc/main/cli/prompts.md#dialogs`. */
+/** Strict: every line from the title to the footer must fit. A TUI that changes its words turns
+ * the feature off, and gets no wrong key. No I/O: the server also reads a capture through it. ->
+ * See: `doc/main/cli/prompts.md#dialogs` */
 
 import { stripAnsi } from "../model.ts";
 import type { PromptQuestion } from "../prompts.ts";
@@ -14,13 +8,9 @@ import { displayWidth, isBlank, items, showsText, trimBlank, WRAP_SLACK, wrapped
 
 interface DialogBase {
   total: number;
-  /** The names of the questions. Null: this TUI does not show them. */
   headers: string[] | null;
-  /** How many other questions have an answer. */
   answered: number;
-  /** Index of the current row. */
   cursor: number;
-  /** What the footer says about the keys. */
   hints: string[];
 }
 
@@ -29,20 +19,15 @@ export interface QuestionDialog extends DialogBase {
   index: number;
   question: Wrapped;
   multi: boolean;
-  /** Without `description`, `label` has both, one after the other. The row after the last
-   *  option takes text, and the one after that is the button of a multi select. */
   options: { label: Wrapped; description?: Wrapped; checked: boolean }[];
-  /** What the user typed; null when nothing. */
   text: Wrapped | null;
   textChecked: boolean;
-  /** Codex: the text field is open. */
   notesOpen: boolean;
-  /** Codex goes on without an answer after two minutes, and says so in the last one.
-   *  Null: no such time yet. NaN: the pane is too narrow for the number. */
+  /** Codex goes on without an answer after two minutes, and says so in the last one. Null: no
+   * such time yet. NaN: the pane is too narrow for the number. */
   secondsLeft: number | null;
 }
 
-/** Claude: all answers, before they are sent. */
 export interface ReviewDialog extends DialogBase {
   kind: "review";
   headers: string[];
@@ -51,7 +36,6 @@ export interface ReviewDialog extends DialogBase {
 
 export type Dialog = QuestionDialog | ReviewDialog;
 
-/** The first and the last paragraph, and what is between them. */
 function paragraphs(lines: string[]): { first: string[]; body: string[]; last: string[] } | null {
   const block = trimBlank(lines);
   const firstEnd = block.findIndex(isBlank);
@@ -67,22 +51,18 @@ function readHints(lines: string[], separator: string, lineBreak: string, known:
   return lines.every((line) => /^ {2}\S/.test(line)) && hints.every((hint) => known.test(hint)) ? hints : null;
 }
 
-// --- Claude -----------------------------------------------------------------
-
 const CLAUDE_RULE = /^───.*─$/;
 const CLAUDE_HINT = /^(↑\/↓ to navigate|←\/→ to switch|enter to (select|submit|confirm)|space to toggle|ctrl\+g to edit in [\w .-]+|esc to cancel)$/;
 const CLAUDE_ROW = /^ {2}([❯ ]) (\d)\. (.*)$/;
 const CLAUDE_CHECKBOX = /^\[([ ✔])\] (.*)$/;
 const CLAUDE_BUTTON = /^ {2}([❯ ]) {4}(Submit|Next)$/;
 const CLAUDE_TEXT_ROW = "Type something else";
-/** The current tab is drawn in reverse video. */
 const REVERSE = /\x1b\[(?:1;)?7m/g;
 const CURRENT = "\x01";
 
 interface ClaudeTabs {
   headers: string[];
   answered: boolean[];
-  /** The tab after the last question is the review. */
   current: number;
 }
 
@@ -101,7 +81,6 @@ function readClaudeTabs(lines: string[], rawLines: string[]): ClaudeTabs | null 
 }
 
 function readClaudeDialog(lines: string[], rawLines: string[]): Dialog | null {
-  // The rule below has the name of the session; a session without a name has none.
   const end = CLAUDE_RULE.test(lines.at(-1) ?? "") ? lines.length - 1 : lines.length;
   const top = lines.slice(0, end).findLastIndex((line) => CLAUDE_RULE.test(line));
   const parts = top !== -1 ? paragraphs(lines.slice(top + 1, end)) : null;
@@ -125,7 +104,6 @@ function readClaudeQuestion(
 ): QuestionDialog | null {
   const rowsStart = body.findIndex((line) => CLAUDE_ROW.test(line));
   const asked = body.slice(0, Math.max(rowsStart, 0));
-  // A bar marks a question of more than one row.
   const barred = asked[0]?.startsWith("  │") ?? false;
   if (!(barred ? asked.every((line) => /^ {2}│( |$)/.test(line)) : asked.length === 1 && /^ {2}\S/.test(asked[0]!))) return null;
   const indent = barred ? 4 : 2;
@@ -164,7 +142,7 @@ function readClaudeReview(
   const buttons = body.slice(-2).map((line) => CLAUDE_ROW.exec(line));
   const cursor = buttons.findIndex((row) => row?.[1] === "❯");
   if (buttons[0]?.[3] !== "Submit answers" || buttons[1]?.[3] !== "Cancel" || cursor === -1) return null;
-  const column = Math.max(...base.headers.map(displayWidth)) + 5; // "  " before, ":  " after.
+  const column = Math.max(...base.headers.map(displayWidth)) + 5;
   const blocks = items(trimBlank(body.slice(0, -2)), /^ {2}\S/);
   const answers = blocks?.map(([first, ...others], i) => {
     const name = `  ${base.headers[i]}:`;
@@ -175,7 +153,6 @@ function readClaudeReview(
   return { ...base, kind: "review", cursor, answers };
 }
 
-/** Split a line at a display column. */
 function cutAt(line: string, column: number): [string, string] {
   let left = "";
   for (const char of line) {
@@ -185,8 +162,6 @@ function cutAt(line: string, column: number): [string, string] {
   return [left, line.slice(left.length)];
 }
 
-// --- Codex ------------------------------------------------------------------
-
 const CODEX_TITLE = /^ {2}Question (\d+)\/(\d+) \((\d+) unanswered\)(?: · (.+))?$/;
 const CODEX_COUNTDOWN = "auto-resolves in ";
 const CODEX_HINT = /^(tab to add notes|tab or esc to clear notes|enter to submit (answer|all)|←\/→ to navigate questions|esc to interrupt)$/;
@@ -194,8 +169,8 @@ const CODEX_ROW = /^ {2}([› ]) (\d)\. \S/;
 export const CODEX_TEXT_ROW = "None of the above";
 const CODEX_TEXT_HELP = "Optionally, add details in notes (tab)";
 const CODEX_EMPTY_NOTE = "Add notes";
-/** It draws rules around an open note when it does not know the background colour.
- *  The lines of the note start further right. */
+/** It draws rules around an open note when it does not know the background colour. The lines of
+ * the note start further right. */
 const CODEX_RULE = /^ {0,2}─+$/;
 
 function readCodexDialog(lines: string[], rawLines: string[]): Dialog | null {
@@ -225,7 +200,6 @@ function readCodexDialog(lines: string[], rawLines: string[]): Dialog | null {
   };
 }
 
-/** Undefined when it is something else. A title that fills its row can be cut. */
 function readCountdown(text: string | undefined, isFull: boolean): number | null | undefined {
   if (text === undefined) return null;
   const time = /^auto-resolves in (?:(\d+)m )?(\d+)s$/.exec(text);
@@ -233,7 +207,6 @@ function readCountdown(text: string | undefined, isFull: boolean): number | null
   return isFull && (CODEX_COUNTDOWN.startsWith(text) || /^auto-resolves in \d+m?( \d*)?$/.test(text)) ? NaN : undefined;
 }
 
-/** Labels at the left, descriptions in a column at the right. */
 function readCodexRows(lines: string[], width: number): Pick<QuestionDialog, "options" | "cursor"> | null {
   const blocks = items(lines, CODEX_ROW);
   const last = blocks?.at(-1)?.[0];
@@ -242,7 +215,6 @@ function readCodexRows(lines: string[], width: number): Pick<QuestionDialog, "op
   const column = displayWidth(beforeHelp);
   const rows = blocks.map((block) => {
     const cells = block.map((line) => cutAt(line, column));
-    // Two spaces at least are between the columns.
     if (cells.some(([left, right]) => (right !== "" && !left.endsWith("  ")) || right.startsWith(" "))) return null;
     const labels = cells.map(([left]) => left.trimEnd()).filter((left, i) => i === 0 || left !== "");
     const descriptions = cells.map(([, right]) => right);
@@ -258,12 +230,10 @@ function readCodexRows(lines: string[], width: number): Pick<QuestionDialog, "op
   return { options: rows, cursor: marks.indexOf(true) };
 }
 
-// --- Both -------------------------------------------------------------------
-
 const READERS = new Map([["claude", readClaudeDialog], ["codex", readCodexDialog]]);
 
-/** The dialog that has the keys, or null: there is none, or it is not a known one. Give it
- *  the visible screen only, with its escape sequences. */
+/** Null: there is none, or it is not a known one. Give it the visible screen only, with its
+ * escape sequences. */
 export function readDialog(rawScreen: string, providerId: string): Dialog | null {
   const rawLines = rawScreen.replace(/\n+$/, "").split("\n");
   const lines = rawLines.map((line) => stripAnsi(line).trimEnd());
@@ -271,7 +241,6 @@ export function readDialog(rawScreen: string, providerId: string): Dialog | null
   return READERS.get(providerId)?.(lines.slice(0, end), rawLines.slice(0, end)) ?? null;
 }
 
-/** True when the dialog is one of these questions, or their review, word for word. */
 export function showsQuestions(dialog: Dialog, questions: PromptQuestion[]): boolean {
   if (dialog.total !== questions.length) return false;
   if (dialog.headers && dialog.headers.some((header, i) => header !== questions[i]!.header)) return false;
@@ -286,11 +255,9 @@ export function showsQuestions(dialog: Dialog, questions: PromptQuestion[]): boo
     });
 }
 
-/** Nobody answered, checked or typed anything yet. The current row can be any. */
 export function isUntouched(dialog: Dialog): boolean {
   return dialog.kind === "question" && dialog.index === 0 && dialog.answered === 0
     && dialog.text === null && !dialog.textChecked && !dialog.notesOpen && !dialog.options.some((option) => option.checked);
 }
 
-/** Text that the screen cannot tell from an empty field. */
 export const isPlaceholderText = (text: string): boolean => [CLAUDE_TEXT_ROW, CODEX_EMPTY_NOTE].includes(text);
