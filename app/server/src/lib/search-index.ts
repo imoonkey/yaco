@@ -1,15 +1,12 @@
 /** The flat list of the files and folders below a folder: what quick-open and the file
  *  picker of the chat search in. Paths are relative to that folder. */
 import { readdir, stat, realpath } from 'fs/promises'
-import { execFile, type ExecFileException } from 'child_process'
-import { promisify } from 'util'
+import type { ExecFileException } from 'child_process'
 import { join, relative, basename } from 'path'
 import { getProjectGitignore } from './gitignore'
 import { getColocatedRepos } from './colocatedRepos'
-import { GIT_MAX_BUFFER, SEARCH_INDEX_BUDGET, SEARCH_INDEX_GIT_TIMEOUT_MS } from './constants'
-import { gitReadOptions } from './gitReadOptions'
-
-const execFileAsync = promisify(execFile)
+import { SEARCH_INDEX_BUDGET, SEARCH_INDEX_GIT_TIMEOUT_MS } from './constants'
+import { readGit } from './read-git'
 
 export interface SearchEntry {
   name: string
@@ -114,8 +111,11 @@ export async function buildSearchIndex(root: string, includeIgnored: boolean): P
   }
 
   // `-z`: without it git quotes a name that is not plain ASCII.
-  const lsFiles = async (cwd: string, args: string[]) =>
-    (await execFileAsync('git', ['ls-files', '-z', ...args], { ...gitReadOptions(cwd), maxBuffer: GIT_MAX_BUFFER, timeout: SEARCH_INDEX_GIT_TIMEOUT_MS })).stdout.split('\0').filter(Boolean)
+  const lsFiles = async (cwd: string, args: string[]) => {
+    const { stdout, error } = await readGit(cwd, ['ls-files', '-z', ...args], { timeout: SEARCH_INDEX_GIT_TIMEOUT_MS })
+    if (error) throw error
+    return stdout.split('\0').filter(Boolean)
+  }
 
   try {
     const files = (await lsFiles(root, ['--cached', '--others', '--exclude-standard'])).map(toFile)

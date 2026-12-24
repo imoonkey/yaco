@@ -109,6 +109,6 @@ An `/api` request with `Sec-Fetch-Site: cross-site` and no `Origin` also gets 40
 
 ## Git Command Safety
 
-Git operations use `execFile` with argument arrays (no shell interpolation). Command injection via file paths or branch names is not possible. A ref that starts with `-` gets 400, because git would read it as an option. Before each git command in a project, the server (`gitReadOptions`) and `yaco` (`runGit`) look where git looks: from the folder up to the first `.git`. A folder on the way that only has the layout of a git directory stops the command (`plantedRepositoryError`), because git would obey the config in it. The command also has `safe.bareRepository=explicit`, the same check in git 2.38 and newer. A bare repository is thus no project; a linked worktree of one is.
+Git operations use `execFile` with argument arrays (no shell interpolation). Command injection via file paths or branch names is not possible. A ref that starts with `-` gets 400, because git would read it as an option. Before each git command in a project, the server (`readGit`) and `yaco` (`runGit`) look where git looks: from the folder up to the first `.git`. A folder on the way that only has the layout of a git directory stops the command (`plantedRepositoryError`), because git would obey the config in it. The command also has `safe.bareRepository=explicit`, the same check in git 2.38 and newer. A bare repository is thus no project; a linked worktree of one is.
 
-**Code path**: `cli/src/lib/core/worktree/planted-repository.ts`, `server/src/lib/gitReadOptions.ts`, `server/src/routes/git.ts`
+**Code path**: `cli/src/lib/core/worktree/planted-repository.ts`, `server/src/lib/read-git.ts`, `server/src/routes/git.ts`
