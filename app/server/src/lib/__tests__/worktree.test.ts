@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const execFileMock = vi.hoisted(() => vi.fn())
 const existsSyncMock = vi.hoisted(() => vi.fn())
@@ -18,6 +18,7 @@ import {
   getWorktreeStatuses,
   listRegisteredWorktrees,
   worktreeStatus,
+  worktreeStatuses,
 } from '../worktree'
 
 beforeEach(() => {
@@ -390,5 +391,60 @@ describe('git concurrency', () => {
     expect(results.size).toBe(12)
     expect([...results.values()].every(r => r.active)).toBe(true)
     expect(peak).toBe(4)
+  })
+})
+
+// --- dirty flag reuse ---
+
+describe('worktreeStatuses', () => {
+  const SPAWN_MS = 100
+  let dirty: boolean
+  let statusReads: string[]
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    dirty = false
+    statusReads = []
+    execFileMock.mockImplementation((_cmd: string, args: string[], opts: { cwd: string }, cb: Function) => {
+      if (args[0] === 'status') statusReads.push(opts.cwd)
+      setTimeout(() => cb(null, args[0] === 'status' && dirty ? ' M f\n' : '', ''), SPAWN_MS)
+    })
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  async function settle<T>(promise: Promise<T>): Promise<T> {
+    await vi.advanceTimersByTimeAsync(30_000)
+    return promise
+  }
+  const many = (root: string, count: number) =>
+    Array.from({ length: count }, (_, i) => ({ path: `${root}/wt${i}`, branch: `b${i}` }))
+
+  it('shares one git status per worktree between concurrent callers', async () => {
+    const worktrees = many('/share', 3)
+    await settle(Promise.all([worktreeStatuses('/share', worktrees), worktreeStatuses('/share', worktrees)]))
+    expect(statusReads).toHaveLength(3)
+  })
+
+  it('reuses the flags of a slow batch, at most for a minute', async () => {
+    const worktrees = many('/slow', 400) // 400 x 100 ms, 4 at a time: 10 s
+    await settle(worktreeStatuses('/slow', worktrees))
+    expect(statusReads).toHaveLength(400)
+
+    dirty = true
+    const held = await settle(worktreeStatuses('/slow', worktrees))
+    expect(statusReads).toHaveLength(400)
+    expect(held.some(s => s.dirty)).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(15_000) // 75 s from the start
+    const fresh = await settle(worktreeStatuses('/slow', worktrees))
+    expect(statusReads).toHaveLength(800)
+    expect(fresh.every(s => s.dirty)).toBe(true)
+  })
+
+  it('reads a worktree again soon when its batch was quick, and a new one at once', async () => {
+    const worktrees = many('/quick', 2)
+    await settle(worktreeStatuses('/quick', worktrees)) // 30 s pass
+    await settle(worktreeStatuses('/quick', [...worktrees, { path: '/quick/new', branch: 'new' }]))
+    expect(statusReads).toEqual(['/quick/wt0', '/quick/wt1', '/quick/wt0', '/quick/wt1', '/quick/new'])
   })
 })
