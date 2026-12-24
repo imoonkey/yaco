@@ -1,5 +1,5 @@
 /** The tools that run now: the files that the hooks of a session leave, and their read. */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -118,6 +118,7 @@ describe("two turns", () => {
     await hook("PostToolUse", "A", call("t2"));
     await hook("PreToolUse", "A", call("t3"));
     expect(await live()).toEqual(before);
+    expect(files()).toEqual(["B.t2.json"]);
   });
 
   it("a PostToolUse after the Stop makes no folder and no turn", async () => {
@@ -199,6 +200,22 @@ describe("hooks that commit after a newer event", () => {
   });
 });
 
+it("a file that cannot be written does not hold back what the agent asks", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  await hook("UserPromptSubmit", "A");
+  rmSync(runningToolsDir(H), { recursive: true });
+  writeFileSync(runningToolsDir(H), "not a folder");
+  const question = { questions: [{ question: "Which color?" }] };
+  await hook("PreToolUse", "A", { tool_name: "AskUserQuestion", tool_use_id: "q1", tool_input: question });
+  expect(readState(H)).toMatchObject({ status: "blocked", blockReason: "question", notice: "Which color?" });
+  await hook("PostToolUse", "A", { tool_name: "AskUserQuestion", tool_use_id: "q1", tool_input: question });
+  await hook("Stop", "A");
+  expect(readState(H)!.status).toBe("idle");
+  expect(error).toHaveBeenCalled();
+  expect(String(error.mock.calls)).not.toContain("Which color?");
+  error.mockRestore();
+});
+
 it("a turn that ends while a subagent asks is over, and the session stays blocked", async () => {
   await hook("UserPromptSubmit", "A");
   await hook("PreToolUse", "A", { ...call("s1"), agent_id: "sub" });
@@ -227,6 +244,7 @@ describe("what is written", () => {
   it.each([
     ["a subagent", { ...call("t1"), agent_id: "s1" }],
     ["a bad call id", call("../../x")],
+    ["a call id that is too long", call("x".repeat(101))],
     ["a call id with a dot", call("a.b")],
     ["no call id", { tool_name: "Bash" }],
     ["a bad turn id", { ...call("t1"), prompt_id: "../A" }],

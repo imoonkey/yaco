@@ -50,11 +50,11 @@ Hooks are separate processes and an interrupted turn has no `Stop`, so an event 
 
 | Event | Late when its turn is in `pastTurns` and |
 |---|---|
-| `Stop`, `StopFailure` | the session is not `idle`: it would end the work that came after it |
+| `Stop`, `StopFailure` | the session is not `idle`, because it would end the work that came after it; or it is not the last one |
 | `PostToolUse`, `PostToolUseFailure` | always: it would set `processing` after `idle`, or hide what the next turn asks |
 | `PreToolUse` | another turn is open, or it is not the last one. If not, the last turn goes on: a Stop hook of the user can demand that |
 
-An event with no turn id, with one that does not match `[A-Za-z0-9_-]{1,128}`, or of a subagent (`agent_id`) keeps the last-event rule.
+An event with no turn id, with one that does not match `[A-Za-z0-9_-]{1,100}`, or of a subagent (`agent_id`) keeps the last-event rule.
 
 ### Running tools
 
@@ -67,13 +67,13 @@ One small file for each call that runs, written by the same hooks (`live-store.t
 | Event | Action |
 |---|---|
 | `UserPromptSubmit` | make the folder, delete the files of other turns |
-| `PreToolUse` | write the file |
+| `PreToolUse` | write the file, unless the event is late |
 | `PostToolUse`, `PostToolUseFailure` | delete the file |
 | `Stop`, `StopFailure` | delete the files of its own turn |
 
-- **It is not in the state file.** A `Stop` gives up when that file changed in its pause, and each change of it wakes the attention engine. So a tool cannot hold back the idle state or cause a notification.
+- **It is not in the state file.** A `Stop` gives up when that file changed in its pause, and each change of it wakes the attention engine. So the file of a tool cannot hold back the idle state or cause a notification. (A new call of the main agent in the pause of a `Stop` does cancel that `Stop`, by its prompt record: the agent goes on.) An error with these files is reported on stderr, and the status is written without them.
 - **One write with the state.** The hook changes the turn and its files under the state lock, and follows a rename. A late event touches only the files of its own turn. A reader takes only the files of the open `turn`, and none while the session is not `processing` or `blocked`.
-- Events of a subagent, with no turn id, or with a call id that does not match `[A-Za-z0-9_-]{1,128}` write nothing.
+- Events of a subagent, with no turn id, or with a call id that does not match `[A-Za-z0-9_-]{1,100}` write nothing.
 - A call that was interrupted or declined gets no `PostToolUse`, in both providers. Its file stays until the next prompt. So a reader that knows the log also checks it for a result.
 - A command can hold a secret: the folder is 0700, the files are 0600. The folder goes with the state file (`kill`, reconcile), moves with a `rename`, and `list --reconcile` deletes one that has no session.
 

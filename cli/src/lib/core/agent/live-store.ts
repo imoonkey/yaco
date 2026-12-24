@@ -8,7 +8,8 @@ import { isOfTurn, runningToolsDir, toolFile, type RunningTool } from "./live.ts
 import { clampNotice, type HookEvent } from "./model.ts";
 import { toolSubject } from "./tool-input.ts";
 
-const CALL_ID = /^[A-Za-z0-9_-]{1,128}$/;
+/** With a turn id of the same length the file name stays below the 255 bytes of a disk. */
+const CALL_ID = /^[A-Za-z0-9_-]{1,100}$/;
 /** A line of a phone or a desktop shows no more. */
 const DETAIL_MAX = 300;
 

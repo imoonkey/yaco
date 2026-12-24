@@ -773,6 +773,11 @@ describe("late events of a turn that is over", () => {
     for (const late of ["PostToolUse", "PreToolUse", "Stop"]) expect(play(...asks, [late, "A"]).status).toBe("blocked");
   });
 
+  it("a Stop of an older turn does not take the right to go on from the last one", () => {
+    const state = play(["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["Stop", "B"], ["Stop", "A"], ["PreToolUse", "B"]);
+    expect(state).toMatchObject({ status: "processing", turn: { id: "B" } });
+  });
+
   it("keeps a bounded number of turns", () => {
     const state = play(...Array.from({ length: 30 }, (_, n): [string, string] => ["UserPromptSubmit", `T${n}`]));
     expect(state.pastTurns).toHaveLength(8);

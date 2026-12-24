@@ -92,7 +92,7 @@ function fillNotice(next: SessionState, raw: string | undefined): void {
   if (notice) next.notice = notice;
 }
 
-const TURN_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const TURN_ID = /^[A-Za-z0-9_-]{1,100}$/;
 
 /** The turn of the main agent that an event belongs to. */
 export function turnOf(input: HookInput): string | undefined {
@@ -110,7 +110,8 @@ function isLate(state: SessionState, event: HookEvent, turn: string | undefined)
       return true;
     case "Stop":
     case "StopFailure":
-      return state.status !== "idle";
+      // The last turn can end a second time, with a newer closing message.
+      return state.status !== "idle" || turn !== state.pastTurns.at(-1);
     case "PreToolUse":
       // The last turn goes on if no other is open: a Stop hook of the user can demand that.
       return state.turn !== undefined || turn !== state.pastTurns.at(-1);
@@ -325,9 +326,7 @@ export async function runHookEventForSession(
     const call = readMainRecordId(state.handle, state.createdAt);
     if (isStop && call !== null && call !== lastCall) return null;
     const next = nextState(state, eventName, input, sessionAlive);
-    // Also for an event that is late for the status: it ends only its own tool.
-    const turn = turnOf(input);
-    if (turn) applyToolEvent(state.handle, eventName as HookEvent, turn, input);
+    trackTools(state, eventName as HookEvent, input);
     if (next?.status === "idle") fillNotice(next, closing ?? undefined);
     return next;
   };
@@ -337,6 +336,19 @@ export async function runHookEventForSession(
   if (moved) written = updateState(moved, change);
   if (written && !isResolvedSessionId(before.sessionId) && (eventName === "SessionStart" || eventName === "UserPromptSubmit")) {
     recordOriginIfResolved(written);
+  }
+}
+
+/** Keep the running tools in step. An end that is late for the status still ends its own
+ *  tool, but a start that is late starts nothing. */
+function trackTools(state: SessionState, event: HookEvent, input: HookInput): void {
+  const turn = turnOf(input);
+  if (!turn || (event === "PreToolUse" && isLate(state, event, turn))) return;
+  try {
+    applyToolEvent(state.handle, event, turn, input);
+  } catch (error) {
+    // They are only shown: the status must be written without them.
+    console.error(`yaco: cannot keep the running tools of ${state.handle}: ${(error as Error).message}`);
   }
 }
 
