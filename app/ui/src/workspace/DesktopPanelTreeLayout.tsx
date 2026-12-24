@@ -167,7 +167,7 @@ export function DesktopPanelTreeLayout({ rootRef, searchOverlay, onInteractionCa
     <PanelChromeContext.Provider value={chromeSlots}>
       <div
         ref={rootRef}
-        className={`relative flex h-full w-full ${isTouch ? '' : 'select-none'}`}
+        className={`workspace-tree relative flex h-full w-full ${isTouch ? '' : 'select-none'}`}
         onMouseDownCapture={onInteractionCapture}
         onTouchStartCapture={onInteractionCapture}
         onKeyDownCapture={onInteractionCapture}

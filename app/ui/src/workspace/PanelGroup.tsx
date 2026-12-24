@@ -163,7 +163,7 @@ export function PanelGroup({ group, sizing, isMain, markerFor }: PanelGroupProps
       data-group-active={isActiveGroup || undefined}
       role={isMain ? 'main' : undefined}
       style={sizing}
-      className="flex flex-col min-w-0 min-h-0"
+      className="pane-sheet flex flex-col min-w-0 min-h-0"
     >
       <GroupTabBar
         groupId={group.id}

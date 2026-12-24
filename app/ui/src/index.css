@@ -1204,7 +1204,21 @@ button, input, textarea, select { text-rendering: inherit; }
 .resize-handle-h { height: 1px; cursor: row-resize; }
 .resize-handle-h::before { inset: -4px 0; }
 .resize-handle-h::after { inset: -1px 0; }
-.resize-handle-h + * .section-header-bar { border-top-color: transparent; }
+
+/* The working panes are sheets on the ground of the page. The gap between them is the handle. */
+.pane-sheet { overflow: hidden; border: 1px solid var(--sol-border); border-radius: calc(9px * var(--round, 1)); background: var(--sol-editor-bg); }
+.pane-sheet[data-group-active] { box-shadow: var(--elevation-1); }
+.workspace-tree { padding: 0 6px 6px; }
+.workspace-tree .section-header-bar { border-top-color: transparent; border-radius: calc(5px * var(--round, 1)); }
+.resize-handle:not(.pane-sheet *) { background: none; }
+.resize-handle-v:not(.pane-sheet *) { width: 6px; }
+.resize-handle-h:not(.pane-sheet *) { height: 6px; }
+.resize-handle-v:not(.pane-sheet *)::after { inset: 0 2px; border-radius: 1px; }
+.resize-handle-h:not(.pane-sheet *)::after { inset: 2px 0; border-radius: 1px; }
+:is([role="navigation"], [role="complementary"]) .resize-handle-h { background: linear-gradient(var(--sol-border), var(--sol-border)) center / calc(100% - 16px) 1px no-repeat; }
+.pane-tab { height: 24px; margin-left: 4px; border-radius: calc(5px * var(--round, 1)); transition: background-color var(--transition-fast), color var(--transition-fast); }
+.pane-tab:hover { background: var(--sol-hover-bg); }
+.pane-tab[data-tab-active] { background: var(--sol-subtle-bg-active); }
 
 /* Conflict banner buttons — CSS hover instead of JS onMouseEnter/Leave */
 .conflict-btn:hover {

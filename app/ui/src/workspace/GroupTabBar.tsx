@@ -86,13 +86,7 @@ export type GroupTabBarProps = {
 
 // 28px high bar, matching the editor tab strip the group replaces.
 const BAR_STYLE: React.CSSProperties = {
-  height: 28, backgroundColor: 'var(--sol-bg)', borderBottom: '1px solid var(--sol-border)',
-}
-
-const TAB_STYLE_BASE: React.CSSProperties = {
-  borderRight: '1px solid var(--sol-border)',
-  marginBottom: -1,
-  transition: 'background-color 120ms cubic-bezier(0.2, 0, 0, 1), color 120ms cubic-bezier(0.2, 0, 0, 1)',
+  height: 32, borderBottom: '1px solid var(--sol-border)',
 }
 
 const SPLIT_BTN_STYLE: React.CSSProperties = {
@@ -302,13 +296,9 @@ export function GroupTabBar(props: GroupTabBarProps) {
                 onDoubleClick={() => { if (isPreview) onPinTab(tab.instanceId) }}
                 {...(showMenu ? menu.bind(() => setContextTab(tab)) : {})}
                 title={isEditor ? tab.tabId : label}
-                className={`group flex items-center gap-1 px-1.5 h-full cursor-pointer text-ui-sm shrink-0 ${isActiveGroup ? 'font-medium' : ''}`}
+                className={`pane-tab group flex items-center gap-1 px-1.5 cursor-pointer text-ui-md shrink-0 ${isActiveGroup ? 'font-medium' : ''}`}
                 style={{
-                  ...TAB_STYLE_BASE,
-                  backgroundColor: isActive ? 'var(--sol-editor-bg)' : 'var(--sol-bg)',
                   color: labelColor,
-                  borderTop: isActive ? `2px solid ${isConflict || isDiff ? 'var(--sol-warning)' : 'var(--sol-text)'}` : '2px solid transparent',
-                  borderBottom: isActive ? '1px solid var(--sol-editor-bg)' : '1px solid var(--sol-border)',
                   fontStyle: isPreview ? 'italic' : undefined,
                   opacity: dragPayload?.kind === 'tab' && dragPayload.instanceId === tab.instanceId ? 0.4 : undefined,
                 }}
@@ -357,7 +347,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
         </div>
       </div>
 
-      <div className="flex items-center shrink-0 gap-0.5 px-0.5" style={{ borderLeft: '1px solid var(--sol-border)' }}>
+      <div className="flex items-center shrink-0 gap-0.5 px-1.5">
         {activeEditorTabId && editorPrefs && onSetView && onSetAutocomplete && (
           <EditorActions
             tabId={activeEditorTabId}
