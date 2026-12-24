@@ -23,20 +23,24 @@ afterEach(() => {
 });
 
 describe("createSession", () => {
-  it("gives tmux the folder as it is, also with characters of the shell and of tmux", () => {
-    const cwd = join(root, "a$HOME`id`\"b' #S");
+  it("starts tmux in the folder, also with characters of the shell and of tmux in its name", () => {
+    const cwd = join(root, "a$HOME`id`\"b' #S#[x];");
     mkdirSync(cwd);
-    fakeTmux(`if [ "$1" = new-session ]; then printf '%s\\n' "$@" > "${root}/args"; fi`);
+    fakeTmux(`if [ "$1" = new-session ]; then printf '%s\\n%s\\n' "$PWD" "$*" > "${root}/args"; fi`);
 
     createSession("h", "cmd", cwd);
 
-    const args = readFileSync(join(root, "args"), "utf-8").split("\n");
-    expect(args[args.indexOf("-c") + 1]).toBe(cwd.replace("#", "##"));
+    const [folder, args] = readFileSync(join(root, "args"), "utf-8").split("\n");
+    expect(folder).toBe(cwd);
+    expect(args).not.toContain(" -c ");
   });
 
   it("names the limit of tmux, and not the whole prompt, when the command is too long", () => {
     fakeTmux('if [ "$1" = new-session ]; then echo "command too long" >&2; exit 1; fi');
     expect(() => createSession("h", "secret-prompt", root)).toThrow(/^tmux takes a command of at most 16 KB/);
+    expect(() => createSession("h", `'${"x".repeat(200_000)}'`, root)).toThrow(/^tmux takes a command of at most 16 KB/);
+    fakeTmux('if [ "$1" = new-session ]; then echo "duplicate session: h" >&2; exit 1; fi');
+    expect(() => createSession("h", "secret-prompt", root)).toThrow(/^tmux could not create the session: duplicate session: h$/);
   });
 });
 

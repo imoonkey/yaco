@@ -170,10 +170,7 @@ export function ensureTrueColorSupport(): void {
 export function newSessionCommand(
   handle: string,
   command: string,
-  projectPath: string,
 ): string {
-  // tmux expands `#` in this value.
-  const cwdArg = `-c ${shellQuote(projectPath.replaceAll("#", "##"))}`;
   // Propagate an explicit YACO_HOME into the session so the agent's hooks and
   // wrapper write state to the same runtime root as the launching `yaco`
   // process. tmux new-session against an already-running server does not copy
@@ -190,22 +187,28 @@ export function newSessionCommand(
   // -x/-y is the initial detached size; window-size=latest sizes the window
   // to whatever client most recently became active — so the device you're
   // currently using always sees content fit to its own screen.
-  return `tmux new-session -d -s "${handle}" ${cwdArg} ${envArg}${yacoBinArg}-x 333 -y 100 ${command}`;
+  return `tmux new-session -d -s "${handle}" ${envArg}${yacoBinArg}-x 333 -y 100 ${command}`;
 }
 
 export function createSession(handle: string, command: string, cwd?: string): void {
   const projectPath = cwd ?? process.cwd();
   const escape = serverEscapePrefix();
   try {
-    execSync(`${escape}${newSessionCommand(handle, command, projectPath)}`, {
+    // The session gets the folder of this client. As a value of `-c` tmux would read `#` and
+    // a last `;` in it.
+    execSync(`${escape}${newSessionCommand(handle, command)}`, {
       stdio: "pipe",
       cwd: projectPath,
+      env: { ...process.env, PWD: projectPath },
       timeout: EXEC_TIMEOUT_MS,
     });
   } catch (error) {
     // Its own message has the whole command, and with it the prompt.
-    const reason = String((error as { stderr?: Buffer }).stderr ?? "").trim();
-    if (reason !== "command too long") throw error;
+    const { code, stderr } = error as { code?: string; stderr?: Buffer };
+    const reason = String(stderr ?? "").trim() || code || "no reason given";
+    if (reason !== "command too long" && code !== "E2BIG") {
+      throw new CliError(ErrCode.INTERNAL, `tmux could not create the session: ${reason}`);
+    }
     throw new CliError(ErrCode.INVALID, "tmux takes a command of at most 16 KB: write the prompt to a file, and tell the agent to read it");
   }
   ensureTrueColorSupport();
