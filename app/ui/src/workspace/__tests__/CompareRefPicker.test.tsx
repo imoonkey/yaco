@@ -1,0 +1,23 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { CompareRefPicker } from '../CompareRefPicker'
+
+// jsdom has no layout.
+Element.prototype.scrollIntoView = () => {}
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+it('lists the refs of the open worktree', async () => {
+  const fetchMock = vi.fn(async (_url: string) => Response.json({ branches: [], tags: [], recentCommits: [] }))
+  vi.stubGlobal('fetch', fetchMock)
+  render(<CompareRefPicker base="main" compare="HEAD" onChange={vi.fn()} projectName="p" worktree="/repo/wt" />)
+  fireEvent.click(screen.getByText('main'))
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+  const url = new URL(fetchMock.mock.calls[0][0], 'http://localhost')
+  expect(url.pathname).toBe('/api/git/p/refs')
+  expect(url.searchParams.get('worktree')).toBe('/repo/wt')
+})

@@ -128,6 +128,7 @@ function ChangesPanelBody() {
           compare={head}
           onChange={(b, c) => setCompare(key, { base: b, head: c })}
           projectName={projectName}
+          worktree={worktree}
         />
         {compareLoading && (
           <div className="changes-skeleton">
