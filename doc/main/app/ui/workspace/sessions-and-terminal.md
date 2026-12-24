@@ -161,17 +161,20 @@ tmux attach (~1s on a remote browser). Desktop only by construction: mobile rend
 Two rules keep an off-screen terminal harmless, both driven by its `visible` flag
 (`PanelInstance` publishes that of the pane):
 
-- **It cannot take input.** `inert` is what enforces this — Chromium keeps a focused
-  descendant focused, and keeps delivering `keydown` to it, when an ancestor merely turns
-  invisible, so a terminal hidden behind a tab that claims no focus would otherwise go on
-  swallowing keystrokes into a live PTY.
+- **It cannot take input.** The terminal gives up the focus in the commit that hides it, and
+  `inert` keeps the focus out after that. `inert` alone is too late: Chromium removes the
+  focus from an inert element only at a later rendering update, and delivers `keydown` to it
+  until then.
 - **It cannot size its PTY.** Attaching or resizing applies `tmux resize-window`, which
   would resize the window under another device viewing the same session. A hidden pane
   refits locally (so it is correctly sized the moment it is shown) but sends no resize, and
   `createWs` — the single socket-creation funnel — refuses to attach a hidden pane at all
   (mount, effect re-run, wake, or a backoff armed before the hide). The visible edge takes
   focus, sends the size the pane reached while hidden, and re-attaches at once if the socket
-  dropped. It does not take the focus from another terminal pane that has it.
+  dropped. It does not take the focus from another terminal pane that has it, nor from a
+  dialog. If another panel has the workspace focus, it also leaves the focus in an input that
+  the user types in: a pane also becomes visible when the session of the tab
+  before it ends.
 
 `TerminalPanel` uses the same rules for the terminal behind a chat on desktop. A hidden pane
 mounts its terminal when it is first shown. -> See: [../chat-view.md](../chat-view.md#view-setting)
@@ -188,12 +191,12 @@ The terminal component splits into two effects:
 2. On first connect for a session, client sends RIS (`\ec`) + DECTCEM show (`\e[?25h`) to clear stale screen content and reset terminal modes. The explicit cursor-show is needed because xterm.js RIS doesn't reset `isCursorHidden`.
 3. Server attaches a temporary node-pty client to the tmux session. Shell and agent scrollback is tmux-managed; the server no longer keeps a separate shell buffer.
 4. PTY output streamed to terminal via WebSocket
-5. User input sent to PTY via WebSocket (with modifier key application if active). External text insertion, including voice Insert into a terminal, sends `{ type: 'text-paste', data }`; the server validates the payload, loads it into a tmux buffer, and runs `paste-buffer -p` against the target pane without sending Enter. If tmux paste fails, Workflow falls back to the older raw input path so drafts are not silently lost.
+5. User input sent to PTY via WebSocket (with modifier key application if active). External text insertion, including voice Insert into a terminal, sends `{ type: 'text-paste', data }`; the server validates the payload, loads it into a tmux buffer, and runs `paste-buffer -p` against the target pane without sending Enter. If tmux paste fails, Workflow falls back to the older raw input path so drafts are not silently lost. Until the first output of the server proves the attach, inserted text waits, also across a refused attach. Keys wait for 2 s at most, and only while a socket connects; in a longer outage they are dropped. The server types keys after a paste that came before them.
 6. Resize events sent as `{ type: 'resize', cols, rows }`
 7. Server sends ping every 30s; dead connections (no pong) are terminated to release PTY FDs
 8. On PTY exit (session ended, `/exit`): server sends close code **4001** → client detaches immediately, no reconnect
 9. On server PTY pressure: close code **4002** → client uses a slower 5s→60s backoff and shows `[Server overloaded — retrying...]`
-10. On connection loss (sleep/wake, network blip): close code 1006 → auto-reconnect with exponential backoff (1s → 15s, up to 5 attempts, with jitter). Shows `[Reconnecting...]` in terminal. Fail counter resets after 5s of stable connection. On `visibilitychange` (wake from sleep), triggers immediate reconnect.
+10. On connection loss (sleep/wake, network blip): close code 1006 → auto-reconnect with exponential backoff (1s → 15s, up to 5 attempts, with jitter). Shows `[Reconnecting...]` in terminal. Fail counter resets after 5s of stable connection. While the page is hidden there is no retry. When it is shown again (tab switch, wake from sleep), a closed socket is replaced at once with all retries available, and an open one gets a `resize`: if the server dropped it during the sleep, this write makes it close, and the terminal reconnects.
 11. After all retries exhausted: shows `[Disconnected]`, calls `onDisconnect` → parent detaches session
 
 ### Two Backend Types
@@ -235,7 +238,7 @@ Terminal applications (e.g. tmux copy-mode) that write to the clipboard via OSC 
 | macOS | `Cmd+C` (text selected) | Copies selected terminal text |
 | Other | `Ctrl+Shift+C` (text selected) | Copies selected terminal text |
 
-Fallback: `document.execCommand('copy')` when async Clipboard API is unavailable.
+Fallback: `document.execCommand('copy')` when the async Clipboard API is unavailable or refuses. The focus stays where it was.
 
 ### Selection Visibility
 
