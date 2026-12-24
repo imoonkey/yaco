@@ -430,7 +430,6 @@ export function WorkspaceEditorArea({
   onDraftChange,
   onSave,
   diffHunks,
-  composeTray,
   insertText,
   insertRequestKey,
   autocompleteEnabled,
@@ -468,7 +467,6 @@ export function WorkspaceEditorArea({
   onDraftChange: (content: string) => void
   onSave: (content: string) => Promise<void>
   diffHunks?: DiffHunk[]
-  composeTray?: React.ReactNode
   insertText?: string | null
   insertRequestKey?: number
   autocompleteEnabled?: boolean
@@ -660,7 +658,6 @@ export function WorkspaceEditorArea({
           Read-only: this file is not UTF-8 text, so a save would change its bytes.
         </div>
       )}
-      {composeTray}
       <div className="flex-1 min-h-0">
       {isDiffTab ? (
         !activeDiff || (activeDiff.loading && activeDiff.raw == null) ? Loading

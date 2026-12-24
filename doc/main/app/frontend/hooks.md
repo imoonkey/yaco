@@ -194,7 +194,7 @@ Hidden-tab-safe Facet B consumer — the single client entry point for the bell,
 badges, and interrupts. Mirrors the server `AttentionSnapshot` shape (does not
 import across packages).
 
-**Export**: `useAttention(activeTarget, onItemClick?, onSpeak?)` → `{ snapshot, ackProject, ackSession, ackTask, dismissNeedsYou, clear, requestPermission, permission }`. `onSpeak(items)` (optional) is invoked with the toasted batch in the visible branch only — drives voice read-back, -> See: [useSpeech.ts](#usespeechts) and [notifications.md](../ui/notifications.md#voice-read-back-tts).
+**Export**: `useAttention(activeTarget, onItemClick?, onSpeak?)` → `{ snapshot, ackSession, ackTask, dismissNeedsYou, clear, requestPermission }`. `onSpeak(items)` (optional) is invoked with the toasted batch in the visible branch only — drives voice read-back, -> See: [useSpeech.ts](#usespeechts) and [notifications.md](../ui/notifications.md#voice-read-back-tts).
 
 Behavior:
 - Cold mount: `GET /api/attention/feed?limit=0` for the initial snapshot. Recent is not in it: `NotificationPanel` reads it with `fetchRecent` while the bell is open.

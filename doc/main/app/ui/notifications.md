@@ -252,8 +252,8 @@ event, and no `notifications:changed` event anymore.
   unaffected.
 - **OS permission** is requested **only on a user gesture** (the first bell
   interaction via `requestPermission()`), never on mount.
-- Returns `{ snapshot, ackProject, ackSession, ackTask,
-  dismissNeedsYou, clear, requestPermission, permission }`. `dismissNeedsYou(row)`
+- Returns `{ snapshot, ackSession, ackTask,
+  dismissNeedsYou, clear, requestPermission }`. `dismissNeedsYou(row)`
   POSTs `/attention/dismiss` with the row's `{project,kind,key,generation}`; on
   204 it optimistically drops the row + decrements the badge, on 409 it silently
   refetches (the row resolved/re-entered between render and click).
@@ -356,7 +356,7 @@ bell + badge + panel; manages its own open/close.
   (`dismissNeedsYou`, `stopPropagation` so the row body still routes); clicking
   the row body only navigates — it does not ack/dismiss. **Mark all read**
   dismisses every surfaced Needs-you row by its generation and acks each Ready row
-  by subject — never `ackProject`/`recentClearedAt`, so it can't pre-suppress a
+  by subject — never an ack of the project or `recentClearedAt`, so it can't pre-suppress a
   later-escalating delegated block; drives the badge to zero and shows even in a
   Needs-you-only snapshot.
 

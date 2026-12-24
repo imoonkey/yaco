@@ -451,7 +451,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
             return
           }
           sessionRef.current = session
-          dispatch({ type: 'PERMISSION_GRANTED', startedAt: Date.now(), runId })
+          dispatch({ type: 'PERMISSION_GRANTED', runId })
         }, 0)
       })
       .catch(() => {

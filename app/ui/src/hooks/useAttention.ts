@@ -110,12 +110,11 @@ export async function fetchRecent(signal: AbortSignal): Promise<AttentionItem[]>
   return Array.isArray(recent) ? recent : []
 }
 
-async function postAck(scope: 'project' | 'session' | 'task', project: string, key?: string): Promise<void> {
-  const body = key != null ? { scope, project, key } : { scope, project }
+async function postAck(scope: 'session' | 'task', project: string, key: string): Promise<void> {
   const res = await fetch('/api/attention/ack', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ scope, project, key }),
   })
   if (!res.ok) {
     const resBody = await res.json().catch(() => ({}))
@@ -176,7 +175,6 @@ function hasPermission(): boolean {
 
 export interface UseAttention {
   snapshot: AttentionSnapshot
-  ackProject: (project: string) => void
   ackSession: (project: string, sessionName: string) => void
   ackTask: (project: string, taskId: string) => void
   clear: (project: string) => void
@@ -187,8 +185,6 @@ export interface UseAttention {
   /** Request OS notification permission. Call ONLY from a user gesture (the bell);
    *  NEVER on mount (M13). No-op when unsupported / already decided. */
   requestPermission: () => void
-  /** Current OS notification permission, or 'unsupported'. */
-  permission: NotificationPermission | 'unsupported'
 }
 
 /**
@@ -215,9 +211,6 @@ export function useAttention(
   onSpeak?: (items: AttentionItem[]) => void,
 ): UseAttention {
   const [snapshot, setSnapshot] = useState<AttentionSnapshot>(EMPTY)
-  const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(
-    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported',
-  )
 
   // Generations we've already interrupted for — dedupe so a reconnect / re-projection
   // re-pushing the same snapshot never re-toasts (§10.5).
@@ -239,9 +232,6 @@ export function useAttention(
 
   const ackSession = useCallback((project: string, sessionName: string) => {
     postAck('session', project, sessionName).catch(() => { /* server resyncs via SSE */ })
-  }, [])
-  const ackProject = useCallback((project: string) => {
-    postAck('project', project).catch(() => { /* server resyncs via SSE */ })
   }, [])
   const ackTask = useCallback((project: string, taskId: string) => {
     postAck('task', project, taskId).catch(() => { /* server resyncs via SSE */ })
@@ -508,8 +498,8 @@ export function useAttention(
   const requestPermission = useCallback(() => {
     if (typeof Notification === 'undefined') return
     if (Notification.permission !== 'default') return
-    Notification.requestPermission().then((p) => setPermission(p)).catch(() => { /* ignore */ })
+    Notification.requestPermission().catch(() => { /* ignore */ })
   }, [])
 
-  return { snapshot, ackProject, ackSession, ackTask, clear, dismissNeedsYou, requestPermission, permission }
+  return { snapshot, ackSession, ackTask, clear, dismissNeedsYou, requestPermission }
 }

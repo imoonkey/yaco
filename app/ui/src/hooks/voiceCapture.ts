@@ -73,9 +73,6 @@ export interface CaptureSession {
 export interface CaptureCallbacks {
   onElapsed?: (ms: number) => void
   onError?: (message: string) => void
-  /** Reserved seam for a future silence auto-stop layer (an AnalyserNode RMS
-   *  watcher would call the session's own stop()). Unused in v1. */
-  onAutoStop?: (blob: Blob | null) => void
 }
 
 export interface PcmCaptureSink {

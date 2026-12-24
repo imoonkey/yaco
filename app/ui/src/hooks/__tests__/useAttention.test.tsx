@@ -342,20 +342,17 @@ describe('useAttention', () => {
     expect(toastCustom).toHaveBeenCalledTimes(1)
   })
 
-  it('ackProject / ackSession / ackTask / clear POST the right endpoints', async () => {
+  it('ackSession / ackTask / clear POST the right endpoints', async () => {
     installNotification('granted')
     const calls = installFetchStub()
     const { result } = renderHook(() => useAttention(null))
     await settleInitialFeed(calls, makeSnapshot())
 
-    act(() => { result.current.ackProject('proj') })
     act(() => { result.current.ackSession('proj', 'sess') })
     act(() => { result.current.ackTask('proj', 't1') })
     act(() => { result.current.clear('proj') })
 
     const posts = calls.filter(c => c.method === 'POST')
-    expect(posts.find(c => c.url.endsWith('/attention/ack') && (c.body as { scope: string }).scope === 'project')?.body)
-      .toEqual({ scope: 'project', project: 'proj' })
     expect(posts.find(c => c.url.endsWith('/attention/ack') && (c.body as { scope: string }).scope === 'session')?.body)
       .toEqual({ scope: 'session', project: 'proj', key: 'sess' })
     expect(posts.find(c => c.url.endsWith('/attention/ack') && (c.body as { scope: string }).scope === 'task')?.body)

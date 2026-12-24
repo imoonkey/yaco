@@ -229,7 +229,7 @@ function App() {
   // Project-list "Mark All Read" (per project, from the sidebar menu). Same contract
   // as the bell-panel mark-all-read, scoped to one project: dismiss every surfaced
   // Needs-you (ACT) row by its own generation and ack every surfaced Ready (REVIEW)
-  // row by its subject. Deliberately NOT `ackProject` — a project-scoped
+  // row by its subject. Deliberately NOT an ack of the project — a project-scoped
   // projectReadAt advance could pre-suppress a delegated block that escalates later
   // (design r1 MAJOR-3) — and not recentClearedAt. REVIEW rows are still marked read
   // via the per-subject acks, so nothing regresses.
