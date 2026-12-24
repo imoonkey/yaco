@@ -1,26 +1,6 @@
-/** Attention engine (Facet B producer — spec §5).
- *
- *  Stateful, change-driven producer that sits between the runtime state files
- *  and the pure projector. It keeps an in-memory cache of last-seen session
- *  statuses + task states, detects status/state EDGES on each recompute, appends
- *  each edge to the durable event log idempotently (so history survives even a
- *  self-resolving edge), then projects ACT(open)+REVIEW(unacked)+counts via the
- *  pure projector and pushes the snapshot over the `attention` SSE event.
- *
- *  Triggers: session fs-watch, task fs-watch, pin change (`ui-state:changed`),
- *  and a 60s safety tick. Owner/tier are computed at PROJECTION time, so a later
- *  pin reclassifies without re-minting an edge.
- *
- *  Boot reconciliation (R3): the engine cannot trust an empty cache to mean "no
- *  edges happened" — a crash/block while the server was down must surface. On
- *  startup it treats the current snapshot as truth for open ACT + current
- *  REVIEW, derives each generation id, and id-scans events.jsonl; missing events
- *  are appended idempotently. `interrupt` is true only for a genuinely new live
- *  edge observed after boot — never for a pre-existing/acked/boot-discovered
- *  condition.
- *
- *  Readers are injectable so unit tests drive the engine without fs.
- */
+/** Finds the edges, appends them, and pushes the projection. After a start, an empty cache does
+ * not mean "no edges": the boot appends the missing events, without an interrupt. -> See:
+ * doc/main/app/ui/notifications.md */
 
 import { PENDING_SESSION_ID } from './constants'
 import type { YacoEvent, EventInput } from './eventsLog'
@@ -47,69 +27,51 @@ import {
   type Watermarks,
 } from './attention-projection'
 
-/** Hold a debounced session edge (`blocked`/`idle`) this long before appending +
- *  pushing, so a permission-then-auto-allow flicker — or an idle the user instantly
- *  continues — produces no item (spec §5.1, M11). Measured as `now − statusEnteredAt`
- *  and re-evaluated against the fresh snapshot each recompute; a wake timer only
- *  schedules that re-evaluation, it never appends. */
+/** From `statusEnteredAt`: a permission that is allowed at once, or an idle that the user
+ * continues at once, is no news. */
 export const EDGE_DEBOUNCE_MS = 1_500
-/** A session must have done at least this much real work — idle entry minus the
- *  start of its active span — before an idle transition produces a `session_idle`
- *  edge, so a near-instant / zero-work idle (a spurious or no-op turn) never
- *  notifies. A fixed duration (both ends parsed from status timestamps), so a
- *  trivial turn never drifts into one on a later tick (spec §11.3). Distinct from
- *  `EDGE_DEBOUNCE_MS`, which gates the idle DWELL (`now − statusEnteredAt`), not
- *  the work span — the two measure adjacent intervals and are not interchangeable. */
+/** The least work before an idle counts, from two fixed times, so that a later tick cannot change
+ * it. Not the time that the idle holds, which is EDGE_DEBOUNCE_MS. */
 export const MIN_PROCESSING_MS = 1_500
-/** 60s safety tick — a recompute backstop in case a watcher event is missed. */
+/** For a watcher event that was missed. */
 export const SAFETY_TICK_MS = 60_000
 
-/** A session is only finished when nothing below it worked for this long: the report of the
- *  last agent can still wake it. */
+/** A session is only finished when nothing below it worked for this long: the report of the last
+ * agent can still wake it. */
 export const FINISHED_HOLD_MS = 15_000
 
-/** An edge of a subject that the engine sees for the first time (a project is added, a
- *  task leaves the archive) is no news when it is older than this: no interrupt. */
+/** An edge of a subject that the engine sees for the first time (a project is added, a task
+ * leaves the archive) is no news when it is older than this: no interrupt. */
 export const OLD_EDGE_MS = 10 * 60_000
-
-// ── Injectable dependencies (`attention-runtime` has the real ones) ─────────
 
 export interface AttentionEngineDeps {
   readSessions: () => Promise<LiveSession[]>
   readTasks: () => Promise<LiveTask[]>
-  /** project → pinned session names. */
+  /** Project -> names of its pinned sessions. */
   readPins: () => Promise<Record<string, Set<string>>>
-  /** Pinned sessions of `project` have new names (old name → new name). */
+  /** Old name -> new name. */
   renamePins: (project: string, renames: ReadonlyMap<string, string>) => Promise<void>
   readWatermarks: () => Promise<Watermarks>
   /** `key` is `<project>::<session name>`. */
   markSessionRead: (key: string, readAt: number) => Promise<void>
-  /** Distinct project ids that may carry events (so boot scans the right logs). */
   listProjects: () => Promise<string[]>
   readEvents: (projectId: string) => Promise<readonly YacoEvent[]>
   appendEvent: (projectId: string, input: EventInput) => Promise<YacoEvent>
-  /** Per-generation ACT dismiss tombstones (`ui-state/dismissed-act-generations.json`). */
   readDismissedActGen: () => Promise<Set<string>>
   dismissActGen: (generation: string) => Promise<void>
-  /** The generation of a session that has another name now. Before its snapshot. */
+  /** Call it before the snapshot with the new name. */
   onRenamed: (from: string, to: string) => void
-  /** Remove proven-dead tombstones under the store lock (subtract from CURRENT
-   *  on-disk set), so a concurrent `/dismiss` add of a still-live id is preserved. */
+  /** Subtracts from the set on disk, so that a `/dismiss` at the same time is not lost. */
   removeDismissedActGen: (dead: Set<string>) => Promise<void>
   broadcast: (snapshot: AttentionSnapshot) => void
   now: () => number
 }
 
-// ── Edge cache ───────────────────────────────────────────────────────────────
-
 interface SessionCacheEntry {
   sessionId?: string
   status: LiveSession['status']
   statusEnteredAt?: string
-  /** ms the session entered the FIRST active status (see `isActive`) of its
-   *  current active span — carried across the span and into idle so the
-   *  MIN_PROCESSING work-duration gate is fixed at idle entry. Undefined in any
-   *  other status. */
+  /** The start of the FIRST active status of this span; idle keeps it. */
   activeSince?: number
 }
 
@@ -129,7 +91,7 @@ function sKey(project: string, name: string): string {
 /** Stays when the session gets another name. */
 const sessionKeyOf = (s: LiveSession): string => s.sessionId ?? sKey(s.project, s.name)
 
-/** In a turn. A block with the reason `trust`, or with none, is a startup screen. */
+/** A block with the reason `trust`, or with none, is a startup screen. */
 function isActive({ status, blockReason }: LiveSession): boolean {
   return status === 'processing' || (status === 'blocked' && blockReason !== undefined && blockReason !== 'trust')
 }
@@ -144,17 +106,12 @@ function cacheEntry(prev: SessionCacheEntry | undefined, s: LiveSession, now: nu
   return { sessionId, status, statusEnteredAt, activeSince }
 }
 
-/** True when an idle session's turn did ≥ MIN_PROCESSING of real work: idle entry
- *  minus the start of its active span. Both ends are fixed status timestamps, so
- *  this never drifts true on a later tick. Requires a parseable idle
- *  `statusEnteredAt` and a known active span. */
 function idleIsRealWork(s: LiveSession, activeSince: number | undefined): boolean {
   if (activeSince === undefined) return false
   const idleAt = Date.parse(s.statusEnteredAt ?? '')
   return Number.isFinite(idleAt) && idleAt - activeSince >= MIN_PROCESSING_MS
 }
 
-/** The events of each known project, and of each project that a live subject names. */
 export async function collectEvents(
   projects: string[],
   { sessions, tasks }: Pick<ProjectionInput, 'sessions' | 'tasks'>,
@@ -164,17 +121,13 @@ export async function collectEvents(
   return (await Promise.all([...ids].map((id) => read(id)))).flat()
 }
 
-// ── Engine ───────────────────────────────────────────────────────────────────
-
 export class AttentionEngine {
   private deps: AttentionEngineDeps
   private sessionCache = new Map<string, SessionCacheEntry>()
   private taskCache = new Map<string, TaskCacheEntry>()
-  /** Generations that already exist durably (event present or acked) → no toast. */
   private knownGenerations = new Set<string>()
-  /** Generations whose edge we appended live in THIS run and that did not interrupt
-   *  yet. An ACT can wait here: its parent agent can still give it up to the user. So can the
-   *  idle of a session whose agents still work. */
+  /** Added in THIS run, with no interrupt yet. An ACT can wait here: its parent agent can still
+   * give it up to the user. So can the idle of a session whose agents still work. */
   private liveEdgeGenerations = new Map<string, AttentionType>()
   /** The message of the user (`userAt`) after which a session was reported as finished. */
   private finishedFor = new Map<string, string>()
@@ -182,16 +135,13 @@ export class AttentionEngine {
   private recomputeInFlight = false
   private recomputeQueued = false
   private safetyTimer: ReturnType<typeof setInterval> | null = null
-  /** Per-session one-shot timers that only trigger a recompute after the debounce
-   *  window — they never append. The append decision is made in `detectEdges`
-   *  against the fresh snapshot. */
+  /** They only start a recompute: `detectEdges` decides with the fresh snapshot. */
   private wakeTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor(deps: AttentionEngineDeps) {
     this.deps = deps
   }
 
-  /** Start the engine: boot reconciliation + safety tick. */
   async start(): Promise<void> {
     await this.boot()
     this.safetyTimer = setInterval(() => void this.recompute(), SAFETY_TICK_MS)
@@ -205,16 +155,10 @@ export class AttentionEngine {
     this.wakeTimers.clear()
   }
 
-  // ── Boot reconciliation (R3) ───────────────────────────────────────────────
-
-  /** Treat the current snapshot as truth for open ACT + current REVIEW; ensure
-   *  each generation's event exists; seed caches; mark every
-   *  boot-discovered generation as known so it surfaces without re-toasting. */
   private async boot(): Promise<void> {
     const snapshot = await this.readSnapshot()
 
-    // Seed caches so the first live recompute diffs against the boot truth (no
-    // phantom edges from an empty cache).
+    // Else the first recompute sees each session as an edge.
     for (const s of snapshot.sessions) {
       this.sessionCache.set(sKey(s.project, s.name), cacheEntry(undefined, s, snapshot.nowMs))
     }
@@ -230,11 +174,6 @@ export class AttentionEngine {
     try { await this.project(snapshot) } finally { this.booted = true }
   }
 
-  // ── Recompute (change-driven edge detection) ────────────────────────────────
-
-  /** Read the snapshot, diff vs cache to find edges, debounce per tier, append
-   *  edges idempotently, then project + push. Serialized: a trigger during the
-   *  boot or an in-flight recompute coalesces into one trailing run. */
   async recompute(): Promise<void> {
     if (!this.booted || this.recomputeInFlight) { this.recomputeQueued = true; return }
     this.recomputeInFlight = true
@@ -264,9 +203,6 @@ export class AttentionEngine {
       this.deps.readWatermarks(),
       this.deps.readDismissedActGen(),
     ])
-    // nowMs flows to project() and boot via the returned input so the
-    // pure projector reads no wall clock. Prune the tombstone store
-    // to the conditions still live in rawAct each recompute (keeps it bounded).
     const input = await this.followRenames({
       sessions, tasks, pins: await this.movePins(sessions, pins), watermarks, events: [], nowMs: this.deps.now(), dismissedActGen: storedDismissed,
     })
@@ -274,13 +210,7 @@ export class AttentionEngine {
     return { ...input, dismissedActGen }
   }
 
-  /** Drop every tombstone whose ACT condition is no longer live in `rawAct` (a
-   *  resolved condition can never recur under the same generation id) and return
-   *  the still-live subset for this recompute's projection. Computes the DEAD set
-   *  explicitly from what it read and removes ONLY those under the store lock — it
-   *  never overwrites the whole set — so a concurrent `/dismiss` add of a
-   *  still-live generation (never in `dead`) is preserved. Reuses the projector's
-   *  `openAndReviewGenerations` so "what is live" has a single source of truth. */
+  /** Remove only the dead ones: a `/dismiss` can add a live one at the same time. */
   private async pruneDismissedToLive(input: ProjectionInput, stored: Set<string>): Promise<Set<string>> {
     if (stored.size === 0) return stored
     const liveActGenerations = new Set(
@@ -299,8 +229,8 @@ export class AttentionEngine {
     return pruned
   }
 
-  /** A pinned session under a new name keeps its pin, once its old state file is gone. The
-   *  id decides, so a new session with the old name gets no pin. */
+  /** Only when the old state file is gone. The id decides, so a new session with the old name
+   * gets no pin. */
   private async movePins(sessions: LiveSession[], pins: Record<string, Set<string>>): Promise<Record<string, Set<string>>> {
     const moved = { ...pins }
     for (const [project, names] of Object.entries(pins)) {
@@ -321,7 +251,7 @@ export class AttentionEngine {
   }
 
   /** A session under a new name keeps its edge, which is no news, its read mark and its
-   *  dismissal. */
+   * dismissal. */
   private async followRenames<T extends ProjectionInput & { dismissedActGen: Set<string> }>(snapshot: T): Promise<T> {
     const sessionReadAt = { ...snapshot.watermarks.sessionReadAt }
     const dismissedActGen = new Set(snapshot.dismissedActGen)
@@ -362,7 +292,6 @@ export class AttentionEngine {
     return { ...snapshot, watermarks: { ...snapshot.watermarks, sessionReadAt }, dismissedActGen }
   }
 
-  /** Diff the live snapshot vs the cache and produce durable edge events. */
   private async detectEdges(snapshot: ProjectionInput): Promise<void> {
     const now = this.deps.now()
     const liveSessionKeys = new Set<string>()
@@ -374,16 +303,11 @@ export class AttentionEngine {
 
       const entry = cacheEntry(prev, s, now)
 
-      // ── Crash edge — immediate, never debounced ─────────────────────────────
       if (s.status === 'crashed' && s.statusEnteredAt
         && (prev?.status !== 'crashed' || prev.statusEnteredAt !== s.statusEnteredAt)) {
         await this.appendSessionEdge('session_crashed', s, now, !prev)
       }
 
-      // ── Debounced session edge — blocked + idle ─────────────────────────────
-      // One mechanism: append once the session has held the same statusEnteredAt
-      // generation for ≥ EDGE_DEBOUNCE_MS. Idle additionally requires a fixed
-      // ≥MIN_PROCESSING work span (idle entry − active span start).
       const debounced: 'session_blocked' | 'session_idle' | null =
         s.status === 'blocked' ? 'session_blocked'
         : s.status === 'idle' && idleNotifiable(s) && idleIsRealWork(s, entry.activeSince) ? 'session_idle'
@@ -391,18 +315,14 @@ export class AttentionEngine {
       if (debounced && s.statusEnteredAt) await this.evaluateDebouncedEdge(key, debounced, s, now)
       else this.clearWakeTimer(key)
 
-      // Commit the cache LAST: an append above that throws leaves the prior
-      // generation uncached, so the edge is retried on the next recompute rather
-      // than swallowed (e.g. a crash whose event write failed).
+      // Last: when an append above throws, the next recompute tries it again.
       this.sessionCache.set(key, entry)
     }
 
-    // Prune sessions that disappeared (frees the cache + any wake timer).
     for (const key of [...this.sessionCache.keys()]) {
       if (!liveSessionKeys.has(key)) { this.sessionCache.delete(key); this.clearWakeTimer(key) }
     }
 
-    // ── Task edges — immediate ──────────────────────────────────────────────
     const liveTaskKeys = new Set<string>()
     for (const t of snapshot.tasks) {
       const key = sKey(t.project, t.id)
@@ -420,15 +340,8 @@ export class AttentionEngine {
     }
   }
 
-  // ── Debounced session edge (blocked + idle) ─────────────────────────────────
-
-  /** Append `type` once the session has held the same `statusEnteredAt` generation
-   *  for ≥ EDGE_DEBOUNCE_MS, evaluated against the FRESH snapshot `s`. A wake timer
-   *  only schedules the re-evaluation (`recompute`); it never appends from cache.
-   *  A non-finite OR future-dated `statusEnteredAt` is anomalous (you can't enter a
-   *  status in the future) → fail open (append now) rather than parking a wake loop
-   *  that re-arms until wall time catches up. Idle never reaches here on a bad
-   *  timestamp because `idleIsRealWork` already screened it out. */
+  /** A time that is not valid or in the future appends now, or the timer would start again until
+   * the clock gets there. */
   private async evaluateDebouncedEdge(
     key: string,
     type: 'session_blocked' | 'session_idle',
@@ -436,10 +349,7 @@ export class AttentionEngine {
     now: number,
   ): Promise<void> {
     const generation = sessionGenerationId(type, s.project, s.name, s.statusEnteredAt!)
-    // Already durably recorded — appended live this run OR boot-discovered. The
-    // edge exists; re-evaluating would re-append (idempotent no-op) and re-arm a
-    // wake timer every tick forever. Stop here: no re-append, no wake-loop, no
-    // second interrupt.
+    // Else each tick would start the timer again.
     if (this.liveEdgeGenerations.has(generation) || this.knownGenerations.has(generation)) {
       this.clearWakeTimer(key)
       return
@@ -454,9 +364,6 @@ export class AttentionEngine {
     }
   }
 
-  /** Schedule a single recompute after `ms` so the debounce gate is re-evaluated
-   *  against a fresh snapshot. `ms` is always within (0, EDGE_DEBOUNCE_MS] at the
-   *  call site (elapsed is clamped non-negative); the timer ONLY triggers recompute. */
   private ensureWakeTimer(key: string, ms: number): void {
     if (this.wakeTimers.has(key)) return
     const timer = setTimeout(() => { this.wakeTimers.delete(key); void this.recompute() }, Math.max(0, ms))
@@ -469,8 +376,6 @@ export class AttentionEngine {
     if (t) { clearTimeout(t); this.wakeTimers.delete(key) }
   }
 
-  // ── Edge append (idempotent; marks the generation as a live edge → toast) ───
-
   private async appendSessionEdge(
     type: 'session_idle' | 'session_blocked' | 'session_crashed',
     s: LiveSession,
@@ -479,8 +384,7 @@ export class AttentionEngine {
     finished?: true,
   ): Promise<void> {
     const generation = sessionGenerationId(type, s.project, s.name, s.statusEnteredAt!)
-    // Record the edge-time owner for FYI history fallback; the projector
-    // recomputes owner with LIVE pins, so a later pin still reclassifies.
+    // Only for the history. The projector uses the pins of now.
     const owner = ownerClass(s, false)
     const tsMs = Date.parse(s.statusEnteredAt!) || nowMs
     await this.appendEdge(
@@ -536,16 +440,10 @@ export class AttentionEngine {
     })
   }
 
-  // ── Project + push ──────────────────────────────────────────────────────────
-
-  /** Build the snapshot from the live inputs + the durable events of every
-   *  project that has any live/known subject, set interrupt flags, and push. */
   private async project(snapshot: ProjectionInput): Promise<void> {
     const events = await collectEvents(await this.deps.listProjects(), snapshot, this.deps.readEvents)
     const projected = projectAttention({ ...snapshot, events })
 
-    // Interrupt = a genuinely new live edge observed THIS run (not boot-discovered, not
-    // old), one time, that is worth it.
     const surfaced = new Set<string>()
     for (const item of projected.needsYou) {
       item.interrupt = this.liveEdgeGenerations.has(item.generation)
@@ -561,9 +459,8 @@ export class AttentionEngine {
     this.deps.broadcast(projected)
   }
 
-  /** Set `interrupt` on the rows that tell the user something new: an answer, a question, or
-   *  the first time after a message of the user that all the work is over. Returns the idle
-   *  generations that can still become that. */
+  /** News is an answer, a question, or the first time after a message of the user that all the
+   * work is over. Returns the idle generations that can still become that. */
   private markNews(snapshot: ProjectionInput, ready: AttentionItem[], news: Set<string>): Set<string> {
     const waiting = new Set<string>()
     for (const row of ready) {
@@ -593,8 +490,8 @@ export class AttentionEngine {
     return waiting
   }
 
-  /** The last agent below an idle session ended and did not wake it: that is an edge of its
-   *  own, because the user can have read the text of the session before. */
+  /** The last agent below an idle session ended and did not wake it: that is an edge of its own,
+   * because the user can have read the text of the session before. */
   private async detectFinished(snapshot: ProjectionInput): Promise<void> {
     for (const s of snapshot.sessions) {
       if (s.status !== 'idle' || !idleNotifiable(s) || !s.statusEnteredAt || !s.userAt) continue

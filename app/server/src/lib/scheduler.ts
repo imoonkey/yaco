@@ -1,5 +1,4 @@
-/** The timer of the schedules. At each minute it reads the schedules, and when one is due
- *  `yaco schedule run --due` starts it: the rules of a run are in the CLI. */
+/** Only the timer: the rules of a run are in `yaco schedule run --due`. */
 
 import { rmSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -9,14 +8,14 @@ import { runYacoJson } from './yaco-cli'
 import { emitRefresh } from './notify'
 
 const MINUTE_MS = 60_000
-/** The timer fires this long after the minute starts, so it is never early. */
+/** So that the timer is never early. */
 const TICK_OFFSET_MS = 1_000
 /** The schedules of a minute start one after the other, and a start takes 10 s at most. */
 const RUN_DUE_TIMEOUT_MS = 10 * MINUTE_MS
 
 let timer: NodeJS.Timeout | null = null
 
-/** Show the CLI that a server starts the runs. */
+/** It shows the CLI that a server starts the runs. */
 async function touchTickFile(): Promise<void> {
   const file = schedulerTickFile()
   await mkdir(dirname(file), { recursive: true, mode: 0o700 })
@@ -32,14 +31,14 @@ async function runDue(now: Date): Promise<void> {
   }
 }
 
-/** Node keeps the time zone that it read first. This write makes it read the zone of the
- *  computer again, as each new `yaco` process does. */
+/** Node keeps the time zone that it read first. This write makes it read the zone of the computer
+ * again. */
 function refreshTimeZone(): void {
   if (process.env.TZ === undefined) delete process.env.TZ
 }
 
-/** The first tick is at the start: a restart does not lose the runs of its minute. A run
- *  claims its minute, so a second tick in one minute starts nothing. */
+/** The first tick is at the start: a restart does not lose the runs of its minute. A run claims
+ * its minute, so a second tick in one minute starts nothing. */
 export function startScheduler(): void {
   const now = Date.now()
   timer = setTimeout(startScheduler, MINUTE_MS - ((now - TICK_OFFSET_MS) % MINUTE_MS))

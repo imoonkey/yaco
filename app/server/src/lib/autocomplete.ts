@@ -3,49 +3,42 @@ import OpenAI from 'openai'
 import { parseModelEnv, reasoningParams, stripThinking } from './groq-models'
 
 const DEFAULT_MODELS = [
-  'qwen/qwen3.6-27b',                  // strong prose lead
-  'openai/gpt-oss-120b',              // capable fallback
-  'openai/gpt-oss-20b',              // fast, high-throughput fallback
+  'qwen/qwen3.6-27b',
+  'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
 ]
 
 const DEFAULT_BASE_URL = 'https://api.groq.com/openai/v1'
 const TIMEOUT_MS = 3000
 const MAX_TOKENS = 128
 
-// An inline suggestion: at most two lines (current line + next line/block), bounded length.
 const MAX_SUGGESTION_CHARS = 500
 const MAX_SUGGESTION_LINES = 2
 
-// Byte budgets for the prose context window (trimmed by whole lines).
 const PREFIX_MAX_BYTES = 3 * 1024
 const SUFFIX_MAX_BYTES = 1.5 * 1024
 
-// Completion cache: small LRU with a short TTL. Empty results are cached for a
-// shorter window so a transient "no good continuation" clears quickly.
+// Empty results stay for a shorter time: a bad moment of the model passes.
 const CACHE_MAX_ENTRIES = 64
 const CACHE_TTL_MS = 5 * 60 * 1000
 const EMPTY_CACHE_TTL_MS = 60 * 1000
-// Bump when the context builder / prompt shape changes so old keys miss.
+// Raise it when the context or the prompt changes, so that old keys miss.
 const CONTEXT_VERSION = 'v1'
 const CACHE_KEY_PREFIX_CHARS = 1024
 const CACHE_KEY_SUFFIX_CHARS = 512
 
 const CURSOR = '<CURSOR>'
 
-/** Extensions we treat as Markdown prose. */
 const MARKDOWN_EXTS = new Set(['md', 'mdx', 'markdown'])
 
-/** A fenced-code delimiter line: up to 3 spaces of indent then ``` or ~~~. */
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/
-/** An ATX heading line: 1–6 `#` then text. */
 const HEADING_RE = /^(#{1,6})\s+(.*\S)\s*$/
 
-/** Extract file extension from path. */
 function ext(filePath: string): string {
   return filePath.split('.').pop()?.toLowerCase() ?? ''
 }
 
-/** Strip control characters (incl. newlines) so untrusted text can't inject prompt content. */
+/** Else the text of a file can add lines to the prompt. */
 function stripControlChars(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/[\u0000-\u001f\u007f]/g, '')
@@ -55,10 +48,7 @@ export function isMarkdownPath(filePath?: string): boolean {
   return !!filePath && MARKDOWN_EXTS.has(ext(filePath))
 }
 
-/**
- * Paths whose contents are likely secrets — never send them to the model.
- * Matches .env*, *.pem/*.key/*.crt, id_rsa*, anything under .ssh/ or secrets/.
- */
+/** The text of such a file must never go to the model. */
 export function isLikelySecretPath(filePath?: string): boolean {
   if (!filePath) return false
   const path = filePath.toLowerCase()
@@ -72,11 +62,10 @@ export function isLikelySecretPath(filePath?: string): boolean {
   )
 }
 
-/** True when the cursor (end of `prefix`) sits inside an open fenced code block. */
 export function isInsideFence(prefix: string): boolean {
   const lines = prefix.split('\n')
   let fence: string | null = null
-  // Only complete lines (before the cursor's own line) can open/close a fence.
+  // The line of the cursor is not complete, so it cannot open or close a fence.
   for (let i = 0; i < lines.length - 1; i++) {
     const m = lines[i].match(FENCE_RE)
     if (!m) continue
@@ -89,10 +78,6 @@ export function isInsideFence(prefix: string): boolean {
   return fence !== null
 }
 
-/**
- * The nearest H1>..>Hn heading chain above the cursor, ignoring headings that
- * live inside fenced code. Returns heading texts, shallowest first.
- */
 export function extractHeadingPath(prefix: string): string[] {
   const path: { level: number; text: string }[] = []
   let fence: string | null = null
@@ -113,14 +98,13 @@ export function extractHeadingPath(prefix: string): string[] {
   return path.map((p) => p.text)
 }
 
-/** Keep whole lines from one end until the byte budget is exhausted. */
 function trimLinesToFit(text: string, maxBytes: number, keepEnd: boolean): string {
   const lines = text.split('\n')
   const ordered = keepEnd ? [...lines].reverse() : lines
   const kept: string[] = []
   let total = 0
   for (const line of ordered) {
-    const lineBytes = Buffer.byteLength(line, 'utf8') + 1 // +1 for the newline
+    const lineBytes = Buffer.byteLength(line, 'utf8') + 1
     if (total + lineBytes > maxBytes) break
     kept.push(line)
     total += lineBytes
@@ -128,7 +112,6 @@ function trimLinesToFit(text: string, maxBytes: number, keepEnd: boolean): strin
   return (keepEnd ? kept.reverse() : kept).join('\n')
 }
 
-/** Split a prefix into [earlier lines, current paragraph prefix] at the last blank line. */
 function splitParagraphPrefix(prefix: string): [string, string] {
   const lines = prefix.split('\n')
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -139,7 +122,6 @@ function splitParagraphPrefix(prefix: string): [string, string] {
   return ['', prefix]
 }
 
-/** Split a suffix into [current paragraph suffix, later lines] at the first blank line. */
 function splitParagraphSuffix(suffix: string): [string, string] {
   const lines = suffix.split('\n')
   for (let i = 0; i < lines.length; i++) {
@@ -161,11 +143,7 @@ interface BlockSplit {
   after: string
 }
 
-/**
- * Index of the list-item marker line owning the cursor, or null if the cursor is
- * not inside a list item. Walks up from the cursor line: a marker line owns it; a
- * blank line ends the search (the item didn't reach the cursor).
- */
+/** Null when the cursor is in no list item. A blank line ends the search. */
 function owningListItemStart(pLines: string[]): number | null {
   for (let i = pLines.length - 1; i >= 0; i--) {
     if (pLines[i].trim() === '') return null
@@ -174,11 +152,8 @@ function owningListItemStart(pLines: string[]): number | null {
   return null
 }
 
-/**
- * Carve out the markdown unit holding the cursor. Headings and table rows are
- * single-line units; a list item spans from its marker (even across continuation
- * lines) to the next item/blank; everything else is a blank-line paragraph.
- */
+/** A heading or a table row is one line, a list item goes to the next item or blank line, all
+ * else is a paragraph. */
 function splitCurrentBlock(prefix: string, suffix: string): BlockSplit {
   const pLines = prefix.split('\n')
   const sLines = suffix.split('\n')
@@ -186,7 +161,6 @@ function splitCurrentBlock(prefix: string, suffix: string): BlockSplit {
   const curSuffixLine = sLines[0]
   const currentLine = curPrefixLine + curSuffixLine
 
-  // Single-line units: heading or table row.
   if (HEADING_LINE_RE.test(currentLine) || TABLE_ROW_RE.test(currentLine)) {
     return {
       before: pLines.slice(0, -1).join('\n'),
@@ -196,8 +170,6 @@ function splitCurrentBlock(prefix: string, suffix: string): BlockSplit {
     }
   }
 
-  // List item: from the owning marker (possibly above continuation lines) down to
-  // the next item marker or blank line.
   const start = owningListItemStart(pLines)
   if (start !== null) {
     let end = sLines.length
@@ -212,13 +184,12 @@ function splitCurrentBlock(prefix: string, suffix: string): BlockSplit {
     }
   }
 
-  // Default: blank-line-delimited paragraph.
   const [before, currentPrefix] = splitParagraphPrefix(prefix)
   const [currentSuffix, after] = splitParagraphSuffix(suffix)
   return { before, currentPrefix, currentSuffix, after }
 }
 
-/** Remove any literal <CURSOR> sentinels from context so the inserted one stays unique. */
+/** The one that is inserted must be the only one. */
 function removeMarkers(text: string): string {
   return text.split(CURSOR).join('')
 }
@@ -230,11 +201,6 @@ export interface ProseContext {
   after: string
 }
 
-/**
- * Build the byte-budgeted prose context: the heading chain, earlier/later
- * context, and the single markdown unit holding the cursor (marked with exactly
- * one <CURSOR>).
- */
 export function buildProseContext(prefix: string, suffix: string): ProseContext {
   const { before, currentPrefix, currentSuffix, after } = splitCurrentBlock(prefix, suffix)
 
@@ -262,14 +228,12 @@ function buildSystemPrompt(filePath?: string): string {
     'Keep it short — at most two lines. Match the surrounding tone, voice, and Markdown style; reuse the list marker when continuing a list. Do not repeat nearby text or invent facts, links, or citations. If no confident continuation exists, output an empty string.',
     safePath ? `\nFile: ${safePath}` : '',
   ]
-    .filter((line, i, arr) => line !== '' || (i > 0 && arr[i - 1] !== '')) // collapse blank runs
+    .filter((line, i, arr) => line !== '' || (i > 0 && arr[i - 1] !== ''))
     .join('\n')
 }
 
-// Few-shot turns teaching the <NL> token. Models refuse to start output with a
-// real newline, so the model emits a visible <NL> token that postprocess turns
-// into a line break: inline mid-sentence, <NL><NL> for a new paragraph after a
-// complete heading, <NL> for the next list item.
+// The models refuse to start with a real newline, so they write <NL> and postprocess makes the line
+// break.
 const FEW_SHOT: { role: 'user' | 'assistant'; content: string }[] = [
   { role: 'user', content: `Current block (continue at ${CURSOR}):\nThe quick brown ${CURSOR}` },
   { role: 'assistant', content: 'fox jumps over the lazy dog.' },
@@ -288,27 +252,21 @@ function buildUserPrompt(ctx: ProseContext): string {
   return parts.join('\n\n')
 }
 
-// --- Postprocess: normalize the raw model output, then reject bad shapes. ---
-
 const SECRET_PATTERNS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\bsk-[A-Za-z0-9]{16,}/,
   /\b(?:AKIA|ASIA)[0-9A-Z]{12,}/,
   /\bgh[pousr]_[A-Za-z0-9]{20,}/,
   /\b(?:api[_-]?key|secret|password|passwd|token|access[_-]?key)\b\s*[:=]\s*\S{6,}/i,
-  /[A-Za-z0-9+/=_-]{40,}/, // long high-entropy token, unnatural in prose
+  /[A-Za-z0-9+/=_-]{40,}/, // a long token is no prose
 ]
 
-/** Starts a new structural block (heading / list / table / block quote). */
 const STRUCTURAL_START_RE = /^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|\||>\s)/
 
-/** Output-format labels the model may prefix. */
 const LABEL_RE = /^\s*(continuation|completion|suggestion|output|answer|result|response)\s*:\s*/i
 
-/** Fill-in-the-middle / chat sentinel tokens that may leak into output. */
 const FIM_TOKEN_RE = /<\|?(?:fim[_a-z]*|endoftext|im_start|im_end|cursor)\|?>/gi
 
-/** Matched quote pairs that may wrap the whole output. */
 const QUOTE_PAIRS: [string, string][] = [
   ['"', '"'],
   ["'", "'"],
@@ -321,10 +279,7 @@ function looksSecret(text: string): boolean {
   return SECRET_PATTERNS.some((re) => re.test(text))
 }
 
-/**
- * Strip wrappers the model may add, in order: think blocks → whole-output code
- * fence / quotes / FIM tokens / stray markers → output label.
- */
+/** In this order: a fence can hold quotes, and quotes a label. */
 function stripWrappers(text: string): string {
   let t = stripThinking(text)
 
@@ -347,15 +302,11 @@ function stripWrappers(text: string): string {
 }
 
 export interface PostprocessContext {
-  /** Last non-empty line before the cursor (trimmed). */
   lineAbove: string
-  /** Text after the cursor (the suffix). */
   afterText: string
-  /** Full surrounding text, for URL-novelty checks. */
   contextText: string
 }
 
-/** Drop the longest exact overlap between the candidate's end and the suffix's start. */
 function trimSuffixOverlap(candidate: string, suffix: string): string {
   const max = Math.min(candidate.length, suffix.length)
   for (let k = max; k > 0; k--) {
@@ -366,7 +317,6 @@ function trimSuffixOverlap(candidate: string, suffix: string): string {
   return candidate
 }
 
-/** Keep at most `maxLines` non-empty lines; blank lines before/between them are preserved. */
 function clampLines(text: string, maxLines: number): string {
   const kept: string[] = []
   let content = 0
@@ -380,32 +330,23 @@ function clampLines(text: string, maxLines: number): string {
   return kept.join('\n').replace(/\s+$/, '')
 }
 
-/**
- * Normalize raw model output into at most two bounded lines and reject anything
- * that is not a clean prose continuation: blank, an echo of the line above or the
- * suffix, an explanation, a new URL, a structural block on the current line, or
- * secret-looking text. Suffix overlap is trimmed before rejection.
- */
 export function postprocess(raw: string, ctx: PostprocessContext): string {
   let out = stripWrappers(raw)
-    .replace(/<NL>/gi, '\n') // the model's explicit next-line token
-    .replace(/\s+$/, '') // trimEnd; a leading newline is meaningful (continue on the next line)
-    .replace(/\n{3,}/g, '\n\n') // at most one blank line between the two lines
+    .replace(/<NL>/gi, '\n')
+    .replace(/\s+$/, '') // only the end: a leading newline has a meaning
+    .replace(/\n{3,}/g, '\n\n')
 
-  // Keep at most MAX_SUGGESTION_LINES non-empty lines (current line + next line/block).
   out = clampLines(out, MAX_SUGGESTION_LINES)
   if (out.length > MAX_SUGGESTION_CHARS) out = out.slice(0, MAX_SUGGESTION_CHARS)
   if (!out.trim()) return ''
 
-  // Remove text the suffix already supplies; reject if nothing remains.
   out = trimSuffixOverlap(out, ctx.afterText)
   if (!out.trim()) return ''
 
   const head = out.split('\n', 1)[0]
   const trimmed = out.trim()
 
-  // A structural marker is only wrong on the current line; on a new line it is a
-  // valid continuation (next bullet, next heading) — which is the point of this feature.
+  // On a new line, a list item or a heading is a valid continuation.
   if (head.trim() && STRUCTURAL_START_RE.test(head)) return ''
 
   if (ctx.lineAbove && (trimmed === ctx.lineAbove || head.trim() === ctx.lineAbove)) return ''
@@ -433,8 +374,6 @@ function lastNonEmptyLine(text: string): string {
   return ''
 }
 
-// --- Completion cache (LRU + TTL) ---
-
 interface CacheEntry {
   result: { prediction: string; model: string }
   expires: number
@@ -460,7 +399,7 @@ function cacheGet(key: string): { prediction: string; model: string } | null {
     completionCache.delete(key)
     return null
   }
-  completionCache.delete(key) // LRU: re-insert as most-recent
+  completionCache.delete(key)
   completionCache.set(key, entry)
   return entry.result
 }
@@ -474,7 +413,6 @@ function cacheSet(key: string, result: { prediction: string; model: string }, tt
   }
 }
 
-/** Clear the completion cache (test isolation). */
 export function clearCompletionCache(): void {
   completionCache.clear()
 }
@@ -483,10 +421,6 @@ export function isAutocompleteEnabled(): boolean {
   return !!process.env.GROQ_API_KEY
 }
 
-/**
- * Parse model list from env vars.
- * Priority: AUTOCOMPLETE_MODELS (comma-separated) > AUTOCOMPLETE_MODEL (single) > defaults.
- */
 export function resolveAutocompleteModels(): string[] {
   const single = process.env.AUTOCOMPLETE_MODEL
   return parseModelEnv(process.env.AUTOCOMPLETE_MODELS) ?? (single ? [single] : DEFAULT_MODELS)
@@ -496,12 +430,6 @@ export function getAutocompleteModel(): string {
   return resolveAutocompleteModels()[0]
 }
 
-/**
- * Produce a Markdown prose continuation for the cursor between `prefix` and
- * `suffix`. Returns an empty prediction WITHOUT calling the model for
- * non-markdown paths, likely-secret paths, and cursor-inside-fenced-code.
- * Tries each model in order until one yields an acceptable completion.
- */
 export async function complete(
   prefix: string,
   suffix: string,
@@ -510,7 +438,6 @@ export async function complete(
 ): Promise<{ prediction: string; model: string }> {
   const empty = { prediction: '', model: '' }
 
-  // Guards: never call the model for these.
   if (!isMarkdownPath(filePath)) return empty
   if (isLikelySecretPath(filePath)) return empty
   if (isInsideFence(prefix)) return empty
@@ -535,8 +462,7 @@ export async function complete(
     const key = cacheKey(model, prefix, suffix, ctx.headingPath)
     const cached = cacheGet(key)
     if (cached) {
-      // A cached non-empty result for this model wins; a cached empty means
-      // "this model had nothing" — skip it without re-querying.
+      // A cached empty result: this model had nothing, so try the next one.
       if (cached.prediction) return cached
       continue
     }
@@ -566,10 +492,9 @@ export async function complete(
         cacheSet(key, result, CACHE_TTL_MS)
         return result
       }
-      // The model answered but produced nothing usable — cache the miss briefly.
       cacheSet(key, empty, EMPTY_CACHE_TTL_MS)
     } catch {
-      // Transient failure (rate limit, timeout) — do not cache; try next model.
+      // A rate limit or a timeout: do not cache it.
     }
   }
 

@@ -1,5 +1,4 @@
-/** Runs the installed `yaco`. Each call but one that wants text has `--json`, so a
- *  failure is an envelope with a code. */
+/** Each call but one that wants text has `--json`, so a failure is an envelope with a code. */
 
 import { spawn } from 'node:child_process'
 import type { Context } from 'hono'
@@ -15,7 +14,6 @@ export const ACCOUNT_NAME = /^[a-z0-9][a-z0-9._@+~-]*$/
 
 interface Failure { code: string; message: string; details?: unknown }
 
-/** A `yaco` command that failed with its own error envelope. */
 export class YacoCommandError extends Error {
   readonly code: string
   /** The message of the CLI, without the command around it. */
@@ -42,7 +40,7 @@ export function parseFailure(stderr: string): Failure | null {
 
 interface SpawnOptions { input?: string; cwd?: string }
 
-/** The stdout of a command. A failure rejects with `exit <code>: <stderr>`. */
+/** A failure rejects with `exit <code>: <stderr>`. */
 export async function spawnOutput(cmd: string, args: string[], timeoutMs: number, { input = '', cwd }: SpawnOptions = {}): Promise<string> {
   const childEnv = await buildChildProcessEnv()
   return new Promise((resolve, reject) => {
@@ -67,7 +65,7 @@ export async function spawnOutput(cmd: string, args: string[], timeoutMs: number
   })
 }
 
-/** Run `yaco <args>`, which has `--json`, and return the `data` of its envelope. */
+/** `args` must have `--json`. */
 export async function runYacoJson(args: string[], timeoutMs: number, options?: SpawnOptions): Promise<unknown> {
   const what = args.slice(0, 2).join(' ')
   let raw: string
@@ -94,8 +92,7 @@ const STATUS_BY_CODE: Record<string, 400 | 404 | 409 | 429> = {
 
 export const statusOf = (error: YacoCommandError) => STATUS_BY_CODE[error.code] ?? 500
 
-/** The HTTP answer for anything `runYacoJson` threw. A CLI error keeps its
- *  code in the body so the UI can tell LOCK from CONFLICT. */
+/** A CLI error keeps its code in the body so that the UI can tell LOCK from CONFLICT. */
 export function failFromCliError(c: Context, error: unknown): Response {
   if (error instanceof YacoCommandError) {
     return fail(c, statusOf(error), error.reason, { code: error.code })

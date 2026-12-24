@@ -1,5 +1,4 @@
-/** The first prompt of a session that goes on with the work of another one. It names the
- *  transcript and does not contain it: the new agent reads what it needs. */
+/** It names the transcript and does not contain it: the new agent reads what it needs. */
 
 import { stat } from 'node:fs/promises'
 import { readChatPage } from 'yaco-cli/core/agent/transcript'
@@ -11,10 +10,10 @@ export const QUOTE_MAX_BYTES = 3000
 /** One turn can fill many pages. The transcript has what these do not reach. */
 const MAX_PAGES = 5
 
-/** Bytes of a character in a single-quoted shell argument, where `'` becomes `'\''`. */
+/** In a single-quoted shell argument, `'` becomes `'\''`. */
 const shellBytes = (char: string): number => char === "'" ? 4 : Buffer.byteLength(char)
 
-/** `text` as a Markdown quote that is at most QUOTE_MAX_BYTES long in the command. */
+/** At most QUOTE_MAX_BYTES long in the command. */
 export function quoteBlock(text: string): string {
   // eslint-disable-next-line no-control-regex -- an argument cannot have a NUL, and no other one has a use here
   const printable = text.trim().replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '')
@@ -41,8 +40,7 @@ interface Conversation {
 /** The session changed its log file while its pages were read. */
 export class TranscriptChanged extends Error {}
 
-/** The last prompt and the last answer, without the branches that a rewind left. Null when
- *  the pages are not all of one log. */
+/** Without the branches that a rewind left. Null when the pages are not all of one log. */
 async function readPages(state: AgentSessionState): Promise<Conversation | null> {
   const found: Conversation = { log: null, folder: null }
   let logId: string | null = null

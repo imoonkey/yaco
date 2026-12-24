@@ -2,12 +2,9 @@ import { execFile, type ExecFileException } from 'child_process'
 import { plantedRepositoryError } from 'yaco-cli/core/worktree'
 import { GIT_COMMAND_TIMEOUT_MS, GIT_MAX_BUFFER } from './constants'
 
-/** Folder and environment of each git command that only reads. Throws when git would take
- *  a folder that only looks like a git directory for the repository.
- *
- *  Without `GIT_OPTIONAL_LOCKS` `git status` and `git diff` take `index.lock` to refresh
- *  the index, and a commit that runs at the same time in that checkout fails. `git diff`
- *  obeys only the config. `safe.bareRepository` is the check of git itself. */
+/** GIT_OPTIONAL_LOCKS: else `git status` takes `index.lock`, and a commit at the same time fails;
+ * `git diff` obeys only the config. The check stops a folder that only looks like a git
+ * directory. -> See: doc/main/app/security.md */
 function gitReadOptions(cwd: string): { cwd: string; env: NodeJS.ProcessEnv } {
   const error = plantedRepositoryError(cwd)
   if (error) throw new Error(error)
@@ -26,8 +23,7 @@ function gitReadOptions(cwd: string): { cwd: string; env: NodeJS.ProcessEnv } {
   }
 }
 
-/** The most git processes that the server runs at a time, and of them in one folder: a slow
- *  repo must not hold the others. */
+/** A slow repo must not hold the others. */
 const MAX_PROCESSES = 12
 const MAX_PER_FOLDER = 4
 let running = 0
@@ -54,15 +50,15 @@ function freeSlot(cwd: string): void {
 }
 
 export interface GitRead {
-  /** What git wrote, also when it failed. */
+  /** Also when it failed. */
   stdout: string
   error: ExecFileException | null
-  /** The run time of git, without the wait for a slot. */
+  /** Without the wait for a slot. */
   ms: number
 }
 
-/** Run a git command that only reads. All git processes of the server start here. It rejects
- *  only for a folder that is no real repository. */
+/** Every git process that only reads starts here. It rejects only for a folder that is no real
+ * repository. */
 export async function readGit(
   cwd: string, args: string[], { timeout = GIT_COMMAND_TIMEOUT_MS, maxBuffer = GIT_MAX_BUFFER } = {},
 ): Promise<GitRead> {

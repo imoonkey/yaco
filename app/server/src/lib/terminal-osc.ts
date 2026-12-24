@@ -70,8 +70,8 @@ export class TerminalOscColorResponder {
     private palette: TerminalPalette,
   ) {}
 
-  /** Use `palette` from now on. Returns the input that makes the program ask for it, or
-   *  '' when the program did not ask for theme reports. */
+  /** Returns the input that makes the program ask for the colors, or '' when it did not ask for
+   * theme reports. */
   updatePalette(palette: TerminalPalette): string {
     this.palette = palette
     if (!this.reportsTheme) return ''
@@ -99,9 +99,8 @@ export class TerminalOscColorResponder {
       rest = rest.slice(match.index + match.query.length)
     }
 
-    // Hold any possible query prefix at the chunk boundary. A bare ESC is a
-    // valid prefix, so Codex chunks ending exactly on ESC are delivered after
-    // the next chunk confirms whether this is an OSC color query.
+    // A query can be cut at the end of a chunk. A single ESC at the end also waits for the next
+    // chunk.
     const pending = longestQueryPrefixSuffix(output)
     if (pending) {
       this.pending = pending

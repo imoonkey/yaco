@@ -1,8 +1,7 @@
 const MAX_CHARS = 256
 
-/** The repo-relative path that a prompt names: undefined when there is none, null when it is
- *  not acceptable. `allowed` matches a whole path of the characters that cannot inject prompt
- *  text; it must not have a control character, a backslash or a colon. */
+/** Undefined when there is none, null when it is not acceptable. `allowed` keeps text out of the
+ * prompt that could change it: no control character, no backslash, no colon. */
 export function promptFilePath(value: unknown, allowed: RegExp): string | null | undefined {
   if (value === undefined) return undefined
   if (typeof value !== 'string') return null

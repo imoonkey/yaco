@@ -10,8 +10,8 @@ export function shareRunning<T>(running: Map<string, Promise<T>>, key: string, r
 
 export type Runs<T> = Map<string, { running: Promise<T>; next: Promise<T> | null }>
 
-/** One `run` at a time for each key. Callers during a run share one more run after it, so
- *  each caller gets the result of a run that started after its call. */
+/** One `run` at a time for each key. Callers during a run share one more run after it, so each
+ * caller gets the result of a run that started after its call. */
 export function shareNext<T>(runs: Runs<T>, key: string, run: () => Promise<T>): Promise<T> {
   const current = runs.get(key)
   if (current) {

@@ -13,8 +13,6 @@ let reconcileTimer: ReturnType<typeof setTimeout> | null = null
 let lastSessionSnapshot = ''
 
 export function startSessionReconciler(): void {
-  // Run first reconcile immediately to populate the snapshot cache, then schedule
-  // recurring. Intentionally not awaited — runs in background.
   void reconcile()
 }
 
@@ -22,11 +20,8 @@ export function stopSessionReconciler(): void {
   if (reconcileTimer) { clearTimeout(reconcileTimer); reconcileTimer = null }
 }
 
-/** 60s liveness GC + safety net. `fetchAllSessionsFromCli` is the app's single
- *  mutation point: `--reconcile` GCs confirmed-dead tombstones (crash-safe — a
- *  `crashed` tombstone is preserved), cleans orphan breadcrumbs, and persists
- *  stale-status corrections. We then emit a `sessions` refresh iff the snapshot
- *  drifted, covering any missed fs-watch event. */
+/** The one read that also repairs state files, through the CLI. A refresh goes out only when the
+ * list changed, for a watcher event that was missed. */
 async function reconcile(): Promise<void> {
   let nextDelay = IDLE_RECONCILE_INTERVAL
 
@@ -35,7 +30,6 @@ async function reconcile(): Promise<void> {
     const allSessions = await fetchAllSessionsFromCli(projects)
     if (allSessions.some(isChanging)) nextDelay = PROCESSING_RECONCILE_INTERVAL
 
-    // Emit refresh only if the snapshot drifted (covers missed watcher events).
     const snapshot = JSON.stringify(allSessions)
     if (snapshot !== lastSessionSnapshot) {
       lastSessionSnapshot = snapshot
