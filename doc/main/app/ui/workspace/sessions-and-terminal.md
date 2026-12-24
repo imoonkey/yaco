@@ -188,7 +188,7 @@ The terminal component splits into two effects:
 2. On first connect for a session, client sends RIS (`\ec`) + DECTCEM show (`\e[?25h`) to clear stale screen content and reset terminal modes. The explicit cursor-show is needed because xterm.js RIS doesn't reset `isCursorHidden`.
 3. Server attaches a temporary node-pty client to the tmux session. Shell and agent scrollback is tmux-managed; the server no longer keeps a separate shell buffer.
 4. PTY output streamed to terminal via WebSocket
-5. User input sent to PTY via WebSocket (with modifier key application if active). External text insertion, including voice Insert into a terminal, sends `{ type: 'text-paste', data }`; the server validates the payload, loads it into a tmux buffer, and runs `paste-buffer -p` against the target pane without sending Enter. If tmux paste fails, Workflow falls back to the older raw input path so drafts are not silently lost.
+5. User input sent to PTY via WebSocket (with modifier key application if active). External text insertion, including voice Insert into a terminal, sends `{ type: 'text-paste', data }`; the server validates the payload, loads it into a tmux buffer, and runs `paste-buffer -p` against the target pane without sending Enter. If tmux paste fails, Workflow falls back to the older raw input path so drafts are not silently lost. While no socket is open, inserted text waits for the next one. Keys wait only while a socket connects; during a longer outage they are dropped.
 6. Resize events sent as `{ type: 'resize', cols, rows }`
 7. Server sends ping every 30s; dead connections (no pong) are terminated to release PTY FDs
 8. On PTY exit (session ended, `/exit`): server sends close code **4001** → client detaches immediately, no reconnect

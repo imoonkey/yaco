@@ -237,19 +237,25 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     providerRef.current = resolvedProvider
   }, [resolvedProvider])
 
+  // Input that waits for the socket. A paste waits for as long as the session is shown.
+  // Keys wait only while a socket connects: after a longer outage the screen is not the
+  // one that they were meant for.
+  const heldInputRef = useRef<{ type: 'input' | 'text-paste'; data: string }[]>([])
+  const transmit = useCallback((type: 'input' | 'text-paste', data: string) => {
+    const state = wsRef.current?.readyState
+    if (state === WebSocket.OPEN) wsRef.current!.send(JSON.stringify({ type, data }))
+    else if (type === 'text-paste' || state === WebSocket.CONNECTING) heldInputRef.current.push({ type, data })
+  }, [])
+
   const sendInput = useCallback((data: string) => {
     onInteractRef.current?.()
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: 'input', data }))
-    }
-  }, [])
+    transmit('input', data)
+  }, [transmit])
 
   const pasteText = useCallback((data: string) => {
     onInteractRef.current?.()
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: 'text-paste', data }))
-    }
-  }, [])
+    transmit('text-paste', data)
+  }, [transmit])
 
   const resolveKeyBarInput = useCallback((key: TerminalKeyBarKey, fallback: string) => {
     const mods = modifiersRef.current
@@ -457,12 +463,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       if (mods.ctrl || mods.shift || mods.meta) {
         const out = applyModifiers(data, mods)
         setModifiers({ ctrl: false, shift: false, meta: false })
-        if (out === null) return
-        if (wsRef.current?.readyState === WebSocket.OPEN) {
-          wsRef.current.send(JSON.stringify({ type: 'input', data: out }))
-        }
-      } else if (wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify({ type: 'input', data }))
+        if (out !== null) transmit('input', out)
+      } else {
+        transmit('input', data)
       }
     })
 
@@ -480,16 +483,15 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       }
       imeInputHandled = false
       setTimeout(() => {
-        if (!imeInputHandled && visibleRef.current && ie.data && wsRef.current?.readyState === WebSocket.OPEN) {
+        if (!imeInputHandled && visibleRef.current && ie.data) {
           onInteractRef.current?.() // CJK/IME input → pin a previewed terminal
           const mods = modifiersRef.current
           if (mods.ctrl || mods.shift || mods.meta) {
             const out = applyModifiers(ie.data, mods)
             setModifiers({ ctrl: false, shift: false, meta: false })
-            if (out === null) return
-            wsRef.current!.send(JSON.stringify({ type: 'input', data: out }))
+            if (out !== null) transmit('input', out)
           } else {
-            wsRef.current!.send(JSON.stringify({ type: 'input', data: ie.data }))
+            transmit('input', ie.data)
           }
         }
       }, 0)
@@ -582,7 +584,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       term.dispose()
       termRef.current = null
     }
-  }, [containerReady])
+  }, [containerReady, transmit])
 
   // --- Effect 2: WebSocket lifecycle with reconnection ---
   useEffect(() => {
@@ -632,6 +634,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
           term!.write('\x1bc\x1b[?25h')
         }
         ws.send(JSON.stringify({ type: 'resize', cols: term!.cols, rows: term!.rows }))
+        for (const input of heldInputRef.current.splice(0)) ws.send(JSON.stringify(input))
         // Reset fail counter once connection is stable
         stableTimer = setTimeout(() => { failCount = 0 }, STABLE_MS)
       }
@@ -649,6 +652,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         // A pane that was hidden and shown again can have its next socket already.
         if (disposed || wsRef.current !== ws) return
         if (stableTimer) { clearTimeout(stableTimer); stableTimer = null }
+        heldInputRef.current = heldInputRef.current.filter(input => input.type === 'text-paste')
         // 4001 = PTY exited (session ended) — detach immediately, no reconnect
         if (event.code === 4001) {
           onDisconnectRef.current?.()
@@ -732,6 +736,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         ws.close()
       }
       wsRef.current = null
+      heldInputRef.current = []
     }
   }, [sessionName, containerReady, projectName])
 

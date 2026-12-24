@@ -53,7 +53,7 @@ Flow:
 1. Validate origin against allowlist
 2. Validate session name against `[a-zA-Z0-9_.-]+`
 3. Parse `cols`, `rows`, and validated attach-time terminal palette params (`fg`, `bg`, `cursor`)
-4. Call `attachSession(name, cols, rows)` to get a PTY handle. `attachSession` calls `assertCanSpawn()` from `pty-capacity.ts` and spawns a new `tmux attach-session` client for shell and agent sessions alike
+4. Call `attachSession(name, cols, rows)` to get a PTY handle. `attachSession` calls `assertCanSpawn()` from `pty-capacity.ts` and spawns a new `tmux attach-session` client for shell and agent sessions alike. The socket is paused until the handlers of steps 9–12 are there, so input that arrives during the attach is not lost
 5. Each socket owns one `TerminalConnection` record; `cleanupConnection()` is the single path that disposes subs, calls `releaseSession()`, and removes the record — `proc.onExit`, `ws.on('close')`, `ws.on('error')`, and shutdown all route through it
 6. Subscribe to PTY output on the microtask that resumes the `await attachSession(...)`. That still precedes every PTY I/O turn, so tmux's attach repaint (~30ms after the spawn) and its capability queries land on this subscription. `attachSession` guarantees the gap by awaiting nothing between `pty.spawn()` and its return; there is no startup buffer, and no scrollback either — shell and agent scrollback is tmux-managed. -> See: [libs.md#terminalts-460-lines](./libs.md#terminalts-460-lines)
 7. For Codex sessions, build a server-side OSC color responder from the trusted agent state file (`provider === 'codex'`) and attach-time palette

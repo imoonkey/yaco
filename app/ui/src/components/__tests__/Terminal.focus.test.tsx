@@ -551,3 +551,60 @@ describe('Key bar arrows with a modifier', () => {
     expect(inputs).toEqual([{ type: 'input', data: sequence }])
   })
 })
+
+describe('Input while the socket is not open', () => {
+  const sent = () => wsSends.map(s => JSON.parse(s)).filter(m => m.type !== 'resize').map(m => `${m.type}:${m.data}`)
+  const open = () => {
+    const ws = wsInstances.at(-1)!
+    ws.readyState = 1
+    ws.onopen?.(new Event('open'))
+  }
+  const close = () => {
+    const ws = wsInstances.at(-1)!
+    ws.readyState = 3
+    ws.onclose?.({ code: 1006 } as CloseEvent)
+  }
+  const pressLeft = () => fireEvent.click(screen.getByLabelText('Left arrow'))
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+    vi.useFakeTimers()
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('keys and a paste wait while it connects, in their order', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" />)
+    wsInstances[0].readyState = 0
+    pressLeft()
+    rerender(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={1} />)
+    pressLeft()
+    expect(sent()).toEqual([])
+    open()
+    expect(sent()).toEqual(['input:\x1bOD', 'text-paste:dictated', 'input:\x1bOD'])
+  })
+
+  it('after a drop only the paste waits for the next socket', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" />)
+    close()
+    pressLeft()
+    rerender(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={1} />)
+    while (wsInstances.length === 1) vi.advanceTimersToNextTimer()
+    wsInstances[1].readyState = 0
+    pressLeft()
+    close()
+    while (wsInstances.length === 2) vi.advanceTimersToNextTimer()
+    open()
+    expect(sent()).toEqual(['text-paste:dictated'])
+  })
+
+  it('a paste for one session does not reach the next one', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" />)
+    close()
+    rerender(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={1} />)
+    rerender(<Terminal sessionName="session-b" sendText="dictated" sendTextKey={1} />)
+    open()
+    expect(sent()).toEqual([])
+  })
+})
