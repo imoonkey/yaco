@@ -26,9 +26,8 @@ const HORIZON = 8 * 1024 * 1024;
 const isPrompt = ({ contents }: LogRecord): boolean => contents.some(({ kind }) => kind === "user");
 const isFirstPrompt = (record: LogRecord): boolean => record.startsFirstTurn === true && isPrompt(record);
 
-/** Gives some of the records before the last ones, or none at the start of the log. It
- *  takes none after the first one that starts before `until`. */
-export type ReadOlder = (until: number) => Promise<LogRecord[]>;
+/** Gives some of the records before the last ones, or none at the start of the log. */
+export type ReadOlder = () => Promise<LogRecord[]>;
 
 /** The context of each record of `page`. Records are the newest first, here and from
  *  `readOlder`. */
@@ -36,8 +35,8 @@ export async function contextsOf(page: LogRecord[], readOlder: ReadOlder): Promi
   const log = [...page];
 
   /** False at the start of the log. */
-  async function readMore(until: number): Promise<boolean> {
-    const older = await readOlder(until);
+  async function readMore(): Promise<boolean> {
+    const older = await readOlder();
     for (const record of older) log.push(record);
     return older.length > 0;
   }
@@ -45,7 +44,7 @@ export async function contextsOf(page: LogRecord[], readOlder: ReadOlder): Promi
   /** The nearest record before the one at `index` that passes, within the horizon. */
   async function findBefore(index: number, test: (record: LogRecord) => boolean): Promise<LogRecord | undefined> {
     const end = log[index]!.offset - HORIZON;
-    for (let i = index + 1; i < log.length || (await readMore(end)); i++) {
+    for (let i = index + 1; i < log.length || (await readMore()); i++) {
       if (log[i]!.offset < end) return undefined;
       if (test(log[i]!)) return log[i];
     }
@@ -68,7 +67,7 @@ export async function contextsOf(page: LogRecord[], readOlder: ReadOlder): Promi
   let command = 0;
   async function commandCwd(index: number): Promise<string | null | undefined> {
     const end = log[index]!.offset - HORIZON;
-    for (command = Math.max(command, index + 1); command < log.length || (await readMore(end)); command++) {
+    for (command = Math.max(command, index + 1); command < log.length || (await readMore()); command++) {
       const { offset, cwd } = log[command]!;
       if (offset < end) return null;
       if (typeof cwd === "string") return cwd;

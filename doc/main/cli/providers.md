@@ -474,10 +474,10 @@ whole lines; its counts are those of the whole change.
 
 **Context.** What a record means can depend on records before it, on an older page.
 `transcript-context.ts` finds that in the log, so each item says it whole and pages join
-in any order. It reads back from the page until it has the answer: a few records as a rule,
-8 MB before the record at most, and the record that starts before that. The limit counts from the record, so each
-read says the same of it. An item whose prompt or folder is farther back is shown, and says
-that its folder is not known.
+in any order. It looks back from the item until it has the answer: a few records as a rule,
+8 MB at most. The limit counts from the item, so each read says the same of it. An item
+whose prompt is farther back is shown, and one whose folder is farther back says that it is
+not known.
 
 **Left branches (Claude).** The log is a tree. A prompt that was taken back with Escape
 before any output, or rewound with a double Escape, stays in it, with all that came of it.

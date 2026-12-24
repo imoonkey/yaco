@@ -1,7 +1,8 @@
 /** Paging tests for `readChatPage`: byte ranges, joins, fallbacks, log lookup. */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PENDING_SESSION_ID, type SessionState } from "../../src/lib/core/agent/model.ts";
@@ -277,20 +278,54 @@ describe("log lookup", () => {
     expect((await read({ after: poll.end }, codex)).items.at(-1)!.folder).toBeUndefined();
   });
 
-  it("says that the folder of a Codex text is not known when the last command is too far back", async () => {
+  describe("the folder of a Codex text whose last command is far back", () => {
     const codex = session({ provider: "codex" });
     const line = (item: object) => `${JSON.stringify({ type: "event_msg", payload: { type: "item_completed", item: { id: "i", ...item } } })}\n`;
-    const run = line({ type: "CommandExecution", command: ["ls"], cwd: `${CWD}/doc`, exit_code: 0 });
-    const say = line({ type: "AgentMessage", content: [{ type: "Text", text: "x" }] });
-    const dir = join(home, ".codex", "sessions", "2026", "12", "14");
-    mkdirSync(dir, { recursive: true });
-    const file = join(dir, `rollout-2026-12-14T01-00-00-${SESSION_ID}.jsonl`);
-    const folders = async (text: string) => { writeFileSync(file, text); return (await read(undefined, codex)).items.filter((i) => i.kind === "assistant").map((i) => i.folder); };
-    expect(await folders(run + say + noise(MB).repeat(9) + say + say)).toEqual([null, null]);
-    expect(await folders(run + say + noise(MB).repeat(4) + say + noise(MB).repeat(3) + say)).toEqual(["doc", "doc", "doc"]);
-    expect(await folders(noise(MB).repeat(2) + say)).toEqual([undefined]);
-    // Many short records: more than a call can have arguments.
-    expect(await folders(run + "{}\n".repeat(180_000) + say)).toEqual(["doc"]);
+    const RUN = line({ type: "CommandExecution", command: ["ls"], cwd: `${CWD}/doc`, exit_code: 0 });
+    const SAY = line({ type: "AgentMessage", content: [{ type: "Text", text: "x" }] });
+    /** A record of `bytes` in all. */
+    const filler = (bytes: number) => noise(bytes - noise(0).length);
+    const write = (text: string): void => {
+      const dir = join(home, ".codex", "sessions", "2026", "12", "14");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, `rollout-2026-12-14T01-00-00-${SESSION_ID}.jsonl`), text);
+    };
+    const foldersOf = ({ items }: ChatPage) => items.filter((i) => i.kind === "assistant").map((i) => i.folder);
+
+    it.each<[string, string, (string | null | undefined)[]]>([
+      ["beyond the horizon", RUN + SAY + noise(MB).repeat(9) + SAY + SAY, [null, null]],
+      ["within it, from text to text", RUN + SAY + noise(MB).repeat(4) + SAY + noise(MB).repeat(3) + SAY, ["doc", "doc", "doc"]],
+      ["nowhere: that of the session", noise(MB).repeat(2) + SAY, [undefined]],
+      ["behind more records than a call can have arguments", `${RUN}${"{}\n".repeat(180_000)}${SAY}`, ["doc"]],
+    ])("%s", async (_name, text, expected) => {
+      write(text);
+      expect(foldersOf(await read(undefined, codex))).toEqual(expected);
+    });
+
+    it("exactly at the horizon: the same in a poll and in a page", async () => {
+      const fill = filler(Math.floor((8 * MB) / 40)).repeat(39);
+      const text = RUN + fill + filler(8 * MB - fill.length);
+      write(text + SAY);
+      expect(foldersOf(await read({ after: text.length }, codex))).toEqual([null]);
+      expect(foldersOf(await read(undefined, codex))).toEqual([null]);
+    });
+
+    it("reads each part of the log about once, however many texts look for a command", async () => {
+      const older = RUN + filler(1024).repeat(9000);
+      write(older + SAY.repeat(3000));
+      const handle = await open(log, "a");
+      const reads = vi.spyOn(Object.getPrototypeOf(handle) as typeof handle, "read");
+      await handle.close();
+      try {
+        const page = await read({ after: older.length }, codex);
+        expect(new Set(foldersOf(page))).toEqual(new Set([null]));
+        const calls = reads.mock.calls as unknown as [Buffer, number, number][];
+        const bytes = calls.reduce((sum, [, , length]) => sum + length, 0);
+        expect(bytes).toBeLessThan(2.5 * page.end);
+      } finally {
+        reads.mockRestore();
+      }
+    });
   });
 
   describe("a log that is a tree", () => {

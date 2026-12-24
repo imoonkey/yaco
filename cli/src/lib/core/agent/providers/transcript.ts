@@ -61,6 +61,8 @@ export type ChatCursor = { before: number } | { after: number };
 const SPACE = 0x20;
 const CHUNK_BYTES = 256 * 1024;
 const PAGE_ITEMS = 60;
+/** Records read at first to find what a page depends on. */
+const FIRST_LOOK = 8;
 const SCAN_BYTES = 8 * 1024 * 1024;
 const FORWARD_MAX_BYTES = 4 * 1024 * 1024;
 
@@ -178,20 +180,19 @@ async function readForward(file: FileHandle, after: number, size: number, parse:
   return { records: records.reverse(), start: after, end: from + start };
 }
 
-/** Reads on from `start` toward byte 0. The answer is most often in the first records, so
- *  it begins with a few and takes more each time. */
+/** Reads on from `start` toward byte 0: first a few records, because the answer is most
+ *  often there, then a chunk each time. */
 function olderReader(file: FileHandle, start: number, parse: RecordParser): ReadOlder {
   let limit = start;
-  let batch = 8;
-  return async (until) => {
+  return async () => {
     const records: LogRecord[] = [];
-    while (records.length === 0 && limit > Math.max(until, 0)) {
+    const from = limit;
+    while (records.length === 0 && limit > 0) {
       const range = await scanBackward(file, limit, (bytes, offset) => {
         records.push(...parse(bytes, offset));
-        return records.length >= batch || offset < until;
+        return from === start ? records.length >= FIRST_LOOK : from - offset >= CHUNK_BYTES;
       });
       limit = range.start;
-      batch *= 4;
     }
     return records;
   };
