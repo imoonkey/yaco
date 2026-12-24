@@ -328,7 +328,7 @@ The read moved because it was the app's most expensive route: **181.6 ms → 28.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/search/:project/text` | Cross-file text search via ripgrep — streams NDJSON |
+| GET | `/api/search/:project/text` | Cross-file text search via ripgrep — streams NDJSON. A line over 500 characters is cut to the part around the match |
 
 **Query params:**
 - `q` (required) — search pattern

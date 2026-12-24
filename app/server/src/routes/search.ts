@@ -5,6 +5,10 @@ import { fail } from '../lib/response'
 
 const MATCH_CAP = 5000
 
+/** A result shows one row, so a longer line is cut to this many characters. */
+const LINE_CAP = 500
+const CHARS_BEFORE_MATCH = 100
+
 const HARD_IGNORE = ['.git', 'node_modules', 'dist', 'build']
 
 function isRgAvailable(): boolean {
@@ -90,9 +94,10 @@ app.get('/:project/text', withProject, async (c) => {
 
   let remainder = ''
 
-  rg.stdout.on('data', (chunk: Buffer) => {
+  rg.stdout.setEncoding('utf8')
+  rg.stdout.on('data', (chunk: string) => {
     if (killed) return
-    remainder += chunk.toString()
+    remainder += chunk
     const lines = remainder.split('\n')
     remainder = lines.pop()!
 
@@ -107,18 +112,23 @@ app.get('/:project/text', withProject, async (c) => {
           const submatches = data.submatches ?? []
           const lineText = data.lines?.text?.replace(/\n$/, '') ?? ''
 
+          let from = 0
           for (const sub of submatches) {
             matchCount++
             matchedFiles.add(filePath)
             // Send matched text so client can highlight by string match
             // instead of relying on byte offsets (which differ from JS string indices for non-ASCII)
-            const matchedText = sub.match?.text ?? ''
+            const fullMatch: string = sub.match?.text ?? ''
+            const at = Math.max(from, lineText.indexOf(fullMatch, from))
+            from = at + fullMatch.length
+            const start = lineText.length > LINE_CAP ? Math.max(0, at - CHARS_BEFORE_MATCH) : 0
+            const matchedText = fullMatch.slice(0, LINE_CAP - CHARS_BEFORE_MATCH)
             writeLine({
               type: 'match',
               file: filePath,
               line: lineNumber,
               matchedText,
-              text: lineText,
+              text: lineText.slice(start, start + LINE_CAP),
             })
           }
 
@@ -132,7 +142,7 @@ app.get('/:project/text', withProject, async (c) => {
             type: 'context',
             file: data.path?.text ?? '',
             line: data.line_number,
-            text: data.lines?.text?.replace(/\n$/, '') ?? '',
+            text: data.lines?.text?.replace(/\n$/, '').slice(0, LINE_CAP) ?? '',
           })
         }
       } catch {
