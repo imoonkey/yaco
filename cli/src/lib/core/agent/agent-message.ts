@@ -10,22 +10,26 @@ export interface AgentMessage {
   text: string;
 }
 
-const MARKED = /^<yaco-message from="([\w-]+)">\n([\s\S]*)\n<\/yaco-message>((?:\s*\[Image #\d+\])*)$/;
-/** Codex submits the messages that waited during a compaction as one. */
-const BETWEEN = /(?<=\n<\/yaco-message>)\s+(?=<yaco-message from="[\w-]+">\n)/;
+/** The marks of images come after the end tag. */
+const MARKED = /<yaco-message from="([\w-]+)">\n([\s\S]*?)\n<\/yaco-message>((?:\s*\[Image #\d+\])*)\s*/y;
 
+/** An end tag in the text gets a backslash, so the first one is always the end. */
 export const markAgentMessage = ({ from, text }: AgentMessage): string =>
-  `<yaco-message from="${from}">\n${text}\n</yaco-message>`;
+  `<yaco-message from="${from}">\n${text.replaceAll("</yaco-message>", "<\\/yaco-message>")}\n</yaco-message>`;
 
 /** The TUI runs it, but only when nothing comes before it. A path is none. */
 export const isSlashCommand = (text: string): boolean => /^\/[\w:.-]+(\s|$)/.test(text);
 
-/** The messages in a record, or null when it holds anything else: a mark that somebody
- *  quotes in a text is part of that text. The marks of images come after the end tag. */
+/** The messages in a record: Codex submits those that waited during a compaction as one.
+ *  Null when it holds anything else, such as text of the user before, between or after. */
 export function parseAgentMessages(record: string): AgentMessage[] | null {
-  const messages = record.trim().split(BETWEEN).map((part) => {
-    const [, from, text, images] = MARKED.exec(part) ?? [];
-    return from === undefined ? null : { from, text: `${text}${images}`.trim() };
-  });
-  return messages.every((message) => message !== null) ? messages : null;
+  const marks = record.trim();
+  const messages: AgentMessage[] = [];
+  for (let at = 0; at < marks.length; at = MARKED.lastIndex) {
+    MARKED.lastIndex = at;
+    const [, from, text, images] = MARKED.exec(marks) ?? [];
+    if (from === undefined) return null;
+    messages.push({ from, text: `${text!.replaceAll("<\\/yaco-message>", "</yaco-message>")}${images}`.trim() });
+  }
+  return messages.length > 0 ? messages : null;
 }

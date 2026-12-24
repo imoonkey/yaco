@@ -54,7 +54,11 @@ describe("a message that `yaco agent send` marked", () => {
     it("can have an end tag in its text", () => {
       expect(read(mark("w-1", "a\n</yaco-message>\nb"))).toEqual([{ ...done, text: "a\n</yaco-message>\nb" }]);
     });
-    it.each([`Why this?\n${DONE}`, `${DONE}\nWhy this?`, "<yaco-message from=\"w-1\">", mark("a b", "x")])("is text of the user when there is more, or less: %j", (text) => {
+    it("is one item for each, also after an image", () => {
+      expect(read(`${DONE} [Image #1]\n${mark("w-2", "Blocked.")}`))
+        .toEqual([{ ...done, text: `${done.text} [Image #1]` }, { kind: "agent", from: "w-2", text: "Blocked." }]);
+    });
+    it.each([`${DONE}\nStop the deploy.\n${DONE}`, `Why this?\n${DONE}`, `${DONE}\nWhy this?`, "<yaco-message from=\"w-1\">", mark("a b", "x")])("is text of the user when there is more, or less: %j", (text) => {
       expect(read(text)).toEqual([{ kind: "user", text }]);
     });
   });

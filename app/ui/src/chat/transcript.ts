@@ -287,6 +287,13 @@ export const withoutImages = (text: string) => text.replace(new RegExp(IMAGE_MAR
 const contentKey = (text: string): string =>
   `${text.split(IMAGE_MARK).length} ${withoutImages(text).replace(/\s+/g, ' ')}`
 
+/** The text that the user typed for this item, if it was the user. An `agent` item can be
+ *  the mark of one that the user pasted into the composer. */
+const typedText = (item: ChatItem): string | null => {
+  if (item.kind === 'agent') return `<yaco-message from="${item.from}">\n${item.text}\n</yaco-message>`
+  return item.kind === 'user' ? item.text : null
+}
+
 /** The text as the log will have it, but for the numbers of the images. */
 const asLogged = ({ text, images = [] }: SentMessage): string => text + ' [Image #0]'.repeat(images.length)
 
@@ -305,8 +312,10 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
   /** Messages before this index are settled by a record of several. */
   let joined = 0
   const uncovered = sent.findIndex(message => !isCovered(message, page))
-  const recordOf = (text: string, after: number) => page.items.find(item =>
-    item.kind === 'user' && offsetOf(item) >= after && contentKey(item.text) === contentKey(text))
+  const recordOf = (text: string, after: number) => page.items.find((item) => {
+    const typed = typedText(item)
+    return typed !== null && offsetOf(item) >= after && contentKey(typed) === contentKey(text)
+  })
 
   const open = sent.flatMap((message, i) => {
     if (i < joined) return []
