@@ -673,6 +673,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         // Only the answer to a `resize` is empty. Output can be from before a sleep, or it
         // can hold the answer back on a slow link: the wait starts again.
         const isAnswer = event.data === ''
+        const wasAttached = drawn
         if (!isAnswer) drawn = true
         if (answerTimer && wsRef.current === ws) {
           clearTimeout(answerTimer)
@@ -681,8 +682,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         }
         if (drawn && !attachedRef.current && wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
           attachedRef.current = true
+          // After a check of this socket the screen is still the one that the keys were meant for.
           for (const { type, data, at } of heldInputRef.current.splice(0)) {
-            if (type === 'text-paste' || Date.now() - at < HELD_KEY_MS) ws.send(JSON.stringify({ type, data }))
+            if (type === 'text-paste' || wasAttached || Date.now() - at < HELD_KEY_MS) ws.send(JSON.stringify({ type, data }))
           }
         }
         term!.write(typeof event.data === 'string' ? event.data : new Uint8Array(event.data))

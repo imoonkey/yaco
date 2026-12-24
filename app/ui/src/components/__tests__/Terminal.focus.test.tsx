@@ -819,6 +819,21 @@ describe('Input while the socket is not open', () => {
     expect(sent()).toEqual(['input:\x1bOD', 'text-paste:dictated', 'input:\x1bOD', 'input:\x1bOD'])
   })
 
+  it('keys that wait for the check of a good socket all arrive, also after a slow answer', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" />)
+    vi.advanceTimersByTime(0)
+    rerender(<Terminal sessionName="session-a" visible={false} />)
+    rerender(<Terminal sessionName="session-a" visible />)
+    pressLeft()
+    vi.advanceTimersByTime(4_000)
+    pressLeft()
+    expect(sent()).toEqual([])
+    message('')
+    expect(sent()).toEqual(['input:\x1bOD', 'input:\x1bOD'])
+    expect(wsInstances).toHaveLength(1)
+  })
+
   it('a paste survives an attach that the server refuses', async () => {
     const Terminal = await loadTerminal()
     const { rerender } = render(<Terminal sessionName="session-a" />)
