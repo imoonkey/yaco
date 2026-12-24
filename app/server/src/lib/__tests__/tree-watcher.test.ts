@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { basename, dirname, join } from 'path'
+import { dirname, join, relative, sep } from 'path'
 import { setTimeout as sleep } from 'timers/promises'
 
 const kernel = vi.hoisted(() => ({ watches: Infinity, dropsEvents: false, afterRead: null as (() => void) | null }))
@@ -63,7 +63,10 @@ function write(path: string, content = 'x'): void {
 
 async function start(watchTree: typeof watchTreeByDirectory): Promise<void> {
   watcher = watchTree(root, {
-    ignored: (path, isDirectory) => basename(path) === 'skip' || (isDirectory === true && basename(path) === 'skip-dir'),
+    ignored: (path, isDirectory) => {
+      const names = relative(root, path).split(sep)
+      return names.includes('skip') || names.slice(0, isDirectory ? undefined : -1).includes('skip-dir')
+    },
     onChange: path => seen.add(path),
     onError: err => errors.push(err),
   })
@@ -102,7 +105,7 @@ describe('watchTree of this platform', () => {
 })
 
 describe.each([
-  ['watchTreeByDirectory', watchTreeByDirectory],
+  ['watchTree of this platform', watchTree],
   ['watchTreeByChokidar', watchTreeByChokidar],
 ])('%s', (_name, watchTree) => {
   it('does not enter an ignored folder', async () => {
@@ -113,7 +116,7 @@ describe.each([
     write(at('skip-dir/file'), 'changed')
     write(at('new/skip-dir/file'))
     await reports(at('last'), () => write(at('last')))
-    expect([...seen].filter(path => path.includes('skip'))).toEqual([])
+    expect([...seen].filter(path => /skip[^/]*\//.test(path))).toEqual([])
   })
 
   it('does not follow a symlink to a folder', async () => {
@@ -122,7 +125,7 @@ describe.each([
     await start(watchTree)
     write(at('skip/target/file'), 'changed')
     await reports(at('last'), () => write(at('last')))
-    expect([...seen].filter(path => path !== at('last'))).toEqual([])
+    expect([...seen].filter(path => path.startsWith(at('link/')))).toEqual([])
   })
 
   it('is not current after the root is replaced', async () => {

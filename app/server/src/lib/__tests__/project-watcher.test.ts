@@ -185,6 +185,7 @@ describe('project-watcher agent session refreshes', () => {
     const lock = join(projectDir, '.yaco/plan/tasks/inbox/tasks.json.lock.d')
     mkdirSync(join(projectDir, '.yaco/plan/tasks/inbox'), { recursive: true })
     await startProjectWatchers(mock.projects)
+    await sleep(400) // FSEvents reports changes from just before the start
     mock.emitCalls = []
     mkdirSync(lock)
     writeFileSync(join(lock, 'owner'), '1')

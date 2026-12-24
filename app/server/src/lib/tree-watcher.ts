@@ -17,7 +17,8 @@ export interface TreeWatcher {
 }
 
 export interface TreeWatchOptions {
-  /** True for a path that is not reported and, for a directory, not entered.
+  /** True for a path that is not reported and, for a directory, not entered. It must also be
+   *  true for each path below such a directory: FSEvents reports them one by one.
    *  `isDirectory` is absent when the type is not known, for example after a delete. */
   ignored(path: string, isDirectory?: boolean): boolean
   /** A path was created, changed or deleted. One change can give more than one call. */
