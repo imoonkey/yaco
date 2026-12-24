@@ -546,13 +546,13 @@
   font-size: var(--text-ui-2xl);
 }
 .markdown-preview.chat-markdown :is(h3, h4, h5, h6) { font-size: var(--text-ui-xl); }
-.markdown-preview.chat-markdown :is(p, ul, ol, pre, blockquote, .table-scroll) { margin-bottom: 10px; }
-.markdown-preview.chat-markdown .chat-code { margin-bottom: 10px; }
+.markdown-preview.chat-markdown :is(p, ul, ol, pre, blockquote, .table-scroll) { margin-bottom: var(--chat-gap); }
+.markdown-preview.chat-markdown .chat-code { margin-bottom: var(--chat-gap); }
 .markdown-preview.chat-markdown .chat-code pre { margin-bottom: 0; }
 .markdown-preview.chat-markdown li :is(p, ul, ol) { margin-bottom: 4px; }
 .markdown-preview.chat-markdown :is(ul, ol) { padding-left: 1.6em; }
 .markdown-preview.chat-markdown pre { border-radius: 6px; }
-.markdown-preview.chat-markdown code { font-size: var(--text-ui-lg); }
+.markdown-preview.chat-markdown code { font-size: 0.93em; }
 .markdown-preview.chat-markdown pre code { padding: 10px 12px; font-size: var(--text-ui-md); line-height: var(--lh-normal); }
 .markdown-preview.chat-markdown > :first-child { margin-top: 0; }
 .markdown-preview.chat-markdown > :last-child { margin-bottom: 0; }
@@ -616,7 +616,12 @@
 .chat-composer textarea::placeholder { color: var(--sol-text-faint); }
 .chat-composer[data-disabled] textarea { color: var(--sol-text-disabled); cursor: not-allowed; }
 /* It covers the transcript and does not move it. `cqh` follows the keyboard of a phone. */
-.chat-view { container-type: size; }
+.chat-view { container-type: size; --chat-gap: 10px; }
+/* The text size of the terminal. A phone keeps the UI scale. */
+@media (pointer: fine) {
+  .chat-view { --text-ui-2xl: 14px; --text-ui-xl: 12px; --text-ui-lg: 12px; --chat-gap: 8px; }
+  .markdown-preview.chat-markdown { line-height: 18px; }
+}
 .chat-picker {
   position: absolute;
   z-index: 10;

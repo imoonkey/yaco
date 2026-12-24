@@ -27,8 +27,9 @@ app, the `yaco` CLI/runtime, and global agent configuration.
 - `cli/package.json` exports shared TypeScript primitives for app/server, and
   `app/server` imports all subpaths in process: `yaco-cli/core/paths`,
   `yaco-cli/core/task`, `yaco-cli/core/agent`,
-  `yaco-cli/core/agent/input-box`, `yaco-cli/core/agent/messages`,
-  `yaco-cli/core/agent/prompts`, `yaco-cli/core/agent/summaries`,
+  `yaco-cli/core/agent/input-box`, `yaco-cli/core/agent/live`,
+  `yaco-cli/core/agent/messages`, `yaco-cli/core/agent/prompts`,
+  `yaco-cli/core/agent/summaries`,
   `yaco-cli/core/agent/transcript`, `yaco-cli/core/agent/tmux-escape`,
   `yaco-cli/core/worktree`, `yaco-cli/core/result`, and
   `yaco-cli/core/errors`. What an entry may publish is a contract, not a

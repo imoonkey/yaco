@@ -10,6 +10,7 @@ import { ChatView, type ChatViewProps } from '../ChatView'
 import { DEFAULT_WORKSPACE_VOICE } from '../../workspace/context'
 import { dictate } from '../dictation'
 import { getChatSession, updateChatSession } from '../sessionStore'
+import type { LiveTurn } from '../live'
 import type { ChatItem, ChatPage } from '../transcript'
 
 const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadUrl: (name: string) => `/u/${name}` }))
@@ -30,17 +31,18 @@ const item = (offset: number, content: object) => ({ key: `${offset}:0`, ts: nul
 const user = (offset: number, text: string) => item(offset, { kind: 'user', text })
 const INFO = { kind: 'info', text: 'A line beside it' }
 const TURN_END = { kind: 'turn_end', durationMs: 20_000 }
+let live: LiveTurn | null
 let log: { items: ChatItem[]; start: number; end: number; logId: string | null }
 
 /** The server's rule, over `log`. */
 type Cursor = { after: number } | { before: number } | null
-async function servePage(_name: string, cursor: Cursor): Promise<ChatPage> {
+async function servePage(_name: string, cursor: Cursor): Promise<ChatPage & { live: LiveTurn | null }> {
   if (cursor && 'before' in cursor) {
-    return { logId: log.logId, start: 0, end: cursor.before, items: log.items.filter(i => parseInt(i.key) < cursor.before) }
+    return { live, logId: log.logId, start: 0, end: cursor.before, items: log.items.filter(i => parseInt(i.key) < cursor.before) }
   }
   const after = cursor && cursor.after <= log.end ? cursor.after : log.start
   return {
-    logId: log.logId, start: after, end: log.end,
+    live, logId: log.logId, start: after, end: log.end,
     items: log.items.filter(i => parseInt(i.key) >= after),
   }
 }
@@ -73,6 +75,7 @@ beforeEach(() => {
     disconnect() {}
   })
   updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, stoppedAt: null, stopping: false, held: null, choices: {}, unsureAnswer: null }))
+  live = null
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
   api.sendToSession.mockReset().mockResolvedValue(undefined)
@@ -138,7 +141,7 @@ describe('session status', () => {
   it('shows Working and Stop while it processes, but not after an interrupt', async () => {
     mount({ status: 'processing' })
     await tick()
-    expect(screen.getByRole('status').textContent).toBe('Working…')
+    expect(screen.getByRole('status').textContent).toMatch(/^Working/)
     expect(button('Stop')).toBeTruthy()
     log = { ...log, items: [...log.items, item(10, { kind: 'interrupted' })], end: 20 }
     await tick(1000)
@@ -406,11 +409,11 @@ describe('a message that waits its turn', () => {
     log = { ...log, items: [...log.items, item(10, { kind: 'interrupted' })], end: 20 }
     mount({ status: 'processing' })
     await tick()
-    expect(screen.queryByText('Working…')).toBeNull()
+    expect(screen.queryByText(/^Working/)).toBeNull()
     type('/compact')
     enter()
     await tick()
-    expect(screen.getByText('Working…')).toBeTruthy()
+    expect(screen.getByText(/^Working/)).toBeTruthy()
     type('then run it')
     enter()
     await tick()
@@ -473,13 +476,13 @@ describe('a message that waits its turn', () => {
     fireEvent.click(button('Stop'))
     await tick()
     expect(screen.getByRole('alert').textContent).toMatch(/input box in Terminal holds unsent text/)
-    expect(screen.queryByText('Working…')).toBeNull()
+    expect(screen.queryByText(/^Working/)).toBeNull()
     log = { ...log, items: [...log.items, user(10, 'write a poem'), item(12, INFO), item(14, TURN_END)], end: 20 } // Logged after the Stop.
     await tick(4000)
     expect(screen.getByText('write a poem')).toBeTruthy()
-    expect(screen.queryByText('Working…')).toBeNull()
+    expect(screen.queryByText(/^Working/)).toBeNull()
     update({ status: 'processing', statusEnteredAt: 't1' })
-    expect(screen.getByText('Working…')).toBeTruthy()
+    expect(screen.getByText(/^Working/)).toBeTruthy()
     type('go on')
     enter()
     await tick()
@@ -1023,6 +1026,171 @@ describe('polling', () => {
     await tick()
     expect(screen.getByRole('button', { name: 'Ran 2 commands' })).toBeTruthy()
     expect(screen.getByText('out b')).toBeTruthy()
+  })
+})
+
+describe('what the agent does now', () => {
+  const NOW = Date.parse('2026-12-23T10:00:00.000Z')
+  const ago = (seconds: number) => new Date(NOW - seconds * 1000).toISOString()
+  const run = (id: string, detail: string) => ({ id, tool: 'Bash', detail, startedAt: ago(1) })
+  const turn = (seconds: number, ...tools: LiveTurn['tools']): LiveTurn => ({ turn: 'A', startedAt: ago(seconds), tools })
+  const row = () => screen.getByRole('status').textContent
+  const call = (offset: number, callId: string) => item(offset, { kind: 'tool', callId, action: 'run', name: 'Bash', summary: 's', input: 's' })
+  const busy = { status: 'processing', statusEnteredAt: ago(5) } as const
+  beforeEach(() => { vi.setSystemTime(NOW) })
+
+  it('is the time of the turn and the newest call, with the count of the others', async () => {
+    live = turn(83, run('a', 'npm test'), run('b', 'sleep 8; seq 1 30'))
+    mount(busy)
+    await tick()
+    expect(row()).toBe('Working 1:23· sleep 8; seq 1 30+1')
+    await tick(2000)
+    expect(row()).toContain('Working 1:25')
+  })
+
+  it('goes on from the start of the turn after a permission, also when the turn ends before the status', async () => {
+    live = turn(3723)
+    const { update } = mount(busy)
+    await tick()
+    expect(row()).toBe('Working 1:02:03')
+    update({ status: 'blocked', blockReason: 'permission', statusEnteredAt: ago(0) })
+    await tick()
+    expect(screen.queryByText(/^Working/)).toBeNull()
+    update({ ...busy, statusEnteredAt: ago(0) })
+    await tick()
+    expect(row()).toBe('Working 1:02:03')
+    live = null
+    signal('a-1')
+    await tick()
+    expect(row()).toBe('Working 1:02:03')
+    live = { ...turn(4), turn: 'B' }
+    signal('a-1')
+    await tick()
+    expect(row()).toBe('Working 0:04')
+  })
+
+  it('counts from the status when the hooks name no turn', async () => {
+    mount(busy)
+    await tick()
+    expect(row()).toBe('Working 0:05')
+  })
+
+  it('changes with no new item in the log, and is gone when the answer has none', async () => {
+    mount(busy)
+    await tick()
+    live = turn(5, run('a', 'npm test'))
+    signal('a-1')
+    await tick()
+    expect(row()).toContain('npm test')
+    live = null
+    signal('a-1')
+    await tick()
+    expect(row()).toBe('Working 0:05')
+  })
+
+  it('names the tool when the call has no detail', async () => {
+    live = turn(5, { ...run('a', ''), tool: 'wait_agent' })
+    mount(busy)
+    await tick()
+    expect(row()).toContain('· wait_agent')
+  })
+
+  it('is not changed by a page of older messages', async () => {
+    log = { ...log, start: 5, end: 10, items: [user(5, 'hello')] }
+    live = turn(5, run('a', 'npm test'))
+    mount(busy)
+    await tick()
+    live = null
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => {
+      if (cursor && 'before' in cursor) return servePage(name, cursor)
+      return new Promise(() => {}) // The read of newer items gives no answer.
+    })
+    act(() => nearStart(true))
+    await tick(100)
+    expect(api.fetchChatPage.mock.calls.some(([, cursor]) => cursor && 'before' in cursor)).toBe(true)
+    expect(row()).toContain('npm test')
+  })
+
+  it('starts empty after a switch, and is no part of what is kept', async () => {
+    live = turn(5, run('a', 'npm test'))
+    const { unmount } = mount(busy)
+    await tick()
+    expect(getChatSession('a-1').page).not.toHaveProperty('live')
+    unmount()
+    api.fetchChatPage.mockReturnValue(new Promise(() => {}))
+    mount(busy)
+    await tick()
+    expect(row()).toBe('Working…')
+  })
+
+  it('names no command when the pane comes back on the screen', async () => {
+    live = turn(5, run('a', 'npm test'))
+    const { update } = mount(busy)
+    await tick()
+    update(busy, { visible: false })
+    api.fetchChatPage.mockReturnValue(new Promise(() => {}))
+    update(busy, { visible: true })
+    await tick()
+    expect(row()).toBe('Working 0:05')
+  })
+
+  it('makes the group of the call say that it runs, until the log has its result', async () => {
+    log = { ...log, end: 40, items: [user(0, 'hello'), call(10, 'a'), item(20, { kind: 'tool_result', callId: 'a', text: '', isError: false }), call(30, 'b')] }
+    live = turn(5, run('b', 'npm test'))
+    mount(busy)
+    await tick()
+    expect(button('Ran 1 command, running 1')).toBeTruthy()
+    // The hook that ends it is late, or never comes, as for a call that was declined.
+    log = { ...log, end: 50, items: [...log.items, item(40, { kind: 'tool_result', callId: 'b', text: 'no', isError: true })] }
+    signal('a-1')
+    await tick()
+    expect(screen.getByText('Ran 1 command, requested 1 command')).toBeTruthy()
+    expect(row()).toBe('Working 0:05')
+  })
+
+  it('leaves no running call after an interrupt, which has no hook', async () => {
+    log = { ...log, end: 20, items: [user(0, 'hello'), call(10, 'a')] }
+    live = turn(5, run('a', 'npm test'))
+    mount(busy)
+    await tick()
+    expect(button('Running 1 command')).toBeTruthy()
+    log = { ...log, end: 30, items: [...log.items, item(20, { kind: 'interrupted' }), item(20, INFO)] }
+    signal('a-1')
+    await tick()
+    expect(button('Requested 1 command')).toBeTruthy()
+    expect(screen.queryByText(/npm test/)).toBeNull()
+  })
+
+  it('does not bring back the command of an interrupted turn with the next message', async () => {
+    log = { ...log, end: 30, items: [user(0, 'hello'), call(10, 'a'), { ...item(20, { kind: 'interrupted' }), ts: ago(2) }] }
+    live = turn(60, run('a', 'npm test'))
+    mount(busy)
+    await tick()
+    type('/compact')
+    enter()
+    await tick()
+    expect(row()).toBe('Working 0:05')
+    live = { ...turn(1, run('b', 'npm run build')), turn: 'B' }
+    signal('a-1')
+    await tick()
+    expect(row()).toBe('Working 0:01· npm run build')
+  })
+
+  it('reads back to the start of a call before it says that the call runs', async () => {
+    const at = (seconds: number, entry: ChatItem) => ({ ...entry, ts: ago(seconds) })
+    const all = [at(60, user(0, 'hello')), at(50, call(10, 'a')), at(49, item(20, { kind: 'tool_result', callId: 'a', text: 'no', isError: true })), at(9, user(30, 'more'))]
+    log = { ...log, start: 30, end: 40, items: all }
+    live = turn(60, { ...run('a', 'npm test'), startedAt: ago(50) }, { ...run('b', 'sleep 8'), startedAt: ago(8) })
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => {
+      if (cursor && 'before' in cursor) await new Promise(resolve => { setTimeout(resolve, 500) })
+      return servePage(name, cursor)
+    })
+    mount(busy)
+    await tick()
+    expect(row()).toBe('Working 1:00· sleep 8')
+    await tick(2000)
+    expect(api.fetchChatPage.mock.calls.filter(([, cursor]) => cursor && 'before' in cursor)).toHaveLength(1)
+    expect(row()).toBe('Working 1:02· sleep 8')
   })
 })
 

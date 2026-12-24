@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync, statSync } from "fs";
 import { join } from "path";
 import { sessionsDir } from "../paths/yaco-home.ts";
+import { runningToolsRoot } from "./live.ts";
+import { deleteRunningTools, moveRunningTools } from "./live-store.ts";
 import { withLockSync } from "../task/lock.ts";
 import type { SessionState } from "./model.ts";
 import { deletePrompts, movePrompts } from "./prompt-store.ts";
@@ -82,6 +84,7 @@ export function readState(handle: string): SessionState | null {
 export function deleteState(handle: string): void {
   const path = statePath(handle);
   if (existsSync(path)) unlinkSync(path);
+  deleteRunningTools(handle);
   deletePrompts(handle);
   cleanupBreadcrumbs(handle);
 }
@@ -160,12 +163,16 @@ function cleanupBreadcrumbs(handle: string): void {
   } catch { /* best effort */ }
 }
 
-/** Remove prompts and breadcrumbs whose state file no longer exists: a clean exit
- *  deletes only the state file, and a crash leaves them too. */
+/** Remove prompts, running tools and breadcrumbs whose state file no longer exists: a clean
+ *  exit deletes only the state file, and a crash leaves them too. */
 export function cleanupOrphans(): void {
-  if (existsSync(promptsRoot())) {
-    for (const handle of readdirSync(promptsRoot())) {
-      withStateLock(handle, () => { if (!existsSync(statePath(handle))) deletePrompts(handle); });
+  for (const root of [promptsRoot(), runningToolsRoot()]) {
+    for (const handle of existsSync(root) ? readdirSync(root) : []) {
+      withStateLock(handle, () => {
+        if (existsSync(statePath(handle))) return;
+        deletePrompts(handle);
+        deleteRunningTools(handle);
+      });
     }
   }
   const dir = sessionsRoot();
@@ -240,6 +247,7 @@ export function renameState(
   // deletes old file between tmux rename and state rename, leaving no file.
   state.handle = newHandle;
   writeState(state);
+  moveRunningTools(oldHandle, newHandle);
   movePrompts(oldHandle, newHandle);
 
   // Update breadcrumbs so any stale handle resolves to newHandle. Chain-safe:

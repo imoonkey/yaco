@@ -20,6 +20,7 @@ const groupId = (step: ToolStep) => `group ${keyOf(step)}`
 const stepId = (step: ToolStep) => `call ${keyOf(step)}`
 
 const FAILED = <span className="shrink-0" style={{ color: 'var(--sol-status-error)' }}>failed</span>
+const RUNNING = <span className="shrink-0" style={{ color: 'var(--sol-status-active)' }}>running</span>
 
 interface DetailProps {
   /** A call from this offset on can still get a result. */
@@ -28,18 +29,25 @@ interface DetailProps {
   render: (markdown: string) => string
 }
 
-type ToolGroupProps = { steps: ToolStep[]; disclosures: Disclosures } & DetailProps
+type ToolGroupProps = {
+  steps: ToolStep[]
+  /** The ids of the calls that run, of all groups. */
+  running: ReadonlySet<string>
+  disclosures: Disclosures
+} & DetailProps
+
+const runs = (step: ToolStep, running: ReadonlySet<string>): boolean => 'tool' in step && running.has(step.tool.callId)
 
 const sameStep = (a: ToolStep, b: ToolStep): boolean =>
   ('tool' in a && 'tool' in b ? a.tool === b.tool && a.result === b.result : keyOf(a) === keyOf(b))
 
 /** The steps are collected again for each new item of the list; their items stay. */
-function sameGroup({ steps: a, ...before }: ToolGroupProps, { steps: b, ...after }: ToolGroupProps): boolean {
-  return a.length === b.length && a.every((step, i) => sameStep(step, b[i]!))
+function sameGroup({ steps: a, running: ranBefore, ...before }: ToolGroupProps, { steps: b, running, ...after }: ToolGroupProps): boolean {
+  return a.length === b.length && a.every((step, i) => sameStep(step, b[i]!) && runs(step, ranBefore) === runs(b[i]!, running))
     && (Object.keys(after) as (keyof typeof after)[]).every(key => before[key] === after[key])
 }
 
-export const ToolGroup = memo(function ToolGroup({ steps, disclosures, ...detail }: ToolGroupProps) {
+export const ToolGroup = memo(function ToolGroup({ steps, running, disclosures, ...detail }: ToolGroupProps) {
   const failed = callsOf(steps).filter(call => call.result?.isError).length
   const only = steps.length === 1 ? steps[0]! : null
   return (
@@ -50,7 +58,7 @@ export const ToolGroup = memo(function ToolGroup({ steps, disclosures, ...detail
       disclosures={disclosures}
       label={(
         <>
-          <span className="shrink-0">{toolGroupLabel(steps)}</span>
+          <span className="shrink-0">{toolGroupLabel(steps, running)}</span>
           {only && 'tool' in only && only.tool.path && <FileFacts call={only} path={only.tool.path} />}
           {failed > 0 && <span className="shrink-0" style={{ color: 'var(--sol-status-error)' }}>{failed} failed</span>}
         </>
@@ -64,7 +72,7 @@ export const ToolGroup = memo(function ToolGroup({ steps, disclosures, ...detail
             testId="chat-tool-call"
             ids={[stepId(step)]}
             disclosures={disclosures}
-            label={<StepLabel step={step} />}
+            label={<StepLabel step={step} running={runs(step, running)} />}
           >
             <StepDetail step={step} {...detail} />
           </Disclosure>
@@ -73,7 +81,7 @@ export const ToolGroup = memo(function ToolGroup({ steps, disclosures, ...detail
   )
 }, sameGroup)
 
-function StepLabel({ step }: { step: ToolStep }) {
+function StepLabel({ step, running }: { step: ToolStep; running: boolean }) {
   if ('thought' in step) {
     return <><span className="shrink-0">Thought</span><Summary text={step.thought.text.split('\n')[0]!.replaceAll('**', '')} /></>
   }
@@ -85,6 +93,7 @@ function StepLabel({ step }: { step: ToolStep }) {
         ? <FileFacts call={step} path={tool.path} />
         : <><Summary text={tool.summary} />{result?.diff && <DiffCounts diff={result.diff} />}</>}
       {result?.isError && FAILED}
+      {running && RUNNING}
     </>
   )
 }

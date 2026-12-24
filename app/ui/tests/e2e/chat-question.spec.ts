@@ -63,7 +63,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await send(page).click()
         await expect(lastUser(page)).toHaveText('ANSWERED Large')
         await expect(card(page)).toHaveCount(0)
-        await expect(chat(page).getByRole('status').last()).toHaveText('Working…')
+        await expect(chat(page).getByRole('status').last()).toHaveText(/^Working/)
       })
 
       test('answers several questions at once, with own words', async ({ page }) => {

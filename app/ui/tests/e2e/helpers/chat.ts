@@ -120,9 +120,34 @@ export class FakeSession {
     appendFileSync(this.log, toLines(records))
   }
 
+  /** Run a hook of the agent, as its provider does: the command that `yaco install` sets
+   *  gets the payload on stdin. */
+  hook(event: string, turn: string, payload: object = {}): void {
+    execFileSync(process.execPath, [CLI, 'agent', 'hook-event', event], {
+      input: JSON.stringify({ session_id: this.sessionId, hook_event_name: event, [this.provider === 'claude' ? 'prompt_id' : 'turn_id']: turn, ...payload }),
+      env: { ...process.env, YACO_HOME: requireEphemeralHome() },
+    })
+  }
+
+  /** A command that runs, in the log and in the hooks. It returns what ends it. */
+  run(turn: string, command: string): { payload: object; end: () => void } {
+    const n = this.n++
+    const payload = { tool_name: 'Bash', tool_use_id: `${this.provider === 'claude' ? 'toolu' : 'item'}_${n}`, tool_input: { command } }
+    appendFileSync(this.log, toLines(RECORDS[this.provider].running(n, command)))
+    this.hook('PreToolUse', turn, payload)
+    return {
+      payload,
+      end: () => {
+        appendFileSync(this.log, toLines(RECORDS[this.provider].run(n, command, 'done').slice(this.provider === 'claude' ? 1 : 0)))
+        this.hook('PostToolUse', turn, payload)
+      },
+    }
+  }
+
   dispose(): void {
     execFileSync('tmux', ['kill-session', '-t', `=${this.name}`])
     rmSync(join(requireEphemeralHome(), 'sessions', `${this.name}.json`), { force: true })
+    rmSync(join(requireEphemeralHome(), 'running', this.name), { recursive: true, force: true })
     rmSync(join(requireEphemeralHome(), 'prompts', this.name), { recursive: true, force: true })
     for (const log of this.logs) rmSync(log, { force: true })
   }
