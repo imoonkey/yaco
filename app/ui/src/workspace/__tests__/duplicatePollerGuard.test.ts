@@ -139,7 +139,7 @@ describe('duplicate-poller / single-SSE guard', () => {
     cleanup()
     // Force the useSSE singleton's connection closed so the next test's first
     // consumer reopens it: getSource() reuses `source` only while its readyState
-    // !== CLOSED, so marking CLOSED guarantees a fresh 0 -> 1 next test.
+    // < CLOSING, so marking CLOSED guarantees a fresh 0 -> 1 next test.
     for (const es of esInstances) es.readyState = FakeWebSocket.CLOSED
     esInstances.length = 0
     vi.clearAllMocks()
