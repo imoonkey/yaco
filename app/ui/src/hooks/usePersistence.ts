@@ -380,6 +380,7 @@ function pruneEmptyBuckets(record: PersistedDraftsByWorktree): PersistedDraftsBy
 }
 
 type DraftId = { key: string; path: string }
+type StoredDraft = DraftId & { entry: PersistedDraftEntry }
 
 /** The longest value up to `max` characters that the browser takes for `key`. */
 function storageRoom(key: string, max: number): number {
@@ -399,14 +400,14 @@ function storageRoom(key: string, max: number): number {
 
 /** Write the record. When the storage is full, keep what fits: unsaved text before scroll
  *  positions, and the newest first. Returns the entries that did not fit. */
-function saveDrafts(project: string, record: PersistedDraftsByWorktree): DraftId[] {
+function saveDrafts(project: string, record: PersistedDraftsByWorktree): StoredDraft[] {
   const pruned = pruneEmptyBuckets(record)
   const all = JSON.stringify(pruned)
   if (store(draftsKey(project), all)) return []
 
   let room = storageRoom(draftsKey(project), all.length)
-  const kept: DraftChange[] = []
-  const dropped: DraftId[] = []
+  const kept: StoredDraft[] = []
+  const dropped: StoredDraft[] = []
   const entries = Object.entries(pruned)
     .flatMap(([key, files]) => Object.entries(files).map(([path, entry]) => ({ key, path, entry })))
     .sort((a, b) => Number(b.entry.draft != null) - Number(a.entry.draft != null) || b.entry.updatedAt - a.entry.updatedAt)
@@ -446,7 +447,9 @@ function draftChanges(
     const now: PersistedDraftEntry | undefined = to[key][path]
     const there: PersistedDraftEntry | undefined = stored[key]?.[path]
     const draft = now?.draft ?? null
-    const newText = draft !== (old?.draft ?? null) || (draft !== null && now?.baseRevision !== old?.baseRevision)
+    // A new revision of the file alone goes only to the same text.
+    const newText = draft !== (old?.draft ?? null)
+      || (draft !== null && now?.baseRevision !== old?.baseRevision && there?.draft === draft)
     const newLine = (now?.viewportLine ?? 1) !== (old?.viewportLine ?? 1)
     if (!newText && !newLine) return []
     const text = newText ? now : there
@@ -478,7 +481,7 @@ function draftChanges(
  * (The legacy primary `{ files }` blob shares the new record's key, so the merged
  *  write overwrites it in place — no separate key to retire, no resurrection path.)
  */
-export function commitDraftMigration(project: string, base: PersistedDraftsByWorktree): DraftId[] {
+export function commitDraftMigration(project: string, base: PersistedDraftsByWorktree): StoredDraft[] {
   const prefix = `${draftsKey(project)}:wt:`
   const legacyKeys: string[] = []
   for (let i = 0; i < localStorage.length; i++) {
@@ -516,10 +519,10 @@ export function usePersistence(projectName: string, projectPath: string) {
   /** The drafts of this window at its last save. */
   const savedDraftsRef = useRef(initialDraftsByWorktree)
   const lostTextRef = useRef('')
-  const noteSaved = useCallback((drafts: PersistedDraftsByWorktree, dropped: DraftId[]) => {
+  const noteSaved = useCallback((drafts: PersistedDraftsByWorktree, dropped: StoredDraft[]) => {
     // What did not fit counts as not saved, so the next flush tries it again.
     savedDraftsRef.current = without(drafts, dropped)
-    const lostText = dropped.filter(({ key, path }) => drafts[key]?.[path]?.draft != null).map(({ path }) => path).sort().join(', ')
+    const lostText = dropped.filter(({ entry }) => entry.draft !== null).map(({ path }) => path).sort().join(', ')
     if (lostText && lostText !== lostTextRef.current) {
       toast.error(`The browser storage is full. Save ${lostText}, or a reload loses the changes.`, { id: 'drafts-full' })
     }
@@ -531,7 +534,8 @@ export function usePersistence(projectName: string, projectPath: string) {
   // Commit the migration once at mount: persist the merged base and retire the legacy
   // per-worktree keys so an emptied-then-pruned bucket can never resurrect from them.
   useEffect(() => {
-    noteSaved(initialDraftsByWorktree, commitDraftMigration(projectName, initialDraftsByWorktree))
+    const dropped = commitDraftMigration(projectName, initialDraftsByWorktree)
+    if (dropped.length > 0) noteSaved(initialDraftsByWorktree, dropped)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

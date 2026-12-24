@@ -68,6 +68,24 @@ describe('two windows on one project', () => {
     expect(savedDrafts()['a.ts']).toMatchObject({ draft: 'v2', viewportLine: 40 })
   })
 
+  it('a new time of the file on disk keeps the new text of the other window', async () => {
+    const first = openWindow()
+    act(() => { first.result.current.openFileRouted('a.ts') })
+    type(first, 'v1')
+    first.unmount()
+    let answer = (_: Response) => {}
+    vi.stubGlobal('fetch', vi.fn((url: string) => new Promise<Response>(resolve => { if (url.includes('a.ts')) answer = resolve })))
+    const other = openWindow()
+    const answerOther = answer
+    const busy = openWindow()
+    type(busy, 'v2')
+    busy.unmount()
+    await act(async () => { answerOther(new Response(JSON.stringify({ content: 'v1', revision: 7 }))) })
+    act(() => { other.result.current.updateFileDraft('a.ts', 'v1') })
+    other.unmount()
+    expect(savedDrafts()['a.ts']?.draft).toBe('v2')
+  })
+
   it('a tab that closes in the other window keeps the new text', () => {
     const other = openWindow()
     act(() => { other.result.current.openFileRouted('a.ts') })
@@ -159,6 +177,17 @@ describe('full storage', () => {
     expect(Object.keys(savedDrafts()).length).toBeGreaterThan(9)
     flush(() => { result.current.updateFileDraft('59.ts', 'z'.repeat(300)) })
     expect(toastError).toHaveBeenCalledTimes(1)
+  })
+
+  it('names a file of the other window that leaves the storage', () => {
+    const { result, unmount } = openWindow()
+    const theirs = { draft: 'y'.repeat(300), baseRevision: 1, viewportLine: 1, updatedAt: 1 }
+    localStorage.setItem(draftsKey('p'), JSON.stringify({ '/p': { 'b.ts': theirs } }))
+    limitStorage(500)
+    act(() => { result.current.updateFileDraft('a.ts', 'x'.repeat(300)) })
+    unmount()
+    expect(Object.keys(savedDrafts())).toEqual(['a.ts'])
+    expect(toastError).toHaveBeenCalledWith(expect.stringContaining('b.ts'), expect.anything())
   })
 
   it('a selected worktree stays on screen', () => {
