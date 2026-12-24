@@ -70,6 +70,7 @@ export function SessionsPanel() {
   // Adapt the shared sessions resource to the SessionsMgr shape the (unchanged)
   // session section consumes; detach belongs to the command surface.
   const sessionsMgr = useMemo(() => ({
+    loaded: data.sessionsLoaded,
     orderedSessions: data.sessions.orderedSessions,
     projectSessions: data.sessions.projectSessions,
     pinnedSet: data.sessions.pinnedSet,
@@ -83,7 +84,7 @@ export function SessionsPanel() {
     handlePinnedReorder: data.sessions.reorderPinned,
     markSubtreeRead: data.sessions.markSubtreeRead,
     detachActiveSession: commands.detachSession,
-  }), [data.sessions, commands.detachSession])
+  }), [data.sessions, data.sessionsLoaded, commands.detachSession])
 
   // Desktop can show multiple terminal tabs at once, so every bound session reads
   // as shown. Mobile projects only one terminal body, so only the active terminal's

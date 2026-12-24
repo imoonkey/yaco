@@ -72,8 +72,9 @@ export function NotificationBell({
     setOpen(v => !v)
   }, [requestPermission])
 
+  // No box of its own: the two buttons go side by side or below each other, as the host lays out.
   return (
-    <span className="flex items-center gap-1">
+    <>
       {voiceReadback.supported && (
         <button
           type="button"
@@ -114,6 +115,6 @@ export function NotificationBell({
           />
         )}
       </span>
-    </span>
+    </>
   )
 }
