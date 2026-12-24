@@ -80,7 +80,7 @@ imports `WORKTREES_DIR` from `paths/project.ts`, so that file (and its
 change would have broken the app's worktree-status reader silently. The app's
 git-status aggregation (dirty / ahead-behind, async + batched, safe-defaulting
 on git failure) is generic git and stays in the app — only the convention is
-shared; `getWorktreeStatus(es)`'s `{active, dirty, branch, ahead, behind}` shape
+shared; `getWorktreeStatuses`'s `{active, dirty, branch, ahead, behind}` shape
 and `app/ui` are unchanged.
 
 ### `create <slug>`

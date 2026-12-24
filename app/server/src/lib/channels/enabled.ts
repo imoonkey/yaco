@@ -2,10 +2,10 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { channelsDir } from 'yaco-cli/core/paths'
 
-export const CHANNEL_IDS = ['wechat', 'whatsapp'] as const
-export type ChannelId = typeof CHANNEL_IDS[number]
+const CHANNEL_IDS = ['wechat', 'whatsapp'] as const
+type ChannelId = typeof CHANNEL_IDS[number]
 
-export type ChannelEnabledMap = Record<ChannelId, boolean>
+type ChannelEnabledMap = Record<ChannelId, boolean>
 
 function enabledFile(): string {
   return join(channelsDir(), 'enabled.json')
@@ -13,10 +13,6 @@ function enabledFile(): string {
 
 function allDisabled(): ChannelEnabledMap {
   return { wechat: false, whatsapp: false }
-}
-
-export function isChannelId(value: string): value is ChannelId {
-  return (CHANNEL_IDS as readonly string[]).includes(value)
 }
 
 /** Which channels the user has switched on, from

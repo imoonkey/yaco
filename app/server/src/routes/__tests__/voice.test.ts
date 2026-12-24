@@ -83,7 +83,7 @@ import Groq from 'groq-sdk'
 import { CodexTranscribeError } from 'yaco-codex-transcribe'
 import { voiceRoutes } from '../voice'
 import { resolveFormatterModels } from '../../lib/voice-formatter'
-import { VOICE_MAX_TRANSCRIPT_CHARS, VOICE_MAX_FILEPATH_CHARS, VOICE_MAX_SPEAK_CHARS } from '../../lib/constants'
+import { VOICE_MAX_TRANSCRIPT_CHARS, VOICE_MAX_SPEAK_CHARS } from '../../lib/constants'
 
 function makeAudioBlob(size = 1000): File {
   const bytes = new Uint8Array(size)
@@ -554,7 +554,7 @@ describe('POST /format', () => {
   })
 
   it('returns 400 when filePath exceeds the length cap', async () => {
-    const filePath = `${'a'.repeat(VOICE_MAX_FILEPATH_CHARS + 1)}.ts`
+    const filePath = `${'a'.repeat(257)}.ts`
     const res = await postFormat(JSON.stringify({ text: 'hello', surface: 'editor', filePath }))
     expect(res.status).toBe(400)
     expect(mockFormatWithFallback).not.toHaveBeenCalled()

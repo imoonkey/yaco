@@ -4,9 +4,10 @@
 import { Hono, type Context } from 'hono'
 import { CliError, ErrCode } from 'yaco-cli/core/errors'
 import { checkScheduleInput, isScheduleId, readScheduleList, type ScheduleInput, type ScheduleView } from 'yaco-cli/core/schedule'
-import { readStateFiles, runYacoJson, YacoCommandError } from '../lib/agent'
+import { readStateFiles } from '../lib/agent'
 import { emitRefresh } from '../lib/notify'
 import { fail } from '../lib/response'
+import { runYacoJson, YacoCommandError } from '../lib/yaco-cli'
 import { requireJson } from '../middleware/json'
 
 /** A change can wait 5 s for the lock. */
@@ -56,7 +57,7 @@ function changeFlags(body: unknown): string[] {
 async function change(command: 'add' | 'set' | 'rm' | 'run', ref: string, flags: string[] = []): Promise<unknown> {
   const timeout = command === 'run' ? RUN_TIMEOUT_MS : CHANGE_TIMEOUT_MS
   try {
-    const data = await runYacoJson(['schedule', command, ...flags, '--json', '--', ref], timeout, `schedule ${command}`)
+    const data = await runYacoJson(['schedule', command, ...flags, '--json', '--', ref], timeout)
     return (data as { schedule: unknown }).schedule
   } finally {
     emitRefresh('sessions')
