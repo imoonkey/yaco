@@ -488,6 +488,19 @@ describe('Terminal visibility', () => {
     rerender(<Terminal sessionName="session-a" visible takesFocus={false} />)
     expect(focusSpy).not.toHaveBeenCalled()
   })
+
+  it('takes the focus when a pane that is on screen gets the workspace focus', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" takesFocus={false} />)
+    await waitFor(() => expect(wsUrls).toHaveLength(1))
+    rerender(<Terminal sessionName="session-a" takesFocus />)
+    expect(focusSpy, 'another pane has the workspace focus').not.toHaveBeenCalled()
+    rerender(<Terminal sessionName="session-a" takesFocus focused />)
+    expect(focusSpy).toHaveBeenCalledTimes(1)
+    rerender(<Terminal sessionName="session-a" visible={false} takesFocus={false} />)
+    rerender(<Terminal sessionName="session-a" visible={false} takesFocus focused />)
+    expect(focusSpy).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('Terminal in a page that was in the background', () => {

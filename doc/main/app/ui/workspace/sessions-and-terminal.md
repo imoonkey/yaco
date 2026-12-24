@@ -174,6 +174,8 @@ Two rules keep an off-screen terminal harmless, both driven by its `visible` fla
   dropped. It does not take the focus from another terminal pane that has it, nor from a
   dialog. If another panel has the workspace focus, or if the session of the tab before it
   ended (`focusedPane.passive`), it also leaves the focus in an input that the user types in.
+  A terminal that is already on screen takes the focus by the same rules when its pane gets
+  the workspace focus, for example after the close of an empty group or of another terminal.
 
 `TerminalPanel` uses the same rules for the terminal behind a chat on desktop. A hidden pane
 mounts its terminal when it is first shown. -> See: [../chat-view.md](../chat-view.md#view-setting)
