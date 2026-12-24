@@ -1,3 +1,15 @@
+## 2026-12-24: Agents can manage schedules
+
+- `yaco schedule list | add | set | rm | run`, for example when the user asks an agent for a daily job. It works also when the server is down; the output then says that nothing starts.
+- The schedule code is in `yaco-cli/core/schedule`, for the CLI and the server. One lock guards all changes, so a change of the dialog and one of the CLI at the same time are both kept.
+- "Run now" with a start that fails shows the reason as a toast. `--json` before a name works in all commands.
+- -> See: [schedule.md](main/cli/schedule.md)
+
+## 2026-12-24: Shorter skills and fewer repeated checks
+
+- A leaf runs the checks of what it changes and gets one independent review. The complete checks run on the milestone after its leaves merge, and before a deploy or push. Until then a leaf stays `running` with the note `landed <sha>`.
+- `yaco-worktree` is 40% shorter with the same rules. The details for authors of a provision hook are in [worktree.md](main/cli/worktree.md).
+
 ## 2026-12-24: verify.sh takes half the time
 
 - Independent steps run at the same time: about 65 s, before 127 s. All 11 steps stay. A failure names each failed step and stops the rest.
