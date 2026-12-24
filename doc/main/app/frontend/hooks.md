@@ -99,7 +99,7 @@ type GroupTab =
 
 ## useApi.ts
 
-Generic data fetching layer. All hooks follow the same pattern: immediate fetch, SSE-triggered refresh, fallback polling interval. Exports `appendWorktree(url, worktree?)` helper that appends `?worktree=<abspath>` (url-encoded) to any API URL when a worktree is selected — the value is the worktree's absolute path, validated server-side against `git worktree list`. Used by all file/git hooks. `usePolling` catch block sets `loading=false` on error (retains previous `data`) — prevents stuck loading state after transient network failures (e.g., sleep/wake).
+Generic data fetching layer. All hooks follow the same pattern: immediate fetch, SSE-triggered refresh, fallback polling interval. Exports `appendWorktree(url, worktree?)` helper that appends `?worktree=<abspath>` (url-encoded) to any API URL when a worktree is selected — the value is the worktree's absolute path, validated server-side against `git worktree list`. Used by all file/git hooks. `usePolling` catch block sets `loading=false` on error (retains previous `data`) — prevents stuck loading state after transient network failures (e.g., sleep/wake). When its fetcher changes (another worktree), `data` is null and `loading` true until the new answer.
 
 ### Data Hooks
 

@@ -19,6 +19,7 @@ import { GitCompareArrows, X } from 'lucide-react'
 import { GitChangeItem } from '../WorkspaceSidebar'
 import { CompareRefPicker } from '../CompareRefPicker'
 import { SectionRefreshButton } from '../SectionHeader'
+import { ListSkeleton } from '../ListSkeleton'
 import { fetchGitCompare } from '../../hooks/useApi'
 import type { GitChange } from '../../types'
 import {
@@ -129,14 +130,7 @@ function ChangesPanelBody() {
           onChange={(b, c) => setCompare(key, { base: b, head: c })}
           projectName={projectName}
         />
-        {compareLoading && (
-          <div className="changes-skeleton">
-            <div className="changes-skeleton-row" style={{ width: '85%' }} />
-            <div className="changes-skeleton-row" style={{ width: '60%' }} />
-            <div className="changes-skeleton-row" style={{ width: '72%' }} />
-            <div className="changes-skeleton-row" style={{ width: '50%' }} />
-          </div>
-        )}
+        {compareLoading && <ListSkeleton />}
         {!compareLoading && compareFiles.map((c) => {
           const tabId = `diff:${c.path}?base=${encodeURIComponent(base)}&compare=${encodeURIComponent(head)}`
           return (
@@ -171,12 +165,14 @@ function ChangesPanelBody() {
           />
         )
       })}
-      {git.changes.length === 0 && (
+      {git.changes.length === 0 && (git.loading ? <ListSkeleton /> : git.error ? (
+        <p className="py-4 text-center text-ui-sm" style={{ color: 'var(--sol-text)' }}>Cannot read the changes. Trying again…</p>
+      ) : (
         <div className="flex flex-col items-center py-4 gap-1">
           <span className="text-ui-sm font-medium" style={{ color: 'var(--sol-text)' }}>No changes</span>
           <span className="text-ui-xs" style={{ color: 'var(--sol-text-faint)' }}>Working tree is clean</span>
         </div>
-      )}
+      ))}
     </>
   )
 }
