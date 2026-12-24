@@ -216,7 +216,7 @@ export type WorkspaceCommands = {
   splitEditor: (sourceId: string, side: SplitSide) => void
   openToSide: (path: string, side?: SplitSide) => void
   splitTerminal: (sourceId: string | null, side: SplitSide) => void
-  closePane: (id: string) => void
+  closePane: (id: string, passive?: boolean) => void
   focusPane: (kind: FocusTarget, instanceId: string) => void
   movePane: (id: string, placement: PanePlacement) => void
   // Reveal/extend a sidebar by dropping a dock on the far-left/right edge strip —

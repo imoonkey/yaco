@@ -252,7 +252,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     const { next, dead } = stepSessionMisses(missRef.current, bound, live)
     missRef.current = next
     for (const [id, session] of Object.entries(bindings)) {
-      if (dead.includes(session)) closeGroupTab(groupForInstance(id), id)
+      if (dead.includes(session)) closeGroupTab(groupForInstance(id), id, true)
     }
   }, [closeGroupTab, groupForInstance])
 
@@ -637,9 +637,9 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [onDeletePath])
 
   // closePane closes a pane's tab (the tab IS the instance now); the session keeps
-  // running for a terminal tab.
-  const closePane = useCallback((id: string) => {
-    closeGroupTab(groupForInstance(id), id)
+  // running for a terminal tab. `passive`: it closes with no act of the user.
+  const closePane = useCallback((id: string, passive?: boolean) => {
+    closeGroupTab(groupForInstance(id), id, passive)
   }, [closeGroupTab, groupForInstance])
 
   // Pin a pane's tab (clear preview) — the terminal body calls this on interaction

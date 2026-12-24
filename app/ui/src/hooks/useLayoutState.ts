@@ -108,7 +108,7 @@ type Action =
   | { type: 'OPEN_ROUTED_BOUND_TERMINAL_TAB'; session: string; preview: boolean; protectedPaths: ReadonlySet<string>; newGroupBasis?: number }
   | { type: 'PIN_TAB'; groupId: string; instanceId: string }
   | { type: 'SET_TAB_VIEW'; instanceId: string; patch: Partial<EditorTabView> }
-  | { type: 'CLOSE_GROUP_TAB'; groupId: string; instanceId: string }
+  | { type: 'CLOSE_GROUP_TAB'; groupId: string; instanceId: string; passive?: boolean }
   | { type: 'CLOSE_GROUP'; groupId: string }
   | { type: 'SET_ACTIVE_GROUP_TAB'; groupId: string; instanceId: string }
   | { type: 'SET_ACTIVE_GROUP'; groupId: string }
@@ -664,7 +664,8 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
           focusedPane: { kind, instanceId: successor },
         }
       }
-      return gcMaps(next)
+      next = gcMaps(next)
+      return action.passive ? { ...next, focusedPane: { ...next.focusedPane, passive: true } } : next
     }
     case 'CLOSE_GROUP':
       return gcMaps({ ...state, panelLayout: closeGroupNode(state.panelLayout, action.groupId) })
@@ -794,6 +795,7 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
       if (
         editorMru === state.editorMru && terminalMru === state.terminalMru
         && state.focusedPane.kind === action.kind && state.focusedPane.instanceId === action.instanceId
+        && !state.focusedPane.passive
         && activeGroupId === state.activeGroupId
       ) return state
       return { ...state, editorMru, terminalMru, focusedPane: { kind: action.kind, instanceId: action.instanceId }, activeGroupId }
@@ -970,8 +972,8 @@ export function useLayoutState(
     dispatch({ type: 'SET_TAB_VIEW', instanceId, patch })
   }, [])
 
-  const closeGroupTab = useCallback((groupId: string, instanceId: string) => {
-    dispatch({ type: 'CLOSE_GROUP_TAB', groupId, instanceId })
+  const closeGroupTab = useCallback((groupId: string, instanceId: string, passive?: boolean) => {
+    dispatch({ type: 'CLOSE_GROUP_TAB', groupId, instanceId, passive })
   }, [])
 
   const closeGroup = useCallback((groupId: string) => {
