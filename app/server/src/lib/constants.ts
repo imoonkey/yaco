@@ -103,6 +103,9 @@ export const SEARCH_INDEX_GIT_TIMEOUT_MS = 60_000
 /** Timeout for a short command, such as one of tmux (ms) */
 export const COMMAND_TIMEOUT_MS = 5_000
 
+/** Timeout for a new tmux session (ms). One that comes after it would have no shell state. */
+export const TMUX_NEW_SESSION_TIMEOUT_MS = 20_000
+
 /** Options of a synchronous command: it stops the server until it ends. */
 export const SYNC_COMMAND_LIMIT = { timeout: 2_000, killSignal: 'SIGKILL' } as const
 
