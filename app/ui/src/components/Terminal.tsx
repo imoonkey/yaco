@@ -141,8 +141,9 @@ interface TerminalProps {
   /** False while the pane is mounted but hidden (a group's keep-alive tab, or the
    *  terminal behind a chat). */
   visible?: boolean
-  /** False while another terminal pane has the focus: becoming visible must not take it. */
-  takesFocus?: boolean
+  /** Whether becoming visible takes the keyboard focus. `unless-typing` leaves it in an
+   *  input outside this terminal. */
+  takesFocus?: boolean | 'unless-typing'
   onInteract?: () => void
   onFocus?: () => void
   onCloseRequest?: () => void
@@ -188,6 +189,11 @@ function applyModifiers(data: string, mods: Modifiers): string | null {
   }
   if (mods.shift && data === '\t') return '\x1b[Z' // Shift+Tab
   return data
+}
+
+function claimFocus(term: XTerm, takesFocus: boolean | 'unless-typing'): void {
+  const typing = document.activeElement?.matches('input, textarea, [contenteditable="true"]')
+  if (takesFocus === true || (takesFocus && !typing)) term.focus()
 }
 
 function buildWsUrl(sessionName: string, cols: number, rows: number, palette: TerminalPalettePayload, projectName?: string): string {
@@ -360,7 +366,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     }
     fitAddon.fit()
     fitTerminal(term)
-    if (takesFocusRef.current) term.focus()
+    if (visibleRef.current) claimFocus(term, takesFocusRef.current)
 
     const fitAnimationFrame = requestAnimationFrame(() => {
       fitTerminal(term)
@@ -754,7 +760,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     const term = termRef.current
     if (!visible) term?.blur()
     if (!sessionName || !visible || !term) return
-    if (takesFocusRef.current) term.focus()
+    claimFocus(term, takesFocusRef.current)
     const ws = wsRef.current
     if (ws?.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))

@@ -546,6 +546,36 @@ describe('Terminal in a page that was in the background', () => {
   })
 })
 
+describe('Terminal that becomes visible while the user types elsewhere', () => {
+  const field = (html: string) => {
+    document.body.insertAdjacentHTML('beforeend', html)
+    const el = document.body.lastElementChild as HTMLElement
+    el.focus()
+    expect(document.activeElement).toBe(el)
+    return el
+  }
+
+  it.each(['<textarea></textarea>', '<input>', '<div contenteditable="true" tabindex="0"></div>'])('%s keeps the focus', async (html) => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" visible={false} takesFocus="unless-typing" />)
+    const el = field(html)
+    rerender(<Terminal sessionName="session-a" visible takesFocus="unless-typing" />)
+    expect(focusSpy).not.toHaveBeenCalled()
+
+    rerender(<Terminal sessionName="session-a" visible={false} takesFocus />)
+    rerender(<Terminal sessionName="session-a" visible takesFocus />)
+    expect(focusSpy, 'a switch to this pane does take it').toHaveBeenCalledTimes(1)
+    el.remove()
+  })
+
+  it('takes the focus when no input has it', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" visible={false} takesFocus="unless-typing" />)
+    rerender(<Terminal sessionName="session-a" visible takesFocus="unless-typing" />)
+    expect(focusSpy).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('Key bar arrows with a modifier', () => {
   it.each([
     ['Shift modifier', '\x1b[1;2D'],

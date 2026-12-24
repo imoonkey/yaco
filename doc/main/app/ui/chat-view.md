@@ -42,7 +42,7 @@ The toggle is in the pane header on mobile and at the end of the group tab bar o
 
 The hidden terminal obeys the rules of a hidden tab: it takes no input and sends no resize. It goes when the pane gets another session or becomes mobile. If its PTY ends, only the terminal goes, and the chat stays to show the status. A mounted pane has at most one terminal, so the cap of six bodies for each group also limits these tmux clients. -> See: [workspace/sessions-and-terminal.md](workspace/sessions-and-terminal.md#keep-alive-across-a-tab-switch)
 
-The focus follows the switch: to the composer in Chat, and to the terminal in Terminal. If more than one pane changes, the focus stays in the terminal pane that has it.
+The focus follows the switch: to the composer in Chat, and to the terminal in Terminal. If more than one pane changes, the focus stays in the terminal pane that has it. It also stays in an editor or another input that has it.
 
 A pane in Chat waits for the session list before it mounts a view: it does not know yet if the session is a shell, and a terminal would attach to tmux.
 

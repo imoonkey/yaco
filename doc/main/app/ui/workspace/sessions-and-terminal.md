@@ -171,7 +171,9 @@ Two rules keep an off-screen terminal harmless, both driven by its `visible` fla
   `createWs` — the single socket-creation funnel — refuses to attach a hidden pane at all
   (mount, effect re-run, wake, or a backoff armed before the hide). The visible edge takes
   focus, sends the size the pane reached while hidden, and re-attaches at once if the socket
-  dropped. It does not take the focus from another terminal pane that has it.
+  dropped. It does not take the focus from another terminal pane that has it, nor from an
+  input that the user types in: a pane also becomes visible when the session of the tab
+  before it ends.
 
 `TerminalPanel` uses the same rules for the terminal behind a chat on desktop. A hidden pane
 mounts its terminal when it is first shown. -> See: [../chat-view.md](../chat-view.md#view-setting)
@@ -235,7 +237,7 @@ Terminal applications (e.g. tmux copy-mode) that write to the clipboard via OSC 
 | macOS | `Cmd+C` (text selected) | Copies selected terminal text |
 | Other | `Ctrl+Shift+C` (text selected) | Copies selected terminal text |
 
-Fallback: `document.execCommand('copy')` when async Clipboard API is unavailable.
+Fallback: `document.execCommand('copy')` when the async Clipboard API is unavailable or refuses. The focus stays where it was.
 
 ### Selection Visibility
 
