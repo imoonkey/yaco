@@ -20,7 +20,7 @@ export async function initWeChat(): Promise<void> {
   sweepStaleTaps()
 
   if (!isLoggedIn()) {
-    console.warn('[wechat] no account configured — POST /api/wechat/login to scan QR (route lands in phase 4)')
+    console.warn('[wechat] no account configured — POST /api/wechat/login to scan QR')
     return
   }
 
