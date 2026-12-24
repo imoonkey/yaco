@@ -130,11 +130,14 @@ function hasPermission(): boolean {
   return typeof Notification !== 'undefined' && Notification.permission === 'granted'
 }
 
-/** The user has the session of this item open and in front. */
-function isViewed({ subject: s }: AttentionItem, target: AttentionTarget | null): boolean {
+export function isAbout({ subject: s }: AttentionItem, target: AttentionTarget | null): boolean {
   if (!target || s.project !== target.project) return false
-  if (document.visibilityState !== 'visible' || !document.hasFocus()) return false
   return s.kind === 'session' ? s.sessionName === target.sessionName : s.sessionNames.includes(target.sessionName)
+}
+
+/** The user has the session of this item open and in front. */
+function isViewed(item: AttentionItem, target: AttentionTarget | null): boolean {
+  return document.visibilityState === 'visible' && document.hasFocus() && isAbout(item, target)
 }
 
 export interface UseAttention {

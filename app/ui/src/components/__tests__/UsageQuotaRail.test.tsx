@@ -37,7 +37,7 @@ const usageData: ProviderUsage[] = [
 ]
 
 describe('UsageQuotaRail', () => {
-  it('puts provider icons and the four primary metrics in the header rail', () => {
+  it('shows the highest quota of each provider in the header, and all of them in its label', () => {
     render(
       <UsageQuotaRail
         state={{
@@ -61,12 +61,7 @@ describe('UsageQuotaRail', () => {
     expect(toggle.getAttribute('aria-label')).not.toContain('Codex Spark')
     expect(rail.querySelector('img[src="/claude-code-symbol.svg"]')).toBeTruthy()
     expect(rail.querySelector('svg[viewBox="0 0 320 320"]')).toBeTruthy()
-    expect(rail.querySelectorAll('.usage-quota-metric')).toHaveLength(4)
-    expect(rail.querySelectorAll('.usage-quota-metric')[0].getAttribute('style')).toContain('--usage-fill: 25%')
-    expect(rail.querySelector('[title="Reset time not reported"]')).toBeTruthy()
-    expect(rail.querySelectorAll('[title^="Resets "]').length).toBe(3)
-    expect((rail.querySelector('[title^="Resets "]') as HTMLElement).style.color).toBe('var(--sol-text)')
-    expect(within(rail).getByText(/1h30m/)).toBeTruthy()
+    expect(rail.textContent).toBe('60%12%')
   })
 
   it('opens details, shows plan/checked/reset time, and has one refresh button', async () => {

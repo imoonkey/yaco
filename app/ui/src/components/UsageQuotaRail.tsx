@@ -1,18 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, RefreshCw } from 'lucide-react'
 import { ProviderIcon } from './SessionIcons'
 import { UsageCards } from './UsageCards'
 import { AccountList } from './AccountList'
 import {
-  compactGroups, highestPercent, remainingTime, localTime, staleNote, summaryLabel, tone, type UsageState,
+  compactGroups, highestPercent, staleNote, summaryLabel, tone, type UsageState,
 } from './usageModel'
-
-function quotaFill(percent: number): CSSProperties {
-  return {
-    '--usage-fill': `${Math.min(100, Math.max(0, percent))}%`,
-    '--usage-fill-color': tone(percent),
-  } as CSSProperties
-}
 
 interface UsageQuotaRailProps {
   state: UsageState
@@ -70,69 +63,27 @@ export function UsageQuotaRail({ state }: UsageQuotaRailProps) {
         )}
 
         {groups.length > 0 && (
-          <>
-            <span className="flex items-center gap-2.5 px-2.5 lg:hidden">
-              {groups.map((group) => (
-                <span
-                  key={group.key}
-                  className={`flex items-center gap-1 text-ui-md whitespace-nowrap ${staleNote(group.usage) ? 'opacity-60' : ''}`}
-                  title={staleNote(group.usage)}
-                >
-                  <ProviderIcon provider={group.key} className="h-4 w-4 shrink-0" />
-                  {highestPercent(group.metrics) === null ? (
-                    <span style={{ color: 'var(--sol-text-faint)' }}>—</span>
-                  ) : (
-                    <span
-                      className="text-ui-md tabular-nums font-semibold"
-                      style={{ color: tone(highestPercent(group.metrics) ?? 0) }}
-                    >
-                      {Math.round(highestPercent(group.metrics) ?? 0)}%
-                    </span>
-                  )}
-                </span>
-              ))}
-            </span>
-
-            <span className="hidden items-center lg:flex">
-              {groups.map((group, groupIndex) => (
-                <span
-                  key={group.key}
-                  className={`flex h-full items-stretch ${groupIndex > 0 ? 'border-l' : ''} ${staleNote(group.usage) ? 'opacity-60' : ''}`}
-                  title={staleNote(group.usage)}
-                  style={{ borderColor: 'var(--sol-border)' }}
-                >
+          <span className="flex items-center gap-2.5 px-2.5">
+            {groups.map((group) => (
+              <span
+                key={group.key}
+                className={`flex items-center gap-1 text-ui-md whitespace-nowrap ${staleNote(group.usage) ? 'opacity-60' : ''}`}
+                title={staleNote(group.usage)}
+              >
+                <ProviderIcon provider={group.key} className="h-4 w-4 shrink-0" />
+                {highestPercent(group.metrics) === null ? (
+                  <span style={{ color: 'var(--sol-text-faint)' }}>—</span>
+                ) : (
                   <span
-                    className="flex items-center px-2.5"
-                    title={group.label}
+                    className="text-ui-md tabular-nums font-semibold"
+                    style={{ color: tone(highestPercent(group.metrics) ?? 0) }}
                   >
-                    <ProviderIcon provider={group.key} className="h-[18px] w-[18px] shrink-0" />
+                    {Math.round(highestPercent(group.metrics) ?? 0)}%
                   </span>
-                  {group.metrics.map((item) => (
-                    <span
-                      key={item.key}
-                      className="usage-quota-metric flex items-center gap-1 px-2.5 whitespace-nowrap text-ui-md"
-                      style={quotaFill(item.percent)}
-                    >
-                      <span style={{ color: 'var(--sol-text)' }}>{item.label}</span>{' '}
-                      <span
-                        className="text-ui-md tabular-nums font-semibold"
-                        style={{ color: tone(item.percent) }}
-                      >
-                        {Math.round(item.percent)}%
-                      </span>
-                      <span
-                        className="hidden text-ui-sm tabular-nums min-[1360px]:inline"
-                        style={{ color: 'var(--sol-text)' }}
-                        title={item.resetsAt ? `Resets ${localTime(item.resetsAt)}` : 'Reset time not reported'}
-                      >
-                        {remainingTime(item.resetsAt, nowMs)}
-                      </span>
-                    </span>
-                  ))}
-                </span>
-              ))}
-            </span>
-          </>
+                )}
+              </span>
+            ))}
+          </span>
         )}
         </div>
         <button
@@ -165,7 +116,7 @@ export function UsageQuotaRail({ state }: UsageQuotaRailProps) {
           id="usage-quota-details"
           role="region"
           aria-label="Usage details"
-          className="usage-quota-popover absolute left-1/2 top-full z-30 mt-1.5 w-[560px] max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-xl border p-3.5"
+          className="usage-quota-popover absolute right-0 top-full z-30 mt-1.5 w-[560px] max-w-[calc(100vw-24px)] rounded-xl border p-3.5"
         >
           <div>
             <span>
