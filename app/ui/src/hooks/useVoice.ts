@@ -188,6 +188,8 @@ type ActiveTake = {
   readonly provider: VoiceProvider
   readonly stream: CodexVoiceStream | null
   readonly capture: AbortController
+  /** The recording ended by itself. */
+  ended: boolean
 }
 
 /** `onChatText` gets the text of a finished chat take, once. */
@@ -452,7 +454,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
 
     const runId = ++runCounterRef.current
     const stream = selectedProvider === 'codex' ? createCodexVoiceStream() : null
-    const take: ActiveTake = { runId, provider: selectedProvider, stream, capture: new AbortController() }
+    const take: ActiveTake = { runId, provider: selectedProvider, stream, capture: new AbortController(), ended: false }
     takeRef.current = take
     const pcmSink: PcmCaptureSink | undefined = stream ? {
       start: stream.start,
@@ -466,7 +468,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     startCaptureSession({
       onElapsed: setElapsedMs,
       // It can come before the session, so the effect below ends the take.
-      onEnded: () => setEndedRun(runId),
+      onEnded: () => { take.ended = true; setEndedRun(runId) },
     }, pcmSink, take.capture.signal)
       .then(session => {
         setTimeout(() => {
@@ -517,7 +519,9 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
       if (!blob || blob.size === 0) {
         endTake(take)
         audioRef.current = null
-        dispatch({ type: 'NO_SPEECH', message: 'No speech detected.', runId })
+        dispatch(take.ended
+          ? { type: 'FAIL', message: 'Recording failed.', runId }
+          : { type: 'NO_SPEECH', message: 'No speech detected.', runId })
         return
       }
       if (blob.size > maxUploadBytesRef.current) {

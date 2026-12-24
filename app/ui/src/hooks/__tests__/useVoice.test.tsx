@@ -737,6 +737,14 @@ describe('chat takes', () => {
       expect(fakeSession.release).toHaveBeenCalled()
     })
 
+  it('a recording that ends with no audio has failed', async () => {
+    setupCapture(null)
+    const hook = await renderReadyVoice()
+    await recordChat(hook)
+    act(() => startCaptureSessionMock.mock.lastCall![0].onEnded())
+    await waitFor(() => expect(hook.result.current.failure).toEqual({ target: CHAT, message: 'Recording failed.', retryable: false }))
+  })
+
   it('a canceled take gives no text', async () => {
     const hook = await renderReadyVoice()
     await recordChat(hook)
