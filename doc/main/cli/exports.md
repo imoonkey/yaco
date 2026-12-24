@@ -81,14 +81,14 @@ to work.
 
 ## What this cost the barrels
 
-- **`core/worktree`** publishes `validateSlug`, `worktreePath`, `worktreeBranch`
+- **`core/worktree`** publishes `validateSlug`, `worktreePath`, `worktreeBranch`, `plantedRepositoryError`
   and nothing else. `git`, `create`, `merge`, `cleanup`, `pr` spawn git or gh
   synchronously and read `process.cwd()`; `cli/src/commands/worktree/*` imports
   those modules directly. `convention.ts` imports `WORKTREES_DIR` from
   `paths/project.ts`, so the pinned closure is `errors`, `paths/project`,
-  `result`, `worktree/{convention,index,slug}` with externals `node:fs` +
-  `node:path` (`node:fs` is `resolveDocsDir`'s single `statSync` — a bounded
-  read under rule 5). -> See: [worktree.md](worktree.md#convention-export)
+  `result`, `worktree/{convention,index,planted-repository,slug}` with externals `node:fs` +
+  `node:path` (`resolveDocsDir` and `plantedRepositoryError` read the state of a few known
+  paths — bounded reads under rule 5). -> See: [worktree.md](worktree.md#convention-export)
 - **`core/schedule`** publishes the validation and the reads. The writers, the claim and
   the start (`store.ts`, `run.ts`, `start.ts`) hold a lock or start a process.
   -> See: [schedule.md](schedule.md#shared-code)

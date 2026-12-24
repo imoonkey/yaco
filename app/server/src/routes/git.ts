@@ -3,7 +3,8 @@ import { execFile } from 'child_process'
 import { existsSync } from 'fs'
 import { realpath } from 'fs/promises'
 import { join, dirname, basename, sep } from 'path'
-import { GIT_COMMAND_TIMEOUT_MS, gitReadEnv } from '../lib/constants'
+import { GIT_COMMAND_TIMEOUT_MS } from '../lib/constants'
+import { gitReadOptions } from '../lib/gitReadOptions'
 import { fail } from '../lib/response'
 import { getColocatedRepos } from '../lib/colocatedRepos'
 import { withProject, type ProjectEnv } from '../middleware/project'
@@ -16,12 +17,17 @@ export interface GitChange {
 interface GitOutput { stdout: string; ok: boolean; code?: number | string }
 
 function git(cwd: string, args: string[]): Promise<GitOutput> {
+  let options: ReturnType<typeof gitReadOptions>
+  try {
+    options = gitReadOptions(cwd)
+  } catch {
+    return Promise.resolve({ stdout: '', ok: false, code: 128 }) // The answer of git without a repository.
+  }
   return new Promise((resolve) => {
     execFile('git', args, {
-      cwd,
+      ...options,
       encoding: 'utf-8',
       timeout: GIT_COMMAND_TIMEOUT_MS,
-      env: gitReadEnv(),
       maxBuffer: 32 * 1024 * 1024,
     }, (err, stdout) => {
       // Always return whatever stdout was captured. Some commands (e.g.

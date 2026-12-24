@@ -564,6 +564,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/result.ts",
       "src/lib/core/worktree/convention.ts",
       "src/lib/core/worktree/index.ts",
+      "src/lib/core/worktree/planted-repository.ts",
       "src/lib/core/worktree/slug.ts",
     ],
     externals: ["node:fs", "node:path"],
@@ -571,6 +572,9 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/worktree/convention.ts": [
         "worktreeBranch",
         "worktreePath",
+      ],
+      "src/lib/core/worktree/planted-repository.ts": [
+        "plantedRepositoryError",
       ],
       "src/lib/core/worktree/slug.ts": [
         "validateSlug",

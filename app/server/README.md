@@ -31,7 +31,7 @@ Linux or macOS, with:
 
 - **Node.js ≥ 24.15** and npm.
 - **tmux** — every terminal in the app is a tmux session.
-- **git** (2.38 or newer, for the protection against a hostile repository).
+- **git**.
 - **[Claude Code](https://claude.com/claude-code) (`claude`) or
   [Codex](https://developers.openai.com/codex/cli) (`codex`) on your `PATH`** —
   one is enough. YACO ships no agent; no session can run without one.

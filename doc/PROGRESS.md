@@ -3,7 +3,7 @@
 - **Action:** at a name that is not `localhost`, `*.local` or an IP address, the app answers 403 until the name is in `YACO_ALLOWED_HOSTNAMES`. Before, the page opened there, but without terminals.
 - **Action:** a bare git repository can no longer be a project. A linked worktree of one can.
 - **Fix:** the Markdown preview, Chat and the diagrams remove scripts, event handlers and frames from the HTML of a file or an agent.
-- **Fix:** git takes only a real git repository, in the server and in `yaco` (needs git 2.38 or newer), and no ref that is an option.
+- **Fix:** git takes only a real git repository, in the server and in `yaco`, and no ref that is an option.
 - **Fix:** a page of another site cannot write, cause an API read or put the app in a frame. An SVG that opens as a page is in a sandbox.
 - `${YACO_HOME}` is private to the user (0700), also when it was open before.
 - -> See: [security.md](main/app/security.md)
