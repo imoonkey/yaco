@@ -56,7 +56,7 @@ it('an edit that fails goes back also when the server has the same tasks as befo
   const { result } = mount()
   await settle()
   let edit!: Promise<void>
-  act(() => { edit = result.current.detail.mutate.updateTask('a', { title: 'edited' }) })
+  act(() => { edit = result.current.detail.updateTask('a', { title: 'edited' }) })
   expect(result.current.detail.tasks.get('a')?.title).toBe('edited')
   await act(async () => { await edit })
   await settle()

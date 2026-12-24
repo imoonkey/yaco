@@ -9,7 +9,6 @@ type InlineEditProps = {
   placeholder?: string
   className?: string
   displayClassName?: string
-  readOnly?: boolean
 }
 
 function DropdownPopover({ options, value, onSelect, onClose }: {
@@ -89,7 +88,6 @@ export function InlineEdit({
   placeholder,
   className = '',
   displayClassName = '',
-  readOnly = false,
 }: InlineEditProps) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(value)
@@ -122,29 +120,29 @@ export function InlineEdit({
     if (e.key === 'Enter' && e.metaKey && type === 'textarea') { e.preventDefault(); save() }
   }, [cancel, save, type])
 
-  if (!editing || readOnly) {
+  if (!editing) {
     if (type === 'dropdown') {
       const selected = options?.find(o => o.value === value)
       return (
         <span
-          onClick={readOnly ? undefined : () => setEditing(true)}
-          className={`inline-flex items-center gap-1 rounded px-1 py-0.5 ${readOnly ? '' : 'cursor-pointer transition-colors hover:bg-sol-hover-bg'} ${displayClassName}`}
+          onClick={() => setEditing(true)}
+          className={`inline-flex items-center gap-1 rounded px-1 py-0.5 cursor-pointer transition-colors hover:bg-sol-hover-bg ${displayClassName}`}
         >
           <span style={selected?.color ? { color: selected.color } : undefined}>
             {selected?.label ?? value}
           </span>
-          {!readOnly && <ChevronDown size={10} style={{ color: 'var(--sol-text)' }} />}
+          <ChevronDown size={10} style={{ color: 'var(--sol-text)' }} />
         </span>
       )
     }
 
     return (
       <span
-        onClick={readOnly ? undefined : () => setEditing(true)}
-        className={`text-left rounded px-1 py-0.5 ${readOnly ? '' : 'cursor-pointer transition-colors hover:bg-sol-hover-bg'} ${displayClassName}`}
+        onClick={() => setEditing(true)}
+        className={`text-left rounded px-1 py-0.5 cursor-pointer transition-colors hover:bg-sol-hover-bg ${displayClassName}`}
         style={{ color: 'var(--sol-text-dark)' }}
       >
-        {value || <span style={{ color: 'var(--sol-text-faint)', fontStyle: 'italic' }}>{readOnly ? '\u2014' : (placeholder ?? 'Click to edit')}</span>}
+        {value || <span style={{ color: 'var(--sol-text-faint)', fontStyle: 'italic' }}>{placeholder ?? 'Click to edit'}</span>}
       </span>
     )
   }

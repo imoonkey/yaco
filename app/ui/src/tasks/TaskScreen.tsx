@@ -7,7 +7,6 @@ import type { AttentionTaskIds } from '../hooks/useAttention'
 
 interface TaskScreenProps {
   projectName: string
-  onClose?: () => void
   onOpenTasksFile?: () => void
   onOpenFile?: (path: string) => void
   // Active terminal session handle — highlights linked task nodes and marks the
@@ -27,7 +26,7 @@ interface TaskScreenProps {
  * Board/List/Graph/Archive pane switching — workset is a filter, not a separate view.
  */
 export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, activeSession, liveSessionHandles, onOpenTerminal, attentionTaskIds }: TaskScreenProps) {
-  const { tasks, mutate } = useTaskData(projectName)
+  const { tasks, updateTask } = useTaskData(projectName)
   const rootRef = useRef<HTMLDivElement>(null)
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
@@ -76,7 +75,7 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, activeSes
           onOpenTerminal={onOpenTerminal}
           liveSessionHandles={liveSessionHandles}
           activeSession={activeSession}
-          mutate={mutate}
+          updateTask={updateTask}
           width={detailPane.size}
           isResizing={detailPane.isDragging}
           onResizeStart={detailPane.onMouseDown}

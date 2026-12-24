@@ -238,9 +238,8 @@ export type WorkspaceCommands = {
   closeFocusedSurface: () => boolean
 
   // Tasks (singleton working-area tab): toggle is "无则建/有则聚焦或关闭" — absent →
-  // open+focus; focused → close; present-but-unfocused → focus. close removes it.
+  // open+focus; focused → close; present-but-unfocused → focus.
   toggleTasks: () => void
-  closeTasks: () => void
 
   // Layout
   collapsePanel: (panel: PanelId, collapsed: boolean) => void

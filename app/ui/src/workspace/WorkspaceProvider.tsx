@@ -738,7 +738,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     clickSession, openBeside, detachSession,
     setSelectedFilePath, setExplorerFocusedPath, setFocusTarget,
     revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,
-    toggleTasks, closeTasks,
+    toggleTasks,
     collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds,
     actions: rawActions,
@@ -750,7 +750,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openBeside, detachSession, setFocusTarget,
     revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,
-    toggleTasks, closeTasks,
+    toggleTasks,
     collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds, rawActions,
   ])
