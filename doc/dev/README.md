@@ -138,7 +138,8 @@ and on every pull request, but not for a change that touches only `doc/`. Three
 | | cli build | `cd cli && npm run build` |
 | | cli tests | `cd cli && npm run test` |
 | | cli pack smoke | `cd cli && npm run test:pack` |
-| `server` | app/server typecheck | `cd app/server && npm run typecheck` |
+| `server` | cli bundle | `cd cli && npm run build:bundle` (`tasks-read-starvation.test.ts` needs it) |
+| | app/server typecheck | `cd app/server && npm run typecheck` |
 | | app/server tests | `cd app/server && npm test` |
 | `ui` | app/ui lint | `cd app/ui && npm run lint` |
 | | app/ui typecheck and build | `cd app/ui && npm run build` (`tsc -b && vite build`) |
