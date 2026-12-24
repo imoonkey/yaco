@@ -73,15 +73,22 @@ export interface ProviderDetection {
   busyPatterns?: readonly RegExp[];
 }
 
+/** Whether the hooks of yaco can fire. `broken`: the config is unreadable, or it
+ *  names an executable that is not there. */
+export type HookState =
+  | { kind: "installed" }
+  | { kind: "missing" }
+  | { kind: "broken"; reason: string };
+
 export interface ProviderHooks {
   /** Hook events this adapter installs into the provider config. */
   events: readonly ProviderHookEvent[];
-  /** Install/merge YACO hooks into the provider config. */
-  install(): void;
+  /** Install/merge YACO hooks into the provider config. False when that file is
+   *  not a valid config; it is then left alone. */
+  install(): boolean;
   /** Absolute path of the provider hook config file. */
   configPath(): string;
-  /** True when a YACO-owned hook entry is already present. */
-  hasInstalledHook(): boolean;
+  state(): HookState;
 }
 
 /** CLI provider-runtime terminal compatibility — behavior that must work with

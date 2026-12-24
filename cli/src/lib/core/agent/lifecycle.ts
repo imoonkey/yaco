@@ -20,6 +20,7 @@ import { getYacoHome, agentWrapperPath } from "../paths/yaco-home.ts";
 import { isLiveTextCommand, LIVE_TEXT_COMMAND } from "./live-text.ts";
 import { getProvider } from "./providers/index.ts";
 import { shellEscape } from "./providers/shell-escape.ts";
+import { replaceFile } from "../replace-file.ts";
 import { CliError, ErrCode } from "../errors.ts";
 
 /** Honor $HOME at call time. Bun's os.homedir() caches at process start,
@@ -512,22 +513,30 @@ export function dropLegacyMultmuxHooks(hooks: Record<string, any>): boolean {
   return changed;
 }
 
-/** Merge yaco hooks into ~/.claude/settings.json. Preserves all unrelated entries. */
-export function ensureClaudeHooks(): void {
+/** The provider config at `path`, `{}` when there is none. Null when it is not JSON
+ *  of the shape `{ hooks: { <Event>: group[] } }`: only its owner can repair it. */
+export function readHookConfig(path: string): Record<string, any> | null {
+  if (!existsSync(path)) return {};
+  let config: any;
+  try {
+    config = JSON.parse(readFileSync(path, "utf-8"));
+  } catch {
+    return null;
+  }
+  if (config === null || typeof config !== "object" || Array.isArray(config)) return null;
+  return Object.values(config.hooks ?? {}).every(Array.isArray) ? config : null;
+}
+
+/** Merge yaco hooks into ~/.claude/settings.json. Preserves all unrelated entries.
+ *  False when that file cannot be read as a config; it then stays as it is. */
+export function ensureClaudeHooks(): boolean {
   const claudeDir = join(userHome(), ".claude");
   const settingsPath = join(claudeDir, "settings.json");
 
   if (!existsSync(claudeDir)) mkdirSync(claudeDir, { recursive: true });
 
-  let settings: Record<string, any> = {};
-  if (existsSync(settingsPath)) {
-    try {
-      settings = JSON.parse(readFileSync(settingsPath, "utf-8"));
-    } catch {
-      console.error("Warning: could not parse ~/.claude/settings.json — hooks not installed");
-      return;
-    }
-  }
+  const settings = readHookConfig(settingsPath);
+  if (!settings) return false;
 
   if (!settings.hooks || typeof settings.hooks !== "object" || Array.isArray(settings.hooks)) {
     settings.hooks = {};
@@ -547,24 +556,20 @@ export function ensureClaudeHooks(): void {
   if (dropLegacyMultmuxHooks(settings.hooks)) changed = true;
 
   if (changed) {
-    writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + "\n");
+    replaceFile(settingsPath, JSON.stringify(settings, null, 2) + "\n");
   }
+  return true;
 }
 
-/** Merge yaco hooks into ~/.codex/hooks.json (best-effort, experimental). */
-export function ensureCodexHooks(): void {
+/** Merge yaco hooks into ~/.codex/hooks.json, with the same answer as
+ *  {@link ensureClaudeHooks}. */
+export function ensureCodexHooks(): boolean {
   const hooksDir = join(userHome(), ".codex");
   const hooksPath = join(hooksDir, "hooks.json");
   const configPath = join(hooksDir, "config.toml");
 
-  let hooks: Record<string, any> = {};
-  if (existsSync(hooksPath)) {
-    try {
-      hooks = JSON.parse(readFileSync(hooksPath, "utf-8"));
-    } catch {
-      return;
-    }
-  }
+  const hooks = readHookConfig(hooksPath);
+  if (!hooks) return false;
 
   if (!hooks.hooks || typeof hooks.hooks !== "object" || Array.isArray(hooks.hooks)) {
     hooks.hooks = {};
@@ -583,27 +588,32 @@ export function ensureCodexHooks(): void {
 
   if (changed) {
     if (!existsSync(hooksDir)) mkdirSync(hooksDir, { recursive: true });
-    writeFileSync(hooksPath, JSON.stringify(hooks, null, 2) + "\n");
+    replaceFile(hooksPath, JSON.stringify(hooks, null, 2) + "\n");
   }
 
   // Keep old Codex versions quiet when hooks are still treated as unstable.
   if (existsSync(configPath)) {
     const config = readFileSync(configPath, "utf-8");
     if (!config.includes("suppress_unstable_features_warning")) {
-      writeFileSync(configPath, "suppress_unstable_features_warning = true\n" + config);
+      replaceFile(configPath, "suppress_unstable_features_warning = true\n" + config);
     }
   } else {
     if (!existsSync(hooksDir)) mkdirSync(hooksDir, { recursive: true });
     writeFileSync(configPath, "suppress_unstable_features_warning = true\n");
   }
+  return true;
 }
 
 /** Ensure the wrapper script and the provider hook configs are in place.
  *  Provider config mutation is delegated to the adapter (`hooks.install`); the
- *  shared runtime only owns the wrapper. */
-export function ensureHooks(provider: string): void {
+ *  shared runtime only owns the wrapper. False when the provider config cannot
+ *  take the hooks. */
+export function ensureHooks(provider: string): boolean {
   ensureAgentWrapperScript();
-  getProvider(provider).hooks?.install();
+  const hooks = getProvider(provider).hooks;
+  if (!hooks || hooks.install()) return true;
+  console.error(`Warning: ${hooks.configPath()} is not a valid hook config — yaco hooks not installed`);
+  return false;
 }
 
 /** Wrap a command string so it runs inside the exit-trap wrapper. The absolute

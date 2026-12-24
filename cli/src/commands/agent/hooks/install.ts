@@ -27,8 +27,7 @@ export async function handleHooksInstall(
   const installed: string[] = [];
   for (const provider of listProviders()) {
     if (!provider.hooks) continue;
-    ensureHooks(provider.id);
-    installed.push(provider.id);
+    if (ensureHooks(provider.id)) installed.push(provider.id);
   }
   return dual(json || argv.includes("--json"), { installed }, () =>
     `installed hooks: ${installed.join(", ") || "(none)"}\n`,

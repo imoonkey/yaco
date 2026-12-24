@@ -246,18 +246,22 @@ function resolvesInside(entry: string, target: string): boolean {
 }
 
 /** `agent-hook-config` (stable check name): pass when at least one provider has
- *  its yaco-owned hook entries installed. Detail is registry-driven — each
- *  provider with a hooks adapter is probed via `hasInstalledHook`. */
+ *  its yaco-owned hook entries installed and none has a broken config. Detail is
+ *  registry-driven — each provider with a hooks adapter reports its `state()`. */
 function checkAgentHookConfig(): CheckResult {
   const installed: string[] = [];
   const missing: string[] = [];
+  const broken: string[] = [];
   for (const provider of listProviders()) {
     if (!provider.hooks) continue;
-    if (provider.hooks.hasInstalledHook()) installed.push(provider.id);
-    else missing.push(provider.id);
+    const state = provider.hooks.state();
+    if (state.kind === "installed") installed.push(provider.id);
+    else if (state.kind === "missing") missing.push(provider.id);
+    else broken.push(state.reason);
   }
+  if (broken.length > 0) return fail("agent-hook-config", broken.join("; "));
   if (installed.length === 0) {
-    return fail("agent-hook-config", "no yaco-agent-hook entries in provider configs");
+    return fail("agent-hook-config", "no yaco hooks in the provider configs — run `yaco install`");
   }
   const detail = missing.length > 0
     ? `${installed.join(" + ")} hooks installed (${missing.join(", ")} missing)`

@@ -674,9 +674,10 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
       const configPath = hooks.configPath();
       if (opts.dryRun) {
         actions.push(`merge ${configPath} hooks`);
-      } else {
-        hooks.install();
+      } else if (hooks.install()) {
         actions.push(`merged ${configPath} hooks`);
+      } else {
+        actions.push(`skipped ${configPath} hooks: the file is not a valid hook config`);
       }
     }
   }

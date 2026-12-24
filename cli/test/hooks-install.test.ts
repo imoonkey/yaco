@@ -5,7 +5,7 @@
  *  entries are preserved.
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, mkdirSync } from "fs";
+import { closeSync, lstatSync, mkdtempSync, openSync, rmSync, readFileSync, symlinkSync, writeFileSync, existsSync, mkdirSync } from "fs";
 import { join } from "path";
 import { tmpdir, homedir } from "os";
 import { ensureClaudeHooks, ensureCodexHooks, ensureHooks, dropLegacyMultmuxHooks, HOOK_MARKER, CLAUDE_HOOK_EVENTS } from "../src/lib/core/agent/lifecycle.ts";
@@ -144,6 +144,29 @@ describe("ensureClaudeHooks — merge semantics", () => {
     const ourStop = settings.hooks.Stop.find(isYacoGroup);
     expect(ourStop).toBeDefined();
     expect(ourStop.hooks[0].command).toMatch(/\bagent hook-event Stop\b/);
+  });
+
+  it.each(["{ // a comment\n}", "null", "[]", '{"hooks":{"Stop":{}}}'])(
+    "leaves a config that it cannot read alone, and says so: %s", (body) => {
+      mkdirSync(join(sandbox, ".claude"));
+      const path = join(sandbox, ".claude", "settings.json");
+      writeFileSync(path, body);
+      expect(ensureClaudeHooks()).toBe(false);
+      expect(readFileSync(path, "utf-8")).toBe(body);
+    });
+
+  it("replaces the config by rename, through a symlink of the user", () => {
+    mkdirSync(join(sandbox, ".claude"));
+    const target = join(sandbox, "dotfiles.json");
+    const path = join(sandbox, ".claude", "settings.json");
+    writeFileSync(target, '{"theme":"dark"}');
+    symlinkSync(target, path);
+    const reader = openSync(target, "r");
+    ensureClaudeHooks();
+    expect(readFileSync(reader, "utf-8")).toBe('{"theme":"dark"}');
+    closeSync(reader);
+    expect(lstatSync(path).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(readFileSync(target, "utf-8")).theme).toBe("dark");
   });
 
   it("is idempotent: a second install adds no new entries", () => {
