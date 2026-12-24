@@ -1,6 +1,6 @@
 # Worktree Subcommand
 
-> Last updated: 2026-12-24 (worktree-cleanup)
+> Last updated: 2026-12-24 (worktree-skill-slim)
 
 The `worktree` area provisions, merges, and cleans up git worktrees keyed
 by task slug. It is a pure-TypeScript port of the three legacy shell helpers
@@ -125,6 +125,40 @@ and `app/ui` are unchanged.
   and is created.
 
 Result: `{ slug, branch, path, base, reused }`.
+
+### Writing a provision hook
+
+The hook is a generic mechanism. Which directories to share is the policy of each
+repo, because shareable state is stack-specific; the CLI hardcodes nothing.
+
+**Pattern:** link the heavy dependencies that tasks mostly read. This makes a new
+worktree fast and cheap. A task that changes a shared directory is not isolated, so
+it must declare `resources` (for example `["node_modules"]`) to serialize against
+its peers.
+
+- **`node_modules`**: one link per workspace directory
+  (`ln -s <main>/node_modules`). **Not in an npm, pnpm or yarn workspaces
+  monorepo**: the tree holds relative links to the workspace packages, so one link
+  to the whole tree resolves each workspace import to the main checkout, on another
+  branch, and the tests stay green. Share the third-party tree, but give the
+  worktree its own copy of the workspace links.
+- **`.venv`**: a link shares one venv, and a `pip install` leaks to all worktrees. A
+  venv is not relocatable, so never copy it. Isolate a dependency change with
+  `resources`, not with a copy.
+- **Other stacks** have the same shape: `target/` (Rust), `vendor/` (Go), build
+  caches.
+
+A minimal hook finds the main checkout with `git worktree list`. For each heavy
+directory, it links `<main>/<dir>` into the worktree when the source exists and the
+destination does not. Isolation of ports and other runtime state belongs in code
+(for example, a port derived from the worktree path), not in the hook.
+
+At the end, the hook should ask the resolver of the toolchain where the imports of the
+worktree land, and fail loudly when the answer is another checkout. Do not read the links
+as proof: an incorrect share gives green runs of the wrong source.
+
+To repair an existing worktree after a change to the hook, run the hook from the
+root of that worktree, with its path as `$1`.
 
 ### `merge <slug> --mode {pr|local}`
 
