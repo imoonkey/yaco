@@ -86,7 +86,7 @@ function setFocus(focused: boolean) {
 const emptyBadge = { count: 0, color: null as null }
 function makeSnapshot(over: Partial<AttentionSnapshot> = {}): AttentionSnapshot {
   return {
-    needsYou: [], ready: [], recent: [],
+    needsYou: [], ready: [], recentDone: [],
     badgesByProject: {}, badgesBySession: {}, global: emptyBadge,
     ...over,
   }
@@ -170,6 +170,7 @@ describe('useAttention', () => {
     const { result } = renderHook(() => useAttention(null))
     await settleInitialFeed(calls, snapshot)
     await waitFor(() => expect(result.current.snapshot.needsYou).toHaveLength(1))
+    expect(calls[0].url).toBe('/api/attention/feed?limit=0') // Recent is read by the bell
     expect(result.current.snapshot.global).toEqual({ count: 1, color: 'red' })
   })
 
@@ -424,7 +425,7 @@ describe('useAttention', () => {
 
     expect(result.current.snapshot.needsYou).toEqual([])
     expect(result.current.snapshot.ready).toEqual([])
-    expect(result.current.snapshot.recent).toEqual([])
+    expect(result.current.snapshot.recentDone).toEqual([])
     expect(result.current.snapshot.global).toEqual({ count: 0, color: null })
   })
 
@@ -435,7 +436,7 @@ describe('useAttention', () => {
     await settleInitialFeed(calls, makeSnapshot({ needsYou: [crashItem({ interrupt: false })] }))
     await waitFor(() => expect(result.current.snapshot.needsYou).toHaveLength(1))
 
-    // Push a snapshot missing `ready`/`recent`/badges — must coerce to empties.
+    // Push a snapshot missing `ready`/`recentDone`/badges — must coerce to empties.
     const cb = sseListeners.get('attention')!
     act(() => { cb({ data: JSON.stringify({ needsYou: [] }) } as MessageEvent) })
 

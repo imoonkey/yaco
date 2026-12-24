@@ -45,9 +45,9 @@ Panels (`workspace/panels/`):
 │   ├── ImagePreview — toolbar with zoom (+/−), fit-width (W), fit-height (H); auto-focused, scrollable canvas
 │   ├── PdfPreview — `<iframe>` to raw URL; browser-native viewer (scroll, keyboard nav, zoom, search)
 │   ├── VideoPreview — `<video controls>` on the raw URL (`.mp4/.m4v/.mov/.webm`); seeking uses range requests
-│   ├── diff/ — unified/split views, navigation
+│   ├── diff/ — (lazy) unified/split views, navigation
 │   ├── MarkdownPreview, HtmlPreview
-│   ├── DelimitedPreview — CSV/TSV table; papaparse + @tanstack/react-virtual windowing + @tanstack/react-table sorting
+│   ├── DelimitedPreview — (lazy) CSV/TSV table; papaparse + @tanstack/react-virtual windowing + @tanstack/react-table sorting
 │   └── Editor
 ├── TerminalPanel → Terminal (TerminalKeyBar on touch) | the chat view
 └── TaskGraphPanel → TaskScreen

@@ -143,7 +143,7 @@ SSE broadcast registry + push helpers. The osascript desktop sink and the inbox 
 
 **Exports**: `broadcastAttention()`, `broadcastChange()`, `broadcastChat()`, `emitRefresh()`, `addSSEClient()`, `removeSSEClient()`
 
-- `broadcastAttention(snapshot)` — pushes the projected `AttentionSnapshot` as an `attention` SSE event (handled client-side directly, so hidden tabs still get it). A snapshot equal to the last one is not sent, unless a client joined since
+- `broadcastAttention(snapshot)` — pushes the live part of the projected `AttentionSnapshot` (no Recent rows) as an `attention` SSE event (handled client-side directly, so hidden tabs still get it). Sent only when the live part or the first Recent page changed, or a client joined since
 - `broadcastChange('ui-state:changed')` — typed re-fetch signal for other devices (ack/clear/pin mutations)
 - `broadcastChat(handle)` — there is something new to read in the chat of `handle`; no content
 - `emitRefresh(channel)` — lightweight channel-only refresh signal

@@ -45,12 +45,6 @@ export function NotificationBell({
     setOpen(false)
   }, [ackReady, onItemClick])
 
-  // Clearing Recent clears every project that has a recent row.
-  const handleClear = useCallback(() => {
-    const projects = new Set(snapshot.recent.map(item => item.subject.project))
-    for (const project of projects) clear(project)
-  }, [snapshot.recent, clear])
-
   // Mark all read clears both actionable sections in one action: dismiss every
   // currently-surfaced Needs-you (ACT) row by its own generation, and ack every
   // Ready (REVIEW) row by its own subject. Acking per-subject (not per-project)
@@ -104,12 +98,10 @@ export function NotificationBell({
         />
         {open && (
           <NotificationPanel
-            needsYou={snapshot.needsYou}
-            ready={snapshot.ready}
-            recent={snapshot.recent}
+            snapshot={snapshot}
             onClickItem={handleItemClick}
             onDismissNeedsYou={dismissNeedsYou}
-            onClear={handleClear}
+            onClear={clear}
             onMarkAllRead={handleMarkAllRead}
             onClose={() => setOpen(false)}
           />

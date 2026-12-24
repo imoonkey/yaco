@@ -25,7 +25,7 @@ Virtualized file tree using react-arborist with react-window.
 
 ### Rendering
 
-- Custom node renderer with VS Code Seti icon theme SVGs (135 file-type icons, inlined from `ui/src/lib/setiIcons.ts`). Multi-extension matching (`.spec.ts`, `Dockerfile`, `.gitignore`, etc.) with per-filename caching. Icons shared between file explorer and tab bar.
+- Custom node renderer with VS Code Seti icon theme SVGs (135 file-type icons, `ui/src/lib/setiIcons.ts`: the 25 common ones are in the bundle, `seti-icons-more.json` is read when a file first needs another one, and shows the default icon until then). Multi-extension matching (`.spec.ts`, `Dockerfile`, `.gitignore`, etc.) with per-filename caching. Icons shared between file explorer and tab bar.
 - Directory nodes: folder icon (open/closed states)
 - Indentation shows hierarchy depth
 - Selected node has highlight background

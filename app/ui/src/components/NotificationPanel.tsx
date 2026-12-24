@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { X, AlertTriangle, CornerDownLeft, History, SquareTerminal, ListChecks } from 'lucide-react'
 import { DialogShell, useDialogClose } from './DialogShell'
 import { PushToggle } from './PushToggle'
 import { badgeColorVar, badgeTint, tierColor } from '../lib/attentionColors'
 import { identityKey, stateLabel, noticeDisplay } from '../lib/attentionContent'
-import type { AttentionItem, BadgeColor } from '../hooks/useAttention'
+import { coalesce } from '../lib/refresh'
+import { fetchRecent, type AttentionItem, type AttentionSnapshot, type BadgeColor } from '../hooks/useAttention'
 
 function timeAgo(ts: number): string {
   const seconds = Math.floor((Date.now() - ts) / 1000)
@@ -140,25 +141,62 @@ function Section({
   )
 }
 
+const RETRY_MS = 5_000
+
+/** The Recent rows, read when the panel opens and again after each new snapshot: the
+ *  server sends one when Recent changes. `recent` is `null` before the first answer, and
+ *  `current` is false while the rows can be older than the snapshot. */
+function useRecent(snapshot: AttentionSnapshot): { recent: AttentionItem[] | null; current: boolean; failed: boolean } {
+  const [read, setRead] = useState<{ rows: AttentionItem[]; snapshot: AttentionSnapshot } | null>(null)
+  const [failed, setFailed] = useState(false)
+  /** The snapshot on screen; `null` when the panel is closed. */
+  const snapshotRef = useRef<AttentionSnapshot | null>(null)
+  // `coalesce` calls nothing during render.
+  // eslint-disable-next-line react-hooks/refs
+  const [refresh] = useState(() => coalesce(async (signal) => {
+    const readFor = snapshotRef.current
+    if (!readFor) return
+    try {
+      const rows = await fetchRecent(signal)
+      if (signal.aborted) return
+      setRead({ rows, snapshot: readFor })
+      setFailed(false)
+    } catch (err) {
+      console.warn('[notifications] Recent read failed:', err)
+      setFailed(true)
+    }
+  }))
+  useEffect(() => {
+    snapshotRef.current = snapshot
+    void refresh()
+    return () => { snapshotRef.current = null }
+  }, [refresh, snapshot])
+  useEffect(() => {
+    if (!failed) return
+    const id = setInterval(refresh, RETRY_MS)
+    return () => clearInterval(id)
+  }, [failed, refresh])
+  return { recent: read?.rows ?? null, current: read?.snapshot === snapshot, failed }
+}
+
 export function NotificationPanel({
-  needsYou,
-  ready,
-  recent,
+  snapshot,
   onClickItem,
   onDismissNeedsYou,
   onClear,
   onMarkAllRead,
   onClose,
 }: {
-  needsYou: AttentionItem[]
-  ready: AttentionItem[]
-  recent: AttentionItem[]
+  snapshot: AttentionSnapshot
   onClickItem: (item: AttentionItem) => void
   onDismissNeedsYou: (item: AttentionItem) => void
-  onClear: () => void
+  onClear: (project: string) => void
   onMarkAllRead: () => void
   onClose: () => void
 }) {
+  const { needsYou, ready } = snapshot
+  const { recent, current, failed } = useRecent(snapshot)
+
   // Force a re-render every 60s so relative timestamps stay fresh.
   const [, setTick] = useState(0)
   useEffect(() => {
@@ -166,7 +204,14 @@ export function NotificationPanel({
     return () => clearInterval(id)
   }, [])
 
-  const empty = needsYou.length === 0 && ready.length === 0 && recent.length === 0
+  const noRows = needsYou.length === 0 && ready.length === 0 && !recent?.length
+  const empty = noRows && current
+  const loading = recent === null || (noRows && !current)
+
+  // Clearing Recent clears every project that has a recent row.
+  const clearRecent = () => {
+    for (const project of new Set(recent?.map(item => item.subject.project))) onClear(project)
+  }
 
   // "Mark all read" clears both actionable sections (dismiss surfaced Needs-you +
   // ack Ready). Render it once, on the TOPMOST non-empty actionable section, so it
@@ -224,19 +269,24 @@ export function NotificationPanel({
               label="Recent"
               Icon={History}
               tone={null}
-              items={recent}
+              items={recent ?? []}
               muted
               onClickItem={onClickItem}
-              action={recent.length > 0 ? (
+              action={(
                 <button
-                  onClick={(e) => { e.stopPropagation(); onClear() }}
+                  onClick={(e) => { e.stopPropagation(); clearRecent() }}
                   className="text-ui-sm cursor-pointer hover:underline"
                   style={{ color: 'var(--sol-text)' }}
                 >
                   Clear
                 </button>
-              ) : undefined}
+              )}
             />
+            {(failed || loading) && (
+              <div className="px-3 py-2 text-center text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>
+                {failed ? 'Recent notifications did not load' : 'Loading recent notifications…'}
+              </div>
+            )}
           </>
         )}
       </div>
