@@ -34,7 +34,8 @@ describe.skipIf(!hasRg)('GET /:project/text', () => {
     project = await mkdtemp(join(tmpdir(), 'search-'))
     await writeFile(join(project, 'short.txt'), 'before target after\n')
     await writeFile(join(project, 'long.txt'), `${'汉字'.repeat(5_000)}${'marker;'.repeat(300)}${'x'.repeat(100_000)}\n`)
-    await writeFile(join(project, 'many.txt'), 'needle 汉字汉字汉字汉字汉字\n'.repeat(4_000))
+    await writeFile(join(project, 'word.txt'), `${'汉widget;'.repeat(300)} get ${'y'.repeat(300)}\n`)
+    await writeFile(join(project, 'many.txt'), `needle ${'汉'.repeat(100)}\n`.repeat(4_000))
   })
   afterAll(() => rm(project, { recursive: true, force: true }))
 
@@ -50,6 +51,12 @@ describe.skipIf(!hasRg)('GET /:project/text', () => {
     expect(matches.every(m => m.text.includes('marker'))).toBe(true)
     expect(matches[0].text.startsWith('汉字')).toBe(true)
     expect(body.length).toBeLessThan(300 * 1_000)
+  })
+
+  it('cuts the line around the word that matched, not around an earlier part of a word', async () => {
+    const { matches } = await search('get', '&wholeWord=true')
+    expect(matches).toHaveLength(1)
+    expect(matches[0].text).toContain(' get y')
   })
 
   it('cuts a match that is itself a long text', async () => {

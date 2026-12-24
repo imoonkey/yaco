@@ -112,16 +112,21 @@ app.get('/:project/text', withProject, async (c) => {
           const submatches = data.submatches ?? []
           const lineText = data.lines?.text?.replace(/\n$/, '') ?? ''
 
-          let from = 0
+          // rg gives byte offsets; a long line is cut around the match, so find its characters.
+          const lineBytes = lineText.length > LINE_CAP ? Buffer.from(lineText) : null
+          let at = 0
+          let atByte = 0
           for (const sub of submatches) {
             matchCount++
             matchedFiles.add(filePath)
             // Send matched text so client can highlight by string match
             // instead of relying on byte offsets (which differ from JS string indices for non-ASCII)
             const fullMatch: string = sub.match?.text ?? ''
-            const at = Math.max(from, lineText.indexOf(fullMatch, from))
-            from = at + fullMatch.length
-            const start = lineText.length > LINE_CAP ? Math.max(0, at - CHARS_BEFORE_MATCH) : 0
+            if (lineBytes) {
+              at += lineBytes.toString('utf8', atByte, sub.start).length
+              atByte = sub.start
+            }
+            const start = Math.max(0, at - CHARS_BEFORE_MATCH)
             const matchedText = fullMatch.slice(0, LINE_CAP - CHARS_BEFORE_MATCH)
             writeLine({
               type: 'match',
