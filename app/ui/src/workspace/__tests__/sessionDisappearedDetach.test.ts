@@ -9,7 +9,7 @@
 // pre-seeded at miss-count 1 by the provider, so a session that died between
 // reloads drops on the first poll confirming it absent (§3.9).
 import { describe, it, expect } from 'vitest'
-import { stepSessionMisses } from '../useWorkspaceSessions'
+import { findRenames, sessionIdsByName, stepSessionMisses } from '../useWorkspaceSessions'
 
 const live = (...names: string[]) => new Set(names)
 const bound = (...names: string[]) => new Set(names)
@@ -59,5 +59,35 @@ describe('stepSessionMisses (2-poll miss count)', () => {
     expect(next.get('s1')).toBe(1)
     expect(next.has('s2')).toBe(false)
     expect(next.has('s3')).toBe(false)
+  })
+})
+
+describe('findRenames', () => {
+  const PENDING = 'pending:awaiting-first-prompt'
+  const ids = (sessions: Record<string, string>) => sessionIdsByName(Object.entries(sessions).map(([name, sessionId]) => (
+    { name, sessionId, provider: 'codex', status: 'idle', project: 'p', summary: '' }
+  )))
+  const renames = (names: string[], before: Record<string, string>, now: Record<string, string>) =>
+    Object.fromEntries(findRenames(bound(...names), ids(before), ids(now)))
+
+  it('finds the new name by the id', () => {
+    expect(renames(['a', 'c'], { a: '1', c: '3' }, { b: '1', c: '3' })).toEqual({ a: 'b' })
+  })
+
+  it('a new session with the old name does not take the terminal', () => {
+    expect(renames(['a'], { a: '1' }, { a: '2', b: '1' })).toEqual({ a: 'b' })
+  })
+
+  it('a session that gets a new id keeps its terminal', () => {
+    expect(renames(['a'], { a: '1' }, { a: '2' })).toEqual({})
+  })
+
+  it('sessions that wait for their first prompt share an id, so nothing matches', () => {
+    expect(renames(['a'], { a: PENDING }, { b: PENDING })).toEqual({})
+  })
+
+  it('no second terminal for a session that has one, and no jump to a session that was there', () => {
+    expect(renames(['a', 'b'], { a: '1', b: '2' }, { b: '1' })).toEqual({})
+    expect(renames(['a'], { a: '1', b: '1' }, { b: '1' })).toEqual({})
   })
 })

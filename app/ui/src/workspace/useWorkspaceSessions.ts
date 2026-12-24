@@ -78,6 +78,32 @@ export function stepSessionMisses(
   return { next, dead }
 }
 
+/** What an agent session has as its id before its first prompt. Many can share it. */
+const PENDING_SESSION_ID = 'pending:awaiting-first-prompt'
+
+/** The provider id of each session by its name. */
+export function sessionIdsByName(sessions: readonly AgentSession[]): Map<string, string> {
+  return new Map(sessions.flatMap(({ name, sessionId }) =>
+    sessionId && sessionId !== PENDING_SESSION_ID ? [[name, sessionId] as const] : []))
+}
+
+/** The bound sessions that have another name in the newest answer (old name → new name).
+ *  A new session that took the old name is another one: the id decides. A name that a
+ *  terminal shows already gets no second one. */
+export function findRenames(
+  boundSessions: ReadonlySet<string>, before: ReadonlyMap<string, string>, now: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const appeared = new Map([...now].flatMap(([name, id]) => before.get(name) === id ? [] : [[id, name] as const]))
+  const renames = new Map<string, string>()
+  for (const session of boundSessions) {
+    const id = before.get(session)
+    if (!id || now.get(session) === id) continue
+    const name = appeared.get(id)
+    if (name && !boundSessions.has(name)) renames.set(session, name)
+  }
+  return renames
+}
+
 // --- Hook -------------------------------------------------------------------
 
 interface UseWorkspaceSessionsOpts {

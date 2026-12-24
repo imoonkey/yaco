@@ -54,6 +54,8 @@ export type PromptReply = { answers: PromptAnswer[] } | { decision: 'allow' | 'd
 
 export interface AgentSession {
   name: string
+  /** The id of the provider. `PENDING_SESSION_ID` until the agent reports it; a shell has none. */
+  sessionId?: string
   provider: string
   status: SessionStatus
   // Present only when `status === 'blocked'`; identifies what the session is

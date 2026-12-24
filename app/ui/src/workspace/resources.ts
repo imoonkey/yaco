@@ -56,8 +56,8 @@ export interface WorkspaceData {
 
 export interface WorkspaceSessionsResourceOptions {
   projectName: string
-  /** The live handles of each answer of the sessions poller, also an equal one. */
-  onSessionsAnswer?: (live: Set<string>) => void
+  /** Gets each answer of the sessions poller, also an equal one. */
+  onSessionsAnswer?: (sessions: AgentSession[]) => void
   /** Base project root — the cwd a NEW session spawns in. NOT the worktree (design
    *  §P3: sessions decouple from the selected worktree; the worktree drives only the
    *  file/git views, via the separate `worktree` field). History resume targets the
@@ -98,9 +98,7 @@ export function useWorkspaceSessionsResource(
   opts: WorkspaceSessionsResourceOptions,
 ): { sessions: WorkspaceSessionsResource; loaded: boolean } {
   const { projectName, onSessionsAnswer } = opts
-  const { data: rawSessions, refresh: refreshSessions } = useSessions(
-    projectName, sessions => onSessionsAnswer?.(new Set(sessions.map(s => s.name))),
-  )
+  const { data: rawSessions, refresh: refreshSessions } = useSessions(projectName, onSessionsAnswer)
   const {
     projectSessions, orderedSessions, pinnedSet, getSessionBadge, isSessionReady,
     handleNewSession, handleContinueSession, killSession, handleRenameSession, togglePin,

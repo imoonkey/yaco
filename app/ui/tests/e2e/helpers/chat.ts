@@ -23,7 +23,7 @@ type EventName = keyof (typeof RECORDS)['claude']
 /** A live agent session as the server sees one: a state file, a provider log, and a
  *  tmux session with a process that takes input. */
 export class FakeSession {
-  readonly name: string
+  name: string
   readonly provider: Provider
   private log: string
   private readonly logs: string[] = []
@@ -61,6 +61,12 @@ export class FakeSession {
     this.sessionId = `${this.sessionId}-next`
     this.log = this.newLog()
     this.setStatus('idle')
+  }
+
+  /** What `yaco agent rename` does: the same session has another name. */
+  rename(name: string): void {
+    execFileSync(process.execPath, [CLI, 'agent', 'rename', this.name, name], { env: { ...process.env, YACO_HOME: requireEphemeralHome() } })
+    this.name = name
   }
 
   /** The tmux clients that show this session. */
