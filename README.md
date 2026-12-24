@@ -53,8 +53,7 @@ Linux or macOS, with:
   [Codex](https://developers.openai.com/codex/cli) (`codex`) on your `PATH`** —
   one is enough. YACO ships no agent; you can install one later, but no
   session can run without it.
-- **Node.js ≥ 24.15 + npm**, **tmux**, **git** (2.38 or newer, for the protection
-  against a hostile repository).
+- **Node.js ≥ 24.15 + npm**, **tmux**, **git**.
 - Linux only: `make`, `python3`, and a C/C++ compiler
   (`sudo apt install make python3 build-essential`) — `node-pty` compiles from
   source.
@@ -277,6 +276,10 @@ runs the standard gate — CLI, server, and UI checks. What it covers and delibe
 - [doc/main/README.md](doc/main/README.md) — architecture and subsystem docs.
 - [doc/dev/README.md](doc/dev/README.md) — development workflows.
 - [doc/PROGRESS.md](doc/PROGRESS.md) — change history.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) to report a vulnerability in private.
 
 ## License
 
