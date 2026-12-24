@@ -196,6 +196,30 @@ visible to users rather than to the build.
 
 An install that is stopped at any point is repaired by a second run of the same command.
 
+## Uninstall
+
+```
+yaco uninstall [--yes] [--state] [--json]
+```
+
+Without `--yes` it changes nothing and lists what it would remove. It finds each thing by the
+tests that install uses for its own earlier output:
+
+| Thing | Removed when | Stays |
+|---|---|---|
+| hooks in `~/.claude/settings.json`, `~/.codex/hooks.json` | the command is one of yaco | a hook of the user, also one in a group of yaco |
+| `suppress_unstable_features_warning` in `~/.codex/config.toml` | it is the first line, as install writes it; a file with only this line is deleted | the same setting at another place |
+| links in `~/.claude/skills` | the link has the name of the skill that it points to, in the `yaco-cli` package of any npm prefix (also a deleted one) or in a yaco checkout | each other link, file and folder |
+| `~/.agents/skills` | nothing else is in `~/.claude/skills`, which is then removed too | when the user has skills of their own there: the output names it |
+| `${YACO_HOME}` | only with `--state`, and only a folder that has the agent wrapper and does not contain the home folder | without `--state` |
+
+It checks all before the first change: a hook config that it cannot read is an error, and
+nothing is removed. Install and each `yaco agent start` put the hooks back, so stop the app
+first. The package is removed after it, with `npm uninstall -g yaco-cli yaco-app` (for a
+clone, `npm uninstall -g --prefix ~/.local yaco-cli`).
+
+**Code path**: `cli/src/commands/uninstall.ts`, `removeYacoHooks` in `lib/core/agent/lifecycle.ts`
+
 ## CLI surface
 
 ```

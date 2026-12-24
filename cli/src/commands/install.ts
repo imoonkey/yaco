@@ -160,7 +160,7 @@ function isDirectory(p: string): boolean {
   }
 }
 
-function pathKind(p: string): "missing" | "symlink" | "other" {
+export function pathKind(p: string): "missing" | "symlink" | "other" {
   try {
     const st = lstatSync(p);
     return st.isSymbolicLink() ? "symlink" : "other";
@@ -277,7 +277,7 @@ function realpathOr(p: string): string {
  *  would answer yes for any repo that happens to carry an `agent-config/` tree —
  *  someone's dotfiles, another agent-configuration project — and register it
  *  under a reserved name it does not own. */
-const CLI_PACKAGE_NAME = "yaco-cli";
+export const CLI_PACKAGE_NAME = "yaco-cli";
 function isYacoCheckout(repoRoot: string): boolean {
   try {
     const manifest = readFileSync(join(repoRoot, "cli", "package.json"), "utf-8");
@@ -401,8 +401,8 @@ function removeDeadSkillLinks(claudeSkills: string, actions: string[], dryRun: b
  *  disconnect that user's own skills, which is precisely what the additive
  *  install promises never to do. Not knowing which clone planted the link is
  *  what makes this a property of the target rather than of this run. */
-const SKILLS_DIR_SHAPE = join("agent-config", "global", "skills");
-function isYacoSkillsDir(path: string): boolean {
+export const SKILLS_DIR_SHAPE = join("agent-config", "global", "skills");
+export function isYacoSkillsDir(path: string): boolean {
   if (path === PACKAGED_SKILLS_DIR) return true;
   if (!path.endsWith(sep + SKILLS_DIR_SHAPE)) return false;
   return isYacoCheckout(path.slice(0, -(SKILLS_DIR_SHAPE.length + 1)));
@@ -410,7 +410,7 @@ function isYacoSkillsDir(path: string): boolean {
 
 /** A readlink() result may be relative — resolve it against the link's own
  *  directory, never the process cwd. */
-function resolveLinkTarget(linkPath: string, current: string): string {
+export function resolveLinkTarget(linkPath: string, current: string): string {
   return current.startsWith("/") ? current : join(dirname(linkPath), current);
 }
 

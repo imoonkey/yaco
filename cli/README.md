@@ -41,6 +41,10 @@ It is idempotent, and `--dry-run` prints the plan without touching anything.
 **Re-run it after upgrading the package or editing a skill** — the links and
 hooks are what a new version has to re-plant.
 
+To remove it, run `yaco uninstall` before `npm uninstall -g yaco-cli`. It lists the
+hooks and links that it would remove, and `--yes` removes them. Your own hooks and
+skills stay, and so does `~/.yaco` without `--state`.
+
 ## First session
 
 ```bash
