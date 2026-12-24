@@ -252,9 +252,7 @@ app.get('/:project/baseline', withProject, async (c) => {
   }
 
   const { cwd, relPath } = await resolveBaseline(proj.path, filePath)
-  // The file can be in a folder that only looks like a git directory. Without the option,
-  // git obeys the config in it, which can name a program.
-  const result = await git(cwd, ['-c', 'safe.bareRepository=explicit', 'show', `HEAD:./${relPath}`])
+  const result = await git(cwd, ['show', `HEAD:./${relPath}`])
   if (!result.ok) {
     if (result.code === 128) return c.json({ content: '', exists: false })
     return fail(c, 500, 'git baseline failed')

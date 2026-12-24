@@ -14,6 +14,8 @@ vi.mock('../../lib/projects', () => ({
 }))
 
 const { gitRoutes } = await import('../git')
+const { getColocatedRepos } = await import('../../lib/colocatedRepos')
+const { buildSearchIndex } = await import('../../lib/search-index')
 
 function baseline(path: string) {
   return gitRoutes.request(`/p/baseline?path=${encodeURIComponent(path)}`)
@@ -42,6 +44,19 @@ uploadpack = ${join(folder, 'program.sh')}
   execFileSync('git', ['init', '-q'], { cwd: root })
 
   expect(await (await baseline('docs/config')).json()).toEqual({ content: '', exists: false })
+  expect(existsSync(join(root, 'ran'))).toBe(false)
+
+  // The folder is the project itself, and each read of the index would start the program.
+  repo = folder
+  writeFileSync(join(folder, 'config'), `[core]
+repositoryformatversion = 0
+bare = false
+worktree = .
+fsmonitor = ${join(folder, 'program.sh')}
+`)
+  await gitRoutes.request('/p/status')
+  await getColocatedRepos(folder)
+  await buildSearchIndex(folder, true)
   expect(existsSync(join(root, 'ran'))).toBe(false)
 })
 
