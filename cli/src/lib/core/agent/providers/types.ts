@@ -9,6 +9,7 @@
  *  Optional capabilities may be omitted: a provider can start as a usable
  *  tmux-backed TUI and gain richer reconstruction later. */
 
+import type { MatchMode } from "../../project/match.ts";
 import type { BlockReason, SessionState, SpawnedBy } from "../model.ts";
 import type { SessionIdResult } from "../session-id.ts";
 
@@ -260,9 +261,6 @@ export interface ProviderMessages {
    *  same result, independent of position. */
   parseLine(line: string): ParsedMessage | null;
 }
-
-/** How a project-move path comparison is performed. */
-export type MatchMode = "exact" | "prefix";
 
 export interface ProjectMoveInputs {
   oldPath: string;

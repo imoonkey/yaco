@@ -42,7 +42,8 @@ import { dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 import { encodeClaudeCwd } from "../../project/encode.ts";
-import { normalizePath, translatePath } from "../../project/match.ts";
+import { normalizePath } from "../../paths/project-registry.ts";
+import { translatePath } from "../../project/match.ts";
 import { replaceFile } from "../../replace-file.ts";
 import { userHome } from "./provider-home.ts";
 import type {

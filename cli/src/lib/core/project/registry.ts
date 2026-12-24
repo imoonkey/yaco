@@ -15,6 +15,7 @@ import {
   ensureYacoHome, normalizePath, projectsRegistryPath, readProjects, type Project, type ProjectRecord,
 } from "../paths/project-registry.ts";
 import { replaceFile } from "../replace-file.ts";
+import { canonicalPath } from "./match.ts";
 import { withLockSync } from "../task/lock.ts";
 
 const LOCK_TIMEOUT_MS = 5000;
@@ -54,19 +55,6 @@ function writeProjects(file: string, projects: Project[]): void {
   ensureYacoHome();
   const onDisk: ProjectRecord[] = projects.map(({ name, path }) => ({ id: name, path: normalizePath(path) }));
   replaceFile(file, JSON.stringify(onDisk, null, 2));
-}
-
-/** Canonical absolute path for duplicate comparison: collapses `.`/`..`
- *  and trailing slashes via resolve(), then resolves symlinks via realpath
- *  when the path exists on disk (falling back to the lexical form). Two
- *  inputs that name the same directory compare equal. */
-function canonicalPath(p: string): string {
-  const abs = resolve(p);
-  try {
-    return realpathSync(abs);
-  } catch {
-    return normalizePath(abs);
-  }
 }
 
 /** URL-safe project name: letters, digits, dot, underscore, dash. The bare
