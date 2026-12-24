@@ -256,10 +256,12 @@ function waitForSessionId(
  *  rather than aborting the start. */
 export function deriveSessionLineage(
   env: NodeJS.ProcessEnv = process.env,
-): { spawnedBy: SpawnedBy; parentSession?: string } {
+): { spawnedBy: SpawnedBy; parentSession?: string; parentCreatedAt?: string } {
   const parent = env["YACO_AGENT_HANDLE"]?.trim();
   if (parent && isValidSessionHandle(parent)) {
-    return { spawnedBy: "agent", parentSession: resolveRenamedHandle(parent) };
+    const parentSession = resolveRenamedHandle(parent);
+    const parentCreatedAt = readState(parentSession)?.createdAt;
+    return { spawnedBy: "agent", parentSession, ...(parentCreatedAt && { parentCreatedAt }) };
   }
   if (env["YACO_AGENT_SPAWNED_BY"] === "user:web") {
     return { spawnedBy: "user:web" };

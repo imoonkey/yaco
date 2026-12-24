@@ -265,11 +265,12 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
   });
 
   describe("from another agent", () => {
-    const from = (name: string, createdAt = "2026-12-22T00:00:00.000Z") =>
+    const PARENT_CREATED = "2026-12-22T00:00:00.000Z";
+    const from = (name: string, createdAt = PARENT_CREATED) =>
       writeState({ ...STATE, handle: name, pid: process.pid, sessionId: name, createdAt });
     const blockedChildOf = (parentSession?: string) => {
       show(dialog);
-      writeState({ ...state, status: "blocked", blockReason: "question", ...(parentSession && { parentSession }) });
+      writeState({ ...state, status: "blocked", blockReason: "question", ...(parentSession && { parentSession, parentCreatedAt: PARENT_CREATED }) });
     };
     beforeEach(() => { show(box); from("w-1"); });
 
@@ -308,8 +309,8 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
       expect(readState("worker")?.status).toBe("blocked");
     });
 
-    it("does not reach the dialog of a child whose parent had the same name before", async () => {
-      from("w-1", "2026-12-24T00:00:00.000Z");
+    it.each(["2026-12-24T00:00:00.000Z", "2026-12-21T00:00:00.000Z"])("does not reach the dialog of a child whose parent had the same name before (%s)", async (createdAt) => {
+      from("w-1", createdAt);
       blockedChildOf("w-1");
       await expect(sendExclusive("worker", "Done.")).rejects.toEqual(CONFLICT);
       expect(recorded("keys")).toEqual([]);
@@ -321,7 +322,9 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
       await sendExclusive("worker", "Done.");
       expect(recorded("pasted")[0]).toBe('<yaco-message from="unknown-agent">');
       rmSync(at("keys"));
-      blockedChildOf();
+      from("unknown-agent");
+      writeState({ ...readState("unknown-agent")!, pid: 0 });
+      blockedChildOf("unknown-agent");
       await expect(sendExclusive("worker", "Done.")).rejects.toEqual(CONFLICT);
       expect(recorded("keys")).toEqual([]);
     });

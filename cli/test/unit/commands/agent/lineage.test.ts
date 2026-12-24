@@ -48,6 +48,14 @@ describe("deriveSessionLineage", () => {
     });
   });
 
+  it("records when the parent was created", () => {
+    const createdAt = "2026-12-23T00:00:00.000Z";
+    writeFileSync(join(dir, "parent.json"), JSON.stringify({
+      handle: "parent", provider: "claude", sessionPath: "/r", pid: 0, sessionId: "s", status: "idle", createdAt,
+    }));
+    expect(deriveSessionLineage({ YACO_AGENT_HANDLE: "parent" })).toMatchObject({ parentSession: "parent", parentCreatedAt: createdAt });
+  });
+
   it("YACO_AGENT_HANDLE wins over the web marker", () => {
     expect(
       deriveSessionLineage({ YACO_AGENT_HANDLE: "parent", YACO_AGENT_SPAWNED_BY: "user:web" }),

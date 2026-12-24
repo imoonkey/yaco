@@ -14,25 +14,27 @@ export interface SendOptions {
   ifReady?: boolean;
   /** Absolute paths of image files to attach after the text. Implies `ifReady`. */
   images?: readonly string[];
-  /** The handle of the agent that sends. Null: a person does. */
-  from?: string | null;
+  /** The agent that sends. Null: a person does. */
+  from?: Sender | null;
 }
 
-/** An agent that is no session of yaco, or whose session is not known yet. */
-const UNKNOWN_AGENT = "unknown-agent";
+/** The handle is null for an agent that is no session of yaco, or whose session is not
+ *  known yet. */
+interface Sender {
+  handle: string | null;
+}
 
 /** The agent that runs this command. The app says that its user sends, because its server
  *  can itself run in the terminal of an agent. */
-function sender(): string | null {
+function sender(): Sender | null {
   if (process.env["YACO_AGENT_SPAWNED_BY"] === "user:web") return null;
-  return resolveWhoamiMatch()?.handle ?? (inAgentProcess() ? UNKNOWN_AGENT : null);
+  return resolveWhoamiMatch() ?? (inAgentProcess() ? { handle: null } : null);
 }
 
-/** The parent is older than its child: a younger session only took over the name. */
-function isParent(handle: string, child: SessionState): boolean {
-  const parent = handle === child.parentSession ? readState(handle) : null;
-  return parent !== null && parent.createdAt < child.createdAt;
-}
+/** The very session that started the child, not a later one of that name. */
+const isParent = ({ handle }: Sender, child: SessionState): boolean =>
+  handle !== null && handle === child.parentSession
+  && child.parentCreatedAt !== undefined && readState(handle)?.createdAt === child.parentCreatedAt;
 
 const isReady = (status: SessionStatus) => status === "idle" || status === "processing";
 const isNotBlocked = (status: SessionStatus) => status !== "blocked";
@@ -62,7 +64,7 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   const accepts = mustBeReady ? isReady : isNotBlocked;
   const before = answers ? now : assertInputOpen(target, { accepts, empty: true });
 
-  const marked = from === null || answers || isSlashCommand(message) ? message : markAgentMessage({ from, text: message });
+  const marked = from === null || answers || isSlashCommand(message) ? message : markAgentMessage({ from: from.handle ?? "unknown-agent", text: message });
   // A space keeps the first path from the last word, and closes a popup too.
   const text = images.length > 0 ? `${marked} ` : answers ? marked : closePopup(marked, target.provider);
   const typedMarks = imageMarks(message);

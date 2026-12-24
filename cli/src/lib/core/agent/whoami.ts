@@ -92,8 +92,16 @@ function firstKnownSessionId(env: Record<string, string | undefined>, inAppServe
 }
 
 /** An agent runs this process, also one that no session of yaco holds. */
-export const inAgentProcess = (env: Record<string, string | undefined> = process.env): boolean =>
-  sessionIdEnvKeys(false).some((key) => Boolean(env[key]?.trim()));
+export function inAgentProcess(
+  env: Record<string, string | undefined> = process.env,
+  processes: () => readonly WhoamiProcessInfo[] = readProcesses,
+  currentPid = process.pid,
+): boolean {
+  if (sessionIdEnvKeys(false).some((key) => Boolean(env[key]?.trim()))) return true;
+  const listed = processes();
+  const distances = ancestorDistances(listed, currentPid);
+  return listed.some(({ pid, args }) => distances.has(pid) && CODEX_APP_SERVER.test(args ?? ""));
+}
 
 function ancestorDistances(
   processes: readonly WhoamiProcessInfo[],
