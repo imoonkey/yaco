@@ -3,15 +3,17 @@ import { readFile } from 'fs/promises'
 import { homedir } from 'os'
 import { join } from 'path'
 import { spawn } from 'child_process'
-import { TMUX_CHECK_TIMEOUT_MS } from './constants'
-import { validateSessionName } from './session-names'
+import { AGENT_SESSIONS_DIR, TMUX_CHECK_TIMEOUT_MS } from './constants'
+import { SESSION_NAME_RE, validateSessionName } from './session-names'
+import { agentTarget, readSessionState } from './session-state'
 import { buildChildProcessEnv } from './ssh-auth'
 import { discoverClipboardEnv } from './clipboard-env'
 import { assertCanSpawn } from './pty-capacity'
 import type { Pty } from './pty-io'
 import { spawnPty } from './pty-spawn'
 import { shellSessionsDir } from 'yaco-cli/core/paths'
-import { cgroupEscapeArgv, cgroupLeaf, needsCgroupEscape, tmuxFolder } from 'yaco-cli/core/agent/tmux-escape'
+import { resolveProjectForPath, type ProjectRef } from 'yaco-cli/core/agent'
+import { cgroupEscapeArgv, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, tmuxFolder, type TmuxSession } from 'yaco-cli/core/agent/tmux-escape'
 
 export const MAX_TERMINAL_TEXT_PASTE_BYTES = 1_000_000
 
@@ -37,6 +39,8 @@ export interface ShellSessionSummary {
   provider: 'shell'
   status: 'idle'
   project: string
+  /** A tmux session that yaco did not start. */
+  unmanaged?: true
 }
 
 interface ShellSession {
@@ -66,7 +70,7 @@ function shellStatePath(name: string): string {
 
 function tmuxPaneTarget(name: string): string {
   validateSessionName(name)
-  return `=${name}:`
+  return paneTarget(name)
 }
 
 function shellQuote(value: string): string {
@@ -218,8 +222,7 @@ async function pushClipboardEnvToTmux(): Promise<void> {
 }
 
 async function checkTmuxSession(name: string): Promise<TmuxSessionState> {
-  validateSessionName(name)
-  const result = await run('tmux', ['has-session', '-t', name], process.env, undefined, TMUX_CHECK_TIMEOUT_MS)
+  const result = await run('tmux', ['has-session', '-t', tmuxPaneTarget(name)], process.env, undefined, TMUX_CHECK_TIMEOUT_MS)
   if (result.error) {
     console.warn(`[terminal] tmux has-session failed for ${name}: ${result.error.message}`)
     return 'unknown'
@@ -305,9 +308,9 @@ export async function pasteTextToSession(sessionName: string, text: string): Pro
   }
 }
 
-/** The visible screen of a session's pane, with its colour and style escapes. */
+/** The visible screen of an agent's pane, with its colour and style escapes. */
 export async function captureSessionScreen(sessionName: string): Promise<string> {
-  return runTmux(['capture-pane', '-p', '-e', '-t', tmuxPaneTarget(sessionName)])
+  return runTmux(['capture-pane', '-p', '-e', '-t', await agentTarget(sessionName)])
 }
 
 /** Plain text of a session's pane: the last `lines` lines of scrollback plus the
@@ -340,27 +343,39 @@ async function nextShellSessionName(): Promise<string> {
   return `shell-${index}`
 }
 
-export async function listShellSessions(): Promise<ShellSessionSummary[]> {
-  const states = readShellStates()
-  const checked = await Promise.all(
-    states.map(async state => ({ state, tmuxState: await checkTmuxSession(state.name) })),
-  )
+/** The sessions of the tmux server, or null when it does not tell. */
+async function listTmuxSessions(): Promise<TmuxSession[] | null> {
+  const result = await run('tmux', LIST_SESSIONS, process.env, undefined, TMUX_CHECK_TIMEOUT_MS)
+  if (result.status === 0) return parseSessions(result.stdout)
+  if (result.status === 1) return [] // No server.
+  console.warn(`[terminal] tmux list-sessions failed: ${result.error?.message ?? result.stderr.trim()}`)
+  return null
+}
 
-  const liveSessions: ShellSession[] = []
-  for (const { state, tmuxState } of checked) {
-    if (tmuxState === 'live' || tmuxState === 'unknown') {
-      liveSessions.push(state)
-    } else if (tmuxState === 'missing') {
-      removeShellState(state.name)
-    }
+/** An agent that the user started in a shell has a row of its own, if it is in a project. */
+async function hasAgentRow(name: string, projects: ProjectRef[]): Promise<boolean> {
+  const state = await readSessionState(name)
+  return state !== null && resolveProjectForPath(state.sessionPath, projects) !== null
+}
+
+/** The shells of the app, and each tmux session in one of `projects` that yaco did not start. */
+export async function listShellSessions(projects: ProjectRef[]): Promise<ShellSessionSummary[]> {
+  const states = readShellStates() // Before tmux: a new shell gets its state after its session.
+  const sessions = await listTmuxSessions()
+  const live = new Set(sessions?.map(({ name }) => name))
+
+  const rows: ShellSessionSummary[] = []
+  for (const { name, project } of states) {
+    if (sessions !== null && !live.has(name)) removeShellState(name)
+    else if (!await hasAgentRow(name, projects)) rows.push({ name, provider: 'shell', status: 'idle', project })
   }
-
-  return liveSessions.map(session => ({
-    name: session.name,
-    provider: 'shell',
-    status: 'idle',
-    project: session.project,
-  }))
+  for (const { name, path, hidden } of sessions ?? []) {
+    const isKnown = hidden || existsSync(join(AGENT_SESSIONS_DIR, `${name}.json`)) || existsSync(join(getShellSessionsDir(), `${name}.json`))
+    if (isKnown || !SESSION_NAME_RE.test(name)) continue
+    const project = resolveProjectForPath(path, projects)?.name
+    if (project) rows.push({ name, provider: 'shell', status: 'idle', project, unmanaged: true })
+  }
+  return rows
 }
 
 export async function startShellSession(cwd: string, project: string, requestedName?: string): Promise<string> {
@@ -422,7 +437,7 @@ export async function closeShellSession(name: string): Promise<boolean> {
 
   const tmuxState = await checkTmuxSession(name)
   if (tmuxState === 'live') {
-    await runTmux(['kill-session', '-t', name])
+    await runTmux(['kill-session', '-t', tmuxPaneTarget(name)])
   } else if (tmuxState === 'unknown') {
     throw new Error(`Cannot determine tmux session state: ${name}`)
   }
@@ -450,7 +465,7 @@ export async function attachSession(sessionName: string, cols: number, rows: num
   await pushClipboardEnvToTmux()
   if (readShellState(sessionName)) await configureShellTmuxSession(sessionName)
 
-  const proc = spawnPty('tmux', ['attach-session', '-t', sessionName], {
+  const proc = spawnPty('tmux', ['attach-session', '-t', `=${sessionName}`], {
     name: 'xterm-256color',
     cols,
     rows,

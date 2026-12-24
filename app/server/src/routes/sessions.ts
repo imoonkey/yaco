@@ -48,7 +48,8 @@ function signalSessionsChange(): void {
 
 async function buildSessionsResponse(projectName: string | null): Promise<unknown[]> {
   const readEpoch = summaryEpoch()
-  const [shellSessions, projects] = await Promise.all([listShellSessions(), loadProjects()])
+  const projects = await loadProjects()
+  const shellSessions = await listShellSessions(projects)
 
   // Read state files (always fresh — picks up new sessions immediately).
   // This is a PURE read; it never mutates state. Stale state files (stuck at
@@ -161,7 +162,8 @@ app.post('/:handle/continue', requireJson, async (c) => {
 
 /** `{active, total}` for each project: all that the project list shows of the sessions. */
 app.get('/counts', async (c) => {
-  const [shellSessions, projects] = await Promise.all([listShellSessions(), loadProjects()])
+  const projects = await loadProjects()
+  const shellSessions = await listShellSessions(projects)
   return c.json(computeProjectSessionCounts([...await readAllSessionsFromStateFiles(projects), ...shellSessions]))
 })
 
@@ -383,7 +385,8 @@ app.post('/:handle/rename', async (c) => {
 app.post('/:handle/close', async (c) => {
   const handle = c.req.param('handle')
   try {
-    if (await closeShellSession(handle)) {
+    // An agent can run in a shell of the app: then the row is that of the agent.
+    if (!await readSessionState(handle) && await closeShellSession(handle)) {
       signalSessionsChange()
       return c.json({})
     }

@@ -39,6 +39,12 @@ function fakeTmuxChild(result: { status: number | null; stdout?: string; stderr?
 }
 
 const aliveTmuxSessions = new Set<string>()
+/** The session that a command names, which must be exact. */
+function sessionOf(args: string[]): string {
+  const [, name] = /^=([^:]+):?$/.exec(args[args.indexOf('-t') + 1]) ?? []
+  if (!name) throw new Error(`not an exact target: ${args.join(' ')}`)
+  return name
+}
 /** Every command line handed to `systemd-run`, in call order. */
 const escapedSpawns: string[][] = []
 /** Whether this process's cgroup is one tmux must be escaped out of. */
@@ -81,7 +87,8 @@ vi.mock('../clipboard-env', () => ({
   discoverClipboardEnv: vi.fn(() => ({})),
 }))
 
-vi.mock('../session-names', () => ({
+vi.mock('../session-names', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../session-names')>()),
   validateSessionName: validateSessionNameMock,
 }))
 
@@ -144,11 +151,11 @@ describe('attachSession', () => {
       const [action] = args
       if (action === 'list-sessions') {
         return aliveTmuxSessions.size > 0
-          ? { status: 0, stdout: '', stderr: '' }
+          ? { status: 0, stdout: [...aliveTmuxSessions].map(name => `${name}::/tmp/project\n`).join(''), stderr: '' }
           : { status: 1, stdout: '', stderr: 'no server running' }
       }
       if (action === 'has-session') {
-        const name = args[args.indexOf('-t') + 1]
+        const name = sessionOf(args)
         return { status: aliveTmuxSessions.has(name) ? 0 : 1, stdout: '', stderr: '' }
       }
       if (action === 'new-session') {
@@ -160,18 +167,16 @@ describe('attachSession', () => {
         return { status: 0, stdout: '', stderr: '' }
       }
       if (action === 'kill-session') {
-        const name = args[args.indexOf('-t') + 1]
+        const name = sessionOf(args)
         const existed = aliveTmuxSessions.delete(name)
         return { status: existed ? 0 : 1, stdout: '', stderr: existed ? '' : 'no such session' }
       }
       if (action === 'set-option') {
-        const target = args[args.indexOf('-t') + 1]
-        const name = target.replace(/^=/, '').replace(/:$/, '')
+        const name = sessionOf(args)
         return { status: aliveTmuxSessions.has(name) ? 0 : 1, stdout: '', stderr: aliveTmuxSessions.has(name) ? '' : 'no such session' }
       }
       if (action === 'resize-window') {
-        const target = args[args.indexOf('-t') + 1]
-        const name = target.replace(/^=/, '').replace(/:$/, '')
+        const name = sessionOf(args)
         return { status: aliveTmuxSessions.has(name) ? 0 : 1, stdout: '', stderr: aliveTmuxSessions.has(name) ? '' : 'no such session' }
       }
       if (action === 'capture-pane') {
@@ -191,7 +196,7 @@ describe('attachSession', () => {
     const attached = await attachSession('worker', 120, 40)
 
     expect(validateSessionNameMock).toHaveBeenCalledWith('worker')
-    expect(spawnMock).toHaveBeenCalledWith('tmux', ['attach-session', '-t', 'worker'], expect.objectContaining({
+    expect(spawnMock).toHaveBeenCalledWith('tmux', ['attach-session', '-t', '=worker'], expect.objectContaining({
       cols: 120,
       rows: 40,
       name: 'xterm-256color',
@@ -243,7 +248,7 @@ describe('attachSession', () => {
       '/tmp/project',
       expect.stringContaining('-li'),
     ], expect.objectContaining({ env: expect.anything() }))
-    expect(await listShellSessions()).toEqual([
+    expect(await listShellSessions([])).toEqual([
       {
         name: 'shell-1',
         provider: 'shell',
@@ -264,12 +269,12 @@ describe('attachSession', () => {
     const answer = tmuxSpawnMock.getMockImplementation()!
     let listed: Promise<unknown> | undefined
     tmuxSpawnMock.mockImplementation((...call: unknown[]) => {
-      if ((call[1] as string[])[0] === 'new-session') listed = listShellSessions()
+      if ((call[1] as string[])[0] === 'new-session') listed = listShellSessions([])
       return answer(...call)
     })
     await startShellSession('/tmp/project', 'workflow', 'shell-1')
     await listed
-    expect(await listShellSessions()).toHaveLength(1)
+    expect(await listShellSessions([])).toHaveLength(1)
   })
 
   it('configures YACO-managed shell sessions in one tmux invocation', async () => {
@@ -296,7 +301,7 @@ describe('attachSession', () => {
       'set-option', '-t', `=${shellName}:`, 'status', 'off', ';',
       'set-option', '-t', `=${shellName}:`, 'window-size', 'latest',
     ], expect.objectContaining({ env: expect.anything() }))
-    expect(spawnMock).toHaveBeenCalledWith('tmux', ['attach-session', '-t', 'shell-1'], expect.objectContaining({
+    expect(spawnMock).toHaveBeenCalledWith('tmux', ['attach-session', '-t', '=shell-1'], expect.objectContaining({
       cols: 80,
       rows: 24,
       name: 'xterm-256color',
@@ -314,7 +319,7 @@ describe('attachSession', () => {
     await closeShellSession(shellName)
 
     expect(aliveTmuxSessions.has(shellName)).toBe(false)
-    expect(await listShellSessions()).toEqual([])
+    expect(await listShellSessions([])).toEqual([])
   })
 
   it('does not close arbitrary tmux sessions without workflow shell state', async () => {
@@ -328,7 +333,7 @@ describe('attachSession', () => {
     await startShellSession('/tmp/project', 'workflow', 'shell-1')
     aliveTmuxSessions.delete('shell-1')
 
-    expect(await listShellSessions()).toEqual([])
+    expect(await listShellSessions([])).toEqual([])
     expect(await closeShellSession('shell-1')).toBe(false)
   })
 
@@ -340,7 +345,7 @@ describe('attachSession', () => {
 
     expect(await reconcileShellSessionExit(shellName)).toBe(true)
     expect(onChange).toHaveBeenCalledTimes(1)
-    expect(await listShellSessions()).toEqual([])
+    expect(await listShellSessions([])).toEqual([])
   })
 
   it('keeps managed shell state when a tmux attach exits but the session still lives', async () => {
@@ -350,7 +355,7 @@ describe('attachSession', () => {
 
     expect(await reconcileShellSessionExit(shellName)).toBe(false)
     expect(onChange).not.toHaveBeenCalled()
-    expect(await listShellSessions()).toEqual([
+    expect(await listShellSessions([])).toEqual([
       {
         name: shellName,
         provider: 'shell',
@@ -363,13 +368,13 @@ describe('attachSession', () => {
   it('keeps shell state when tmux existence check fails', async () => {
     writeShellState('shell-1')
     tmuxSpawnMock.mockImplementation((cmd: string, args: string[]) => {
-      if (args[0] === 'has-session') {
+      if (args[0] === 'list-sessions') {
         return { status: null, stdout: '', stderr: '', error: new Error('tmux unavailable') }
       }
       throw new Error(`unexpected tmux action: ${args[0]}`)
     })
 
-    expect(await listShellSessions()).toEqual([
+    expect(await listShellSessions([])).toEqual([
       {
         name: 'shell-1',
         provider: 'shell',
@@ -443,7 +448,7 @@ describe('attachSession', () => {
     })
 
     await expect(startShellSession('/tmp/project', 'workflow', 'shell-1')).rejects.toThrow(/new failed/)
-    expect(await listShellSessions()).toEqual([])
+    expect(await listShellSessions([])).toEqual([])
   })
 
   it('removes state files whose basename does not match the embedded name', async () => {
@@ -456,7 +461,7 @@ describe('attachSession', () => {
     }), 'utf-8')
     aliveTmuxSessions.add('shell-2')
 
-    expect(await listShellSessions()).toEqual([])
+    expect(await listShellSessions([])).toEqual([])
   })
 
   it('skips live tmux names when allocating shell handles', async () => {

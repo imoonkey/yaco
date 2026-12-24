@@ -77,6 +77,8 @@ export interface AgentSession {
   // is present only for sessions spawned from inside another agent.
   spawnedBy?: SpawnedBy
   parentSession?: string
+  /** A tmux session that yaco did not start: only a terminal. */
+  unmanaged?: true
 }
 
 export interface UsageWindow {

@@ -34,9 +34,9 @@ function makeSessionsMgr(sessions: AgentSession[], loaded = true) {
   }
 }
 
-function Harness({ sessions, loaded }: { sessions: AgentSession[]; loaded?: boolean }) {
+function Harness({ sessions, loaded, killSession = vi.fn<() => Promise<void>>() }: { sessions: AgentSession[]; loaded?: boolean; killSession?: (name: string) => Promise<void> }) {
   const { sessionsActions, sessionsSearch, sessionsBody } = useWorkspaceSessionSection({
-    sessionsMgr: makeSessionsMgr(sessions, loaded),
+    sessionsMgr: { ...makeSessionsMgr(sessions, loaded), killSession },
     shownSessions: new Set<string>(),
     focusedSession: '',
     isMobile: false,
@@ -109,5 +109,21 @@ describe('useWorkspaceSessionSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand parent' }))
     expect(screen.getByText('child')).toBeTruthy()
+  })
+
+  it('asks before it kills a tmux session that yaco did not start, and only then', () => {
+    const killSession = vi.fn<(name: string) => Promise<void>>(async () => {})
+    render(<Harness killSession={killSession} sessions={[
+      makeSession('worker', 'idle'), { ...makeSession('mine', 'idle'), provider: 'shell', unmanaged: true },
+    ]} />)
+    expect(screen.getAllByText('not managed')).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kill session worker' }))
+    expect(killSession.mock.calls).toEqual([['worker']])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kill session mine' }))
+    expect(killSession).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Kill' }))
+    expect(killSession).toHaveBeenLastCalledWith('mine')
   })
 })
