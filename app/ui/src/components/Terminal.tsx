@@ -180,7 +180,10 @@ function suppressOscColorReportQuery(data: string, provider?: string): boolean {
   return getProviderUi(provider).terminal.suppressOscColorReportQuery
 }
 
+const NO_MODIFIERS: Modifiers = { ctrl: false, shift: false, meta: false }
+
 function applyModifiers(data: string, mods: Modifiers): string | null {
+  if (!mods.ctrl && !mods.shift && !mods.meta) return data
   const arrow = arrowSuffix(data)
   if (arrow) return `\x1b[1;${1 + Number(mods.shift) + 2 * Number(mods.meta) + 4 * Number(mods.ctrl)}${arrow}`
   if (mods.meta && data.length === 1) {
@@ -242,7 +245,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   // Seeded with the key present at mount — the send is a one-shot event for the
   // terminal that was live when it was produced; a remount must not re-paste it.
   const sendTextKeyRef = useRef<number | undefined>(sendTextKey)
-  const [modifiers, setModifiers] = useState<Modifiers>({ ctrl: false, shift: false, meta: false })
+  const [modifiers, setModifiers] = useState(NO_MODIFIERS)
   const [copyOpen, setCopyOpen] = useState(false)
   const modifiersRef = useRef(modifiers)
   useEffect(() => { modifiersRef.current = modifiers }, [modifiers])
@@ -278,22 +281,22 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     transmit('text-paste', data)
   }, [transmit])
 
+  /** Apply the modifiers of the key bar, once: they are off for the next key. */
+  const modified = useCallback((data: string) => {
+    const out = applyModifiers(data, modifiersRef.current)
+    setModifiers(NO_MODIFIERS)
+    return out
+  }, [])
+
   const resolveKeyBarInput = useCallback((key: TerminalKeyBarKey, fallback: string) => {
-    const mods = modifiersRef.current
     const suffix = ARROW_KEY_SUFFIX[key]
     let seq = fallback
     if (suffix) {
       const prefix = termRef.current?.modes.applicationCursorKeysMode ? '\x1bO' : '\x1b['
       seq = `${prefix}${suffix}`
     }
-    if (mods.ctrl || mods.shift || mods.meta) {
-      const out = applyModifiers(seq, mods)
-      setModifiers({ ctrl: false, shift: false, meta: false })
-      if (out === null) return ''
-      return out
-    }
-    return seq
-  }, [])
+    return modified(seq) ?? ''
+  }, [modified])
 
   // External text injection (voice compose send) — no trailing newline
   useEffect(() => {
@@ -482,14 +485,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     let imeInputHandled = false
     term.onData((data) => {
       imeInputHandled = true
-      const mods = modifiersRef.current
-      if (mods.ctrl || mods.shift || mods.meta) {
-        const out = applyModifiers(data, mods)
-        setModifiers({ ctrl: false, shift: false, meta: false })
-        if (out !== null) transmit('input', out)
-      } else {
-        transmit('input', data)
-      }
+      const out = modified(data)
+      if (out !== null) transmit('input', out)
     })
 
     // IME fix: xterm v6 silently drops characters from Chinese/CJK IME input.
@@ -508,14 +505,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       setTimeout(() => {
         if (!imeInputHandled && visibleRef.current && ie.data) {
           onInteractRef.current?.() // CJK/IME input → pin a previewed terminal
-          const mods = modifiersRef.current
-          if (mods.ctrl || mods.shift || mods.meta) {
-            const out = applyModifiers(ie.data, mods)
-            setModifiers({ ctrl: false, shift: false, meta: false })
-            if (out !== null) transmit('input', out)
-          } else {
-            transmit('input', ie.data)
-          }
+          const out = modified(ie.data)
+          if (out !== null) transmit('input', out)
         }
       }, 0)
     }
@@ -609,7 +600,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       term.dispose()
       termRef.current = null
     }
-  }, [containerReady, transmit])
+  }, [containerReady, transmit, modified])
 
   // --- Effect 2: WebSocket lifecycle with reconnection ---
   useEffect(() => {
