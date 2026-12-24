@@ -170,6 +170,7 @@ export class AttentionEngine {
     await this.boot()
     this.safetyTimer = setInterval(() => void this.recompute(), SAFETY_TICK_MS)
     this.safetyTimer.unref?.()
+    if (this.recomputeQueued) void this.recompute()
   }
 
   stop(): void {
@@ -213,18 +214,16 @@ export class AttentionEngine {
       this.knownGenerations.add(cond.generation)
     }
 
-    this.booted = true
-    await this.project(snapshot)
+    try { await this.project(snapshot) } finally { this.booted = true }
   }
 
   // ── Recompute (change-driven edge detection) ────────────────────────────────
 
   /** Read the snapshot, diff vs cache to find edges, debounce per tier, append
-   *  edges idempotently, then project + push. Serialized: a trigger during an
-   *  in-flight recompute coalesces into one trailing run. */
+   *  edges idempotently, then project + push. Serialized: a trigger during the
+   *  boot or an in-flight recompute coalesces into one trailing run. */
   async recompute(): Promise<void> {
-    if (!this.booted) return
-    if (this.recomputeInFlight) { this.recomputeQueued = true; return }
+    if (!this.booted || this.recomputeInFlight) { this.recomputeQueued = true; return }
     this.recomputeInFlight = true
     try {
       do {

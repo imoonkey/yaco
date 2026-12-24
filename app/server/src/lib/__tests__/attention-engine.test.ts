@@ -85,6 +85,22 @@ const ISO = (ms: number) => new Date(ms).toISOString()
 
 // ── Edge detection for all 5 kinds ───────────────────────────────────────────
 
+it('an ack during the first pass shows after it, without the safety tick', async () => {
+  const enteredAt = new Date(900_000).toISOString()
+  const { state, engine } = harness({ tasks: [{ project: 'p', id: 't', state: 'done', stateEnteredAt: enteredAt, agents: [], notice: 't' }] })
+  state.onReadDismissed = () => {
+    state.onReadDismissed = undefined
+    queueMicrotask(() => {
+      state.watermarks = { projectReadAt: { p: state.nowMs }, sessionReadAt: {} }
+      void engine.recompute()
+    })
+  }
+  await engine.start()
+  await vi.advanceTimersByTimeAsync(10)
+  expect(state.lastSnapshot?.ready).toEqual([])
+  engine.stop()
+})
+
 it('a trigger that comes during a failed pass still gets its pass', async () => {
   const { state, engine } = harness()
   await engine.start()

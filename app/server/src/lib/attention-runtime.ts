@@ -182,11 +182,13 @@ export function notifyAttentionTaskChange(): void {
   clearTimeout(tasksReread)
   tasksReread = setTimeout(rereadTasks, TASKS_REREAD_MS)
 }
-export function notifyAttentionPinChange(): void { void engine?.recompute() }
+export function notifyAttentionPinChange(): void { pushUiStateChange() }
 /** Ack/clear advanced an unread watermark — recompute + push a fresh snapshot so
  *  the acting client (and every other) reflects the new read/clear state at once
  *  (F2). Called by the /ack and /clear routes after mergeUnreadWatermarks. */
-export function notifyAttentionWatermarkChange(): void {
+export function notifyAttentionWatermarkChange(): void { pushUiStateChange() }
+
+function pushUiStateChange(): void {
   if (engine) void engine.recompute()
   else void pushWithoutEngine().catch((err) => console.error('[attention] push failed:', err))
 }
