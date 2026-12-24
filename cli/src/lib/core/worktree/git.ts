@@ -21,12 +21,21 @@ export interface GitResult {
 
 /** A folder of files in the layout of a git directory is no repository: git would obey the
  *  config in it, which can name a program, and a clone can bring such a folder. */
-const ONLY_REAL_REPOSITORIES = ["-c", "safe.bareRepository=explicit"];
+function gitEnv(): NodeJS.ProcessEnv {
+  const n = Number(process.env.GIT_CONFIG_COUNT ?? 0);
+  return {
+    ...process.env,
+    GIT_CONFIG_COUNT: String(n + 1),
+    [`GIT_CONFIG_KEY_${n}`]: "safe.bareRepository",
+    [`GIT_CONFIG_VALUE_${n}`]: "explicit",
+  };
+}
 
 export function runGit(args: string[], cwd: string = process.cwd()): GitResult {
-  const r: SpawnSyncReturns<string> = spawnSync("git", [...ONLY_REAL_REPOSITORIES, ...args], {
+  const r: SpawnSyncReturns<string> = spawnSync("git", args, {
     encoding: "utf-8",
     cwd,
+    env: gitEnv(),
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer: 64 * 1024 * 1024,
   });
