@@ -1,45 +1,24 @@
 import { readFile, writeFile, mkdir, rename } from 'fs/promises'
 import { join } from 'path'
 import { uiStateDir } from 'yaco-cli/core/paths'
+import { withKeyedLock } from './keyed-lock'
 
 const UI_STATE_DIR = uiStateDir()
 
-let writeLock: Promise<void> = Promise.resolve()
+/** Every read-modify-write of these files runs under one lock. */
+const withLock = <T>(fn: () => Promise<T>): Promise<T> => withKeyedLock(UI_STATE_DIR, fn)
 
-async function withLock<T>(fn: () => Promise<T>): Promise<T> {
-  const prev = writeLock
-  let release!: () => void
-  writeLock = new Promise<void>((r) => { release = r })
+/** The content of a file, or undefined when it is missing or no JSON. */
+async function readJson(name: string): Promise<unknown> {
   try {
-    await prev
-    return await fn()
-  } finally {
-    release()
-  }
-}
-
-function assertSafeName(name: string): void {
-  if (
-    !name ||
-    name.startsWith('.') ||
-    name.includes('/') ||
-    name.includes('\\') ||
-    name.includes('\0') ||
-    name.split(/[\\/]/).includes('..')
-  ) {
-    throw new Error(`ui-state: invalid file name "${name}"`)
-  }
-}
-
-export async function readJson<T>(name: string, defaultValue: T): Promise<T> {
-  assertSafeName(name)
-  try {
-    const raw = await readFile(join(UI_STATE_DIR, name), 'utf-8')
-    return JSON.parse(raw) as T
+    return JSON.parse(await readFile(join(UI_STATE_DIR, name), 'utf-8'))
   } catch {
-    return defaultValue
+    return undefined
   }
 }
+
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 
 /** Swap a file in by a rename: a read takes no lock, and must not see half a file.
  *  Call it inside `withLock`, so that one write at a time uses the temporary name. */
@@ -50,44 +29,27 @@ async function replaceFile(name: string, data: unknown): Promise<void> {
   await rename(`${file}.tmp`, file)
 }
 
-export async function writeJson<T>(name: string, data: T): Promise<void> {
-  assertSafeName(name)
-  await withLock(() => replaceFile(name, data))
+const PINNED_FILE = 'pinned-sessions.json'
+
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((s) => typeof s === 'string')
+
+/** The pinned sessions by project, without the entries that are not valid. */
+async function readPinned(): Promise<Map<string, string[]>> {
+  const entries = Object.entries(asRecord(await readJson(PINNED_FILE)))
+  return new Map(entries.filter((entry): entry is [string, string[]] => isStringArray(entry[1])))
 }
 
-const PINNED_FILE = 'pinned-sessions.json'
-type PinnedMap = Record<string, string[]>
-
 export async function getPinnedSessions(project: string): Promise<string[]> {
-  const map = await readJson<unknown>(PINNED_FILE, {})
-  if (!map || typeof map !== 'object' || Array.isArray(map)) return []
-  const entry = (map as Record<string, unknown>)[project]
-  if (!Array.isArray(entry) || !entry.every((s) => typeof s === 'string')) return []
-  return entry as string[]
+  return (await readPinned()).get(project) ?? []
 }
 
 export async function setPinnedSessions(project: string, sessions: string[]): Promise<void> {
   await withLock(async () => {
-    const file = join(UI_STATE_DIR, PINNED_FILE)
-    let map: PinnedMap = {}
-    try {
-      const parsed = JSON.parse(await readFile(file, 'utf-8')) as unknown
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-          if (Array.isArray(v) && v.every((s) => typeof s === 'string')) {
-            map[k] = v as string[]
-          }
-        }
-      }
-    } catch {
-      map = {}
-    }
-    if (sessions.length === 0) {
-      delete map[project]
-    } else {
-      map[project] = sessions
-    }
-    await replaceFile(PINNED_FILE, map)
+    const pinned = await readPinned()
+    if (sessions.length === 0) pinned.delete(project)
+    else pinned.set(project, sessions)
+    await replaceFile(PINNED_FILE, Object.fromEntries(pinned))
   })
 }
 
@@ -99,7 +61,7 @@ const WATERMARKS_FILE = 'unread-watermarks.json'
  *   - `sessionReadAt`   — ack a session key (`<proj>::<name>`) up to a ts.
  *   - `taskReadAt`      — ack a task key (`<proj>::<id>`) up to a ts.
  *   - `recentClearedAt` — clear a project's read/resolved/FYI history up to a ts. */
-export type UnreadWatermarks = {
+type UnreadWatermarks = {
   projectReadAt: Record<string, number>
   sessionReadAt: Record<string, number>
   taskReadAt: Record<string, number>
@@ -111,30 +73,22 @@ export type UnreadWatermarksPatch = Partial<UnreadWatermarks>
 
 const WATERMARK_KEYS = ['projectReadAt', 'sessionReadAt', 'taskReadAt', 'recentClearedAt'] as const
 
-export function validNumberMap(value: unknown): Record<string, number> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+function validNumberMap(value: unknown): Record<string, number> {
   const out: Record<string, number> = {}
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+  for (const [k, v] of Object.entries(asRecord(value))) {
     if (typeof v === 'number' && Number.isFinite(v)) out[k] = v
   }
   return out
 }
 
-function emptyWatermarks(): UnreadWatermarks {
-  return { projectReadAt: {}, sessionReadAt: {}, taskReadAt: {}, recentClearedAt: {} }
-}
-
-/** Defensively widen whatever is on disk to the full shape. Files written before
- *  T5 carry only `projectReadAt`/`sessionReadAt`; the new maps default to `{}`. */
+/** The stored watermarks. A map that is missing or not valid is empty. */
 export async function getUnreadWatermarks(): Promise<UnreadWatermarks> {
-  const raw = await readJson<unknown>(WATERMARKS_FILE, {})
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return emptyWatermarks()
-  const obj = raw as Record<string, unknown>
+  const stored = asRecord(await readJson(WATERMARKS_FILE))
   return {
-    projectReadAt: validNumberMap(obj.projectReadAt),
-    sessionReadAt: validNumberMap(obj.sessionReadAt),
-    taskReadAt: validNumberMap(obj.taskReadAt),
-    recentClearedAt: validNumberMap(obj.recentClearedAt),
+    projectReadAt: validNumberMap(stored.projectReadAt),
+    sessionReadAt: validNumberMap(stored.sessionReadAt),
+    taskReadAt: validNumberMap(stored.taskReadAt),
+    recentClearedAt: validNumberMap(stored.recentClearedAt),
   }
 }
 
@@ -142,27 +96,11 @@ export async function getUnreadWatermarks(): Promise<UnreadWatermarks> {
  *  stored value becomes `max(existing, incoming)` and non-finite / lower incoming
  *  values are dropped. A watermark can never go backwards (spec §5.3, H8/H9), so
  *  a client PUTting an older value — or a clock-skewed ack — cannot lower it.
- *  Read-modify-write runs under the shared `writeJson` lock. Returns the merged
+ *  Read-modify-write runs under the shared lock. Returns the merged
  *  watermarks so callers can stamp the persisted values back to the client. */
 export async function mergeUnreadWatermarks(patch: UnreadWatermarksPatch): Promise<UnreadWatermarks> {
   return withLock(async () => {
-    const file = join(UI_STATE_DIR, WATERMARKS_FILE)
-    let current = emptyWatermarks()
-    try {
-      const parsed = JSON.parse(await readFile(file, 'utf-8')) as unknown
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const obj = parsed as Record<string, unknown>
-        current = {
-          projectReadAt: validNumberMap(obj.projectReadAt),
-          sessionReadAt: validNumberMap(obj.sessionReadAt),
-          taskReadAt: validNumberMap(obj.taskReadAt),
-          recentClearedAt: validNumberMap(obj.recentClearedAt),
-        }
-      }
-    } catch {
-      current = emptyWatermarks()
-    }
-
+    const current = await getUnreadWatermarks()
     for (const mapKey of WATERMARK_KEYS) {
       const incoming = validNumberMap(patch[mapKey])
       const target = current[mapKey]
@@ -179,14 +117,6 @@ export async function mergeUnreadWatermarks(patch: UnreadWatermarksPatch): Promi
 
 const DISMISSED_ACT_GEN_FILE = 'dismissed-act-generations.json'
 
-/** Read the on-disk tombstone array into a Set (non-strings filtered defensively).
- *  Not locked itself — the mutators call it inside the shared write lock. */
-async function readDismissedSet(): Promise<Set<string>> {
-  const raw = await readJson<unknown>(DISMISSED_ACT_GEN_FILE, [])
-  if (!Array.isArray(raw)) return new Set()
-  return new Set(raw.filter((g): g is string => typeof g === 'string'))
-}
-
 async function writeDismissedSet(set: Set<string>): Promise<void> {
   await replaceFile(DISMISSED_ACT_GEN_FILE, [...set].sort())
 }
@@ -198,7 +128,8 @@ async function writeDismissedSet(set: Set<string>): Promise<void> {
  *  mutated only by the LOCKED `add`/`remove` ops below — never a blind whole-set
  *  overwrite — so an engine prune and a concurrent `/dismiss` add commute. */
 export async function getDismissedActGenerations(): Promise<Set<string>> {
-  return readDismissedSet()
+  const raw = await readJson(DISMISSED_ACT_GEN_FILE)
+  return new Set(Array.isArray(raw) ? raw.filter((g): g is string => typeof g === 'string') : [])
 }
 
 /** Add `generation` under the shared write lock (read CURRENT on-disk set → union
@@ -206,7 +137,7 @@ export async function getDismissedActGenerations(): Promise<Set<string>> {
  *  a concurrent prune because the prune only subtracts ids it proved dead. */
 export async function addDismissedActGeneration(generation: string): Promise<void> {
   await withLock(async () => {
-    const current = await readDismissedSet()
+    const current = await getDismissedActGenerations()
     if (current.has(generation)) return
     current.add(generation)
     await writeDismissedSet(current)
@@ -221,7 +152,7 @@ export async function removeDismissedActGenerations(dead: Iterable<string>): Pro
   const deadSet = new Set(dead)
   if (deadSet.size === 0) return
   await withLock(async () => {
-    const current = await readDismissedSet()
+    const current = await getDismissedActGenerations()
     let changed = false
     for (const g of deadSet) if (current.delete(g)) changed = true
     if (changed) await writeDismissedSet(current)
