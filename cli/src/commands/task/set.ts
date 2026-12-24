@@ -64,19 +64,18 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
   // The gate can run for minutes, so it runs before the lock, on a first
   // application of the payload that nobody saves. The second one, under the lock,
   // is on a new read.
-  let gated = false;
-  if (data["state"] === "done") {
-    const { store, oldState } = await applySet(paths.tasksPath, id, data);
-    gated = needsGate(store.tasks, id, oldState);
-    if (gated) assertGateGreen(id, opts.json);
-  }
+  const preview = data["state"] === "done" ? await applySet(paths.tasksPath, id, data) : null;
+  if (preview && needsGate(preview.store.tasks, id, preview.oldState)) assertGateGreen(id, opts.json);
 
   const { action, task, tasksFile, warnings } = await withLock(
     paths.tasksPath,
     async () => {
       const { store, oldState, action } = await applySet(paths.tasksPath, id, data);
-      if (!gated && needsGate(store.tasks, id, oldState)) {
-        throw new CliError(ErrCode.CONFLICT, `task '${id}' changed during the write; try again`);
+      if (preview && preview.oldState !== oldState) {
+        throw new CliError(
+          ErrCode.CONFLICT,
+          `the state of task '${id}' changed from '${preview.oldState}' to '${oldState}' during the write; try again`,
+        );
       }
       const tasks = store.tasks;
       const tasksFile = sourceForTask(store, id);

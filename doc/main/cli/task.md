@@ -180,7 +180,7 @@ object.
 - A payload carrying `agent` or `agents` is rejected (`INVALID` exit 1) — session links are mutated only through [`attach`/`detach`](#attach-id-handle--detach-id-handle).
 - Validation order (matches Python): leaf `acceptCriteria` non-blank → `validateRefs` → `validateState` → `checkCycles` → `deriveMilestoneStates` → save. `validateState` compares the payload against the task's **derived** state, so `set` on a milestone is a no-op when the value already matches and `INVALID` for anything else — see [Milestone state](#milestone-state-is-derived-not-stored).
 - **State-edge stamping**: `set` snapshots every task's `state` before the **whole** mutation, then after `deriveMilestoneStates()` stamps `stateEnteredAt = now` on **every** task whose `state` changed — the edited task and every milestone the derivation moved, including one on a chain the edit left rather than joined. This is the durable task-state-edge generation key (`task_done|task_blocked:<proj>::<id>:<stateEnteredAt>`) the app's attention engine reads, so a derived milestone transition gets a stable generation.
-- **Gate**: a leaf that enters `done` needs a green gate and a clean tree when the working directory has `scripts/gate.sh` (-> See: [gate.md](gate.md)). The gate runs **before** the lock, on an application of the payload that is not saved, so a write of another task does not wait for it. Under the lock, the payload is applied again on a new read. When only that second read shows a leaf that enters `done`, the write is a `CONFLICT`.
+- **Gate**: a leaf that enters `done` needs a green gate and a clean tree when the working directory has `scripts/gate.sh` (-> See: [gate.md](gate.md)). The gate runs **before** the lock, on an application of the payload that is not saved, so a write of another task does not wait for it. Under the lock, the payload is applied again on a new read. When the state of the task changed between the two reads, the write is a `CONFLICT`.
 - After save, if the task has a `worktree` slug, an advisory check compares scope globs across siblings sharing the slug and emits a warning if the implied repo sets diverge. Warnings land under `data.warnings` (text mode: `warning: ...` on stderr).
 
 Response shape (`--json`):
@@ -333,7 +333,9 @@ A writer prepares the directory under a temporary name (`<tasks-path>.<uuid>.loc
 and renames it to the lock path. The rename succeeds only over a missing or an
 empty directory, so the lock never exists without its owner. A reclaim and a
 release delete one owner file by its unique name, then the empty directory, so
-neither can remove the lock of a later owner.
+neither can remove the lock of a later owner. A yaco of 2026-12-23 or before uses
+another protocol (`mkdir`, then `owner.json`) and does not exclude this one: at the
+upgrade, no older yaco process may write.
 
 Default retry budget is `DEFAULT_TASK_LOCK_TIMEOUT_MS` (10s, in `model.ts`),
 polled every 50ms; override with `YACO_TASK_LOCK_TIMEOUT_MS=<ms>` (used by
