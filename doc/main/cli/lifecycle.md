@@ -315,12 +315,13 @@ Codex by an agent 99.5% took less than 57 s to the hook of the first prompt.
 
 Returns `true` only when it can positively verify the whole effective hook set
 is YACO's own; on **any** uncertainty it returns `false` (block). It enumerates
-**all four** effective Codex hook sources and ANDs them:
+**all** effective Codex hook sources and ANDs them:
 
-- global + project `hooks.json` (`~/.codex/hooks.json`,
-  `<sessionPath>/.codex/hooks.json`, JSON), and inline `[hooks]` tables in global
-  + project `config.toml` (parsed with `smol-toml` — a malformed file throws
-  → block).
+- `.codex/hooks.json` (JSON) and the inline `[hooks]` tables of `.codex/config.toml`
+  (parsed with `smol-toml` — a malformed file throws → block);
+- in the home, in the session folder and each of its parents, and, for a linked
+  worktree, in the same folders of the main checkout, where Codex reads the hooks of a
+  worktree. A repository that git cannot read → block.
 
 Across every source it requires, in order:
 

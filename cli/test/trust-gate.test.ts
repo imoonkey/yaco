@@ -4,7 +4,7 @@
  *   1. codexHooksAllYacoOwned — the fail-closed security predicate that decides
  *      whether Codex's hooks-review screen may be auto-dismissed. Strict
  *      per-handler canonical-YACO match across ALL effective sources
- *      (global+project hooks.json, inline [hooks] in global+project config.toml).
+ *      (hooks.json and inline [hooks] in config.toml, of the home and the project).
  *   2. The interstitial guard path — a matched hooks-review interstitial whose
  *      guard fails writes blocked(trust) and sends NO keys (verified directly
  *      through handleStartupInterstitial, whose blocked branch never touches
@@ -14,6 +14,7 @@
  *  tmux, so the gate is exercised against real on-disk config under a sandboxed
  *  HOME.
  */
+import { execFileSync } from "node:child_process";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from "fs";
 import { join } from "path";
@@ -103,6 +104,30 @@ describe("codexHooksAllYacoOwned", () => {
   it("AC2: a foreign handler in PROJECT hooks.json → false", () => {
     writeHooksJson(home, { SessionStart: [commandGroup(CANONICAL)] });
     writeHooksJson(projectDir, { Stop: [commandGroup(FOREIGN)] });
+    expect(codexHooksAllYacoOwned(projectDir)).toBe(false);
+  });
+
+  it("a foreign handler in a parent of the session folder → false", () => {
+    writeHooksJson(projectDir, { Stop: [commandGroup(FOREIGN)] });
+    const folder = join(projectDir, "packages", "a");
+    mkdirSync(folder, { recursive: true });
+    expect(codexHooksAllYacoOwned(folder)).toBe(false);
+  });
+
+  it("a foreign handler in the main checkout of a linked worktree → false", () => {
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t.test", ...args], { cwd: projectDir, stdio: "pipe" });
+    const worktree = join(sandbox, "linked");
+    git("init", "-q");
+    git("commit", "-q", "--allow-empty", "-m", "first");
+    git("worktree", "add", "-q", worktree);
+    mkdirSync(join(worktree, "a"));
+    expect(codexHooksAllYacoOwned(join(worktree, "a"))).toBe(true);
+    writeHooksJson(join(projectDir, "a"), { Stop: [commandGroup(FOREIGN)] });
+    expect(codexHooksAllYacoOwned(join(worktree, "a"))).toBe(false);
+  });
+
+  it("a repository that git cannot read → false", () => {
+    writeFileSync(join(projectDir, ".git"), "gitdir: /nowhere\n");
     expect(codexHooksAllYacoOwned(projectDir)).toBe(false);
   });
 
