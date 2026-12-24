@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { projectsRegistryPath, readProjects } from "../../../../src/lib/core/paths/index.ts";
-import { addProject, removeProject, reorderProjects } from "../../../../src/lib/core/project/registry.ts";
+import { addProject, removeProject, reorderProjects, updateProjects } from "../../../../src/lib/core/project/registry.ts";
 
 const root = mkdtempSync(join(tmpdir(), "yaco-registry-"));
 const realDir = (name: string): string => {
@@ -52,12 +52,15 @@ describe("the file", () => {
     expect(statSync(projectsRegistryPath()).ino).not.toBe(before);
     expect(readdirSync(process.env["YACO_HOME"]!)).toEqual(["projects.json"]);
   });
-  it("keeps its mode, and a link stays a link", () => {
+  it("keeps its mode; a link stays a link, and the lock is at its target", () => {
     const target = join(realDir("dotfiles"), "projects.json");
     writeFileSync(target, "[]");
     chmodSync(target, 0o600);
     symlinkSync(target, projectsRegistryPath());
-    addProject({ name: "a", path: realDir("a") });
+    updateProjects((projects) => {
+      expect(existsSync(`${target}.lock.d`)).toBe(true);
+      return [...projects, { name: "a", path: "/a" }];
+    });
     expect(lstatSync(projectsRegistryPath()).isSymbolicLink()).toBe(true);
     expect(statSync(target).mode & 0o777).toBe(0o600);
     expect(names()).toEqual(["a"]);

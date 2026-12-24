@@ -35,20 +35,25 @@ export function readProjectsToChange(): Project[] {
 /** Change the list under its lock. `change` returns the new list, or null to keep the old
  *  one; an error in it writes nothing. */
 export function updateProjects(change: (projects: Project[]) => Project[] | null): Project[] | null {
-  return withLockSync(projectsRegistryPath(), () => {
+  const file = registryTarget();
+  return withLockSync(file, () => {
     const projects = change(readProjectsToChange());
-    if (projects) writeProjects(projects);
+    if (projects) writeProjects(file, projects);
     return projects;
   }, { timeoutMs: LOCK_TIMEOUT_MS, command: "yaco project" });
 }
 
+/** The file behind a link: all writers of one file then use one lock. */
+function registryTarget(): string {
+  const path = projectsRegistryPath();
+  return existsSync(path) ? realpathSync(path) : path;
+}
+
 /** By rename, so a reader, which takes no lock, never sees half a file. A link and the
  *  mode of the file stay. */
-function writeProjects(projects: Project[]): void {
+function writeProjects(file: string, projects: Project[]): void {
   ensureYacoHome();
   const onDisk: ProjectRecord[] = projects.map(({ name, path }) => ({ id: name, path: normalizePath(path) }));
-  const path = projectsRegistryPath();
-  const file = existsSync(path) ? realpathSync(path) : path;
   const mode = existsSync(file) ? statSync(file).mode & 0o777 : 0o666;
   const tmp = `${file}.${process.pid}.tmp`;
   try {
