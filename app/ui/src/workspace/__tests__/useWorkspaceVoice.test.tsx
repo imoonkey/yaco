@@ -3,11 +3,11 @@
 // Which draft a mic and the Insert of the tray write to, by the view of the pane.
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chatOwner, getChatSession, updateChatSession } from '../../chat/sessionStore'
+import { chatOwner, getChatSession, renameChatSessions, updateChatSession } from '../../chat/sessionStore'
 import type { UseVoiceReturn, VoiceTargetContext } from '../../hooks/useVoice'
 import { useWorkspaceVoice } from '../useWorkspaceVoice'
 
-const TERMINAL: VoiceTargetContext = { surface: 'terminal', sessionName: 'a-1', instanceId: 'terminal' }
+const TERMINAL: VoiceTargetContext = { surface: 'terminal', owner: chatOwner('a-1'), instanceId: 'terminal' }
 const CHAT: VoiceTargetContext = { surface: 'chat', owner: chatOwner('a-1') }
 const voice = { record: vi.fn(), confirm: vi.fn(), markTargetLost: vi.fn(), state: 'idle', target: null as VoiceTargetContext | null }
 const setTerminalSend = vi.fn()
@@ -53,6 +53,17 @@ describe('useWorkspaceVoice', () => {
     mount(true, CHAT, 'b-2')
     expect(voice.markTargetLost).not.toHaveBeenCalled()
     mount(false, TERMINAL, 'b-2')
+    expect(voice.markTargetLost).toHaveBeenCalled()
+  })
+  it('a terminal take follows a rename of its session', () => {
+    mount(false).recordTerminal()
+    const target = voice.record.mock.lastCall![0] as VoiceTargetContext
+    renameChatSessions(new Map([['a-1', 'b-2']]), new Map())
+    const renamed = mount(false, target, 'b-2')
+    expect(voice.markTargetLost).not.toHaveBeenCalled()
+    act(() => renamed.handleVoiceConfirm('hello'))
+    expect(setTerminalSend).toHaveBeenCalledWith(expect.objectContaining({ text: 'hello', instanceId: 'terminal' }))
+    mount(false, target, 'a-1')
     expect(voice.markTargetLost).toHaveBeenCalled()
   })
 })

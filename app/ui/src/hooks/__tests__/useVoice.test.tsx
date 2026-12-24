@@ -543,7 +543,7 @@ describe('useVoice single-take flow', () => {
   it('keeps the draft of a lost target open when the copy fails', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => okStatus()))
     const hook = await renderReadyVoice()
-    act(() => hook.result.current.open({ surface: 'terminal', sessionName: 's' }))
+    act(() => hook.result.current.open({ surface: 'terminal', owner: chatOwner('s') }))
     act(() => hook.result.current.markTargetLost())
     writeTextToClipboardMock.mockResolvedValueOnce(false)
     await act(async () => hook.result.current.copy('words'))
@@ -627,7 +627,7 @@ describe('useVoice single-take flow', () => {
     }))
 
     const hook = await renderReadyVoice()
-    act(() => hook.result.current.record({ surface: 'terminal', sessionName: 's1' }))
+    act(() => hook.result.current.record({ surface: 'terminal', owner: chatOwner('s1') }))
     await waitFor(() => expect(hook.result.current.state).toBe('requesting_permission'))
 
     hook.unmount()
@@ -696,7 +696,7 @@ describe('chat takes', () => {
       return { ...voice, record }
     })
     await waitFor(() => expect(hook.result.current.capability.status).toBe('ready'))
-    act(() => hook.result.current.record({ surface: 'terminal', sessionName: 'm-1', instanceId: 't' }))
+    act(() => hook.result.current.record({ surface: 'terminal', owner: chatOwner('m-1'), instanceId: 't' }))
     await waitFor(() => expect(hook.result.current.state).toBe('recording'))
     rename('m-1', 'n-1')
     act(() => hook.result.current.stop())
@@ -713,7 +713,7 @@ describe('chat takes', () => {
     await recordChat(hook)
     act(() => hook.result.current.stop())
     await waitFor(() => expect(hook.result.current.failure).not.toBeNull())
-    act(() => hook.result.current.open({ surface: 'terminal', sessionName: 's' }))
+    act(() => hook.result.current.open({ surface: 'terminal', owner: chatOwner('s') }))
     expect(hook.result.current.state).toBe('composing')
     startCaptureSessionMock.mockRejectedValueOnce(new Error('denied'))
     act(() => hook.result.current.record())

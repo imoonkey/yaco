@@ -182,7 +182,7 @@ function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'v
   // Publish the voice surface to the editor/terminal panels. Eligibility for the
   // editor is computed here (the panel renders no button until eligible); the
   // terminal panel renders its button whenever a session is attached.
-  const chatTake = voice.target?.owner?.name ?? null
+  const chatTake = voice.target?.surface === 'chat' ? voice.target.owner!.name : null
   const failedTake = voice.failure?.target.owner?.name ?? null
   const voiceSurface = useMemo<WorkspaceVoiceSurface>(() => ({
     editor: {
