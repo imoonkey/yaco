@@ -148,7 +148,7 @@ needed.
 
 An empty prompt opens an idle session (no initial task).
 
-For Codex, the runtime syncs the provider title with `/rename <handle>` for both explicit and default names by enqueueing the slash command after bootstrap readiness. The title sync is best-effort and does not wait for settle before `start()` returns. Codex placeholder prompts are recognized by their dim ANSI style rather than by placeholder wording; busy turns or occupied composers queue a detached helper that waits until the input clears. For Claude, the runtime injects `--name <handle>` into the launch command when no explicit name is provided, so default word-based names are persisted natively.
+For Codex, the runtime syncs the provider title with `/rename <handle>` for both explicit and default names by enqueueing the slash command after bootstrap readiness. The title sync is best-effort and does not wait for settle before `start()` returns. With a start prompt, it waits for the hook of the turn: before that, an idle screen can be the startup composer, and Codex holds an Enter there until no turn runs. Then `/rename` would stay in the input box for the whole first turn, and each `send` would be refused. Without that hook, an idle screen counts after 10 s. Codex placeholder prompts are recognized by their dim ANSI style rather than by placeholder wording; busy turns or occupied composers queue a detached helper that waits until the input clears. For Claude, the runtime injects `--name <handle>` into the launch command when no explicit name is provided, so default word-based names are persisted natively.
 
 Slash commands are delivered through tmux bracketed paste followed immediately by `Enter`. Raw character-by-character `send-keys` can race slash-command autocomplete, causing partial commands such as `/rename` to be interpreted as another command while the remainder stays in the composer.
 
@@ -535,7 +535,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 
 | Record | Items |
 |---|---|
-| `item_completed` / `UserMessage`, `AgentMessage`, `Plan` | `user`, `assistant`, `assistant`; `skill` blocks give nothing. The answer to an async question, `<send_user_message_question_reply>`, is `info` "Answered: …" |
+| `item_completed` / `UserMessage`, `AgentMessage`, `Plan` | `user`, `assistant`, `assistant`; `skill` blocks give nothing. An `AgentMessage` of `request_user_input_async` also has `questions` (`title`, `options`; none for free text only). The reply to it in the terminal, `<send_user_message_question_reply>`, is `info` "Answered: …" with `answers: true` |
 | `item_completed` / `Reasoning` | `thought` with its summary; none without one |
 | `item_completed` / `CommandExecution` | `tool` (run, without the `bash -lc` wrapper) + `tool_result` with `exitCode` and `durationMs`; error if the exit code is not 0. A declined one has no output or code: its text is the status |
 | `item_completed` / `FileChange` | `tool` (edit; file names) + `tool_result` with one `diff` of all files, each under a heading. An added or deleted file counts all its lines |
@@ -647,7 +647,7 @@ apply displays apply counts (matching the historical plan-vs-apply split).
 | X15 | Codex tool subprocesses expose `CODEX_THREAD_ID`, matching YACO state `sessionId` | live QA 2026-06-05 (`qa-codex-whoami`) | `src/lib/core/agent/whoami.ts` | whoami.test.ts: session-id fallback; live QA: `env -u TMUX_PANE yaco agent whoami --json` | `whoami` still resolves via `TMUX_PANE`; session-id fallback fails outside tmux pane env |
 | X16 | `--no-daemon` (0.180.0) gives a session its own process; without it, the TUI's threads and hooks run in one shared `codex app-server`, with the environment of the session that started it | live QA 2026-12-23 | `src/lib/core/agent/providers/codex.ts`, `src/lib/core/agent/whoami.ts` (`CODEX_APP_SERVER`) | providers.test.ts: `--no-daemon`; whoami.test.ts: app-server ancestry | older Codex rejects the flag at start; a renamed server process puts daemon events on the starter's session again |
 | X17 | Codex shows its composer before startup ends and holds an Enter until then | live QA 2026-12-23 | `src/commands/agent/start.ts#waitForInputTaken` | lifecycle-guards.test.ts: codex start | the first `send` joins the held `/rename` |
-| X18 | In Plan mode the model asks with `request_user_input_async`: the question is text in the transcript, the turn ends, and the composer stays open. So the session is `idle`, not `blocked(question)` | live QA 2026-12-23 (gpt-6.3-astra, gpt-6-astra) | `src/lib/core/agent/hook-event.ts#QUESTION_TOOLS` | none | a blocking question tool with a new name shows as `processing` |
+| X18 | In the default setup and in Plan mode the model asks with `request_user_input_async`: a `PreToolUse` with `questions[].title`, no dialog, and the composer stays open. So the session is `processing` or `idle`, not `blocked(question)` | live QA 2026-12-23 (gpt-6.3-astra, gpt-6-astra) | `src/lib/core/agent/hook-event.ts`, `prompts.ts#ASYNC_QUESTION_TOOL` | hook-event.test.ts: a question that does not stop the agent | a blocking question tool with a new name shows as `processing` |
 
 ## Missing Guard Tests
 

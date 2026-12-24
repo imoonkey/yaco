@@ -15,6 +15,16 @@ flowchart LR
   M --> A["yaco agent answer<br/>(before each key)"]
 ```
 
+## Question tools
+
+| Provider | Tool | When | What the terminal shows | Status | Answer |
+|---|---|---|---|---|---|
+| Claude | `AskUserQuestion` | always | a dialog | `blocked(question)` | `yaco agent answer` |
+| Codex | `request_user_input` | only with the feature `default_mode_request_user_input`, which is off by default (0.180.0) | a dialog, for 2 minutes | `blocked(question)` | `yaco agent answer` |
+| Codex | `request_user_input_async` | by default, and in Plan mode | a line "? 1 question" above the open input box, until the turn ends | `processing` | any message: `yaco agent send` |
+
+The rest of this document is about the dialogs. A question of the last kind has no record: it is in the transcript ([providers.md](providers.md#chat-transcript)) and in `turn.question` of the [state](state-contract.md#turns-turn--pastturns). Live, with 0.180.0: only the label, or free text, answers one question; one message with each question and its answer settles all questions of a call, and the agent asks again for one that is missing.
+
 ## Records
 
 `${YACO_HOME}/prompts/<handle>/`, folder 0700 and files 0600, because a command can hold a secret: `_main.json` for the main agent, `<agent_id>.json` for a subagent, `_unknown.json` for an id that is no file name (Terminal only), and `_results.json`. A record has a random `id`, the `createdAt` of its session, the tool, the input (up to 64 KB) and `open`. An agent has one prompt at a time.
