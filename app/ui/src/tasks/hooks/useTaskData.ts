@@ -8,8 +8,11 @@ import { toast } from 'sonner'
 const POLL_INTERVAL = 60_000
 const NO_TASKS = new Map<string, TaskV2>()
 
-/** The tasks that go to `done` now, over a remount of the tab. Each request runs the gate. */
-const checkingTasks = new Set<string>()
+/** The tasks that go to `done` now, over a remount of the tab, each with its own request. */
+const checkingTasks = new Map<string, Promise<void>>()
+/** The last `done` of each project. Each one runs the gate in the checkout of the project
+ *  and keeps a connection of the browser, so the next one waits for its answer. */
+const lastDone = new Map<string, Promise<void>>()
 
 export type UpdateTask = (id: string, patch: Partial<RawTaskV2>) => Promise<void>
 
@@ -32,16 +35,26 @@ export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; 
   const updateTask = useCallback(async (id: string, patch: Partial<RawTaskV2>) => {
     const existing = tasks.get(id)
     // `done` is no optimistic edit: the checks of the project run first and can refuse it.
-    const checking = patch.state === 'done' ? `task-done:${projectName}/${id}` : null
-    if (checking) {
+    const checking = `task-done:${projectName}/${id}`
+    let endTurn!: () => void
+    const turn = new Promise<void>(resolve => { endTurn = resolve })
+    const isDone = patch.state === 'done'
+    if (isDone) {
       if (checkingTasks.has(checking)) return
-      checkingTasks.add(checking)
+      checkingTasks.set(checking, turn)
       toast.loading(`Checking the project before "${existing?.title ?? id}" is done…`, { id: checking })
-    } else if (existing) {
-      const merged = { ...existing, ...patch }
-      setTasks(new Map(tasks).set(id, normalizeTask(id, merged as RawTaskV2)))
+    } else {
+      // Another state takes the place of a `done` that still waits.
+      if (patch.state && checkingTasks.delete(checking)) toast.dismiss(checking)
+      if (existing) setTasks(new Map(tasks).set(id, normalizeTask(id, { ...existing, ...patch } as RawTaskV2)))
     }
     try {
+      if (isDone) {
+        const before = lastDone.get(projectName)
+        lastDone.set(projectName, turn)
+        await before
+        if (checkingTasks.get(checking) !== turn) return
+      }
       const res = await fetch(`${API}/tasks/${encodeURIComponent(projectName)}/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -52,7 +65,8 @@ export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; 
       revert()
       toast.error(e instanceof Error ? e.message : 'Failed to update task')
     } finally {
-      if (checking) {
+      endTurn()
+      if (checkingTasks.get(checking) === turn) {
         checkingTasks.delete(checking)
         toast.dismiss(checking)
       }
