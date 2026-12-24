@@ -1,6 +1,7 @@
 import { execFileSync, execSync } from "child_process";
 import { readFileSync } from "fs";
-import { cgroupEscapePrefix, cgroupLeaf, needsCgroupEscape, tmuxFolder } from "./tmux-escape.ts";
+import { cgroupEscapePrefix, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, tmuxFolder, type TmuxSession } from "./tmux-escape.ts";
+import { readState } from "./session-state.ts";
 import { listProviders } from "./providers/index.ts";
 import { shellEscape } from "./providers/shell-escape.ts";
 import { isPidAlive } from "../task/lock.ts";
@@ -31,16 +32,9 @@ const LINUX_THEME_COMMANDS = [
   "kreadconfig5 --group General --key ColorScheme",
 ] as const;
 
-// tmux exact-match target helpers.
-// The "=" prefix disables tmux prefix matching (e.g., "foo" won't match "foo-2").
-// Commands that accept target-session (has-session, kill-session, rename-session)
-// work with "=handle". Commands that accept target-pane (set-option, send-keys,
-// capture-pane) require "=handle:" — the trailing colon separates session from
-// window/pane, letting the "=" apply to the session name lookup.
-const sessionTargetValue = (handle: string) => `=${handle}`;
-const paneTargetValue = (handle: string) => `=${handle}:`;
-const sessionTarget = (handle: string) => `"${sessionTargetValue(handle)}"`;
-const paneTarget = (handle: string) => `"${paneTargetValue(handle)}"`;
+/** The exact pane of the agent. */
+const agentTarget = (handle: string) => paneTarget(handle, readState(handle)?.pane);
+const quotedTarget = (handle: string) => `"${agentTarget(handle)}"`;
 
 export interface ProcessInfo {
   pid: number;
@@ -111,14 +105,14 @@ function serverEscapePrefix(): string {
 }
 
 export function hasSession(handle: string): boolean {
-  return execOk(`tmux has-session -t ${sessionTarget(handle)} 2>/dev/null`);
+  return execOk(`tmux has-session -t ${quotedTarget(handle)} 2>/dev/null`);
 }
 
 /** GC-safe liveness check: true = alive, false = confirmed dead, null = uncertain.
  *  GC should only delete on `false`, never on `null` (timeout, tmux error). */
 export function checkSessionAlive(handle: string): boolean | null {
   try {
-    execSync(`tmux has-session -t ${sessionTarget(handle)} 2>/dev/null`, {
+    execSync(`tmux has-session -t ${quotedTarget(handle)} 2>/dev/null`, {
       stdio: "pipe",
       timeout: EXEC_TIMEOUT_MS,
     });
@@ -205,11 +199,11 @@ export function createSession(handle: string, command: string, cwd?: string): vo
     throw new CliError(ErrCode.INVALID, "tmux takes a command of at most 16 KB: write the prompt to a file, and tell the agent to read it");
   }
   ensureTrueColorSupport();
-  execSync(`tmux set-option -t ${paneTarget(handle)} status off`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
-  execSync(`tmux set-option -t ${paneTarget(handle)} focus-events on`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
-  execSync(`tmux set-option -t ${paneTarget(handle)} allow-passthrough on`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
-  execSync(`tmux set-option -t ${paneTarget(handle)} window-size latest`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
-  execSync(`tmux set -t ${paneTarget(handle)} mouse on`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
+  execSync(`tmux set-option -t ${quotedTarget(handle)} status off`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
+  execSync(`tmux set-option -t ${quotedTarget(handle)} focus-events on`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
+  execSync(`tmux set-option -t ${quotedTarget(handle)} allow-passthrough on`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
+  execSync(`tmux set-option -t ${quotedTarget(handle)} window-size latest`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
+  execSync(`tmux set -t ${quotedTarget(handle)} mouse on`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
 }
 
 /** Encode an OSC response as tmux send-keys hex bytes. */
@@ -290,7 +284,7 @@ function oscColorResponseHex(): string {
  *  tmux pipe-pane sees the real query bytes; replying only after a query avoids
  *  the visible `^[]10;rgb...` echo caused by blind timed input injection. */
 export function startOscColorQueryResponder(handle: string): void {
-  const target = paneTargetValue(handle);
+  const target = agentTarget(handle);
   const hex = oscColorResponseHex();
   const script = [
     `target=${shellEscape(target)}`,
@@ -316,13 +310,8 @@ export function startOscColorQueryResponder(handle: string): void {
 }
 
 export function getPanePid(handle: string): number | null {
-  try {
-    const pid = exec(`tmux list-panes -t ${sessionTarget(handle)} -F "#{pane_pid}"`);
-    const parsed = parseInt(pid, 10);
-    return Number.isNaN(parsed) ? null : parsed;
-  } catch {
-    return null;
-  }
+  const target = agentTarget(handle);
+  return readPanes(target)?.get(target)?.pid ?? null;
 }
 
 function listProcesses(): ProcessInfo[] {
@@ -419,13 +408,14 @@ interface Pane {
   title: string;
 }
 
-/** The first pane of every session, or of one, in one call. An empty map means
- *  no server (exit 1, as has-session reports it); null means uncertain. */
-function readPanes(handle?: string): Map<string, Pane> | null {
+/** Each pane of every session, or of one window, by its target, in one call. The target
+ *  without a pane is the first one. An empty map means no server (exit 1, as has-session
+ *  reports it); null means uncertain. */
+function readPanes(window?: string): Map<string, Pane> | null {
   try {
-    const target = handle === undefined ? ["-a"] : ["-t", paneTargetValue(handle)];
+    const target = window === undefined ? ["-a"] : ["-t", window];
     // A session name has no colon.
-    const format = "#{session_name}:#{pane_pid}:#{window_activity}:#{pane_title}";
+    const format = "#{session_name}:#{pane_id}:#{pane_pid}:#{window_activity}:#{pane_title}";
     const output = execFileSync("tmux", ["list-panes", ...target, "-F", format], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
@@ -433,8 +423,11 @@ function readPanes(handle?: string): Map<string, Pane> | null {
     });
     const panes = new Map<string, Pane>();
     for (const line of output.split("\n")) {
-      const [, name, pid, lastOutput, title] = /^([^:]+):(\d+):(\d*):(.*)$/s.exec(line) ?? [];
-      if (name && !panes.has(name)) panes.set(name, { pid: Number(pid), lastOutput: Number(lastOutput), title: title! });
+      const [, name, id, pid, lastOutput, title] = /^([^:]+):(%\d+):(\d+):(\d*):(.*)$/s.exec(line) ?? [];
+      if (!name) continue;
+      const pane = { pid: Number(pid), lastOutput: Number(lastOutput), title: title! };
+      panes.set(paneTarget(name, id), pane);
+      if (!panes.has(paneTarget(name))) panes.set(paneTarget(name), pane);
     }
     return panes;
   } catch (e: unknown) {
@@ -452,7 +445,21 @@ const paneMayAsk = (pane: Pane | undefined): boolean =>
   pane !== undefined && (Date.now() / 1000 - pane.lastOutput >= STILL_S || ASKING_TITLE.test(pane.title));
 
 /** False when the agent surely works, so its screen needs no capture. */
-export const mayAsk = (handle: string): boolean => paneMayAsk(readPanes(handle)?.get(handle));
+export function mayAsk(handle: string): boolean {
+  const target = agentTarget(handle);
+  return paneMayAsk(readPanes(target)?.get(target));
+}
+
+/** The sessions of the tmux server; none when it cannot tell. */
+export function listTmuxSessions(): TmuxSession[] {
+  try {
+    return parseSessions(execFileSync("tmux", LIST_SESSIONS, {
+      encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"], timeout: EXEC_TIMEOUT_MS,
+    }));
+  } catch {
+    return [];
+  }
+}
 
 /** Read tmux panes and the process table once, for a command that resolves
  *  many sessions. The cost is at most two spawns, whatever the session count;
@@ -461,14 +468,14 @@ export function snapshotTmuxProbe(): TmuxProbe {
   const panes = readPanes();
   let processes: ProcessInfo[] | undefined;
   return {
-    alive: (handle) => (panes ? panes.has(handle) : null),
+    alive: (handle) => (panes ? panes.has(agentTarget(handle)) : null),
     agentPid: (handle, preferredCommand) => {
-      const panePid = panes?.get(handle)?.pid;
+      const panePid = panes?.get(agentTarget(handle))?.pid;
       if (panePid === undefined) return null;
       processes ??= listProcesses();
       return agentPidUnderPane(processes, panePid, preferredCommand);
     },
-    mayAsk: (handle) => paneMayAsk(panes?.get(handle)),
+    mayAsk: (handle) => paneMayAsk(panes?.get(agentTarget(handle))),
   };
 }
 
@@ -499,7 +506,7 @@ export function pasteText(handle: string, chunks: readonly string[], beforeKey: 
     for (const [i, chunk] of chunks.entries()) {
       execTmux(["load-buffer", "-b", bufferName, "-"], chunk);
       beforeKey(i); // Last: the look must be fresh.
-      execTmux(["paste-buffer", "-p", "-t", paneTargetValue(handle), "-b", bufferName]);
+      execTmux(["paste-buffer", "-p", "-t", agentTarget(handle), "-b", bufferName]);
     }
   } finally {
     try {
@@ -521,7 +528,7 @@ export function sendKeys(
   const chunks = pasteChunks(text);
   pasteText(handle, [...chunks, ...images], (count) => beforeKey(count > 0, Math.max(count - chunks.length, 0)));
   beforeKey(true, images.length);
-  execTmux(["send-keys", "-t", paneTargetValue(handle), "Enter"]);
+  execTmux(["send-keys", "-t", agentTarget(handle), "Enter"]);
 }
 
 const VALID_RAW_KEYS = /^[a-zA-Z0-9_-]+$/;
@@ -531,15 +538,17 @@ export function sendRawKeys(handle: string, keys: string): void {
   if (!VALID_RAW_KEYS.test(keys)) {
     throw new Error(`Invalid key name: "${keys}"`);
   }
-  execTmux(["send-keys", "-t", paneTargetValue(handle), keys]);
+  execTmux(["send-keys", "-t", agentTarget(handle), keys]);
 }
 
 export function renameSession(oldHandle: string, newHandle: string): void {
-  execSync(`tmux rename-session -t ${sessionTarget(oldHandle)} "${newHandle}"`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
+  execSync(`tmux rename-session -t ${quotedTarget(oldHandle)} "${newHandle}"`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
 }
 
+/** End the session, or only the pane of the agent in a session that yaco did not start. */
 export function killSession(handle: string): void {
-  execSync(`tmux kill-session -t ${sessionTarget(handle)}`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
+  const command = readState(handle)?.pane ? "kill-pane" : "kill-session";
+  execSync(`tmux ${command} -t ${quotedTarget(handle)}`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
 }
 
 export function capturePane(
@@ -550,7 +559,7 @@ export function capturePane(
   // -S - captures full scrollback and -S -<n> only n lines of it, always with the whole
   // screen, whose last rows can be blank. -p prints to stdout, -e keeps ANSI escapes.
   const escapeFlag = includeEscapes ? " -e" : "";
-  const raw = exec(`tmux capture-pane -t ${paneTarget(handle)} -p${escapeFlag} -S -${lines ?? ""}`);
+  const raw = exec(`tmux capture-pane -t ${quotedTarget(handle)} -p${escapeFlag} -S -${lines ?? ""}`);
   if (lines === undefined) return raw;
   const allLines = raw.split("\n");
   return allLines.slice(-lines).join("\n");
@@ -558,7 +567,7 @@ export function capturePane(
 
 /** What the pane shows now, with its escape sequences and without the scrollback. */
 export function captureScreen(handle: string): string {
-  return execFileSync("tmux", ["capture-pane", "-p", "-e", "-t", paneTargetValue(handle)], {
+  return execFileSync("tmux", ["capture-pane", "-p", "-e", "-t", agentTarget(handle)], {
     encoding: "utf-8",
     stdio: ["ignore", "pipe", "pipe"],
     timeout: EXEC_TIMEOUT_MS,

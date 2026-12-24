@@ -1,6 +1,7 @@
-/** Where the tmux server must live and how to put it there, and how to name a folder to
- *  it. Policy only — no I/O: each caller probes its own environment on the terms its
- *  runtime allows (the CLI synchronously, a server off its event loop) and applies this. */
+/** Where the tmux server must live and how to put it there, how to name a folder and a
+ *  session to it, and which of its sessions are for the list. Policy only — no I/O: each
+ *  caller probes its own environment on the terms its runtime allows (the CLI synchronously,
+ *  a server off its event loop) and applies this. */
 
 import { randomUUID } from "node:crypto";
 
@@ -61,6 +62,29 @@ export function cgroupLeaf(procSelfCgroup: string): string | undefined {
 export function needsCgroupEscape(leaf: string | undefined): boolean {
   return !!leaf && leaf.endsWith(".service") && !/^user@\d+\.service$/.test(leaf);
 }
+
+/** The exact pane of a session as the value of `-t`: without `=`, `foo` also finds `foo-2`.
+ *  Without `pane` it is the active one. tmux refuses a pane that is not in the session. */
+export const paneTarget = (handle: string, pane?: string): string => `=${handle}:${pane ? `.${pane}` : ""}`;
+
+/** The user option of tmux that keeps a session away from yaco: `set @yaco off`. */
+export const OPT_OUT_FORMAT = "#{==:#{@yaco},off}";
+
+/** The arguments that list each session with its folder. The middle field is set for one
+ *  that is not for the list: the user said no, or it is a session of yaco that ends now. */
+export const LIST_SESSIONS = ["list-sessions", "-F",
+  `#{session_name}:#{?#{||:${OPT_OUT_FORMAT},#{m:*/agent-wrapper.sh*,#{pane_start_command}}},1,}:#{pane_current_path}`];
+
+export interface TmuxSession {
+  name: string;
+  /** The folder of its active pane. */
+  path: string;
+  hidden: boolean;
+}
+
+/** The output of LIST_SESSIONS. A session name has no colon. */
+export const parseSessions = (output: string): TmuxSession[] =>
+  [...output.matchAll(/^([^:\n]+):(1?):(.*)$/gm)].map(([, name, hidden, path]) => ({ name: name!, path: path!, hidden: hidden === "1" }));
 
 /** A folder as the value of `-c`. tmux expands `#`, but keeps a run of them before `[`, and
  *  a last `;` ends its command. */

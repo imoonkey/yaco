@@ -27,19 +27,25 @@ describe("confirmedDead — only GC a session when tmux AND the process agree it
   it("never deletes when the recorded process is still alive (wrong-socket protection)", () => {
     // tmux on the wrong socket reports `false` for a session that is actually
     // alive — the live PID must veto deletion.
-    expect(confirmedDead(false, process.pid)).toBe(false);
+    expect(confirmedDead(false, { pid: process.pid })).toBe(false);
   });
 
   it("deletes only when tmux says gone AND the process is truly dead", () => {
-    expect(confirmedDead(false, DEAD_PID)).toBe(true);
-    expect(confirmedDead(false, 0)).toBe(true);
-    expect(confirmedDead(false, undefined)).toBe(true);
+    expect(confirmedDead(false, { pid: DEAD_PID })).toBe(true);
+    expect(confirmedDead(false, { pid: 0 })).toBe(true);
+    expect(confirmedDead(false, null)).toBe(true);
   });
 
   it("never deletes on an uncertain or alive tmux result, regardless of pid", () => {
-    expect(confirmedDead(null, DEAD_PID)).toBe(false); // timeout / tmux unavailable
-    expect(confirmedDead(null, process.pid)).toBe(false);
-    expect(confirmedDead(true, DEAD_PID)).toBe(false);
-    expect(confirmedDead(true, process.pid)).toBe(false);
+    expect(confirmedDead(null, { pid: DEAD_PID })).toBe(false); // timeout / tmux unavailable
+    expect(confirmedDead(null, { pid: process.pid })).toBe(false);
+    expect(confirmedDead(true, { pid: DEAD_PID })).toBe(false);
+    expect(confirmedDead(true, { pid: process.pid })).toBe(false);
+  });
+
+  it("an agent in a tmux session of the user: only its process counts", () => {
+    expect(confirmedDead(true, { pid: DEAD_PID, pane: "%1" })).toBe(true);
+    expect(confirmedDead(null, { pid: DEAD_PID, pane: "%1" })).toBe(true);
+    expect(confirmedDead(false, { pid: process.pid, pane: "%1" })).toBe(false);
   });
 });

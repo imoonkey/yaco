@@ -4,7 +4,7 @@ import { agentWrapperPath } from "../../lib/core/paths/yaco-home.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 import { checkSessionAlive, getPanePid, isProcessAlive, killSession } from "../../lib/core/agent/tmux.ts";
 import { withSendLockSync } from "../../lib/core/agent/guarded-input.ts";
-import { deleteSession, listByPath, readState } from "../../lib/core/agent/session-state.ts";
+import { deleteSession, hasEnded, listByPath, readState } from "../../lib/core/agent/session-state.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { removeKillSentinel, writeKillSentinel } from "../../lib/core/agent/kill-sentinel.ts";
 
@@ -38,7 +38,8 @@ function killOne(name: string, state: SessionState | null): void {
     if (readState(name)?.createdAt !== state?.createdAt) {
       throw new CliError(ErrCode.CONFLICT, `session "${name}" ended or was replaced`);
     }
-    const alive = checkSessionAlive(name);
+    // A pane without its agent is a shell of the user.
+    const alive = state && hasEnded(state) ? false : checkSessionAlive(name);
     if (alive === null) {
       throw new Error(`Cannot determine tmux status for "${name}" — state preserved`);
     }

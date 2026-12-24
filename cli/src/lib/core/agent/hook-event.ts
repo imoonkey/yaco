@@ -7,7 +7,7 @@
 import { closeSync, openSync, readSync } from "node:fs";
 import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
 import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
-import { followSession, readStates, sessionOwners, updateState } from "./session-state.ts";
+import { deleteSession, followSession, hasEnded, readStates, sessionOwners, updateState } from "./session-state.ts";
 import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent, type BackgroundMoment } from "./background-store.ts";
 import { applyToolEvent } from "./live-store.ts";
 import { keyArgument } from "./tool-input.ts";
@@ -385,13 +385,15 @@ async function idleFinalMessage(state: SessionState, input: HookInput): Promise<
  *  every provider process on the machine, not only the yaco-managed ones. It
  *  keys on the payload's session id, then the calling process's own pane, its
  *  provider session-id env and its ancestor pids, and returns a handle only
- *  when that handle owns a live state file. Asking tmux for "the current session" with no target does
+ *  when that handle owns a live state file. An agent that the user started in a
+ *  tmux session of their own gets its state here (`adoptSession`). Asking tmux for "the current session" with no target does
  *  not have that property: outside tmux it answers with the server's
  *  most-recently-active session, so a foreign process's event would be applied
  *  to an unrelated live agent. */
 export async function runHookEvent(eventName: string, input: HookInput): Promise<void> {
-  const states = readStates();
+  const states = readStates().filter((state) => !hasEnded(state));
   const session = await sessionOf(eventName, input, states);
+  if (session?.pane && eventName === "SessionEnd") return deleteSession(session);
   if (session) await runHookEventForSession(session, eventName, input);
 }
 
@@ -403,7 +405,8 @@ async function sessionOf(eventName: string, input: HookInput, states: readonly S
   if (owners.length === 0 && !opensThread(eventName, input)) return undefined;
   const { resolveWhoamiMatch } = await import("./whoami.ts");
   const match = resolveWhoamiMatch({ hookSessionId: sessionId, states });
-  return states.find((state) => state.handle === match?.handle);
+  if (match) return states.find((state) => state.handle === match.handle);
+  return owners.length === 0 ? (await import("./adopt.ts")).adoptSession(input) ?? undefined : undefined;
 }
 
 /** An id that no session holds is that of a thread that the user opened (`/new`, `/clear`,
