@@ -72,9 +72,11 @@ echo "  prefix:    $PREFIX"
 
 stage="$(mktemp -d)"
 # On the file system of the installed package, for the renames. The time makes the name
-# unique, and the PID at the end tells whether the run is alive.
+# unique, and the PID at the end tells whether another run is alive.
 staged="$PREFIX/lib/.yaco-cli-$(date +%s)-$$"
-alive() { ps -p "${1##*-}" -o command= 2>/dev/null | grep -q 'install\.sh'; }
+alive() {
+  [ "${1##*-}" != "$$" ] && ps -ww -p "${1##*-}" -o command= 2>/dev/null | grep -q 'install\.sh'
+}
 
 # Removes the files of this run, and what a killed run left behind. A folder that the
 # `yaco` link points into stays: it is the working `yaco` until the next install.
@@ -84,7 +86,7 @@ cleanup() {
   link="$(readlink "$BIN_DIR/yaco" || true)"
   for left in "$PREFIX"/lib/.yaco-cli-*; do
     case "$link" in *"/${left##*/}/"*) continue ;; esac
-    if [ "$left" = "$staged" ] || ! alive "$left"; then rm -rf "$left"; fi
+    alive "$left" || rm -rf "$left"
   done
 }
 trap cleanup EXIT
@@ -183,7 +185,7 @@ replace_package() {
   local package="lib/node_modules/yaco-cli" other
   mkdir -p "$staged" "$stage/yaco-home"
   for other in "$PREFIX"/lib/.yaco-cli-*; do
-    if [ "$other" != "$staged" ] && alive "$other"; then
+    if alive "$other"; then
       echo "install: another install into $PREFIX is running (PID ${other##*-})." >&2
       exit 1
     fi
