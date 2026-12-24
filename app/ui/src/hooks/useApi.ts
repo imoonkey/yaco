@@ -339,9 +339,9 @@ export function useFileTree(projectName: string | null, worktree?: string | null
 
   // Expand a directory: fetch its children and merge into tree
   const expandDir = useCallback(async (dirPath: string) => {
-    if (!projectName || loadedDirsRef.current.has(dirPath)) return
-    loadedDirsRef.current.add(dirPath)
     const outdated = () => activeRootRef.current !== loadRoot
+    if (!projectName || outdated() || loadedDirsRef.current.has(dirPath)) return
+    loadedDirsRef.current.add(dirPath)
     try {
       const children = await fetchJson<FileNode[]>(
         appendWorktree(`/files/${encodeURIComponent(projectName)}/children?dir=${encodeURIComponent(dirPath)}`, worktree),
