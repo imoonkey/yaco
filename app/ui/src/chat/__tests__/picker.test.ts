@@ -85,7 +85,13 @@ describe('what a choice inserts', () => {
     expect(choose('@src|', 'src/')).toBe('@src/ |')
   })
 
-  it('replaces the whole word at the caret and keeps the rest', () => {
-    expect(choose('use @al|pha now', 'alpha.ts')).toBe('use @src/lib/alpha.ts |now')
+  it.each([
+    ['先用 /td|帮我看看，然后再改', 'tdd', '先用 /tdd |帮我看看，然后再改'],
+    ['/com|之后继续', 'compact', '/compact |之后继续'],
+    ['看 @alph|这个文件。 再说', 'alpha.ts', '看 @src/lib/alpha.ts |这个文件。 再说'],
+    ['use /td|the rest', 'tdd', 'use /tdd |the rest'],
+    ['use @alph| now', 'alpha.ts', 'use @src/lib/alpha.ts |now'],
+  ])('keeps all text behind the caret: %j', (text, label, result) => {
+    expect(choose(text, label)).toBe(result)
   })
 })

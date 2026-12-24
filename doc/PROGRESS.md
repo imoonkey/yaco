@@ -1,3 +1,7 @@
+## 2026-12-24: A choice in the Chat pickers keeps the text behind the caret
+
+- **Fix:** a choice for `/` or `@` in the middle of a draft deleted all text up to the next space. In Chinese that is the rest of the sentence. Now it replaces only what was typed.
+
 ## 2026-12-24: No blank page after a deploy
 
 - **Fix:** a page that was open during a deploy went blank at the first switch from Chat to Terminal: the file of the terminal had a new name, and the error removed the app. The page now loads itself again and opens the terminal; the draft stays.
