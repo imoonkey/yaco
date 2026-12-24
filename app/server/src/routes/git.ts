@@ -151,7 +151,9 @@ app.get('/:project/refs', withProject, async (c) => {
     : []
 
   const data: RefsResult = { branches, tags, recentCommits }
-  refsCache.set(proj.path, { data, ts: Date.now() })
+  const now = Date.now()
+  for (const [path, { ts }] of refsCache) if (now - ts >= REFS_CACHE_TTL_MS) refsCache.delete(path)
+  refsCache.set(proj.path, { data, ts: now })
   return c.json(data)
 })
 

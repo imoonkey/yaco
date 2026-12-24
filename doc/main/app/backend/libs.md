@@ -301,7 +301,7 @@ PTY management for terminal sessions.
 
 - The only code that sends input to a PTY, resizes it or ends it. The `Pty` type has no `write`, `resize` or `kill`. The system gives the number of a closed fd to the next file, socket or PTY, so each function first checks that the fd is still open
 - `writePty(pty, data)` writes synchronously to the non-blocking fd, at most 64 KiB in one turn of the event loop. Input that the PTY does not take yet stays in a queue; when the PTY is full, the next try is after 1 ms, then later each time up to 20 ms
-- `releasePty(pty)` destroys the PTY of a tmux attach as soon as its input queue is empty. When nothing reads the input for 1 s, it drops the rest of the input
+- `releasePty(pty)` destroys the PTY of a tmux attach 50 ms after the PTY took its last input, so that tmux can read it. When the PTY does not take the input for 1 s, it drops the rest
 - It uses `fd`, `_socket` and `destroy()` of node-pty, which its types do not have. `package.json` therefore names the exact version of node-pty; `pty-io.test.ts` runs with the real one
 
 ### terminal-osc.ts
