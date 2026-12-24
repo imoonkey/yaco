@@ -145,7 +145,7 @@ export async function sendToSession(
   await runYacoJson(
     ['agent', 'send', handle, '--stdin', ...(ifReady ? ['--if-ready'] : []), ...images.flatMap(path => ['--image', path]), '--json'],
     YACO_AGENT_SEND_TIMEOUT_MS + images.length * YACO_AGENT_SEND_IMAGE_TIMEOUT_MS,
-    message,
+    { input: message },
   )
 }
 
@@ -167,7 +167,7 @@ export async function answerAgentSession(handle: string, request: { id: unknown;
   const data = await runYacoJson(
     ['agent', 'answer', handle, '--stdin', '--json'],
     YACO_AGENT_SEND_TIMEOUT_MS,
-    JSON.stringify(request),
+    { input: JSON.stringify(request) },
   )
   return (data as { already?: boolean }).already === true
 }

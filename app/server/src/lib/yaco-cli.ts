@@ -40,10 +40,13 @@ export function parseFailure(stderr: string): Failure | null {
   }
 }
 
+interface SpawnOptions { input?: string; cwd?: string }
+
 /** The stdout of a command. A failure rejects with `exit <code>: <stderr>`. */
-export function spawnOutput(cmd: string, args: string[], timeoutMs: number, input = ''): Promise<string> {
+export function spawnOutput(cmd: string, args: string[], timeoutMs: number, { input = '', cwd }: SpawnOptions = {}): Promise<string> {
   return new Promise((resolve, reject) => {
     const proc = spawn(cmd, args, {
+      cwd,
       // What the app sends is from its user, also when an agent started this server.
       env: { ...buildChildProcessEnv(), YACO_AGENT_SPAWNED_BY: 'user:web' },
     })
@@ -64,11 +67,11 @@ export function spawnOutput(cmd: string, args: string[], timeoutMs: number, inpu
 }
 
 /** Run `yaco <args>`, which has `--json`, and return the `data` of its envelope. */
-export async function runYacoJson(args: string[], timeoutMs: number, input?: string): Promise<unknown> {
+export async function runYacoJson(args: string[], timeoutMs: number, options?: SpawnOptions): Promise<unknown> {
   const what = args.slice(0, 2).join(' ')
   let raw: string
   try {
-    raw = await spawnOutput(YACO_PATH, args, timeoutMs, input)
+    raw = await spawnOutput(YACO_PATH, args, timeoutMs, options)
   } catch (e) {
     const failure = parseFailure((e as Error).message.replace(/^exit \d+: /, ''))
     throw failure ? new YacoCommandError(what, failure) : e
@@ -88,11 +91,13 @@ const STATUS_BY_CODE: Record<string, 400 | 404 | 409 | 429> = {
   RATE_LIMIT: 429,
 }
 
+export const statusOf = (error: YacoCommandError) => STATUS_BY_CODE[error.code] ?? 500
+
 /** The HTTP answer for anything `runYacoJson` threw. A CLI error keeps its
  *  code in the body so the UI can tell LOCK from CONFLICT. */
 export function failFromCliError(c: Context, error: unknown): Response {
   if (error instanceof YacoCommandError) {
-    return fail(c, STATUS_BY_CODE[error.code] ?? 500, error.reason, { code: error.code })
+    return fail(c, statusOf(error), error.reason, { code: error.code })
   }
   return fail(c, 500, error instanceof Error ? error.message : `HTTP route error: ${String(error)}`)
 }
