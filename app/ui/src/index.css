@@ -599,7 +599,7 @@
   backdrop-filter: var(--backdrop-blur);
   -webkit-backdrop-filter: var(--backdrop-blur);
 }
-.chat-foot { padding-bottom: 6px; }
+.chat-foot { padding-bottom: 12px; }
 /* The status bar of the terminal, in its colors. `statusBarFit.ts` makes the texts fit. The
    rows have a fixed height, also when they are empty: the composer must not move. */
 .chat-status-bar {
