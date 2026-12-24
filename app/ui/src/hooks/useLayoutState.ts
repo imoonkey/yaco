@@ -7,8 +7,8 @@
 // keyed by instanceId, GC'd against the tree (a missing id defaults — unbound /
 // reconciled focus). There is exactly one source of truth for each datum.
 //
-// The hook derives the selection API (`activeEditorTab`/`activeEditorTabId`/
-// `activeEditorPath`, the resolved `activeGroupId`) over the active editor instance
+// The hook derives the selection API (`activeEditorTab`/`activeEditorTabId`,
+// the resolved `activeGroupId`) over the active editor instance
 // and the group tree, and exposes group-targeted dispatchers (open/preview/diff/
 // bound-terminal/pin/close/split/move) that the command surface composes on.
 import { useReducer, useState, useCallback, useRef, useEffect, type MutableRefObject } from 'react'
@@ -21,7 +21,6 @@ import {
   type EditorTabView,
   type LayoutNode,
   type TabsNode,
-  isFileTab,
   parseDiffTab,
   TASKS_INSTANCE_ID,
 } from './workspaceTypes'
@@ -65,15 +64,6 @@ export type EditorGroupTab = Extract<GroupTab, { kind: 'editor' }>
 export function editorTabByInstance(tree: LayoutNode, instanceId: string): EditorGroupTab | null {
   const t = tabByInstance(tree, instanceId)
   return t && t.kind === 'editor' ? t : null
-}
-
-/** The underlying file path of an editor tab id: a diff tab's target path, a file
- *  tab's own path, else null (a diff id with no path never happens here). */
-function tabIdToFilePath(tabId: string | null): string | null {
-  if (!tabId) return null
-  const diff = parseDiffTab(tabId)
-  if (diff) return diff.path
-  return isFileTab(tabId) ? tabId : null
 }
 
 // --- State + actions --------------------------------------------------------
@@ -821,7 +811,6 @@ export function useLayoutState(
   const activeGroupId = targetGroup(state)
   const activeEditorTab = activeEditorTabOf(state)
   const activeEditorTabId = activeEditorTab?.tabId ?? null
-  const activeEditorPath = tabIdToFilePath(activeEditorTabId)
 
   // Mirror live state into a ref (in an effect — the codebase keeps refs out of
   // render) so stable callbacks resolve the target group / active instance.
@@ -1012,7 +1001,6 @@ export function useLayoutState(
     activeGroupId,
     activeEditorTab,
     activeEditorTabId,
-    activeEditorPath,
     activeEditorId,
     activeTerminalId,
     activeSession,

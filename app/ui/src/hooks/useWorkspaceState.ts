@@ -275,13 +275,10 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     activeGroupId: ls.activeGroupId,
     activeEditorTab: ls.activeEditorTab,
     activeEditorTabId: ls.activeEditorTabId,
-    activeEditorPath: ls.activeEditorPath,
     activeSession: ls.activeSession,
     activeEditorId: ls.activeEditorId,
     activeTerminalId: ls.activeTerminalId,
     terminalBindings: ls.terminalBindings,
-    editorMru: ls.editorMru,
-    terminalMru: ls.terminalMru,
     focusedPane: ls.focusedPane,
     // orthogonal
     mobilePane: ls.mobilePane,

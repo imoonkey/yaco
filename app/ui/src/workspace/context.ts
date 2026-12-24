@@ -68,9 +68,6 @@ export type WorkspaceEnv = {
   activeWorktree: string | null
   // Attention (Facet B) — actionable badges, separate from status counts.
   badgesByProject: Record<string, AttentionBadge>
-  badgesBySession: Record<string, AttentionBadge>
-  // `proj::name` of sessions with an unacked owned REVIEW (the "↩ your turn" chip).
-  readySessionKeys: Set<string>
   // Task-graph attention chips for the ACTIVE project (blocked / done task ids).
   attentionTaskIds: AttentionTaskIds
   projectSessionCounts: Record<string, { active: number; total: number }>
@@ -114,15 +111,12 @@ export type WorkspaceSelection = {
   activeGroupId: string
   // The active editor instance's tab payload (NULLABLE — empty group / no editor):
   // `activeEditorTab` is the GroupTab, `activeEditorTabId` its `tabId` (file path or
-  // diff id), `activeEditorPath` the underlying file path (diff → its target path).
+  // diff id).
   activeEditorTab: GroupTab | null
   activeEditorTabId: string | null
-  activeEditorPath: string | null
   // Per-instance state (design: §C). The renderer + instance-aware panels read
   // these; a read for a missing id defaults to unbound / reconciled focus.
   terminalBindings: Record<string, string>
-  editorMru: string[]
-  terminalMru: string[]
   focusedPane: FocusedPane
   activeEditorId: string
   activeTerminalId: string | null

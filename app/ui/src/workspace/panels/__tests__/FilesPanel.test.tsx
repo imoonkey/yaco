@@ -108,7 +108,7 @@ function renderFilesPanel(opts: RenderOpts = {}) {
   } as unknown as WorkspaceData
 
   const selection = {
-    selectedFilePath: null, activeGroupId: 'group:1', activeEditorTabId: null, activeEditorPath: null,
+    selectedFilePath: null, activeGroupId: 'group:1', activeEditorTabId: null,
   } as unknown as WorkspaceSelection
 
   const layout = {

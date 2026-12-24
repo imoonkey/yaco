@@ -197,7 +197,6 @@ function buildContexts(input: EditorPanelHarnessInput) {
     activeGroupId: 'group:1',
     activeEditorTab: null,
     activeEditorTabId: null,
-    activeEditorPath: null,
     terminalBindings: {},
     editorMru: [id],
     terminalMru: [],

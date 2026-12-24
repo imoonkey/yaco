@@ -130,9 +130,9 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   // active bucket. Layout/open-tabs stay project-global.
   const ws = useWorkspaceState(projectName, projectPath, worktree)
   const {
-    activeGroupId, activeEditorTab, activeEditorTabId, activeEditorPath, activeSession,
+    activeGroupId, activeEditorTab, activeEditorTabId, activeSession,
     mobilePane, layout, panelLayout, setPanelLayout, files, filesRef, dirtyTabs, conflictTabs, recentFiles,
-    terminalBindings, editorMru, terminalMru, focusedPane,
+    terminalBindings, focusedPane,
     activeEditorId, activeTerminalId,
     // group dispatchers + resolution
     focusPane, bindTerminal, movePane, moveLeafToEdge,
@@ -767,7 +767,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     project: { name: projectName, path: projectPath, worktree, effectivePath },
     viewport: { isMobile, isLandscape, isTouch },
     projects, activeProject, worktrees, activeWorktree,
-    badgesByProject, badgesBySession, readySessionKeys, attentionTaskIds,
+    badgesByProject, attentionTaskIds,
     projectSessionCounts, notificationBell, usageIndicator,
     selectProject: onProjectSelect,
     selectWorktree: onWorktreeSelect,
@@ -778,20 +778,20 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     markAllRead: onMarkAllRead,
   }), [
     projectName, projectPath, worktree, effectivePath, isMobile, isLandscape, isTouch,
-    projects, activeProject, worktrees, activeWorktree, badgesByProject, badgesBySession,
-    readySessionKeys, attentionTaskIds, projectSessionCounts, notificationBell, usageIndicator,
+    projects, activeProject, worktrees, activeWorktree, badgesByProject,
+    attentionTaskIds, projectSessionCounts, notificationBell, usageIndicator,
     onProjectSelect, onWorktreeSelect,
     onProjectReorder, onProjectRemove, onAddProject, onOpenSchedules, onMarkAllRead,
   ])
 
   const selection = useMemo<WorkspaceSelection>(() => ({
-    activeGroupId, activeEditorTab, activeEditorTabId, activeEditorPath, activeSession,
-    terminalBindings, editorMru, terminalMru, focusedPane,
+    activeGroupId, activeEditorTab, activeEditorTabId, activeSession,
+    terminalBindings, focusedPane,
     activeEditorId, activeTerminalId,
     selectedFilePath, explorerFocusedPath, focusTarget, recentFiles, showSearch,
   }), [
-    activeGroupId, activeEditorTab, activeEditorTabId, activeEditorPath, activeSession,
-    terminalBindings, editorMru, terminalMru, focusedPane,
+    activeGroupId, activeEditorTab, activeEditorTabId, activeSession,
+    terminalBindings, focusedPane,
     activeEditorId, activeTerminalId,
     selectedFilePath, explorerFocusedPath, focusTarget, recentFiles, showSearch,
   ])
