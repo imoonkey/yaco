@@ -47,6 +47,7 @@ vi.mock('../attention-runtime', () => ({
   notifyAttentionTaskChange: vi.fn(),
 }))
 
+import { notifyAttentionTaskChange } from '../attention-runtime'
 import {
   canonicalIgnorePath,
   ensureWorktreeWatched,
@@ -123,6 +124,7 @@ describe('project-watcher agent session refreshes', () => {
   })
 
   it('emits a projects refresh each time a rename replaces projects.json', async () => {
+    vi.mocked(notifyAttentionTaskChange).mockClear()
     vi.stubEnv('YACO_HOME', projectDir)
     try {
       await startProjectWatchers([])
@@ -135,6 +137,7 @@ describe('project-watcher agent session refreshes', () => {
     } finally {
       vi.unstubAllEnvs()
     }
+    expect(notifyAttentionTaskChange).toHaveBeenCalled()
   })
 
   it('emits a dedicated tasks refresh when a .yaco/plan/tasks file changes', async () => {
