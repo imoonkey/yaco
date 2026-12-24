@@ -1,11 +1,11 @@
 import { watch, existsSync, realpathSync, type FSWatcher, type Stats } from 'fs'
 import { readFile, readdir } from 'fs/promises'
-import { basename, dirname, join, relative, sep } from 'path'
+import { basename, dirname, join, relative, resolve, sep } from 'path'
 import chokidar from 'chokidar'
 import type { FSWatcher as ChokidarWatcher } from 'chokidar'
 import type { Ignore } from 'ignore'
 import { loadProjects, type Project } from './projects'
-import { emitRefresh } from './notify'
+import { emitRefresh, type RefreshScope } from './notify'
 import { getProjectGitignore, clearGitignoreCache } from './gitignore'
 import { AGENT_SESSIONS_DIR } from './constants'
 import { isPathDescendantOrEqual } from './agent'
@@ -36,6 +36,10 @@ const armGeneration = new Map<string, number>()
 let armSeq = 0
 const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const projectIgnores = new Map<string, Ignore | null>()
+/** The pages that show a worktree checkout: checkout path -> `?worktree=` as sent -> scope. */
+const worktreeScopes = new Map<string, Map<string, RefreshScope>>()
+/** Of a project that is a linked worktree or a submodule: the checkout with its git data. */
+const gitHomes = new Map<string, string>()
 const sessionPathCache = new Map<string, string>()
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -141,13 +145,30 @@ function routeChange(filename: string): string | null {
   return 'filetree'
 }
 
-function debouncedEmit(channel: string): void {
-  const existing = debounceTimers.get(channel)
+/** What a change in the checkout at `root` is about. Empty when nothing claims it, and the
+ *  signal is then for all. */
+async function scopesOf(root: string): Promise<RefreshScope[]> {
+  const projects = (await loadProjects()).filter(p => p.path === root || gitHomes.get(p.path) === root)
+  return [...projects.map(p => ({ project: p.name })), ...worktreeScopes.get(root)?.values() ?? []]
+}
+
+/** `root` is the watched checkout that changed; without it the signal is for all projects. */
+function debouncedEmit(channel: string, root?: string): void {
+  const key = JSON.stringify([channel, root])
+  const existing = debounceTimers.get(key)
   if (existing) clearTimeout(existing)
-  debounceTimers.set(channel, setTimeout(() => {
-    debounceTimers.delete(channel)
-    emitRefresh(channel)
+  debounceTimers.set(key, setTimeout(() => {
+    debounceTimers.delete(key)
+    if (root === undefined) return emitRefresh(channel)
+    void scopesOf(root).catch(() => []).then(scopes => emitRefresh(channel, scopes))
   }, DEBOUNCE_MS))
+}
+
+/** The checkout that holds the git data of `path`, or null when that is `path` itself. */
+async function gitHomeOf(path: string): Promise<string | null> {
+  const link = await readFile(join(path, '.git'), 'utf-8').catch(() => '') // a folder, or no repo
+  const gitDir = /^gitdir: (.+)$/m.exec(link)?.[1]
+  return gitDir ? /^(.+?)\/\.git\//.exec(resolve(path, gitDir))?.[1] ?? null : null
 }
 
 async function readSessionPath(stateFile: string): Promise<string | null> {
@@ -308,10 +329,11 @@ export async function watchProject(project: Project): Promise<void> {
     // Load the gitignore first so the `ignored` predicate prunes from the very
     // first walk. A failed load → no gitignore filtering (heavy hard-coded dirs
     // are still pruned), never a missed watch.
-    const ig = await getProjectGitignore(path).catch(() => null)
+    const [ig, gitHome] = await Promise.all([getProjectGitignore(path).catch(() => null), gitHomeOf(path)])
     // Superseded by a newer arm / unwatch, or already watching, while we awaited.
     if (armGeneration.get(path) !== gen || projectWatchers.has(path)) return
     projectIgnores.set(path, ig)
+    if (gitHome) gitHomes.set(path, gitHome)
 
     let watcher: ChokidarWatcher
     try {
@@ -348,8 +370,8 @@ export async function watchProject(project: Project): Promise<void> {
       const currentIg = projectIgnores.get(path)
       if (currentIg && channel === 'filetree' && currentIg.ignores(filename)) return
 
-      debouncedEmit(channel)
-      if (channel === 'filetree') debouncedEmit('git')
+      debouncedEmit(channel, path)
+      if (channel === 'filetree') debouncedEmit('git', path)
 
       // Task-graph writes get a dedicated 'tasks' channel so the Task Graph view
       // refreshes on task edits only — not on every unrelated file write, which
@@ -358,7 +380,7 @@ export async function watchProject(project: Project): Promise<void> {
       // task_blocked state edge). .yaco/plan/tasks/** is not gitignored, so both fire
       // regardless of the ignore check above.
       if (TASK_FILE_RE.test(filename)) {
-        debouncedEmit('tasks')
+        debouncedEmit('tasks', path)
         notifyAttentionTaskChange()
       }
     })
@@ -382,8 +404,11 @@ const MAX_WATCHED_WORKTREES = 3
 /** Arm a watcher for a worktree checkout the UI is actually viewing, evicting the
  *  least-recently-used one past the cap. Parent project watchers prune
  *  `.yaco/worktrees/<slug>/**`, so this is what gives a worktree live filetree/git SSE.
+ *  `scope` names the page: its signals carry the worktree exactly as the page sent it.
  *  Fire-and-forget: callers must not await the initial scan on a request path. */
-export async function ensureWorktreeWatched(path: string): Promise<void> {
+export async function ensureWorktreeWatched(path: string, scope: Required<RefreshScope>): Promise<void> {
+  const scopes = worktreeScopes.get(path) ?? new Map<string, RefreshScope>()
+  worktreeScopes.set(path, scopes.set(JSON.stringify(scope), scope))
   const at = watchedWorktrees.indexOf(path)
   if (at !== -1) watchedWorktrees.splice(at, 1)
   watchedWorktrees.push(path)
@@ -413,6 +438,8 @@ export function unwatchProject(path: string): void {
     projectWatchers.delete(path)
   }
   projectIgnores.delete(path)
+  gitHomes.delete(path)
+  worktreeScopes.delete(path)
 }
 
 /** Start pruned recursive watchers for each project */
@@ -441,5 +468,7 @@ export function stopProjectWatchers(): void {
   for (const timer of debounceTimers.values()) clearTimeout(timer)
   debounceTimers.clear()
   projectIgnores.clear()
+  worktreeScopes.clear()
+  gitHomes.clear()
   sessionPathCache.clear()
 }

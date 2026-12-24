@@ -179,13 +179,13 @@ Shared EventSource singleton managing SSE connections and event dispatch.
 
 **Exports**:
 - `addSSEListener(event, fn)` — register listener for a specific SSE event type, returns cleanup function
-- `useSSERefresh(channel, callback)` — hook that fires callback when a refresh signal arrives for the named channel
+- `useSSERefresh(channel, callback, scope?)` — hook that fires callback when a refresh signal arrives for the named channel. With `scope` (`{ project, worktree? }`), a signal that names only other projects or worktrees is skipped; `worktree: null` is the primary, no `worktree` is all of the project
 
 Behavior:
-- Single EventSource to `/api/notifications/stream`
+- Single EventSource to `/api/notifications/stream?scoped=1`; `refresh:scoped` names the projects that changed, and `refresh` (all signals of an older server) fires each callback of its channel
 - Manual reconnect with exponential backoff (1s → 30s) on error — disables browser's built-in auto-reconnect to prevent listener accumulation and refresh storms
 - On reconnect: fires all registered refresh callbacks immediately (catch-up)
-- Per-channel trailing-edge debounce (150ms) on `refresh` events — prevents fetch cascades during rapid file changes (server already debounces at 200ms)
+- Trailing-edge debounce (150ms) on refresh events, for each channel and scope — prevents fetch cascades during rapid file changes (server already debounces at 200ms)
 - Routes the `attention` event (server-projected `AttentionSnapshot`, Facet B) **directly** to listeners — not via the document-hidden-gated polling path — so a backgrounded tab still receives it and can fire OS interrupts
 - Routes `ui-state:changed` and `chat` events to their listeners at once too; `refresh` events go to the callbacks of their channel, debounced
 - **Sleep/wake recovery**: module-level `visibilitychange` listener forces `closeSource()` + `getSource()` when page becomes visible — kills zombie EventSource connections that survive sleep without firing `onerror`, then cascades refresh to all polling hooks via the `open` handler

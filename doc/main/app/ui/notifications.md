@@ -220,7 +220,7 @@ exports:
   outranks the answer of each feed request that started before it.
 - `broadcastChange('ui-state:changed')` — typed re-fetch signal (ack/clear/pin
   mutations) for other devices.
-- `emitRefresh(channel)` — lightweight channel-only refresh signal.
+- `emitRefresh(channel, scopes?)` — lightweight refresh signal without content; `scopes` names the projects that changed.
 - `addSSEClient` / `removeSSEClient` — registry for `/api/notifications/stream`.
 
 There is no `emitNotification`, no `dispatch()`, no `notification` per-item SSE

@@ -42,6 +42,17 @@ data: <channel>
 
 Channels: `projects`, `worktrees`, `sessions`, `filetree`, `git`, `tasks`
 
+### `refresh:scoped` event
+
+A page that opens the stream with `?scoped=1` gets this event in place of `refresh` when the server knows which project changed (`worktrees`, `filetree`, `git`, `tasks`). A page without the parameter always gets `refresh`. A `refresh` event is for all projects.
+
+```
+event: refresh:scoped
+data: {"channel":"git","scopes":[{"project":"yaco"},{"project":"yaco","worktree":"/abs/path"}]}
+```
+
+`worktree` is the value of `?worktree=` that the page sent. A scope without it is the primary checkout, and also concerns the worktrees of the project: they share its git data and can link to its files.
+
 ### `chat` event
 
 The provider log of a session that a visible Chat reads, or what runs in that session, has changed. The data is the session handle, never content: the client reads `/api/sessions/:handle/chat`. There is no debounce in the client.
@@ -78,7 +89,7 @@ On EventSource reconnect (`open` event), all registered refresh callbacks fire t
 | `projects.json` change | `projects` | project-watcher.ts |
 | Provider log append, a tool call that starts or ends, or a piece of a reply, while a Chat reads the session | event `chat` | chat-watch.ts |
 
-Project-watcher filesystem events (`filetree`, `git`, `projects`) are debounced at 200ms. A `.yaco/plan/tasks/**` write emits both `filetree` (explorer) and the dedicated `tasks` channel; the Task Graph / Gantt / detail views subscribe to `tasks` only, so unrelated file writes don't refetch the (large) task payload.
+Project-watcher filesystem events (`filetree`, `git`, `projects`) are debounced at 200ms, separately for each watched checkout. A `.yaco/plan/tasks/**` write emits both `filetree` (explorer) and the dedicated `tasks` channel; the Task Graph / Gantt / detail views subscribe to `tasks` only, so unrelated file writes don't refetch the (large) task payload.
 
 ## Polling Fallbacks
 

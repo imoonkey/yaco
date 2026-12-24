@@ -4,7 +4,7 @@ import type { ComposerCatalog } from '../chat/picker'
 import type { LiveTurn } from '../chat/live'
 import type { ChatPage } from '../chat/transcript'
 import type { SearchEntry } from '../lib/fuzzySearch'
-import { useSSERefresh } from './useSSE'
+import { useSSERefresh, type RefreshScope } from './useSSE'
 import { ApiError } from '../lib/apiError'
 import { coalesce, keepEqual } from '../lib/refresh'
 
@@ -64,10 +64,11 @@ export function useSSETick(sseChannel: string): { tick: number; refresh: () => v
 
 /** Generic polling hook with optional SSE-triggered refresh. One request at a time
  *  (`coalesce`); none in a hidden document, because the SSE stream opens again when the
- *  document is shown and refreshes all. An answer with the same content keeps `data`;
- *  `onAnswer` gets each answer, also an equal one. */
+ *  document is shown and refreshes all. `scope` limits the signals of `sseChannel`. An
+ *  answer with the same content keeps `data`; `onAnswer` gets each answer, also an equal one. */
 export function usePolling<T>(
-  fetcher: (signal: AbortSignal) => Promise<T>, intervalMs: number, sseChannel?: string, onAnswer?: (answer: T) => void,
+  fetcher: (signal: AbortSignal) => Promise<T>, intervalMs: number, sseChannel?: string,
+  { scope, onAnswer }: { scope?: RefreshScope; onAnswer?: (answer: T) => void } = {},
 ): AsyncData<T> & { refresh: () => Promise<void> } {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<Error | null>(null)
@@ -100,7 +101,7 @@ export function usePolling<T>(
     setLoading(false)
   }), [fetcher])
 
-  useSSERefresh(sseChannel ?? '', () => { void refresh() })
+  useSSERefresh(sseChannel ?? '', () => { void refresh() }, scope)
 
   // Initial fetch + polling interval — restarts when fetcher changes (e.g. project switch)
   useEffect(() => {
@@ -274,7 +275,7 @@ export function useSessions(projectName?: string | null, onAnswer?: (sessions: A
     (signal: AbortSignal) => fetchJson<AgentSession[]>(projectName ? `/sessions?project=${encodeURIComponent(projectName)}` : '/sessions', signal),
     [projectName]
   )
-  return usePolling(fetcher, 30_000, 'sessions', onAnswer)
+  return usePolling(fetcher, 30_000, 'sessions', { onAnswer })
 }
 
 export function useFileTree(projectName: string | null, worktree?: string | null) {
@@ -415,7 +416,7 @@ export function useFileTree(projectName: string | null, worktree?: string | null
   // eslint-disable-next-line react-hooks/refs
   const refreshExpanded = useMemo(() => coalesce(reload), [reload])
 
-  useSSERefresh('filetree', refreshExpanded)
+  useSSERefresh('filetree', refreshExpanded, { project: projectName, worktree: worktree ?? null })
 
   // Foreground refresh
   useEffect(() => {
@@ -645,7 +646,7 @@ export function useGitStatus(projectName: string | null, worktree?: string | nul
     (signal: AbortSignal) => projectName ? fetchJson<GitStatusResponse>(appendWorktree(`/git/${encodeURIComponent(projectName)}/status`, worktree), signal) : Promise.resolve({ changes: [], stale: false }),
     [projectName, worktree]
   )
-  return usePolling(fetcher, 30_000, 'git')
+  return usePolling(fetcher, 30_000, 'git', { scope: { project: projectName, worktree: worktree ?? null } })
 }
 
 export function useHistory(projectName: string | null): AsyncData<HistorySession[]> & { refresh: () => Promise<void> } {

@@ -5,10 +5,16 @@ export type ChangeChannel = 'ui-state:changed'
 
 export type SSEWriter = (event: string, data: string) => void
 
-const sseClients = new Set<SSEWriter>()
+/** What a refresh signal is about: one checkout of a project, or all of the project
+ *  when there is no `worktree`. */
+export interface RefreshScope { project: string; worktree?: string }
 
-function send(event: string, data: string): void {
-  for (const writer of sseClients) {
+/** Each client, and whether it reads scoped refresh signals. */
+const sseClients = new Map<SSEWriter, boolean>()
+
+function send(event: string, data: string, only?: { scoped: boolean }): void {
+  for (const [writer, scoped] of sseClients) {
+    if (only && only.scoped !== scoped) continue
     try { writer(event, data) } catch (e) { console.warn(`[notify] SSE client ${event} failed, removing:`, e); sseClients.delete(writer) }
   }
 }
@@ -39,13 +45,16 @@ export function broadcastChat(handle: string): void {
   send('chat', handle)
 }
 
-/** Push a lightweight refresh signal to all SSE clients (no osascript) */
-export function emitRefresh(channel: string): void {
-  send('refresh', channel)
+/** Push a lightweight refresh signal to all SSE clients (no osascript). With `scopes`, a
+ *  client that reads them gets `refresh:scoped`; without, the signal is for all projects. */
+export function emitRefresh(channel: string, scopes: RefreshScope[] = []): void {
+  if (scopes.length === 0) return send('refresh', channel)
+  send('refresh', channel, { scoped: false })
+  send('refresh:scoped', JSON.stringify({ channel, scopes }), { scoped: true })
 }
 
-export function addSSEClient(writer: SSEWriter): void {
-  sseClients.add(writer)
+export function addSSEClient(writer: SSEWriter, scoped = false): void {
+  sseClients.set(writer, scoped)
   lastAttention = ''
 }
 

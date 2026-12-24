@@ -226,7 +226,7 @@ export function useFileState(
   // (the watcher emits 'git' in addition, but only for .git-internal writes that
   // never alter open file contents). Subscribing to both double-fired a full
   // refetch of every open tab per disk change; 'filetree' alone is sufficient.
-  useSSERefresh('filetree', refetchOpenFiles)
+  useSSERefresh('filetree', refetchOpenFiles, { project: projectName, worktree: worktree ?? null })
 
   // --- Derived: dirty/conflict tab sets (for the ACTIVE worktree) ---
   // Signatures are JSON of the sorted path list (not a char-join): a filename-legal
