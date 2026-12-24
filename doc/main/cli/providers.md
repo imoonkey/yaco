@@ -112,6 +112,7 @@ Hook is the **primary** status signal; screen scraping is fallback only (trust d
 | PostCompact | Yes | Yes | no change |
 | Notification (`idle_prompt`/`permission_prompt`) | Yes | No | → idle |
 | SessionEnd | Yes | No | → idle |
+| MessageDisplay | Yes | No | none: it writes the [live text](state-contract.md#live-text) |
 
 `PostToolUse` keeps state file mtime fresh during long turns, preventing the stale threshold (5min) from triggering capture fallback. Also corrects status if `Stop` fired prematurely. Codex `PostToolUse` currently only fires for Bash tool calls.
 

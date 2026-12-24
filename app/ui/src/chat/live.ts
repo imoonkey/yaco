@@ -11,12 +11,23 @@ export interface RunningTool {
   startedAt: string
 }
 
+/** The reply that is written now. */
+export interface LiveText {
+  id: string
+  startedAt: string
+  text: string
+  /** The message is complete. */
+  final: boolean
+}
+
 /** The open turn; null when the session has none. */
 export interface LiveTurn {
   turn: string
   startedAt: string
   /** Oldest first. */
   tools: RunningTool[]
+  /** Absent when no hook tells it. */
+  text?: LiveText
 }
 
 const NONE: RunningTool[] = []

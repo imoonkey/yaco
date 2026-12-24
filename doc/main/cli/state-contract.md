@@ -77,6 +77,20 @@ One small file for each call that runs, written by the same hooks (`live-store.t
 - A call that was interrupted or declined gets no `PostToolUse`, in both providers. Its file stays until the next prompt. So a reader that knows the log also checks it for a result.
 - A command can hold a secret: the folder is 0700, the files are 0600. The folder goes with the state file (`kill`, reconcile), moves with a `rename`, and `list --reconcile` deletes one that has no session.
 
+### Live text
+
+```
+${YACO_HOME:-~/.yaco}/live-text/<sessionId>.jsonl    <seconds>\t<payload of MessageDisplay>
+```
+
+The reply that Claude writes now, before its log has it. Claude runs the `MessageDisplay` hook for each piece of a message, about ten times a second. The writer is a shell command in the hook config (`LIVE_TEXT_COMMAND`, `live-text.ts`), and `readLiveTurn` gives the text as `text: { id, startedAt, text, final }`. Codex has no such hook.
+
+- **The file is the request.** The hook writes only if the file is there. A reader makes it (`openLiveText`), keeps it while someone looks, and deletes it. With no file the command ends before it reads the payload, in about 1 ms.
+- **The payload:** `prompt_id` (the turn), `message_id`, `index`, `delta`, `final`. No field names the log record, so a reader pairs the two by time and text. -> See: [chat-view.md](../app/ui/chat-view.md#live-text)
+- **The lines have no order.** Claude runs the hooks of one message at the same time. The reader takes the newest message of the open turn, sorts by `index`, and stops at a gap. A message with no index 0, a broken line and a subagent give nothing.
+- Folder 0700, file 0600. Above 1 MB the file is made again, and the message in it has no text.
+- A reader that deletes the file between the test and the write of a hook can leave one file with one line. The next start of the app server deletes it.
+
 ### Session Lineage (`spawnedBy` / `parentSession`)
 
 Captured once at `start()` before the first state write, derived from the

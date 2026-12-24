@@ -334,12 +334,13 @@ install.ts edit.
 
 | Provider | Config | Hooks merged |
 |----------|--------|--------------|
-| Claude | `~/.claude/settings.json` | 12 events (SessionStart, UserPromptSubmit, Stop, StopFailure, PreToolUse, PostToolUse, PostToolUseFailure, PermissionRequest, Notification, PreCompact, PostCompact, SessionEnd). Tool-scoped events use matcher `"*"`; lifecycle events (SessionStart, UserPromptSubmit, Stop, …) carry **no** matcher. SessionEnd uses `timeout: 1`. |
+| Claude | `~/.claude/settings.json` | 12 events (SessionStart, UserPromptSubmit, Stop, StopFailure, PreToolUse, PostToolUse, PostToolUseFailure, PermissionRequest, Notification, PreCompact, PostCompact, SessionEnd), and MessageDisplay. Tool-scoped events use matcher `"*"`; lifecycle events (SessionStart, UserPromptSubmit, Stop, …) carry **no** matcher. SessionEnd uses `timeout: 1`. MessageDisplay is a shell command with `async: false` and `timeout: 1`. |
 | Codex | `~/.codex/hooks.json` | 8 events (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PermissionRequest, PreCompact, PostCompact, Stop). All `async: false` (Codex doesn't support async hooks). |
 
 Existing yaco entries are overwritten in place when their command drifts;
 unrelated user entries are preserved verbatim, in their original position.
-yaco ownership is keyed off the hook **command** (`agent hook-event <Event>`),
+yaco ownership is keyed off the hook **command** (`agent hook-event <Event>`, or the
+file name in the shell command of [the live text](state-contract.md#live-text)),
 never the matcher (the legacy `yaco-agent-hook` marker is still recognized so
 older installs migrate in place).
 

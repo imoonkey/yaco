@@ -427,6 +427,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
   // What runs in a session now. The writer is `live-store.ts`, which no export reaches.
   "./core/agent/live": {
     files: [
+      "src/lib/core/agent/live-text.ts",
       "src/lib/core/agent/live.ts",
       "src/lib/core/paths/yaco-home.ts",
     ],
@@ -440,6 +441,27 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "runningToolsDir",
         "runningToolsRoot",
         "toolFile",
+      ],
+    },
+  },
+  // The reply that Claude writes now. The reader makes and deletes the file: that is how it
+  // asks the hook for text.
+  "./core/agent/live-text": {
+    files: [
+      "src/lib/core/agent/live-text.ts",
+      "src/lib/core/paths/yaco-home.ts",
+    ],
+    externals: ["node:fs/promises", "node:os", "node:path"],
+    names: {
+      "src/lib/core/agent/live-text.ts": [
+        "LIVE_TEXT_COMMAND",
+        "LIVE_TEXT_MARK",
+        "LiveText",
+        "dropAllLiveText",
+        "dropLiveText",
+        "liveTextFile",
+        "openLiveText",
+        "readLiveText",
       ],
     },
   },

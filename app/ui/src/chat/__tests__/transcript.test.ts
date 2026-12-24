@@ -235,9 +235,19 @@ describe('frozen tail', () => {
   const now = page(100, 300, [user(100), user(200)])
 
   it('hides what arrived after the freeze and says so', () => {
-    expect(visibleTail(now, [], { end: 200, sent })).toEqual({ items: [user(100)], sent, hasNew: true })
+    expect(visibleTail(now, [], null, { end: 200, sent, preview: null })).toEqual({ items: [user(100)], sent, preview: null, hasNew: true })
   })
   it('has nothing new while the log does not grow', () => {
-    expect(visibleTail(now, [], { end: 300, sent }).hasNew).toBe(false)
+    expect(visibleTail(now, [], null, { end: 300, sent, preview: null }).hasNew).toBe(false)
+  })
+  it('keeps the preview that was on the screen, and tells that it grew', () => {
+    const then = { id: 'm', startedAt: '', text: 'a', final: false }
+    const more = { ...then, text: 'ab' }
+    const frozen = { end: 300, sent, preview: then }
+    expect(visibleTail(now, [], { ...then }, frozen)).toMatchObject({ preview: then, hasNew: false })
+    expect(visibleTail(now, [], more, frozen)).toMatchObject({ preview: then, hasNew: true })
+    expect(visibleTail(now, [], more, { ...frozen, preview: null })).toMatchObject({ preview: null, hasNew: true })
+    // Its record is newer than the freeze, so the text is still there once.
+    expect(visibleTail(page(100, 400, [user(100), user(200), user(300)]), [], null, frozen)).toMatchObject({ items: [user(100), user(200)], preview: then, hasNew: true })
   })
 })

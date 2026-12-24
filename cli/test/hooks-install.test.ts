@@ -10,6 +10,7 @@ import { join } from "path";
 import { tmpdir, homedir } from "os";
 import { ensureClaudeHooks, ensureCodexHooks, ensureHooks, dropLegacyMultmuxHooks, HOOK_MARKER, CLAUDE_HOOK_EVENTS } from "../src/lib/core/agent/lifecycle.ts";
 import { agentWrapperPath } from "../src/lib/core/paths/yaco-home.ts";
+import { LIVE_TEXT_COMMAND } from "../src/lib/core/agent/live-text.ts";
 
 /** Identify a yaco-owned hook group by its command (the canonical ownership
  *  signal). Lifecycle groups carry no matcher; tool groups use "*". */
@@ -85,13 +86,27 @@ describe("ensureClaudeHooks — merge semantics", () => {
   it("adds yaco entries to fresh ~/.claude/settings.json", () => {
     ensureClaudeHooks();
     const settings = JSON.parse(readFileSync(join(sandbox, ".claude", "settings.json"), "utf-8"));
-    for (const event of CLAUDE_HOOK_EVENTS) {
+    for (const event of CLAUDE_HOOK_EVENTS.filter((name) => name !== "MessageDisplay")) {
       const groups = settings.hooks[event];
       expect(Array.isArray(groups)).toBe(true);
       const ours = groups.find(isYacoGroup);
       expect(ours).toBeDefined();
       expect(ours.hooks[0].command).toMatch(new RegExp(`\\bagent hook-event ${event}\\b`));
     }
+  });
+
+  it("adds one hook for the live text, replaces an old one, and keeps one of the user", () => {
+    const path = join(sandbox, ".claude", "settings.json");
+    const groups = () => JSON.parse(readFileSync(path, "utf-8")).hooks.MessageDisplay;
+    const ours = { hooks: [{ type: "command", command: LIVE_TEXT_COMMAND, async: false, timeout: 1 }] };
+    const user = { hooks: [{ type: "command", command: "cat >> ~/live-text.log" }] };
+    const old = { hooks: [{ type: "command", command: `x=1; ${LIVE_TEXT_COMMAND}` }] };
+    mkdirSync(join(sandbox, ".claude"), { recursive: true });
+    writeFileSync(path, JSON.stringify({ hooks: { MessageDisplay: [user, old] } }));
+    ensureClaudeHooks();
+    expect(groups()).toEqual([user, ours]);
+    ensureClaudeHooks();
+    expect(groups()).toEqual([user, ours]);
   });
 
   it("installs a SessionStart hook that actually fires on every start source", () => {

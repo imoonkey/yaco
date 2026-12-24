@@ -19,7 +19,7 @@ const onOpenFile = vi.fn()
 function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
   const view = (p: Partial<MessageListProps>) => (
     <MessageList
-      page={{ logId: 'l', start: 0, end: 999, items }} sent={[]} busy={false} turnOpen={false} running={new Set()} folder="/r"
+      page={{ logId: 'l', start: 0, end: 999, items }} sent={[]} preview={null} busy={false} turnOpen={false} running={new Set()} folder="/r"
       onOpenFile={onOpenFile} onNearStart={() => {}} onDismiss={() => {}} {...p}
     />
   )
@@ -31,6 +31,25 @@ const click = (name: string | RegExp) => fireEvent.click(button(name))
 
 beforeEach(() => { onOpenFile.mockReset(); clipboard.writeTextToClipboard.mockReset().mockResolvedValue(true) })
 afterEach(cleanup)
+
+describe('the preview', () => {
+  const preview = { id: 'm', startedAt: '', text: 'So **far**', final: false }
+  it('is the last reply, before what waits, and is drawn as its record', () => {
+    const sent = [{ id: 1, text: 'and then?', state: 'pending', queued: true, logId: 'l', after: 999 }] as SentMessage[]
+    const { update } = mount([item(1, { kind: 'assistant', text: 'Before' })], { preview, sent })
+    const row = screen.getByTestId('chat-preview')
+    expect(row.previousElementSibling!.textContent).toContain('Before')
+    expect(row.nextElementSibling).toBe(screen.getByTestId('chat-sent'))
+    const html = row.innerHTML
+    update({ preview: null, page: { logId: 'l', start: 0, end: 999, items: [item(1, { kind: 'assistant', text: 'So **far**' })] } })
+    expect(screen.queryByTestId('chat-preview')).toBeNull()
+    expect(document.querySelector('.chat-block')!.innerHTML).toBe(html)
+  })
+  it('is no empty chat', () => {
+    mount([], { preview })
+    expect(screen.queryByText('No messages yet')).toBeNull()
+  })
+})
 
 describe('tool calls', () => {
   it('a call with no result says so, and waits for one only while its turn goes on', () => {

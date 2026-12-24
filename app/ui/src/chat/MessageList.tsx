@@ -11,6 +11,7 @@ import { chatMarkdown } from './chatMarkdown'
 import { formatDuration } from './duration'
 import type { FileRef } from './filePaths'
 import { ImageStrip } from './ImageStrip'
+import type { LiveText } from './live'
 import { MarkdownText } from './MarkdownText'
 import { NoticeText } from './NoticeText'
 import { ToolGroup, type Disclosures } from './ToolGroup'
@@ -25,6 +26,8 @@ const OLDER_MARGIN = '800px 0px 0px 0px'
 export interface MessageListProps {
   page: ChatPage
   sent: SentMessage[]
+  /** The reply that is written now and is not in `page`. */
+  preview: LiveText | null
   /** The agent is at work, so a queued message still waits. */
   busy: boolean
   /** The last turn has not ended: a call with no result can still get one. */
@@ -42,12 +45,12 @@ export interface MessageListProps {
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of
  *  one content. */
-export function MessageList({ page, sent, busy, turnOpen, running, folder, onOpenFile, onNearStart, onDismiss }: MessageListProps) {
+export function MessageList({ page, sent, preview, busy, turnOpen, running, folder, onOpenFile, onNearStart, onDismiss }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const [frozen, setFrozen] = useState<FrozenTail | null>(null)
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set())
-  const tail = useMemo(() => visibleTail(page, sent, frozen), [page, sent, frozen])
+  const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
   const blocks = useMemo(() => toBlocks(tail.items), [tail.items])
   const hasOlder = page.start > 0
   const render = useMemo(() => chatMarkdown(folder), [folder])
@@ -66,7 +69,7 @@ export function MessageList({ page, sent, busy, turnOpen, running, folder, onOpe
   const onScroll = () => {
     const atBottom = scrollerRef.current!.scrollTop > -BOTTOM_PX
     if (atBottom === !frozen) return
-    setFrozen(atBottom ? null : { end: page.end, sent })
+    setFrozen(atBottom ? null : { end: page.end, sent, preview })
   }
 
   const jumpToEnd = () => {
@@ -112,13 +115,19 @@ export function MessageList({ page, sent, busy, turnOpen, running, folder, onOpe
                 : <Message item={block.item} render={render} open={openRows.has(block.key)} onToggle={setRows} />}
             </div>
           ))}
+          {/* As its record will be drawn, so that the change to it moves nothing. */}
+          {tail.preview && (
+            <div key={tail.preview.id} className="chat-block" data-copyable data-testid="chat-preview">
+              <AssistantText text={tail.preview.text} render={render} />
+            </div>
+          )}
           {tail.sent.map(message => !message.seen && (
             <SentBubble
               key={message.id} message={message} waits={busy && message.queued} onDismiss={onDismiss}
               open={openRows.has(sentRow(message))} onToggle={setRows}
             />
           ))}
-          {blocks.length === 0 && tail.sent.length === 0 && !hasOlder && (
+          {blocks.length === 0 && tail.sent.length === 0 && !tail.preview && !hasOlder && (
             <p className="py-8 text-center text-ui-lg" style={{ color: 'var(--sol-text)' }}>No messages yet</p>
           )}
         </div>

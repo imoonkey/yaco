@@ -14,6 +14,7 @@ import { extractWorktreeSlug } from '../lib/worktree'
 import { isPathDescendantOrEqual } from '../lib/agent'
 import { emitRefresh } from '../lib/notify'
 import { watchChat } from '../lib/chat-watch'
+import { leaseLiveText } from '../lib/live-text-lease'
 import { readComposer } from 'yaco-cli/core/agent/composer'
 import { hasTypedInput, suggestedReply, suggestsReplies } from 'yaco-cli/core/agent/input-box'
 import { readLiveTurn, runningToolsDir, type LiveTurn } from 'yaco-cli/core/agent/live'
@@ -171,7 +172,7 @@ function parseChatCursor(before: string[] = [], after: string[] = []): ChatCurso
 }
 
 /** One page of an agent session's chat, read from its provider log, and what the agent
- *  does right now. A read also keeps the watches on both alive, which signal what comes
+ *  does right now. A read also keeps the watches on them alive, which signal what comes
  *  next. */
 app.get('/:handle/chat', async (c) => {
   const handle = c.req.param('handle')
@@ -182,10 +183,11 @@ app.get('/:handle/chat', async (c) => {
   if (!state) return fail(c, 404, `no agent session named "${handle}"`)
   let live: LiveTurn | null = null
   const page = await readChatPage(state, cursor, async (log) => {
-    await Promise.all([watchChat(handle, 'log', log), watchChat(handle, 'tools', runningToolsDir(handle))])
-    // Before the log: a call that ends in between has its result in the page.
+    const text = await leaseLiveText(state)
+    await Promise.all([watchChat(handle, 'log', log), watchChat(handle, 'tools', runningToolsDir(handle)), watchChat(handle, 'text', text)])
+    // Before the log: what ends in between, a call or a reply, is in the page then.
     live = await readLiveTurn(state).catch((e: unknown) => {
-      console.warn(`[sessions] cannot read the running tools of ${handle}:`, e)
+      console.warn(`[sessions] cannot read what runs in ${handle}:`, e)
       return null
     })
   })

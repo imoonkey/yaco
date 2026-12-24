@@ -36,6 +36,7 @@ import {
 import { startSessionReconciler, stopSessionReconciler } from './lib/session-reconciler.js'
 import { startProjectWatchers, stopProjectWatchers } from './lib/project-watcher.js'
 import { stopChatWatches } from './lib/chat-watch.js'
+import { startLiveText, stopLiveText } from './lib/live-text-lease.js'
 import { startAttentionEngine, stopAttentionEngine } from './lib/attention-runtime.js'
 import { emitRefresh } from './lib/notify.js'
 import { fail } from './lib/response.js'
@@ -226,6 +227,7 @@ async function startRuntime(): Promise<void> {
 
   const projects = await loadProjects()
   startSessionReconciler()
+  await startLiveText() // Before the first chat read.
   await startProjectWatchers(projects)
   // Attention engine (Facet B): boot reconciliation + change-driven edges.
   // Started after the watchers so their notify hooks reach a live engine.
@@ -558,6 +560,7 @@ function cleanupTerminalResources(): void {
   stopAttentionEngine()
   stopProjectWatchers()
   stopChatWatches()
+  stopLiveText()
   shutdownWeChat()
   for (const ws of [...connections.keys()]) {
     cleanupConnection(ws)

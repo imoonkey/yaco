@@ -2,6 +2,8 @@
 // the frozen tail. Pure — the hook and the components only hold and draw it.
 // -> See: doc/main/app/ui/chat-view.md
 
+import type { LiveText } from './live'
+
 export type ToolAction = 'run' | 'edit' | 'read' | 'other'
 
 /** `key` is `<byte offset of the log record>:<n>`, the same in every read. */
@@ -262,13 +264,15 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
 export interface FrozenTail {
   end: number
   sent: SentMessage[]
+  preview: LiveText | null
 }
 
 /** The list to draw, and whether the freeze hides something newer. */
-export function visibleTail(page: ChatPage, sent: SentMessage[], frozen: FrozenTail | null): {
-  items: ChatItem[]; sent: SentMessage[]; hasNew: boolean
+export function visibleTail(page: ChatPage, sent: SentMessage[], preview: LiveText | null, frozen: FrozenTail | null): {
+  items: ChatItem[]; sent: SentMessage[]; preview: LiveText | null; hasNew: boolean
 } {
-  if (!frozen) return { items: page.items, sent, hasNew: false }
+  if (!frozen) return { items: page.items, sent, preview, hasNew: false }
   const items = page.items.filter(item => offsetOf(item) < frozen.end)
-  return { items, sent: frozen.sent, hasNew: items.length < page.items.length }
+  const written = preview !== null && preview.text !== frozen.preview?.text
+  return { items, sent: frozen.sent, preview: frozen.preview, hasNew: written || items.length < page.items.length }
 }

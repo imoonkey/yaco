@@ -39,6 +39,7 @@ export const CLAUDE_HOOK_EVENTS: readonly ProviderHookEvent[] = [
   "PreCompact",
   "PostCompact",
   "SessionEnd",
+  "MessageDisplay",
 ];
 
 /** Hook events Codex's adapter installs. */
