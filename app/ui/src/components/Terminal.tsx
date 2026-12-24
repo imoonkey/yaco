@@ -7,6 +7,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { offerCopy } from '../lib/offerCopy'
+import { isTyping } from '../lib/typing'
 import { getProviderUi } from '../lib/providerUi'
 import { useIsTouch } from '../hooks/useIsMobile'
 import { TerminalKeyBar } from './TerminalKeyBar'
@@ -196,10 +197,8 @@ function applyModifiers(data: string, mods: Modifiers): string | null {
 }
 
 function claimFocus(term: XTerm, takesFocus: boolean | 'unless-typing'): void {
-  const active = document.activeElement
-  if (active?.closest('[role="dialog"]')) return
-  const typing = active?.matches('input, textarea, [contenteditable="true"]')
-  if (takesFocus === true || (takesFocus && !typing)) term.focus()
+  if (document.activeElement?.closest('[role="dialog"]')) return
+  if (takesFocus === true || (takesFocus && !isTyping())) term.focus()
 }
 
 function buildWsUrl(sessionName: string, cols: number, rows: number, palette: TerminalPalettePayload, projectName?: string): string {
@@ -443,7 +442,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       if (text == null) return true
 
       void writeTextToClipboard(text).then(copied => {
-        if (!copied) offerCopy('The browser blocked a copy from the terminal', text)
+        if (!copied) offerCopy('The browser blocked a copy from the terminal', text, 'osc52')
       })
       return true
     })
@@ -637,7 +636,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       // switched away, and not on a mount or effect re-run that happens while
       // hidden (a lazily imported Terminal can finish mounting after a tab switch).
       if (!visibleRef.current) { reconnectWhenVisible = true; return }
-      const url = buildWsUrl(sessionName, term!.cols, term!.rows, readTerminalPalette(), projectName)
+      const palette = readTerminalPalette()
+      const url = buildWsUrl(sessionName, term!.cols, term!.rows, palette, projectName)
       const ws = new WebSocket(url)
       ws.binaryType = 'arraybuffer'
       wsRef.current = ws
@@ -658,6 +658,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
           term!.write('\x1bc\x1b[?25h')
         }
         ws.send(JSON.stringify({ type: 'resize', cols: term!.cols, rows: term!.rows }))
+        const current = readTerminalPalette()
+        if (JSON.stringify(current) !== JSON.stringify(palette)) ws.send(JSON.stringify({ type: 'terminal-theme', ...current }))
         // Reset fail counter once connection is stable
         stableTimer = setTimeout(() => { failCount = 0 }, STABLE_MS)
       }

@@ -186,7 +186,7 @@ export function Editor({
     if (!containerRef.current) return
 
     const saveKeymap = onSaveRef.current ? [
-      { key: 'Mod-s', run: (view: EditorView) => { onSaveRef.current?.(view.state.doc.toString()); return true } },
+      { key: 'Mod-s', run: (view: EditorView) => { if (!view.state.readOnly) onSaveRef.current?.(view.state.doc.toString()); return true } },
     ] : []
 
     const langCompartment = new Compartment()

@@ -29,6 +29,7 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
         serverContent: state.draft == null ? null : state.serverContent,
         serverRevision: state.draft == null ? null : state.serverRevision,
         status: 'missing',
+        readOnly: false,
       }
 
     case 'SERVER_SYNC': {

@@ -172,6 +172,7 @@ export function TerminalPanel() {
             isMobile={isMobile}
             visible={visible}
             focused={focused}
+            passive={focusedPane.passive}
             voice={voice.chat}
             files={chatFiles}
           />

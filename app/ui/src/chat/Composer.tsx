@@ -2,6 +2,7 @@
 //
 // The foot row always has the same height. The list above is anchored at its
 // bottom, so a row that comes and goes would move the text that the user reads.
+import { isTyping } from '../lib/typing'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
 import { useDictationField } from './dictation'
@@ -43,10 +44,12 @@ export interface ComposerProps {
   enterSends: boolean
   /** The pane has the workspace focus, so the input takes the keyboard. */
   focused: boolean
+  /** The pane got its focus with no act of the user: leave the keyboard in an input. */
+  passive?: boolean
 }
 
 export function Composer({
-  handle, voice, draft, onDraftChange, images, uploading, items, onSend, onStop, onTab, stopDisabled, disabled, sending, placeholder, status, enterSends, focused,
+  handle, voice, draft, onDraftChange, images, uploading, items, onSend, onStop, onTab, stopDisabled, disabled, sending, placeholder, status, enterSends, focused, passive,
 }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const footRef = useRef<HTMLDivElement>(null)
@@ -76,8 +79,8 @@ export function Composer({
   useEffect(() => {
     const elsewhere = wasFocused.current && document.activeElement !== document.body
     wasFocused.current = focused
-    if (focused && !disabled && !elsewhere) focusInput()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new `focusInput` is no reason to take the focus
+    if (focused && !disabled && !elsewhere && !(passive && isTyping())) focusInput()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new `focusInput` or `passive` is no reason to take the focus
   }, [focused, disabled])
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {

@@ -29,7 +29,7 @@ const QUERY_PATTERNS = QUERY_SLOTS.flatMap(slot => [
   { slot, query: `\x1b]${slot};?${OSC_ST}` },
   { slot, query: `\x1b]${slot};?${OSC_BEL}` },
 ])
-const QUERY_PREFIXES = QUERY_PATTERNS.flatMap(({ query }) =>
+const HELD_PREFIXES = [THEME_REPORTS_ON, ...QUERY_PATTERNS.map(({ query }) => query)].flatMap(query =>
   Array.from({ length: query.length - 1 }, (_, index) => query.slice(0, index + 1))
 )
 
@@ -80,12 +80,12 @@ export class TerminalOscColorResponder {
 
   handle(data: string): { output: string; responses: string[] } {
     if (!this.enabled) return { output: data, responses: [] }
-    if (data.includes(THEME_REPORTS_ON)) this.reportsTheme = true
 
     const responses: string[] = []
     let output = ''
     let rest = this.pending + data
     this.pending = ''
+    if (rest.includes(THEME_REPORTS_ON)) this.reportsTheme = true
 
     while (rest) {
       const match = findNextQuery(rest)
@@ -130,7 +130,7 @@ function findNextQuery(data: string): { index: number; query: string; slot: Quer
 
 function longestQueryPrefixSuffix(value: string): string {
   let longest = ''
-  for (const prefix of QUERY_PREFIXES) {
+  for (const prefix of HELD_PREFIXES) {
     if (prefix.length > longest.length && value.endsWith(prefix)) longest = prefix
   }
   return longest

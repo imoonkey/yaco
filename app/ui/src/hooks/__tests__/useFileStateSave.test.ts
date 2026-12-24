@@ -8,10 +8,13 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 let refetch: () => void
 vi.mock('../useSSE', () => ({ useSSERefresh: (_channel: string, cb: () => void) => { refetch = cb }, addSSEListener: () => () => {} }))
 
+const offerCopy = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/offerCopy', () => ({ offerCopy }))
+
 import { toast } from 'sonner'
 import { useFileState } from '../useFileState'
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); offerCopy.mockReset(); vi.unstubAllGlobals() })
 
 describe('useFileState save', () => {
   it('sends the base revision with each save after an edit', async () => {
@@ -172,13 +175,26 @@ describe('Undo of Accept Disk', () => {
     expect(file()).toMatchObject({ status: 'conflict', draft: 'mine', serverContent: 'theirs', baseRevision: 10 })
   })
 
-  it('does not replace newer edits', async () => {
-    const error = vi.spyOn(toast, 'error').mockReturnValue('id')
+  it('does not replace newer edits, saved or not, and offers a copy of the draft', async () => {
     const { result, undo, file } = await acceptTheirs()
     act(() => { result.current.updateDraft('a.ts', 'newer') })
     await undo()
     expect(file()).toMatchObject({ status: 'dirty', draft: 'newer' })
-    expect(error).toHaveBeenCalled()
+    expect(offerCopy).toHaveBeenLastCalledWith(expect.any(String), 'mine')
+
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ revision: 13 }) })))
+    await act(async () => { await result.current.save('a.ts', 'newer') })
+    await undo()
+    expect(file()).toMatchObject({ status: 'clean', draft: null, serverContent: 'newer' })
+    expect(offerCopy).toHaveBeenCalledTimes(2)
+  })
+
+  it('offers a copy of the draft when the file has another name now', async () => {
+    const { result, undo } = await acceptTheirs()
+    act(() => { result.current.retargetFile('a.ts', 'b.ts', null) })
+    await undo()
+    expect(Object.keys(result.current.files)).toEqual(['b.ts'])
+    expect(offerCopy).toHaveBeenLastCalledWith(expect.any(String), 'mine')
   })
 
   it('is not offered when a tab closes without a save', async () => {

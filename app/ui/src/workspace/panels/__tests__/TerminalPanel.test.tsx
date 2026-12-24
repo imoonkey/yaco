@@ -29,8 +29,8 @@ import {
 } from '../../context'
 
 vi.mock('../../../chat/ChatView', () => ({
-  ChatView: (props: { session: { name: string } }) => (
-    <div data-testid="mock-chat" data-session={props.session.name} />
+  ChatView: (props: { session: { name: string }; passive?: boolean }) => (
+    <div data-testid="mock-chat" data-session={props.session.name} data-passive={props.passive} />
   ),
 }))
 
@@ -374,6 +374,9 @@ describe('TerminalPanel — the terminal behind the chat', () => {
     expect(takes()).toBe('true')
     update({ focusedPane: { kind: 'terminal', instanceId, passive: true } })
     expect(takes()).toBe('unless-typing')
+    show('chat')
+    expect(screen.getByTestId('mock-chat').dataset.passive).toBe('true')
+    show('terminal')
     update({ focusedPane: { kind: 'session', instanceId: 'session', passive: true } })
     expect(takes()).toBe('unless-typing')
   })

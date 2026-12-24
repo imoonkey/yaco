@@ -3,6 +3,7 @@ import { useSSERefresh } from './useSSE'
 import { API, appendWorktree } from './useApi'
 import { toast } from 'sonner'
 import { ApiError } from '../lib/apiError'
+import { offerCopy } from '../lib/offerCopy'
 import {
   type FileState,
   type PersistedDraftsByWorktree,
@@ -437,14 +438,13 @@ export function useFileState(
           label: 'Undo',
           onClick: () => {
             const now = filesByWorktreeRef.current[key]?.[path]
-            if (now?.draft != null && now.draft !== draft) {
-              toast.error(`${path} has newer edits, so the old ones were not restored`)
+            if (now?.editedAt !== acceptEditedAt) {
+              offerCopy(now ? `${path} has newer edits` : `${path} is not open any more`, draft)
               return
             }
-            setFilesIn(key, prev => ({
-              ...prev,
-              [path]: fileTransition(prev[path] ?? defaultFileState(), { type: 'UNDO_ACCEPT', draft, baseRevision, editedAt: Date.now() }),
-            }))
+            setFilesIn(key, prev => prev[path]
+              ? { ...prev, [path]: fileTransition(prev[path], { type: 'UNDO_ACCEPT', draft, baseRevision, editedAt: Date.now() }) }
+              : prev)
           },
         },
       })

@@ -73,7 +73,7 @@ describe('TerminalOscColorResponder', () => {
     const dark = { ...PALETTE, background: '#002b36' }
     const responder = new TerminalOscColorResponder(true, PALETTE)
     expect(responder.updatePalette(dark)).toBe('')
-    expect(responder.handle('\x1b[?2031h').output).toBe('\x1b[?2031h')
+    expect(responder.handle('a\x1b[?20').output + responder.handle('31hb').output).toBe('a\x1b[?2031hb')
     expect(responder.updatePalette(dark)).toBe('\x1b[?997;1n')
     expect(responder.updatePalette(PALETTE)).toBe('\x1b[?997;2n')
   })

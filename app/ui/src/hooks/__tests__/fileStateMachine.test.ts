@@ -183,6 +183,7 @@ describe('a file that is not UTF-8', () => {
     expect(read(opened, 'caf\ufffd', 1, true)).toBe(opened)
     expect(read(opened, 'caf\ufffd', 1).readOnly).toBe(false)
     expect(read({ ...opened, draft: 'x', status: 'dirty' }, 'plain', 2).readOnly).toBe(false)
+    expect(fileTransition({ ...opened, draft: 'x' }, { type: 'SERVER_MISSING' }).readOnly).toBe(false)
     expect(fileTransition(opened, { type: 'SAVE_SUCCESS', content: 'x', revision: 2 }).readOnly).toBe(false)
   })
 })
