@@ -76,7 +76,9 @@ git clone https://github.com/imoonkey/yaco.git && cd yaco
 tools/install.sh
 ```
 
-Re-run the install step after upgrading, pulling, or editing a skill.
+A clone installs `yaco` into `~/.local/bin`, which must be on your `PATH`. Re-run
+the install step after upgrading, pulling, or editing a skill, and restart the
+app after an upgrade.
 
 ### First session
 

@@ -117,18 +117,7 @@ install_cli_dependencies() {
   # Every manifest npm needs to build the workspace tree: the root, its lockfile,
   # and each workspace member's package.json (npm reads the `workspaces` globs
   # and fails on a member it cannot find, even one it is not installing).
-  cp "$REPO_ROOT/package-lock.json" "$deps/"
-  # The root manifest, minus its scripts. The stage exists to resolve
-  # dependencies and nothing else, and the repo's own `postinstall` reaches for
-  # `app/scripts/` — files a dependency stage has no reason to carry. Each
-  # dependency's own install scripts still run, which is what makes the copied
-  # tree usable.
-  node -e '
-    const { readFileSync, writeFileSync } = require("node:fs");
-    const manifest = JSON.parse(readFileSync(process.argv[1], "utf-8"));
-    delete manifest.scripts;
-    writeFileSync(process.argv[2], JSON.stringify(manifest));
-  ' "$REPO_ROOT/package.json" "$deps/package.json"
+  cp "$REPO_ROOT/package.json" "$REPO_ROOT/package-lock.json" "$deps/"
   [ -f "$REPO_ROOT/.npmrc" ] && cp "$REPO_ROOT/.npmrc" "$deps/"
   while IFS= read -r manifest; do
     local relative="${manifest#"$REPO_ROOT"/}"

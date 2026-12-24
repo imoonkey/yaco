@@ -110,6 +110,8 @@ so run it when packaging, dependencies, or the served UI change.
   package is imported — enforced against esbuild's metafile, not against a grep.
 - `node-pty` keeps its own install behavior: prebuilt on macOS/Windows, compiled
   on Linux, which is why the README's `build-essential` note stands.
+  Its npm package has the macOS `spawn-helper` without the executable bit; the
+  server sets that bit at each start (`src/lib/spawn-helper.ts`).
 
 ## -> See
 
