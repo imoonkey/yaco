@@ -209,6 +209,15 @@ describe('useWorkspaceKeyboard — split chords (Cmd+\\ / Cmd+K Cmd+\\)', () => 
     expect(commands.splitGroup).toHaveBeenCalledWith('group:1', 'right')
   })
 
+  it('Cmd can go up and down again between Cmd+K and Cmd+\\', () => {
+    const { commands } = renderKeyboard({ selection: { focusedPane: { kind: 'editor', instanceId: 'editor' }, activeGroupId: 'group:1' } })
+    mountPane('editor', 800, 400)
+    cmd('k', 'KeyK')
+    cmd('Meta', 'MetaLeft')
+    cmd('\\', 'Backslash')
+    expect(commands.splitGroup.mock.calls).toEqual([['group:1', 'below']])
+  })
+
   it('a non-chord key cancels the Cmd+K prefix (next Cmd+\\ is the default axis)', () => {
     const { commands } = renderKeyboard({ selection: { focusedPane: { kind: 'editor', instanceId: 'editor' }, activeGroupId: 'group:1' } })
     mountPane('editor', 800, 400)
