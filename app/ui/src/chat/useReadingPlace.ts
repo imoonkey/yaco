@@ -5,13 +5,13 @@ import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from '
 import { getChatSession, updateChatSession, type ReadingPlace } from './sessionStore'
 import type { FrozenTail } from './transcript'
 
-/** The offset is from the bottom, because the browser holds the bottom: when the chat goes,
- *  its header can go first, and the list is then higher. */
-function blockAtTop(scroller: HTMLElement): Pick<ReadingPlace, 'key' | 'offset'> | null {
-  const { top, bottom } = scroller.getBoundingClientRect()
+/** `height` is that of the list on the screen: when the chat goes, its header can go first,
+ *  and the list then grows at its top. */
+function blockAtTop(scroller: HTMLElement, height: number): Pick<ReadingPlace, 'key' | 'top'> | null {
+  const top = scroller.getBoundingClientRect().bottom - height
   for (const block of scroller.querySelectorAll<HTMLElement>('[data-block]')) {
     const box = block.getBoundingClientRect()
-    if (box.bottom > top) return { key: block.dataset.block!, offset: box.top - bottom }
+    if (box.bottom > top) return { key: block.dataset.block!, top: box.top - top }
   }
   return null
 }
@@ -34,10 +34,14 @@ export function useReadingPlace(handle: string, epoch: number, scrollerRef: RefO
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!
     const block = place && scroller.querySelector(`[data-block="${place.key}"]`)
-    if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().bottom - place.offset
+    if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - place.top
+    let height = scroller.getBoundingClientRect().height
+    const observer = new ResizeObserver(() => { height = scroller.getBoundingClientRect().height })
+    observer.observe(scroller)
     return () => {
+      observer.disconnect()
       const { frozen, openRows } = shown.current
-      const at = frozen && blockAtTop(scroller)
+      const at = frozen && blockAtTop(scroller, height)
       updateChatSession(handle, () => ({ place: at && { epoch, frozen, openRows, ...at } }))
     }
   }, [handle, epoch, place, scrollerRef])

@@ -68,7 +68,7 @@ The mobile Editor pane owns a single top row: editor tabs scroll horizontally on
 
 ### Places
 
-Only the active pane is mounted. Each pane opens again where the user read it: the editor by its viewport line, a diff by its scroll position (`places` in `DiffTab.tsx`), the chat by the block at the top. -> See: [chat-view.md](chat-view.md#scroll)
+Only the active pane is mounted. Each pane opens again where the user read it: the editor by its viewport line, a diff by its scroll position, change and open contexts while its text is the same (`places` in `DiffTab.tsx`), Browse by its scroll position, the chat by the block at the top. -> See: [chat-view.md](chat-view.md#scroll)
 
 ## Touch Handling
 

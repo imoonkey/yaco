@@ -9,7 +9,7 @@ import { ApiError } from '../../lib/apiError'
 import { ChatView, type ChatViewProps } from '../ChatView'
 import { DEFAULT_WORKSPACE_VOICE } from '../../workspace/context'
 import { dictate } from '../dictation'
-import { getChatSession, updateChatSession } from '../sessionStore'
+import { getChatSession, showChatEnd, updateChatSession } from '../sessionStore'
 import type { LiveTurn } from '../live'
 import type { ChatItem, ChatPage } from '../transcript'
 
@@ -121,6 +121,17 @@ it('typed text and a reply that is written now do not draw the log again', async
   expect(screen.getByTestId('chat-preview').textContent).toContain('So far')
   expect(input().value).toBe('a')
   expect(drawn).toBe(before)
+})
+
+it('a request for the end reaches an open chat', async () => {
+  mount()
+  await tick()
+  const scroller = screen.getByTestId('chat-scroller')
+  Object.defineProperty(scroller, 'scrollTop', { value: -500, writable: true })
+  fireEvent.scroll(scroller)
+  act(() => showChatEnd('a-1'))
+  await tick()
+  expect(scroller.scrollTop).toBe(0)
 })
 
 describe('session status', () => {

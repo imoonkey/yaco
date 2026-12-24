@@ -661,7 +661,7 @@ export function WorkspaceEditorArea({
       <div className="flex-1 min-h-0">
       {isDiffTab ? (
         !activeDiff || (activeDiff.loading && activeDiff.raw == null) ? Loading
-        : activeDiff?.parsed != null ? <Suspense fallback={Loading}><LazyDiffTab placeKey={`${projectName}:${worktree ?? ''}:${activeTab}`} parsed={activeDiff.parsed} isMobile={!!isMobile} compareContext={compareContext} /></Suspense>
+        : activeDiff?.parsed != null ? <Suspense fallback={Loading}><LazyDiffTab key={`${projectName}:${worktree ?? ''}:${activeTab}`} placeKey={`${projectName}:${worktree ?? ''}:${activeTab}`} raw={activeDiff.raw} parsed={activeDiff.parsed} isMobile={!!isMobile} compareContext={compareContext} /></Suspense>
         : <div className="flex items-center justify-center h-full" style={{ color: 'var(--sol-text)' }}>Unable to load diff</div>
       ) : activeTab ? (
         activeFilePath && isImageFile(activeFilePath) ? (

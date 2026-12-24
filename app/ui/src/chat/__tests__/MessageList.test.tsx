@@ -30,7 +30,7 @@ function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const click = (name: string | RegExp) => fireEvent.click(button(name))
 
-beforeEach(() => { onOpenFile.mockReset(); clipboard.writeTextToClipboard.mockReset().mockResolvedValue(true) })
+beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }); onOpenFile.mockReset(); clipboard.writeTextToClipboard.mockReset().mockResolvedValue(true) })
 afterEach(cleanup)
 
 it('a message that is not confirmed goes at a tap, also while the user reads further up', () => {

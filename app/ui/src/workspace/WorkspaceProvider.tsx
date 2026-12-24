@@ -32,7 +32,7 @@ import {
   relayoutToViewport as modelRelayoutToViewport,
 } from './panelLayoutModel'
 import { toast } from 'sonner'
-import { forgetReadingPlace } from '../chat/sessionStore'
+import { showChatEnd } from '../chat/sessionStore'
 import type { Project } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './visibility'
@@ -471,7 +471,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     // against an unloaded poller would drop the attach request entirely.
     if (!sessionsLoaded) return
     if (liveSessionHandles.has(attachIntent.sessionName)) {
-      forgetReadingPlace(attachIntent.sessionName) // What is new is at the end.
+      showChatEnd(attachIntent.sessionName) // What is new is at the end.
       clickSession(attachIntent.sessionName)
       clearAttachIntent()
       return
@@ -479,7 +479,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     // A page that comes back from the background has an old list: the tapped session
     // can be newer. The refresh on wake brings it, so give up only after a while.
     const timer = setTimeout(() => {
-      toast(`${attachIntent.sessionName} is not running any more`)
+      toast(`Cannot find the session ${attachIntent.sessionName}`)
       clearAttachIntent()
     }, attachIntent.token + ATTACH_INTENT_MS - Date.now())
     return () => clearTimeout(timer)

@@ -60,6 +60,25 @@ test('the chat is where the user read it after another pane was open', async ({ 
   await expect(scroller(page).getByText('Written while away')).toBeInViewport()
 })
 
+test('the tap on a notification shows the end of a chat that was left further up', async ({ page, request }) => {
+  const other = await createFixtureProject(request)
+  projects.push(other)
+  const tap = () => page.evaluate(data => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data })), {
+    type: 'open-session', project: projects[0]!.name, session: session.name,
+  })
+  await openChat(page, projects[0]!, session, 'phone')
+  await readAt(page, 20)
+  await tap()
+  await expect(answer(page, 39)).toBeInViewport()
+
+  await readAt(page, 20)
+  await pane(page, 'Browse').click()
+  await page.getByRole('button', { name: other.name }).click()
+  await expect(page.getByText(session.name, { exact: true })).toHaveCount(0)
+  await tap()
+  await expect(answer(page, 39)).toBeInViewport()
+})
+
 test('a turn of the phone keeps the chat and the keyboard', async ({ page }) => {
   await openChat(page, projects[0]!, session, 'phone')
   await readAt(page, 30)
@@ -78,7 +97,7 @@ test('a turn of the phone keeps the chat and the keyboard', async ({ page }) => 
 test('a diff is where the user read it after another pane was open', async ({ page }) => {
   const { path } = projects[0]!
   const git = (...args: string[]) => execFileSync('git', ['-C', path, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args])
-  const text = (word: string) => Array.from({ length: 200 }, (_, i) => `${word} ${i}`).join('\n')
+  const text = (word: string) => Array.from({ length: 200 }, (_, i) => (i > 80 && i < 120 ? `same ${i}` : `${word} ${i}`)).join('\n')
   writeFileSync(join(path, 'long.txt'), text('old'))
   git('add', 'long.txt')
   git('commit', '-qm', 'long')
@@ -89,12 +108,28 @@ test('a diff is where the user read it after another pane was open', async ({ pa
   await expect(page.getByText('long.txt')).toHaveCount(2) // In the explorer and in the changes.
   await page.getByText('long.txt').last().click()
   const diff = page.getByTestId('diff-scroller')
-  await diff.evaluate(el => { el.scrollTop = 700 })
-  await expect.poll(() => diff.evaluate(el => el.scrollTop)).toBe(700)
+  await page.getByRole('button', { name: 'Next change' }).click()
+  await expect(page.getByText('2 / 2', { exact: true })).toBeVisible()
+  const top = () => diff.evaluate(el => el.scrollTop)
+  let read = 0
+  await expect(async () => { // The end of the smooth scroll.
+    read = await top()
+    expect(read).toBeGreaterThan(500)
+    await page.waitForTimeout(300)
+    expect(await top()).toBe(read)
+  }).toPass()
   await pane(page, 'Browse').click()
   await expect(diff).toHaveCount(0)
   await pane(page, 'Editor').click()
-  await expect.poll(() => diff.evaluate(el => el.scrollTop)).toBe(700)
+  await expect.poll(top).toBe(read)
+  await expect(page.getByText('2 / 2', { exact: true })).toBeVisible()
+
+  // Another text of the same diff starts at its top.
+  await pane(page, 'Browse').click()
+  writeFileSync(join(path, 'long.txt'), text('newer'))
+  await page.waitForTimeout(1500)
+  await pane(page, 'Editor').click()
+  await expect(diff.getByText('newer 0', { exact: true })).toBeInViewport()
 })
 
 test('the sessions stay in reach with many projects in landscape, and a tap on Kill asks first', async ({ page, request }) => {
@@ -107,6 +142,15 @@ test('the sessions stay in reach with many projects in landscape, and a tap on K
   const row = page.getByText(session.name, { exact: true })
   await row.scrollIntoViewIfNeeded()
   await expect(row).toBeInViewport({ ratio: 1 })
+
+  const browse = page.getByTestId('mobile-browse')
+  const scrolled = await browse.evaluate(el => el.scrollTop)
+  expect(scrolled).toBeGreaterThan(100)
+  await row.click()
+  await expect(browse).toHaveCount(0)
+  await page.getByRole('button', { name: 'Open navigation' }).click()
+  await pane(page, 'Browse').click()
+  await expect.poll(() => browse.evaluate(el => el.scrollTop)).toBe(scrolled)
 
   const kill = page.getByRole('button', { name: `Kill session ${session.name}` })
   await kill.tap()
@@ -127,5 +171,5 @@ test('the sessions stay in reach with many projects in landscape, and a tap on K
 
 test('a notification of a session that has ended says so', async ({ page }) => {
   await page.goto(`/?${new URLSearchParams({ project: projects[0]!.name, session: 'gone-1' })}`)
-  await expect(page.getByText('gone-1 is not running any more')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Cannot find the session gone-1')).toBeVisible({ timeout: 15_000 })
 })
