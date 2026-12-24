@@ -23,6 +23,9 @@ beforeAll(() => {
   process.env.YACO_HOME = join(testStateDir, "home");
   process.env.HOME = join(testStateDir, "user-home");
   mkdirSync(process.env.HOME, { recursive: true });
+  // The trust gate also reads `.codex` in the parents of the session folder: a
+  // checkout below the real home would bring in the hooks of the developer.
+  vi.spyOn(process, "cwd").mockReturnValue(testStateDir);
   // These tests drive `start()`, which refuses a provider whose executable is
   // not on $PATH before it does anything else. tmux, hooks and session-id are
   // mocked here, but the precheck spawns a real `which` — so on a box with no
@@ -46,6 +49,7 @@ afterAll(() => {
   else process.env.HOME = ORIGINAL_HOME;
   if (ORIGINAL_PATH === undefined) delete process.env.PATH;
   else process.env.PATH = ORIGINAL_PATH;
+  vi.mocked(process.cwd).mockRestore();
   rmSync(testStateDir, { recursive: true, force: true });
 });
 
@@ -300,7 +304,7 @@ function codexEventLine(type: "task_started" | "task_complete" | "turn_aborted")
  *  vacuously true. Keeps these interstitial tests hermetic regardless of the
  *  real `~/.codex` or a process-global `hookBinary()` cache poisoned by an
  *  earlier install/doctor test (the gate builds its canonical prefix from it).
- *  cwd (the sessionPath `start` passes) has no `.codex`, so it is already clean. */
+ *  The sessionPath that `start` passes is in the test folder, so it is clean too. */
 function withCleanCodexHome<T>(fn: () => T): T {
   const prevHome = process.env.HOME;
   const tmpHome = mkdtempSync(join(tmpdir(), "multmux-clean-home-"));
