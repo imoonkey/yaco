@@ -90,10 +90,12 @@ export async function oldLayoutHint(repoRoot: string): Promise<string | null> {
   // A folder that is not readable is no reason to fail: it is not the plan of this version.
   const files = await discoverTaskFiles(join(repoRoot, "plan/tasks")).catch(() => []);
   if (files.length > 0) {
-    return "The tasks are in plan/, which yaco does not read any more. Move them, in the project folder: mkdir -p .yaco && mv plan .yaco/plan";
+    // `plan init` keeps a plan that is a repository of its own out of the git of the project.
+    const init = existsSync(join(repoRoot, "plan/.git")) ? " && yaco plan init" : "";
+    return `The tasks are in plan/, which yaco does not read any more. Move them, in the project folder: mkdir -p .yaco && mv plan .yaco/plan${init}`;
   }
   if (existsSync(join(repoRoot, "yaco.toml"))) {
-    return "yaco does not read yaco.toml any more. Move the plan folder that it names to .yaco/plan, then delete yaco.toml.";
+    return "yaco does not read yaco.toml any more. Move the plan folder that it names to .yaco/plan, with the tasks in .yaco/plan/tasks, then delete yaco.toml.";
   }
   return null;
 }

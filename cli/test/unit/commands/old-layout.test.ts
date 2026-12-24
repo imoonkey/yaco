@@ -26,6 +26,13 @@ it.each(["plan/tasks/tasks.json", "plan/tasks/a/tasks.json"])("names the move wh
   expect(await doctor()).toMatchObject({ status: "skip", detail: expect.stringContaining(command) });
 });
 
+it("keeps a plan with its own repository out of the git of the project", async () => {
+  write("plan/tasks/tasks.json", TASKS);
+  expect(await list()).not.toContain("yaco plan init");
+  mkdirSync(join(repo, "plan/.git"));
+  expect(await list()).toContain("mv plan .yaco/plan && yaco plan init");
+});
+
 it("names the move when a yaco.toml says where the tasks are", async () => {
   write("yaco.toml", '[paths]\ntasks = "work/tasks"\n');
   expect(await list()).toContain("yaco.toml");
