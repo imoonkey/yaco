@@ -1,0 +1,200 @@
+/* Control room: seafoam panels around pale sheets; at night the panels stay and the sheets go dark. */
+@font-face {
+  font-family: 'B612';
+  font-weight: 400;
+  font-display: swap;
+  size-adjust: 92%;
+  src: url('https://fonts.gstatic.com/s/b612/v13/3JnySDDxiSz36j6yGRqjQX0.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215;
+}
+@font-face {
+  font-family: 'B612';
+  font-weight: 700;
+  font-display: swap;
+  size-adjust: 92%;
+  src: url('https://fonts.gstatic.com/s/b612/v13/3Jn9SDDxiSz34oWXDDeBTFcHXuA.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215;
+}
+
+:root[data-skin="control-room"] {
+  text-rendering: geometricPrecision;
+  --font-ui: 'B612', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --round: 0.75;
+  --sol-bubble-bg: #dbe8da;
+  --sol-subtle-bg: rgb(24 90 60 / 0.08);
+  --sol-subtle-bg-active: rgb(24 90 60 / 0.16);
+  --elevation-1: 0 1px 2px rgb(16 48 34 / 0.1);
+  --elevation-2: 0 2px 8px rgb(16 48 34 / 0.14), 0 1px 2px rgb(16 48 34 / 0.1);
+  --elevation-3: 0 10px 28px rgb(16 48 34 / 0.22), 0 2px 8px rgb(16 48 34 / 0.14);
+  --sol-ansi-contrast: 3;
+
+  /* Accents */
+  --sol-yellow: #806304;
+  --sol-orange: #a84403;
+  --sol-red: #bb2021;
+  --sol-magenta: #b92d7e;
+  --sol-violet: #7553bd;
+  --sol-blue: #036caa;
+  --sol-cyan: #03737d;
+  --sol-green: #30761e;
+  --sol-warning: #806304;
+
+  /* Surfaces and lines */
+  --sol-bg: #d5e2d5;
+  --sol-header-bg: #d5e2d5;
+  --sol-sidebar-bg: #d5e2d5;
+  --sol-editor-bg: #eef4eb;
+  --sol-editor-widget-bg: #d5e2d5;
+  --sol-tabs-bg: #c8d8c9;
+  --sol-tab-bg: #bcd0bf;
+  --sol-input-bg: #e3ece1;
+  --sol-border: #bcd0bf;
+  --sol-list-active-bg: #b5d6bd;
+  --sol-hover-bg: #071a1312;
+  --sol-focus-border: #036caa;
+  --sol-accent: #3b7d62;
+  --sol-on-fill: #eef4eb;
+  --sol-on-badge: #eef4eb;
+  --sol-on-match: #2d443a;
+
+  /* Text */
+  --sol-text-dark: #2d443a;
+  --sol-text: #445c51;
+  --sol-text-brown: #445c51;
+  --sol-text-dim: #4f685d;
+  --sol-text-faint: #4f685d;
+  --sol-text-disabled: #8da89b;
+  --sol-muted: #6a8377;
+  --sol-input-fg: #40594e;
+
+  /* Editor and preview */
+  --sol-editor-fg: #40594e;
+  --sol-editor-cursor: #3b7d62;
+  --sol-editor-selection-bg: #cbe0cd;
+  --sol-editor-line-highlight-bg: #e6eee3;
+  --sol-editor-linenum-active: #40594e;
+  --sol-search-match-bg: #b5d6bd;
+  --sol-syntax-comment: #627c70;
+  --sol-syntax-modifier: #445c51;
+  --sol-code-bg: #e2ebdf;
+  --sol-code-fg: #40594e;
+  --sol-preview-text: #40594e;
+  --sol-preview-heading: #2d443a;
+  --sol-preview-heading-border: #bcd0bf;
+  --sol-diff-add: #30761e;
+  --sol-diff-del: #a84403;
+  --sol-tint-green: #4f9b3e;
+  --sol-tint-red: #db423c;
+  --sol-tint-blue: #168dd9;
+  --sol-tint-yellow: #c99e1e;
+
+  /* Grays and terminal */
+  --sol-base03: #2b4438;
+  --sol-base02: #345546;
+  --sol-base01: #445c51;
+  --sol-base00: #445c51;
+  --sol-base0: #4f685d;
+  --sol-base1: #6d877b;
+  --sol-base2: #dcebdd;
+  --sol-base3: #f3f8f1;
+  --sol-ansi-black: #2d443a;
+  --sol-ansi-white: #627b6f;
+  --sol-ansi-bright-black: #50695e;
+  --sol-ansi-bright-red: #fd4741;
+  --sol-ansi-bright-green: #499c36;
+  --sol-ansi-bright-yellow: #ab8501;
+  --sol-ansi-bright-blue: #0390e2;
+  --sol-ansi-bright-magenta: #ee49a6;
+  --sol-ansi-bright-cyan: #0c99a5;
+  --sol-ansi-bright-white: #6a8377;
+}
+
+:root[data-skin="control-room"][data-theme="dark"] {
+  --sol-bubble-bg: #263e32;
+  --sol-subtle-bg: rgb(255 255 255 / 0.07);
+  --sol-subtle-bg-active: rgb(255 255 255 / 0.14);
+  --elevation-1: 0 1px 2px rgb(0 8 4 / 0.3);
+  --elevation-2: 0 2px 8px rgb(0 8 4 / 0.38), 0 1px 2px rgb(0 8 4 / 0.3);
+  --elevation-3: 0 10px 28px rgb(0 8 4 / 0.5), 0 2px 8px rgb(0 8 4 / 0.38);
+  --sol-ansi-contrast: 3;
+
+  /* Accents */
+  --sol-yellow: #b99305;
+  --sol-orange: #ea8241;
+  --sol-red: #fb7978;
+  --sol-magenta: #e173ab;
+  --sol-violet: #a08bdd;
+  --sol-blue: #459fd8;
+  --sol-cyan: #15a8a8;
+  --sol-green: #5ca94b;
+  --sol-warning: #b99305;
+
+  /* Surfaces and lines */
+  --sol-bg: #22372c;
+  --sol-header-bg: #22372c;
+  --sol-sidebar-bg: #22372c;
+  --sol-editor-bg: #192a22;
+  --sol-editor-widget-bg: #22372c;
+  --sol-tabs-bg: #1d3026;
+  --sol-tab-bg: #33493c;
+  --sol-input-bg: #1d3026;
+  --sol-border: #33493c;
+  --sol-list-active-bg: #2b523f;
+  --sol-hover-bg: #ffffff0f;
+  --sol-focus-border: #459fd8;
+  --sol-accent: #3a7d61;
+  --sol-on-fill: #192a22;
+  --sol-on-badge: #192a22;
+  --sol-on-match: #becfc3;
+
+  /* Text */
+  --sol-text-dark: #becfc3;
+  --sol-text: #9dada2;
+  --sol-text-brown: #9dada2;
+  --sol-text-dim: #91a195;
+  --sol-text-faint: #91a195;
+  --sol-text-disabled: #516055;
+  --sol-muted: #718075;
+  --sol-input-fg: #a2b3a7;
+
+  /* Editor and preview */
+  --sol-editor-fg: #a2b3a7;
+  --sol-editor-cursor: #7fbf9c;
+  --sol-editor-selection-bg: #28493a;
+  --sol-editor-line-highlight-bg: #1f3229;
+  --sol-editor-linenum-active: #a2b3a7;
+  --sol-search-match-bg: #2a4e3c;
+  --sol-syntax-comment: #7b8b80;
+  --sol-syntax-modifier: #9dada2;
+  --sol-code-bg: #20342a;
+  --sol-code-fg: #a2b3a7;
+  --sol-preview-text: #a2b3a7;
+  --sol-preview-heading: #becfc3;
+  --sol-preview-heading-border: #33493c;
+  --sol-diff-add: #5ca94b;
+  --sol-diff-del: #ea8241;
+  --sol-tint-green: #68b457;
+  --sol-tint-red: #da4149;
+  --sol-tint-blue: #008fd2;
+  --sol-tint-yellow: #c7a01e;
+
+  /* Grays and terminal */
+  --sol-base03: #0a130f;
+  --sol-base02: #0a130f;
+  --sol-base01: #9dada2;
+  --sol-base00: #9dada2;
+  --sol-base0: #91a195;
+  --sol-base1: #6c7c71;
+  --sol-base2: #d5e6d8;
+  --sol-base3: #f1f8f1;
+  --sol-ansi-black: #718075;
+  --sol-ansi-white: #a2b3a7;
+  --sol-ansi-bright-black: #7d8d82;
+  --sol-ansi-bright-red: #ec7e7c;
+  --sol-ansi-bright-green: #6eae60;
+  --sol-ansi-bright-yellow: #bb9b3b;
+  --sol-ansi-bright-blue: #5da5d6;
+  --sol-ansi-bright-magenta: #df81af;
+  --sol-ansi-bright-cyan: #47adac;
+  --sol-ansi-bright-white: #becfc3;
+}
