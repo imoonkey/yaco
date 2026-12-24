@@ -627,6 +627,22 @@ describe("codex start waits until its own /rename was taken", () => {
     expect(m.config.screensAfterSend).toEqual([]);
   });
 
+  it.each([
+    ["a prompt", ["Fix it", "--name"], 10_000, 15_000],
+    ["a prompt after the name", ["--name", "Fix it"], 10_000, 15_000],
+    ["no prompt", ["-c", "a=b", "--name"], 0, 5_000],
+  ])("with %s, types into an idle screen only when no turn can be about to start", (_, args, min, max) => {
+    const handle = `${TEST_PREFIX}-codex-prompt`;
+    trackHandle(handle);
+    m.config.captureOutput = CODEX_BOX;
+    let typed = 0;
+    m.duringPaste = () => { typed = Date.now(); };
+    const started = Date.now();
+    start("codex", args.flatMap((arg) => (arg === "--name" ? [arg, handle] : [arg])));
+    expect(typed - started).toBeGreaterThanOrEqual(min);
+    expect(typed - started).toBeLessThan(max);
+  });
+
   it("answers a hooks review that keeps /rename queued", () => {
     const handle = `${TEST_PREFIX}-codex-queued`;
     trackHandle(handle);
