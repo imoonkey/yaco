@@ -1,5 +1,5 @@
 import { pbkdf2 } from 'node:crypto'
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
 import type { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -107,6 +107,16 @@ it('delivers a large input in order, also when the terminal is released before t
   releasePty(proc)
   await vi.waitFor(() => expect(proc._socket.destroyed).toBe(true), { timeout: 5000 })
   await vi.waitFor(() => expect(readFileSync(file, 'utf-8') === input).toBe(true))
+})
+
+it('the program reads the last input before the release ends it', async () => {
+  const file = join(dir, 'taken')
+  const proc = await openRaw(`exec cat > '${file}'`)
+  await vi.waitFor(() => expect(existsSync(file)).toBe(true))
+  writePty(proc, 'last words')
+  releasePty(proc)
+  await closed(proc)
+  await vi.waitFor(() => expect(readFileSync(file, 'utf-8')).toBe('last words'))
 })
 
 it('drops the rest of the input when nothing reads it', async () => {
