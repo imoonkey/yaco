@@ -31,6 +31,7 @@ ${YACO_HOME:-~/.yaco}/
   sessions/                  # yaco agent session state: <handle>.json
   running/<handle>/          # the tool calls that run now, one file each (mode 0600)
   shell-sessions/            # workflow-managed tmux shell sessions: <id>.json
+  uploads/                   # images of chat messages, 0700; files 0600, deleted after 24 h
   ui-state/                  # cross-device shared UI state
     pinned-sessions.json     # per-project ordered session pins
     unread-watermarks.json   # attention ack/clear watermarks (REVIEW + Recent-cleared)

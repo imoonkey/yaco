@@ -35,7 +35,7 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 | GET | `/api/sessions/history` | Session history (Claude JSONL + Codex SQLite). Required `?project=<name>`. Returns `HistorySession[]` (app shape — the server unwraps the CLI's windowed envelope) sorted by modified DESC, default 200-row window, with live session tagging |
 | POST | `/api/sessions/start` | Start session (`{ provider, name?, cwd, prompt?, resumeId? }`, `provider` is a catalog id string or `shell`). Project resolved by longest-prefix match (supports worktree cwds). `shell` uses the shell-session path; any other provider is validated against the in-process CLI provider catalog (`yaco-cli/core/agent#providerCatalog`) inside `startAgentSession` and rejected if unknown. When `resumeId` present: idempotency preflight uses same descendant match, passes `--resume` through to `yaco agent start`. Returns resolved handle (not echoed name) |
 | GET | `/api/sessions/:handle/chat` | One page of an agent session's chat, and what the agent does now: `{logId, items, start, end, live}`. No query → the newest page; `?before=<offset>` → the page that ends there; `?after=<offset>` → what was appended since (or the newest page; append only if `logId` is unchanged and `start === after`). In-process `readChatPage` and `readLiveTurn`; `live` is null with no open turn. Each read keeps the watches on the log and on the running tools for 10 s, which send the SSE event `chat` on a change. 400 for a bad cursor or both, 404 for an unknown session. -> See: [../../cli/providers.md](../../cli/providers.md#chat-transcript) |
-| POST | `/api/sessions/:handle/send` | `{text}` → `yaco agent send --stdin --if-ready`, verbatim. **409 unless the session is `idle` or `processing`**: a send ends with Enter, and Enter accepts an open permission or startup dialog. 409 also when the terminal does not show its input box, when that box holds typed text, or when another send is at work. 400 for blank text, 404 for an unknown session |
+| POST | `/api/sessions/:handle/send` | `{text, images?}` → `yaco agent send --stdin --if-ready [--image <path>]…`, verbatim. `images` has at most 5 names from `POST /api/uploads`, and `text` can then be blank. 400 when an image is no longer there. **409 unless the session is `idle` or `processing`**: a send ends with Enter, and Enter accepts an open permission or startup dialog. 409 also when the terminal does not show its input box, when that box holds typed text, or when another send is at work. 400 for blank text, 404 for an unknown session |
 | POST | `/api/sessions/:handle/interrupt` | `yaco agent interrupt` (one `Escape`), then one look at the input box 500 ms later → `{inputHeld}`: it holds text now. `{inputHeld: false}` and no key when the session is not `processing`, so also while it is `blocked`. 409 with the reason when it is `processing` but the terminal shows a dialog, 404 for an unknown session |
 | GET | `/api/sessions/:handle/composer` | `{skillPrefix, filePrefix, commands, skills}`: what a message to the agent can name, read from the working directory of the session. In-process `readComposer`. 404 for an unknown session. -> See: [../../cli/providers.md](../../cli/providers.md#composer) |
 | GET | `/api/sessions/:handle/files` | The search index below the working directory of the session, with paths relative to it. Same builder as `/api/files/:project/search-index` (`lib/search-index.ts`). 404 for an unknown session |
@@ -45,6 +45,15 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 | POST | `/api/sessions/:handle/pause` | Send `/stop` to a session that is ready; refused as a send is (409) |
 | POST | `/api/sessions/:handle/resume` | Send the optional prompt, else `continue`; refused as a send is (409) |
 | POST | `/api/sessions/:handle/close` | Close session (shell or agent — `yaco agent kill <handle>` for the latter) |
+
+### Uploads
+
+Images for chat messages (`routes/uploads.ts`, `lib/uploads.ts`). -> See: [../ui/chat-view.md](../ui/chat-view.md#images)
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/api/uploads` | The image is the body, as `application/octet-stream`. → `{name}`, made by the server. 413 over 10 MB, 415 when the content is not PNG, JPEG, GIF or WebP |
+| GET | `/api/uploads/:name` | The image, for a thumbnail. 404 when it is not there or the name is not one that the server made |
 
 ### Usage
 

@@ -124,6 +124,14 @@ describe("what a dialog holds", () => {
     expect(showsText(question("codex-text-long-narrow").text!, words)).toBe(false);
   });
 
+  it("a multi select with a row that has no checkbox is not known", () => {
+    const shown = screen("claude-multi-open");
+    expect(readDialog(shown, "claude")).toMatchObject({ multi: true });
+    const changed = shown.replace(/\[ \] /, "");
+    expect(changed).not.toBe(shown);
+    expect(readDialog(changed, "claude")).toBeNull();
+  });
+
   it("the time that Codex still waits", () => {
     expect(question("codex-single-open").secondsLeft).toBeNull();
     expect(question("codex-expiring-wide").secondsLeft).toBeGreaterThan(0);

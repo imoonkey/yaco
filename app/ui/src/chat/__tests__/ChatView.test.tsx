@@ -13,7 +13,7 @@ import { getChatSession, updateChatSession } from '../sessionStore'
 import type { LiveTurn } from '../live'
 import type { ChatItem, ChatPage } from '../transcript'
 
-const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn() }))
+const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadUrl: (name: string) => `/u/${name}` }))
 vi.mock('../../hooks/useApi', () => api)
 
 const signals = vi.hoisted(() => new Set<(event: { data: string }) => void>())
@@ -74,11 +74,12 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   })
-  updateChatSession('a-1', () => ({ draft: '', sent: [], page: null, stoppedAt: null, stopping: false, held: null, choices: {} }))
+  updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, stoppedAt: null, stopping: false, held: null, choices: {}, unsureAnswer: null }))
   live = null
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
   api.sendToSession.mockReset().mockResolvedValue(undefined)
+  api.uploadImage.mockReset().mockImplementation(async (file: File) => `srv-${file.name}`)
   api.interruptSession.mockReset().mockResolvedValue({ inputHeld: false })
   api.fetchSuggestion.mockReset().mockResolvedValue(null)
   api.fetchPrompt.mockReset().mockResolvedValue(null)
@@ -102,6 +103,34 @@ describe('session status', () => {
     expect(screen.getByText('Bash: rm -rf build')).toBeTruthy()
     fireEvent.click(button('Open Terminal'))
     expect(localStorage.getItem('yaco-agent-view')).toBe('terminal')
+  })
+  it('says that an answer is not certain also when its question is gone, until the next message', async () => {
+    let fail = (_: unknown) => {}
+    api.answerPrompt.mockReset().mockReturnValue(new Promise((_, reject) => { fail = reject }))
+    api.fetchPrompt.mockResolvedValue({
+      id: 'p1', answerable: true, questions: [{ header: 'Size', question: 'Which size?', options: [{ label: 'Large', description: '' }], multiSelect: false }],
+    })
+    const { update } = mount({ status: 'blocked', blockReason: 'question' })
+    await tick(700)
+    fireEvent.click(screen.getByRole('radio', { name: 'Large' }))
+    fireEvent.click(button('Send answer'))
+    update({ status: 'processing' })
+    fail(new ApiError(500, { error: 'Not confirmed. Check Terminal.', unknown: true }))
+    await tick()
+    const warning = () => screen.queryByText(/not certain that your answer arrived/)
+    expect(warning()).toBeTruthy()
+    // The next question does not hide it, and one that is still open says it itself.
+    update({ status: 'blocked', blockReason: 'question' })
+    await tick()
+    expect(warning()).toBeNull()
+    api.fetchPrompt.mockResolvedValue({ id: 'p2', answerable: true, questions: [] })
+    await tick(2000)
+    expect(warning()).toBeTruthy()
+    update({ status: 'processing' })
+    type('go on')
+    enter()
+    await tick()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
   it.each([['starting', 'Starting…'], ['crashed', 'Crashed (exit 3)']] as const)('%s disables the composer', async (status, text) => {
     mount({ status, exitCode: 3 })
@@ -222,7 +251,7 @@ describe('sending', () => {
     arrive()
     await tick()
     enter()
-    expect(api.sendToSession).toHaveBeenLastCalledWith('a-1', 'second')
+    expect(api.sendToSession).toHaveBeenLastCalledWith('a-1', 'second', [])
   })
   it.each(['fails', 'arrives'])('holds a message on its way over a change of log, until it %s', async (outcome) => {
     let settle = () => {}
@@ -1162,5 +1191,150 @@ describe('what the agent does now', () => {
     await tick(2000)
     expect(api.fetchChatPage.mock.calls.filter(([, cursor]) => cursor && 'before' in cursor)).toHaveLength(1)
     expect(row()).toBe('Working 1:02· sleep 8')
+  })
+})
+
+describe('images', () => {
+  const file = (name: string, size = 4, type = 'image/png') => Object.defineProperty(new File(['x'], name, { type }), 'size', { value: size })
+  const thumbs = () => screen.queryAllByRole('img').map(img => img.getAttribute('src'))
+  const choose = async (...files: File[]) => {
+    fireEvent.change(screen.getByTestId('chat-image-input'), { target: { files } })
+    await tick()
+  }
+  const paste = (files: File[], types: string[]) => fireEvent.paste(input(), { clipboardData: { files, types } })
+
+  it('shows chosen images, removes one, and sends the others with the text', async () => {
+    mount()
+    await tick()
+    await choose(file('a'), file('b'))
+    expect(thumbs()).toEqual(['/u/srv-a', '/u/srv-b'])
+    fireEvent.click(button('Remove image 1'))
+    expect(thumbs()).toEqual(['/u/srv-b'])
+    type('look')
+    enter()
+    expect(api.sendToSession).toHaveBeenCalledWith('a-1', 'look', ['srv-b'])
+    await tick()
+    expect(getChatSession('a-1').images).toEqual([])
+    expect(screen.getByTestId('chat-sent').querySelector('img')!.getAttribute('src')).toBe('/u/srv-b')
+    log = { ...log, items: [...log.items, user(10, 'look [Image #3]')], end: 20 }
+    await tick(1000)
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
+  it('sends an image without text, but not while one is on its way', async () => {
+    let arrive = (_name: string) => {}
+    api.uploadImage.mockReturnValueOnce(new Promise<string>((resolve) => { arrive = resolve }))
+    mount()
+    await tick()
+    await choose(file('a'))
+    type('look')
+    expect(screen.getByRole('status', { name: 'Uploading image' })).toBeTruthy()
+    enter()
+    expect(api.sendToSession).not.toHaveBeenCalled()
+    arrive('srv-a')
+    await tick()
+    type('')
+    fireEvent.click(button('Send'))
+    expect(api.sendToSession).toHaveBeenCalledWith('a-1', '', ['srv-a'])
+  })
+  it('gives text and images back when the send is refused', async () => {
+    api.sendToSession.mockRejectedValueOnce(new ApiError(409, { error: 'busy' }))
+    mount()
+    await tick()
+    await choose(file('a'))
+    type('look')
+    enter()
+    await tick()
+    expect(input().value).toBe('look')
+    expect(thumbs()).toEqual(['/u/srv-a'])
+    expect(screen.getByRole('alert').textContent).toContain('busy')
+  })
+  it('says why an image is not attached, and keeps the others', async () => {
+    api.uploadImage.mockRejectedValueOnce(new ApiError(415, { error: 'not a PNG' }))
+    mount()
+    await tick()
+    await choose(file('bad'), file('b'))
+    expect(screen.getByRole('alert').textContent).toContain('not a PNG')
+    expect(thumbs()).toEqual(['/u/srv-b'])
+    await choose(file('large', 10 * 1024 * 1024 + 1))
+    expect(screen.getByRole('alert').textContent).toContain('larger than 10 MB')
+    expect(api.uploadImage).toHaveBeenCalledTimes(2)
+    await choose(...['1', '2', '3', '4', '5'].map(name => file(name)))
+    expect(screen.getByRole('alert').textContent).toContain('at most 5')
+    expect(thumbs()).toHaveLength(5)
+  })
+  it('keeps the order in which images were attached, not that of their uploads', async () => {
+    let arrive = (_name: string) => {}
+    api.uploadImage.mockReturnValueOnce(new Promise<string>((resolve) => { arrive = resolve }))
+    mount()
+    await tick()
+    await choose(file('large'))
+    await choose(file('small'))
+    expect(thumbs()).toEqual([])
+    arrive('srv-large')
+    await tick()
+    expect(thumbs()).toEqual(['/u/srv-large', '/u/srv-small'])
+    expect(button('Send').disabled).toBe(false)
+  })
+  it('warns when the browser cannot keep the images over a reload', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
+    mount()
+    await tick()
+    await choose(file('a'), file('large', 10 * 1024 * 1024 + 1))
+    expect(thumbs()).toEqual(['/u/srv-a'])
+    const warning = () => screen.queryAllByRole('alert').map(alert => alert.textContent).join()
+    expect(warning()).toContain('larger than 10 MB')
+    expect(warning()).toContain('a reload loses the images')
+    type('look')
+    expect(warning()).toContain('a reload loses the images')
+    enter()
+    await tick()
+    expect(warning()).toContain('a reload loses the images')
+    setItem.mockRestore()
+    type('x')
+    expect(warning()).toBe('')
+    expect(localStorage.getItem('yaco-chat-sent:a-1')).toContain('srv-a')
+  })
+  it('typing in one tab keeps the images that another tab saved', async () => {
+    updateChatSession('a-1', () => ({ draft: 'old' }))
+    localStorage.setItem('yaco-chat-images:a-1', '["srv-other"]')
+    localStorage.setItem('yaco-chat-sent:a-1', '[{"id":1}]')
+    updateChatSession('a-1', () => ({ draft: 'new' }))
+    expect(localStorage.getItem('yaco-chat-images:a-1')).toBe('["srv-other"]')
+    expect(localStorage.getItem('yaco-chat-sent:a-1')).toBe('[{"id":1}]')
+  })
+  it('takes a pasted or dropped image, but the text of a cell', async () => {
+    mount()
+    await tick()
+    expect(paste([file('a')], ['Files', 'text/html'])).toBe(false) // The browser pastes nothing too.
+    expect(paste([file('cell')], ['text/plain', 'text/html', 'Files'])).toBe(true)
+    expect(paste([], ['text/plain'])).toBe(true)
+    const dataTransfer = { files: [file('b')], types: ['Files'], dropEffect: '' }
+    expect(fireEvent.dragOver(screen.getByTestId('chat-view'), { dataTransfer })).toBe(false)
+    fireEvent.drop(screen.getByTestId('chat-view'), { dataTransfer })
+    await tick()
+    expect(thumbs()).toEqual(['/u/srv-a', '/u/srv-b'])
+  })
+  it('a blocked session takes no image, and a drop does not leave the app', async () => {
+    mount({ status: 'blocked' })
+    await tick()
+    expect(button('Attach images').disabled).toBe(true)
+    const dataTransfer = { files: [file('b')], types: ['Files'], dropEffect: '' }
+    expect(fireEvent.drop(screen.getByTestId('chat-view'), { dataTransfer })).toBe(false)
+    expect(api.uploadImage).not.toHaveBeenCalled()
+  })
+  it('keeps the images over a reload, and says when it stopped an upload', async () => {
+    updateChatSession('a-1', () => ({ images: ['srv-a'], uploading: 1 }))
+    vi.resetModules()
+    const reloaded = await import('../sessionStore')
+    expect(reloaded.getChatSession('a-1')).toMatchObject({ images: ['srv-a'], uploading: 0, imageError: expect.stringContaining('Attach the image again') })
+    vi.resetModules()
+    expect((await import('../sessionStore')).getChatSession('a-1').imageError).toBeNull()
+  })
+  it('Up brings back a prompt without the marks of its images', async () => {
+    log = { ...log, items: [user(0, 'look [Image #1]'), user(5, '[Image #2]')] }
+    mount()
+    await tick()
+    fireEvent.keyDown(input(), { key: 'ArrowUp' })
+    expect(input().value).toBe('look')
   })
 })

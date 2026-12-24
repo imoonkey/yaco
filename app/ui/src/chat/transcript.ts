@@ -174,6 +174,8 @@ export function toolGroupLabel(steps: ToolStep[], running: ReadonlySet<string>):
 export interface SentMessage {
   id: number
   text: string
+  /** Names of its images on the server. */
+  images?: string[]
   state: 'sending' | 'pending' | 'unconfirmed'
   /** The agent was at work when it was sent, so it waits its turn. */
   queued: boolean
@@ -192,9 +194,20 @@ export const isCovered = (message: SentMessage, page: ChatPage): boolean =>
   || (message.logId !== null && message.logId !== page.logId)
   || message.after >= page.start
 
-export const isCommand = (message: SentMessage): boolean => message.text.startsWith('/')
+/** With an image it is a message, maybe about a path: only its own record settles it. */
+export const isCommand = ({ text, images }: SentMessage): boolean => text.startsWith('/') && !images?.length
 
-const normalized = (text: string) => text.replace(/\s+/g, ' ').trim()
+/** What the log has in the text for each image. */
+export const IMAGE_MARK = /(\[Image #\d+\])/
+/** The text as the user typed it. */
+export const withoutImages = (text: string) => text.replace(new RegExp(IMAGE_MARK, 'g'), '').trim()
+
+/** What a record and its message have in common: the words, and how many images. */
+const contentKey = (text: string): string =>
+  `${text.split(IMAGE_MARK).length} ${withoutImages(text).replace(/\s+/g, ' ')}`
+
+/** The text as the log will have it, but for the numbers of the images. */
+const asLogged = ({ text, images = [] }: SentMessage): string => text + ' [Image #0]'.repeat(images.length)
 
 /** The sent messages that `page` does not show. A logged message settles one sent
  *  message, and those sent after it can only match later records, so the same text
@@ -212,7 +225,7 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
   let joined = 0
   const uncovered = sent.findIndex(message => !isCovered(message, page))
   const recordOf = (text: string, after: number) => page.items.find(item =>
-    item.kind === 'user' && offsetOf(item) >= after && normalized(item.text) === text)
+    item.kind === 'user' && offsetOf(item) >= after && contentKey(item.text) === contentKey(text))
 
   const open = sent.flatMap((message, i) => {
     if (i < joined) return []
@@ -220,14 +233,14 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
     if (message.logId !== null && message.logId !== page.logId) return sending ? [message] : []
     if (message.seen || (uncovered !== -1 && i >= uncovered)) return [message]
     const after = Math.max(message.after, floor)
-    const text = normalized(message.text)
+    const text = asLogged(message)
     const match = recordOf(text, after)
     if (match) {
       floor = offsetOf(match) + 1
       return sending ? [{ ...message, seen: true as const }] : []
     }
     for (let end = i + 1, row = text; !sending && end < sent.length && sent[end]!.state !== 'sending'; end++) {
-      row += ` ${normalized(sent[end]!.text)}`
+      row += ` ${asLogged(sent[end]!)}`
       const record = recordOf(row, Math.max(sent[end]!.after, floor))
       if (!record) continue
       floor = offsetOf(record) + 1

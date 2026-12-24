@@ -33,8 +33,9 @@ const at = (name: string) => join(dir, name);
 /** The keys that reached the pane, and the helpers that were started. */
 const recorded = (name: string) => (existsSync(at(name)) ? readFileSync(at(name), "utf-8").trim().split("\n") : []);
 const show = (text: string) => writeFileSync(at("screen"), text);
-/** The screen after the next `paste-buffer`, or with `capture` after the next look. */
-const showAfter = (event: "paste" | "capture", text: string) => writeFileSync(at(`screen-after-${event}`), text);
+/** The screen after the next `paste-buffer`, or after the n-th, or with `capture` after the
+ *  next look. */
+const showAfter = (event: "paste" | `paste-${number}` | "capture", text: string) => writeFileSync(at(`screen-after-${event}`), text);
 
 const STATE: SessionState = {
   handle: "worker", provider: "claude", sessionPath: "/tmp/guarded-input", pid: 1, sessionId: "s",
@@ -48,9 +49,9 @@ cd "${dir}"
 next() { [ -e "screen-after-$1" ] && mv "screen-after-$1" screen; }
 case "$1" in
   capture-pane) cat screen; next capture ;;
-  paste-buffer) echo paste >> keys; next paste ;;
+  paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; next paste; next "paste-$(grep -c paste keys)" ;;
   send-keys) for key in "$@"; do last=$key; done; echo "$last" >> keys ;;
-  load-buffer) cat > /dev/null ;;
+  load-buffer) cat > buffer ;;
 esac
 exit 0
 `);
@@ -62,7 +63,7 @@ exit 0
 });
 afterEach(() => {
   process.env = { ...ENV };
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); // A queued helper can still write there.
 });
 
 /** The arguments of the detached helper. Wait for it: it writes into the test folder. */
@@ -145,6 +146,88 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
       showAfter("paste", dialog);
       expect(waitForInputEmptyThenSend(state, "/rename worker", 2000)).toBe("timeout");
       expect(recorded("keys")).toEqual(["paste"]);
+    });
+  });
+
+  describe("with images", () => {
+    const images = ["/u/a.png", "/u/b.png"];
+    const rule = "─".repeat(40);
+    const holding = (text: string) => (provider === "claude"
+      ? `${rule}\n❯\u00a0${text}\n${rule}\n  status`
+      : `\x1b[1m›\x1b[0m ${text}\n\n  probe · main`);
+    const keys = (pastes: number) => Array(pastes).fill("paste");
+    beforeEach(() => show(box));
+
+    it("waits for the mark of each path before the next key", async () => {
+      // The text has a mark of its own, which is no image.
+      showAfter("paste-1", holding("explain [Image #1] please"));
+      showAfter("paste-2", holding("explain [Image #1] please [Image #4]"));
+      showAfter("paste-3", holding("explain [Image #1] please [Image #4] [Image #5]"));
+      await sendExclusive("worker", "explain [Image #1] please", { images });
+      expect(recorded("pasted")).toEqual(["explain [Image #1] please ", ...images]);
+      expect(recorded("keys")).toEqual([...keys(3), "Enter"]);
+    });
+
+    it("presses no more key when the agent does not take the first or the last one", async () => {
+      showAfter("paste-1", holding("explain [Image #1] please"));
+      await expect(sendExclusive("worker", "explain [Image #1] please", { images })).rejects.toThrow("did not take an image");
+      expect(recorded("keys")).toEqual(keys(2));
+
+      rmSync(at("keys"));
+      show(box);
+      showAfter("paste-1", holding("look"));
+      showAfter("paste-2", holding("look [Image #1]"));
+      await expect(sendExclusive("worker", "look", { images })).rejects.toThrow("the text can be in the terminal");
+      expect(recorded("keys")).toEqual(keys(3));
+    });
+
+    it.each([
+      ["the text", 1],
+      ["the first image", 2],
+      ["the last image", 3],
+    ])("presses no more key when a dialog opens after %s", async (_what, pastes) => {
+      const texts = ["look", "look [Image #1]", "look [Image #1] [Image #2]"];
+      texts.forEach((text, i) => showAfter(`paste-${i + 1}`, i + 1 < pastes ? holding(text) : dialog));
+      await expect(sendExclusive("worker", "look", { images })).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual(keys(pastes));
+    });
+
+    it("presses no more key when a dialog opens during the wait for a mark, also when it closes again", async () => {
+      const marked = holding("look [Image #1]");
+      // After the paste of the image: a look at the box, one at the dialog, then the mark.
+      ["box", "dialog", "marked"].forEach((name, i) => writeFileSync(at(name), [holding("look"), dialog, marked][i]!));
+      showAfter("paste-1", holding("look"));
+      writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("cat screen;", `if [ "$(grep -c paste keys)" = 2 ]; then
+    echo look >> looks
+    case $(grep -c look looks) in 1) cp box screen ;; 2) cp dialog screen ;; *) cp marked screen ;; esac
+  fi
+  cat screen;`));
+      await expect(sendExclusive("worker", "look", { images: ["/u/a.png"] })).rejects.toThrow("a dialog can be open there");
+      expect(recorded("looks")).toHaveLength(2);
+      expect(recorded("keys")).toEqual(keys(2));
+    });
+
+    it("presses no more key when the hook of a dialog comes with the mark", async () => {
+      writeFileSync(at("blocked.json"), JSON.stringify({ ...state, status: "blocked", blockReason: "permission" }));
+      showAfter("paste-1", holding("look"));
+      showAfter("paste-2", holding("look [Image #1]"));
+      writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8")
+        .replace("cat screen;", 'cat screen; [ "$(grep -c paste keys)" = 2 ] && cp blocked.json worker.json;'));
+      await expect(sendExclusive("worker", "look", { images: ["/u/a.png"] })).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual(keys(2));
+      expect(readState("worker")?.status).toBe("blocked");
+    });
+
+    it("never answers a question, also when the caller does not ask for a ready session", async () => {
+      writeState({ ...state, status: "blocked", blockReason: "question" });
+      await expect(sendExclusive("worker", "look", { images, ifReady: false })).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual([]);
+    });
+
+    it("does not join a draft that has an image", async () => {
+      show(provider === "claude" ? holding("[Image #1]") : holding("\n\n  old [Image #1]"));
+      await expect(sendExclusive("worker", "look", { images })).rejects.toThrow("holds unsent text");
+      expect(recorded("keys")).toEqual([]);
     });
   });
 

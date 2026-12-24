@@ -12,13 +12,15 @@ import { CliError, ErrCode } from "../errors.ts";
 import { sleepSync } from "../sleep.ts";
 import { withLock, withLockSync } from "../task/lock.ts";
 import type { SessionState, SessionStatus } from "./model.ts";
-import { hasTypedInput, inputBoxOpen } from "./providers/input-box.ts";
+import { hasTypedInput, inputBoxOpen, inputImageMarks } from "./providers/input-box.ts";
 import { readState, stateDir } from "./session-state.ts";
 import { captureScreen, hasSession, sendKeys } from "./tmux.ts";
 
 /** A repaint can hide the box, and the TUI can still show the message before this one. */
 const INPUT_WAIT_MS = 1500;
 const INPUT_POLL_MS = 150;
+/** Claude needs up to 9 s to read an image of 10 MB. */
+const IMAGE_WAIT_MS = 20_000;
 const SEND_LOCK_TIMEOUT_MS = 5000;
 const QUEUE_POLL_MS = 500;
 const QUEUE_TIMEOUT_MS = 5 * 60 * 1000;
@@ -50,12 +52,18 @@ export interface InputCheck {
   accepts(status: SessionStatus): boolean;
   /** Also refuse while the box holds typed text: a paste would join it. */
   empty?: boolean;
+  /** Wait until the box shows so many image marks. Before that Claude drops an Enter, and
+   *  images get their places in the order in which they are read. A dialog that opens in
+   *  this long wait ends it, also when it closes again: no repaint hides the box here. */
+  marks?: number;
   waitMs?: number;
 }
 
 /** Throw CONFLICT unless a key would go to the open input box of this same session, and
  *  return the state that allows it. Call it under the send lock, directly before the key. */
-export function assertInputOpen(target: InputTarget, { accepts, empty = false, waitMs = INPUT_WAIT_MS }: InputCheck): SessionState {
+export function assertInputOpen(target: InputTarget, {
+  accepts, empty = false, marks = 0, waitMs = marks > 0 ? IMAGE_WAIT_MS : INPUT_WAIT_MS,
+}: InputCheck): SessionState {
   const deadline = Date.now() + waitMs;
   while (true) {
     const screen = captureScreen(target.handle);
@@ -68,11 +76,16 @@ export function assertInputOpen(target: InputTarget, { accepts, empty = false, w
       throw new CliError(ErrCode.CONFLICT, `the session is ${state.status}; look at its terminal`);
     }
     const open = inputBoxOpen(screen, target.provider);
-    if (open && !(empty && hasTypedInput(screen, target.provider))) return state;
-    if (Date.now() >= deadline) {
-      throw new CliError(ErrCode.CONFLICT, open
-        ? "the input box of the terminal holds unsent text; send or delete it there first"
-        : "the terminal does not show its input box; a dialog can be open there");
+    const shown = inputImageMarks(screen, target.provider);
+    // A draft of Codex that starts with blank lines reads as empty; its marks do not.
+    const occupied = empty && (shown > 0 || hasTypedInput(screen, target.provider));
+    if (open && !occupied && shown >= marks) return state;
+    if (Date.now() >= deadline || (!open && marks > 0)) {
+      throw new CliError(ErrCode.CONFLICT, !open
+        ? "the terminal does not show its input box; a dialog can be open there"
+        : occupied
+          ? "the input box of the terminal holds unsent text; send or delete it there first"
+          : "the agent did not take an image");
     }
     sleepSync(INPUT_POLL_MS);
   }

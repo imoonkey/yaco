@@ -16,6 +16,13 @@
 - Permission requests stay in Terminal for now.
 - **Verification:** live Claude 2.1.357 and Codex 0.180.0 at 120x40 and 46x34, from the command and from Chat at phone and desktop size; each log had the chosen answer. 50 mutants of the rules.
 
+## 2026-12-23: Images in the Chat composer
+
+- Paste, drop or choose up to 5 images of 10 MB (PNG, JPEG, GIF, WebP). They show as thumbnails and go to Claude and Codex as files, so no graphical login is needed.
+- `yaco agent send --image <path>` attaches an image and waits until the TUI has read it. Claude drops an Enter that comes before.
+- The server keeps the files private and deletes them after 24 hours.
+- **Verification:** live Claude 2.1.357 and Codex 0.180.0 sessions described test images: one, three in order, one of 10 MB, one sent during a turn, one without text. Playwright at phone and desktop size for both providers.
+
 ## 2026-12-23: Chat shows diffs, folds long prompts, copies and opens files
 
 - An edit is a colored diff with its counts. A tool row has the file name before the folder. Codex commands have their exit code and duration, and "Worked for …" ends a turn of 10 s or more.

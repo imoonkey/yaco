@@ -198,8 +198,9 @@ function readClaudeQuestion(
   const question = { rows: asked.map((line) => line.slice(indent)), limit: width - indent - WRAP_SLACK };
 
   const lines = body.slice(rowsStart);
-  const button = CLAUDE_BUTTON.exec(lines.at(-1)!);
-  const multi = button !== null; // Only then `[ ]` is a checkbox, and else a text.
+  // The footer says it: `[ ]` and "Submit" can also be words of a text.
+  const multi = base.hints.includes("space to toggle") || base.hints.includes("enter to confirm");
+  const button = multi ? CLAUDE_BUTTON.exec(lines.at(-1)!) : null;
   const blocks = items(button ? lines.slice(0, -1) : lines, CLAUDE_ROW);
   const rows = blocks?.map(([first, ...others]) => {
     const [, mark, number, text] = CLAUDE_ROW.exec(first!)!;
@@ -209,7 +210,7 @@ function readClaudeQuestion(
     return shown && { shown, number: Number(number), current: mark === "❯", checked: box?.[1] === "✔" };
   });
   if (!rows || rows.length < 2 || !rows.every((row) => row !== null)) return null;
-  if (button && button[2] !== (base.total === 1 ? "Submit" : "Next")) return null;
+  if (multi && button?.[2] !== (base.total === 1 ? "Submit" : "Next")) return null;
   if (rows.some((row, i) => row.number !== i + 1)) return null;
   const marks = [...rows.map((row) => row.current), ...(button ? [button[1] === "❯"] : [])];
   if (marks.filter(Boolean).length !== 1) return null;

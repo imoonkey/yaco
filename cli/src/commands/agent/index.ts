@@ -20,7 +20,8 @@
  *    - top-level `yaco claude ...` / `yaco codex ...` — accepted (dispatcher)
  *    - mid-layer `yaco agent claude ...` — REJECTED with USAGE exit 2
  */
-import { readFileSync } from "fs";
+import { readFileSync, statSync } from "fs";
+import { resolve } from "path";
 import { ok, type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
@@ -63,6 +64,7 @@ Usage:
   yaco agent send <name> "message" [--wait [--timeout-ms <ms>]]
   yaco agent send <name> --stdin                (read message from stdin)
                           [--if-ready]         (refuse unless idle or processing)
+                          [--image <path>]     (attach an image file; can repeat)
   yaco agent answer <name> --stdin              (answer the question on its screen: {"id","answers":[{"options":[0],"text"}]})
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
   yaco agent wait <name> (--from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]
@@ -118,6 +120,7 @@ interface ParsedSubArgs {
     path?: string;
     stdin: boolean;
     ifReady: boolean;
+    images: string[];
     reconcile: boolean;
   };
 }
@@ -130,8 +133,16 @@ function emptyOpts(): ParsedSubArgs["options"] {
     json: false,
     stdin: false,
     ifReady: false,
+    images: [],
     reconcile: false,
   };
+}
+
+function imagePath(arg: string | undefined): string {
+  if (!arg || !statSync(arg, { throwIfNoEntry: false })?.isFile()) {
+    throw new CliError(ErrCode.USAGE, `--image needs an image file, got: ${arg ?? "nothing"}`);
+  }
+  return resolve(arg);
 }
 
 /** Parse the args for a generic agent subcommand (not start, which uses
@@ -160,6 +171,8 @@ function parseSubArgs(argv: string[]): ParsedSubArgs {
       parsed.options.stdin = true;
     } else if (arg === "--if-ready") {
       parsed.options.ifReady = true;
+    } else if (arg === "--image") {
+      parsed.options.images.push(imagePath(argv[++i]));
     } else if (arg === "--reconcile") {
       parsed.options.reconcile = true;
     } else if (arg === "--lines") {
@@ -370,7 +383,8 @@ export async function handleAgent(
       } else {
         message = parsed.positional.slice(1).join(" ");
       }
-      if (!message) {
+      const { ifReady, images } = parsed.options;
+      if (!message && images.length === 0) {
         throw new CliError(ErrCode.USAGE, 'yaco agent send <name> "message" | --stdin');
       }
       if (parsed.options.wait) {
@@ -380,11 +394,11 @@ export async function handleAgent(
         // turn); it fails rather than risk replaying an old final answer when a
         // resolved session's cursor is only momentarily unresolved.
         const origin = await resolveSendWaitOrigin(name);
-        await sendExclusive(name, message, { ifReady: parsed.options.ifReady });
+        await sendExclusive(name, message, { ifReady, images });
         const result = await waitForAgentCompletion(name, origin, { timeoutMs: parsed.options.timeoutMs });
         return dual(parsed.options.json || opts.json, result, () => result.text);
       }
-      await sendExclusive(name, message, { ifReady: parsed.options.ifReady });
+      await sendExclusive(name, message, { ifReady, images });
       return dual(
         parsed.options.json || opts.json,
         { sent: { name, length: message.length } },

@@ -41,6 +41,7 @@ vi.mock('../session-names', () => ({ validateSessionName: () => {} }))
 vi.mock('../ssh-auth', () => ({ buildChildProcessEnv: () => ({}) }))
 vi.mock('../constants', () => ({
   YACO_AGENT_COMMAND_TIMEOUT_MS: 5_000,
+  YACO_AGENT_SEND_IMAGE_TIMEOUT_MS: 21_000,
   YACO_AGENT_SEND_TIMEOUT_MS: 30_000,
   YACO_AGENT_START_TIMEOUT_MS: 15_000,
   YACO_AGENT_STATUS_TIMEOUT_MS: 10_000,

@@ -33,10 +33,10 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => {
     ...real,
     captureScreen: () => m.screen(),
     sendRawKeys: (_: string, key: string) => m.press(key),
-    pasteText: (_: string, chunks: string[], beforeKey: (pasted: boolean) => void) => {
+    pasteText: (_: string, chunks: string[], beforeKey: (pasted: number) => void) => {
       for (const [i, chunk] of chunks.entries()) {
         m.slept += m.loadMs;
-        beforeKey(i > 0);
+        beforeKey(i);
         m.paste(chunk);
       }
     },
@@ -102,6 +102,8 @@ describe("the keys", () => {
     ["a text of two lines", "codex", [question("A")], [{ options: [], text: "my\nown" }],
       ["Down", "Down", "Down", "Tab", "paste", "paste", "Enter"], ["my\nown"]],
     ["a text that looks like a checkbox", "claude", [question("A")], [{ options: [], text: "[ ] own" }], ["Down", "Down", "Down", "paste", "Enter"], ["[ ] own"]],
+    ["a text that ends as a button", "claude", [question("A")], [{ options: [], text: "Review\nSubmit" }],
+      ["Down", "Down", "Down", "paste", "paste", "Enter"], ["Review\nSubmit"]],
     ["several options and a text", "claude", [question("A", true)], [{ options: [0, 2], text: "x" }],
       ["Space", "Down", "Down", "Space", "Down", "paste", "Down", "Enter"], ["One, Three, x"]],
     ["several options", "claude", [question("A", true)], [{ options: [1] }],
@@ -269,10 +271,15 @@ describe("which prompt", () => {
     expect(tui.keys).toEqual([]);
   });
 
-  it("two questions with the same text get no key: the report cannot tell them apart", async () => {
-    await show("claude", [question("A"), { ...question("B"), question: question("A").question }]);
-    await expect(send([{ options: [0] }, { options: [1] }])).rejects.toThrow("the same text");
+  it.each(["claude", "codex"] as const)("two questions of %s that the report cannot tell apart get no key", async (provider) => {
+    const answers = [{ options: [0] }, { options: [1] }];
+    const sameText = [question("A"), { ...question("B"), question: question("A").question }];
+    const sameId = [question("A"), { ...question("A"), question: "Which other?" }]; // The fake uses the header.
+    await show(provider, provider === "claude" ? sameText : sameId);
+    await expect(send(answers)).rejects.toThrow("the same name");
     expect(tui.keys).toEqual([]);
+    await show(provider, provider === "claude" ? sameId : sameText);
+    expect(await send(answers)).toBe(true);
   });
 
   it("another session with the same name gets no key", async () => {
@@ -421,6 +428,22 @@ describe("the last key", () => {
       await send(goal);
     }
     expect(readResultsSync("worker")).toHaveLength(20);
+    await show("claude", [question("A")]);
+    m.press = () => { tui.press("Down"); tui.press("Enter"); report(); };
+    await expect(send(goal)).rejects.toEqual(UNKNOWN);
+    expect(readResultsSync("worker")).toHaveLength(20);
+  });
+
+  it.each([0, 1])("somebody who presses the last key first, for option %i, does not hide the result", async (option) => {
+    const { id } = open()[0]!;
+    const { screen } = m;
+    m.screen = () => {
+      if (tui.open && readResultsSync("worker")[0]?.state === "unknown") { tui.press("Enter"); report(); }
+      return screen();
+    };
+    expect(await send([{ options: [option] }])).toBe(true);
+    m.screen = screen;
+    expect(await send([{ options: [option] }], id)).toBe(false);
   });
 
   it("two answers at once: one goes out", async () => {

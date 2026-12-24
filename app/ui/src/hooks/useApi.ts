@@ -490,9 +490,23 @@ export function fetchChatPage(
   return fetchJson<ChatPage & { live: LiveTurn | null }>(`/sessions/${encodeURIComponent(name)}/chat${query}`, signal)
 }
 
-export async function sendToSession(name: string, text: string): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/send`, { text })
+/** `images` are names that `uploadImage` gave. */
+export async function sendToSession(name: string, text: string, images: string[]): Promise<void> {
+  await postJson(`/sessions/${encodeURIComponent(name)}/send`, { text, images })
 }
+
+/** Store an image for a message. The answer is its name on the server. */
+export async function uploadImage(image: Blob): Promise<string> {
+  const res = await fetch(`${API}/uploads`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: image,
+  })
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
+  return (await res.json() as { name: string }).name
+}
+
+export const uploadUrl = (name: string): string => `${API}/uploads/${encodeURIComponent(name)}`
 
 /** `inputHeld`: the input box of the terminal holds text after the stop. */
 export function interruptSession(name: string): Promise<{ inputHeld: boolean }> {

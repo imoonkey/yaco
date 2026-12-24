@@ -9,6 +9,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 - The clock and the running command
 - The composer, the life of a sent message, Stop, the blocked card, the suggested reply
 - The `@`, `/` and `$` pickers and the prompt history
+- The images of a draft and of a sent message
 - Dictation into the draft
 
 ## Does Not Own
@@ -21,7 +22,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -140,7 +141,7 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 - Characters that do not show or that change the direction of text are written as `\u202e`.
 - **An answer is for one prompt id.** The choices are held by that id (`sessionStore.ts`), so they outlive a change of view. A new id starts empty, and its button does nothing for 600 ms: a double tap must not answer the next question.
 - **The CLI presses the keys** and checks the screen before each one. -> See: [prompts.md](../../cli/prompts.md#answer)
-- A refusal says "Not sent" with the reason, and the choices stay. A lost response says "Not confirmed"; to send again is safe. After `partial` or `unknown`, only "Open Terminal" is left. If the question closes, a line above the input says that the answer is not certain, until the next message or answer.
+- A refusal says "Not sent" with the reason, and the choices stay. A lost response says "Not confirmed"; to send again is safe. After `partial` or `unknown`, only "Open Terminal" is left. When its card is gone, a line above the input or above the next card says that the answer is not certain, until the next message or answer.
 - Without `answerable`, the questions are shown but disabled, with the reason: somebody began in the terminal, a subagent asks, or the screen does not match. When it is not known what the screen shows, the card has the notice of the session.
 - Codex goes on without an answer after 2 minutes. In the last one the card says how much time is left. When a narrow terminal cuts that time off, the question needs Terminal.
 - The card is at most 60% of the visible height and scrolls inside; its buttons stay in view. Rows are at least 44 px high. No key is bound to Send.
@@ -163,6 +164,19 @@ A choice puts the token of the provider and one space in the place of the whole 
 - **Data.** `usePicker` reads the catalog each time that the input takes the focus, and the files each time that a file list opens. The last answer is shown until then.
 
 **Prompt history.** Up in an empty draft gives the previous prompt of the session, Up again an older one. Down goes forward, and after the newest the draft is empty. The prompts are the `user` items of the pages that are loaded. In a draft that the user wrote or changed, or with the caret inside a recalled prompt, the arrows move the caret.
+
+## Images
+
+Paste, drop or choose an image. On a phone the button offers the photo library and the camera. Each image is a thumbnail above the text and can be removed before the send. A message can be images only.
+
+- **Limits.** PNG, JPEG, GIF and WebP, known by the content; 10 MB for each image; 5 for each message. The error says what was refused, and the draft stays. The file input names these types, so that an iPhone converts its HEIC photos to JPEG.
+- **Where they are.** An image goes to the server when it is attached (`POST /api/uploads`), and the draft keeps its name there. **The server deletes it after 24 hours.** A send with a deleted image is refused and says so. An image that was sent is in the log of the agent by then.
+- **How the agent gets them.** The terminal gets the path of each file as a paste of its own, and the TUI makes an image of it. This needs no clipboard and no graphical login, unlike a paste in the terminal view. -> See: [../../cli/providers.md](../../cli/providers.md#images)
+- **Reload.** The images of the draft and of the sent messages stay (`yaco-chat-images:<handle>`). A reload during an upload loses that image, and Chat says so. If the storage of the browser is full, Chat says that a reload loses the images.
+- **Send.** Send waits for the uploads. If a send fails, text and images return to the draft. If the agent did not take an image in 20 s, the message can also be in the input box of the terminal; the next send says so.
+- **In the transcript.** The log has a mark such as `[Image #3]` in the text for each image. The transcript shows it as a label, without the picture. A sent message settles on a record with the same words and as many marks. One that starts with `/` and has an image is not a command. The prompt history recalls a prompt without the marks.
+- **Paste of a table cell or rich text** often has a picture too. Chat takes the text.
+- **Drop.** The whole chat is the target. While the input is disabled, a drop does nothing.
 
 ## Dictation
 

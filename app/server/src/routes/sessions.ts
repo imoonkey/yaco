@@ -1,10 +1,11 @@
 import { Hono, type Context } from 'hono'
-import { PENDING_SESSION_ID } from '../lib/constants'
+import { PENDING_SESSION_ID, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
 import { answerAgentSession, closeAgentSession, interruptAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, startAgentSession, YacoCommandError } from '../lib/agent'
 import { loadProjects } from '../lib/projects'
 import { invalidateSummaryCache, resolveSessionSummaries } from '../lib/session-summary'
 import { captureSessionScreen, captureSessionText, closeShellSession, listShellSessions, startShellSession } from '../lib/terminal'
+import { findUpload } from '../lib/uploads'
 import { buildSearchIndex } from '../lib/search-index'
 import { SESSION_NAME_RE } from '../lib/session-names'
 import { readSessionState } from '../lib/session-state'
@@ -225,9 +226,10 @@ function failKeys(c: Context, e: unknown): Response {
 app.post('/:handle/send', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
-  const body = await c.req.json<{ text?: unknown } | null>().catch(() => null)
-  const text = body?.text
-  if (typeof text !== 'string' || !text.trim()) return fail(c, 400, 'text required')
+  const body = await c.req.json<{ text?: unknown; images?: unknown } | null>().catch(() => null)
+  const { text, images: names = [] } = body ?? {}
+  if (!Array.isArray(names) || names.length > UPLOAD_MAX_PER_MESSAGE) return fail(c, 400, `images must be a list of at most ${UPLOAD_MAX_PER_MESSAGE}`)
+  if (typeof text !== 'string' || (!text.trim() && names.length === 0)) return fail(c, 400, 'text required')
   const state = await readSessionState(handle)
   if (!state) return fail(c, 404, `no agent session named "${handle}"`)
   // A send ends with Enter, and Enter accepts an open dialog. A `blocked` session has
@@ -235,8 +237,10 @@ app.post('/:handle/send', async (c) => {
   if (state.status !== 'idle' && state.status !== 'processing') {
     return fail(c, 409, `session is ${state.status}; answer it in its terminal`)
   }
+  const images = await Promise.all(names.map(findUpload))
+  if (!images.every(path => path !== null)) return fail(c, 400, 'an image is no longer on the server; remove it and attach it again')
   try {
-    await sendToSession(handle, text, { ifReady: true })
+    await sendToSession(handle, text, { ifReady: true, images })
     return c.json({})
   } catch (e) {
     return failKeys(c, e)

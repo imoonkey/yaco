@@ -14,6 +14,7 @@ export {
   uiStateDir,
   webPushFile,
   shellSessionsDir,
+  uploadsDir,
   channelsDir,
   channelScopeDir,
   projectEventsFile,

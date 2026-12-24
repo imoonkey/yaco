@@ -24,18 +24,37 @@ const BLOCK_TITLE: Record<BlockReason, string> = {
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
+/** For an answer whose card is gone: the card itself says it too. */
+export function UnsureAnswer() {
+  return (
+    <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-warning)' }}>
+      It is not certain that your answer arrived. Check Terminal.
+    </p>
+  )
+}
+
 export function PromptCard({ session, visible }: { session: AgentSession; visible: boolean }) {
   const { prompt, reload } = usePrompt(session.name, visible)
   const [answeredId, setAnsweredId] = useState<string | null>(null)
+  const { unsureAnswer } = useChatSession(session.name)
   if (prompt?.id && prompt.id === answeredId) return null // Its agent goes on in a moment.
-  if (prompt?.id && prompt.questions) {
-    return (
-      <QuestionCard
-        key={prompt.id} handle={session.name} id={prompt.id} questions={prompt.questions} prompt={prompt}
-        onAnswered={setAnsweredId} reload={reload}
-      />
-    )
-  }
+  return (
+    <>
+      {unsureAnswer !== null && prompt !== null && unsureAnswer !== prompt.id && <UnsureAnswer />}
+      {prompt?.id && prompt.questions
+        ? (
+          <QuestionCard
+            key={prompt.id} handle={session.name} id={prompt.id} questions={prompt.questions} prompt={prompt}
+            onAnswered={setAnsweredId} reload={reload}
+          />
+        )
+        : <ReasonCard session={session} reason={prompt?.reason} />}
+    </>
+  )
+}
+
+/** It is answered in Terminal. */
+function ReasonCard({ session, reason }: { session: AgentSession; reason?: string }) {
   return (
     <div role="alert" className="chat-blocked flex items-center gap-3 px-3 py-2.5">
       <div className="flex-1 min-w-0">
@@ -43,7 +62,7 @@ export function PromptCard({ session, visible }: { session: AgentSession; visibl
           {session.blockReason ? BLOCK_TITLE[session.blockReason] : 'Waits for you'}
         </p>
         {session.notice && <p className="chat-blocked-notice text-ui-md" style={{ color: 'var(--sol-text)' }}>{session.notice}</p>}
-        {session.blockReason === 'question' && prompt?.reason && <Reason text={prompt.reason} />}
+        {session.blockReason === 'question' && reason && <Reason text={reason} />}
       </div>
       <OpenTerminal primary />
     </div>
@@ -84,18 +103,18 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: Que
   const send = async () => {
     setError(null)
     setSending(true)
-    updateChatSession(handle, () => ({ answerUnsure: false }))
+    updateChatSession(handle, () => ({ unsureAnswer: null }))
     try {
       await answerPrompt(handle, id, list.map(toAnswer))
       updateChatSession(handle, s => ({ choices: Object.fromEntries(Object.entries(s.choices).filter(([key]) => key !== id)) }))
       onAnswered(id)
     } catch (e) {
-      if (e instanceof ApiError && (e.body.partial || e.body.unknown)) {
-        setClosed(e.message)
-        updateChatSession(handle, () => ({ answerUnsure: true }))
-      } else {
+      const isClosed = e instanceof ApiError && Boolean(e.body.partial || e.body.unknown)
+      const refused = e instanceof ApiError && e.status < 500 && !isClosed
+      if (!refused) updateChatSession(handle, () => ({ unsureAnswer: id }))
+      if (isClosed) setClosed(errorText(e))
+      else {
         // A lost response can hide an answer that arrived. To send it again is safe.
-        const refused = e instanceof ApiError && e.status < 500
         setError(`${refused ? 'Not sent' : 'Not confirmed'}: ${errorText(e)}`)
         await reload()
       }

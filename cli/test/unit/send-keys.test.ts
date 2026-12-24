@@ -45,3 +45,11 @@ it("pastes nothing more when a look throws", () => {
     .toThrow("a dialog opened");
   expect(calls()).toEqual(["load-buffer", "paste-buffer", "load-buffer", "delete-buffer"]);
 });
+
+it("looks before each image too, and pastes a path as one", () => {
+  const looks: [boolean, number][] = [];
+  const path = `/u/${"long".repeat(200)}.png`;
+  sendKeys("fake", "one", (pasted, images) => { looks.push([pasted, images]); }, [path, "/u/b.png"]);
+  expect(looks).toEqual([[false, 0], [true, 0], [true, 1], [true, 2]]);
+  expect(calls()).toEqual([...Array(3).fill(["load-buffer", "paste-buffer"]).flat(), "delete-buffer", "send-keys"]);
+});
