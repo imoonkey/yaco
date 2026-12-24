@@ -261,12 +261,18 @@ own text rendering, which lives in the command layer.
 -> See: [read-path.md](read-path.md), [exports.md](exports.md), [../app/backend/libs.md](../app/backend/libs.md)
 
 ```text
-yaco agent messages <name> [--meta] [--role r] [--type t] [--range a..b] [--preview[=N]] [--ts] [--json]
+yaco agent messages <name|id> [--role r] [--type t[,t]] [--range a..b] [--last n] [--full|--preview[=N]] [--ts] [--json]
 yaco agent messages <name>  --index <i>          # full message; i may be negative (-1 = last)
 yaco agent messages <name>  --role assistant --type text --index -1   # the last one of these
 yaco agent messages <name>  --summary            # constant-size session shape + prompt landmarks
 ```
 
+- **Which session.** A live handle first. Else a session that has ended: an id, or its
+  first 8 or more characters, of any project, or a name (title) in the project of the
+  cwd. A name or prefix of more than one session is `CONFLICT` with the ids.
+  `providers/session-logs.ts` finds a log by the id in its file name; for an id in two
+  Claude folders it takes the log written last, and of a Codex session that was rewound
+  the newest log only. `app/server` reads live sessions only.
 - **`--summary`** is the orientation entry for a large session: total, role/kind
   histograms, `tool_use`-by-name counts, the empty-row count, total chars, and
   the **prompt landmark indices** (real user messages — `role:user` minus
@@ -274,9 +280,11 @@ yaco agent messages <name>  --summary            # constant-size session shape +
   then `--range`/`--index` into the part you want.
 - **`--meta`** (default) lists lean rows `{index, role, types, chars}` — a
   token-cheap table of contents. `chars` is the budget signal. `--preview[=N]`
-  (default 100) and `--ts` are opt-in. Filters `--role` / `--type` (prefix-matches
-  `tool_use` → `tool_use:Bash`) / `--range a..b` (inclusive, open ends and
-  negative bounds; `-20..` = last 20) select which rows are **shown without
+  (default 100), `--full` (the complete text, also in JSON as `text`) and `--ts` are opt-in.
+  Filters `--role` / `--type` (prefix-matches
+  `tool_use` → `tool_use:Bash`; with commas a list) / `--range a..b` (inclusive, open ends and
+  negative bounds; `-20..` = last 20 of all messages) / `--last n` (of the rows that the
+  other filters keep) select which rows are **shown without
   changing an index**.
 - **`--index <i>`** returns one `MessageFull` `{index, role, types, chars, ts,
   text}`; text mode prints `text` raw. A negative `i` can have `--role` and `--type`: it
