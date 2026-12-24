@@ -19,18 +19,13 @@ import type { AttentionBadge } from '../hooks/useAttention'
 // Indentation geometry for nested (parent → child) sessions. Each child level is
 // indented one step so the dashed guide columns read as a hierarchy. The first
 // column holds the collapse toggle of a parent, the second one the state mark.
-const INDENT_BASE = 4
+const INDENT_BASE = 0
 const INDENT_STEP = 14
 // Dashed guide column sits centred in the indent step, left of the child icon.
 const GUIDE_OFFSET = 7
 
 // Static style constants extracted from render
 const INACTIVE_COLOR: React.CSSProperties = { color: 'var(--sol-text)' }
-// Focused row (the active terminal's session): an inset left accent bar marks
-// "you are here". Inset box-shadow draws inside the radius with no layout shift,
-// so it never nudges the indent guides or row text.
-const FOCUS_ACCENT: React.CSSProperties = { boxShadow: 'inset 2px 0 0 0 var(--sol-blue)' }
-const SESSION_TRANSITION: React.CSSProperties = { transition: 'background-color 120ms cubic-bezier(0.2, 0, 0, 1), box-shadow 120ms cubic-bezier(0.2, 0, 0, 1)' }
 const RENAME_INPUT_STYLE: React.CSSProperties = { borderColor: 'var(--sol-accent)', color: 'inherit' }
 const PIN_ICON_STYLE: React.CSSProperties = { transform: 'rotate(45deg)', transformOrigin: 'center' }
 
@@ -181,15 +176,6 @@ export function SessionItem({
   const summaryPositions = summarySnippet?.positions ?? summaryMatch?.positions
   const worktreeText = worktreeSnippet?.text ?? session.worktree ?? ''
 
-  // Three visual tiers by background depth: closed (hover only) → open in a
-  // terminal (faint blue wash) → focused (deeper wash + left accent bar). Open
-  // and focused share the dark text; the wash alpha and accent bar separate them.
-  const rowTone = focused
-    ? 'bg-[var(--sol-blue)]/20 text-[var(--sol-text-dark)]'
-    : isActive
-      ? 'bg-[var(--sol-blue)]/10 text-[var(--sol-text-dark)]'
-      : 'hover:bg-sol-hover-bg'
-
   const companionColor = isActive || focused ? 'var(--sol-text)' : 'var(--sol-text-faint)'
 
   const waits = lead !== null || yourTurn || !!hiddenAsk
@@ -220,6 +206,8 @@ export function SessionItem({
     <div ref={itemRef} onClick={renaming ? undefined : onClick}
       data-active={isActive || undefined}
       data-focused={focused || undefined}
+      data-open={isActive || undefined}
+      data-selected={focused || undefined}
       data-lines={extraSnippet ? undefined : lines}
       aria-current={focused ? 'true' : undefined}
       draggable={!!onDragStart && !renaming}
@@ -228,8 +216,8 @@ export function SessionItem({
       onDragOver={onDragOver}
       onDrop={onDrop}
       {...menu.bind()}
-      className={`session-row group relative flex items-start gap-1.5 pl-1 pr-2 py-[3px] rounded cursor-pointer text-ui-md ${rowTone}`}
-      style={{ ...((isActive || focused) ? undefined : INACTIVE_COLOR), ...(focused ? FOCUS_ACCENT : null), opacity: dragging ? 0.55 : 1, ...(depth > 0 ? { paddingLeft: INDENT_BASE + depth * INDENT_STEP } : null), ...SESSION_TRANSITION }}>
+      className={`session-row list-row group flex items-start gap-1.5 pr-1 py-[3px] text-ui-md ${isActive || focused ? 'text-[var(--sol-text-dark)]' : ''}`}
+      style={{ ...((isActive || focused) ? undefined : INACTIVE_COLOR), opacity: dragging ? 0.55 : 1, ...(depth > 0 ? { paddingLeft: INDENT_BASE + depth * INDENT_STEP } : null) }}>
       {depth > 0 && Array.from({ length: depth }, (_, level) => (
         <span
           key={level}

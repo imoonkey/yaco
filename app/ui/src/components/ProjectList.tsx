@@ -82,22 +82,17 @@ export function ProjectList({
               draggable
               ref={isActive ? activeRef : undefined}
               data-active={isActive || undefined}
+              data-selected={isActive || undefined}
               onDragStart={e => handleDragStart(e, project.name)}
               onDragEnd={() => setDraggedProject(null)}
               onDragOver={e => e.preventDefault()}
               onDrop={e => handleDrop(e, project.name)}
               onClick={() => onSelect(project.name)}
               {...menu.bind(() => setMenuProject(project))}
-              className={`relative w-full text-left px-2 py-0.5 rounded text-ui-md font-medium cursor-pointer flex items-center gap-1 ${
-                isActive
-                  ? 'bg-[var(--sol-blue)]/15 text-[var(--sol-text-dark)]'
-                  : 'text-[var(--sol-text)] hover:text-[var(--sol-text-dark)] hover:bg-[var(--sol-hover-bg)]'
+              className={`list-row w-full text-left px-2 py-0.5 text-ui-md font-medium flex items-center gap-1 ${
+                isActive ? 'text-[var(--sol-text-dark)]' : 'text-[var(--sol-text)] hover:text-[var(--sol-text-dark)]'
               }`}
-              style={{
-                transition: 'background-color 120ms cubic-bezier(0.2, 0, 0, 1), color 120ms cubic-bezier(0.2, 0, 0, 1)',
-                opacity: draggedProject === project.name ? 0.55 : 1,
-                ...(isActive ? { borderLeft: '3px solid var(--sol-accent)', paddingLeft: 5 } : {}),
-              }}
+              style={{ opacity: draggedProject === project.name ? 0.55 : 1 }}
             >
               <span className="truncate flex-shrink min-w-0">{project.name}</span>
               {metaHeld && shortcutIndex !== null && (

@@ -30,19 +30,11 @@ export function GitChangeItem({
       onDoubleClick={onOpenPinned ? (e) => { e.stopPropagation(); onOpenPinned() } : undefined}
       data-testid="git-change-item"
       data-change-path={cleanPath}
-      className="flex items-center gap-1.5 h-[24px] rounded cursor-pointer text-ui-md"
+      className="list-row flex items-center gap-1 h-[24px] mx-1 px-1 text-ui-md"
+      data-selected={isActive || undefined}
       title={cleanPath}
-      style={{
-        paddingLeft: isActive ? 6 : 8,
-        paddingRight: 6,
-        borderLeft: isActive ? `2px solid ${statusColor}` : '2px solid transparent',
-        backgroundColor: isActive ? 'color-mix(in srgb, var(--sol-blue) 10%, transparent)' : undefined,
-        transition: 'background-color 120ms cubic-bezier(0.2, 0, 0, 1), border-color 120ms, padding-left 120ms',
-      }}
-      onMouseEnter={e => { if (!isActive) e.currentTarget.style.backgroundColor = 'var(--sol-hover-bg)' }}
-      onMouseLeave={e => { if (!isActive) e.currentTarget.style.backgroundColor = '' }}
     >
-      <span className="shrink-0 flex items-center" style={{ opacity: isActive ? 1 : 0.8 }}>
+      <span className="list-row-icon" style={{ opacity: isActive ? 1 : 0.8 }}>
         {isDir ? <FolderIcon /> : <FileTypeIcon name={name} />}
       </span>
       <span className="truncate" style={{ color: isActive ? 'var(--sol-text-dark)' : 'var(--sol-text)' }}>{name}</span>

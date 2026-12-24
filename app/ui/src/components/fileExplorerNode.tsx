@@ -40,8 +40,8 @@ function EditingRow({ node, style, dragHandle, data, pendingNewId, cancelCreate 
 
   return (
     <div style={style} ref={dragHandle}>
-      <div className="flex items-center gap-1 h-full px-1">
-        {data.type === 'dir' ? <FolderIcon open={node.isOpen} /> : <FileTypeIcon name={data.name} />}
+      <div className="flex items-center gap-1 h-full mx-1 px-1">
+        <span className="list-row-icon">{data.type === 'dir' ? <FolderIcon open={node.isOpen} /> : <FileTypeIcon name={data.name} />}</span>
         <input
           ref={inputRef}
           autoFocus
@@ -120,14 +120,15 @@ export function FileNodeRenderer({ node, style, dragHandle }: NodeRendererProps<
   return (
     <div style={style} ref={dragHandle}>
       <div
-        className={`flex w-full items-center gap-1 h-full px-1 rounded cursor-pointer text-ui-md ${isSelected ? 'bg-[var(--sol-blue)]/15' : 'hover:bg-sol-hover-bg'}`}
+        className="list-row flex items-center gap-1 h-full mx-1 px-1 text-ui-md"
+        data-selected={isSelected || undefined}
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
         {...bindContextMenu(d.path, d.type)}
       >
-        {d.type === 'dir'
-          ? <span style={isGitignored ? GITIGNORED_STYLE : undefined}><FolderIcon open={node.isOpen} /></span>
-          : <span style={isGitignored ? GITIGNORED_STYLE : undefined}><FileTypeIcon name={d.name} /></span>}
+        <span className="list-row-icon" style={isGitignored ? GITIGNORED_STYLE : undefined}>
+          {d.type === 'dir' ? <FolderIcon open={node.isOpen} /> : <FileTypeIcon name={d.name} />}
+        </span>
         <span className="flex-1 truncate" style={{ color: nameColor }}>{d.name}</span>
         {d.colocated && <span className="shrink-0" title="Sub-repo (colocated git repository)"><GitFork style={COLOCATED_STYLE} aria-label="Sub-repo" /></span>}
         {!isGitignored && gitStatus && <span className="text-ui-xs font-semibold shrink-0" style={{ color: GIT_COLORS[gitStatus] }} title={GIT_STATUS_LABELS[gitStatus]}>{gitStatus}</span>}

@@ -1510,9 +1510,20 @@ body {
   }
 }
 
+/* One row of a list: projects, files, changes, sessions. */
+.list-row { position: relative; border-radius: calc(5px * var(--round, 1)); cursor: pointer; transition: background-color var(--transition-fast), color var(--transition-fast); }
+.list-row:hover { background-color: var(--sol-hover-bg); }
+.list-row[data-open] { background-color: color-mix(in srgb, var(--sol-blue) 9%, transparent); }
+.list-row[data-selected] { background-color: color-mix(in srgb, var(--sol-blue) 17%, transparent); }
+.list-row[data-selected]::before { content: ''; position: absolute; left: 0; inset-block: 4px; width: 2px; border-radius: 1px; background: var(--sol-blue); }
+.project-strip .list-row::before { display: none; }
+.list-row-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 16px; }
+[role="treeitem"]:focus-visible { outline: none; }
+[role="treeitem"]:focus-visible .list-row { outline: 2px solid var(--sol-blue); outline-offset: -2px; }
+
 /* Session row (WorkspaceSessionList). The list gives the number of lines, so a new state
    changes no height. */
-.session-row { min-height: 24px; }
+.session-row { min-height: 24px; margin-inline: 4px; }
 .session-row[data-lines] { height: 24px; overflow: hidden; }
 .session-row[data-lines="2"] { height: 39px; }
 .session-row[data-lines="3"] { height: 53px; }

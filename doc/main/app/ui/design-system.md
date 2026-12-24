@@ -92,6 +92,10 @@ In the chrome and in the chat a color says the state of something: orange waits 
 
 A section header (`SectionHeader`) is sentence case in `text-ui-md` semibold with a line above it. Its icons are faint until hover, a pressed one has `--sol-subtle-bg-active`, and its count has no fill.
 
+### List Rows
+
+A row of projects, files, changes, sessions or history is a `.list-row`: 4px from the edge of the panel, radius 5px, hover `--sol-hover-bg`. `data-selected` gives the blue wash and a 2px bar at the left, `data-open` a weaker wash. The bar takes no width, so a selected row does not move its text. An icon stands in a `.list-row-icon`, 16px wide.
+
 ### Line-Height Tokens
 
 `--lh-tight: 1.3` (compact multi-line: tooltips) and `--lh-normal: 1.5` (wrapped body: compose transcript/textarea, diff content). **Applied only to genuinely multi-line / wrapping text** — single-line fixed-height rows, icon/badge geometry (`lineHeight: 1`), xterm, and the CodeMirror editor set no `--lh-*` (they have their own tuned metrics). Don't blanket-apply line-height to chrome rows.
