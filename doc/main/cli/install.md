@@ -180,7 +180,7 @@ The installed executable is `<prefix>/bin/yaco`, an npm symlink to the package's
 be on `$PATH` wherever a hook fires**. This is the ordinary npm global-bin
 contract.
 
-The launcher keeps the compiled bundle in `$YACO_HOME/cache/compile`, because hooks
+The launcher keeps the compiled bundles in `$YACO_HOME/cache/compile`, because hooks
 start `yaco` at each event. You can delete this folder. Without a YACO home there is
 no cache.
 

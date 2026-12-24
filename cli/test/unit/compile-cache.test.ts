@@ -1,4 +1,4 @@
-/** The launcher keeps the compiled bundle under `$YACO_HOME`: hooks start the command at
+/** The launcher keeps the compiled bundles under `$YACO_HOME`: hooks start the command at
  *  each event, and most of its start time is the compile. */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -22,17 +22,19 @@ const cached = (): string[] =>
     .filter((path) => statSync(path).isFile());
 
 describe("compile cache of the launcher", () => {
-  it("is written by a hook, and used by the next command", () => {
-    mkdirSync(home);
-    expect(run(["agent", "hook-event", "Stop"]).status).toBe(0);
-    const files = cached();
-    expect(files.length).toBeGreaterThan(0);
-    const written = files.map((path) => statSync(path).mtimeMs);
+  it.each([["a hook", ["agent", "hook-event", "Stop"]], ["another command", ["--help"]]])(
+    "is written by %s, and used by the next one", (_, args) => {
+      mkdirSync(home);
+      expect(run(args).status).toBe(0);
+      const files = cached();
+      expect(files.length).toBeGreaterThan(0);
+      const written = files.map((path) => statSync(path).mtimeMs);
 
-    expect(run(["--help"]).status).toBe(0);
-    expect(cached()).toEqual(files);
-    expect(files.map((path) => statSync(path).mtimeMs)).toEqual(written);
-  });
+      expect(run(args).status).toBe(0);
+      expect(cached()).toEqual(files);
+      expect(files.map((path) => statSync(path).mtimeMs)).toEqual(written);
+    },
+  );
 
   it("does not create a YACO home", () => {
     expect(run(["--help"]).status).toBe(0);

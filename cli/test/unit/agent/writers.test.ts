@@ -12,7 +12,7 @@ import { sendExclusive } from "../../../src/commands/agent/send.ts";
 import { runHookEventForSession } from "../../../src/lib/core/agent/hook-event.ts";
 import { applyPromptEvent, readOpenPromptsSync } from "../../../src/lib/core/agent/prompt-store.ts";
 import { deleteSession, readState, renameState, updateState, withStateLock, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
-import { readStates } from "../../../src/lib/core/agent/whoami.ts";
+import { readStates } from "../../../src/lib/core/agent/session-state.ts";
 import { acquireLock } from "../../../src/lib/core/task/lock.ts";
 
 const m = vi.hoisted(() => ({ alive: true as boolean | null, killed: [] as string[], onSend: () => {}, afterLook: () => {}, afterUnlock: () => {}, panePid: () => null as number | null }));

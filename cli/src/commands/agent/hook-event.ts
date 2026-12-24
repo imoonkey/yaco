@@ -55,3 +55,11 @@ export async function handleHookEvent(
   await runHookEvent(eventName, input);
   return ok({ event: eventName, applied: true });
 }
+
+/** The process of a hook, started by `bin/yaco.mjs`. A failure never blocks the agent loop. */
+export async function runHook(argv: string[]): Promise<never> {
+  try {
+    await handleHookEvent(argv);
+  } catch { /* the provider must not see it */ }
+  process.exit(0);
+}

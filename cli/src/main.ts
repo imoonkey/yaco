@@ -18,7 +18,6 @@ import { dual } from "./lib/core/render.ts";
 import { packageVersion } from "./package-root.ts";
 import { handlePaths } from "./commands/paths.ts";
 import { handleAgent, runStart } from "./commands/agent/index.ts";
-import { handleHookEvent } from "./commands/agent/hook-event.ts";
 import { handleTask } from "./commands/task/index.ts";
 import { handleSchedule } from "./commands/schedule/index.ts";
 import { handleWorktree } from "./commands/worktree/index.ts";
@@ -255,20 +254,6 @@ function endOnClosedPipe(): void {
 async function main(): Promise<void> {
   endOnClosedPipe();
   const argv = process.argv.slice(2);
-  // Fast-path: `yaco agent hook-event <Event>` is fired by provider hooks on
-  // every event, and Codex blocks its loop until the hook returns. The branch
-  // exists for the *contract*, not for load time — it reads stdin, updates
-  // state, swallows every failure so a broken hook cannot block the agent
-  // loop, and exits 0 regardless. The import is static because a dynamic one
-  // would defer nothing: the dispatcher statically imports
-  // commands/agent/index.ts, which statically imports this handler, so it is
-  // already loaded by the time main() runs.
-  if (argv[0] === "agent" && argv[1] === "hook-event") {
-    try {
-      await handleHookEvent(argv.slice(2));
-    } catch { /* hooks must never block the agent loop on failure */ }
-    process.exit(0);
-  }
   const { result, json } = await dispatch(argv);
   render(result, json);
   // Let stdout/stderr drain naturally. Calling process.exit() immediately after

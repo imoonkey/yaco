@@ -334,6 +334,24 @@ export function listStateHandles(): string[] {
   }
 }
 
+/** All sessions; one that is renamed during the read is there too. */
+export function readStates(): SessionState[] {
+  const states = new Map<string, SessionState>();
+  for (const handle of listStateHandles()) {
+    const state = readState(handle) ?? readState(resolveRenamedHandle(handle));
+    if (state) states.set(state.handle, state);
+  }
+  return [...states.values()];
+}
+
+/** The live sessions that hold this provider session id, newest first. A crashed
+ *  tombstone keeps its id after the thread is resumed under another handle. */
+export function sessionOwners(states: readonly SessionState[], sessionId: string): SessionState[] {
+  return states
+    .filter((state) => state.sessionId === sessionId && state.status !== "crashed")
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
 /**
  * List sessions whose sessionPath is a descendant of the given path.
  * Path-boundary-safe: /foo/bar must not match /foo/bar-old.

@@ -26,13 +26,13 @@ checking them, so a green suite says nothing about type health.
 Everything runs under Vitest. `vitest.config.ts` declares the two suites as
 projects and the split is one directory: `integration` is `test/integration/**`
 (sequential), `unit` is everything else. A focused run is
-`npx vitest run <files>`; a `globalSetup` rebuilds `dist/yaco.mjs` and the
+`npx vitest run <files>`; a `globalSetup` rebuilds the bundles and the
 `agent-config/` mirror first, because `runCli` spawns `bin/yaco.mjs` and the
 skills manifest resolves from the package root. -> See:
 [../doc/dev/cli/workflow.md](../doc/dev/cli/workflow.md#one-runner-two-projects)
 
-`npm run build` emits **two** artifacts: `dist/yaco.mjs` (esbuild bundle, the
-command) and `dist/**.js|.d.ts` (`tsc`, the exports map), and mirrors the repo's
+`npm run build` emits `dist/yaco.mjs` (esbuild bundle, the command), `dist/hook.cjs` (the
+bundle of `agent hook-event`) and `dist/**.js|.d.ts` (`tsc`, the exports map), and mirrors the repo's
 `agent-config/global/` into `agent-config/` (`build:assets`) so the skills ship
 inside the package. `bin/yaco.mjs` is the `bin` entry — a Node >=24.15.0 guard in
 front of the bundle. `tools/install.sh` packs and installs the tarball, so

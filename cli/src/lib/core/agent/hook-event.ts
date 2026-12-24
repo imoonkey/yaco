@@ -4,23 +4,14 @@
  *  provider fires hook event X". The CLI entry point (commands/agent/hook-event.ts)
  *  wires stdin / live tmux into this function — everything testable lives here.
  */
-import { recordOriginIfResolved } from "./origin.ts";
 import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
 import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
-import { followSession, updateState } from "./session-state.ts";
-import { hasSession } from "./tmux.ts";
+import { followSession, readStates, sessionOwners, updateState } from "./session-state.ts";
 import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent, type BackgroundMoment } from "./background-store.ts";
 import { applyToolEvent } from "./live-store.ts";
 import { keyArgument } from "./tool-input.ts";
-import { readStates, resolveWhoamiMatch } from "./whoami.ts";
 import { sleepSync } from "../sleep.ts";
 import { clampNotice, endTurn, isResolvedSessionId, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
-import {
-  claudeOutput,
-  codexOutput,
-  lastFinalFromTranscript,
-  resolveCodexLogPath,
-} from "./providers/output.ts";
 
 /** Re-check window for Stop/StopFailure debounce. The provider event loop
  *  can re-emit Stop for turn N concurrently with UserPromptSubmit for
@@ -323,7 +314,7 @@ export async function runHookEventForSession(
   const lastCall = readMainRecordId(before.handle, before.createdAt);
   if (isStop) sleepSync(STOP_DEBOUNCE_MS);
   const closing = isStop ? await idleFinalMessage(before, input) : null;
-  const sessionAlive = eventName !== "SessionEnd" || hasSession(before.handle);
+  const sessionAlive = eventName !== "SessionEnd" || (await import("./tmux.ts")).hasSession(before.handle);
 
   let found = false;
   const change = (state: SessionState): SessionState | null => {
@@ -350,7 +341,7 @@ export async function runHookEventForSession(
   const moved = found ? null : followSession(before);
   if (moved) written = updateState(moved, change);
   if (written && !isResolvedSessionId(before.sessionId) && (eventName === "SessionStart" || eventName === "UserPromptSubmit")) {
-    recordOriginIfResolved(written);
+    (await import("./origin.ts")).recordOriginIfResolved(written);
   }
 }
 
@@ -374,6 +365,7 @@ function trackTools(state: SessionState, event: HookEvent, input: HookInput): vo
 /** The agent's closing message, for the idle ("Your turn") notice. Claude reads the
  *  transcript that the hook names; Codex resolves its rollout from the session id. */
 async function idleFinalMessage(state: SessionState, input: HookInput): Promise<string | null> {
+  const { claudeOutput, codexOutput, lastFinalFromTranscript, resolveCodexLogPath } = await import("./providers/output.ts");
   if (state.provider === "claude" && input.transcript_path) {
     return lastFinalFromTranscript(input.transcript_path, claudeOutput().classifyLine);
   }
@@ -398,7 +390,15 @@ async function idleFinalMessage(state: SessionState, input: HookInput): Promise<
  *  to an unrelated live agent. */
 export async function runHookEvent(eventName: string, input: HookInput): Promise<void> {
   const states = readStates();
-  const match = resolveWhoamiMatch({ hookSessionId: input.session_id ?? "", states });
-  const session = states.find((state) => state.handle === match?.handle);
+  const session = await sessionOf(input.session_id ?? "", states);
   if (session) await runHookEventForSession(session, eventName, input);
+}
+
+/** The search of the process tree loads much code, and a session that is known needs none. */
+async function sessionOf(sessionId: string, states: readonly SessionState[]): Promise<SessionState | undefined> {
+  const owners = sessionId ? sessionOwners(states, sessionId) : [];
+  if (owners.length === 1) return owners[0];
+  const { resolveWhoamiMatch } = await import("./whoami.ts");
+  const match = resolveWhoamiMatch({ hookSessionId: sessionId, states });
+  return states.find((state) => state.handle === match?.handle);
 }

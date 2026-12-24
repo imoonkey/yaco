@@ -1,5 +1,5 @@
 import { execFileSync } from "child_process";
-import { listStateHandles, readState, resolveRenamedHandle } from "./session-state.ts";
+import { readStates, sessionOwners } from "./session-state.ts";
 import { listProviders } from "./providers/index.ts";
 import { PENDING_SESSION_ID, type SessionState } from "./model.ts";
 
@@ -33,16 +33,6 @@ function sessionIdEnvKeys(inAppServer: boolean): readonly string[] {
   return listProviders()
     .filter(({ id }) => !inAppServer || id === "codex")
     .flatMap((provider) => provider.sessionId.envKeys);
-}
-
-/** All sessions; one that is renamed during the read is there too. */
-export function readStates(): SessionState[] {
-  const states = new Map<string, SessionState>();
-  for (const handle of listStateHandles()) {
-    const state = readState(handle) ?? readState(resolveRenamedHandle(handle));
-    if (state) states.set(state.handle, state);
-  }
-  return [...states.values()];
 }
 
 function defaultTmuxSessionNameFromPane(pane: string): string | null {
@@ -126,14 +116,6 @@ function knowsAncestors(processes: readonly WhoamiProcessInfo[], distances: Read
  *  session that an event or a tool call belongs to. The subcommand comes before
  *  the first option; after it, the same words are a prompt. */
 const CODEX_APP_SERVER = /^(?:(?! -).)*\bcodex(?:\.js)?\s+app-server\b/;
-
-/** The live sessions that hold this provider session id, newest first. A crashed
- *  tombstone keeps its id after the thread is resumed under another handle. */
-function sessionOwners(states: readonly SessionState[], sessionId: string): SessionState[] {
-  return states
-    .filter((state) => state.sessionId === sessionId && state.status !== "crashed")
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
 
 /** Resolve the calling process to its session.
  *

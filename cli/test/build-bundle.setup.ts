@@ -2,8 +2,8 @@
  *
  *  Two of them are test inputs, and both are silent wrong answers when stale:
  *
- *  - `dist/yaco.mjs`, because `test/helpers/cli-process.ts` spawns the bundle
- *    rather than the source — the bundle is what `bin/yaco.mjs` loads and what an
+ *  - `dist/yaco.mjs` and `dist/hook.cjs`, because `test/helpers/cli-process.ts` spawns the
+ *    bundles rather than the source — they are what `bin/yaco.mjs` loads and what an
  *    installed package contains, so a subprocess test against the source would
  *    not exercise the artifact anyone runs;
  *  - `agent-config/`, the skills mirrored in from the repo, because `install` and
@@ -25,14 +25,16 @@ import { fileURLToPath } from "node:url";
 const CLI_DIR = fileURLToPath(new URL("..", import.meta.url));
 
 export default function buildTestInputs(): void {
-  // The mirror needs nothing but Node, so it skips npm's startup. The bundle
+  // The mirror needs nothing but Node, so it skips npm's startup. A bundle
   // goes through `npm run` because that is what puts the hoisted `esbuild` on
   // PATH — this workspace has no `node_modules/.bin` of its own.
   run("agent-config/", process.execPath, [join(CLI_DIR, "scripts", "sync-agent-config.mjs")]);
-  // The rename keeps the bundle complete for another run that starts it now.
-  const built = join("dist", `yaco.${process.pid}.mjs`);
-  run("dist/yaco.mjs", "npm", ["run", "--silent", "build:bundle", "--", `--outfile=${built}`]);
-  renameSync(join(CLI_DIR, built), join(CLI_DIR, "dist", "yaco.mjs"));
+  // The rename keeps a bundle complete for another run that starts it now.
+  for (const [script, bundle] of [["build:main", "yaco.mjs"], ["build:hook", "hook.cjs"]] as const) {
+    const built = join("dist", `${process.pid}.${bundle}`);
+    run(`dist/${bundle}`, "npm", ["run", "--silent", script, "--", `--outfile=${built}`]);
+    renameSync(join(CLI_DIR, built), join(CLI_DIR, "dist", bundle));
+  }
 }
 
 function run(what: string, command: string, args: string[]): void {
