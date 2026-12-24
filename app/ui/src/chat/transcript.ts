@@ -19,6 +19,10 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   | { kind: 'info'; text: string; answers?: string[] }
   | { kind: 'thought'; text: string }
   | { kind: 'interrupted' | 'branch' }
+  /** Where the agent started a subagent. */
+  | { kind: 'subagent'; callId: string; name: string; role?: string; agentId?: string }
+  /** What it does from here on. It draws nothing: `subagents.ts` joins it to its row. */
+  | { kind: 'subagent_state'; agentId: string; callId?: string; state: 'running' | 'done' | 'failed' | 'stopped'; durationMs?: number }
   | { kind: 'turn_end'; durationMs: number }
   | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; input: string; path?: string }
   | { kind: 'tool_result'; callId: string; text: string; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
@@ -39,7 +43,8 @@ type ItemOf<K extends ChatItem['kind']> = ChatItem & { kind: K }
 type ToolItem = ItemOf<'tool'>
 type ToolResultItem = ItemOf<'tool_result'>
 export type ThoughtItem = ItemOf<'thought'>
-export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem | ThoughtItem | ItemOf<'branch'>>
+export type SubagentItem = ItemOf<'subagent'>
+export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem | ThoughtItem | SubagentItem | ItemOf<'branch' | 'subagent_state'>>
 
 /** A byte range of one log. `logId` names the log file and is null while the
  *  session has none; offsets of two logs do not compare. `start === 0` means
@@ -50,6 +55,8 @@ export interface ChatPage {
   start: number
   end: number
   context: SessionContext
+  /** Whose log it is, when it is not that of the session. */
+  subagent?: { name: string; role?: string; callId?: string }
 }
 
 /** The state of the session, as far as a page says something about it. The newest page says
@@ -78,7 +85,7 @@ export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10
 
 /** A line beside the conversation, the end of a turn, or a new branch is no event of it: it answers
  *  nothing, and what was the last event before it still is. */
-const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end' && item.kind !== 'branch'
+const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end' && item.kind !== 'branch' && item.kind !== 'subagent_state'
 
 /** The agent gets to work on it, whoever sent it. */
 export const isPrompt = (item: ChatItem | undefined): boolean => item?.kind === 'user' || item?.kind === 'agent'
@@ -121,7 +128,7 @@ export interface HeldInput {
 export function isAnswered(page: ChatPage, held: HeldInput): boolean {
   if (page.logId !== held.logId) return true
   const asked = page.items.findIndex(item => isPrompt(item) && offsetOf(item) >= held.end)
-  return asked !== -1 && page.items.slice(asked + 1).some(item => item.kind === 'assistant' || item.kind === 'tool')
+  return asked !== -1 && page.items.slice(asked + 1).some(item => item.kind === 'assistant' || item.kind === 'tool' || item.kind === 'subagent')
 }
 
 // --- Pages ------------------------------------------------------------------
@@ -170,7 +177,7 @@ export function liveItems(items: ChatItem[]): ChatItem[] {
 /** Where the agent works now, as the `folder` of an item. Only what it wrote says it: a
  *  result has none. */
 export const lastFolder = (items: ChatItem[]): ChatItem['folder'] =>
-  items.findLast(({ kind }) => kind === 'assistant' || kind === 'tool' || kind === 'thought')?.folder
+  items.findLast(({ kind }) => kind === 'assistant' || kind === 'tool' || kind === 'subagent' || kind === 'thought')?.folder
 
 // --- Blocks -----------------------------------------------------------------
 
@@ -188,6 +195,12 @@ export const callsOf = (steps: ToolStep[]): ToolCall[] => steps.filter(step => '
 export type ChatBlock =
   | { kind: 'message'; key: string; item: MessageItem }
   | { kind: 'tools'; key: string; steps: ToolStep[] }
+  /** Started one after another, so most often at work at the same time. */
+  | { kind: 'subagents'; key: string; items: SubagentItem[] }
+
+const MESSAGE_KINDS: Record<Exclude<MessageItem['kind'], 'branch'>, true> = {
+  user: true, agent: true, assistant: true, notice: true, recap: true, info: true, interrupted: true, turn_end: true,
+}
 
 /** A shorter turn needs no line that says how long it took. */
 const TURN_END_MIN_MS = 10_000
@@ -200,10 +213,17 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
 
   const blocks: ChatBlock[] = []
   for (const item of items) {
-    if (item.kind === 'tool_result' || item.kind === 'branch') continue
+    if (item.kind === 'tool_result' || item.kind === 'branch' || item.kind === 'subagent_state') continue
     if (item.kind === 'turn_end' && item.durationMs < TURN_END_MIN_MS) continue
+    if (item.kind === 'subagent') {
+      const last = blocks.at(-1)
+      if (last?.kind === 'subagents') last.items.push(item)
+      else blocks.push({ kind: 'subagents', key: item.key, items: [item] })
+      continue
+    }
     if (item.kind !== 'tool' && item.kind !== 'thought') {
-      blocks.push({ kind: 'message', key: item.key, item })
+      // A server that is newer than this page can send a kind that it does not know.
+      if (item.kind in MESSAGE_KINDS) blocks.push({ kind: 'message', key: item.key, item })
       continue
     }
     const step: ToolStep = item.kind === 'thought' ? { thought: item } : { tool: item, result: results.get(item.callId) }
@@ -381,7 +401,7 @@ export function visibleTail(page: ChatPage, sent: SentMessage[], preview: LiveTe
   sent: SentMessage[]; preview: LiveText | null; hasNew: boolean
 } {
   if (!frozen) return { sent, preview, hasNew: false }
-  const logged = page.items.some(item => item.kind !== 'branch' && offsetOf(item) >= frozen.end)
+  const logged = page.items.some(item => item.kind !== 'branch' && item.kind !== 'subagent_state' && offsetOf(item) >= frozen.end)
   const written = preview !== null && preview.text !== frozen.preview?.text
   const sentSince = sent.some(({ id }) => !frozen.sent.some(held => held.id === id))
   return { sent: frozen.sent, preview: frozen.preview, hasNew: logged || written || sentSince }

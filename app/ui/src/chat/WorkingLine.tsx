@@ -32,7 +32,7 @@ export function WorkingLine({ turnStart, statusStart, tools }: Work) {
 }
 
 /** Hidden from a screen reader: the row is a live region, and would be read each second. */
-function Clock({ since }: { since: string }) {
+export function Clock({ since }: { since: string }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)

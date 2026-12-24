@@ -118,13 +118,13 @@ export class FakeSession {
 
   /** Open a permission dialog in the terminal, with the hooks before and after it. One that
    *  `replaces` another comes while the session is still blocked on that. */
-  request(permission: PromptPermission, { replaces = false } = {}): void {
+  request(permission: PromptPermission, { replaces = false, agent }: { replaces?: boolean; agent?: { id: string; type: string } } = {}): void {
     if (!replaces) this.setStatus('processing')
     const { tool, input } = new FakePermission(this.provider, permission).call
-    const payload = { tool_name: tool, tool_input: input, tool_use_id: `call-${this.n++}`, cwd: this.path }
+    const payload = { tool_name: tool, tool_input: input, tool_use_id: `call-${this.n++}`, cwd: this.path, ...(agent && { agent_id: agent.id, agent_type: agent.type }) }
     this.fire('PreToolUse', payload)
     this.fire('PermissionRequest', { ...payload, tool_use_id: undefined })
-    this.press('-l', `request:${JSON.stringify({ permission, hook: this.hookCall('PostToolUse', payload) })}`)
+    this.press('-l', `request:${JSON.stringify({ permission, agentType: agent?.type, hook: this.hookCall('PostToolUse', payload) })}`)
     this.press('Enter')
   }
 
@@ -221,12 +221,41 @@ export class FakeSession {
     }
   }
 
+  /** Start a subagent with a log of its own. `write` adds to that log (records from number 2 on), `end` tells the log of
+   *  the session that it ended. */
+  subagent(name: string, { failed = false } = {}): { id: string; write: (records: object[]) => void; end: () => void } {
+    const start = this.n++
+    const id = `${this.provider === 'claude' ? 'a' : 'thread-'}${start}${runTag().replace(/[^a-z0-9]/gi, '')}`
+    const now = (records: object[]) => toLines(records.map(record => ({ ...record, timestamp: new Date().toISOString() })))
+    let log: string
+    if (this.provider === 'claude') {
+      const folder = join(this.log.slice(0, -'.jsonl'.length), 'subagents')
+      mkdirSync(folder, { recursive: true })
+      if (!this.logs.includes(folder)) this.logs.push(folder)
+      writeFileSync(join(folder, `agent-${id}.meta.json`), JSON.stringify({ agentType: 'Explore', description: name, toolUseId: `toolu_${start}` }))
+      log = join(folder, `agent-${id}.jsonl`)
+      writeFileSync(log, now(RECORDS.claude.user(0, `Do ${name}`).map(record => ({ ...record, isSidechain: true }))))
+    } else {
+      log = join(dirname(this.log), `rollout-2026-12-23T09-00-01-${id}.jsonl`)
+      this.logs.push(log)
+      const source = { subagent: { thread_spawn: { parent_thread_id: this.sessionId, depth: 1, agent_path: `/root/${name}`, agent_role: null } } }
+      const payload = { id, session_id: this.sessionId, parent_thread_id: this.sessionId, subagent_history_start_ordinal: 2, source }
+      writeFileSync(log, now([{ ordinal: 0, type: 'session_meta', payload }, ...RECORDS.codex.assistant(1, 'A copy of the parent')]))
+    }
+    appendFileSync(this.log, now(RECORDS[this.provider].subagentStart(start, { id, name })))
+    return {
+      id,
+      write: records => appendFileSync(log, now(records.map(record => (this.provider === 'claude' ? { ...record, isSidechain: true } : record)))),
+      end: () => appendFileSync(this.log, now(RECORDS[this.provider].subagentEnd(this.n++, { id, name, start, failed }))),
+    }
+  }
+
   dispose(): void {
     execFileSync('tmux', ['kill-session', '-t', `=${this.name}`])
     rmSync(join(requireEphemeralHome(), 'sessions', `${this.name}.json`), { force: true })
     rmSync(join(requireEphemeralHome(), 'running', this.name), { recursive: true, force: true })
     rmSync(join(requireEphemeralHome(), 'prompts', this.name), { recursive: true, force: true })
-    for (const log of this.logs) rmSync(log, { force: true })
+    for (const log of this.logs) rmSync(log, { recursive: true, force: true })
   }
 }
 

@@ -15,6 +15,7 @@ vi.mock('../../hooks/useApi', () => api)
 const session: AgentSession = {
   name: 'a-1', provider: 'claude', status: 'blocked', blockReason: 'question', notice: 'Which size?', statusEnteredAt: 't0', project: 'p', summary: '',
 }
+const onOpenAgent = () => {}
 const options = ['Small', 'Large'].map(label => ({ label, description: `about ${label}` }))
 const prompt = (extra: Partial<ChatPrompt> = {}): ChatPrompt => ({
   id: 'p1', questions: [{ header: 'Size', question: 'Which size?', options, multiSelect: false }], answerable: true, ...extra,
@@ -32,7 +33,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
 
 async function mount(visible = true) {
-  const utils = render(<PromptCard session={session} visible={visible} />)
+  const utils = render(<PromptCard session={session} onOpenAgent={onOpenAgent} visible={visible} />)
   await tick()
   return utils
 }
@@ -151,7 +152,7 @@ it('looks each 2 s, but not while the pane is hidden', async () => {
   const { rerender } = await mount()
   await tick(4000)
   expect(api.fetchPrompt).toHaveBeenCalledTimes(3)
-  rerender(<PromptCard session={session} visible={false} />)
+  rerender(<PromptCard session={session} onOpenAgent={onOpenAgent} visible={false} />)
   await tick(4000)
   expect(api.fetchPrompt).toHaveBeenCalledTimes(3)
 })
