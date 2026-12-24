@@ -16,7 +16,7 @@ export default defineConfig({
       {
         test: {
           name: 'unit',
-          setupFiles: ['../../cli/test/hermetic-env.setup.ts'],
+          setupFiles: ['../../cli/test/hermetic-env.setup.ts', '../../cli/test/real-home-guard.setup.ts'],
           // Tests sit beside their subject in `src/**/__tests__/` and, for a
           // few older ones, in `test/`.
           include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
@@ -26,7 +26,7 @@ export default defineConfig({
       {
         test: {
           name: 'timing',
-          setupFiles: ['../../cli/test/hermetic-env.setup.ts'],
+          setupFiles: ['../../cli/test/hermetic-env.setup.ts', '../../cli/test/real-home-guard.setup.ts'],
           include: TIMING,
           sequence: { groupOrder: 1 }, // After all files of `unit`.
         },
