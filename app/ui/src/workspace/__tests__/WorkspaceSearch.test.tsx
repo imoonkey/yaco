@@ -3,18 +3,20 @@
 // FileSearch (quick-open) Cmd+Enter test (design §F): plain Enter previews the
 // highlighted file via onSelect; Cmd+Enter on a FILE routes to onOpenToSide so
 // the keyboard chord splits the active editor instead. Both close the overlay.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FileSearch } from '../WorkspaceSearch'
 import type { SearchEntry } from '../../lib/fuzzySearch'
 
 const FILE: SearchEntry = { name: 'a.ts', path: 'src/a.ts', type: 'file' }
 
 // Serve the index synchronously from cache so no async fetch races the keydown.
+const index = vi.hoisted(() => ({ cached: [] as SearchEntry[], fetched: Promise.resolve([] as SearchEntry[]) }))
 vi.mock('../quickOpenIndex', () => ({
-  getCached: () => [FILE],
-  fetchIndex: () => Promise.resolve([FILE]),
+  getCached: () => index.cached,
+  fetchIndex: () => index.fetched,
 }))
+beforeEach(() => { index.cached = [FILE]; index.fetched = Promise.resolve([FILE]) })
 
 // jsdom has no layout engine; the result-scroll effect calls scrollIntoView.
 beforeAll(() => {
@@ -56,5 +58,30 @@ describe('FileSearch — quick-open Cmd+Enter open-to-side', () => {
     expect(onSelect).toHaveBeenCalledWith(FILE)
     expect(onOpenToSide).not.toHaveBeenCalled()
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('FileSearch — selected row', () => {
+  const OTHER: SearchEntry = { name: 'b.ts', path: 'src/b.ts', type: 'file' }
+
+  it('does not select a row that appears under a pointer at rest', () => {
+    index.cached = [FILE, OTHER]
+    const { onSelect, input } = renderSearch()
+    fireEvent.change(input, { target: { value: 'ts' } })
+    fireEvent.mouseEnter(document.querySelector('[data-search-result-idx="1"]')!)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSelect).toHaveBeenCalledWith(FILE)
+  })
+
+  it('opens the last row when the list became shorter than the selection', async () => {
+    index.cached = [FILE, OTHER]
+    let load!: (files: SearchEntry[]) => void
+    index.fetched = new Promise(resolve => { load = resolve })
+    const { onSelect, input } = renderSearch()
+    fireEvent.change(input, { target: { value: 'ts' } })
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    await act(async () => { load([FILE]) })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSelect).toHaveBeenCalledWith(FILE)
   })
 })
