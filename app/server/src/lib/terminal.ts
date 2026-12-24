@@ -484,10 +484,22 @@ export async function attachSession(sessionName: string, cols: number, rows: num
   return proc
 }
 
-export function releaseSession(proc: IPty): void {
+/** node-pty has these members, its types do not. */
+type PtyInternals = { destroy(): void; _writeStream?: { _writeQueue?: unknown[] } }
+const WRITE_CHECK_MS = 5
+const WRITE_CHECKS = 200
+
+/** Detach a PTY, after its last write. node-pty writes on another thread, to the number
+ *  of the fd: after a close, that number can belong to another socket or file. */
+export function releaseSession(proc: IPty, checksLeft = WRITE_CHECKS): void {
+  const internals = proc as IPty & PtyInternals
+  if (checksLeft > 0 && internals._writeStream?._writeQueue?.length) {
+    setTimeout(releaseSession, WRITE_CHECK_MS, proc, checksLeft - 1)
+    return
+  }
   // SIGHUP before destroy — faster child termination. node-pty's destroy()
   // queues SIGHUP behind its socket-close event, which on macOS occasionally
   // lags. Sending it directly shortens the window.
   try { proc.kill('SIGHUP') } catch { /* already dead */ }
-  ;(proc as IPty & { destroy(): void }).destroy() // node-pty has it, its types do not.
+  internals.destroy()
 }
