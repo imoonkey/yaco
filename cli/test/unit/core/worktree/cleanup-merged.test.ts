@@ -369,6 +369,28 @@ describe("worktree cleanup <slug>", () => {
     expectRefused("busy", /session worker works there.*--force/);
   });
 
+  it("names all the reasons, because --force goes past all of them", () => {
+    const dir = worktree("much");
+    write(join(dir, ".env"));
+    write(join(dir, "much.txt"), "edited\n");
+    expectRefused("much", /uncommitted or untracked files; has a local \.env file: \.env\..*--force.*not merged/);
+  });
+
+  it.each([
+    ["an untracked file that the git config hides", (dir: string) => {
+      git(repo, "config", "status.showUntrackedFiles", "no");
+      write(join(dir, "notes.md"));
+    }],
+    ["an edit that the index hides", (dir: string) => {
+      git(dir, "update-index", "--assume-unchanged", "hidden.txt");
+      write(join(dir, "hidden.txt"), "edited\n");
+    }],
+    ["a session state that cannot be read", () => session("broken", "{")],
+  ])("keeps %s, without --force", (_name, change) => {
+    change(mergedWorktree("hidden"));
+    expectRefused("hidden", /is kept: /);
+  });
+
   it("deletes other ignored files and a link to a shared .env", () => {
     const dir = mergedWorktree("plain");
     mkdirSync(inRoot(join(dir, "dist")));

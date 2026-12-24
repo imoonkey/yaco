@@ -1,8 +1,8 @@
 /** `yaco worktree cleanup <slug>` — remove worktree dir + branch.
  *
  *  Conservative by default: refuses to delete an unmerged branch (`git
- *  branch -d` semantics), and a worktree with a yaco session or with local
- *  files that git ignores (`keep-reasons.ts`). `--force` switches to `git worktree remove
+ *  branch -d` semantics), and a worktree with a yaco session, changes or local
+ *  files (`keep-reasons.ts`). `--force` switches to `git worktree remove
  *  --force` and `git branch -D`. Tolerant of partially-cleaned state
  *  (missing dir, missing branch) — each step is independent.
  *
@@ -14,7 +14,7 @@ import { existsSync, realpathSync } from "node:fs";
 
 import { CliError, ErrCode } from "../errors.ts";
 import { branchExists, resolveRepoRoot, runGit } from "./git.ts";
-import { localFilesReason, sessionReason } from "./keep-reasons.ts";
+import { changesReason, localFilesReason, sessionReason } from "./keep-reasons.ts";
 import { validateSlug } from "./slug.ts";
 import { worktreeBranch, worktreePath } from "./convention.ts";
 
@@ -84,9 +84,21 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
   return result;
 }
 
+/** Names all the reasons, because `--force` goes past all of them. */
 function assertNothingToKeep(worktreeDir: string): void {
-  const reason = sessionReason(worktreeDir) ?? localFilesReason(worktreeDir);
-  if (reason) throw new CliError(ErrCode.CONFLICT, `${worktreeDir} is kept: ${reason} — use --force to delete it`);
+  const reasons = [sessionReason, changesReason, localFilesReason].flatMap((find) => {
+    try {
+      return find(worktreeDir) ?? [];
+    } catch (error) {
+      return `cannot read its state: ${(error as Error).message}`;
+    }
+  });
+  if (reasons.length === 0) return;
+  throw new CliError(
+    ErrCode.CONFLICT,
+    `${worktreeDir} is kept: ${reasons.join("; ")}. End a session with \`yaco agent kill <name>\`, and move ` +
+      "the files that you need. --force deletes all of this, and also the commits that are not merged",
+  );
 }
 
 /** Commits on a detached HEAD go with the worktree, because no branch has them. */

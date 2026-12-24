@@ -16,7 +16,7 @@ import { isPathDescendantOrEqual } from "../agent/projection.ts";
 import { CliError, ErrCode } from "../errors.ts";
 import { worktreeBranch, worktreePath } from "./convention.ts";
 import { resolveRepoRoot, runGit } from "./git.ts";
-import { inspect, localFilesReason, sessionReason } from "./keep-reasons.ts";
+import { changesReason, inspect, localFilesReason, sessionReason } from "./keep-reasons.ts";
 
 export interface MergedRow {
   slug: string;
@@ -125,12 +125,8 @@ function evaluate(repoRoot: string, base: string, cwd: string, entry: Entry): Ve
     const session = sessionReason(entry.path);
     if (session) return keep(session);
 
-    // Explicit: `status.showUntrackedFiles=no` would hide the files of the user.
-    const status = inspect(["status", "--porcelain", "--untracked-files=all"], entry.path);
-    if (status) return keep("uncommitted or untracked files");
-    // `git status` does not show edits in these files, and `git worktree remove` neither.
-    const index = inspect(["ls-files", "-v", "-z"], entry.path).split("\0");
-    if (index.some((file) => /^[a-zS]/.test(file))) return keep("skip-worktree or assume-unchanged files");
+    const changes = changesReason(entry.path);
+    if (changes) return keep(changes);
 
     const local = localFilesReason(entry.path);
     if (local) return keep(local);

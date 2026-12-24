@@ -1,5 +1,5 @@
-/** What a worktree holds that its removal would destroy, and git does not look at.
- *  Both forms of `yaco worktree cleanup` keep the worktree for these reasons. */
+/** What a worktree holds that its removal would destroy. Git itself does not look at
+ *  all of it. Both forms of `yaco worktree cleanup` keep the worktree for these reasons. */
 
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -41,6 +41,14 @@ function sessionsIn(dir: string): string[] {
     .sort();
 }
 
+export function changesReason(dir: string): string | null {
+  // Explicit: `status.showUntrackedFiles=no` would hide the files of the user.
+  if (inspect(["status", "--porcelain", "--untracked-files=all"], dir)) return "uncommitted or untracked files";
+  // `git status` does not show edits in these files, and `git worktree remove` neither.
+  const index = inspect(["ls-files", "-v", "-z"], dir).split("\0");
+  return index.some((file) => /^[a-zS]/.test(file)) ? "skip-worktree or assume-unchanged files" : null;
+}
+
 /** Git deletes ignored files together with the worktree. These are worth a keep:
  *  a `.env*` file, a plan folder that is not the link to the shared one, and a
  *  repository of its own. Git lists that one as an entry with a slash at the end,
@@ -56,10 +64,8 @@ export function localFilesReason(dir: string): string | null {
     ignored.some((file) => file.startsWith(`${PLAN_DIR}/`)) || !inspect(["ls-files", "--", PLAN_DIR], dir)
   )) return "has a local plan folder";
   if (ignored.some((file) => file.endsWith("/") || basename(file) === "HEAD")) return "an ignored folder can be a git repository";
-  if (ignored.some((file) => file !== PLAN_DIR && !lstatSync(join(dir, file)).isSymbolicLink())) {
-    return "has a local .env file";
-  }
-  return null;
+  const env = ignored.find((file) => file !== PLAN_DIR && !lstatSync(join(dir, file)).isSymbolicLink());
+  return env === undefined ? null : `has a local .env file: ${env}`;
 }
 
 /** The physical path. For a folder that is gone, that of its nearest parent that exists.
