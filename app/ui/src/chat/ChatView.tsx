@@ -2,16 +2,16 @@
 // composer that types into the same tmux session. Key it by session.
 // -> See: doc/main/app/ui/chat-view.md
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { CornerDownLeft, SquareTerminal } from 'lucide-react'
+import { CornerDownLeft } from 'lucide-react'
 import { ApiError } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
-import type { AgentSession, BlockReason, SessionStatus } from '../types'
-import { setAgentView } from './agentView'
+import type { AgentSession, SessionStatus } from '../types'
 import { Composer } from './Composer'
 import { dictate } from './dictation'
 import { useImageDrop } from './images'
 import { MessageList } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
+import { PromptCard, UnsureAnswer } from './PromptCard'
 import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
 import { isAnswered, isCovered, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
@@ -22,12 +22,6 @@ import type { ChatVoice } from './VoiceTake'
 const CONFIRM_MS = 15_000
 const STOP_LOCK_MS = 3000
 const NO_ITEMS: ChatItem[] = []
-
-const BLOCK_TITLE: Record<BlockReason, string> = {
-  permission: 'Needs approval',
-  question: 'Has a question',
-  trust: 'Asks if you trust this folder',
-}
 
 /** Text can go to the agent. A `blocked` session must not get any: a send ends with
  *  Enter, and in a permission dialog Enter approves the request. */
@@ -51,7 +45,7 @@ export interface ChatViewProps {
 
 export function ChatView({ session, isMobile, visible, focused, voice, files }: ChatViewProps) {
   const { name, status } = session
-  const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held } = useChatSession(name)
+  const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, unsureAnswer } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
   const settle = useCallback((page: Transcript) => {
@@ -91,7 +85,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
     const id = nextId++
     setError(null)
     updateChatSession(name, s => ({
-      held: null, draft: '', images: [], imageError: null, sent: [...s.sent, { id, text: draft, images, state: 'sending', queued: working, logId: page.logId, after: page.end }],
+      held: null, unsureAnswer: null, draft: '', images: [], imageError: null, sent: [...s.sent, { id, text: draft, images, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
     /** What is open when the message itself has its answer. */
     const answered = (s: ChatSession) => {
@@ -178,7 +172,8 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
         )}
       {status === 'idle' && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
-        {status === 'blocked' && <BlockedCard session={session} />}
+        {status === 'blocked' && <PromptCard session={session} visible={visible} />}
+        {unsureAnswer !== null && status !== 'blocked' && <UnsureAnswer />}
         {alert && (
           <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>{alert}</p>
         )}
@@ -206,7 +201,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
           stopDisabled={!current || sending || stopping || stoppedAt === stateKey}
           disabled={disabled}
           sending={!current || sending || stopping}
-          placeholder={status === 'blocked' ? 'Answer in Terminal first' : 'Message'}
+          placeholder={status === 'blocked' ? 'Answer the agent first' : 'Message'}
           status={suggestion !== null && takeSuggestion
             ? <SuggestedReply text={suggestion} onTake={takeSuggestion} tabKey={!isMobile} />
             : <StatusLine session={session} working={working} reconnecting={failed && page !== null} />}
@@ -267,25 +262,5 @@ function SuggestedReply({ text, onTake, tabKey }: { text: string; onTake: () => 
       <span className="truncate">{text}</span>
       {tabKey && <kbd className="shrink-0 px-1 text-ui-sm font-medium">Tab</kbd>}
     </button>
-  )
-}
-
-function BlockedCard({ session }: { session: AgentSession }) {
-  return (
-    <div role="alert" className="chat-blocked flex items-center gap-3 px-3 py-2.5">
-      <div className="flex-1 min-w-0">
-        <p className="text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>
-          {session.blockReason ? BLOCK_TITLE[session.blockReason] : 'Waits for you'}
-        </p>
-        {session.notice && <p className="chat-blocked-notice text-ui-md" style={{ color: 'var(--sol-text)' }}>{session.notice}</p>}
-      </div>
-      <button
-        type="button"
-        onClick={() => setAgentView('terminal')}
-        className="chat-primary-button shrink-0 inline-flex items-center gap-1.5 px-3 h-8 text-ui-md font-medium cursor-pointer"
-      >
-        <SquareTerminal size={14} aria-hidden="true" /> Open Terminal
-      </button>
-    </div>
   )
 }

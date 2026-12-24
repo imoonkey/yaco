@@ -166,11 +166,11 @@ function parseYacoEnvelope(raw: string, what: string): unknown {
 /** The `{ok:false,error:...}` line a `--json` failure writes to stderr, or null
  *  when the tail is not one. Separate from its caller so that a tail which does
  *  not parse is the only thing its `catch` can absorb. */
-function parseFailureEnvelope(tail: string): { code: string; message: string } | null {
+function parseFailureEnvelope(tail: string): { code: string; message: string; details?: unknown } | null {
   try {
-    const parsed = JSON.parse(tail) as { ok?: boolean; error?: { code?: string; message?: string } }
+    const parsed = JSON.parse(tail) as { ok?: boolean; error?: { code?: string; message?: string; details?: unknown } }
     if (parsed && parsed.ok === false && parsed.error?.message) {
-      return { code: parsed.error.code ?? 'INTERNAL', message: parsed.error.message }
+      return { code: parsed.error.code ?? 'INTERNAL', message: parsed.error.message, details: parsed.error.details }
     }
   } catch { /* not JSON */ }
   return null
@@ -181,11 +181,13 @@ export class YacoCommandError extends Error {
   readonly code: string
   /** The message of the CLI, without the command around it. */
   readonly reason: string
+  readonly details: unknown
 
-  constructor(what: string, failure: { code: string; message: string }) {
+  constructor(what: string, failure: { code: string; message: string; details?: unknown }) {
     super(`yaco ${what} failed [${failure.code}]: ${failure.message}`)
     this.code = failure.code
     this.reason = failure.message
+    this.details = failure.details
   }
 }
 
@@ -272,6 +274,19 @@ export async function interruptAgentSession(handle: string): Promise<boolean> {
     'agent interrupt',
   )
   return (data as { interrupted: boolean }).interrupted
+}
+
+/** Answer the question on the screen of a session via `yaco agent answer`, which checks
+ *  both. True when this answer had already gone out. */
+export async function answerAgentSession(handle: string, request: { id: unknown; answers: unknown }): Promise<boolean> {
+  validateSessionName(handle)
+  const data = await runYacoAgentJson(
+    ['agent', 'answer', handle, '--stdin', '--json'],
+    YACO_AGENT_SEND_TIMEOUT_MS,
+    'agent answer',
+    JSON.stringify(request),
+  )
+  return (data as { already?: boolean }).already === true
 }
 
 /** Capture the last `lines` lines of an agent session's tmux pane,

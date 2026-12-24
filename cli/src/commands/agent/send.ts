@@ -2,7 +2,8 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { assertInputOpen, inputTarget, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box.ts";
 import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
-import { readState, writeState } from "../../lib/core/agent/session-state.ts";
+import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
+import { readState, updateState } from "../../lib/core/agent/session-state.ts";
 import { validateName, setStatus, type SessionState, type SessionStatus } from "../../lib/core/agent/model.ts";
 
 export interface SendOptions {
@@ -62,17 +63,22 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
  *  a flip would hide a real "needs you" state. */
 function writeProcessingHint(before: SessionState): SessionState | null {
   if (before.status !== "idle" && before.blockReason !== "question") return null;
-  const hint = { ...before };
-  setStatus(hint, "processing");
-  writeState(hint);
-  return hint;
+  return updateState(before, (current) => {
+    if (current.statusEnteredAt !== before.statusEnteredAt || current.status !== before.status) return null; // A hook knows better.
+    // One message can answer only the first of several questions: the hook says when the
+    // dialog is gone.
+    if (readOpenPromptsSync(current.handle, current.createdAt).open.length > 0) return null;
+    const hint = { ...current };
+    setStatus(hint, "processing");
+    return hint;
+  });
 }
 
 /** Take the hint back, unless the session or a hook wrote a newer status meanwhile. */
 function revertHint(before: SessionState, hint: SessionState): void {
   if (!hasSession(hint.handle)) return;
-  const current = readState(hint.handle); // Last: a hook can write while tmux answers.
-  if (current?.createdAt !== hint.createdAt || current.statusEnteredAt !== hint.statusEnteredAt) return;
   const { status, statusEnteredAt, blockReason, idleReason, notice } = before;
-  writeState({ ...current, status, statusEnteredAt, blockReason, idleReason, notice });
+  updateState(hint, (current) => (current.statusEnteredAt === hint.statusEnteredAt
+    ? { ...current, status, statusEnteredAt, blockReason, idleReason, notice }
+    : null));
 }

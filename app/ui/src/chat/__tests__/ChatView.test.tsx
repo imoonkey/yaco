@@ -12,7 +12,7 @@ import { dictate } from '../dictation'
 import { getChatSession, updateChatSession } from '../sessionStore'
 import type { ChatItem, ChatPage } from '../transcript'
 
-const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadUrl: (name: string) => `/u/${name}` }))
+const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadUrl: (name: string) => `/u/${name}` }))
 vi.mock('../../hooks/useApi', () => api)
 
 const signals = vi.hoisted(() => new Set<(event: { data: string }) => void>())
@@ -72,13 +72,14 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   })
-  updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, stoppedAt: null, stopping: false, held: null }))
+  updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, stoppedAt: null, stopping: false, held: null, choices: {}, unsureAnswer: null }))
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
   api.sendToSession.mockReset().mockResolvedValue(undefined)
   api.uploadImage.mockReset().mockImplementation(async (file: File) => `srv-${file.name}`)
   api.interruptSession.mockReset().mockResolvedValue({ inputHeld: false })
   api.fetchSuggestion.mockReset().mockResolvedValue(null)
+  api.fetchPrompt.mockReset().mockResolvedValue(null)
   api.fetchComposerCatalog.mockReset().mockResolvedValue({ skillPrefix: '/', filePrefix: '@', commands: [], skills: [] })
   api.fetchSessionFiles.mockReset().mockResolvedValue([])
 })
@@ -99,6 +100,34 @@ describe('session status', () => {
     expect(screen.getByText('Bash: rm -rf build')).toBeTruthy()
     fireEvent.click(button('Open Terminal'))
     expect(localStorage.getItem('yaco-agent-view')).toBe('terminal')
+  })
+  it('says that an answer is not certain also when its question is gone, until the next message', async () => {
+    let fail = (_: unknown) => {}
+    api.answerPrompt.mockReset().mockReturnValue(new Promise((_, reject) => { fail = reject }))
+    api.fetchPrompt.mockResolvedValue({
+      id: 'p1', answerable: true, questions: [{ header: 'Size', question: 'Which size?', options: [{ label: 'Large', description: '' }], multiSelect: false }],
+    })
+    const { update } = mount({ status: 'blocked', blockReason: 'question' })
+    await tick(700)
+    fireEvent.click(screen.getByRole('radio', { name: 'Large' }))
+    fireEvent.click(button('Send answer'))
+    update({ status: 'processing' })
+    fail(new ApiError(500, { error: 'Not confirmed. Check Terminal.', unknown: true }))
+    await tick()
+    const warning = () => screen.queryByText(/not certain that your answer arrived/)
+    expect(warning()).toBeTruthy()
+    // The next question does not hide it, and one that is still open says it itself.
+    update({ status: 'blocked', blockReason: 'question' })
+    await tick()
+    expect(warning()).toBeNull()
+    api.fetchPrompt.mockResolvedValue({ id: 'p2', answerable: true, questions: [] })
+    await tick(2000)
+    expect(warning()).toBeTruthy()
+    update({ status: 'processing' })
+    type('go on')
+    enter()
+    await tick()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
   it.each([['starting', 'Starting…'], ['crashed', 'Crashed (exit 3)']] as const)('%s disables the composer', async (status, text) => {
     mount({ status, exitCode: 3 })

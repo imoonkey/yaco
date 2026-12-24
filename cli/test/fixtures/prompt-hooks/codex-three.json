@@ -1,0 +1,49 @@
+{
+ "questions": [
+  {
+   "header": "Layout",
+   "id": "layout",
+   "question": "请选择设置页面的布局方式：你希望我用两栏布局（左边是分区列表，右边是字段）还是一个可以滚动的长页面？",
+   "options": [
+    {
+     "label": "两栏布局，左边有列表",
+     "description": "左边显示所有分区的列表，右边显示当前分区的字段，适合大屏幕"
+    },
+    {
+     "label": "One `long` page",
+     "description": "All **fields** in one column that scrolls, read-only at first"
+    }
+   ]
+  },
+  {
+   "header": "Extras",
+   "id": "extras",
+   "question": "Which extras?",
+   "options": [
+    {
+     "label": "Lid",
+     "description": "D"
+    },
+    {
+     "label": "Bag",
+     "description": "B"
+    }
+   ]
+  },
+  {
+   "header": "Size",
+   "id": "size",
+   "question": "Which size?",
+   "options": [
+    {
+     "label": "Small",
+     "description": "S"
+    },
+    {
+     "label": "Large",
+     "description": "L"
+    }
+   ]
+  }
+ ]
+}

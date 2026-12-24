@@ -1,7 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync, statSync } from "fs";
 import { join } from "path";
 import { sessionsDir } from "../paths/yaco-home.ts";
+import { withLockSync } from "../task/lock.ts";
 import type { SessionState } from "./model.ts";
+import { deletePrompts, movePrompts } from "./prompt-store.ts";
+import { promptsRoot } from "./prompts.ts";
 
 export type { SessionState, SessionStatus } from "./model.ts";
 
@@ -17,6 +20,8 @@ function sessionsRoot(): string {
 
 const STALE_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
 const PROCESSING_RECHECK_MS = 15 * 1000;
+const STATE_LOCK_TIMEOUT_MS = 2000;
+const STATE_LOCK_POLL_MS = 5;
 
 export function stateDir(): string {
   return sessionsRoot();
@@ -31,12 +36,36 @@ export function ensureStateDir(): void {
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
 }
 
+/** Call it under the state lock. */
 export function writeState(state: SessionState): void {
   ensureStateDir();
   const path = statePath(state.handle);
   const tmpPath = `${path}.${process.pid}.tmp`;
   writeFileSync(tmpPath, JSON.stringify(state));
   renameSync(tmpPath, path);
+}
+
+/** One writer at a time for the state and the prompt records of a session, over all
+ *  processes. Read, change and write inside `fn`, and never wait there. A caller that
+ *  also needs the send lock takes that one first. */
+export function withStateLock<T>(handle: string, fn: () => T): T {
+  return withLockSync(join(sessionsRoot(), `.state-${handle}`), fn, {
+    timeoutMs: STATE_LOCK_TIMEOUT_MS, pollMs: STATE_LOCK_POLL_MS, command: "yaco agent state",
+  });
+}
+
+/** Change the state of this same session under its lock, and return what was written.
+ *  Null when the session was replaced or is gone, or when `change` returns null. */
+export function updateState(
+  { handle, createdAt }: Pick<SessionState, "handle" | "createdAt">,
+  change: (current: SessionState) => SessionState | null,
+): SessionState | null {
+  return withStateLock(handle, () => {
+    const current = readState(handle);
+    const next = current?.createdAt === createdAt ? change(current) : null;
+    if (next) writeState(next);
+    return next;
+  });
 }
 
 export function readState(handle: string): SessionState | null {
@@ -49,10 +78,32 @@ export function readState(handle: string): SessionState | null {
   }
 }
 
+/** Call it under the state lock. */
 export function deleteState(handle: string): void {
   const path = statePath(handle);
   if (existsSync(path)) unlinkSync(path);
+  deletePrompts(handle);
   cleanupBreadcrumbs(handle);
+}
+
+/** A state without a process is this young while its start creates the tmux session. */
+const START_GRACE_MS = 10_000;
+
+/** A cleanup must keep a crash that nobody saw, and a session that is just starting. */
+const isKeptByCleanup = ({ status, pid, createdAt }: SessionState) =>
+  status === "crashed" || (pid === 0 && Date.now() - Date.parse(createdAt) < START_GRACE_MS);
+
+/** Delete the state of this same session, and never of a later one that took its name. */
+export function deleteSession(
+  { handle, createdAt }: Pick<SessionState, "handle" | "createdAt">,
+  { cleanup = false } = {},
+): void {
+  withStateLock(handle, () => {
+    const current = readState(handle);
+    if (current && current.createdAt !== createdAt) return;
+    if (cleanup && current && isKeptByCleanup(current)) return;
+    deleteState(handle); // Also with no state file: the wrapper deletes only that one.
+  });
 }
 
 /** Where the wrapper's EXIT trap leaves what the pane held when the session
@@ -109,8 +160,14 @@ function cleanupBreadcrumbs(handle: string): void {
   } catch { /* best effort */ }
 }
 
-/** Remove breadcrumbs whose target state file no longer exists (post-crash cleanup). */
-export function cleanupOrphanBreadcrumbs(): void {
+/** Remove prompts and breadcrumbs whose state file no longer exists: a clean exit
+ *  deletes only the state file, and a crash leaves them too. */
+export function cleanupOrphans(): void {
+  if (existsSync(promptsRoot())) {
+    for (const handle of readdirSync(promptsRoot())) {
+      withStateLock(handle, () => { if (!existsSync(statePath(handle))) deletePrompts(handle); });
+    }
+  }
   const dir = sessionsRoot();
   if (!existsSync(dir)) return;
   try {
@@ -129,6 +186,15 @@ export function cleanupOrphanBreadcrumbs(): void {
   } catch { /* best effort */ }
 }
 
+/** The name that the last session with this one was renamed to. */
+function renamedTo(handle: string): string | null {
+  try {
+    return readFileSync(join(sessionsRoot(), `.renamed-${handle}`), "utf-8").trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Resolve a possibly-stale handle to its current name by following the
  *  `.renamed-<old>` breadcrumb chain. A renamed parent process keeps the old
  *  handle in its env (env can't be mutated post-rename), so start capture walks
@@ -138,26 +204,30 @@ export function cleanupOrphanBreadcrumbs(): void {
  *  even if a stale breadcrumb of the same name lingers from a reused name).
  *  Bounded by a visited set so a breadcrumb cycle cannot loop forever. */
 export function resolveRenamedHandle(handle: string): string {
-  const dir = sessionsRoot();
   let current = handle;
   const visited = new Set<string>();
   while (!visited.has(current)) {
     visited.add(current);
     if (existsSync(statePath(current))) return current;
-    const crumb = join(dir, `.renamed-${current}`);
-    if (!existsSync(crumb)) break;
-    try {
-      const next = readFileSync(crumb, "utf-8").trim();
-      if (!next || visited.has(next)) break;
-      current = next;
-    } catch {
-      break;
-    }
+    const next = renamedTo(current);
+    if (!next || visited.has(next)) break;
+    current = next;
   }
   return current;
 }
 
-/** Rename a session's state file and update its contents. */
+/** The state of this same session now, also when it was renamed and another one has its old
+ *  name. */
+export function followSession({ handle, createdAt }: Pick<SessionState, "handle" | "createdAt">): SessionState | null {
+  const isSame = (state: SessionState | null) => state?.createdAt === createdAt;
+  const held = readState(handle);
+  if (isSame(held)) return held;
+  const newName = renamedTo(handle);
+  const moved = newName === null ? null : readState(newName);
+  return isSame(moved) ? moved : null;
+}
+
+/** Rename a session's state file and update its contents. Call it under both state locks. */
 export function renameState(
   oldHandle: string,
   newHandle: string,
@@ -170,10 +240,7 @@ export function renameState(
   // deletes old file between tmux rename and state rename, leaving no file.
   state.handle = newHandle;
   writeState(state);
-
-  // Delete old file (may already be gone if GC raced us — that's fine)
-  const oldPath = statePath(oldHandle);
-  if (existsSync(oldPath)) unlinkSync(oldPath);
+  movePrompts(oldHandle, newHandle);
 
   // Update breadcrumbs so any stale handle resolves to newHandle. Chain-safe:
   // if A→B was renamed and now B→C, A's breadcrumb (target B) must be rewritten
@@ -194,6 +261,11 @@ export function renameState(
     // left by a prior session that reused this name.
     writeFileSync(join(dir, `.renamed-${oldHandle}`), newHandle);
   } catch { /* best effort */ }
+
+  // Last, so that a reader without the lock finds the old file or the breadcrumb. It may
+  // already be gone if GC raced us — that's fine.
+  const oldPath = statePath(oldHandle);
+  if (existsSync(oldPath)) unlinkSync(oldPath);
 }
 
 /** Rewrite live child sessions' `parentSession` from oldHandle to newHandle.
@@ -208,11 +280,10 @@ export function rewriteChildParentSessions(
 ): string[] {
   const rewritten: string[] = [];
   for (const handle of listStateHandles()) {
-    const state = readState(handle);
-    if (!state || state.parentSession !== oldHandle) continue;
-    state.parentSession = newHandle;
-    writeState(state);
-    rewritten.push(state.handle);
+    const child = readState(handle);
+    if (child?.parentSession !== oldHandle) continue;
+    updateState(child, (state) => ({ ...state, parentSession: newHandle }));
+    rewritten.push(handle);
   }
   return rewritten;
 }

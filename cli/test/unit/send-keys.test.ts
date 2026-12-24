@@ -29,7 +29,7 @@ const PASTED = ["load-buffer", "paste-buffer", "load-buffer", "paste-buffer", "d
 it("looks before each paste and before the Enter", () => {
   const looks: [boolean, number][] = [];
   sendKeys("fake", "one\ntwo", (pasted) => { looks.push([pasted, calls().length]); });
-  expect(looks).toEqual([[false, 0], [true, 2], [true, 5]]);
+  expect(looks).toEqual([[false, 1], [true, 3], [true, 5]]);
   expect(calls()).toEqual([...PASTED, "send-keys"]);
 });
 
@@ -43,7 +43,7 @@ it("presses no Enter when the last look throws", () => {
 it("pastes nothing more when a look throws", () => {
   expect(() => sendKeys("fake", "one\ntwo", (pasted) => { if (pasted) throw new Error("a dialog opened"); }))
     .toThrow("a dialog opened");
-  expect(calls()).toEqual(["load-buffer", "paste-buffer", "delete-buffer"]);
+  expect(calls()).toEqual(["load-buffer", "paste-buffer", "load-buffer", "delete-buffer"]);
 });
 
 it("looks before each image too, and pastes a path as one", () => {

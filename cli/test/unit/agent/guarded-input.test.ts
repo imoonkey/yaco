@@ -63,7 +63,7 @@ exit 0
 });
 afterEach(() => {
   process.env = { ...ENV };
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); // A queued helper can still write there.
 });
 
 /** The arguments of the detached helper. Wait for it: it writes into the test folder. */

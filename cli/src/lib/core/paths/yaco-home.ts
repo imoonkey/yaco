@@ -30,6 +30,11 @@ export function sessionsDir(): string {
   return join(getYacoHome(), "sessions");
 }
 
+/** ${YACO_HOME}/prompts — the open question or permission request of each agent. */
+export function promptsDir(): string {
+  return join(getYacoHome(), "prompts");
+}
+
 /** ${YACO_HOME}/agent/origins — durable per-provider-session origin records. */
 export function originsDir(): string {
   return join(getYacoHome(), "agent", "origins");
