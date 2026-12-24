@@ -3,6 +3,7 @@ import { X, GitBranch } from 'lucide-react'
 import { browseDirs, addProject } from '../hooks/useApi'
 import { DialogShell } from './DialogShell'
 import { errorText } from '../lib/apiError'
+import { store } from '../lib/storage'
 import type { BrowseEntry } from '../hooks/useApi'
 
 const STORAGE_KEY = 'yaco-last-browse-dir'
@@ -19,7 +20,7 @@ function getInitialPath(): string {
 function saveLastDir(path: string) {
   const lastSlash = path.lastIndexOf('/')
   if (lastSlash > 0) {
-    localStorage.setItem(STORAGE_KEY, path.slice(0, lastSlash + 1))
+    store(STORAGE_KEY, path.slice(0, lastSlash + 1))
   }
 }
 

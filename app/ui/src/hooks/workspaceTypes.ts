@@ -90,9 +90,9 @@ export type EditorView = {
 }
 
 /** The single focused pane. `kind` generalizes the old `focusTarget`; `instanceId`
- *  is meaningful for editor/terminal and otherwise equals the kind. `passive`: a
- *  session ended and no act of the user came after it, so a terminal that this
- *  brings to the front leaves the keyboard focus in an input. */
+ *  is meaningful for editor/terminal and otherwise equals the kind. `passive`: the
+ *  page loaded or a session ended, and no act of the user came after it, so a terminal
+ *  that this brings to the front leaves the keyboard focus in an input. */
 export type FocusedPane = { kind: FocusTarget; instanceId: string; passive?: true }
 
 export type PersistedState = {

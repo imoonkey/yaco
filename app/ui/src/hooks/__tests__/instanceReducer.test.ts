@@ -442,7 +442,7 @@ describe('BIND_TERMINAL / buildInstanceState', () => {
       activeGroupId: 'gone',
     })
     expect(s.editorMru).toEqual(['editor']) // ghost dropped
-    expect(s.focusedPane).toEqual({ kind: 'editor', instanceId: 'editor' })
+    expect(s.focusedPane).toEqual({ kind: 'editor', instanceId: 'editor', passive: true })
     expect(s.activeGroupId).toBe('group:1') // 'gone' clamped to the live group
   })
 })
@@ -494,5 +494,16 @@ describe('SET_TAB_VIEW — per-tab view is independent + normalized', () => {
     s = instanceReducer(s, { type: 'MOVE_TAB', fromGroupId: 'group:1', instanceId: 'e1', toGroupId: 'group:2', toIndex: 1, protectedPaths: NO_PROTECT })
     expect(groupOf(s.panelLayout.desktop, 'e1')).toBe('group:2') // moved
     expect(viewOf(s, 'e1').previewMode).toBe('preview')          // view survived the move
+  })
+})
+
+describe('the workspace focus after a load', () => {
+  const layout = twoGroups([editor('editor:1', 'a.ts')], [{ instanceId: 'terminal', kind: 'terminal' }])
+  it.each([
+    ['group:1', { kind: 'editor', instanceId: 'editor:1', passive: true }],
+    ['group:2', { kind: 'terminal', instanceId: 'terminal', passive: true }],
+  ])('is the active tab of the active group (%s)', (activeGroupId, focusedPane) => {
+    const state = makeState({ layout, activeGroupId, editorMru: ['editor:1'], terminalMru: ['terminal'] })
+    expect(state.focusedPane).toEqual(focusedPane)
   })
 })

@@ -41,3 +41,26 @@ test('a file that never loads gives a message and no blank page', async ({ page 
   await page.waitForTimeout(1500)
   expect(missing).toBe(2) // One reload, and no loop.
 })
+
+test.describe('the parts that load ahead', () => {
+  const PARTS = ['ChatView', 'MarkdownPreview']
+  const partOf = (url: string) => PARTS.find(part => url.includes(`/assets/${part}-`))
+
+  test('are there before the first use', async ({ page }) => {
+    const loaded = new Set<string>()
+    page.on('requestfinished', request => { const part = partOf(request.url()); if (part) loaded.add(part) })
+    await page.goto('/')
+    await expect.poll(() => [...loaded].sort(), { timeout: 15_000 }).toEqual(PARTS)
+  })
+
+  test('do not load the page again when they fail', async ({ page }) => {
+    let documents = 0
+    const failed: string[] = []
+    page.on('request', request => { if (request.isNavigationRequest()) documents++ })
+    await page.route(url => partOf(url.href) !== undefined, route => { failed.push(partOf(route.request().url())!); return route.abort() })
+    await page.goto('/')
+    await expect.poll(() => new Set(failed).size, { timeout: 15_000 }).toBe(2)
+    await page.waitForTimeout(1000)
+    expect(documents).toBe(1)
+  })
+})

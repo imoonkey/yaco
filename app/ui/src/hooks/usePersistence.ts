@@ -1,4 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
+import { toast } from 'sonner'
+import { store } from '../lib/storage'
 import {
   type PersistedState,
   type PersistedDraftsByWorktree,
@@ -367,12 +369,6 @@ export function loadDraftsByWorktree(project: string, projectPath: string): Pers
 
 // --- Save helpers ---
 
-export function saveLayout(project: string, state: PersistedState): void {
-  try {
-    localStorage.setItem(layoutKey(project), JSON.stringify(state))
-  } catch { /* layout is tiny — quota should never be an issue */ }
-}
-
 /** Drop empty buckets so the persisted record never grows a key for a worktree with
  *  no live drafts. */
 function pruneEmptyBuckets(record: PersistedDraftsByWorktree): PersistedDraftsByWorktree {
@@ -383,28 +379,88 @@ function pruneEmptyBuckets(record: PersistedDraftsByWorktree): PersistedDraftsBy
   return out
 }
 
-function saveDrafts(project: string, record: PersistedDraftsByWorktree): void {
-  const pruned = pruneEmptyBuckets(record)
-  try {
-    localStorage.setItem(draftsKey(project), JSON.stringify(pruned))
-  } catch (err) {
-    if (!(err instanceof DOMException && err.name === 'QuotaExceededError')) return
-    // Evict the oldest (bucket, path) entries across ALL worktrees until it fits.
-    const entries = Object.entries(pruned).flatMap(([key, files]) =>
-      Object.entries(files).map(([path, entry]) => ({ key, path, entry })),
-    ).sort((a, b) => a.entry.updatedAt - b.entry.updatedAt)
-    while (entries.length > 0) {
-      entries.shift()
-      const rebuilt: PersistedDraftsByWorktree = {}
-      for (const { key, path, entry } of entries) (rebuilt[key] ??= {})[path] = entry
-      try {
-        localStorage.setItem(draftsKey(project), JSON.stringify(pruneEmptyBuckets(rebuilt)))
-        return
-      } catch { continue }
+type DraftId = { key: string; path: string }
+type StoredDraft = DraftId & { entry: PersistedDraftEntry }
+
+/** The longest value up to `max` characters that the browser takes for `key`. */
+function storageRoom(key: string, max: number): number {
+  let fits = 0
+  let tooLong = max
+  while (tooLong - fits > Math.max(1, max / 1000)) {
+    const size = Math.floor((fits + tooLong) / 2)
+    try {
+      localStorage.setItem(key, 'x'.repeat(size))
+      fits = size
+    } catch {
+      tooLong = size
     }
-    // All evicted — persist empty so next load doesn't restore stale data.
-    try { localStorage.setItem(draftsKey(project), JSON.stringify({})) } catch { /* noop */ }
   }
+  return fits
+}
+
+/** Write the record. When the storage is full, keep what fits: unsaved text before scroll
+ *  positions, and the newest first. Returns the entries that did not fit. */
+function saveDrafts(project: string, record: PersistedDraftsByWorktree): StoredDraft[] {
+  const pruned = pruneEmptyBuckets(record)
+  const all = JSON.stringify(pruned)
+  if (store(draftsKey(project), all)) return []
+
+  let room = storageRoom(draftsKey(project), all.length)
+  const kept: StoredDraft[] = []
+  const dropped: StoredDraft[] = []
+  const entries = Object.entries(pruned)
+    .flatMap(([key, files]) => Object.entries(files).map(([path, entry]) => ({ key, path, entry })))
+    .sort((a, b) => Number(b.entry.draft != null) - Number(a.entry.draft != null) || b.entry.updatedAt - a.entry.updatedAt)
+  for (const draft of entries) {
+    const size = JSON.stringify({ [draft.key]: { [draft.path]: draft.entry } }).length
+    if (size > room) { dropped.push(draft); continue }
+    room -= size
+    kept.push(draft)
+  }
+  while (!store(draftsKey(project), JSON.stringify(withChanges({}, kept))) && kept.length > 0) dropped.push(kept.pop()!)
+  return dropped
+}
+
+type DraftChange = DraftId & { entry: PersistedDraftEntry | undefined }
+
+/** A copy of the record with these entries; no `entry` removes one. */
+function withChanges(record: PersistedDraftsByWorktree, changes: DraftChange[]): PersistedDraftsByWorktree {
+  const out = { ...record }
+  for (const { key, path, entry } of changes) {
+    const { [path]: _, ...rest } = out[key] ?? {}
+    out[key] = entry ? { ...rest, [path]: entry } : rest
+  }
+  return out
+}
+
+const without = (record: PersistedDraftsByWorktree, ids: DraftId[]) =>
+  withChanges(record, ids.map(id => ({ ...id, entry: undefined })))
+
+/** What changed in this window between two snapshots, for the stored record. The text and
+ *  the scroll position count apart: a scroll here must not write the old text of this
+ *  window over what another one typed. */
+function draftChanges(
+  from: PersistedDraftsByWorktree, to: PersistedDraftsByWorktree, stored: PersistedDraftsByWorktree,
+): DraftChange[] {
+  return Object.keys(to).flatMap(key => Object.keys({ ...from[key], ...to[key] }).flatMap(path => {
+    const old: PersistedDraftEntry | undefined = from[key]?.[path]
+    const now: PersistedDraftEntry | undefined = to[key][path]
+    const there: PersistedDraftEntry | undefined = stored[key]?.[path]
+    const draft = now?.draft ?? null
+    // A new revision of the file alone goes only to the same text.
+    const newText = draft !== (old?.draft ?? null)
+      || (draft !== null && now?.baseRevision !== old?.baseRevision && there?.draft === draft)
+    const newLine = (now?.viewportLine ?? 1) !== (old?.viewportLine ?? 1)
+    if (!newText && !newLine) return []
+    const text = newText ? now : there
+    const entry = {
+      draft: text?.draft ?? null,
+      baseRevision: text?.baseRevision ?? null,
+      viewportLine: (newLine ? now : there)?.viewportLine ?? 1,
+      updatedAt: text?.updatedAt ?? now?.updatedAt ?? 0,
+    }
+    return [{ key, path, entry: entry.draft !== null || entry.viewportLine > 1 ? entry : undefined }]
+  }))
 }
 
 /**
@@ -425,16 +481,16 @@ function saveDrafts(project: string, record: PersistedDraftsByWorktree): void {
  * (The legacy primary `{ files }` blob shares the new record's key, so the merged
  *  write overwrites it in place — no separate key to retire, no resurrection path.)
  */
-export function commitDraftMigration(project: string, base: PersistedDraftsByWorktree): void {
+export function commitDraftMigration(project: string, base: PersistedDraftsByWorktree): StoredDraft[] {
   const prefix = `${draftsKey(project)}:wt:`
   const legacyKeys: string[] = []
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i)
     if (key && key.startsWith(prefix)) legacyKeys.push(key)
   }
-  if (legacyKeys.length === 0) return
+  if (legacyKeys.length === 0) return []
   for (const key of legacyKeys) localStorage.removeItem(key)
-  saveDrafts(project, base)
+  return saveDrafts(project, base)
 }
 
 // --- Hook ---
@@ -443,7 +499,7 @@ export function commitDraftMigration(project: string, base: PersistedDraftsByWor
  * Two-phase persistence hook.
  * Phase 1: returns initialLayout + initialDraftsByWorktree synchronously at mount.
  * Phase 2: call bindSnapshots() after state hooks are created to enable
- *          debounced saves and synchronous beforeunload/unmount flush.
+ *          debounced saves and a synchronous flush at pagehide, hide and unmount.
  *
  * `projectPath` is the project root's absolute path — the primary worktree's bucket
  * key and the base for resolving legacy `:wt:<slug>` → abspath during migration.
@@ -456,17 +512,30 @@ export function usePersistence(projectName: string, projectPath: string) {
   const [initialLayout] = useState(() => loadPersistedState(projectName))
 
   // Migrate-on-mount: the full drafts record (legacy keys folded in) is BOTH the seed
-  // `useFileState` restores every bucket from AND the base every flush overlays its
-  // live buckets onto — so a background or migrated-but-unvisited bucket is never
-  // clobbered by an active-only save. Computed once, synchronously, before any save
-  // can run: the r2 first-save data-loss gate.
+  // `useFileState` restores every bucket from AND the first snapshot that a flush
+  // compares with. Computed once, synchronously, before any save can run: the r2
+  // first-save data-loss gate.
   const [initialDraftsByWorktree] = useState(() => loadDraftsByWorktree(projectName, projectPath))
-  const draftsBaseRef = useRef(initialDraftsByWorktree)
+  /** The drafts of this window at its last save. */
+  const savedDraftsRef = useRef(initialDraftsByWorktree)
+  const lostTextRef = useRef<string[]>([])
+  const noteSaved = useCallback((drafts: PersistedDraftsByWorktree, dropped: StoredDraft[]) => {
+    // What did not fit counts as not saved, so the next flush tries it again.
+    savedDraftsRef.current = without(drafts, dropped)
+    const lostText = dropped.filter(({ entry }) => entry.draft !== null).map(({ path }) => path)
+    if (lostText.some(path => !lostTextRef.current.includes(path))) {
+      toast.error(`The browser storage is full. Save ${lostText.join(', ')}, or a reload loses the changes.`, { id: 'drafts-full' })
+    }
+    lostTextRef.current = lostText
+  }, [])
+  /** The layout of this window at its last save. */
+  const savedLayoutRef = useRef<string | null>(null)
 
   // Commit the migration once at mount: persist the merged base and retire the legacy
   // per-worktree keys so an emptied-then-pruned bucket can never resurrect from them.
   useEffect(() => {
-    commitDraftMigration(projectName, draftsBaseRef.current)
+    const dropped = commitDraftMigration(projectName, initialDraftsByWorktree)
+    if (dropped.length > 0) noteSaved(initialDraftsByWorktree, dropped)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -479,20 +548,22 @@ export function usePersistence(projectName: string, projectPath: string) {
   const layoutSnapshotRef = useRef<(() => PersistedState) | null>(null)
   const draftsSnapshotRef = useRef<(() => PersistedDraftsByWorktree) | null>(null)
 
+  // Another window can show the same project, so a flush writes only what changed here:
+  // a window without a change must not overwrite the work of the other one.
   const flushLayout = useCallback(() => {
-    if (layoutSnapshotRef.current) {
-      saveLayout(projectRef.current, layoutSnapshotRef.current())
-    }
+    if (!layoutSnapshotRef.current) return
+    const layout = JSON.stringify(layoutSnapshotRef.current())
+    if (layout === savedLayoutRef.current) return
+    if (store(layoutKey(projectRef.current), layout)) savedLayoutRef.current = layout
   }, [])
 
   const flushDrafts = useCallback(() => {
     if (!draftsSnapshotRef.current) return
-    // Overlay the live (visited) buckets onto the migrated base, so unvisited and
-    // background-worktree buckets survive every save. The merge becomes the new base.
-    const merged = { ...draftsBaseRef.current, ...draftsSnapshotRef.current() }
-    draftsBaseRef.current = merged
-    saveDrafts(projectRef.current, merged)
-  }, [])
+    const drafts = draftsSnapshotRef.current()
+    const stored = loadDraftsByWorktree(projectRef.current, projectPath)
+    const changes = draftChanges(savedDraftsRef.current, drafts, stored)
+    if (changes.length > 0) noteSaved(drafts, saveDrafts(projectRef.current, withChanges(stored, changes)))
+  }, [projectPath, noteSaved])
 
   // Debounce timers
   const layoutTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -508,14 +579,20 @@ export function usePersistence(projectName: string, projectPath: string) {
     draftsTimer.current = setTimeout(flushDrafts, 500)
   }, [flushDrafts])
 
-  // Synchronous flush on page unload
+  // Synchronous flush when the page unloads or goes to the background. A phone can end a
+  // page in the background without another event.
   useEffect(() => {
-    const onBeforeUnload = () => {
+    const flush = () => {
       flushLayout()
       flushDrafts()
     }
-    window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flush() }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [flushLayout, flushDrafts])
 
   // Synchronous flush on unmount + timer cleanup
@@ -532,6 +609,7 @@ export function usePersistence(projectName: string, projectPath: string) {
   }) => {
     layoutSnapshotRef.current = snapshots.layoutRef
     draftsSnapshotRef.current = snapshots.draftsRef
+    savedLayoutRef.current ??= localStorage.getItem(layoutKey(projectRef.current)) ?? JSON.stringify(snapshots.layoutRef())
   }, [])
 
   return { initialLayout, initialDraftsByWorktree, bindSnapshots, scheduleLayoutSave, scheduleDraftsSave }

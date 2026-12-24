@@ -119,10 +119,14 @@ export function TerminalPanel() {
   // The active group can change without the focused pane, as after a click on a tab bar.
   const groupActive = isMobile || groupOf(panelLayout.desktop, instanceId) === activeGroupId
   const focused = groupActive && focusedPane.kind === 'terminal' && focusedPane.instanceId === instanceId
-  // A pane also becomes visible with no act of the user: the tab before it closes when
-  // its session ends (`passive`). A session shortcut leaves the workspace focus on `session`.
-  const takesFocus = emptyGroupActive || (focusedPane.kind === 'terminal' && !focused) ? false
-    : !focusedPane.passive && (focused || focusedPane.kind === 'session') ? true : 'unless-typing'
+  // On a phone the editor is not on screen together with this pane.
+  const otherPaneFocused = !focused && (isMobile
+    ? focusedPane.kind === 'terminal'
+    : groupOf(panelLayout.desktop, focusedPane.instanceId) !== null)
+  // A pane also becomes visible with no act of the user (`passive`): the page loads, or
+  // the tab before it closes when its session ends.
+  const takesFocus = emptyGroupActive || otherPaneFocused ? false
+    : focused && !focusedPane.passive ? true : 'unless-typing'
 
   return (
     <>

@@ -28,7 +28,7 @@ export type { WorkspaceData, WorkspaceGitResource, WorkspaceSessionsResource } f
 
 // 'tasks' is first-class so close + keyboard routing can treat the task graph as
 // a real surface (design: Selection Context / TaskGraphPanel).
-export type FocusTarget = 'editor' | 'explorer' | 'session' | 'terminal' | 'tasks'
+export type FocusTarget = 'editor' | 'explorer' | 'terminal' | 'tasks'
 
 // jumpRequest carries instanceId so only the matching editor pane consumes a
 // go-to-line (design: §B — same treatment as editorInsert/terminalSend).

@@ -696,7 +696,6 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     // Self-contained: never fall through to the editor-tab path even if a terminal
     // closed between render and keypress (tid null), which would close a file tab.
     if (focus === 'terminal') { if (tid) closePane(tid); return true }
-    if (focus === 'session' && detachSession()) return true
     // Tasks is the focused surface → close the tasks tab.
     if (focus === 'tasks') { closeTasks(); return true }
     if (focus === 'editor' && tab) { closeTab(tab); return true }

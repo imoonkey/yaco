@@ -436,6 +436,7 @@ describe('Terminal visibility', () => {
       const view = (visible: boolean) => <Terminal sessionName="session-a" visible={visible} onDisconnect={onDisconnect} />
       const { rerender } = render(view(true))
       const drop = (i: number) => {
+        wsInstances[i].onopen?.(new Event('open'))
         Object.assign(wsInstances[i], { readyState: 3, onopen: null })
         wsInstances[i].onclose?.({ code: 1006 } as CloseEvent)
       }
@@ -453,6 +454,29 @@ describe('Terminal visibility', () => {
       vi.advanceTimersByTime(6_000)
       drop(6)
       expect(onDisconnect).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    ['stays while the server does not answer', false],
+    ['goes when the server drops it again and again', true],
+  ])('a terminal %s', async (_, answers) => {
+    const Terminal = await loadTerminal()
+    const onDisconnect = vi.fn()
+    vi.useFakeTimers()
+    try {
+      render(<Terminal sessionName="session-b" onDisconnect={onDisconnect} />)
+      for (let i = 0; i < 12; i++) {
+        const socket = wsInstances.at(-1)!
+        if (answers) socket.onopen?.(new Event('open'))
+        Object.assign(socket, { readyState: 3, onopen: null })
+        socket.onclose?.({ code: 1006 } as CloseEvent)
+        // Up to the next socket, before its own open event.
+        for (let ms = 0; ms < 30_000 && wsInstances.at(-1) === socket; ms++) vi.advanceTimersByTime(1)
+      }
+      expect(onDisconnect.mock.calls.length > 0).toBe(answers)
     } finally {
       vi.useRealTimers()
     }

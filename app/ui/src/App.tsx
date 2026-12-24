@@ -19,6 +19,7 @@ import { useSpeech } from './hooks/useSpeech'
 import { speechTextFor } from './lib/attentionContent'
 import { useKeyboardViewport } from './hooks/useKeyboardViewport'
 import { useIsMobile } from './hooks/useIsMobile'
+import { store } from './lib/storage'
 import { toggleTheme } from './lib/theme'
 import { Sun, Moon } from 'lucide-react'
 import { Toaster, toast } from 'sonner'
@@ -44,7 +45,7 @@ function loadProject(): string {
 }
 
 function saveProject(project: string) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ project }))
+  store(STORAGE_KEY, JSON.stringify({ project }))
 }
 
 function arraysEqual(a: string[], b: string[]): boolean {

@@ -692,12 +692,17 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
 
 export function buildInstanceState(initial: PersistedState): InstanceState {
   const panelLayout = ensureCenterGroup(initial.panelLayout)
+  const activeTab = tabByInstance(panelLayout.desktop, activeTabOf(panelLayout.desktop, initial.activeGroupId))
   return gcMaps({
     panelLayout,
     terminalBindings: initial.terminalBindings,
     editorMru: initial.editorMru,
     terminalMru: initial.terminalMru,
-    focusedPane: { kind: 'editor', instanceId: resolveActiveEditor(panelLayout.desktop, initial.editorMru) ?? '' },
+    focusedPane: {
+      kind: focusKind(activeTab),
+      instanceId: activeTab?.instanceId ?? resolveActiveEditor(panelLayout.desktop, initial.editorMru) ?? '',
+      passive: true,
+    },
     activeGroupId: initial.activeGroupId,
   })
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { store } from '../lib/storage'
 import { useProjectWorktrees, type WorktreeInfo } from './useProjectWorktrees'
 
 const storageKey = (project: string) => `yaco-worktree:${project}`
@@ -6,7 +7,7 @@ const storageKey = (project: string) => `yaco-worktree:${project}`
 const loadWorktree = (project: string) => project ? localStorage.getItem(storageKey(project)) : null
 
 function saveWorktree(project: string, worktree: string | null) {
-  if (worktree) localStorage.setItem(storageKey(project), worktree)
+  if (worktree) store(storageKey(project), worktree)
   else localStorage.removeItem(storageKey(project))
 }
 

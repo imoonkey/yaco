@@ -126,7 +126,7 @@ function panel(opts: MockOpts) {
   const layout = {
     panelLayout: { desktop: { kind: 'split', id: 'root', children: [
       group('group:1', [{ kind: 'terminal', instanceId }]), group('group:empty', []),
-      group('group:other', [{ kind: 'editor', instanceId: 'editor', tabId: 'a.ts' }]),
+      group('group:other', [{ kind: 'editor', instanceId: 'editor', tabId: 'a.ts' }, { kind: 'terminal', instanceId: 'terminal' }]),
     ] } },
   } as unknown as WorkspaceLayoutContextValue
   const data = { sessions: { projectSessions: sessions } } as unknown as WorkspaceData
@@ -396,13 +396,15 @@ describe('TerminalPanel — the terminal behind the chat', () => {
     update({ focusedPane: { kind: 'terminal', instanceId }, activeGroupId: 'group:1' })
     expect(terminal()!.dataset.focused).toBe('true')
   })
-  it('takes the focus unless another terminal pane has it', async () => {
+  it('takes the focus unless another pane has it', async () => {
     const { update, instanceId } = renderTerminalPanel()
     const takes = () => terminal()!.dataset.takesFocus
     await screen.findByTestId('mock-terminal')
+    expect(takes()).toBe('false')
+    update({ isMobile: true }) // A phone shows one pane.
     expect(takes()).toBe('unless-typing')
-    update({ focusedPane: { kind: 'session', instanceId: 'session' } })
-    expect(takes()).toBe('true')
+    update({ focusedPane: { kind: 'explorer', instanceId: 'explorer' } })
+    expect(takes()).toBe('unless-typing')
     update({ focusedPane: { kind: 'terminal', instanceId: 'terminal' } })
     expect(takes()).toBe('false')
     update({ focusedPane: { kind: 'terminal', instanceId } })
@@ -411,8 +413,5 @@ describe('TerminalPanel — the terminal behind the chat', () => {
     expect(takes()).toBe('unless-typing')
     show('chat')
     expect(screen.getByTestId('mock-chat').dataset.passive).toBe('true')
-    show('terminal')
-    update({ focusedPane: { kind: 'session', instanceId: 'session', passive: true } })
-    expect(takes()).toBe('unless-typing')
   })
 })

@@ -120,7 +120,7 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
   )
 
   // Mirror the open-tab union + layout snapshot in an effect for the SSE refetch
-  // list and the beforeunload/unmount flush.
+  // list and the synchronous flush.
   useEffect(() => {
     openTabsRef.current = [...openFileTabSet]
     layoutRef.current = layoutValue

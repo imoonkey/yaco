@@ -100,6 +100,6 @@ For installed/mobile use, `npm run start:app` builds the UI and has the Hono ser
 
 ## An old page, and an error while drawing
 
-- **A deploy removes the files of the old build.** A page from before it fails when it first needs a file that loads later, for example the terminal. `lib/staleBuild.ts` then loads the page again, one time in 10 s, and the page has the new build. The view and the drafts are in the storage of the browser, so they stay.
+- **A deploy removes the files of the old build.** A page from before it fails when it first needs a file that loads later, for example the terminal. `lib/staleBuild.ts` then loads the page again, one time in 10 s, and the page has the new build. The view and the drafts are in the storage of the browser, so they stay. The Chat and the Markdown preview load ahead (`lib/loadAhead.ts`), about 2 s after the load event when the page is idle, so a page has them before a deploy and at the first use. A failure there loads nothing again.
 - **Any other error while drawing** shows a message and a Reload button (`AppErrorBoundary`). Without it React removes the whole app and the page is blank.
 - Tests: `ui/tests/e2e/stale-page.spec.ts`.
