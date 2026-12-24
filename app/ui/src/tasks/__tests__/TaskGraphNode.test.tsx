@@ -3,7 +3,7 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TaskGraphNode } from '../TaskGraphNode'
 import { EMPTY_HIGHLIGHT } from '../taskGraphSelection'
-import { NODE_HEIGHT, type LayoutNode, type TaskGraphTask } from '../taskGraphModel'
+import { NODE_HEIGHT, type LayoutGroup, type LayoutNode, type TaskGraphTask } from '../taskGraphModel'
 
 afterEach(cleanup)
 
@@ -20,12 +20,13 @@ function task(over: Partial<TaskGraphTask> = {}): TaskGraphTask {
   }
 }
 
-function renderNode(props: { isAttentionBlocked?: boolean; isAttentionDone?: boolean; taskOver?: Partial<TaskGraphTask> }) {
+function renderNode(props: { isAttentionBlocked?: boolean; isAttentionDone?: boolean; taskOver?: Partial<TaskGraphTask>; group?: LayoutGroup }) {
   return render(
     <svg>
       <TaskGraphNode
         node={node()}
         task={task(props.taskOver)}
+        group={props.group}
         highlight={EMPTY_HIGHLIGHT}
         isSelected={false}
         isSearchMatch={false}
@@ -51,6 +52,39 @@ describe('TaskGraphNode — estimate', () => {
     expect(badge.textContent).toBe(estimate)
     const gap = Number(title.getAttribute('x')) - Number(badge.getAttribute('x'))
     expect(gap).toBeGreaterThanOrEqual(estimate.length * 7 + 4)
+  })
+})
+
+describe('TaskGraphNode — title', () => {
+  /** The text and its end; jsdom has no canvas, so a character counts 7 px. */
+  const shownTitle = (title: string, group?: LayoutGroup) => {
+    const { container } = renderNode({ taskOver: { title, hasChildren: !!group }, group })
+    expect(container.querySelector('[data-task-id]')?.getAttribute('aria-label')).toContain(title)
+    const element = container.querySelector('text')!
+    const text = element.textContent!
+    return { text, end: Number(element.getAttribute('x')) + text.length * 7 }
+  }
+
+  it('shows a title that fits as it is', () => {
+    expect(shownTitle('Build it').text).toBe('Build it')
+  })
+
+  it('ends a long title with an ellipsis, with no space before it', () => {
+    const title = 'End to end tests of the complete checkout'
+    const { text: shown, end } = shownTitle(title)
+    expect(shown).toMatch(/\S…$/)
+    expect(title.startsWith(shown.slice(0, -1))).toBe(true)
+    // The number starts at most 32 px before the right edge, and one more character does not fit.
+    expect(end).toBeLessThanOrEqual(200 - 32)
+    expect(end + 14).toBeGreaterThan(200 - 32 - 8)
+  })
+
+  it('gives a wide progress number more room', () => {
+    const title = 'End to end tests of the complete checkout'
+    const group = (done: number, total: number) => ({ id: 'T1', progress: { done, total } }) as LayoutGroup
+    expect(shownTitle(title, group(1, 4)).end).toBeLessThanOrEqual(200 - 32)
+    cleanup()
+    expect(shownTitle(title, group(100, 123)).end).toBeLessThanOrEqual(200 - 46)
   })
 })
 
