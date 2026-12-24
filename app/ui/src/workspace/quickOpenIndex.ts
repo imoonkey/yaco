@@ -2,6 +2,8 @@ import type { SearchEntry } from '../lib/fuzzySearch'
 
 type CacheKey = string
 
+/** The index of a checkout can have some 10,000 files. */
+const KEPT_INDEXES = 10
 const cache = new Map<CacheKey, SearchEntry[]>()
 
 function key(project: string, includeIgnored: boolean, worktree?: string | null): CacheKey {
@@ -37,6 +39,9 @@ export async function fetchIndex(
   if (!Array.isArray(data)) {
     throw new Error('Search index response is not an array')
   }
-  cache.set(key(project, includeIgnored, worktree), data as SearchEntry[])
+  const cacheKey = key(project, includeIgnored, worktree)
+  cache.delete(cacheKey)
+  cache.set(cacheKey, data as SearchEntry[]) // The newest is the last.
+  if (cache.size > KEPT_INDEXES) cache.delete(cache.keys().next().value!)
   return data as SearchEntry[]
 }

@@ -1,5 +1,5 @@
 import { pbkdf2 } from 'node:crypto'
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
 import type { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -77,7 +77,9 @@ it('the input of a terminal that ends by itself never reaches a file that opens 
   }
 })
 
-it('a resize after the end of a terminal does not change the terminal that opens after it', async () => {
+// node-pty 1.1.0 on macOS closes the terminal only when its first process ends, and its next
+// spawn takes the number for another PTY.
+it.skipIf(process.platform !== 'linux')('a resize after the end of a terminal does not change the terminal that opens after it', async () => {
   const ended = open('sleep 0.1; exec sleep 5 <&- >&- 2>&-')
   await closed(ended)
   let next: OpenPty
@@ -86,6 +88,14 @@ it('a resize after the end of a terminal does not change the terminal that opens
   const size = new Promise(resolve => next.onData(resolve))
   resizePty(ended, 11, 7)
   expect(await size).toContain('24 80')
+})
+
+it('does not resize a terminal that has ended', async () => {
+  const proc = open('exit 0')
+  await closed(proc)
+  const resize = vi.spyOn(proc, 'resize')
+  resizePty(proc, 11, 7)
+  expect(resize).not.toHaveBeenCalled()
 })
 
 it('delivers a large input in order, also when the terminal is released before the end of it', async () => {
@@ -97,6 +107,16 @@ it('delivers a large input in order, also when the terminal is released before t
   releasePty(proc)
   await vi.waitFor(() => expect(proc._socket.destroyed).toBe(true), { timeout: 5000 })
   await vi.waitFor(() => expect(readFileSync(file, 'utf-8') === input).toBe(true))
+})
+
+it('the program reads the last input before the release ends it', async () => {
+  const file = join(dir, 'taken')
+  const proc = await openRaw(`exec cat > '${file}'`)
+  await vi.waitFor(() => expect(existsSync(file)).toBe(true))
+  writePty(proc, 'last words')
+  releasePty(proc)
+  await closed(proc)
+  await vi.waitFor(() => expect(readFileSync(file, 'utf-8')).toBe('last words'))
 })
 
 it('drops the rest of the input when nothing reads it', async () => {

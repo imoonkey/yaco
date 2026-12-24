@@ -73,15 +73,21 @@ app.get('/:project/text', withProject, async (c) => {
   const writer = writable.getWriter()
   const encoder = new TextEncoder()
 
+  /** A write fails only when the client is gone, and that also stops the search. */
+  const gone = () => undefined
+
   function writeLine(obj: Record<string, unknown>) {
-    return writer.write(encoder.encode(JSON.stringify(obj) + '\n'))
+    return writer.write(encoder.encode(JSON.stringify(obj) + '\n')).catch(gone)
+  }
+
+  function writeLast(obj: Record<string, unknown>) {
+    void writeLine(obj).then(() => writer.close()).catch(gone)
   }
 
   // Handle spawn errors (e.g., rg vanishes between check and spawn)
   rg.on('error', (err) => {
     killed = true
-    writeLine({ type: 'error', message: `Failed to start ripgrep: ${err.message}` })
-      .then(() => writer.close())
+    writeLast({ type: 'error', message: `Failed to start ripgrep: ${err.message}` })
   })
 
   // Handle client disconnect
@@ -167,16 +173,15 @@ app.get('/:project/text', withProject, async (c) => {
   rg.on('close', (code) => {
     // Non-zero exit with stderr (and not from intentional kill/cap) = error
     if (code && code !== 0 && !killed && stderrText) {
-      writeLine({ type: 'error', message: stderrText.trim() })
-        .then(() => writer.close())
+      writeLast({ type: 'error', message: stderrText.trim() })
     } else {
-      writeLine({
+      writeLast({
         type: 'done',
         matchCount,
         fileCount: matchedFiles.size,
         durationMs: Date.now() - startMs,
         capped: matchCount >= MATCH_CAP,
-      }).then(() => writer.close())
+      })
     }
   })
 

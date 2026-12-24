@@ -393,7 +393,7 @@ describe('attachSession', () => {
     await expect(startShellSession('/tmp/project', 'workflow')).rejects.toThrow('tmux does not answer')
   })
 
-  it('founds the tmux server outside this service cgroup', async () => {
+  it.skipIf(process.platform !== 'linux')('founds the tmux server outside this service cgroup', async () => {
     // Unescaped, the server is a child of yaco-server.service and dies with the
     // unit — `systemctl restart`, or a systemd-oomd kill, SIGKILLs the whole
     // cgroup and takes every agent session in it down.

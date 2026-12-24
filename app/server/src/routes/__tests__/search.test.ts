@@ -45,6 +45,20 @@ describe.skipIf(!hasRg)('GET /:project/text', () => {
     ])
   })
 
+  it('is silent when the client goes before the end', async () => {
+    const rejected = vi.fn()
+    process.on('unhandledRejection', rejected)
+    try {
+      const reader = (await searchRoutes.request('/p/text?context=0&q=needle')).body!.getReader()
+      await reader.read()
+      await reader.cancel()
+      await new Promise(resolve => setTimeout(resolve, 100))
+      expect(rejected).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', rejected)
+    }
+  })
+
   it('does not use the ripgrep config of the user', async () => {
     const config = join(project, '.ripgreprc')
     await writeFile(config, '--glob=!short.txt\n')
