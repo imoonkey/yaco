@@ -28,9 +28,31 @@ describe('useSSE', () => {
       expect(sources).toHaveLength(before)
       wake()
       expect(sources).toHaveLength(before + 1)
+      sources.at(-1)!.dispatchEvent(new Event('open'))
       vi.advanceTimersByTime(60_000) // the old timer makes no second stream
       expect(sources).toHaveLength(before + 1)
     }
+  })
+
+  it('replaces a stream that hangs with no error', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(Math, 'random').mockReturnValue(1)
+    vi.stubGlobal('EventSource', FakeSource)
+    const { addSSEListener } = await import('../useSSE')
+    addSSEListener('attention', () => {})
+    window.dispatchEvent(new Event('online'))
+    const before = sources.length
+    vi.advanceTimersByTime(18_000) // It never opens.
+    expect(sources).toHaveLength(before + 1)
+
+    sources.at(-1)!.dispatchEvent(new Event('open'))
+    for (let n = 0; n < 4; n++) {
+      vi.advanceTimersByTime(30_000)
+      sources.at(-1)!.dispatchEvent(new Event('heartbeat'))
+    }
+    expect(sources).toHaveLength(before + 1)
+    vi.advanceTimersByTime(78_000) // The heartbeats stop.
+    expect(sources).toHaveLength(before + 2)
   })
 
   it('finds a server that was away for a minute within 8 s', async () => {

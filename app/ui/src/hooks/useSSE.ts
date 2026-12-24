@@ -6,6 +6,11 @@ let source: EventSource | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let backoffMs = 1000
 const MAX_BACKOFF_MS = 4000
+/** A stream that is silent for this long is dead, also without an error, as when the
+ *  machine of the server sleeps. The server sends a heartbeat each 30 s. */
+const OPEN_LIMIT_MS = 10_000
+const SILENT_LIMIT_MS = 70_000
+let watchdog: ReturnType<typeof setTimeout> | undefined
 
 const listeners = new Map<string, Set<SSEListener>>()
 const refreshCallbacks = new Map<string, Set<() => void>>()
@@ -26,6 +31,7 @@ function debouncedFireChannel(channel: string): void {
 }
 
 function closeSource() {
+  clearTimeout(watchdog)
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
   for (const timer of refreshTimers.values()) clearTimeout(timer)
   refreshTimers.clear()
@@ -51,7 +57,21 @@ function getSource(): EventSource {
   const es = new EventSource('/api/notifications/stream')
   source = es
 
+  const fail = () => {
+    // Only act if this is still the active source
+    if (source !== es) return
+    closeSource()
+    scheduleReconnect()
+  }
+  const watch = (limitMs: number) => {
+    clearTimeout(watchdog)
+    watchdog = setTimeout(fail, limitMs)
+  }
+  watch(OPEN_LIMIT_MS)
+  es.addEventListener('heartbeat', () => watch(SILENT_LIMIT_MS))
+
   es.addEventListener('open', () => {
+    watch(SILENT_LIMIT_MS)
     // Successful connection — reset backoff
     backoffMs = 1000
     // Fire all refresh callbacks (state may have changed while disconnected)
@@ -78,12 +98,7 @@ function getSource(): EventSource {
   // Disable EventSource auto-reconnect: close on error, reconnect manually with backoff.
   // This prevents the built-in reconnect from re-firing 'open' handlers on an
   // existing EventSource, which would cause duplicate refresh storms.
-  es.onerror = () => {
-    // Only act if this is still the active source
-    if (source !== es) return
-    closeSource()
-    scheduleReconnect()
-  }
+  es.onerror = fail
 
   return es
 }
@@ -91,7 +106,7 @@ function getSource(): EventSource {
 /** Replace the stream, also one that looks open or waits for its next try. The `open` of
  *  the new one fires all refresh callbacks. */
 function reconnectNow(): void {
-  if (document.hidden || !(source || reconnectTimer)) return
+  if (!(source || reconnectTimer)) return
   closeSource()
   getSource()
 }
@@ -100,7 +115,7 @@ function reconnectNow(): void {
 // error. Guarded so that importing this module is safe in node-env unit tests, which
 // pull it in through the panel registry.
 if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', reconnectNow)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) reconnectNow() })
   window.addEventListener('online', reconnectNow)
 }
 
