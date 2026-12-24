@@ -76,7 +76,7 @@ export interface AttentionEngineDeps {
   readWatermarks: () => Promise<Watermarks>
   /** Distinct project ids that may carry events (so boot scans the right logs). */
   listProjects: () => Promise<string[]>
-  readEvents: (projectId: string) => Promise<YacoEvent[]>
+  readEvents: (projectId: string) => Promise<readonly YacoEvent[]>
   appendEvent: (projectId: string, input: EventInput) => Promise<YacoEvent>
   /** Per-generation ACT dismiss tombstones (`ui-state/dismissed-act-generations.json`). */
   readDismissedActGen: () => Promise<Set<string>>
