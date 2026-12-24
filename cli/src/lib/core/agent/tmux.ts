@@ -3,6 +3,7 @@ import { readFileSync } from "fs";
 import { cgroupEscapePrefix, cgroupLeaf, needsCgroupEscape } from "./tmux-escape.ts";
 import { listProviders } from "./providers/index.ts";
 import { stripAnsi } from "./model.ts";
+import { CliError, ErrCode } from "../errors.ts";
 import { yacoExecutable } from "../../../package-root.ts";
 
 const EXEC_TIMEOUT_MS = 5000;
@@ -168,20 +169,21 @@ export function newSessionCommand(
   command: string,
   projectPath: string,
 ): string {
-  const cwdArg = `-c "${projectPath}"`;
+  // tmux expands `#` in this value.
+  const cwdArg = `-c ${shellQuote(projectPath.replaceAll("#", "##"))}`;
   // Propagate an explicit YACO_HOME into the session so the agent's hooks and
   // wrapper write state to the same runtime root as the launching `yaco`
   // process. tmux new-session against an already-running server does not copy
   // arbitrary caller env vars, so without this an explicit YACO_HOME (tests,
   // multi-root setups) is ignored and the session's state lands in ~/.yaco.
   const yacoHome = process.env["YACO_HOME"];
-  const envArg = yacoHome && yacoHome.length > 0 ? `-e "YACO_HOME=${yacoHome}" ` : "";
+  const envArg = yacoHome && yacoHome.length > 0 ? `-e ${shellQuote(`YACO_HOME=${yacoHome}`)} ` : "";
   // Propagate the absolute yaco invocation as YACO_BIN so the wrapper's EXIT-trap
   // crash path can run `yaco agent mark-crashed` without depending on the dying
   // shell's PATH. Delivered via tmux -e (not a command prefix): a leading
   // `VAR=val` token would be exec'd by tmux as a program and the pane would die.
   const yacoBin = yacoExecutable();
-  const yacoBinArg = yacoBin.length > 0 ? `-e "YACO_BIN=${yacoBin}" ` : "";
+  const yacoBinArg = yacoBin.length > 0 ? `-e ${shellQuote(`YACO_BIN=${yacoBin}`)} ` : "";
   // -x/-y is the initial detached size; window-size=latest sizes the window
   // to whatever client most recently became active — so the device you're
   // currently using always sees content fit to its own screen.
@@ -191,11 +193,18 @@ export function newSessionCommand(
 export function createSession(handle: string, command: string, cwd?: string): void {
   const projectPath = cwd ?? process.cwd();
   const escape = serverEscapePrefix();
-  execSync(`${escape}${newSessionCommand(handle, command, projectPath)}`, {
-    stdio: "pipe",
-    cwd: projectPath,
-    timeout: EXEC_TIMEOUT_MS,
-  });
+  try {
+    execSync(`${escape}${newSessionCommand(handle, command, projectPath)}`, {
+      stdio: "pipe",
+      cwd: projectPath,
+      timeout: EXEC_TIMEOUT_MS,
+    });
+  } catch (error) {
+    // Its own message has the whole command, and with it the prompt.
+    const reason = String((error as { stderr?: Buffer }).stderr ?? "").trim();
+    if (reason !== "command too long") throw error;
+    throw new CliError(ErrCode.INVALID, "tmux takes a command of at most 16 KB: write the prompt to a file, and tell the agent to read it");
+  }
   ensureTrueColorSupport();
   execSync(`tmux set-option -t ${paneTarget(handle)} status off`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
   execSync(`tmux set-option -t ${paneTarget(handle)} focus-events on`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
