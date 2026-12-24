@@ -10,6 +10,7 @@ import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./promp
 import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
 import { deleteSession, followSession, hasEnded, readStates, sessionOwners, updateState } from "./session-state.ts";
 import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent, type BackgroundMoment } from "./background-store.ts";
+import { claudeJobOf } from "./claude-job.ts";
 import { applyToolEvent } from "./live-store.ts";
 import { keyArgument } from "./tool-input.ts";
 import { sleepSync } from "../sleep.ts";
@@ -440,6 +441,11 @@ async function sessionOf(eventName: string, input: HookInput, states: readonly S
   const sessionId = input.session_id ?? "";
   const owners = sessionId ? sessionOwners(states, sessionId) : [];
   if (owners.length === 1) return owners[0];
+  if (owners.length === 0) {
+    const moved = states.find((state) => claudeJobOf(state)?.sessionId === sessionId);
+    // The log of a `fork` comes with its first prompt; until then the old one is to be shown.
+    if (moved) return input.source === "fork" ? undefined : updateState(moved, (state) => ({ ...state, sessionId })) ?? undefined;
+  }
   if (owners.length === 0 && !opensThread(eventName, input)) return undefined;
   const { resolveWhoamiMatch } = await import("./whoami.ts");
   const match = resolveWhoamiMatch({ hookSessionId: sessionId, states });

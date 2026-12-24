@@ -1,0 +1,132 @@
+/** Claude moves a conversation to a job of its background daemon (Left at an empty prompt),
+ *  under a new session id. The files are those of Claude Code 2.1.358. */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { reconcileSession, resolveSession } from "../../../src/commands/agent/status.ts";
+import { runHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
+import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
+import { encodeClaudeCwd } from "../../../src/lib/core/project/encode.ts";
+
+vi.mock("../../../src/lib/core/sleep.ts", () => ({ sleepSync: () => {} }));
+
+const OLD = "53d6cb1f-0000-4000-8000-000000000001";
+const JOB = "a7d56152-0000-4000-8000-000000000002";
+const CLEARED = "6c6ec90b-0000-4000-8000-000000000003";
+/** No process has it, and none is an ancestor of this one. */
+const PID = 0x7ffffff0;
+const PATH = "/tmp/yaco-claude-job";
+const STATE: SessionState = {
+  handle: "worker", provider: "claude", sessionPath: PATH, pid: PID, sessionId: OLD, status: "idle",
+  createdAt: "2026-12-24T00:00:00.000Z",
+};
+const probe = { alive: () => true, agentPid: () => PID, mayAsk: () => false };
+
+const ENV = { ...process.env };
+let home: string;
+const logOf = (id: string) => join(home, ".claude", "projects", encodeClaudeCwd(PATH), `${id}.jsonl`);
+const writeJson = (path: string, value: unknown) => {
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, JSON.stringify(value));
+};
+const answer = (text: string, timestamp: string) =>
+  JSON.stringify({ type: "assistant", timestamp, message: { stop_reason: "end_turn", content: [{ type: "text", text }] } });
+const writeLog = (id: string, ...lines: string[]) => {
+  mkdirSync(join(logOf(id), ".."), { recursive: true });
+  writeFileSync(logOf(id), lines.map((line) => `${line}\n`).join(""));
+};
+/** The process in the pane shows the job, whose conversation has the id `current`. */
+function park(current: string, pid = PID): void {
+  writeJson(join(home, ".claude", "sessions", `${pid}.json`), { pid, sessionId: OLD, kind: "interactive", parkedJobId: "a7d56152" });
+  writeJson(join(home, ".claude", "jobs", "a7d56152", "state.json"), { sessionId: JOB, resumeSessionId: current });
+}
+const hook = (event: string, session_id: string, input = {}) =>
+  runHookEvent(event, { session_id, transcript_path: logOf(session_id), ...input });
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "yaco-claude-job-"));
+  for (const key of ["TMUX", "TMUX_PANE", "YACO_AGENT_SESSIONS_DIR"]) delete process.env[key];
+  Object.assign(process.env, { HOME: home, YACO_HOME: join(home, ".yaco"), YACO_AGENT_HANDLE: "worker" });
+  writeState(STATE);
+  writeState({ ...STATE, handle: "other", pid: PID - 1, sessionId: "own-other" });
+  writeLog(OLD, answer("old", "2026-12-24T01:00:00.000Z"));
+});
+afterEach(() => {
+  process.env = { ...ENV };
+  rmSync(home, { recursive: true, force: true });
+});
+
+describe("a hook of the job", () => {
+  it("moves the session to the new id, with its status", async () => {
+    park(JOB);
+    await hook("UserPromptSubmit", JOB, { prompt: "go on", prompt_id: "t1" });
+    expect(readState("worker")).toMatchObject({ sessionId: JOB, status: "processing" });
+    await hook("PermissionRequest", JOB, { tool_name: "Bash", tool_input: { command: "ls" } });
+    expect(readState("worker")).toMatchObject({ status: "blocked", blockReason: "permission" });
+    expect(readState("other")?.sessionId).toBe("own-other");
+  });
+
+  it("moves it in the middle of a turn too", async () => {
+    park(JOB);
+    await hook("PreToolUse", JOB, { tool_name: "Bash", prompt_id: "t1" });
+    expect(readState("worker")).toMatchObject({ sessionId: JOB, status: "processing" });
+  });
+
+  it("does not move it before there is a log to show", async () => {
+    park(JOB);
+    await hook("SessionStart", JOB, { source: "fork" });
+    expect(readState("worker")?.sessionId).toBe(OLD);
+  });
+
+  it("moves it on with each /clear in the job", async () => {
+    park(JOB);
+    await hook("UserPromptSubmit", JOB, { prompt: "go on" });
+    await hook("Stop", JOB);
+    park(CLEARED);
+    await hook("SessionStart", CLEARED, { source: "clear" });
+    expect(readState("worker")).toMatchObject({ sessionId: CLEARED, status: "idle" });
+  });
+
+  it.each(["SessionStart", "UserPromptSubmit", "PreToolUse", "Stop"])("%s of an agent that runs in the job changes nothing", async (event) => {
+    park(JOB);
+    process.env["CLAUDE_JOB_DIR"] = join(home, ".claude", "jobs", "a7d56152");
+    const before = readState("worker");
+    await hook(event, "adf8d69b-0000-4000-8000-000000000009", { prompt: "nested" });
+    expect(readState("worker")).toEqual(before);
+  });
+
+  it("of another job changes nothing", async () => {
+    park(JOB, PID - 7);
+    const before = readState("worker");
+    await hook("UserPromptSubmit", JOB, { prompt: "go on" });
+    expect(readState("worker")).toEqual(before);
+  });
+
+  it.each([["no job state", null], ["a bad id", { resumeSessionId: "../../x" }]])("with %s changes nothing", async (_name, job) => {
+    park(JOB);
+    const path = join(home, ".claude", "jobs", "a7d56152", "state.json");
+    if (job) writeJson(path, job);
+    else rmSync(path);
+    await hook("UserPromptSubmit", job?.resumeSessionId ?? JOB, { prompt: "go on" });
+    expect(readState("worker")?.sessionId).toBe(OLD);
+  });
+});
+
+describe("reconcile", () => {
+  it("moves a session whose hooks were lost, and a plain read only shows it", async () => {
+    park(JOB);
+    writeLog(JOB, answer("new", "2026-12-24T03:00:00.000Z"));
+    expect((await resolveSession("worker", probe))?.sessionId).toBe(JOB);
+    expect(readState("worker")?.sessionId).toBe(OLD);
+    await reconcileSession("worker", probe);
+    expect(readState("worker")?.sessionId).toBe(JOB);
+  });
+
+  it("keeps the old id while the new log is missing", async () => {
+    park(JOB);
+    await reconcileSession("worker", probe);
+    expect(readState("worker")?.sessionId).toBe(OLD);
+  });
+});
