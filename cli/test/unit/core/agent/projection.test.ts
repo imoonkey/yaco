@@ -41,6 +41,16 @@ describe("isPathDescendantOrEqual", () => {
     expect(isPathDescendantOrEqual("/a/bb", "/a/b")).toBe(false);
     expect(isPathDescendantOrEqual("/a", "/a/b")).toBe(false);
     expect(isPathDescendantOrEqual("", "/a")).toBe(false);
+    expect(isPathDescendantOrEqual("/a", "")).toBe(false);
+  });
+
+  it("takes the root folder, trailing separators and `..` as the paths that they name", () => {
+    expect(isPathDescendantOrEqual("/a/b", "/")).toBe(true);
+    expect(isPathDescendantOrEqual("/", "/")).toBe(true);
+    expect(isPathDescendantOrEqual("/", "/a")).toBe(false);
+    expect(isPathDescendantOrEqual("/a/b/", "/a/b//")).toBe(true);
+    expect(isPathDescendantOrEqual("/a/b/../c", "/a/b")).toBe(false);
+    expect(isPathDescendantOrEqual("/a/..b", "/a")).toBe(true);
   });
 });
 
@@ -53,6 +63,13 @@ describe("resolveProjectForPath", () => {
   it("returns the longest-prefix match", () => {
     expect(resolveProjectForPath("/work/repo/server/src", projects)?.name).toBe("child");
     expect(resolveProjectForPath("/work/repo/ui", projects)?.name).toBe("parent");
+  });
+
+  it("takes a project at the root folder last, and skips one without a path", () => {
+    const all: ProjectRef[] = [{ name: "none", path: "" }, ...projects, { name: "root", path: "/" }];
+    expect(resolveProjectForPath("/work/repo/server/", all)?.name).toBe("child");
+    expect(resolveProjectForPath("/elsewhere", all)?.name).toBe("root");
+    expect(resolveProjectForPath("", all)).toBeNull();
   });
 
   it("returns null when nothing matches", () => {
