@@ -1,6 +1,6 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useSyncExternalStore } from 'react'
 import { Folder, FolderOpen } from 'lucide-react'
-import { getIcon, loadMoreIcons } from '../lib/setiIcons'
+import { getIcon, loadMoreIcons, subscribeIcons } from '../lib/setiIcons'
 
 // --- Seti color name to hex (VS Code Seti icon theme, light background) ---
 const SETI_COLORS: Record<string, string> = {
@@ -32,14 +32,8 @@ function iconHtml(name: string): { html: string; complete: boolean } {
 // wasteful repaint that flickers the pointer over the row (visible on remote
 // displays). memo skips the re-render entirely when `name`/`open` is unchanged.
 export const FileTypeIcon = memo(function FileTypeIcon({ name }: { name: string }) {
-  const [, setLoaded] = useState(false)
-  const { html, complete } = iconHtml(name)
-  useEffect(() => {
-    if (complete) return
-    let mounted = true
-    void loadMoreIcons().then(() => { if (mounted) setLoaded(true) })
-    return () => { mounted = false }
-  }, [complete, name])
+  const html = useSyncExternalStore(subscribeIcons, () => iconHtml(name).html)
+  useEffect(() => { if (!iconHtml(name).complete) loadMoreIcons() }, [name])
   return <span className="shrink-0 inline-flex" dangerouslySetInnerHTML={{ __html: html }} />
 })
 

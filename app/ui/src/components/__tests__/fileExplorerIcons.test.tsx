@@ -24,14 +24,22 @@ it('loads the other icons one time, when a file needs one', async () => {
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
-it('keeps the default icon when they do not load, and tries again for the next file', async () => {
+it('waits 30 s after a failure, and a later load repairs the icons on screen', async () => {
   const { FileTypeIcon } = await import('../fileExplorerIcons')
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const fetchMock = vi.fn(async () => ({ ok: false, status: 404 }))
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+  const fetchMock = vi.fn(async (): Promise<unknown> => ({ ok: false, status: 404 }))
   vi.stubGlobal('fetch', fetchMock)
   const { container } = render(<FileTypeIcon name="a.rs" />)
   await waitFor(() => expect(warn).toHaveBeenCalledTimes(1))
   expect(container.querySelector('svg')).toBeTruthy()
+
   render(<FileTypeIcon name="b.rs" />)
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+
+  now.mockReturnValue(1_031_000)
+  fetchMock.mockResolvedValue({ ok: true, json: async () => moreIcons })
+  render(<FileTypeIcon name="c.go" />)
+  await waitFor(() => expect(moreIcons.rust).toContain(paths(container)))
+  expect(fetchMock).toHaveBeenCalledTimes(2)
 })
