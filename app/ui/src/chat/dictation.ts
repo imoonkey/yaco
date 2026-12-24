@@ -8,8 +8,8 @@ import { chatOwner, getChatSession, updateChatSession, type ChatOwner } from './
 interface Field {
   /** The input on screen, if any. */
   input: HTMLTextAreaElement | null
-  /** Null until the user has been in the input: dictated text then goes to the end. */
-  selection: TextSelection | null
+  /** Where the user was in the input, and the text that it had then. */
+  selection: (TextSelection & { text: string }) | null
   /** Where the input must put its caret after an insert. */
   placeAt: number | null
   /** An IME composes. A new value would break its candidate, so text waits. */
@@ -25,6 +25,10 @@ function fieldOf(owner: ChatOwner): Field {
   return field
 }
 
+/** The selection in `draft`. Null, for its end, when the user was never in this text. */
+const selectionIn = ({ selection }: Field, draft: string): TextSelection | null =>
+  (selection?.text === draft ? selection : null)
+
 function placeCaret(field: Field): void {
   const { input, placeAt } = field
   field.placeAt = null
@@ -38,7 +42,8 @@ export function dictate(handle: string, text: string): void {
     field.waiting.push(text)
     return
   }
-  const { text: draft, caret } = spliceText(getChatSession(handle).draft, field.selection, text)
+  const before = getChatSession(handle).draft
+  const { text: draft, caret } = spliceText(before, selectionIn(field, before), text)
   setDraftAt(handle, draft, caret)
 }
 
@@ -46,7 +51,7 @@ export function dictate(handle: string, text: string): void {
 export function setDraftAt(handle: string, draft: string, caret: number): void {
   const field = fieldOf(chatOwner(handle))
   const before = getChatSession(handle).draft
-  field.selection = { start: caret, end: caret }
+  field.selection = { start: caret, end: caret, text: draft }
   field.placeAt = caret
   updateChatSession(handle, () => ({ draft }))
   if (draft === before) placeCaret(field) // The same words over a selection: nothing renders.
@@ -74,14 +79,14 @@ export function useDictationField(handle: string, inputRef: RefObject<HTMLTextAr
   }, [handle])
 
   const track = (e: SyntheticEvent<HTMLTextAreaElement>) => {
-    const { selectionStart: start, selectionEnd: end } = e.currentTarget
-    fieldOf(chatOwner(handle)).selection = { start, end }
+    const { selectionStart: start, selectionEnd: end, value: text } = e.currentTarget
+    fieldOf(chatOwner(handle)).selection = { start, end, text }
   }
   return {
     track,
     focusInput: () => {
       const input = inputRef.current!
-      const { start, end } = fieldOf(chatOwner(handle)).selection ?? { start: input.value.length, end: input.value.length }
+      const { start, end } = selectionIn(fieldOf(chatOwner(handle)), input.value) ?? { start: input.value.length, end: input.value.length }
       input.focus({ preventScroll: true })
       input.setSelectionRange(start, end)
     },

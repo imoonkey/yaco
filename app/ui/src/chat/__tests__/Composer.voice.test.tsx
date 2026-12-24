@@ -119,6 +119,17 @@ describe('dictated text', () => {
     expect(getChatSession(handle).draft).toBe('fix it now')
     expect(getChatSession(from).draft).toBe('')
   })
+  it('goes to the end when a rename put another draft before the text of the caret', () => {
+    const to = `${handle}-new`
+    updateChatSession(to, () => ({ draft: 'leftover words' }))
+    const { unmount } = mount()
+    type('fix now')
+    caret(3)
+    act(() => renameChatSessions(new Map([[handle, to]]), new Map([[handle, to]])))
+    unmount()
+    act(() => dictate(to, 'it'))
+    expect(getChatSession(to).draft).toBe('leftover words\nfix now it')
+  })
 })
 
 describe('controls', () => {
