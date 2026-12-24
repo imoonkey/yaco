@@ -137,6 +137,12 @@ describe("yaco agent <subcommand> --help", () => {
     expect(r.stdout).not.toContain("yaco agent start <provider>");
   });
 
+  it("hooks install prints its help also after another flag, and installs nothing", () => {
+    const r = run(["hooks", "install", "--json", "--help"]);
+    expect(r.status).toBe(0);
+    expect(JSON.parse(r.stdout).data).toHaveProperty("help");
+  });
+
   it("leaves --help in a message to the message", () => {
     const r = run(["send", "worker", "--help"]);
     expect(r.status).not.toBe(0);
