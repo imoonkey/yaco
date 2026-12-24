@@ -77,7 +77,8 @@ it('the input of a terminal that ends by itself never reaches a file that opens 
   }
 })
 
-// macOS closes the terminal only when its first process ends, and then gives the number to another file.
+// node-pty 1.1.0 on macOS closes the terminal only when its first process ends, and its next
+// spawn takes the number for another PTY.
 it.skipIf(process.platform !== 'linux')('a resize after the end of a terminal does not change the terminal that opens after it', async () => {
   const ended = open('sleep 0.1; exec sleep 5 <&- >&- 2>&-')
   await closed(ended)
@@ -87,6 +88,14 @@ it.skipIf(process.platform !== 'linux')('a resize after the end of a terminal do
   const size = new Promise(resolve => next.onData(resolve))
   resizePty(ended, 11, 7)
   expect(await size).toContain('24 80')
+})
+
+it('does not resize a terminal that has ended', async () => {
+  const proc = open('exit 0')
+  await closed(proc)
+  const resize = vi.spyOn(proc, 'resize')
+  resizePty(proc, 11, 7)
+  expect(resize).not.toHaveBeenCalled()
 })
 
 it('delivers a large input in order, also when the terminal is released before the end of it', async () => {
