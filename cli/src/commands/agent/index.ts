@@ -79,6 +79,7 @@ Usage:
   yaco agent usage [provider] [--account <name>] [--fresh] [--json]
   yaco agent account list [provider] | save <provider> | use <provider> <name> [--json]
   yaco agent output-cursor <name> [--json]
+                                                (--role r --type t --index -1: the last one of these)
   yaco agent output-follow <name> [--cursor <token>] [--offset <bytes>] [--json]
   yaco agent messages <name> [--meta|--index <i>|--summary] [--role r] [--type t] [--range a..b] [--preview[=N]] [--ts] [--json]
   yaco agent kill <name> | --all                (--all: each session at or below the current folder)
