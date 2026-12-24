@@ -55,13 +55,19 @@ function loadWorkspace(project: string): LoadedWorkspace {
   }
 }
 
+/** `set` with `values`; the same object when it has them all. */
+function withAll<T>(set: Set<T>, values: T[]): Set<T> {
+  return values.every(v => set.has(v)) ? set : new Set([...set, ...values])
+}
+
 export function useTaskGraphInteraction(
   projectName: string,
   graph: TaskGraphModel | null,
   isMobile: boolean,
+  selection: Selection,
+  setSelection: (id: Selection) => void,
 ) {
   const [initial] = useState(() => loadWorkspace(projectName))
-  const [selection, setSelection] = useState<Selection>(null)
   const [layout, setLayout] = useState<TaskWorkspaceLayout>(initial.layout)
   const [stateFilters, setStateFilters] = useState<Set<TaskState>>(initial.states)
   const [worksets, setWorksets] = useState<Set<Workset>>(initial.worksets)
@@ -114,22 +120,13 @@ export function useTaskGraphInteraction(
     clickConsumed.current = true
     queueMicrotask(() => { clickConsumed.current = false })
     clearTooltip()
-    setCollapsedTaskIds(prev => {
-      const next = new Set(prev)
-      if (next.has(taskId)) {
-        next.delete(taskId)
-      } else {
-        next.add(taskId)
-        if (selection && graph) {
-          const subtree = graph.subtreeIdsByTask.get(taskId) ?? []
-          if (subtree.includes(selection) && selection !== taskId) {
-            setSelection(taskId)
-          }
-        }
-      }
-      return next
-    })
-  }, [selection, graph, clearTooltip])
+    const next = new Set(collapsedTaskIds)
+    if (!next.delete(taskId)) {
+      next.add(taskId)
+      if (selection && graph?.subtreeIdsByTask.get(taskId)?.includes(selection)) setSelection(taskId)
+    }
+    setCollapsedTaskIds(next)
+  }, [collapsedTaskIds, selection, setSelection, graph, clearTooltip])
 
   const handleCollapseAll = useCallback(() => {
     if (!graph) return
@@ -149,7 +146,7 @@ export function useTaskGraphInteraction(
       }
       if (current !== selection) setSelection(current)
     }
-  }, [graph, selection, clearTooltip])
+  }, [graph, selection, setSelection, clearTooltip])
 
   const handleExpandAll = useCallback(() => {
     clearTooltip()
@@ -169,10 +166,8 @@ export function useTaskGraphInteraction(
   const allExpanded = collapsedTaskIds.size === 0
 
   // --- Search ---
-  const searchMatchIds = useMemo(() => {
-    if (!graph || !searchQuery.trim()) return new Set<string>()
-    return new Set(searchTasks(searchQuery, graph))
-  }, [graph, searchQuery])
+  const searchMatchList = useMemo(() => (graph ? searchTasks(searchQuery, graph) : []), [graph, searchQuery])
+  const searchMatchIds = useMemo(() => new Set(searchMatchList), [searchMatchList])
 
   // --- Highlight ---
   const highlight = useMemo(() => {
@@ -186,13 +181,13 @@ export function useTaskGraphInteraction(
     queueMicrotask(() => { clickConsumed.current = false })
     clearTooltip()
     setSelection(id)
-  }, [clearTooltip])
+  }, [setSelection, clearTooltip])
 
   const handleClearSelection = useCallback(() => {
     if (clickConsumed.current) return
     clearTooltip()
     setSelection(null)
-  }, [clearTooltip])
+  }, [setSelection, clearTooltip])
 
   const handleToggleFilter = useCallback((state: TaskState) => {
     setStateFilters(prev => {
@@ -218,36 +213,36 @@ export function useTaskGraphInteraction(
   const pendingPanRef = useRef<string | null>(null)
   const clearPendingPan = useCallback(() => { pendingPanRef.current = null }, [])
 
+  /** Select a task and scroll to it. Opens the groups above it and sets the filters that hide it. */
   const handleNavigate = useCallback((id: string) => {
-    if (!graph) return
-    const task = graph.tasks.get(id)
-    if (task) {
-      let ancestor = task.parent
-      const visited = new Set<string>()
-      while (ancestor && !visited.has(ancestor)) {
-        visited.add(ancestor)
-        if (collapsedTaskIds.has(ancestor)) {
-          setCollapsedTaskIds(prev => {
-            const next = new Set(prev)
-            next.delete(ancestor!)
-            return next
-          })
-        }
-        ancestor = graph.tasks.get(ancestor)?.parent ?? null
-      }
+    const task = graph?.tasks.get(id)
+    if (!graph || !task) return
+    const chain = [task]
+    for (let up = task.parent; up; up = chain.at(-1)!.parent) {
+      const ancestor = graph.tasks.get(up)
+      if (!ancestor || chain.includes(ancestor)) break
+      chain.push(ancestor)
     }
+    const above = new Set(chain.slice(1).map(t => t.id))
+    setCollapsedTaskIds(prev => ([...above].some(a => prev.has(a)) ? new Set([...prev].filter(c => !above.has(c))) : prev))
+    setWorksets(prev => withAll(prev, chain.map(t => t.workset)))
+    setStateFilters(prev => withAll(prev, [task.state]))
     setSelection(id)
     pendingPanRef.current = id
-  }, [graph, collapsedTaskIds])
+  }, [graph, setSelection])
 
-  const handleSearchSubmit = useCallback(() => {
-    if (!graph || !searchQuery.trim()) return
-    const results = searchTasks(searchQuery, graph)
-    if (results.length > 0) handleNavigate(results[0])
-  }, [graph, searchQuery, handleNavigate])
+  /** Go to the next match. Matches in a hidden workset count only when there are no others. */
+  const handleSearchSubmit = useCallback((visibleOrder: string[]) => {
+    const inWorksets = searchMatchList.filter(id => worksets.has(graph!.tasks.get(id)!.workset))
+    const matches = inWorksets.length > 0 ? inWorksets : searchMatchList
+    if (matches.length === 0) return
+    const position = new Map(visibleOrder.map((id, i) => [id, i]))
+    const at = (id: string) => position.get(id) ?? visibleOrder.length
+    const ordered = [...matches].sort((a, b) => at(a) - at(b))
+    handleNavigate(ordered[(selection ? ordered.indexOf(selection) + 1 : 0) % ordered.length]!)
+  }, [graph, searchMatchList, worksets, selection, handleNavigate])
 
   return {
-    selection,
     setSelection,
     layout,
     setLayout,

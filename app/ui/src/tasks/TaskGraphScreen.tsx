@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
+import { useState, useCallback, useEffect, useImperativeHandle, useRef, useMemo, type Ref } from 'react'
 import { createFile, saveFileContent } from '../hooks/useApi'
 import { TASKS_FILE_PATH, useTaskGraph } from '../hooks/useTaskGraph'
 import { useIsMobile, useIsWideViewport } from '../hooks/useIsMobile'
@@ -10,24 +10,28 @@ import { TaskGraphToolbar } from './TaskGraphToolbar'
 import { TaskGraphStatusPane } from './TaskGraphStatusPane'
 import { useTaskGraphInteraction } from './useTaskGraphInteraction'
 import { useTaskGraphKeyboard } from './useTaskGraphKeyboard'
-import { computeLinkedTaskIds } from './taskGraphSelection'
+import { computeLinkedTaskIds, type Selection } from './taskGraphSelection'
 import type { AttentionTaskIds } from '../hooks/useAttention'
 
 const EMPTY_ATTENTION_TASK_IDS: AttentionTaskIds = { blocked: new Set(), done: new Set() }
 
+/** `navigate` selects a task, shows it when it is hidden, and scrolls to it. */
+export type TaskGraphHandle = { navigate: (id: string) => void }
+
 type TaskGraphScreenProps = {
   projectName: string
   onOpenTasksFile?: () => void
-  onSelectTask?: (id: string | null) => void
+  ref?: Ref<TaskGraphHandle>
+  selection: Selection
+  onSelectTask: (id: Selection) => void
   onOpenTask?: (id: string) => void
   onCloseTask?: (id: string) => void
-  selectedTaskId?: string | null
   openTaskId?: string | null
   activeSession?: string | null
   attentionTaskIds?: AttentionTaskIds
 }
 
-export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, onOpenTask, onCloseTask, selectedTaskId, openTaskId, activeSession, attentionTaskIds = EMPTY_ATTENTION_TASK_IDS }: TaskGraphScreenProps) {
+export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, onSelectTask, onOpenTask, onCloseTask, openTaskId, activeSession, attentionTaskIds = EMPTY_ATTENTION_TASK_IDS }: TaskGraphScreenProps) {
   const { status, graph, error, warnings, refresh } = useTaskGraph(projectName)
   const isMobile = useIsMobile()
   // Gantt needs real horizontal room; gate it on viewport width (not platform) so
@@ -54,36 +58,9 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
     setContainerWidth(el.clientWidth)
   }, [])
 
-  const ix = useTaskGraphInteraction(projectName, graph, isMobile)
-  const graphSelection = ix.selection
-  const setGraphSelection = ix.setSelection
-  const selectGraphTask = ix.handleSelectTask
-  const clearGraphSelection = ix.handleClearSelection
-
-  // Sync graph selection → parent (emit selected task ID upward)
-  const prevGraphSelection = useRef(graphSelection)
-  useEffect(() => {
-    if (graphSelection !== prevGraphSelection.current) {
-      prevGraphSelection.current = graphSelection
-      onSelectTask?.(graphSelection)
-    }
-  }, [graphSelection, onSelectTask])
-
-  // Sync parent selection changes → graph. This only reacts when the prop itself
-  // changes, so a fresh graph click cannot be overwritten by the parent's stale
-  // value from the same render.
-  const prevSelectedTaskId = useRef(selectedTaskId)
-  useEffect(() => {
-    if (selectedTaskId === prevSelectedTaskId.current) return
-    prevSelectedTaskId.current = selectedTaskId
-    if (selectedTaskId === null && graphSelection !== null) {
-      clearGraphSelection()
-      return
-    }
-    if (selectedTaskId && selectedTaskId !== graphSelection) {
-      setGraphSelection(selectedTaskId)
-    }
-  }, [selectedTaskId, graphSelection, setGraphSelection, clearGraphSelection])
+  const ix = useTaskGraphInteraction(projectName, graph, isMobile, selection, onSelectTask)
+  const { handleNavigate, handleSelectTask: selectGraphTask } = ix
+  useImperativeHandle(ref, () => ({ navigate: handleNavigate }), [handleNavigate])
 
   // Compute display layout from graph + interaction view state.
   // The workset filter is applied to the rendered set here: tasks whose workset is
@@ -111,13 +88,10 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
 
   // Clear selection when the selected task is no longer in the rendered layout —
   // hidden by any filter (workset, state, or a filtered-out ancestor). Robust to all
-  // cases; propagates up via the selection-sync effect so the detail panel clears too.
-  const { selection, setSelection } = ix
+  // cases; the detail panel closes too.
   useEffect(() => {
-    if (selection && displayLayout && !displayLayout.nodes.has(selection)) {
-      setSelection(null)
-    }
-  }, [displayLayout, selection, setSelection])
+    if (selection && displayLayout && !displayLayout.nodes.has(selection)) onSelectTask(null)
+  }, [displayLayout, selection, onSelectTask])
 
   // Scroll the pending navigate target to the vertical center. This runs after each
   // render: a target that was visible already does not change the layout.
@@ -134,16 +108,16 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
   })
 
   const handleTaskClick = useCallback((id: string) => {
-    const wasSelected = graphSelection === id
+    const wasSelected = selection === id
     selectGraphTask(id)
     if (openTaskId === id) {
       onCloseTask?.(id)
       return
     }
     if (wasSelected) onOpenTask?.(id)
-  }, [graphSelection, selectGraphTask, openTaskId, onCloseTask, onOpenTask])
+  }, [selection, selectGraphTask, openTaskId, onCloseTask, onOpenTask])
 
-  useTaskGraphKeyboard(graph, displayLayout, ix.selection, ix.collapsedTaskIds, ix, handleTaskClick)
+  useTaskGraphKeyboard(graph, displayLayout, selection, ix.collapsedTaskIds, ix, handleTaskClick)
 
   const handleTaskDoubleClick = useCallback((id: string) => {
     selectGraphTask(id)
@@ -221,7 +195,7 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
         onToggleState={ix.handleToggleFilter}
         onToggleWorkset={ix.handleToggleWorkset}
         onSearchChange={ix.setSearchQuery}
-        onSearchSubmit={ix.handleSearchSubmit}
+        onSearchSubmit={() => ix.handleSearchSubmit(displayLayout.visibleOrder)}
         onCollapseAll={ix.handleCollapseAll}
         onExpandAll={ix.handleExpandAll}
       />
@@ -249,7 +223,7 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
                 linkedTaskIds={linkedTaskIds}
                 attentionTaskIds={attentionTaskIds}
                 highlight={ix.highlight}
-                selection={ix.selection}
+                selection={selection}
                 collapsedTaskIds={ix.collapsedTaskIds}
                 onSelectTask={handleTaskClick}
                 onOpenTask={handleTaskDoubleClick}
@@ -267,7 +241,7 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
                 linkedTaskIds={linkedTaskIds}
                 attentionTaskIds={attentionTaskIds}
                 highlight={ix.highlight}
-                selection={ix.selection}
+                selection={selection}
                 collapsedTaskIds={ix.collapsedTaskIds}
                 onSelectTask={handleTaskClick}
                 onOpenTask={handleTaskDoubleClick}

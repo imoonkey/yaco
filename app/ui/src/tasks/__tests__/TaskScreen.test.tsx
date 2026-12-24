@@ -25,6 +25,7 @@ const TASKS: Record<string, Task> = {
   'b-1': task('b', 'Beta one'),
   'b-g': task('b', 'Beta group'),
   'b-g-1': task('b-g', 'Needle'),
+  s: task(null, 'Solo'),
   z: task(null, 'Old', { workset: 'archive', state: 'done' }),
   'z-1': task('z', 'Old one', { workset: 'archive', state: 'done' }),
 }
@@ -113,5 +114,53 @@ describe('keys', () => {
     screen.getByLabelText('Workset: backlog').focus()
     expect(press('Enter')).toBe(true)
     expect(panel()).toBeNull()
+  })
+})
+
+describe('links to a task that the graph hides', () => {
+  const collapse = (id: string) => fireEvent.click(row(id)!.querySelector('rect[fill="transparent"]')!)
+  const search = (text: string) => {
+    const input = screen.getByPlaceholderText('Search tasks...')
+    fireEvent.change(input, { target: { value: text } })
+    return () => fireEvent.keyDown(input, { key: 'Enter' })
+  }
+
+  it('a dependency in a collapsed group or in the archive opens', async () => {
+    await open()
+    collapse('b')
+    fireEvent.doubleClick(row('a-1')!)
+    fireEvent.click(inPanel().getByText('Beta one'))
+    expect(selected()).toBe('b-1')
+    expect(inPanel().getByText('b-1')).toBeTruthy()
+
+    fireEvent.doubleClick(row('a-1')!)
+    fireEvent.click(inPanel().getByText('Old one'))
+    expect(selected()).toBe('z-1')
+    expect(inPanel().getByText('z-1')).toBeTruthy()
+  })
+
+  it('search opens all the groups above a match', async () => {
+    await open()
+    fireEvent.click(screen.getByTitle('Collapse all groups'))
+    search('needle')()
+    expect(selected()).toBe('b-g-1')
+  })
+
+  it('Enter goes to the next match, and to the archive only when no other task matches', async () => {
+    await open()
+    const enter = search('one')
+    const visited = [1, 2, 3].map(() => { enter(); return selected() })
+    expect(new Set(visited)).toEqual(new Set(['a-1', 'b-1']))
+    expect(visited[2]).toBe(visited[0])
+    search('old one')()
+    expect(selected()).toBe('z-1')
+  })
+
+  it('an arrow key does not go to a hidden root', async () => {
+    await open()
+    fireEvent.click(row('s')!)
+    press('ArrowRight')
+    expect(selected()).not.toBeNull()
+    expect(row('z')).toBeNull()
   })
 })

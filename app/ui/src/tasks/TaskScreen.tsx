@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { useTaskData } from './hooks/useTaskData'
-import { TaskGraphScreen } from './TaskGraphScreen'
+import { TaskGraphScreen, type TaskGraphHandle } from './TaskGraphScreen'
 import { TaskDetailPanel } from './TaskDetailPanel'
 import { useResize } from '../workspace/useResize'
 import type { AttentionTaskIds } from '../hooks/useAttention'
@@ -28,6 +28,7 @@ interface TaskScreenProps {
 export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, activeSession, liveSessionHandles, onOpenTerminal, attentionTaskIds }: TaskScreenProps) {
   const { tasks, updateTask } = useTaskData(projectName)
   const rootRef = useRef<HTMLDivElement>(null)
+  const graphRef = useRef<TaskGraphHandle>(null)
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const detailPane = useResize(380, 300, () => {
@@ -50,16 +51,19 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, activeSes
     setSelectedTaskId(id)
     setOpenTaskId(id)
   }, [])
+  const handleCloseTask = useCallback(() => setOpenTaskId(null), [])
+  const handleFollowLink = useCallback((id: string) => graphRef.current?.navigate(id), [])
 
   return (
     <div ref={rootRef} data-task-screen className="relative h-full min-h-0 overflow-hidden">
       <TaskGraphScreen
+        ref={graphRef}
         projectName={projectName}
         onOpenTasksFile={onOpenTasksFile}
+        selection={selectedTaskId}
         onSelectTask={handleSelectTask}
         onOpenTask={handleOpenTask}
-        onCloseTask={() => setOpenTaskId(null)}
-        selectedTaskId={selectedTaskId}
+        onCloseTask={handleCloseTask}
         openTaskId={openTaskId}
         activeSession={activeSession}
         attentionTaskIds={attentionTaskIds}
@@ -69,8 +73,8 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, activeSes
         <TaskDetailPanel
           task={openTask}
           allTasks={tasks}
-          onClose={() => setOpenTaskId(null)}
-          onSelectTask={handleOpenTask}
+          onClose={handleCloseTask}
+          onSelectTask={handleFollowLink}
           onOpenFile={onOpenFile}
           onOpenTerminal={onOpenTerminal}
           liveSessionHandles={liveSessionHandles}
