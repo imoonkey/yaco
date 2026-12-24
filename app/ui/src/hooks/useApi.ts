@@ -54,14 +54,6 @@ async function batchMap<T, R>(items: T[], fn: (item: T) => Promise<R>, limit = 6
 
 export type AsyncData<T> = { data: T | null; error: Error | null; loading: boolean }
 
-/** SSE-triggered tick counter for manual fetch loops */
-export function useSSETick(sseChannel: string): { tick: number; refresh: () => void } {
-  const [tick, setTick] = useState(0)
-  const refresh = useCallback(() => setTick(t => t + 1), [])
-  useSSERefresh(sseChannel, refresh)
-  return { tick, refresh }
-}
-
 /** Generic polling hook with optional SSE-triggered refresh. One request at a time
  *  (`coalesce`); none in a hidden document, because the SSE stream opens again when the
  *  document is shown and refreshes all. `scope` limits the signals of `sseChannel`. An
@@ -388,7 +380,8 @@ export function useFileTree(projectName: string | null, worktree?: string | null
     try {
       const root = await fetchJson<FileNode[]>(appendWorktree(`/files/${encodeURIComponent(projectName)}`, worktree), signal)
       // Re-fetch expanded dirs in batches of 6
-      const results = await batchMap([...loadedDirsRef.current], async (dirPath) => {
+      const known = new Set(loadedDirsRef.current)
+      const results = await batchMap([...known], async (dirPath) => {
         if (outdated()) return null
         try {
           return { dirPath, children: await fetchJson<FileNode[]>(
@@ -406,7 +399,10 @@ export function useFileTree(projectName: string | null, worktree?: string | null
       for (const r of results) {
         if (r) tree = updateNodeChildren(tree, r.dirPath, r.children)
       }
-      setData(prev => keepEqual(prev, tree))
+      // A folder that was opened during the cycle keeps the rows that it has now.
+      const opened = [...loadedDirsRef.current].filter(dirPath => !known.has(dirPath))
+      setData(prev => keepEqual(prev, opened.reduce(
+        (next, dirPath) => updateNodeChildren(next, dirPath, childrenOf(prev ?? [], dirPath)), tree)))
       setError(null)
     } catch (e) {
       if (!outdated()) setError(e instanceof Error ? e : new Error(String(e)))
@@ -439,6 +435,12 @@ export function useFileTree(projectName: string | null, worktree?: string | null
   }, [])
 
   return { data, error, refresh: refreshExpanded, expandDir, patchTree, clearLoadedDirs }
+}
+
+function childrenOf(nodes: FileNode[], dirPath: string): FileNode[] {
+  const parent = nodes.find(node => node.path === dirPath || dirPath.startsWith(`${node.path}/`))
+  if (!parent) return []
+  return parent.path === dirPath ? parent.children ?? [] : childrenOf(parent.children ?? [], dirPath)
 }
 
 /** Recursively replace children of a dir node at the given path */
