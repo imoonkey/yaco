@@ -87,6 +87,7 @@ export const VOICE_MAX_UPLOAD_BYTES = 20_000_000
 
 export const VOICE_MAX_TRANSCRIPT_CHARS = 8_000
 
+/** More than NOTICE_MAX (2000) and the state label. */
 export const VOICE_MAX_SPEAK_CHARS = 2400
 
 export const SEARCH_INDEX_BUDGET = 100_000

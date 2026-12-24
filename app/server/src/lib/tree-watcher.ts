@@ -3,6 +3,7 @@ import { readdir } from 'fs/promises'
 import { join } from 'path'
 import chokidar from 'chokidar'
 
+/** The rest of the thread pool stays free for requests. */
 const MAX_SCANS = 2
 const RECHECK_MS = 1_000
 

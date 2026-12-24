@@ -735,6 +735,7 @@ async function readOne(provider: string, opts: { fresh: boolean; account?: strin
 async function readLiveUsage(provider: string, fresh: boolean): Promise<ProviderUsage> {
   const usage = await readOne(provider, { fresh });
   try {
+    // After the probe, which can refresh the tokens.
     await autosaveAccount(provider);
     return usage;
   } catch (thrown) {

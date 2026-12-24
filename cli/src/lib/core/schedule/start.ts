@@ -20,6 +20,7 @@ export async function startSession(
   // The user made the schedule: the session has no parent, also when an agent runs this.
   const { YACO_AGENT_HANDLE: _, ...env } = process.env;
   const dir = mkdtempSync(join(tmpdir(), "yaco-schedule-"));
+  // Not a pipe: the start goes on also after this process ends.
   const errorFile = join(dir, "stderr");
   const stderr = openSync(errorFile, "w", 0o600);
   try {

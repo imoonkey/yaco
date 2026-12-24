@@ -163,6 +163,7 @@ export function createSession(handle: string, command: string, cwd?: string): vo
       timeout: EXEC_TIMEOUT_MS,
     });
   } catch (error) {
+    // Not error.message: it has the whole command, and with it the prompt.
     const { code, stderr } = error as { code?: string; stderr?: Buffer };
     const reason = String(stderr ?? "").trim() || code || "no reason given";
     if (!which("tmux")) throw new CliError(ErrCode.ENV, "tmux not found on $PATH — install tmux");

@@ -233,6 +233,7 @@ function nextState(state: SessionState, eventName: string, input: HookInput, ses
   const { sessionId, turn, pastTurns, userAt } = accepted ?? state;
   const base = unchanged ? { ...state, sessionId, turn, pastTurns, userAt } : accepted ?? state;
   const next = withOpenPrompts(base, open);
+  // No write of an equal state: the stale check of a `blocked` one counts from the last write.
   const isRepeat = next.status === "blocked" && JSON.stringify(next) === JSON.stringify(state);
   return next === state || isRepeat ? null : next;
 }

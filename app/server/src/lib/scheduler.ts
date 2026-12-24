@@ -6,6 +6,7 @@ import { runYacoJson } from './yaco-cli'
 import { emitRefresh } from './notify'
 
 const MINUTE_MS = 60_000
+/** So that the timer is never early, in the minute before. */
 const TICK_OFFSET_MS = 1_000
 const RUN_DUE_TIMEOUT_MS = 10 * MINUTE_MS
 

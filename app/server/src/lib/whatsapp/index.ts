@@ -152,6 +152,7 @@ async function handleMessage(msg: Message): Promise<void> {
 
   const conversationId = msg.id.remote
 
+  // A group: the bot must not answer there.
   if (conversationId.endsWith('@g.us')) return
 
   const text = msg.body ?? ''
