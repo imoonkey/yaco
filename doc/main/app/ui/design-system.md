@@ -88,6 +88,10 @@ In the chrome and in the chat a color says the state of something: orange waits 
 - **Editor**: CodeMirror 6 with a Solarized syntax theme (its own line-height metrics — not the `--lh-*` tokens below)
 - **Terminal**: xterm.js; its 16 colors come from the same tokens (`buildXtermTheme`), so each chromatic one is at least 4.5:1 on the editor surface. The 256-color and RGB colors of a program stay as they are
 
+### Figures
+
+Numbers that stand below each other or that change in place (counts, ages, quotas, table cells) are `tabular-nums`; the "1" of the UI font is narrow without it. The mono font is for code, commands and the terminal, not for numbers.
+
 ### Section Headers
 
 A section header (`SectionHeader`) is sentence case in `text-ui-md` semibold with a line above it. Its icons are faint until hover, a pressed one has `--sol-subtle-bg-active`, and its count has no fill.

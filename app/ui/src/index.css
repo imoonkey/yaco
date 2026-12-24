@@ -802,7 +802,11 @@ body {
   color: var(--sol-text);
   font-family: var(--font-ui);
   font-size: var(--text-ui-lg);
+  /* Linux rounds the width of each letter to a full pixel without it, and a space disappears. */
+  text-rendering: geometricPrecision;
 }
+button, input, textarea, select { text-rendering: inherit; }
+.cm-editor { text-rendering: auto; }
 
 #root {
   width: 100%;
@@ -1098,6 +1102,7 @@ body {
 
 .markdown-preview table {
   border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
 }
 
 .markdown-preview th {

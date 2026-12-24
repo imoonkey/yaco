@@ -83,8 +83,8 @@ export function UsageQuotaRail({ state }: UsageQuotaRailProps) {
                     <span style={{ color: 'var(--sol-text-faint)' }}>—</span>
                   ) : (
                     <span
-                      className="text-ui-lg tabular-nums font-semibold"
-                      style={{ color: tone(highestPercent(group.metrics) ?? 0), fontFamily: 'var(--font-mono)' }}
+                      className="text-ui-md tabular-nums font-semibold"
+                      style={{ color: tone(highestPercent(group.metrics) ?? 0) }}
                     >
                       {Math.round(highestPercent(group.metrics) ?? 0)}%
                     </span>
@@ -115,17 +115,17 @@ export function UsageQuotaRail({ state }: UsageQuotaRailProps) {
                     >
                       <span style={{ color: 'var(--sol-text)' }}>{item.label}</span>{' '}
                       <span
-                        className="text-ui-lg tabular-nums font-semibold"
-                        style={{ color: tone(item.percent), fontFamily: 'var(--font-mono)', letterSpacing: '-0.03em' }}
+                        className="text-ui-md tabular-nums font-semibold"
+                        style={{ color: tone(item.percent) }}
                       >
                         {Math.round(item.percent)}%
                       </span>
                       <span
                         className="hidden text-ui-sm tabular-nums min-[1360px]:inline"
-                        style={{ color: 'var(--sol-text)', fontFamily: 'var(--font-mono)' }}
+                        style={{ color: 'var(--sol-text)' }}
                         title={item.resetsAt ? `Resets ${localTime(item.resetsAt)}` : 'Reset time not reported'}
                       >
-                        · {remainingTime(item.resetsAt, nowMs)}
+                        {remainingTime(item.resetsAt, nowMs)}
                       </span>
                     </span>
                   ))}

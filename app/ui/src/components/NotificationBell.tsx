@@ -94,7 +94,7 @@ export function NotificationBell({
         <BadgeCount
           count={snapshot.global.count}
           color={snapshot.global.color}
-          className="absolute -top-1.5 -right-1.5 px-0.5"
+          className="absolute -top-0.5 -right-1 px-0.5 pointer-events-none"
         />
         {open && (
           <NotificationPanel

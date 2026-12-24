@@ -12,7 +12,7 @@ export function UsageCards({ groups, className = '' }: { groups: UsageGroup[]; c
     <div className={`grid gap-2.5 ${className}`}>
       {groups.map((group) => (
         <section key={group.key} className="usage-quota-card rounded-lg border p-2.5">
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="flex items-center gap-1.5 text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>
               <ProviderIcon provider={group.key} className="h-4 w-4 shrink-0" />
               {group.label}
@@ -47,7 +47,7 @@ export function UsageCards({ groups, className = '' }: { groups: UsageGroup[]; c
                   </span>
                   <span
                     className="shrink-0 text-ui-lg tabular-nums font-semibold"
-                    style={{ color: tone(window.percent), fontFamily: 'var(--font-mono)', letterSpacing: '-0.03em' }}
+                    style={{ color: tone(window.percent) }}
                   >
                     {Math.round(window.percent)}% used
                   </span>
@@ -58,7 +58,7 @@ export function UsageCards({ groups, className = '' }: { groups: UsageGroup[]; c
                     style={{ width: `${Math.min(100, window.percent)}%`, backgroundColor: meterTone(window.percent) }}
                   />
                 </div>
-                <div className="mt-1 flex items-center gap-1 text-ui-sm tabular-nums" style={{ color: 'var(--sol-text)', fontFamily: 'var(--font-mono)' }}>
+                <div className="mt-1 flex items-center gap-1 text-ui-sm tabular-nums" style={{ color: 'var(--sol-text)' }}>
                   <Clock3 size={11} />
                   {window.resetsAt ? localTime(window.resetsAt) : 'Reset not reported'}
                 </div>
