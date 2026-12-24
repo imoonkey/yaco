@@ -32,4 +32,18 @@ describe('useSSE', () => {
       expect(sources).toHaveLength(before + 1)
     }
   })
+
+  it('finds a server that was away for a minute within 8 s', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(Math, 'random').mockReturnValue(1)
+    vi.stubGlobal('EventSource', FakeSource)
+    const { addSSEListener } = await import('../useSSE')
+    addSSEListener('attention', () => {})
+    for (let n = 0; n < 8; n++) {
+      const before = sources.length
+      sources.at(-1)!.onerror!()
+      vi.advanceTimersByTime(8000)
+      expect(sources).toHaveLength(before + 1)
+    }
+  })
 })

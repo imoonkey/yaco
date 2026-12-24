@@ -5,7 +5,7 @@ type SSEListener = (event: MessageEvent) => void
 let source: EventSource | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let backoffMs = 1000
-const MAX_BACKOFF_MS = 30000
+const MAX_BACKOFF_MS = 4000
 
 const listeners = new Map<string, Set<SSEListener>>()
 const refreshCallbacks = new Map<string, Set<() => void>>()

@@ -177,7 +177,7 @@ Shared EventSource singleton managing SSE connections and event dispatch.
 
 Behavior:
 - Single EventSource to `/api/notifications/stream`
-- Manual reconnect with exponential backoff (1s → 30s) on error — disables browser's built-in auto-reconnect to prevent listener accumulation and refresh storms
+- Manual reconnect with exponential backoff (1s → 4s, plus a random part of the same size) on error — disables browser's built-in auto-reconnect to prevent listener accumulation and refresh storms
 - On reconnect: fires all registered refresh callbacks immediately (catch-up)
 - Per-channel trailing-edge debounce (150ms) on `refresh` events — prevents fetch cascades during rapid file changes (server already debounces at 200ms)
 - Routes the `attention` event (server-projected `AttentionSnapshot`, Facet B) **directly** to listeners — not via the document-hidden-gated polling path — so a backgrounded tab still receives it and can fire OS interrupts
