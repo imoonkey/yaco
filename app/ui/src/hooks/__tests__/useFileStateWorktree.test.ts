@@ -393,3 +393,25 @@ describe('useFileState refused save', () => {
     expect(result.current.files['a.txt'].draft).toBe('edit')
   })
 })
+
+describe('useFileState saves of one file', () => {
+  it('sends the next save only after the answer of the one before, with its revision', async () => {
+    const { result } = mount([])
+    const sent: { body: { content: string; baseRevision?: number }; answer: (revision: number) => void }[] = []
+    vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise<Response>(resolve => {
+      sent.push({ body: JSON.parse(String(init.body)), answer: revision => resolve(Response.json({ revision })) })
+    })))
+    const saves: Promise<unknown>[] = []
+    for (const content of ['one', 'two', 'three']) {
+      act(() => { result.current.updateDraft('a.txt', content) })
+      act(() => { saves.push(result.current.save('a.txt', content)) })
+    }
+    for (const revision of [1, 2, 3]) {
+      expect(sent).toHaveLength(revision)
+      await act(async () => { sent[revision - 1].answer(revision) })
+    }
+    await act(async () => { await Promise.all(saves) })
+    expect(sent.map(s => s.body)).toEqual([{ content: 'one' }, { content: 'two', baseRevision: 1 }, { content: 'three', baseRevision: 2 }])
+    expect(result.current.files['a.txt']).toMatchObject({ status: 'clean', serverContent: 'three', baseRevision: 3 })
+  })
+})

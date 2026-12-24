@@ -353,6 +353,7 @@ export function useFileState(
     })
   }, [setActiveFiles])
 
+  const savesInFlightRef = useRef(new Map<string, Promise<number | undefined>>())
   const save = useCallback(async (path: string, content: string): Promise<{ conflict: boolean }> => {
     const project = projectRef.current
     // Capture the worktree once: the save targets THIS worktree's bytes, and every
@@ -360,11 +361,20 @@ export function useFileState(
     // mid-save never strands 'saving' state nor leaks the result into another view.
     const wt = worktreeRef.current
     const key = wt ?? projectPath
-    let baseRevision: number | undefined
+    // One save of a file at a time: the next one needs the revision that this one gives.
+    // That revision comes from the promise, because a render can be later than the next save.
+    const inFlight = savesInFlightRef.current
+    const fileKey = `${key}\0${path}`
+    let previous: number | undefined
+    while (inFlight.has(fileKey)) previous = await inFlight.get(fileKey)
+    let settle!: (revision: number | undefined) => void
+    inFlight.set(fileKey, new Promise(r => { settle = r }))
+    let saved: number | undefined
+
+    const baseRevision = previous ?? filesByWorktreeRef.current[key]?.[path]?.baseRevision ?? undefined
     setFilesIn(key, prev => {
       const s = prev[path]
       if (!s) return prev
-      baseRevision = s.baseRevision ?? undefined
       return { ...prev, [path]: fileTransition(s, { type: 'SAVE_START' }) }
     })
 
@@ -386,6 +396,7 @@ export function useFileState(
       if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
 
       const body = await res.json() as { revision: number }
+      saved = body.revision
       setFilesIn(key, prev => {
         const s = prev[path]
         return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_SUCCESS', content, revision: body.revision }) } : prev
@@ -398,6 +409,9 @@ export function useFileState(
         return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_ERROR' }) } : prev
       })
       return { conflict: false }
+    } finally {
+      inFlight.delete(fileKey)
+      settle(saved)
     }
   }, [setFilesIn, projectPath])
 

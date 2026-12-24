@@ -91,6 +91,7 @@ type GroupTab =
 - **Draft persistence**: dirty drafts for real files saved with 500ms debounce; on quota exceeded, evicts oldest. Layout saved with 300ms debounce.
 - **Stable derived state**: `dirtyTabs`/`conflictTabs` memoized on a sorted content signature so each Set keeps a stable reference until membership changes.
 - **Render isolation**: `files`/`jumpRequest` and `dirtyTabs`/`conflictTabs` are exposed via the dedicated `editorBuffers`/`editorTabs` contexts (not `selection`), so a keystroke re-renders only the editor body, not terminals/sessions/tree. `filesRef` (the live per-path state, mirrored in a `useLayoutEffect`) lets tab-bar save handlers read the current draft without subscribing to per-keystroke `files`. -> See: [state.md](state.md#architecture).
+- **Save**: the saves of one file run one after the other; each sends the revision that the one before got.
 - **Force save / accept disk**: `forceSave()` writes without revision check; `acceptDisk()` discards local draft from cached disk content only when that cache is known fresh, then reloads server content to catch any newer disk revision.
 
 ### Exported Types
