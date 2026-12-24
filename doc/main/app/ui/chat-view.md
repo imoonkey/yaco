@@ -91,7 +91,7 @@ The data is `live` in the answer to each `/chat` read: `{ turn, startedAt, tools
 - Codex logs a command only at its end, so only the foot row shows it while it runs.
 - While a permission is open, the row is empty. No hook tells that the user approved, so the status stays `blocked` until the call ends.
 
-Hook to screen, live: 137 ms (Claude, desktop size) and 34 ms (Codex, phone size), one sample each.
+Hook to screen, live, three samples each: 137 to 151 ms (Claude, desktop size) and 34 to 180 ms (Codex, phone size).
 
 ## Scroll
 
