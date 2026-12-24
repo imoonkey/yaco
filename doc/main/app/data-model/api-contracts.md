@@ -38,7 +38,7 @@ data: {"needsYou":[...],"ready":[...],"recent":[],"global":{...},...}
 
 ### `ui-state:changed` event
 
-A client changed the shared UI state (an ack, a clear, a dismiss or a pin). Each client gets the event, also the one that made the change. There is no data: the client reads the state again.
+The shared UI state changed: an ack, a clear, a dismiss or a pin of a client, or a pin that the server moved after a rename. Each client gets the event, also the one that made the change. There is no data: the client reads the state again.
 
 ### `refresh` event
 

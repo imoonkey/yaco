@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { addSSEListener } from './useSSE'
+import { addSSEListener, useSSERefresh } from './useSSE'
 import { assertOk } from '../lib/apiError'
 
 const SAVE_DEBOUNCE_MS = 400
@@ -40,8 +40,11 @@ export function usePinnedSessions(project: string): {
     pendingSave.current != null || inFlightPuts.current > 0
   ), [])
 
-  const refetch = useCallback((signal: AbortSignal) => {
+  const latestRead = useRef<AbortController | null>(null)
+  const refetch = useCallback(() => {
+    latestRead.current?.abort()
     if (!project) { setLocal([]); return }
+    const { signal } = latestRead.current = new AbortController()
     const versionAtStart = mutationVersion.current
     fetchPinned(project, signal)
       .then(list => {
@@ -60,44 +63,22 @@ export function usePinnedSessions(project: string): {
 
   // Initial load + refetch when project changes
   useEffect(() => {
-    const ctrl = new AbortController()
     // refetch() sets state only after its await — no synchronous cascading render.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    refetch(ctrl.signal)
-    return () => ctrl.abort()
+    refetch()
+    return () => latestRead.current?.abort()
   }, [refetch])
 
-  // SSE: refetch on 'ui-state:changed'
-  useEffect(() => {
-    if (!project) return
-    const ctrlBox: { ctrl: AbortController | null } = { ctrl: null }
-    const unlisten = addSSEListener('ui-state:changed', () => {
-      ctrlBox.ctrl?.abort()
-      ctrlBox.ctrl = new AbortController()
-      refetch(ctrlBox.ctrl.signal)
-    })
-    return () => {
-      unlisten()
-      ctrlBox.ctrl?.abort()
-    }
-  }, [project, refetch])
+  useEffect(() => addSSEListener('ui-state:changed', refetch), [refetch])
+  // The signal has no payload and is not sent again: read also at each `open` of the stream.
+  useSSERefresh('ui-state:changed', refetch)
 
   // Refetch when tab becomes visible (recover from sleep/wake)
   useEffect(() => {
-    if (!project) return
-    let ctrl: AbortController | null = null
-    const onVis = () => {
-      if (document.visibilityState !== 'visible') return
-      ctrl?.abort()
-      ctrl = new AbortController()
-      refetch(ctrl.signal)
-    }
+    const onVis = () => { if (document.visibilityState === 'visible') refetch() }
     document.addEventListener('visibilitychange', onVis)
-    return () => {
-      document.removeEventListener('visibilitychange', onVis)
-      ctrl?.abort()
-    }
-  }, [project, refetch])
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [refetch])
 
   const flushSave = useCallback(() => {
     const next = pendingSave.current

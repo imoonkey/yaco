@@ -4,11 +4,14 @@ import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
 
 // Capture the SSE listener so we can fire 'ui-state:changed' manually
 let sseListener: (() => void) | null = null
+// What the stream calls at each `open`.
+let onOpen: (() => void) | null = null
 vi.mock('../useSSE', () => ({
   addSSEListener: (_event: string, cb: () => void) => {
     sseListener = cb
     return () => { sseListener = null }
   },
+  useSSERefresh: (_channel: string, cb: () => void) => { onOpen = cb },
 }))
 
 const { usePinnedSessions } = await import('../usePinnedSessions')
@@ -39,6 +42,7 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   sseListener = null
+  onOpen = null
 })
 
 describe('usePinnedSessions optimistic-edit protection', () => {
@@ -118,5 +122,17 @@ describe('usePinnedSessions optimistic-edit protection', () => {
     await act(async () => { get.resolve(['X', 'Y']) })
 
     await waitFor(() => expect(result.current.pinnedSessions).toEqual(['X', 'Y']))
+  })
+
+  it('reads the pins again when the stream connects: a signal can be lost before', async () => {
+    const calls = installFetchStub()
+    const { result } = renderHook(() => usePinnedSessions('proj'))
+    await act(async () => { calls.shift()!.resolve(['a']) })
+    expect(result.current.pinnedSessions).toEqual(['a'])
+
+    act(() => { onOpen?.() })
+    expect(calls).toHaveLength(1)
+    await act(async () => { calls.shift()!.resolve(['a-renamed']) })
+    expect(result.current.pinnedSessions).toEqual(['a-renamed'])
   })
 })

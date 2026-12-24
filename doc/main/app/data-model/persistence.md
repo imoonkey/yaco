@@ -257,4 +257,4 @@ State is split between server files (shared across devices via REST + SSE) and `
 | `refresh:scoped`   | channel and scopes      | the same, for the projects that it names |
 | `ui-state:changed` | none                    | server-side ui-state mutation (ack/clear/pin) — all clients re-fetch their pins; the attention comes with its own push |
 
-Hooks: `useAttention` (cold `GET /attention/feed?limit=0` + live `attention` SSE; hidden-safe interrupts; ack/clear), `usePinnedSessions` (per-project optimistic writes, version-tracked refetch protects in-flight edits from stale GET clobber).
+Hooks: `useAttention` (cold `GET /attention/feed?limit=0` + live `attention` SSE; hidden-safe interrupts; ack/clear), `usePinnedSessions` (per-project optimistic writes, a read at each `ui-state:changed` and each connect of the stream, version-tracked refetch protects in-flight edits from stale GET clobber).
