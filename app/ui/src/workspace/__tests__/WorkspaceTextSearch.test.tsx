@@ -37,6 +37,15 @@ describe('WorkspaceTextSearch', () => {
     expect(screen.queryByText('in-primary.ts')).toBeNull()
   })
 
+  it('shows the reason of a search that fails', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ error: 'ripgrep (rg) is not installed' }, { status: 503 })))
+    render(search(null))
+    const input = screen.getByPlaceholderText('Search in files...')
+    fireEvent.change(input, { target: { value: 'needle' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await screen.findByText('ripgrep (rg) is not installed')
+  })
+
   it('clears the results when the query is deleted', async () => {
     const urls = stubSearch()
     render(search(null))
