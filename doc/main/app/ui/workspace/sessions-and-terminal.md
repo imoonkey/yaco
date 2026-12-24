@@ -34,7 +34,7 @@ A derived single `activeSession` (= the active terminal's binding) feeds the key
 
 ## Session List
 
-On desktop, in the right sidebar. On mobile, in the Browse pane below Projects, Explorer and Changes. The session UI is one panel (`SessionsPanel`), which both layout renderers show through `PanelHost`.
+On desktop, in the right sidebar. On mobile, in the Browse pane directly below Projects. The session UI is one panel (`SessionsPanel`), which both layout renderers show through `PanelHost`.
 
 The row active highlight follows what the user can actually see: desktop highlights every session bound to an open terminal tab because multiple terminal tabs can be visible/tiled; mobile highlights only `activeSession`, the one bound to the terminal instance currently projected on the Terminal pane. Other bound terminal tabs remain in the layout model and can be focused later, but they do not read as visible in the mobile Sessions list.
 

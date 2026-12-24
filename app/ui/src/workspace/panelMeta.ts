@@ -44,9 +44,9 @@ export type PanelMeta = {
 // in one place rather than duplicated across the panel modules.
 export const PANEL_META: Record<PanelId, PanelMeta> = {
   projects: { id: 'projects', title: 'Projects', chrome: 'framed', mobileDock: 'browse', mobileOrder: 0, minSize: { width: 160, height: 60 } },
-  files: { id: 'files', title: ({ env }) => env.project.name || 'Explorer', chrome: 'framed', mobileDock: 'browse', mobileOrder: 1, minSize: { width: 180, height: 80 } },
-  changes: { id: 'changes', title: 'Changes', chrome: 'framed', mobileDock: 'browse', mobileOrder: 2, minSize: { width: 140, height: 50 } },
-  sessions: { id: 'sessions', title: 'Sessions', chrome: 'framed', mobileDock: 'browse', mobileOrder: 3, minSize: { width: 250, height: 50 } },
+  files: { id: 'files', title: ({ env }) => env.project.name || 'Explorer', chrome: 'framed', mobileDock: 'browse', mobileOrder: 2, minSize: { width: 180, height: 80 } },
+  changes: { id: 'changes', title: 'Changes', chrome: 'framed', mobileDock: 'browse', mobileOrder: 3, minSize: { width: 140, height: 50 } },
+  sessions: { id: 'sessions', title: 'Sessions', chrome: 'framed', mobileDock: 'browse', mobileOrder: 1, minSize: { width: 250, height: 50 } },
   editor: { id: 'editor', title: 'Editor', chrome: 'unframed', mobileDock: 'editor', mobileOrder: 0, minSize: { width: 320, height: 200 } },
   terminal: { id: 'terminal', title: 'Terminal', chrome: 'unframed', mobileDock: 'terminal', mobileOrder: 0, minSize: { width: 280, height: 120 } },
   tasks: { id: 'tasks', title: 'Tasks', chrome: 'unframed', mobileDock: 'tasks', mobileOrder: 0, minSize: { width: 360, height: 240 } },

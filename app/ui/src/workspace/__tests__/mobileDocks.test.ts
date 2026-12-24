@@ -27,7 +27,7 @@ describe('mobilePaneToDock / mobileDockToPane', () => {
 
 describe('mobileDockPanels', () => {
   it('returns the browse dock panels in mobile order', () => {
-    expect(mobileDockPanels('browse')).toEqual(['projects', 'files', 'changes', 'sessions'])
+    expect(mobileDockPanels('browse')).toEqual(['projects', 'sessions', 'files', 'changes'])
   })
 
   it('returns a single panel for each unframed dock', () => {
