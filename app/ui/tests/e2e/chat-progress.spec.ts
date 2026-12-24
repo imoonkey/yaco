@@ -9,7 +9,7 @@ import { activityPanel, createFixtureProject, requireEphemeralHome, selectProjec
 // agent to the screen. Each flow runs for both providers and both sizes.
 
 const chat = (page: Page) => page.getByTestId('chat-view')
-const row = (page: Page) => chat(page).getByRole('status')
+const row = (page: Page) => chat(page).getByRole('status').last()
 const running = (page: Page) => page.getByTestId('chat-running')
 const group = (page: Page) => page.getByTestId('chat-tool-group')
 const seconds = async (page: Page): Promise<number> => {
