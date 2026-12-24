@@ -1,6 +1,7 @@
 /** The order of looks, pastes and Enter, over a fake tmux that records its calls. */
 
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -69,7 +70,7 @@ it("sends nothing when the session ended", () => {
 });
 
 it("sends nothing to the shell that an agent of the user left in its pane", () => {
-  writeState({ ...STATE, pane: "%7", processStart: "1" }); // The pid belongs to a later process.
+  writeState({ ...STATE, pane: "%7", pid: spawnSync("true").pid });
   expect(() => sendKeys("fake", "one", () => {})).toThrow('the agent of "fake" ended');
   expect(calls()).toEqual(["load-buffer", "delete-buffer"]);
 });

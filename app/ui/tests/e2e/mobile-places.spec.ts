@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat } from './helpers/chat'
-import { createFixtureProject, sectionHeader, selectProject, waitForAppReady, type FixtureProject } from './helpers/workspace'
+import { createFixtureProject, selectProject, waitForAppReady, type FixtureProject } from './helpers/workspace'
 
 // What a phone user must not lose when the phone turns or another pane opens, and what
 // must stay in reach.
