@@ -229,6 +229,32 @@ describe("before", () => {
   });
 });
 
+describe("large pages", () => {
+  const line = (provider: string, n: number) => (provider === "claude"
+    ? user(`m${n}`)
+    : `${JSON.stringify({ type: "event_msg", payload: { type: "item_completed", item: { type: "UserMessage", content: [{ type: "text", text: `m${n}` }] } } })}\n`);
+
+  it.each(["claude", "codex"])("join to what the small ones say, 1000 items each: %s", async (provider) => {
+    const target = session({ provider });
+    const dir = join(home, ".codex", "sessions", "2026", "12", "20");
+    mkdirSync(dir, { recursive: true });
+    const file = provider === "claude" ? log : join(dir, `rollout-2026-12-20T01-00-00-${SESSION_ID}.jsonl`);
+    writeFileSync(file, Array.from({ length: 1500 }, (_, n) => line(provider, n)).join(""));
+    const { start } = await read(undefined, target);
+    const large = await read({ before: start, large: true }, target);
+    const rest = await read({ before: large.start, large: true }, target);
+    expect(large.items).toHaveLength(1000);
+    expect([large.end, rest.end, rest.start]).toEqual([start, large.start, 0]);
+    expect(texts([...rest.items, ...large.items])).toEqual(Array.from({ length: 1440 }, (_, n) => `m${n}`));
+  });
+
+  it("go on over 8 MB without items", async () => {
+    writeFileSync(log, user("old") + noise(5 * MB) + noise(5 * MB) + user("new"));
+    const { size } = statSync(log);
+    expect(texts((await read({ before: size, large: true })).items)).toEqual(["old", "new"]);
+  });
+});
+
 describe("log lookup", () => {
   const NO_LOG = { logId: null, items: [], start: 0, end: 0, context: {} };
 

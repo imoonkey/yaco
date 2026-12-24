@@ -192,7 +192,11 @@ const ANSI_OSC_REGEX = /\u001B\][\s\S]*?(?:\u0007|\u001B\\|\u009C)/g;
 const C1_CONTROL_REGEX = /[\u0080-\u009F]/g;
 const CONTROL_CHARS_REGEX = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 
+/** What each rule below needs: a text of megabytes most often has none of it. */
+const ANY_CONTROL_REGEX = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/;
+
 export function stripAnsi(text: string): string {
+  if (!ANY_CONTROL_REGEX.test(text)) return text;
   return text
     .replace(/\r\n/g, "\n")
     .replace(/\r/g, "\n")

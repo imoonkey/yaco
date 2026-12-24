@@ -105,6 +105,17 @@ describe('GET /:handle/chat', () => {
     expect(poll).toEqual({ logId: 'id-reader', items: [], start: page.end, end: page.end, context: { process: new Date(0).toISOString(), place: null, background: null }, live: null })
   })
 
+  it('gives a large page compressed, and only before an offset', async () => {
+    const { end } = await (await sessionRoutes.request('/reader/chat')).json()
+    const res = await sessionRoutes.request(`/reader/chat?before=${end}&large=1`, { headers: { 'accept-encoding': 'gzip' } })
+    expect(res.headers.get('content-encoding')).toBe('gzip')
+    const page = await new Response(res.body!.pipeThrough(new DecompressionStream('gzip'))).json()
+    expect(page).toMatchObject({ start: 0, end, items: [{ text: 'one' }, { text: 'two' }] })
+    for (const query of ['large=1', `after=${end}&large=1`, `before=${end}&large=yes`]) {
+      expect((await sessionRoutes.request(`/reader/chat?${query}`)).status).toBe(400)
+    }
+  })
+
   it('a read makes the next change of the log signal its session', async () => {
     const signals: string[] = []
     const client = (event: string, data: string) => { if (event === 'chat') signals.push(data) }
