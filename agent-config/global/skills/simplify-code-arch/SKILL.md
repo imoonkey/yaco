@@ -15,16 +15,14 @@ function, a `raise`. Every addition over it must name what breaks without it.
 ## Glossary
 
 Use these terms exactly — don't substitute "component," "service," "API," or "boundary."
-Consistent language is the whole point.
 
 **Module** — anything with an interface and an implementation. Deliberately
-scale-agnostic: a function, class, package, or tier-spanning slice. *Avoid*: unit,
-component, service.
+scale-agnostic: a function, class, package, or tier-spanning slice. *Avoid*: unit.
 
 **Interface** — everything a caller must know to use the module correctly: the type
 signature, but also invariants, ordering constraints, error modes, required
-configuration, and performance characteristics. *Avoid*: API, signature (too narrow —
-they refer only to the type-level surface).
+configuration, and performance characteristics. *Avoid*: signature — like "API", it
+names only the type-level surface.
 
 **Implementation** — what's inside a module, its body of code. Distinct from
 **Adapter**: a thing can be a small adapter with a large implementation (a Postgres
@@ -141,9 +139,7 @@ decoration.
 
 ## Self-review before presenting a diff
 
-- Any new symbol without a present, non-test caller? Anything the design didn't ask for?
-- Can you state each new component's job in one plain sentence?
+- Does each new symbol, field and parameter pass the four gates, the two standing
+  checks, the smell table and the narrowest-scope rule?
 - Any new class expressible as a function? Any function as a call site?
-- Any recorded field that fails derivability? Any knob with one value in use? Any
-  param above the narrowest scope that reads it?
 - Would the diff survive its own census table?
