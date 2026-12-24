@@ -1,14 +1,16 @@
-/** The next key that brings a question dialog to an answer, decided from a fresh screen.
+/** The next key that brings a dialog to an answer, decided from a fresh screen.
  *  Pure: the loop around it is in `commands/agent/answer.ts`.
  *
- *  Digits are never used: in a permission dialog, 2 or 3 is "always allow". A key goes
- *  out only when the footer names it, so a TUI that changes its keys gets none.
+ *  Digits are never used for a question: in a permission dialog, 2 or 3 is "always allow".
+ *  A key goes out only when the screen names it, so a TUI that changes its keys gets none.
  *  -> See: `doc/main/cli/prompts.md#keys`. */
 
 import type { PromptQuestion, QuestionAnswer } from "../prompts.ts";
-import { showsText, type Dialog, type QuestionDialog, type ReviewDialog } from "./dialog.ts";
+import type { Dialog, QuestionDialog, ReviewDialog } from "./dialog.ts";
+import type { PermissionDialog } from "./permission.ts";
+import { showsText } from "./screen-text.ts";
 
-export type DialogKey = "Up" | "Down" | "Space" | "Tab" | "Enter";
+export type DialogKey = "Up" | "Down" | "Space" | "Tab" | "Enter" | "Escape" | PermissionDialog["allowKey"];
 
 export type DialogStep = ({ key: DialogKey } | { paste: string }) & {
   /** The TUI sends the answer with this key. */
@@ -16,6 +18,11 @@ export type DialogStep = ({ key: DialogKey } | { paste: string }) & {
   /** The screen after the key; not asked for a commit. */
   isDone(next: Dialog): boolean;
 };
+
+/** The one key that answers a permission request. It does not depend on the current row:
+ *  Enter would, and that row can be "always allow". */
+export const permissionKey = ({ allowKey }: PermissionDialog, decision: "allow" | "deny"): DialogKey =>
+  (decision === "allow" ? allowKey : "Escape");
 
 const step = (key: DialogKey, isDone: (next: Dialog) => boolean): DialogStep => ({ key, commit: false, isDone });
 

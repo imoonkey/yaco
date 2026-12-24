@@ -28,6 +28,8 @@ export interface PromptRecord {
   open: boolean;
   /** It is not certain what the screen shows, or the input is too large to compare. */
   terminalOnly?: true;
+  /** Its PermissionRequest came before its PreToolUse, which can still come. */
+  early?: true;
   /** Subagents only. */
   agentType?: string;
 }
@@ -38,13 +40,21 @@ export interface QuestionAnswer {
   text?: string;
 }
 
+/** What the user said: to a question, or to a permission request. */
+export type PromptReply = { answers: QuestionAnswer[] } | { decision: "allow" | "deny" };
+
 /** What became of an answer from Chat. `unknown`: the last key can have gone out.
  *  `partial`: some keys went out, but not the last one. */
-export interface PromptResult {
+export type PromptResult = PromptReply & {
   id: string;
-  answers: QuestionAnswer[];
   state: "confirmed" | "unknown" | "partial";
-}
+};
+
+/** What a tool call wants to do. */
+export type PromptPermission =
+  | { kind: "command"; command: string; description?: string }
+  | { kind: "write"; path: string; content: string }
+  | { kind: "edit"; path: string; before: string; after: string };
 
 export interface PromptQuestion {
   header: string;

@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
-import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, PromptAnswer } from '../types'
+import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, PromptReply } from '../types'
 import type { ComposerCatalog } from '../chat/picker'
 import type { ChatPage } from '../chat/transcript'
 import type { SearchEntry } from '../lib/fuzzySearch'
@@ -533,8 +533,8 @@ export async function fetchPrompt(name: string, signal: AbortSignal): Promise<Ch
 }
 
 /** Answer that prompt. To send the same answer again is safe: it goes out once. */
-export async function answerPrompt(name: string, id: string, answers: PromptAnswer[]): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/answer`, { id, answers })
+export async function answerPrompt(name: string, id: string, reply: PromptReply): Promise<void> {
+  await postJson(`/sessions/${encodeURIComponent(name)}/answer`, { id, ...reply })
 }
 
 export async function closeSession(name: string): Promise<void> {

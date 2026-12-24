@@ -352,6 +352,19 @@ describe('GET /:handle/prompt and POST /:handle/answer', () => {
     expect((await get()).body).toEqual({ prompt: expect.objectContaining({ answerable: false, reason: expect.stringContaining(reason) }) })
   })
 
+  it('returns the permission request that the screen shows', async () => {
+    const { tool, input, cwd } = (JSON.parse(readFileSync(join(fixtures, 'prompt-hooks/permissions.json'), 'utf-8')) as
+      Record<string, { tool: string; input: { command: string }; cwd: string }>)['claude-perm-lines']!
+    writeFiles({ tool, input, cwd })
+    show('claude-perm-lines-narrow')
+    expect((await get()).body).toEqual({ prompt: {
+      id: 'p1', permission: { kind: 'command', command: input.command }, cwd, answerable: true,
+      note: "A variable in this command can't be checked before it runs",
+    } })
+    show('claude-perm-long-narrow')
+    expect((await get()).body).toEqual({ prompt: expect.objectContaining({ answerable: false, reason: expect.stringContaining('hides a part') }) })
+  })
+
   it('is null and spawns nothing when the session is not blocked; 404 and 500 as for the others', async () => {
     writeState('worker', 'processing')
     expect(await get()).toEqual({ status: 200, body: { prompt: null } })
@@ -367,6 +380,8 @@ describe('GET /:handle/prompt and POST /:handle/answer', () => {
     expect(res.status).toBe(200)
     expect(recorded('yaco.argv')).toBe('agent\nanswer\nworker\n--stdin\n--json\n')
     expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p1', answers })
+    await post('/worker/answer', { id: 'p2', decision: 'deny' })
+    expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p2', decision: 'deny' })
   })
 
   it.each([

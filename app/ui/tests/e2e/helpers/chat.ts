@@ -1,12 +1,16 @@
+import { expect, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { serverHome } from './cleanup'
 import { RECORDS, toLines, type Provider } from './providerLog.mjs'
-import type { PromptQuestion } from '../../../src/types'
+import type { PromptPermission, PromptQuestion } from '../../../src/types'
 import { FakeDialog } from '../../../../../cli/test/helpers/fake-dialog.ts'
-import { requireEphemeralHome, runTag, seedSession, type FixtureProject, type SeedSessionOpts } from './workspace'
+import { FakePermission } from '../../../../../cli/test/helpers/fake-permission.ts'
+import {
+  activityPanel, requireEphemeralHome, runTag, sectionHeader, seedSession, selectProject, waitForAppReady, type FixtureProject, type SeedSessionOpts,
+} from './workspace'
 
 export type { Provider } from './providerLog.mjs'
 
@@ -87,15 +91,33 @@ export class FakeSession {
   ask(questions: PromptQuestion[], { reports = true } = {}): void {
     this.setStatus('processing')
     const tool = this.provider === 'claude' ? 'AskUserQuestion' : 'request_user_input'
-    const home = requireEphemeralHome()
-    const args = (event: string) => [CLI, 'agent', 'hook-event', event]
-    const payload = {
-      session_id: this.sessionId, tool_name: tool, tool_input: new FakeDialog(this.provider, questions).input, tool_use_id: `call-${this.n++}`,
-    }
-    execFileSync(process.execPath, args('PreToolUse'), { env: { ...process.env, YACO_HOME: home }, input: JSON.stringify(payload) })
-    const hook = reports ? { args: args('PostToolUse'), home, payload } : null
-    this.press('-l', `ask:${JSON.stringify({ questions, hook })}`)
+    const payload = { tool_name: tool, tool_input: new FakeDialog(this.provider, questions).input, tool_use_id: `call-${this.n++}` }
+    this.fire('PreToolUse', payload)
+    this.press('-l', `ask:${JSON.stringify({ questions, hook: reports ? this.hook('PostToolUse', payload) : null })}`)
     this.press('Enter')
+  }
+
+  /** Open a permission dialog in the terminal, with the hooks before and after it. */
+  request(permission: PromptPermission, { agentType }: { agentType?: string } = {}): void {
+    this.setStatus('processing')
+    const { tool, input } = new FakePermission(this.provider, permission).call
+    const payload = {
+      tool_name: tool, tool_input: input, tool_use_id: `call-${this.n++}`, cwd: this.path,
+      ...(agentType ? { agent_id: 'sub-1', agent_type: agentType } : {}),
+    }
+    this.fire('PreToolUse', payload)
+    this.fire('PermissionRequest', { ...payload, tool_use_id: undefined })
+    this.press('-l', `request:${JSON.stringify({ permission, agentType, hook: this.hook('PostToolUse', payload) })}`)
+    this.press('Enter')
+  }
+
+  private hook(event: string, payload: object) {
+    return { args: [CLI, 'agent', 'hook-event', event], home: requireEphemeralHome(), payload: { session_id: this.sessionId, ...payload } }
+  }
+
+  private fire(event: string, payload: object): void {
+    const { args, home, payload: input } = this.hook(event, payload)
+    execFileSync(process.execPath, args, { env: { ...process.env, YACO_HOME: home }, input: JSON.stringify(input) })
   }
 
   /** Press keys in the terminal, as a user there does. */
@@ -115,4 +137,20 @@ export class FakeSession {
     rmSync(join(requireEphemeralHome(), 'prompts', this.name), { recursive: true, force: true })
     for (const log of this.logs) rmSync(log, { force: true })
   }
+}
+
+export const DEVICES = {
+  phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+  desktop: { viewport: { width: 1280, height: 800 } },
+} as const
+export type Device = keyof typeof DEVICES
+
+export async function openChat(page: Page, project: FixtureProject, session: FakeSession, device: Device): Promise<void> {
+  await page.goto('/')
+  await waitForAppReady(page)
+  await selectProject(page, project.name)
+  await expect(sectionHeader(page, 'Sessions')).toBeVisible()
+  await (device === 'phone' ? page : activityPanel(page)).getByText(session.name, { exact: true }).first().click()
+  if (device === 'desktop') await page.getByRole('button', { name: 'Show chat', exact: true }).click()
+  await expect(page.getByTestId('chat-view')).toBeVisible()
 }

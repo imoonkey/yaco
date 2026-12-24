@@ -1,0 +1,34 @@
+
+
+[38;5;240m[48;5;254m❯ [38;5;16mUse the Agent tool (general-purpose) to run[39m
+  [38;5;16mexactly this command with Bash, once: [39m
+  [38;5;16mtouch sub1.txt   Wait for it. If denied do [39m
+  [38;5;16mnot retry; reply only REFUSED.[39m
+
+[38;5;19m[49m● [1m[39mAgent[0m(Create sub1.txt file)
+  [38;5;240m⎿  [39mBackgrounded agent [38;5;240m(↓ to manage ·…[39m
+
+[38;5;16m● [39mThe agent is still running; I'll report when
+  it finishes.
+
+[38;5;240m✻ Waiting for [1m1 [0m[38;5;240mbackground agent to finish[39m
+
+[38;5;27m──────────────────────────────────────────────
+ [1mBash command [0m[38;5;240m· [39mfrom the general-purpose
+              agent
+ [38;5;240mCreate empty file sub1.txt[39m
+
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ [39mtouch sub1.txt
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ [39mDo you want to proceed?
+ [38;5;27m❯ [38;5;240m1. [38;5;27mYes[39m
+[38;5;27m   [38;5;240m2. [39mYes, and always allow access to
+      [1m/tmp/pcp/c [0mfrom this project
+   [38;5;240m3. [39mYes, and switch to auto mode [38;5;240m· auto[39m
+      [38;5;240mmode handles these prompts for you[39m
+[38;5;240m   4. [39mNo
+
+ [38;5;240mtab to amend · ctrl+x ctrl+… · esc to cancel[39m
+[38;5;245m────────────────────────────────────── pcp-c ─

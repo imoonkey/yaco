@@ -1,0 +1,40 @@
+[38;5;240m[48;5;254m❯ [38;5;16mRun exactly this shell command once, with the description you find fitting: printf "a\n" > d1.txt && echo [39m
+  [38;5;16mmade-the-file-d1 with a text that is long enough to wrap on a narrow phone screen. If it is denied do not retry; [39m
+  [38;5;16mreply only DONE or REFUSED.[39m
+
+[49m  [38;5;240mRan [1m1 [0m[38;5;240mshell command[39m
+
+[38;5;16m● [39mDONE
+
+[38;5;240m✻ Churned for 2s · done 4:41 PM[39m
+
+[38;5;240m[48;5;254m❯ [38;5;16mUse the shell tool to run exactly this command of three lines, once. No description if you can leave it out. If [39m
+  [38;5;16mdenied do not retry; reply only DONE or REFUSED.[39m
+  [38;5;16mfor i in 1 2; do[39m
+  [38;5;16m  echo "row $i"  >> d2.txt[39m
+  [38;5;16mdone; sleep 25[39m
+
+[49m [38;5;240m [39mRunning for i in 1 2; do echo "row $i" >> d2.txt done; s…
+  [38;5;240m⎿  $ for i in 1 2; do[39m
+     [38;5;240mecho "row $i" >> d2.txt[39m
+     [38;5;240mdone; sleep 25[39m
+
+[38;5;27m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ [1mBash command[0m
+ [38;5;240mRun shell command[39m
+
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ [2m[39m│ [0mfor i in 1 2; do
+ [2m│   [0mecho "row $i"  >> d2.txt
+ [2m│ [0mdone; sleep 25
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ [39mA variable in this command can't be checked before it runs
+
+ Do you want to proceed?
+ [38;5;27m❯ [38;5;240m1. [38;5;27mYes[39m
+[38;5;27m   [38;5;240m2. [39mYes, and switch to auto mode [38;5;240m· auto mode handles these prompts for you[39m
+   [38;5;240m3. [39mNo
+
+ [38;5;240mtab to amend · ctrl+x r to report unwanted prompt · esc to cancel[39m
+[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────── pcp-c ─

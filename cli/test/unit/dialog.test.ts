@@ -2,9 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
-import {
-  displayWidth, isUntouched, readDialog, showsQuestions, showsText, type QuestionDialog,
-} from "../../src/lib/core/agent/providers/dialog.ts";
+import { isUntouched, readDialog, showsQuestions, type QuestionDialog } from "../../src/lib/core/agent/providers/dialog.ts";
+import { displayWidth, showsText } from "../../src/lib/core/agent/providers/screen-text.ts";
 import { questionsOf, type PromptQuestion } from "../../src/lib/core/agent/prompts.ts";
 
 const fixture = (path: string) => readFileSync(new URL(`../fixtures/${path}`, import.meta.url), "utf-8");
@@ -182,6 +181,9 @@ describe("text in rows", () => {
   it("a space counts, but for the one at the end of a full row", () => {
     expect(showsText({ rows: ["rm -rf /tmp/a b"], limit: 40 }, "rm -rf /tmp/ab")).toBe(false);
     expect(showsText({ rows: ["one two", "three"], limit: 10 }, "one two three")).toBe(true);
+    expect(showsText({ rows: ["one two", " three"], limit: 10 }, "one two three")).toBe(true);
+    expect(showsText({ rows: ["one two", " three"], limit: 30 }, "one two three")).toBe(false);
+    expect(showsText({ rows: ["one two", " three"], limit: 10 }, "one two  three")).toBe(false);
     expect(showsText({ rows: ["one two", "three"], limit: 10 }, "one twothree")).toBe(false);
     expect(showsText({ rows: ["one twoooo", "three"], limit: 10 }, "one twoooothree")).toBe(true);
     expect(showsText({ rows: ["one two-", "three"], limit: 10 }, "one two-three")).toBe(true);

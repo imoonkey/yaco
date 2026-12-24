@@ -124,10 +124,32 @@ describe("the event table", () => {
     expect(now().status).toBe("idle");
   });
 
-  it("a PermissionRequest that comes before its PreToolUse leaves a marker", async () => {
+  it("a PermissionRequest that comes before its PreToolUse waits for it", async () => {
     await fire(ask("echo a"));
-    await fire(pre("echo a", "1"));
     expect(open()).toEqual([expect.objectContaining({ terminalOnly: true })]);
+    await fire(pre("echo a", "1"));
+    expect(open()).toEqual([expect.objectContaining({ input: { command: "echo a", description: "why" }, toolUseId: "1" })]);
+    expect(open()[0]).not.toHaveProperty("terminalOnly");
+    expect(now().status).toBe("blocked");
+    await fire(post("1"));
+    expect(open()).toEqual([]);
+  });
+
+  it.each([
+    ["the PreToolUse of another call", [pre("ls", "2")]],
+    ["another request before its own PreToolUse", [ask("echo a"), pre("echo a", "1")]],
+  ])("a PermissionRequest that comes first and then %s leaves a marker", async (_, events) => {
+    await fire(ask("echo a"));
+    for (const event of [...events, pre("echo a", "3")]) await fire(event);
+    expect(open()).toEqual([expect.objectContaining({ terminalOnly: true })]);
+    expect(open()[0]).not.toHaveProperty("toolUseId");
+  });
+
+  it("a request that comes first and is too large to keep stays for Terminal", async () => {
+    const large = "x".repeat(70_000);
+    await fire(ask(large));
+    await fire(pre(large, "1"));
+    expect(open()).toEqual([expect.objectContaining({ terminalOnly: true, toolUseId: "1" })]);
   });
 
   it("the end of the turn of the main agent keeps the record of a subagent", async () => {

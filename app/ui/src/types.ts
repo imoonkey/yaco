@@ -20,11 +20,20 @@ export interface PromptQuestion {
   multiSelect: boolean
 }
 
+/** What a tool call wants to do. */
+export type PromptPermission =
+  | { kind: 'command'; command: string; description?: string }
+  | { kind: 'write'; path: string; content: string }
+  | { kind: 'edit'; path: string; before: string; after: string }
+
 /** What a `blocked` agent asks, as `GET /sessions/:handle/prompt` returns it. */
 export interface ChatPrompt {
   /** Absent when it is not known which prompt the terminal shows. */
   id?: string
   questions?: PromptQuestion[]
+  permission?: PromptPermission
+  /** The folder of a permission request. */
+  cwd?: string
   /** The kind of the subagent that asks. */
   agentType?: string
   answerable: boolean
@@ -39,6 +48,9 @@ export interface PromptAnswer {
   options: number[]
   text?: string
 }
+
+/** To a question, or to a permission request. */
+export type PromptReply = { answers: PromptAnswer[] } | { decision: 'allow' | 'deny' }
 
 export interface AgentSession {
   name: string

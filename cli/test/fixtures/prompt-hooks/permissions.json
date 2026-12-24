@@ -1,0 +1,80 @@
+{
+  "claude-perm-described": {
+    "tool": "Bash",
+    "cwd": "/tmp/pcp/c",
+    "input": {
+      "command": "printf \"a\\n\" > d1.txt && echo made-the-file-d1",
+      "description": "Create the small test file d1.txt containing a single letter a and then print a confirmation message saying the file was made"
+    }
+  },
+  "claude-perm-edit2": {
+    "tool": "Edit",
+    "cwd": "/tmp/pcp/c",
+    "input": {
+      "file_path": "/tmp/pcp/c/a.txt",
+      "old_string": "two",
+      "new_string": "TWO  2",
+      "replace_all": false
+    }
+  },
+  "claude-perm-lines": {
+    "tool": "Bash",
+    "cwd": "/tmp/pcp/c",
+    "input": {
+      "command": "for i in 1 2; do\n  echo \"row $i\"  >> d2.txt\ndone; sleep 25"
+    }
+  },
+  "claude-perm-overwrite": {
+    "tool": "Write",
+    "cwd": "/tmp/pcp/c",
+    "input": {
+      "file_path": "/tmp/pcp/c/a.txt",
+      "content": "new\n"
+    }
+  },
+  "claude-perm-sub": {
+    "tool": "Bash",
+    "cwd": "/tmp/pcp/c",
+    "input": {
+      "command": "touch sub1.txt",
+      "description": "Create empty file sub1.txt"
+    },
+    "agentType": "general-purpose"
+  },
+  "claude-perm-write2": {
+    "tool": "Write",
+    "cwd": "/tmp/pcp/c",
+    "input": {
+      "file_path": "/tmp/pcp/c/src/w.txt",
+      "content": "alpha\n  beta\ngamma\n"
+    }
+  },
+  "codex-perm-described": {
+    "tool": "Bash",
+    "cwd": "/tmp/pcp/x",
+    "input": {
+      "command": "printf \"a\\n\" > d1.txt && echo made-the-file-d1 with a text that is long enough to wrap on a narrow phone screen.",
+      "description": "Allow writing a single line to d1.txt, replacing any existing contents, and printing the confirmation message?",
+      "sandbox_permissions": "require_escalated"
+    }
+  },
+  "codex-perm-lines": {
+    "tool": "Bash",
+    "cwd": "/tmp/pcp/x",
+    "input": {
+      "command": "for i in 1 2; do\n  echo \"row $i\"  >> d2.txt\ndone; sleep 25",
+      "description": "Allow appending two lines to d2.txt and waiting 25 seconds?",
+      "sandbox_permissions": "require_escalated"
+    }
+  },
+  "codex-perm-sub": {
+    "tool": "Bash",
+    "cwd": "/tmp/pcp/x",
+    "input": {
+      "command": "touch sub1.txt",
+      "description": "Allow creating sub1.txt or updating its timestamps if it exists?",
+      "sandbox_permissions": "require_escalated"
+    },
+    "agentType": "default"
+  }
+}

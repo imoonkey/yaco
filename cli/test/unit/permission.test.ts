@@ -1,0 +1,205 @@
+/** The permission dialogs, on recorded screens of both TUIs. */
+
+import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { permissionOf, readPermission, showsPermission } from "../../src/lib/core/agent/providers/permission.ts";
+import type { PromptPermission } from "../../src/lib/core/agent/prompts.ts";
+import { FakePermission } from "../helpers/fake-permission.ts";
+
+interface Call { tool: string; input: Record<string, unknown>; cwd: string; agentType?: string }
+
+const fixture = (path: string) => readFileSync(new URL(`../fixtures/${path}`, import.meta.url), "utf-8");
+const screen = (name: string) => fixture(`screens/dialog/${name}.ansi`);
+const all = readdirSync(new URL("../fixtures/screens/dialog/", import.meta.url)).map((file) => file.replace(".ansi", ""));
+const RECORDED = JSON.parse(fixture("prompt-hooks/permissions.json")) as Record<string, Call>;
+
+/** The call of a recorded hook, by its line. */
+function hook(provider: string, line: number): Call {
+  const { tool_name: tool, tool_input: input, cwd, agent_type: agentType } =
+    JSON.parse(fixture(`prompt-hooks/${provider}-hooks.jsonl`).split("\n")[line - 1]!) as
+      { tool_name: string; tool_input: Record<string, unknown>; cwd: string; agent_type?: string };
+  return { tool, input, cwd, agentType };
+}
+const RULED: Call = {
+  tool: "Bash", cwd: "/tmp",
+  input: { command: "echo one >> p1.txt", description: "Allow the requested command to append one to p1.txt outside the read-only sandbox?" },
+};
+
+/** The call of each recorded dialog that Chat can answer. */
+const SHOWN: Record<string, Call> = {
+  "claude-perm-bash": hook("claude", 20),
+  "claude-perm-equal1": hook("claude", 25),
+  "claude-perm-equal2": hook("claude", 28),
+  "claude-perm-edit": hook("claude", 36),
+  "claude-perm-long-tall": hook("claude", 38),
+  "claude-perm-subagent": hook("claude", 47),
+  "claude-perm-two-agents": hook("claude", 55),
+  "claude-perm-write": hook("claude", 67),
+  "codex-perm-bash": hook("codex", 8),
+  "codex-perm-equal2": hook("codex", 14),
+  "codex-perm-long-tall": hook("codex", 23),
+  "codex-perm-subagent": hook("codex", 29),
+  "codex-perm-two-agents": hook("codex", 43),
+  "codex-ruled-perm-narrow": RULED,
+  "codex-ruled-perm-wide": RULED,
+  ...Object.fromEntries(all.flatMap((name) => {
+    const call = RECORDED[name.replace(/-(wide|narrow)$/, "")];
+    return call && !name.includes("overwrite") ? [[name, call]] : [];
+  })),
+};
+const CALLS = Object.values(SHOWN);
+const provider = (name: string) => name.split("-")[0]!;
+
+function shows(raw: string, id: string, call: Call): boolean {
+  const dialog = readPermission(raw, id);
+  const permission = permissionOf(call.tool, call.input);
+  return dialog !== null && permission !== null && showsPermission(dialog, permission, call);
+}
+
+/** The last of these lines can have other words: a warning, which is shown to the user, the
+ *  name that Codex gives a subagent (its hook has another one), a line of a file that stays, and the rows between the first and the last, which get no key. */
+function isFree(lines: string[]): boolean {
+  const row = lines.findLast((line) => /^[ ›❯]*\d\. /.test(line));
+  return /^ (A variable in this|before it runs)|^ \d {2}|^ {2}Thread: /.test(lines.at(-1)!) || (row !== undefined && /\d\. Yes, (and|don)/.test(row) && !/^ (tab|Press)/.test(lines.at(-1)!));
+}
+
+describe("a recorded screen", () => {
+  it("is there for each kind and size", () => {
+    expect(Object.keys(SHOWN)).toHaveLength(15 + 9 + 6);
+  });
+
+  it.each(Object.keys(SHOWN))("%s shows its own request and no other", (name) => {
+    const own = SHOWN[name]!;
+    expect(shows(screen(name), provider(name), own)).toBe(true);
+    const text = JSON.stringify([own.tool, own.input, own.agentType]);
+    for (const other of CALLS.filter((call) => JSON.stringify([call.tool, call.input, call.agentType]) !== text)) {
+      expect(shows(screen(name), provider(name), other), JSON.stringify(other.input).slice(0, 80)).toBe(false);
+    }
+  });
+
+  it.each(all.filter((name) => !(name in SHOWN)))("%s is no request that Chat can answer", (name) => {
+    expect(readPermission(screen(name), provider(name))).toBeNull();
+  });
+
+  it.each(Object.keys(SHOWN))("%s does not match when one line of it changes", (name) => {
+    const raw = screen(name).trimEnd().split("\n");
+    const start = raw.findLastIndex((line) => /Bash command|Edit file|Create file|Would you like/.test(line));
+    for (let i = start; i < raw.length; i++) {
+      const plain = raw[i]!.replace(/\x1b\[[\d;]*m/g, "").trim();
+      if (plain === "" || /^─.*─$/.test(plain)) continue;
+      if (isFree(raw.slice(start, i + 1).map((line) => line.replace(/\x1b\[[\d;]*m/g, "")))) continue;
+      const changed = raw.with(i, raw[i]!.replace(/([^\s\x1b])(\s*(?:\x1b\[[\d;]*m|\s)*)$/, "$1x$2"));
+      expect(changed[i], plain).not.toBe(raw[i]);
+      expect(shows(changed.join("\n"), provider(name), SHOWN[name]!), plain).toBe(false);
+    }
+  });
+
+  it("gives the warning of the TUI", () => {
+    const warning = "A variable in this command can't be checked before it runs";
+    for (const size of ["wide", "narrow"]) expect(readPermission(screen(`claude-perm-lines-${size}`), "claude")).toMatchObject({ warning });
+    expect(readPermission(screen("claude-perm-bash"), "claude")).not.toHaveProperty("warning");
+  });
+});
+
+const COMMAND: PromptPermission = { kind: "command", command: "rm -rf /tmp/a b", description: "Clean up" };
+const matches = (tui: FakePermission, call: Partial<Call> = {}) => shows(tui.screen(), tui.provider, { ...tui.call, cwd: "/tmp", agentType: tui.agentType, ...call });
+
+describe.each(["claude", "codex"] as const)("a request of %s", (id) => {
+  it("each space of the command counts", () => {
+    const tui = new FakePermission(id, COMMAND);
+    expect(matches(tui)).toBe(true);
+    for (const command of ["rm -rf /tmp/ab", "rm -rf /tmp/a  b", "rm -rf /tmp/a b ", "rm -rf /tmp/a\nb"]) {
+      expect(matches(tui, { input: { ...tui.call.input, command } }), command).toBe(false);
+    }
+  });
+
+  it("the reason counts", () => {
+    const tui = new FakePermission(id, COMMAND);
+    expect(matches(tui, { input: { ...tui.call.input, description: "Clean all" } })).toBe(false);
+    expect(matches(tui, { input: { command: "rm -rf /tmp/a b" } })).toBe(false);
+  });
+
+  it("it names a subagent only when one asks", () => {
+    const main = new FakePermission(id, COMMAND);
+    const sub = new FakePermission(id, COMMAND, { agentType: "general-purpose" });
+    expect(matches(sub)).toBe(true);
+    expect(matches(main, { agentType: "general-purpose" })).toBe(false);
+    expect(matches(sub, { agentType: undefined })).toBe(false);
+    if (id === "claude") expect(matches(sub, { agentType: "Explore" })).toBe(false);
+  });
+
+  it("the row that allows once must be the first one, with its exact words", () => {
+    const tui = new FakePermission(id, COMMAND);
+    const yes = id === "claude" ? "1. Yes\n" : "1. Yes, proceed (y)\n";
+    expect(tui.screen()).toContain(yes);
+    for (const other of ["1. Yes, and always allow\n", "1. No\n"]) {
+      expect(readPermission(tui.screen().replace(yes, other), id), other).toBeNull();
+    }
+    expect(readPermission(tui.screen().replace("esc to cancel", "ctrl+c to cancel"), id)).toBeNull();
+    expect(readPermission(tui.screen().replace("2. Yes, and", "2. Maybe"), id)).toBeNull();
+    expect(readPermission(`${tui.screen()}\nmore`, id)).toBeNull();
+  });
+});
+
+it("a command that ends with the mark of a hidden part needs Terminal", () => {
+  const tui = new FakePermission("codex", { ...COMMAND, command: "echo a\n[… 132 lines] ^a view all" });
+  expect(matches(tui)).toBe(false);
+});
+
+it("a reason that looks like a command does not take its place", () => {
+  const tui = new FakePermission("codex", { ...COMMAND, description: "why\n\n$ ls" });
+  expect(matches(tui)).toBe(false);
+});
+
+describe("a file of Claude", () => {
+  const write: PromptPermission = { kind: "write", path: "/tmp/w.txt", content: "a\n\n  b\n" };
+  const edit: PromptPermission = { kind: "edit", path: "/tmp/w.txt", before: "one\ntwo", after: "one\nTWO" };
+
+  it("its path and all its lines count", () => {
+    const tui = new FakePermission("claude", write);
+    expect(matches(tui)).toBe(true);
+    expect(matches(tui, { cwd: "/home" })).toBe(false);
+    for (const content of ["a\n\n b\n", "a\n  b\n", "a\n\n  b\nc\n", "a\n\n  b\n\n"]) {
+      expect(matches(tui, { input: { ...tui.call.input, content } }), content).toBe(false);
+    }
+  });
+
+  it("an edit is the shown one", () => {
+    const tui = new FakePermission("claude", edit);
+    expect(matches(tui)).toBe(true);
+    for (const change of [{ old_string: "one" }, { new_string: "TWO" }, { old_string: "o" }]) {
+      expect(matches(tui, { input: { ...tui.call.input, ...change } }), JSON.stringify(change)).toBe(false);
+    }
+  });
+
+  it("text that is there two times is not certain", () => {
+    const twice = new FakePermission("claude", { kind: "edit", path: "/tmp/w.txt", before: "a\na", after: "b\na" });
+    expect(matches(twice, { input: { file_path: "/tmp/w.txt", old_string: "a", new_string: "b" } })).toBe(false);
+  });
+
+  it("a line that wraps needs Terminal", () => {
+    const raw = screen("claude-perm-write").replace(/beta(?=\S*\n\S*╌)/, "be\n    ta");
+    expect(raw).not.toBe(screen("claude-perm-write"));
+    expect(readPermission(raw, "claude")).toBeNull();
+  });
+});
+
+describe("the request of a call", () => {
+  it.each<[string, string, unknown]>([
+    ["another tool", "WebFetch", { url: "https://example.com" }],
+    ["a patch of Codex", "apply_patch", { command: "*** Begin Patch" }],
+    ["a field that is not known", "Bash", { command: "ls", dangerouslyDisableSandbox: true }],
+    ["another sandbox", "Bash", { command: "ls", sandbox_permissions: "with_additional_permissions" }],
+    ["no command", "Bash", { command: " " }],
+    ["a command that is no text", "Bash", { command: ["ls"] }],
+    ["an edit of all places", "Edit", { file_path: "/a", old_string: "a", new_string: "b", replace_all: true }],
+    ["an edit of nothing", "Edit", { file_path: "/a", old_string: "", new_string: "b" }],
+    ["no input", "Bash", undefined],
+    ...["\t", "\u001b[8m", "\r", "\u202e", "\u200b", "\u00a0", "\u3164", "\u3000"].map((char): [string, string, unknown] =>
+      [`the character ${JSON.stringify(char)}`, "Bash", { command: `ls ${char}x` }]),
+    ["such a character in the reason", "Bash", { command: "ls", description: "a\u202eb" }],
+    ["such a character in a file", "Write", { file_path: "/a", content: "a\tb" }],
+  ])("%s needs Terminal", (_, tool, input) => {
+    expect(permissionOf(tool, input)).toBeNull();
+  });
+});

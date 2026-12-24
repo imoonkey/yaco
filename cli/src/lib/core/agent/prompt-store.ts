@@ -65,20 +65,35 @@ function marker(event: PromptEvent, session: string): PromptRecord {
 
 const isMarker = (record: PromptRecord) => record.terminalOnly === true && record.toolUseId === undefined;
 
-/** The record of one agent after an event of that agent; null when it has none. An open
- *  record is never replaced by another call: then it is not known what the screen shows. */
+/** An open record is never replaced by another call: then it is not known what the screen
+ *  shows. */
+function afterOtherCall(current: PromptRecord, event: PromptEvent, session: string): PromptRecord {
+  if (!isMarker(current)) return marker(event, session);
+  const { early: _, ...rest } = current;
+  return current.early ? rest : current;
+}
+
+/** Claude does not wait for its hooks, so the two of one call can change places. */
+function pairEarly({ early: _, terminalOnly: __, input, ...rest }: PromptRecord, toolUseId: string): PromptRecord {
+  return { ...rest, ...(input === undefined ? { terminalOnly: true } : { input }), toolUseId };
+}
+
+/** The record of one agent after an event of that agent; null when it has none. */
 export function nextRecord(current: PromptRecord | null, event: PromptEvent, session: string): PromptRecord | null {
   const isQuestion = QUESTION_TOOLS.has(event.tool ?? "");
   const isUnknownAgent = agentKey(event.agentId) === UNKNOWN;
   switch (event.event) {
     case "PreToolUse":
-      if (current?.open) return isMarker(current) ? current : marker(event, session);
+      if (current?.early && event.toolUseId && current.call === callHash(event.tool ?? "", event.input)) return pairEarly(current, event.toolUseId);
+      if (current?.open) return afterOtherCall(current, event, session);
       if (isUnknownAgent) return isQuestion ? marker(event, session) : null;
       return newRecord(event, session, isQuestion);
     case "PermissionRequest": {
       if (isQuestion) return current; // Its PreToolUse opened the record.
-      if (current?.open) return isMarker(current) ? current : marker(event, session);
-      if (current?.call !== callHash(event.tool ?? "", event.input)) return marker(event, session);
+      if (current?.open) return afterOtherCall(current, event, session);
+      if (current?.call !== callHash(event.tool ?? "", event.input)) {
+        return { ...marker(event, session), ...(isUnknownAgent ? {} : { early: true }) };
+      }
       return { ...current, input: undefined, ...keptInput(event.input), open: true, cwd: event.cwd ?? current.cwd };
     }
     case "PostToolUse":
@@ -140,10 +155,13 @@ export function applyPromptEvent(handle: string, session: string, event: PromptE
 }
 
 /** The prompt is closed. Somebody can have answered it in the terminal, so its result is
- *  confirmed only when the provider reports the same answers. */
-function settleResult(handle: string, session: string, id: string, { input, response }: PromptEvent): void {
+ *  confirmed only when the provider reports the same answers. A call that ran was allowed. */
+function settleResult(handle: string, session: string, id: string, { event, input, response }: PromptEvent): void {
   const held = readResultsSync(handle).find((result) => result.id === id);
-  if (held) saveResult(handle, session, id, hasAnswers(input, response, held.answers) ? { ...held, state: "confirmed" } : held);
+  if (!held) return;
+  const isDone = event === "PostToolUse" || event === "PostToolUseFailure";
+  const isProven = "answers" in held ? hasAnswers(input, response, held.answers) : isDone && held.decision === "allow";
+  saveResult(handle, session, id, isProven ? { ...held, state: "confirmed" } : held);
 }
 
 /** The call that the main agent made last, while it is not known to be done. */
