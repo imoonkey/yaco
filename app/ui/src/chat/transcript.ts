@@ -12,6 +12,8 @@ export type ToolAction = 'run' | 'edit' | 'read' | 'other'
  *  the session; absent for that one, null when nobody knows. */
 export type ChatItem = { key: string; ts: string | null; leaves?: number; folder?: string | null } & (
   | { kind: 'user' | 'notice' | 'recap'; text: string }
+  /** What another agent sent, with the name of its session. */
+  | { kind: 'agent'; from: string; text: string }
   | { kind: 'assistant'; text: string; questions?: AskedQuestion[]; callId?: string }
   /** `answers`: the `callId` of the questions that this reply in the terminal ends. */
   | { kind: 'info'; text: string; answers?: string[] }
@@ -78,6 +80,9 @@ export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10
  *  nothing, and what was the last event before it still is. */
 const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end' && item.kind !== 'branch'
 
+/** The agent gets to work on it, whoever sent it. */
+export const isPrompt = (item: ChatItem | undefined): boolean => item?.kind === 'user' || item?.kind === 'agent'
+
 export const lastEvent = (page: ChatPage): ChatItem | undefined => page.items.findLast(isEvent)
 
 /** The newest message with questions that nothing answers yet: neither a message of the user
@@ -115,7 +120,7 @@ export interface HeldInput {
  *  stopped turn still logs is no such work: no message comes before it. */
 export function isAnswered(page: ChatPage, held: HeldInput): boolean {
   if (page.logId !== held.logId) return true
-  const asked = page.items.findIndex(item => item.kind === 'user' && offsetOf(item) >= held.end)
+  const asked = page.items.findIndex(item => isPrompt(item) && offsetOf(item) >= held.end)
   return asked !== -1 && page.items.slice(asked + 1).some(item => item.kind === 'assistant' || item.kind === 'tool')
 }
 
@@ -278,9 +283,26 @@ export const IMAGE_MARK = /(\[Image #\d+\])/
 /** The text as the user typed it. */
 export const withoutImages = (text: string) => text.replace(new RegExp(IMAGE_MARK, 'g'), '').trim()
 
-/** What a record and its message have in common: the words, and how many images. */
+/** What a record and its message have in common: the words, and how many images. The reader
+ *  takes a backslash from an end tag in an agent message. */
 const contentKey = (text: string): string =>
-  `${text.split(IMAGE_MARK).length} ${withoutImages(text).replace(/\s+/g, ' ')}`
+  `${text.split(IMAGE_MARK).length} ${withoutImages(text).replace(/\s+/g, ' ').replace(/<\\+\/yaco-message>/g, '</yaco-message>')}`
+
+/** The records that can be of a sent message, with their text. The user can paste marks of
+ *  agents into the composer, and each mark of a record is an item. */
+function typedRecords(items: ChatItem[]): { offset: number; text: string }[] {
+  const records: { offset: number; text: string }[] = []
+  for (const item of items) {
+    const offset = offsetOf(item)
+    if (item.kind === 'user') records.push({ offset, text: item.text })
+    if (item.kind !== 'agent') continue
+    const mark = `<yaco-message from="${item.from}">\n${item.text}\n</yaco-message>`
+    const last = records.at(-1)
+    if (last?.offset === offset) last.text += `\n${mark}`
+    else records.push({ offset, text: mark })
+  }
+  return records
+}
 
 /** The text as the log will have it, but for the numbers of the images. */
 const asLogged = ({ text, images = [] }: SentMessage): string => text + ' [Image #0]'.repeat(images.length)
@@ -300,8 +322,11 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
   /** Messages before this index are settled by a record of several. */
   let joined = 0
   const uncovered = sent.findIndex(message => !isCovered(message, page))
-  const recordOf = (text: string, after: number) => page.items.find(item =>
-    item.kind === 'user' && offsetOf(item) >= after && contentKey(item.text) === contentKey(text))
+  const records = sent.length > 0 ? typedRecords(page.items).map(({ offset, text }) => ({ offset, key: contentKey(text) })) : []
+  const recordOf = (text: string, after: number) => {
+    const key = contentKey(text)
+    return records.find(record => record.offset >= after && record.key === key)
+  }
 
   const open = sent.flatMap((message, i) => {
     if (i < joined) return []
@@ -312,14 +337,14 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
     const text = asLogged(message)
     const match = recordOf(text, after)
     if (match) {
-      floor = offsetOf(match) + 1
+      floor = match.offset + 1
       return sending ? [{ ...message, seen: true as const }] : []
     }
     for (let end = i + 1, row = text; !sending && end < sent.length && sent[end]!.state !== 'sending'; end++) {
       row += ` ${asLogged(sent[end]!)}`
       const record = recordOf(row, Math.max(sent[end]!.after, floor))
       if (!record) continue
-      floor = offsetOf(record) + 1
+      floor = record.offset + 1
       joined = end + 1
       return []
     }

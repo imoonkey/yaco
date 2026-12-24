@@ -42,6 +42,8 @@ export interface SessionState {
   spawnedBy?: SpawnedBy;
   /** Parent session handle. Present only when spawnedBy === "agent". */
   parentSession?: string;
+  /** The `createdAt` of the parent: a later session can take its handle. */
+  parentCreatedAt?: string;
   /** Provider session id passed to --resume. Origin is unknown for resumed threads. */
   resumedFrom?: string;
   /** Transient line-2 content for the current attention state (the question, the

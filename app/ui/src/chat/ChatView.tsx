@@ -16,7 +16,7 @@ import { holdPage, trimClosedPages } from './pageCache'
 import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
 import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
-import { isAnswered, isCovered, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
+import { isAnswered, isCovered, isPrompt, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
 import type { ChatFiles } from './useChatFiles'
@@ -72,7 +72,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
 
   const lastItem = page ? lastEvent(page) : undefined
   // The prompt came back unanswered: Claude logs no interrupt, and stays `processing`.
-  const returned = held?.status === (session.statusEnteredAt ?? '') && lastItem?.kind === 'user'
+  const returned = held?.status === (session.statusEnteredAt ?? '') && isPrompt(lastItem)
   // After an interrupt the hooks can report `processing` for another minute. A message
   // sent since then is new work, also when the log does not show it, as a `/compact`.
   const stopped = (lastItem?.kind === 'interrupted' || returned) && !sent.some(m => m.state === 'pending')

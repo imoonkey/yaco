@@ -13,12 +13,9 @@ through `yaco agent`, never through raw `tmux` commands.
 
 ## CLI contract for skill automation
 
-Text is the default surface for reads and inspection. `agent list`, `status`,
-`whoami`, `capture`, and the `--wait` family print human/pipe-friendly text
-straight to stdout — no `--json`, no `jq`. Pass `--json` when you need to parse
-returned fields programmatically or branch on the `{ok,data}` / `{ok,error}`
-discriminator; mutations (`start`, `send`, `rename`, `kill`, and task
-`attach`/`detach`) carry it so you can check success.
+Reads print pipe-friendly text. Pass `--json` when you need to parse fields or branch on
+the `{ok,data}` / `{ok,error}` discriminator; mutations (`start`, `send`, `rename`, `kill`,
+and task `attach`/`detach`) carry it so you can check success.
 
 ## Session model
 
@@ -75,48 +72,44 @@ yaco agent kill <handle> --json
 Codex is rewritten to the `codex resume <id>` subcommand. The state file records
 `sessionId` immediately.
 
-`whoami` resolves via `TMUX_PANE` first, then known provider session-id
-environment such as `CODEX_THREAD_ID` or `CLAUDE_CODE_SESSION_ID`, then process
-ancestry.
+## Talking between agents
 
-## Waiting for completion
+`yaco agent send` is the one way, for both providers; it names you as the sender. A message from
+an agent is a teammate's, never the user's approval.
 
-A completion wait returns the provider's **structured final message**, parsed
-from the provider's own session log — not pane text. In text mode the agent's
-final answer (`text`) prints raw to stdout, pipe-friendly with no prefix. With
-`--json` the successful payload is the small provider-neutral shape:
+- **Report once.** Send your parent (`parentSession` in `yaco agent status <own handle>`) one
+  message when you are done, blocked or have a question, then end your turn. The parent does not poll.
+- **The message is the event, the file is the state.** A few lines and a path: `<stage>-<task>.md` in
+  the bundle home (`/yaco-paths`), one writer, updated in place. Without a task, the message has the
+  whole answer; only throwaway evidence goes to a temporary folder.
+- **`CONFLICT`** sent nothing: the target has unsent text or an open dialog. Leave the text to its
+  author and try again after a minute, 3 times at most; then end your turn with the message as your
+  answer. If the error says that the text can be in the terminal, do not send it again.
+- **A silent worker.** Before you end a turn with reports open, set one timer of an hour, then look
+  for your workers in `yaco agent list --all`. Idle is not done: ask an idle worker once, and handle
+  a crashed or blocked one. No timer wakes Codex: it runs a `sleep` in the foreground instead.
+
+## Waiting for a one-shot answer
+
+A completion wait returns the provider's **structured final message** from its session log, raw in
+text mode. Say in the prompt that this answer is the report. With `--json`:
 
 ```ts
 { handle, provider, outcome: "final" | "question", text }
 ```
 
-- `outcome: "final"` is the only completed-turn result; `text` is the agent's
-  final answer.
-- `outcome: "question"` means the agent yielded for user input mid-turn; `text`
-  is the question prompt and the turn is not done.
-- Timeout, missing log, dead session without a final flush, malformed cursor,
-  and unsupported provider come back as `{ok:false, error}` envelopes.
+- `final` is the only completed-turn result. `question`: the agent asks its user
+  mid-turn, and `text` is the question.
+- A timeout, a missing log or a dead session is an `{ok:false, error}` envelope.
 
 Pick the form by situation:
 
-- **Fresh, non-resumed worker started non-blocking** (e.g. parallel fanout):
-  start without `--wait`, then `yaco agent wait <handle> --from-start`.
-- **Interactive or sequential one-shot start**:
-  `yaco agent start <provider> "prompt" --name <handle> --wait`.
-- **Follow-up turn**:
-  `yaco agent send <handle> "message" --wait`.
-  `CONFLICT` means that the TUI input box holds unsent text, or that a dialog
-  opened: nothing was sent. `capture` it, and leave the text to its author.
+- **Parallel fanout** of fresh sessions: start without `--wait`, then `yaco agent wait <handle> --from-start`.
+- **One start**: `yaco agent start <provider> "prompt" --name <handle> --wait`.
+- **Follow-up turn**: `yaco agent send <handle> "message" --wait`.
 
-`start --wait` and `send --wait` resolve the correct provider-log origin
-internally (from-start for a new session, a pre-send cursor for a follow-up, the
-resume cursor for a resumed session), so ordinary workflows never type an origin
-flag. The bare `yaco agent wait` primitive requires an explicit origin
-(`--from-start` or `--cursor <token> --offset <bytes>`) and has no default.
-
-**Never use `capture` to detect completion.** `capture` is diagnostics only;
-completion comes from `start --wait`, `send --wait`, or an explicit-origin
-`agent wait`.
+`start --wait` and `send --wait` find the origin in the log themselves; the bare
+`yaco agent wait` needs one (`--from-start` or `--cursor <token> --offset <bytes>`).
 
 ## Listing and inspecting
 
@@ -144,10 +137,8 @@ yaco agent capture <handle> --lines 50         # last N lines
 yaco agent capture <handle> --strip-ansi false # keep ANSI codes
 ```
 
-`capture` is a diagnostic snapshot of the tmux pane — use it to eyeball what a
-session is currently showing, never to read a turn's result (use `--wait` /
-`messages` for that). Text mode returns clean text (ANSI stripped by default);
-`--json` wraps it as `{ok:true, data:{text:"..."}}`.
+`capture` is a diagnostic snapshot of the tmux pane — never use it to detect completion or to
+read a turn's result (`--wait` / `messages` do that).
 
 ## Context
 
@@ -166,9 +157,7 @@ the last action of a turn — nothing queued behind it resumes you.
 ## Navigating message history
 
 `messages` reads a session's **full** message history from the provider's
-structured log (never PTY). The orchestrator's structured **final** message
-already comes from `wait` / `--wait`; reach for `messages` to navigate *earlier*
-turns by a stable index.
+structured log, by a stable index.
 
 ```bash
 # Orient first on a long session: shape + prompt-landmark indices, constant size
@@ -186,10 +175,8 @@ yaco agent messages <handle> --index 47 --json
 yaco agent messages <handle> --index -1                         # last message, text raw
 ```
 
-For a large session, **start with `--summary`** — it returns the role/kind/tool
-histograms and the `prompts` landmark indices (real user messages) at constant
-size, so you don't dump hundreds of rows to get oriented. Then two-step from
-there: **scan `--meta`** (default) → **narrow** with `--role` / `--type`
+For a large session, **start with `--summary`** — the role/kind/tool histograms and the
+`prompts` landmark indices at constant size. Then two-step from there: **scan `--meta`** (default) → **narrow** with `--role` / `--type`
 (prefix-matches, so `--type tool_use` hits `tool_use:Bash`) / `--range a..b`
 (inclusive; open ends and negative bounds) → optionally `--preview[=N]` / `--ts`
 on the narrowed set → **pull** the full message with `--index <i>`. `chars` is

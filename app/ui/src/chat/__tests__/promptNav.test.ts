@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { around, isPrompt, landingShift, promptLabel, type Prompt } from '../promptNav'
+import { around, isUserPrompt, landingShift, promptLabel, type Prompt } from '../promptNav'
 import { liveItems, type ChatItem } from '../transcript'
 
 const places = [{ key: 'a', top: -900 }, { key: 'b', top: -300 }, { key: 'c', top: 200 }]
@@ -34,7 +34,7 @@ describe('landingShift', () => {
 describe('the prompts of a page', () => {
   it('are those of the user that were not taken back', () => {
     const items = [user(1, 'old'), user(2, 'typo'), user(3, 'fixed', 2), { key: '4:0', ts: null, kind: 'assistant', text: 'x' } as ChatItem]
-    expect(liveItems(items).filter(isPrompt).map(({ text }) => text)).toEqual(['old', 'fixed'])
+    expect(liveItems(items).filter(isUserPrompt).map(({ text }) => text)).toEqual(['old', 'fixed'])
   })
   it('have a label of one line, without the marks of images unless that is all', () => {
     expect(promptLabel(user(1, 'See [Image #1]\n  this') as Prompt)).toBe('See this')

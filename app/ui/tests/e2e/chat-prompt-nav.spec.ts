@@ -144,6 +144,19 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(toggle(page)).toHaveText('the long one')
       })
 
+      test('a message of an agent is no prompt: the way back goes past it', async ({ page }) => {
+        turn(0)
+        session.write('user', '<yaco-message from="w-login">\nLogin is done.\n</yaco-message>')
+        session.write('assistant', long('the agent answers w-login'))
+        await open(page, project, session, device)
+        await expect(toggle(page)).toHaveText('ask 0.')
+        await toggle(page).click()
+        await expect(list(page).getByRole('button')).toHaveCount(1)
+        await page.keyboard.press('Escape')
+        await previous(page).click()
+        await expectAtTop(page, 'ask 0.')
+      })
+
       test('a scroll while older prompts load drops the jump', async ({ page }) => {
         session.write('user', 'the long one')
         for (let n = 0; n < 200; n++) session.write('assistant', long(`step ${n}`, 4))

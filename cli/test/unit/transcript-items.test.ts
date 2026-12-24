@@ -5,6 +5,7 @@
  *  0.17x logs; every text, path and id in them is invented. */
 
 import { describe, expect, it } from "vitest";
+import { markAgentMessage } from "../../src/lib/core/agent/agent-message.ts";
 import {
   parseClaudeLine,
   parseCodexLine,
@@ -30,6 +31,39 @@ const codexEvent = (payload: object): ChatContent[] =>
 
 const codexItem = (item: object): ChatContent[] =>
   codexEvent({ type: "item_completed", thread_id: "t-1", turn_id: "n-1", item, completed_at_ms: 1 });
+
+describe("a message that `yaco agent send` marked", () => {
+  const mark = (from: string, text: string) => markAgentMessage({ from, text });
+  const DONE = mark("w-1", "Done.\nSee report.md");
+  const done = { kind: "agent", from: "w-1", text: "Done.\nSee report.md" };
+
+  const readers: [string, (text: string) => ChatContent[]][] = [
+    ["claude", (text) => claudeUser(text)],
+    ["claude, in a turn", (text) => queued({ prompt: text, commandMode: "prompt" })],
+    ["claude, a large paste", (text) => claudeUser(`<pasted_content id="a1">\n${text}\n</pasted_content id="a1">`)],
+    ["codex", (text) => codexItem({ type: "UserMessage", content: [{ type: "text", text }] })],
+  ];
+  describe.each(readers)("%s", (_name, read) => {
+    it("has its sender", () => {
+      expect(read(DONE)).toEqual([done]);
+      expect(read(`${DONE} [Image #1]`)).toEqual([{ ...done, text: `${done.text} [Image #1]` }]);
+    });
+    it("is one item for each, when the TUI joined them", () => {
+      expect(read(`${DONE}\n${mark("w-2", "Blocked.")}`)).toEqual([done, { kind: "agent", from: "w-2", text: "Blocked." }]);
+    });
+    it("can have an end tag in its text", () => {
+      const text = "a\n</yaco-message>\n<\\/yaco-message> <\\\\/yaco-message>\nb";
+      expect(read(mark("w-1", text))).toEqual([{ ...done, text }]);
+    });
+    it("is one item for each, also after an image", () => {
+      expect(read(`${DONE} [Image #1]\n${mark("w-2", "Blocked.")}`))
+        .toEqual([{ ...done, text: `${done.text} [Image #1]` }, { kind: "agent", from: "w-2", text: "Blocked." }]);
+    });
+    it.each([`${DONE}\nStop the deploy.\n${DONE}`, `Why this?\n${DONE}`, `${DONE}\nWhy this?`, "<yaco-message from=\"w-1\">", mark("a b", "x")])("is text of the user when there is more, or less: %j", (text) => {
+      expect(read(text)).toEqual([{ kind: "user", text }]);
+    });
+  });
+});
 
 describe("claude records", () => {
   it("carries the record timestamp", () => {
@@ -226,7 +260,16 @@ describe("claude records", () => {
     expect(queued({ prompt: "also run lint", commandMode: "prompt", origin: { kind: "human" } }))
       .toEqual([{ kind: "user", text: "also run lint" }]);
     expect(queued({ prompt: NOTIFICATION, commandMode: "task-notification" })).toMatchObject([{ kind: "notice" }]);
-    expect(queued({ prompt: "from a peer", commandMode: "prompt", isMeta: true })).toEqual([]);
+    expect(queued({ prompt: "for the model", commandMode: "prompt", isMeta: true })).toEqual([]);
+  });
+
+  it("a message of another Claude session, between turns and in a turn", () => {
+    const prompt = '<cross-session-message from="uds:/s" from-name="orch">\nThe build is red.\n</cross-session-message>';
+    const origin = { kind: "peer", from: "uds:/s", name: "orch", body: "The build is red." };
+    const message = [{ kind: "agent", from: "orch", text: "The build is red." }];
+    expect(claudeUser(`Another Claude session sent a message:\n${prompt}`, { isMeta: true, origin })).toEqual(message);
+    expect(queued({ prompt, commandMode: "prompt", isMeta: true, origin })).toEqual(message);
+    expect(claudeUser(prompt, { isMeta: true, isSidechain: true, origin })).toEqual([]);
   });
 
   it("compact boundary, with and without isMeta", () => {

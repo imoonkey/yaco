@@ -11,7 +11,8 @@ const SLACK = 1
 export interface PromptPlace { key: string; top: number }
 export type Prompt = ChatItem & { kind: 'user' }
 
-export const isPrompt = (item: ChatItem): item is Prompt => item.kind === 'user'
+/** Not `isPrompt`: that is also a message of an agent. */
+export const isUserPrompt = (item: ChatItem): item is Prompt => item.kind === 'user'
 
 export const promptLabel = ({ text }: Prompt): string => (withoutImages(text) || text).replace(/\s+/g, ' ').slice(0, 200)
 

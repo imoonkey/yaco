@@ -378,6 +378,7 @@ describe("log lookup", () => {
     it.each<[string, string, string[][]]>([
       ["a prompt that was corrected", ask("helo", "a0") + ask("hello", "a0") + reply("a", "hello"), [["hello", "helo"]]],
       ["two times", ask("h", "a0") + ask("he", "a0") + ask("hey", "a0"), [["he", "h"], ["hey", "he"]]],
+      ["a message of an agent that was rewound", ask("m", "a0", { message: { content: '<yaco-message from="w">\nm\n</yaco-message>' } }) + ask("q", "a0"), [["q", "m"]]],
       ["a rewind of several turns", turns(1, 3, "a0") + ask("new", "a0"), [["new", "p1"]]],
       ["a recap after a prompt that was taken back, which stays", ask("p", "a0") + recap("r", "a0") + ask("q", "r"), [["r", "p"]]],
       ["a rewind that starts with a record without content", turns(1, 1, "a0") + cron("c", "a0") + ask("new", "c"), [["branch", "p1"]]],

@@ -7,6 +7,7 @@ import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { writeTextToClipboard } from '../lib/clipboard'
+import { AgentText } from './AgentText'
 import { AsyncQuestion } from './AsyncQuestion'
 import { chatMarkdown } from './chatMarkdown'
 import { formatDuration } from './duration'
@@ -16,7 +17,7 @@ import type { LiveText } from './live'
 import { MarkdownText } from './MarkdownText'
 import { NoticeText } from './NoticeText'
 import { PromptBar } from './PromptBar'
-import { isPrompt } from './promptNav'
+import { isUserPrompt } from './promptNav'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { isCommand, lastFolder, liveItems, openQuestion, openTurnStart, textAboveChoices, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
 import { usePromptNav } from './usePromptNav'
@@ -82,7 +83,7 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
   }), [])
   const disclosures: Disclosures = useMemo(() => ({ open: openRows, set: setRows }), [openRows, setRows])
 
-  const prompts = useMemo(() => liveItems(page.items).filter(isPrompt), [page.items])
+  const prompts = useMemo(() => liveItems(page.items).filter(isUserPrompt), [page.items])
   const nav = usePromptNav({
     scrollerRef, items: tail.items, hasOlder, onWantAll,
     freezeAt: key => flushSync(() => setFrozen(held => (
@@ -149,7 +150,7 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
           {blocks.map(block => (
             <div
               key={block.key} className="chat-block"
-              data-prompt={block.kind === 'message' && isPrompt(block.item) ? block.key : undefined}
+              data-prompt={block.kind === 'message' && isUserPrompt(block.item) ? block.key : undefined}
               data-laid={(frozen?.laidFrom !== undefined && Number.parseInt(block.key, 10) >= frozen.laidFrom) || undefined}
               data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}
             >
@@ -244,6 +245,8 @@ const Message = memo(function Message({ item, render, open, onToggle }: {
   switch (item.kind) {
     case 'user':
       return <UserText id={item.key} text={item.text} open={open} onToggle={onToggle} />
+    case 'agent':
+      return <AgentText id={item.key} from={item.from} text={item.text} open={open} onToggle={onToggle} />
     case 'assistant':
       return <AssistantText text={item.text} render={render} />
     case 'notice':

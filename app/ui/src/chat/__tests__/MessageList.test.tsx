@@ -241,7 +241,7 @@ describe('messages', () => {
 describe('the prompt bar', () => {
   beforeEach(() => vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} }))
   afterEach(() => vi.unstubAllGlobals())
-  const items = [item(1, { kind: 'user', text: 'first' }), item(2, { kind: 'assistant', text: 'reply' }), item(3, { kind: 'user', text: 'second' })]
+  const items = [item(1, { kind: 'user', text: 'first' }), item(2, { kind: 'assistant', text: 'reply' }), item(3, { kind: 'agent', from: 'w-login', text: 'Done.' }), item(4, { kind: 'user', text: 'second' })]
   const page = (start: number) => ({ logId: 'l', start, end: 999, items, context: {} })
   const list = () => screen.queryByRole('group', { name: 'Your prompts' })
 
@@ -269,5 +269,21 @@ describe('the prompt bar', () => {
     fireEvent.pointerDown(screen.getByTestId('chat-scroller'))
     expect(list()).toBeNull()
     expect(onWantAll).not.toHaveBeenCalled()
+  })
+})
+
+describe('a message of another agent', () => {
+  const agent = (text: string) => item(1, { kind: 'agent', from: 'w-login', text })
+  it('is a row with its sender, and no bubble', () => {
+    mount([agent('Done.')])
+    expect(document.querySelector('[data-chat-kind="agent"]')!.textContent).toContain('w-login Done.')
+    expect(screen.getByRole('img', { name: 'Message from' })).toBeTruthy()
+    expect(document.querySelector('.chat-bubble')).toBeNull()
+  })
+  it('shows its first line, and all of it after a click', () => {
+    mount([agent('Done.\nThe report is in report.md')])
+    expect(screen.queryByText(/report\.md/)).toBeNull()
+    click(/w-login Done\./)
+    expect(screen.getByText(/report\.md/)).toBeTruthy()
   })
 })

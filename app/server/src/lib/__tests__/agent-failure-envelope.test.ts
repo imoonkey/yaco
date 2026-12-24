@@ -14,13 +14,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { EventEmitter } from 'node:events'
 import { Readable, Writable } from 'node:stream'
 
-const child = vi.hoisted(() => ({ stderr: '', code: 1 }))
+const child = vi.hoisted(() => ({ stderr: '', code: 1, env: {} as NodeJS.ProcessEnv }))
 
 vi.mock('node:child_process', () => ({ spawn: makeSpawn() }))
 vi.mock('child_process', () => ({ spawn: makeSpawn() }))
 
 function makeSpawn() {
-  return () => {
+  return (_command: string, _args: string[], options: { env: NodeJS.ProcessEnv }) => {
+    child.env = options.env
     const proc = new EventEmitter() as EventEmitter & {
       stdin: Writable
       stdout: Readable
@@ -64,6 +65,12 @@ describe('a failing `yaco … --json` spawn', () => {
     await expect(sendToSession('ghost', 'hi')).rejects.toThrow(
       'yaco agent send failed [NOT_FOUND]: no live session named "ghost"',
     )
+  })
+
+  it('says that the user sends, not the agent that started the server', async () => {
+    child.stderr = ''
+    await expect(sendToSession('h', 'hi')).rejects.toThrow()
+    expect(child.env.YACO_AGENT_SPAWNED_BY).toBe('user:web')
   })
 
   it('defaults a code-less envelope to INTERNAL', async () => {

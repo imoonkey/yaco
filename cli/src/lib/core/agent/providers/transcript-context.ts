@@ -23,7 +23,7 @@ export interface RecordContext {
  *  not from the page, so that each read says the same of it. */
 const HORIZON = 8 * 1024 * 1024;
 
-const isPrompt = ({ contents }: LogRecord): boolean => contents.some(({ kind }) => kind === "user");
+const isPrompt = ({ contents }: LogRecord): boolean => contents.some(({ kind }) => kind === "user" || kind === "agent");
 const isFirstPrompt = (record: LogRecord): boolean => record.startsFirstTurn === true && isPrompt(record);
 
 /** Gives some of the records before the last ones, or none at the start of the log. */

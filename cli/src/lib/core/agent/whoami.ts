@@ -27,9 +27,12 @@ interface ResolveWhoamiOptions {
 }
 
 /** Session-id env vars carried inside a provider TUI, aggregated from every
- *  registered adapter so a new provider needs no edit here. */
-function sessionIdEnvKeys(): readonly string[] {
-  return listProviders().flatMap((provider) => provider.sessionId.envKeys);
+ *  registered adapter so a new provider needs no edit here. In a Codex app-server
+ *  only those of Codex: any other comes from the agent that started the server. */
+function sessionIdEnvKeys(inAppServer: boolean): readonly string[] {
+  return listProviders()
+    .filter(({ id }) => !inAppServer || id === "codex")
+    .flatMap((provider) => provider.sessionId.envKeys);
 }
 
 /** All sessions; one that is renamed during the read is there too. */
@@ -80,8 +83,8 @@ function readProcesses(): WhoamiProcessInfo[] {
   }
 }
 
-function firstKnownSessionId(env: Record<string, string | undefined>): string | null {
-  for (const key of sessionIdEnvKeys()) {
+function firstKnownSessionId(env: Record<string, string | undefined>, inAppServer: boolean): string | null {
+  for (const key of sessionIdEnvKeys(inAppServer)) {
     const value = env[key]?.trim();
     if (value && value !== PENDING_SESSION_ID) return value;
   }
@@ -168,7 +171,7 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   const handle = inAppServer ? null : paneHandle();
   if (handle && byHandle.has(handle)) return { handle, source: "tmux-pane" };
 
-  const sessionId = firstKnownSessionId(env);
+  const sessionId = firstKnownSessionId(env, inAppServer);
   if (sessionId) {
     const match = sessionOwners(states, sessionId)[0];
     if (match) return { handle: match.handle, source: "session-id" };
@@ -184,4 +187,23 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   }
 
   return null;
+}
+
+/** The agent that runs a command. The handle is null when no session of yaco holds it, or
+ *  when it is not known which one does. */
+export interface CallingAgent {
+  handle: string | null;
+}
+
+/** The agent that runs this process, or null for a person. When the ancestors cannot be
+ *  read, nothing says that it is a person. */
+export function callingAgent(options: Pick<ResolveWhoamiOptions, "env" | "currentPid" | "states" | "processes"> = {}): CallingAgent | null {
+  const { env = process.env, currentPid = process.pid, processes = readProcesses() } = options;
+  const match = resolveWhoamiMatch({ ...options, env, currentPid, processes });
+  if (match) return { handle: match.handle };
+  const distances = ancestorDistances(processes, currentPid);
+  const isAgent = sessionIdEnvKeys(false).some((key) => Boolean(env[key]?.trim()))
+    || !processes.some(({ pid }) => pid === currentPid)
+    || processes.some(({ pid, args }) => distances.has(pid) && CODEX_APP_SERVER.test(args ?? ""));
+  return isAgent ? { handle: null } : null;
 }
