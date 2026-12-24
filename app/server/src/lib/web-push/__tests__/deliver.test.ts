@@ -176,4 +176,18 @@ describe('deliverPush', () => {
       '[web-push] the push service answered 400', '[web-push] the push service answered 500',
     ])
   })
+
+  it('the second try does not replace a newer message of the session, or repeat what the device has shown', async () => {
+    const laptop = await subscribe('/503-201/laptop')
+    const phone = await subscribe('/503-201/phone')
+    const shownOn = new Set<string>()
+    const first = deliverPush(item, shownOn)
+    await vi.waitFor(() => expect(received).toHaveLength(2))
+    shownOn.add(laptop.endpoint)
+    await deliverPush({ ...item, generation: 'newer' }, new Set([laptop.endpoint]))
+    await first
+    const tags = received.filter((r) => r.path === '/503-201/phone').map((r) => phone.decrypt(r.body).tag)
+    expect(tags).toEqual([item.generation, 'newer'])
+    expect(received).toHaveLength(3)
+  })
 })
