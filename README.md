@@ -201,8 +201,8 @@ and diff views, terminals — plus the parts a traditional IDE doesn't have:
   your reply is pushed to the notification bell, the session's badge, and
   your browser's notifications. It can even read them aloud.
 - **The whole workspace on your phone.** Over Tailscale or however you
-  connect: touch layout, a terminal key bar, voice input. Kick off a task
-  from anywhere and get the notification when it's done.
+  connect: touch layout, a chat view of each agent, a terminal key bar, voice
+  input. Kick off a task from anywhere and get the notification when it's done.
 - **Voice input built for prompting.** Record, transcribe, optionally format the
   rambling into clean prose, review — then insert into the editor or paste
   straight into an agent's terminal.
@@ -230,10 +230,15 @@ included.</td>
 
 More screenshots: [doc/main/app/tour.md](doc/main/app/tour.md).
 
-Everything above runs with zero configuration, except the AI text helpers:
+On this computer all of this runs with no configuration, except the AI text helpers:
 voice transcription needs a signed-in Codex CLI or a `GROQ_API_KEY`;
 transcript auto-formatting and inline suggestions need the `GROQ_API_KEY`.
 Set it in the server's environment (or `.env`).
+
+At a name other than `localhost` or `*.local`, such as a Tailscale name, the app
+answers 403 until the name is in `YACO_ALLOWED_HOSTNAMES`, set in the same place
+([all settings](app/server/README.md#configuration)). An IP address needs no setting.
+The app has no login: each device that can reach its port can use it.
 
 ## Customizing
 
@@ -261,8 +266,7 @@ and maintained exactly this way.
 bash scripts/verify.sh
 ```
 
-runs the standard gate — CLI, server, and UI checks, stopping at the first
-failure. What it covers and deliberately skips is in
+runs the standard gate — CLI, server, and UI checks. What it covers and deliberately skips is in
 [doc/dev/README.md](doc/dev/README.md). Commits follow
 [Conventional Commits](https://www.conventionalcommits.org/).
 

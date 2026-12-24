@@ -54,7 +54,7 @@ const AREA_HELP: Record<Area, string> = {
   schedule: "Start agent sessions at set times: list / add / set / rm / run",
   align: "Drive multi-agent alignment workflows (double-design, align)",
   init: "Initialize a YACO project",
-  install: "Install the yaco binary, hooks, wrappers, and global symlinks",
+  install: "Set up the provider hooks, the agent wrapper and the skill links",
   doctor: "Run YACO health checks against ~/.yaco and the current repo",
   paths: "Resolve canonical YACO paths (YACO_HOME, sessions, events, ...)",
   project: "Operate on registered YACO projects (move metadata, ...)",
