@@ -10,6 +10,7 @@ import { useWorkspaceSessions } from '../useWorkspaceSessions'
 import { useWorkspaceData } from '../resources'
 import type { WorkspaceGitResource, WorkspaceSessionsResource } from '../resources'
 import type { AgentSession, GitChange, SessionProvider } from '../../types'
+import type { SessionWait } from '../sessionGroups'
 import type { AttentionBadge } from '../../hooks/useAttention'
 
 // Call-through spy on the sessions manager so we can count how many manager
@@ -46,7 +47,7 @@ export type _SessionsResourceIsExplicit = Expect<Equal<WorkspaceSessionsResource
   pinnedSet: Set<string>
   liveSessionHandles: Set<string>
   getSessionBadge: (name: string) => AttentionBadge | null
-  isSessionReady: (name: string) => boolean
+  getSessionWait: (name: string) => SessionWait | undefined
   startSession: (provider: SessionProvider) => Promise<void>
   continueSession: (name: string, provider: SessionProvider) => Promise<void>
   killSession: (session: Pick<AgentSession, 'name' | 'provider'>) => Promise<void>

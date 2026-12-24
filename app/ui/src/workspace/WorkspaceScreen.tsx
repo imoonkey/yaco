@@ -14,6 +14,7 @@ import type { SearchEntry } from './WorkspaceSearch'
 import { WorkspaceLayoutShell } from './WorkspaceLayoutShell'
 import { ShortcutSheet } from './ShortcutSheet'
 import type { Project } from '../types'
+import type { SessionWait } from './sessionGroups'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './visibility'
 import type { AttentionBadge, AttentionTaskIds } from '../hooks/useAttention'
 import { useWorkspaceKeyboard } from './useWorkspaceKeyboard'
@@ -38,7 +39,7 @@ type WorkspaceProps = {
   activeProject: string
   badgesByProject: Record<string, AttentionBadge>
   badgesBySession: Record<string, AttentionBadge>
-  readySessionKeys: Set<string>
+  sessionWaits: ReadonlyMap<string, SessionWait>
   attentionTaskIds: AttentionTaskIds
   projectSessionCounts: Record<string, { active: number; total: number }>
   onProjectSelect: (name: string) => void

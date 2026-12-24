@@ -34,6 +34,7 @@ import {
 import { toast } from 'sonner'
 import { renameChatSessions, showChatEnd } from '../chat/sessionStore'
 import type { AgentSession, Project } from '../types'
+import type { SessionWait } from './sessionGroups'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './visibility'
 import type { AttentionBadge, AttentionTaskIds } from '../hooks/useAttention'
@@ -62,7 +63,7 @@ export type WorkspaceProviderProps = {
   activeProject: string
   badgesByProject: Record<string, AttentionBadge>
   badgesBySession: Record<string, AttentionBadge>
-  readySessionKeys: Set<string>
+  sessionWaits: ReadonlyMap<string, SessionWait>
   attentionTaskIds: AttentionTaskIds
   projectSessionCounts: Record<string, { active: number; total: number }>
   onProjectSelect: (name: string) => void
@@ -103,7 +104,7 @@ function visibleTerminalIds(node: LayoutNode, out: string[] = []): string[] {
 export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const {
     projectName, projectPath, worktree, worktrees, activeWorktree, onWorktreeSelect,
-    projects, activeProject, badgesByProject, badgesBySession, readySessionKeys,
+    projects, activeProject, badgesByProject, badgesBySession, sessionWaits,
     attentionTaskIds, projectSessionCounts,
     onProjectSelect, onProjectReorder, onProjectRemove, onAddProject, onOpenSchedules, onMarkAllRead,
     ackSession, onVisibilityReport,
@@ -281,7 +282,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     onSessionChange,
     onRenamed,
     onAttachSession,
-    badgesBySession, readySessionKeys, ackSession,
+    badgesBySession, sessionWaits, ackSession,
   })
   const { liveSessionHandles } = data.sessions
   const sessionsLoaded = data.sessionsLoaded

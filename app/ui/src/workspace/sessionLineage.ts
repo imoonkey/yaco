@@ -100,11 +100,11 @@ export function collectSubtree(sessions: AgentSession[], rootName: string): stri
  * contiguous, so a single depth threshold tracks "inside a collapsed ancestor".
  * Pure and bucket-safe — apply per render bucket (each holds whole subtrees).
  */
-export function filterCollapsedRows(
-  rows: SessionLineageRow[],
+export function filterCollapsedRows<Row extends SessionLineageRow>(
+  rows: Row[],
   collapsed: Set<string>,
-): SessionLineageRow[] {
-  const out: SessionLineageRow[] = []
+): Row[] {
+  const out: Row[] = []
   let hiddenBelow = Infinity // hide rows deeper than the nearest collapsed ancestor
   for (const row of rows) {
     if (row.depth > hiddenBelow) continue
@@ -112,57 +112,4 @@ export function filterCollapsedRows(
     out.push(row)
   }
   return out
-}
-
-export interface SessionLineageBuckets {
-  pinned: SessionLineageRow[]
-  processing: SessionLineageRow[]
-  idle: SessionLineageRow[]
-}
-
-/**
- * Build lineage over the whole visible list, then assign each root-anchored
- * subtree to the pinned/active/idle render bucket. A parent and all of its
- * visible descendants stay contiguous in one bucket.
- *
- * Bucket key is a SUBTREE-MAX priority `blocked > processing > idle`: a subtree
- * goes to the active bucket if *any* member is blocked or processing, so a
- * blocked/processing child under an idle parent isn't buried in the idle
- * bucket. Within the active bucket, subtrees rooted at a `blocked` session sort
- * to the top (they need the user). Pinned roots still take precedence over
- * status. Order is otherwise input order.
- */
-export function groupSessionLineage(
-  sessions: AgentSession[],
-  isPinned: (name: string) => boolean,
-): SessionLineageBuckets {
-  const buckets: SessionLineageBuckets = { pinned: [], processing: [], idle: [] }
-
-  // Split the flat lineage into root-anchored subtrees (each depth-0 row opens one).
-  const subtrees: SessionLineageRow[][] = []
-  for (const row of buildSessionLineage(sessions)) {
-    if (row.depth === 0) subtrees.push([])
-    subtrees[subtrees.length - 1].push(row)
-  }
-
-  // idle < processing/starting < blocked
-  const priority = (s: AgentSession): number =>
-    s.status === 'blocked' ? 2 : s.status === 'idle' ? 0 : 1
-
-  const activeBlocked: SessionLineageRow[] = []
-  const activeRest: SessionLineageRow[] = []
-  for (const subtree of subtrees) {
-    const root = subtree[0].session
-    if (isPinned(root.name)) {
-      buckets.pinned.push(...subtree)
-    } else if (Math.max(...subtree.map(r => priority(r.session))) === 0) {
-      buckets.idle.push(...subtree)
-    } else if (root.status === 'blocked') {
-      activeBlocked.push(...subtree)
-    } else {
-      activeRest.push(...subtree)
-    }
-  }
-  buckets.processing.push(...activeBlocked, ...activeRest)
-  return buckets
 }

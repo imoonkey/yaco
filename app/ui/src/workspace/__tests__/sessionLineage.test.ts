@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildSessionLineage, groupSessionLineage, filterCollapsedRows, collectSubtree } from '../sessionLineage'
+import { buildSessionLineage, filterCollapsedRows, collectSubtree } from '../sessionLineage'
 import type { AgentSession, SessionStatus } from '../../types'
 
 function makeSession(name: string, parentSession?: string, status: SessionStatus = 'idle'): AgentSession {
@@ -113,87 +113,6 @@ describe('filterCollapsedRows', () => {
   it('hides only descendants below a collapsed middle node', () => {
     const rows = lineage()
     expect(names(filterCollapsedRows(rows, new Set(['child'])))).toEqual(['root', 'child', 'sibling'])
-  })
-})
-
-describe('groupSessionLineage', () => {
-  const noPins = () => false
-  const namesAt = (rows: Array<{ session: AgentSession; depth: number }>) =>
-    rows.map(r => [r.session.name, r.depth] as [string, number])
-
-  it('promotes an idle parent to active when its child is processing (subtree-max)', () => {
-    // Subtree-max bucketing: a processing child pulls the whole subtree into the
-    // active bucket, but the parent still anchors it (child stays indented).
-    const sessions = [
-      makeSession('child', 'parent', 'processing'),
-      makeSession('parent', undefined, 'idle'),
-    ]
-    const { pinned, processing, idle } = groupSessionLineage(sessions, noPins)
-    expect(pinned).toEqual([])
-    expect(idle).toEqual([])
-    expect(namesAt(processing)).toEqual([['parent', 0], ['child', 1]])
-  })
-
-  it('promotes an idle parent to active when its child is blocked', () => {
-    const sessions = [
-      makeSession('child', 'parent', 'blocked'),
-      makeSession('parent', undefined, 'idle'),
-    ]
-    const { processing, idle } = groupSessionLineage(sessions, noPins)
-    expect(idle).toEqual([])
-    expect(namesAt(processing)).toEqual([['parent', 0], ['child', 1]])
-  })
-
-  it('places a standalone blocked root in the active bucket (counts as active)', () => {
-    const sessions = [makeSession('b', undefined, 'blocked')]
-    const { processing, idle } = groupSessionLineage(sessions, noPins)
-    expect(idle).toEqual([])
-    expect(namesAt(processing)).toEqual([['b', 0]])
-  })
-
-  it('sorts a blocked root above processing roots within the active bucket', () => {
-    // Input order is processing-then-blocked; blocked must surface to the top.
-    const sessions = [
-      makeSession('proc', undefined, 'processing'),
-      makeSession('blkd', undefined, 'blocked'),
-      makeSession('blkc', 'blkd', 'idle'),
-    ]
-    const { processing, idle } = groupSessionLineage(sessions, noPins)
-    expect(idle).toEqual([])
-    expect(namesAt(processing)).toEqual([['blkd', 0], ['blkc', 1], ['proc', 0]])
-  })
-
-  it('keeps an idle child indented under its processing parent', () => {
-    const sessions = [
-      makeSession('parent', undefined, 'processing'),
-      makeSession('child', 'parent', 'idle'),
-    ]
-    const { processing, idle } = groupSessionLineage(sessions, noPins)
-    expect(idle).toEqual([])
-    expect(namesAt(processing)).toEqual([['parent', 0], ['child', 1]])
-  })
-
-  it('places a whole subtree in the pinned bucket by its root, regardless of child status', () => {
-    const sessions = [
-      makeSession('p', undefined, 'idle'),
-      makeSession('pc', 'p', 'processing'),
-      makeSession('lone', undefined, 'processing'),
-    ]
-    const { pinned, processing, idle } = groupSessionLineage(sessions, name => name === 'p')
-    expect(namesAt(pinned)).toEqual([['p', 0], ['pc', 1]])
-    expect(namesAt(processing)).toEqual([['lone', 0]])
-    expect(idle).toEqual([])
-  })
-
-  it('groups roots into pinned/active/idle by root order', () => {
-    const sessions = [
-      makeSession('a', undefined, 'processing'),
-      makeSession('b', undefined, 'idle'),
-    ]
-    const { pinned, processing, idle } = groupSessionLineage(sessions, noPins)
-    expect(pinned).toEqual([])
-    expect(namesAt(processing)).toEqual([['a', 0]])
-    expect(namesAt(idle)).toEqual([['b', 0]])
   })
 })
 

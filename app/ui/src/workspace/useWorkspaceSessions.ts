@@ -5,6 +5,8 @@ import { store } from '../lib/storage'
 import { toastFailure } from '../lib/write'
 import { collectSubtree } from './sessionLineage'
 import type { AgentSession, SessionProvider } from '../types'
+import { placeSessions, type SessionWait } from './sessionGroups'
+import { PENDING_SESSION_ID } from './sessionIds'
 import type { AttentionBadge } from '../hooks/useAttention'
 
 /** Synthetic name prefix for an optimistic "starting" row shown the instant the
@@ -79,9 +81,6 @@ export function stepSessionMisses(
   return { next, dead }
 }
 
-/** What an agent session has as its id before its first prompt. Many can share it. */
-const PENDING_SESSION_ID = 'pending:awaiting-first-prompt'
-
 /** The provider id of each session by its name. A rename shows both names for a moment: the
  *  new one is left out while the one of `before` is there, so that `findRenames` sees it
  *  appear when the old one goes. */
@@ -132,6 +131,9 @@ export function saveSessionIds(project: string, ids: ReadonlyMap<string, string>
   if (text !== JSON.stringify(stored)) store(SESSION_IDS_KEY, text)
 }
 
+/** In a group, and below a parent. */
+const STATUS_ORDER: AgentSession['status'][] = ['crashed', 'blocked', 'starting', 'processing', 'idle']
+
 // --- Hook -------------------------------------------------------------------
 
 interface UseWorkspaceSessionsOpts {
@@ -149,7 +151,7 @@ interface UseWorkspaceSessionsOpts {
   // Attention rollup badge per session subtree (`proj::name`) + owned-idle "your
   // turn" set, both from the server-projected snapshot. Separate from status.
   badgesBySession?: Record<string, AttentionBadge>
-  readySessionKeys?: Set<string>
+  sessionWaits?: ReadonlyMap<string, SessionWait>
   // Ack one session's REVIEW watermark (from useAttention). Used to fan a
   // "mark subtree read" across a parent and all its descendants.
   ackSession: (project: string, sessionName: string) => void
@@ -160,7 +162,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     projectPath, sessions,
     refreshSessions, projectName, onSessionChange,
     onAttachSession, onRenamed,
-    badgesBySession, readySessionKeys, ackSession,
+    badgesBySession, sessionWaits, ackSession,
   } = opts
 
   const { pinnedSessions, setPinnedSessions } = usePinnedSessions(projectName)
@@ -280,36 +282,21 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     return badgesBySession?.[`${projectName}::${sessionName}`] ?? null
   }, [badgesBySession, projectName])
 
-  // True when this session has an unacked owned REVIEW (a `session_idle` Ready
-  // item) → the "↩ your turn" leaf chip.
-  const isSessionReady = useCallback((sessionName: string): boolean => {
-    return readySessionKeys?.has(`${projectName}::${sessionName}`) ?? false
-  }, [readySessionKeys, projectName])
+  /** The live row of the bell for this session. */
+  const getSessionWait = useCallback((sessionName: string): SessionWait | undefined => {
+    return sessionWaits?.get(`${projectName}::${sessionName}`)
+  }, [sessionWaits, projectName])
 
-  // Display order: pinned (custom order) -> crashed -> blocked -> processing -> idle.
-  // crashed leads the unpinned set — a dead session is the most urgent to surface
-  // (red outranks orange in the attention precedence) and must never be dropped.
+  // The order of the list, also for the keys that go through the sessions.
   const orderedSessions = useMemo(() => {
     const all = [...projectSessions, ...pendingRows].filter(s => !closingNames.has(s.name))
     const byName = new Map(all.map(s => [s.name, s]))
     const pinned = pinnedSessions.map(n => byName.get(n)).filter((s): s is NonNullable<typeof s> => !!s)
     const unpinned = all.filter(s => !pinnedSet.has(s.name))
-    const crashed = unpinned.filter(s => s.status === 'crashed')
-    const blocked = unpinned.filter(s => s.status === 'blocked')
-    const processing = unpinned.filter(s => s.status === 'processing' || s.status === 'starting')
-    const idle = unpinned.filter(s => s.status === 'idle')
-    // Within a status bucket, sessions carrying an attention badge sort first.
-    const byAttention = (a: { name: string }, b: { name: string }) => {
-      const ua = (getSessionBadge(a.name)?.count ?? 0) > 0 ? 0 : 1
-      const ub = (getSessionBadge(b.name)?.count ?? 0) > 0 ? 0 : 1
-      return ua - ub
-    }
-    crashed.sort(byAttention)
-    blocked.sort(byAttention)
-    processing.sort(byAttention)
-    idle.sort(byAttention)
-    return [...pinned, ...crashed, ...blocked, ...processing, ...idle]
-  }, [projectSessions, pendingRows, pinnedSessions, pinnedSet, getSessionBadge, closingNames])
+    const rank = (session: AgentSession) => STATUS_ORDER.indexOf(session.status)
+    const ordered = [...pinned, ...unpinned.sort((a, b) => rank(a) - rank(b))]
+    return placeSessions(ordered, name => pinnedSet.has(name), getSessionWait).map(row => row.session)
+  }, [projectSessions, pendingRows, pinnedSessions, pinnedSet, getSessionWait, closingNames])
 
   const startWithPlaceholder = useCallback(async (provider: SessionProvider, start: () => Promise<string>) => {
     const id = `${STARTING_SESSION_PREFIX}${provider}:${pendingSeq.current++}`
@@ -417,7 +404,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     pinnedSet,
     orderedSessions,
     getSessionBadge,
-    isSessionReady,
+    getSessionWait,
     handleNewSession,
     handleContinueSession,
     killSession,

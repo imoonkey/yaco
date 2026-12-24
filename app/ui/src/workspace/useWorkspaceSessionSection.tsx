@@ -1,13 +1,16 @@
-import { useState, useCallback, useRef, useEffect, useMemo, type ReactNode } from 'react'
+import { useState, useCallback, useRef, useEffect, useMemo, useReducer, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { History, Radio, Search } from 'lucide-react'
+import { ChevronRight, History, Radio, Search } from 'lucide-react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProviderIcon } from '../components/SessionIcons'
 import { store } from '../lib/storage'
 import { getProviderUi, startableProviders } from '../lib/providerUi'
-import { SessionItem } from './WorkspaceSessionList'
+import { SessionItem, waitLabel } from './WorkspaceSessionList'
 import { SessionSearchBox } from './SessionSearchBox'
-import { groupSessionLineage, filterCollapsedRows, type SessionLineageRow } from './sessionLineage'
+import { collectSubtree, filterCollapsedRows } from './sessionLineage'
+import { placeSessions, SESSION_GROUPS, type PlacedRow, type SessionWait } from './sessionGroups'
+import { useHeldRows } from './useHeldRows'
+import { findRenames, sessionIdsByName } from './useWorkspaceSessions'
 import { matchAgentSessions, matchHistorySessions } from './sessionSearch'
 import { WorkspaceHistoryList } from './WorkspaceHistoryList'
 import { SectionRefreshButton } from './SectionHeader'
@@ -22,7 +25,7 @@ interface SessionsMgr {
   projectSessions: AgentSession[]
   pinnedSet: Set<string>
   getSessionBadge: (name: string) => AttentionBadge | null
-  isSessionReady: (name: string) => boolean
+  getSessionWait: (name: string) => SessionWait | undefined
   killSession: (session: Pick<AgentSession, 'name' | 'provider'>) => Promise<void>
   handleNewSession: (provider: string) => Promise<void>
   handleContinueSession: (name: string, provider: string) => Promise<void>
@@ -51,15 +54,16 @@ interface UseWorkspaceSessionSectionOpts {
   refreshSessions: () => Promise<void>
 }
 
-/** Per-project persisted set of collapsed parent session names. */
-function loadCollapsedSessions(project: string): Set<string> {
+/** What is folded in the list of a project: parent sessions by name, and the group "Quiet". */
+function loadFolds(project: string): { collapsedSessions: Set<string>; quietFolded: boolean } {
   try {
-    const stored = localStorage.getItem(`yaco-sessions:${project}`)
-    if (!stored) return new Set()
-    const parsed = JSON.parse(stored)
-    return Array.isArray(parsed.collapsedSessions) ? new Set<string>(parsed.collapsedSessions) : new Set()
+    const parsed = JSON.parse(localStorage.getItem(`yaco-sessions:${project}`) ?? '{}')
+    return {
+      collapsedSessions: new Set<string>(Array.isArray(parsed.collapsedSessions) ? parsed.collapsedSessions : []),
+      quietFolded: parsed.quietFolded === true,
+    }
   } catch {
-    return new Set()
+    return { collapsedSessions: new Set(), quietFolded: false }
   }
 }
 
@@ -83,7 +87,25 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
   const [sessionSearchOpen, setSessionSearchOpen] = useState(false)
   const [sessionSearchQuery, setSessionSearchQuery] = useState('')
   const sessionSearchRef = useRef<HTMLInputElement>(null)
-  const [collapsedSessions, setCollapsedSessions] = useState<Set<string>>(() => loadCollapsedSessions(opts.projectName))
+  const [collapsedSessions, setCollapsedSessions] = useState(() => loadFolds(opts.projectName).collapsedSessions)
+  const [quietFolded, setQuietFolded] = useState(() => loadFolds(opts.projectName).quietFolded)
+  // The ages in the rows go on while nothing else changes.
+  const [, tick] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    const timer = setInterval(tick, 60_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  // The folds are kept by name, so a rename takes its fold along.
+  const [seen, setSeen] = useState({ sessions: sessionsMgr.orderedSessions, ids: sessionIdsByName(sessionsMgr.orderedSessions, new Map()) })
+  if (seen.sessions !== sessionsMgr.orderedSessions) {
+    const ids = sessionIdsByName(sessionsMgr.orderedSessions, seen.ids)
+    const renames = findRenames(seen.ids, ids)
+    setSeen({ sessions: sessionsMgr.orderedSessions, ids })
+    if ([...renames.keys()].some(name => collapsedSessions.has(name))) {
+      setCollapsedSessions(new Set([...collapsedSessions].map(name => renames.get(name) ?? name)))
+    }
+  }
 
   const toggleCollapse = useCallback((name: string) => {
     setCollapsedSessions(prev => {
@@ -100,8 +122,8 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     const present = new Set(sessionsMgr.orderedSessions.map(s => s.name))
     if (present.size === 0) return
     const live = [...collapsedSessions].filter(name => present.has(name))
-    store(`yaco-sessions:${opts.projectName}`, JSON.stringify({ collapsedSessions: live }))
-  }, [opts.projectName, collapsedSessions, sessionsMgr.orderedSessions])
+    store(`yaco-sessions:${opts.projectName}`, JSON.stringify({ collapsedSessions: live, quietFolded }))
+  }, [opts.projectName, collapsedSessions, quietFolded, sessionsMgr.orderedSessions])
 
   useEffect(() => {
     const update = (e: KeyboardEvent) => setCmdCtrlHeld(e.metaKey && e.ctrlKey)
@@ -233,19 +255,30 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     ? 'No matching past sessions'
     : 'No past sessions'
 
-  // Lineage is built over the visible list (after search, not per status/pin bucket) so a
-  // parent is always immediately followed by its visible descendants, indented
-  // by depth. Subtrees are then assigned to the pinned/active/idle dividers by
-  // their root, keeping a parent and its differently-statused children together.
-  const { pinned: pinnedRows, processing: processingRows, idle: idleRows } =
-    groupSessionLineage(filteredLiveSessions, name => sessionsMgr.pinnedSet.has(name))
+  // Lineage is built over the visible list (after search), so a parent is always followed
+  // by its visible descendants, in the group of its subtree.
+  const placedRows = placeSessions(filteredLiveSessions, name => sessionsMgr.pinnedSet.has(name), sessionsMgr.getSessionWait)
+  const { rows: placed, holdProps, settle } = useHeldRows(placedRows, effectiveSessionSearchQuery)
+  const sessionsByName = new Map(filteredLiveSessions.map(session => [session.name, session]))
 
-  // Collapse hides descendants per bucket; a parent keeps its chevron, leaves render none.
-  const visiblePinnedRows = filterCollapsedRows(pinnedRows, collapsedSessions)
-  const visibleProcessingRows = filterCollapsedRows(processingRows, collapsedSessions)
-  const visibleIdleRows = filterCollapsedRows(idleRows, collapsedSessions)
+  /** The session below a folded parent that asks, and what: one in the bell first, then the
+   *  oldest. One that the bell leaves to the parent counts too, because it is hidden here. */
+  const hiddenAskOf = (parent: AgentSession): string | null => {
+    const [asking] = collectSubtree(filteredLiveSessions, parent.name).slice(1)
+      .flatMap((name) => {
+        const session = sessionsByName.get(name)
+        const label = session && waitLabel(session)
+        if (!label) return []
+        const wait = sessionsMgr.getSessionWait(name)
+        return [{ text: `${name}: ${label}`, inBell: wait ? 0 : 1, since: wait?.since ?? Date.parse(session.statusEnteredAt ?? '') }]
+      })
+      .sort((a, b) => a.inBell - b.inBell || a.since - b.since)
+    return asking?.text ?? null
+  }
 
-  const renderSessionItem = (s: AgentSession, isPinned?: boolean, depth = 0, hasChildren = false) => {
+  const renderSessionItem = ({ session: s, depth, hasChildren, lines, gone }: PlacedRow) => {
+    if (gone) return <div key={`session:${s.name}`} aria-hidden className="session-row" data-lines={lines} />
+    const isPinned = sessionsMgr.pinnedSet.has(s.name)
     const idx = sessionsMgr.orderedSessions.findIndex(x => x.name === s.name)
     const shortcutIndex = cmdCtrlHeld && idx >= 0 && idx < 9 ? idx + 1 : null
     const isCollapsed = collapsedSessions.has(s.name)
@@ -257,15 +290,16 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         // Rollup badge only on a COLLAPSED parent (subtree attention, hidden
         // children); separate from the self-only status dot.
         rollupBadge={hasChildren && isCollapsed ? sessionsMgr.getSessionBadge(s.name) : null}
-        // Owned-idle leaf "↩ your turn" chip when this session has an unacked
-        // owned REVIEW (a Ready item). Distinct from the neutral idle dot.
-        yourTurn={sessionsMgr.isSessionReady(s.name)}
+        hiddenAsk={hasChildren && isCollapsed ? hiddenAskOf(s) : null}
+        yourTurn={sessionsMgr.getSessionWait(s.name)?.kind === 'ready'}
+        waitSince={sessionsMgr.getSessionWait(s.name)?.since}
+        lines={lines}
         shortcutIndex={shortcutIndex}
         searchMatch={liveSearchMatches.get(s.name)}
         onKill={() => { if (isTouch || s.unmanaged) setKilling(s); else void sessionsMgr.killSession(s) }}
         onClick={() => clickSession(s.name)}
         onOpenBeside={isMobile ? undefined : () => openBeside(s.name)}
-        onPin={() => sessionsMgr.togglePin(s.name)}
+        onPin={() => { settle(); sessionsMgr.togglePin(s.name) }}
         onRename={s.provider !== 'shell' ? (newName) => { void sessionsMgr.handleRenameSession(s.name, newName) } : undefined}
         onContinue={s.provider !== 'shell' ? (provider) => { void sessionsMgr.handleContinueSession(s.name, provider) } : undefined}
         // Parent-only: mark this session + its whole subtree read (acks each member's
@@ -275,31 +309,41 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
           onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData('text/plain', s.name); e.dataTransfer.effectAllowed = 'move'; setDraggedSession(s.name) },
           onDragEnd: () => setDraggedSession(null),
           onDragOver: (e: React.DragEvent) => e.preventDefault(),
-          onDrop: (e: React.DragEvent) => { e.preventDefault(); if (draggedSession && sessionsMgr.pinnedSet.has(draggedSession)) sessionsMgr.handlePinnedReorder(draggedSession, s.name) },
+          onDrop: (e: React.DragEvent) => { e.preventDefault(); if (draggedSession && sessionsMgr.pinnedSet.has(draggedSession)) { settle(); sessionsMgr.handlePinnedReorder(draggedSession, s.name) } },
           dragging: draggedSession === s.name,
         } : {})}
       />
     )
   }
 
-  const divider = (key: string) => <div key={key} className="my-1" style={{ borderTop: '1px solid var(--sol-border)' }} />
-  // Pin state is per-item (a subtree can mix pinned/unpinned), so derive it per row.
-  const renderRows = (rows: SessionLineageRow[]) =>
-    rows.map(({ session, depth, hasChildren }) => renderSessionItem(session, sessionsMgr.pinnedSet.has(session.name), depth, hasChildren))
-
   // Keep all rows in one keyed sibling array so React preserves SessionItem state
-  // when status changes move a session between buckets.
-  const liveSessionChildren: ReactNode[] = [
-    ...renderRows(visiblePinnedRows),
-  ]
-  if (visiblePinnedRows.length > 0 && (visibleProcessingRows.length > 0 || visibleIdleRows.length > 0)) {
-    liveSessionChildren.push(divider('divider:after-pinned'))
+  // when a session moves to another group.
+  const liveSessionChildren: ReactNode[] = []
+  for (const group of SESSION_GROUPS) {
+    const members = placed.filter(row => row.group === group && !row.late)
+    const present = members.filter(row => !row.gone)
+    if (members.length === 0) continue
+    // The numbers of the waiting sessions add up to the badge of the project.
+    const waits = present.flatMap(row => sessionsMgr.getSessionWait(row.session.name) ?? [])
+    const tone = waits.some(wait => wait.kind === 'needs-you') ? 'var(--sol-orange)' : 'var(--sol-yellow)'
+    const folded = group === 'Quiet' && quietFolded && !searchActive
+    const label = (
+      <>
+        {group}
+        {waits.length > 0
+          ? <span className="tabular-nums" style={{ color: tone }} aria-label={`${waits.length} waiting`}>{waits.length}</span>
+          : <span className="tabular-nums font-normal">{present.length}</span>}
+      </>
+    )
+    liveSessionChildren.push(group === 'Quiet' ? (
+      <button key={`group:${group}`} type="button" className="session-group cursor-pointer" aria-expanded={!folded} aria-label="Quiet sessions" onClick={() => setQuietFolded(!quietFolded)}>
+        <ChevronRight size={12} aria-hidden="true" style={{ transform: folded ? undefined : 'rotate(90deg)' }} />
+        {label}
+      </button>
+    ) : <div key={`group:${group}`} className="session-group">{label}</div>)
+    if (!folded) liveSessionChildren.push(...filterCollapsedRows(members, collapsedSessions).map(renderSessionItem))
   }
-  liveSessionChildren.push(...renderRows(visibleProcessingRows))
-  if (visibleProcessingRows.length > 0 && visibleIdleRows.length > 0) {
-    liveSessionChildren.push(divider('divider:after-processing'))
-  }
-  liveSessionChildren.push(...renderRows(visibleIdleRows))
+  liveSessionChildren.push(...placed.filter(row => row.late).map(renderSessionItem))
   if (filteredLiveSessions.length === 0) {
     liveSessionChildren.push(!sessionsMgr.loaded ? <ListSkeleton key="loading" /> : (
       <div key="empty" className="px-2 py-3 text-ui-sm text-center" style={{ color: 'var(--sol-text)' }}>
@@ -310,7 +354,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
 
   const liveSessionsBody = (
     <>
-      {liveSessionChildren}
+      <div {...holdProps}>{liveSessionChildren}</div>
       {killing !== null && (
         <ConfirmDialog
           title="Kill the session?"
