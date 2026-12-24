@@ -70,9 +70,12 @@ const reuseExistingServer = !isolated
 const buildStep = isolated && !process.env.E2E_SKIP_BUILD
   ? 'npm --prefix ../../cli run build:bundle && VITE_YACO_E2E_FAKE_CAPTURE=1 npx vite build --outDir dist-e2e && '
   : ''
+// `development` resolves the workspace packages to their source, as `npm start` does,
+// so the server needs no build of them and never runs an old one.
+const startServer = 'node --conditions=development --import tsx ../server/src/index.ts'
 const apiCommand = isolated
-  ? `${buildStep}node tests/e2e/preclean.mjs && npx tsx ../server/src/index.ts`
-  : 'npx tsx ../server/src/index.ts'
+  ? `${buildStep}node tests/e2e/preclean.mjs && ${startServer}`
+  : startServer
 
 const apiServer = {
   command: apiCommand,
