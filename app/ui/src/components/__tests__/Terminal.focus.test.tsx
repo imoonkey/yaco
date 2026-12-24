@@ -470,6 +470,71 @@ describe('Terminal visibility', () => {
   })
 })
 
+describe('Terminal in a page that was in the background', () => {
+  let hidden = false
+  const setHidden = (value: boolean) => {
+    hidden = value
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  const drop = () => {
+    const ws = wsInstances.at(-1)!
+    ws.readyState = 3
+    ws.onclose?.({ code: 1006 } as CloseEvent)
+  }
+  beforeEach(() => {
+    hidden = false
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('does not spend its retries, and attaches at once when the page is shown', async () => {
+    const Terminal = await loadTerminal()
+    const onDisconnect = vi.fn()
+    render(<Terminal sessionName="session-a" onDisconnect={onDisconnect} />)
+    setHidden(true)
+    drop()
+    for (let i = 0; i < 10; i++) {
+      const count = wsInstances.length
+      vi.advanceTimersByTime(30_000)
+      if (wsInstances.length > count) drop()
+    }
+    expect(onDisconnect).not.toHaveBeenCalled()
+    expect(wsInstances).toHaveLength(1)
+
+    setHidden(false)
+    expect(wsInstances).toHaveLength(2)
+  })
+
+  it('gets all its retries back and skips the backoff on each return', async () => {
+    const Terminal = await loadTerminal()
+    const onDisconnect = vi.fn()
+    render(<Terminal sessionName="session-a" onDisconnect={onDisconnect} />)
+    for (let i = 1; i <= 7; i++) {
+      drop()
+      setHidden(true)
+      setHidden(false)
+      expect(wsInstances).toHaveLength(i + 1)
+    }
+    expect(onDisconnect).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(30_000)
+    expect(wsInstances, 'the canceled backoff makes no second socket').toHaveLength(8)
+  })
+
+  it('writes to a socket that looks open, so that a dead one closes', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    setHidden(true)
+    wsSends.length = 0
+    setHidden(false)
+    expect(wsSends.map(s => JSON.parse(s).type)).toEqual(['resize'])
+    expect(wsInstances).toHaveLength(1)
+  })
+})
+
 describe('Key bar arrows with a modifier', () => {
   it.each([
     ['Shift modifier', '\x1b[1;2D'],

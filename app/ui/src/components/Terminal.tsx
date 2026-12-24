@@ -662,8 +662,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     function scheduleReconnect() {
       // `createWs` would refuse anyway; stopping here keeps a hidden pane from
       // spending its retry budget (5 failures detach the tab) and from writing
-      // "[Reconnecting...]" into a buffer nobody is looking at.
-      if (!visibleRef.current) { reconnectWhenVisible = true; return }
+      // "[Reconnecting...]" into a buffer nobody is looking at. The same goes for a
+      // page in the background: an outage there must not close its terminals.
+      if (!visibleRef.current || document.hidden) { reconnectWhenVisible = true; return }
       failCount++
       if (failCount > WS_RECONNECT_MAX_RETRIES) {
         term!.writeln('\r\n\x1b[31m[Disconnected]\x1b[0m')
@@ -687,14 +688,22 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       }, jitter)
     }
 
-    // Force reconnect on wake from sleep — tab becomes visible, WS may be dead
+    // The page is on screen again, maybe after a sleep.
     const handleVisibility = () => {
-      if (document.hidden || disposed) return
+      if (document.hidden || disposed || !visibleRef.current) return
       const ws = wsRef.current
-      if (ws && ws.readyState <= WebSocket.OPEN) return // still connected
-      // Cancel pending backoff and reconnect immediately
+      if (ws?.readyState === WebSocket.CONNECTING) return
+      if (ws?.readyState === WebSocket.OPEN) {
+        // The server drops a client that sleeps, and the close can be lost on the way:
+        // this socket is then dead but looks open. A write makes the network answer,
+        // and `onclose` reconnects.
+        ws.send(JSON.stringify({ type: 'resize', cols: term!.cols, rows: term!.rows }))
+        return
+      }
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
-      scheduleReconnect()
+      reconnectWhenVisible = false
+      failCount = 0
+      createWs()
     }
     document.addEventListener('visibilitychange', handleVisibility)
 
