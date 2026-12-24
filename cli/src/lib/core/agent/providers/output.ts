@@ -252,6 +252,16 @@ function claudeUserInterrupt(content: unknown): boolean {
   });
 }
 
+const LOCAL_RECORD = /^\s*<(command-name|local-command-stdout|bash-input|bash-stdout|bash-stderr)>/;
+
+/** What Claude logs for `/compact`, `/rename` or `!ls`: text in the place of the user that
+ *  starts no turn. A skill, which starts one, has `<command-message>` first. */
+export function isLocalRecord(entry: { type?: unknown; content?: unknown; message?: { content?: unknown } }): boolean {
+  const content = entry.type === "system" ? entry.content : entry.message?.content;
+  const text = Array.isArray(content) ? (content[0] as { text?: unknown } | undefined)?.text : content;
+  return typeof text === "string" && LOCAL_RECORD.test(text);
+}
+
 function parseClaudeTurnLine(line: string): TranscriptTurnState | null {
   let entry: unknown;
   try {
@@ -264,9 +274,10 @@ function parseClaudeTurnLine(line: string): TranscriptTurnState | null {
     type?: unknown;
     isSidechain?: unknown;
     isMeta?: unknown;
+    isCompactSummary?: unknown;
     message?: { stop_reason?: unknown; content?: unknown };
   };
-  if (e.isSidechain === true || e.isMeta === true) return null;
+  if (e.isSidechain === true || e.isMeta === true || e.isCompactSummary === true || isLocalRecord(e)) return null;
   if (e.type === "assistant") {
     if (e.message?.stop_reason === "end_turn") return { status: "idle" };
     if (e.message?.stop_reason === "tool_use") return { status: "processing" };

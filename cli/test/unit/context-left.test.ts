@@ -75,6 +75,11 @@ it("is none without a window of the user", async () => {
   expect(await readContextLeft(session("claude", [answer(410_000)]))).toBeUndefined();
 });
 
+it("is none when the log cannot be read", async () => {
+  mkdirSync(join(home, ".claude", "projects", encodeClaudeCwd(CWD), "id-claude.jsonl"), { recursive: true });
+  expect(await readContextLeft(session("claude", null))).toBeUndefined();
+});
+
 it("status and list have it, and a reconcile does not read the logs", async () => {
   session("claude", [answer(410_000)]);
   session("codex", null);

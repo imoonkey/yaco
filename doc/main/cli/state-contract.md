@@ -250,20 +250,20 @@ It reads the state file each 0.5 s, and tmux when the state is not `processing` 
 | The session | The wait |
 |---|---|
 | is `idle` | `final` with the answer of the last turn. `none` with an empty `text` when that turn has none: an interrupt, an error, no prompt yet. An older answer is never given for it |
-| is `idle` for a moment, before a message that waited | goes on: `idle` counts after 2 s, and after 10 s without an answer, because a new session is idle before its first prompt. The time counts from `statusEnteredAt` |
+| is `idle` for a moment, before a message that waited | goes on: `idle` counts after 2 s, and after 10 s without an answer since `createdAt`, because a new or resumed session is idle before its first prompt. The time counts from `statusEnteredAt` |
 | asks a question | `question` with the text and the options |
 | waits for a permission or a trust review | `CONFLICT` with what it asks |
 | is at a startup screen | goes on while it starts; `CONFLICT` with the text of an unknown screen ([lifecycle.md](lifecycle.md#unknown-startup-screens)) |
-| runs a subagent in the background (Claude) | goes on: the end of it starts a turn |
+| runs a subagent in the background (Claude) | goes on: the end of it starts a turn. When it is not known what runs, as after a `/clear`, the wait returns |
 | runs a shell or a monitor in the background (Claude) | returns, with the count in `background`: a server never ends. The end of a shell can start a turn |
 | crashed or ended | `NOT_FOUND`, `details.reason` is `CRASHED` or `ENDED` |
 | is renamed | goes on with it |
 | works longer than `--timeout-ms` (30 min) | `TIMEOUT` |
 
-A command of the TUI (`/compact`, `/rename`) is no turn, so the answer before it stays the last one.
+A command of the TUI (`/compact`, `/rename`, `!ls`) is no turn, so the answer before it stays the last one.
 `--from-start` and `--cursor` follow the log to the next final answer or question, and see no permission.
 `--from-start` gives the first answer of a new session. It refuses with `CONFLICT` when that answer was old
-already as the wait began: a prompt or the result of a call came after it, or the session was resumed.
+already as the wait began: a turn or the result of a call came after it, or the session was resumed.
 
 ### `yaco agent send`, `rename`, `kill`
 

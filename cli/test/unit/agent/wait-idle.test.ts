@@ -1,7 +1,7 @@
 /** `yaco agent wait <name> --idle`: when it returns, and with what. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitForIdle } from "../../../src/commands/agent/wait-idle.ts";
@@ -9,8 +9,16 @@ import { parseWaitArgs } from "../../../src/commands/agent/wait.ts";
 import { backgroundPath } from "../../../src/lib/core/agent/background.ts";
 import type { CliError } from "../../../src/lib/core/errors.ts";
 import { applyPromptEvent } from "../../../src/lib/core/agent/prompt-store.ts";
-import { deleteSession, readState, renameState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
+import { turnStateFromTranscript } from "../../../src/lib/core/agent/providers/output.ts";
+import { deleteSession, readState, renameState, statePath, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 import { encodeClaudeCwd } from "../../../src/lib/core/project/encode.ts";
+
+const m = vi.hoisted(() => ({ screen: "" }));
+vi.mock("../../../src/lib/core/sleep.ts", () => ({ sleepSync: () => {} }));
+vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => ({
+  ...(await original<typeof import("../../../src/lib/core/agent/tmux.ts")>()),
+  captureScreen: () => m.screen,
+}));
 
 const CWD = "/work/demo";
 const T0 = Date.parse("2026-12-24T10:00:00.000Z");
@@ -53,11 +61,11 @@ function log(records: object[], provider = "claude"): void {
 }
 
 /** Wait on a clock that only a sleep moves. `events` run when their second has come. */
-async function wait(events: Record<number, () => void> = {}, timeoutMs = 60_000) {
+async function wait(events: Record<number, () => void> = {}, timeoutMs = 60_000, resolve = async (handle: string): Promise<SessionState | null> => readState(handle)) {
   const left = Object.entries(events).map(([second, run]) => ({ time: T0 + Number(second) * 1000, run }));
   const result = await waitForIdle("w", {
     timeoutMs,
-    resolve: async (handle) => readState(handle),
+    resolve,
     sleep: async (ms) => {
       vi.setSystemTime(Date.now() + ms);
       while (left[0] && left[0].time <= Date.now()) left.shift()!.run();
@@ -82,6 +90,8 @@ describe("an idle session", () => {
   it.each([
     ["an interrupt", [prompt(), final("old"), prompt(), step, prompt("[Request interrupted by user]")]],
     ["an interrupt of a turn that a task started", [prompt(), final("old"), step, prompt("[Request interrupted by user]")]],
+    ["an error in a turn that a task started", [prompt(), final("old"), prompt("<task-notification><summary>done</summary></task-notification>"), step]],
+    ["a prompt that names a tag", [final("old"), prompt('explain "<command-name>" please')]],
     ["an error", [prompt(), final("old"), prompt()]],
     ["a skill that gave no answer", [final("old"), prompt("<command-message>qa</command-message>\n<command-name>/qa</command-name>")]],
     ["no prompt yet", []],
@@ -89,6 +99,12 @@ describe("an idle session", () => {
     put("idle", -60);
     log(records);
     expect(await wait()).toMatchObject({ outcome: "none", text: "", seconds: 0 });
+  });
+
+  it("keeps its answer after a command of the shell, and a compact", async () => {
+    put("idle", -60);
+    log([prompt(), final("one"), prompt("<bash-input>ls</bash-input>"), prompt("<bash-stdout>a</bash-stdout><bash-stderr></bash-stderr>"), { type: "system", subtype: "compact_boundary" }]);
+    expect(await wait()).toMatchObject({ outcome: "final", text: "one" });
   });
 
   it("keeps its answer after a command of the TUI", async () => {
@@ -133,7 +149,40 @@ it("goes on over the idle moment of a new session before its prompt", async () =
   expect(result).toMatchObject({ outcome: "final", text: "done" });
 });
 
+it("goes on over the idle moment of a resumed session, whose log has an old answer", async () => {
+  put("idle", 0, { createdAt: at(-1) });
+  const old = [prompt(), { ...final("old"), timestamp: at(-3600) }];
+  log(old);
+  const result = await wait({
+    5: () => put("processing", 5, { createdAt: at(-1) }),
+    20: () => { log([...old, prompt(), { ...final("new"), timestamp: at(20) }]); put("idle", 20, { createdAt: at(-1) }); },
+  });
+  expect(result).toMatchObject({ outcome: "final", text: "new" });
+});
+
+it("looks behind a stale state: an interrupt has no hook", async () => {
+  put("processing", -60);
+  utimesSync(statePath("w"), (T0 - 20_000) / 1000, (T0 - 20_000) / 1000);
+  log([prompt(), prompt("[Request interrupted by user]")]);
+  expect(await wait({}, 60_000, async (handle) => ({ ...readState(handle)!, status: "idle" }))).toMatchObject({ outcome: "none" });
+});
+
+it("a compact is over when its command is in the log", async () => {
+  put("processing", -60);
+  log([
+    prompt(), final("one"), { type: "system", subtype: "compact_boundary" }, { ...prompt("a summary"), isCompactSummary: true },
+    prompt("<command-name>/compact</command-name>"), prompt("<local-command-stdout>Compacted</local-command-stdout>"),
+  ]);
+  expect(await turnStateFromTranscript(readState("w")!)).toEqual({ status: "idle" });
+});
+
 describe("a session that waits for its user", () => {
+  it("refuses at an unknown startup screen, with its text", async () => {
+    m.screen = "Choose a theme";
+    put("blocked", -60, { blockReason: undefined });
+    expect(await wait()).toMatchObject({ code: "CONFLICT", message: expect.stringContaining("Choose a theme") });
+  });
+
   it("gives the question, with its options", async () => {
     put("blocked", -60, { blockReason: "question", notice: "Which?" });
     applyPromptEvent("w", at(-3600), {

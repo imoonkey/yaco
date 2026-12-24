@@ -1162,6 +1162,7 @@ describe("wait --from-start on a session that went on", () => {
   it.each([
     ["a second prompt", "claude", [userLine("go"), claudeLine("one", true), userLine("more")]],
     ["a second answer", "claude", [userLine("go"), claudeLine("one", true), userLine("more"), claudeLine("two", true)]],
+    ["a turn that a task started", "claude", [userLine("go"), claudeLine("one", true), userLine("<task-notification><summary>done</summary></task-notification>"), claudeLine("two", true)]],
     ["an answered question", "claude", [userLine("go"), questionLine, userLine([{ type: "tool_result", tool_use_id: "q", content: "Yes" }])]],
     ["a second prompt of codex", "codex", [codexLine("one", "final_answer"), codexUser]],
   ] as const)("refuses after %s, and names the command to use", async (_name, provider, lines) => {

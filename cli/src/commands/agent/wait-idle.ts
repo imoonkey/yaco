@@ -36,8 +36,9 @@ const POLL_MS = 500;
 const RESOLVE_POLL_MS = 1000;
 /** A message that waited starts its turn within this time after the end of the one before. */
 const SETTLE_MS = 2000;
-/** The same without an answer: a new session can be idle before its first prompt. */
-const NO_ANSWER_SETTLE_MS = 10_000;
+/** The same without an answer of this process: a session that starts, also with `--resume`,
+ *  can be idle before its first prompt. */
+const START_SETTLE_MS = 10_000;
 
 export async function waitForIdle(handle: string, options: IdleOptions = {}): Promise<IdleResult> {
   const { state } = resolveOutput(handle);
@@ -81,9 +82,10 @@ type Outcome = Pick<IdleResult, "outcome" | "text" | "background">;
 
 /** Null while it is not certain that the session is done. */
 async function idleResult(session: SessionState, restedMs: number): Promise<Outcome | null> {
-  const { answer, background } = await readLastTurn(session);
+  const { answer, answeredAt = Infinity, background } = await readLastTurn(session);
   if (background?.agent) return null; // Its end starts a turn.
-  if (answer === null && restedMs < NO_ANSWER_SETTLE_MS) return null;
+  const isNew = answer !== null && answeredAt >= Date.parse(session.createdAt);
+  if (!isNew && restedMs < START_SETTLE_MS) return null;
   return {
     ...(answer === null ? { outcome: "none", text: "" } : { outcome: "final", text: answer }),
     ...(background && Object.keys(background).length > 0 && { background }),
