@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { serverHome } from './cleanup'
 import { RECORDS, toLines, type Provider } from './providerLog.mjs'
+import type { PromptQuestion } from '../../../src/types'
+import { FakeDialog } from '../../../../../cli/test/helpers/fake-dialog.ts'
 import { requireEphemeralHome, runTag, seedSession, type FixtureProject, type SeedSessionOpts } from './workspace'
 
 export type { Provider } from './providerLog.mjs'
@@ -80,6 +82,22 @@ export class FakeSession {
     })
   }
 
+  /** Open a question in the terminal, with the hooks that an agent sends before and after
+   *  it. Without `reports` the one after it is lost. */
+  ask(questions: PromptQuestion[], { reports = true } = {}): void {
+    this.setStatus('processing')
+    const tool = this.provider === 'claude' ? 'AskUserQuestion' : 'request_user_input'
+    const home = requireEphemeralHome()
+    const args = (event: string) => [CLI, 'agent', 'hook-event', event]
+    const payload = {
+      session_id: this.sessionId, tool_name: tool, tool_input: new FakeDialog(this.provider, questions).input, tool_use_id: `call-${this.n++}`,
+    }
+    execFileSync(process.execPath, args('PreToolUse'), { env: { ...process.env, YACO_HOME: home }, input: JSON.stringify(payload) })
+    const hook = reports ? { args: args('PostToolUse'), home, payload } : null
+    this.press('-l', `ask:${JSON.stringify({ questions, hook })}`)
+    this.press('Enter')
+  }
+
   /** Press keys in the terminal, as a user there does. */
   press(...keys: string[]): void {
     execFileSync('tmux', ['send-keys', '-t', `=${this.name}:`, ...keys])
@@ -119,6 +137,7 @@ export class FakeSession {
     execFileSync('tmux', ['kill-session', '-t', `=${this.name}`])
     rmSync(join(requireEphemeralHome(), 'sessions', `${this.name}.json`), { force: true })
     rmSync(join(requireEphemeralHome(), 'running', this.name), { recursive: true, force: true })
+    rmSync(join(requireEphemeralHome(), 'prompts', this.name), { recursive: true, force: true })
     for (const log of this.logs) rmSync(log, { force: true })
   }
 }

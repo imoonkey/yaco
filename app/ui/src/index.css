@@ -643,6 +643,18 @@
   line-height: var(--lh-normal);
   overflow-wrap: anywhere;
 }
+/* The buttons stay in view, and the questions scroll. */
+.chat-question { max-height: calc(var(--kb-viewport, 100dvh) * 0.6); }
+.chat-question-text { line-height: var(--lh-normal); overflow-wrap: anywhere; white-space: pre-wrap; padding-bottom: 2px; }
+.chat-question-row { min-height: 44px; padding: 7px 0; line-height: var(--lh-normal); overflow-wrap: anywhere; }
+.chat-question-row input { accent-color: var(--sol-accent); width: 18px; height: 18px; margin-top: 3px; flex-shrink: 0; }
+.chat-question-row:is(label) { cursor: pointer; }
+.chat-question-input { field-sizing: content; max-height: 8lh; color: var(--sol-text-dark); border-bottom: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); }
+.chat-question-input:focus-visible { border-color: var(--sol-blue); box-shadow: none; outline: none; }
+.chat-question-button { height: 32px; }
+@media (pointer: coarse) { .chat-question-button { height: 44px; } }
+.chat-plain-button { border-radius: 8px; border: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); color: var(--sol-text-dark); }
+.chat-primary-button:disabled { opacity: 0.5; cursor: default; }
 .chat-primary-button { border-radius: 8px; background: var(--sol-accent); color: var(--sol-base3); }
 
 html, body {

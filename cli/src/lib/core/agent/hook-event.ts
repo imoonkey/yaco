@@ -5,11 +5,13 @@
  *  wires stdin / live tmux into this function — everything testable lives here.
  */
 import { isResolvedSessionId, recordOriginIfResolved } from "./origin.ts";
-import { readState, writeState } from "./session-state.ts";
+import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
+import { QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
+import { followSession, updateState } from "./session-state.ts";
 import { hasSession } from "./tmux.ts";
 import { applyToolEvent } from "./live-store.ts";
 import { keyArgument } from "./tool-input.ts";
-import { resolveWhoamiMatch } from "./whoami.ts";
+import { readStates, resolveWhoamiMatch } from "./whoami.ts";
 import { sleepSync } from "../sleep.ts";
 import { clampNotice, endTurn, openTurn, PENDING_SESSION_ID, setStatus, type HookEvent, type SessionState } from "./model.ts";
 import {
@@ -20,11 +22,6 @@ import {
 } from "./providers/output.ts";
 
 export type { HookEvent } from "./model.ts";
-
-/** Tools that pause the agent on a user question. Claude fires `AskUserQuestion`,
- *  Codex fires `request_user_input`; a `PreToolUse` on either → blocked(question),
- *  its `Post(Failure)` → processing (answer received or question cancelled). */
-export const QUESTION_TOOLS = new Set(["AskUserQuestion", "request_user_input"]);
 
 /** Re-check window for Stop/StopFailure debounce. The provider event loop
  *  can re-emit Stop for turn N concurrently with UserPromptSubmit for
@@ -50,6 +47,8 @@ export interface HookInput {
    *  provider-specific keys (`command`/`file_path`/`cmd`) for a permission tool.
    *  Narrowed by the pure notice extractors, never trusted structurally. */
   tool_input?: unknown;
+  /** What the tool gave back: the answers of a question. */
+  tool_response?: unknown;
   /** Absent on a PermissionRequest. The log of the provider has the same id. */
   tool_use_id?: string;
   /** The turn of the event: Claude, then Codex. */
@@ -57,6 +56,8 @@ export interface HookInput {
   turn_id?: string;
   /** Subagents only: they share the session id of their parent. */
   agent_id?: string;
+  agent_type?: string;
+  cwd?: string;
   /** Stop-hook transcript path (Claude). Read tail-only to fill the idle notice. */
   transcript_path?: string;
 }
@@ -118,6 +119,29 @@ function isLate(state: SessionState, event: HookEvent, turn: string | undefined)
   }
 }
 
+/** `blocked` on a question or a permission, with what the agent asks as the notice. */
+export function setBlocked(next: SessionState, toolName: string | undefined, toolInput: unknown): void {
+  if (toolName !== undefined && QUESTION_TOOLS.has(toolName)) {
+    setStatus(next, "blocked", "question");
+    fillNotice(next, questionNotice(toolInput));
+    return;
+  }
+  setStatus(next, "blocked", "permission");
+  // The bare tool name fills only an empty notice, so it cannot degrade a richer one
+  // ("Bash: git push" → "Bash").
+  fillNotice(next, permissionNotice(toolName, toolInput) ?? (next.notice ? undefined : toolName));
+}
+
+/** An open prompt keeps the session `blocked`, whatever the other agents of the session
+ *  do: the oldest one gives the reason and the notice. */
+export function withOpenPrompts(state: SessionState, open: PromptRecord[]): SessionState {
+  const oldest = open[0];
+  if (!oldest) return state;
+  const next = { ...state };
+  setBlocked(next, oldest.tool, oldest.input);
+  return next;
+}
+
 /** Apply a hook event to a session state. Returns the next state, or null when
  *  no write is required (guard hit, or terminal end on a dead session).
  *
@@ -137,6 +161,7 @@ export function applyHookEvent(
 ): SessionState | null {
   if (isLate(state, event, turn)) return null;
   const next: SessionState = { ...state };
+  // PreToolUse → blocked(question); Post(Failure) → processing: answered or cancelled.
   const isQuestionTool = toolName !== undefined && QUESTION_TOOLS.has(toolName);
 
   switch (event) {
@@ -172,12 +197,8 @@ export function applyHookEvent(
       // A question tool pauses the agent on the user; any other tool means work
       // is in progress. A turn that a background task starts has no prompt event.
       if (turn) openTurn(next, turn);
-      if (isQuestionTool) {
-        setStatus(next, "blocked", "question");
-        fillNotice(next, questionNotice(toolInput));
-      } else {
-        setStatus(next, "processing");
-      }
+      if (isQuestionTool) setBlocked(next, toolName, toolInput);
+      else setStatus(next, "processing");
       return next;
     case "PostToolUse":
     case "PostToolUseFailure":
@@ -194,21 +215,8 @@ export function applyHookEvent(
       // until the next turn — the agent waits on the user throughout.
       return null;
     case "PermissionRequest":
-      // Claude fires PermissionRequest for a question tool too (auto-approved,
-      // so PreToolUse follows immediately). Classify by tool: a question tool is
-      // a question block, anything else is a real permission block.
-      if (isQuestionTool) {
-        setStatus(next, "blocked", "question");
-        fillNotice(next, questionNotice(toolInput));
-      } else {
-        setStatus(next, "blocked", "permission");
-        const detail = permissionNotice(toolName, toolInput);
-        if (detail) fillNotice(next, detail);
-        // Bare tool name fills ONLY an empty notice (a fresh transition just
-        // cleared it), so a payload-less re-affirmation can't degrade a richer
-        // notice (e.g. "Bash: git push" → "Bash").
-        else if (!next.notice) fillNotice(next, toolName);
-      }
+      // Claude fires PermissionRequest for a question tool too.
+      setBlocked(next, toolName, toolInput);
       return next;
     case "Notification":
       // permission_prompt → blocked(permission); idle_prompt → idle; any other
@@ -249,17 +257,16 @@ function isMidSessionActive(state: SessionState): boolean {
 /** Apply an event given its name (validated against the union) and an input
  *  payload. Returns the next state to persist, or null if no write is needed. */
 export function processHookEvent(
-  handle: string,
   state: SessionState,
   eventName: string,
   input: HookInput,
+  sessionAlive = true,
 ): SessionState | null {
-  const event = eventName as HookEvent;
   return applyHookEvent(
     state,
-    event,
+    eventName as HookEvent,
     input.session_id ?? "",
-    hasSession(handle),
+    sessionAlive,
     input.notification_type,
     input.tool_name,
     input.tool_input,
@@ -268,80 +275,79 @@ export function processHookEvent(
   );
 }
 
-/** Apply an event to a known handle: its status, then the tools that run. Extracted
- *  from runHookEvent so tests can drive the debounce without needing a live
- *  tmux session backing deriveHandle. Async because the Claude idle path reads
- *  the Stop transcript tail to fill the "Your turn" notice. */
-export async function runHookEventForHandle(
-  handle: string,
+/** The state after an event, together with its effect on the prompt records. */
+function nextState(state: SessionState, eventName: string, input: HookInput, sessionAlive: boolean): SessionState | null {
+  const accepted = processHookEvent(state, eventName, input, sessionAlive);
+  const [oldest] = readOpenPromptsSync(state.handle, state.createdAt).open;
+  if (accepted) {
+    applyPromptEvent(state.handle, state.createdAt, {
+      event: eventName as HookEvent, tool: input.tool_name, input: input.tool_input, response: input.tool_response,
+      toolUseId: input.tool_use_id, agentId: input.agent_id, agentType: input.agent_type, cwd: input.cwd,
+    });
+  }
+  const { open } = readOpenPromptsSync(state.handle, state.createdAt);
+  // The same prompt is still the first one: no new status edge, so no new notification.
+  const unchanged = oldest !== undefined && oldest.id === open[0]?.id;
+  const { sessionId, turn, pastTurns } = accepted ?? state;
+  const base = unchanged ? { ...state, sessionId, turn, pastTurns } : accepted ?? state;
+  const next = withOpenPrompts(base, open);
+  // The stale check of a `blocked` state counts from its last write.
+  const isRepeat = next.status === "blocked" && JSON.stringify(next) === JSON.stringify(state);
+  return next === state || isRepeat ? null : next;
+}
+
+/** Read-apply-write for a known session, with Stop debounce. Extracted from
+ *  runHookEvent so tests can drive the debounce without needing a live tmux session
+ *  backing deriveHandle. What takes time (the pause, the provider log of the "Your
+ *  turn" notice, tmux) comes before the state lock. */
+export async function runHookEventForSession(
+  session: SessionState,
   eventName: string,
   input: HookInput,
 ): Promise<void> {
-  const state = readState(handle);
-  if (!state || state.status === "crashed") return; // A hook of the agent that died.
-  await changeState(handle, state, eventName, input);
-  // Also for an event that is late for the status: it ends only its own tool.
-  const turn = turnOf(input);
-  if (turn) applyToolEvent(handle, eventName as HookEvent, turn, input);
-}
+  const before = followSession(session); // A rename can come before this read.
+  if (!before) return;
 
-/** Read-apply-write loop, with Stop debounce. */
-async function changeState(handle: string, state: SessionState, eventName: string, input: HookInput): Promise<void> {
-
-  // Stop/StopFailure debounce: a late Stop for turn N can race with the
-  // UserPromptSubmit for turn N+1. Pause briefly, then re-read; if the state
-  // file mutated during the pause, a fresher event already won — back off.
   const isStop = eventName === "Stop" || eventName === "StopFailure";
-  let stopBaseline: string | null = null;
-  if (isStop) {
-    stopBaseline = JSON.stringify(state);
-    sleepSync(STOP_DEBOUNCE_MS);
-    const refreshed = readState(handle);
-    if (!refreshed) return;
-    if (JSON.stringify(refreshed) !== stopBaseline) {
-      return; // newer event mutated state during the pause — stale Stop
-    }
-    state = refreshed;
-  }
+  const lastCall = readMainRecordId(before.handle, before.createdAt);
+  if (isStop) sleepSync(STOP_DEBOUNCE_MS);
+  const closing = isStop ? await idleFinalMessage(before, input) : null;
+  const sessionAlive = eventName !== "SessionEnd" || hasSession(before.handle);
 
-  const hadResolvedId = isResolvedSessionId(state.sessionId);
-  const next = processHookEvent(handle, state, eventName, input);
-  if (!next) return;
-  // Filling the idle notice reads the transcript (async IO), which widens the
-  // window in which a turn N+1 UserPromptSubmit can land between the debounce
-  // re-read and the write. Do the read first, then re-confirm the on-disk state
-  // is still the debounced baseline before committing; if a fresher event won
-  // during the read, back off and write nothing.
-  await fillIdleNotice(next, eventName, input);
-  if (isStop) {
-    const current = readState(handle);
-    if (!current || JSON.stringify(current) !== stopBaseline) return;
-  }
-  writeState(next);
-  if (!hadResolvedId && (eventName === "SessionStart" || eventName === "UserPromptSubmit")) {
-    recordOriginIfResolved(next);
+  let found = false;
+  const change = (state: SessionState): SessionState | null => {
+    found = true;
+    if (state.status === "crashed") return null; // A hook of the agent that died.
+    // A late Stop for turn N can race with the UserPromptSubmit for turn N+1. Any change
+    // since the Stop came means that a fresher event already won.
+    if (isStop && JSON.stringify({ ...state, handle: before.handle }) !== JSON.stringify(before)) return null;
+    // The prompt of a subagent keeps the state the same, so a new call counts too.
+    const call = readMainRecordId(state.handle, state.createdAt);
+    if (isStop && call !== null && call !== lastCall) return null;
+    const next = nextState(state, eventName, input, sessionAlive);
+    // Also for an event that is late for the status: it ends only its own tool.
+    const turn = turnOf(input);
+    if (turn) applyToolEvent(state.handle, eventName as HookEvent, turn, input);
+    if (next?.status === "idle") fillNotice(next, closing ?? undefined);
+    return next;
+  };
+  let written = updateState(before, change);
+  // A rename can move the state while the hook waits.
+  const moved = found ? null : followSession(before);
+  if (moved) written = updateState(moved, change);
+  if (written && !isResolvedSessionId(before.sessionId) && (eventName === "SessionStart" || eventName === "UserPromptSubmit")) {
+    recordOriginIfResolved(written);
   }
 }
 
-/** Fill the idle ("Your turn") notice from the agent's closing message. Only on a
- *  real turn-end (`Stop`/`StopFailure`) that resolved to `idle`: Claude reads
- *  the hook-provided transcript path; Codex resolves its rollout path from the
- *  session id. Impure (reads provider logs), so it lives in the wrapper, not
- *  applyHookEvent. Runs only on the writeState path: a stale Stop that backed
- *  off above never reaches here, so it writes no notice. */
-async function fillIdleNotice(next: SessionState, eventName: string, input: HookInput): Promise<void> {
-  if (eventName !== "Stop" && eventName !== "StopFailure") return;
-  if (next.status !== "idle") return;
-  const final = await idleFinalMessage(next, input);
-  fillNotice(next, final ?? undefined);
-}
-
-async function idleFinalMessage(next: SessionState, input: HookInput): Promise<string | null> {
-  if (next.provider === "claude" && input.transcript_path) {
+/** The agent's closing message, for the idle ("Your turn") notice. Claude reads the
+ *  transcript that the hook names; Codex resolves its rollout from the session id. */
+async function idleFinalMessage(state: SessionState, input: HookInput): Promise<string | null> {
+  if (state.provider === "claude" && input.transcript_path) {
     return lastFinalFromTranscript(input.transcript_path, claudeOutput().classifyLine);
   }
-  if (next.provider === "codex") {
-    const path = await resolveCodexLogPath(next);
+  if (state.provider === "codex") {
+    const path = await resolveCodexLogPath(state);
     return path ? lastFinalFromTranscript(path, codexOutput().classifyLine) : null;
   }
   return null;
@@ -360,7 +366,8 @@ async function idleFinalMessage(next: SessionState, input: HookInput): Promise<s
  *  most-recently-active session, so a foreign process's event would be applied
  *  to an unrelated live agent. */
 export async function runHookEvent(eventName: string, input: HookInput): Promise<void> {
-  const match = resolveWhoamiMatch({ hookSessionId: input.session_id ?? "" });
-  if (!match) return;
-  await runHookEventForHandle(match.handle, eventName, input);
+  const states = readStates();
+  const match = resolveWhoamiMatch({ hookSessionId: input.session_id ?? "", states });
+  const session = states.find((state) => state.handle === match?.handle);
+  if (session) await runHookEventForSession(session, eventName, input);
 }

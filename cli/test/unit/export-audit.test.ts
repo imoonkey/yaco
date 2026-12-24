@@ -440,6 +440,27 @@ const EXPECTED: Record<string, ExpectedExport> = {
       ],
     },
   },
+  // The open question of a session: the async reads of its small, counted files, and the
+  // pure parser that compares them with a pane capture of the caller. The writers of
+  // those files are in `prompt-store.ts`, behind the subprocess boundary.
+  "./core/agent/prompts": {
+    files: [
+      "src/lib/core/agent/model.ts",
+      "src/lib/core/agent/prompt-read.ts",
+      "src/lib/core/agent/prompt-view.ts",
+      "src/lib/core/agent/prompts.ts",
+      "src/lib/core/agent/providers/dialog.ts",
+      "src/lib/core/agent/words.ts",
+      "src/lib/core/errors.ts",
+      "src/lib/core/paths/yaco-home.ts",
+      "src/lib/core/result.ts",
+    ],
+    externals: ["node:crypto", "node:fs/promises", "node:os", "node:path"],
+    names: {
+      "src/lib/core/agent/prompt-read.ts": ["readPromptView"],
+      "src/lib/core/agent/prompt-view.ts": ["PromptView"],
+    },
+  },
   // The one chat-transcript read. It pages by byte offset, so its cost follows
   // the page and not the log. Its closure is the provider log-path half of
   // `providers/output.ts` plus the line parser; the record parsers stay module
@@ -606,6 +627,7 @@ const FORBIDDEN_SUBSYSTEMS: Record<string, string[]> = {
     "src/lib/core/task/archive.ts",
     "src/lib/core/agent/session-state.ts",
     "src/lib/core/agent/kill-sentinel.ts",
+    "src/lib/core/agent/prompt-store.ts",
     "src/lib/core/project/move.ts",
   ],
   // Not one of the design's five names, but the module's own header states the

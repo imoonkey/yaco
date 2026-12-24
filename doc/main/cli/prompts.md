@@ -1,0 +1,90 @@
+# Prompts: what an agent asks, and the answer from outside
+
+> The question or permission request that an agent has open: the records of the hooks, the parser that compares them with the screen, and `yaco agent answer`.
+
+Last updated: 2026-12-23 · Code: `cli/src/lib/core/agent/{prompts,prompt-store,prompt-view,prompt-read}.ts`, `providers/{dialog,dialog-keys,question-response}.ts`, `commands/agent/answer.ts` · Parent: [README.md](README.md)
+
+The state file says that a session is `blocked`. It does not say on what: with two agents that ask at once, it has the last hook and the screen shows the first. So an answer needs both: the **record** has the full text, and only the **screen** says which prompt is open.
+
+```mermaid
+flowchart LR
+  H["hooks"] -->|"event table"| R["prompts/&lt;handle&gt;/&lt;agent&gt;.json"]
+  R --> M{"matchPrompt:<br/>exactly one record<br/>is on the screen"}
+  S["capture of the visible pane"] -->|readDialog| M
+  M --> V["readPromptView<br/>(app server shows it)"]
+  M --> A["yaco agent answer<br/>(before each key)"]
+```
+
+## Records
+
+`${YACO_HOME}/prompts/<handle>/`, folder 0700 and files 0600, because a command can hold a secret: `_main.json` for the main agent, `<agent_id>.json` for a subagent, `_unknown.json` for an id that is no file name (Terminal only), and `_results.json`. A record has a random `id`, the `createdAt` of its session, the tool, the input (up to 64 KB) and `open`. An agent has one prompt at a time.
+
+| Event of an agent | Effect on its record |
+|---|---|
+| `PreToolUse` | a new record; `open` only for a question tool |
+| `PermissionRequest` of a question tool | none: its `PreToolUse` opened the record |
+| `PermissionRequest` of the same call (tool and `command`, `file_path` or input) | `open`, with the input of this event |
+| `PreToolUse` or `PermissionRequest` of another call while one is open, or a `PermissionRequest` with no record | a **marker**: open, for Terminal only, and no hook of a call removes it |
+| `PostToolUse`, `PostToolUseFailure` | removed when the `tool_use_id` is equal |
+| `UserPromptSubmit`, `Stop`, `StopFailure` of the main agent | its record is removed; a `Stop` that waited while a new call came does nothing |
+| `SessionStart` that the session accepts | all are removed |
+
+An open record keeps the session `blocked`, with the reason and notice of the oldest one, whatever the other agents do. A denial in the terminal sends no hook. Its record goes at the end of the turn, or when reconcile sees an open input box in two looks (a `blocked` state older than 15 s).
+
+Records and state change together under the [state lock](state-contract.md#state-lock). `kill`, a crash and `start` delete the folder, a rename moves it, and `list --reconcile` removes the folder of a session that is gone.
+
+Claude runs its hooks in parallel. Two hooks that arrive in the wrong order leave a marker: then the prompt needs Terminal, but no key goes to a wrong dialog.
+
+## Dialogs
+
+`readDialog(screen, provider)` reads the question dialogs of Claude Code and Codex. It is strict: every line from the title to the footer must fit the grammar, and the footer must be the last thing on the pane. A TUI that changes its words turns the feature off. Recorded screens: `cli/test/fixtures/screens/dialog/`.
+
+| | Claude Code 2.1.357 | Codex 0.180.0 |
+|---|---|---|
+| Kinds | single and multi select | single select |
+| Several questions | tabs, then a review; the tabs wrap on a narrow pane | "Question 2/3 (2 unanswered)", no review |
+| Own text | the last row, "Type something else" | "None of the above", then Tab opens a note |
+| Last key | "enter to select / submit / confirm" | "enter to submit answer", or "submit all" for the last of several |
+| Without an answer | waits | goes on after 2 minutes; the title counts the last one down, cut off on a narrow pane |
+
+Text is compared row by row, in display columns: a Chinese character or an emoji takes two. Only at the end of a row that has no room can the TUI have dropped one space or cut a word. The comparison covers the question, all labels and descriptions, the headers and single or multi select.
+
+## Which prompt
+
+`matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. Permission requests stay in Terminal too, and so do several questions with the same text: Claude reports the answers by that text. So does a Codex question with less than 3 s left, or with a countdown that a narrow pane cuts off: Codex would close it itself, and the last key would go to what comes next.
+
+`readPromptView` is the exported read for `GET /api/sessions/:handle/prompt`. It uses the same function, so Chat offers only what the command accepts.
+
+## Answer
+
+```
+yaco agent answer <name> --stdin --json
+{ "id": "…", "answers": [{ "options": [0, 2], "text": "…" }] }
+```
+
+One answer for each question: option indexes, and up to 500 characters of text with no hidden characters. A single select takes one option **or** a text. The command holds the send lock from start to end, so no send, Stop or second answer comes between.
+
+1. A result for this id exists: give that, with no key.
+2. Two looks, 300 ms apart: the record has this id, is the only match, and nobody began to answer.
+3. One key for each round. `nextKey` decides it from a fresh look, it goes out at most 100 ms after that look (when to load a text takes longer, the command looks again), and the screen must then show its effect within 1 s. A question that the own keys did not reach stops it: somebody answered in the terminal. A text goes in line by line, each line as a round of its own.
+4. The result `unknown` is written, then one more look, then the last key.
+5. The proof is the `PostToolUse` of the call. That hook compares the answers that the provider reports (`hasAnswers`) with the result, and makes it `confirmed` only when they are equal. It also removes the record and sets the status. The command waits 5 s for it. The screen is no proof: a cancel closes the dialog too.
+
+| Result | Exit |
+|---|---|
+| answered now | `{}` |
+| the same answer again | `{"already": true}`, no key |
+| not the prompt on the screen, or somebody began in the terminal | `CONFLICT`, no key |
+| stopped after some keys | `CONFLICT` with `details.partial` |
+| the last key failed, or no hook confirmed the answer | `INTERNAL` with `details.unknown` |
+
+A prompt with a `partial` or `unknown` result never gets a key again. Results stay after their record (the last 20): a retry can come after the hook deleted it, and a late hook can still confirm it.
+
+### Keys
+
+Digits are never used: in a permission dialog, 2 or 3 is "always allow". Rows are reached with Up and Down. Space, Tab and Enter go out only when the footer names them.
+
+## Limits
+
+- Between the last look and the key are 10-25 ms, up to the 100 ms limit. When a person answers in the terminal in that time and another dialog opens, the key goes there.
+- A text with two spaces exactly where a row ends is not recognized: `partial`.

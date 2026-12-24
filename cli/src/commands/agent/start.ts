@@ -1,4 +1,4 @@
-import { sendKeysWhenInputEmpty } from "../../lib/core/agent/guarded-input.ts";
+import { sendKeysWhenInputEmpty, withSendLockSync } from "../../lib/core/agent/guarded-input.ts";
 import {
   capturePane,
   captureScreen,
@@ -25,14 +25,17 @@ import {
   type SessionState,
   type SpawnedBy,
 } from "../../lib/core/agent/model.ts";
+import { deletePrompts } from "../../lib/core/agent/prompt-store.ts";
 import { ensureHooks, buildWrappedCommand } from "../../lib/core/agent/lifecycle.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { which } from "../../lib/core/which.ts";
 import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
 import {
-  deleteState,
+  deleteSession,
   readExitReport,
   readState,
+  updateState,
+  withStateLock,
   writeState,
   listStateHandles,
   resolveRenamedHandle,
@@ -64,38 +67,22 @@ function sessionIdPriority(sessionId: string): number {
 }
 
 function syncStateAfterStart(
-  handle: string,
+  target: Pick<SessionState, "handle" | "createdAt">,
   pid: number | null,
   ready: boolean,
   sessionId: string,
 ): SessionState | null {
-  const current = readState(handle);
-  if (!current) return null;
-
-  let changed = false;
-
-  if (pid !== null && pid > 0 && current.pid !== pid) {
-    current.pid = pid;
-    changed = true;
-  }
-
-  // Status progression: starting→idle or starting→processing only.
-  // Never downgrade processing→idle (hook is authority for processing state).
-  // setStatus stamps statusEnteredAt on the transition.
-  if (current.status === "starting") {
-    if (ready) {
-      setStatus(current, "idle");
-      changed = true;
-    }
-  }
-
-  if (sessionIdPriority(sessionId) > sessionIdPriority(current.sessionId)) {
-    current.sessionId = sessionId;
-    changed = true;
-  }
-
-  if (changed) writeState(current);
-  return current;
+  const written = updateState(target, (state) => {
+    const current = { ...state };
+    if (pid !== null && pid > 0) current.pid = pid;
+    // Status progression: starting→idle only. The hook is the authority for the rest.
+    if (current.status === "starting" && ready) setStatus(current, "idle");
+    if (sessionIdPriority(sessionId) > sessionIdPriority(current.sessionId)) current.sessionId = sessionId;
+    return JSON.stringify(current) === JSON.stringify(state) ? null : current;
+  });
+  if (written) return written;
+  const current = readState(target.handle);
+  return current?.createdAt === target.createdAt ? current : null;
 }
 
 /** Outcome of one interstitial-handling poll:
@@ -134,8 +121,11 @@ export function handleStartupInterstitial(
       handled.add(key);
       const state = readState(handle);
       if (state) {
-        setStatus(state, "blocked", interstitial.blockReason);
-        writeState(state);
+        updateState(state, (current) => {
+          const blocked = { ...current };
+          setStatus(blocked, "blocked", interstitial.blockReason);
+          return blocked;
+        });
       }
       return "blocked";
     }
@@ -162,7 +152,7 @@ interface StartupPane {
 /** Poll until the status settles, or the screen stays settled for
  *  STABLE_IDLE_MS, answering startup dialogs on the way. False when the session is gone, a dialog blocks it, or time runs out. */
 function pollStartup(
-  { handle, prov, sessionPath, handled }: StartupPane,
+  { handle, prov, sessionPath, createdAt, handled }: StartupPane,
   statusSettled: (status: SessionState["status"]) => boolean,
   screenSettled: (output: string) => boolean,
 ): boolean {
@@ -170,12 +160,17 @@ function pollStartup(
   let settledSince: number | null = null;
   while (Date.now() - start < READY_TIMEOUT_MS) {
     if (!hasSession(handle)) return false;
-    const status = readState(handle)?.status;
-    if (status && statusSettled(status)) return true;
+    const state = readState(handle);
+    if (state && statusSettled(state.status)) return state.createdAt === createdAt;
 
     try {
-      const output = stripAnsi(capturePane(handle, 80, true));
-      const outcome = handleStartupInterstitial(handle, output, prov.command.startupInterstitials ?? [], handled, sessionPath);
+      // Under the lock no other session can take the name between the look and a key.
+      const { output, outcome } = withSendLockSync(handle, "yaco agent start", () => {
+        if (readState(handle)?.createdAt !== createdAt) return { output: "", outcome: "replaced" as const };
+        const output = stripAnsi(capturePane(handle, 80, true));
+        return { output, outcome: handleStartupInterstitial(handle, output, prov.command.startupInterstitials ?? [], handled, sessionPath) };
+      });
+      if (outcome === "replaced") return false;
       // A failed trust gate already wrote blocked(trust); bail so the session
       // stays paused on the dialog instead of spinning to the ready timeout.
       if (outcome === "blocked") return false;
@@ -337,7 +332,7 @@ export function reclaimRequestedHandleIfDead(requestedHandle: string): void {
   validateName(requestedHandle);
   const existingState = readState(requestedHandle);
   if (existingState && existingState.status !== "crashed" && checkSessionAlive(requestedHandle) === false) {
-    deleteState(requestedHandle);
+    deleteSession(existingState);
   }
 }
 
@@ -382,6 +377,80 @@ export function bootstrapDeathMessage(
   return report.output ? `${withCode}:\n${report.output}` : withCode;
 }
 
+interface StartRequest {
+  prov: TuiProvider;
+  args: string[];
+  /** `args` with the resume form of the provider. */
+  effectiveArgs: string[];
+  name?: string;
+  requestedHandle?: string;
+  resumeId?: string;
+  cwd: string;
+}
+
+interface StartedSession {
+  state: SessionState;
+  postStartInputs: string[];
+}
+
+function withStartLock<T>(handle: string, fn: () => T): T {
+  validateName(handle);
+  return withSendLockSync(handle, "yaco agent start", fn);
+}
+
+/** Choose a name, write the first state, and create the tmux session. Until that session
+ *  exists the state looks like one of a dead session, so both come under the send lock of
+ *  the chosen name. */
+function reserveSession(request: StartRequest): StartedSession {
+  const { prov, args, name, requestedHandle } = request;
+  // G11: Targeted dead-handle reclaim — if the requested handle has a stale state
+  // file for a dead session, free it so name resolution doesn't think it's taken.
+  // A `crashed` tombstone is preserved (see reclaimRequestedHandleIfDead).
+  if (requestedHandle) withStartLock(requestedHandle, () => reclaimRequestedHandleIfDead(requestedHandle));
+  ensureHooks(prov.id);
+  while (true) {
+    const handle = resolveStartHandle(prov.id, args, name, listStateHandles(), hasSession);
+    const started = withStartLock(handle, () => (readState(handle) ? null : createReserved(handle, request)));
+    if (started) return started; // Else another start took the name during the wait.
+  }
+}
+
+function createReserved(handle: string, { prov, effectiveArgs, resumeId, cwd }: StartRequest): StartedSession {
+  if (hasSession(handle)) throw new Error(`tmux session "${handle}" already exists (not managed by multmux)`);
+
+  const createdAt = new Date().toISOString();
+  const state: SessionState = {
+    handle,
+    provider: prov.id,
+    sessionPath: cwd,
+    pid: 0,
+    sessionId: resumeId ?? "",
+    status: "starting",
+    createdAt,
+    statusEnteredAt: createdAt, // entered "starting" now; advances on each transition
+    ...(resumeId ? { resumedFrom: resumeId } : {}),
+    ...deriveSessionLineage(),
+  };
+  withStateLock(handle, () => {
+    deletePrompts(handle);
+    writeState(state);
+  });
+
+  // Adapters own all name-flag behavior: Claude injects --name at launch, Codex
+  // strips --name and learns its handle via post-start inputs (/rename).
+  const startCtx = { handle, args: effectiveArgs, resumeId };
+  const commandArgs = prov.command.normalizeStartArgs(startCtx);
+  const postStartInputs = [...prov.command.postStartInputs({ ...startCtx, args: commandArgs })];
+
+  try {
+    createSession(handle, buildWrappedCommand(handle, createdAt, prov.command.build(commandArgs)), cwd);
+  } catch (error) {
+    deleteSession(state);
+    throw error;
+  }
+  return { state, postStartInputs };
+}
+
 export function start(provider: string, passthroughArgs: string[] | string, name?: string): SessionState {
   // Support legacy string prompt for backward compat
   const args: string[] = typeof passthroughArgs === "string"
@@ -399,63 +468,9 @@ export function start(provider: string, passthroughArgs: string[] | string, name
   // flag; Codex: resume subcommand). Adapters own the rewrite.
   const effectiveArgs = prov.command.normalizeResumeArgs(args);
 
-  // G11: Targeted dead-handle reclaim — if the requested handle has a stale state
-  // file for a dead session, free it so name resolution doesn't think it's taken.
-  // A `crashed` tombstone is preserved (see reclaimRequestedHandleIfDead).
   const requestedHandle = name ?? extractName(args);
-  if (requestedHandle) {
-    reclaimRequestedHandleIfDead(requestedHandle);
-  }
-
-  // Resolve handle name
-  const existingHandles = listStateHandles();
-  const resolvedName = resolveStartHandle(
-    provider,
-    args,
-    name,
-    existingHandles,
-    hasSession,
-  );
-
-  // Collision preflight: check for non-multmux tmux session with same name
-  if (hasSession(resolvedName) && !readState(resolvedName)) {
-    throw new Error(`tmux session "${resolvedName}" already exists (not managed by multmux)`);
-  }
-
-  // Ensure hooks are installed globally
-  ensureHooks(provider);
-
-  // Write initial state file
-  const lineage = deriveSessionLineage();
-  const createdAt = new Date().toISOString();
-  const state: SessionState = {
-    handle: resolvedName,
-    provider,
-    sessionPath: cwd,
-    pid: 0,
-    sessionId: resumeId ?? "",
-    status: "starting",
-    createdAt,
-    statusEnteredAt: createdAt, // entered "starting" now; advances on each transition
-    ...(resumeId ? { resumedFrom: resumeId } : {}),
-    ...lineage,
-  };
-  writeState(state);
-
-  // Adapters own all name-flag behavior: Claude injects --name at launch, Codex
-  // strips --name and learns its handle via post-start inputs (/rename).
-  const startCtx = { handle: resolvedName, args: effectiveArgs, resumeId };
-  const commandArgs = prov.command.normalizeStartArgs(startCtx);
-  const postStartCtx = { ...startCtx, args: commandArgs };
-  const postStartInputs = [...prov.command.postStartInputs(postStartCtx)];
-
-  const wrappedCommand = buildWrappedCommand(resolvedName, state.createdAt, prov.command.build(commandArgs));
-  try {
-    createSession(resolvedName, wrappedCommand, cwd);
-  } catch (error) {
-    deleteState(resolvedName);
-    throw error;
-  }
+  const { state, postStartInputs } = reserveSession({ prov, args, effectiveArgs, name, requestedHandle, resumeId, cwd });
+  const { handle: resolvedName, createdAt } = state;
 
   // Provider-runtime terminal compatibility: detached-tmux OSC 10/11 color-query
   // responder, started only when the adapter declares it (headless PTY behavior).
@@ -473,7 +488,7 @@ export function start(provider: string, passthroughArgs: string[] | string, name
     sleepSync(200);
   }
   if (pid !== null) {
-    syncStateAfterStart(resolvedName, pid, false, resumeId ?? "");
+    syncStateAfterStart(state, pid, false, resumeId ?? "");
   }
 
   const pane: StartupPane = { handle: resolvedName, prov, sessionPath: cwd, createdAt, handled: new Set() };
@@ -499,19 +514,22 @@ export function start(provider: string, passthroughArgs: string[] | string, name
     }
   }
 
-  const synced = syncStateAfterStart(resolvedName, pid, ready, sessionId);
+  const synced = syncStateAfterStart(state, pid, ready, sessionId);
   if (synced) recordOriginIfResolved(synced);
 
   // G9: If session died during bootstrap, throw instead of returning phantom state
   if (checkSessionAlive(resolvedName) === false) {
-    // Read the report BEFORE deleteState, which removes it with the rest of the
+    // Read the report BEFORE deleteSession, which removes it with the rest of the
     // handle's breadcrumbs. Race-free: the wrapper writes it from inside its
     // EXIT trap, and the tmux session outlives the wrapper — so a session tmux
     // confirms is gone is one whose report is already on disk.
     const report = readExitReport(resolvedName, state.createdAt);
-    deleteState(resolvedName);
+    deleteSession(state);
     throw new Error(bootstrapDeathMessage(resolvedName, prov.executable, report));
   }
 
-  return synced ?? (readState(resolvedName) ?? { ...state, pid: pid ?? 0, sessionId });
+  if (!synced && readState(resolvedName)) {
+    throw new CliError(ErrCode.CONFLICT, `Session "${resolvedName}" ended, and a new one took its name`);
+  }
+  return synced ?? { ...state, pid: pid ?? 0, sessionId };
 }

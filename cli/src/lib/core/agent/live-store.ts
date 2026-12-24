@@ -1,9 +1,10 @@
-/** The writer of the running tools: one small file for each call, so that two hooks that run
- *  at the same time never touch the same one. The reader is `live.ts`. */
+/** The writer of the running tools: one small file for each call. Call it under the state
+ *  lock of the session: the open turn and its tools change together. The reader is
+ *  `live.ts`. */
 
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isOfTurn, runningToolsDir, runningToolsRoot, toolFile, type RunningTool } from "./live.ts";
+import { isOfTurn, runningToolsDir, toolFile, type RunningTool } from "./live.ts";
 import { clampNotice, type HookEvent } from "./model.ts";
 import { toolSubject } from "./tool-input.ts";
 
@@ -62,9 +63,4 @@ export function deleteRunningTools(handle: string): void {
 export function moveRunningTools(oldHandle: string, newHandle: string): void {
   deleteRunningTools(newHandle);
   if (existsSync(runningToolsDir(oldHandle))) renameSync(runningToolsDir(oldHandle), runningToolsDir(newHandle));
-}
-
-/** The sessions that have a folder, for the cleanup of those that are gone. */
-export function runningToolsHandles(): string[] {
-  return existsSync(runningToolsRoot()) ? readdirSync(runningToolsRoot()) : [];
 }

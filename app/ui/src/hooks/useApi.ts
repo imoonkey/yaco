@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
-import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult } from '../types'
+import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, PromptAnswer } from '../types'
 import type { ComposerCatalog } from '../chat/picker'
 import type { LiveTurn } from '../chat/live'
 import type { ChatPage } from '../chat/transcript'
@@ -512,6 +512,16 @@ export function fetchSessionFiles(name: string, signal: AbortSignal): Promise<Se
 /** The reply that the agent's TUI suggests now, or null. */
 export async function fetchSuggestion(name: string, signal: AbortSignal): Promise<string | null> {
   return (await fetchJson<{ text: string | null }>(`/sessions/${encodeURIComponent(name)}/suggestion`, signal)).text
+}
+
+/** What a `blocked` agent asks. Null: it is not blocked any more. */
+export async function fetchPrompt(name: string, signal: AbortSignal): Promise<ChatPrompt | null> {
+  return (await fetchJson<{ prompt: ChatPrompt | null }>(`/sessions/${encodeURIComponent(name)}/prompt`, signal)).prompt
+}
+
+/** Answer that prompt. To send the same answer again is safe: it goes out once. */
+export async function answerPrompt(name: string, id: string, answers: PromptAnswer[]): Promise<void> {
+  await postJson(`/sessions/${encodeURIComponent(name)}/answer`, { id, answers })
 }
 
 export async function closeSession(name: string): Promise<void> {

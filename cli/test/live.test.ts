@@ -4,7 +4,8 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runHookEventForHandle, STOP_DEBOUNCE_MS, type HookInput } from "../src/lib/core/agent/hook-event.ts";
+import { markCrashed } from "../src/commands/agent/mark-crashed.ts";
+import { runHookEventForSession, STOP_DEBOUNCE_MS, type HookInput } from "../src/lib/core/agent/hook-event.ts";
 import { readLiveTurn, runningToolsDir } from "../src/lib/core/agent/live.ts";
 import { setStatus, type SessionState } from "../src/lib/core/agent/model.ts";
 import {
@@ -29,7 +30,8 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const hook = (event: string, turn: string, input: HookInput = {}) => runHookEventForHandle(H, event, { prompt_id: turn, ...input });
+const hook = (event: string, turn: string, input: HookInput = {}) =>
+  runHookEventForSession(readState(H)!, event, { prompt_id: turn, ...input });
 const call = (id: string, command = `cmd ${id}`): HookInput => ({ tool_name: "Bash", tool_use_id: id, tool_input: { command } });
 const files = () => (existsSync(runningToolsDir(H)) ? readdirSync(runningToolsDir(H)).sort() : []);
 const live = () => readLiveTurn(readState(H) as SessionState);
@@ -128,17 +130,17 @@ describe("two turns", () => {
   });
 });
 
-it("calls that start and end in the pause of a Stop do not hold the idle state back", async () => {
+it("a call that ends in the pause of a Stop does not hold the idle state back", async () => {
   await hook("UserPromptSubmit", "A");
   await hook("PreToolUse", "A", call("t1"));
-  // The pause blocks this thread, so the other hooks run in a process of their own. It is
+  // The pause blocks this thread, so the other hook runs in a process of its own. It is
   // loaded before the Stop comes.
   const module = new URL("../src/lib/core/agent/hook-event.ts", import.meta.url).href;
   const child = spawn(process.execPath, ["--input-type=module", "-e", `
-    const { runHookEventForHandle: run } = await import(${JSON.stringify(module)});
+    const { runHookEventForSession: run } = await import(${JSON.stringify(module)});
+    const { readState } = await import(${JSON.stringify(module.replace("hook-event", "session-state"))});
     process.stdin.once("data", async () => {
-      await run("${H}", "PreToolUse", ${JSON.stringify({ prompt_id: "A", ...call("t2") })});
-      await run("${H}", "PostToolUse", ${JSON.stringify({ prompt_id: "A", ...call("t1") })});
+      await run(readState("${H}"), "PostToolUse", ${JSON.stringify({ prompt_id: "A", ...call("t1") })});
       console.log(Date.now());
       process.exit();
     });
@@ -152,6 +154,61 @@ it("calls that start and end in the pause of a Stop do not hold the idle state b
   expect(Number(await done) - start).toBeLessThan(STOP_DEBOUNCE_MS);
   expect(readState(H)!.status).toBe("idle");
   expect(files()).toEqual([]);
+});
+
+describe("hooks that commit after a newer event", () => {
+  // Each hook reads the session before it waits for the lock.
+  it("a late end of a call changes neither the question nor the clock of the next turn", async () => {
+    await hook("UserPromptSubmit", "A");
+    await hook("PreToolUse", "A", call("t1"));
+    const seen = readState(H)!;
+    await hook("UserPromptSubmit", "B");
+    await hook("PreToolUse", "B", call("t2"));
+    await hook("PermissionRequest", "B", call("t2"));
+    const before = [readState(H), await live()];
+    await runHookEventForSession(seen, "PostToolUse", { prompt_id: "A", ...call("t1") });
+    expect([readState(H), await live()]).toEqual(before);
+  });
+
+  it("the end of a call follows a rename", async () => {
+    await hook("UserPromptSubmit", "A");
+    await hook("PreToolUse", "A", call("t1"));
+    const seen = readState(H)!;
+    renameState(H, "live-next");
+    if (existsSync(statePath(H))) unlinkSync(statePath(H));
+    await runHookEventForSession(seen, "PostToolUse", { prompt_id: "A", ...call("t1") });
+    expect((await readLiveTurn(readState("live-next")!))!.tools).toEqual([]);
+    expect(existsSync(runningToolsDir(H))).toBe(false);
+  });
+
+  it("a session that took the name gets nothing", async () => {
+    const seen = readState(H)!;
+    writeState({ ...seen, createdAt: "2026-07-01T00:00:00.000Z" });
+    await runHookEventForSession(seen, "PreToolUse", { prompt_id: "A", ...call("t1") });
+    expect(readState(H)!.turn).toBeUndefined();
+    expect(files()).toEqual([]);
+  });
+
+  it("an agent that crashed since then stays crashed", async () => {
+    await hook("UserPromptSubmit", "A");
+    const seen = readState(H)!;
+    markCrashed(H, 1, seen.createdAt);
+    await runHookEventForSession(seen, "PreToolUse", { prompt_id: "A", ...call("t1") });
+    expect(readState(H)!.status).toBe("crashed");
+    expect(files()).toEqual([]);
+  });
+});
+
+it("a turn that ends while a subagent asks is over, and the session stays blocked", async () => {
+  await hook("UserPromptSubmit", "A");
+  await hook("PreToolUse", "A", { ...call("s1"), agent_id: "sub" });
+  await hook("PermissionRequest", "A", { ...call("s1"), tool_use_id: undefined, agent_id: "sub" });
+  expect(readState(H)!).toMatchObject({ status: "blocked", turn: { id: "A" } });
+  await hook("Stop", "A");
+  expect(readState(H)!.status).toBe("blocked");
+  expect(await live()).toBeNull();
+  await hook("UserPromptSubmit", "B");
+  expect(await live()).toMatchObject({ turn: "B" });
 });
 
 it("a hook of an agent that crashed brings nothing back", async () => {

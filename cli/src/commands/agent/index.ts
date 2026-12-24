@@ -3,6 +3,7 @@
  *  Subcommands:
  *    start <provider> [yaco-flags] [-- ...passthrough]    Start a session
  *    send <name> "message" | --stdin                      Send a message
+ *    answer <name> --stdin                                Answer an open question
  *    interrupt <name>                                     Stop the current turn
  *    capture <name>                                       Capture pane buffer
  *    list [--all] [--path <p>] [--reconcile]              List live sessions
@@ -29,6 +30,7 @@ import { validateName } from "../../lib/core/agent/model.ts";
 import { waitForInputEmptyThenSend } from "../../lib/core/agent/guarded-input.ts";
 import { start, extractResume, requireProviderExecutable } from "./start.ts";
 import { sendExclusive } from "./send.ts";
+import { answer, parseAnswerRequest } from "./answer.ts";
 import { interrupt } from "./interrupt.ts";
 import { capture } from "./capture.ts";
 import { kill } from "./kill.ts";
@@ -61,6 +63,7 @@ Usage:
   yaco agent send <name> "message" [--wait [--timeout-ms <ms>]]
   yaco agent send <name> --stdin                (read message from stdin)
                           [--if-ready]         (refuse unless idle or processing)
+  yaco agent answer <name> --stdin              (answer the question on its screen: {"id","answers":[{"options":[0],"text"}]})
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
   yaco agent wait <name> (--from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]
   yaco agent capture <name> [--lines <n>] [--strip-ansi true|false]
@@ -386,6 +389,20 @@ export async function handleAgent(
         parsed.options.json || opts.json,
         { sent: { name, length: message.length } },
         () => `sent to ${name} (${message.length} bytes)\n`,
+      );
+    }
+
+    case "answer": {
+      const parsed = parseSubArgs(rest);
+      const name = parsed.positional[0];
+      if (!name || parsed.positional.length !== 1 || !parsed.options.stdin) {
+        throw new CliError(ErrCode.USAGE, "yaco agent answer <name> --stdin");
+      }
+      const sent = await answer(name, parseAnswerRequest(readAllStdin()));
+      return dual(
+        parsed.options.json || opts.json,
+        sent ? {} : { already: true },
+        () => (sent ? `answered ${name}\n` : `${name} already has this answer\n`),
       );
     }
 

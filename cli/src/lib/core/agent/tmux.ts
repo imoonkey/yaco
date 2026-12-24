@@ -459,17 +459,17 @@ export function pasteChunks(text: string): string[] {
   });
 }
 
-/** Paste `text` and press Enter. `beforeKey` runs before each paste and before the
- *  Enter, and can throw to stop there: a paste of many lines takes a while, and a dialog
- *  that opened would take the keys. `pasted` says that text is in the terminal. */
-export function sendKeys(handle: string, text: string, beforeKey: (pasted: boolean) => void = () => {}): void {
+/** Paste these pieces one after the other, with no Enter. `beforeKey` runs before each paste, and can throw to stop
+ *  there: a paste of many lines takes a while, and a dialog that opened would take the
+ *  keys. `pasted` says that text is in the terminal. */
+export function pasteText(handle: string, chunks: string[], beforeKey: (pasted: boolean) => void = () => {}): void {
   const bufferName = `multmux-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   try {
     // Bracketed paste keeps Codex slash-command autocomplete from consuming
     // partial input before the submit key arrives.
-    for (const [i, chunk] of pasteChunks(text).entries()) {
-      beforeKey(i > 0);
+    for (const [i, chunk] of chunks.entries()) {
       execTmux(["load-buffer", "-b", bufferName, "-"], chunk);
+      beforeKey(i > 0); // Last: the look must be fresh.
       execTmux(["paste-buffer", "-p", "-t", paneTargetValue(handle), "-b", bufferName]);
     }
   } finally {
@@ -477,7 +477,11 @@ export function sendKeys(handle: string, text: string, beforeKey: (pasted: boole
       execTmux(["delete-buffer", "-b", bufferName]);
     } catch { /* best-effort cleanup */ }
   }
+}
 
+/** Paste `text` and press Enter; `beforeKey` also runs before the Enter. */
+export function sendKeys(handle: string, text: string, beforeKey: (pasted: boolean) => void = () => {}): void {
+  pasteText(handle, pasteChunks(text), beforeKey);
   beforeKey(true);
   execTmux(["send-keys", "-t", paneTargetValue(handle), "Enter"]);
 }

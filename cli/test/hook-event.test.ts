@@ -11,7 +11,7 @@ import { tmpdir } from "os";
 import {
   applyHookEvent,
   processHookEvent,
-  runHookEventForHandle,
+  runHookEventForSession,
   STOP_DEBOUNCE_MS,
 } from "../src/lib/core/agent/hook-event.ts";
 import { handleHookEvent } from "../src/commands/agent/hook-event.ts";
@@ -573,7 +573,7 @@ describe("clampNotice — sanitize + clamp", () => {
 
 describe("processHookEvent (with stub handle/state)", () => {
   it("returns null for unknown event names", () => {
-    const next = processHookEvent("foo", makeState(), "NotAnEvent", {});
+    const next = processHookEvent(makeState(), "NotAnEvent", {});
     expect(next).toBeNull();
   });
 });
@@ -628,7 +628,7 @@ describe("hook-event origin recording", () => {
       parentSession: "parent",
     }));
 
-    await runHookEventForHandle(handle, "UserPromptSubmit", {
+    await runHookEventForSession(readState(handle)!, "UserPromptSubmit", {
       hook_event_name: "UserPromptSubmit",
       session_id: "hook-real-id",
     });
@@ -651,13 +651,13 @@ describe("hook-event origin recording", () => {
       parentSession: "parent",
     }));
 
-    await runHookEventForHandle(handle, "Stop", { hook_event_name: "Stop" });
+    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop" });
 
     expect(await readOrigin("already-real")).toBeNull();
   });
 });
 
-describe("Stop debounce — runHookEventForHandle", () => {
+describe("Stop debounce — runHookEventForSession", () => {
   // Redirect session-state I/O to a tmp dir so the debounce loop reads/writes
   // a real on-disk file (which is exactly the contract the debounce protects).
   const ORIGINAL = process.env["YACO_AGENT_SESSIONS_DIR"];
@@ -678,7 +678,7 @@ describe("Stop debounce — runHookEventForHandle", () => {
   it("commits Stop → idle when no concurrent mutation lands during the window", async () => {
     const handle = "debounce-stable";
     writeState(makeState({ handle, status: "processing" }));
-    await runHookEventForHandle(handle, "Stop", { hook_event_name: "Stop" });
+    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop" });
     expect(readState(handle)?.status).toBe("idle");
   });
 
@@ -699,7 +699,7 @@ describe("Stop debounce — runHookEventForHandle", () => {
     );
 
     rival.fire();
-    await runHookEventForHandle(handle, "Stop", { hook_event_name: "Stop" });
+    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop" });
     await rival.confirmLandedInWindow();
 
     const after = readState(handle);
@@ -721,7 +721,7 @@ describe("Stop debounce — runHookEventForHandle", () => {
     );
 
     rival.fire();
-    await runHookEventForHandle(handle, "StopFailure", { hook_event_name: "StopFailure" });
+    await runHookEventForSession(readState(handle)!, "StopFailure", { hook_event_name: "StopFailure" });
     await rival.confirmLandedInWindow();
 
     const after = readState(handle);
@@ -734,7 +734,7 @@ describe("late events of a turn that is over", () => {
   /** The states after these events of one session, as its hook processes see them. */
   function play(...events: [name: string, turn: string | undefined, extra?: object][]): SessionState {
     return events.reduce((state, [name, turn, extra]) =>
-      processHookEvent("h", state, name, { ...(turn && { prompt_id: turn }), tool_name: "Bash", ...extra }) ?? state,
+      processHookEvent(state, name, { ...(turn && { prompt_id: turn }), tool_name: "Bash", ...extra }) ?? state,
     makeState({ status: "idle" }));
   }
 
@@ -747,7 +747,7 @@ describe("late events of a turn that is over", () => {
   it("a Stop of turn A does not end the work that a send has announced", () => {
     const idle = play(["UserPromptSubmit", "A"], ["Stop", "A"]);
     setStatus(idle, "processing");
-    expect(processHookEvent("h", idle, "Stop", { prompt_id: "A" })).toBeNull();
+    expect(processHookEvent(idle, "Stop", { prompt_id: "A" })).toBeNull();
   });
 
   it("a PostToolUse after the Stop of its turn leaves the session idle", () => {
@@ -767,7 +767,7 @@ describe("late events of a turn that is over", () => {
   it("holds after the next turn has ended too", () => {
     const ended = play(["UserPromptSubmit", "A"], ["PreToolUse", "A"], ["UserPromptSubmit", "B"], ["Stop", "B"]);
     for (const late of ["PostToolUse", "PostToolUseFailure", "PreToolUse"]) {
-      expect(processHookEvent("h", ended, late, { prompt_id: "A", tool_name: "Bash" })).toBeNull();
+      expect(processHookEvent(ended, late, { prompt_id: "A", tool_name: "Bash" })).toBeNull();
     }
     const asks: [string, string][] = [["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["Stop", "B"], ["UserPromptSubmit", "C"], ["PermissionRequest", "C"]];
     for (const late of ["PostToolUse", "PreToolUse", "Stop"]) expect(play(...asks, [late, "A"]).status).toBe("blocked");
@@ -805,7 +805,7 @@ describe("late events of a turn that is over", () => {
 
   it("opens no turn with an id that cannot be part of a file name", () => {
     for (const id of ["../A", "a.b", "", 7]) {
-      expect(processHookEvent("h", makeState(), "UserPromptSubmit", { prompt_id: id as string })!.turn).toBeUndefined();
+      expect(processHookEvent(makeState(), "UserPromptSubmit", { prompt_id: id as string })!.turn).toBeUndefined();
     }
   });
 
@@ -814,10 +814,10 @@ describe("late events of a turn that is over", () => {
     first.turn!.startedAt = "2026-01-01T00:00:00.000Z";
     let state = first;
     for (const name of ["UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse"]) {
-      state = processHookEvent("h", state, name, { prompt_id: "A", tool_name: "Bash" })!;
+      state = processHookEvent(state, name, { prompt_id: "A", tool_name: "Bash" })!;
     }
     expect(state.turn).toEqual(first.turn);
-    expect(processHookEvent("h", state, "UserPromptSubmit", { prompt_id: "B" })!.turn!.startedAt).not.toBe(first.turn!.startedAt);
+    expect(processHookEvent(state, "UserPromptSubmit", { prompt_id: "B" })!.turn!.startedAt).not.toBe(first.turn!.startedAt);
   });
 
   it("has no open turn while the session is idle or crashed, whoever wrote that", () => {
@@ -881,7 +881,7 @@ describe("Provider idle notice — Stop final message tail", () => {
     writeState(makeState({ handle, provider: "claude", status: "processing" }));
     const transcript_path = writeTranscript("All set — every test passes.");
 
-    await runHookEventForHandle(handle, "Stop", { hook_event_name: "Stop", transcript_path });
+    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop", transcript_path });
 
     const after = readState(handle);
     expect(after?.status).toBe("idle");
@@ -899,7 +899,7 @@ describe("Provider idle notice — Stop final message tail", () => {
     );
 
     rival.fire();
-    await runHookEventForHandle(handle, "Stop", { hook_event_name: "Stop", transcript_path });
+    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop", transcript_path });
     await rival.confirmLandedInWindow();
 
     const after = readState(handle);
@@ -913,7 +913,7 @@ describe("Provider idle notice — Stop final message tail", () => {
     writeState(makeState({ handle, provider: "codex", status: "processing", sessionId }));
     writeCodexRollout(sessionId, "Codex closing message.");
 
-    await runHookEventForHandle(handle, "Stop", { hook_event_name: "Stop" });
+    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop" });
 
     const after = readState(handle);
     expect(after?.status).toBe("idle");
@@ -929,7 +929,7 @@ describe("Provider idle notice — Stop final message tail", () => {
       sessionId: "019e0000-0000-7000-8000-000000000002",
     }));
 
-    await runHookEventForHandle(handle, "Stop", { hook_event_name: "Stop" });
+    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop" });
 
     const after = readState(handle);
     expect(after?.status).toBe("idle");
@@ -940,7 +940,7 @@ describe("Provider idle notice — Stop final message tail", () => {
     const handle = "idle-boot";
     writeState(makeState({ handle, provider: "claude", status: "starting" }));
 
-    await runHookEventForHandle(handle, "SessionStart", { hook_event_name: "SessionStart", session_id: "boot" });
+    await runHookEventForSession(readState(handle)!, "SessionStart", { hook_event_name: "SessionStart", session_id: "boot" });
 
     const after = readState(handle);
     expect(after?.status).toBe("idle");

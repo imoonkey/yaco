@@ -5,6 +5,17 @@
 - **Fix:** a late `Stop` of one turn marked the next turn `idle`, and a late `PostToolUse` set `processing` after `idle`. The hooks now compare the turn id of the payload (`prompt_id` in Claude, `turn_id` in Codex).
 - **Verification:** live Claude 2.1.357 and Codex 0.180.0: a running, failed, declined and interrupted command, and a permission between two commands; hook to screen 137 ms and 34 ms. `chat-progress.spec.ts` runs the real hook command for both providers at phone and desktop size.
 
+## 2026-12-23: Questions are answered in Chat
+
+- When Claude or Codex asks a question, Chat shows it as a card: single select, multi select (Claude), several questions, and own words. "Send answer" presses the keys in the terminal. It works on a phone.
+- New `yaco agent answer <handle> --stdin`. Before each key it compares the whole dialog with what the hook said. A dialog that is another one, that somebody began, or that is not recognized gets no key. An answer is never sent twice.
+- Hooks now write what each agent asks to `${YACO_HOME}/prompts/<handle>/`. A session stays `blocked` while one of its agents asks: before, the answer to one of two subagents hid the other.
+- One lock covers each write of a session state. It also closes the case where `send` wrote its `processing` over the `blocked` of a hook.
+- `yaco agent start`, `kill` and `rename` wait for each other. Two starts of one name at the same time could delete the state of the first.
+- Found live: Codex goes on without an answer after 2 minutes. The card counts the last one down.
+- Permission requests stay in Terminal for now.
+- **Verification:** live Claude 2.1.357 and Codex 0.180.0 at 120x40 and 46x34, from the command and from Chat at phone and desktop size; each log had the chosen answer. 50 mutants of the rules.
+
 ## 2026-12-23: Chat shows diffs, folds long prompts, copies and opens files
 
 - An edit is a colored diff with its counts. A tool row has the file name before the folder. Codex commands have their exit code and duration, and "Worked for …" ends a turn of 10 s or more.

@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { PENDING_SESSION_ID } from '../lib/constants'
 import { getHistory } from '../lib/history'
-import { closeAgentSession, interruptAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, startAgentSession, YacoCommandError } from '../lib/agent'
+import { answerAgentSession, closeAgentSession, interruptAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, startAgentSession, YacoCommandError } from '../lib/agent'
 import { loadProjects } from '../lib/projects'
 import { invalidateSummaryCache, resolveSessionSummaries } from '../lib/session-summary'
 import { captureSessionScreen, captureSessionText, closeShellSession, listShellSessions, startShellSession } from '../lib/terminal'
@@ -16,6 +16,7 @@ import { watchChat } from '../lib/chat-watch'
 import { readComposer } from 'yaco-cli/core/agent/composer'
 import { hasTypedInput, suggestedReply, suggestsReplies } from 'yaco-cli/core/agent/input-box'
 import { readLiveTurn, runningToolsDir, type LiveTurn } from 'yaco-cli/core/agent/live'
+import { readPromptView } from 'yaco-cli/core/agent/prompts'
 import { readChatPage, type ChatCursor } from 'yaco-cli/core/agent/transcript'
 import { WORKTREES_DIR } from 'yaco-cli/core/paths'
 import { join } from 'node:path'
@@ -213,7 +214,11 @@ app.get('/:handle/files', async (c) => {
 /** The answer to a send or a Stop that failed. A refusal (409) means that the terminal
  *  has a dialog or unsent text, or that another send is at work. */
 function failKeys(c: Context, e: unknown): Response {
-  if (e instanceof YacoCommandError && (e.code === 'CONFLICT' || e.code === 'LOCK')) return fail(c, 409, e.reason)
+  if (e instanceof YacoCommandError) {
+    const isRefusal = e.code === 'CONFLICT' || e.code === 'LOCK'
+    const { partial, unknown } = (e.details ?? {}) as { partial?: true; unknown?: true }
+    if (isRefusal || unknown) return fail(c, isRefusal ? 409 : 500, e.reason, { partial, unknown })
+  }
   return fail(c, 500, e instanceof Error ? e.message : String(e))
 }
 
@@ -250,6 +255,38 @@ app.get('/:handle/suggestion', async (c) => {
     return c.json({ text: suggestedReply(await captureSessionScreen(handle), state.provider) })
   } catch (e) {
     return fail(c, 500, e instanceof Error ? e.message : String(e))
+  }
+})
+
+/** What a `blocked` session asks, and whether Chat can answer it. The records of the hooks
+ *  have the text and the screen says which one is open, so this costs one tmux process. */
+app.get('/:handle/prompt', async (c) => {
+  const handle = c.req.param('handle')
+  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
+  const state = await readSessionState(handle)
+  if (!state) return fail(c, 404, `no agent session named "${handle}"`)
+  if (state.status !== 'blocked') return c.json({ prompt: null })
+  try {
+    return c.json({ prompt: await readPromptView(state, await captureSessionScreen(handle)) })
+  } catch (e) {
+    return fail(c, 500, e instanceof Error ? e.message : String(e))
+  }
+})
+
+/** Answer that prompt. The CLI validates the answer and presses the keys. A 409 with
+ *  `partial`, or a 500 with `unknown`, means that keys went out: only Terminal can tell. */
+app.post('/:handle/answer', async (c) => {
+  const handle = c.req.param('handle')
+  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
+  const body = await c.req.json<{ id?: unknown; answers?: unknown } | null>().catch(() => null)
+  if (!body) return fail(c, 400, 'id and answers required')
+  if (!await readSessionState(handle)) return fail(c, 404, `no agent session named "${handle}"`)
+  try {
+    const already = await answerAgentSession(handle, { id: body.id, answers: body.answers })
+    return c.json(already ? { already } : {})
+  } catch (e) {
+    if (e instanceof YacoCommandError && e.code === 'USAGE') return fail(c, 400, e.reason)
+    return failKeys(c, e)
   }
 })
 
