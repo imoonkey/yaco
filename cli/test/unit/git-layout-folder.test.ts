@@ -71,6 +71,15 @@ describe.each(["this git", "a git before 2.38"])("%s", (version) => {
     for (const cwd of [join(app, ".git/modules/sub"), join(app, ".git")]) {
       expect(runGit(["rev-parse", "--git-path", "info/exclude"], cwd).status).toBe(0);
     }
+
+    // The files of a worktree of the submodule are below `.git`, but they come from the repository.
+    const module = join(app, ".git/modules/sub");
+    const tree = join(module, ".yaco/worktrees/task");
+    execFileSync("git", ["worktree", "add", "-q", "-b", "task", tree], { cwd: module, stdio: "pipe" });
+    plant(join(tree, "docs"));
+    expect(runGit(["status", "--porcelain"], tree).status).toBe(0);
+    expect(runGit(["status", "--porcelain"], join(tree, "docs")).status).toBe(128);
+    expect(existsSync(join(root, "ran"))).toBe(false);
   });
 
   it("answers as git does when a .git above cannot be read", () => {

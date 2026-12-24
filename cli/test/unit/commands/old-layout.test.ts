@@ -54,6 +54,7 @@ it("follows a yaco.toml before a plan folder", async () => {
   write("yaco.toml", '[paths]\nplan = "work"\n');
   write("plan/tasks/tasks.json", TASKS);
   expect(await list()).toContain("yaco.toml");
+  expect(await list()).toContain("yaco plan init");
   expect(await list()).not.toContain("mv plan");
   expect((await doctor()).detail).toContain("yaco.toml");
 });

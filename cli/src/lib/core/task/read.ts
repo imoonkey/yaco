@@ -88,7 +88,7 @@ export async function readTaskList(input: TaskListInput): Promise<Result<TaskLis
 export async function oldLayoutHint(repoRoot: string): Promise<string | null> {
   if (existsSync(join(repoRoot, PLAN_DIR))) return null;
   if (existsSync(join(repoRoot, "yaco.toml"))) {
-    return "yaco does not read yaco.toml any more. Move the plan folder that it names (else plan/) to .yaco/plan, with the tasks in .yaco/plan/tasks, then delete yaco.toml.";
+    return "yaco does not read yaco.toml any more. Move the plan folder that it names (else plan/) to .yaco/plan, with the tasks in .yaco/plan/tasks, then delete yaco.toml. For a private plan, run yaco plan init after the move.";
   }
   const plan = join(repoRoot, "plan");
   // A folder that is not readable is no reason to fail: it is not the plan of this version.
