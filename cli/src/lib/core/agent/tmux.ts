@@ -7,6 +7,8 @@ import { CliError, ErrCode } from "../errors.ts";
 import { yacoExecutable } from "../../../package-root.ts";
 
 const EXEC_TIMEOUT_MS = 5000;
+/** A long scrollback with its escape sequences is some megabytes. */
+const CAPTURE_MAX_BYTES = 256 * 1024 * 1024;
 const RGB_TERMINAL_FEATURES = [
   "xterm-256color:RGB",
   "tmux-256color:RGB",
@@ -47,6 +49,7 @@ export interface ProcessInfo {
 function exec(cmd: string): string {
   return execSync(cmd, {
     encoding: "utf-8",
+    maxBuffer: CAPTURE_MAX_BYTES,
     stdio: ["pipe", "pipe", "pipe"],
     timeout: EXEC_TIMEOUT_MS,
   }).trim();
@@ -526,9 +529,10 @@ export function capturePane(
   lines?: number,
   includeEscapes = false,
 ): string {
-  // -S - captures full scrollback, -p prints to stdout, -e keeps ANSI escapes.
+  // -S - captures full scrollback and -S -<n> only n lines of it, always with the whole
+  // screen, whose last rows can be blank. -p prints to stdout, -e keeps ANSI escapes.
   const escapeFlag = includeEscapes ? " -e" : "";
-  const raw = exec(`tmux capture-pane -t ${paneTarget(handle)} -p${escapeFlag} -S -`);
+  const raw = exec(`tmux capture-pane -t ${paneTarget(handle)} -p${escapeFlag} -S -${lines ?? ""}`);
   if (lines === undefined) return raw;
   const allLines = raw.split("\n");
   return allLines.slice(-lines).join("\n");

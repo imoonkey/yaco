@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSession } from "../../../src/lib/core/agent/tmux.ts";
+import { handleAgent } from "../../../src/commands/agent/index.ts";
+import { capturePane, createSession } from "../../../src/lib/core/agent/tmux.ts";
 
 const ORIGINAL_PATH = process.env.PATH;
 let root: string;
@@ -36,5 +37,23 @@ describe("createSession", () => {
   it("names the limit of tmux, and not the whole prompt, when the command is too long", () => {
     fakeTmux('if [ "$1" = new-session ]; then echo "command too long" >&2; exit 1; fi');
     expect(() => createSession("h", "secret-prompt", root)).toThrow(/^tmux takes a command of at most 16 KB/);
+  });
+});
+
+describe("capturePane", () => {
+  it("reads a scrollback of some megabytes", () => {
+    fakeTmux("head -c 3000000 /dev/zero | tr '\\0' x; echo; echo last");
+    expect(capturePane("h", 1)).toBe("last");
+    expect(capturePane("h")).toHaveLength(3_000_005);
+  });
+
+  it("asks tmux only for the lines that it needs", () => {
+    fakeTmux(`echo "$@"`);
+    expect(capturePane("h", 15)).toMatch(/ -S -15$/);
+    expect(capturePane("h")).toMatch(/ -S -$/);
+  });
+
+  it.each(["x", "0", "-3", "1.5"])("refuses --lines %s", async (lines) => {
+    await expect(handleAgent(["capture", "h", "--lines", lines], { json: true })).rejects.toThrow(/--lines requires a positive integer/);
   });
 });
