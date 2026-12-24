@@ -26,7 +26,7 @@ import {
   YACO_PATH,
 } from './constants'
 
-/** Re-exported for route code (sessions.ts) that filters by project subtree. */
+/** Re-exported for project-watcher.ts, which filters by project subtree. */
 export { isPathDescendantOrEqual } from 'yaco-cli/core/agent'
 
 /** Why a session is `blocked` (waiting on the user). Present iff status is

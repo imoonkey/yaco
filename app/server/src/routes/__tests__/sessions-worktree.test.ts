@@ -13,6 +13,7 @@ vi.mock('../../lib/agent', () => ({
 vi.mock('../../lib/projects', () => ({
   loadProjects: vi.fn(() => Promise.resolve([
     { name: 'my-project', path: '/home/user/my-project' },
+    { name: 'nested', path: '/home/user/my-project/sub' },
   ])),
 }))
 
@@ -32,6 +33,7 @@ vi.mock('../../lib/history', () => ({
 
 // Use real extractWorktreeSlug — that's what we're testing
 const { readAllSessionsFromStateFiles } = await import('../../lib/agent')
+const { startShellSession } = await import('../../lib/terminal')
 const { sessionRoutes } = await import('../sessions')
 
 const mockReadAll = readAllSessionsFromStateFiles as ReturnType<typeof vi.fn>
@@ -48,6 +50,15 @@ it('GET /counts gives the active and total sessions of each project', async () =
   ])
   const res = await sessionRoutes.request('/counts')
   expect(await res.json()).toEqual({ x: { active: 1, total: 2 }, y: { active: 0, total: 1 } })
+})
+
+it.each([
+  ['/home/user/my-project/src', 'my-project'],
+  ['/home/user/my-project/sub/src', 'nested'],
+  ['/tmp/elsewhere/', 'elsewhere'],
+])('POST /start gives a shell in %s to the project %s', async (cwd, project) => {
+  await sessionRoutes.request('/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'shell', cwd }) })
+  expect(startShellSession).toHaveBeenCalledWith(cwd, project, undefined)
 })
 
 describe('GET / — worktree extraction', () => {
