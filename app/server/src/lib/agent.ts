@@ -91,7 +91,7 @@ function getStateSessionPath(state: AgentSessionState): string | null {
   return normalizeProjectPath(state.sessionPath)
 }
 
-async function readStateFiles(): Promise<AgentSessionState[]> {
+export async function readStateFiles(): Promise<AgentSessionState[]> {
   let files: string[]
   try {
     files = (await readdir(AGENT_SESSIONS_DIR)).filter(f => f.endsWith('.json'))
@@ -424,6 +424,7 @@ export async function startAgentSession(
         if (Date.now() - spawnTime > NAMED_FALLBACK_MS && existsSync(AGENT_SESSIONS_DIR)) {
           const allFiles = readdirSync(AGENT_SESSIONS_DIR).filter(f => f.endsWith('.json'))
           for (const f of allFiles) {
+            if (!resumeId && beforeFiles.has(f)) continue
             try {
               const raw = readFileSync(join(AGENT_SESSIONS_DIR, f), 'utf-8')
               const state = JSON.parse(raw) as AgentSessionState

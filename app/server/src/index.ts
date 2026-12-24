@@ -22,6 +22,7 @@ import { autocompleteRoutes } from './routes/autocomplete.js'
 import { taskRoutes } from './routes/tasks.js'
 import { usageRoutes } from './routes/usage.js'
 import { accountsRoutes } from './routes/accounts.js'
+import { scheduleRoutes } from './routes/schedules.js'
 import { worktreeRoutes } from './routes/worktrees.js'
 import { wechatRoutes } from './routes/wechat.js'
 import { whatsappRoutes } from './routes/whatsapp.js'
@@ -35,6 +36,7 @@ import {
 } from './lib/codex-voice-stream.js'
 import { startSessionReconciler, stopSessionReconciler } from './lib/session-reconciler.js'
 import { startProjectWatchers, stopProjectWatchers } from './lib/project-watcher.js'
+import { startScheduler, stopScheduler } from './lib/scheduler.js'
 import { stopChatWatches } from './lib/chat-watch.js'
 import { startLiveText, stopLiveText } from './lib/live-text-lease.js'
 import { startAttentionEngine, stopAttentionEngine } from './lib/attention-runtime.js'
@@ -210,6 +212,7 @@ app.route('/api/autocomplete', autocompleteRoutes)
 app.route('/api/tasks', taskRoutes)
 app.route('/api/usage', usageRoutes)
 app.route('/api/accounts', accountsRoutes)
+app.route('/api/schedules', scheduleRoutes)
 app.route('/api/worktrees', worktreeRoutes)
 app.route('/api/wechat', wechatRoutes)
 app.route('/api/whatsapp', whatsappRoutes)
@@ -231,6 +234,7 @@ async function startRuntime(): Promise<void> {
   // Attention engine (Facet B): boot reconciliation + change-driven edges.
   // Started after the watchers so their notify hooks reach a live engine.
   await startAttentionEngine()
+  startScheduler()
   deleteOldUploads()
   setInterval(deleteOldUploads, UPLOAD_SWEEP_INTERVAL_MS).unref()
   setShellSessionChangeCallback(() => emitRefresh('sessions'))
@@ -559,6 +563,7 @@ function cleanupTerminalResources(): void {
   stopSessionReconciler()
   stopAttentionEngine()
   stopProjectWatchers()
+  stopScheduler()
   stopChatWatches()
   void stopLiveText()
   shutdownWeChat()

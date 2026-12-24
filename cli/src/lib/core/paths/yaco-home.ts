@@ -71,6 +71,16 @@ export function uploadsDir(): string {
   return join(getYacoHome(), "uploads");
 }
 
+/** ${YACO_HOME}/schedules.json — agent sessions to start at set times (mode 0600). */
+export function schedulesFile(): string {
+  return join(getYacoHome(), "schedules.json");
+}
+
+/** ${YACO_HOME}/schedule-runs — the last run of each schedule, <id>/<epoch minute>.json. */
+export function scheduleRunsDir(): string {
+  return join(getYacoHome(), "schedule-runs");
+}
+
 /** ${YACO_HOME}/cache/usage-<provider>[@<account>].json — TTL cache for one provider's
  *  quota probe. One file per provider so concurrent probes never read-modify-
  *  write the same file. */
