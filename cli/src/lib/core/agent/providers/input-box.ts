@@ -39,11 +39,17 @@ const CLAUDE_PROMPT = /^[❯!]/;
 /** A tall draft scrolls its prompt away, and the rule above says so. */
 const CLAUDE_SCROLLED = /^─── ↑ \d+ more ─/;
 
+/** The box of the agents view (Left at an empty prompt) starts a new agent. Its hint is
+ *  there while it is empty, and this footer while it holds text. */
+const CLAUDE_AGENTS_HINT = /^❯\s+describe a task for a new session/;
+const CLAUDE_AGENTS_FOOTER = /(^|· )enter to create( ·|$)/;
+
 function findClaudeBox(lines: string[]): { start: number; end: number } | null {
   const end = lines.findLastIndex((line) => CLAUDE_RULE.test(line));
   const top = lines.slice(0, Math.max(end, 0)).findLastIndex((line) => CLAUDE_RULE.test(line));
   if (top === -1 || !lines.slice(end + 1).every(isIndented)) return null;
   const start = top + 1;
+  if (CLAUDE_AGENTS_HINT.test(lines[start]!) || lines.slice(end + 1).some((line) => CLAUDE_AGENTS_FOOTER.test(line))) return null;
   return CLAUDE_PROMPT.test(lines[start]!) || CLAUDE_SCROLLED.test(lines[top]!) ? { start, end } : null;
 }
 
