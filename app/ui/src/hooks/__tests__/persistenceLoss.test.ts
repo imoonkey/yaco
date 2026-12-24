@@ -184,9 +184,12 @@ describe('full storage', () => {
     const theirs = { draft: 'y'.repeat(300), baseRevision: 1, viewportLine: 1, updatedAt: 1 }
     localStorage.setItem(draftsKey('p'), JSON.stringify({ '/p': { 'b.ts': theirs } }))
     limitStorage(500)
-    act(() => { result.current.updateFileDraft('a.ts', 'x'.repeat(300)) })
-    unmount()
+    act(() => { result.current.updateFileDraft('a.ts', 'x'.repeat(300)); result.current.updateFileDraft('big.ts', 'x'.repeat(600)) })
+    act(() => { window.dispatchEvent(new Event('pagehide')) })
     expect(Object.keys(savedDrafts())).toEqual(['a.ts'])
+    act(() => { result.current.updateFileDraft('big.ts', 'z'.repeat(600)) })
+    unmount()
+    expect(toastError).toHaveBeenCalledTimes(1) // Not replaced by one that names only big.ts.
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining('b.ts'), expect.anything())
   })
 

@@ -518,13 +518,13 @@ export function usePersistence(projectName: string, projectPath: string) {
   const [initialDraftsByWorktree] = useState(() => loadDraftsByWorktree(projectName, projectPath))
   /** The drafts of this window at its last save. */
   const savedDraftsRef = useRef(initialDraftsByWorktree)
-  const lostTextRef = useRef('')
+  const lostTextRef = useRef<string[]>([])
   const noteSaved = useCallback((drafts: PersistedDraftsByWorktree, dropped: StoredDraft[]) => {
     // What did not fit counts as not saved, so the next flush tries it again.
     savedDraftsRef.current = without(drafts, dropped)
-    const lostText = dropped.filter(({ entry }) => entry.draft !== null).map(({ path }) => path).sort().join(', ')
-    if (lostText && lostText !== lostTextRef.current) {
-      toast.error(`The browser storage is full. Save ${lostText}, or a reload loses the changes.`, { id: 'drafts-full' })
+    const lostText = dropped.filter(({ entry }) => entry.draft !== null).map(({ path }) => path)
+    if (lostText.some(path => !lostTextRef.current.includes(path))) {
+      toast.error(`The browser storage is full. Save ${lostText.join(', ')}, or a reload loses the changes.`, { id: 'drafts-full' })
     }
     lostTextRef.current = lostText
   }, [])
