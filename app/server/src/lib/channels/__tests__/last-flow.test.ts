@@ -73,7 +73,7 @@ vi.mock('../pty-tap', async (orig) => {
   return { ...actual, acquireTap: vi.fn(async () => undefined), hasTap: vi.fn(() => true) }
 })
 
-const { dispatch, _resetRouterState } = await import('../../wechat/router')
+const { dispatch } = (await import('../../wechat/router')).wechatRouter
 
 afterAll(async () => {
   process.env.HOME = originalEnv.HOME
@@ -95,13 +95,11 @@ async function bind(conv: string, handle: string): Promise<void> {
 
 describe('QA — channel /last', () => {
   it('flow: bind a session, /last returns the agent\'s last prose message', async () => {
-    _resetRouterState()
     await bind('qa-1', 'claude-1')
     expect(await say('qa-1', 'last')).toBe('the final answer')
   })
 
   it('flow: /last 3 labels oldest→newest and skips tool-call rows', async () => {
-    _resetRouterState()
     await bind('qa-2', 'claude-1')
     expect(await say('qa-2', 'last', ['3'])).toBe(
       '[claude-1-2] first answer\n\n[claude-1-1] second answer\n\n[claude-1] the final answer',
@@ -109,13 +107,11 @@ describe('QA — channel /last', () => {
   })
 
   it('flow: /last on a session that has not answered yet', async () => {
-    _resetRouterState()
     await bind('qa-3', 'claude-2')
     expect(await say('qa-3', 'last')).toBe('(no assistant messages yet)')
   })
 
   it('flow: /last when the log is gone reports the failure, does not crash the router', async () => {
-    _resetRouterState()
     await bind('qa-4', 'claude-3')
     expect(await say('qa-4', 'last')).toBe(
       'messages failed: yaco agent messages failed [NOT_FOUND]: message log for "claude-3" not found',
@@ -123,7 +119,6 @@ describe('QA — channel /last', () => {
   })
 
   it('flow: /last with no active session', async () => {
-    _resetRouterState()
     expect(await say('qa-5', 'last')).toBe('no active session — run /sessions and /use s <n>')
   })
 

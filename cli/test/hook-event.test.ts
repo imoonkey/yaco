@@ -4,7 +4,7 @@
  *  tests exercise the CLI handler against a temp state file via stdin.
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from "fs";
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "fs";
 import { spawn } from "child_process";
 import { join } from "path";
 import { tmpdir } from "os";
@@ -26,7 +26,7 @@ import {
   setStatus,
   type SessionState,
 } from "../src/lib/core/agent/model.ts";
-import { isOk, isErr } from "../src/lib/core/result.ts";
+import { isOk } from "../src/lib/core/result.ts";
 
 function makeState(overrides: Partial<SessionState> = {}): SessionState {
   return {

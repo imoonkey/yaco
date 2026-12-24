@@ -5,7 +5,6 @@ import { join } from "node:path";
 import {
   writeState,
   readState,
-  listByPath,
   type SessionState,
 } from "../src/lib/core/agent/session-state.ts";
 import { handleAgent } from "../src/commands/agent/index.ts";
@@ -40,12 +39,6 @@ function makeState(handle: string, overrides: Partial<SessionState> = {}): Sessi
     createdAt: "2026-04-12T00:00:00.000Z",
     ...overrides,
   };
-}
-
-// kill --all uses listByPath(process.cwd()). We use a test sessionPath
-// so real sessions are never affected. Helper lists test sessions only.
-function testSessionHandles(): string[] {
-  return listByPath(TEST_SESSION_PATH).map(s => s.handle);
 }
 
 describe("kill", () => {

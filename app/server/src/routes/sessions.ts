@@ -1,7 +1,9 @@
 import { Hono, type Context } from 'hono'
+import { createMiddleware } from 'hono/factory'
 import { PENDING_SESSION_ID, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
-import { answerAgentSession, closeAgentSession, interruptAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, startAgentSession, YacoCommandError } from '../lib/agent'
+import { answerAgentSession, closeAgentSession, interruptAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, startAgentSession, type AgentSessionState } from '../lib/agent'
+import { YacoCommandError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
 import { invalidateSummaryCache, resolveSessionSummaries } from '../lib/session-summary'
@@ -14,10 +16,10 @@ import { requireJson } from '../middleware/json'
 import { buildContinuePrompt, TranscriptChanged } from '../lib/session-continue'
 import { fail } from '../lib/response'
 import { extractWorktreeSlug } from '../lib/worktree'
-import { isPathDescendantOrEqual } from '../lib/agent'
 import { emitRefresh } from '../lib/notify'
 import { watchChat } from '../lib/chat-watch'
 import { leaseLiveText, liveTextOf } from '../lib/live-text-lease'
+import { resolveProjectForPath } from 'yaco-cli/core/agent'
 import { readComposer } from 'yaco-cli/core/agent/composer'
 import { hasTypedInput, suggestedReply, suggestsReplies } from 'yaco-cli/core/agent/input-box'
 import type { LiveText } from 'yaco-cli/core/agent/live-text'
@@ -81,6 +83,17 @@ async function buildSessionsResponse(projectName: string | null): Promise<unknow
   return [...enriched, ...filteredShell.map(s => ({ ...s, summary: '' }))]
 }
 
+/** Gives the state of the agent session in the path: 400 for a name that is not valid, 404
+ *  when it has no state. */
+const withState = createMiddleware<{ Variables: { state: AgentSessionState } }>(async (c, next) => {
+  const handle = c.req.param('handle') ?? ''
+  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
+  const state = await readSessionState(handle)
+  if (!state) return fail(c, 404, `no agent session named "${handle}"`)
+  c.set('state', state)
+  await next()
+})
+
 app.get('/', async (c) => {
   const projectName = c.req.query('project') ?? null
   const key = projectName ?? ''
@@ -106,13 +119,7 @@ app.post('/start', requireJson, async (c) => {
   }
   try {
     const projects = await loadProjects()
-    // Use longest-prefix match for nested projects (e.g., /foo/bar over /foo)
-    let bestProject: typeof projects[number] | undefined
-    for (const item of projects) {
-      if (!isPathDescendantOrEqual(cwd, item.path)) continue
-      if (!bestProject || item.path.length > bestProject.path.length) bestProject = item
-    }
-    const project = bestProject?.name ?? cwd.replace(/\/+$/, '').split('/').pop() ?? 'unknown'
+    const project = resolveProjectForPath(cwd, projects)?.name ?? cwd.replace(/\/+$/, '').split('/').pop() ?? 'unknown'
 
     if (provider === 'shell') {
       const shellName = await startShellSession(cwd, project, name)
@@ -231,22 +238,16 @@ app.get('/:handle/chat', async (c) => {
 })
 
 /** What a message to the agent can name: its skills and commands, and their tokens. */
-app.get('/:handle/composer', async (c) => {
-  const handle = c.req.param('handle')
-  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
-  const state = await readSessionState(handle)
-  if (!state) return fail(c, 404, `no agent session named "${handle}"`)
+app.get('/:handle/composer', withState, async (c) => {
+  const { state } = c.var
   const composer = await readComposer(state.provider, state.sessionPath)
   return composer ? c.json(composer) : fail(c, 404, `${state.provider} has no composer`)
 })
 
 /** The files and folders below the working directory of the session: the agent resolves
  *  a path in a message from there. */
-app.get('/:handle/files', async (c) => {
-  const handle = c.req.param('handle')
-  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
-  const state = await readSessionState(handle)
-  if (!state) return fail(c, 404, `no agent session named "${handle}"`)
+app.get('/:handle/files', withState, async (c) => {
+  const { state } = c.var
   return c.json(await buildSearchIndex(state.sessionPath, false))
 })
 
@@ -287,14 +288,11 @@ app.post('/:handle/send', async (c) => {
 
 /** The reply that the TUI suggests in its empty input box, or null. It is only on the
  *  screen, so this costs one tmux process: ask for it seldom. */
-app.get('/:handle/suggestion', async (c) => {
-  const handle = c.req.param('handle')
-  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
-  const state = await readSessionState(handle)
-  if (!state) return fail(c, 404, `no agent session named "${handle}"`)
+app.get('/:handle/suggestion', withState, async (c) => {
+  const { state } = c.var
   if (state.status !== 'idle' || !suggestsReplies(state.provider)) return c.json({ text: null })
   try {
-    return c.json({ text: suggestedReply(await captureSessionScreen(handle), state.provider) })
+    return c.json({ text: suggestedReply(await captureSessionScreen(c.req.param('handle')), state.provider) })
   } catch (e) {
     return fail(c, 500, e instanceof Error ? e.message : String(e))
   }
@@ -302,14 +300,11 @@ app.get('/:handle/suggestion', async (c) => {
 
 /** What a `blocked` session asks, and whether Chat can answer it. The records of the hooks
  *  have the text and the screen says which one is open, so this costs one tmux process. */
-app.get('/:handle/prompt', async (c) => {
-  const handle = c.req.param('handle')
-  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
-  const state = await readSessionState(handle)
-  if (!state) return fail(c, 404, `no agent session named "${handle}"`)
+app.get('/:handle/prompt', withState, async (c) => {
+  const { state } = c.var
   if (state.status !== 'blocked') return c.json({ prompt: null })
   try {
-    return c.json({ prompt: await readPromptView(state, await captureSessionScreen(handle)) })
+    return c.json({ prompt: await readPromptView(state, await captureSessionScreen(c.req.param('handle'))) })
   } catch (e) {
     return fail(c, 500, e instanceof Error ? e.message : String(e))
   }
@@ -347,14 +342,11 @@ async function inputHeldAfterStop(handle: string, provider: string): Promise<boo
   }
 }
 
-app.post('/:handle/interrupt', async (c) => {
-  const handle = c.req.param('handle')
-  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
-  const state = await readSessionState(handle)
-  if (!state) return fail(c, 404, `no agent session named "${handle}"`)
+app.post('/:handle/interrupt', withState, async (c) => {
+  const { state } = c.var
   try {
-    const interrupted = await interruptAgentSession(handle)
-    return c.json({ inputHeld: interrupted && await inputHeldAfterStop(handle, state.provider) })
+    const interrupted = await interruptAgentSession(c.req.param('handle'))
+    return c.json({ inputHeld: interrupted && await inputHeldAfterStop(c.req.param('handle'), state.provider) })
   } catch (e) {
     return failKeys(c, e)
   }

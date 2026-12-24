@@ -1,16 +1,11 @@
 /** `yaco init <subcommand>` — initialize a YACO project.
  *
- *  Today the only subcommand is `links`, a strict port of
- *  agent-config/global/skills/init-all/scripts/init-symlinks.sh:
+ *  The only subcommand is `links`:
  *
  *      .agents/  -> .claude/      (Codex project-skills path)
  *      .codex/   -> .claude/      (Codex alt path)
  *      AGENTS.md -> CLAUDE.md     (Codex)
  *      GEMINI.md -> CLAUDE.md     (Gemini)
- *
- *  The shell helper warned-and-skipped when CLAUDE.md was missing or when
- *  a non-symlink already sat at a target path. This port hardens both
- *  paths:
  *
  *    • Missing CLAUDE.md is a hard precondition failure (ENV → exit 3),
  *      so callers can't silently end up with broken AGENTS.md / GEMINI.md
@@ -103,8 +98,7 @@ export function runInitLinks(cwd: string): InitLinksResult {
     );
   }
 
-  // The shell helper guaranteed .claude/ existed before symlinking into
-  // it. Mirror that so the resulting .agents/.codex symlinks resolve.
+  // The .agents/.codex symlinks must resolve.
   try {
     mkdirSync(join(root, ".claude"), { recursive: true });
   } catch (e) {

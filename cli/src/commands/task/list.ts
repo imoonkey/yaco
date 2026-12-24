@@ -12,43 +12,43 @@ import { dual } from "../../lib/core/render.ts";
 import {
   DEFAULT_WORKSET,
   readTaskList,
+  type State,
   type TaskGraph,
   type TaskWorksetFilter,
 } from "../../lib/core/task/index.ts";
 import { resolveRepoRoot } from "./paths.ts";
 
-export type TaskListWorkset = TaskWorksetFilter;
-
 interface ListOpts {
   json: boolean;
   repo?: string | boolean;
-  workset?: TaskListWorkset;
+  workset?: TaskWorksetFilter;
+  state?: State;
 }
 
 export async function runList(opts: ListOpts): Promise<Result<unknown>> {
   const result = await readTaskList({
     repoRoot: resolveRepoRoot(opts.repo),
     workset: opts.workset,
+    state: opts.state,
   });
   if (isErr(result)) return result;
 
   const { tasks, tasksPath, tasksFile } = result.value;
   const workset = opts.workset ?? DEFAULT_WORKSET;
+  const wanted = opts.state ? `${opts.state} tasks in ${workset} workset` : `${workset} tasks`;
   return dual(
     opts.json,
     { tasks, tasksPath, tasksFile },
-    () => renderText(tasks, workset, tasksPath),
+    () => renderText(tasks) || `(no ${wanted} in ${tasksPath})\n`,
   );
 }
 
-function renderText(tasks: TaskGraph, workset: TaskListWorkset, tasksPath: string): string {
+/** Empty when there are no tasks. */
+function renderText(tasks: TaskGraph): string {
   const ids = Object.keys(tasks);
-  if (ids.length === 0) return `(no ${workset} tasks in ${tasksPath})\n`;
-
   const widest = ids.reduce((m, id) => Math.max(m, id.length), 0);
-  const lines = ids.map((id) => {
+  return ids.map((id) => {
     const t = tasks[id]!;
-    return `${id.padEnd(widest)}  ${t.state.padEnd(9)}  ${t.title ?? ""}`;
-  });
-  return lines.join("\n") + "\n";
+    return `${id.padEnd(widest)}  ${t.state.padEnd(9)}  ${t.title ?? ""}\n`;
+  }).join("");
 }

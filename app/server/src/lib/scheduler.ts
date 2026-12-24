@@ -5,7 +5,7 @@ import { rmSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { isDue, readSchedules, schedulerTickFile } from 'yaco-cli/core/schedule'
-import { runYacoJson } from './agent'
+import { runYacoJson } from './yaco-cli'
 import { emitRefresh } from './notify'
 
 const MINUTE_MS = 60_000
@@ -26,7 +26,7 @@ async function touchTickFile(): Promise<void> {
 async function runDue(now: Date): Promise<void> {
   if (!(await readSchedules()).some((schedule) => isDue(schedule, now))) return
   try {
-    await runYacoJson(['schedule', 'run', '--due', now.toISOString(), '--json'], RUN_DUE_TIMEOUT_MS, 'schedule run')
+    await runYacoJson(['schedule', 'run', '--due', now.toISOString(), '--json'], RUN_DUE_TIMEOUT_MS)
   } finally {
     emitRefresh('sessions')
   }

@@ -317,10 +317,9 @@ export function isStale(handle: string): boolean {
  *
  * The sort is the CLI's session-order contract: this is the enumeration behind
  * `agent list`, `agent summaries`, and every `listByPath` caller, and a raw
- * directory read has no defined order — it differs between Bun and Node on the
- * same directory. Ordering is by code unit (plain `.sort()`, never
- * `localeCompare`) so the order is a property of the handles alone, not of the
- * runtime or the machine's locale.
+ * directory read has no defined order. Ordering is by code unit (plain
+ * `.sort()`, never `localeCompare`) so the order is a property of the handles
+ * alone, not of the machine's locale.
  */
 export function listStateHandles(): string[] {
   const dir = sessionsRoot();

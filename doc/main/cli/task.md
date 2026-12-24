@@ -26,11 +26,11 @@ locking, payload parsing, and the `--json` envelope.
 | `validation.ts` | `validateTypes`, `isAcceptCriteriaBlank` | Shape checks for a `set` payload. Throws `CliError(INVALID)`. |
 | `graph.ts` | `validateRefs`, `checkCycles`, `validateState`, `deriveMilestoneStates`, `hasChildren`, `childrenOf`, `validateGraph`, `collectParentChain` | Ref + cycle + state-guard checks, and the [milestone state derivation](#milestone-state-is-derived-not-stored). `validateGraph` collects **all** problems for the `validate` command. |
 | `read.ts` | `readTaskList` | The composed list read: explicit `repoRoot` in, `Promise<Result<{tasks, tasksPath, tasksFile}>>` out. `yaco task list` and `app/server`'s task GET are both adapters over it. See [Reading](#reading). |
-| `store.ts` | `loadTasks`, `saveTasks`, `loadTaskStore`, `saveTaskStore`, `resolveTasksPathForSessionPath`, `formatJson` | On-disk I/O; **the loads are asynchronous** (see [Reading](#reading)). Exported: `loadTasks`, `loadTaskStore`, `sourceForTask`, `sourceForNewTask`, `defaultTaskFileFor`, `defaultTaskFileForId`, `resolveTasksPathForSessionPath`, `formatJson`. Not exported: `saveTasks`, `saveTaskStore`. Directory stores recursively load descendant `tasks.json` files and remember each task's source file so updates write back to the owning file. A save replaces only the files whose content changed, each in one step (`replace-file.ts`): the readers take no lock. `resolveTasksPathForSessionPath` walks a session's `sessionPath` upward to the nearest project root (used by `yaco agent rename`). |
+| `store.ts` | `loadTasks`, `saveTasks`, `loadTaskStore`, `saveTaskStore`, `resolveTasksPathForSessionPath` | On-disk I/O; **the loads are asynchronous** (see [Reading](#reading)). Exported: `loadTasks`, `loadTaskStore`, `sourceForTask`, `sourceForNewTask`, `defaultTaskFileFor`, `defaultTaskFileForId`, `resolveTasksPathForSessionPath`. Not exported: `saveTasks`, `saveTaskStore`. Directory stores recursively load descendant `tasks.json` files and remember each task's source file so updates write back to the owning file. A save replaces only the files whose content changed, each in one step (`replace-file.ts`): the readers take no lock. `resolveTasksPathForSessionPath` walks a session's `sessionPath` upward to the nearest project root (used by `yaco agent rename`). |
 | `link.ts` | `mutateTaskAgentLink`, `applyAgentLink`, `rewriteTaskAgentHandle` | Locked attach/detach delta on `task.agents`, plus the handle-rewrite used by rename. See [`attach`/`detach`](#attach-id-handle--detach-id-handle) and [agents rewrite on rename](#agents-link-rewrite-on-rename). |
 | `archive.ts` | `collectDescendants`, `archiveTask` | Terminal-subtree collection and `workset=archive` marking. |
 | `lock.ts` | `acquireLock`, `withLock`, `describeLock`, `lockPathFor` | Lock directory + owner file. See [Locking](#locking). |
-| `index.ts` | Re-exports a selected **read** surface, not whole modules: all of `graph.ts`; `model.ts` minus `AGENT_HANDLE_RE`; `validation.ts` minus `isObject`/`Json`; `store.ts` minus `saveTasks`/`saveTaskStore`. `test/unit/export-audit.test.ts` pins the exact list | The published `yaco-cli/core/task`. Reads go through this barrel; a writer, the lock or a link mutation is imported from its own module by `cli/src/commands/task/*` — the export audit fails if one re-enters the barrel. |
+| `index.ts` | Re-exports a selected **read** surface, not whole modules: all of `graph.ts`; `model.ts` minus `AGENT_HANDLE_RE`; `validation.ts`; `store.ts` minus `saveTasks`/`saveTaskStore`. `test/unit/export-audit.test.ts` pins the exact list | The published `yaco-cli/core/task`. Reads go through this barrel; a writer, the lock or a link mutation is imported from its own module by `cli/src/commands/task/*` — the export audit fails if one re-enters the barrel. |
 
 ## Reading
 
@@ -173,11 +173,11 @@ object.
 
 - **New task**: the id has letters, digits, `.`, `_` and `-`, with a letter or digit first (`INVALID` for another one). It requires `title` and `description`. Seeded with `{parent: null, depends: [], state: "ready", workset: "active"}`, then merged with the payload, then `created` and `updated` set to `now`. A new child task is written to its parent's source file; a new top-level task is written to `.yaco/plan/tasks/<id>/tasks.json`.
 - **Update**: incoming `created` is dropped; everything else is merged. `updated` always refreshed.
-- `worktree: null` → field is deleted from the task (matches Python null-as-delete semantics). `blockReason: null` deletes the same way; an absent key still means "leave it alone".
+- `worktree: null` → field is deleted from the task. `blockReason: null` deletes the same way; an absent key still means "leave it alone".
 - **`blockReason` lives only alongside `state: "blocked"`** — the invariant `setStatus` keeps for agent sessions ([state-contract.md](state-contract.md)), for the same field. `set` enforces it on the write, so unblocking is ONE write: a payload that leaves the task in any other state drops the reason, including a task the [derivation](#milestone-state-is-derived-not-stored) rolled off `blocked` because it just gained a child. Rejecting the pair instead would make every caller that forgets a second write produce the contradiction. A reason named in the *same* payload as a non-blocked state is `INVALID` exit 1 rather than a silent drop — auto-clear only ever drops a value this write did not mention.
 - `set` is the only author of a leaf's `state` or of `blockReason`, so the invariant is **closed over a graph that satisfies both it and `milestoneRollup`**: no command can then produce a disagreement. Both halves are needed — a milestone recorded `blocked` on disk is already a rollup violation (a milestone never settles on `blocked`), and `archive`/`rm` save the whole normalized store, which would persist the derived non-blocked state beside the surviving reason. `set` is also the only *repairer*: `attach`/`detach` re-read the raw file and persist only the agents delta (the same scope milestone-state normalization has), so a legacy pair survives them and is cleared by `validate` + a sweep. -> See: [`validate`](#validate---id-id)
 - A payload carrying `agent` or `agents` is rejected (`INVALID` exit 1) — session links are mutated only through [`attach`/`detach`](#attach-id-handle--detach-id-handle).
-- Validation order (matches Python): leaf `acceptCriteria` non-blank → `validateRefs` → `validateState` → `checkCycles` → `deriveMilestoneStates` → save. `validateState` compares the payload against the task's **derived** state, so `set` on a milestone is a no-op when the value already matches and `INVALID` for anything else — see [Milestone state](#milestone-state-is-derived-not-stored).
+- Validation order: leaf `acceptCriteria` non-blank → `validateRefs` → `validateState` → `checkCycles` → `deriveMilestoneStates` → save. `validateState` compares the payload against the task's **derived** state, so `set` on a milestone is a no-op when the value already matches and `INVALID` for anything else — see [Milestone state](#milestone-state-is-derived-not-stored).
 - **State-edge stamping**: `set` snapshots every task's `state` before the **whole** mutation, then after `deriveMilestoneStates()` stamps `stateEnteredAt = now` on **every** task whose `state` changed — the edited task and every milestone the derivation moved, including one on a chain the edit left rather than joined. This is the durable task-state-edge generation key (`task_done|task_blocked:<proj>::<id>:<stateEnteredAt>`) the app's attention engine reads, so a derived milestone transition gets a stable generation.
 - **Gate**: a leaf that enters `done` needs a green gate and a clean tree when the working directory has `scripts/gate.sh` (-> See: [gate.md](gate.md)). The gate runs **before** the lock, on an application of the payload that is not saved, so a write of another task does not wait for it. Under the lock, the payload is applied again on a new read. When the state of the task changed between the two reads, the write is a `CONFLICT`.
 - After save, if the task has a `worktree` slug, an advisory check compares scope globs across siblings sharing the slug and emits a warning if the implied repo sets diverge. Warnings land under `data.warnings` (text mode: `warning: ...` on stderr).
@@ -369,23 +369,6 @@ Stale-lock handling:
 `describeLock(path)` is the read-only inspector — exported so the
 `validate` handler can attach the lock status to its response.
 
-## Differences vs the original Python script
-
-| Behaviour | Legacy Python (`update-tasks.py`) | TS (`yaco task`) |
-|-----------|-----------------------------------|-------------------|
-| Tasks storage | Hardcoded `<plan>/tasks.json` | Recursive `.yaco/plan/tasks/**/tasks.json` |
-| Archive behavior | Snapshot JSON under `<plan>/archive` | `workset=archive` on the terminal subtree |
-| Lock primitive | `fcntl.flock` on a single file | Rename to `<file>.lock.d` with its owner file |
-| Stale-lock detection | n/a (`flock` releases on process death) | PID + hostname check; cross-host never auto-broken |
-| `set` payload source | Positional JSON OR stdin | `--data` / `--stdin` / `--file` (exactly one); positional rejected |
-| `validate` command | n/a — checks happen during `set` | Whole-graph or `--id`-scoped report with structured `error.details` |
-| Output envelope | Plain text / stderr | `--json` envelope per the dispatcher contract |
-| Warnings key | stderr `advisory: ...` | `data.warnings: [...]` in `--json`; stderr `warning: ...` in text mode |
-
-Single task files still use the same two-space JSON format, but Python parity
-tests were removed because `workset` and recursive task files are now part of
-the canonical model.
-
 ## Tests
 
 - `cli/test/unit/core/task/{validation,graph,store,archive,lock,link}.test.ts` — pure unit coverage (`link.test.ts` covers idempotent attach/detach, last-detach key omission, legacy `agent` upgrade, concurrent attaches, and absent-`workset` preservation).
@@ -393,6 +376,6 @@ the canonical model.
 
 ## Consumers
 
-- `agent-config/global/skills/yaco-task/SKILL.md` now drives the `yaco task ...` surface directly (the legacy `update-tasks.py` was deleted in yc-cleanup-legacy).
+- `agent-config/global/skills/yaco-task/SKILL.md` drives the `yaco task ...` surface directly.
 - `agent-config/global/skills/orchestrate/SKILL.md` links a worker to its task with `yaco task attach <id> w-<id>` after dispatch; it no longer writes the legacy `agent` field through `yaco task set`.
 - Any other caller (`app/server`, etc.) should use the TS surface, either through the CLI envelope or the `yaco-cli/core/task` export. The web UI only displays links in v1, so no app-server attach/detach route exists.

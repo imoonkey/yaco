@@ -76,16 +76,13 @@ export const UPLOAD_SWEEP_INTERVAL_MS = 60 * 60_000
  *  (the CLI bounds a refresh at 90s). */
 export const YACO_AGENT_USAGE_TIMEOUT_MS = 120_000
 
-/** Timeout for `yaco agent start` command (ms) */
-export const YACO_AGENT_START_TIMEOUT_MS = 15_000
-
 /** Timeout for `yaco agent status --json` backfill (ms) */
 export const YACO_AGENT_STATUS_TIMEOUT_MS = 10_000
 
 /** Timeout for `yaco task <subcommand>` commands (ms).
  *  Must strictly EXCEED the CLI's task-lock timeout so that, under
  *  contention, the CLI emits its structured LOCK envelope before this
- *  server-side execFile kills the child — otherwise we'd swallow LOCK
+ *  server-side timer kills the child — otherwise we'd swallow LOCK
  *  into a generic 500. +5_000ms headroom covers fork/parse overhead. */
 export const YACO_TASK_COMMAND_TIMEOUT_MS = DEFAULT_TASK_LOCK_TIMEOUT_MS + 5_000
 
@@ -98,9 +95,6 @@ export const SSE_HEARTBEAT_MS = 30_000
 /** Sentinel value for sessions that haven't received a first prompt */
 export const PENDING_SESSION_ID = 'pending:awaiting-first-prompt'
 
-/** node-pty scrollback buffer cap (bytes) */
-export const PTY_MAX_BUFFER_SIZE = 200_000
-
 /** Voice upload size limit (20 MB) */
 export const VOICE_MAX_UPLOAD_BYTES = 20_000_000
 
@@ -108,11 +102,6 @@ export const VOICE_MAX_UPLOAD_BYTES = 20_000_000
  *  Caps formatter input before any model call; ~8k chars stays within the
  *  formatter's 2048-token output budget. */
 export const VOICE_MAX_TRANSCRIPT_CHARS = 8_000
-
-/** Max filePath length (chars) accepted by POST /api/voice/format.
- *  Bounds the only caller-controlled value embedded in the formatter prompt;
- *  real repo-relative paths are far shorter. */
-export const VOICE_MAX_FILEPATH_CHARS = 256
 
 /** Max text (chars) accepted by POST /api/voice/speak, and the cap re-applied to
  *  the spoken paraphrase before synthesis. Must exceed the carried notice

@@ -3,9 +3,7 @@
 > Last updated: 2026-12-24 (worktree-skill-slim)
 
 The `worktree` area provisions, merges, and cleans up git worktrees keyed
-by task slug. It is a pure-TypeScript port of the three legacy shell helpers
-`worktree-{create,merge,cleanup}.sh` (deleted in yc-cleanup-legacy),
-preserving their behavior verbatim except where noted.
+by task slug.
 
 The pure library lives under `cli/src/lib/core/worktree/`; CLI handlers in
 `cli/src/commands/worktree/` wrap it with the `--json` envelope and strict
@@ -82,7 +80,7 @@ imports `WORKTREES_DIR` from `paths/project.ts`, so that file (and its
 change would have broken the app's worktree-status reader silently. The app's
 git-status aggregation (dirty / ahead-behind, async + batched, safe-defaulting
 on git failure) is generic git and stays in the app — only the convention is
-shared; `getWorktreeStatus(es)`'s `{active, dirty, branch, ahead, behind}` shape
+shared; `getWorktreeStatuses`'s `{active, dirty, branch, ahead, behind}` shape
 and `app/ui` are unchanged.
 
 ### `create <slug>`

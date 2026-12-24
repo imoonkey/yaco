@@ -13,15 +13,14 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { basename, dirname, join, resolve } from "node:path";
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
+import { replaceFile } from "../../lib/core/replace-file.ts";
 import {
   formatStatus,
   parseStatus,
@@ -51,7 +50,6 @@ export interface WaitOptions {
   timeoutMs: number;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
-  silent?: boolean;
 }
 
 // ─── Path helpers ───────────────────────────────────────────────────────────
@@ -97,14 +95,19 @@ export function resolveBundle(dirArg: string | undefined): string {
     }
     return dir;
   }
-  for (let dir = process.cwd(); ; dir = dirname(dir)) {
-    if (existsSync(statusPath(dir))) return dir;
-    if (dir === dirname(dir)) break;
-  }
+  const nearest = nearestBundle();
+  if (nearest) return nearest;
   throw new CliError(
     ErrCode.NOT_FOUND,
     "not inside an alignment bundle (no discussion/status.txt found walking up from cwd)",
   );
+}
+
+function nearestBundle(): string | null {
+  for (let dir = process.cwd(); ; dir = dirname(dir)) {
+    if (existsSync(statusPath(dir))) return dir;
+    if (dir === dirname(dir)) return null;
+  }
 }
 
 function rejectFilePath(path: string): string {
@@ -123,11 +126,7 @@ function rejectFilePath(path: string): string {
  *  `ERROR` outcome (exit 2), not a dispatcher `NOT_FOUND` — the waiter keeps the
  *  poll-era contract that an absent bundle is an alignment ERROR. */
 export function resolveWaitBundle(dirArg: string | undefined): string {
-  if (dirArg !== undefined) return rejectFilePath(resolve(dirArg));
-  for (let dir = process.cwd(); ; dir = dirname(dir)) {
-    if (existsSync(statusPath(dir))) return dir;
-    if (dir === dirname(dir)) return process.cwd();
-  }
+  return dirArg !== undefined ? rejectFilePath(resolve(dirArg)) : nearestBundle() ?? process.cwd();
 }
 
 // ─── status.txt (single writer, atomic) ─────────────────────────────────────
@@ -148,9 +147,7 @@ export function readStatus(bundle: string): Status {
 export function writeStatus(bundle: string, status: Status): void {
   const path = statusPath(bundle);
   mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp`;
-  writeFileSync(tmp, formatStatus(status) + "\n", "utf-8");
-  renameSync(tmp, path);
+  replaceFile(path, formatStatus(status) + "\n");
 }
 
 export function initBundle(dir: string, first: Role): Status {
@@ -217,9 +214,7 @@ export function openTurn(bundle: string, role: Role, turnSeq: number): OpenTurn 
   }
   const turn: OpenTurn = { turnSeq, role, baseHash: hashFinal(bundle) };
   mkdirSync(alignDir(bundle), { recursive: true });
-  const tmp = `${turnPath(bundle)}.tmp`;
-  writeFileSync(tmp, JSON.stringify(turn), "utf-8");
-  renameSync(tmp, turnPath(bundle));
+  replaceFile(turnPath(bundle), JSON.stringify(turn));
   return turn;
 }
 
@@ -255,7 +250,7 @@ export async function waitForTurn(opts: WaitOptions): Promise<WaitOutcome> {
   const now = opts.now ?? (() => Date.now());
   const sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const start = now();
-  const log = makeLogger(opts.bundle, opts.silent === true);
+  const log = makeLogger(opts.bundle);
   log(`wait start: role=${opts.role} interval=${opts.intervalMs}ms timeout=${opts.timeoutMs}ms`);
 
   let prev = "";
@@ -284,25 +279,18 @@ export async function waitForTurn(opts: WaitOptions): Promise<WaitOutcome> {
 }
 
 function readStatusOrNull(bundle: string): Status | null {
-  const path = statusPath(bundle);
-  if (!existsSync(path)) return null;
   try {
-    return parseStatus(readFileSync(path, "utf-8").split(/\r?\n/, 1)[0] ?? "");
+    return readStatus(bundle);
   } catch {
     return null;
   }
 }
 
-function makeLogger(bundle: string, silent: boolean): (msg: string) => void {
-  if (silent) return () => {};
+function makeLogger(bundle: string): (msg: string) => void {
   const logPath = join(discussionDir(bundle), "wait.log");
-  let initialized = false;
   return (msg: string) => {
     try {
-      if (!initialized) {
-        mkdirSync(dirname(logPath), { recursive: true });
-        initialized = true;
-      }
+      mkdirSync(dirname(logPath), { recursive: true });
       appendFileSync(logPath, `[${new Date().toISOString()}] ${msg}\n`, "utf-8");
     } catch {
       // best-effort; never block the wait loop on a log write

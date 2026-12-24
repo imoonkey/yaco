@@ -6,9 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const yaco = vi.hoisted(() => vi.fn())
-vi.mock('../../lib/agent', async (original) => ({ ...await original<typeof import('../../lib/agent')>(), runYacoJson: yaco, readStateFiles: async () => [] }))
+vi.mock('../../lib/agent', async (original) => ({ ...await original<typeof import('../../lib/agent')>(), readStateFiles: async () => [] }))
+vi.mock('../../lib/yaco-cli', async (original) => ({ ...await original<typeof import('../../lib/yaco-cli')>(), runYacoJson: yaco }))
 
-import { YacoCommandError } from '../../lib/agent'
+import { YacoCommandError } from '../../lib/yaco-cli'
 import { scheduleRoutes } from '../schedules'
 
 const originalHome = process.env.YACO_HOME

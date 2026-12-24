@@ -13,7 +13,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { originsDir } from "../paths/yaco-home.ts";
-import { PENDING_SESSION_ID, type SpawnedBy } from "./model.ts";
+import { isResolvedSessionId, type SpawnedBy } from "./model.ts";
 
 export interface OriginRecord {
   sessionId: string;
@@ -28,12 +28,8 @@ export interface OriginRecord {
  *  the reads overlap, narrow enough that one chunk's synchronous tail is short. */
 const READ_CONCURRENCY = 8;
 
-function isSpawnedBy(value: unknown): value is SpawnedBy {
+export function isSpawnedBy(value: unknown): value is SpawnedBy {
   return value === "user:web" || value === "user:terminal" || value === "agent";
-}
-
-export function isResolvedSessionId(sessionId: string | undefined | null): sessionId is string {
-  return Boolean(sessionId && sessionId !== PENDING_SESSION_ID);
 }
 
 export function originPathForSessionId(sessionId: string): string | null {

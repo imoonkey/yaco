@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { formatJson, loadTaskStore, loadTasks, validateGraph } from "../../../../src/lib/core/task/index.ts";
+import { loadTaskStore, loadTasks, validateGraph } from "../../../../src/lib/core/task/index.ts";
 import { saveTaskStore, saveTasks } from "../../../../src/lib/core/task/store.ts";
 
 function tmp(): string {
@@ -18,7 +18,7 @@ function tmp(): string {
 
 function writeGraph(path: string, graph: Record<string, unknown>): void {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, formatJson(graph));
+  writeFileSync(path, JSON.stringify(graph));
 }
 
 const task = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -49,19 +49,6 @@ describe("loadTasks / saveTasks", () => {
     expect(body).toContain('\n  "x": {');
     expect(body).toContain('\n    "parent": null,');
     expect(body).toContain('\n    "depends": [],');
-  });
-
-  it("emits empty list as [] inline, list-of-1 multi-line — matches Python", () => {
-    expect(formatJson({ a: [], b: ["one"] }))
-      .toBe(
-        `{
-  "a": [],
-  "b": [
-    "one"
-  ]
-}
-`,
-      );
   });
 
   it("returns {} for a missing file", async () => {

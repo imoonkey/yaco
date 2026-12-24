@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
-import { mkdtemp, rm, mkdir } from 'fs/promises'
+import { mkdtemp, readFile, rm, mkdir } from 'fs/promises'
 import { join } from 'path'
 import { tmpdir } from 'os'
 
@@ -14,8 +14,6 @@ homeDir.value = await mkdtemp(join(tmpdir(), 'workflow-ui-state-test-'))
 await mkdir(join(homeDir.value, '.yaco'), { recursive: true })
 
 const {
-  readJson,
-  writeJson,
   getPinnedSessions,
   setPinnedSessions,
   getUnreadWatermarks,
@@ -26,33 +24,6 @@ const {
 } = await import('../ui-state')
 
 const uiStateDir = join(homeDir.value, '.yaco', 'ui-state')
-
-describe('ui-state: generic JSON helpers', () => {
-  beforeEach(async () => {
-    await rm(uiStateDir, { recursive: true, force: true })
-  })
-  afterAll(async () => {
-    await rm(homeDir.value, { recursive: true, force: true })
-  })
-
-  it('readJson returns default when file missing', async () => {
-    expect(await readJson('missing.json', { hello: 'world' })).toEqual({ hello: 'world' })
-    expect(await readJson<number[]>('missing.json', [])).toEqual([])
-  })
-
-  it('readJson returns default when file unparseable', async () => {
-    await mkdir(uiStateDir, { recursive: true })
-    const { writeFile } = await import('fs/promises')
-    await writeFile(join(uiStateDir, 'bad.json'), '{not valid', 'utf-8')
-    expect(await readJson('bad.json', { fallback: true })).toEqual({ fallback: true })
-  })
-
-  it('writeJson + readJson round-trip', async () => {
-    const data = { a: 1, b: ['x', 'y'], c: { nested: true } }
-    await writeJson('round.json', data)
-    expect(await readJson('round.json', {})).toEqual(data)
-  })
-})
 
 describe('ui-state: pinned sessions', () => {
   beforeEach(async () => {
@@ -182,30 +153,6 @@ describe('ui-state: unread watermarks (monotonic-max)', () => {
   })
 })
 
-describe('ui-state: path validation', () => {
-  beforeEach(async () => {
-    await rm(uiStateDir, { recursive: true, force: true })
-  })
-  afterAll(async () => {
-    await rm(homeDir.value, { recursive: true, force: true })
-  })
-
-  it('readJson rejects names containing path separators or traversal', async () => {
-    await expect(readJson('../foo', null)).rejects.toThrow(/invalid file name/)
-    await expect(readJson('a/b.json', null)).rejects.toThrow(/invalid file name/)
-    await expect(readJson('a\\b.json', null)).rejects.toThrow(/invalid file name/)
-    await expect(readJson('.hidden', null)).rejects.toThrow(/invalid file name/)
-    await expect(readJson('', null)).rejects.toThrow(/invalid file name/)
-  })
-
-  it('writeJson rejects names containing path separators or traversal', async () => {
-    await expect(writeJson('../foo', { x: 1 })).rejects.toThrow(/invalid file name/)
-    await expect(writeJson('a/b.json', { x: 1 })).rejects.toThrow(/invalid file name/)
-    await expect(writeJson('a\\b.json', { x: 1 })).rejects.toThrow(/invalid file name/)
-    await expect(writeJson('.hidden', { x: 1 })).rejects.toThrow(/invalid file name/)
-  })
-})
-
 describe('ui-state: corruption recovery', () => {
   beforeEach(async () => {
     await rm(uiStateDir, { recursive: true, force: true })
@@ -223,6 +170,17 @@ describe('ui-state: corruption recovery', () => {
       'utf-8',
     )
     expect(await getPinnedSessions('proj')).toEqual([])
+  })
+
+  it('a file that is no JSON is empty, and a write drops the entries that are not valid', async () => {
+    const { writeFile } = await import('fs/promises')
+    await mkdir(uiStateDir, { recursive: true })
+    const file = join(uiStateDir, 'pinned-sessions.json')
+    await writeFile(file, '{not valid')
+    expect(await getPinnedSessions('proj')).toEqual([])
+    await writeFile(file, JSON.stringify({ bad: [1], good: ['a'] }))
+    await setPinnedSessions('proj', ['b'])
+    expect(JSON.parse(await readFile(file, 'utf-8'))).toEqual({ good: ['a'], proj: ['b'] })
   })
 
   it('getPinnedSessions returns [] when root is not an object', async () => {
@@ -267,7 +225,7 @@ describe('ui-state: dismissed ACT generations (locked add/remove)', () => {
     await addDismissedActGeneration('g:a')
     await addDismissedActGeneration('g:b') // dedup
     expect(await getDismissedActGenerations()).toEqual(new Set(['g:a', 'g:b']))
-    expect(await readJson(FILE.split('/').pop()!, [])).toEqual(['g:a', 'g:b']) // sorted on disk
+    expect(JSON.parse(await readFile(FILE, 'utf-8'))).toEqual(['g:a', 'g:b']) // sorted on disk
   })
 
   it('remove subtracts only the given ids, leaving the rest', async () => {

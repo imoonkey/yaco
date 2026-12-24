@@ -72,6 +72,9 @@ ok-result that reaches text mode without a `{text}`/`{help}` envelope as an
 that forgets to branch through `dual` fails loudly instead of silently dumping a
 compact JSON blob — the old behavior the read-surface pass removed.
 
+**Closed pipe.** `main()` handles `EPIPE` for all commands. A closed stdout ends the
+command without output; a closed stderr loses the messages and nothing else.
+
 ## Area inventory (today)
 
 Twelve top-level areas: `agent` · `task` · `worktree` · `schedule` · `project` · `align` ·

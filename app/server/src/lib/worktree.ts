@@ -202,26 +202,6 @@ async function dirtyFlags(repo: string, paths: string[]): Promise<boolean[]> {
   return Promise.all(reads)
 }
 
-/** Resolve the working-tree status (dirty + ahead/behind vs main) of a single
- *  registered worktree. The caller guarantees `absPath` is a live worktree.
- *  `branchCounts` (from `branchAheadBehind`) saves the per-worktree rev-list;
- *  a branch not in it (detached HEAD) is counted from the worktree. */
-export async function worktreeStatus(
-  absPath: string,
-  branch: string,
-  branchCounts: ReadonlyMap<string, AheadBehind> = new Map(),
-  knownDirty?: boolean,
-  repo = absPath,
-): Promise<WorktreeStatus> {
-  const [dirty, aheadBehind] = await Promise.all([
-    knownDirty ?? readDirty(repo, absPath),
-    branchCounts.get(branch) ?? git(repo, absPath, ['rev-list', '--count', '--left-right', `main...HEAD`])
-      .then(parseAheadBehind)
-      .catch(() => ({ ahead: 0, behind: 0 })),
-  ])
-  return { active: true, dirty, branch, ...aheadBehind }
-}
-
 /** Status of many live worktrees of one repo, in order. Ahead/behind is always
  *  current; `dirty` is reused, for longer when the repo has many worktrees. */
 export async function worktreeStatuses(
@@ -232,18 +212,13 @@ export async function worktreeStatuses(
     branchAheadBehind(primaryRoot),
     dirtyFlags(primaryRoot, worktrees.map(w => w.path)),
   ])
-  return Promise.all(worktrees.map((w, i) => worktreeStatus(w.path, w.branch, branchCounts, dirty[i], primaryRoot)))
-}
-
-/** Resolve worktree status for a single slug within a project */
-export async function getWorktreeStatus(projectPath: string, slug: string): Promise<WorktreeStatus> {
-  const dir = worktreePath(projectPath, slug)
-  const branch = worktreeBranch(slug)
-  if (!existsSync(dir)) return inactive(branch)
-
-  const registered = registeredPaths(await listRegisteredWorktrees(projectPath))
-  if (!isRegistered(dir, registered)) return inactive(branch)
-  return worktreeStatus(dir, branch)
+  return Promise.all(worktrees.map(async ({ path, branch }, i) => {
+    // A detached HEAD is no local branch: count from the worktree.
+    const aheadBehind = branchCounts.get(branch) ?? await git(primaryRoot, path, ['rev-list', '--count', '--left-right', 'main...HEAD'])
+      .then(parseAheadBehind)
+      .catch(() => ({ ahead: 0, behind: 0 }))
+    return { active: true, dirty: dirty[i], branch, ...aheadBehind }
+  }))
 }
 
 /** Extract the first path segment below a project's resolved worktree container. */

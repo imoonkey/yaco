@@ -1,6 +1,6 @@
 /** Agent lifecycle: install the wrapper script and merge provider hook configs.
  *
- *  Hooks are now wired directly at the TS entry point — provider configs point
+ *  Hooks are wired directly at the TS entry point — provider configs point
  *  at `yaco agent hook-event <Event>`, which reads stdin JSON and updates the
  *  state file. The only shell artifact is `agent-wrapper.sh`, which has to be
  *  shell so its EXIT trap fires even if the tmux pane dies abruptly (the design
@@ -12,23 +12,16 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, chmodSync, unlinkSync, rmdirSync } from "fs";
 import { join } from "path";
-import { homedir } from "os";
 import { randomUUID } from "crypto";
 import { parse as parseToml } from "smol-toml";
 import { packagedAssetPath, yacoExecutable } from "../../../package-root.ts";
 import { getYacoHome, agentWrapperPath } from "../paths/yaco-home.ts";
 import { isLiveTextCommand, LIVE_TEXT_COMMAND } from "./live-text.ts";
 import { getProvider } from "./providers/index.ts";
+import { userHome } from "./providers/provider-home.ts";
 import { shellEscape } from "./providers/shell-escape.ts";
 import { replaceFile } from "../replace-file.ts";
 import { CliError, ErrCode } from "../errors.ts";
-
-/** Honor $HOME at call time. Bun's os.homedir() caches at process start,
- *  which breaks tests that swap HOME between invocations. */
-function userHome(): string {
-  const env = process.env["HOME"];
-  return env && env.length > 0 ? env : homedir();
-}
 
 // Marker comment to identify yaco-managed hook entries.
 const HOOK_MARKER = "yaco-agent-hook";
@@ -44,24 +37,11 @@ function hookCommand(event: string): string {
   return `${yacoExecutable()} agent hook-event ${event}`;
 }
 
-/** The on-disk agent-wrapper.sh shipped inside this package.
- *
- *  There is no fallback chain any more. There used to be one — explicit
- *  `repoRoot`, then `$YACO_REPO_ROOT`, then `git rev-parse --show-toplevel`,
- *  then cwd — because a Bun-compiled binary served its modules from a virtual
- *  filesystem, so the packaged path named something that existed nowhere and
- *  only a nearby checkout could supply the wrapper. Every layout the package
- *  now ships in has a real package root, so the chain's every rung was a way to
- *  read a *different* checkout's wrapper than the one being run. */
-function packagedAgentWrapperPath(): string {
-  return packagedAssetPath("scripts", "agent-wrapper.sh");
-}
-
 /** Read the agent-wrapper.sh body shipped with this package; INTERNAL when the
  *  install is missing it. A missing packaged asset is a broken install, not a
  *  case to recover from silently. */
 export function readAgentWrapperScript(): string {
-  const path = packagedAgentWrapperPath();
+  const path = packagedAssetPath("scripts", "agent-wrapper.sh");
   if (!existsSync(path)) {
     throw new CliError(
       ErrCode.INTERNAL,
@@ -234,10 +214,6 @@ function isYacoOwnedGroup(group: any): boolean {
   if (group?.matcher === HOOK_MARKER) return true;
   if (!Array.isArray(group?.hooks)) return false;
   return group.hooks.some((h: any) => isYacoHookCommand(h?.command));
-}
-
-function hasYacoHook(hookGroups: unknown[]): boolean {
-  return hookGroups.some((g) => isYacoOwnedGroup(g));
 }
 
 // ---------------------------------------------------------------------------
@@ -640,21 +616,12 @@ export function ensureHooks(provider: string): boolean {
  *  yaco binary the wrapper's crash path needs (`YACO_BIN`) is propagated into the
  *  tmux session env by `createSession`, not baked into this command — a leading
  *  `VAR=val` token would be exec'd by tmux as a (non-existent) program. */
-export function buildWrappedCommand(handle: string, createdAt: string, command: string, startupDelaySeconds = 0): string {
-  const delayedCommand = startupDelaySeconds > 0
-    ? `bash -lc 'sleep ${startupDelaySeconds}; exec "$@"' _ ${command}`
-    : command;
-  return `bash ${shellEscape(agentWrapperPath())} "${handle}" "${createdAt}" ${delayedCommand}`;
+export function buildWrappedCommand(handle: string, createdAt: string, command: string): string {
+  return `bash ${shellEscape(agentWrapperPath())} "${handle}" "${createdAt}" ${command}`;
 }
 
 export {
   HOOK_MARKER,
   CLAUDE_HOOK_EVENTS,
-  CODEX_HOOK_EVENTS,
-  TOOL_SCOPED_EVENTS,
-  hasYacoHook,
-  isYacoHookCommand,
-  yacoHookGroup,
-  yacoToolHookGroup,
   hookCommand,
 };

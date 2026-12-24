@@ -27,34 +27,18 @@
  *  has already been rekeyed returns an empty plan.
  */
 
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-
-import {
-  readProjects,
-  type Project,
-} from "../paths/index.ts";
+import { readProjects, type Project } from "../paths/index.ts";
+import { normalizePath } from "../paths/project-registry.ts";
 import { updateProjects } from "./registry.ts";
-import { stateDir } from "../agent/session-state.ts";
+import { listStateHandles, readState, statePath, updateState } from "../agent/session-state.ts";
 import { getProvider, listProviders } from "../agent/providers/index.ts";
 import type {
   ProjectMoveInputs,
   ProviderMovePlan,
 } from "../agent/providers/types.ts";
-import {
-  normalizePath,
-  translatePath,
-  type MatchMode,
-} from "./match.ts";
+import { translatePath, type MatchMode } from "./match.ts";
 
-export { isPathOrChild, normalizePath, resolveMoveArg, translatePath, type MatchMode } from "./match.ts";
-
-/** Shared move inputs: identical to the provider-facing `ProjectMoveInputs`,
- *  so the orchestrator forwards them to each adapter verbatim. */
-export type MoveInputs = ProjectMoveInputs;
-
-export interface SessionPlanItem {
+interface SessionPlanItem {
   /** Absolute path to the JSON state file. */
   file: string;
   /** Handle (filename without `.json`). */
@@ -63,7 +47,7 @@ export interface SessionPlanItem {
   newSessionPath: string;
 }
 
-export interface RegistryPlanItem {
+interface RegistryPlanItem {
   id: string;
   oldPath: string;
   newPath: string;
@@ -79,7 +63,7 @@ export interface MovePlan {
   providers: ProviderMovePlan[];
 }
 
-export interface MoveCounts {
+interface MoveCounts {
   sessions: number;
   registry: number;
   /** Flat provider rewrite counts (e.g. `claudeProjects`, `codexSessions`).
@@ -90,12 +74,12 @@ export interface MoveCounts {
 }
 
 /** One row of the move command's count table. */
-export interface MoveCountRow {
+interface MoveCountRow {
   label: string;
   count: number;
 }
 
-export function emptyCounts(): MoveCounts {
+function emptyCounts(): MoveCounts {
   const counts: MoveCounts = { sessions: 0, registry: 0 };
   for (const provider of listProviders()) {
     for (const row of provider.projectMove?.countRows ?? []) {
@@ -131,40 +115,18 @@ export function moveCountRows(counts: MoveCounts): MoveCountRow[] {
   return rows;
 }
 
-/** Directory entries, ascending. Sorted at the read because the plan rows built
- *  from it are the command's output: `project move --json` and the dry-run
- *  report list them in this order, and a raw directory read leaves that order
- *  undefined. By code unit, so it is a property of the names alone. */
-function safeReaddir(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  try {
-    return readdirSync(dir).sort();
-  } catch {
-    return [];
-  }
-}
-
 // --- planners (pure: no fs writes) ---------------------------------------
 
-function planSessions(inputs: MoveInputs): SessionPlanItem[] {
-  const dir = stateDir();
+function planSessions(inputs: ProjectMoveInputs): SessionPlanItem[] {
   const items: SessionPlanItem[] = [];
-  for (const file of safeReaddir(dir)) {
-    if (!file.endsWith(".json")) continue;
-    const abs = join(dir, file);
-    let parsed: { sessionPath?: unknown };
-    try {
-      parsed = JSON.parse(readFileSync(abs, "utf-8"));
-    } catch {
-      continue;
-    }
-    const sp = parsed.sessionPath;
+  for (const handle of listStateHandles()) {
+    const sp: unknown = readState(handle)?.sessionPath;
     if (typeof sp !== "string") continue;
     const next = translatePath(sp, inputs.oldPath, inputs.newPath, inputs.mode);
     if (next === null || next === sp) continue;
     items.push({
-      file: abs,
-      handle: file.slice(0, -5),
+      file: statePath(handle),
+      handle,
       oldSessionPath: sp,
       newSessionPath: next,
     });
@@ -172,7 +134,7 @@ function planSessions(inputs: MoveInputs): SessionPlanItem[] {
   return items;
 }
 
-function planRegistry(inputs: MoveInputs): RegistryPlanItem[] {
+function planRegistry(inputs: ProjectMoveInputs): RegistryPlanItem[] {
   let projects: Project[];
   try {
     projects = readProjects();
@@ -192,7 +154,7 @@ function planRegistry(inputs: MoveInputs): RegistryPlanItem[] {
 
 /** Collect each provider's opaque move plan. The orchestrator only iterates
  *  the registry; it does not know any provider's storage schema. */
-function planProviders(inputs: MoveInputs): ProviderMovePlan[] {
+function planProviders(inputs: ProjectMoveInputs): ProviderMovePlan[] {
   const plans: ProviderMovePlan[] = [];
   for (const provider of listProviders()) {
     const plan = provider.projectMove?.plan(inputs);
@@ -203,7 +165,7 @@ function planProviders(inputs: MoveInputs): ProviderMovePlan[] {
 
 // --- planMove + applyPlan -----------------------------------------------
 
-export function planMove(inputs: MoveInputs): MovePlan {
+export function planMove(inputs: ProjectMoveInputs): MovePlan {
   return {
     oldPath: normalizePath(inputs.oldPath),
     newPath: normalizePath(inputs.newPath),
@@ -217,7 +179,9 @@ export function planMove(inputs: MoveInputs): MovePlan {
 export function applyPlan(plan: MovePlan): MoveCounts {
   const counts = emptyCounts();
   for (const item of plan.sessions) {
-    rewriteJsonField(item.file, "sessionPath", item.oldSessionPath, item.newSessionPath);
+    const state = readState(item.handle);
+    // Null for a session that another process moved meanwhile: that one stays as it is.
+    if (state) updateState(state, (current) => (current.sessionPath === item.oldSessionPath ? { ...current, sessionPath: item.newSessionPath } : null));
     counts.sessions += 1;
   }
   if (plan.registry.length > 0) {
@@ -253,24 +217,4 @@ export function renderProviderSections(plan: MovePlan): string[] {
     lines.push(...provider.projectMove.renderText(providerPlan));
   }
   return lines;
-}
-
-function rewriteJsonField(
-  file: string,
-  field: string,
-  oldValue: string,
-  newValue: string,
-): void {
-  const raw = readFileSync(file, "utf-8");
-  const data = JSON.parse(raw) as Record<string, unknown>;
-  if (data[field] !== oldValue) {
-    // Concurrent edit raced us — bail out silently rather than overwriting
-    // unrelated state. The next `yaco project move` invocation will pick it
-    // up if it still matches.
-    return;
-  }
-  data[field] = newValue;
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(data));
-  renameSync(tmp, file);
 }

@@ -168,7 +168,8 @@ export class FakeSession {
     return {
       piece: (delta, final = false) => {
         text += delta
-        execFileSync('sh', ['-c', LIVE_TEXT_COMMAND], {
+        // `cat` takes the input also when the hook ends without a read of it.
+        execFileSync('sh', ['-c', `cat | { ${LIVE_TEXT_COMMAND}; }`], {
           input: JSON.stringify({ session_id: this.sessionId, prompt_id: turn, hook_event_name: 'MessageDisplay', message_id: id, index: index++, final, delta }),
           env: { ...process.env, YACO_HOME: requireEphemeralHome(), CLAUDE_CODE_SESSION_ID: this.sessionId },
         })

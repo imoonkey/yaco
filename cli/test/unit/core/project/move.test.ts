@@ -25,7 +25,7 @@ import {
   applyPlan,
   planMove,
   type MovePlan,
-} from "../../../../src/lib/core/project/index.ts";
+} from "../../../../src/lib/core/project/move.ts";
 import type {
   ClaudeProjectPlanItem,
   CodexConfigPlanItem,

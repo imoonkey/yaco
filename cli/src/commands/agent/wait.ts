@@ -11,8 +11,7 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import {
   parseByteOffset,
   parseTimeoutMs,
-  waitForAgentCompletion,
-  type AgentCompletionResult,
+  requireCursorValue,
   type WaitOrigin,
 } from "./output.ts";
 
@@ -23,14 +22,6 @@ export interface WaitArgs {
   handle: string;
   origin: WaitOrigin;
   timeoutMs?: number;
-}
-
-/** A `--cursor` value must be present, non-empty, and not flag-like. */
-function requireCursorValue(value: string | undefined): string {
-  if (value === undefined || value === "" || value.startsWith("-")) {
-    throw new CliError(ErrCode.USAGE, `${WAIT_USAGE} (--cursor requires a value)`);
-  }
-  return value;
 }
 
 /** Strict parse: exactly one handle and exactly one origin. `--from-start` and
@@ -47,8 +38,8 @@ export function parseWaitArgs(args: string[]): WaitArgs {
     const arg = args[i]!;
     if (arg === "--json") continue; // envelope mode is the dispatcher's concern
     if (arg === "--from-start") { fromStart = true; continue; }
-    if (arg === "--cursor") { cursor = requireCursorValue(args[++i]); continue; }
-    if (arg.startsWith("--cursor=")) { cursor = requireCursorValue(arg.slice("--cursor=".length)); continue; }
+    if (arg === "--cursor") { cursor = requireCursorValue(WAIT_USAGE, args[++i]); continue; }
+    if (arg.startsWith("--cursor=")) { cursor = requireCursorValue(WAIT_USAGE, arg.slice("--cursor=".length)); continue; }
     if (arg === "--offset") { offset = parseByteOffset(args[++i]); continue; }
     if (arg.startsWith("--offset=")) { offset = parseByteOffset(arg.slice("--offset=".length)); continue; }
     if (arg === "--timeout-ms") { timeoutMs = parseTimeoutMs(args[++i]); continue; }
@@ -78,8 +69,4 @@ export function parseWaitArgs(args: string[]): WaitArgs {
     );
   }
   return { handle, origin: { kind: "cursor", token: cursor, offset }, timeoutMs };
-}
-
-export async function runWait(args: WaitArgs): Promise<AgentCompletionResult> {
-  return waitForAgentCompletion(args.handle, args.origin, { timeoutMs: args.timeoutMs });
 }

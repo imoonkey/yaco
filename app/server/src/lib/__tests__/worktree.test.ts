@@ -14,10 +14,8 @@ vi.mock('fs', () => ({
 
 import {
   extractWorktreeSlug,
-  getWorktreeStatus,
   getWorktreeStatuses,
   listRegisteredWorktrees,
-  worktreeStatus,
   worktreeStatuses,
 } from '../worktree'
 
@@ -58,13 +56,17 @@ describe('extractWorktreeSlug', () => {
   })
 })
 
-// --- getWorktreeStatus ---
+// --- getWorktreeStatuses of one task ---
 
-describe('getWorktreeStatus', () => {
+describe('getWorktreeStatuses of one task', () => {
+  const statusOf = async (project: string, slug: string) =>
+    (await getWorktreeStatuses(project, { task: { worktree: slug } })).get(slug)!
+
   it('returns inactive status when worktree directory does not exist', async () => {
     existsSyncMock.mockReturnValue(false)
+    execFileMock.mockImplementation((_cmd: string, _args: string[], _opts: unknown, cb: Function) => cb(null, '', ''))
 
-    const result = await getWorktreeStatus('/project', 'my-task')
+    const result = await statusOf('/project', 'my-task')
 
     expect(result).toEqual({
       active: false,
@@ -73,7 +75,6 @@ describe('getWorktreeStatus', () => {
       ahead: 0,
       behind: 0,
     })
-    expect(execFileMock).not.toHaveBeenCalled()
   })
 
   it('returns inactive when directory exists but is not a registered worktree', async () => {
@@ -82,10 +83,10 @@ describe('getWorktreeStatus', () => {
       if (args[0] === 'worktree') {
         // git worktree list output does NOT include the leftover path
         cb(null, 'worktree /project\nHEAD abc\nbranch refs/heads/main\n\n', '')
-      }
+      } else cb(new Error('no main'))
     })
 
-    const result = await getWorktreeStatus('/project', 'leftover')
+    const result = await statusOf('/project', 'leftover')
 
     expect(result).toEqual({
       active: false,
@@ -103,9 +104,10 @@ describe('getWorktreeStatus', () => {
         cb(null, 'worktree /project\nHEAD abc\n\nworktree /project/.yaco/worktrees/feat\nHEAD def\n\n', '')
       } else if (args[0] === 'status') cb(null, '', '')
       else if (args[0] === 'rev-list') cb(null, '2\t5\n', '')
+      else cb(new Error('no main'))
     })
 
-    const result = await getWorktreeStatus('/project', 'feat')
+    const result = await statusOf('/project', 'feat')
 
     expect(result).toEqual({
       active: true,
@@ -123,9 +125,10 @@ describe('getWorktreeStatus', () => {
         cb(null, 'worktree /project\n\nworktree /project/.yaco/worktrees/dirty-task\n\n', '')
       } else if (args[0] === 'status') cb(null, ' M src/index.ts\n', '')
       else if (args[0] === 'rev-list') cb(null, '0\t0\n', '')
+      else cb(new Error('no main'))
     })
 
-    const result = await getWorktreeStatus('/project', 'dirty-task')
+    const result = await statusOf('/project', 'dirty-task')
 
     expect(result.active).toBe(true)
     expect(result.dirty).toBe(true)
@@ -138,9 +141,10 @@ describe('getWorktreeStatus', () => {
         cb(null, 'worktree /project\n\nworktree /project/.yaco/worktrees/fail-status\n\n', '')
       } else if (args[0] === 'status') cb(new Error('git failed'))
       else if (args[0] === 'rev-list') cb(null, '0\t1\n', '')
+      else cb(new Error('no main'))
     })
 
-    const result = await getWorktreeStatus('/project', 'fail-status')
+    const result = await statusOf('/project', 'fail-status')
 
     expect(result).toEqual({
       active: true,
@@ -158,9 +162,10 @@ describe('getWorktreeStatus', () => {
         cb(null, 'worktree /project\n\nworktree /project/.yaco/worktrees/no-main\n\n', '')
       } else if (args[0] === 'status') cb(null, '', '')
       else if (args[0] === 'rev-list') cb(new Error('no main branch'))
+      else cb(new Error('no main'))
     })
 
-    const result = await getWorktreeStatus('/project', 'no-main')
+    const result = await statusOf('/project', 'no-main')
 
     expect(result).toEqual({
       active: true,
@@ -178,9 +183,10 @@ describe('getWorktreeStatus', () => {
         cb(null, 'worktree /project\n\nworktree /project/.yaco/worktrees/parse-test\n\n', '')
       } else if (args[0] === 'status') cb(null, '', '')
       else if (args[0] === 'rev-list') cb(null, '10\t3\n', '')
+      else cb(new Error('no main'))
     })
 
-    const result = await getWorktreeStatus('/project', 'parse-test')
+    const result = await statusOf('/project', 'parse-test')
 
     expect(result.behind).toBe(10)
     expect(result.ahead).toBe(3)
@@ -196,12 +202,13 @@ describe('getWorktreeStatus', () => {
       }
     })
 
-    await getWorktreeStatus('/my/project', 'slug')
+    await statusOf('/my/project', 'slug')
 
     // First call (worktree list) uses project root as cwd
     expect(execFileMock.mock.calls[0][2].cwd).toBe('/my/project')
     // Subsequent calls (status, rev-list) use the worktree path as cwd
     for (const call of execFileMock.mock.calls.slice(1)) {
+      if (call[1][0] === 'for-each-ref') continue // It reads the branches of the project.
       expect(call[2].cwd).toBe('/my/project/.yaco/worktrees/slug')
     }
   })
@@ -213,7 +220,7 @@ describe('getWorktreeStatus', () => {
       cb(null, 'worktree /project\n\n', '')
     })
 
-    const result = await getWorktreeStatus('/project', 'broken')
+    const result = await statusOf('/project', 'broken')
 
     expect(result).toEqual({
       active: false,
@@ -278,43 +285,6 @@ describe('listRegisteredWorktrees', () => {
     })
 
     expect(await listRegisteredWorktrees('/nope')).toEqual([])
-  })
-})
-
-// --- worktreeStatus ---
-
-describe('worktreeStatus', () => {
-  it('reports dirty + ahead/behind from git status and rev-list', async () => {
-    execFileMock.mockImplementation((_cmd: string, args: string[], _opts: unknown, cb: Function) => {
-      if (args[0] === 'status') cb(null, ' M src/index.ts\n', '')
-      else if (args[0] === 'rev-list') cb(null, '3\t4\n', '')
-    })
-
-    const result = await worktreeStatus('/repo/.yaco/worktrees/x', 'task/x')
-
-    expect(result).toEqual({ active: true, dirty: true, branch: 'task/x', ahead: 4, behind: 3 })
-  })
-
-  it('defaults to clean 0/0 when both git calls fail', async () => {
-    execFileMock.mockImplementation((_cmd: string, _args: string[], _opts: unknown, cb: Function) => {
-      cb(new Error('git failed'))
-    })
-
-    const result = await worktreeStatus('/x', 'task/x')
-
-    expect(result).toEqual({ active: true, dirty: false, branch: 'task/x', ahead: 0, behind: 0 })
-  })
-
-  it('runs git in the worktree path', async () => {
-    execFileMock.mockImplementation((_cmd: string, _args: string[], _opts: unknown, cb: Function) => {
-      cb(null, '', '')
-    })
-
-    await worktreeStatus('/repo/.yaco/worktrees/x', 'task/x')
-
-    for (const call of execFileMock.mock.calls) {
-      expect(call[2].cwd).toBe('/repo/.yaco/worktrees/x')
-    }
   })
 })
 

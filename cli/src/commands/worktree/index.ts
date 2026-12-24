@@ -14,9 +14,10 @@
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
+import { dual } from "../../lib/core/render.ts";
+import { createWorktree } from "../../lib/core/worktree/create.ts";
+import { mergeWorktree } from "../../lib/core/worktree/merge.ts";
 import { runCleanup, runCleanupMerged } from "./cleanup.ts";
-import { runCreate } from "./create.ts";
-import { runMerge } from "./merge.ts";
 
 const HELP = `yaco worktree — create, merge, and clean up git worktrees per task slug
 
@@ -195,8 +196,12 @@ export function handleWorktree(
   }
 
   switch (sub) {
-    case "create":
-      return runCreate(slug, { json, base: parsed.flags.base });
+    case "create": {
+      const result = createWorktree(slug, { base: parsed.flags.base });
+      return dual(json, result, () =>
+        `${result.reused ? "reused" : "created"} worktree '${result.slug}' at ${result.path} (${result.branch})\n`,
+      );
+    }
     case "merge": {
       const mode = parsed.flags.mode;
       if (mode !== undefined && mode !== "pr" && mode !== "local") {
@@ -205,15 +210,14 @@ export function handleWorktree(
           `--mode must be 'pr' or 'local' (got '${mode}')`,
         );
       }
-      return runMerge(slug, { json, mode, base: parsed.flags.base });
-    }
-    case "cleanup":
-      return runCleanup(slug, { json, force: parsed.flags.force });
-    default:
-      // Unreachable — ALLOWED_FLAGS gates the sub name above.
-      throw new CliError(
-        ErrCode.USAGE,
-        `unknown subcommand: worktree ${sub}. Run \`yaco worktree --help\`.`,
+      const result = mergeWorktree(slug, { mode, base: parsed.flags.base });
+      return dual(json, result, () =>
+        result.mode === "pr"
+          ? `opened PR for '${result.slug}': ${result.url}\n`
+          : `merged ${result.branch} into ${result.base}\n`,
       );
+    }
+    default: // cleanup: ALLOWED_FLAGS has no other name.
+      return runCleanup(slug, { json, force: parsed.flags.force });
   }
 }
