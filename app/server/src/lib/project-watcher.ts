@@ -12,6 +12,8 @@ import { notifyAttentionSessionChange, notifyAttentionTaskChange } from './atten
 import { ensureYacoHome, projectsFile as yacoProjectsFile, schedulesFile, TASKS_DIR, WORKTREES_DIR } from 'yaco-cli/core/paths'
 
 const DEBOUNCE_MS = 200
+/** The longest time that steady changes can hold back a signal. */
+const MAX_DEBOUNCE_MS = 1_000
 /** How often to retry arming the sessions-dir watcher when the dir is absent at
  *  startup (the agent runtime creates it on first session — without re-arming,
  *  the change-driven engine would have a cold-start blind spot, R3). */
@@ -33,7 +35,7 @@ const projectWatchers = new Map<string, TreeWatcher>()
 // arm's flag and a quick unwatch/re-watch can't leave the project unwatched.
 const armGeneration = new Map<string, number>()
 let armSeq = 0
-const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const debounceTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; since: number }>()
 const projectIgnores = new Map<string, Ignore | null>()
 const sessionPathCache = new Map<string, string>()
 
@@ -143,11 +145,14 @@ function routeChange(filename: string): string | null {
 
 function debouncedEmit(channel: string): void {
   const existing = debounceTimers.get(channel)
-  if (existing) clearTimeout(existing)
-  debounceTimers.set(channel, setTimeout(() => {
+  if (existing) clearTimeout(existing.timer)
+  const now = performance.now()
+  const since = existing?.since ?? now
+  const timer = setTimeout(() => {
     debounceTimers.delete(channel)
     emitRefresh(channel)
-  }, DEBOUNCE_MS))
+  }, Math.min(DEBOUNCE_MS, since + MAX_DEBOUNCE_MS - now))
+  debounceTimers.set(channel, { timer, since })
 }
 
 async function readSessionPath(stateFile: string): Promise<string | null> {
@@ -412,7 +417,7 @@ export function stopProjectWatchers(): void {
   watchedWorktrees.length = 0
   for (const w of projectWatchers.values()) w.close()
   projectWatchers.clear()
-  for (const timer of debounceTimers.values()) clearTimeout(timer)
+  for (const { timer } of debounceTimers.values()) clearTimeout(timer)
   debounceTimers.clear()
   projectIgnores.clear()
   sessionPathCache.clear()

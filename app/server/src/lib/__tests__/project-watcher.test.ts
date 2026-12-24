@@ -166,6 +166,21 @@ describe('project-watcher agent session refreshes', () => {
     await vi.waitFor(() => expect(mock.emitCalls).toContain(channel), { timeout: 2000 })
   })
 
+  it('emits one refresh for a short burst, and does not wait for the end of steady writes', async () => {
+    await startProjectWatchers(mock.projects)
+    const signals = (): number => mock.emitCalls.filter(channel => channel === 'filetree').length
+    const writeFor = async (ms: number): Promise<void> => {
+      for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) writeFileSync(join(projectDir, 'file'), 'x')
+    }
+
+    await writeFor(200)
+    await sleep(500)
+    expect(signals()).toBe(1)
+
+    await writeFor(1500)
+    expect(signals()).toBeGreaterThan(1)
+  })
+
   it('emits no tasks refresh for the lock of a task file', async () => {
     const lock = join(projectDir, '.yaco/plan/tasks/inbox/tasks.json.lock.d')
     mkdirSync(join(projectDir, '.yaco/plan/tasks/inbox'), { recursive: true })

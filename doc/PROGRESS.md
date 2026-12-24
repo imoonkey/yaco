@@ -2,6 +2,7 @@
 
 - On Linux the server sets one inotify watch for each folder. For 29 projects: about 12,000 watches (before 77,700), 14 MB of heap (before 237 MB), and a scan of 1 to 2 s at the start (before 8 to 13 s).
 - **Fix:** after a folder was moved or deleted, some folders gave no live refresh until a restart. A worktree that is made again at the same path refreshes again.
+- **Fix:** a file that is written without a pause held back all refreshes until it stopped. A refresh now comes after 1 s at the latest.
 - macOS keeps chokidar.
 - -> See: [libs.md](main/app/backend/libs.md#tree-watcherts)
 

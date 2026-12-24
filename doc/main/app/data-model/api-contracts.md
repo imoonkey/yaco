@@ -78,7 +78,7 @@ On EventSource reconnect (`open` event), all registered refresh callbacks fire t
 | `projects.json` change | `projects` | project-watcher.ts |
 | Provider log append, a tool call that starts or ends, or a piece of a reply, while a Chat reads the session | event `chat` | chat-watch.ts |
 
-Project-watcher filesystem events (`filetree`, `git`, `projects`) are debounced at 200ms. A `.yaco/plan/tasks/**` write emits both `filetree` (explorer) and the dedicated `tasks` channel; the Task Graph / Gantt / detail views subscribe to `tasks` only, so unrelated file writes don't refetch the (large) task payload.
+Project-watcher filesystem events (`filetree`, `git`, `projects`) are debounced at 200ms, at most 1s after the first event. A `.yaco/plan/tasks/**` write emits both `filetree` (explorer) and the dedicated `tasks` channel; the Task Graph / Gantt / detail views subscribe to `tasks` only, so unrelated file writes don't refetch the (large) task payload.
 
 ## Polling Fallbacks
 
