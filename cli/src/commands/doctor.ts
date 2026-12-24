@@ -35,7 +35,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
 import { listSkillNames, PACKAGE_ROOT, PACKAGED_SKILLS_DIR, packagedAssetPath, packageVersion } from "../package-root.ts";
-import { which } from "../lib/core/which.ts";
+import { isExecutable, which } from "../lib/core/which.ts";
 import { ok, type Result } from "../lib/core/result.ts";
 import { CliError, ErrCode } from "../lib/core/errors.ts";
 import { emit } from "../lib/core/json.ts";
@@ -108,17 +108,6 @@ function fail(name: string, detail: string): CheckResult {
 }
 function skip(name: string, detail: string): CheckResult {
   return { name, status: "skip", detail };
-}
-
-function isExecutable(path: string): boolean {
-  try {
-    const st = statSync(path);
-    if (!st.isFile()) return false;
-    // mode bit 0o111 — executable for at least one of {user, group, other}.
-    return (st.mode & 0o111) !== 0;
-  } catch {
-    return false;
-  }
 }
 
 /** `binary` (stable check name): the `yaco` that a user and the skills run. The
