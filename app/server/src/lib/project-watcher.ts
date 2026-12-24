@@ -1,6 +1,6 @@
 import { watch, existsSync, type FSWatcher, type Stats } from 'fs'
 import { readFile, readdir } from 'fs/promises'
-import { join, relative, sep } from 'path'
+import { basename, dirname, join, relative, sep } from 'path'
 import chokidar from 'chokidar'
 import type { FSWatcher as ChokidarWatcher } from 'chokidar'
 import type { Ignore } from 'ignore'
@@ -10,7 +10,7 @@ import { getProjectGitignore, clearGitignoreCache } from './gitignore'
 import { AGENT_SESSIONS_DIR } from './constants'
 import { isPathDescendantOrEqual } from './agent'
 import { notifyAttentionSessionChange, notifyAttentionTaskChange } from './attention-runtime'
-import { projectsFile as yacoProjectsFile, TASKS_DIR, WORKTREES_DIR } from 'yaco-cli/core/paths'
+import { ensureYacoHome, projectsFile as yacoProjectsFile, TASKS_DIR, WORKTREES_DIR } from 'yaco-cli/core/paths'
 
 const DEBOUNCE_MS = 200
 /** How often to retry arming the sessions-dir watcher when the dir is absent at
@@ -206,17 +206,22 @@ async function handleGlobalSessionChange(filename: string): Promise<void> {
   }
 }
 
+/** Watch the directory, not the file: each change replaces the file by a rename, and a
+ *  watcher of the file would stay on the old one. */
 function watchProjectsFile(): void {
   const projectsFile = yacoProjectsFile()
-  if (existsSync(projectsFile)) {
-    try {
-      const watcher = watch(projectsFile, () => debouncedEmit('projects'))
-      watcher.on('error', (err) => {
-        console.warn(`[project-watcher] projects.json watcher error:`, err)
-      })
-      globalWatchers.push(watcher)
-    } catch (e) { console.warn(`[project-watcher] failed to watch projects.json:`, e) }
-  }
+  const name = basename(projectsFile)
+  try {
+    ensureYacoHome()
+    const watcher = watch(dirname(projectsFile), (_event, filename) => {
+      // macOS can leave the name out.
+      if (!filename || String(filename) === name) debouncedEmit('projects')
+    })
+    watcher.on('error', (err) => {
+      console.warn(`[project-watcher] projects.json watcher error:`, err)
+    })
+    globalWatchers.push(watcher)
+  } catch (e) { console.warn(`[project-watcher] failed to watch projects.json:`, e) }
 }
 
 async function watchAgentSessionsDir(): Promise<void> {

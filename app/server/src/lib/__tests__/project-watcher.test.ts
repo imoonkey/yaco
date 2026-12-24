@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdirSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { mkdtemp } from 'fs/promises'
 import { tmpdir } from 'os'
 import { isAbsolute, join, relative, sep } from 'path'
@@ -118,6 +118,21 @@ describe('project-watcher agent session refreshes', () => {
     await vi.waitFor(() => {
       expect(mock.emitCalls).toContain('sessions')
     }, { timeout: 3000 })
+  })
+
+  it('emits a projects refresh each time a rename replaces projects.json', async () => {
+    vi.stubEnv('YACO_HOME', projectDir)
+    try {
+      await startProjectWatchers([])
+      for (const round of [1, 2]) {
+        mock.emitCalls = []
+        writeFileSync(join(projectDir, 'projects.json.tmp'), `[${round}]`)
+        renameSync(join(projectDir, 'projects.json.tmp'), join(projectDir, 'projects.json'))
+        await vi.waitFor(() => expect(mock.emitCalls).toContain('projects'), { timeout: 2000 })
+      }
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('emits a dedicated tasks refresh when a .yaco/plan/tasks file changes', async () => {

@@ -1,3 +1,8 @@
+## 2026-12-24: Projects that are added at the same time all stay
+
+- **Fix:** each `yaco project add` read the whole list and wrote it again, so of several at the same time one could be lost although each one said ok. All changes of `projects.json` now hold a lock: `add`, `remove`, `move`, `yaco install`, and the new `yaco project reorder`.
+- The app server removes and reorders projects through the CLI, as it adds them.
+
 ## 2026-12-24: No blank page after a deploy
 
 - **Fix:** a page that was open during a deploy went blank at the first switch from Chat to Terminal: the file of the terminal had a new name, and the error removed the app. The page now loads itself again and opens the terminal; the draft stays.

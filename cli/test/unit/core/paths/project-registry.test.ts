@@ -7,11 +7,10 @@ import { join } from "node:path";
 
 import { CliError, ErrCode } from "../../../../src/lib/core/errors.ts";
 import {
-  addProject,
   projectsRegistryPath,
   readProjects,
-  writeProjects,
 } from "../../../../src/lib/core/paths/project-registry.ts";
+import { addProject, updateProjects } from "../../../../src/lib/core/project/registry.ts";
 
 const ORIGINAL = process.env["YACO_HOME"];
 const TMP_ROOTS: string[] = [];
@@ -45,8 +44,8 @@ describe("project-registry", () => {
     expect(readProjects()).toEqual([]);
   });
 
-  it("writeProjects creates YACO_HOME and persists records as {id, path}", () => {
-    writeProjects([{ name: "alpha", path: "/repos/alpha" }]);
+  it("updateProjects creates YACO_HOME and persists records as {id, path}", () => {
+    updateProjects(() => [{ name: "alpha", path: "/repos/alpha" }]);
     const raw = readFileSync(projectsRegistryPath(), "utf-8");
     expect(JSON.parse(raw)).toEqual([{ id: "alpha", path: "/repos/alpha" }]);
   });
@@ -61,7 +60,7 @@ describe("project-registry", () => {
   });
 
   it("normalizes trailing slashes and preserves root path", () => {
-    writeProjects([
+    updateProjects(() => [
       { name: "root", path: "/" },
       { name: "trail", path: "/x/y///" },
     ]);
@@ -77,7 +76,7 @@ describe("project-registry", () => {
       { name: "two", path: "/p2" },
       { name: "three", path: "/p3" },
     ];
-    writeProjects(projects);
+    updateProjects(() => projects);
     expect(readProjects()).toEqual(projects);
     expect(existsSync(projectsRegistryPath())).toBe(true);
   });

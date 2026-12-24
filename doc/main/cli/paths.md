@@ -13,8 +13,8 @@ exports map).
 |------|---------|-------|
 | `yaco-home.ts` | `getYacoHome`, `projectsFile`, `sessionsDir`, `uiStateDir`, `shellSessionsDir`, `uploadsDir`, `channelsDir`, `channelScopeDir`, `projectEventsFile`, `webPushFile`, `agentWrapperPath` | Runtime root + canonical helpers |
 | `project.ts` | `PLAN_DIR`, `TASKS_DIR`, `WORKTREES_DIR`, `resolveDocsDir(repoRoot)` | The fixed project layout (repo-relative constants) + the doc-folder probe |
-| `project-registry.ts` | `readProjects`, `writeProjects`, `addProject`, `removeProject`, `projectsRegistryPath`, `ensureYacoHome` | Sync I/O + validated add/remove behavior for `${YACO_HOME}/projects.json` |
-| `index.ts` | Re-exports the public surface | Always import through this barrel. Published as `yaco-cli/core/paths`; the registry writers are exported on purpose — the app server is the CLI's peer on `projects.json`, not a reader of it. -> See: [exports.md](exports.md) |
+| `project-registry.ts` | `readProjects`, `projectsRegistryPath`, `ensureYacoHome` | The read of `${YACO_HOME}/projects.json`. The writers are in `core/project/registry.ts` |
+| `index.ts` | Re-exports the public surface | Always import through this barrel. Published as `yaco-cli/core/paths`. It has no writer. -> See: [exports.md](exports.md) |
 
 ## Resolution rules
 
@@ -32,13 +32,19 @@ exports map).
 - Project identity lives only in `~/.yaco/projects.json`.
 - `agentWrapperPath()` returns `${YACO_HOME}/agent-wrapper.sh`. `yaco install` writes the managed wrapper there. `yaco agent hooks install` / `ensureHooks` refreshes it from `cli/scripts/agent-wrapper.sh` when a source checkout is discoverable, but a compiled `yaco` launched from another project cwd can reuse the installed wrapper without source access. The legacy `hookV2ScriptPath`/`wrapper-v2.sh` helpers were retired in yc-agent-subcommand.
 - `readProjects()` returns `[]` for a missing registry and normalizes on-disk
-  `{id, path}` records to `{name, path}`. `addProject()` validates a URL-safe
+  `{id, path}` records to `{name, path}`.
+- **Each change of the registry holds a lock** (`core/project/registry.ts`,
+  `projects.json.lock.d`): it reads the whole list and writes it again, so without
+  one the later of two changes would drop what the other one added. `add`,
+  `remove`, `reorder`, `move` and `yaco install` go through it. The lock waits with a
+  blocking sleep, so the app server changes the registry through the CLI.
+- `addProject()` validates a URL-safe
   name (not bare `.`/`..`, no whitespace), an absolute existing directory, a
   unique name, and a unique canonical path (`resolve()` plus `realpath` when
   possible) before storing. The home directory itself is rejected (`INVALID`,
   `path must not be the home directory`): its `.yaco/` would sit on top of the
   runtime home. `removeProject()` removes by name only and throws
-  `NOT_FOUND` when missing.
+  `NOT_FOUND` when missing. `reorderProjects()` needs each name once (`INVALID`).
 
 ## Loader neutrality
 
@@ -57,7 +63,7 @@ parity:
 ```
 yaco paths runtime [--json]                       # YACO_HOME + helpers under it
 yaco paths project [--json] [--repo <path>]       # fixed .yaco/ layout + docs/, absolute
-yaco project list|add|remove [--json]             # project registry surface
+yaco project list|add|remove|reorder [--json]     # project registry surface
 yaco project current [--json]                     # cwd → owning registered project
 ```
 
@@ -68,7 +74,7 @@ yaco project current [--json]                     # cwd → owning registered pr
   - It follows the dispatcher's `--json` envelope: `{ok:false, error:{code, message}}` on stderr, stdout empty.
 - `yaco project list --json` returns `{projects, projectsFile}`. `add` returns
   `{project, projectsFile}` and `remove` returns `{removed:true, project,
-  projectsFile}` on success, and both use the shared registry validation
+  projectsFile}` on success, `reorder <name>...` returns `{projects}`, and all use the shared registry validation
   above for `INVALID`, `CONFLICT`, and `NOT_FOUND` failures.
 - `yaco project current` resolves the cwd back to its owning registered project
   via `findProjectForCwd` (`cli/src/lib/core/project/find-cwd.ts`): it
@@ -84,8 +90,7 @@ End-to-end shape is locked in by `test/unit/core/paths/paths-cli.test.ts`.
 
 ## Consumers
 
-- `app/server/src/lib/projects.ts` — `readProjects`, `writeProjects`,
-  `addProject`, `removeProject`, `ensureYacoHome`
+- `app/server/src/lib/projects.ts` — `readProjects`, `ensureYacoHome`
 - `app/server/src/lib/constants.ts` — `sessionsDir`
 - `app/server/src/lib/terminal.ts` — `shellSessionsDir`
 - `app/server/src/lib/uploads.ts` — `uploadsDir`

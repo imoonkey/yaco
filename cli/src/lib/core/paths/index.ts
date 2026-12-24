@@ -32,9 +32,6 @@ export {
   ensureYacoHome,
   projectsRegistryPath,
   readProjects,
-  writeProjects,
-  addProject,
-  removeProject,
   type Project,
   type ProjectRecord,
 } from "./project-registry.ts";

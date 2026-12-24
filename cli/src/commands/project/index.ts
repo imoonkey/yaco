@@ -5,9 +5,10 @@
  *    current
  *    add    <name> <absolute-path>
  *    remove <name>
+ *    reorder <name>...
  *    move   <old-path> <new-path> [--prefix] [--dry-run] [--force]
  *
- *  `list`/`add`/`remove` are the conventional registry surface over
+ *  `list`/`add`/`remove`/`reorder` are the conventional registry surface over
  *  ${YACO_HOME}/projects.json. `move` rekeys cwd-indexed metadata in yaco
  *  sessions, the yaco project registry, `~/.claude/projects/`,
  *  `~/.codex/sessions/`, and `~/.codex/config.toml` after the operator has
@@ -20,6 +21,7 @@ import { runList } from "./list.ts";
 import { runCurrent } from "./current.ts";
 import { runAdd } from "./add.ts";
 import { runRemove } from "./remove.ts";
+import { runReorder } from "./reorder.ts";
 import { runMove } from "./move.ts";
 
 const HELP = `yaco project — operations on registered YACO projects
@@ -29,6 +31,7 @@ Usage:
   yaco project current
   yaco project add <name> <absolute-path>
   yaco project remove <name>
+  yaco project reorder <name>...
   yaco project move <old-path> <new-path> [options]
   yaco project --help
 
@@ -39,6 +42,7 @@ Subcommands:
   add     Register <name> -> <absolute-path>. Validates a URL-safe name and an
           absolute existing directory; rejects duplicate names and paths.
   remove  Unregister a project by name.
+  reorder Put the projects in this order. It must name each project once.
   move    Rekey project metadata (yaco sessions + registry, ~/.claude/projects,
           ~/.codex/sessions, ~/.codex/config.toml) after the operator has
           moved the project on disk from <old-path> to <new-path>. Does NOT
@@ -53,6 +57,8 @@ Flags for 'move':
                 <old-path> must not exist). Use only when the operator
                 knows the on-disk state.
   --json        Emit the {ok,data}/{ok,error} envelope
+
+All that follows a standalone \`--\` is a name or a path, not a flag.
 `;
 
 interface ParsedSub {
@@ -70,6 +76,7 @@ function parseSub(argv: string[], sub: string): ParsedSub {
   const out: ParsedSub = { positional: [], flags: { json: false } };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
+    if (arg === "--") { out.positional.push(...argv.slice(i + 1)); break; }
     if (arg === "--help" || arg === "-h") { out.flags.help = true; continue; }
     if (arg === "--json") { out.flags.json = true; continue; }
     if (arg === "--prefix" || arg === "--dry-run" || arg === "--force") {
@@ -132,6 +139,12 @@ export function handleProject(
         throw new CliError(ErrCode.USAGE, `yaco project remove <name>`);
       }
       return runRemove(parsed.positional[0]!, { json });
+
+    case "reorder":
+      if (parsed.positional.length === 0) {
+        throw new CliError(ErrCode.USAGE, `yaco project reorder <name>...`);
+      }
+      return runReorder(parsed.positional, { json });
 
     case "move":
       if (parsed.positional.length !== 2) {
