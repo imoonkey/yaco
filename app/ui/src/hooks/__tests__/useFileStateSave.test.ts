@@ -105,4 +105,24 @@ describe('useFileState save', () => {
     expect(bodies).toEqual([{ content: 'mine' }])
     expect(result.current.files['a.ts'].status).toBe('clean')
   })
+
+  it.each([
+    { name: 'unchanged', revision: 10, status: 'dirty', sent: [{ content: 'mine', baseRevision: 10 }] },
+    { name: 'changed', revision: 12, status: 'conflict', sent: [] },
+  ])('restores a draft over a file that is $name on disk', async ({ revision, status, sent }) => {
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') bodies.push(JSON.parse(String(init.body)))
+      const body = init?.method === 'PUT' ? { revision: 13 } : { content: 'disk', revision }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
+    }))
+    const drafts = { '/repo/proj': { 'a.ts': { draft: 'mine', baseRevision: 10, viewportLine: 1, updatedAt: 1 } } }
+    const openTabs = { current: ['a.ts'] }
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, drafts, openTabs.current, openTabs))
+    await waitFor(() => expect(result.current.files['a.ts'].serverRevision).toBe(revision))
+    expect(result.current.files['a.ts']).toMatchObject({ status, draft: 'mine', baseRevision: 10 })
+
+    await act(async () => { await result.current.save('a.ts', 'mine') })
+    expect(bodies).toEqual(sent)
+  })
 })
