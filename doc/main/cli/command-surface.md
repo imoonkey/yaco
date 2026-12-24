@@ -1,6 +1,6 @@
 # Command Surface Matrix
 
-> Last updated: 2026-12-24 (`schedule`)
+> Last updated: 2026-12-24 (`agent history --grep`)
 
 The canonical map of the `yaco` command surface. The CLI is consumed by AI
 agents as much as by humans, so the surface is organized into CRUD-shaped
@@ -25,6 +25,7 @@ Outside the grid — the agent commands that are not CRUD-shaped:
 - **agent**: `account list [provider] | save <provider> | use <provider> <name>` — saved subscription logins per provider (claude, codex) in `${YACO_HOME}/accounts/<provider>/<name>.json`. A profile is the provider's own credential material, copied as-is. The name is the login's email (the account id when there is no email), with `~<id prefix>` added when a different account already holds that name. `save` saves the live login to its own profile. `agent usage` without `--account` does the same when the login has changed, except in the first 30 seconds after the change, when a sign-in can still be in progress. `use` does the same first, then makes `<name>` live; it also takes a unique prefix of a name. The switch is always manual.
 - **agent**: `mark-crashed` — internal, called by the wrapper EXIT trap (not a user command): generation/sentinel-guarded rewrite of a session state file to `crashed` + `exitCode`. See [state-contract.md](state-contract.md#crash-contract-fail-closed-crashed-tombstone).
 
+- **agent history**: live and ended sessions of a project, or with `--all` of each registered one (`project` in the row). `--since` takes a UTC date, a time with its zone, or an age (`7d`, `12h`). `--grep <text>` keeps the sessions with that text in a message, in any case, and adds `match` (`{messages, index, role, types, text}`: how many messages, then the last one of a person or the agent, else of a tool); `--limit` then counts the sessions found. The session that asks is left out. It reads each log in the window, about 1 GB in a second or two, so give `--since` with `--all`. Text mode shows UTC times and says when older sessions are left out. `agent messages <id>` reads one. The app calls the shared read without these additions.
 - **agent flags**: a subcommand refuses a flag that it does not have with `USAGE`. `agent start` and the text of `agent send`, after the name, pass it on.
 
 A worktree is a git object, so YACO adds **no** worktree read command: `git
