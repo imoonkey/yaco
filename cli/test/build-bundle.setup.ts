@@ -18,6 +18,7 @@
  *  suite that spawns tmux and git.
  */
 import { spawnSync } from "node:child_process";
+import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,7 +29,10 @@ export default function buildTestInputs(): void {
   // goes through `npm run` because that is what puts the hoisted `esbuild` on
   // PATH — this workspace has no `node_modules/.bin` of its own.
   run("agent-config/", process.execPath, [join(CLI_DIR, "scripts", "sync-agent-config.mjs")]);
-  run("dist/yaco.mjs", "npm", ["run", "--silent", "build:bundle"]);
+  // The rename keeps the bundle complete for another run that starts it now.
+  const built = join("dist", `yaco.${process.pid}.mjs`);
+  run("dist/yaco.mjs", "npm", ["run", "--silent", "build:bundle", "--", `--outfile=${built}`]);
+  renameSync(join(CLI_DIR, built), join(CLI_DIR, "dist", "yaco.mjs"));
 }
 
 function run(what: string, command: string, args: string[]): void {
