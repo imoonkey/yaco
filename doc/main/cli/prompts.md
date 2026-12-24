@@ -78,7 +78,7 @@ One answer for each question: option indexes, and up to 500 characters of text w
 | stopped after some keys | `CONFLICT` with `details.partial` |
 | the last key failed, or no hook confirmed the answer | `INTERNAL` with `details.unknown` |
 
-A prompt with a `partial` or `unknown` result never gets a key again. Results stay after their record (the last 20): a retry can come after the hook deleted it, and a late hook can still confirm it.
+A prompt with a `partial` or `unknown` result never gets a key again. A session that ended or crashed gets no result. Results stay after their record (the last 20): a retry can come after the hook deleted it, and a late hook can still confirm it.
 
 ### Keys
 

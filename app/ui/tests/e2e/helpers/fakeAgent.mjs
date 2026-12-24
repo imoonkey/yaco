@@ -69,6 +69,11 @@ process.stdin.setRawMode(true)
 process.stdin.setEncoding('utf-8')
 process.stdout.write('\x1b[?2004h') // Bracketed paste, so a pasted newline is not Enter.
 draw()
+process.stdout.on('resize', () => {
+  if (!asked) return
+  asked.width = process.stdout.columns
+  draw()
+})
 process.stdin.on('data', (data) => {
   if (asked) {
     answer(data)
