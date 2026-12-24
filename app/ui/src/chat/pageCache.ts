@@ -7,7 +7,7 @@ import { offsetOf, type Transcript } from './transcript'
 const KEPT_ITEMS = 60
 const KEPT_CHATS = 10
 /** With more than this below the place where the user read, a chat opens at its end. */
-const KEPT_READING_ITEMS = 2000
+const KEPT_READING_ITEMS = 1000
 
 /** The closed chats that hold a page, the last closed at the end. */
 let closed: string[] = []

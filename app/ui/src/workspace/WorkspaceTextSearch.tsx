@@ -177,7 +177,7 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
         }
       })
       .catch((err) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return
+        if (controller.signal.aborted) return
         setStatus({ state: 'error', message: errorText(err) })
       })
   }, [projectName, worktree])
