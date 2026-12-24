@@ -14,7 +14,9 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -384,6 +386,46 @@ describe("planMove + applyPlan — prefix mode", () => {
     const newSub = encodeClaudePath(join(fix.newPath, ".yaco", "worktrees", "feature"));
     expect(existsSync(join(fix.claudeHome, "projects", newRoot))).toBe(true);
     expect(existsSync(join(fix.claudeHome, "projects", newSub))).toBe(true);
+  });
+});
+
+describe("a log that worked in more than one folder", () => {
+  const ID = "aaaaaaaa-0000-0000-0000-000000000001";
+  const cwdsOf = (file: string): string[] =>
+    [...readFileSync(file, "utf-8").matchAll(/"cwd":"([^"]*)"/g)].map((m) => m[1]!);
+
+  it.each(["exact", "prefix"] as const)("moves its subfolder records too in %s mode", (mode) => {
+    const fix = tmpFixture();
+    process.env["YACO_HOME"] = fix.yacoHome;
+    const dir = stageClaudeProject(fix, fix.oldPath, [ID]);
+    const rollout = stageCodexRollout(fix, fix.oldPath, ID);
+    for (const file of [join(dir, `${ID}.jsonl`), rollout]) {
+      for (const cwd of [join(fix.oldPath, "cli"), `${fix.oldPath}-extra`]) {
+        appendFileSync(file, JSON.stringify({ type: "turn_context", payload: { cwd } }) + "\n");
+      }
+    }
+
+    applyPlan(planMove({
+      oldPath: fix.oldPath, newPath: fix.newPath, mode, providerHomeOverrides: homes(fix),
+    }));
+
+    const moved = join(fix.claudeHome, "projects", encodeClaudePath(fix.newPath), `${ID}.jsonl`);
+    const rest = [join(fix.newPath, "cli"), `${fix.oldPath}-extra`];
+    expect(cwdsOf(moved)).toEqual([fix.newPath, fix.newPath, ...rest]);
+    expect(cwdsOf(rollout)).toEqual([fix.newPath, ...rest]);
+  });
+
+  it("moves each record one time when a path contains the other", () => {
+    for (const [from, to] of [["src/alpha", "src/alpha/beta"], ["src/alpha/beta", "src/alpha"]] as const) {
+      const fix = tmpFixture();
+      process.env["YACO_HOME"] = fix.yacoHome;
+      const rollout = stageCodexRollout(fix, join(fix.root, from), ID);
+      appendFileSync(rollout, JSON.stringify({ payload: { cwd: join(fix.root, from, "beta") } }) + "\n");
+      applyPlan(planMove({
+        oldPath: join(fix.root, from), newPath: join(fix.root, to), mode: "exact", providerHomeOverrides: homes(fix),
+      }));
+      expect(cwdsOf(rollout)).toEqual([join(fix.root, to), join(fix.root, to, "beta")]);
+    }
   });
 });
 

@@ -157,15 +157,21 @@ function jsonEscape(s: string): string {
     .replace(/\t/g, "\\t");
 }
 
+const CWD_KEY = '"cwd":"';
+
+/** Rekey the log of a session that started in `oldCwd`. The agent can work in subfolders,
+ *  which moved with it in each mode, so their records change too: history finds a log by
+ *  the last folder that it names. */
 function rewriteCwdInJsonl(file: string, oldCwd: string, newCwd: string): void {
   const raw = readFileSync(file, "utf-8");
-  const oldLit = `"cwd":"${jsonEscape(oldCwd)}"`;
-  const newLit = `"cwd":"${jsonEscape(newCwd)}"`;
-  if (!raw.includes(oldLit)) return;
+  const oldKey = CWD_KEY + jsonEscape(oldCwd);
+  const newKey = CWD_KEY + jsonEscape(newCwd);
+  // Split on the literal (no regex DoS surface). One pass: each path can contain the other.
+  const [head, ...tails] = raw.split(oldKey);
+  const next = head + tails.map((tail) => (/^["/]/.test(tail) ? newKey : oldKey) + tail).join("");
+  if (next === raw) return;
   // preserve mtime — web app sorts by it
   const targetMtime = chooseJsonlMtime(file, raw);
-  // Use split/join for a literal string replace (no regex DoS surface).
-  const next = raw.split(oldLit).join(newLit);
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, next);
   renameSync(tmp, file);
