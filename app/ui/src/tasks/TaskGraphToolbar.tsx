@@ -4,6 +4,7 @@ import type { TaskState } from './taskGraphModel'
 import type { TaskWorkspaceLayout, Workset } from './useTaskGraphInteraction'
 import { useIsMobile, useIsWideViewport } from '../hooks/useIsMobile'
 import { STATE_COLORS } from './taskGraphConstants'
+import { isTaskScreenKey } from './taskKeys'
 
 const STATE_LABELS: Record<TaskState, string> = {
   ready: 'ready',
@@ -15,12 +16,6 @@ const STATE_LABELS: Record<TaskState, string> = {
 
 const ALL_STATES: TaskState[] = ['ready', 'running', 'done', 'blocked', 'cancelled']
 const ALL_WORKSETS: Workset[] = ['active', 'backlog', 'archive']
-
-function isTextEntryElement(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  const tag = target.tagName
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
-}
 
 export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, searchMatchCount, allCollapsed, allExpanded, onSetLayout, onToggleState, onToggleWorkset, onSearchChange, onSearchSubmit, onCollapseAll, onExpandAll }: {
   layout: TaskWorkspaceLayout
@@ -46,7 +41,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
   // Expose search focus for keyboard shortcut
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !isTextEntryElement(e.target)) {
+      if (e.key === '/' && isTaskScreenKey(e)) {
         e.preventDefault()
         searchRef.current?.focus()
       }
@@ -214,7 +209,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
           placeholder="Search tasks..."
           value={searchQuery}
           onChange={e => onSearchChange(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') onSearchSubmit(); if (e.key === 'Escape') searchRef.current?.blur() }}
+          onKeyDown={e => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') onSearchSubmit(); if (e.key === 'Escape') searchRef.current?.blur() }}
           className="h-6 px-2 rounded text-ui-sm outline-none focus:border-[var(--sol-focus-border)]"
           style={{
             width: isMobile ? 100 : 160,

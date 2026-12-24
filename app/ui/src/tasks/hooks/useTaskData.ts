@@ -8,6 +8,9 @@ import { toast } from 'sonner'
 const POLL_INTERVAL = 60_000
 const NO_TASKS = new Map<string, TaskV2>()
 
+/** The tasks that go to `done` now, over a remount of the tab. Each request runs the gate. */
+const checkingTasks = new Set<string>()
+
 export type UpdateTask = (id: string, patch: Partial<RawTaskV2>) => Promise<void>
 
 export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; updateTask: UpdateTask } {
@@ -28,7 +31,13 @@ export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; 
 
   const updateTask = useCallback(async (id: string, patch: Partial<RawTaskV2>) => {
     const existing = tasks.get(id)
-    if (existing) {
+    // `done` is no optimistic edit: the checks of the project run first and can refuse it.
+    const checking = patch.state === 'done' ? `task-done:${projectName}/${id}` : null
+    if (checking) {
+      if (checkingTasks.has(checking)) return
+      checkingTasks.add(checking)
+      toast.loading(`Checking the project before "${existing?.title ?? id}" is done…`, { id: checking })
+    } else if (existing) {
       const merged = { ...existing, ...patch }
       setTasks(new Map(tasks).set(id, normalizeTask(id, merged as RawTaskV2)))
     }
@@ -42,6 +51,11 @@ export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; 
     } catch (e) {
       revert()
       toast.error(e instanceof Error ? e.message : 'Failed to update task')
+    } finally {
+      if (checking) {
+        checkingTasks.delete(checking)
+        toast.dismiss(checking)
+      }
     }
   }, [tasks, setTasks, projectName, revert])
 

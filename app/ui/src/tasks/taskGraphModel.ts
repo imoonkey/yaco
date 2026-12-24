@@ -288,7 +288,7 @@ function computeSubtreeMetadata(
 }
 
 function computeAggregateState(states: TaskState[]): TaskState {
-  if (states.every(s => s === 'done')) return 'done'
+  if (states.every(s => s === 'done' || s === 'cancelled') && states.includes('done')) return 'done'
   if (states.some(s => s === 'running')) return 'running'
   if (states.some(s => s === 'blocked')) return 'blocked'
   if (states.some(s => s === 'ready')) return 'ready'

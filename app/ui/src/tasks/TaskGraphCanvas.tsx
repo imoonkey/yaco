@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { GraphLayout, TaskGraphModel } from './taskGraphModel'
 import type { HighlightModel } from './taskGraphSelection'
 import type { Selection } from './taskGraphSelection'
@@ -6,7 +7,7 @@ import type { AttentionTaskIds } from '../hooks/useAttention'
 import { TaskGraphEdges } from './TaskGraphEdges'
 import { TaskGraphRows } from './TaskGraphRows'
 
-export function TaskGraphCanvas({ graph, layout, searchMatchIds, linkedTaskIds, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onClearSelection, onToggleCollapse, onPointerEnter, onPointerLeave }: {
+export const TaskGraphCanvas = memo(function TaskGraphCanvas({ graph, layout, searchMatchIds, linkedTaskIds, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onClearSelection, onToggleCollapse, onPointerEnter, onPointerLeave }: {
   graph: TaskGraphModel
   layout: GraphLayout
   searchMatchIds: Set<string>
@@ -51,4 +52,4 @@ export function TaskGraphCanvas({ graph, layout, searchMatchIds, linkedTaskIds, 
       />
     </svg>
   )
-}
+})

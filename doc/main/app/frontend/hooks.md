@@ -354,19 +354,20 @@ Behavior:
 - Fetches via `GET /api/tasks/:project`
 - SSE `tasks` channel triggers automatic refresh when task files change (dedicated channel, not the broad `filetree` — so unrelated file writes don't refetch the task payload)
 - Returns `TaskGraphModel` (normalized tasks, computed layout, search index)
+- A failed refresh keeps the graph with `status: 'ready'` and gives the `error`
 
 ## useTaskGraphInteraction.ts
 
-Owns the single-workspace UI state for the Tasks graph (selection, filters,
-search, collapse, tooltip) and is the home of the workspace state model.
+Owns the single-workspace UI state for the Tasks graph (filters, search,
+collapse, tooltip; `TaskScreen` has the selection) and is the home of the workspace state model.
 
-**Export**: `useTaskGraphInteraction(project, graph, isMobile)` →
-`{ selection, layout, filters, searchQuery, collapsedTaskIds, highlight, ... handlers }`
+**Export**: `useTaskGraphInteraction(project, graph, isMobile, selection, setSelection)` →
+`{ layout, filters, searchQuery, collapsedTaskIds, highlight, ... handlers }`
 
 State model:
 - `layout: 'stacked' | 'gantt'` — both ship. Stacked is the daily-scan view; Gantt is the execution-flow / critical-path Pseudo-Gantt (desktop only). DAG was dropped.
 - `filters: { states: Set<TaskState>; worksets: Set<Workset> }` — defaults: all states, worksets `{active, backlog}` (archive hidden until enabled).
-- `searchQuery`, `collapsedTaskIds`, `selection`.
+- `searchQuery`, `collapsedTaskIds`.
 
 Persistence:
 - Persisted under `yaco-task-workspace:${project}` as `{ layout, worksets, states, collapsedTaskIds }`.
@@ -374,4 +375,4 @@ Persistence:
 
 Notes:
 - The workset filter is applied to the rendered set in `TaskGraphScreen` (tasks whose workset is disabled are dropped before `computeDisplayLayout`).
-- Selection clearing for hidden tasks lives in `TaskGraphScreen`: when the selection is absent from the recomputed `displayLayout.nodes` (any filter — workset, state, or filtered-out ancestor), it clears and propagates up via `onSelectTask(null)`.
+- Selection clearing for hidden tasks lives in `TaskGraphScreen`: when a filter or a collapse removes the selection from `displayLayout.nodes`, or the task is gone from the graph, it calls `onSelectTask(null)`. An update of the tasks that hides the task keeps the selection only while its panel is open.

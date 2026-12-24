@@ -55,8 +55,9 @@ Panels (`workspace/panels/`):
 
 **Task system (`ui/src/tasks/`) — single graph workspace:**
 ```
-TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId,
-│            renders the one graph workspace + overlay detail panel. No view
+TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId
+│            (the one copy), keeps them and the scroll position for the next mount
+│            of the tab (`taskPlaces.ts`), renders the one graph workspace + overlay detail panel. No view
 │            switching.
 ├── TaskGraphScreen — the single workspace (SVG dependency graph, vertical scroll)
 │   ├── TaskGraphToolbar — the one toolbar: layout switch (Stacked / Gantt;
@@ -83,11 +84,12 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId,
 │         metadata chips: id/priority/workset/agents/tags)
 └── TaskDetailPanel — shared right overlay (editable; archive tasks are in the
     │   map now, so no read-only mode is wired)
-    ├── Desktop: slide-right overlay anchored to the right edge; left edge
+    ├── Desktop: slide-right overlay below the toolbar, at the right edge; left edge
     │   resizes width without shrinking the graph workspace underneath
     ├── Mobile: bottom sheet (75vh max) with backdrop overlay + close button
     ├── InlineEdit — click-to-edit with custom dropdown popover
-    ├── State/Priority/Estimate/Workset row (workset is display-only)
+    ├── State/Priority/Estimate/Workset row (workset is display-only, and so is the
+    │   state of a group, which follows its tasks)
     ├── Agents section: every linked session handle; a live handle shows a pulsing
     │   green dot + Open/Show Terminal action (opens/reveals the existing terminal
     │   surface for that session), the attached one is badged; dead handles stay
@@ -101,8 +103,22 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId,
 Workset is a filter, not a view: the workspace receives all worksets and shows
 `active + backlog` by default; archive is hidden until enabled in the toolbar.
 The visible-set filter is applied before layout in `TaskGraphScreen` (drop tasks
-whose workset is disabled), and a selection that drops out of the recomputed
-layout is cleared so the detail panel can't show a hidden task.
+whose workset is disabled). A filter or a collapse that hides the selected task
+clears the selection and closes the detail panel. An update of the tasks does
+not while the panel is open: a task that an agent moves out of the filter stays. An update also
+keeps the rows on screen where they are (`viewShift.ts`), except at the top.
+A failed read shows its error above the graph, which then has the last tasks.
+
+A link of the detail panel and the search go to a task through `handleNavigate`:
+it opens the collapsed groups above the task, sets the workset and state filters
+that hide it, selects it and scrolls to it. Enter in the search goes to the next
+match; matches in a hidden workset count only when there are no others.
+
+The keys of the graph are on `document`. `taskKeys.ts` decides which are for it:
+no modifier shortcut, no text entry, and the focus on the page itself or in the
+task screen. Tab and Enter need the focus on the graph or the page. The menu of
+an `InlineEdit` takes its keys first. An `InlineEdit` with typed text keeps it
+when the task changes, and shows the new text of the other writer below it.
 Visible same-level tasks are ranked by workset (`active`, then `backlog`, then
 `archive`) before the existing group/state/title tie-breaks. Root-level backlog
 and archive blocks get subtle section dividers when those worksets are visible.
@@ -155,7 +171,7 @@ chips and `TaskDetailPanel`.
 - `ganttSchedule.ts` — pure CPM schedule for Gantt mode (no React). Duration map `xs/s/m/l/xl = 1/2/3/5/8`, missing/unknown estimate → `m` (3) flagged `assumed`. Builds the internal effective-predecessor graph `E` over the filter-visible leaf set (ancestor-inherited + group-expanded deps, self-edges stripped, intersected with the visible set), runs Kahn topo on `E` (effective-cycle nodes flagged `cycle`), then forward/backward passes for `start`/`finish`/`slack`/`critical` (integer-exact slack===0; cycle nodes excluded from critical). Group rows get a summary entry (`start=min`, `finish=max`, `critical=any`). View-local: a predecessor filtered out of the visible set is dropped. `E` is schedule-internal and never rendered as edges.
 - `TaskGanttCanvas.tsx` / `TaskGanttRuler.tsx` / `TaskGanttBar.tsx` — the Gantt view. `TaskGanttBar` colors each bar by aggregate state (`STATE_COLORS`), overlays a diagonal hatch (one shared `<pattern>` via `GanttBarDefs`) when `assumed`, outlines critical-path bars in accent, renders summary bars as a thin lighter span with end-cap wedges, and fills effective-`cycle` bars red (never critical-styled). Selection reuses `computeHighlight` for upstream/downstream dim while the critical chain stays prominent; hover/click reuse the same tooltip/select handlers as nodes.
 - `taskGraphSelection.ts` — `Selection = string | null`, subtree-aware highlight, search, and `computeLinkedTaskIds(tasks, activeSession)` (visible tasks whose `agents` include the active session — the linked-highlight set, separate from the selection-derived `HighlightModel`)
-- `hooks/useTaskData.ts` — fetch + the optimistic edit of one task (PATCH)
+- `hooks/useTaskData.ts` — fetch + the optimistic edit of one task (PATCH). `done` is not optimistic: the exit gate of the project runs first, and a toast says so
 
 **Supporting modules (non-component):**
 - `workspace/markdown.ts` — escapeHtml, renderMarkdown, resolveRelativePath, code highlighting, heading slugification, plus `loadMermaid()` lazy-loader (memoized dynamic import + first-use `initialize`)

@@ -2,12 +2,7 @@ import { useEffect } from 'react'
 import type { TaskGraphModel, GraphLayout } from './taskGraphModel'
 import type { Selection } from './taskGraphSelection'
 import type { TaskGraphInteraction } from './useTaskGraphInteraction'
-
-function isInputLikeElement(element: Element | null): boolean {
-  if (!(element instanceof HTMLElement)) return false
-  const tag = element.tagName
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable
-}
+import { isGraphKey, isTaskScreenKey } from './taskKeys'
 
 export function useTaskGraphKeyboard(
   graph: TaskGraphModel | null,
@@ -15,10 +10,11 @@ export function useTaskGraphKeyboard(
   selection: Selection,
   collapsedTaskIds: Set<string>,
   interaction: Pick<TaskGraphInteraction, 'setSelection' | 'handleNavigate' | 'handleToggleCollapse' | 'handleCollapseAll' | 'handleExpandAll' | 'clearTooltip'>,
+  onActivateTask: (id: string) => void,
 ) {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (isInputLikeElement(document.activeElement)) return
+      if (!isTaskScreenKey(e)) return
 
       if (e.key === 'Escape') {
         interaction.setSelection(null)
@@ -42,8 +38,18 @@ export function useTaskGraphKeyboard(
 
       if (!displayLayout) return
 
+      // Enter / Space: the same as a click on the selected task
+      if ((e.key === 'Enter' || e.key === ' ') && isGraphKey(e)) {
+        const id = selection ?? (e.target as Element).getAttribute('data-task-id')
+        if (!id) return
+        e.preventDefault()
+        onActivateTask(id)
+        return
+      }
+
       // Tab: DFS traversal
       if (e.key === 'Tab') {
+        if (!isGraphKey(e)) return
         e.preventDefault()
         const order = displayLayout.visibleOrder
         if (order.length === 0) return
@@ -62,6 +68,7 @@ export function useTaskGraphKeyboard(
       if (!selection || !graph) return
 
       const order = displayLayout.visibleOrder
+      const roots = order.filter(id => !graph.tasks.get(id)?.parent)
       const task = graph.tasks.get(selection)
       if (!task) return
 
@@ -85,8 +92,8 @@ export function useTaskGraphKeyboard(
         } else if (task.parent) {
           interaction.handleNavigate(task.parent)
         } else {
-          const rootIdx = graph.rootIds.indexOf(selection)
-          if (rootIdx > 0) interaction.handleNavigate(graph.rootIds[rootIdx - 1])
+          const rootIdx = roots.indexOf(selection)
+          if (rootIdx > 0) interaction.handleNavigate(roots[rootIdx - 1])
         }
         return
       }
@@ -101,8 +108,8 @@ export function useTaskGraphKeyboard(
           if (visChildren.length > 0) {
             interaction.handleNavigate(visChildren[0])
           } else if (!task.parent) {
-            const rootIdx = graph.rootIds.indexOf(selection)
-            if (rootIdx !== -1 && rootIdx < graph.rootIds.length - 1) interaction.handleNavigate(graph.rootIds[rootIdx + 1])
+            const rootIdx = roots.indexOf(selection)
+            if (rootIdx !== -1 && rootIdx < roots.length - 1) interaction.handleNavigate(roots[rootIdx + 1])
           }
         }
         return
@@ -123,5 +130,5 @@ export function useTaskGraphKeyboard(
 
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
-  }, [graph, displayLayout, selection, interaction, collapsedTaskIds])
+  }, [graph, displayLayout, selection, interaction, collapsedTaskIds, onActivateTask])
 }

@@ -187,6 +187,16 @@ describe('edges — only real dependency relationships, never structural ones', 
 
 // --- Criterion 4a: title kept in full (single-line render clips, data is whole) ---
 
+it('a group whose tasks all ended is done as long as one is done', () => {
+  const group = (...states: TaskState[]) => buildTaskGraphModel({
+    g: entry({ title: 'G' }),
+    ...Object.fromEntries(states.map((state, i) => [`t${i}`, entry({ title: `T${i}`, parent: 'g', state })])),
+  }).model.aggregateStateByTask.get('g')
+  expect(group('done', 'cancelled')).toBe('done')
+  expect(group('cancelled', 'cancelled')).toBe('cancelled')
+  expect(group('done', 'ready')).toBe('ready')
+})
+
 describe('title', () => {
   it('preserves the full untruncated title for hover/select/detail access', () => {
     const long = 'Iterate providers in install and doctor without changing the doctor schema at all'

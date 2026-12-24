@@ -29,8 +29,8 @@ export function useTaskGraph(projectName: string): UseTaskGraphResult {
     [data],
   )
 
-  // A failed refresh never takes a painted graph away.
-  if (built) return { status: 'ready', graph: built.model, error: null, warnings: built.warnings, refresh }
+  // A failed refresh never takes a painted graph away; `error` says that it is old.
+  if (built) return { status: 'ready', graph: built.model, error, warnings: built.warnings, refresh }
   const missing = error instanceof ApiError && (error.status === 403 || error.status === 404)
   return {
     status: missing ? 'missing' : error ? 'error' : 'loading',

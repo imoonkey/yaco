@@ -1,0 +1,331 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+
+const signals = new Set<() => void>()
+vi.mock('../../hooks/useSSE', async () => {
+  const { useEffect } = await import('react')
+  return {
+    useSSERefresh: (_channel: string, callback: () => void) => {
+      useEffect(() => { signals.add(callback); return () => { signals.delete(callback) } })
+    },
+  }
+})
+vi.mock('../../hooks/useIsMobile', () => ({ useIsMobile: () => false, useIsWideViewport: () => true }))
+const { TaskScreen } = await import('../TaskScreen')
+
+type Task = Record<string, unknown>
+const task = (parent: string | null, title: string, extra: Task = {}): Task =>
+  ({ parent, title, depends: [], state: 'ready', workset: 'active', ...extra })
+const TASKS: Record<string, Task> = {
+  a: task(null, 'Alpha'),
+  'a-1': task('a', 'Alpha one', { depends: ['b-1', 'z-1'] }),
+  'a-2': task('a', 'Alpha two', { note: 'first note' }),
+  b: task(null, 'Beta'),
+  'b-1': task('b', 'Beta one'),
+  'b-g': task('b', 'Beta group'),
+  'b-g-1': task('b-g', 'Needle'),
+  s: task(null, 'Solo'),
+  z: task(null, 'Old', { workset: 'archive', state: 'done' }),
+  'z-1': task('z', 'Old one', { workset: 'archive', state: 'done' }),
+}
+
+let tasks: Record<string, Task>
+let project = 0
+let listError: string | null = null
+const patches: { url: string; body: Task }[] = []
+const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(5) })
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  tasks = structuredClone(TASKS)
+  patches.length = 0
+  listError = null
+  localStorage.clear()
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  Element.prototype.scrollTo = vi.fn() as never
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (!init?.method && listError) return { ok: false, status: 500, json: async () => ({ error: listError }) }
+    if (init?.method) patches.push({ url, body: JSON.parse(init.body as string) })
+    return { ok: true, json: async () => (init?.method ? {} : { tasks: structuredClone(tasks) }) }
+  }))
+})
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); signals.clear() })
+
+async function open(name = `p${++project}`) {
+  const view = render(<><button>elsewhere</button><TaskScreen projectName={name} /></>)
+  await settle()
+  return { ...view, name }
+}
+async function change(next: Record<string, Task>) {
+  tasks = next
+  act(() => { for (const signal of [...signals]) signal() })
+  await settle()
+}
+const row = (id: string) => document.querySelector(`[data-layer="nodes"] [data-task-id="${id}"]`)
+const selected = () => document.querySelector('[data-selected="true"]')?.getAttribute('data-task-id') ?? null
+const panel = () => screen.queryByRole('complementary', { name: 'Task details' })
+const inPanel = () => within(panel()!)
+const press = (key: string, extra: KeyboardEventInit = {}) =>
+  fireEvent.keyDown(document.activeElement ?? document.body, { key, ...extra })
+
+describe('keys', () => {
+  it('the keys of an open menu stay in the menu', async () => {
+    await open()
+    fireEvent.doubleClick(row('a-1')!)
+    fireEvent.click(inPanel().getByText('Ready'))
+    press('ArrowDown')
+    expect(selected()).toBe('a-1')
+    press('Enter')
+    await settle()
+    expect(patches.map(p => [p.url.split('/').at(-1), p.body])).toEqual([['a-1', { state: 'running' }]])
+
+    fireEvent.click(inPanel().getByText('Normal'))
+    press('Escape')
+    expect(panel()).not.toBeNull()
+    press('Escape')
+    expect(panel()).toBeNull()
+  })
+
+  it.each(['Home', 'End', 'ArrowLeft', 'ArrowRight', ' ', 'E', '/'])('the key %j does nothing below an open menu', async (key) => {
+    await open()
+    fireEvent.doubleClick(row('a-1')!)
+    fireEvent.click(inPanel().getByText('Normal'))
+    press(key)
+    press('ArrowUp')
+    press('Enter')
+    await settle()
+    expect(patches.map(p => [p.url.split('/').at(-1), p.body])).toEqual([['a-1', { priority: 'high' }]])
+  })
+
+  it('an open menu leaves the keys to a dialog that opens above it', async () => {
+    await open()
+    fireEvent.doubleClick(row('a-1')!)
+    fireEvent.click(inPanel().getByText('Normal'))
+    screen.getByText('elsewhere').focus()
+    expect(press('ArrowDown')).toBe(true)
+    expect(press('Enter')).toBe(true)
+    expect(patches).toEqual([])
+  })
+
+  it('Escape closes the panel also after a click on a check box', async () => {
+    tasks['a-1']!.acceptCriteria = ['ships']
+    await open()
+    fireEvent.doubleClick(row('a-1')!)
+    inPanel().getByRole('checkbox').focus()
+    press('Escape')
+    expect(panel()).toBeNull()
+  })
+
+  it('a shortcut of the browser and a key of another part of the app do nothing here', async () => {
+    await open()
+    fireEvent.click(row('a')!)
+    press('c', { ctrlKey: true })
+    expect(row('a-1')).not.toBeNull()
+
+    screen.getByText('elsewhere').focus()
+    expect(press('Tab')).toBe(true)
+    press('ArrowDown')
+    expect(selected()).toBe('a')
+  })
+
+  it('Enter acts on the selected task, not on the one that was clicked before', async () => {
+    await open()
+    ;(row('a-1') as unknown as HTMLElement).focus()
+    fireEvent.click(row('a-1')!)
+    press('ArrowDown')
+    expect(selected()).toBe('a-2')
+    press('Enter')
+    expect(selected()).toBe('a-2')
+    expect(inPanel().getByText('Alpha two')).toBeTruthy()
+  })
+
+  it('Enter on a control of the toolbar is for that control', async () => {
+    await open()
+    fireEvent.click(row('a')!)
+    screen.getByLabelText('Workset: backlog').focus()
+    expect(press('Enter')).toBe(true)
+    expect(panel()).toBeNull()
+  })
+})
+
+describe('links to a task that the graph hides', () => {
+  const collapse = (id: string) => fireEvent.click(row(id)!.querySelector('rect[fill="transparent"]')!)
+  const search = (text: string) => {
+    const input = screen.getByPlaceholderText('Search tasks...')
+    fireEvent.change(input, { target: { value: text } })
+    return () => fireEvent.keyDown(input, { key: 'Enter' })
+  }
+
+  it('a dependency in a collapsed group or in the archive opens', async () => {
+    await open()
+    collapse('b')
+    fireEvent.doubleClick(row('a-1')!)
+    fireEvent.click(inPanel().getByText('Beta one'))
+    expect(selected()).toBe('b-1')
+    expect(inPanel().getByText('b-1')).toBeTruthy()
+
+    fireEvent.doubleClick(row('a-1')!)
+    fireEvent.click(inPanel().getByText('Old one'))
+    expect(selected()).toBe('z-1')
+    expect(inPanel().getByText('z-1')).toBeTruthy()
+  })
+
+  it('search opens all the groups above a match', async () => {
+    await open()
+    fireEvent.click(screen.getByTitle('Collapse all groups'))
+    search('needle')()
+    expect(selected()).toBe('b-g-1')
+  })
+
+  it('Enter goes to the next match, and to the archive only when no other task matches', async () => {
+    await open()
+    const enter = search('one')
+    const visited = [1, 2, 3].map(() => { enter(); return selected() })
+    expect(new Set(visited)).toEqual(new Set(['a-1', 'b-1']))
+    expect(visited[2]).toBe(visited[0])
+    search('old one')()
+    expect(selected()).toBe('z-1')
+  })
+
+  it('an arrow key does not go to a hidden root', async () => {
+    await open()
+    fireEvent.click(row('s')!)
+    press('ArrowRight')
+    expect(selected()).not.toBeNull()
+    expect(row('z')).toBeNull()
+  })
+})
+
+describe('an update while the user reads or writes', () => {
+  it('keeps the typed text, and shows the new text of the other writer', async () => {
+    await open()
+    fireEvent.doubleClick(row('a-2')!)
+    fireEvent.click(inPanel().getByText('first note'))
+    const input = () => panel()!.querySelector('textarea')!
+    await change({ ...TASKS, 'a-2': { ...TASKS['a-2'], note: 'note of the agent' } })
+    expect(input().value).toBe('first note')
+    fireEvent.blur(input())
+    expect(patches).toEqual([])
+
+    fireEvent.click(inPanel().getByText('note of the agent'))
+    fireEvent.change(input(), { target: { value: 'my text' } })
+    await change({ ...TASKS, 'a-2': { ...TASKS['a-2'], note: 'one more' } })
+    expect(input().value).toBe('my text')
+    expect(inPanel().getByRole('status').textContent).toContain('one more')
+    fireEvent.blur(input())
+    expect(patches.map(p => p.body)).toEqual([{ note: 'my text' }])
+  })
+
+  it('shows the new title of another writer below the title that the user types', async () => {
+    await open()
+    fireEvent.doubleClick(row('a-2')!)
+    fireEvent.click(inPanel().getByText('Alpha two'))
+    await change({ ...TASKS, 'a-2': { ...TASKS['a-2'], title: 'Renamed' } })
+    expect(inPanel().getByRole('status').textContent).toContain('Renamed')
+  })
+
+  it('a selected task without an open panel is not kept when it leaves the filter', async () => {
+    await open()
+    fireEvent.click(screen.getByLabelText('Filter: done'))
+    fireEvent.click(row('a-2')!)
+    await change({ ...TASKS, 'a-2': { ...TASKS['a-2'], state: 'done' } })
+    press('Enter')
+    expect(panel()).toBeNull()
+  })
+
+  it('keeps the rows in place when tasks above go away and the browser limits the scroll', async () => {
+    await open()
+    const scroller = row('a')!.closest<HTMLElement>('.overflow-y-scroll')!
+    const height = () => Number(scroller.querySelector('svg')!.getAttribute('height'))
+    let top = 0
+    Object.defineProperties(scroller, {
+      clientHeight: { value: 100 },
+      scrollTop: { get: () => Math.min(top, height() - 100), set: (v: number) => { top = Math.min(v, height() - 100) } },
+    })
+    const y = () => Number(row('s')!.querySelector('rect')!.getAttribute('y')) - scroller.scrollTop
+    scroller.scrollTop = 9999
+    fireEvent.scroll(scroller)
+    const before = y()
+    const { 'b-g-1': _one, 'b-g': _two, ...rest } = TASKS
+    await change(rest)
+    expect(y()).toBe(before)
+  })
+
+  it('keeps the open task when it leaves the filter, but not when a filter is changed or it is gone', async () => {
+    await open()
+    fireEvent.click(screen.getByLabelText('Filter: done'))
+    fireEvent.doubleClick(row('a-2')!)
+    await change({ ...TASKS, 'a-2': { ...TASKS['a-2'], state: 'done' } })
+    expect(row('a-2')).toBeNull()
+    expect(inPanel().getByText('Done')).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('Filter: blocked'))
+    expect(panel()).toBeNull()
+
+    fireEvent.doubleClick(row('a-1')!)
+    const { 'a-1': _gone, ...rest } = TASKS
+    await change(rest)
+    expect(panel()).toBeNull()
+  })
+})
+
+it('the tab comes back at the same task and place', async () => {
+  const { name, unmount } = await open()
+  fireEvent.doubleClick(row('a-2')!)
+  const scroller = () => row('a')!.closest('.overflow-y-scroll')!
+  scroller().scrollTop = 120
+  fireEvent.scroll(scroller())
+  unmount()
+  await open(name)
+  expect(selected()).toBe('a-2')
+  expect(inPanel().getByText('a-2')).toBeTruthy()
+  expect(scroller().scrollTop).toBe(120)
+})
+
+it('says that the tasks on screen are old, as long as they cannot be read', async () => {
+  await open()
+  listError = 'invalid JSON in tasks.json'
+  await change(TASKS)
+  expect(row('a')).not.toBeNull()
+  expect(screen.getByRole('alert').textContent).toContain('invalid JSON in tasks.json')
+  listError = null
+  await change(TASKS)
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('says that the filters hide all tasks', async () => {
+  await open()
+  for (const workset of ['active', 'backlog']) fireEvent.click(screen.getByLabelText(`Workset: ${workset}`))
+  expect(screen.getByText('No tasks match the filters')).toBeTruthy()
+})
+
+it('a stored collapse of a group that is gone does not hide a collapse control', async () => {
+  localStorage.setItem('yaco-task-workspace:stale', JSON.stringify({ collapsedTaskIds: ['x', 'y', 'z1'] }))
+  await open('stale')
+  expect(screen.getByTitle('Collapse all groups')).toBeTruthy()
+  expect(screen.queryByTitle('Expand all groups')).toBeNull()
+})
+
+it('the state of a group is not a menu, because the server refuses to set it', async () => {
+  await open()
+  fireEvent.doubleClick(row('a')!)
+  fireEvent.click(inPanel().getByTitle('The state of a group follows its tasks'))
+  expect(inPanel().queryByText('Blocked')).toBeNull()
+})
+
+it('Enter and Escape of an input method do not end an edit or start the search', async () => {
+  await open()
+  fireEvent.doubleClick(row('a-2')!)
+  fireEvent.click(inPanel().getByText('Alpha two'))
+  const input = panel()!.querySelector('input')!
+  fireEvent.change(input, { target: { value: 'ni' } })
+  for (const key of ['Enter', 'Escape']) fireEvent.keyDown(input, { key, isComposing: true })
+  expect(patches).toEqual([])
+  expect(panel()!.querySelector('input')!.value).toBe('ni')
+
+  const search = screen.getByPlaceholderText('Search tasks...')
+  fireEvent.change(search, { target: { value: 'needle' } })
+  fireEvent.keyDown(search, { key: 'Enter', isComposing: true })
+  expect(selected()).toBe('a-2')
+})

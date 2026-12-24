@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { isTaskScreenKey } from '../taskKeys'
 
 type InlineEditProps = {
   value: string
@@ -32,16 +33,21 @@ function DropdownPopover({ options, value, onSelect, onClose }: {
     return () => document.removeEventListener('mousedown', handler)
   }, [onClose])
 
-  // Keyboard
+  // Keyboard. The open menu takes the keys of the task screen, in the capture phase: none is for
+  // the graph below it. A shortcut, or a key for a dialog that is above it, closes the menu.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); onClose() }
-      if (e.key === 'ArrowDown') { e.preventDefault(); setFocusedIdx(i => Math.min(i + 1, options.length - 1)) }
-      if (e.key === 'ArrowUp') { e.preventDefault(); setFocusedIdx(i => Math.max(i - 1, 0)) }
-      if (e.key === 'Enter') { e.preventDefault(); onSelect(options[focusedIdx].value) }
+      if (!isTaskScreenKey(e)) return onClose()
+      e.stopPropagation()
+      if (e.key === 'Escape' || e.key === 'Tab') onClose()
+      else if (e.key === 'ArrowDown') setFocusedIdx(i => Math.min(i + 1, options.length - 1))
+      else if (e.key === 'ArrowUp') setFocusedIdx(i => Math.max(i - 1, 0))
+      else if (e.key === 'Enter') onSelect(options[focusedIdx].value)
+      else return
+      e.preventDefault()
     }
-    document.addEventListener('keydown', handler)
-    return () => document.removeEventListener('keydown', handler)
+    document.addEventListener('keydown', handler, true)
+    return () => document.removeEventListener('keydown', handler, true)
   }, [onClose, onSelect, options, focusedIdx])
 
   return (
@@ -89,43 +95,37 @@ export function InlineEdit({
   className = '',
   displayClassName = '',
 }: InlineEditProps) {
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(value)
+  // The text that the user types, and the value that it started from.
+  const [edit, setEdit] = useState<{ from: string; draft: string } | null>(null)
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null)
-
-  // Reset draft when the source value changes (adjust state during render).
-  const [prevValue, setPrevValue] = useState(value)
-  if (value !== prevValue) {
-    setPrevValue(value)
-    setDraft(value)
-  }
+  const editing = edit !== null
+  const draft = edit?.draft ?? value
+  const start = () => setEdit({ from: value, draft: value })
+  const setDraft = (text: string) => setEdit(prev => (prev ? { ...prev, draft: text } : prev))
 
   useEffect(() => {
     if (editing && type !== 'dropdown') inputRef.current?.focus()
   }, [editing, type])
 
+  const cancel = useCallback(() => setEdit(null), [])
   const save = useCallback(() => {
-    setEditing(false)
-    if (draft !== value) onSave(draft)
-  }, [draft, value, onSave])
-
-  const cancel = useCallback(() => {
-    setEditing(false)
-    setDraft(value)
-  }, [value])
+    setEdit(null)
+    if (edit && edit.draft !== edit.from && edit.draft !== value) onSave(edit.draft)
+  }, [edit, value, onSave])
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key === 'Escape') { e.stopPropagation(); cancel() }
     if (e.key === 'Enter' && type !== 'textarea') { e.preventDefault(); save() }
     if (e.key === 'Enter' && e.metaKey && type === 'textarea') { e.preventDefault(); save() }
   }, [cancel, save, type])
 
-  if (!editing) {
+  if (!edit) {
     if (type === 'dropdown') {
       const selected = options?.find(o => o.value === value)
       return (
         <span
-          onClick={() => setEditing(true)}
+          onClick={start}
           className={`inline-flex items-center gap-1 rounded px-1 py-0.5 cursor-pointer transition-colors hover:bg-sol-hover-bg ${displayClassName}`}
         >
           <span style={selected?.color ? { color: selected.color } : undefined}>
@@ -138,7 +138,7 @@ export function InlineEdit({
 
     return (
       <span
-        onClick={() => setEditing(true)}
+        onClick={start}
         className={`text-left rounded px-1 py-0.5 cursor-pointer transition-colors hover:bg-sol-hover-bg ${displayClassName}`}
         style={{ color: 'var(--sol-text-dark)' }}
       >
@@ -165,15 +165,22 @@ export function InlineEdit({
         <DropdownPopover
           options={options ?? []}
           value={value}
-          onSelect={(v) => { setEditing(false); if (v !== value) onSave(v) }}
-          onClose={() => setEditing(false)}
+          onSelect={(v) => { cancel(); if (v !== value) onSave(v) }}
+          onClose={cancel}
         />
       </div>
     )
   }
 
+  const changed = edit.from !== value && (
+    <div role="status" className="text-ui-sm font-normal whitespace-pre-wrap" style={{ color: 'var(--sol-warning)' }}>
+      The text changed while you edit. Your text replaces it, Esc keeps it: {value || '(empty)'}
+    </div>
+  )
+
   if (type === 'textarea') {
     return (
+      <>
       <textarea
         ref={inputRef as React.RefObject<HTMLTextAreaElement>}
         value={draft}
@@ -191,10 +198,13 @@ export function InlineEdit({
           lineHeight: 1.5,
         }}
       />
+      {changed}
+      </>
     )
   }
 
   return (
+    <>
     <input
       ref={inputRef as React.RefObject<HTMLInputElement>}
       value={draft}
@@ -212,5 +222,7 @@ export function InlineEdit({
         fontWeight: 'inherit',
       }}
     />
+    {changed}
+    </>
   )
 }

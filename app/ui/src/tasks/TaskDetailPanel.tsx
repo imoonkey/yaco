@@ -6,6 +6,7 @@ import type { UpdateTask } from './hooks/useTaskData'
 import { STATE_COLORS } from './taskGraphConstants'
 import { StateDot } from './shared/StateDot'
 import { InlineEdit } from './shared/InlineEdit'
+import { isTaskScreenKey } from './taskKeys'
 
 const ALL_STATES: { value: TaskState; label: string }[] = [
   { value: 'ready', label: 'Ready' },
@@ -87,7 +88,7 @@ function DepRow({ task, onSelect }: { task: TaskV2; onSelect: (id: string) => vo
       className="flex items-center gap-2 w-full text-left px-2 py-1 rounded cursor-pointer transition-colors hover:bg-sol-hover-bg"
     >
       <StateDot state={task.state} />
-      <span className="flex-1 truncate text-ui-md">{task.title}</span>
+      <span className="flex-1 truncate text-ui-md" title={task.title}>{task.title}</span>
       <span className="text-ui-xs font-medium shrink-0" style={{ color: STATE_COLORS[task.state] }}>
         {task.state}
       </span>
@@ -210,7 +211,7 @@ export function TaskDetailPanel({
   // Escape to close
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); onClose() }
+      if (e.key === 'Escape' && isTaskScreenKey(e)) onClose()
     }
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
@@ -275,13 +276,19 @@ export function TaskDetailPanel({
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex items-center gap-1.5">
           <SectionHeader divider={false}>State</SectionHeader>
-          <InlineEdit
-            value={task.state}
-            onSave={v => patch('state', v)}
-            type="dropdown"
-            options={stateOptions}
-            displayClassName="text-ui-sm font-semibold"
-          />
+          {children.length > 0 ? (
+            <span className="text-ui-sm font-semibold capitalize" style={{ color: STATE_COLORS[task.state] }} title="The state of a group follows its tasks">
+              {task.state}
+            </span>
+          ) : (
+            <InlineEdit
+              value={task.state}
+              onSave={v => patch('state', v)}
+              type="dropdown"
+              options={stateOptions}
+              displayClassName="text-ui-sm font-semibold"
+            />
+          )}
         </div>
         <div className="flex items-center gap-1.5">
           <SectionHeader divider={false}>Priority</SectionHeader>
@@ -613,7 +620,7 @@ export function TaskDetailPanel({
       ref={panelRef}
       role="complementary"
       aria-label="Task details"
-      className="absolute top-0 right-0 bottom-0 z-20 flex flex-col shadow-lg"
+      className="absolute top-9 right-0 bottom-0 z-20 flex flex-col shadow-lg"
       style={{
         width,
         maxWidth: 'calc(100% - 48px)',
