@@ -2,7 +2,7 @@
  *  not, and no command answers such a screen. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitForAgentCompletion } from "../../../src/commands/agent/output.ts";
@@ -124,6 +124,20 @@ describe("the status", () => {
     await reconcileSession("worker", probe);
     expect(readState("worker")?.status).toBe("idle");
     expect(readState("worker")?.notice).toBeUndefined();
+  });
+
+  it("goes on to idle when the log of a resumed session ends in a turn", async () => {
+    const id = "019a0000-0000-7000-8000-000000000001";
+    const logs = join(dir, "home", ".codex", "sessions", "2026", "01", "01");
+    mkdirSync(logs, { recursive: true });
+    writeFileSync(join(logs, `rollout-2026-01-01T00-00-00-${id}.jsonl`), [
+      { type: "session_meta", payload: { id, cwd: dir } },
+      { type: "event_msg", payload: { type: "task_started", turn_id: "t1" } },
+    ].map((record) => JSON.stringify({ timestamp: "2026-01-01T00:00:00.000Z", ...record }) + "\n").join(""));
+    start(90_000, { provider: "codex", sessionId: id, status: "blocked", notice: "Sign in" });
+    m.screens = [screen("box/codex-empty-narrow")];
+    await reconcileSession("worker", probe);
+    expect(readState("worker")?.status).toBe("idle");
   });
 });
 
