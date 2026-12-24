@@ -7,18 +7,16 @@
  *  (handing args to an agent CLI) can detect and forward them.
  */
 
-export type FlagValue = string | boolean;
-
-export interface ParsedArgs {
+interface ParsedArgs {
   positional: string[];
-  flags: Record<string, FlagValue>;
+  flags: Record<string, string | boolean>;
   /** Tokens after `--`, in order, untouched. */
   rest: string[];
 }
 
 export function parseArgs(argv: string[]): ParsedArgs {
   const positional: string[] = [];
-  const flags: Record<string, FlagValue> = {};
+  const flags: Record<string, string | boolean> = {};
   const rest: string[] = [];
 
   let i = 0;
@@ -51,24 +49,4 @@ export function parseArgs(argv: string[]): ParsedArgs {
   }
 
   return { positional, flags, rest };
-}
-
-/** Read a flag as a string. Falsy boolean (--flag with no value) returns undefined. */
-export function flagString(
-  args: ParsedArgs,
-  ...names: string[]
-): string | undefined {
-  for (const n of names) {
-    const v = args.flags[n];
-    if (typeof v === "string") return v;
-  }
-  return undefined;
-}
-
-/** Read a flag as a boolean. Presence (any value) → true. */
-export function flagBool(args: ParsedArgs, ...names: string[]): boolean {
-  for (const n of names) {
-    if (n in args.flags) return true;
-  }
-  return false;
 }

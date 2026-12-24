@@ -323,9 +323,3 @@ function normalizeLoadedTask(task: Task): Task {
   out.depends ??= [];
   return out as Task;
 }
-
-/** Format an arbitrary value the same way the tasks file is serialized.
- *  Used by archive snapshots so the dump matches the Python output. */
-export function formatJson(value: unknown): string {
-  return JSON.stringify(value, null, 2) + "\n";
-}

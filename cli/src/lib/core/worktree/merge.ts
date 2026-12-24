@@ -73,8 +73,7 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
         `git push -u origin ${branch} failed: ${push.stderr.trim() || `exit ${push.status}`}`,
       );
     }
-    const pr = createPullRequest({ cwd: worktreeDir, base, branch });
-    return { mode: "pr", slug, branch, base, url: pr.url };
+    return { mode: "pr", slug, branch, base, url: createPullRequest({ cwd: worktreeDir, base, branch }) };
   }
 
   if (mode === "local") {

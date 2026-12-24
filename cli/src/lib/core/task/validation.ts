@@ -19,18 +19,6 @@ import {
   WORKSETS,
 } from "./model.ts";
 
-type Json =
-  | string
-  | number
-  | boolean
-  | null
-  | { [k: string]: Json }
-  | Json[];
-
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 function isStringList(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((x) => typeof x === "string");
 }
@@ -161,6 +149,3 @@ export function isAcceptCriteriaBlank(ac: unknown): boolean {
   }
   return true;
 }
-
-export { isObject };
-export type { Json };

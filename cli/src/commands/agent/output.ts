@@ -223,17 +223,6 @@ const WAIT_POLL_MS = 250;
  *  final/question line still being flushed before concluding ENDED_NO_FINAL. */
 const DRAIN_POLLS = 4;
 
-/** Capture the current provider-log cursor for a live handle, or null when the
- *  session has no resolved provider log yet (e.g. Codex pending first prompt).
- *  Used by `send --wait` to snapshot the cursor BEFORE sending. */
-export async function captureWaitCursor(
-  handle: string,
-): Promise<{ token: string; offset: number } | null> {
-  const { state, output } = resolveOutput(handle);
-  const cursor = await output.resolveCursor(state);
-  return cursor ? { token: cursor.token, offset: cursor.offset } : null;
-}
-
 /** Pick the wait origin for `send --wait`, capturing the cursor BEFORE the send.
  *
  *  A resolved cursor means a prior provider log exists — wait from there so a

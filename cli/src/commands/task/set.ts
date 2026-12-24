@@ -328,6 +328,3 @@ function scopeRepo(entry: string): string {
   }
   return parts.length >= 3 ? parts.slice(0, 3).join("/") : prefix;
 }
-
-// re-export for unit tests
-export { checkWorktreeScope, scopeRepo, nowIso };
