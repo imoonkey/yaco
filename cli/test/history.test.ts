@@ -57,6 +57,7 @@ interface CodexFixtureRow {
   branch?: string | null;
   cwd: string;
   archived?: number;
+  source?: string;
   rollout?: string | null;
 }
 
@@ -68,15 +69,15 @@ function createCodexDb(rows: CodexFixtureRow[]): void {
     `CREATE TABLE threads (
        id TEXT PRIMARY KEY, title TEXT, first_user_message TEXT,
        created_at INTEGER, updated_at INTEGER, git_branch TEXT,
-       cwd TEXT, archived INTEGER DEFAULT 0, rollout_path TEXT
+       cwd TEXT, archived INTEGER DEFAULT 0, rollout_path TEXT, source TEXT NOT NULL
      )`,
   );
   const stmt = db.prepare(
-    `INSERT INTO threads (id, title, first_user_message, created_at, updated_at, git_branch, cwd, archived, rollout_path)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO threads (id, title, first_user_message, created_at, updated_at, git_branch, cwd, archived, rollout_path, source)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const r of rows) {
-    stmt.run(r.id, r.title ?? null, r.first ?? null, r.created, r.updated, r.branch ?? null, r.cwd, r.archived ?? 0, r.rollout ?? null);
+    stmt.run(r.id, r.title ?? null, r.first ?? null, r.created, r.updated, r.branch ?? null, r.cwd, r.archived ?? 0, r.rollout ?? null, r.source ?? "cli");
   }
   db.close();
 }
@@ -343,6 +344,16 @@ describe("codex history list", () => {
   });
 
   /** The same subtree rule the Claude reader applies by directory, in SQL. */
+  it("leaves out the threads of subagents, so that they take no place of a session", async () => {
+    const at = epochSec("2026-06-04T10:00:00.000Z");
+    createCodexDb([
+      { id: "session", first: "the task", created: at, updated: at, cwd: PROJECT },
+      { id: "worker", created: at, updated: at + 1, cwd: PROJECT, source: '{"subagent":{"thread_spawn":{"parent_thread_id":"session","depth":1}}}' },
+      { id: "review", created: at, updated: at + 2, cwd: PROJECT, source: '{"subagent":"review"}' },
+    ]);
+    expect((await readCodex(PROJECT, 1)).map((row) => row.sessionId)).toEqual(["session"]);
+  });
+
   it("reads threads from the project subtree but not from a sibling", async () => {
     createCodexDb([
       { id: "cx-root", first: "root", created: epochSec("2026-06-01T00:00:00Z"), updated: epochSec("2026-06-01T00:00:00Z"), cwd: PROJECT },

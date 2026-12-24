@@ -36,6 +36,9 @@ export interface CodexThreadWindowRow {
  *  listed while it runs and gone once it is only history. `providers/history.ts`
  *  carries the whole rule; this is its SQL half.
  *
+ *  A thread that Codex starts for a subagent is no session: its `source` is JSON with
+ *  the key `subagent`, where a session has a word such as `cli`.
+ *
  *  The descendant test is `substr` against the literal `<cwd>/` rather than a
  *  `LIKE` prefix, because `LIKE` is a pattern language and a path is not a
  *  pattern: `%` and `_` are legal in a path and are wildcards in `LIKE` (an
@@ -77,6 +80,7 @@ export function codexThreadWindow(cwd: string, limit: number): CodexThreadWindow
         .prepare(
           `SELECT id, title, first_user_message, created_at, updated_at, git_branch, rollout_path
            FROM threads WHERE (cwd = ? OR substr(cwd, 1, length(?)) = ?) AND archived = 0
+             AND source NOT LIKE '{"subagent"%'
            ORDER BY updated_at DESC, id ASC LIMIT ?`,
         )
         .all(cwd, prefix, prefix, limit) as unknown as CodexThreadWindowRow[];

@@ -252,7 +252,7 @@ waiver wearing its clothes:
 | site | query | bound |
 |---|---|---|
 | `providers/codex-thread.ts` | `SELECT title, first_user_message FROM threads WHERE id = ?` — the summary read's per-session lookup, which it cannot drop (on the reference home `first_user_message` is empty for most recent threads, and `title` is the last-resort label) | 0.3 ms p50 **and** max, 40 warm samples, 11.1 MB / 2 297 rows |
-| `providers/codex-thread-window.ts` | the history window's `… FROM threads WHERE (cwd = ? OR substr(cwd, 1, length(?)) = ?) AND archived = 0 ORDER BY updated_at DESC, id ASC LIMIT ?` | 8.6–9.1 ms p50, worst of three runs 15.4 p95 / 23.0 max, 40 warm samples, 11.2 MB / 2 322 rows, 867 matching |
+| `providers/codex-thread-window.ts` | the history window's `… FROM threads WHERE (cwd = ? OR substr(cwd, 1, length(?)) = ?) AND archived = 0 AND source NOT LIKE '{"subagent"%' ORDER BY updated_at DESC, id ASC LIMIT ?` | 20.3–21.2 ms p50, worst of three runs 26.5 p95 / 38.7 max, 40 warm samples, 20.8 MB / 4 257 rows, all matching |
 
 **The second one's `LIMIT` bounds what crosses into JavaScript, not what SQLite
 examines**, and the probe is what settled that: Codex's composite `cwd` indexes
