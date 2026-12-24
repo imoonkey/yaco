@@ -122,8 +122,7 @@ Two subtle invariants:
 - **Suffix guard checks the resolved path, not the raw URL.** Direct requests like `/assets/foo.js.br` (or the percent-encoded `/assets/foo.js%2ebr`) must 404 — otherwise a client could fetch raw compressed bytes and mis-interpret them as identity. The check sits **after** `resolveUiPath` (i.e. post-`decodeURIComponent`) so encoded variants can't bypass it.
 - **Compressed-sibling reads fall back to identity on ENOENT.** `stat` then `readFile` is racy: a concurrent build can rewrite the served directory between the two calls — routinely so on desktop, where `vite build --watch` rebuilds on every UI source change (see [dev/workflow.md](../../../dev/app/workflow.md#tailnet-mapping---serves-the-built-bundle)). If the chosen `.br`/`.gz` vanishes mid-flight, the handler re-reads the base file, drops `Content-Encoding`, and returns 200. ENOENT on the base file itself is a genuine miss → returns null so the SPA fallback runs.
 
-Negotiation only applies to UI routes (`/`, `/assets/*`, and the index fallback). 
-`/api/*` answers go through `middleware/gzip-json.ts`: a JSON body of 1 KB or more is gzipped when the client accepts it. All other types — SSE, NDJSON search results, raw files — pass through, so each line can flush immediately.
+Negotiation only applies to UI routes (`/`, `/assets/*`, and the index fallback). `/api/*` answers go through `middleware/gzip-json.ts`: a JSON body of 1 KB or more is gzipped when the client accepts it. All other types — SSE, NDJSON search results, raw files — pass through, so each line can flush immediately.
 
 ### Voice capture assets
 

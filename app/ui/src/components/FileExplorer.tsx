@@ -393,7 +393,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
 
   // Reset virtual-list scroll only on first load (null → data) to prevent
   // stale scrollOffset leaving items below an empty gap. Do NOT reset on
-  // subsequent refetches — the tree reference changes every poll/SSE cycle.
+  // subsequent refetches — the tree reference changes with each change on disk.
   const hadTreeRef = useRef(!!tree)
   useEffect(() => {
     if (!hadTreeRef.current && tree && treeRef.current?.list?.current) {

@@ -141,7 +141,7 @@ Behavior:
 - `expandDir(path)` fetches one directory's children on demand via `/api/files/:project/children?dir=path`
 - `patchTree(fn)` exposes the tree setter for optimistic mutations from FileExplorer
 - Tracks loaded directories in a `Set`; skips re-fetch for already-loaded dirs
-- SSE `filetree` refresh re-fetches root + all expanded dirs in batches of 6, one cycle at a time (`coalesce`)
+- SSE `filetree` refresh re-fetches root + all expanded dirs in batches of 6, one cycle at a time (`coalesce`). A cycle that started before a `patchTree` changes nothing
 - **Worktree race guard (design §P3)**: root load (`loadRoot`), child loads (`expandDir`), and the SSE refresh all capture their `worktree` and drop a result whose captured worktree ≠ current — on both the success and the failure path (a stale failure never `setError`s on the new worktree nor deletes its `loadedDirs`). The current-worktree ref is updated in a `useLayoutEffect`, so it is current before any fetch callback runs; a per-worktree-epoch AbortController cancels the previous worktree's in-flight loads. With no remount, the load effect also **clears `data` + `loadedDirs` pre-paint (`useLayoutEffect`)** on a worktree switch, so the explorer never renders the old worktree's rows (which a destructive op — delete/move/rename — would otherwise execute against the newly selected worktree).
 - Focus/visibility-triggered refresh
 
@@ -339,7 +339,7 @@ Sets `--kb-viewport` CSS variable on `<html>` when the virtual keyboard is detec
 
 Fetches all task worksets via the task API and builds the graph model. The server returns active, backlog, and archive tasks; workset filtering happens client-side.
 
-**Export**: `useTaskGraph(project)` → `{ graph, error, loading }`
+**Export**: `useTaskGraph(project)` → `{ status, graph, error, warnings, refresh }`
 
 Behavior:
 - Fetches via `GET /api/tasks/:project`

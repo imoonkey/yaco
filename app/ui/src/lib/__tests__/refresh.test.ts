@@ -34,18 +34,21 @@ describe('coalesce', () => {
     expect(task).toHaveBeenCalledTimes(3)
   })
 
-  it('does not wait for a run that hangs', async () => {
-    const { ends, task, flush } = manual()
+  it('ends a run that hangs, and the call that waits for it gets its own run', async () => {
+    const signals: AbortSignal[] = []
+    const task = vi.fn((signal: AbortSignal) => {
+      signals.push(signal)
+      return signals.length === 1 ? new Promise<void>(() => {}) : Promise.resolve()
+    })
     const call = coalesce(task)
     void call()
-    void call()
-    vi.advanceTimersByTime(15_000)
-    void call()
-    expect(task).toHaveBeenCalledTimes(2)
-    void call()
-    ends[1]()
-    await flush()
-    expect(task).toHaveBeenCalledTimes(3)
+    let done = false
+    void call().then(() => { done = true })
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(task).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(signals.map(signal => signal.aborted)).toEqual([true, false])
+    expect(done).toBe(true)
   })
 })
 

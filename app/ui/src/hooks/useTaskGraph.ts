@@ -19,7 +19,7 @@ const POLL_INTERVAL = 60_000
 const NO_WARNINGS: string[] = []
 
 export function useTaskGraph(projectName: string): UseTaskGraphResult {
-  const fetcher = useCallback(async () => ({ projectName, ...await fetchTasks(projectName) }), [projectName])
+  const fetcher = useCallback(async (signal: AbortSignal) => ({ projectName, ...await fetchTasks(projectName, signal) }), [projectName])
   // The 'tasks' channel fires only on .yaco/plan/tasks writes, so unrelated file edits
   // do not refetch the payload.
   const { data, error, refresh } = usePolling(fetcher, POLL_INTERVAL, 'tasks')

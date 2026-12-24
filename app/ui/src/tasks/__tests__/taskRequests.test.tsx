@@ -50,3 +50,15 @@ it('a failed refresh keeps the painted graph; a first load that fails says why',
   await settle()
   expect(first.result.current.graph.status).toBe('missing')
 })
+
+it('an edit that fails goes back also when the server has the same tasks as before', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => (init?.method ? { ok: false, status: 500, json: async () => ({ error: 'no' }) } : answer('one'))))
+  const { result } = mount()
+  await settle()
+  let edit!: Promise<void>
+  act(() => { edit = result.current.detail.mutate.updateTask('a', { title: 'edited' }) })
+  expect(result.current.detail.tasks.get('a')?.title).toBe('edited')
+  await act(async () => { await edit })
+  await settle()
+  expect(result.current.detail.tasks.get('a')?.title).toBe('one')
+})

@@ -25,10 +25,10 @@ const NONE: WorktreeInfo[] = []
  * list, which only surfaced worktrees referenced by an active task.
  */
 export function useProjectWorktrees(projectName: string | null): WorktreeInfo[] {
-  const fetcher = useCallback(async () => ({
+  const fetcher = useCallback(async (signal: AbortSignal) => ({
     projectName,
     worktrees: projectName
-      ? (await fetchJson<{ worktrees?: WorktreeInfo[] }>(`/worktrees/${encodeURIComponent(projectName)}`)).worktrees ?? NONE
+      ? (await fetchJson<{ worktrees?: WorktreeInfo[] }>(`/worktrees/${encodeURIComponent(projectName)}`, signal)).worktrees ?? NONE
       : NONE,
   }), [projectName])
   const { data, refresh } = usePolling(fetcher, 60_000, 'worktrees')

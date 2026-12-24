@@ -1,23 +1,31 @@
-/** After this time a run counts as lost (a request can hang over a sleep of the device). */
-const LOST_MS = 15_000
+/** The longest time that a run can hold the next one: a request can hang after a change
+ *  of the network or a sleep of the device. */
+const LIMIT_MS = 30_000
 
 /** Run `task` one at a time. Calls during a run share one more run after it, so the
- *  returned promise settles with a run that started after the call. */
-export function coalesce(task: () => Promise<void>): () => Promise<void> {
+ *  returned promise settles after a run that started after the call. At the limit `signal`
+ *  aborts and the run counts as ended: the task must not use an answer after that. */
+export function coalesce(task: (signal: AbortSignal) => Promise<void>): () => Promise<void> {
   let running: Promise<void> | null = null
   let next: Promise<void> | null = null
-  let startedAt = 0
+
+  const run = async () => {
+    const controller = new AbortController()
+    const { signal } = controller
+    const timer = setTimeout(() => controller.abort(), LIMIT_MS)
+    const limit = new Promise<void>(resolve => { signal.addEventListener('abort', () => resolve()) })
+    try {
+      await Promise.race([task(signal), limit])
+    } finally {
+      clearTimeout(timer)
+      running = null
+    }
+  }
 
   const call = (): Promise<void> => {
-    if (running && Date.now() - startedAt < LOST_MS) {
-      next ??= running.then(() => { next = null; return call() })
-      return next
-    }
-    next = null
-    startedAt = Date.now()
-    const run = task().finally(() => { if (running === run) running = null })
-    running = run
-    return run
+    if (!running) return (running = run())
+    next ??= running.then(() => { next = null; return call() })
+    return next
   }
   return call
 }
