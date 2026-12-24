@@ -173,7 +173,7 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 - **Previous** goes to the last prompt that starts above the visible text: in an answer, the prompt of that answer. **Next** goes to the next one, and after the newest to the end of the list. After a jump, both count from the prompt where it went (`around`), until the user scrolls or goes to the end: one on the last screen cannot reach the top.
 - **The place.** The prompt is at the top. If it is so tall that its answer starts below the middle, that start is at the middle (`landingShift`).
 - **What is not loaded.** While the list is open, and after "previous" with no older prompt loaded, older pages are read with `large=1`: up to 1000 items or 64 MB each, until all is there, the list closes or the prompt is found. Between two of them the new items are read, so replies go on. A 461 MB log has 9 such pages. A bar with no prompt loaded says "Your prompts". A scroll drops a jump that waits.
-- **New output does not move the reader.** A jump freezes the tail, also at the bottom, where only the pill or "next" ends that.
+- **New output does not move the reader.** A jump freezes the tail, also at the bottom, where only the pill, "next" or a send ends that.
 - **Rows have their real height from the target of a jump to the end** (`laidFrom`), until the tail goes on. A row that was never drawn has a placeholder height. Without this a jump over many rows ends thousands of pixels away, and the text moves while the user reads on. Rows above the target grow upward and move nothing.
 - **One write of `scrollTop` for each tap**, at once or when its page is there.
 

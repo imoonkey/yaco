@@ -1,7 +1,7 @@
 // The scrolling transcript. The scroller is a reversed column, so the browser
 // itself holds the bottom: new items need no scroll, and an older page added at the
 // top moves nothing. No scroll or touch handler writes `scrollTop` — that would end
-// the momentum of a touch scroll on iOS. Only taps do.
+// the momentum of a touch scroll on iOS. Only a tap or a send does.
 import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'

@@ -40,12 +40,14 @@ async function mount(props: Parameters<typeof Harness>[0] = {}) {
   return { ...utils, update: (next: typeof props) => utils.rerender(<Harness {...next} />) }
 }
 
-let resize: () => void
+/** An element has another width. */
+let resize: (element: Element) => void
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class {
-    constructor(callback: () => void) { resize = callback }
-    observe() {}
+    observed: Element | null = null
+    constructor(callback: () => void) { resize = (element) => { if (element === this.observed) callback() } }
+    observe(element: Element) { this.observed = element }
     disconnect() {}
   })
   handle = `k-${n++}`
@@ -64,7 +66,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it('the input gets the height of its text again when its width changes', async () => {
   await mount()
   Object.defineProperty(input(), 'scrollHeight', { value: 90 })
-  resize()
+  resize(screen.getByRole('button', { name: 'Send' }).parentElement!)
   expect(input().style.height).toBe('90px')
 })
 
