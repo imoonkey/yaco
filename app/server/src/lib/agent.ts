@@ -1,8 +1,9 @@
 import { spawn } from 'child_process'
-import { existsSync, readFileSync, readdirSync } from 'fs'
+import { existsSync } from 'fs'
 import { readdir, readFile } from 'fs/promises'
 import { join } from 'path'
 import {
+  buildDefaultSessionName,
   isPathDescendantOrEqual,
   normalizeProjectPath,
   providerCatalog,
@@ -12,6 +13,7 @@ import {
 } from 'yaco-cli/core/agent'
 import type { Project } from './projects'
 import { validateSessionName } from './session-names'
+import { readSessionState } from './session-state'
 import { buildChildProcessEnv } from './ssh-auth'
 import { cancelAgentOutput } from './channels/agent-output'
 import {
@@ -332,11 +334,33 @@ function assertKnownAgentProvider(provider: string): void {
   throw new Error(`unknown agent provider: ${provider}${known ? ` (known: ${known})` : ''}`)
 }
 
+/** Handles that a start in this process has chosen and that can have no state file yet. */
+const reservedHandles = new Set<string>()
+
+/** A state file or a tmux session has this handle. */
+async function isHandleTaken(handle: string): Promise<boolean> {
+  if (existsSync(join(AGENT_SESSIONS_DIR, `${handle}.json`))) return true
+  return spawnOutput('tmux', ['has-session', '-t', `=${handle}`], YACO_AGENT_COMMAND_TIMEOUT_MS).then(() => true, () => false)
+}
+
+/** Reserve `name`, or the first free one of `name-2`, `name-3`, … */
+async function reserveHandle(name: string): Promise<string> {
+  for (let n = 1; ; n++) {
+    const handle = n === 1 ? name : `${name}-${n}`
+    if (reservedHandles.has(handle)) continue
+    reservedHandles.add(handle)
+    if (!await isHandleTaken(handle)) return handle
+    reservedHandles.delete(handle)
+  }
+}
+
 /** Start a new agent session via `yaco agent start <provider>`. Returns as
  *  soon as the tmux session is attachable (state file has PID), without
  *  waiting for the agent to become idle. The yaco process continues in the
  *  background (waitForReady, /rename, sessionId resolution, etc.).
- *  When name is omitted, yaco generates a word-based default name.
+ *
+ *  The handle is chosen here, so the state file of this start is known: other sessions
+ *  can start in the same folder at the same time. Without a name it is a word-based one.
  *
  *  Always uses the canonical `yaco agent start <provider>` form; the
  *  top-level `yaco <provider>` shortcut is reserved for human callers. */
@@ -347,8 +371,20 @@ export async function startAgentSession(
   prompt?: string,
   resumeId?: string,
 ): Promise<{ handle: string; sessionId: string }> {
-  if (name) validateSessionName(name)
   assertKnownAgentProvider(provider)
+  const requested = name || buildDefaultSessionName(provider)
+  validateSessionName(requested)
+  const handle = await reserveHandle(requested)
+  try {
+    return await startWithHandle(provider, handle, cwd, prompt, resumeId)
+  } finally {
+    reservedHandles.delete(handle)
+  }
+}
+
+async function startWithHandle(
+  provider: string, handle: string, cwd: string, prompt?: string, resumeId?: string,
+): Promise<{ handle: string; sessionId: string }> {
   // execSync.*'yaco agent start <provider> [yaco-flags] [passthrough...]'
   const args: string[] = ['agent', 'start', provider, '--json']
   if (resumeId) {
@@ -356,18 +392,7 @@ export async function startAgentSession(
   } else if (prompt) {
     args.push(prompt)
   }
-  if (name) args.push('-n', name)
-
-  // Snapshot existing state files before spawn — used to detect newly created files
-  // for both named (collision suffix detection) and unnamed sessions.
-  let beforeFiles: Set<string>
-  try {
-    beforeFiles = existsSync(AGENT_SESSIONS_DIR)
-      ? new Set(readdirSync(AGENT_SESSIONS_DIR).filter(f => f.endsWith('.json')))
-      : new Set()
-  } catch {
-    beforeFiles = new Set()
-  }
+  args.push('-n', handle)
 
   // Spawn yaco — it handles waitForReady / /rename / sessionId in background.
   // A web-created session is by definition spawnedBy=user:web. Scrub any
@@ -389,78 +414,13 @@ export async function startAgentSession(
   proc.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
   proc.on('close', (code) => { exitCode = code })
 
-  // For named sessions: after this many ms without finding the exact file,
-  // start scanning all state files for a collision-suffixed match.
-  const NAMED_FALLBACK_MS = 3_000
-  const spawnTime = Date.now()
-  const SPAWN_WINDOW_MS = 30_000
-
   const deadline = Date.now() + STATE_POLL_TIMEOUT_MS
   while (Date.now() < deadline) {
     if (exitCode !== null && exitCode !== 0) {
       throw new Error(`yaco agent start exit ${exitCode}: ${stderr}`)
     }
-
-    try {
-      if (name) {
-        const expectedFile = `${name}.json`
-        // Named session: poll known filename, but only trust it if it's new
-        // (prevents attaching to a pre-existing colliding session)
-        if (!beforeFiles.has(expectedFile)) {
-          try {
-            const raw = readFileSync(join(AGENT_SESSIONS_DIR, expectedFile), 'utf-8')
-            const state = JSON.parse(raw) as AgentSessionState
-            if (state.pid > 0) {
-              // For resumes, verify sessionId matches to avoid wrong-session attachment
-              if (!resumeId || state.sessionId === resumeId) {
-                return { handle: state.handle ?? name, sessionId: state.sessionId ?? '' }
-              }
-            }
-          } catch { /* exact file not yet written — try fallback below */ }
-        }
-
-        // Fallback: scan for collision-suffixed handle (e.g., name-2, name-3)
-        // after a grace period, to handle yaco renaming on collision
-        if (Date.now() - spawnTime > NAMED_FALLBACK_MS && existsSync(AGENT_SESSIONS_DIR)) {
-          const allFiles = readdirSync(AGENT_SESSIONS_DIR).filter(f => f.endsWith('.json'))
-          for (const f of allFiles) {
-            if (!resumeId && beforeFiles.has(f)) continue
-            try {
-              const raw = readFileSync(join(AGENT_SESSIONS_DIR, f), 'utf-8')
-              const state = JSON.parse(raw) as AgentSessionState
-              if (state.pid <= 0) continue
-              if (state.sessionPath !== cwd || state.provider !== provider) continue
-              // Match by resumeId if resuming, or by handle prefix if starting fresh
-              if (resumeId && state.sessionId === resumeId) {
-                return { handle: state.handle, sessionId: state.sessionId ?? '' }
-              }
-              if (!resumeId && state.handle.startsWith(name)) {
-                return { handle: state.handle, sessionId: state.sessionId ?? '' }
-              }
-            } catch { /* skip unreadable file */ }
-          }
-        }
-      } else {
-        // Unnamed session: find new state file with matching cwd
-        // Use beforeFiles snapshot + spawnTime window to narrow correlation
-        if (existsSync(AGENT_SESSIONS_DIR)) {
-          const nowFiles = readdirSync(AGENT_SESSIONS_DIR).filter(f => f.endsWith('.json'))
-          for (const f of nowFiles) {
-            if (beforeFiles.has(f)) continue
-            try {
-              const raw = readFileSync(join(AGENT_SESSIONS_DIR, f), 'utf-8')
-              const state = JSON.parse(raw) as AgentSessionState
-              if (state.sessionPath !== cwd || state.provider !== provider || state.pid <= 0) continue
-              // Require createdAt within spawn window to avoid matching stale sessions
-              const createdAt = Date.parse(state.createdAt)
-              if (isNaN(createdAt) || Math.abs(createdAt - spawnTime) > SPAWN_WINDOW_MS) continue
-              return { handle: state.handle, sessionId: state.sessionId ?? '' }
-            } catch { /* skip unreadable file */ }
-          }
-        }
-      }
-    } catch { /* state file not yet written */ }
-
+    const state = await readSessionState(handle)
+    if (state && state.pid > 0) return { handle, sessionId: state.sessionId ?? '' }
     await new Promise(r => setTimeout(r, STATE_POLL_MS))
   }
 

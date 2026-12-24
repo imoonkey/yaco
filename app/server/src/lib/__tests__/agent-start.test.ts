@@ -1,6 +1,7 @@
-/** Which session `startAgentSession` returns when the CLI gives the name a suffix. */
-import { afterAll, beforeAll, expect, it, vi } from 'vitest'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+/** `startAgentSession` returns the session that it started, whatever else starts at the
+ *  same time in the same folder. `yaco` is a stub, and tmux is a stub with one session. */
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -10,22 +11,63 @@ vi.mock('../constants', async (original) => ({
   get AGENT_SESSIONS_DIR() { return join(paths.dir, 'sessions') },
   get YACO_PATH() { return join(paths.dir, 'yaco') },
 }))
+vi.mock('../ssh-auth', () => ({ buildChildProcessEnv: () => ({ PATH: `${paths.dir}:${process.env.PATH}` }) }))
 
 import { startAgentSession } from '../agent'
 
-const state = (handle: string, cwd: string) =>
-  JSON.stringify({ handle, provider: 'claude', sessionPath: cwd, pid: 1, sessionId: '', status: 'idle', createdAt: new Date().toISOString() })
-
-beforeAll(() => {
-  paths.dir = mkdtempSync(join(tmpdir(), 'yaco-agent-start-'))
-  mkdirSync(join(paths.dir, 'sessions'))
+const state = (handle: string) => JSON.stringify({
+  handle, provider: 'claude', sessionPath: paths.dir, pid: 1, sessionId: `id-${handle}`, status: 'idle', createdAt: new Date().toISOString(),
 })
-afterAll(() => rmSync(paths.dir, { recursive: true, force: true }))
+const script = (name: string, body: string) => {
+  writeFileSync(join(paths.dir, name), `#!/bin/bash\n${body}\n`)
+  chmodSync(join(paths.dir, name), 0o755)
+}
+const argv = () => readFileSync(join(paths.dir, 'argv'), 'utf-8').trim().split('\n')
 
-it('returns the new session, not an older one with the same name', async () => {
-  const cwd = paths.dir
-  writeFileSync(join(cwd, 'sessions', 'triage.json'), state('triage', cwd))
-  writeFileSync(join(cwd, 'yaco'), `#!/bin/sh\nsleep 4\necho '${state('triage-2', cwd)}' > '${cwd}/sessions/triage-2.json'\n`)
-  chmodSync(join(cwd, 'yaco'), 0o755)
-  expect((await startAgentSession('claude', 'triage', cwd, 'look')).handle).toBe('triage-2')
-}, 15_000)
+beforeAll(() => { paths.dir = mkdtempSync(join(tmpdir(), 'yaco-agent-start-')) })
+afterAll(() => rmSync(paths.dir, { recursive: true, force: true }))
+beforeEach(() => {
+  rmSync(join(paths.dir, 'sessions'), { recursive: true, force: true })
+  rmSync(join(paths.dir, 'argv'), { force: true })
+  mkdirSync(join(paths.dir, 'sessions'))
+  script('tmux', '[ "$*" = "has-session -t =shell-x" ]')
+  // Another session gets its state file first, then this one.
+  script('yaco', `echo "$*" >> '${paths.dir}/argv'
+while [ "$1" != -n ]; do shift; done
+echo '${state('OTHER')}' > '${paths.dir}'/sessions/$2-other.json
+sleep 0.5
+echo '${state('OWN')}' | sed "s/OWN/$2/g" > '${paths.dir}'/sessions/$2.json`)
+})
+
+describe('startAgentSession', () => {
+  it('returns its own session without a name, also when another one is there first', async () => {
+    const { handle } = await startAgentSession('claude', undefined, paths.dir, 'look')
+    expect(handle).toMatch(/^claude-[a-z]+-[a-z]+-[a-z]+-[0-9a-f]{6}$/)
+    expect(argv()).toEqual([`agent start claude --json look -n ${handle}`])
+  })
+
+  it('gives two starts with one name a session each', async () => {
+    const started = await Promise.all([1, 2].map(() => startAgentSession('claude', 'triage', paths.dir, 'look')))
+    expect(started.map((s) => s.handle)).toEqual(['triage', 'triage-2'])
+    expect(started.map((s) => s.sessionId)).toEqual(['id-triage', 'id-triage-2'])
+  })
+
+  it('does not take the name of an older session or of a tmux session', async () => {
+    writeFileSync(join(paths.dir, 'sessions', 'triage.json'), state('triage'))
+    expect((await startAgentSession('claude', 'triage', paths.dir, 'look')).handle).toBe('triage-2')
+    expect((await startAgentSession('claude', 'shell-x', paths.dir)).handle).toBe('shell-x-2')
+  })
+
+  it('resumes under the name, or under a new one', async () => {
+    expect((await startAgentSession('claude', 'back', paths.dir, undefined, 'sid')).handle).toBe('back')
+    const { handle } = await startAgentSession('codex', undefined, paths.dir, undefined, 'sid')
+    expect(argv()).toEqual(['agent start claude --json --resume sid -n back', `agent start codex --json --resume sid -n ${handle}`])
+  })
+
+  it('gives the error of the CLI, and the name is free again', async () => {
+    script('yaco', 'echo broken >&2; exit 1')
+    await expect(startAgentSession('claude', 'triage', paths.dir)).rejects.toThrow('broken')
+    script('yaco', `echo '${state('triage')}' > '${paths.dir}'/sessions/triage.json`)
+    expect((await startAgentSession('claude', 'triage', paths.dir)).handle).toBe('triage')
+  })
+})
