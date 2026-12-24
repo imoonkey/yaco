@@ -472,8 +472,10 @@ function App() {
       <Toaster
         // The bottom of a phone has the chat composer and the newest messages.
         position={isMobile ? 'top-center' : 'bottom-right'}
-        offset={isMobile ? MOBILE_TOAST_OFFSET : undefined}
+        offset={isMobile ? MOBILE_TOAST_OFFSET : 4}
         mobileOffset={MOBILE_TOAST_OFFSET}
+        // As wide as the session list: on a desktop the composer and its Send button stay free.
+        style={{ fontFamily: 'var(--font-ui)', ...(!isMobile && { '--width': '272px' }) } as React.CSSProperties}
         toastOptions={{
           style: {
             background: 'var(--sol-editor-bg)',
