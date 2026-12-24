@@ -266,8 +266,7 @@ function checkAgentWrapper(): CheckResult {
   return pass("agent-wrapper", path);
 }
 
-/** How long an executable gets to answer its version flag. Same bound as
- *  `which()`'s own spawn: a binary that cannot print its version in three
+/** How long an executable gets to answer its version flag: a binary that cannot print its version in three
  *  seconds is not one doctor should wait on, and a hung one must not hang the
  *  whole run. */
 const PROBE_TIMEOUT_MS = 3000;
@@ -331,8 +330,7 @@ function firstLine(out: string | null): string {
 }
 
 /** Run `path <flag>` and report what happened. Bounded, and `env` is passed
- *  explicitly for the same reason `which()` does it — the tests build a machine
- *  by mutating `process.env.PATH`.
+ *  explicitly: the tests build a machine by mutating `process.env.PATH`.
  *
  *  This probe deliberately lives in `doctor` and not in `which()`: that module
  *  is the one `$PATH` lookup shared with `agent status` (a status-bar render)
