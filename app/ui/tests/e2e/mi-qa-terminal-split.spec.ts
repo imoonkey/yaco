@@ -254,6 +254,12 @@ test.describe('USER-QA: terminal tabs — bind-on-create (3) / close × (4) / op
 
     await page.keyboard.press('Meta+Control+ArrowDown')
     await expect(terminalInput(page, 'group:2'), 'the next session').toBeFocused()
+    const names = await activityPanel(page).innerText()
+    const row = (name: string) => (names.indexOf(name) < names.indexOf(name === s1 ? s2 : s1) ? 1 : 2)
+    await page.keyboard.press(`Meta+Control+Digit${row(s2)}`)
+    await expect(terminalInput(page, 'group:1'), 'the session by its number').toBeFocused()
+    await page.keyboard.press(`Meta+Control+Digit${row(s1)}`)
+    await expect(terminalInput(page, 'group:2')).toBeFocused()
 
     await emptyArea(page, 'group:3').click()
     await emptyArea(page, 'group:1').click()

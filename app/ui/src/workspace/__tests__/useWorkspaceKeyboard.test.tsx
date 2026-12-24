@@ -410,7 +410,7 @@ describe('useWorkspaceKeyboard — cycling routes through the flat session resol
     })
     fireEvent.keyDown(window, { key: '1', code: 'Digit1', metaKey: true, ctrlKey: true })
     expect(commands.clickSession).toHaveBeenCalledWith('a')
-    expect(commands.setFocusTarget).toHaveBeenCalledWith('session')
+    expect(commands.setFocusTarget).not.toHaveBeenCalled()
   })
 
   it('Cmd+Ctrl+Right selects the next tab in the active group', () => {
