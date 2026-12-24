@@ -15,11 +15,8 @@ function allDisabled(): ChannelEnabledMap {
   return { wechat: false, whatsapp: false }
 }
 
-/** Which channels the user has switched on, from
- *  `${YACO_HOME}/channels/enabled.json`. A channel boots a browser or an SDK
- *  connection and holds it for the process lifetime, so an absent, unreadable,
- *  or malformed file means OFF — never a surprise connection on a fresh
- *  machine or in a test's throwaway YACO_HOME. */
+/** Each doubt means OFF: a channel starts a browser or a connection for the life of the process,
+ * and a new machine or a test must not get one. */
 export function readChannelEnabled(): ChannelEnabledMap {
   let parsed: unknown
   try {
@@ -44,9 +41,7 @@ export function isChannelEnabled(id: ChannelId): boolean {
   return readChannelEnabled()[id]
 }
 
-/** Persist one channel's switch. Read-modify-write so toggling one channel
- *  never clears the other; temp + rename so a crash mid-write cannot leave a
- *  truncated file that would read back as "everything off". */
+/** By a rename: half a file would read back as "all off". */
 export function setChannelEnabled(id: ChannelId, enabled: boolean): ChannelEnabledMap {
   const next = { ...readChannelEnabled(), [id]: enabled }
   const path = enabledFile()

@@ -6,7 +6,7 @@ import { paneTarget } from 'yaco-cli/core/agent/tmux-escape'
 import { SYNC_COMMAND_LIMIT } from '../constants'
 import { agentTarget } from '../session-state'
 
-/** Strip ANSI escape sequences (CSI, OSC, charset, C0 controls) from terminal output. */
+/** CSI, OSC, charset and C0 controls. */
 export function stripAnsi(input: string): string {
   // eslint-disable-next-line no-control-regex
   return input.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
@@ -40,8 +40,7 @@ function fifoPathFor(handle: string): string {
   return join(tmpdir(), `${FIFO_PREFIX}${handle}.fifo`)
 }
 
-/** Sweep stale tap fifos left over from a prior crashed run.
- *  Pipe-pane children attached to those fifos are stopped via tmux. */
+/** A server that crashed left its fifos, and tmux can still write to them. */
 export function sweepStaleTaps(): void {
   let entries: string[] = []
   try { entries = readdirSync(tmpdir()) } catch { return }
@@ -58,9 +57,8 @@ export function sweepStaleTaps(): void {
   }
 }
 
-/** Acquire a tap on an agent session. Lazy-starts the pipe-pane child if
- *  no other binding holds it; otherwise just bumps the refCount. The error has a
- *  `cause` when tmux did not answer: it says nothing about the session. */
+/** Each call needs one `releaseTap`. The error has a `cause` when tmux did not answer: it says
+ * nothing about the session. */
 export async function acquireTap(handle: string): Promise<void> {
   // The only await: from here to `taps.set`, a second acquire must not come in between.
   const target = await agentTarget(handle)
@@ -80,13 +78,10 @@ export async function acquireTap(handle: string): Promise<void> {
     throw new Error(`mkfifo failed for ${fifoPath}: ${mk.stderr?.toString() ?? ''}`)
   }
 
-  // Stop any leftover pipe on this pane, then queue ours. tmux returns
-  // immediately; the cat>fifo child blocks opening the fifo for write
-  // until our reader (spawned next) connects.
+  // tmux returns at once; its `cat` waits at the fifo until the reader below opens it.
   spawnSync('tmux', ['pipe-pane', '-t', target], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' })
-  // tmux pipe-pane interprets the last arg as a /bin/sh -c command; quote
-  // the fifo path so spaces or special chars in tmpdir() can't break it.
-  // The tmux server can run the command after the limit, when the fifo is gone.
+  // tmux gives the last argument to /bin/sh, so quote the path. The tmux server can run the command
+  // after the limit, when the fifo is gone.
   const quotedFifo = `'${fifoPath.replace(/'/g, `'\\''`)}'`
   const pp = spawnSync('tmux', ['pipe-pane', '-O', '-t', target, `[ -p ${quotedFifo} ] && cat > ${quotedFifo}`], SYNC_COMMAND_LIMIT)
   if (pp.status !== 0) {
@@ -94,9 +89,7 @@ export async function acquireTap(handle: string): Promise<void> {
     throw new Error(`tmux pipe-pane failed for ${handle}: ${pp.stderr?.toString() ?? ''}`, { cause: pp.error })
   }
 
-  // Spawn a cat reader. Its stdin is the fifo; its stdout streams to us.
-  // Killing this process is enough to release the fifo and trigger EPIPE
-  // on tmux's writer (which then exits naturally).
+  // The end of this process also ends the writer of tmux, by EPIPE.
   const reader = spawn('cat', [fifoPath], { stdio: ['ignore', 'pipe', 'ignore'] })
 
   const state: TapState = {
@@ -125,8 +118,6 @@ export async function acquireTap(handle: string): Promise<void> {
   taps.set(handle, state)
 }
 
-/** Release one reference on a tap. Tears down pipe-pane + reader + fifo when
- *  the last reference is dropped. */
 export async function releaseTap(handle: string): Promise<void> {
   const state = taps.get(handle)
   if (!state) return
@@ -140,13 +131,11 @@ async function teardown(state: TapState): Promise<void> {
   spawnSync('tmux', ['pipe-pane', '-t', state.target], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' })
   if (!state.reader.killed) {
     state.reader.kill()
-    // Give the kernel a tick to mark the process exited; not strictly required.
     await new Promise(r => setTimeout(r, 50))
   }
   try { unlinkSync(state.fifoPath) } catch { /* noop */ }
 }
 
-/** Returns the current write offset in the tap's virtual byte stream. */
 export function recordOffset(handle: string): number {
   const state = taps.get(handle)
   if (!state) throw new Error(`no tap for ${handle}`)
@@ -158,9 +147,7 @@ export interface SliceResult {
   truncated: boolean
 }
 
-/** Slice ANSI-stripped output from a recorded offset to the current write
- *  head. Marks the slice as truncated when the requested offset is older
- *  than the buffer's earliest retained byte. */
+/** `truncated` when the buffer does not hold the offset any more. */
 export function sliceFromOffset(handle: string, offset: number): SliceResult {
   const state = taps.get(handle)
   if (!state) throw new Error(`no tap for ${handle}`)
@@ -175,8 +162,7 @@ export function sliceFromOffset(handle: string, offset: number): SliceResult {
   return { text: stripAnsi(slice.toString('utf-8')), truncated }
 }
 
-/** Wait until the tap buffer has been quiet for `quietMs` (no new bytes),
- *  bounded by `timeoutMs`. Returns whether quiet was reached or timed out. */
+/** No new bytes for `quietMs`. */
 export async function waitForQuiet(
   handle: string,
   opts: { quietMs: number, timeoutMs: number, pollMs?: number },
@@ -201,12 +187,10 @@ export async function waitForQuiet(
   return { quiet: false }
 }
 
-/** True when a tap is currently held for this handle. */
 export function hasTap(handle: string): boolean {
   return taps.has(handle)
 }
 
-/** Drain everything immediately. */
 export async function shutdownAllTaps(): Promise<void> {
   await Promise.all([...taps.values()].map(s => teardown(s)))
 }

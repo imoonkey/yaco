@@ -10,9 +10,7 @@ export interface Binding {
   boundAt: string
 }
 
-/** Per-conversation subscription set plus the one active send target. Plain
- *  text goes to `active`; replies stream from every subscribed session, each
- *  labeled by name so concurrent turns stay unambiguous. */
+/** `active` gets the plain text; replies come from every session. */
 export interface ConversationBindings {
   sessions: Binding[]
   active: string | null
@@ -20,8 +18,7 @@ export interface ConversationBindings {
 
 type BindingFile = Record<string, ConversationBindings>
 
-/** Per-channel binding store backed by ${YACO_HOME}/channels/<scope>/state.json.
- *  Module-private cache + serialized writes to avoid concurrent fs races. */
+/** The writes run one after the other. */
 export function createBindingStore(scope: string) {
   const scopeDir = channelScopeDir(scope)
   const stateFile = join(scopeDir, 'state.json')
@@ -53,20 +50,17 @@ export function createBindingStore(scope: string) {
   }
 
   return {
-    /** The active send target, or undefined when nothing is subscribed. */
     async getActive(conversationId: string): Promise<Binding | undefined> {
       const conv = (await load())[conversationId]
       if (!conv || !conv.active) return undefined
       return conv.sessions.find(s => s.session === conv.active)
     },
 
-    /** Every subscribed session for the conversation (active or not). */
     async listSessions(conversationId: string): Promise<Binding[]> {
       return (await load())[conversationId]?.sessions ?? []
     },
 
-    /** Subscribe (dedupe by session name, refreshing project/boundAt) and make
-     *  it the active target. */
+    /** Also makes it the active one. */
     async addSession(conversationId: string, binding: Binding): Promise<void> {
       const state = await load()
       const conv = state[conversationId] ?? { sessions: [], active: null }
@@ -77,8 +71,7 @@ export function createBindingStore(scope: string) {
       await persist()
     },
 
-    /** Promote an already-subscribed session to active. Returns false if it
-     *  isn't subscribed. */
+    /** False when it is not subscribed. */
     async setActive(conversationId: string, session: string): Promise<boolean> {
       const state = await load()
       const conv = state[conversationId]
@@ -88,9 +81,7 @@ export function createBindingStore(scope: string) {
       return true
     },
 
-    /** Unsubscribe one session. If it was active, promote the most-recently
-     *  added remaining session (or null). Returns the removed binding, or
-     *  undefined when it wasn't subscribed. */
+    /** The newest of the others becomes active. Undefined when it was not subscribed. */
     async removeSession(conversationId: string, session: string): Promise<Binding | undefined> {
       const state = await load()
       const conv = state[conversationId]
@@ -106,7 +97,6 @@ export function createBindingStore(scope: string) {
       return removed
     },
 
-    /** Drop the whole conversation (all subscriptions). */
     async clearAll(conversationId: string): Promise<void> {
       const state = await load()
       if (!(conversationId in state)) return

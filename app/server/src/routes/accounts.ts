@@ -32,8 +32,7 @@ function isAccountsPayload(payload: unknown): payload is ProviderAccounts[] {
   })
 }
 
-/** The CLI confirmed exactly the operation that was asked for: `use` takes a
- *  name or a unique prefix of one and answers the full name. */
+/** `use` takes a name or a unique prefix of one and answers the full name. */
 function confirms(payload: unknown, provider: string, name?: string): boolean {
   if (!payload || typeof payload !== 'object') return false
   const p = payload as Record<string, unknown>
@@ -56,7 +55,6 @@ app.get('/', async (c) => {
   }
 })
 
-/** `POST /save {provider}` saves the live login; `POST /use {provider, name}` switches. */
 for (const action of ['save', 'use'] as const) {
   app.post(`/${action}`, requireJson, async (c) => {
     let body: unknown

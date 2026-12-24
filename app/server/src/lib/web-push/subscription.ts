@@ -1,7 +1,5 @@
-/** A push subscription as a client sends it. The server later sends requests to
- *  `endpoint`, so this is the SSRF boundary: only the push services that browsers
- *  use are accepted, and nothing else in the URL is free for the client to choose
- *  a target with. */
+/** The server sends requests to `endpoint`, so this is the SSRF boundary: only the push services
+ * that browsers use, and no other free part in the URL. */
 
 import { ECDH } from 'node:crypto'
 
@@ -27,7 +25,7 @@ export function isPushServiceEndpoint(endpoint: string): boolean {
   return PUSH_SERVICE_HOSTS.some((host) => (host.startsWith('.') ? url.hostname.endsWith(host) : url.hostname === host))
 }
 
-/** Decode an unpadded base64url value, or null when it is not one. */
+/** Unpadded base64url, or null. */
 export function decodeKey(value: unknown): Buffer | null {
   if (typeof value !== 'string') return null
   const bytes = Buffer.from(value, 'base64url')
@@ -46,7 +44,7 @@ function isPublicKey(value: unknown): value is string {
   }
 }
 
-/** The subscription in `body`, or null when any part of it is not acceptable. */
+/** Null when any part of it is not acceptable. */
 export function parseSubscription(body: unknown): PushSubscription | null {
   const { endpoint, keys } = (body ?? {}) as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } | null }
   if (typeof endpoint !== 'string' || !isPushServiceEndpoint(endpoint)) return null

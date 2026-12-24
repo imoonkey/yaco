@@ -1,12 +1,5 @@
-/** Task routes.
- *
- *  The GET is in process: `yaco-cli/core/task#readTaskList` is the same
- *  function `yaco task list --workset all --json` renders, so this route reads
- *  the graph without paying a ~100 ms spawn per request.
- *
- *  Every mutation is a `yaco task` command: it has the tasks-file lock and the
- *  repository gate, and one writer owns the file.
- */
+/** The GET is in process: a `yaco task list` would cost ~100 ms for each request. Every change is
+ * a `yaco task` command: it has the lock and the gate, and one writer owns the file. */
 
 import { Hono, type Context } from 'hono'
 import { readTaskList } from 'yaco-cli/core/task'
@@ -21,7 +14,6 @@ import { YACO_TASK_COMMAND_TIMEOUT_MS, YACO_TASK_DONE_TIMEOUT_MS } from '../lib/
 import { runYacoJson, statusOf, YacoCommandError } from '../lib/yaco-cli'
 import { readJsonObject } from '../middleware/json'
 
-/** Run `yaco task <args>` in the repo. */
 const runYacoTask = (args: string[], cwd: string): Promise<unknown> =>
   runYacoJson(['task', ...args, '--json'], YACO_TASK_COMMAND_TIMEOUT_MS, { cwd })
 
@@ -45,26 +37,21 @@ app.onError((err, c) => {
 
 interface TasksResponse { tasks: Record<string, Record<string, unknown>>; hint?: string }
 
-/** GET /:project by effective project path. A change can be the reason of a request, so
- *  the answer comes from a read that started after it. */
+/** A change can be the reason of a request, so the answer comes from a read that started after
+ * it. */
 const taskRuns: Runs<TasksResponse> = new Map()
 
 function signalTasksChange(project: Project): void {
-  // Push the dedicated 'tasks' channel so the Task Graph / Gantt / detail views
-  // (which subscribe to 'tasks', not 'filetree') repaint immediately on an
-  // app-initiated mutation, without waiting on the file watcher or 60s poll.
+  // At once: the watcher is later.
   emitRefresh('tasks', [{ project: project.name }])
   emitRefresh('filetree', [{ project: project.name }])
 }
 
 async function buildTasksResponse(projectPath: string): Promise<TasksResponse> {
-  // Return every workset (active, backlog, archive); the workspace filters
-  // client-side. `repoRoot` is explicit, so two projects read concurrently
-  // without either touching process cwd or environment.
+  // `repoRoot` is explicit, so two projects can be read at the same time.
   const result = await readTaskList({ repoRoot: projectPath, workset: 'all' })
   if (isErr(result)) throw new YacoCommandError('task list', result)
-  // The store is built fresh per call, so enriching these records below
-  // mutates nothing another request can see.
+  // Each call builds new objects, so a change of them is safe.
   const tasks = result.value.tasks as Record<string, Record<string, unknown>>
 
   const statuses = await getWorktreeStatuses(projectPath, tasks as Record<string, { worktree?: string }>)
@@ -77,7 +64,6 @@ async function buildTasksResponse(projectPath: string): Promise<TasksResponse> {
   return { tasks, hint: result.value.hint }
 }
 
-// GET /:project — Read tasks
 app.get('/:project', withProject, async (c) => {
   const proj = c.var.project
   return c.json(await shareNext(taskRuns, proj.path, () => buildTasksResponse(proj.path)))
@@ -90,13 +76,11 @@ async function setTask(c: Context<ProjectEnv>, body: Record<string, unknown>): P
   return c.json((data as { task?: object }).task ?? {})
 }
 
-// PATCH /:project/:taskId — Update task (partial)
 app.patch('/:project/:taskId', withProject, async (c) => {
   const body = await readJsonObject(c)
   return body instanceof Response ? body : setTask(c, body)
 })
 
-// PUT /:project/:taskId — Create task
 app.put('/:project/:taskId', withProject, async (c) => {
   const body = await readJsonObject(c)
   if (body instanceof Response) return body
@@ -106,7 +90,6 @@ app.put('/:project/:taskId', withProject, async (c) => {
   return setTask(c, body)
 })
 
-// DELETE /:project/:taskId — Delete task
 app.delete('/:project/:taskId', withProject, async (c) => {
   const proj = c.var.project
   await runYacoTask(['rm', c.req.param('taskId')], proj.path)
@@ -114,7 +97,6 @@ app.delete('/:project/:taskId', withProject, async (c) => {
   return c.json({ deleted: true })
 })
 
-// POST /:project/:taskId/archive — Archive a task
 app.post('/:project/:taskId/archive', withProject, async (c) => {
   const proj = c.var.project
   await runYacoTask(['archive', c.req.param('taskId')], proj.path)
@@ -122,7 +104,6 @@ app.post('/:project/:taskId/archive', withProject, async (c) => {
   return c.json({ archived: true })
 })
 
-// POST /:project/bulk — Bulk update
 app.post('/:project/bulk', withProject, async (c) => {
   const proj = c.var.project
 

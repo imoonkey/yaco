@@ -21,7 +21,6 @@ const DEFAULT_STT_MODEL = 'whisper-large-v3-turbo'
 
 type VoiceSttProvider = 'codex' | 'groq'
 
-/** Audio formats admitted by the shared route. Live QA pins the Codex subset. */
 const ALLOWED_AUDIO_MIME = new Set([
   'audio/wav',
   'audio/x-wav',
@@ -40,9 +39,8 @@ const ALLOWED_AUDIO_EXT = new Set([
   'wav', 'webm', 'ogg', 'mpeg', 'mpga', 'mp3', 'mp4', 'm4a', 'flac',
 ])
 
-/** Allow on a declared, whitelisted MIME; fall back to the file extension when
- *  the upload carries no usable MIME (browsers relabel typeless Blob parts as
- *  application/octet-stream). */
+/** A browser can send a blob without a type as application/octet-stream: then the extension
+ * counts. */
 function isAllowedAudio(audio: File): boolean {
   const mime = audio.type.split(';')[0].trim().toLowerCase()
   if (mime && mime !== 'application/octet-stream') {
@@ -66,7 +64,6 @@ function isVoiceSttProvider(value: FormDataEntryValue | null): value is VoiceStt
   return value === 'codex' || value === 'groq'
 }
 
-/** Map Groq SDK errors to stable HTTP responses */
 function mapUpstreamError(err: unknown): {
   status: 429 | 502
   error: string
@@ -121,7 +118,7 @@ app.get('/status', async (c) => {
     : { available: false as const, reason: 'missing_api_key' as const }
 
   return c.json({
-    // Voice readiness is STT-only: keyless TTS must never enable the mic.
+    // The speech output needs no key, so it must not enable the mic.
     enabled: codex.available || groq.available,
     providers: { codex, groq },
     formatter,
@@ -130,7 +127,6 @@ app.get('/status', async (c) => {
   })
 })
 
-// Single audio chunk → raw transcript from the explicitly selected provider.
 app.post('/transcribe', async (c) => {
   let formData: FormData
   try {
@@ -195,7 +191,6 @@ app.post('/transcribe', async (c) => {
     const transcription = await groq.audio.transcriptions.create({
       model: getSttModel(),
       file,
-      // buildWhisperPrompt caps the context tail (Groq 224-token prompt limit).
       prompt: buildWhisperPrompt(context ?? undefined),
       ...(language ? { language } : {}),
     })
@@ -207,7 +202,6 @@ app.post('/transcribe', async (c) => {
   }
 })
 
-// Whole transcript → polished, insertable text. Formatter only; no Whisper.
 app.post('/format', async (c) => {
   const groq = getGroqClient()
   if (!groq) {
@@ -238,7 +232,6 @@ app.post('/format', async (c) => {
     return fail(c, 400, 'Invalid request.')
   }
 
-  // Bound formatter input before any model call (no audio-size proxy here).
   if (text.length > VOICE_MAX_TRANSCRIPT_CHARS) {
     return fail(c, 413, 'Transcript too long.')
   }
@@ -258,11 +251,8 @@ app.post('/format', async (c) => {
   return c.json(response)
 })
 
-// Notification text → neural spoken audio. Paraphrases the written notice into
-// natural spoken text (Groq, when a key is present), then synthesizes it with a
-// neural voice (edge-tts, keyless). No GROQ_API_KEY gate: TTS works without it,
-// just on the raw text. Returns mp3 bytes; the client falls back to browser TTS
-// on any non-200.
+// Without GROQ_API_KEY it speaks the raw text. For each other status than 200, the page speaks with
+// the voice of the browser.
 app.post('/speak', async (c) => {
   let body: unknown
   try {
@@ -275,8 +265,7 @@ app.post('/speak', async (c) => {
   if (typeof text !== 'string') {
     return fail(c, 400, 'Invalid request.')
   }
-  // Count by codepoints so the cap is consistent with NOTICE_MAX / the notice clamp
-  // (a non-BMP-heavy notice must not be 413'd past the neural path on UTF-16 length).
+  // By code points, like NOTICE_MAX: the UTF-16 length of the same text can be larger.
   if ([...text].length > VOICE_MAX_SPEAK_CHARS) {
     return fail(c, 413, 'Text too long.')
   }
@@ -284,9 +273,7 @@ app.post('/speak', async (c) => {
     return c.body(null, 204)
   }
 
-  // rewriteForSpeech already falls back to the raw text on failure/empty/timeout;
-  // skip it entirely with no key. Re-validate the result (trim + cap by codepoints),
-  // falling back to the raw notice if the model emptied it.
+  // rewriteForSpeech gives the raw text on a failure, but the model can also return nothing.
   const rewritten = process.env.GROQ_API_KEY ? await rewriteForSpeech(text) : text
   const spoken = [...rewritten.trim()].slice(0, VOICE_MAX_SPEAK_CHARS).join('') || text
 
@@ -294,8 +281,7 @@ app.post('/speak', async (c) => {
   try {
     audio = await synthesizeSpeech(spoken, resolveTtsVoice())
   } catch (err) {
-    // edge-tts is an unofficial endpoint; surface the cause server-side, then let
-    // the client degrade to browser TTS on the 502.
+    // An unofficial endpoint: the log has the reason, and the page uses its own voice.
     console.warn(`[voice-speak] synthesis failed: ${err instanceof Error ? err.message : String(err)}`)
     return fail(c, 502, 'Speech synthesis failed.')
   }

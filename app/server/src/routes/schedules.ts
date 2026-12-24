@@ -1,5 +1,4 @@
-/** Schedule routes. The GET and the validation are in process; each change and each start
- *  is a `yaco schedule` command, which has the lock. */
+/** Each change and each start is a `yaco schedule` command, which has the lock. */
 
 import { Hono, type Context } from 'hono'
 import { CliError, ErrCode } from 'yaco-cli/core/errors'
@@ -41,7 +40,7 @@ const bodyOf = (c: Context): Promise<unknown> => c.req.json().catch(() => null)
 const textFlags = (texts: Partial<ScheduleInput>): string[] =>
   Object.entries(texts).map(([key, value]) => `--${key}=${value}`)
 
-/** The flags for the fields in `body`. The CLI checks their values. */
+/** The CLI checks their values. */
 function changeFlags(body: unknown): string[] {
   const { enabled, ...texts } = (body ?? {}) as Record<string, unknown>
   for (const [key, value] of Object.entries(texts)) {
@@ -53,7 +52,7 @@ function changeFlags(body: unknown): string[] {
   return [...textFlags(texts), ...(enabled === undefined ? [] : [enabled ? '--on' : '--off'])]
 }
 
-/** Run `yaco schedule <command>` for one schedule. After the `--`, `ref` is never a flag. */
+/** After the `--`, `ref` is never a flag. */
 async function change(command: 'add' | 'set' | 'rm' | 'run', ref: string, flags: string[] = []): Promise<unknown> {
   const timeout = command === 'run' ? RUN_TIMEOUT_MS : CHANGE_TIMEOUT_MS
   try {
@@ -83,7 +82,7 @@ app.delete('/:id', async (c) => {
   return c.json({})
 })
 
-/** Start it now, also when it is off. The answer comes when the session is there. */
+/** Also when it is off. The answer comes when the session is there. */
 app.post('/:id/run', async (c) => {
   await change('run', c.req.param('id'))
   return c.json({})

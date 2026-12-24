@@ -16,7 +16,7 @@ app.get('/', async (c) => {
 
   const prefix = resolve(expandHome(raw))
 
-  // Security: only allow paths under $HOME
+  // Security: the page must not list a folder outside $HOME.
   if (prefix !== HOME && !prefix.startsWith(`${HOME}/`)) {
     return c.json({ error: 'path must be under $HOME' }, 400)
   }

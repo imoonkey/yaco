@@ -45,10 +45,8 @@ const KNOWN_COMMANDS = new Set([
   'last', 'messages', 'm', 'capture', 'cap', 'new', 'file', 'f',
 ])
 
-// State-changing commands mutate the per-conversation binding (currentProject
-// map or BindingStore). They must stay ordered relative to passthroughs so
-// that "/use s X" followed by a message reliably targets X. Read-only
-// commands may bypass the conversation queue for instant response.
+// They must keep their order with plain text: a message after "/use s X" must go to X. The others
+// can go past the queue.
 const STATE_CHANGING_COMMANDS = new Set(['use', 'new', 'exit'])
 
 const HELP_TEXT = [
@@ -96,8 +94,7 @@ async function formatDirListing(absPath: string, rel: string): Promise<string> {
 }
 
 function looksBinary(buf: Buffer): boolean {
-  // Null byte in the first 8KB is a strong binary signal — works for images,
-  // archives, executables; produces no false positives on UTF-8 text.
+  // UTF-8 text has no null byte.
   const sample = buf.subarray(0, Math.min(buf.length, 8192))
   for (let i = 0; i < sample.length; i++) if (sample[i] === 0) return true
   return false
@@ -141,22 +138,13 @@ async function pickSessionByArg(project: Project, arg: string): Promise<AgentSes
   return sessions.find(s => s.name === arg)
 }
 
-/** Channel-agnostic command router + plain-text passthrough. Each channel
- *  (wechat, whatsapp) creates its own router with its own binding store.
- *
- *  A conversation subscribes to a SET of sessions with one `active` send
- *  target (BindingStore). Plain text goes to the active session; replies stream
- *  from every subscribed session a turn was sent to, each labeled `[name]` so
- *  concurrent turns across sessions stay unambiguous. Switching active (/use s)
- *  never drops the others. */
+/** Plain text goes to the active session, and each reply has the label of its session. /use s
+ * keeps the other subscriptions. -> See: doc/main/app/backend/libs.md */
 export function createRouter(store: BindingStore) {
   const currentProjectByConversation = new Map<string, string>()
 
-  // Reply-stream serialization is per session handle and lives in shared module
-  // state (queueHandleStream), NOT per-router. Sends to *different* sessions
-  // stream in parallel, but two rapid sends to the *same* session — even from a
-  // different channel router bound to it — queue so there is at most one live
-  // output-follow child per handle and the older turn's stream finishes first.
+  // The queue of the reply streams is not here but shared by all routers (`queueHandleStream`): one
+  // follower for each session.
 
   async function resolveCurrentProject(conversationId: string): Promise<Project | undefined> {
     const explicit = currentProjectByConversation.get(conversationId)
@@ -166,8 +154,6 @@ export function createRouter(store: BindingStore) {
     return undefined
   }
 
-  /** Markers for the given project's session list: which are subscribed, and
-   *  which (if any) is the active send target. */
   async function sessionMarks(conversationId: string, projectName: string): Promise<SessionMarks> {
     const subs = await store.listSessions(conversationId)
     const subscribed = new Set(subs.filter(b => b.project === projectName).map(b => b.session))
@@ -192,7 +178,6 @@ export function createRouter(store: BindingStore) {
     const session = await pickSessionByArg(project, args[0])
     if (!session) return `session not found: ${args[0]}`
 
-    // Already subscribed → just promote to active (no extra tap).
     if (await store.setActive(ctx.conversationId, session.name)) {
       return `active: ${project.name}/${session.name} [${session.status}]`
     }
@@ -296,8 +281,6 @@ export function createRouter(store: BindingStore) {
     }
     if (msgs.length === 0) return '(no assistant messages yet)'
 
-    // One message: no label noise. Multiple: label oldest→newest as
-    // [name-k]…[name] so the most recent reads cleanest.
     if (msgs.length === 1) return msgs[0].text.trim() || '(empty)'
     return msgs
       .map((m, i) => {
@@ -308,8 +291,6 @@ export function createRouter(store: BindingStore) {
       .join('\n\n')
   }
 
-  /** Flexible escape hatch: forward arbitrary `yaco agent messages` flags to the
-   *  active session and return the CLI's own text rendering. */
   async function handleMessages(ctx: CommandContext, args: string[]): Promise<string> {
     const active = await store.getActive(ctx.conversationId)
     if (!active) return 'no active session — run /sessions and /use s <n>'
@@ -317,8 +298,8 @@ export function createRouter(store: BindingStore) {
     try {
       text = await inspectSessionMessages(active.session, args)
     } catch (e) {
-      // spawnOutput rejects as "exit <code>: <stderr>"; surface the stderr tail
-      // (usually the CLI USAGE string on a bad flag).
+      // spawnOutput rejects as "exit <code>: <stderr>", and the stderr has the USAGE text of the
+      // CLI.
       const msg = (e as Error).message ?? String(e)
       const m = msg.match(/exit \d+:\s*([\s\S]*)$/)
       return (m ? m[1].trim() : msg) || 'messages failed'
@@ -328,7 +309,6 @@ export function createRouter(store: BindingStore) {
     return `${trimmed.slice(0, MESSAGES_MAX_CHARS)}\n[…truncated — narrow with --range/--role or use --index]`
   }
 
-  /** Debug-only raw pane capture (ANSI-stripped tmux scrollback). */
   async function handleCapture(ctx: CommandContext, args: string[]): Promise<string> {
     const active = await store.getActive(ctx.conversationId)
     if (!active) return 'no active session — run /sessions and /use s <n>'
@@ -348,9 +328,7 @@ export function createRouter(store: BindingStore) {
 
   async function handleNew(ctx: CommandContext, args: string[]): Promise<string> {
     if (args.length === 0) return 'usage: /new <provider> [name]'
-    // No hard-coded provider union here: startAgentSession validates against the
-    // CLI provider catalog (`yaco agent providers --json`) and reports the known
-    // ids on rejection, so new providers work without editing the channel.
+    // startAgentSession checks the provider against the CLI, so there is no list here.
     const provider = args[0].toLowerCase()
     const project = await resolveCurrentProject(ctx.conversationId)
     if (!project) return 'no current project — run /use <name> first'
@@ -386,7 +364,7 @@ export function createRouter(store: BindingStore) {
     const project = await resolveCurrentProject(ctx.conversationId)
     if (!project) return textReply('no current project — run /use <name> first or bind a session')
 
-    // Prefer the active session's cwd (worktree-aware); fall back to project root.
+    // The working directory of the active session can be a worktree.
     let root = project.path
     const active = await store.getActive(ctx.conversationId)
     if (active) {
@@ -425,15 +403,8 @@ export function createRouter(store: BindingStore) {
     return { kind: 'file', path: resolved, filename, caption: `${rel} (${st.size} bytes)` }
   }
 
-  /** Forward plain text to the active session. Awaits only the SEND phase so
-   *  the conversation queue drains immediately — agent reply streaming runs
-   *  in the background under a per-session lock, calling onReply as events
-   *  arrive. Every reply is prefixed `[session] ` so replies from different
-   *  subscribed sessions (interleaved after /use s switches) stay attributable.
-   *
-   *  Falls back to the tap-buffer slice when the provider exposes no output
-   *  cursor (e.g. session just started, sessionId not yet written, or a
-   *  provider without an `output` adapter). */
+  /** Waits only for the send, so that the queue goes on; the replies come later through onReply.
+   * Without an output cursor (a new session, a provider with no `output`) it reads the screen. */
   async function passthroughText(
     ctx: CommandContext,
     text: string,
@@ -451,9 +422,7 @@ export function createRouter(store: BindingStore) {
       return
     }
 
-    // Resolve the output cursor BEFORE sending — captures the provider log
-    // position that predates the agent's reply, so streamAgentReply only sees
-    // entries appended after our send. null means no output cursor (tap fallback).
+    // Before the send: the position must be older than the reply.
     const turn = await startTurn(session)
 
     try {
@@ -463,7 +432,6 @@ export function createRouter(store: BindingStore) {
       return
     }
 
-    // Fire-and-forget reply streaming under the shared per-handle lock.
     const sessionHandle = active.session
     const label = `[${sessionHandle}] `
     queueHandleStream(sessionHandle, async () => {
@@ -484,9 +452,7 @@ export function createRouter(store: BindingStore) {
           return
         }
         if (!ev.text) continue
-        // Visual prefix so the user can tell progress from completion at a
-        // glance. A 'question' event already carries the 🤔 prefix from the
-        // CLI classifier, so we don't double-mark it.
+        // A 'question' event has its 🤔 from the CLI.
         const prefix = ev.kind === 'final' ? '✅ '
           : ev.kind === 'interim' ? '⏳ '
           : ''
@@ -498,9 +464,7 @@ export function createRouter(store: BindingStore) {
     })
   }
 
-  /** Terminal fallback for providers without an output cursor. The tap only
-   *  detects quiet; tmux renders the final screen so TUI repaint bytes never
-   *  become channel text. */
+  /** The tap only finds the quiet; the text comes from the screen that tmux rendered. */
   async function passthroughViaTap(
     ctx: CommandContext,
     session: AgentSession,
@@ -591,11 +555,7 @@ export function createRouter(store: BindingStore) {
     }
   }
 
-  /** Top-level message handler: parses + routes commands, otherwise
-   *  forwards as plain text via passthroughText. Unknown slash commands
-   *  (e.g. /scope-review) fall through to the agent verbatim. Each reply
-   *  chunk is delivered through onReply (channels can stream multiple
-   *  replies per turn — interim text, AskUserQuestion prompt, final answer). */
+  /** An unknown slash command (/scope-review) goes to the agent. One turn can give many replies. */
   async function handleMessage(
     ctx: CommandContext,
     text: string,

@@ -1,12 +1,6 @@
-/** Decides which attention items become a push, and for which devices.
- *
- *  It has no attention rules of its own: it takes the interrupts of the projected
- *  snapshots. An item waits for a short time before it is sent. In that time it is
- *  dropped when it is no longer actionable (answered, read, dismissed), and a
- *  device is skipped when one of its pages reports that it has shown the item. A
- *  page that is closed or frozen cannot report, and that device gets the push.
- *  While another block of the session hides the item, or its parent agent owns it, it
- *  waits again. */
+/** No attention rules here: it takes the interrupts of the snapshots, and waits, so that an
+ * answer or an open page can stop the push. A page that is closed or frozen cannot report, and
+ * its device gets the push. -> See: doc/main/app/ui/notifications.md */
 
 import type { AttentionItem, AttentionSnapshot } from '../attention-projection'
 import type { PushItem } from './send'
@@ -21,8 +15,7 @@ interface Pending {
   sending: boolean
 }
 
-/** Sends `item` to every device whose endpoint is not in `shownOn`. The set is live:
- *  it can still grow while `deliver` prepares. */
+/** The set is live: it can still grow while `deliver` prepares. */
 type Deliver = (item: PushItem, shownOn: ReadonlySet<string>) => Promise<void>
 
 function isPushItem(item: AttentionItem): item is PushItem {
@@ -83,8 +76,8 @@ export class PushQueue {
   private async fire(generation: string): Promise<void> {
     let hidden: Pending | undefined
     try {
-      // An answer or a read can be saved while the engine has not projected it yet.
-      // This read says nothing about other items: it can be older than their edge.
+      // An answer or a read can be saved while the engine has not projected it yet. This read says
+      // nothing about other items: it can be older than their edge.
       const snapshot = await this.readSnapshot()
       const item = pushItems(snapshot).find((i) => i.generation === generation)
       const entry = this.pending.get(generation)
