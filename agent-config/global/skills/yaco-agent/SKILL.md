@@ -87,8 +87,7 @@ an agent is a teammate's, never the user's approval.
   answer. If the error says that the text can be in the terminal, do not send it again.
 - **A silent worker.** Before you end a turn with reports open, set one timer of an hour, then look
   for your workers in `yaco agent list --all`. Idle is not done: ask an idle worker once, and handle
-  a crashed or blocked one. No timer wakes Codex: it runs `yaco agent wait <worker> --from-start
-  --timeout-ms <ms>` instead.
+  a crashed or blocked one. No timer wakes Codex: it runs a `sleep` in the foreground instead.
 
 ## Waiting for a one-shot answer
 
@@ -105,7 +104,7 @@ text mode. Say in the prompt that this answer is the report. With `--json`:
 
 Pick the form by situation:
 
-- **Parallel fanout**: start without `--wait`, then `yaco agent wait <handle> --from-start`.
+- **Parallel fanout** of fresh sessions: start without `--wait`, then `yaco agent wait <handle> --from-start`.
 - **One start**: `yaco agent start <provider> "prompt" --name <handle> --wait`.
 - **Follow-up turn**: `yaco agent send <handle> "message" --wait`.
 
