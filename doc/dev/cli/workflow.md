@@ -131,8 +131,8 @@ tools/install.sh --cli-only
 ```
 
 `tools/install.sh` is a thin bootstrap: it checks the Node floor, packs
-`yaco-cli`, installs that tarball with
-`npm install --global --prefix <dirname $BIN_DIR>`, and installs the CLI
+`yaco-cli`, installs that tarball into the prefix `<dirname $BIN_DIR>` (an
+installed package is replaced with no moment without `yaco`), and installs the CLI
 workspace's dependencies first when the clone has none (see
 [install.md](../../main/cli/install.md#bootstrap-dependencies)), then
 `exec env YACO_REPO_ROOT=$REPO YACO_BIN_DIR=$BIN_DIR "$BIN_DIR/yaco" install
