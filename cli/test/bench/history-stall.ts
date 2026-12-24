@@ -381,7 +381,7 @@ function spawnRoute(argv: string[], env: NodeJS.ProcessEnv, envDiscovery: boolea
 function sqliteProbe(dbPath: string, limit: number, samples = 40): void {
   if (!existsSync(dbPath)) throw new Error(`no database at ${dbPath}`);
   const SQL = "SELECT id, title, first_user_message, created_at, updated_at, git_branch, rollout_path" +
-    " FROM threads WHERE (cwd = ? OR substr(cwd, 1, length(?)) = ?) AND archived = 0" +
+    ` FROM threads WHERE (cwd = ? OR substr(cwd, 1, length(?)) = ?) AND archived = 0 AND source NOT LIKE '{"subagent"%'` +
     " ORDER BY updated_at DESC, id ASC LIMIT ?";
   /** The shipped query's parameters for one project path. */
   const args = (cwd: string): [string, string, string, number] => [cwd, `${cwd}/`, `${cwd}/`, limit];

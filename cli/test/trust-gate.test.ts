@@ -282,9 +282,8 @@ describe("codex hooks-review interstitial wiring", () => {
 });
 
 // ===========================================================================
-// Claude's trust-FOLDER dialog opens on "No, exit" — the declared keys must
-// walk the cursor onto the trusting option before confirming. A bare Enter
-// answers "No" and the provider exits 1 during bootstrap.
+// Claude's trust-FOLDER dialog opens on "No, exit". A bare Enter answers "No"
+// and the provider exits 1 during bootstrap.
 // ===========================================================================
 
 /** Real `claude` trust dialog, as captured from the pane. `❯` marks the cursor. */
@@ -292,35 +291,20 @@ const CLAUDE_TRUST_SCREEN = [
   "Accessing workspace:",
   "/home/user/new-project",
   "Quick safety check: Is this a project you created or one you trust?",
-  "❯ No, exit",
-  "  Yes, I trust this folder",
+  " ❯ No, exit",
+  "   Yes, I trust this folder",
   "Enter to confirm · Esc to cancel",
 ].join("\n");
 
-/** Replay `keys` over a captured arrow-menu screen; returns the confirmed option. */
-function confirmedOption(screen: string, keys: readonly string[]): string | null {
-  const options = screen.split("\n").filter((line) => /^[❯ ] {0,2}\S/.test(line) && /^(❯|  )/.test(line));
-  let cursor = options.findIndex((line) => line.startsWith("❯"));
-  for (const key of keys) {
-    if (key === "Down") cursor = Math.min(cursor + 1, options.length - 1);
-    else if (key === "Up") cursor = Math.max(cursor - 1, 0);
-    else if (key === "Enter") return options[cursor]!.replace(/^[❯ ]\s*/, "");
-  }
-  return null;
-}
-
 describe("claude trust-folder interstitial wiring", () => {
   const interstitials = getProvider("claude").command.startupInterstitials ?? [];
+  const keysFor = (screen: string) => interstitials.find((x) => x.pattern.test(screen))?.keys;
 
-  it("the declared keys confirm 'Yes, I trust this folder', not the default 'No, exit'", () => {
-    const i = interstitials.find((x) => x.pattern.test(CLAUDE_TRUST_SCREEN));
-    expect(i).toBeDefined();
-    expect(confirmedOption(CLAUDE_TRUST_SCREEN, i!.keys)).toBe("Yes, I trust this folder");
-  });
-
-  it("pauses between the keys so the TUI redraws before the confirm", () => {
-    const i = interstitials.find((x) => x.pattern.test(CLAUDE_TRUST_SCREEN));
-    expect(i?.settleMs).toBeGreaterThan(0);
+  // Claude says "repository" in a git repository.
+  it.each(["folder", "repository"])("sends an Enter only when 'Yes, I trust this %s' is the selected row", (place) => {
+    const screen = CLAUDE_TRUST_SCREEN.replace("trust this folder", `trust this ${place}`);
+    expect(keysFor(screen)).toEqual(["Down"]);
+    expect(keysFor(screen.replace("❯ No", "  No").replace("  Yes", "❯ Yes"))).toEqual(["Enter"]);
   });
 });
 
@@ -365,7 +349,7 @@ describe("handleStartupInterstitial guard path", () => {
       handle,
       HOOK_REVIEW_SCREEN,
       getProvider("codex").command.startupInterstitials ?? [],
-      new Set<string>(),
+      new Map<string, number>(),
       projectDir,
     );
 
@@ -382,7 +366,7 @@ describe("handleStartupInterstitial guard path", () => {
     const menu = HOOK_REVIEW_SCREEN.replace("› 1.", "  1.").replace("  2.", "› 2.");
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
 
-    expect(handleStartupInterstitial(handle, `Trust this folder?\n${menu}`, interstitials, new Set<string>(), projectDir)).toBe("blocked");
+    expect(handleStartupInterstitial(handle, `Trust this folder?\n${menu}`, interstitials, new Map<string, number>(), projectDir)).toBe("blocked");
     expect(readState(handle)?.blockReason).toBe("trust");
   });
 
@@ -393,14 +377,14 @@ describe("handleStartupInterstitial guard path", () => {
     ["other output, and it quotes the dialog,", "", "› Explain Trust this folder? › 1. Trust and continue"],
   ])("a numbered draft below %s gets no keys", (_name, stale, draft = "› 1. list tasks") => {
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
-    expect(handleStartupInterstitial("tg-draft", `${stale}\n${draft}`, interstitials, new Set<string>(), projectDir)).toBe("none");
+    expect(handleStartupInterstitial("tg-draft", `${stale}\n${draft}`, interstitials, new Map<string, number>(), projectDir)).toBe("none");
   });
 
   it("leaves the hooks menu alone when a human moved the cursor to its last row", () => {
     const menu = HOOK_REVIEW_SCREEN.replace("› 1.", "  1.").replace("  3.", "› 3.");
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
 
-    expect(handleStartupInterstitial("tg-last-row", menu, interstitials, new Set<string>(), projectDir)).toBe("none");
+    expect(handleStartupInterstitial("tg-last-row", menu, interstitials, new Map<string, number>(), projectDir)).toBe("none");
     expect(isIdle(menu)).toBe(false);
   });
 
@@ -408,7 +392,7 @@ describe("handleStartupInterstitial guard path", () => {
     writeHooksJson(home, { SessionStart: [commandGroup(FOREIGN)] });
     const handle = "tg-once";
     writeState(startingState(handle, projectDir));
-    const handled = new Set<string>();
+    const handled = new Map<string, number>();
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
 
     expect(handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, interstitials, handled, projectDir)).toBe("blocked");
@@ -429,7 +413,7 @@ describe("handleStartupInterstitial guard path", () => {
       blockReason: "trust",
     };
 
-    const outcome = handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, [stub], new Set<string>(), projectDir);
+    const outcome = handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, [stub], new Map<string, number>(), projectDir);
 
     expect(outcome).toBe("handled");
     expect(readState(handle)?.status).toBe("starting"); // not blocked

@@ -32,6 +32,7 @@ ${YACO_HOME:-~/.yaco}/
   running/<handle>/          # the tool calls that run now, one file each, and background.json (mode 0600)
   live-text/                 # the replies that Claude writes now, <sessionId>.jsonl, 0700; files 0600, only while a Chat reads
   shell-sessions/            # workflow-managed tmux shell sessions: <id>.json
+  cache/                     # usage numbers, and compile/: the compiled `yaco` command; safe to delete
   uploads/                   # images of chat messages, 0700; files 0600, deleted after 24 h
   ui-state/                  # cross-device shared UI state
     pinned-sessions.json     # per-project ordered session pins
@@ -64,7 +65,7 @@ Managed by: `server/src/lib/projects.ts` (path from `yacoHome.projectsFile()`).
 
 ### `${YACO_HOME}/projects/<id>/events.jsonl`
 
-Append-only NDJSON event stream per registered project. **Durable source of truth** for the attention feed (Facet B), sidebar badges, and downstream channel deliveries. The actionable attention state is *projected* from this log + the live snapshot + the ack/clear watermarks every time it is computed — there is no derived inbox cache. One event per line; lines are immutable. Schema: [`.yaco/plan/all/yaco-core/final/schemas/event.schema.json`](../../../../.yaco/plan/all/yaco-core/final/schemas/event.schema.json).
+Append-only NDJSON event stream per registered project. **Durable source of truth** for the attention feed (Facet B), sidebar badges, and downstream channel deliveries. The actionable attention state is *projected* from this log + the live snapshot + the ack/clear watermarks every time it is computed — there is no derived inbox cache. One event per line; lines are immutable.
 
 Line shape:
 
@@ -89,7 +90,7 @@ Known v0 event kinds (consumers MUST tolerate unknown kinds):
 Each event `id` is a stable **status-edge generation** —
 `<kind>:<proj>::<subjectKey>:<enteredAt>` — derived from the session
 `statusEnteredAt` / task `stateEnteredAt`. `appendEvent` is **idempotent by id**
-(`eventsLog.ts#findEventById`): re-appending a known id is a no-op, so a producer
+(`eventsLog.ts`): re-appending a known id is a no-op, so a producer
 restart, a safety-net re-observation, or boot reconciliation never mints a
 duplicate generation.
 
@@ -129,7 +130,7 @@ a terminal OSC reply — which is why the snippet never emits raw control bytes.
 
 ### `${YACO_HOME}/ui-state/pinned-sessions.json`
 
-Per-project ordered list of pinned session names. Shape: `{ [projectName]: string[] }`. Mutex-protected writes via `server/src/lib/ui-state.ts`. Order is preserved across devices.
+Per-project ordered list of pinned session names. Shape: `{ [projectName]: string[] }`. Mutex-protected writes via `server/src/lib/ui-state.ts`, which replaces each file by a rename, so a read during a write sees the old or the new file. Order is preserved across devices.
 
 ### `${YACO_HOME}/ui-state/unread-watermarks.json`
 

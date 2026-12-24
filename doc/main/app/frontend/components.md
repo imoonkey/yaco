@@ -20,47 +20,37 @@ React component tree, props interfaces, and responsibilities.
 ## Component Tree
 
 ```
-App (384 lines)
+App
 └── Workspace (re-export → workspace/WorkspaceScreen)
-    └── WorkspaceScreen (~651 lines) — controller
-        ├── useWorkspaceKeyboard (199 lines)
-        ├── useWorkspaceNavigation (143 lines)
-        ├── useWorkspaceSessions (183 lines)
-        ├── useWorkspaceDiff (130 lines)
-        ├── useWorkspaceVoice (82 lines)
-        ├── useWorkspaceSidebarResize (88 lines) — resize state + max computation
-        ├── useWorkspaceSessionSection (177 lines) — session tab, drag, resume, history
-        ├── WorkspaceEditorColumn (179 lines) — tab bar + breadcrumbs + editor area
-        └── WorkspaceLayout (238 lines) — layout composition
-            ├── SectionHeader (17 lines)
-            ├── VResizeHandle / HResizeHandle
-            └── PaneSwitch
-        ├── WorkspaceTabBar (191 lines) — scroll fade, preview label, dirty close
-        ├── WorkspaceEditorArea (534 lines)
-        │   ├── PreviewErrorBoundary — isolates binary preview crashes from app
-        │   ├── ImagePreview — toolbar with zoom (+/−), fit-width (W), fit-height (H); auto-focused, scrollable canvas
-        │   ├── PdfPreview — `<iframe>` to raw URL; browser-native viewer (scroll, keyboard nav, zoom, search)
-        │   ├── VideoPreview — `<video controls>` on the raw URL (`.mp4/.m4v/.mov/.webm`); seeking uses range requests
-        │   ├── DiffTab (diff/ module — unified/split views, navigation)
-        │   ├── MarkdownPreview
-        │   ├── DelimitedPreview — CSV/TSV table; papaparse + @tanstack/react-virtual windowing + @tanstack/react-table sorting
-        │   └── Editor (357 lines)
-        ├── FileExplorer (435 lines)
-        │   ├── fileExplorerIcons — GIT_COLORS, GIT_STATUS_LABELS, FileTypeIcon
-        │   └── fileExplorerNode — git letter indicators (M/A/D/U)
-        ├── ProjectList (~146 lines) — project rows only (worktree selection moved to the header-toggled Files-panel WorktreePicker, §P2…§P2e)
-        ├── Menu — compact shared context menu: keyboard nav (Arrow/Enter/Home/End), long-press (350ms), iOS native-callout suppression
-        ├── Terminal (528 lines)
-        │   └── TerminalKeyBar (268 lines) — touch-only
-        ├── SessionItem — status dots (processing/starting/idle/blocked) + blocked reason badge + parent collapse toggle + open/focused row emphasis
-        ├── WorkspaceHistoryList (114 lines)
-        ├── WorkspaceSessionList (336 lines) — SessionItem with worktree badge
-        ├── GitChangeItem
-        ├── FileSearch — recent files section, search cap banner
-        ├── ShortcutSheet — ? key opens shortcut cheatsheet
-        ├── TaskScreen — task panel toggled by `Meta+Shift+T` (full-working-area overlay)
-        ├── BadgeCount — reusable attention badge (tier-colored)
-        └── ProviderIcon
+    └── WorkspaceProvider — workspace model, contexts and commands
+        └── WorkspaceScreen — voice surface, shortcuts, overlays
+            ├── WorkspaceLayoutShell — picks the renderer for the viewport
+            │   ├── DesktopPanelTreeLayout — recursive split / tabs / leaf tree
+            │   │   ├── PanelHost → PanelFrame (SectionHeader) → a dock panel
+            │   │   └── PanelGroup — one tab group
+            │   │       ├── GroupTabBar
+            │   │       └── PanelHost → EditorPanel | TerminalPanel | TaskGraphPanel
+            │   └── MobilePanelProjection — PaneSwitch (portrait) / LandscapeNav, then PanelHost
+            ├── ComposeTray
+            ├── GlobalVoiceControl — desktop, portaled into the top bar of App
+            ├── FileSearch — quick open
+            └── ShortcutSheet
+
+Panels (`workspace/panels/`):
+├── ProjectsPanel → ProjectList
+├── FilesPanel → WorktreePicker, FileExplorer | WorkspaceTextSearch
+├── ChangesPanel → CompareRefPicker, GitChangeItem
+├── SessionsPanel → WorkspaceSessionList, WorkspaceHistoryList
+├── EditorPanel → WorkspaceEditorColumn → WorkspaceEditorArea
+│   ├── ImagePreview — toolbar with zoom (+/−), fit-width (W), fit-height (H); auto-focused, scrollable canvas
+│   ├── PdfPreview — `<iframe>` to raw URL; browser-native viewer (scroll, keyboard nav, zoom, search)
+│   ├── VideoPreview — `<video controls>` on the raw URL (`.mp4/.m4v/.mov/.webm`); seeking uses range requests
+│   ├── diff/ — unified/split views, navigation
+│   ├── MarkdownPreview, HtmlPreview
+│   ├── DelimitedPreview — CSV/TSV table; papaparse + @tanstack/react-virtual windowing + @tanstack/react-table sorting
+│   └── Editor
+├── TerminalPanel → Terminal (TerminalKeyBar on touch) | the chat view
+└── TaskGraphPanel → TaskScreen
 ```
 
 **Task system (`ui/src/tasks/`) — single graph workspace:**
@@ -129,12 +119,10 @@ include it gets a distinct solid-green linked ring (`computeLinkedTaskIds` →
 dependency highlight and adding **no** graph edge; a linked node stays full-opacity
 even when an unrelated selection dims the graph, and a dead handle never highlights
 (it can't be the active session). `TaskDetailPanel`'s Open/Show Terminal action
-calls `onOpenTerminal(handle)`, which `WorkspaceScreen` resolves to setting the
-active session and revealing the terminal surface (right panel desktop / terminal
-pane mobile) — Show Terminal re-reveals it when the surface was hidden while the
-handle stayed active. `activeSession`, `liveSessionHandles`, and `onOpenTerminal`
-thread down TaskScreen ← WorkspaceEditorColumn / WorkspaceScreen (both the desktop
-tasks tab and the mobile tasks pane). No app-server route is added; the UI only
+calls `onOpenTerminal(handle)`, which `TaskGraphPanel` binds to the `clickSession`
+command: focus the terminal tab of the session, or open one, and show the terminal
+surface. `TaskGraphPanel` also gives `TaskScreen` `activeSession` and
+`liveSessionHandles`, on desktop and mobile. No app-server route is added; the UI only
 displays links, opens terminals, and highlights.
 
 Navigation is native vertical scroll (no horizontal infinite canvas, no zoom).
@@ -174,19 +162,19 @@ chips and `TaskDetailPanel`.
 
 **Supporting modules (non-component):**
 - `workspace/markdown.ts` — escapeHtml, renderMarkdown, resolveRelativePath, code highlighting, heading slugification, plus `loadMermaid()` lazy-loader (memoized dynamic import + first-use `initialize`)
-- `workspace/useResize.ts` (35 lines) — drag-to-resize hook, accepts `number | (() => number)` for dynamic max
-- `hooks/useWorkspaceState.ts` (161 lines) — composition root wiring useLayoutState + useFileState + usePersistence
-- `hooks/fileStateMachine.ts` (100 lines) — explicit file state transitions (clean→dirty→saving→clean, clean→conflict) via `fileTransition(state, event)` pure function
+- `workspace/useResize.ts` — drag-to-resize hook, accepts `number | (() => number)` for dynamic max
+- `hooks/useWorkspaceState.ts` — composition root wiring useLayoutState + useFileState + usePersistence
+- `hooks/fileStateMachine.ts` — explicit file state transitions (clean→dirty→saving→clean, clean→conflict) via `fileTransition(state, event)` pure function
 - `lib/theme.ts` — `getTheme()`, `setTheme()`, `toggleTheme()` for dark/light mode switching via `data-theme` attribute + localStorage
 - `lib/editorTheme.ts` — CodeMirror `EditorView.theme()` + `HighlightStyle` using CSS vars
 - `lib/formatTime.ts` — `formatRelativeTime()` for relative timestamps in History tab
-- `lib/diffGutter.ts` (400 lines) — CodeMirror diff gutter extension, inline hunk popup with word highlights, badges, nav, Show more
-- `lib/parseDiff.ts` (162 lines) — unified diff parser → `ParsedFileDiff` with canonical `DiffRow[]` per hunk (wraps `parse-diff` + `wordDiff.ts`). Skips word-level diffing for diffs >500 changed lines.
-- `lib/wordDiff.ts` (124 lines) — word-level diff via `diff` package (`computeWordDiff`, `pairChanges`), exports `DiffRow`/`DiffSegment` types. `pairChanges` accepts `skipWordDiff` flag.
+- `lib/diffGutter.ts` — CodeMirror diff gutter extension, inline hunk popup with word highlights, badges, nav, Show more
+- `lib/parseDiff.ts` — unified diff parser → `ParsedFileDiff` with canonical `DiffRow[]` per hunk (wraps `parse-diff` + `wordDiff.ts`). Skips word-level diffing for diffs >500 changed lines.
+- `lib/wordDiff.ts` — word-level diff via `diff` package (`computeWordDiff`, `pairChanges`), exports `DiffRow`/`DiffSegment` types. `pairChanges` accepts `skipWordDiff` flag.
 
 ## App
 
-**File**: `ui/src/App.tsx` (499 lines)
+**File**: `ui/src/App.tsx`
 
 Single-workspace shell. Manages project selection, the attention feed, and browser notifications. Renders one `<Workspace>` keyed by active project.
 
@@ -203,63 +191,63 @@ Single-workspace shell. Manages project selection, the attention feed, and brows
 
 ## Workspace / WorkspaceScreen
 
-**File**: `ui/src/components/Workspace.tsx` (re-export) → `ui/src/workspace/WorkspaceScreen.tsx` (499 lines)
+**File**: `ui/src/components/Workspace.tsx` (re-export) → `ui/src/workspace/WorkspaceScreen.tsx`
 
-Multi-pane workspace editor with file explorer, code editor, terminal, and git integration. State and persistence are managed by `useWorkspaceState` hook. Layout composition is delegated to `WorkspaceLayout`. Session management extracted to `useWorkspaceSessionSection`, sidebar resize to `useWorkspaceSidebarResize`, editor column to `WorkspaceEditorColumn`.
+Multi-pane workspace with file explorer, code editor, terminal, and git integration. `Workspace` wires `WorkspaceProvider` around `WorkspaceScreen`. The provider owns the state (`useWorkspaceState`), the git and session pollers (`resources.ts`), and the command surface, and publishes them as contexts (`context.ts`). Each panel reads the contexts and renders itself through `PanelHost`.
 
-**Compare mode**: Toggle via `GitCompareArrows` icon in Changes section header. State: `compareMode`, `compareBase`, `compareHead`, `compareResult`. When active, the Changes section shows `CompareRefPicker` + file list from `/git/:project/compare`. Clicking a file opens a compare diff tab (`diff:path?base=X&compare=Y`) via `openPreviewDiffTabById`. Loading uses skeleton shimmer.
+**Compare mode**: Toggle via `GitCompareArrows` icon in Changes section header. State: `{ mode, base, head, result }`, a module store in `ChangesPanel.tsx`. When active, the Changes section shows `CompareRefPicker` + file list from `/git/:project/compare`. Clicking a file opens a compare diff tab (`diff:path?base=X&compare=Y`) via `openPreviewDiffTabById`. Loading uses skeleton shimmer.
 
-**Props**: `{ projectName: string; projectPath: string; worktree?: string | null; worktrees: WorktreeInfo[]; activeWorktree: string | null; onWorktreeSelect: (id: string | null) => void; projects; activeProject; badgesByProject; badgesBySession; readySessionKeys; attentionTaskIds; projectSessionCounts; onProjectSelect; onProjectReorder; onProjectRemove; onAddProject; onMarkAllRead; onVisibilityReport; attachIntent; clearAttachIntent; notificationBell? }` (`worktree`/`activeWorktree`/`onWorktreeSelect` carry the worktree's **absolute path**, not a slug)
+**Props**: `WorkspaceProps` in `WorkspaceScreen.tsx`. `worktree`, `activeWorktree` and `onWorktreeSelect` carry the worktree's **absolute path**, not a slug.
 
-**Responsibilities**:
-- Controller: local UI state, API hooks, callbacks, keyboard shortcuts
-- Computes `effectivePath = activeWorktree ?? projectPath` (the selected worktree's absolute path, else the project root) — the directory **file/git reads** resolve against it. **Session cwd resolves against the base `projectPath`, not `effectivePath`**: new sessions + history resume spawn at the project root regardless of the selected worktree (design P3 sever-3 — a worktree is a view, not a session dimension). `effectivePath` feeds the file/git resources; the base `projectPath` feeds the sessions resource (`useWorkspaceData`).
-- Threads `worktree` param through `useWorkspaceState`, `useFileTree`, `useGitStatus`, and all mutation functions
-- Builds section content (project list rows, explorer, changes, working-area groups, sessions) as React nodes — the worktree selector is the header-toggled Files-panel `WorktreePicker` (§P2e: an inline accent box in the panel body + a persistent non-default indicator), not a ProjectList sub-list; the tasks tab renders through the group/PanelHost path, not as a separate slot
-- Passes content slots to `WorkspaceLayout` for placement
-- Delegates domain state to `useWorkspaceState` hook
-- Per-project attention badges (status `active/total` count + the separate actionable badge); owned-idle "↩ your turn" leaf chips; collapsed-parent rollup badges
+**Responsibilities of `WorkspaceScreen`** (what is not the job of one panel):
+- The one voice surface: `ComposeTray`, the voice target, and the inserts that the editor and terminal panels consume
+- Global keyboard shortcuts (`useWorkspaceKeyboard`)
+- The quick-open overlay and the shortcut sheet
 
-### WorkspaceLayout
+**Worktree scope**: file and git reads resolve against `activeWorktree ?? projectPath`. **Session cwd resolves against the base `projectPath`**: new sessions and history resume spawn at the project root regardless of the selected worktree (a worktree is a view, not a session dimension).
 
-**File**: `ui/src/workspace/WorkspaceLayout.tsx` (238 lines)
+### Layout renderers
 
-Receives pre-built content slots from WorkspaceScreen and composes them into desktop/mobile layouts.
+`WorkspaceLayoutShell` mounts one of two renderers; both draw the panels of `panelRegistry.tsx`.
 
-**Desktop**: `LeftDock(Projects + Explorer/Search + Changes) | WorkingArea(grid of tab groups; the singleton Tasks tab opens via Meta+Shift+T) | ActivityColumn(Sessions)`
-**Mobile**: `PaneSwitch(Browse | Editor | Tasks | Terminal)` — 4-pane navigation, Tasks renders `TaskScreen` directly in its own pane
+**Desktop** (`DesktopPanelTreeLayout`): the panel tree — left dock (Projects + Files + Changes), the working area (a grid of tab groups; the singleton Tasks tab opens via `Meta+Shift+T`), right dock (Sessions)
+**Mobile** (`MobilePanelProjection`): four panes — Browse | Editor | Tasks | Terminal
 
-### Extracted modules in `ui/src/workspace/`
+### Modules in `ui/src/workspace/`
 
-| Module | Lines | Purpose |
-|--------|-------|---------|
-| `WorkspaceScreen.tsx` | 789 | Controller (state, callbacks, keyboard, Tasks toggle routing) |
-| `WorkspaceLayout.tsx` | 264 | Layout composition (desktop/mobile) with ARIA landmarks |
-| `WorkspaceEditorColumn.tsx` | 179 | Editor pane: tab bar + breadcrumbs + editor area |
-| `WorkspaceEditorArea.tsx` | 534 | Editor, split view, preview, diff, conflict banner, skeleton loaders |
-| `markdown.ts` | 157 | Markdown rendering, syntax highlighting, lazy mermaid loader |
+| Module | Purpose |
+|--------|---------|
+| `WorkspaceScreen.tsx` | Voice surface, shortcuts, overlays |
+| `WorkspaceProvider.tsx` | Workspace model, contexts, commands |
+| `WorkspaceLayoutShell.tsx` | Picks the desktop or mobile renderer |
+| `DesktopPanelTreeLayout.tsx` | Desktop renderer: splits, groups, leaves, resize handles |
+| `MobilePanelProjection.tsx` | Mobile renderer and its chrome (pane switch, safe areas) |
+| `panelRegistry.tsx`, `PanelHost.tsx` | The panel definitions and the bridge that renders one |
+| `PanelGroup.tsx` | One tab group: tab bar + the body of the active tab |
+| `usePanelResize.ts` | Drag-to-resize of a tree split |
+| `WorkspaceEditorColumn.tsx` | Editor pane: tab bar + breadcrumbs + editor area |
+| `WorkspaceEditorArea.tsx` | Editor, split view, preview, diff, conflict banner, skeleton loaders |
+| `markdown.ts` | Markdown rendering, syntax highlighting, lazy mermaid loader |
 | `GroupTabBar.tsx` | mixed tab strip with editor/terminal tabs, tab context menus, direct split icons, Split menu, drag-reorder |
 | `PanelFrame.tsx` | framed panel chrome; rightmost dock grip is the drag source and Reset-layout context menu |
-| `WorkspaceTabBar.tsx` | legacy tab strip helper kept for older isolated surfaces |
-| `WorkspaceSearch.tsx` | 220 | File search modal, recent files section |
-| `WorkspaceTextSearch.tsx` | 489 | Full-text search with result cap banner |
-| `PanelSearchBox.tsx` | 59 | Shared panel search input used by text search and Sessions search |
-| `ShortcutSheet.tsx` | ~80 | Keyboard shortcut cheatsheet (? key) |
-| `WorkspaceSessionList.tsx` | 336 | SessionItem with status dots (processing/starting/idle/blocked) + blocked reason badge + parent collapse toggle + three-tier row emphasis (closed / open in a terminal / focused terminal, by blue-wash depth + inset left accent bar) |
-| `WorkspaceHistoryList.tsx` | 114 | History tab items |
-| `useWorkspaceSidebarResize.ts` | 88 | Sidebar resize state + max computation |
-| `useWorkspaceSessionSection.tsx` | 326 | Session tab/search state, list rendering, drag, resume, history JSX |
-| `useResize.ts` | 37 | Drag-to-resize hook |
-| `ResizeHandle.tsx` | 18 | VResizeHandle + HResizeHandle (solid 3px sash) |
-| `WorkspaceSidebar.tsx` | 26 | GitChangeItem component — status pill badges, active left accent border |
-| `CompareRefPicker.tsx` | ~120 | Vertical two-row ref selector (base/compare) with swap animation, opens RefSearchDropdown |
-| `RefSearchDropdown.tsx` | ~250 | Search-first ref picker dropdown — filter tabs (All/Branches/Tags/Commits), fuzzy search, grouped sections, keyboard nav, relative dates + author on commits |
-| `WorktreePicker.tsx` | ~190 | Files-panel worktree selector, mirroring the Changes "Compare ref" behavior (§P2…§P2e). The non-default state is APP state (`activeWorktree`), not a UI mode: **PRIMARY active + closed → nothing renders**; **a NON-PRIMARY worktree active + closed → a persistent indicator box** renders atop the Files body AT ALL TIMES (tree AND search mode — it scopes both) showing the branch + dirty/ahead-behind, with an `X` that REMOVES the worktree (`onSelect(null)` → primary, like Compare ref's exit-to-default). The picker renders **INLINE in the panel body** — an accent box (`borderTop: 2px var(--sol-accent)`, tinted bg, `mx-1 mt-1 rounded-md`) like `CompareRefPicker`, pushing the file tree down — NOT a floating overlay. **OPEN** (header `GitBranch` toggle on, any state): the box wraps a `role="listbox"` of git-sourced worktree rows (mono branch, `primary` chip, session count, `merged`, ahead/behind, dirty dot, `Check` on the canonical active row; no search input); selecting a row → `onSelect(id|null)` + close. For a non-primary worktree the indicator row stays ABOVE the list while open, so its region/chevron is always a non-select close path — the only one in search mode, where the header has no toggle. The header toggle (any state) or clicking the indicator (a real `<button>`) opens the list. Open/close state lives in a module store in `FilesPanel.tsx` (header/body are PanelFrame siblings), mirroring ChangesPanel's `compareSlot`. There is NO header X (the toggle closes; removal is the indicator's X). Inline rendering needs no `DialogShell`/`position:fixed`/`autoFocusRef`/`restoreFocus` — closing never restores focus to the header button, so the P2d stray-Enter-reopen regression cannot occur. The session count is the sessions with a `sessionPath` in that worktree. `merged` (not for primary) means that `main` has all commits of the branch and more (`ahead` 0, `behind` > 0); it does not show while a session works there or before the sessions are known, so a new worktree does not look finished. It is a label: `yaco worktree cleanup --merged` has its own, stricter rules. |
-| `SectionHeader.tsx` | 17 | Shared collapsible section header (uppercase, ARIA expand) |
+| `WorkspaceSearch.tsx` | File search modal, recent files section |
+| `WorkspaceTextSearch.tsx` | Full-text search with result cap banner |
+| `PanelSearchBox.tsx` | Shared panel search input used by text search and Sessions search |
+| `ShortcutSheet.tsx` | Keyboard shortcut cheatsheet (? key) |
+| `WorkspaceSessionList.tsx` | SessionItem with status dots (processing/starting/idle/blocked) + blocked reason badge + parent collapse toggle + three-tier row emphasis (closed / open in a terminal / focused terminal, by blue-wash depth + inset left accent bar) |
+| `WorkspaceHistoryList.tsx` | History tab items |
+| `useWorkspaceSessionSection.tsx` | Session tab/search state, list rendering, drag, resume, history JSX |
+| `useResize.ts` | Drag-to-resize hook |
+| `ResizeHandle.tsx` | VResizeHandle + HResizeHandle (solid 3px sash) |
+| `WorkspaceSidebar.tsx` | GitChangeItem component — status pill badges, active left accent border |
+| `CompareRefPicker.tsx` | Vertical two-row ref selector (base/compare) with swap animation, opens RefSearchDropdown |
+| `RefSearchDropdown.tsx` | Search-first ref picker dropdown — filter tabs (All/Branches/Tags/Commits), fuzzy search, grouped sections, keyboard nav, relative dates + author on commits |
+| `../components/WorktreePicker.tsx` | Files-panel worktree selector, mirroring the Changes "Compare ref" behavior (§P2…§P2e). The non-default state is APP state (`activeWorktree`), not a UI mode: **PRIMARY active + closed → nothing renders**; **a NON-PRIMARY worktree active + closed → a persistent indicator box** renders atop the Files body AT ALL TIMES (tree AND search mode — it scopes both) showing the branch + dirty/ahead-behind, with an `X` that REMOVES the worktree (`onSelect(null)` → primary, like Compare ref's exit-to-default). The picker renders **INLINE in the panel body** — an accent box (`borderTop: 2px var(--sol-accent)`, tinted bg, `mx-1 mt-1 rounded-md`) like `CompareRefPicker`, pushing the file tree down — NOT a floating overlay. **OPEN** (header `GitBranch` toggle on, any state): the box wraps a `role="listbox"` of git-sourced worktree rows (mono branch, `primary` chip, session count, `merged`, ahead/behind, dirty dot, `Check` on the canonical active row; no search input); selecting a row → `onSelect(id|null)` + close. For a non-primary worktree the indicator row stays ABOVE the list while open, so its region/chevron is always a non-select close path — the only one in search mode, where the header has no toggle. The header toggle (any state) or clicking the indicator (a real `<button>`) opens the list. Open/close state lives in a module store in `FilesPanel.tsx` (header/body are PanelFrame siblings), mirroring ChangesPanel's `compareSlot`. There is NO header X (the toggle closes; removal is the indicator's X). Inline rendering needs no `DialogShell`/`position:fixed`/`autoFocusRef`/`restoreFocus` — closing never restores focus to the header button, so the P2d stray-Enter-reopen regression cannot occur. The session count is the sessions with a `sessionPath` in that worktree. `merged` (not for primary) means that `main` has all commits of the branch and more (`ahead` 0, `behind` > 0); it does not show while a session works there or before the sessions are known, so a new worktree does not look finished. It is a label: `yaco worktree cleanup --merged` has its own, stricter rules. |
+| `SectionHeader.tsx` | Shared collapsible section header (uppercase, ARIA expand) |
 
 ## FileExplorer
 
-**File**: `ui/src/components/FileExplorer.tsx` (480 lines)
+**File**: `ui/src/components/FileExplorer.tsx`
 
 Virtualized file tree using react-arborist. Wrapped in `React.memo` to prevent re-renders from parent state changes during typing (props are stable between SSE events).
 
@@ -276,7 +264,7 @@ Virtualized file tree using react-arborist. Wrapped in `React.memo` to prevent r
 
 ## Editor
 
-**File**: `ui/src/components/Editor.tsx` (260 lines)
+**File**: `ui/src/components/Editor.tsx`
 
 CodeMirror 6 wrapper with Solarized Light theme and git diff gutter.
 
@@ -323,7 +311,7 @@ Touch-only key bar for terminal special keys missing from virtual keyboards.
 **Props**: `{ sendInput, resolveInput?, modifiers: Modifiers, onModifierChange: (m: Modifiers) => void, onOpenCompose? }`
 
 **Responsibilities**:
-- Primary row: Esc, Tab, PgU, PgD, ↵, arrows, compose launcher (SquarePen icon), expand toggle (···)
+- Primary row: Esc, Tab, PgU, PgD, ↵, arrows, compose launcher (SquarePen icon), copy (Copy icon), expand toggle (···)
 - Secondary row (expandable): Ctrl, ⇧, ⌘ sticky modifier toggles (blue highlight, one-shot auto-clear), ^C, ^D, ^B, ^O, ^A, ^E, ^U, ^K, ^W
 - Hold-to-repeat on arrow keys (400ms delay, 80ms interval)
 - Dynamic arrow key resolution (CSI vs SS3 via resolveInput)
@@ -333,7 +321,7 @@ Touch-only key bar for terminal special keys missing from virtual keyboards.
 
 ## Supporting Components
 
-### DialogShell (~165 lines)
+### DialogShell
 
 **File**: `ui/src/components/DialogShell.tsx`
 
@@ -362,12 +350,12 @@ Reusable attention badge: a count in a tier-colored circle (red → orange → y
 
 **File**: `ui/src/components/NotificationBell.tsx`
 
-Self-contained bell icon with the global attention badge and a panel dropdown (Needs-you / Ready / Recent sections). Manages open/close state internally; the first open is the user gesture that may request OS notification permission. A 🔊 read-aloud toggle (voice read-back) sits beside the bell, shown when the browser supports `speechSynthesis`. Used in desktop header (App.tsx) and mobile header (WorkspaceLayout via `notificationBell` ReactNode slot).
+Self-contained bell icon with the global attention badge and a panel dropdown (Needs-you / Ready / Recent sections). Manages open/close state internally; the first open is the user gesture that may request OS notification permission. A 🔊 read-aloud toggle (voice read-back) sits beside the bell, shown when the browser supports `speechSynthesis`. Used in desktop header (App.tsx) and mobile header (`MobilePanelProjection`, via the `notificationBell` node).
 
 -> See: [../ui/notifications.md](../ui/notifications.md) for full notification pipeline docs
 
-### PaneSwitch (35 lines)
-Reusable horizontal tab switcher for mobile views. Used by Workspace.
+### PaneSwitch
+Reusable horizontal tab switcher for mobile views. Used by `MobilePanelProjection`.
 
-### ProviderIcon (18 lines)
+### ProviderIcon
 Session provider icon: SVG terminal icon for shell, static assets for Claude/Codex.

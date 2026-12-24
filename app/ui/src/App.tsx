@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Workspace } from './components/Workspace'
-import { useProjects, useSessions, useUsage, removeProject, reorderProjects } from './hooks/useApi'
+import { useProjects, useSessionCounts, useUsage, removeProject, reorderProjects, type SessionCounts } from './hooks/useApi'
 import { useActiveWorktree } from './hooks/useActiveWorktree'
 import { AddProjectDialog } from './components/AddProjectDialog'
 import { SchedulesDialog } from './components/SchedulesDialog'
@@ -19,13 +19,13 @@ import { speechTextFor } from './lib/attentionContent'
 import { useKeyboardViewport } from './hooks/useKeyboardViewport'
 import { useIsMobile } from './hooks/useIsMobile'
 import { toggleTheme } from './lib/theme'
-import { computeProjectSessionCounts } from './lib/sessionCounts'
 import { Sun, Moon } from 'lucide-react'
 import { Toaster, toast } from 'sonner'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './workspace/visibility'
 import type { Project } from './types'
 
 const STORAGE_KEY = 'yaco-ui-state'
+const NO_COUNTS: SessionCounts = {}
 // Below the tab bar and the pane header of a phone, so that both stay in reach.
 const MOBILE_TOAST_OFFSET = { top: 80 }
 
@@ -124,7 +124,7 @@ function App() {
   }, [])
 
   const { data: projects, refresh: refreshProjects } = useProjects()
-  const { data: allSessions } = useSessions()
+  const { data: sessionCounts } = useSessionCounts()
   const usage = useUsage()
   const [showAddDialog, setShowAddDialog] = useState(false)
   const [showSchedules, setShowSchedules] = useState(false)
@@ -176,12 +176,6 @@ function App() {
   }, [projectName, orderedProjects])
 
   const { worktrees, activeWorktree, setActiveWorktree } = useActiveWorktree(activeProject)
-
-  // Per-project session counts: { active, total }
-  const projectSessionCounts = useMemo(
-    () => allSessions ? computeProjectSessionCounts(allSessions) : {},
-    [allSessions],
-  )
 
   const currentProjectPath = orderedProjects.find(p => p.name === activeProject)?.path ?? ''
 
@@ -401,7 +395,7 @@ function App() {
             badgesBySession={snapshot.badgesBySession}
             readySessionKeys={readySessionKeys}
             attentionTaskIds={attentionTaskIds}
-            projectSessionCounts={projectSessionCounts}
+            projectSessionCounts={sessionCounts ?? NO_COUNTS}
             onProjectSelect={handleProjectChange}
             onProjectReorder={handleProjectReorder}
             onProjectRemove={handleRemoveProject}

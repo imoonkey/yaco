@@ -1,8 +1,8 @@
 // The scrolling transcript. The scroller is a reversed column, so the browser
 // itself holds the bottom: new items need no scroll, and an older page added at the
 // top moves nothing. No scroll or touch handler writes `scrollTop` — that would end
-// the momentum of a touch scroll on iOS. Only taps do.
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+// the momentum of a touch scroll on iOS. Only a tap or a send does.
+import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -19,7 +19,7 @@ import { NoticeText } from './NoticeText'
 import { PromptBar } from './PromptBar'
 import { isUserPrompt } from './promptNav'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { isCommand, lastFolder, liveItems, openQuestion, openTurnStart, textAboveChoices, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
+import { isCommand, lastFolder, liveItems, openQuestion, openTurnStart, textAboveChoices, toBlocks, visibleItems, visibleTail, type ChatBlock, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
 import { usePromptNav } from './usePromptNav'
 import { UserText } from './UserText'
 import { WorkingLine, type Work } from './WorkingLine'
@@ -29,7 +29,13 @@ const BOTTOM_PX = 32
 /** How far above the viewport the older pages start to load. */
 const OLDER_MARGIN = '800px 0px 0px 0px'
 
+export interface MessageListHandle {
+  /** For a tap of the user: go to the live end. */
+  jumpToEnd: () => void
+}
+
 export interface MessageListProps {
+  ref?: Ref<MessageListHandle>
   handle: string
   page: ChatPage
   sent: SentMessage[]
@@ -58,16 +64,16 @@ export interface MessageListProps {
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of
  *  one content. */
-export function MessageList({ handle, page, sent, preview, busy, turnOpen, work, running, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
+export function MessageList({ ref, handle, page, sent, preview, busy, turnOpen, work, running, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const [frozen, setFrozen] = useState<FrozenTail | null>(null)
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set())
+  const items = useMemo(() => visibleItems(page.items, frozen?.end), [page.items, frozen?.end])
   const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
-  const blocks = useMemo(() => toBlocks(tail.items), [tail.items])
+  const blocks = useMemo(() => toBlocks(items), [items])
   // It stays in what the user reads, but an answer that is not shown yet closes it.
-  const asked = useMemo(() => openQuestion(tail.items), [tail.items])
-  const askedItem = useMemo(() => asked && { ...asked, text: textAboveChoices(asked) }, [asked])
+  const asked = useMemo(() => openQuestion(items), [items])
   const stillOpen = useMemo(() => asked !== null && openQuestion(page.items)?.key === asked.key, [asked, page.items])
   const hasOlder = page.start > 0
   const renderIn = useMemo(() => rendererByFolder(place), [place])
@@ -85,7 +91,7 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
 
   const prompts = useMemo(() => liveItems(page.items).filter(isUserPrompt), [page.items])
   const nav = usePromptNav({
-    scrollerRef, items: tail.items, hasOlder, onWantAll,
+    scrollerRef, drawn: tail, hasOlder, onWantAll,
     freezeAt: key => flushSync(() => setFrozen(held => (
       { end: page.end, sent, preview, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity) }
     ))),
@@ -102,6 +108,12 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
     flushSync(() => setFrozen(null))
     scrollerRef.current!.scrollTop = 0
     nav.reset()
+  }
+  useImperativeHandle(ref, () => ({ jumpToEnd }))
+
+  const dismiss = (id: number) => {
+    setFrozen(held => held && { ...held, sent: held.sent.filter(message => message.id !== id) })
+    onDismiss(id)
   }
 
   const goNext = () => {
@@ -148,32 +160,19 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
               Loading earlier messages…
             </div>
           )}
-          {blocks.map(block => (
-            <div
-              key={block.key} className="chat-block"
-              data-prompt={block.kind === 'message' && isUserPrompt(block.item) ? block.key : undefined}
-              data-laid={(frozen?.laidFrom !== undefined && Number.parseInt(block.key, 10) >= frozen.laidFrom) || undefined}
-              data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}
-            >
-              {block.kind === 'tools'
-                ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
-                // A form for several questions has all of the text.
-                : (asked?.key !== block.key || asked.questions.length === 1)
-                  && <Message item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} open={openRows.has(block.key)} onToggle={setRows} />}
-              {asked?.key === block.key && (
-                <AsyncQuestion handle={handle} id={`${page.logId} ${asked.key}`} questions={asked.questions} onAnswer={stillOpen ? onAnswer : null} />
-              )}
-            </div>
-          ))}
+          <Blocks
+            handle={handle} blocks={blocks} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
+            disclosures={disclosures} running={running} pendingFrom={pendingFrom} place={place} renderIn={renderIn}
+          />
           {/* As its record will be drawn, so that the change to it moves nothing. */}
           {tail.preview && (
             <div key={tail.preview.id} className="chat-block" data-copyable data-testid="chat-preview">
-              <AssistantText text={tail.preview.text} render={renderIn(lastFolder(tail.items))} />
+              <AssistantText text={tail.preview.text} render={renderIn(lastFolder(items))} />
             </div>
           )}
           {tail.sent.map(message => !message.seen && (
             <SentBubble
-              key={message.id} message={message} waits={busy && message.queued} onDismiss={onDismiss}
+              key={message.id} message={message} waits={busy && message.queued} onDismiss={dismiss}
               open={openRows.has(sentRow(message))} onToggle={setRows}
             />
           ))}
@@ -199,6 +198,40 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
     </>
   )
 }
+
+interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'place' | 'onAnswer'> {
+  blocks: ChatBlock[]
+  /** Of the frozen tail. */
+  laidFrom: number | undefined
+  /** The question whose choices are shown. */
+  asked: ReturnType<typeof openQuestion>
+  questionId: string
+  disclosures: Disclosures
+  pendingFrom: number
+  renderIn: (folder?: string | null) => (text: string) => string
+}
+
+/** All that the log has. Typed text and a reply that is written now do not draw it again. */
+const Blocks = memo(function Blocks({ handle, blocks, laidFrom, asked, questionId, onAnswer, disclosures, running, pendingFrom, place, renderIn }: BlocksProps) {
+  const askedItem = useMemo(() => asked && { ...asked, text: textAboveChoices(asked) }, [asked])
+  return blocks.map(block => (
+    <div
+      key={block.key} className="chat-block"
+      data-prompt={block.kind === 'message' && isUserPrompt(block.item) ? block.key : undefined}
+      data-laid={(laidFrom !== undefined && Number.parseInt(block.key, 10) >= laidFrom) || undefined}
+      data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}
+    >
+      {block.kind === 'tools'
+        ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
+        // A form for several questions has all of the text.
+        : (asked?.key !== block.key || asked.questions.length === 1)
+          && <Message item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} open={disclosures.open.has(block.key)} onToggle={disclosures.set} />}
+      {asked?.key === block.key && (
+        <AsyncQuestion handle={handle} id={questionId} questions={asked.questions} onAnswer={onAnswer} />
+      )}
+    </div>
+  ))
+})
 
 /** One renderer for each folder, stable: a new one parses each message again. */
 function rendererByFolder(place: ChatPlace | undefined): (folder?: string | null) => (text: string) => string {

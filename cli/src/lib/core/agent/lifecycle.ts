@@ -19,6 +19,7 @@ import { packagedAssetPath, yacoExecutable } from "../../../package-root.ts";
 import { getYacoHome, agentWrapperPath } from "../paths/yaco-home.ts";
 import { isLiveTextCommand, LIVE_TEXT_COMMAND } from "./live-text.ts";
 import { getProvider } from "./providers/index.ts";
+import { shellEscape } from "./providers/shell-escape.ts";
 import { CliError, ErrCode } from "../errors.ts";
 
 /** Honor $HOME at call time. Bun's os.homedir() caches at process start,
@@ -613,7 +614,7 @@ export function buildWrappedCommand(handle: string, createdAt: string, command: 
   const delayedCommand = startupDelaySeconds > 0
     ? `bash -lc 'sleep ${startupDelaySeconds}; exec "$@"' _ ${command}`
     : command;
-  return `bash "${agentWrapperPath()}" "${handle}" "${createdAt}" ${delayedCommand}`;
+  return `bash ${shellEscape(agentWrapperPath())} "${handle}" "${createdAt}" ${delayedCommand}`;
 }
 
 export {

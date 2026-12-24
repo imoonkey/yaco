@@ -1,0 +1,62 @@
+/** The tmux command lines, run against a fake `tmux` on $PATH. */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { handleAgent } from "../../../src/commands/agent/index.ts";
+import { capturePane, createSession } from "../../../src/lib/core/agent/tmux.ts";
+
+const ORIGINAL_PATH = process.env.PATH;
+let root: string;
+
+function fakeTmux(script: string): void {
+  writeFileSync(join(root, "tmux"), `#!/bin/bash\n${script}\n`, { mode: 0o755 });
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "yaco-tmux-commands-"));
+  process.env.PATH = `${root}:${ORIGINAL_PATH}`;
+});
+afterEach(() => {
+  process.env.PATH = ORIGINAL_PATH;
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe("createSession", () => {
+  it("gives tmux the folder, also with characters of the shell and of tmux in its name", () => {
+    const cwd = join(root, "a$HOME`id`\"b' #S##T#[x];");
+    mkdirSync(cwd);
+    fakeTmux(`if [ "$1" = new-session ]; then printf '%s\\n' "$@" > "${root}/args"; fi`);
+
+    createSession("h", "cmd", cwd);
+
+    const args = readFileSync(join(root, "args"), "utf-8").split("\n");
+    expect(args[args.indexOf("-c") + 1]).toBe(join(root, "a$HOME`id`\"b' ##S####T#[x]\\;"));
+  });
+
+  it("names the limit of tmux, and not the whole prompt, when the command is too long", () => {
+    fakeTmux('if [ "$1" = new-session ]; then echo "command too long" >&2; exit 1; fi');
+    expect(() => createSession("h", "secret-prompt", root)).toThrow(/^tmux takes a command of at most 16 KB/);
+    expect(() => createSession("h", `'${"x".repeat(200_000)}'`, root)).toThrow(/^tmux takes a command of at most 16 KB/);
+    fakeTmux('if [ "$1" = new-session ]; then echo "duplicate session: h" >&2; exit 1; fi');
+    expect(() => createSession("h", "secret-prompt", root)).toThrow(/^tmux could not create the session: duplicate session: h$/);
+  });
+});
+
+describe("capturePane", () => {
+  it("reads a scrollback of some megabytes", () => {
+    fakeTmux("head -c 3000000 /dev/zero | tr '\\0' x; echo; echo last");
+    expect(capturePane("h", 1)).toBe("last");
+    expect(capturePane("h")).toHaveLength(3_000_005);
+  });
+
+  it("asks tmux only for the lines that it needs", () => {
+    fakeTmux(`echo "$@"`);
+    expect(capturePane("h", 15)).toMatch(/ -S -15$/);
+    expect(capturePane("h")).toMatch(/ -S -$/);
+  });
+
+  it.each(["x", "0", "-3", "1.5"])("refuses --lines %s", async (lines) => {
+    await expect(handleAgent(["capture", "h", "--lines", lines], { json: true })).rejects.toThrow(/--lines requires a positive integer/);
+  });
+});

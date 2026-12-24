@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useCallback } from 'react'
+import { fetchJson, usePolling } from './useApi'
 import { useSSERefresh } from './useSSE'
 
 /** One git-registered worktree of a project (mirrors the server's WorktreeInfo).
@@ -25,35 +26,14 @@ const NONE: WorktreeInfo[] = []
  * list of this project is loaded.
  */
 export function useProjectWorktrees(projectName: string | null): WorktreeInfo[] {
-  const [loaded, setLoaded] = useState<{ project: string | null; worktrees: WorktreeInfo[] }>({ project: null, worktrees: NONE })
-  const currentProject = useRef(projectName)
+  const fetcher = useCallback(async (signal: AbortSignal) => ({
+    projectName,
+    worktrees: projectName
+      ? (await fetchJson<{ worktrees?: WorktreeInfo[] }>(`/worktrees/${encodeURIComponent(projectName)}`, signal)).worktrees ?? NONE
+      : NONE,
+  }), [projectName])
+  const { data, refresh } = usePolling(fetcher, 60_000, 'worktrees')
+  useSSERefresh('filetree', () => { void refresh() })
 
-  const fetch_ = useCallback(async (signal?: AbortSignal) => {
-    if (!projectName) return
-    const project = projectName
-    try {
-      const res = await fetch(`/api/worktrees/${encodeURIComponent(project)}`, { signal })
-      if (!res.ok || currentProject.current !== project) return
-      const data = await res.json() as { worktrees: WorktreeInfo[] }
-      if (currentProject.current !== project) return
-      setLoaded({ project, worktrees: data.worktrees ?? NONE })
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return
-    }
-  }, [projectName])
-
-  useEffect(() => {
-    currentProject.current = projectName
-    const ac = new AbortController()
-    // fetch_() sets state only after its await — no synchronous cascading render.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void fetch_(ac.signal)
-    const id = setInterval(() => void fetch_(), 60_000)
-    return () => { ac.abort(); clearInterval(id) }
-  }, [fetch_, projectName])
-
-  useSSERefresh('filetree', fetch_)
-  useSSERefresh('worktrees', fetch_)
-
-  return loaded.project === projectName ? loaded.worktrees : NONE
+  return data?.projectName === projectName ? data.worktrees : NONE
 }

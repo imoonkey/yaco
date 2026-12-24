@@ -56,6 +56,20 @@ describe("yaco task set / rm / archive / list / validate", () => {
     repo = mkRepo();
   });
 
+  it("refuses an id that is not one safe path segment, and accepts the name of an Object member", () => {
+    const payload = JSON.stringify({ title: "t", description: "d", acceptCriteria: "x" });
+    for (const id of ["../../../../escaped", "a/b", "..", "Bad Id"]) {
+      const r = runYaco(repo, ["task", "set", id, "--data", payload, "--json"]);
+      expect(r.status).toBe(1);
+      expect(parseJson(r.stderr).error!.code).toBe("INVALID");
+    }
+    expect(existsSync(defaultTasksPath(repo))).toBe(false);
+
+    expect(runYaco(repo, ["task", "get", "constructor", "--json"]).status).toBe(1);
+    expect(runYaco(repo, ["task", "set", "constructor", "--data", payload, "--json"]).status).toBe(0);
+    expect(existsSync(defaultTasksFile(repo, "constructor"))).toBe(true);
+  });
+
   it("creates a new task at the configured path", () => {
     const r = runYaco(repo, [
       "task",

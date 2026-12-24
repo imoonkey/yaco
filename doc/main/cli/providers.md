@@ -58,7 +58,7 @@ Adapter responsibilities, by capability:
 | `sessionId` | yes | pending sentinel, session-id env keys, start-resolution strategy, `resolve` from provider storage |
 | `hooks` | optional | hook events, install/merge, config path, install probe (drives `install` + `doctor`) |
 | `terminal` | optional | provider-runtime / headless-PTY terminal compatibility (see below) |
-| `history` | optional | History-tab rows; absent ⇒ provider omitted from history. A row's `summary` is the **first meaningful** user message — `<system-reminder>`/command-stdout dropped, slash commands restored to `/name args`, `/rename`·`/clear`·`/compact` and handle echoes skipped (`providers/prompt-label.ts`, shared with the live-session labels in [Session Summaries](#session-summaries)). Each row also carries `tokens` — the last turn's total token count (a cheap session-size signal read from the log tail: Claude sums `input + cache_creation + cache_read + output` of the last `message.usage` in the JSONL tail it already reads; Codex tail-reads the `rollout_path` for the last `last_token_usage.total_tokens`), `null` when no usage record is reachable. Rows come back newest-first with an ascending-`sessionId` tie break → See: [architecture.md#read-ordering](architecture.md#read-ordering), `src/lib/core/agent/providers/history.ts` |
+| `history` | optional | History-tab rows; absent ⇒ provider omitted from history. A row's `summary` is the **first meaningful** user message — `<system-reminder>`, command stdout and its caveat dropped, slash commands restored to `/name args`, commands that only set up the session (`/rename`, `/clear`, `/compact`, `/model`, `/effort`, `/login`) and handle echoes skipped (`providers/prompt-label.ts`, shared with the live-session labels in [Session Summaries](#session-summaries)). Each row also carries `tokens` — the last turn's total token count (a cheap session-size signal read from the log tail: Claude sums `input + cache_creation + cache_read + output` of the last `message.usage` in the JSONL tail it already reads; Codex tail-reads the `rollout_path` for the last `last_token_usage.total_tokens`), `null` when no usage record is reachable. Rows come back newest-first with an ascending-`sessionId` tie break → See: [architecture.md#read-ordering](architecture.md#read-ordering), `src/lib/core/agent/providers/history.ts` |
 | `output` | optional | output cursor + line classification for reply streaming; absent ⇒ callers fall back to `capture` |
 | `projectMove` | optional | provider-native cwd-keyed rewrites (see [Project Move](#project-move)) |
 
@@ -122,7 +122,7 @@ Hook is the **primary** status signal; screen scraping is fallback only (trust d
 
 Codex's missing `SessionEnd` is compensated by the exit-trap wrapper (`${YACO_HOME:-~/.yaco}/agent-wrapper.sh`), which deletes the state file on process exit. `StopFailure` absence is benign — both `Stop` and `StopFailure` map to `idle`.
 
-**Stop debounce.** Per the legacy contract preserved from the shell hook, `Stop`/`StopFailure` events go through a 120 ms re-check window before applying the `idle` transition. If the state file mutated during the pause (typically because the next turn's `UserPromptSubmit` already wrote `processing`), the late Stop is dropped. Implemented in `src/lib/core/agent/hook-event.ts#runHookEventForHandle`.
+**Stop debounce.** Per the legacy contract preserved from the shell hook, `Stop`/`StopFailure` events go through a 120 ms re-check window before applying the `idle` transition. If the state file mutated during the pause (typically because the next turn's `UserPromptSubmit` already wrote `processing`), the late Stop is dropped. Implemented in `src/lib/core/agent/hook-event.ts#runHookEventForSession`.
 
 -> See: [architecture.md](architecture.md#exit-trap-wrapper)
 
@@ -634,7 +634,8 @@ implemented in `src/lib/core/agent/providers/project-move.ts`). Each adapter own
 its own private rewrites:
 
 - **Claude:** `~/.claude/projects/<encoded-cwd>/` directory rename + per-file
-  JSONL `cwd` rewrite. The rewrite preserves each file's mtime (the web app
+  JSONL `cwd` rewrite. In a log that moves, the records from the moved folder and from
+  all folders below it change, in each mode. The rewrite preserves each file's mtime (the web app
   sorts history by mtime), and handles encoded-name collisions by merging
   file-by-file without clobbering.
 - **Codex:** `~/.codex/sessions/.../rollout-*.jsonl` `cwd`, `~/.codex/config.toml`
@@ -702,7 +703,7 @@ apply displays apply counts (matching the historical plan-vs-apply split).
 | X4 | hooks in `~/.codex/hooks.json` | Codex docs + source (codex-rs/hooks) | `src/lib/core/agent/lifecycle.ts#ensureCodexHooks` | agent-lifecycle: processing transition | hooks inactive |
 | X5 | 8 hook events (SessionStart/UserPromptSubmit/PreToolUse/PostToolUse/PermissionRequest/PreCompact/PostCompact/Stop); PreCompact/PostCompact present in source but not yet in public docs | Codex source (`codex-rs/hooks/src/schema.rs`) confirmed via codex-hooks-research session 2026-05-10 | `src/lib/core/agent/lifecycle.ts` (CODEX_HOOK_EVENTS) | hook-event.test.ts: applyHookEvent transitions | fewer → reduced status updates |
 | X6 | hooks synchronous (async=false) | Codex limitation | `src/lib/core/agent/lifecycle.ts#yacoHookGroup(event, false)` | hooks-install.test.ts: async flag verification | could switch to async |
-| X7 | Stop hook reliable enough to drive status→idle and idle final-message notice | R1 tested → P5 retested; notice path covered 2026-06-22 | `src/lib/core/agent/hook-event.ts#fillIdleNotice` | hook-event.test.ts: Codex idle final_answer notice | status stays processing or idle notification has no Codex message |
+| X7 | Stop hook reliable enough to drive status→idle and idle final-message notice | R1 tested → P5 retested; notice path covered 2026-06-22 | `src/lib/core/agent/hook-event.ts#idleFinalMessage` | hook-event.test.ts: Codex idle final_answer notice | status stays processing or idle notification has no Codex message |
 | X8 | hooks-review screen is change-sensitive (shows only when an enabled unmanaged hook is new/changed; trust keyed per-hook hash under `[hooks.state]`) | Codex source (`startup_hooks_review.rs`, `hooks/src/engine/discovery.rs`) | `src/commands/agent/start.ts` (guard path), `src/lib/core/agent/lifecycle.ts#codexHooksAllYacoOwned`, `src/lib/core/agent/providers/codex.ts` | `test/trust-gate.test.ts` (gate + guard path) | foreign/unverifiable hook set → `blocked(trust)`, user reviews manually |
 | X8 | requires `-c features.hooks=true` | Codex CLI feature list | `src/lib/core/agent/providers/codex.ts` | all Codex tests implicitly depend | hooks inactive |
 | X9 | `suppress_unstable_features_warning` in config.toml | Codex docs | `src/lib/core/agent/lifecycle.ts#ensureCodexHooks` | **none** | warning text disrupts idle detection |

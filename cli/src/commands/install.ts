@@ -727,7 +727,7 @@ export async function handleInstall(
   argv: string[],
   outer: { json: boolean },
 ): Promise<Result<unknown>> {
-  if (argv[0] === "--help" || argv[0] === "-h") {
+  if (argv.some((arg) => arg === "--help" || arg === "-h")) {
     return ok({ help: HELP });
   }
   const opts = parseOpts(argv);

@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
-import { toast } from 'sonner'
 import { useSSERefresh } from './useSSE'
 import { API, appendWorktree } from './useApi'
+import { toast } from 'sonner'
 import { ApiError } from '../lib/apiError'
 import {
   type FileState,
@@ -41,6 +41,11 @@ async function fetchContent(
 }
 
 // --- Hook ---
+
+/** One toast for each file, so a repeated save does not pile them up. */
+function reportSaveError(path: string, err: unknown): void {
+  toast.error(`Failed to save ${path}: ${err instanceof Error ? err.message : String(err)}`, { id: `save:${path}` })
+}
 
 export function useFileState(
   projectName: string,
@@ -389,7 +394,7 @@ export function useFileState(
         return { conflict: false, revision }
       } catch (err) {
         dispatch({ type: 'SAVE_ERROR' })
-        toast.error(`Failed to save ${path}: ${err instanceof Error ? err.message : err}`)
+        reportSaveError(path, err)
         return { conflict: false, revision: null }
       }
     }

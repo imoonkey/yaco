@@ -77,7 +77,7 @@ describe('useFileState save', () => {
     act(() => { result.current.updateDraft('src/a.ts', 'one') })
     await act(async () => { await result.current.save('src/a.ts', 'one') })
 
-    expect(error).toHaveBeenCalledWith('Failed to save src/a.ts: File not found')
+    expect(error.mock.calls).toEqual([['Failed to save src/a.ts: File not found', { id: 'save:src/a.ts' }]])
     expect(result.current.files['src/a.ts']).toMatchObject({ status: 'dirty', draft: 'one' })
   })
 

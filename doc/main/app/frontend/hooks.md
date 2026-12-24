@@ -43,7 +43,7 @@ Per-project workspace state management. Thin wiring layer that composes the focu
 - **`fileStateMachine.ts`** — pure state machine for file status transitions. `fileTransition(state, event)` returns new state or same reference if unchanged. `reconcileFile()` wraps server fetch results.
 - **`usePersistence.ts`** — two-phase init: takes `(projectName, projectPath)`, returns `initialLayout` + the full `initialDraftsByWorktree` record (every worktree's bucket, the seed `useFileState` restores all buckets from) on mount from localStorage, then `bindSnapshots()` for ref-based debounced save + beforeunload flush. Owns the **layout migration loader** (a stored group blob is normalized as-is restoring `activeGroupId`; an old `panels[]`/leaf tree or the oldest flat blob runs through the pure, idempotent `migrateTreeToGroups` — expand each old editor's `openTabs` into per-file tabs via an old→new id map that re-points `editorMru`; terminal ids + dirty buffers preserved; the old `tasks` tab dropped — then normalize + GC + dedup terminal bindings one-per-session) **and the drafts migration** (`loadDraftsByWorktree` + `commitDraftMigration`). Layout is project-global (`yaco-workspace:<project>`); drafts are one per-project record (`yaco-drafts:<project>`) bucketed by worktree abspath, flushed across all buckets and migrated from legacy `:wt:<slug>`/primary keys on first load. See [persistence.md](../data-model/persistence.md).
 - **`workspaceTypes.ts`** — shared types (`WorkspaceLayout`, `PersistedState`, `FileState`, `GroupTab`/`TabsNode`, `EditorView` (legacy migration descriptor only), `FocusedPane`, the panel-layout `LayoutNode`/`WorkspacePanelLayout` model), tab guards (`isFileTab`, `isDiffTab`, `parseDiffTab`), localStorage key builders (`layoutKey`/`draftsKey`).
-- **`panelLayoutModel.ts`** (`workspace/`) — the pure panel-tree model: `defaultDesktopTree` (one empty working group), payload-preserving `normalizeGroup`/`normalizeDesktopTree` (empty groups are valid; one preview per group; editor/terminal exist only as group tabs), group ops (`splitBeside`, `closeGroup`, `ensureFirstGroup`, `mapGroup`, `newInstanceId`, `firstGroupId`/`groupOf`/`tabsInGroup`), the routing primitives (`editorInstancesInOrder`/`terminalInstancesInOrder`, `resolveActiveEditor`/`resolveActiveTerminal`), and the `migrateTreeToGroups` loader migration.
+- **`panelLayoutModel.ts`** (`workspace/`) — the pure panel-tree model: `defaultDesktopTree` (one empty working group), payload-preserving `normalizeGroup`/`normalizeDesktopTree` (empty groups are valid; one preview per group; editor/terminal exist only as group tabs), group ops (`splitBeside`, `closeGroup`, `ensureCenterGroup`, `mapGroup`, `newInstanceId`, `firstGroupId`/`groupOf`/`tabsInGroup`), the routing primitives (`editorInstancesInOrder`/`terminalInstancesInOrder`, `resolveActiveEditor`/`resolveActiveTerminal`), and the `migrateTreeToGroups` loader migration.
 
 ### State
 
@@ -83,7 +83,7 @@ type GroupTab =
 
 - **Tree as authority**: the group tree owns group order, each group's `activeTab`, and editor-tab payload; the aux maps GC against the live tree ids on every structural transition; a read for a missing id returns the default (unbound terminal / reconciled focus).
 - **Target + active-instance routing**: an open/session resolves the target group (`activeGroupId` → focused tab's group → first group); type-global commands act on `resolveActiveEditor`/`resolveActiveTerminal` (MRU head → first in document order). Both editors and terminals may be zero.
-- **Shared buffers**: the active bucket is keyed by path, so two editor tabs on one file stay in sync. `gcBuffers` keeps a buffer iff referenced by an open editor tab (`allEditorTabPaths`) or dirty — close/reset never silently loses unsaved work. GC acts on the **active** bucket only, so a background worktree's drafts survive.
+- **Shared buffers**: the active bucket is keyed by path, so two editor tabs on one file stay in sync. `gcBuffers` keeps a buffer iff referenced by an open editor tab (`editorTabPaths`) or dirty — close/reset never silently loses unsaved work. GC acts on the **active** bucket only, so a background worktree's drafts survive.
 - **Per-worktree file state (design §P3)**: state lives in `filesByWorktree: Record<worktreeKey, Record<path, FileState>>` (`worktreeKey = worktree ?? projectPath`); `files`/`filesRef` project the active bucket, so every relpath consumer (editor, tab bar, save) is unchanged. The workspace **no longer remounts** on a worktree switch (P3 drop-remount — `App.tsx` keys `<Workspace>` on `project` only): all persisted buckets are **seeded at mount**, so a switch re-derives the projection from the target bucket — restoring its drafts **live** — and **re-fetches every open tab** for that worktree, so editors show the selected worktree's bytes; a draft in worktree A stays under its key and is restored on return. Seeding every bucket up front is what stops a partially-hydrated background bucket from serializing `{}` and pruning an unopened-path draft (#3b). Saves land in their **captured** worktree's bucket (the worktree read synchronously at save start), so a mid-save switch never strands `saving` nor leaks the result; `acceptDisk` clears immediately only when conflict state already holds a freshly-refetched disk revision (`serverRevision !== baseRevision`), otherwise it waits for the follow-up content fetch before discarding the draft. The fetch uses a **mount-lifetime** AbortController (not the per-worktree epoch), so the accept survives a switch into a background worktree (#3a). The whole `filesByWorktree` is exposed so the drafts-save debounce (`useWorkspaceState`) fires on background-bucket mutations too.
 - **Hydration**: on mount **and on every worktree switch**, fetches server content only for open file tabs to detect conflicts.
 - **SSE refetch**: listens on the `filetree` channel to refetch open file tabs; AbortController cancels in-flight fetches when a new SSE refresh arrives. (Working-tree content writes always route through `filetree`; the duplicate `git` subscription was dropped to halve the per-change refetch.) Conflict is content-based — a refetch raises `conflict` only when disk content actually diverges from the buffer's base, so the editor's own save echoed back (same content, new mtime) doesn't false-flag.
@@ -97,7 +97,7 @@ type GroupTab =
 
 - `FileStatus`, `FileState`, `GroupTab`, `TabsNode`, `FocusedPane`, `WorkspaceLayout`, `DEFAULT_LAYOUT`, `PersistedState` (`EditorView` survives only as the legacy migration-input descriptor)
 
-## useApi.ts (536 lines)
+## useApi.ts
 
 Generic data fetching layer. All hooks follow the same pattern: immediate fetch, SSE-triggered refresh, fallback polling interval. Exports `appendWorktree(url, worktree?)` helper that appends `?worktree=<abspath>` (url-encoded) to any API URL when a worktree is selected — the value is the worktree's absolute path, validated server-side against `git worktree list`. Used by all file/git hooks. `usePolling` catch block sets `loading=false` on error (retains previous `data`) — prevents stuck loading state after transient network failures (e.g., sleep/wake).
 
@@ -107,6 +107,7 @@ Generic data fetching layer. All hooks follow the same pattern: immediate fetch,
 |------|---------|-------------|----------|
 | `useProjects()` | `Project[]` | `projects` | 60s |
 | `useUsage()` | `ProviderUsage[]` | — | 60s |
+| `useSessionCounts()` | `{ [project]: { active, total } }` | `sessions` | 30s |
 | `useSessions(project?)` | `AgentSession[]` | `sessions` | 30s |
 | `useFileTree(project, worktree?)` | `FileNode[]` | `filetree` | 60s |
 | `useFileContent(project, path)` | `string` | — | — |
@@ -115,7 +116,7 @@ Generic data fetching layer. All hooks follow the same pattern: immediate fetch,
 
 Most data hooks return `{ data, error, refresh }`.
 
-`useUsage` returns `{ data, error, loading, refreshing, refresh }`. Its ordinary load calls cached `GET /api/usage`; `refresh()` calls `POST /api/usage/refresh`. Separate poll and refresh sequence counters make manual refresh authoritative over an overlapping poll, while the last successful `data` stays rendered during either request.
+`useUsage` returns `{ data, error, loading, refreshing, refresh }`. Its ordinary load calls cached `GET /api/usage`; `refresh()` calls `POST /api/usage/refresh`. Separate poll and refresh sequence counters make manual refresh authoritative over an overlapping poll, while the last successful `data` stays rendered during either request. It does not poll while the document is hidden, and loads when the document is shown.
 
 `useHistory` is on-demand only — not polled, not SSE-driven. Fetches when `refresh()` is called (first History tab open, after resume/close/rename). Returns `{ data, error, loading, refresh }`.
 
@@ -135,12 +136,10 @@ Enumerates every git-registered worktree of a project (primary + linked, incl. m
 
 Behavior:
 - Fetches `GET /api/worktrees/:project` (git-sourced via `git worktree list`), which includes the primary checkout — so manually-created and task-less worktrees appear (unlike the old task-derived list, which only surfaced active-task-linked worktrees)
-- Returns the server's list as-is (primary first); no client-side filter/dedup/sort. The list is empty until the list of this project is loaded
-- SSE `filetree` + `worktrees` channels trigger refresh
-- 60s polling fallback
-- Stale-fetch guard via `currentProject` ref — prevents project-switch race conditions where old project's response overwrites new project's worktree list
-- Resets to `[]` immediately on project change (before async fetch)
-- API errors are non-fatal (returns empty array)
+- Returns the server's list as-is (primary first); no client-side filter/dedup/sort
+- A thin layer on `usePolling`: channels `filetree` + `worktrees`, 60s fallback
+- The answer carries its project, so a project change shows `[]` at once and never the list of the project before
+- API errors are non-fatal (the last list stays)
 
 `useFileTree` uses lazy loading (VS Code pattern):
 - Returns `{ data, error, refresh, expandDir, patchTree }`
@@ -148,7 +147,7 @@ Behavior:
 - `expandDir(path)` fetches one directory's children on demand via `/api/files/:project/children?dir=path`
 - `patchTree(fn)` exposes the tree setter for optimistic mutations from FileExplorer
 - Tracks loaded directories in a `Set`; skips re-fetch for already-loaded dirs
-- SSE `filetree` refresh re-fetches root + all expanded dirs in batches of 6 (AbortController cancels previous cycle)
+- SSE `filetree` refresh re-fetches root + all expanded dirs in batches of 6, one cycle at a time (`coalesce`). A cycle that started before a `patchTree` changes nothing
 - **Worktree race guard (design §P3)**: root load (`loadRoot`), child loads (`expandDir`), and the SSE refresh all capture their `worktree` and drop a result whose captured worktree ≠ current — on both the success and the failure path (a stale failure never `setError`s on the new worktree nor deletes its `loadedDirs`). The current-worktree ref is updated in a `useLayoutEffect`, so it is current before any fetch callback runs; a per-worktree-epoch AbortController cancels the previous worktree's in-flight loads. With no remount, the load effect also **clears `data` + `loadedDirs` pre-paint (`useLayoutEffect`)** on a worktree switch, so the explorer never renders the old worktree's rows (which a destructive op — delete/move/rename — would otherwise execute against the newly selected worktree).
 - Focus/visibility-triggered refresh
 
@@ -174,7 +173,7 @@ Standalone async functions (not hooks):
 - `fetchGitRefs(project)` — branches, tags, recent commits (with author)
 - `fetchGitCompare(project, base, compare, worktree?)` — file list between two refs
 
-## useSSE.ts (~110 lines)
+## useSSE.ts
 
 Shared EventSource singleton managing SSE connections and event dispatch.
 
@@ -191,7 +190,7 @@ Behavior:
 - Routes `ui-state:changed` and `chat` events to their listeners at once too; `refresh` events go to the callbacks of their channel, debounced
 - **Sleep/wake recovery**: module-level `visibilitychange` listener forces `closeSource()` + `getSource()` when page becomes visible — kills zombie EventSource connections that survive sleep without firing `onerror`, then cascades refresh to all polling hooks via the `open` handler
 
-## useAttention.ts (~516 lines)
+## useAttention.ts
 
 Hidden-tab-safe Facet B consumer — the single client entry point for the bell,
 badges, and interrupts. Mirrors the server `AttentionSnapshot` shape (does not
@@ -209,7 +208,7 @@ Behavior:
 
 Replaces the deleted `useNotifications` (inbox + per-tab dedup + on-mount permission) and `useSessionUnreadState` (capped unread counts + visibility auto-advance). The ack watermark store moved server-side as the REVIEW ack. The multi-instance workspace still reports an active-viewing target (the focused terminal's session + whether that terminal is on screen) via `WorkspaceProvider`'s visibility report, which `App.tsx` feeds into this guard — see [app-shell.md](../ui/app-shell.md).
 
-## useVoice.ts (~510 lines)
+## useVoice.ts
 
 Orchestrates the single-take voice-input flow on top of four pieces:
 `voiceCapture.ts` (native `MediaRecorder` capture → one whole-take fallback
@@ -326,7 +325,7 @@ delay (never a stale cross-file frame); both leave the live value untouched.
   preview re-parses + re-lays-out the whole document, so it must not run mid-keystroke on
   a large file — it refreshes when typing pauses. -> See: [editor-and-preview.md](../ui/workspace/editor-and-preview.md#draft-as-single-source-of-truth).
 
-## useIsMobile.ts (39 lines)
+## useIsMobile.ts
 
 Device and viewport detection hooks.
 
@@ -346,7 +345,7 @@ Sets `--kb-viewport` CSS variable on `<html>` when the virtual keyboard is detec
 
 Fetches all task worksets via the task API and builds the graph model. The server returns active, backlog, and archive tasks; workset filtering happens client-side.
 
-**Export**: `useTaskGraph(project)` → `{ graph, error, loading }`
+**Export**: `useTaskGraph(project)` → `{ status, graph, error, warnings, refresh }`
 
 Behavior:
 - Fetches via `GET /api/tasks/:project`

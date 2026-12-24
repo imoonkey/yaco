@@ -40,6 +40,8 @@ export interface StartupInterstitial {
   pattern: RegExp;
   keys: readonly string[];
   settleMs?: number;
+  /** Send the keys again when the dialog is still there after this time. Absent: only once. */
+  retryMs?: number;
   skipWhenPattern?: RegExp;
   guard?: (sessionPath: string) => boolean;
   blockReason?: BlockReason;

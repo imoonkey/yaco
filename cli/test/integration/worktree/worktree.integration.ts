@@ -15,11 +15,12 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { runCli } from "../../helpers/cli-process.ts";
+import { CLI_ENTRY, runCli } from "../../helpers/cli-process.ts";
 
 
 interface RunResult {
@@ -393,6 +394,19 @@ describe("yaco worktree cleanup", () => {
     expect(git(repo, "rev-parse", "--verify", "task/rm-me").status).not.toBe(0);
   });
 
+  it("refuses commits on a detached HEAD that no branch has, without --force", () => {
+    expect(runYaco(repo, ["worktree", "create", "detached", "--json"]).status).toBe(0);
+    const wt = join(repo, ".yaco", "worktrees", "detached");
+    expect(git(wt, "checkout", "--detach").status).toBe(0);
+    expect(git(wt, "commit", "--allow-empty", "-m", "only copy").status).toBe(0);
+
+    const r = runYaco(repo, ["worktree", "cleanup", "detached", "--json"]);
+    expect(r.status).toBe(1);
+    expect(parseJson(r.stderr).error!.message).toMatch(/1 commits that are on no branch/);
+    expect(existsSync(wt)).toBe(true);
+    expect(runYaco(repo, ["worktree", "cleanup", "detached", "--force", "--json"]).status).toBe(0);
+  });
+
   it("refuses unmerged branch (CONFLICT exit 1) without --force", () => {
     expect(runYaco(repo, ["worktree", "create", "unmerged", "--json"]).status).toBe(0);
     const wt = join(repo, ".yaco", "worktrees", "unmerged");
@@ -502,6 +516,45 @@ echo "provisioned $1" > "$1/.provisioned"
     expect(r.status).toBe(0);
   });
 
+  it("a create during the provision hook does not run the hook a second time", () => {
+    mkdirSync(join(repo, "scripts"), { recursive: true });
+    const scriptPath = join(repo, "scripts", "worktree-provision.sh");
+    // The hook itself is the second caller; a second run would call it again.
+    writeFileSync(scriptPath, `#!/usr/bin/env bash\nset -e\necho run >> .provisioned\n[ "$(wc -l < .provisioned)" -lt 3 ]\n"${process.execPath}" "${CLI_ENTRY}" worktree create twice --json\n`);
+    chmodSync(scriptPath, 0o755);
+    expect(runYaco(repo, ["worktree", "create", "twice", "--json"]).status).toBe(0);
+    expect(readFileSync(join(repo, ".yaco", "worktrees", "twice", ".provisioned"), "utf-8")).toBe("run\n");
+  });
+
+  it("a create that loses the race keeps the marker of the winner", () => {
+    const realGit = spawnSync("which", ["git"], { encoding: "utf-8" }).stdout.trim();
+    const bin = join(repo, ".git", "fake-bin");
+    mkdirSync(bin);
+    // The winner makes the worktree and its marker before the `git worktree add` of the loser.
+    writeFileSync(join(bin, "git"), `#!/bin/sh
+"${realGit}" "$@" || exit
+if [ "$1 $2" = "worktree add" ]; then printf 1 > "${repo}/.git/worktrees/race/yaco-provision-pending"; exit 128; fi
+`);
+    chmodSync(join(bin, "git"), 0o755);
+    const r = runYaco(repo, ["worktree", "create", "race", "--json"], { PATH: `${bin}:${process.env["PATH"]}` });
+    expect(r.status).toBe(1);
+    expect(readFileSync(join(repo, ".git", "worktrees", "race", "yaco-provision-pending"), "utf-8")).toBe("1");
+  });
+
+  it("provisions on the next create when a git hook failed the first one", () => {
+    mkdirSync(join(repo, "scripts"), { recursive: true });
+    const scriptPath = join(repo, "scripts", "worktree-provision.sh");
+    writeFileSync(scriptPath, "#!/usr/bin/env bash\necho run >> .provisioned\n");
+    chmodSync(scriptPath, 0o755);
+    const hook = join(repo, ".git", "hooks", "post-checkout");
+    mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
+    writeFileSync(hook, "#!/bin/sh\nexit 1\n");
+    chmodSync(hook, 0o755);
+    expect(runYaco(repo, ["worktree", "create", "late", "--json"]).status).toBe(1);
+    expect(runYaco(repo, ["worktree", "create", "late", "--json"]).status).toBe(0);
+    expect(existsSync(join(repo, ".yaco", "worktrees", "late", ".provisioned"))).toBe(true);
+  });
+
   it("surfaces non-zero provision exit as IO error (exit 1)", () => {
     mkdirSync(join(repo, "scripts"), { recursive: true });
     const scriptPath = join(repo, "scripts", "worktree-provision.sh");
@@ -516,6 +569,15 @@ echo "provisioned $1" > "$1/.provisioned"
     const env = parseJson(r.stderr);
     expect(env.error!.code).toBe("IO");
     expect(env.error!.message).toMatch(/provision/);
+
+    // The next create runs the hook again, until it succeeds one time.
+    expect(runYaco(repo, ["worktree", "create", "boom", "--json"]).status).toBe(1);
+    writeFileSync(scriptPath, "#!/usr/bin/env bash\necho run >> .provisioned\n");
+    for (let i = 0; i < 2; i++) {
+      expect(runYaco(repo, ["worktree", "create", "boom", "--json"]).status).toBe(0);
+    }
+    const runs = readFileSync(join(repo, ".yaco", "worktrees", "boom", ".provisioned"), "utf-8");
+    expect(runs).toBe("run\n");
   });
 });
 

@@ -92,6 +92,7 @@ const m = vi.hoisted(() => ({
   polled: null as string | null,
   enters: 0,
   rawKeyCaptures: [] as Array<{ handle: string; key: string }>,
+  onRawKey: null as ((key: string) => void) | null,
   responderCaptures: [] as Array<{ handle: string; stateAtCallTime: unknown }>,
 }));
 
@@ -114,6 +115,7 @@ function resetMocks(): void {
   m.polled = null;
   m.enters = 0;
   m.rawKeyCaptures = [];
+  m.onRawKey = null;
   m.responderCaptures = [];
 }
 
@@ -173,6 +175,7 @@ vi.mock("../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
   snapshotTmuxProbe: () => ({ alive: nextCheckSessionAlive, agentPid: () => m.config.agentPid }),
   sendRawKeys: (handle: string, key: string) => {
     m.rawKeyCaptures.push({ handle, key });
+    m.onRawKey?.(key);
   },
   startOscColorQueryResponder: (handle: string) => {
     const path = join(stateDir(), `${handle}.json`);
@@ -596,6 +599,7 @@ describe("G9: start throws when session dies during bootstrap", () => {
     }).toThrow(`Session "${handle}" died during bootstrap`);
 
     expect(readState(handle)).toBeNull();
+    expect(m.resolveSessionIdCalls).toBe(1); // No wait for the id of a dead session.
   });
 });
 
@@ -1239,6 +1243,26 @@ describe("start --json contract guarantees", () => {
     expect(state.pid).toBe(42002);
     expect(state.sessionId).toBe("pending:awaiting-first-prompt");
     expect(m.resolveSessionIdCalls).toBe(0);
+  });
+
+  it("trusts the folder also when Claude drops the first key and the first Enter", () => {
+    const handle = `${TEST_PREFIX}-claude-trust-redraw`;
+    trackHandle(handle);
+    const dialog = (row: number) => ["No, exit", "Yes, I trust this folder"]
+      .map((label, i) => ` ${i === row ? "❯" : " "} ${label}`).join("\n");
+    m.config.hasSession = [false, false, true];
+    m.config.captureOutput = dialog(0);
+    let row = 0;
+    m.onRawKey = (key) => {
+      if (m.rawKeyCaptures.filter((sent) => sent.key === key).length === 1) return;
+      if (key === "Enter") m.config.captureOutput = row === 1 ? claudeBox() : "exited";
+      else m.config.captureOutput = dialog(row = 1);
+    };
+
+    const state = start("claude", ["--name", handle]);
+
+    expect(m.rawKeyCaptures.map(({ key }) => key)).toEqual(["Down", "Down", "Enter", "Enter"]);
+    expect(state.status).toBe("idle");
   });
 
   it("accepts the Codex trust-folder dialog before it reports the session ready", () => {

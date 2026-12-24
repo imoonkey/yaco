@@ -82,7 +82,8 @@ export interface AttentionSnapshot {
   badgesBySession: Record<string, AttentionBadge>
   /** Global bell badge = total actionable across all projects. */
   global: AttentionBadge
-  /** Open questions that another block of their session hides. They come back after it. */
+  /** Open blocks that are not shown now and can come back: a question that another block of
+   *  its session hides, and a block that the parent agent owns. */
   hidden: string[]
 }
 
@@ -752,13 +753,15 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
 
   const recent = buildHistory(input, live, liveOutOfRecent, readyGenerations)
 
+  const suppressed = classified.filter((c) => c.disposition === 'SUPPRESSED').map((c) => c.item.generation)
+
   const { badgesByProject, badgesBySession, global } = buildBadges(
     needsYou,
     ready,
     buildParentMap(input.sessions),
   )
 
-  return { needsYou, ready, recent, badgesByProject, badgesBySession, global, hidden: hiddenQuestions(input.sessions) }
+  return { needsYou, ready, recent, badgesByProject, badgesBySession, global, hidden: [...hiddenQuestions(input.sessions), ...suppressed] }
 }
 
 /** Convenience for the engine's boot reconciliation: the set of currently-open
@@ -789,9 +792,10 @@ export function openAndReviewGenerations(input: ProjectionInput): {
   }
 
   // Current REVIEW conditions: owned-idle sessions + done tasks from the live
-  // snapshot (so a crash/idle present at boot ensures its event exists).
+  // snapshot (so a crash/idle present at boot ensures its event exists). An idle
+  // session with no notice has no finished turn: it was only started or restored.
   for (const s of input.sessions) {
-    if (s.status !== 'idle' || !s.statusEnteredAt) continue
+    if (s.status !== 'idle' || !s.statusEnteredAt || !s.notice) continue
     if (!idleNotifiable(s)) continue
     const pinned = isPinned(input.pins, s.project, s.name)
     const owner = ownerClass(s, pinned)

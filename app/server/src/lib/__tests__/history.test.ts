@@ -102,7 +102,7 @@ function writeCodexThread(project: string, id: string, prompt: string, modified:
     `CREATE TABLE IF NOT EXISTS threads (
        id TEXT PRIMARY KEY, title TEXT, first_user_message TEXT,
        created_at INTEGER, updated_at INTEGER, git_branch TEXT,
-       cwd TEXT, archived INTEGER DEFAULT 0, rollout_path TEXT
+       cwd TEXT, archived INTEGER DEFAULT 0, rollout_path TEXT, source TEXT NOT NULL DEFAULT 'cli'
      )`,
   )
   db.prepare(

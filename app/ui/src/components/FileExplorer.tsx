@@ -308,17 +308,18 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
       }
       return next
     })
-    for (const m of moves) onFileRenamed?.(m.source, m.expectedNew)
-    const failed: typeof moves = []
+    // Only a move that worked retargets open tabs: a name that is taken can be open too.
+    const failures: string[] = []
     await Promise.all(moves.map(async (m) => {
-      try { await moveFile(projectName, m.source, destDir, worktree) }
-      catch (err) {
-        console.error('Failed to move:', err)
-        failed.push(m)
+      try {
+        await moveFile(projectName, m.source, destDir, worktree)
+        onFileRenamed?.(m.source, m.expectedNew)
+      } catch (err) {
+        failures.push(err instanceof Error ? err.message : String(err))
       }
     }))
-    if (failed.length) {
-      for (const m of failed) onFileRenamed?.(m.expectedNew, m.source)
+    if (failures.length) {
+      toast.error(failures.length === 1 ? `Failed to move: ${failures[0]}` : `Failed to move ${failures.length} items`)
       void refreshTree?.()
     }
   }, [projectName, worktree, patchTree, refreshTree, onFileRenamed])
@@ -375,12 +376,11 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     if (newPath === oldPath) return
     // Optimistic: rename in tree
     patchTree?.(prev => prev ? renameNodeInTree(prev, oldPath, newPath) : prev)
-    onFileRenamed?.(oldPath, newPath)
-    try { await renameFile(projectName, oldPath, newPath, worktree) }
-    catch (err) {
-      console.error('Failed to rename:', err)
-      // Rollback: undo tab/state retargeting
-      onFileRenamed?.(newPath, oldPath)
+    try {
+      await renameFile(projectName, oldPath, newPath, worktree)
+      onFileRenamed?.(oldPath, newPath)
+    } catch (err) {
+      toast.error(`Failed to rename: ${err instanceof Error ? err.message : String(err)}`)
       void refreshTree?.()
     }
   }, [projectName, worktree, onSelectFile, patchTree, refreshTree, onFileRenamed])
@@ -393,7 +393,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
 
   // Reset virtual-list scroll only on first load (null → data) to prevent
   // stale scrollOffset leaving items below an empty gap. Do NOT reset on
-  // subsequent refetches — the tree reference changes every poll/SSE cycle.
+  // subsequent refetches — the tree reference changes with each change on disk.
   const hadTreeRef = useRef(!!tree)
   useEffect(() => {
     if (!hadTreeRef.current && tree && treeRef.current?.list?.current) {

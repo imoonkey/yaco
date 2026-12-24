@@ -20,7 +20,7 @@ vi.mock('../../lib/apiError', () => ({
   },
 }))
 
-const { useProjects } = await import('../useApi')
+const { useFileTree, usePolling, useProjects, useSessions } = await import('../useApi')
 
 afterEach(() => {
   cleanup()
@@ -28,9 +28,8 @@ afterEach(() => {
   sseCallback = null
 })
 
-describe('usePolling sequence counter (fetch starvation fix)', () => {
-  it('only applies the last fetch result when multiple rapid fetches fire', async () => {
-    // Track resolve functions for each fetch call
+describe('usePolling', () => {
+  it('shows each answer while signals come faster than the answers, one request at a time', async () => {
     const resolvers: Array<(v: unknown) => void> = []
     vi.stubGlobal('fetch', vi.fn(() => {
       return new Promise(resolve => {
@@ -41,52 +40,26 @@ describe('usePolling sequence counter (fetch starvation fix)', () => {
     }))
 
     const { result } = renderHook(() => useProjects())
-
-    // Wait for initial fetch to be issued
-    await waitFor(() => expect(resolvers.length).toBe(1))
-
-    // Fire two rapid SSE refreshes before initial fetch resolves
-    act(() => { sseCallback?.() })
-    act(() => { sseCallback?.() })
-    await waitFor(() => expect(resolvers.length).toBe(3))
-
-    // Resolve all three in order — only the last should win
-    await act(async () => { resolvers[0]([{ name: 'stale-1' }]) })
-    await act(async () => { resolvers[1]([{ name: 'stale-2' }]) })
-    await act(async () => { resolvers[2]([{ name: 'latest' }]) })
-
-    await waitFor(() => {
-      expect(result.current.data).toEqual([{ name: 'latest' }])
-    })
+    for (let n = 0; n < 3; n++) {
+      act(() => { sseCallback?.(); sseCallback?.() })
+      expect(resolvers).toHaveLength(n + 1)
+      await act(async () => { resolvers[n]([{ name: `answer-${n}` }]) })
+      expect(result.current.data).toEqual([{ name: `answer-${n}` }])
+    }
   })
 
-  it('stale fetch resolving after latest does not overwrite', async () => {
-    const resolvers: Array<(v: unknown) => void> = []
-    vi.stubGlobal('fetch', vi.fn(() => {
-      return new Promise(resolve => {
-        resolvers.push((data: unknown) => {
-          resolve({ ok: true, json: () => Promise.resolve(data) })
-        })
-      })
-    }))
-
-    const { result } = renderHook(() => useProjects())
-
-    await waitFor(() => expect(resolvers.length).toBe(1))
-
-    // Trigger a second fetch via SSE
-    act(() => { sseCallback?.() })
-    await waitFor(() => expect(resolvers.length).toBe(2))
-
-    // Resolve the SECOND (latest) fetch first
-    await act(async () => { resolvers[1]([{ name: 'latest' }]) })
-    await waitFor(() => expect(result.current.data).toEqual([{ name: 'latest' }]))
-
-    // Now resolve the FIRST (stale) fetch — should NOT overwrite
-    await act(async () => { resolvers[0]([{ name: 'stale' }]) })
-
-    // Data should still be 'latest'
-    expect(result.current.data).toEqual([{ name: 'latest' }])
+  it('an answer with the same content keeps the data and does not render', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => [{ name: 'same' }] })))
+    let renders = 0
+    const { result } = renderHook(() => { renders++; return useProjects() })
+    await waitFor(() => expect(result.current.data).toEqual([{ name: 'same' }]))
+    const { data } = result.current
+    await act(async () => { sseCallback?.() }) // React can render once before it bails out.
+    const before = renders
+    await act(async () => { sseCallback?.() })
+    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(result.current.data).toBe(data)
+    expect(renders).toBe(before)
   })
 
   it('SSE refresh triggers a new fetch call', async () => {
@@ -140,5 +113,84 @@ describe('usePolling sequence counter (fetch starvation fix)', () => {
 
     // Restore
     Object.defineProperty(document, 'hidden', { value: false, writable: true, configurable: true })
+  })
+
+  it('gives each answer to onAnswer, also an equal one', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => [] })))
+    const onAnswer = vi.fn()
+    renderHook(() => useSessions('p', onAnswer))
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(1))
+    await act(async () => { sseCallback?.() })
+    expect(onAnswer).toHaveBeenCalledTimes(2)
+  })
+
+  it('drops an answer that comes after the limit', async () => {
+    vi.useFakeTimers()
+    try {
+      const resolvers: Array<(v: string) => void> = []
+      const fetcher = () => new Promise<string>(resolve => { resolvers.push(resolve) })
+      const { result } = renderHook(() => usePolling(fetcher, 60_000))
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+      expect(result.current).toMatchObject({ data: null, loading: false, error: expect.any(Error) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+      await act(async () => { resolvers[1]('new') })
+      await act(async () => { resolvers[0]('old') })
+      expect(result.current).toMatchObject({ data: 'new', error: null })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('loads when a document that was hidden at the mount is shown', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => [{ name: 'a' }] })))
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    const { result } = renderHook(() => useProjects())
+    expect(fetch).not.toHaveBeenCalled()
+    expect(result.current.loading).toBe(true)
+    hidden.mockReturnValue(false)
+    await act(async () => { sseCallback?.() }) // The stream opens again.
+    expect(result.current).toMatchObject({ data: [{ name: 'a' }], loading: false })
+  })
+})
+
+describe('useFileTree refresh', () => {
+  const file = (name: string) => ({ name, path: name, type: 'file' as const })
+  const setup = async (initial: { project: string }) => {
+    const pending: Array<{ url: string; answer: (names: string[]) => Promise<void> }> = []
+    vi.stubGlobal('fetch', vi.fn((url: string) => new Promise(resolve => {
+      pending.push({ url, answer: names => act(async () => { resolve({ ok: true, json: async () => names.map(file) }) }) })
+    })))
+    const hook = renderHook(({ project }) => useFileTree(project), { initialProps: initial })
+    await pending[0].answer(['a', 'b'])
+    return { pending, ...hook, names: () => hook.result.current.data?.map(node => node.name) }
+  }
+
+  it('runs one cycle at a time, and none in a hidden document', async () => {
+    const { pending, names } = await setup({ project: 'p' })
+    await act(async () => { sseCallback?.(); sseCallback?.(); sseCallback?.() })
+    expect(pending).toHaveLength(2)
+    await pending[1].answer(['a'])
+    expect(names()).toEqual(['a'])
+    expect(pending).toHaveLength(3)
+    await pending[2].answer(['c'])
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    await act(async () => { sseCallback?.() })
+    expect(pending).toHaveLength(3)
+  })
+
+  it('a cycle from before an optimistic change does not bring a deleted file back', async () => {
+    const { pending, result, names } = await setup({ project: 'p' })
+    await act(async () => { sseCallback?.() })
+    act(() => { result.current.patchTree(tree => tree!.filter(node => node.name !== 'a')) })
+    await pending[1].answer(['a', 'b'])
+    expect(names()).toEqual(['b'])
+  })
+
+  it('a waiting cycle of the project before sends no request', async () => {
+    const { pending, rerender } = await setup({ project: 'one' })
+    await act(async () => { sseCallback?.(); sseCallback?.() })
+    rerender({ project: 'two' })
+    await pending[1].answer(['a'])
+    expect(pending.slice(2).map(request => request.url)).toEqual(['/api/files/two'])
   })
 })

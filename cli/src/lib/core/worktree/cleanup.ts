@@ -47,6 +47,7 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
   };
 
   if (existsSync(worktreeDir)) {
+    if (!force) assertCommitsHaveRef(worktreeDir);
     const args = force
       ? ["worktree", "remove", "--force", worktreeDir]
       : ["worktree", "remove", worktreeDir];
@@ -76,4 +77,16 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
   }
 
   return result;
+}
+
+/** Commits on a detached HEAD go with the worktree, because no branch has them. */
+function assertCommitsHaveRef(worktreeDir: string): void {
+  const r = runGit(["rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes"], worktreeDir);
+  const count = Number(r.stdout);
+  if (r.status === 0 && count > 0) {
+    throw new CliError(
+      ErrCode.CONFLICT,
+      `${worktreeDir} has ${count} commits that are on no branch — make a branch there, or use --force to lose them`,
+    );
+  }
 }

@@ -24,14 +24,14 @@ Hono-based Node.js backend serving HTTP API, terminal and voice WebSockets, SSE 
 
 | Layer | Tech |
 |-------|------|
-| Runtime | Node.js 22 + tsx |
+| Runtime | Node.js (24.15 or later) + tsx |
 | Framework | Hono (HTTP via @hono/node-server) |
 | WebSocket | ws (on same HTTP server) |
 | Terminal | node-pty 1.0 (PTY for tmux attach clients) |
 
 ## Initialization Sequence
 
-1. Create Hono app with CORS middleware
+1. Create Hono app with CORS middleware, and `gzipJson` on `/api/*`
 2. Register API route groups (`/api/projects`, `/api/files`, etc.)
 3. Register health check (`/api/health`) and UI catch-all (`GET *`)
 4. Start HTTP server on `WORKFLOW_PORT` (default 3001)
@@ -55,7 +55,7 @@ Flow:
 3. Parse `cols`, `rows`, and validated attach-time terminal palette params (`fg`, `bg`, `cursor`)
 4. Call `attachSession(name, cols, rows)` to get a PTY handle. `attachSession` calls `assertCanSpawn()` from `pty-capacity.ts` and spawns a new `tmux attach-session` client for shell and agent sessions alike
 5. Each socket owns one `TerminalConnection` record; `cleanupConnection()` is the single path that disposes subs, calls `releaseSession()`, and removes the record — `proc.onExit`, `ws.on('close')`, `ws.on('error')`, and shutdown all route through it
-6. Subscribe to PTY output on the microtask that resumes the `await attachSession(...)`. That still precedes every PTY I/O turn, so tmux's attach repaint (~30ms after the spawn) and its capability queries land on this subscription. `attachSession` guarantees the gap by awaiting nothing between `pty.spawn()` and its return; there is no startup buffer, and no scrollback either — shell and agent scrollback is tmux-managed. -> See: [libs.md#terminalts-460-lines](./libs.md#terminalts-460-lines)
+6. Subscribe to PTY output on the microtask that resumes the `await attachSession(...)`. That still precedes every PTY I/O turn, so tmux's attach repaint (~30ms after the spawn) and its capability queries land on this subscription. `attachSession` guarantees the gap by awaiting nothing between `pty.spawn()` and its return; there is no startup buffer, and no scrollback either — shell and agent scrollback is tmux-managed. -> See: [libs.md#terminalts](./libs.md#terminalts)
 7. For Codex sessions, build a server-side OSC color responder from the trusted agent state file (`provider === 'codex'`) and attach-time palette
 8. Pipe PTY output through the OSC responder before WebSocket; Codex OSC 10/11/12 pure color queries are consumed and answered directly with `proc.write()`, while normal output continues to the browser
 9. Pipe WebSocket `{ type: 'input', data }` keystrokes to PTY
@@ -115,14 +115,14 @@ in a checkout, the same directory inside the installed package, resolved through
 - SPA fallback: non-asset paths without extensions fall through to `index.html`
 - 503 response with instructions if the build dir is missing
 
-The build pipeline writes precompressed `.br` (brotli q11) and `.gz` (gzip 9) siblings next to compressible assets ≥1KB — see [doc/dev/app/workflow.md](../../../dev/app/workflow.md#build). `serveUiFile` reads the request's `Accept-Encoding`, stats the `.br` and `.gz` siblings of the resolved path, and delegates the choice to [`lib/static-encoding.ts`](libs.md#static-encodingts-180-lines-47-tests)'s `pickEncoding` helper. On a compressed pick it reads `<path>.br` / `<path>.gz` and sets `Content-Encoding: br|gzip`; on `identity` it reads the base file and omits the header. Every response (compressed or not) calls `appendVary(headers, 'Accept-Encoding')` so caches key correctly. Content-Length is left for `@hono/node-server` 1.19.14 to derive from the Uint8Array body.
+The build pipeline writes precompressed `.br` (brotli q11) and `.gz` (gzip 9) siblings next to compressible assets ≥1KB — see [doc/dev/app/workflow.md](../../../dev/app/workflow.md#build). `serveUiFile` reads the request's `Accept-Encoding`, stats the `.br` and `.gz` siblings of the resolved path, and delegates the choice to [`lib/static-encoding.ts`](libs.md#static-encodingts)'s `pickEncoding` helper. On a compressed pick it reads `<path>.br` / `<path>.gz` and sets `Content-Encoding: br|gzip`; on `identity` it reads the base file and omits the header. Every response (compressed or not) calls `appendVary(headers, 'Accept-Encoding')` so caches key correctly. Content-Length is left for `@hono/node-server` 1.19.14 to derive from the Uint8Array body.
 
 Two subtle invariants:
 
 - **Suffix guard checks the resolved path, not the raw URL.** Direct requests like `/assets/foo.js.br` (or the percent-encoded `/assets/foo.js%2ebr`) must 404 — otherwise a client could fetch raw compressed bytes and mis-interpret them as identity. The check sits **after** `resolveUiPath` (i.e. post-`decodeURIComponent`) so encoded variants can't bypass it.
 - **Compressed-sibling reads fall back to identity on ENOENT.** `stat` then `readFile` is racy: a concurrent build can rewrite the served directory between the two calls — routinely so on desktop, where `vite build --watch` rebuilds on every UI source change (see [dev/workflow.md](../../../dev/app/workflow.md#tailnet-mapping---serves-the-built-bundle)). If the chosen `.br`/`.gz` vanishes mid-flight, the handler re-reads the base file, drops `Content-Encoding`, and returns 200. ENOENT on the base file itself is a genuine miss → returns null so the SPA fallback runs.
 
-Negotiation only applies to UI routes (`/`, `/assets/*`, and the index fallback). The `/api/*` routes — including the SSE streams — are untouched so each line can flush immediately.
+Negotiation only applies to UI routes (`/`, `/assets/*`, and the index fallback). `/api/*` answers go through `middleware/gzip-json.ts`: a JSON body of 1 KB or more is gzipped when the client accepts it. All other types — SSE, NDJSON search results, raw files — pass through, so each line can flush immediately.
 
 ### Voice capture assets
 
@@ -133,12 +133,6 @@ instantiates that AudioWorklet only when a caller supplies a PCM sink. It
 converts mono input into bounded PCM16 frames. The one-argument capture path
 fetches no worklet and creates no `AudioContext`; worklet failure therefore
 does not disable MediaRecorder capture.
-
-The former self-hosted Silero/onnxruntime VAD (`/assets/vad/<version>/`, ~13
-MB, copied via `viteStaticCopy`, with `.wasm`/`.onnx` MIME entries) remains
-removed. Nothing under `/assets/vad/` is served, and `MIME_TYPES` no longer
-carries `.wasm`/`.onnx`.
-
 
 ## Environment Variables
 

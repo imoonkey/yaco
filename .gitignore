@@ -9,9 +9,8 @@ reference/
 test-results/
 .env
 .tasks.json.lock
-# yaco task-store lock (mkdir-based, holds owner.json) — a transient runtime
-# artifact, never committed; keeping it out of git also means a held lock can't
-# register as a dirty tree to the set-done gate guard.
+# yaco task-store lock (a directory, holds an owner file) — a transient runtime
+# artifact, never committed.
 *.lock.d/
 .wwebjs_cache/
 .wwebjs_auth/

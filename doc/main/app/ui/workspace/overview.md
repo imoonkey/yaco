@@ -78,7 +78,7 @@ A body is whatever the group's active tab renders — a CodeMirror editor / prev
 
 ### Empty Working Area
 
-A group with no tabs is a valid, persisted node — it renders an empty placeholder with a Split affordance, and `ensureFirstGroup` keeps at least one group alive so the working area never disappears. Opening a file or session creates the first tab in the target group.
+A group with no tabs is a valid, persisted node — it renders an empty placeholder with a Split affordance, and `ensureCenterGroup` keeps at least one group alive so the working area never disappears. Opening a file or session creates the first tab in the target group.
 
 ## Mobile Composition
 
