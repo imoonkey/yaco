@@ -27,9 +27,9 @@ const ALLOWED_HOSTS = (process.env.YACO_ALLOWED_HOSTNAMES ?? '')
   .map(s => s.trim().toLowerCase())
   .filter(s => s && (!s.startsWith('.') || (s.length > 1 && !s.includes('..'))))
 
-// The dev server proxies the API, so it listens where the API server listens: the
-// variable of the environment, else that of the `.env` of the server.
-const LISTEN_ADDRESS = loadEnv('development', fileURLToPath(new URL('../server', import.meta.url)), 'YACO_LISTEN_ADDRESS').YACO_LISTEN_ADDRESS || '0.0.0.0'
+// The variable of the API server, from the environment or from the `.env` of that server.
+// Without it only this computer reaches the dev server: it serves and runs source files.
+const LISTEN_ADDRESS = loadEnv('development', fileURLToPath(new URL('../server', import.meta.url)), 'YACO_LISTEN_ADDRESS').YACO_LISTEN_ADDRESS || '127.0.0.1'
 // Not a URL: the proxy cannot resolve an IPv6 address in brackets.
 const API_TARGET = {
   protocol: 'http:',

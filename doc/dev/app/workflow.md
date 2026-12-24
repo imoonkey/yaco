@@ -222,7 +222,7 @@ npm run restart    # app/scripts/services.sh restart
 | Env Var | Default | Description |
 |---------|---------|-------------|
 | `WORKFLOW_PORT` | `3001` | Server port |
-| `YACO_LISTEN_ADDRESS` | unset (all interfaces) | IP address to listen on. The Vite dev server uses the same one, from its environment or from `app/server/.env`. Recommended with Tailscale serve: `127.0.0.1` |
+| `YACO_LISTEN_ADDRESS` | unset (all interfaces) | IP address to listen on. The Vite dev server uses the same one, from its environment or from `app/server/.env`, but `127.0.0.1` when it is unset; `0.0.0.0` opens it to the network. Recommended with Tailscale serve: `127.0.0.1` |
 | `WORKFLOW_CORS_ORIGINS` | unset | Comma-separated allowed origins. When unset, allows localhost, `.local`, private-LAN origins, and `YACO_ALLOWED_HOSTNAMES` |
 | `YACO_ALLOWED_HOSTNAMES` | unset | Comma-separated hostnames to trust beyond the above. A leading dot allows the subdomains of a domain (`.example.ts.net`), not the domain itself |
 

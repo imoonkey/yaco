@@ -247,7 +247,8 @@ declared keys. Codex's two **hooks-review** screens (`Hooks need review … Trus
 all and continue` and the `t trust all` overlay) are gated behind a
 fail-closed predicate `codexHooksAllYacoOwned(sessionPath)` (`lifecycle.ts`),
 attached to the interstitial as `guard` + `blockReason: "trust"`
-(`providers/codex.ts`). The guard runs **after** the interstitial's
+(`providers/codex.ts`). It is also false for a start with `-C` or `--cd`, which gives
+Codex another folder. The guard runs **after** the interstitial's
 `skipWhenPattern` skip, so only a genuinely-current dialog is gated.
 
 Codex draws `›` before its input prompt and also before the selected row of a
@@ -315,12 +316,15 @@ Codex by an agent 99.5% took less than 57 s to the hook of the first prompt.
 
 Returns `true` only when it can positively verify the whole effective hook set
 is YACO's own; on **any** uncertainty it returns `false` (block). It enumerates
-**all four** effective Codex hook sources and ANDs them:
+**all** effective Codex hook sources and ANDs them:
 
-- global + project `hooks.json` (`~/.codex/hooks.json`,
-  `<sessionPath>/.codex/hooks.json`, JSON), and inline `[hooks]` tables in global
-  + project `config.toml` (parsed with `smol-toml` — a malformed file throws
-  → block).
+- `.codex/hooks.json` (JSON) and the inline `[hooks]` tables of `.codex/config.toml`
+  (parsed with `smol-toml` — a malformed file throws → block);
+- in the home, in the session folder and each of its parents, and, for a linked
+  worktree, in the same folders of the main checkout, where Codex reads the hooks of a
+  worktree. A repository that git cannot read → block.
+
+`$CODEX_HOME` and the file of a `--profile` are not read: only the user writes them.
 
 Across every source it requires, in order:
 

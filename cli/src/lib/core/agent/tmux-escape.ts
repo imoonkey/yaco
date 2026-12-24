@@ -1,6 +1,6 @@
-/** Where the tmux server must live, and how to put it there. Policy only — no
- *  I/O: each caller probes its own environment on the terms its runtime allows
- *  (the CLI synchronously, a server off its event loop) and applies this. */
+/** Where the tmux server must live and how to put it there, and how to name a folder to
+ *  it. Policy only — no I/O: each caller probes its own environment on the terms its
+ *  runtime allows (the CLI synchronously, a server off its event loop) and applies this. */
 
 import { randomUUID } from "node:crypto";
 
@@ -61,3 +61,7 @@ export function cgroupLeaf(procSelfCgroup: string): string | undefined {
 export function needsCgroupEscape(leaf: string | undefined): boolean {
   return !!leaf && leaf.endsWith(".service") && !/^user@\d+\.service$/.test(leaf);
 }
+
+/** A folder as the value of `-c`. tmux expands `#`, but keeps a run of them before `[`, and
+ *  a last `;` ends its command. */
+export const tmuxFolder = (path: string): string => path.replace(/#+(?![#[])/g, "$&$&").replace(/;$/, "\\;");

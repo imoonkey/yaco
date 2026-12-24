@@ -10,7 +10,7 @@ import { assertCanSpawn } from './pty-capacity'
 import type { Pty } from './pty-io'
 import { spawnPty } from './pty-spawn'
 import { shellSessionsDir } from 'yaco-cli/core/paths'
-import { cgroupEscapeArgv, cgroupLeaf, needsCgroupEscape } from 'yaco-cli/core/agent/tmux-escape'
+import { cgroupEscapeArgv, cgroupLeaf, needsCgroupEscape, tmuxFolder } from 'yaco-cli/core/agent/tmux-escape'
 
 export const MAX_TERMINAL_TEXT_PASTE_BYTES = 1_000_000
 
@@ -390,7 +390,7 @@ export async function startShellSession(cwd: string, project: string, requestedN
     '-s',
     name,
     '-c',
-    cwd,
+    tmuxFolder(cwd),
     shellCmd,
   ], buildChildProcessEnv())
   // After tmux has the session: a session list removes a state without one.

@@ -38,7 +38,7 @@
     "fzf": "^0.5.2",
     "lucide-react": "^1.8.0",
     "marked": "^17.0.4",
-    "mermaid": "^11.13.0",
+    "mermaid": "^11.16.1",
     "papaparse": "^5.5.4",
     "parse-diff": "^0.11.1",
     "react": "^19.2.4",
@@ -65,7 +65,7 @@
     "jsdom": "^29.0.1",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.56.1",
-    "vite": "^8.0.0",
+    "vite": "^8.1.7",
     "vitest": "^4.1.0"
   }
 }
