@@ -336,6 +336,9 @@ export async function runStart(
       origin = { kind: "from-start" };
     }
     const state = start(provider, passthrough);
+    if (state.blockReason === "trust") {
+      throw new CliError(ErrCode.CONFLICT, `session "${state.handle}" waits for a trust review; answer it in its terminal`);
+    }
     const result = await waitForAgentCompletion(state.handle, origin, { timeoutMs });
     // Text mode prints the reply text raw (pipe-friendly); --json keeps the
     // AgentCompletionResult record.

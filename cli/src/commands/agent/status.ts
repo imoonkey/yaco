@@ -3,6 +3,7 @@ import { isIdle, showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
 import { deleteOpenRecords, readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import type { OpenPrompts } from "../../lib/core/agent/prompts.ts";
+import { asStartupBlock, isStartupBlock, startupScreen } from "../../lib/core/agent/startup-screen.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 import { turnStateFromTranscript, type TranscriptTurnState } from "../../lib/core/agent/providers/output.ts";
 import { getProvider, hasProvider, listProviders } from "../../lib/core/agent/providers/index.ts";
@@ -176,6 +177,11 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
   // tmuxAlive === null, or process still alive on another socket → continue.
 
   if (state) {
+    const startup = state.status === "starting" ? startupScreen(state) : null;
+    if (startup !== null) {
+      const blocked = asStartupBlock(backfillStateMetadata(state, handle, probe).state, startup);
+      return { dead: false, state: blocked, persist: blocked, stamp };
+    }
     const stale = isStale(handle);
     const invalidStatus = (state.status as string) === "stopped";
     if (!stale && !invalidStatus) {
@@ -189,7 +195,7 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
     if (stale && state.status === "blocked") {
       // No hook comes when the user denies a request in the terminal, and the log can
       // call a session idle while a subagent asks. Only the screen shows a closed dialog.
-      const asks = state.blockReason === "permission" || state.blockReason === "question";
+      const asks = state.blockReason === "permission" || state.blockReason === "question" || isStartupBlock(state);
       const before = asks ? readOpenPromptsSync(handle, state.createdAt) : null;
       if (before && isInputOpenTwice(state)) {
         const ts = await turnStateFromTranscript(backfilled);

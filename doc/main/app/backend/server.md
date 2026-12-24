@@ -38,7 +38,7 @@ Hono-based Node.js backend serving HTTP API, terminal and voice WebSockets, SSE 
 5. After the HTTP server is listening, start runtime services:
    - `ensureYacoHome()` — create `${YACO_HOME:-~/.yaco}/` if missing
    - `loadProjects()` — read project registry
-   - `startSessionReconciler()` — session health/drift GC + safety pass; polls at 60s normally and ~8s while any agent is `processing`, so interrupt reconciliation converges quickly only during active turns
+   - `startSessionReconciler()` — session health/drift GC + safety pass; polls at 60s normally and ~8s while any agent is `processing` or `starting`, so interrupt reconciliation and a [stopped start](../../cli/lifecycle.md#unknown-startup-screens) converge quickly only then
    - `startProjectWatchers()` — global session/project watchers (which wake the attention engine on session/task writes), then recursive project watchers
    - `startAttentionEngine()` — Facet B: boot reconciliation (id-scan `events.jsonl` for open ACT conditions) + change-driven edge detection + the 60s safety tick. Started **after** the watchers so their notify hooks reach a live engine
 6. Attach separate no-server WebSocket handlers for terminal connections and the exact `/ws/voice/codex` bridge

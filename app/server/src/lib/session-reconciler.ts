@@ -29,7 +29,7 @@ async function reconcile(): Promise<void> {
   try {
     const projects = await loadProjects()
     const allSessions = await fetchAllSessionsFromCli(projects)
-    if (allSessions.some(s => s.status === 'processing')) nextDelay = PROCESSING_RECONCILE_INTERVAL
+    if (allSessions.some(s => s.status === 'processing' || s.status === 'starting')) nextDelay = PROCESSING_RECONCILE_INTERVAL
 
     // Emit refresh only if the snapshot drifted (covers missed watcher events).
     const snapshot = JSON.stringify(allSessions)
