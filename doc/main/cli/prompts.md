@@ -81,7 +81,7 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 
 ### A dialog without a hook
 
-A hook can be lost: `yaco` was missing in an install, the process was killed, or the hook of another thread took its place. So a stale `processing` session (no write for 15 s) whose screen shows a dialog becomes `blocked`, with the reason and, when a reader above knows it, the text (`asking-screen.ts`). It has no record: the answer is for Terminal.
+A hook can be lost: `yaco` was missing in an install, or the process was killed. So a stale `processing` session (no write for 15 s) whose screen shows a dialog becomes `blocked`, with the reason and, when a reader above knows it, the text (`asking-screen.ts`). It has no record: the answer is for Terminal.
 
 - The capture is only for a session that can be at a dialog (`mayAsk`): its pane had no output for 5 s, or its title starts with "[ ! ] Action Required", which Codex blinks. An agent that works draws its time each second. Both facts come with the one `list-panes` call of a reconcile.
 - A question is what `readDialog` reads. For a permission, `asksPermission` looks at the end of the dialog only, so it is for any tool: the row that allows once, the row that denies, only "Yes, and" rows between them, and the footer as the last thing on the pane. An open input box says that there is no dialog.
