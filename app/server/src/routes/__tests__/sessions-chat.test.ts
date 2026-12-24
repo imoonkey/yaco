@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { addSSEClient, removeSSEClient } from '../../lib/notify'
 import { stopChatWatches } from '../../lib/chat-watch'
+import { stopLiveText } from '../../lib/live-text-lease'
 
 const originalEnv = { ...process.env }
 const CWD = '/tmp/yaco-app-chat'
@@ -75,6 +76,7 @@ beforeEach(() => {
 afterAll(() => {
   process.env = originalEnv
   stopChatWatches()
+  void stopLiveText()
   rmSync(home, { recursive: true, force: true })
 })
 
@@ -135,6 +137,39 @@ describe('GET /:handle/chat', () => {
     writeState('busy', 'idle', { turn })
     expect(await live()).toBeNull()
     removeSSEClient(client)
+  })
+
+  it('asks for the text of a reply, tells it, and signals each piece', async () => {
+    const signals: string[] = []
+    const client = (event: string, data: string) => { if (event === 'chat') signals.push(data) }
+    writeState('writer', 'processing', { turn: { id: 'A', startedAt: '2026-12-23T10:00:00.000Z' } })
+    const file = join(home, 'yaco', 'live-text', 'id-writer.jsonl')
+    const text = async () => (await (await sessionRoutes.request('/writer/chat')).json()).live.text
+    expect(await text()).toBeUndefined()
+    addSSEClient(client)
+    const piece = (index: number, delta: string) => appendFileSync(file, `1800000000\t${JSON.stringify({ session_id: 'id-writer', prompt_id: 'A', message_id: 'm', index, final: false, delta })}\n`)
+    piece(0, 'Hello')
+    await vi.waitFor(() => expect(signals).toEqual(['writer']))
+    expect(await text()).toEqual({ id: 'm', startedAt: '2027-01-15T08:00:00.000Z', text: 'Hello', final: false })
+    piece(1, ' there')
+    await vi.waitFor(() => expect(signals).toHaveLength(2))
+    expect((await text()).text).toBe('Hello there')
+    // A read is no change: it must not signal the next read.
+    await new Promise(resolve => setTimeout(resolve, 200))
+    expect(signals).toHaveLength(2)
+    removeSSEClient(client)
+  })
+
+  it('answers with the tools also when the text cannot be read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    writeState('noText', 'processing', { turn: { id: 'A', startedAt: '2026-12-23T10:00:00.000Z' } })
+    mkdirSync(join(home, 'yaco', 'live-text', 'id-noText.jsonl'), { recursive: true })
+    mkdirSync(join(home, 'yaco', 'running', 'noText'), { recursive: true })
+    writeFileSync(join(home, 'yaco', 'running', 'noText', 'A.t1.json'), JSON.stringify({ id: 't1', startedAt: '' }))
+    const { live } = await (await sessionRoutes.request('/noText/chat')).json()
+    expect(live).toEqual({ turn: 'A', startedAt: '2026-12-23T10:00:00.000Z', tools: [{ id: 't1', startedAt: '' }] })
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
   })
 
   it('answers with the page also when the running tools cannot be read', async () => {

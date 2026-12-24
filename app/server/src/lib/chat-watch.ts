@@ -1,7 +1,7 @@
-/** Watches what a visible Chat reads now, the provider log and the folder of the running
- *  tools, and signals each change.
+/** Watches what a visible Chat reads now, the provider log, the folder of the running
+ *  tools and the live text, and signals each change.
  *
- *  Each `/chat` read renews a lease on both. A chat that closed, or a
+ *  Each `/chat` read renews a lease on each. A chat that closed, or a
  *  tab that is gone, reads no more, so its leases run out and take the watches with them.
  *  Without a watch the chat polls, so a failure here only makes it slower.
  *  -> See: doc/main/app/ui/chat-view.md */
@@ -17,7 +17,7 @@ export const LEASE_MS = 10_000
  *  them, or an agent that writes all the time would never be signaled. */
 export const JOIN_MS = 50
 
-export type Watched = 'log' | 'tools'
+export type Watched = 'log' | 'tools' | 'text'
 
 interface Lease {
   /** The device and inode: a new log has others, and so has a replaced log of the same
@@ -60,7 +60,7 @@ export async function watchChat(handle: string, what: Watched, path: string | nu
       const lease = leases.get(key)
       if (lease?.watcher !== watcher) return
       // A folder names each file that comes or goes; its own name means itself.
-      if (event === 'rename' && (what === 'log' || name === basename(path))) lease.file = null
+      if (event === 'rename' && (what !== 'tools' || name === basename(path))) lease.file = null
       lease.signal ??= setTimeout(() => {
         lease.signal = undefined
         broadcastChat(handle)

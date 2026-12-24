@@ -215,13 +215,22 @@ Per-project filesystem watcher (chokidar) + global session/projects watchers.
 
 ### chat-watch.ts (~90 lines)
 
-Watches what a visible Chat reads now: the provider log and the folder of the running tools.
+Watches what a visible Chat reads now: the provider log, the folder of the running tools and the live text.
 
 **Exports**: `watchChat()`, `stopChatWatches()`, `LEASE_MS`, `JOIN_MS`
 
-- `watchChat(handle, what, path)` — called by each `/chat` read for `log` and for `tools`, before they are read. It sets or renews one `fs.watch` on that path for 10 s, never on the folder of a log. Another file (device and inode) moves the watch.
+- `watchChat(handle, what, path)` — called by each `/chat` read for `log`, `tools` and `text`, before they are read. It sets or renews one `fs.watch` on that path for 10 s, never on the folder of a log. Another file (device and inode) moves the watch.
 - Changes of 50 ms are joined into one `broadcastChat(handle)`. The window is fixed, so steady writes do not hold it back.
 - A watch that cannot be set (`ENOSPC`) or fails is logged; the poll of the chat goes on. -> See: [../ui/chat-view.md](../ui/chat-view.md#transcript)
+
+### live-text-lease.ts (~60 lines)
+
+Asks the hook of Claude for the text of a reply while a visible Chat reads the session.
+
+**Exports**: `leaseLiveText()`, `liveTextOf()`, `startLiveText()`, `stopLiveText()`
+
+- `leaseLiveText(session)` — called by each `/chat` read. It makes the live file and keeps it for 10 s; null when the agent has no such hook or the file cannot be made.
+- `startLiveText()` deletes what a crashed server left, `stopLiveText()` deletes its own files at the exit; from then on no read makes one. -> See: [state-contract.md](../../cli/state-contract.md#live-text)
 
 ### worktree.ts (160 lines)
 

@@ -33,6 +33,7 @@ import { join, relative } from "node:path";
 import { PACKAGE_ROOT, PACKAGED_SKILLS_DIR } from "../../../src/package-root.ts";
 import { runInstall, type InstallReport } from "../../../src/commands/install.ts";
 import { runCli } from "../../helpers/cli-process.ts";
+import { LIVE_TEXT_COMMAND } from "../../../src/lib/core/agent/live-text.ts";
 
 /** The manifest is the package's own skills listing, so the fixtures are the
  *  skills this package actually ships — there is no way to stage a different
@@ -157,7 +158,8 @@ describe("runInstall — basic shape", () => {
     const commands: string[] = Object.values(settings.hooks ?? {})
       .flatMap((groups) => groups as { hooks?: { command?: string }[] }[])
       .flatMap((group) => group.hooks ?? [])
-      .map((hook) => hook.command ?? "");
+      .map((hook) => hook.command ?? "")
+      .filter((command) => command !== LIVE_TEXT_COMMAND); // It runs no yaco.
     expect(commands.length).toBeGreaterThan(0);
     for (const command of commands) {
       expect(command.split(" ")[0]).toBe(onPath);

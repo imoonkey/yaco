@@ -3,6 +3,13 @@
 - A row below the composer says `Opus 5.6 medium · 59% left (1M)`, for Claude and Codex, with the percent of the terminal. From 20% down it is a warning.
 - The window is the setting of the user (Claude: `autoCompactWindow`; Codex: the log). Without one the row gives the tokens used and no percent.
 
+## 2026-12-23: Chat shows a reply of Claude while it is written
+
+- `yaco install` adds the `MessageDisplay` hook of Claude: a shell command that writes only while a Chat reads the session. Run `yaco install` once; sessions from before that have no live text.
+- Server: a lease on the live file, and `live.text` in the `/chat` answer. UI: one row at the end of the list, which the log record replaces with no move.
+- No live text for Codex: it has no such hook. The line with the running command covers it.
+- -> See: [chat-view.md](main/app/ui/chat-view.md#live-text), [state-contract.md](main/cli/state-contract.md#live-text)
+
 ## 2026-12-23: The working row of Chat is below the newest message
 
 - `Working 1:23 · npm test` was in the box of the composer, next to its buttons. It is now the last row of the messages, with the full width for the command. Its place is always there, so no message moves.

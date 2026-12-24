@@ -91,6 +91,11 @@
       "types": "./dist/lib/core/agent/live.d.ts",
       "default": "./dist/lib/core/agent/live.js"
     },
+    "./core/agent/live-text": {
+      "development": "./src/lib/core/agent/live-text.ts",
+      "types": "./dist/lib/core/agent/live-text.d.ts",
+      "default": "./dist/lib/core/agent/live-text.js"
+    },
     "./core/agent/transcript": {
       "development": "./src/lib/core/agent/providers/transcript.ts",
       "types": "./dist/lib/core/agent/providers/transcript.d.ts",

@@ -426,8 +426,12 @@
   margin-inline: auto;
   width: 100%;
 }
-.chat-block {
+/* The last rows are laid out at once: a new row would have the placeholder height first, and
+   the reply that takes the place of its preview would move. The last child is the working row. */
+.chat-block:nth-last-child(n + 5) {
   content-visibility: auto;
+}
+.chat-block {
   contain-intrinsic-size: auto 80px;
 }
 /* It takes the place of the space below the last message. */

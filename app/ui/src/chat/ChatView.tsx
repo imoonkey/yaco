@@ -13,6 +13,7 @@ import { useImageDrop } from './images'
 import { openTurn, runningTools } from './live'
 import { MessageList } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
+import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
 import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
 import { isAnswered, isCovered, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
@@ -74,6 +75,8 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
   // sent since then is new work, also when the log does not show it, as a `/compact`.
   const stopped = (lastItem?.kind === 'interrupted' || returned) && !sent.some(m => m.state === 'pending')
   const working = page !== null && status === 'processing' && !stopped
+  // Not with `working`: that can end before the read that brings the record.
+  const preview = useMemo(() => (stopped ? null : previewOf(openTurn(live, page), page)), [stopped, live, page])
   const turn = useMemo(() => (working ? openTurn(live, page) : null), [working, live, page])
   const tools = useMemo(() => runningTools(turn, page), [turn, page])
   const running = useMemo(() => new Set(tools.map(tool => tool.id)), [tools])
@@ -166,7 +169,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
       {page
         ? (
           <MessageList
-            key={page.epoch} page={page} sent={sent} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
+            key={page.epoch} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
             work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
             running={running} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onDismiss={dismiss}
           />

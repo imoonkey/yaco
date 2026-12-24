@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { serverHome } from './cleanup'
 import { RECORDS, toLines, type Provider } from './providerLog.mjs'
 import type { PromptPermission, PromptQuestion } from '../../../src/types'
+import { LIVE_TEXT_COMMAND } from '../../../../../cli/src/lib/core/agent/live-text.ts'
 import { FakeDialog } from '../../../../../cli/test/helpers/fake-dialog.ts'
 import { FakePermission } from '../../../../../cli/test/helpers/fake-permission.ts'
 import {
@@ -138,6 +139,32 @@ export class FakeSession {
     if (this.parent !== null) records[0] = { ...records[0], parentUuid: `uuid-${this.parent}` }
     this.parent = null
     appendFileSync(this.log, toLines(records))
+  }
+
+  /** Where the hook of Claude writes the text of a reply, if a reader made the file. */
+  get liveText(): string {
+    return join(requireEphemeralHome(), 'live-text', `${this.sessionId}.jsonl`)
+  }
+
+  /** A reply that is written piece by piece. Each `piece` is a run of the hook that `yaco
+   *  install` sets; `log` is its record, with the time of now. */
+  reply(turn: string): { piece: (delta: string, final?: boolean) => void; log: () => void } {
+    const id = `message-${this.n++}`
+    let index = 0
+    let text = ''
+    return {
+      piece: (delta, final = false) => {
+        text += delta
+        execFileSync('sh', ['-c', LIVE_TEXT_COMMAND], {
+          input: JSON.stringify({ session_id: this.sessionId, prompt_id: turn, hook_event_name: 'MessageDisplay', message_id: id, index: index++, final, delta }),
+          env: { ...process.env, YACO_HOME: requireEphemeralHome(), CLAUDE_CODE_SESSION_ID: this.sessionId },
+        })
+      },
+      log: () => {
+        const records = RECORDS[this.provider].assistant(this.n++, text.trim()).map(record => ({ ...record, timestamp: new Date().toISOString() }))
+        appendFileSync(this.log, toLines(records))
+      },
+    }
   }
 
   /** Run a hook of the agent, as its provider does: the command that `yaco install` sets
