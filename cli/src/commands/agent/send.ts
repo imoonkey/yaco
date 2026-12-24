@@ -1,10 +1,12 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
+import { isSlashCommand, markAgentMessage } from "../../lib/core/agent/agent-message.ts";
 import { assertInputOpen, inputTarget, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box.ts";
 import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { readState, updateState } from "../../lib/core/agent/session-state.ts";
 import { validateName, setStatus, type SessionState, type SessionStatus } from "../../lib/core/agent/model.ts";
+import { callingAgent, type CallingAgent } from "../../lib/core/agent/whoami.ts";
 
 export interface SendOptions {
   /** Refuse unless the session is `idle` or `processing`, so that the message never
@@ -12,7 +14,17 @@ export interface SendOptions {
   ifReady?: boolean;
   /** Absolute paths of image files to attach after the text. Implies `ifReady`. */
   images?: readonly string[];
+  /** The agent that sends. Null: a person does. */
+  from?: CallingAgent | null;
 }
+
+/** The app says that its user sends, because its server can run in the terminal of an agent. */
+const sender = (): CallingAgent | null =>
+  process.env["YACO_AGENT_SPAWNED_BY"] === "user:web" ? null : callingAgent();
+
+/** The very session that started the child, not a later one of that name. */
+const isParent = (caller: CallingAgent, child: SessionState): boolean =>
+  caller !== "unknown" && caller.handle === child.parentSession && caller.createdAt === child.parentCreatedAt;
 
 const isReady = (status: SessionStatus) => status === "idle" || status === "processing";
 const isNotBlocked = (status: SessionStatus) => status !== "blocked";
@@ -20,11 +32,12 @@ const isNotBlocked = (status: SessionStatus) => status !== "blocked";
 export async function sendExclusive(name: string, message: string, opts: SendOptions = {}): Promise<void> {
   validateName(name);
   const target = inputTarget(name);
-  return withSendLock(name, "yaco agent send", () => send(target, message, opts));
+  const from = sender();
+  return withSendLock(name, "yaco agent send", () => send(target, message, { from, ...opts }));
 }
 
 /** Send under the lock that the caller holds. */
-export function send(target: InputTarget, message: string, { ifReady = false, images = [] }: SendOptions = {}): void {
+export function send(target: InputTarget, message: string, { ifReady = false, images = [], from = null }: SendOptions = {}): void {
   const name = target.handle;
   if (!hasSession(name)) {
     throw new Error(`Session "${name}" not found`);
@@ -34,11 +47,16 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   const now = readState(name);
   const mustBeReady = ifReady || images.length > 0;
   const answers = !mustBeReady && now?.status === "blocked" && now.createdAt === target.createdAt;
+  // The dialog of another agent waits for its user, or for the agent that started it.
+  if (answers && from !== null && !isParent(from, now)) {
+    throw new CliError(ErrCode.CONFLICT, "the session waits for an answer, and only its user or its parent can give one");
+  }
   const accepts = mustBeReady ? isReady : isNotBlocked;
   const before = answers ? now : assertInputOpen(target, { accepts, empty: true });
 
+  const marked = from === null || answers || isSlashCommand(message) ? message : markAgentMessage({ from: from === "unknown" ? "unknown-agent" : from.handle, text: message });
   // A space keeps the first path from the last word, and closes a popup too.
-  const text = images.length > 0 ? `${message} ` : answers ? message : closePopup(message, target.provider);
+  const text = images.length > 0 ? `${marked} ` : answers ? marked : closePopup(marked, target.provider);
   const typedMarks = imageMarks(message);
   const hint = writeProcessingHint(before);
   try {

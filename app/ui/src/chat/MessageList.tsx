@@ -7,6 +7,7 @@ import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { writeTextToClipboard } from '../lib/clipboard'
+import { AgentText } from './AgentText'
 import { AsyncQuestion } from './AsyncQuestion'
 import { chatMarkdown } from './chatMarkdown'
 import { formatDuration } from './duration'
@@ -211,6 +212,8 @@ const Message = memo(function Message({ item, render, open, onToggle }: {
   switch (item.kind) {
     case 'user':
       return <UserText id={item.key} text={item.text} open={open} onToggle={onToggle} />
+    case 'agent':
+      return <AgentText id={item.key} from={item.from} text={item.text} open={open} onToggle={onToggle} />
     case 'assistant':
       return <AssistantText text={item.text} render={render} />
     case 'notice':

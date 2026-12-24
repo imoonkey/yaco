@@ -6,6 +6,7 @@
  *
  *  -> See: `doc/main/cli/providers.md#chat-transcript` for the record tables. */
 
+import { parseAgentMessages } from "../agent-message.ts";
 import { stripAnsi } from "../model.ts";
 import { formatQuestion, type ClaudeQuestion } from "./output.ts";
 import { claudeContext, codexContext, type SessionContext } from "./session-context.ts";
@@ -31,6 +32,8 @@ export type ChatContent =
   | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string }
   /** What the user chose in the terminal. `answers` has the `callId` of the questions. */
   | { kind: "info"; text: string; answers?: string[] }
+  /** What another agent sent. It starts a turn, as a message of the user does. */
+  | { kind: "agent"; from: string; text: string }
   | { kind: "interrupted" }
   /** The turn before it is over, after `durationMs` of work. */
   | { kind: "turn_end"; durationMs: number }
@@ -121,6 +124,12 @@ function oneLine(raw: string): string {
 function message(kind: TextKind, text: string): ChatContent[] {
   const trimmed = text.trim();
   return trimmed ? [{ kind, text: trimmed }] : [];
+}
+
+/** What came through the input box: from the user, or from another agent. */
+function inputText(text: string): ChatContent[] {
+  const messages = parseAgentMessages(text);
+  return messages ? messages.map((sent) => ({ kind: "agent", ...sent })) : message("user", text);
 }
 
 function toolCall(
@@ -234,8 +243,7 @@ function claudeUserText(raw: string): ChatContent[] {
     return message("notice", unescapeXml(tagText(text, "summary")));
   }
   // The TUI wraps a large paste in a tag; the user typed only its contents.
-  return message(
-    "user",
+  return inputText(
     text.replace(/<pasted_content id="([^"]*)">\n?([\s\S]*?)\n?<\/pasted_content id="\1">/g, "$2"),
   );
 }
@@ -279,10 +287,16 @@ function claudeToolResult(block: Json, toolUseResult: Json): ChatContent {
   });
 }
 
+/** A message of the `SendMessage` tool of another Claude session, or null. The text of the
+ *  record also tells the model how to treat it; `origin` has the message alone. */
+function claudePeerMessage(origin: Json): ChatContent[] | null {
+  return origin?.kind === "peer" ? [{ kind: "agent", from: required(origin.name), text: required(origin.body).trim() }] : null;
+}
+
 function claudeAttachment(attachment: Json): ChatContent[] {
   switch (attachment?.type) {
     case "queued_command":
-      return attachment.isMeta ? [] : claudeUserText(userText(attachment.prompt));
+      return claudePeerMessage(attachment.origin) ?? (attachment.isMeta ? [] : claudeUserText(userText(attachment.prompt)));
     case "read_truncation_notice":
       return truncatedRead(required(attachment.banner));
     default:
@@ -327,6 +341,8 @@ function claudeContents(e: Json): ChatContent[] {
   if (e.isSidechain) return [];
   // Before the `isMeta` test: some of these records carry that flag.
   if (e.type === "system" && e.subtype === "compact_boundary") return [COMPACTED];
+  const peer = e.type === "user" ? claudePeerMessage(e.origin) : null;
+  if (peer) return peer;
   if (e.isMeta || e.isCompactSummary) return [];
   const content = e.message?.content;
   switch (e.type) {
@@ -427,7 +443,7 @@ function codexUserText(text: string): ChatContent[] {
   const answers = codexAnswers(text);
   return answers.length > 0
     ? [{ kind: "info", text: answers.map(({ answer }) => `Answered: ${answer}`).join("\n"), answers: answers.map(({ callId }) => callId) }]
-    : message("user", text);
+    : inputText(text);
 }
 
 /** The questions of `request_user_input_async`. Null options: only free text. */

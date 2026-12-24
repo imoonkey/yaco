@@ -29,6 +29,7 @@ interface StateFile {
   createdAt: string                           // ISO 8601
   spawnedBy?: "user:web" | "user:terminal" | "agent"  // spawn source, captured once at start
   parentSession?: string                      // parent handle; present only when spawnedBy === "agent"
+  parentCreatedAt?: string                    // `createdAt` of the parent: tells it from a later session of that name
   turn?: { id: string; startedAt: string;     // the open turn; not present when idle
            question?: { text: string; at: string } }  // asked while the agent goes on
   pastTurns?: string[]                        // ids of the last 8 turns that ended or were replaced, newest last
@@ -123,7 +124,7 @@ The reply that Claude writes now, before its log has it. Claude runs the `Messag
 Captured once at `start()` before the first state write, derived from the
 environment (`src/commands/agent/start.ts#deriveSessionLineage`):
 
-- `YACO_AGENT_HANDLE` present → `spawnedBy="agent"`, `parentSession=<resolved handle>`. The agent wrapper exports `YACO_AGENT_HANDLE=<this session>` for the provider process, so a child `yaco agent start` launched from inside an agent inherits it. A stale parent handle (parent renamed after launch — process env can't be mutated) is normalized through the `.renamed-*` breadcrumb chain via `resolveRenamedHandle()`.
+- `YACO_AGENT_HANDLE` present → `spawnedBy="agent"`, `parentSession=<resolved handle>`, or the session that calls when `whoami` finds it; only then `parentCreatedAt` is set. The agent wrapper exports `YACO_AGENT_HANDLE=<this session>` for the provider process, so a child `yaco agent start` launched from inside an agent inherits it. A stale parent handle (parent renamed after launch — process env can't be mutated) is normalized through the `.renamed-*` breadcrumb chain via `resolveRenamedHandle()`.
 - `YACO_AGENT_SPAWNED_BY=user:web` (set by the app server in the spawned child env) → `spawnedBy="user:web"`. The wrapper clears this marker before launching the provider so it never leaks into child sessions.
 - otherwise → `spawnedBy="user:terminal"`.
 
@@ -240,6 +241,8 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 - `send --stdin` reads the message from process.stdin (mutually exclusive with an inline message)
 - `send` writes an **optimistic `processing` hint** (via `setStatus`) before keystrokes reach the pane, so `list`/`status` don't flash a pre-send `idle`/blocked buffer; the hook remains authoritative and overwrites it. The flip applies **only** to `idle` and to a `blocked(question)` with no open [prompt record](prompts.md#records) — sending text *is* answering the question, so its `blockReason` clears. With a record, the hook decides: one message can answer only the first of several questions. It deliberately leaves `blocked(permission)` and `blocked(trust)` untouched (text neither grants a permission nor approves a trust screen — flipping them would hide a real "needs you" state; they clear only via a real hook / startup transition). When the send fails, the status, its reason and its `notice` return, unless a hook or another session wrote a newer status.
 - `send` passes the [send guard](#send-guard), and refuses with `CONFLICT` while the input box holds typed text: the paste would join it. With `--if-ready` it also refuses each session that is not `idle` or `processing`; without it, a message to a `blocked` session skips the guard and can answer a question.
+- `send` from inside an agent session [names its sender](providers.md#messages-between-agents). It finds the sender as `whoami` does. No mark: a slash command, which works only as the first thing in the box; an answer to a dialog; and a send of the app, which sets `YACO_AGENT_SPAWNED_BY=user:web`.
+- An agent answers the dialog of its own child only (`parentSession` with the same `parentCreatedAt`). To any other `blocked` session its send is a `CONFLICT`: a report would answer a question that is for the user. So the user must answer when the parent was started again, when the child is from before `parentCreatedAt`, or when a second live session holds the Codex thread of the parent.
 - `rename` is authoritative for the session state/tmux rename, including while the agent status is `processing`. It waits for a send that is at work under either name (`LOCK` after 5 s), then best-effort rewrites handle references (child `parentSession`, task `agents`); failures return in `data.warnings`. Provider-native `/rename` title sync is input-empty gated and may be queued by a detached helper when user text already occupies the input prompt. -> See: [lifecycle.md](lifecycle.md#rename-link-integrity)
 
 ### `yaco agent answer`

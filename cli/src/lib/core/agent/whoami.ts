@@ -27,9 +27,12 @@ interface ResolveWhoamiOptions {
 }
 
 /** Session-id env vars carried inside a provider TUI, aggregated from every
- *  registered adapter so a new provider needs no edit here. */
-function sessionIdEnvKeys(): readonly string[] {
-  return listProviders().flatMap((provider) => provider.sessionId.envKeys);
+ *  registered adapter so a new provider needs no edit here. In a Codex app-server
+ *  only those of Codex: any other comes from the agent that started the server. */
+function sessionIdEnvKeys(inAppServer: boolean): readonly string[] {
+  return listProviders()
+    .filter(({ id }) => !inAppServer || id === "codex")
+    .flatMap((provider) => provider.sessionId.envKeys);
 }
 
 /** All sessions; one that is renamed during the read is there too. */
@@ -80,8 +83,8 @@ function readProcesses(): WhoamiProcessInfo[] {
   }
 }
 
-function firstKnownSessionId(env: Record<string, string | undefined>): string | null {
-  for (const key of sessionIdEnvKeys()) {
+function firstKnownSessionId(env: Record<string, string | undefined>, inAppServer: boolean): string | null {
+  for (const key of sessionIdEnvKeys(inAppServer)) {
     const value = env[key]?.trim();
     if (value && value !== PENDING_SESSION_ID) return value;
   }
@@ -110,6 +113,12 @@ function ancestorDistances(
   }
 
   return distances;
+}
+
+/** All ancestors are in the list: pid 1 is hidden from other users on some machines. */
+function knowsAncestors(processes: readonly WhoamiProcessInfo[], distances: ReadonlyMap<number, number>): boolean {
+  const listed = new Set(processes.map(({ pid }) => pid));
+  return [...distances.keys()].every((pid) => pid === 1 || listed.has(pid));
 }
 
 /** A Codex app-server runs the threads of many TUIs in one process, so its
@@ -154,9 +163,7 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   const inAppServer = ancestors.some(({ args }) => CODEX_APP_SERVER.test(args ?? ""));
 
   if (hookSessionId !== undefined) {
-    const listed = new Set(ancestors.map(({ pid }) => pid));
-    // pid 1 is hidden from other users on some machines
-    const ownProcess = !inAppServer && [...distances.keys()].every((pid) => pid === 1 || listed.has(pid));
+    const ownProcess = !inAppServer && knowsAncestors(processes, distances);
     if (owners.length > 1) {
       const inPane = ownProcess ? paneHandle() : null;
       const owner = owners.find(({ handle }) => handle === inPane) ?? owners[0]!;
@@ -168,7 +175,7 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   const handle = inAppServer ? null : paneHandle();
   if (handle && byHandle.has(handle)) return { handle, source: "tmux-pane" };
 
-  const sessionId = firstKnownSessionId(env);
+  const sessionId = firstKnownSessionId(env, inAppServer);
   if (sessionId) {
     const match = sessionOwners(states, sessionId)[0];
     if (match) return { handle: match.handle, source: "session-id" };
@@ -184,4 +191,22 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   }
 
   return null;
+}
+
+/** The session that runs a command, at one moment: another one can take its handle later. */
+export type CallingAgent = Pick<SessionState, "handle" | "createdAt"> | "unknown";
+
+/** The agent that runs this process, or null for a person. It is `unknown` when no session
+ *  of yaco holds it, and when an ancestor cannot be read: then a pane or an id can be
+ *  those of the agent that started a Codex app-server. */
+export function callingAgent(options: Pick<ResolveWhoamiOptions, "env" | "currentPid" | "states" | "processes"> = {}): CallingAgent | null {
+  const { env = process.env, currentPid = process.pid, processes = readProcesses(), states = readStates() } = options;
+  const distances = ancestorDistances(processes, currentPid);
+  if (!knowsAncestors(processes, distances)) return "unknown";
+  const match = resolveWhoamiMatch({ env, currentPid, processes, states });
+  const session = states.find(({ handle }) => handle === match?.handle);
+  if (session) return { handle: session.handle, createdAt: session.createdAt };
+  const isAgent = sessionIdEnvKeys(false).some((key) => Boolean(env[key]?.trim()))
+    || processes.some(({ pid, args }) => distances.has(pid) && CODEX_APP_SERVER.test(args ?? ""));
+  return isAgent ? "unknown" : null;
 }

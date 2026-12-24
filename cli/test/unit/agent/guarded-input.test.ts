@@ -37,7 +37,7 @@ const show = (text: string) => writeFileSync(at("screen"), text);
 const showAfter = (event: "paste" | `paste-${number}` | "capture", text: string) => writeFileSync(at(`screen-after-${event}`), text);
 
 const STATE: SessionState = {
-  handle: "worker", provider: "claude", sessionPath: "/tmp/guarded-input", pid: 1, sessionId: "s",
+  handle: "worker", provider: "claude", sessionPath: "/tmp/guarded-input", pid: 0, sessionId: "s",
   status: "processing", createdAt: "2026-12-23T00:00:00.000Z",
 };
 
@@ -60,6 +60,8 @@ exit 0
   vi.stubEnv("YACO_AGENT_SESSIONS_DIR", dir);
   vi.stubEnv("YACO_HOME", dir);
   vi.stubEnv("YACO_PATH", at("yaco"));
+  // The tests can run in the terminal of an agent.
+  for (const key of ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]) vi.stubEnv(key, undefined);
 });
 afterEach(() => {
   vi.unstubAllEnvs(); // A new object in `process.env` would not set the PATH that finds tmux.
@@ -260,6 +262,92 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
     }
     expect(readState("worker")?.createdAt).toBe("2026-12-24T00:00:00.000Z");
     expect(recorded("keys")).toEqual([]);
+  });
+
+  describe("from another agent", () => {
+    const PARENT_CREATED = "2026-12-22T00:00:00.000Z";
+    const from = (name: string, createdAt = PARENT_CREATED) =>
+      writeState({ ...STATE, handle: name, pid: process.pid, sessionId: name, createdAt });
+    const blockedChildOf = (parentSession?: string) => {
+      show(dialog);
+      writeState({ ...state, status: "blocked", blockReason: "question", ...(parentSession && { parentSession, parentCreatedAt: PARENT_CREATED }) });
+    };
+    beforeEach(() => { show(box); from("w-1"); });
+
+    it("names the sender", async () => {
+      await sendExclusive("worker", "Done.\nSee /r/report.md");
+      expect(recorded("pasted").join("\n").replace(/\n+/g, "\n")).toBe('<yaco-message from="w-1">\nDone.\nSee /r/report.md\n</yaco-message>');
+      expect(recorded("keys").at(-1)).toBe("Enter");
+    });
+
+    it.each(["/compact keep the plan", "/clear"])("leaves the command %s as it is", async (command) => {
+      await sendExclusive("worker", command);
+      expect(recorded("pasted")).toEqual([command]);
+    });
+
+    it("marks a text that starts with a path", async () => {
+      await sendExclusive("worker", "/r/report.md is ready");
+      expect(recorded("pasted")[0]).toBe('<yaco-message from="w-1">');
+    });
+
+    it("does not mark what the app sends", async () => {
+      vi.stubEnv("YACO_AGENT_SPAWNED_BY", "user:web");
+      await sendExclusive("worker", "one");
+      expect(recorded("pasted")).toEqual(["one"]);
+    });
+
+    it("answers the dialog of its own child, without a mark", async () => {
+      blockedChildOf("w-1");
+      await sendExclusive("worker", "2");
+      expect(recorded("pasted")).toEqual(["2"]);
+    });
+
+    it.each([undefined, "w-2"])("does not reach the dialog of a session whose parent is %s", async (parentSession) => {
+      blockedChildOf(parentSession);
+      await expect(sendExclusive("worker", "Done.")).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual([]);
+      expect(readState("worker")?.status).toBe("blocked");
+    });
+
+    it.each(["2026-12-24T00:00:00.000Z", "2026-12-21T00:00:00.000Z"])("does not reach the dialog of a child whose parent had the same name before (%s)", async (createdAt) => {
+      from("w-1", createdAt);
+      blockedChildOf("w-1");
+      await expect(sendExclusive("worker", "Done.")).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual([]);
+    });
+
+    it("does not reach the dialog when another session gets the handle of the sender in the wait for the lock", async () => {
+      from("w-1", "2026-12-21T00:00:00.000Z");
+      blockedChildOf("w-1");
+      const other = await acquireLock(at(".send-worker"));
+      const waiting = sendExclusive("worker", "Done.");
+      from("w-1");
+      other.release();
+      await expect(waiting).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual([]);
+    });
+
+    it.each([["no list", "exit 1"], ["a missing ancestor", `echo "${process.pid} 999999999 node"`]])("reaches no dialog when the processes cannot be read (%s), also with the id of the parent", async (_what, ps) => {
+      vi.stubEnv("CLAUDE_CODE_SESSION_ID", "w-1");
+      writeFileSync(at("ps"), `#!/bin/sh\n${ps}\n`);
+      chmodSync(at("ps"), 0o755);
+      blockedChildOf("w-1");
+      await expect(sendExclusive("worker", "Done.")).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual([]);
+    });
+
+    it("says so when no session holds the agent, and reaches no dialog", async () => {
+      rmSync(at("w-1.json"));
+      vi.stubEnv("CODEX_THREAD_ID", "not-a-session");
+      await sendExclusive("worker", "Done.");
+      expect(recorded("pasted")[0]).toBe('<yaco-message from="unknown-agent">');
+      rmSync(at("keys"));
+      from("unknown-agent");
+      writeState({ ...readState("unknown-agent")!, pid: 0 });
+      blockedChildOf("unknown-agent");
+      await expect(sendExclusive("worker", "Done.")).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual([]);
+    });
   });
 
   it("types when the box is open", async () => {

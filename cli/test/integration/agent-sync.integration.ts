@@ -44,7 +44,7 @@ const DOCUMENTED_STATE_FIELDS = [
 // Runtime metadata and lineage fields may be present depending on the path:
 // statusEnteredAt is stamped on status transitions, spawnedBy/parentSession
 // capture lineage, resumedFrom marks resumed provider threads, and the hooks keep the turns.
-const OPTIONAL_STATE_FIELDS = ["statusEnteredAt", "spawnedBy", "parentSession", "resumedFrom", "turn", "pastTurns"];
+const OPTIONAL_STATE_FIELDS = ["statusEnteredAt", "spawnedBy", "parentSession", "parentCreatedAt", "resumedFrom", "turn", "pastTurns"];
 
 /** Assert a session-state record carries exactly the documented required fields
  *  plus only the allowed optional lineage fields — no stray keys leaked in. */

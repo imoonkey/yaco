@@ -58,6 +58,7 @@ One rule — **a step earns its cost** — and each consequence lives in exactly
 | checks follow the change: what the diff can break while iterating, everything once at the end | `verify`; `implement` schedules no full run of its own — Finish's `yaco gate` is it |
 | evidence is filed only for a reader: review/qa reports become artifacts only where `scripts/gate.sh` exists | `implement` → Evidence; `code-review` and `qa` only define the report |
 | context is kept lean: compact below ~60% left at a natural break, workers and self | `yaco-agent` → Context |
+| agents report by one message and do not poll; the message is the event, the file is the state | `yaco-agent` → Talking between agents; `orchestrate` puts it in the worker prompt |
 
 A "too heavy / too slow" case is handled by restating one of these, not by adding a mode. Each skill carries one representation of its flow: a numbered list where the flow is linear (`implement`, `qa`), a diagram plus per-node sections where it branches (`orchestrate`).
 

@@ -42,6 +42,7 @@ import {
   resolveRenamedHandle,
   type ExitReport,
 } from "../../lib/core/agent/session-state.ts";
+import { callingAgent } from "../../lib/core/agent/whoami.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 
 const READY_TIMEOUT_MS = 30000;
@@ -244,7 +245,8 @@ function waitForSessionId(
 /** Derive session lineage from the environment at start, before writing state.
  *
  *  Precedence (per design):
- *    YACO_AGENT_HANDLE present  -> spawnedBy=agent, parentSession=<resolved handle>
+ *    YACO_AGENT_HANDLE present  -> spawnedBy=agent, parentSession=<the calling session,
+ *                                  else the resolved handle>
  *    YACO_AGENT_SPAWNED_BY=user:web -> spawnedBy=user:web
  *    otherwise                  -> spawnedBy=user:terminal
  *
@@ -256,10 +258,14 @@ function waitForSessionId(
  *  rather than aborting the start. */
 export function deriveSessionLineage(
   env: NodeJS.ProcessEnv = process.env,
-): { spawnedBy: SpawnedBy; parentSession?: string } {
+): { spawnedBy: SpawnedBy; parentSession?: string; parentCreatedAt?: string } {
   const parent = env["YACO_AGENT_HANDLE"]?.trim();
   if (parent && isValidSessionHandle(parent)) {
-    return { spawnedBy: "agent", parentSession: resolveRenamedHandle(parent) };
+    // The inherited handle can be that of another session now, so it proves no parent.
+    const caller = callingAgent({ env });
+    return caller && caller !== "unknown"
+      ? { spawnedBy: "agent", parentSession: caller.handle, parentCreatedAt: caller.createdAt }
+      : { spawnedBy: "agent", parentSession: resolveRenamedHandle(parent) };
   }
   if (env["YACO_AGENT_SPAWNED_BY"] === "user:web") {
     return { spawnedBy: "user:web" };

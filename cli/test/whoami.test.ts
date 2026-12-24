@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  callingAgent,
   resolveWhoamiMatch,
   type WhoamiProcessInfo,
 } from "../src/lib/core/agent/whoami.ts";
@@ -127,6 +128,28 @@ describe("resolveWhoamiMatch", () => {
         states: [starter, other],
       });
       expect(match).toBeNull();
+    });
+
+    it("takes the thread id under a daemon, not the id of the Claude session that started it", () => {
+      const env = { CLAUDE_CODE_SESSION_ID: "starter-id", CODEX_THREAD_ID: "other-id" };
+      const options = { currentPid: 300, processes: daemonOf(100, DAEMON), states: [starter, other] };
+      expect(resolveWhoamiMatch({ ...options, env })).toEqual({ handle: "other", source: "session-id" });
+      expect(resolveWhoamiMatch({ ...options, env: { ...env, CODEX_THREAD_ID: "unowned-id" } })).toBeNull();
+    });
+
+    it("is the process of an agent, also with no id, and a shell of a person is not", () => {
+      const shell = [{ pid: 300, ppid: 1, args: "bash" }];
+      const call = (env: Record<string, string>, processes: WhoamiProcessInfo[]) => callingAgent({ env, processes, currentPid: 300, states: [other] });
+      expect(call({}, daemonOf(100, DAEMON))).toBe("unknown");
+      expect(call({ CODEX_THREAD_ID: "x" }, shell)).toBe("unknown");
+      expect(call({ CODEX_THREAD_ID: "other-id" }, shell)).toEqual({ handle: "other", createdAt: other.createdAt });
+      expect(call({}, shell)).toBeNull();
+      // The processes could not be read, so the id can be that of who started a daemon.
+      const partial = [{ pid: 300, ppid: 200, args: "node /opt/yaco agent send" }];
+      for (const processes of [[], partial]) {
+        expect(call({ CLAUDE_CODE_SESSION_ID: "other-id" }, processes)).toBe("unknown");
+        expect(call({}, processes)).toBe("unknown");
+      }
     });
 
     it("gives a new id to the pane when the session has its own process", () => {
