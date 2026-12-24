@@ -5,7 +5,7 @@ import type { AttentionItem, AttentionSnapshot } from '../useAttention'
 
 // ── SSE mock ─────────────────────────────────────────────────────────────────
 // Capture the 'attention' SSE listener so a test can push a snapshot, exactly as
-// the engine would over EventSource (hidden-safe — delivered even when hidden).
+// the engine would over the socket (hidden-safe — delivered even when hidden).
 const sseListeners = new Map<string, (e: MessageEvent) => void>()
 const sseReconnect = new Map<string, () => void>()
 vi.mock('../useSSE', () => ({

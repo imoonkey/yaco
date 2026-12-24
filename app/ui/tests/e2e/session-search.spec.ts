@@ -61,14 +61,10 @@ async function fulfillJson(route: Route, value: unknown): Promise<void> {
 }
 
 async function mockApi(page: Page): Promise<void> {
+  await page.routeWebSocket('**/ws/notifications', () => {})
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname
-
-    if (path === '/api/notifications/stream') {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: '' })
-      return
-    }
 
     if (path === '/api/projects') return fulfillJson(route, [project])
     if (path === '/api/notifications') return fulfillJson(route, [])

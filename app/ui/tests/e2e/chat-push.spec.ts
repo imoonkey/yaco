@@ -107,7 +107,7 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
       })
 
       test('without the signal the poll brings it', async ({ page }) => {
-        await page.route('**/api/notifications/stream*', route => route.abort())
+        await page.routeWebSocket('**/ws/notifications', socket => { void socket.close() })
         await open(page)
         session.write('assistant', 'Slow but here')
         await expect(chat(page).getByText('Slow but here')).toBeVisible({ timeout: POLL_MS + 1500 })

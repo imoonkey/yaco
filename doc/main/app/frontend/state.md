@@ -138,7 +138,7 @@ Unsaved drafts (with `baseRevision` as the save token for reconciliation on relo
 
 ## SSE Singleton
 
-`useSSE.ts` maintains one `EventSource` connection shared across all hooks. Module-level maps track:
+`useSSE.ts` maintains one WebSocket shared across all hooks. Module-level maps track:
 - `listeners`: event type → callback set (for `attention`, `chat` and `ui-state:changed`)
 - `refreshCallbacks`: channel → callback set (for `refresh` events)
 

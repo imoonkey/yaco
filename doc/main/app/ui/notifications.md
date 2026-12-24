@@ -25,7 +25,7 @@ tab still gets interrupted. There is no capped notification inbox.
 ## Two Facets, Two Loci
 
 A backgrounded tab suppresses client fetches (`useApi.ts` returns early while
-`document.hidden`), but an `EventSource` push still arrives. The two facets are
+`document.hidden`), but a push of the server still arrives. The two facets are
 therefore computed in different places:
 
 - **Facet A — STATUS dots — client-live.** Derived from the live session
@@ -227,7 +227,7 @@ Exports:
   mutations) for the pinned sessions of all clients. `useAttention` does not listen: each of
   these mutations also pushes the snapshot.
 - `emitRefresh(channel, scopes?)` — lightweight refresh signal without content; `scopes` names the projects that changed.
-- `addSSEClient` / `removeSSEClient` — registry for `/api/notifications/stream`.
+- `addSSEClient` / `removeSSEClient` — registry of the clients, on `/ws/notifications` (`notify-socket.ts`) and on `/api/notifications/stream`.
 
 ## Client Consumer — `useAttention`
 

@@ -2,7 +2,9 @@ import { useEffect, useRef } from 'react'
 
 type SSEListener = (event: MessageEvent) => void
 
-let source: EventSource | null = null
+/** A WebSocket: a browser opens at most 6 HTTP/1.1 connections to a server for all its
+ *  pages, and does not count this one. */
+let source: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let backoffMs = 1000
 const MAX_BACKOFF_MS = 4000
@@ -61,18 +63,19 @@ function scheduleReconnect() {
   backoffMs = Math.min(backoffMs * 2, MAX_BACKOFF_MS)
 }
 
-function getSource(): EventSource {
-  if (source && source.readyState !== EventSource.CLOSED) return source
+function getSource(): WebSocket {
+  if (source && source.readyState < WebSocket.CLOSING) return source
 
   // Close old source explicitly before creating a new one
   closeSource()
 
-  const es = new EventSource('/api/notifications/stream?scoped=1')
-  source = es
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  const ws = new WebSocket(`${protocol}//${window.location.host}/ws/notifications`)
+  source = ws
 
   const fail = () => {
     // Only act if this is still the active source
-    if (source !== es) return
+    if (source !== ws) return
     closeSource()
     scheduleReconnect()
   }
@@ -81,9 +84,8 @@ function getSource(): EventSource {
     watchdog = setTimeout(fail, limitMs)
   }
   watch(OPEN_LIMIT_MS)
-  es.addEventListener('heartbeat', () => watch(SILENT_LIMIT_MS))
 
-  es.addEventListener('open', () => {
+  ws.addEventListener('open', () => {
     watch(SILENT_LIMIT_MS)
     // Successful connection — reset backoff
     backoffMs = 1000
@@ -93,31 +95,23 @@ function getSource(): EventSource {
     }
   })
 
-  // Route events to registered listeners
-  es.addEventListener('refresh', (e) => {
-    const channel = (e as MessageEvent).data
-    debouncedFireChannel(channel)
+  ws.addEventListener('message', ({ data: message }: MessageEvent<string>) => {
+    if (source !== ws) return
+    const { event, data } = JSON.parse(message) as { event: string; data: string }
+    if (event === 'heartbeat') watch(SILENT_LIMIT_MS)
+    else if (event === 'refresh') debouncedFireChannel(data)
+    else if (event === 'refresh:scoped') {
+      const { channel, scopes } = JSON.parse(data) as { channel: string; scopes: SignalScope[] }
+      debouncedFireChannel(channel, scopes)
+    } else {
+      // These go to their listeners at once, with no debounce and also in a hidden
+      // document: a backgrounded tab fires OS interrupts from `attention`.
+      listeners.get(event)?.forEach(fn => fn(new MessageEvent(event, { data })))
+    }
   })
-  es.addEventListener('refresh:scoped', (e) => {
-    const { channel, scopes } = JSON.parse((e as MessageEvent).data) as { channel: string; scopes: SignalScope[] }
-    debouncedFireChannel(channel, scopes)
-  })
+  ws.addEventListener('close', fail) // It follows each error.
 
-  // These go to their listeners at once, with no debounce and also in a hidden
-  // document: a backgrounded tab fires OS interrupts from `attention`.
-  for (const event of ['ui-state:changed', 'attention', 'chat']) {
-    es.addEventListener(event, (e) => {
-      const set = listeners.get(event)
-      if (set) for (const fn of set) fn(e as MessageEvent)
-    })
-  }
-
-  // Disable EventSource auto-reconnect: close on error, reconnect manually with backoff.
-  // This prevents the built-in reconnect from re-firing 'open' handlers on an
-  // existing EventSource, which would cause duplicate refresh storms.
-  es.onerror = fail
-
-  return es
+  return ws
 }
 
 /** Replace the stream, also one that looks open or waits for its next try. The `open` of

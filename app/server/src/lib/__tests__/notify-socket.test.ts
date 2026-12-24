@@ -1,0 +1,61 @@
+import { EventEmitter } from 'node:events'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { WebSocket } from 'ws'
+import { SSE_HEARTBEAT_MS } from '../constants'
+import { broadcastChange, emitRefresh, EVENT_BYTES, MAX_UNSENT_BYTES } from '../notify'
+import { sendNotifications } from '../notify-socket'
+
+class FakeSocket extends EventEmitter {
+  sent: { event: string; data: string }[] = []
+  constructor(readonly reads: boolean) { super() }
+  send(message: string, done: () => void) {
+    this.sent.push(JSON.parse(message))
+    if (this.reads) done()
+  }
+  terminate() { this.emit('close') }
+}
+function open(reads = true) {
+  const socket = new FakeSocket(reads)
+  sendNotifications(socket as unknown as WebSocket)
+  return socket
+}
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { vi.useRealTimers() })
+
+it('sends each event with its data, a scoped signal once, and a heartbeat', () => {
+  const page = open()
+  broadcastChange('ui-state:changed')
+  emitRefresh('git', [{ project: 'a' }])
+  emitRefresh('sessions')
+  vi.advanceTimersByTime(SSE_HEARTBEAT_MS)
+  expect(page.sent).toEqual([
+    { event: 'ui-state:changed', data: '' },
+    { event: 'refresh:scoped', data: JSON.stringify({ channel: 'git', scopes: [{ project: 'a' }] }) },
+    { event: 'refresh', data: 'sessions' },
+    { event: 'heartbeat', data: '' },
+  ])
+  page.emit('close')
+})
+
+it('keeps no timer and no client of a page that is gone', () => {
+  const page = open()
+  page.emit('close')
+  emitRefresh('git')
+  expect(page.sent).toEqual([])
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('ends the socket of a client that does not read, and keeps the others', async () => {
+  const stalled = open(false)
+  const page = open()
+  const events = MAX_UNSENT_BYTES / EVENT_BYTES
+  for (let i = 0; i < 3 * events; i++) {
+    broadcastChange('ui-state:changed')
+    await Promise.resolve() // The sent event is counted off.
+    await Promise.resolve()
+  }
+  expect(stalled.sent.length).toBeLessThan(2 * events)
+  expect(page.sent).toHaveLength(3 * events)
+  page.emit('close')
+})
