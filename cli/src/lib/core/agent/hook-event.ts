@@ -285,7 +285,9 @@ function nextState(state: SessionState, eventName: string, input: HookInput, ses
   }
   const { open } = readOpenPromptsSync(state.handle, state.createdAt);
   // The same prompt is still the first one: no new status edge, so no new notification.
-  const unchanged = oldest !== undefined && oldest.id === open[0]?.id;
+  // A block without a record is of the screen: a subagent that works does not end it.
+  const isOnScreen = oldest === undefined && state.status === "blocked" && isMidSessionActive(state);
+  const unchanged = oldest ? oldest.id === open[0]?.id : isOnScreen && input.agent_id !== undefined;
   const { sessionId, turn, pastTurns } = accepted ?? state;
   const base = unchanged ? { ...state, sessionId, turn, pastTurns } : accepted ?? state;
   const next = withOpenPrompts(base, open);

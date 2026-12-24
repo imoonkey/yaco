@@ -1,8 +1,9 @@
-import { capturePane, captureScreen, isTmuxAvailable, checkSessionAlive, getAgentPid, isProcessAlive, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
+import { capturePane, captureScreen, isTmuxAvailable, checkSessionAlive, getAgentPid, isProcessAlive, mayAsk, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
 import { isIdle, showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
 import { deleteOpenRecords, readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import type { OpenPrompts } from "../../lib/core/agent/prompts.ts";
+import { blockedOnScreen } from "../../lib/core/agent/asking-screen.ts";
 import { asStartupBlock, isStartupBlock, startupScreen } from "../../lib/core/agent/startup-screen.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 import { turnStateFromTranscript, type TranscriptTurnState } from "../../lib/core/agent/providers/output.ts";
@@ -38,6 +39,7 @@ function readStateStamp(handle: string): StateStamp | null {
 const liveTmuxProbe: TmuxProbe = {
   alive: (handle) => checkSessionAlive(handle),
   agentPid: (handle, preferredCommand) => getAgentPid(handle, preferredCommand),
+  mayAsk,
 };
 
 function sameStamp(a: StateStamp | null, b: StateStamp | null): boolean {
@@ -194,6 +196,9 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
     return { dead: false, state: corrected, persist: corrected, stamp, answered: before };
   }
 
+  const asking = state.status === "processing" && probe.mayAsk(handle) ? lostBlock(state) : null;
+  if (asking) return { dead: false, state: asking, persist: asking, stamp };
+
   const ts = state.status === "processing" ? await turnStateFromTranscript(state) : null;
   // Claude logs a `/compact` only when it is done: until then the log ends with the
   // turn before it, and only the screen shows the work.
@@ -203,6 +208,14 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
   if (!turn) return asRecorded;
   const corrected = applyTurnState(state, turn);
   return { ...asRecorded, state: corrected, persist: stateDrifted(state, corrected, changed) ? corrected : null };
+}
+
+function lostBlock(state: SessionState): SessionState | null {
+  try {
+    return blockedOnScreen(state, captureScreen(state.handle));
+  } catch {
+    return null; // Not known, so nothing is corrected.
+  }
 }
 
 /** Null when the screen cannot be read. It never tells of a block. */

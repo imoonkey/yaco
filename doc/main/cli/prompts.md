@@ -2,7 +2,7 @@
 
 > The question or permission request that an agent has open: the records of the hooks, the parser that compares them with the screen, and `yaco agent answer`.
 
-Last updated: 2026-12-24 · Code: `cli/src/lib/core/agent/{prompts,prompt-store,prompt-view,prompt-read}.ts`, `providers/{dialog,permission,screen-text,dialog-keys,question-response}.ts`, `commands/agent/answer.ts` · Parent: [README.md](README.md)
+Last updated: 2026-12-24 · Code: `cli/src/lib/core/agent/{prompts,prompt-store,prompt-view,prompt-read,asking-screen}.ts`, `providers/{dialog,permission,screen-text,dialog-keys,question-response}.ts`, `commands/agent/answer.ts` · Parent: [README.md](README.md)
 
 The state file says that a session is `blocked`. It does not say on what: with two agents that ask at once, it has the last hook and the screen shows the first. So an answer needs both: the **record** has the full text, and only the **screen** says which prompt is open.
 
@@ -78,6 +78,16 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 - The view has `background` and `timeoutMs` of the call, and Chat shows them: the dialog does not.
 - A warning of Claude between the command and the question ("A variable in this command can't be checked before it runs") is not compared. The view gives it as `note`, and Chat shows it.
 - `permissionOf` gives the request of a call. It gives none, so the prompt needs Terminal, for each other tool, for an input field that is not known, for `replace_all`, for another sandbox of Codex, and for text with a character that does not show, a tab, a space that is not the plain one, or a space or blank line that the screen drops.
+
+### A dialog without a hook
+
+A hook can be lost: `yaco` was missing in an install, the process was killed, or the hook of another thread took its place. So a stale `processing` session (no write for 15 s) whose screen shows a dialog becomes `blocked`, with the reason and, when a reader above knows it, the text (`asking-screen.ts`). It has no record: the answer is for Terminal.
+
+- The capture is only for a session that can be at a dialog (`mayAsk`): its pane had no output for 5 s, or its title starts with "[ ! ] Action Required", which Codex blinks. An agent that works draws its time each second. Both facts come with the one `list-panes` call of a reconcile.
+- A question is what `readDialog` reads. For a permission, `asksPermission` looks at the end of the dialog only, so it is for any tool: the row that allows once, the row that denies, only "Yes, and" rows between them, and the footer as the last thing on the pane. An open input box says that there is no dialog.
+- A state that a hook wrote in the meantime stays. A `PermissionRequest` that comes later keeps the edge, so there is no second notification. The hooks of a subagent that works do not end the block.
+- The session goes on as after any other block: with the next hook of the main agent, or when two looks show an open input box.
+- Not found: the plan approval, "Submit with unanswered questions?" of Codex, the permission of an MCP server in Codex, a dialog behind which a subagent still draws, and a session that is `idle` while a background agent asks.
 
 ## Which prompt
 
