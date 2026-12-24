@@ -36,9 +36,14 @@ export function ensureYacoHome(): void {
 /** Read projects.json. Missing file ⇒ empty list (and the file is
  *  created lazily on the first write). */
 export function readProjects(): Project[] {
-  const file = projectsRegistryPath();
-  if (!existsSync(file)) return [];
-  const raw = readFileSync(file, "utf-8");
+  let raw: string;
+  try {
+    raw = readFileSync(projectsRegistryPath(), "utf-8");
+  } catch (e) {
+    // Only a missing file is an empty list. One that cannot be read is an error.
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw e;
+  }
   const parsed = JSON.parse(raw) as ProjectRecord[];
   return parsed.map(toProject);
 }

@@ -1,4 +1,4 @@
-import { watch, existsSync, type FSWatcher, type Stats } from 'fs'
+import { watch, existsSync, realpathSync, type FSWatcher, type Stats } from 'fs'
 import { readFile, readdir } from 'fs/promises'
 import { basename, dirname, join, relative, sep } from 'path'
 import chokidar from 'chokidar'
@@ -209,10 +209,11 @@ async function handleGlobalSessionChange(filename: string): Promise<void> {
 /** Watch the directory, not the file: each change replaces the file by a rename, and a
  *  watcher of the file would stay on the old one. */
 function watchProjectsFile(): void {
-  const projectsFile = yacoProjectsFile()
-  const name = basename(projectsFile)
   try {
     ensureYacoHome()
+    const path = yacoProjectsFile()
+    const projectsFile = existsSync(path) ? realpathSync(path) : path
+    const name = basename(projectsFile)
     const watcher = watch(dirname(projectsFile), (_event, filename) => {
       // macOS can leave the name out.
       if (!filename || String(filename) === name) debouncedEmit('projects')

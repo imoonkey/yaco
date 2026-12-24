@@ -41,6 +41,7 @@ function failFromError(c: Parameters<typeof fail>[0], e: unknown): ReturnType<ty
   switch (code) {
     case 'INVALID':
     case 'USAGE':
+    case 'ERR_INVALID_ARG_VALUE': // a NUL byte in a name or a path
       return fail(c, 400, message)
     case 'CONFLICT':
       return fail(c, 409, message)

@@ -6,7 +6,7 @@
  *
  *  -> See: `doc/main/cli/paths.md`. */
 
-import { existsSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 
@@ -42,14 +42,22 @@ export function updateProjects(change: (projects: Project[]) => Project[] | null
   }, { timeoutMs: LOCK_TIMEOUT_MS, command: "yaco project" });
 }
 
-/** By rename, so a reader, which takes no lock, never sees half a file. */
+/** By rename, so a reader, which takes no lock, never sees half a file. A link and the
+ *  mode of the file stay. */
 function writeProjects(projects: Project[]): void {
   ensureYacoHome();
   const onDisk: ProjectRecord[] = projects.map(({ name, path }) => ({ id: name, path: normalizePath(path) }));
-  const file = projectsRegistryPath();
+  const path = projectsRegistryPath();
+  const file = existsSync(path) ? realpathSync(path) : path;
+  const mode = existsSync(file) ? statSync(file).mode & 0o777 : 0o666;
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(onDisk, null, 2), "utf-8");
-  renameSync(tmp, file);
+  try {
+    writeFileSync(tmp, JSON.stringify(onDisk, null, 2), { encoding: "utf-8", mode });
+    renameSync(tmp, file);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 
 /** Canonical absolute path for duplicate comparison: collapses `.`/`..`
@@ -131,12 +139,15 @@ export function removeProject(name: string): Project {
 export function reorderProjects(names: string[]): Project[] {
   return updateProjects((projects) => {
     const byName = new Map(projects.map((project) => [project.name, project]));
+    const unknown = names.find((name) => !byName.has(name));
+    if (unknown !== undefined) throw new CliError(ErrCode.INVALID, `unknown project: ${unknown}`);
+    if (names.length !== projects.length) {
+      throw new CliError(ErrCode.INVALID, "order must include every project exactly once");
+    }
     if (byName.size !== projects.length) {
       throw new CliError(ErrCode.CONFLICT, "two registered projects have the same name");
     }
-    const unknown = names.find((name) => !byName.has(name));
-    if (unknown !== undefined) throw new CliError(ErrCode.INVALID, `unknown project: ${unknown}`);
-    if (names.length !== projects.length || new Set(names).size !== projects.length) {
+    if (new Set(names).size !== names.length) {
       throw new CliError(ErrCode.INVALID, "order must include every project exactly once");
     }
     return names.map((name) => byName.get(name)!);

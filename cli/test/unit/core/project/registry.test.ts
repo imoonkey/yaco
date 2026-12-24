@@ -3,7 +3,7 @@
 
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -52,6 +52,28 @@ describe("the file", () => {
     expect(statSync(projectsRegistryPath()).ino).not.toBe(before);
     expect(readdirSync(process.env["YACO_HOME"]!)).toEqual(["projects.json"]);
   });
+  it("keeps its mode, and a link stays a link", () => {
+    const target = join(realDir("dotfiles"), "projects.json");
+    writeFileSync(target, "[]");
+    chmodSync(target, 0o600);
+    symlinkSync(target, projectsRegistryPath());
+    addProject({ name: "a", path: realDir("a") });
+    expect(lstatSync(projectsRegistryPath()).isSymbolicLink()).toBe(true);
+    expect(statSync(target).mode & 0o777).toBe(0o600);
+    expect(names()).toEqual(["a"]);
+  });
+  it.skipIf(process.getuid?.() === 0)("a link into a closed directory stops the change (ENV)", () => {
+    const dir = realDir("closed");
+    writeFileSync(join(dir, "projects.json"), "[]");
+    symlinkSync(join(dir, "projects.json"), projectsRegistryPath());
+    chmodSync(dir, 0o000);
+    try {
+      expect(() => addProject({ name: "a", path: realDir("a") })).toThrow(expect.objectContaining({ code: "ENV" }));
+      expect(lstatSync(projectsRegistryPath()).isSymbolicLink()).toBe(true);
+    } finally {
+      chmodSync(dir, 0o700);
+    }
+  });
   it("stays as it is when it cannot be read (ENV)", () => {
     writeFileSync(projectsRegistryPath(), "[{");
     expect(() => addProject({ name: "a", path: realDir("a") })).toThrow(expect.objectContaining({ code: "ENV" }));
@@ -74,6 +96,7 @@ describe("reorderProjects", () => {
   it("refuses a list that has a name two times (CONFLICT)", () => {
     writeFileSync(projectsRegistryPath(), JSON.stringify([{ id: "a", path: "/x" }, { id: "a", path: "/y" }]));
     expect(() => reorderProjects(["a", "a"])).toThrow(expect.objectContaining({ code: "CONFLICT" }));
+    expect(() => reorderProjects(["a"])).toThrow(expect.objectContaining({ code: "INVALID" }));
   });
 });
 
