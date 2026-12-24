@@ -120,6 +120,12 @@ Most data hooks return `{ data, error, refresh }`.
 
 `useHistory` is on-demand only — not polled, not SSE-driven. Fetches when `refresh()` is called (first History tab open, after resume/close/rename). Returns `{ data, error, loading, refresh }`.
 
+## useActiveWorktree.ts
+
+**Export**: `useActiveWorktree(project)` → `{ worktrees, activeWorktree, setActiveWorktree }`
+
+The selected worktree of the active project (`null` = primary), stored in `localStorage` as `yaco-worktree:<project>`. The selection and the list change in the same commit as the project. A stored worktree that is not in the loaded list goes back to `null`.
+
 ## useProjectWorktrees.ts
 
 Enumerates every git-registered worktree of a project (primary + linked, incl. manual/external) from the worktrees API.

@@ -267,7 +267,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
       // itself (the last group always survives, empty, via ensureFirstGroup).
       if (e.metaKey && !e.ctrlKey && !e.altKey && key === 'w') {
         const groupEmpty = tabsInGroup(panelLayout.desktop, activeGroupId).length === 0
-        if (groupEmpty && groupCount(panelLayout.desktop) > 1) {
+        if (!showSearch && groupEmpty && groupCount(panelLayout.desktop) > 1) {
           e.preventDefault()
           e.stopPropagation()
           closeGroup(activeGroupId)
