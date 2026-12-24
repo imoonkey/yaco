@@ -27,7 +27,9 @@ Session names must match `[a-zA-Z0-9_.-]+`. The regex is enforced at both the HT
 
 All file operations validate that the requested path (before symlink resolution) stays inside the project root, blocking `../../` traversal in request parameters. Symlinked directories within the project tree are allowed to point outside the project — only the request path is validated, not the resolved symlink target. This enables projects with symlinked `doc/` subdirectories while still preventing path injection.
 
-**Code path**: `server/src/routes/files.ts` (`resolveAndValidate`)
+Delete, rename and move act on the directory entry: for a symlink that is the link, never its target.
+
+**Code path**: `server/src/routes/files.ts` (`resolveAndValidate`, `resolveEntry`)
 
 ## File Write Safety
 

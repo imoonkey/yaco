@@ -1,0 +1,56 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from 'fs/promises'
+import { tmpdir } from 'os'
+import { join } from 'path'
+
+let project: string
+let outside: string
+vi.mock('../../lib/projects', () => ({
+  loadProjects: () => Promise.resolve([{ name: 'p', path: project }]),
+}))
+
+const { fileRoutes } = await import('../files')
+
+const post = (action: string, body: unknown) =>
+  fileRoutes.request(`/p/${action}`, { method: 'POST', body: JSON.stringify(body) })
+
+beforeEach(async () => {
+  project = await mkdtemp(join(tmpdir(), 'files-mutation-'))
+  outside = await mkdtemp(join(tmpdir(), 'files-mutation-outside-'))
+  await writeFile(join(outside, 'keep.txt'), 'keep')
+  await symlink(outside, join(project, 'link'))
+})
+afterEach(async () => {
+  await rm(project, { recursive: true, force: true })
+  await rm(outside, { recursive: true, force: true })
+})
+
+describe('delete, rename and move of a symlink', () => {
+  it.each(['link', 'link/'])('deletes %s and keeps its target', async (path) => {
+    expect((await post('delete', { path })).status).toBe(200)
+    expect(await readdir(project)).toEqual([])
+    expect(await readFile(join(outside, 'keep.txt'), 'utf-8')).toBe('keep')
+  })
+
+  it('deletes a link whose target is gone', async () => {
+    await symlink(join(outside, 'none'), join(project, 'dead'))
+    expect((await post('delete', { path: 'dead' })).status).toBe(200)
+    expect(await readdir(project)).toEqual(['link'])
+  })
+
+  it('renames and moves the link, not its target', async () => {
+    await mkdir(join(project, 'dir'))
+    expect((await post('rename', { oldPath: 'link', newPath: 'renamed' })).status).toBe(200)
+    expect((await post('move', { sourcePath: 'renamed', destDir: 'dir' })).status).toBe(200)
+    expect((await lstat(join(project, 'dir/renamed'))).isSymbolicLink()).toBe(true)
+    expect(await readlink(join(project, 'dir/renamed'))).toBe(outside)
+    expect(await readdir(outside)).toEqual(['keep.txt'])
+  })
+
+  it('still refuses a path out of the project, and the project itself', async () => {
+    for (const path of [`../${outside.split('/').pop()}`, '.', 'link/..']) {
+      expect((await post('delete', { path })).status).toBe(403)
+    }
+    expect((await post('delete', { path: 'none' })).status).toBe(404)
+  })
+})

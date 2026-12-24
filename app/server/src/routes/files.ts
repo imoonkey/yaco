@@ -1,9 +1,9 @@
 import { createReadStream, existsSync } from 'fs'
 import { Readable } from 'stream'
-import { readdir, stat, readFile, writeFile, mkdir, realpath, rename as fsRename, rm } from 'fs/promises'
+import { readdir, lstat, stat, readFile, writeFile, mkdir, realpath, rename as fsRename, rm } from 'fs/promises'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
-import { join, relative, dirname, normalize, basename, extname } from 'path'
+import { join, relative, resolve, dirname, normalize, basename, extname } from 'path'
 import { Hono } from 'hono'
 import { getProjectGitignore } from '../lib/gitignore'
 import { getColocatedRepos } from '../lib/colocatedRepos'
@@ -78,6 +78,15 @@ async function resolveAndValidate(projectPath: string, filePath: string): Promis
   if (!normalize(absPath).startsWith(normalizedProject + '/')) return { error: 'forbidden' }
   const resolved = await realpath(absPath)
   return { path: resolved }
+}
+
+/** Find a directory entry inside the project without following it: a symlink is the entry,
+ *  not its target. For the operations that change the entry itself. */
+async function resolveEntry(projectPath: string, filePath: string): Promise<ResolveResult> {
+  const root = resolve(projectPath)
+  const absPath = resolve(root, `./${filePath}`)
+  if (!absPath.startsWith(`${root}/`)) return { error: 'forbidden' }
+  return lstat(absPath).then(() => ({ path: absPath }), () => ({ error: 'not_found' }))
 }
 
 /** Validate a relative path for creation (path may not exist yet) */
@@ -266,7 +275,7 @@ app.post('/:project/rename', withProject, async (c) => {
   const { oldPath, newPath } = await c.req.json<{ oldPath: string; newPath: string }>()
   if (!oldPath || !newPath) return c.json({ error: 'oldPath and newPath required' }, 400)
 
-  const resolvedOld = await resolveAndValidate(proj.path, oldPath)
+  const resolvedOld = await resolveEntry(proj.path, oldPath)
   if ('error' in resolvedOld) return fail(c, resolvedOld.error === 'not_found' ? 404 : 403, resolvedOld.error === 'not_found' ? 'Source not found' : 'Path traversal denied')
 
   const absNew = validateNewPath(proj.path, newPath)
@@ -281,7 +290,7 @@ app.post('/:project/move', withProject, async (c) => {
   const { sourcePath, destDir } = await c.req.json<{ sourcePath: string; destDir: string }>()
   if (!sourcePath || !destDir) return c.json({ error: 'sourcePath and destDir required' }, 400)
 
-  const resolvedSource = await resolveAndValidate(proj.path, sourcePath)
+  const resolvedSource = await resolveEntry(proj.path, sourcePath)
   if ('error' in resolvedSource) return fail(c, resolvedSource.error === 'not_found' ? 404 : 403, resolvedSource.error === 'not_found' ? 'Source not found' : 'Path traversal denied')
 
   const targetRel = join(destDir, basename(sourcePath))
@@ -312,7 +321,7 @@ app.post('/:project/delete', withProject, async (c) => {
   const { path: filePath } = await c.req.json<{ path: string }>()
   if (!filePath) return c.json({ error: 'path required' }, 400)
 
-  const result = await resolveAndValidate(proj.path, filePath)
+  const result = await resolveEntry(proj.path, filePath)
   if ('error' in result) return fail(c, result.error === 'not_found' ? 404 : 403, result.error === 'not_found' ? 'File not found' : 'Path traversal denied')
 
   await rm(result.path, { recursive: true })
