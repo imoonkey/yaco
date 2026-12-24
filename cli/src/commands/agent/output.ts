@@ -305,7 +305,10 @@ export async function waitForAgentCompletion(
   const start = now();
   // A rename during the wait moves the session, and a new one can take its name.
   const current = () => followSession(state) ?? state;
-  const isGone = () => !isAlive(current().handle);
+  const isGone = () => {
+    const now = followSession(state);
+    return (now === null && readState(handle) !== null) || !isAlive((now ?? state).handle);
+  };
 
   // A cursor origin must carry a token WE minted for THIS session/provider. A
   // malformed or foreign token is INVALID — we never read its embedded path.

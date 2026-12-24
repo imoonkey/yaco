@@ -29,7 +29,7 @@ import {
   waitForAgentCompletion,
 } from "../../src/commands/agent/output.ts";
 import { parseWaitArgs } from "../../src/commands/agent/wait.ts";
-import { renameState } from "../../src/lib/core/agent/session-state.ts";
+import { renameState, writeState } from "../../src/lib/core/agent/session-state.ts";
 import { CliError } from "../../src/lib/core/errors.ts";
 import { encodeClaudeCwd } from "../../src/lib/core/project/encode.ts";
 import { PENDING_SESSION_ID, type SessionState } from "../../src/lib/core/agent/model.ts";
@@ -1104,6 +1104,23 @@ describe("waitForAgentCompletion", () => {
         },
       });
       expect(r).toEqual({ handle, provider: "claude", outcome: "final", text: "done" });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("ends when a new session has the name of the one that it waits for", async () => {
+    const { handle, cleanup } = waitSandbox({ logLines: [claudeLine("interim", false)] });
+    try {
+      let polls = 0;
+      const err = await waitForAgentCompletion(handle, { kind: "from-start" }, {
+        isAlive: () => true,
+        timeoutMs: 1000,
+        ...fakeTimer(10, () => {
+          if (++polls === 2) writeState(makeState({ handle, createdAt: "2030-01-01T00:00:00.000Z" }));
+        }),
+      }).catch((e: CliError) => e);
+      expect(err).toMatchObject({ code: "NOT_FOUND", details: { reason: "ENDED_NO_FINAL" } });
     } finally {
       cleanup();
     }

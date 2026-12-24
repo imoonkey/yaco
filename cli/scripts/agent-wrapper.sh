@@ -104,8 +104,9 @@ own_name() {
 trap '
   ec=$?
   name=$(own_name)
-  rm -f "$sd/.renamed-$sn"
   if [ -n "$name" ]; then
+    # The breadcrumb can be that of a session that had this handle before.
+    if [ "$(cat "$sd/.renamed-$sn" 2>/dev/null)" = "$name" ]; then rm -f "$sd/.renamed-$sn"; fi
     # Clean exit (0) or an intentional kill of THIS generation deletes the state.
     # Any other non-zero exit is a crash: tombstone it (fail-closed via fallback).
     # The clean-delete branch checks a generation-matched sentinel, never bare

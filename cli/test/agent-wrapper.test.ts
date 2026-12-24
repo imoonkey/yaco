@@ -362,6 +362,15 @@ describe("agent-wrapper.sh crash contract", () => {
     expect(readFileSync(stateFile(), "utf-8")).toBe(newer);
   });
 
+  it("keeps the breadcrumb of the session that had its handle before", () => {
+    writeStateFile(`{"handle":"test","status":"idle","createdAt":"${createdAt}"}`);
+    const breadcrumb = join(sessionsDir, ".renamed-test");
+    writeFileSync(breadcrumb, "moved");
+    runWrapper(0, "/nonexistent/yaco");
+    expect(existsSync(stateFile())).toBe(false);
+    expect(readFileSync(breadcrumb, "utf-8")).toBe("moved");
+  });
+
   it("fail-closed fallback tombstones a valid crashed state when mark-crashed cannot run", () => {
     writeStateFile(
       `{"handle":"test","provider":"claude","sessionPath":"/p","pid":42,"sessionId":"s1","status":"processing","createdAt":"${createdAt}"}`,
