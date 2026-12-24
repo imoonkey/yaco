@@ -31,7 +31,7 @@ yaco gate [--base <ref>] [--json]
 | `--json` | Emit `{ok, data:{base, sha, checks, dirty}}` on stdout (see envelope). |
 
 `data.checks` is `{verify, doc, review, qa}`, each `pass`/`fail`/`skip` — verbatim
-from `gate.sh`. `data.dirty` is whether the worktree has uncommitted changes.
+from `gate.sh`. `data.sha` is HEAD at the start of the gate. `data.dirty` is whether the worktree has uncommitted changes.
 
 **The gate is a per-repo opt-in.** A repo with no `scripts/gate.sh` returns every
 check as `skip` (`ok:true`, exit 0) with `sha` = HEAD and `base` = `--base` or

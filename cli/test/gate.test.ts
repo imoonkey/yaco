@@ -416,7 +416,7 @@ describe("set-done guard (yaco task set: leaf → done runs the gate)", () => {
     const repo = mkRepo("guard-");
     repos.push(repo);
     if (opts.gate) writeStubGate(repo, opts.gate); // commits scripts/gate.sh
-    writeFileSync(join(repo, ".gitignore"), "*.lock.d/\n");
+    writeFileSync(join(repo, ".gitignore"), ".yaco/\n");
     mkdirSync(join(repo, ".yaco", "plan", "tasks"), { recursive: true });
     writeFileSync(
       join(repo, ".yaco", "plan", "tasks", "tasks.json"),
@@ -479,7 +479,7 @@ describe("set-done guard (yaco task set: leaf → done runs the gate)", () => {
     writeFileSync(
       script,
       `#!/usr/bin/env bash\nset -e\nYACO_TASK_LOCK_TIMEOUT_MS=200 "${process.execPath}" "${CLI_ENTRY}" task set other --data '${other}' >&2\n` +
-        `git add .yaco && git commit -qm other >&2\nprintf '%s\\n' '${ALL_SKIP}'\n`,
+        `printf '%s\\n' '${ALL_SKIP}'\n`,
     );
     commitScript(repo);
 
@@ -493,12 +493,24 @@ describe("set-done guard (yaco task set: leaf → done runs the gate)", () => {
     writeFileSync(
       join(repo, "scripts", "gate.sh"),
       `#!/usr/bin/env bash\nset -e\n"${process.execPath}" "${CLI_ENTRY}" task set leaf --data '{"state":"cancelled"}' >&2\n` +
-        `git add .yaco && git commit -qm other >&2\nprintf '%s\\n' '${ALL_SKIP}'\n`,
+        `printf '%s\\n' '${ALL_SKIP}'\n`,
     );
     commitScript(repo);
     const r = setState(repo, "leaf", "done");
     expect(errEnvelope(r.stderr).error.code).toBe("CONFLICT");
     expect(readTasks(repo).leaf!.state).toBe("cancelled");
+  });
+
+  it("CONFLICT when HEAD moves while the gate runs", () => {
+    const repo = mkGuardRepo({ gate: { json: ALL_SKIP, exit: 0 }, tasks: LEAF_GRAPH });
+    writeFileSync(
+      join(repo, "scripts", "gate.sh"),
+      `#!/usr/bin/env bash\nset -e\ngit commit --allow-empty -qm "not gated" >&2\nprintf '%s\\n' '${ALL_SKIP}'\n`,
+    );
+    commitScript(repo);
+    const r = setState(repo, "leaf", "done");
+    expect(errEnvelope(r.stderr).error.code).toBe("CONFLICT");
+    expect(readTasks(repo).leaf!.state).toBe("ready");
   });
 
   it("GREEN gate but DIRTY tree → refuses (uncommitted changes), exit 1", () => {

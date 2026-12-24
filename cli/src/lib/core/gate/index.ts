@@ -49,7 +49,7 @@ export interface GateChecks {
 export interface GateData {
   /** The diff baseline (merge-base, or the explicit --base). */
   base: string;
-  /** Current HEAD of the gated worktree. */
+  /** HEAD of the gated worktree when the gate started. */
   sha: string;
   /** Per-check verdicts from scripts/gate.sh. */
   checks: GateChecks;
@@ -136,7 +136,7 @@ export function findGateScript(cwd: string): string | null {
 }
 
 /** HEAD's sha, or "" on an unborn branch (a repo with no commit yet). */
-function headSha(root: string): string {
+export function headSha(root: string): string {
   const r = runGit(["rev-parse", "--verify", "--quiet", "HEAD"], root);
   return r.status === 0 ? r.stdout.trim() : "";
 }
@@ -152,13 +152,13 @@ export function runGate(cwd: string, opts: RunGateOptions = {}): GateResult {
   const root = worktreeRoot(cwd);
 
   const script = join(root, "scripts", "gate.sh");
+  const sha = headSha(root);
   if (!existsSync(script)) {
     // Nothing is measured, so an unborn HEAD (sha "") is not an error here.
-    const sha = headSha(root);
     const checks: GateChecks = { verify: "skip", doc: "skip", review: "skip", qa: "skip" };
     return { ok: true, data: { base: opts.base ?? sha, sha, checks, dirty: isDirty(root) } };
   }
-  if (headSha(root) === "") {
+  if (sha === "") {
     throw new CliError(ErrCode.ENV, `no commit to gate yet in ${root} (HEAD is unborn)`);
   }
   const base = opts.base ?? getMergeBase(root, "HEAD", DEFAULT_BRANCH);
@@ -180,7 +180,6 @@ export function runGate(cwd: string, opts: RunGateOptions = {}): GateResult {
   }
 
   const checks = parseChecks(r.stdout ?? "");
-  const sha = headSha(root);
   const dirty = isDirty(root);
   const ok = Object.values(checks).every((s) => s !== "fail");
 
