@@ -466,7 +466,7 @@ function writeProviderConfig(path: string, body: string): void {
   try {
     replaceFile(path, body);
   } catch (e) {
-    if (!["EBUSY", "EACCES", "EPERM"].includes((e as NodeJS.ErrnoException).code ?? "")) throw e;
+    if (!["EBUSY", "EACCES", "EPERM", "EROFS"].includes((e as NodeJS.ErrnoException).code ?? "")) throw e;
     writeFileSync(path, body);
   }
 }
