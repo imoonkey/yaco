@@ -71,7 +71,25 @@ echo "  bin dir:   $BIN_DIR"
 echo "  prefix:    $PREFIX"
 
 stage="$(mktemp -d)"
-trap 'rm -rf "$stage"' EXIT
+# On the file system of the installed package, for the renames. The time makes the name
+# unique, and the PID at the end tells whether another run is alive.
+staged="$PREFIX/lib/.yaco-cli-$(date +%s)-$$"
+alive() {
+  [ "${1##*-}" != "$$" ] && ps -ww -p "${1##*-}" -o command= 2>/dev/null | grep -q 'install\.sh'
+}
+
+# Removes the files of this run, and what a killed run left behind. A folder that the
+# `yaco` link points into stays: it is the working `yaco` until the next install.
+cleanup() {
+  rm -rf "$stage"
+  local left link
+  link="$(readlink "$BIN_DIR/yaco" || true)"
+  for left in "$PREFIX"/lib/.yaco-cli-*; do
+    case "$link" in *"/${left##*/}/"*) continue ;; esac
+    alive "$left" || rm -rf "$left"
+  done
+}
+trap cleanup EXIT
 
 # Packing is also the readiness probe. `prepack` runs a clean build, so a pack
 # that succeeds has resolved the whole import graph, emitted both artifacts, and
@@ -156,9 +174,56 @@ if [ -z "$tarball" ]; then
   exit 1
 fi
 
+# Replace an installed package with no moment without a working `yaco`: hooks of live
+# sessions call it at any time, and a run can stop at any point.
+#
+# npm installs into a prefix of its own, and the result must start. Then the link in
+# $BIN_DIR points to that copy while a second copy takes the place of the old package,
+# and goes back to its usual target. Each step is one rename, and the end state is the
+# one that npm itself writes.
+replace_package() {
+  local package="lib/node_modules/yaco-cli" other
+  mkdir -p "$staged" "$stage/yaco-home"
+  for other in "$PREFIX"/lib/.yaco-cli-*; do
+    if alive "$other"; then
+      echo "install: another install into $PREFIX is running (PID ${other##*-})." >&2
+      exit 1
+    fi
+  done
+  npm install --global --prefix "$staged" "$tarball"
+  "$staged/bin/yaco" --version >/dev/null
+  env -u TMUX -u TMUX_PANE YACO_HOME="$stage/yaco-home" \
+    "$staged/bin/yaco" agent hook-event Stop <<<'{}'
+  cp -R "$staged/$package" "$staged/next"
+
+  # A signal must not stop the swap or start the cleanup; node resets what it inherits.
+  trap '' HUP INT TERM
+  node -e '
+    const { lstatSync, renameSync, symlinkSync } = require("node:fs");
+    const { dirname, relative } = require("node:path");
+    for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) process.on(signal, () => {});
+    const [link, staged, copy, target] = process.argv.slice(1);
+    // The wait lets a command that started through the old link load all its files.
+    const point = (to) => {
+      symlinkSync(relative(dirname(link), `${to}/bin/yaco.mjs`), `${staged}/link`);
+      renameSync(`${staged}/link`, link);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+    };
+    point(copy);
+    if (lstatSync(target, { throwIfNoEntry: false })) renameSync(target, `${staged}/old`);
+    renameSync(`${staged}/next`, target);
+    point(target);
+  ' "$BIN_DIR/yaco" "$staged" "$staged/$package" "$PREFIX/$package"
+  trap - HUP INT TERM
+}
+
 echo "  installing $tarball into $PREFIX ..."
 mkdir -p "$PREFIX"
-npm install --global --prefix "$PREFIX" "$tarball"
+case "$(readlink "$BIN_DIR/yaco" || true)" in
+  ../lib/node_modules/yaco-cli/bin/yaco.mjs | ../lib/.yaco-cli-*) replace_package ;;
+  # Nothing of ours to replace: npm decides, and refuses a `yaco` that is not its own.
+  *) npm install --global --prefix "$PREFIX" "$tarball" ;;
+esac
 
 # REPO_ROOT and BIN_DIR must survive the exec into `yaco install` — the child
 # CLI defaults repoRoot to YACO_REPO_ROOT (falling back to cwd) and the hook
@@ -169,7 +234,7 @@ npm install --global --prefix "$PREFIX" "$tarball"
 # already on PATH — a previous install — rather than the one just put in place.
 # `exec` replaces this process, so the EXIT trap will not fire — clear the stage
 # by hand or every install leaks a temp directory holding a tarball.
-rm -rf "$stage"
+cleanup
 trap - EXIT
 
 exec env \

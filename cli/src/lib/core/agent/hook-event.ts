@@ -4,15 +4,16 @@
  *  provider fires hook event X". The CLI entry point (commands/agent/hook-event.ts)
  *  wires stdin / live tmux into this function — everything testable lives here.
  */
-import { closeSync, openSync, readSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync } from "node:fs";
+import { isUserPrompt } from "./agent-message.ts";
 import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
 import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
-import { followSession, readStates, sessionOwners, updateState } from "./session-state.ts";
+import { deleteSession, followSession, hasEnded, readStates, sessionOwners, updateState } from "./session-state.ts";
 import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent, type BackgroundMoment } from "./background-store.ts";
 import { applyToolEvent } from "./live-store.ts";
 import { keyArgument } from "./tool-input.ts";
 import { sleepSync } from "../sleep.ts";
-import { clampNotice, endTurn, isResolvedSessionId, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
+import { clampClosing, clampNotice, endTurn, isResolvedSessionId, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
 
 /** Re-check window for Stop/StopFailure debounce. The provider event loop
  *  can re-emit Stop for turn N concurrently with UserPromptSubmit for
@@ -31,6 +32,8 @@ export interface HookInput extends BackgroundEvent {
   hook_event_name?: string;
   session_id?: string;
   notification_type?: string;
+  /** Why a SessionEnd came. After `clear` and `resume` the process goes on. */
+  reason?: string;
   /** Tool name from the hook payload (snake_case, kept verbatim per provider). */
   tool_name?: string;
   /** Tool arguments from the gating/question hook payload. Same `questions[]`
@@ -42,6 +45,8 @@ export interface HookInput extends BackgroundEvent {
   tool_response?: unknown;
   /** Absent on a PermissionRequest. The log of the provider has the same id. */
   tool_use_id?: string;
+  /** The text of a UserPromptSubmit. */
+  prompt?: string;
   /** The turn of the event: Claude, then Codex. */
   prompt_id?: string;
   turn_id?: string;
@@ -270,9 +275,17 @@ export function processHookEvent(
   );
 }
 
+/** The user sent a message, or answered a question of the agent. */
+function isFromUser(eventName: string, { agent_id, prompt, tool_name }: HookInput): boolean {
+  if (agent_id) return false;
+  if (eventName === "UserPromptSubmit") return typeof prompt === "string" && isUserPrompt(prompt);
+  return eventName === "PostToolUse" && tool_name !== undefined && QUESTION_TOOLS.has(tool_name);
+}
+
 /** The state after an event, together with its effect on the prompt records. */
 function nextState(state: SessionState, eventName: string, input: HookInput, sessionAlive: boolean): SessionState | null {
   const accepted = processHookEvent(state, eventName, input, sessionAlive);
+  if (accepted && isFromUser(eventName, input)) accepted.userAt = new Date().toISOString();
   const [oldest] = readOpenPromptsSync(state.handle, state.createdAt).open;
   if (accepted) {
     applyPromptEvent(state.handle, state.createdAt, {
@@ -285,8 +298,8 @@ function nextState(state: SessionState, eventName: string, input: HookInput, ses
   // A block without a record is of the screen: a subagent that works does not end it.
   const isOnScreen = oldest === undefined && state.status === "blocked" && isMidSessionActive(state);
   const unchanged = oldest ? oldest.id === open[0]?.id : isOnScreen && Boolean(input.agent_id);
-  const { sessionId, turn, pastTurns } = accepted ?? state;
-  const base = unchanged ? { ...state, sessionId, turn, pastTurns } : accepted ?? state;
+  const { sessionId, turn, pastTurns, userAt } = accepted ?? state;
+  const base = unchanged ? { ...state, sessionId, turn, pastTurns, userAt } : accepted ?? state;
   const next = withOpenPrompts(base, open);
   // The stale check of a `blocked` state counts from its last write.
   const isRepeat = next.status === "blocked" && JSON.stringify(next) === JSON.stringify(state);
@@ -323,7 +336,7 @@ export async function runHookEventForSession(
     if (state.sessionId !== session.sessionId && state.sessionId !== input.session_id) return null;
     // A late Stop for turn N can race with the UserPromptSubmit for turn N+1. Any change
     // since the Stop came means that a fresher event already won.
-    if (isStop && JSON.stringify({ ...state, handle: before.handle }) !== JSON.stringify(before)) return null;
+    if (isStop && JSON.stringify({ ...state, handle: before.handle, userAt: before.userAt }) !== JSON.stringify(before)) return null;
     // The prompt of a subagent keeps the state the same, so a new call counts too.
     const call = readMainRecordId(state.handle, state.createdAt);
     if (isStop && call !== null && call !== lastCall) return null;
@@ -334,16 +347,39 @@ export async function runHookEventForSession(
       const at = moment;
       trackLive(state, "background work", () => applyBackgroundEvent(state, eventName as HookEvent, input, at));
     }
-    if (next?.status === "idle") fillNotice(next, closing ?? undefined);
+    if (next?.status === "idle" && closing) fillNotice(next, clampClosing(closing));
     return next;
   };
   let written = updateState(before, change);
   // A rename can move the state while the hook waits.
   const moved = found ? null : followSession(before);
   if (moved) written = updateState(moved, change);
+  if (written && eventName === "UserPromptSubmit" && written.userAt !== before.userAt) await forgetTimer(before, written, input);
   if (written && !isResolvedSessionId(before.sessionId) && (eventName === "SessionStart" || eventName === "UserPromptSubmit")) {
     (await import("./origin.ts")).recordOriginIfResolved(written);
   }
+}
+
+/** Claude writes the record of a prompt while the hook runs. */
+const PROMPT_RECORD_WAIT_MS = 500;
+const PROMPT_RECORD_POLL_MS = 25;
+
+/** A timer of Claude (`/loop`, a wakeup) sends a prompt as the user does, and only the log
+ *  tells them apart: then the message before it is still the last one of the user. */
+async function forgetTimer(before: SessionState, written: SessionState, input: HookInput): Promise<void> {
+  const turn = turnOf(input);
+  // A timer waits for the end of a turn, so a prompt during one is of the user.
+  if (written.provider !== "claude" || !turn || turn === before.turn?.id) return;
+  // The first hook of a session comes before its log.
+  if (!input.transcript_path || !existsSync(input.transcript_path)) return;
+  const { promptSourceOf } = await import("./providers/output.ts");
+  let source: string | null = null;
+  for (const end = Date.now() + PROMPT_RECORD_WAIT_MS; source === null && Date.now() < end;) {
+    source = await promptSourceOf(input.transcript_path, turn);
+    if (source === null) sleepSync(PROMPT_RECORD_POLL_MS);
+  }
+  if (source !== "system") return;
+  updateState(written, (state) => (state.userAt === written.userAt ? { ...state, userAt: before.userAt } : null));
 }
 
 /** What the agent does is only shown: the status must be written without it. */
@@ -385,13 +421,17 @@ async function idleFinalMessage(state: SessionState, input: HookInput): Promise<
  *  every provider process on the machine, not only the yaco-managed ones. It
  *  keys on the payload's session id, then the calling process's own pane, its
  *  provider session-id env and its ancestor pids, and returns a handle only
- *  when that handle owns a live state file. Asking tmux for "the current session" with no target does
+ *  when that handle owns a live state file. An agent that the user started in a
+ *  tmux session of their own gets its state here (`adoptSession`). Asking tmux for "the current session" with no target does
  *  not have that property: outside tmux it answers with the server's
  *  most-recently-active session, so a foreign process's event would be applied
  *  to an unrelated live agent. */
 export async function runHookEvent(eventName: string, input: HookInput): Promise<void> {
-  const states = readStates();
+  const states = readStates().filter((state) => !hasEnded(state));
   const session = await sessionOf(eventName, input, states);
+  const isExit = eventName === "SessionEnd" && input.reason !== "clear" && input.reason !== "resume";
+  // The same thread can also be open in another process, which ends alone.
+  if (session?.pane && isExit && (await import("./whoami.ts")).unmanagedAgent()?.pid === session.pid) return deleteSession(session);
   if (session) await runHookEventForSession(session, eventName, input);
 }
 
@@ -403,7 +443,8 @@ async function sessionOf(eventName: string, input: HookInput, states: readonly S
   if (owners.length === 0 && !opensThread(eventName, input)) return undefined;
   const { resolveWhoamiMatch } = await import("./whoami.ts");
   const match = resolveWhoamiMatch({ hookSessionId: sessionId, states });
-  return states.find((state) => state.handle === match?.handle);
+  if (match) return states.find((state) => state.handle === match.handle);
+  return owners.length === 0 ? (await import("./adopt.ts")).adoptSession(input) ?? undefined : undefined;
 }
 
 /** An id that no session holds is that of a thread that the user opened (`/new`, `/clear`,

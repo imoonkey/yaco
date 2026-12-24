@@ -31,7 +31,7 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/sessions` | All sessions (yaco agent + Workflow-managed shell). Optional `?project=<name>` filter. Agent sessions read `${YACO_HOME:-~/.yaco}/sessions/*.json` (yaco agent state root); shell sessions read `${YACO_HOME:-~/.yaco}/shell-sessions/*.json` and verify tmux liveness. Response includes `worktree` field for agent sessions (slug extracted from `sessionPath`). One read at a time for each filter: requests during a read share one more read after it, so an answer has each session change from before its request; `summary` comes from a cache that a session change through the app resets |
+| GET | `/api/sessions` | All sessions (yaco agent + Workflow-managed shell). Optional `?project=<name>` filter. Agent sessions read `${YACO_HOME:-~/.yaco}/sessions/*.json` (yaco agent state root); shell sessions read `${YACO_HOME:-~/.yaco}/shell-sessions/*.json` and verify tmux liveness. A tmux session that yaco did not start has `provider: "shell"` and `unmanaged: true`. Response includes `worktree` field for agent sessions (slug extracted from `sessionPath`). One read at a time for each filter: requests during a read share one more read after it, so an answer has each session change from before its request; `summary` comes from a cache that a session change through the app resets |
 | GET | `/api/sessions/counts` | `{<project>: {active, total}}` over all sessions; active is `processing`, `starting` or `blocked`. The project list polls this |
 | GET | `/api/sessions/history` | Session history (Claude JSONL + Codex SQLite). Required `?project=<name>`. Returns `HistorySession[]` (app shape — the server unwraps the CLI's windowed envelope) sorted by modified DESC, default 200-row window, with live session tagging |
 | POST | `/api/sessions/start` | Start session (`{ provider, name?, cwd, prompt?, resumeId? }`, `provider` is a catalog id string or `shell`). Project resolved by longest-prefix match (supports worktree cwds). `shell` uses the shell-session path; any other provider is validated against the in-process CLI provider catalog (`yaco-cli/core/agent#providerCatalog`) inside `startAgentSession` and rejected if unknown. When `resumeId` present: idempotency preflight uses same descendant match, passes `--resume` through to `yaco agent start`. Returns resolved handle (not echoed name) |
@@ -50,7 +50,7 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 | POST | `/api/sessions/:handle/resume` | Send the optional prompt, else `continue`; refused as a send is (409) |
 | GET | `/api/sessions/:handle/text?lines=` | `{text}`: the pane text of an agent or shell session, scrollback included, to copy on a touch device. `lines` default 1,000, at most 10,000 |
 | POST | `/api/sessions/:handle/rename` | `{name}` → `yaco agent rename <handle> <name>` |
-| POST | `/api/sessions/:handle/close` | Close session (shell or agent — `yaco agent kill <handle>` for the latter) |
+| POST | `/api/sessions/:handle/close` | Close session. An agent: `yaco agent kill <handle>`. A shell: the complete tmux session. Body `{ provider }` is that of the row; when the session is not that kind any more, 409 and nothing ends. Without it only an agent or a shell of the app is closed |
 
 ### Uploads
 
@@ -134,7 +134,7 @@ A **colocated repo** is a directory that is its own git repo but is deliberately
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/notifications/stream` | The events of `/ws/notifications` as SSE, for a page from an older version — events: `attention` (live part of the projected `AttentionSnapshot`), `refresh`, `ui-state:changed`, `chat` (30s heartbeat). The stream of a client that does not read ends above 1 MB of unsent data. No per-item notification event |
-| GET | `/api/attention/feed?limit=&before=` | Live attention snapshot + bounded/paginated Recent history. `limit` default 50, max 200, 0 for the live part alone; `recentDone` lists the tasks with a `task_done` on the first Recent page; `before` is the opaque composite cursor; response carries `nextBefore` |
+| GET | `/api/attention/feed?limit=&before=` | Live attention snapshot + bounded/paginated Recent history. `limit` default 50, max 200, 0 for the live part alone; `recentDone` lists the newest 200 tasks with a `task_done` in Recent; `before` is the opaque composite cursor; response carries `nextBefore` |
 | POST | `/api/attention/ack` | `{ scope: 'project'\|'session'\|'task', project, key? }` — server-stamped, monotonic-max ack (rejects/clamps a future or lower value). 204 |
 | POST | `/api/attention/clear` | `{ project }` — set the project's monotonic `recentClearedAt`. 204 |
 | POST | `/api/attention/dismiss` | `{ project, kind: 'session'\|'task', key, generation }` — tombstone one ACT generation. Requires an exact live `needsYou` match on project+kind+key+generation; **204** match, **409** stale/resolved, 400 bad body. Writes no watermark |

@@ -22,6 +22,21 @@ tab still gets interrupted. There is no capped notification inbox.
 
 `server/src/lib/attention-engine.ts`, `server/src/lib/attention-projection.ts`, `server/src/lib/attention-runtime.ts`, `server/src/routes/attention.ts`, `server/src/lib/notify.ts`, `server/src/lib/eventsLog.ts`, `server/src/lib/ui-state.ts`, `server/src/lib/session-reconciler.ts`, `ui/src/hooks/useAttention.ts`, `ui/src/hooks/useSpeech.ts`, `server/src/lib/web-push/`, `server/src/routes/push.ts`, `ui/public/sw.js`, `ui/src/lib/webPush.ts`, `ui/src/hooks/usePushNavigation.ts`, `ui/src/components/PushToggle.tsx`, `ui/src/components/NotificationBell.tsx`, `ui/src/components/NotificationPanel.tsx`, `ui/src/lib/attentionContent.ts`
 
+## What the User Sees
+
+| Class | What | Ends |
+|---|---|---|
+| **Interrupt** and a row in "Needs you" | a question, a permission, a trust screen, a crash, a blocked task | when it is over, or the user dismisses it |
+| **Interrupt** and a row in "Ready" | the **answer**: the first turn that ends after a message of the user. **Finished**: the first time after that message that the session is idle and no session below it works; when the last agent ends and does not wake the session, the row says "Agents finished". A **question in the text**: `?` or `？` in the last 200 characters of the closing message | read, a new message of the user, or 3 days |
+| **Quiet row** in "Ready" | another idle of the session, with no work below it | the same |
+| **History** in "Recent" | all other ends of turns, those of sessions that an agent started, and each `task_done` | `Clear` |
+
+- "Ready" is for the sessions of the user (`OWNED`), with one row for each. While the session works on, an unread answer stays, with the title "Replied".
+- `userAt` of the session state tells when the user sent a message. -> See: [../../cli/state-contract.md](../../cli/state-contract.md#turns-turn--pastturns). Without it (a state file of an older version) only a question in the text interrupts, and the other idles are quiet rows.
+- "Below" is the whole tree of `parentSession`, over all projects. Background shells and subagents of the provider are not in it.
+- "Finished" waits until the last session below was idle for `FINISHED_HOLD_MS` (15 s), because its report can still wake the parent.
+- Both live sections go by project, the oldest wait first: of the projects, and in each.
+
 ## Two Facets, Two Loci
 
 A backgrounded tab suppresses client fetches (`useApi.ts` returns early while
@@ -78,7 +93,7 @@ Recompute triggers: session fs-watch, task fs-watch, pin change
 | `session_crashed` | →crashed | `session_crashed:<proj>::<s>:<statusEnteredAt>` | critical | immediate |
 | `session_blocked` | →blocked | `session_blocked:…:<statusEnteredAt>` | action | debounced session edge (`EDGE_DEBOUNCE_MS` = 1.5s held since `statusEnteredAt`) |
 | `task_blocked` | task→blocked | `task_blocked:<proj>::<id>:<stateEnteredAt>` | action | immediate |
-| `session_idle` | active→idle | `session_idle:…:<statusEnteredAt>` | handoff(owned)/fyi(deleg) | debounced session edge (`EDGE_DEBOUNCE_MS` = 1.5s) + fixed ≥`MIN_PROCESSING_MS` (1.5s) work span (`idleAt − activeSince`) |
+| `session_idle` | active→idle | `session_idle:…:<statusEnteredAt>` | handoff(owned)/fyi(deleg); payload has `userAt` | debounced session edge (`EDGE_DEBOUNCE_MS` = 1.5s) + fixed ≥`MIN_PROCESSING_MS` (1.5s) work span (`idleAt − activeSince`) |
 | `task_done` | task→done | `task_done:…:<stateEnteredAt>` | handoff | immediate |
 
 User-interrupted idles are deliberately **silent**. The CLI reconciler marks
@@ -98,11 +113,14 @@ acked / boot-discovered condition, so a restart never re-toasts.
 
 **Renamed session.** A generation id holds the session name. A session that appears with the
 `sessionId`, status and entry time of a known one is that one under a new name: the engine
-appends the edge under the new name with no interrupt, copies its `sessionReadAt` and its
+appends the edge under the new name with no interrupt, copies its first and last news since `userAt`, its `sessionReadAt` and its
 dismissal, and a push that waits goes on under the new name. A push whose delivery runs is not sent again. The old name stays in Recent. Its pin moves by the id alone, when the old name is gone.
 
-**One interrupt, at the edge.** A REVIEW interrupts in the pass that finds its edge or
-never: a later pin shows an old idle in Ready with no toast and no push. An ACT that its
+**One interrupt.** An answer and a question in the text interrupt in the pass that finds the
+edge. "Finished" can come later, while the session stays in that idle (`markNews`). If the last
+agent ends after the session went idle, that is a `session_idle` edge of its own, with the
+time of that end and `finished: true` (`detectFinished`): the user can have read the text
+before it. The engine keeps in memory for which message of the user it told that. A later pin shows an old idle in Ready with no toast and no push. An ACT that its
 parent agent owns can still interrupt later, when it escalates. A task or a crash that
 the engine sees for the first time (a project is added, a task leaves the archive)
 does not interrupt when its edge is older than `OLD_EDGE_MS` (10 min).
@@ -127,10 +145,10 @@ mirrors the JSON shape). Builds `AttentionSnapshot`:
   blocked worker are two independent, individually-dismissible rows. Open/resolved
   is still derived live (no stored open flag); only the explicit user dismiss is
   stored (the per-generation tombstone, -> See: [../data-model/persistence.md](../data-model/persistence.md)).
-- **REVIEW** (`ready`) — unacked `handoff` items: `gen.tsMs > max(projectReadAt,
-  keyReadAt)`. Only **OWNED** idle is REVIEW; DELEGATED idle is FYI (history
-  only). Per session, only the newest idle generation is an actionable Ready row
-  (supersede in the projector; older idles stay in history).
+- **REVIEW** (`ready`) — at most one row for each **OWNED** live session that has no
+  open ACT (`buildReview`): its current idle when nothing below it works, else its newest
+  news (`newsOf`: an answer or a question in the text) since `userAt`. The row needs
+  `tsMs > max(projectReadAt, sessionReadAt)` and an age below `READY_MAX_AGE_MS` (3 days).
 - **Recent** (`recent`) — read/resolved/FYI history, newest first, with rows
   `tsMs ≤ recentClearedAt[proj]` hidden (clear watermark). Every ACT-typed Recent
   row (`session_blocked`/`session_crashed`/`task_blocked`) renders muted
@@ -172,7 +190,7 @@ and flowed through the existing session-state read — no app-side `~/.claude` /
 |---|---|
 | `Has a question` | hook `tool_input.questions[0].question` — Claude `AskUserQuestion` + Codex `request_user_input`, identical shape |
 | `Needs approval` | `${tool_name}: ${arg}` from the gating hook `tool_input` (`command` / `file_path` / `cmd`); bare tool name only when no arg |
-| `Your turn` (idle) | the agent's final-message opening on `Stop` / `StopFailure`: Claude reads the hook-provided transcript tail; Codex resolves the rollout log from `sessionId` and reads the last `final_answer` |
+| `Your turn` (idle), `Replied` (works on) | the agent's final-message opening on `Stop` / `StopFailure`: Claude reads the hook-provided transcript tail; Codex resolves the rollout log from `sessionId` and reads the last `final_answer` |
 | `Done` / `Blocked` (task) | the task title (`Task.title \|\| id`), set in `readTasks` |
 | `Crashed (exit N)` | — `notice` ignored; the exit code is already in the label |
 
@@ -192,7 +210,7 @@ Stop, as the status does.
   clears `notice` on every status/blocked-reason **edge** (the same predicate that
   re-stamps `statusEnteredAt`), so stale question/permission text never leaks into
   trust/idle/crash; a payload-bearing event then refills it (payload-less
-  re-affirmations never clear). Sanitized + clamped to ≤2000 chars by `clampNotice`
+  re-affirmations never clear). A closing message that is too long loses its middle and keeps its last 300 characters (`clampClosing`). Sanitized + clamped to ≤2000 chars by `clampNotice`
   (`yaco-cli/core/agent`) at capture — it carries the (near-)full final message (the
   read-back paraphrases it; the toast shows a teaser) and lands in the durable
   `events.jsonl` payload, so it is bounded on-disk retention, not purely transient.
@@ -244,13 +262,11 @@ Exports:
   passed to `onSpeak(items)` for voice read-back — so the spoken set equals the
   surfaced set regardless of visibility (a hidden/background tab still reads the
   reply aloud, audio engine permitting). -> See: Voice read-back below.
-- **Active-viewing guard** → `document.visibilityState === 'visible' &&
-  document.hasFocus() && attached to the target`; when true the target's
-  interrupt **still surfaces** (toast + read-back) like any other —
-  it is not suppressed. The guard only drives auto-ack, **`group==='ready'`
-  only** — a viewed REVIEW acks (so the bell clears on engage), but a viewed ACT
-  (crash/block) is never auto-dismissed (it requires an explicit ✕). Live dot
-  unaffected.
+- **Active-viewing guard** → the session that is attached and shown, in a page that is
+  visible and has the focus, gets no toast. Its interrupt is still read aloud and reported
+  as shown, and its Ready row is acked at once, so no other device gets a push for it. An ACT
+  is never acked by a view: it needs an explicit ✕, and a device on which it is not in front
+  still gets its push. Live dot unaffected.
 - **OS permission** is requested **only on a user gesture** (the first bell
   interaction via `requestPermission()`), never on mount.
 - Returns `{ snapshot, ackSession, ackTask,
@@ -427,7 +443,7 @@ on no audio path at all:         toast still shows, silent        [silent]
 - **Task "blocked" chip** (task graph, `App.tsx`) derives from live `needsYou` +
   current task state — **not** from Recent. A dismissed or resolved `task_blocked`
   (now a muted past-tense Recent row) no longer lights the chip. The **"done" chip**
-  derives from `ready` + `recentDone`: the `task_done` tasks on the first Recent page.
+  derives from `recentDone`: the newest 200 `task_done` tasks in Recent.
 
 Colors come from `ui/src/lib/attentionColors.ts` (no hardcoded `--sol`).
 

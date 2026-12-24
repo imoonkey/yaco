@@ -36,7 +36,7 @@ function task(partial: Partial<LiveTask> & Pick<LiveTask, 'id' | 'state'>): Live
 
 /** A fixed, deterministic "now" for the projector's freshness guard. Individual
  *  tests override `nowMs`/`dismissedActGen` via `partial`. */
-const DEFAULT_NOW_MS = Date.parse('2026-06-19T12:00:00.000Z')
+const DEFAULT_NOW_MS = Date.parse('2026-06-10T12:00:00.000Z')
 
 function input(partial: Partial<ProjectionInput>): ProjectionInput {
   return {
@@ -691,60 +691,87 @@ describe('REVIEW — session_idle owner routing', () => {
   })
 })
 
-describe('REVIEW — task_done', () => {
-  it('task_done → Ready handoff, unread above watermark', () => {
-    const snap = projectAttention(
-      input({
-        events: [ev({ id: 'd1', ts: '2026-06-10T00:00:05.000Z', kind: 'task_done', taskId: 'uxr', payload: { taskId: 'uxr' } })],
-      }),
-    )
-    expect(snap.ready).toHaveLength(1)
-    expect(snap.ready[0]).toMatchObject({ type: 'task_done', tier: 'handoff', title: 'Task done: uxr' })
+// ── REVIEW: what is news, and when the row goes ─────────────────────────────
+
+describe('REVIEW — one row for each session of the user', () => {
+  const AT = (min: number) => `2026-06-10T10:${String(min).padStart(2, '0')}:00.000Z`
+  const idle = (min: number, payload: { userAt?: string; notice?: string } = {}, name = 's') =>
+    ev({ id: sessionGenerationId('session_idle', 'proj', name, AT(min)), ts: AT(min), kind: 'session_idle', sessionId: name, payload: { sessionName: name, ...payload } })
+  const mine = (p: Partial<LiveSession>) => sess({ name: 's', status: 'idle', spawnedBy: 'user:web', ...p })
+  const child = (p: Partial<LiveSession>) => sess({ name: 'c', status: 'processing', spawnedBy: 'agent', parentSession: 's', statusEnteredAt: AT(1), ...p })
+  const rows = (partial: Partial<ProjectionInput>) =>
+    projectAttention(input(partial)).ready.map((r) => [r.subject.kind === 'session' && r.subject.sessionName, r.title, new Date(r.tsMs).getUTCMinutes()])
+
+  it('a finished task is only in Recent, and hides no row of its session', () => {
+    const snap = projectAttention(input({
+      events: [idle(1), ev({ id: 'd', ts: AT(2), kind: 'task_done', taskId: 't', payload: { taskId: 't', agents: ['s'] } })],
+      sessions: [mine({ statusEnteredAt: AT(1) })],
+    }))
+    expect(snap.ready.map((r) => r.type)).toEqual(['session_idle'])
+    expect(snap.recent.map((r) => r.type)).toEqual(['task_done'])
+    expect(snap.global.count).toBe(1)
   })
 
-  it('task_done suppresses its bound session_idle in the same window (dedup §8)', () => {
-    const snap = projectAttention(
-      input({
-        events: [
-          ev({ id: 'idle1', ts: '2026-06-10T00:00:04.000Z', kind: 'session_idle', sessionId: 'a', payload: { sessionName: 'a' } }),
-          ev({ id: 'done1', ts: '2026-06-10T00:00:05.000Z', kind: 'task_done', taskId: 'uxr', payload: { taskId: 'uxr', agents: ['a'] } }),
-        ],
-        sessions: [sess({ name: 'a', status: 'idle', statusEnteredAt: 'T', spawnedBy: 'user:web' })],
-      }),
-    )
-    // Only the task_done is Ready; the bound session_idle is folded.
-    expect(snap.ready.filter((r) => r.type === 'task_done')).toHaveLength(1)
-    expect(snap.ready.filter((r) => r.type === 'session_idle')).toHaveLength(0)
+  it('an answer stays while the session works on, until the user reads it or writes again', () => {
+    const events = [idle(5, { userAt: AT(1) }), idle(8, { userAt: AT(1) })]
+    const session = mine({ status: 'processing', statusEnteredAt: AT(9), userAt: AT(1) })
+    expect(rows({ events, sessions: [session] })).toEqual([['s', 'Replied', 5]])
+    expect(rows({ events, sessions: [{ ...session, userAt: AT(9) }] })).toEqual([])
+    expect(rows({ events, sessions: [session], watermarks: { projectReadAt: {}, sessionReadAt: { 'proj::s': Date.parse(AT(6)) } } })).toEqual([])
   })
 
-  it('an OLD task_done does NOT suppress a NEWER bound owned idle (fresh handoff)', () => {
-    // task_done at T-old (small tsMs) bound to agent `a`; a newer owned idle for
-    // `a` at T-new (larger tsMs) is a fresh "your turn" handoff and must survive.
-    const snap = projectAttention(
-      input({
-        events: [
-          ev({ id: 'done-old', ts: '2026-06-10T00:00:01.000Z', kind: 'task_done', taskId: 'uxr', payload: { taskId: 'uxr', agents: ['a'] } }),
-          ev({ id: sessionGenerationId('session_idle', 'proj', 'a', 'T'), ts: '2026-06-10T00:00:09.000Z', kind: 'session_idle', sessionId: 'a', payload: { sessionName: 'a' } }),
-        ],
-        sessions: [sess({ name: 'a', status: 'idle', statusEnteredAt: 'T', spawnedBy: 'user:web' })],
-      }),
-    )
-    expect(snap.ready.filter((r) => r.type === 'session_idle')).toHaveLength(1)
-    expect(snap.ready.find((r) => r.type === 'session_idle')?.generation).toBe(sessionGenerationId('session_idle', 'proj', 'a', 'T'))
+  it('the last text of the session takes the place of the answer when nothing below it works', () => {
+    const events = [idle(5, { userAt: AT(1) }), idle(8, { userAt: AT(1) })]
+    const session = mine({ statusEnteredAt: AT(8), userAt: AT(1) })
+    expect(rows({ events, sessions: [session, child({})] })).toEqual([['s', 'Replied', 5]])
+    expect(rows({ events, sessions: [session, child({ status: 'idle' })] })).toEqual([['s', 'Your turn', 8]])
   })
 
-  it('task_done below taskReadAt watermark is acked', () => {
-    const snap = projectAttention(
-      input({
-        events: [ev({ id: 'd1', ts: '2026-06-10T00:00:05.000Z', kind: 'task_done', taskId: 'uxr', payload: { taskId: 'uxr' } })],
-        watermarks: {
-          projectReadAt: {},
-          sessionReadAt: {},
-          taskReadAt: { 'proj::uxr': Date.parse('2026-06-10T00:00:10.000Z') },
-        },
-      }),
-    )
-    expect(snap.ready).toHaveLength(0)
+  it.each([
+    ['works', 'processing'], ['starts', 'starting'], ['waits for an answer', 'blocked'],
+  ] as const)('a session has no quiet row while one deep below it %s', (_, status) => {
+    const sessions = [
+      mine({ statusEnteredAt: AT(5) }), child({ status: 'idle' }),
+      sess({ name: 'deep', project: 'other', status, spawnedBy: 'agent', parentSession: 'c', statusEnteredAt: AT(4) }),
+    ]
+    expect(rows({ events: [idle(5)], sessions })).toEqual([])
+  })
+
+  it.each([
+    ['Which one do you want?', true], ['选哪一个？', true], ['Shall I go on? \n', true],
+    ['All tests pass.', false], [`Why? ${'x'.repeat(250)}`, false],
+  ])('text that ends with %j while an agent works: news %s', (notice, isNews) => {
+    const got = rows({ events: [idle(5, { notice })], sessions: [mine({ statusEnteredAt: AT(5) }), child({})] })
+    expect(got).toEqual(isNews ? [['s', 'Your turn', 5]] : [])
+  })
+
+  it('an unread row goes to Recent after three days, a block never', () => {
+    const nowMs = Date.parse(AT(5)) + 3 * 24 * 60 * 60_000 + 1
+    const partial = { events: [idle(5)], sessions: [mine({ statusEnteredAt: AT(5) }), mine({ name: 'b', status: 'blocked', statusEnteredAt: AT(5) })] }
+    expect(projectAttention(input({ ...partial, nowMs: nowMs - 2 })).ready).toHaveLength(1)
+    const late = projectAttention(input({ ...partial, nowMs }))
+    expect(late.ready).toEqual([])
+    expect(late.recent).toHaveLength(1)
+    expect(late.needsYou).toHaveLength(1)
+  })
+
+  it('a session with an open block has one row, that of the block', () => {
+    const snap = projectAttention(input({
+      events: [idle(5, { userAt: AT(1) })],
+      sessions: [mine({ status: 'blocked', blockReason: 'question', statusEnteredAt: AT(7), userAt: AT(1) })],
+    }))
+    expect([snap.needsYou.length, snap.ready.length, snap.global.count]).toEqual([1, 0, 1])
+  })
+
+  it('a new session does not get the answers of an old one with its name', () => {
+    const events = [idle(5, { userAt: AT(1) })]
+    expect(rows({ events, sessions: [mine({ status: 'processing', statusEnteredAt: AT(9) })] })).toEqual([])
+  })
+
+  it('rows go by project, the oldest wait first', () => {
+    const at = (project: string, name: string, min: number) => sess({ project, name, status: 'blocked', statusEnteredAt: AT(min) })
+    const snap = projectAttention(input({ sessions: [at('b', 'b9', 9), at('a', 'a5', 5), at('b', 'b2', 2), at('a', 'a3', 3)] }))
+    expect(snap.needsYou.map((r) => r.subject.kind === 'session' && r.subject.sessionName)).toEqual(['b2', 'b9', 'a3', 'a5'])
   })
 })
 
@@ -958,16 +985,6 @@ describe('line-2 notice — content over location template', () => {
       }),
     )
     expect(snap.ready[0].message).toBe('All set — every test passes.')
-  })
-
-  it('task_done REVIEW message = the event-payload notice', () => {
-    const gen = taskGenerationId('task_done', 'proj', 'uxr', 'T6')
-    const snap = projectAttention(
-      input({
-        events: [ev({ kind: 'task_done', id: gen, taskId: 'uxr', ts: '2026-06-19T11:00:00.000Z', payload: { taskId: 'uxr', agents: [], notice: 'Implement the parser' } })],
-      }),
-    )
-    expect(snap.ready.find((i) => i.type === 'task_done')?.message).toBe('Implement the parser')
   })
 
   it('history row reads notice from the payload (past-tense ACT)', () => {

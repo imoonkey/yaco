@@ -207,8 +207,7 @@ describe("a plain send", () => {
 });
 
 describe("a session that changes while a command waits for the send lock", () => {
-  it.each([["a later session", LATER], ["a session that took a free name", LATER]])("kill leaves %s", async (name, taken) => {
-    if (name.includes("free")) rmSync(join(dir, "sessions", "worker.json"));
+  it("kill leaves a later session", async () => {
     const lock = await acquireLock(join(dir, "sessions", ".send-worker"));
     // The kill is synchronous: the other session comes in with the release of the lock.
     const { release } = lock;
@@ -221,11 +220,17 @@ describe("a session that changes while a command waits for the send lock", () =>
       }
       return now();
     });
-    const queueRelease = () => { writeState(taken); release(); };
+    const queueRelease = () => { writeState(LATER); release(); };
     expect(() => kill("worker")).toThrow(expect.objectContaining({ code: "CONFLICT" }));
     vi.restoreAllMocks();
     expect(m.killed).toEqual([]);
-    expect(readState("worker")).toEqual(taken);
+    expect(readState("worker")).toEqual(LATER);
+  });
+
+  it("kill ends no tmux session without a state: it is of the user", () => {
+    rmSync(join(dir, "sessions", "worker.json"));
+    expect(() => kill("worker")).toThrow(expect.objectContaining({ code: "CONFLICT" }));
+    expect(m.killed).toEqual([]);
   });
 
   it("a rename with an uncertain tmux moves nothing", async () => {

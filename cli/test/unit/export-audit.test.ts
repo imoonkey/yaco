@@ -330,10 +330,15 @@ const EXPECTED: Record<string, ExpectedExport> = {
     names: {
       "src/lib/core/agent/tmux-escape.ts": [
         "ESCAPE_UNIT_PREFIX",
+        "LIST_SESSIONS",
+        "OPT_OUT_FORMAT",
+        "TmuxSession",
         "cgroupEscapeArgv",
         "cgroupEscapePrefix",
         "cgroupLeaf",
         "needsCgroupEscape",
+        "paneTarget",
+        "parseSessions",
         "tmuxFolder",
       ],
     },

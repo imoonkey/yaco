@@ -14,6 +14,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -172,6 +173,45 @@ describe("tools/install.sh — end-to-end bootstrap (AC 8)", () => {
       expect(command.split(" ")[0]).toBe(join(env["YACO_BIN_DIR"]!, "yaco"));
     }
   }, 120_000);
+
+  it("keeps a working yaco when it is killed while no package is in place", () => {
+    const env = withShimmedEnv();
+    const yaco = join(env["YACO_BIN_DIR"]!, "yaco");
+    const target = join(sandbox, "lib", "node_modules", "yaco-cli");
+    const install = (extra: NodeJS.ProcessEnv = {}) =>
+      spawnSync("bash", [INSTALL_SH, "--cli-only", "--skip-doctor"], {
+        env: { ...env, ...extra },
+        encoding: "utf-8",
+        timeout: 90_000,
+      });
+    const version = () => spawnSync(yaco, ["--version"], { env, encoding: "utf-8" }).status;
+    const leftovers = () => readdirSync(join(sandbox, "lib"), { withFileTypes: true })
+      .map((entry) => entry.name)
+      .filter((name) => name !== "node_modules");
+    expect(install().status).toBe(0);
+
+    // Kills the installer before the rename that puts the new package in place.
+    const preload = join(sandbox, "kill.cjs");
+    writeFileSync(preload, `
+      const fs = require("node:fs");
+      const rename = fs.renameSync;
+      fs.renameSync = (from, to) => {
+        if (to === ${JSON.stringify(target)}) {
+          process.kill(process.ppid, "SIGKILL");
+          process.kill(process.pid, "SIGKILL");
+        }
+        rename(from, to);
+      };
+    `);
+    expect(install({ NODE_OPTIONS: `--require=${preload}` }).signal).toBe("SIGKILL");
+    expect(existsSync(target)).toBe(false);
+    expect(version()).toBe(0);
+
+    expect(install().status).toBe(0);
+    expect(version()).toBe(0);
+    expect(realpathSync(yaco)).toBe(join(realpathSync(target), "bin", "yaco.mjs"));
+    expect(leftovers()).toEqual([]);
+  }, 240_000);
 
   it("refuses a $YACO_BIN_DIR that is not a prefix's bin/", () => {
     // npm --global writes executables to <prefix>/bin and nowhere else, so a

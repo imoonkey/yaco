@@ -36,6 +36,8 @@ export interface AgentSessionRow {
   pid: number;
   spawnedBy?: SpawnedBy;
   parentSession?: string;
+  /** ISO time of the last message of the user. */
+  userAt?: string;
   /** What the agent asked while it goes on. A block can hide it: then both are here. */
   question?: SessionQuestion;
   /** Transient line-2 content for the current attention state (sanitized + clamped). */
@@ -57,6 +59,7 @@ export interface ProjectableSessionState {
   idleReason?: string;
   spawnedBy?: string;
   parentSession?: string;
+  userAt?: string;
   notice?: string;
   turn?: { question?: { text?: unknown; at?: unknown } };
 }
@@ -152,6 +155,7 @@ export function toSessionRow(
   if (typeof state.parentSession === "string" && state.parentSession) {
     row.parentSession = state.parentSession;
   }
+  if (typeof state.userAt === "string" && state.userAt) row.userAt = state.userAt;
   if (typeof state.notice === "string" && state.notice) {
     // Defensive clamp at the boundary: the state file is YACO-owned and already
     // clamped at capture, but re-sanitize so a hand-edited/legacy file can never

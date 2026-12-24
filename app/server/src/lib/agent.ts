@@ -40,6 +40,8 @@ export type AgentSession = Omit<AgentSessionRow, 'projectPath'> & Partial<Pick<A
 export type AgentSessionState = Omit<AgentSessionRow, 'name' | 'project' | 'projectPath' | 'question'> & {
   handle: string
   createdAt: string
+  /** The pane of the agent, in a tmux session that yaco did not start. */
+  pane?: string
 }
 
 const VALID_STATUSES = new Set(['starting', 'idle', 'processing', 'blocked', 'crashed'])

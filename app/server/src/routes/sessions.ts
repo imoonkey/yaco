@@ -48,7 +48,8 @@ function signalSessionsChange(): void {
 
 async function buildSessionsResponse(projectName: string | null): Promise<unknown[]> {
   const readEpoch = summaryEpoch()
-  const [shellSessions, projects] = await Promise.all([listShellSessions(), loadProjects()])
+  const projects = await loadProjects()
+  const shellSessions = await listShellSessions(projects)
 
   // Read state files (always fresh — picks up new sessions immediately).
   // This is a PURE read; it never mutates state. Stale state files (stuck at
@@ -161,7 +162,8 @@ app.post('/:handle/continue', requireJson, async (c) => {
 
 /** `{active, total}` for each project: all that the project list shows of the sessions. */
 app.get('/counts', async (c) => {
-  const [shellSessions, projects] = await Promise.all([listShellSessions(), loadProjects()])
+  const projects = await loadProjects()
+  const shellSessions = await listShellSessions(projects)
   return c.json(computeProjectSessionCounts([...await readAllSessionsFromStateFiles(projects), ...shellSessions]))
 })
 
@@ -400,8 +402,15 @@ app.post('/:handle/rename', async (c) => {
 
 app.post('/:handle/close', async (c) => {
   const handle = c.req.param('handle')
+  const { provider } = await c.req.json<{ provider?: string }>().catch(() => ({ provider: undefined }))
   try {
-    if (await closeShellSession(handle)) {
+    // An agent can run in a shell and end there. A kill of the agent leaves the shell of the
+    // user, so the row that the user saw must still be true.
+    const isAgent = await readSessionState(handle) !== null
+    if (provider !== undefined && (provider !== 'shell') !== isAgent) {
+      return c.json({ error: isAgent ? 'an agent runs in this session now' : 'the agent ended' }, 409)
+    }
+    if (!isAgent && await closeShellSession(handle, provider === 'shell')) {
       signalSessionsChange()
       return c.json({})
     }

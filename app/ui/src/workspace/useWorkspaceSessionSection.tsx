@@ -23,7 +23,7 @@ interface SessionsMgr {
   pinnedSet: Set<string>
   getSessionBadge: (name: string) => AttentionBadge | null
   isSessionReady: (name: string) => boolean
-  killSession: (name: string) => Promise<void>
+  killSession: (session: Pick<AgentSession, 'name' | 'provider'>) => Promise<void>
   handleNewSession: (provider: string) => Promise<void>
   handleContinueSession: (name: string, provider: string) => Promise<void>
   handleRenameSession: (old: string, next: string) => Promise<void>
@@ -75,8 +75,9 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
 
   const [sessionTab, setSessionTab] = useState<'live' | 'history'>('live')
   const [resumingId, setResumingId] = useState<string | null>(null)
-  /** The session of the open confirmation. A touch hits the small button by accident. */
-  const [killing, setKilling] = useState<string | null>(null)
+  /** The session of the open confirmation. A touch hits the small button by accident, and
+   *  one that yaco did not start can have windows that nothing here shows. */
+  const [killing, setKilling] = useState<AgentSession | null>(null)
   const [draggedSession, setDraggedSession] = useState<string | null>(null)
   const [cmdCtrlHeld, setCmdCtrlHeld] = useState(false)
   const [sessionSearchOpen, setSessionSearchOpen] = useState(false)
@@ -261,7 +262,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         yourTurn={sessionsMgr.isSessionReady(s.name)}
         shortcutIndex={shortcutIndex}
         searchMatch={liveSearchMatches.get(s.name)}
-        onKill={() => { if (isTouch) setKilling(s.name); else void sessionsMgr.killSession(s.name) }}
+        onKill={() => { if (isTouch || s.unmanaged) setKilling(s); else void sessionsMgr.killSession(s) }}
         onClick={() => clickSession(s.name)}
         onOpenBeside={isMobile ? undefined : () => openBeside(s.name)}
         onPin={() => sessionsMgr.togglePin(s.name)}
@@ -313,7 +314,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
       {killing !== null && (
         <ConfirmDialog
           title="Kill the session?"
-          description={killing}
+          description={killing.unmanaged ? `${killing.name}: yaco did not start it. All its tmux windows end.` : killing.name}
           confirmLabel="Kill"
           danger
           onConfirm={() => { void sessionsMgr.killSession(killing) }}

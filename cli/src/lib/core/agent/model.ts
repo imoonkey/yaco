@@ -50,12 +50,20 @@ export interface SessionState {
    *  by `setStatus` (cleared on every status/reason edge) + the hook handler
    *  (filled from the event payload). Sanitized + clamped via `clampNotice`. */
   notice?: string;
+  /** ISO time of the last message of the user. A message of another agent, the end of a
+   *  background task and a timer do not count. */
+  userAt?: string;
   /** The turn that is open, as the hook payloads name it. Present only when they do, and
    *  never while the session is `idle` or `crashed`. */
   turn?: SessionTurn;
   /** The ids of the turns that ended or were replaced, the last one at the end: their late
    *  hooks change nothing. */
   pastTurns?: string[];
+  /** The tmux pane of the agent (`%12`), in a tmux session that yaco did not start. Such
+   *  an agent has no wrapper: its session ends with its process, and the pane stays. */
+  pane?: string;
+  /** With `pane`, on Linux: the start time of `pid`, which another process can have later. */
+  processStart?: string;
 }
 
 export interface SessionQuestion {
@@ -231,6 +239,16 @@ export function clampNotice(text: string, max = NOTICE_MAX): string {
   const cps = [...cleaned];
   if (cps.length <= max) return cleaned;
   return `${cps.slice(0, max).join("")}…`;
+}
+
+/** The end of a closing message is where it asks the user something. */
+const CLOSING_TAIL = 300;
+
+/** The notice of a closing message: a long one loses its middle and not its end. */
+export function clampClosing(text: string): string {
+  const cps = [...clampNotice(text, Infinity)];
+  if (cps.length <= NOTICE_MAX) return cps.join("");
+  return `${cps.slice(0, NOTICE_MAX - CLOSING_TAIL - 1).join("")}…${cps.slice(-CLOSING_TAIL).join("")}`;
 }
 
 const randomHex = (bytes: number): string =>

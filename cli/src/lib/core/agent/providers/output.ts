@@ -242,6 +242,19 @@ export async function lastFinalFromTranscript(
   return last;
 }
 
+/** Who made the prompt that opened the turn `promptId` of Claude: `typed`, `system` for a
+ *  timer. Null when the log does not say, or not yet. */
+export async function promptSourceOf(path: string, promptId: string): Promise<string | null> {
+  for (const line of (await tailLines(path)) ?? []) {
+    if (!line.includes(promptId) || !line.includes('"promptSource"')) continue;
+    try {
+      const record = JSON.parse(line);
+      if (record.type === "user" && record.promptId === promptId && typeof record.promptSource === "string") return record.promptSource;
+    } catch { /* The last line is still being written. */ }
+  }
+  return null;
+}
+
 function claudeUserInterrupt(content: unknown): boolean {
   if (typeof content === "string") return content.startsWith("[Request interrupted by user");
   if (!Array.isArray(content)) return false;

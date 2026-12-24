@@ -130,6 +130,13 @@ function hasPermission(): boolean {
   return typeof Notification !== 'undefined' && Notification.permission === 'granted'
 }
 
+/** The user has the session of this item open and in front. */
+function isViewed({ subject: s }: AttentionItem, target: AttentionTarget | null): boolean {
+  if (!target || s.project !== target.project) return false
+  if (document.visibilityState !== 'visible' || !document.hasFocus()) return false
+  return s.kind === 'session' ? s.sessionName === target.sessionName : s.sessionNames.includes(target.sessionName)
+}
+
 export interface UseAttention {
   snapshot: AttentionSnapshot
   ackSession: (project: string, sessionName: string) => void
@@ -153,9 +160,8 @@ export interface UseAttention {
  *  - Interrupts: a newly-seen `interrupt` item fires a toast (visible) or an OS
  *    `new Notification` (hidden) — coalesced per generation, a burst collapsed to
  *    one summary (§10.5).
- *  - Active-viewing guard: when the user is visible && window-focused && attached
- *    to a target session, its interrupt is suppressed and its generation auto-acked
- *    (server records it monotonically; the live dot is unaffected).
+ *  - Active-viewing guard: the session that is open and in front gets no toast, and its
+ *    Ready row is acked. Its read-back is still spoken.
  *
  * @param activeTarget the session the user is attached to + viewing (or null).
  * @param onItemClick  optional routing invoked when an interrupt is clicked.
@@ -182,6 +188,8 @@ export function useAttention(
   // (registered once) always reads the latest without re-subscribing.
   const onClickRef = useRef(onItemClick)
   useEffect(() => { onClickRef.current = onItemClick }, [onItemClick])
+  const targetRef = useRef(activeTarget)
+  useEffect(() => { targetRef.current = activeTarget }, [activeTarget])
   const onSpeakRef = useRef(onSpeak)
   useEffect(() => { onSpeakRef.current = onSpeak }, [onSpeak])
 
@@ -197,19 +205,23 @@ export function useAttention(
 
   /** Fire a toast (visible) or one OS notification (hidden) for a batch of newly
    *  interrupting items. A burst collapses to a single summary (§10.5). */
-  const surfaceInterrupts = useCallback((items: AttentionItem[]) => {
-    if (items.length === 0) return
+  const surfaceInterrupts = useCallback((fresh: AttentionItem[]) => {
+    if (fresh.length === 0) return
     const visible = document.visibilityState === 'visible'
 
     // Voice read-back fires regardless of tab visibility: audio can play in a
     // background tab once the engine is primed, and a hidden tab is exactly when
     // hearing the reply matters most. The visible/hidden split below only governs
     // the VISUAL surface (in-app toast vs OS notification), never the audio.
-    onSpeakRef.current?.(items)
+    onSpeakRef.current?.(fresh)
 
     // This device needs no push for what a page here has shown. A toast is certain;
     // an OS notification reports itself from its `show` event below.
-    if (visible) reportShown(items.map((item) => item.generation))
+    if (visible) reportShown(fresh.map((item) => item.generation))
+
+    // What is in front of the user needs no toast.
+    const items = fresh.filter((item) => !isViewed(item, targetRef.current))
+    if (items.length === 0) return
 
     if (items.length === 1) {
       const item = items[0]
@@ -393,16 +405,10 @@ export function useAttention(
     }
   }, [])
   useEffect(() => {
-    if (!activeTarget) return
-    if (document.visibilityState !== 'visible') return
-    if (typeof document.hasFocus === 'function' && !document.hasFocus()) return
     for (const item of snapshot.ready) {
       if (engagedAcks.current.has(item.generation)) continue
+      if (!isViewed(item, activeTarget)) continue
       const s = item.subject
-      const matches = s.kind === 'session'
-        ? s.project === activeTarget.project && s.sessionName === activeTarget.sessionName
-        : s.project === activeTarget.project && s.sessionNames.includes(activeTarget.sessionName)
-      if (!matches) continue
       engagedAcks.current.add(item.generation)
       if (s.kind === 'session') ackSession(s.project, s.sessionName)
       else ackTask(s.project, s.taskId)
