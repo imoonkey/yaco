@@ -19,7 +19,7 @@ export function appendWorktree(url: string, worktree?: string | null): string {
   return `${url}${sep}worktree=${encodeURIComponent(worktree)}`
 }
 
-async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+export async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${API}${path}`, signal ? { signal } : undefined)
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
@@ -67,7 +67,7 @@ export function useSSETick(sseChannel: string): { tick: number; refresh: () => v
  *  A monotonic sequence counter ensures only the most recent fetch wins,
  *  preventing starvation when rapid SSE signals arrive faster than git
  *  commands complete. */
-function usePolling<T>(fetcher: () => Promise<T>, intervalMs: number, sseChannel?: string): AsyncData<T> & { refresh: () => Promise<void> } {
+export function usePolling<T>(fetcher: () => Promise<T>, intervalMs: number, sseChannel?: string): AsyncData<T> & { refresh: () => Promise<void> } {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [loading, setLoading] = useState(true)

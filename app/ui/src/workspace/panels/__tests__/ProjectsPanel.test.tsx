@@ -45,6 +45,7 @@ function makeProjectsTestEnv(overrides: Partial<WorkspaceEnv> = {}): WorkspaceEn
     reorderProjects: vi.fn(),
     removeProject: vi.fn(),
     addProject: vi.fn(),
+    openSchedules: vi.fn(),
     markAllRead: vi.fn(),
     ...overrides,
   }
@@ -110,8 +111,8 @@ describe('ProjectsPanel body — same DOM as the inline projectListBody', () => 
   })
 })
 
-describe('ProjectsPanel header — same add-project action as the inline projectActions', () => {
-  it('publishes only an "Add project" action (no title/badge/stats override)', () => {
+describe('ProjectsPanel header', () => {
+  it('publishes the schedules and add-project actions', () => {
     const env = makeProjectsTestEnv()
     renderInProjectsEnv(env, <ProjectsPanelHeaderHarness />)
 
@@ -120,6 +121,9 @@ describe('ProjectsPanel header — same add-project action as the inline project
 
     fireEvent.click(addButton)
     expect(env.addProject).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Schedules' }))
+    expect(env.openSchedules).toHaveBeenCalledTimes(1)
   })
 
   it('the header hook returns no dynamic title, badge, or stats', () => {

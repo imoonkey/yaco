@@ -37,6 +37,8 @@ ${YACO_HOME:-~/.yaco}/
     pinned-sessions.json     # per-project ordered session pins
     unread-watermarks.json   # attention ack/clear watermarks (REVIEW + Recent-cleared)
     dismissed-act-generations.json  # per-generation ACT dismiss tombstones (pruned to live)
+  schedules.json             # sessions to start at set times (mode 0600)
+  schedule-runs/<id>/        # the last run of a schedule, <epoch minute>.json, 0700; file 0600
   web-push.json              # VAPID key pair + push subscriptions (mode 0600)
   channels/                  # messaging channel scopes (WhatsApp, WeChat, …)
     <scope>/                 # one directory per channel scope
@@ -149,6 +151,12 @@ A flat string set of dismissed **ACT** generation ids (`{ generations: string[] 
 ### `${YACO_HOME}/web-push.json`
 
 `{ vapid: { publicKey, privateKey }, subscriptions: [{ endpoint, keys }] }`, mode 0600, written by temp file + rename (`server/src/lib/web-push/store.ts`). The key pair is made at the first use and then kept: every subscription is bound to it. A file that is not valid is an error, and the server never replaces it. At most 20 subscriptions; a new one removes the oldest. To start again, stop the server and delete the file, then turn push on again on each device.
+
+### `${YACO_HOME}/schedules.json` and `schedule-runs/`
+
+`schedules.json` is an array of `{id, name, project, provider, prompt, cron, enabled}`. The server reads it for each use and replaces it in one step. A file that it cannot read is an error, and the server does not write over it.
+
+`schedule-runs/<id>/<epoch minute>.json` is the last run. The server creates the file, empty, before the start, with a flag that fails when the file exists: that is the claim of the minute. The result (`project`, `session`, `createdAt`, or `error`) then goes into it, and `skippedAt` later. The files of older runs are deleted at the claim. -> See: [../ui/schedules.md](../ui/schedules.md)
 
 ## In-Browser State
 

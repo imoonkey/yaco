@@ -15,6 +15,8 @@ export {
   webPushFile,
   shellSessionsDir,
   uploadsDir,
+  schedulesFile,
+  scheduleRunsDir,
   channelsDir,
   channelScopeDir,
   projectEventsFile,

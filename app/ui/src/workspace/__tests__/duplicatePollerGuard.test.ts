@@ -114,6 +114,7 @@ function workspaceProps() {
     onProjectReorder: () => {},
     onProjectRemove: () => {},
     onAddProject: () => {},
+    onOpenSchedules: () => {},
     onMarkAllRead: () => {},
     ackSession: () => {},
     voice,

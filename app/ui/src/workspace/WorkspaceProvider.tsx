@@ -70,6 +70,7 @@ export type WorkspaceProviderProps = {
   onProjectReorder: (fromName: string, toName: string) => void
   onProjectRemove: (project: Project) => void
   onAddProject: () => void
+  onOpenSchedules: () => void
   onMarkAllRead: (projectName: string) => void
   /** Ack one session's REVIEW watermark (from useAttention) — threaded to the
    *  sessions resource so a parent's "Mark subtree read" can fan acks out. */
@@ -114,7 +115,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     projectName, projectPath, worktree, worktrees, activeWorktree, onWorktreeSelect,
     projects, activeProject, badgesByProject, badgesBySession, readySessionKeys,
     attentionTaskIds, projectSessionCounts,
-    onProjectSelect, onProjectReorder, onProjectRemove, onAddProject, onMarkAllRead,
+    onProjectSelect, onProjectReorder, onProjectRemove, onAddProject, onOpenSchedules, onMarkAllRead,
     ackSession, onVisibilityReport,
     attachIntent, clearAttachIntent, notificationBell, usageIndicator, children,
   } = props
@@ -807,13 +808,14 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     reorderProjects: onProjectReorder,
     removeProject: onProjectRemove,
     addProject: onAddProject,
+    openSchedules: onOpenSchedules,
     markAllRead: onMarkAllRead,
   }), [
     projectName, projectPath, worktree, effectivePath, isMobile, isLandscape, isTouch,
     projects, activeProject, worktrees, activeWorktree, badgesByProject, badgesBySession,
     readySessionKeys, attentionTaskIds, projectSessionCounts, notificationBell, usageIndicator,
     onProjectSelect, onWorktreeSelect,
-    onProjectReorder, onProjectRemove, onAddProject, onMarkAllRead,
+    onProjectReorder, onProjectRemove, onAddProject, onOpenSchedules, onMarkAllRead,
   ])
 
   const selection = useMemo<WorkspaceSelection>(() => ({
