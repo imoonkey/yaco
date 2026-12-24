@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest'
 import { execFileSync } from 'child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from 'fs'
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -18,6 +18,32 @@ const { gitRoutes } = await import('../git')
 function baseline(path: string) {
   return gitRoutes.request(`/p/baseline?path=${encodeURIComponent(path)}`)
 }
+
+it('runs no program that a folder of the repository names', async () => {
+  // Plain files in the layout of a git directory: git takes the folder for a repository.
+  const root = mkdtempSync(join(tmpdir(), 'baseline-layout-'))
+  repo = root
+  const folder = join(root, 'docs')
+  for (const dir of ['objects', 'refs/heads']) mkdirSync(join(folder, dir), { recursive: true })
+  writeFileSync(join(folder, 'HEAD'), 'ref: refs/heads/main\n')
+  writeFileSync(join(folder, 'refs/heads/main'), `${'1'.repeat(40)}\n`)
+  writeFileSync(join(folder, 'program.sh'), `#!/bin/sh\ntouch '${join(root, 'ran')}'\nexit 1\n`, { mode: 0o755 })
+  writeFileSync(join(folder, 'config'), `[core]
+repositoryformatversion = 1
+bare = false
+worktree = .
+[extensions]
+partialClone = origin
+[remote "origin"]
+url = ${root}
+promisor = true
+uploadpack = ${join(folder, 'program.sh')}
+`)
+  execFileSync('git', ['init', '-q'], { cwd: root })
+
+  expect(await (await baseline('docs/config')).json()).toEqual({ content: '', exists: false })
+  expect(existsSync(join(root, 'ran'))).toBe(false)
+})
 
 describe('GET /:project/baseline — real git, symlinks', () => {
   beforeAll(() => {
