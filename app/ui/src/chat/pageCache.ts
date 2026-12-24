@@ -11,6 +11,7 @@ const KEPT_READING_ITEMS = 1000
 
 /** The closed chats that hold a page, the last closed at the end. */
 let closed: ChatOwner[] = []
+const open = new Set<ChatOwner>()
 
 /** The newest items of `page`, and all from the record at `from`. It is cut between two log
  *  records: `start` is then the start of a line, where an older page can end. */
@@ -31,7 +32,8 @@ function keptPart(page: Transcript, place: ReadingPlace | null): Pick<ChatSessio
 /** Bring the closed chats down to what they may keep. The page of one that a sent message
  *  waits on stays whole, so call this also when a message can have ended behind a closed chat. */
 export function trimClosedPages(): void {
-  const settled = closed.filter(owner => getChatSession(owner.name).sent.length === 0)
+  const openNames = new Set([...open].map(owner => owner.name)) // A rename can give a closed chat the name of an open one.
+  const settled = closed.filter(({ name }) => !openNames.has(name) && getChatSession(name).sent.length === 0)
   const dropped = settled.slice(0, -KEPT_CHATS)
   for (const owner of settled) {
     if (dropped.includes(owner)) updateChatSession(owner.name, () => ({ page: null, place: null }))
@@ -44,7 +46,9 @@ export function trimClosedPages(): void {
 export function holdPage(handle: string): () => void {
   const owner = chatOwner(handle)
   closed = closed.filter(other => other.name !== handle)
+  open.add(owner)
   return () => {
+    open.delete(owner)
     closed = [...closed.filter(other => other.name !== owner.name), owner]
     trimClosedPages()
   }

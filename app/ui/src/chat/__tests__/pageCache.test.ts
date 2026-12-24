@@ -97,4 +97,12 @@ describe('holdPage', () => {
     for (const handle of chats.slice(1, 11)) visit(handle)()
     expect(page('renamed')).toBeNull()
   })
+  it('a closed chat that takes the name of an open one does not drop its page', () => {
+    visit('s-0')()
+    const release = visit('open')
+    renameChatSessions(new Map([['s-0', 'open']]), new Map())
+    for (const handle of chats.slice(1)) visit(handle)()
+    expect(page('open')?.items).toHaveLength(100)
+    release()
+  })
 })
