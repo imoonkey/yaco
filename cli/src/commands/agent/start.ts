@@ -262,9 +262,10 @@ export function deriveSessionLineage(
   const parent = env["YACO_AGENT_HANDLE"]?.trim();
   if (parent && isValidSessionHandle(parent)) {
     // The inherited handle can be that of another session now, so it proves no parent.
-    const caller = callingAgent({ env })?.handle;
-    const parentCreatedAt = caller ? readState(caller)?.createdAt : undefined;
-    return { spawnedBy: "agent", parentSession: caller ?? resolveRenamedHandle(parent), ...(parentCreatedAt && { parentCreatedAt }) };
+    const caller = callingAgent({ env });
+    return caller && caller !== "unknown"
+      ? { spawnedBy: "agent", parentSession: caller.handle, parentCreatedAt: caller.createdAt }
+      : { spawnedBy: "agent", parentSession: resolveRenamedHandle(parent) };
   }
   if (env["YACO_AGENT_SPAWNED_BY"] === "user:web") {
     return { spawnedBy: "user:web" };

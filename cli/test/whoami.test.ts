@@ -140,11 +140,13 @@ describe("resolveWhoamiMatch", () => {
     it("is the process of an agent, also with no id, and a shell of a person is not", () => {
       const shell = [{ pid: 300, ppid: 1, args: "bash" }];
       const call = (env: Record<string, string>, processes: WhoamiProcessInfo[]) => callingAgent({ env, processes, currentPid: 300, states: [other] });
-      expect(call({}, daemonOf(100, DAEMON))).toEqual({ handle: null });
-      expect(call({ CODEX_THREAD_ID: "x" }, shell)).toEqual({ handle: null });
-      expect(call({ CODEX_THREAD_ID: "other-id" }, shell)).toEqual({ handle: "other" });
+      expect(call({}, daemonOf(100, DAEMON))).toBe("unknown");
+      expect(call({ CODEX_THREAD_ID: "x" }, shell)).toBe("unknown");
+      expect(call({ CODEX_THREAD_ID: "other-id" }, shell)).toEqual({ handle: "other", createdAt: other.createdAt });
       expect(call({}, shell)).toBeNull();
-      expect(call({}, [])).toEqual({ handle: null }); // The processes could not be read.
+      // The processes could not be read, so the id can be that of who started a daemon.
+      expect(call({}, [])).toBe("unknown");
+      expect(call({ CLAUDE_CODE_SESSION_ID: "other-id" }, [])).toBe("unknown");
     });
 
     it("gives a new id to the pane when the session has its own process", () => {

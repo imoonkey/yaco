@@ -189,21 +189,20 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   return null;
 }
 
-/** The agent that runs a command. The handle is null when no session of yaco holds it, or
- *  when it is not known which one does. */
-export interface CallingAgent {
-  handle: string | null;
-}
+/** The session that runs a command, at one moment: another one can take its handle later. */
+export type CallingAgent = Pick<SessionState, "handle" | "createdAt"> | "unknown";
 
-/** The agent that runs this process, or null for a person. When the ancestors cannot be
- *  read, nothing says that it is a person. */
+/** The agent that runs this process, or null for a person. It is `unknown` when no session
+ *  of yaco holds it, and when the ancestors cannot be read: then a pane or an id can be
+ *  those of the agent that started a Codex app-server. */
 export function callingAgent(options: Pick<ResolveWhoamiOptions, "env" | "currentPid" | "states" | "processes"> = {}): CallingAgent | null {
-  const { env = process.env, currentPid = process.pid, processes = readProcesses() } = options;
-  const match = resolveWhoamiMatch({ ...options, env, currentPid, processes });
-  if (match) return { handle: match.handle };
+  const { env = process.env, currentPid = process.pid, processes = readProcesses(), states = readStates() } = options;
+  if (!processes.some(({ pid }) => pid === currentPid)) return "unknown";
+  const match = resolveWhoamiMatch({ env, currentPid, processes, states });
+  const session = states.find(({ handle }) => handle === match?.handle);
+  if (session) return { handle: session.handle, createdAt: session.createdAt };
   const distances = ancestorDistances(processes, currentPid);
   const isAgent = sessionIdEnvKeys(false).some((key) => Boolean(env[key]?.trim()))
-    || !processes.some(({ pid }) => pid === currentPid)
     || processes.some(({ pid, args }) => distances.has(pid) && CODEX_APP_SERVER.test(args ?? ""));
-  return isAgent ? { handle: null } : null;
+  return isAgent ? "unknown" : null;
 }

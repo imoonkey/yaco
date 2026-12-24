@@ -316,11 +316,22 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
       expect(recorded("keys")).toEqual([]);
     });
 
-    it("reaches no dialog when the processes cannot be read", async () => {
-      rmSync(at("w-1.json"));
+    it("does not reach the dialog when another session gets the handle of the sender in the wait for the lock", async () => {
+      from("w-1", "2026-12-21T00:00:00.000Z");
+      blockedChildOf("w-1");
+      const other = await acquireLock(at(".send-worker"));
+      const waiting = sendExclusive("worker", "Done.");
+      from("w-1");
+      other.release();
+      await expect(waiting).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual([]);
+    });
+
+    it("reaches no dialog when the processes cannot be read, also with the id of the parent", async () => {
+      vi.stubEnv("CLAUDE_CODE_SESSION_ID", "w-1");
       writeFileSync(at("ps"), "#!/bin/sh\nexit 1\n");
       chmodSync(at("ps"), 0o755);
-      blockedChildOf();
+      blockedChildOf("w-1");
       await expect(sendExclusive("worker", "Done.")).rejects.toEqual(CONFLICT);
       expect(recorded("keys")).toEqual([]);
     });

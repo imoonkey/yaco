@@ -23,9 +23,8 @@ const sender = (): CallingAgent | null =>
   process.env["YACO_AGENT_SPAWNED_BY"] === "user:web" ? null : callingAgent();
 
 /** The very session that started the child, not a later one of that name. */
-const isParent = ({ handle }: CallingAgent, child: SessionState): boolean =>
-  handle !== null && handle === child.parentSession
-  && child.parentCreatedAt !== undefined && readState(handle)?.createdAt === child.parentCreatedAt;
+const isParent = (caller: CallingAgent, child: SessionState): boolean =>
+  caller !== "unknown" && caller.handle === child.parentSession && caller.createdAt === child.parentCreatedAt;
 
 const isReady = (status: SessionStatus) => status === "idle" || status === "processing";
 const isNotBlocked = (status: SessionStatus) => status !== "blocked";
@@ -55,7 +54,7 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   const accepts = mustBeReady ? isReady : isNotBlocked;
   const before = answers ? now : assertInputOpen(target, { accepts, empty: true });
 
-  const marked = from === null || answers || isSlashCommand(message) ? message : markAgentMessage({ from: from.handle ?? "unknown-agent", text: message });
+  const marked = from === null || answers || isSlashCommand(message) ? message : markAgentMessage({ from: from === "unknown" ? "unknown-agent" : from.handle, text: message });
   // A space keeps the first path from the last word, and closes a popup too.
   const text = images.length > 0 ? `${marked} ` : answers ? marked : closePopup(marked, target.provider);
   const typedMarks = imageMarks(message);
