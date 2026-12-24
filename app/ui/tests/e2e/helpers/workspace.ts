@@ -617,6 +617,7 @@ export interface SeedSessionOpts {
   blockReason?: 'permission' | 'question' | 'trust'
   spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
   parentSession?: string
+  userAt?: string
   pid?: number
   createdAt?: string
   /** Names the provider log. */
@@ -644,6 +645,7 @@ export function seedSession(opts: SeedSessionOpts): string {
   if (opts.blockReason !== undefined) state.blockReason = opts.blockReason
   if (opts.spawnedBy !== undefined) state.spawnedBy = opts.spawnedBy
   if (opts.parentSession !== undefined) state.parentSession = opts.parentSession
+  if (opts.userAt !== undefined) state.userAt = opts.userAt
   if (opts.notice !== undefined) state.notice = opts.notice
   writeFileSync(join(dir, `${opts.handle}.json`), JSON.stringify(state, null, 2))
   return opts.handle
@@ -653,7 +655,7 @@ export function seedSession(opts: SeedSessionOpts): string {
  *  as the engine writes it (id = generation, payload carries sessionName+owner),
  *  so the projector emits an unacked Ready ("Your turn") item. `statusEnteredAt`
  *  MUST match the session's so the live generation and the durable event agree. */
-export function seedSessionIdleEvent(project: string, handle: string, statusEnteredAt: string): void {
+export function seedSessionIdleEvent(project: string, handle: string, statusEnteredAt: string, payload: { userAt?: string; notice?: string } = {}): void {
   const generation = `session_idle:${project}::${handle}:${statusEnteredAt}`
   const event = {
     id: generation,
@@ -661,7 +663,7 @@ export function seedSessionIdleEvent(project: string, handle: string, statusEnte
     kind: 'session_idle',
     projectId: project,
     sessionId: handle,
-    payload: { sessionName: handle, owner: 'OWNED' },
+    payload: { sessionName: handle, owner: 'OWNED', ...payload },
   }
   const file = join(requireEphemeralHome(), 'projects', project, 'events.jsonl')
   mkdirSync(dirname(file), { recursive: true })

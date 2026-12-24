@@ -142,7 +142,7 @@ Monotonic attention ack/clear watermarks (Facet B REVIEW + Recent-cleared). Four
 
 - `projectReadAt` — `Record<project, ms>`: ack a whole project up to a server timestamp.
 - `sessionReadAt` — `Record<"${project}::${session}", ms>`: ack an owned-idle session key.
-- `taskReadAt` — `Record<"${project}::${taskId}", ms>`: ack a `task_done` key.
+- `taskReadAt` — `Record<"${project}::${taskId}", ms>`: ack a `task_done` key. The projector does not read it: a `task_done` is only in Recent.
 - `recentClearedAt` — `Record<project, ms>`: hide read/resolved/FYI Recent rows with `tsMs ≤` this.
 
 A REVIEW generation is **unread** iff `gen.tsMs > max(projectReadAt[project], keyReadAt[scopeKey])`. Every write goes through `mergeUnreadWatermarks`, which merges **monotonic-max** (a lower or clock-skewed incoming value never lowers the stored one). Timestamps are **server-stamped** — the client never sends `Date.now()`; ack derives the cutoff server-side and clamps to now. Mutex-protected writes via `server/src/lib/ui-state.ts`.

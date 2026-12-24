@@ -521,7 +521,7 @@ describe('attention SSE push', () => {
   it('pushes the live part with no Recent rows, equal to GET /feed?limit=0', async () => {
     const done = { ...recentRow(500), type: 'task_done' as const, subject: { kind: 'task' as const, project: 'proj', taskId: 'T1', sessionNames: [] } }
     const old = { ...done, tsMs: 1, generation: 'task_done:proj::T0:1', subject: { ...done.subject, taskId: 'T0' } }
-    // T1 is row 50 of Recent and T0 is row 51.
+    // Both tasks count for the "done" chip, also T0, which is not on the first page.
     const rows = [...Array.from({ length: 49 }, (_, i) => recentRow(1000 * (i + 1))), done, old]
     snapshot.value = { ...emptySnapshot(), ready: [recentRow(8000, 'ready-one')], recent: rows }
     const pushes: string[] = []
@@ -535,7 +535,7 @@ describe('attention SSE push', () => {
 
     expect(pushes).toHaveLength(1)
     const body = JSON.parse(pushes[0]!)
-    expect(body).toMatchObject({ recent: [], nextBefore: null, recentDone: [{ project: 'proj', taskId: 'T1' }] })
+    expect(body).toMatchObject({ recent: [], nextBefore: null, recentDone: [{ project: 'proj', taskId: 'T1' }, { project: 'proj', taskId: 'T0' }] })
     expect(body.ready).toHaveLength(1)
     expect(await (await attentionRoutes.request('/feed?limit=0')).json()).toEqual(body)
   })

@@ -170,7 +170,7 @@ Pure, server-owned **projector** (spec §2.1, §4.1) — no fs/clock/SSE; never 
 
 **Exports**: `projectAttention()`, `openAndReviewGenerations()`, `ownerClass()`, `sessionGenerationId()`, `taskGenerationId()`, and the `AttentionItem`/`AttentionSnapshot`/`LiveSession`/`LiveTask`/`Watermarks` types
 
-- ACT (`needsYou`) derived live from current status (no stored open/resolved flag); REVIEW (`ready`) = unacked `handoff` vs the monotonic watermark, newest-idle-per-session superseded in the projector; Recent hides rows `tsMs ≤ recentClearedAt`.
+- ACT (`needsYou`) derived live from current status (no stored open/resolved flag); REVIEW (`ready`) = at most one unread row for each session of the user (→ [notifications.md](../ui/notifications.md#what-the-user-sees)); `task_done` is only in Recent; Recent hides rows `tsMs ≤ recentClearedAt`.
 - `ownerClass`: `spawnedBy='user:*'` or pinned → OWNED; `agent` → DELEGATED; unknown → OWNED (fail-safe). Badge precedence red→orange→yellow.
 
 ### attention-runtime.ts
@@ -179,7 +179,7 @@ Wires the pure `AttentionEngine` to real fs readers + the SSE push, and serves c
 
 **Exports**: `currentAttentionSnapshot()`, `startAttentionEngine()`, `stopAttentionEngine()`, `notifyAttention{Session,Task,Pin,Watermark}Change()`
 
-- Readers: `readAllSessionsFromStateFiles` (hot state-file read carrying `crashed`/`statusEnteredAt`/`exitCode`/`spawnedBy`, **not** the CLI reconcile path), per-project `loadTaskStore` (excluding the historical `archive` workset), `getPinnedSessions`, `getUnreadWatermarks`.
+- Readers: `readAllSessionsFromStateFiles` (hot state-file read carrying `crashed`/`statusEnteredAt`/`exitCode`/`spawnedBy`, **not** the CLI reconcile path), per-project `loadTaskStore` (excluding the historical `archive` workset), `getAllPinnedSessions`, `getUnreadWatermarks`.
 - One read of the task files serves all passes for 5 s. `notifyAttentionTaskChange()` (a task file or `projects.json` changed) drops it, starts a pass, and does both again 100 ms later, because the watcher drops a second change of a file within 50 ms. A change without a signal shows at the first pass after the 5 s, at the latest the 60 s tick.
 - `currentAttentionSnapshot()` reuses those readers + per-project `readEvents` and calls the pure `projectAttention` for `GET /attention/feed` cold mounts.
 

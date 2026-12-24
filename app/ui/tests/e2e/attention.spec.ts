@@ -185,6 +185,34 @@ test.describe('Attention surfaces', () => {
     await expect(row).not.toContainText(`${project.name} / ${handle} — ${question}`)
   })
 
+  test('an unread answer stays while the session works, and the text of an idle session waits for its agents', async ({ page, request }) => {
+    const project = await fixture(request)
+    const run = Date.now()
+    const at = (minutesAgo: number) => new Date(run - minutesAgo * 60_000).toISOString()
+    const seed = (handle: string, status: 'idle' | 'processing', enteredAt: string, parentSession?: string) => seedSession({
+      handle, sessionPath: project.path, status, statusEnteredAt: enteredAt, userAt: at(9),
+      ...(parentSession ? { spawnedBy: 'agent' as const, parentSession } : { spawnedBy: 'user:web' as const }),
+    })
+    const [works, waits, over] = [`works-${run}`, `waits-${run}`, `over-${run}`]
+    seed(works, 'processing', at(2))
+    seedSessionIdleEvent(project.name, works, at(5), { userAt: at(9), notice: 'The answer.' })
+    // The answer, then a report. One has an agent that still works, the other one does not.
+    for (const handle of [waits, over]) {
+      seed(handle, 'idle', at(3))
+      seedSessionIdleEvent(project.name, handle, at(8), { userAt: at(9), notice: 'Started.' })
+      seedSessionIdleEvent(project.name, handle, at(3), { userAt: at(9), notice: 'A report.' })
+    }
+    seed(`agent-${run}`, 'processing', at(4), waits)
+    seed(`rests-${run}`, 'idle', at(4), over)
+
+    await loadProject(page, project)
+    await page.getByRole('button', { name: 'Notifications', exact: true }).click()
+    const rows = page.locator('.rounded-xl.w-\\[340px\\] div.cursor-pointer')
+    await expect(rows.filter({ hasText: works }).first()).toContainText('Replied — The answer.')
+    await expect(rows.filter({ hasText: over }).first()).toContainText('Your turn — A report.')
+    await expect(rows.filter({ hasText: waits }).first()).toContainText('Replied — Started.')
+  })
+
   test('an owned-idle leaf shows the "your turn" chip; a delegated-idle leaf does not', async ({ page, request }) => {
     const project = await fixture(request)
     const enteredAt = new Date().toISOString()

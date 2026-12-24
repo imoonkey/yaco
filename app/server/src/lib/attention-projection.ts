@@ -72,7 +72,7 @@ export interface AttentionBadge {
 export interface AttentionSnapshot {
   /** Open `critical` + `action` items (red/orange) — bell "Needs you" section. */
   needsYou: AttentionItem[]
-  /** Unacked `handoff` items (amber) — bell "Ready" section. */
+  /** At most one unread row for each session of the user (amber) — bell "Ready" section. */
   ready: AttentionItem[]
   /** Read/resolved/FYI history rows, newest first — bell "Recent" section. */
   recent: AttentionItem[]
@@ -102,6 +102,8 @@ export interface LiveSession {
   idleReason?: 'interrupted'
   spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
   parentSession?: string
+  /** ISO time of the last message of the user. Absent: none since the state file has it. */
+  userAt?: string
   /** Set when the session is `blocked` only for the user: it asked, and goes on with the
    *  work that it began then. */
   workingSince?: string
@@ -127,7 +129,6 @@ export interface LiveTask {
 export interface Watermarks {
   projectReadAt: Record<string, number>
   sessionReadAt: Record<string, number>
-  taskReadAt?: Record<string, number>
   recentClearedAt?: Record<string, number>
 }
 
@@ -239,8 +240,9 @@ function worseColor(a: BadgeColor, b: BadgeColor): BadgeColor {
   return TIER_RANK[a] >= TIER_RANK[b] ? a : b
 }
 
-/** What an edge event keeps of its subject. */
-export interface EdgeMeta { exitCode?: number; blockReason?: string; agents?: string[]; owner?: OwnerClass; notice?: string }
+/** What an edge event keeps of its subject. `finished`: the session was idle before, and its
+ *  last agent ended then. */
+export interface EdgeMeta { exitCode?: number; blockReason?: string; agents?: string[]; owner?: OwnerClass; notice?: string; userAt?: string; finished?: true }
 
 /** events.jsonl carries a single `id` per generation; `payload` may carry the
  *  fields we need for a history-only row. The engine writes a known payload
@@ -257,6 +259,8 @@ function metaOf(event: YacoEvent): EventMeta {
     blockReason: typeof p.blockReason === 'string' ? p.blockReason : undefined,
     owner: p.owner === 'OWNED' || p.owner === 'DELEGATED' ? p.owner : undefined,
     notice: typeof p.notice === 'string' && p.notice ? p.notice : undefined,
+    userAt: typeof p.userAt === 'string' ? p.userAt : undefined,
+    finished: p.finished === true ? true : undefined,
   }
 }
 
@@ -436,116 +440,114 @@ function classifyAct(
   })
 }
 
-// ── REVIEW projection (unread ⟺ gen.tsMs > max(watermarks); spec §5.3) ──────
+// ── REVIEW projection: one row for each session of the user ─────────────────
 
-/** Latest idle generation per session, plus task_done generations, from the
- *  durable event log. Older idle generations stay in history (supersede, §M12).
- *  Returns only the unacked (Ready) items; acked + FYI rows come from history. */
-function buildReview(input: ProjectionInput, live: LiveIndex): AttentionItem[] {
-  const { projectReadAt, sessionReadAt, taskReadAt = {} } = input.watermarks
+/** An unread row goes to Recent after this time. */
+const READY_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
 
-  // Newest idle generation per (project, session).
-  const latestIdleByKey = new Map<string, YacoEvent>()
-  const taskDoneEvents: YacoEvent[] = []
-  for (const ev of input.events) {
-    if (ev.kind === 'session_idle') {
-      const m = metaOf(ev)
-      if (!m.sessionName) continue
-      const key = liveKey(ev.projectId, m.sessionName)
-      const prev = latestIdleByKey.get(key)
-      if (!prev || tsMsOf(ev) > tsMsOf(prev)) latestIdleByKey.set(key, ev)
-    } else if (ev.kind === 'task_done') {
-      taskDoneEvents.push(ev)
+/** The end of the closing message holds a question. */
+const asks = (notice: string | undefined): boolean => /[?？]/.test(notice?.trimEnd().slice(-200) ?? '')
+
+/** The idle edges of each session, oldest first, by `liveKey`. */
+function idleEdges(events: readonly YacoEvent[]): Map<string, YacoEvent[]> {
+  const byKey = new Map<string, YacoEvent[]>()
+  for (const ev of events) {
+    if (ev.kind !== 'session_idle') continue
+    const { sessionName } = metaOf(ev)
+    if (!sessionName) continue
+    const key = liveKey(ev.projectId, sessionName)
+    const edges = byKey.get(key)
+    if (edges) edges.push(ev)
+    else byKey.set(key, [ev])
+  }
+  for (const edges of byKey.values()) edges.sort((a, b) => tsMsOf(a) - tsMsOf(b))
+  return byKey
+}
+
+/** The edges that tell the user something: the first one after each message of the user, which
+ *  is the answer, one that ends with a question, and the end of the last agent. */
+function newsOf(edges: YacoEvent[]): YacoEvent[] {
+  const answered = new Set<string>()
+  return edges.filter((ev) => {
+    const { userAt, notice, finished } = metaOf(ev)
+    const isAnswer = userAt !== undefined && !answered.has(userAt)
+    if (userAt !== undefined) answered.add(userAt)
+    return isAnswer || finished || asks(notice)
+  })
+}
+
+export const newsGenerations = (events: YacoEvent[]): Set<string> =>
+  new Set([...idleEdges(events).values()].flatMap(newsOf).map((ev) => ev.id))
+
+/** What a session keeps under a new name: its first and its last news since `userAt`. */
+export function newsToKeep(events: readonly YacoEvent[], { project, name, userAt }: Pick<LiveSession, 'project' | 'name' | 'userAt'>): YacoEvent[] {
+  const news = newsOf(idleEdges(events).get(liveKey(project, name)) ?? []).filter((ev) => userAt !== undefined && metaOf(ev).userAt === userAt)
+  return news.filter((_, i) => i === 0 || i === news.length - 1)
+}
+
+/** When the last session below `name` ended its work: 0 when there is none, `null` while one
+ *  works or waits for an answer. A handle is unique over all projects. */
+export function workBelowEndedAt(name: string, sessions: LiveSession[]): number | null {
+  let endedAt = 0
+  const below = new Set([name])
+  // The set grows while it is read, so this goes down the whole tree.
+  for (const parent of below) {
+    for (const s of sessions) {
+      if (s.parentSession !== parent || below.has(s.name)) continue
+      if (s.status !== 'idle' && s.status !== 'crashed') return null
+      below.add(s.name)
+      endedAt = Math.max(endedAt, Date.parse(s.statusEnteredAt ?? '') || 0)
     }
   }
+  return endedAt
+}
 
-  // task_done suppresses bound session_idle in the same handoff window (spec §8):
-  // a task_done whose bound agents include a session masks that session's idle —
-  // but only when the done is the same-or-later edge (tsMs(done) >= tsMs(idle)).
-  // An OLDER task_done (before the idle) is a stale completion that must NOT mask
-  // a newer "your turn" idle, which is a fresh handoff back to the owner.
-  const suppressedIdleGenerations = new Set<string>()
-  for (const ev of taskDoneEvents) {
-    const agents = metaOf(ev).agents ?? []
-    for (const a of agents) {
-      const idle = latestIdleByKey.get(liveKey(ev.projectId, a))
-      if (idle && tsMsOf(ev) >= tsMsOf(idle)) suppressedIdleGenerations.add(idle.id)
-    }
-  }
-
+/** The unread row of each session of the user: its last text when the session is idle with no
+ *  work below it, else the last news since the message of the user. */
+function buildReview(input: ProjectionInput): AttentionItem[] {
+  const { projectReadAt, sessionReadAt } = input.watermarks
+  const edgesByKey = idleEdges(input.events)
   const ready: AttentionItem[] = []
-
-  // Unread iff the generation ts is above BOTH the project and the key
-  // watermark (max-merge, spec §5.3). Acked REVIEW falls to history, which
-  // `buildHistory` rebuilds from the raw events.
-  const pushReview = (item: AttentionItem, keyReadAt: number) => {
-    const proj = item.subject.project
-    const watermark = Math.max(projectReadAt[proj] ?? 0, keyReadAt)
-    if (item.tsMs > watermark) ready.push(item)
-  }
-
-  // Owned-idle REVIEW (delegated idle is FYI → handled in history).
-  for (const ev of latestIdleByKey.values()) {
-    if (suppressedIdleGenerations.has(ev.id)) continue
-    const m = metaOf(ev)
-    const name = m.sessionName!
-    const liveSession = live.sessionByKey.get(liveKey(ev.projectId, name))
-    // F1: "Your turn" is gated on the session being CURRENTLY idle AND this being
-    // the session's CURRENT idle generation. A session that resumed
-    // (processing/blocked/crashed/starting), is gone, or re-entered idle before
-    // the engine recorded the new edge (so the latest idle EVENT is stale) has no
-    // live Ready item — it stays in Recent (buildHistory); the matching event
-    // surfaces it once appended.
-    if (liveSession?.status !== 'idle' || !liveSession.statusEnteredAt) continue
-    if (!idleNotifiable(liveSession)) continue
-    if (ev.id !== sessionGenerationId('session_idle', ev.projectId, name, liveSession.statusEnteredAt)) continue
-    const pinned = isPinned(input.pins, ev.projectId, name)
-    // Owner is computed at projection time (pin reclassifies).
-    const owner = ownerClass(liveSession, pinned)
-    if (owner !== 'OWNED') continue // delegated idle is FYI, never REVIEW
-    const item: AttentionItem = {
+  for (const s of input.sessions) {
+    if (s.status === 'blocked' || s.status === 'crashed') continue // It has a row in "Needs you".
+    if (ownerClass(s, isPinned(input.pins, s.project, s.name)) !== 'OWNED') continue
+    const key = liveKey(s.project, s.name)
+    const edges = edgesByKey.get(key) ?? []
+    const current = s.status === 'idle' && idleNotifiable(s) && s.statusEnteredAt
+      ? edges.find((ev) => ev.id === sessionGenerationId('session_idle', s.project, s.name, s.statusEnteredAt!))
+      : undefined
+    const isOver = current !== undefined && workBelowEndedAt(s.name, input.sessions) !== null
+    const finished = current && edges.findLast((edge) => metaOf(edge).finished && tsMsOf(edge) > tsMsOf(current))
+    const ev = isOver ? finished ?? current : newsOf(edges).findLast((news) =>
+      news === current || (s.userAt !== undefined && news.ts >= s.userAt && news.id !== interruptedIdleGeneration(s)))
+    if (!ev) continue
+    const tsMs = tsMsOf(ev)
+    if (tsMs <= Math.max(projectReadAt[s.project] ?? 0, sessionReadAt[key] ?? 0)) continue
+    if (input.nowMs - tsMs > READY_MAX_AGE_MS) continue
+    ready.push({
       generation: ev.id,
       type: 'session_idle',
       tier: 'handoff',
       group: 'ready',
-      subject: { kind: 'session', project: ev.projectId, sessionName: name },
-      title: 'Your turn',
-      message: noticeText(m.notice),
-      tsMs: tsMsOf(ev),
+      subject: { kind: 'session', project: s.project, sessionName: s.name },
+      title: ev === finished ? 'Agents finished' : ev === current ? 'Your turn' : 'Replied',
+      message: noticeText(metaOf(ev).notice),
+      tsMs,
       count: 1,
       interrupt: false,
-    }
-    pushReview(item, sessionReadAt[`${ev.projectId}::${name}`] ?? 0)
+    })
   }
-
-  // task_done REVIEW — newest generation per (project, task).
-  const latestDoneByKey = new Map<string, YacoEvent>()
-  for (const ev of taskDoneEvents) {
-    const taskId = metaOf(ev).taskId
-    if (!taskId) continue
-    const key = liveKey(ev.projectId, taskId)
-    const prev = latestDoneByKey.get(key)
-    if (!prev || tsMsOf(ev) > tsMsOf(prev)) latestDoneByKey.set(key, ev)
-  }
-  for (const ev of latestDoneByKey.values()) {
-    const m = metaOf(ev)
-    const taskId = m.taskId!
-    const item: AttentionItem = {
-      generation: ev.id,
-      type: 'task_done',
-      tier: 'handoff',
-      group: 'ready',
-      subject: { kind: 'task', project: ev.projectId, taskId, sessionNames: m.agents ?? [] },
-      title: `Task done: ${taskId}`,
-      message: noticeText(m.notice),
-      tsMs: tsMsOf(ev),
-      count: 1,
-      interrupt: false,
-    }
-    pushReview(item, taskReadAt[`${ev.projectId}::${taskId}`] ?? 0)
-  }
-
   return ready
+}
+
+/** By project, the oldest wait first: of the projects, and in each. */
+function byWait(items: AttentionItem[]): AttentionItem[] {
+  const oldest = new Map<string, number>()
+  for (const { subject: { project }, tsMs } of items) oldest.set(project, Math.min(oldest.get(project) ?? Infinity, tsMs))
+  return [...items].sort((a, b) => {
+    const [p, q] = [a.subject.project, b.subject.project]
+    return oldest.get(p)! - oldest.get(q)! || p.localeCompare(q) || a.tsMs - b.tsMs
+  })
 }
 
 // ── History (Recent) projection (spec §10.1, §5.3 clear) ────────────────────
@@ -716,14 +718,14 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   // Single disposition pass: one classifier per live ACT condition. No dedup fold
   // — every condition is its own independently-dismissible row (design §"No dedup fold").
   const classified = classifyAct(input, live)
-  const needsYou = classified.filter((c) => c.disposition === 'NEEDS_YOU').map((c) => c.item)
+  const needsYou = byWait(classified.filter((c) => c.disposition === 'NEEDS_YOU').map((c) => c.item))
   // Held out of Recent while live: NEEDS_YOU (shown above) ∪ SUPPRESSED (shown
   // nowhere). ACKED is excluded → an acked-live condition shows once in Recent.
   const liveOutOfRecent = new Set(
     classified.filter((c) => c.disposition !== 'ACKED').map((c) => c.item.generation),
   )
 
-  const ready = buildReview(input, live)
+  const ready = byWait(buildReview(input))
   const readyGenerations = new Set(ready.map((i) => i.generation))
 
   const recent = buildHistory(input, live, liveOutOfRecent, readyGenerations)
@@ -775,7 +777,7 @@ export function openAndReviewGenerations(input: ProjectionInput): {
       type,
       generation: sessionGenerationId(type, s.project, s.name, s.statusEnteredAt),
       subject: { kind: 'session', project: s.project, sessionName: s.name },
-      meta: { owner, notice: s.notice },
+      meta: { owner, notice: s.notice, userAt: s.userAt },
       tsMs: Date.parse(s.statusEnteredAt) || 0,
     })
   }
