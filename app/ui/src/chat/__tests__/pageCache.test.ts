@@ -42,9 +42,24 @@ describe('holdPage', () => {
     return release
   }
   beforeEach(() => {
-    for (const handle of chats) updateChatSession(handle, () => ({ sent: [], page: null }))
+    for (const handle of chats) updateChatSession(handle, () => ({ sent: [], page: null, place: null }))
   })
 
+  it('keeps the whole page of a chat that closed away from its end, until 10 others have closed', () => {
+    const [first, ...others] = chats as [string, ...string[]]
+    const release = visit(first)
+    updateChatSession(first, () => ({ place: { epoch: 3, frozen: { end: 9999, sent: [], preview: null }, openRows: new Set(), key: '100:0', top: 0 } }))
+    release()
+    expect(page(first)?.items).toHaveLength(100)
+
+    const releaseLong = holdPage(first)
+    updateChatSession(first, () => ({ page: pageOf(records(501)) }))
+    releaseLong()
+    expect(getChatSession(first).place).toBeNull()
+    expect(page(first)?.items).toHaveLength(60)
+    for (const handle of others) visit(handle)()
+    expect(getChatSession(first)).toMatchObject({ page: null, place: null })
+  })
   it('cuts the page of a closed chat and keeps those of the 10 closed last', () => {
     for (const handle of chats) visit(handle)()
     expect(chats.map(handle => page(handle)?.items.length)).toEqual([undefined, undefined, ...Array<number>(10).fill(60)])

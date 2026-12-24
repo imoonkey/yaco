@@ -18,7 +18,7 @@
 // write path (a `MobilePane`); the provider mirrors that onto `activeDock`. The
 // `MobileDock` ⇄ `MobilePane` conversion is the only place the two vocabularies
 // meet (`mobileDockToPane` for the switch UI, the provider's mirror for writes).
-import { useCallback, useMemo, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Sun, Moon, X, AlertTriangle, FileDiff } from 'lucide-react'
 import { PaneSwitch } from '../components/PaneSwitch'
 import { LandscapeNav } from '../components/LandscapeNav'
@@ -57,15 +57,16 @@ const PANE_OPTIONS: { id: MobilePane; label: string }[] = [
   { id: 'terminal', label: 'Terminal' },
 ]
 
-// Per-browse-panel mobile section chrome, mirroring the legacy mobile slots: the
-// expanded body flexes (projects stays content-sized), a collapsed section is
-// header-only (`shrink-0`). The collapse flag itself comes from the tree leaf, so
+// Per-browse-panel mobile section chrome: an expanded section shares the free height
+// (projects stays content-sized), but keeps its header and about five rows, and the
+// pane scrolls when they do not all fit. A collapsed section is header-only (`shrink-0`). The collapse flag itself comes from the tree leaf, so
 // browse-dock collapse shares one source with the desktop tree.
+const SHARED_SECTION = 'flex-[1_0_160px] min-h-0 flex flex-col'
 const BROWSE_CHROME: Record<string, { expanded: string; body: string }> = {
   projects: { expanded: 'shrink-0 flex flex-col', body: 'shrink-0' },
-  files: { expanded: 'flex-1 min-h-0 flex flex-col', body: 'flex-1 min-h-0 flex flex-col' },
-  changes: { expanded: 'flex-1 min-h-0 flex flex-col', body: 'flex-1 min-h-0 overflow-y-auto py-1' },
-  sessions: { expanded: 'flex-1 min-h-0 flex flex-col', body: 'flex-1 min-h-0 overflow-hidden' },
+  files: { expanded: SHARED_SECTION, body: 'flex-1 min-h-0 flex flex-col' },
+  changes: { expanded: SHARED_SECTION, body: 'flex-1 min-h-0 overflow-y-auto py-1' },
+  sessions: { expanded: SHARED_SECTION, body: 'flex-1 min-h-0 overflow-hidden' },
 }
 
 const COLLAPSED_CONTAINER = 'shrink-0 flex flex-col'
@@ -90,6 +91,7 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
   const commands = useWorkspaceCommands()
   const voice = useWorkspaceVoiceSurface()
   const setMobilePane = commands.actions.setMobilePane
+  const browseTopRef = useRef(0)
   const collapsePanel = commands.collapsePanel
 
   const activeDock = panelLayout.mobile.activeDock
@@ -232,6 +234,7 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
           <div className="flex-1 min-h-0 flex flex-col">
             <ActiveDockPanes
               dock={activeDock}
+              browseTopRef={browseTopRef}
               onBrowseFocus={() => commands.setFocusTarget('explorer')}
               editorInstanceId={editorInstanceId}
               terminalInstanceId={terminalInstanceId}
@@ -251,8 +254,8 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
 // (membership or order) changes what projects here, not just the browse dock. The
 // editor/terminal panels render the ACTIVE GROUP's instance ('' editor ⇒ "No file
 // open"; no terminal ⇒ the idle 'terminal' placeholder).
-function ActiveDockPanes({ dock, onBrowseFocus, editorInstanceId, terminalInstanceId, editorTabStrip }: {
-  dock: MobileDock; onBrowseFocus: () => void; editorInstanceId: string; terminalInstanceId: string | null
+function ActiveDockPanes({ dock, browseTopRef, onBrowseFocus, editorInstanceId, terminalInstanceId, editorTabStrip }: {
+  dock: MobileDock; browseTopRef: RefObject<number>; onBrowseFocus: () => void; editorInstanceId: string; terminalInstanceId: string | null
   editorTabStrip: ReactNode
 }) {
   const instanceOf = (panel: string): string | undefined =>
@@ -261,15 +264,7 @@ function ActiveDockPanes({ dock, onBrowseFocus, editorInstanceId, terminalInstan
     <PanelHost key={panel} id={panel} instanceId={instanceOf(panel)} />
   ))
   if (dock === 'browse') {
-    return (
-      <div
-        className="h-full flex flex-col overflow-y-auto"
-        style={{ backgroundColor: 'var(--sol-bg)' }}
-        onMouseDown={onBrowseFocus}
-      >
-        {panels}
-      </div>
-    )
+    return <BrowsePane topRef={browseTopRef} onFocus={onBrowseFocus}>{panels}</BrowsePane>
   }
   if (dock === 'terminal') {
     return (
@@ -284,6 +279,24 @@ function ActiveDockPanes({ dock, onBrowseFocus, editorInstanceId, terminalInstan
   }
   // tasks: unframed panel owns its chrome — no extra wrapper.
   return <>{panels}</>
+}
+
+/** `topRef` keeps its scroll position while another pane is shown. */
+function BrowsePane({ topRef, onFocus, children }: { topRef: RefObject<number>; onFocus: () => void; children: ReactNode }) {
+  const paneRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => { paneRef.current!.scrollTop = topRef.current }, [topRef])
+  return (
+    <div
+      ref={paneRef}
+      data-testid="mobile-browse"
+      className="h-full flex flex-col overflow-y-auto"
+      style={{ backgroundColor: 'var(--sol-bg)' }}
+      onMouseDown={onFocus}
+      onScroll={e => { if (e.target === e.currentTarget) topRef.current = e.currentTarget.scrollTop }}
+    >
+      {children}
+    </div>
+  )
 }
 
 // Mobile editor tab strip — the active group's editor tabs, switchable + closable.

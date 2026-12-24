@@ -27,6 +27,8 @@ Mobile layout activates when either condition is true:
 
 This prevents modern phones in landscape (width 780–932px, height 375–430px) from crossing the 768px width threshold and getting the desktop multi-panel layout. The 500px height threshold cleanly separates phones (max landscape height ~480px) from tablets (min landscape height ~744px). The App.tsx top bar uses the same `useIsMobile()` hook for conditional rendering.
 
+Both conditions are one media query. With one query for each, a phone that turns would mount the desktop layout for a moment, and lose the scroll positions and the keyboard.
+
 `useIsLandscape()` detects `(orientation: landscape)` to select between portrait and landscape mobile layouts.
 
 ## Pane Switching Model
@@ -53,7 +55,7 @@ Collapsible floating nav (`LandscapeNav` component) to maximize vertical space:
 
 `Browse` | `Editor` | `Tasks` | `Terminal`
 
-Controlled by PaneSwitch component (`MobilePanelProjection` renders the active dock). The `Files` pane stacks the workspace sidebar sections in order: Explorer, Changes, Tasks, Sessions. The `Editor` and `Terminal` panes **project the active instance** of their type across the whole desktop tree (mobile shows one editor and one terminal — the most-recently-focused live instance, even if its desktop group is parked in the right sidebar — with no split/open-beside affordances).
+Controlled by PaneSwitch component (`MobilePanelProjection` renders the active dock). The `Files` pane stacks the workspace sidebar sections in order: Projects, Explorer, Changes, Sessions. The open sections below Projects share the free height, with 160 px at least for each; when that does not fit (many projects, landscape), the pane scrolls. The `Editor` and `Terminal` panes **project the active instance** of their type across the whole desktop tree (mobile shows one editor and one terminal — the most-recently-focused live instance, even if its desktop group is parked in the right sidebar — with no split/open-beside affordances).
 
 The mobile Editor pane owns a single top row: editor tabs scroll horizontally on the left, while the mic and editor view actions stay fixed on the right. The editor body itself only renders breadcrumbs and content. The mobile Terminal pane still renders a single active terminal body, which for an agent session is the [chat view](chat-view.md) unless the user picks the terminal; terminal tabs can exist in the desktop tree, but the Sessions list highlights only the session bound to the currently visible mobile terminal.
 
@@ -63,6 +65,10 @@ The mobile Editor pane owns a single top row: editor tabs scroll horizontally on
 - Opening Tasks (`Meta+Shift+T`) → auto-switches to the `Tasks` pane
 - Selecting or creating a session → auto-switches to `Terminal` (terminal mounts immediately, not gated by API poll)
 - Background data updates never force pane changes
+
+### Places
+
+Only the active pane is mounted. Each pane opens again where the user read it: the editor by its viewport line, a diff by its scroll position, change and open contexts while its text is the same (`places` in `DiffTab.tsx`), Browse by its scroll position, the chat by the block at the top. -> See: [chat-view.md](chat-view.md#scroll)
 
 ## Touch Handling
 
@@ -154,7 +160,7 @@ The resize propagates through the existing pipeline: `#root` shrinks → App `h-
 
 Edge cases:
 - Programmatic focus (`term.focus()` on mount): `focusin` handler only fires after a recent touch on a terminal area (`touchedTerminal` flag), skipping programmatic focus
-- Orientation change: cache invalidated, `fullHeight` reset after 300ms
+- Orientation change: cache invalidated and the override removed; after 300ms `fullHeight` is measured again and the override comes back if the keyboard is still open. Nothing is measured in between, because the page and the visible area change at different times. With an open keyboard the full height is that of the page (`clientHeight`), which iOS does not shrink
 - `<select>` elements: excluded (iOS opens picker wheel, not keyboard)
 - Focus switching between inputs: `focusout` deferred with `setTimeout(0)` to avoid flicker
 - iOS detection: `pointer:coarse` + no `navigator.virtualKeyboard` API (no user agent sniffing)

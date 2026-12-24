@@ -40,6 +40,7 @@ function Harness({ sessions, loaded }: { sessions: AgentSession[]; loaded?: bool
     shownSessions: new Set<string>(),
     focusedSession: '',
     isMobile: false,
+    isTouch: false,
     history: { data: [] as HistorySession[], loading: false, refresh: vi.fn<() => Promise<void>>() },
     projectPath: '/test',
     projectName: 'test',

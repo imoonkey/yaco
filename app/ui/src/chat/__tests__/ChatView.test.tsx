@@ -9,7 +9,7 @@ import { ApiError } from '../../lib/apiError'
 import { ChatView, type ChatViewProps } from '../ChatView'
 import { DEFAULT_WORKSPACE_VOICE } from '../../workspace/context'
 import { dictate } from '../dictation'
-import { getChatSession, updateChatSession } from '../sessionStore'
+import { getChatSession, showChatEnd, updateChatSession } from '../sessionStore'
 import type { LiveTurn } from '../live'
 import type { ChatItem, ChatPage } from '../transcript'
 
@@ -79,7 +79,7 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   })
-  updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, stoppedAt: null, stopping: false, held: null, choices: {}, unsureAnswer: null }))
+  updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, place: null, stoppedAt: null, stopping: false, held: null, choices: {}, unsureAnswer: null }))
   live = null
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
@@ -121,6 +121,29 @@ it('typed text and a reply that is written now do not draw the log again', async
   expect(screen.getByTestId('chat-preview').textContent).toContain('So far')
   expect(input().value).toBe('a')
   expect(drawn).toBe(before)
+})
+
+it('a kept place that is at the end now follows what is new', async () => {
+  const { unmount } = mount()
+  await tick()
+  unmount()
+  const { epoch, end } = getChatSession('a-1').page!
+  updateChatSession('a-1', () => ({ place: { epoch, frozen: { end, sent: [], preview: null }, openRows: new Set(), key: '0:0', top: 0 } }))
+  log = { ...log, items: [...log.items, user(10, 'later')], end: 20 }
+  mount() // Without a layout the list is at its end.
+  await tick()
+  expect(messages().getByText('later')).toBeTruthy()
+})
+
+it('a request for the end reaches an open chat', async () => {
+  mount()
+  await tick()
+  const scroller = screen.getByTestId('chat-scroller')
+  Object.defineProperty(scroller, 'scrollTop', { value: -500, writable: true })
+  fireEvent.scroll(scroller)
+  act(() => showChatEnd('a-1'))
+  await tick()
+  expect(scroller.scrollTop).toBe(0)
 })
 
 describe('session status', () => {

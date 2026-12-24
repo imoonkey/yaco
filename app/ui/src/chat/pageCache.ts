@@ -6,6 +6,8 @@ import { offsetOf, type Transcript } from './transcript'
 /** About one page of the server. */
 const KEPT_ITEMS = 60
 const KEPT_CHATS = 10
+/** Above this a chat opens at its end, also when the user read further up. */
+const KEPT_READING_ITEMS = 500
 
 /** The closed chats that hold a page, the last closed at the end. */
 let closed: string[] = []
@@ -20,13 +22,16 @@ export function newestPart(page: Transcript): Transcript {
   return items.length === page.items.length ? page : { ...page, items, start }
 }
 
-/** Bring the closed chats down to what they may keep. A page that a sent message waits
- *  on stays whole, so call this also when a message can have ended behind a closed chat. */
+/** Bring the closed chats down to what they may keep. The page of a chat that was closed
+ *  away from its end stays whole, up to a limit. So does one that a sent message waits on, so call this also when a message can have ended behind a closed chat. */
 export function trimClosedPages(): void {
   const settled = closed.filter(handle => getChatSession(handle).sent.length === 0)
   const dropped = settled.slice(0, -KEPT_CHATS)
   for (const handle of settled) {
-    updateChatSession(handle, ({ page }) => ({ page: page && !dropped.includes(handle) ? newestPart(page) : null }))
+    if (dropped.includes(handle)) updateChatSession(handle, () => ({ page: null, place: null }))
+    else updateChatSession(handle, ({ page, place }) => (
+      page && !(place && page.items.length <= KEPT_READING_ITEMS) ? { page: newestPart(page), place: null } : {}
+    ))
   }
   closed = closed.filter(handle => !dropped.includes(handle))
 }

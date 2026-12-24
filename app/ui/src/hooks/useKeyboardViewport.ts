@@ -41,6 +41,7 @@ import { useEffect } from 'react'
 // Safe because the hook is called exactly once in App.tsx.
 /** A longer touch is a long press, which iOS uses for its own menu. */
 const TAP_MS = 500
+const ROTATION_MS = 300
 
 let cachedKbHeight: number | null = null
 let cachedOrientation: 'portrait' | 'landscape' | null = null
@@ -75,6 +76,7 @@ export function useKeyboardViewport(): void {
     const root = document.documentElement
     let fullHeight = vv.height
     let isEstimated = false
+    let rotation: ReturnType<typeof setTimeout> | undefined
 
     const isIOSLike =
       matchMedia('(pointer: coarse)').matches &&
@@ -113,6 +115,7 @@ export function useKeyboardViewport(): void {
     }
 
     const apply = () => {
+      if (rotation !== undefined) return
       if (vv.height > fullHeight) fullHeight = vv.height
       const diff = fullHeight - vv.height
       const terminal = isTerminalContext()
@@ -209,10 +212,20 @@ export function useKeyboardViewport(): void {
       }, 0)
     }
 
+    // The page and the visible area change at different times, so nothing is measured
+    // until the turn is over.
     const handleOrientationChange = () => {
+      const keyboardOpen = root.style.getPropertyValue('--kb-viewport') !== '' || rotation !== undefined
       cachedKbHeight = null
       cachedOrientation = null
-      setTimeout(() => { fullHeight = vv.height }, 300)
+      clearTimeout(rotation)
+      rotation = setTimeout(() => {
+        rotation = undefined
+        // The visible area is without the keyboard; the page on iOS is not.
+        fullHeight = keyboardOpen ? Math.max(vv.height, root.clientHeight) : vv.height
+        apply()
+      }, ROTATION_MS)
+      clear()
     }
 
     vv.addEventListener('resize', apply)
@@ -237,6 +250,7 @@ export function useKeyboardViewport(): void {
       document.removeEventListener('focusout', handleFocusOut)
       window.removeEventListener('orientationchange', handleOrientationChange)
       clearInterval(intervalId)
+      clearTimeout(rotation)
       if (touchCooldown) clearTimeout(touchCooldown)
       clear()
     }
