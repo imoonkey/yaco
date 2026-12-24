@@ -36,8 +36,8 @@ const nextMinute = async () => {
 }
 
 it('asks the CLI to start what is due, sees a change of the file, and does not make up a missed time', async () => {
-  save('0 9 * * *')
-  startScheduler() // After 09:00:01, so the run of today is lost.
+  save('59 8 * * *')
+  startScheduler()
   await nextMinute()
   expect(yaco).not.toHaveBeenCalled()
   save('3 9 * * *')
@@ -53,6 +53,13 @@ it('asks the CLI to start what is due, sees a change of the file, and does not m
   await nextMinute()
   await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(2))
   expect((yaco.mock.calls[1] as unknown as [string[]])[0][3]).toBe(new Date('2026-12-24T09:05:01').toISOString())
+})
+
+it('starts what is due in the minute of its own start', async () => {
+  save('0 9 * * *')
+  startScheduler()
+  await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(1))
+  expect((yaco.mock.calls[0] as unknown as [string[]])[0][3]).toBe(new Date('2026-12-24T09:00:30').toISOString())
 })
 
 it('has a tick file while it runs', async () => {
