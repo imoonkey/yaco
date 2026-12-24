@@ -175,6 +175,8 @@ export function useFileState(
       })
     } catch (err) {
       if (!outdated()) recordLoadError(path, err)
+    } finally {
+      read.abort() // Takes its listeners off the visit.
     }
   }, [projectName, worktree, worktreeKey, recordLoadError, setActiveFiles])
 

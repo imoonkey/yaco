@@ -553,6 +553,17 @@ describe('refetch of open files', () => {
     expect(signals.map(s => s.aborted)).toEqual([true, false])
   })
 
+  it('a read that ended leaves no listener behind', async () => {
+    const add = vi.spyOn(AbortSignal.prototype, 'addEventListener')
+    const { pending } = await setup()
+    act(() => { sseCallback!() })
+    await act(async () => { pending.shift()!('one', 2) })
+    const ends = add.mock.calls.map(([, , options]) => (options as AddEventListenerOptions | undefined)?.signal).filter(s => s != null)
+    expect(ends.length).toBeGreaterThan(0)
+    expect(ends.every(signal => signal.aborted)).toBe(true)
+    add.mockRestore()
+  })
+
   it('reads nothing in a hidden document', async () => {
     const { pending } = await setup()
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
