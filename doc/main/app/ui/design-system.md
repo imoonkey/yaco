@@ -148,6 +148,10 @@ Folders containing changed files show a yellow dot indicator.
 | Codex | Inline SVG |
 | Shell | Inline SVG terminal window |
 
+## Native Controls
+
+The dark theme sets `color-scheme: dark`, so native inputs, pickers and scroll bars are dark too.
+
 ## Spacing
 
 - Panel padding: `8px`
