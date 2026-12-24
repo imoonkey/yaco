@@ -710,6 +710,20 @@ describe('Key bar arrows with a modifier', () => {
     const inputs = () => wsSends.map(s => JSON.parse(s)).filter(m => m.type === 'input')
     await waitFor(() => expect(inputs()).toEqual([{ type: 'input', data: sequence }]))
   })
+
+  it('a modifier is for one typed character', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+    const Terminal = await loadTerminal()
+    const { container } = render(<Terminal sessionName="session-a" />)
+    fireEvent.pointerDown(screen.getByLabelText('Show more terminal keys'))
+    fireEvent.pointerDown(screen.getByLabelText('Control modifier'))
+    const type = (data: string) => fireEvent(container.querySelector('.xterm-screen')!, new InputEvent('input', { inputType: 'insertText', data, bubbles: true }))
+    const inputs = () => wsSends.map(s => JSON.parse(s)).filter(m => m.type === 'input').map(m => m.data)
+    type('c')
+    await waitFor(() => expect(inputs()).toEqual(['\x03']))
+    type('c')
+    await waitFor(() => expect(inputs()).toEqual(['\x03', 'c']))
+  })
 })
 
 describe('Input while the socket is not open', () => {

@@ -43,6 +43,7 @@ import { startScheduler, stopScheduler } from './lib/scheduler.js'
 import { stopChatWatches } from './lib/chat-watch.js'
 import { startLiveText, stopLiveText } from './lib/live-text-lease.js'
 import { startAttentionEngine, stopAttentionEngine } from './lib/attention-runtime.js'
+import { isKeyLocked, withKeyedLock } from './lib/keyed-lock.js'
 import { emitRefresh } from './lib/notify.js'
 import { fail } from './lib/response.js'
 import { gzipJson } from './middleware/gzip-json.js'
@@ -325,16 +326,10 @@ const connections = new Map<WebSocket, TerminalConnection>()
 // wl-paste path that hangs on Mutter's X11->Wayland bridge. For text, tmux
 // load-buffer/paste-buffer is a multi-step subprocess sequence, so two overlapping
 // pastes could otherwise interleave in the pane.
-const pasteChains = new Map<string, Promise<void>>()
+const pasteKey = (sessionName: string): string => `paste ${sessionName}`
 
-/** Append `run` to a session's paste queue, keeping the map free of settled
- *  entries so it never retains one promise per session name forever. */
 function queuePaste(sessionName: string, run: () => Promise<void>): void {
-  const next = (pasteChains.get(sessionName) ?? Promise.resolve()).then(run)
-  pasteChains.set(sessionName, next)
-  void next.then(() => {
-    if (pasteChains.get(sessionName) === next) pasteChains.delete(sessionName)
-  })
+  void withKeyedLock(pasteKey(sessionName), run)
 }
 // After Ctrl+V the agent reads the clipboard asynchronously and gives no
 // signal when it is done, so we hold the queue this long before the next paste
@@ -487,7 +482,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
         }
         if (msg.type === 'input') {
           // A paste goes through tmux and is slower than a key: keys behind it wait.
-          if (pasteChains.has(sessionName)) queuePaste(sessionName, async () => { if (connections.has(ws)) writePty(proc, msg.data) })
+          if (isKeyLocked(pasteKey(sessionName))) queuePaste(sessionName, async () => { if (connections.has(ws)) writePty(proc, msg.data) })
           else writePty(proc, msg.data)
           return
         }

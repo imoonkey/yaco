@@ -13,11 +13,15 @@ export type FileEvent =
   | { type: 'SAVE_CONFLICT' }
   | { type: 'SAVE_ERROR' }
   | { type: 'ACCEPT_DISK'; content: string; revision: number; readOnly?: boolean }
-  | { type: 'ACCEPT_DISK_CACHED'; content: string; revision: number }
   | { type: 'UNDO_ACCEPT'; draft: string; baseRevision: number | null; editedAt: number }
   | { type: 'LOAD_ERROR'; status: number; message: string }
 
 // --- Transition ---
+
+/** `state` with the content of the disk and no draft. */
+const inSync = (state: FileState, { content, revision }: { content: string; revision: number }, readOnly: boolean | undefined): FileState => ({
+  ...state, serverContent: content, serverRevision: revision, draft: null, baseRevision: revision, status: 'clean', loadError: null, readOnly,
+})
 
 /** Pure state transition for a single file. Returns prev reference when nothing changes. */
 export function fileTransition(state: FileState, event: FileEvent): FileState {
@@ -63,19 +67,7 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
         }
         // Disk now equals our live buffer — buffer and disk agree, so we're back
         // in sync; clears any stale conflict/dirty for this path.
-        if (state.draft === event.content) {
-          return {
-            serverContent: event.content,
-            serverRevision: event.revision,
-            draft: null,
-            baseRevision: event.revision,
-            viewportLine: state.viewportLine,
-            status: 'clean',
-            editedAt: state.editedAt,
-            loadError: null,
-            readOnly: state.readOnly,
-          }
-        }
+        if (state.draft === event.content) return inSync(state, event, state.readOnly)
         // Disk content genuinely diverged under an unsaved draft — real conflict.
         return { ...state, serverContent: event.content, serverRevision: event.revision, status: 'conflict' }
       }
@@ -84,17 +76,7 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
       if (state.serverContent === event.content && state.baseRevision === event.revision && state.serverRevision === event.revision && state.status === 'clean' && state.loadError == null) {
         return state
       }
-      return {
-        serverContent: event.content,
-        serverRevision: event.revision,
-        draft: null,
-        baseRevision: event.revision,
-        viewportLine: state.viewportLine,
-        status: 'clean',
-        editedAt: state.editedAt,
-        loadError: null,
-        readOnly: state.readOnly,
-      }
+      return inSync(state, event, state.readOnly)
     }
 
     case 'FILL_REVISION':
@@ -121,7 +103,7 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
       // still equals the bytes we persisted; otherwise keep the newer draft
       // dirty over the freshly-written revision.
       if (state.draft == null || state.draft === event.content) {
-        return { ...state, serverContent: event.content, serverRevision: event.revision, draft: null, baseRevision: event.revision, status: 'clean', loadError: null, readOnly: false }
+        return inSync(state, event, false)
       }
       return { ...state, serverContent: event.content, serverRevision: event.revision, baseRevision: event.revision, status: 'dirty', loadError: null, readOnly: false }
 
@@ -132,30 +114,7 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
       return { ...state, status: 'dirty' }
 
     case 'ACCEPT_DISK':
-      return {
-        serverContent: event.content,
-        serverRevision: event.revision,
-        draft: null,
-        baseRevision: event.revision,
-        viewportLine: state.viewportLine,
-        status: 'clean',
-        editedAt: state.editedAt,
-        loadError: null,
-        readOnly: event.readOnly,
-      }
-
-    case 'ACCEPT_DISK_CACHED':
-      return {
-        serverContent: event.content,
-        serverRevision: event.revision,
-        draft: null,
-        baseRevision: event.revision,
-        viewportLine: state.viewportLine,
-        status: 'clean',
-        editedAt: state.editedAt,
-        loadError: null,
-        readOnly: state.readOnly,
-      }
+      return inSync(state, event, event.readOnly)
 
     // Back in the conflict: the user chooses again.
     case 'UNDO_ACCEPT':

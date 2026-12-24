@@ -1,12 +1,12 @@
 /** The writer of the background work: which tasks the hooks of Claude have named. Call it
  *  under the state lock of the session. The reader is `background.ts`. */
 
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
+import { writePrivateJson } from "../replace-file.ts";
 import {
   backgroundPath, parseBackgroundFile, type BackgroundFile, type BackgroundKind, type BackgroundTask, type LogMoment,
 } from "./background.ts";
-import { runningToolsDir } from "./live.ts";
 import type { HookEvent, SessionState } from "./model.ts";
 
 /** The part of a hook payload that tells of background work. All of it is external input. */
@@ -129,8 +129,5 @@ export function applyBackgroundEvent(state: SessionState, event: HookEvent, inpu
   if (!file) return;
   const forgotten = new Set(file.tasks.filter(isEndedAgent).slice(0, -MAX_ENDED));
   const next: BackgroundFile = { ...file, createdAt: state.createdAt, tasks: file.tasks.filter((task) => !forgotten.has(task)) };
-  const path = backgroundPath(state.handle);
-  mkdirSync(runningToolsDir(state.handle), { recursive: true, mode: 0o700 });
-  writeFileSync(`${path}.tmp`, JSON.stringify(next), { mode: 0o600 });
-  renameSync(`${path}.tmp`, path);
+  writePrivateJson(backgroundPath(state.handle), next);
 }

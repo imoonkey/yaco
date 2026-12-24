@@ -46,20 +46,8 @@ const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const WT = escapeRe(WORKTREES_DIR)
 /** A worktree slug directory: `.yaco/worktrees/<slug>`. */
 const WORKTREE_SLUG_RE = new RegExp(`^${WT}/[^/]+$`)
-/** A path at or below a slug, capturing the checkout-relative remainder. */
-const WORKTREE_PATH_RE = new RegExp(`^${WT}/[^/]+(?:/(.+))?$`)
 /** A task-graph file, in the primary or nested inside a worktree checkout. */
 const TASK_FILE_RE = new RegExp(`(^|/)${escapeRe(TASKS_DIR)}/.*\\.json$`)
-
-/** Ignore patterns — no refresh signal for these */
-const IGNORE = [
-  /^\.git\/objects\//,
-  /^\.git\/logs\//,
-  /^\.git\/.*index\.lock$/,
-  /node_modules\//,
-  /(^|\/)logs\/(traffic|usage)(\/|$)/,
-  /\.DS_Store$/,
-]
 
 /** Repo-relative POSIX path of `absPath` under `projectPath`, or null when
  *  `absPath` is the project root itself (chokidar tests the root too). */
@@ -99,16 +87,6 @@ export function hardVerdict(rel: string): boolean | undefined {
   return undefined
 }
 
-/** Map a worktree path back to the repo-relative path used by root gitignore
- * rules. The worktree container itself has no canonical counterpart and must
- * stay visible so its nested source paths can be watched. */
-export function canonicalIgnorePath(rel: string): string | null {
-  if (rel === WORKTREES_DIR) return null
-  const match = WORKTREE_PATH_RE.exec(rel)
-  if (!match) return rel
-  return match[1] ?? null
-}
-
 /** chokidar `ignored` predicate: prunes a directory from the recursive walk so
  *  it never receives an inotify watch. This is the fix for inotify exhaustion —
  *  `node_modules`, git internals, and every gitignored tree (build output, logs,
@@ -127,22 +105,15 @@ function makeIgnored(projectPath: string): (absPath: string, stats?: Stats) => b
     const hard = hardVerdict(rel)
     if (hard !== undefined) return hard
     if (!stats) return false // defer the gitignore decision to the stats call
-    const ignorePath = canonicalIgnorePath(rel)
-    if (ignorePath === null) return false
     const ig = projectIgnores.get(projectPath)
-    return !!ig && ig.ignores(stats.isDirectory() ? ignorePath + '/' : ignorePath)
+    return !!ig && ig.ignores(stats.isDirectory() ? rel + '/' : rel)
   }
 }
 
 /** Route a filename to a refresh channel */
-function routeChange(filename: string): string | null {
-  if (IGNORE.some(re => re.test(filename))) return null
-
+function routeChange(filename: string): string {
   if (WORKTREE_SLUG_RE.test(filename)) return 'worktrees'
-  if (filename.startsWith(`${WORKTREES_DIR}/`)) return 'filetree'
-  if (/^\.git\//.test(filename)) return 'git'
-
-  return 'filetree'
+  return filename.startsWith('.git/') ? 'git' : 'filetree'
 }
 
 /** What a change in the checkout at `root` is about. Empty when nothing claims it, and the
@@ -266,8 +237,6 @@ async function watchAgentSessionsDir(): Promise<void> {
     return
   }
 
-  if (sessionsDirRearmTimer) { clearTimeout(sessionsDirRearmTimer); sessionsDirRearmTimer = null }
-  const wasPrimed = sessionPathCache.size > 0
   await primeSessionPathCache()
   try {
     const watcher = watch(AGENT_SESSIONS_DIR, (_event, filename) => {
@@ -288,7 +257,7 @@ async function watchAgentSessionsDir(): Promise<void> {
     // A dir armed late (created after startup) may already hold sessions written
     // before fs.watch attached — those writes won't fire an event. Kick a refresh
     // + engine recompute so they aren't missed (the cold-start blind spot, R3).
-    if (!wasPrimed && sessionPathCache.size > 0) {
+    if (sessionPathCache.size > 0) {
       debouncedEmit('sessions')
       notifyAttentionSessionChange()
     }
@@ -299,26 +268,17 @@ async function watchAgentSessionsDir(): Promise<void> {
 
 /** Resolve once chokidar finishes its initial scan, or after a bounded timeout
  *  so a slow tree never hangs startup. Until 'ready', chokidar reports nothing —
- *  awaiting it gives callers the old fs.watch guarantee: once watchProject
- *  resolves, subsequent writes are observed. Both paths tear down their own
- *  listener/timer so neither leaks. */
+ *  so once watchProject resolves, subsequent writes are observed. */
 function awaitWatcherReady(watcher: ChokidarWatcher): Promise<void> {
   return new Promise<void>((resolve) => {
-    let settled = false
-    const onReady = (): void => {
-      if (settled) return
-      settled = true
+    const done = (): void => {
       clearTimeout(timer)
+      watcher.removeListener('ready', done)
       resolve()
     }
-    const timer = setTimeout(() => {
-      if (settled) return
-      settled = true
-      watcher.removeListener('ready', onReady)
-      resolve()
-    }, WATCHER_READY_TIMEOUT_MS)
-    timer.unref?.()
-    watcher.once('ready', onReady)
+    const timer = setTimeout(done, WATCHER_READY_TIMEOUT_MS)
+    timer.unref()
+    watcher.once('ready', done)
   })
 }
 
@@ -339,8 +299,8 @@ export async function watchProject(project: Project): Promise<void> {
     // first walk. A failed load → no gitignore filtering (heavy hard-coded dirs
     // are still pruned), never a missed watch.
     const [ig, gitHome] = await Promise.all([getProjectGitignore(path).catch(() => null), gitHomeOf(path)])
-    // Superseded by a newer arm / unwatch, or already watching, while we awaited.
-    if (armGeneration.get(path) !== gen || projectWatchers.has(path)) return
+    // Superseded by a newer arm / unwatch while we awaited.
+    if (armGeneration.get(path) !== gen) return
     projectIgnores.set(path, ig)
     if (gitHome) gitHomes.set(path, gitHome)
 
@@ -363,7 +323,6 @@ export async function watchProject(project: Project): Promise<void> {
       const filename = toRel(path, String(absPath))
       if (!filename) return
       const channel = routeChange(filename)
-      if (!channel) return
 
       // Reload gitignore when .gitignore itself changes (affects future pruning
       // decisions + the event filter below). Note: already-pruned dirs that a

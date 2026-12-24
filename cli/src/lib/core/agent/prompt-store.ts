@@ -2,8 +2,9 @@
  *  the state lock of the session: a record and the status change together.
  *  -> See: `doc/main/cli/prompts.md`. */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { writePrivateJson } from "../replace-file.ts";
 import { uniqueName } from "../unique-name.ts";
 import type { HookEvent } from "./model.ts";
 import {
@@ -131,13 +132,6 @@ function readIfPresent(path: string): string | null {
   }
 }
 
-function writeAtomically(dir: string, file: string, value: unknown): void {
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const tmp = join(dir, `${file}.${process.pid}.tmp`);
-  writeFileSync(tmp, JSON.stringify(value), { mode: 0o600 }); // A command can hold a secret.
-  renameSync(tmp, join(dir, file));
-}
-
 export function readOpenPromptsSync(handle: string, session: string): OpenPrompts {
   const dir = promptDir(handle);
   const files = readRecordFiles(dir);
@@ -151,14 +145,13 @@ export function applyPromptEvent(handle: string, session: string, event: PromptE
   const dir = promptDir(handle);
   if (event.event === "SessionStart") return clearRecords(handle);
   if (event.event === "UserPromptSubmit") dropOldClosedRecords(dir);
-  const file = `${agentKey(event.agentId)}.json`;
-  const path = join(dir, file);
+  const path = join(dir, `${agentKey(event.agentId)}.json`);
   const raw = readIfPresent(path);
   const held = raw === null ? null : parseRecord(raw) ?? marker(event, session);
   const current = held?.session === session ? held : null;
   const next = nextRecord(current, event, session);
   if (next === current) return;
-  if (next) return writeAtomically(dir, file, next);
+  if (next) return writePrivateJson(path, next);
   rmSync(path, { force: true });
   if (current) settleResult(handle, session, current.id, event);
 }
@@ -226,5 +219,5 @@ export function saveResult(handle: string, session: string, id: string, result: 
   const openIds = new Set(readOpenPromptsSync(handle, session).open.map((record) => record.id));
   const all = [...readResultsSync(handle).filter((held) => held.id !== id), ...(result ? [result] : [])];
   const oldest = all.filter((held) => !openIds.has(held.id)).slice(0, -KEPT_RESULTS);
-  writeAtomically(promptDir(handle), RESULTS_FILE, all.filter((held) => !oldest.includes(held)));
+  writePrivateJson(join(promptDir(handle), RESULTS_FILE), all.filter((held) => !oldest.includes(held)));
 }

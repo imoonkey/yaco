@@ -286,37 +286,23 @@ export function useFileTree(projectName: string | null, worktree?: string | null
   const patchesRef = useRef(0)
   /** The `loadRoot` of the project and worktree on screen; null after an unmount. */
   const activeRootRef = useRef<unknown>(null)
-  // Current worktree mirrored for async child-load guards: a fetch issued for
-  // worktree A that resolves after a switch to B is dropped (captured != current)
-  // — never merged into B's tree (design §P3 race guards, r2 §C). useLayoutEffect
-  // (not passive) so the ref is current BEFORE any async fetch callback can run:
-  // commit→layout-effect is one synchronous task, so no fetch resolves in between.
-  // A passive effect would leave a post-commit/pre-flush window where a resolving
-  // A-fetch reads a stale ref and leaks into B.
-  const worktreeRef = useRef(worktree)
-  useLayoutEffect(() => { worktreeRef.current = worktree })
   // Per-worktree-epoch abort: a worktree switch aborts every in-flight root + child
   // load for the previous worktree. expandDir reads the live epoch signal at call
   // time, so its child fetch is cancelled by the same switch that supersedes it.
   const wtAbortRef = useRef<AbortController | null>(null)
 
   // Fetch root-level entries
-  const loadRoot = useCallback(async (signal?: AbortSignal) => {
+  const loadRoot = useCallback(async (signal: AbortSignal) => {
     if (!projectName) { setData([]); return }
-    const captured = worktree
     try {
       const root = await fetchJson<FileNode[]>(appendWorktree(`/files/${encodeURIComponent(projectName)}`, worktree), signal)
-      // Drop a root load that resolved after a worktree switch — the captured check
-      // closes the window the abort can't (a fetch that resolved just before its
-      // epoch was aborted). Mirrors expandDir / refreshExpanded.
-      if (worktreeRef.current !== captured) return
+      // A switch can come after the answer, and an abort does not stop this then.
+      if (signal.aborted) return
       setData(root)
       setError(null)
       loadedDirsRef.current.clear()
     } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return
-      // A stale-worktree failure must not surface its error on the current view.
-      if (worktreeRef.current !== captured) return
+      if (signal.aborted) return
       setError(e instanceof Error ? e : new Error(String(e)))
     }
   }, [projectName, worktree])
@@ -353,9 +339,9 @@ export function useFileTree(projectName: string | null, worktree?: string | null
 
   // Expand a directory: fetch its children and merge into tree
   const expandDir = useCallback(async (dirPath: string) => {
-    if (!projectName || loadedDirsRef.current.has(dirPath)) return
+    const outdated = () => activeRootRef.current !== loadRoot
+    if (!projectName || outdated() || loadedDirsRef.current.has(dirPath)) return
     loadedDirsRef.current.add(dirPath)
-    const captured = worktree
     try {
       const children = await fetchJson<FileNode[]>(
         appendWorktree(`/files/${encodeURIComponent(projectName)}/children?dir=${encodeURIComponent(dirPath)}`, worktree),
@@ -365,17 +351,16 @@ export function useFileTree(projectName: string | null, worktree?: string | null
       // worktree A's children into worktree B's tree. Leave loadedDirs untouched:
       // loadRoot already cleared it for the new worktree, and a re-expand there must
       // be free to re-fetch.
-      if (worktreeRef.current !== captured) return
+      if (outdated()) return
       mergeChildren(dirPath, children)
     } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return
       // A stale-worktree failure must not delete the CURRENT worktree's loadedDirs
       // tracking (it was cleared/repopulated for the new worktree by loadRoot).
-      if (worktreeRef.current !== captured) return
+      if (outdated()) return
       console.warn(`useFileTree: failed to expand dir "${dirPath}"`, e)
       loadedDirsRef.current.delete(dirPath)
     }
-  }, [projectName, worktree, mergeChildren])
+  }, [projectName, worktree, loadRoot, mergeChildren])
 
   // SSE refresh: reload root + all expanded dirs, one cycle at a time. A cycle is outdated,
   // and changes nothing, after a project or worktree switch, an unmount, or an optimistic

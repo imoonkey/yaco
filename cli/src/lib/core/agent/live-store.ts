@@ -2,8 +2,9 @@
  *  lock of the session: the open turn and its tools change together. The reader is
  *  `live.ts`. */
 
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { writePrivateJson } from "../replace-file.ts";
 import { BACKGROUND_FILE } from "./background.ts";
 import { isOfTurn, runningToolsDir, toolFile, type RunningTool } from "./live.ts";
 import { clampNotice, type HookEvent } from "./model.ts";
@@ -46,11 +47,7 @@ const isCallId = (id: unknown): id is string => typeof id === "string" && CALL_I
 function addTool(dir: string, turn: string, { tool_use_id: id, tool_name: tool, tool_input: input }: ToolEvent): void {
   if (!isCallId(id) || typeof tool !== "string") return;
   const running: RunningTool = { id, tool, detail: clampNotice(toolSubject(input), DETAIL_MAX), startedAt: new Date().toISOString() };
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const path = join(dir, toolFile(turn, id));
-  const tmp = `${path}.tmp`;
-  writeFileSync(tmp, JSON.stringify(running), { mode: 0o600 }); // A command can hold a secret.
-  renameSync(tmp, path);
+  writePrivateJson(join(dir, toolFile(turn, id)), running); // A command can hold a secret.
 }
 
 function removeFiles(dir: string, matches: (file: string) => boolean): void {
