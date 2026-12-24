@@ -75,7 +75,7 @@ const commands = {
   openBeside: vi.fn(),
   detachSession: vi.fn(() => false),
   setFocusTarget: vi.fn(),
-  actions: { setActiveSession: vi.fn(), setMobilePane: vi.fn() },
+  actions: { setMobilePane: vi.fn() },
 } as unknown as WorkspaceCommands
 
 // terminalBindings (instanceId → sessionName) is the source of truth for which

@@ -165,14 +165,7 @@ export type WorkspaceRawActions = {
   updateLayout: (patch: Partial<WorkspaceLayout>) => void
   openFileTab: (path: string) => void
   openPreviewTab: (path: string) => void
-  openDiffTab: (path: string) => void
-  openPreviewDiffTab: (path: string) => void
-  openPreviewDiffTabById: (tabId: string) => void
-  // Instance-scoped openers — route to a SPECIFIC editor instance (not the active
-  // one), so a non-active pane (compare-nav, tab promotion) opens in itself. They
-  // seed/focus per the reducer's existing transitions; no active-instance resolve.
-  openFileTabIn: (instanceId: string, path: string) => void
-  openDiffTabIn: (instanceId: string, path: string) => void
+  // Opens in the group of a SPECIFIC editor instance, not of the active one.
   openPreviewDiffTabByIdIn: (instanceId: string, tabId: string) => void
   setJumpRequest: (req: JumpRequest | null) => void
   setShowSearch: (value: boolean | ((prev: boolean) => boolean)) => void
@@ -190,9 +183,7 @@ export type WorkspaceCommands = {
   openFileAtLine: (path: string, line: number, column?: number) => void
   openDiff: (path: string, opts?: { preview?: boolean; base?: string; compare?: string }) => void
   openDiffTabId: (tabId: string, opts?: { preview?: boolean }) => void
-  // selectTab/closeTab act on `id` when given (a pane's own tab bar), else the
-  // active editor (the old global call sites).
-  closeTab: (tab: string, id?: string) => void
+  // selectTab acts on `id` when given (a pane's own tab bar), else the active editor.
   selectTab: (tab: string, id?: string) => void
 
   // Editor file state
@@ -218,11 +209,10 @@ export type WorkspaceCommands = {
   // bar drives these directly by group id — `splitGroup` spawns a sibling group
   // seeded from the source's active tab (duplicate editor / move terminal), or an
   // EMPTY group when `seed` is false (openToSide/openBeside) or the source is empty;
-  // `reorderGroupTab` is the within-group drag, `closeGroup` removes a group,
+  // `closeGroup` removes a group,
   // `setActiveGroup` focuses an (empty) group as the open/close target, `pinTab`
   // clears a tab's preview flag.
   splitGroup: (groupId: string, side: SplitSide, seed?: boolean) => void
-  reorderGroupTab: (groupId: string, instanceId: string, toIndex: number) => void
   closeGroup: (groupId: string) => void
   setActiveGroup: (groupId: string) => void
   pinTab: (instanceId: string) => void

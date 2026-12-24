@@ -104,7 +104,7 @@ describe('OPEN_TAB into a focused empty group', () => {
 
   it('a.ts and diff:a.ts coexist (exact-tabId dedup, not path)', () => {
     let s = makeState({ layout: oneGroup([editor('editor', 'a.ts')]) })
-    s = instanceReducer(s, { type: 'OPEN_DIFF_TAB', groupId: 'group:1', tabId: 'diff:a.ts', newId: 'editor:2' })
+    s = instanceReducer(s, { type: 'OPEN_TAB', groupId: 'group:1', tab: editor('editor:2', 'diff:a.ts') })
     expect(tabsInGroup(s.panelLayout.desktop, 'group:1').map((t) => (t.kind === 'editor' ? t.tabId : '')))
       .toEqual(['a.ts', 'diff:a.ts'])
   })
@@ -386,12 +386,6 @@ describe('activeGroupId / focus reconcile', () => {
     expect(s.activeGroupId).toBe(groupOf(s.panelLayout.desktop, 'editor:2'))
     expect(s.activeGroupId).toBe('group:2')
     expect(s.editorMru[0]).toBe('editor:2')
-  })
-
-  it('REORDER_GROUP_TAB splices a tab to a new index', () => {
-    let s = makeState({ layout: oneGroup([editor('a', 'a.ts'), editor('b', 'b.ts'), editor('c', 'c.ts')]) })
-    s = instanceReducer(s, { type: 'REORDER_GROUP_TAB', groupId: 'group:1', instanceId: 'c', toIndex: 0 })
-    expect(tabsInGroup(s.panelLayout.desktop, 'group:1').map((t) => t.instanceId)).toEqual(['c', 'a', 'b'])
   })
 })
 

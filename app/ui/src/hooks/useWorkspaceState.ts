@@ -79,20 +79,14 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
   const ls = useLayoutState(initialLayout, dirtyPathsRef)
   const {
     openTab,
-    openPreviewTab,
-    openDiffTab,
     openRoutedTab,
-    openRoutedDiffTab,
     openRoutedPreviewTab,
-    openRoutedBoundTerminalTab,
     resolveEditorTarget,
     newCenterGroup,
     panelLayout,
     pinTab,
     retargetPaths: retargetLayoutPaths,
     closeTabsUnder,
-    activeTerminalId,
-    bindTerminal,
     addRecentFile,
   } = ls
 
@@ -181,14 +175,6 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     return instanceId
   }, [openTab, addRecentFile, fetchForTab])
 
-  const openDiffInGroup = useCallback((groupId: string, tabId: string) => {
-    openDiffTab(groupId, tabId)
-  }, [openDiffTab])
-
-  const previewDiffInGroup = useCallback((groupId: string, tabId: string) => {
-    openPreviewTab(groupId, tabId)
-  }, [openPreviewTab])
-
   // --- Routed open helpers (kind-aware; design: separateKinds) ---
   // Each dispatches a reducer-owned OPEN_ROUTED_* (the reducer resolves the target
   // group + creates one if needed, atomically) and rides the PATH-keyed effects the
@@ -209,18 +195,6 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     addRecentFile(path)
     if (!loaded && !isBinaryPreviewFile(path)) fetchForTab(path)
   }, [openRoutedPreviewTab, addRecentFile, fetchForTab, filesRef])
-
-  const openDiffRouted = useCallback((tabId: string) => {
-    openRoutedDiffTab(tabId)
-  }, [openRoutedDiffTab])
-
-  const previewDiffRouted = useCallback((tabId: string) => {
-    openRoutedPreviewTab(tabId)
-  }, [openRoutedPreviewTab])
-
-  const openBoundTerminalRouted = useCallback((session: string, preview = false) => {
-    openRoutedBoundTerminalTab(session, preview)
-  }, [openRoutedBoundTerminalTab])
 
   // Go-to-line stays command-resolved: the PURE resolver picks the editor home (a new
   // center group when none), we open there and RETURN the opened instanceId so the
@@ -296,11 +270,6 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     return true
   }, [closeTabsUnder, removeFilesUnder, onScreen])
 
-  // Bind the active terminal to a session (compat for the legacy setActiveSession).
-  const setActiveSession = useCallback((name: string) => {
-    if (activeTerminalId) bindTerminal(activeTerminalId, name)
-  }, [activeTerminalId, bindTerminal])
-
   return {
     // selection
     activeGroupId: ls.activeGroupId,
@@ -324,8 +293,6 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     dirtyTabs,
     conflictTabs,
     recentFiles: ls.recentFiles,
-    fetchForTab,
-    addRecentFile: ls.addRecentFile,
     setMobilePane: ls.setMobilePane,
     updateLayout: ls.updateLayout,
     // file actions
@@ -336,24 +303,19 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     updateFileViewport,
     retargetPaths,
     onDeletePath,
-    setActiveSession,
     // composed open helpers (group-targeted)
     openFileInGroup,
-    openDiffInGroup,
-    previewDiffInGroup,
+    previewDiffInGroup: ls.openPreviewTab,
     // routed open helpers (kind-aware; design: separateKinds)
     openFileRouted,
     previewFileRouted,
-    openDiffRouted,
-    previewDiffRouted,
-    openBoundTerminalRouted,
+    openDiffRouted: ls.openRoutedTab,
+    previewDiffRouted: ls.openRoutedPreviewTab,
+    openBoundTerminalRouted: ls.openRoutedBoundTerminalTab,
     openFileAtLineRouted,
     toggleSeparateKinds: ls.toggleSeparateKinds,
     // group dispatchers + resolution
-    openTab: ls.openTab,
     openTasksTab: ls.openTasksTab,
-    openPreviewTab: ls.openPreviewTab,
-    openDiffTab: ls.openDiffTab,
     openBoundTerminalTab: ls.openBoundTerminalTab,
     pinTab: ls.pinTab,
     setTabView: ls.setTabView,
@@ -362,7 +324,6 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     setActiveGroupTab: ls.setActiveGroupTab,
     setActiveGroup: ls.setActiveGroup,
     splitGroup: ls.splitGroup,
-    reorderGroupTab: ls.reorderGroupTab,
     moveTab: ls.moveTab,
     moveTabToSplit: ls.moveTabToSplit,
     moveGroup: ls.moveGroup,

@@ -138,9 +138,9 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     focusPane, bindTerminal, movePane, moveLeafToEdge,
     splitGroup, openBoundTerminalTab, closeGroupTab, closeGroup, setActiveGroupTab, setActiveGroup,
     openTasksTab,
-    pinTab, reorderGroupTab, moveTab, moveTabToSplit, moveGroup,
+    pinTab, moveTab, moveTabToSplit, moveGroup,
     setTabView,
-    openFileInGroup, openDiffInGroup, previewDiffInGroup,
+    openFileInGroup, previewDiffInGroup,
     openFileRouted, previewFileRouted, openDiffRouted, previewDiffRouted,
     openBoundTerminalRouted, openFileAtLineRouted, toggleSeparateKinds,
     resolveTarget, groupForInstance,
@@ -487,8 +487,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [attachIntent, clearAttachIntent, projectName, sessionsLoaded, liveSessionHandles, clickSession])
 
   // --- Raw passthroughs (drive the unchanged renderer + keyboard) ---
-  // The active-resolving variants target the resolved group; the instance-scoped
-  // (*In) variants target a specific tab instance's group. Tab id → instance is
+  // The active-resolving variants target the resolved group; the (*In) variant
+  // targets a specific tab instance's group. Tab id → instance is
   // resolved against the live tree at call time.
   const activeGroupTabInstance = useCallback((tabId: string): { groupId: string; instanceId: string } | null => {
     const groupId = resolveTarget()
@@ -505,20 +505,13 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     updateLayout,
     openFileTab: (path: string) => openFileRouted(path),
     openPreviewTab: (path: string) => previewFileRouted(path),
-    openDiffTab: (path: string) => openDiffRouted(`diff:${path}`),
-    openPreviewDiffTab: (path: string) => previewDiffRouted(`diff:${path}`),
-    openPreviewDiffTabById: (tabId: string) => previewDiffRouted(tabId),
-    // Instance-scoped pass-throughs route to the given tab instance's group.
-    openFileTabIn: (instanceId: string, path: string) => openFileInGroup(groupForInstance(instanceId), path),
-    openDiffTabIn: (instanceId: string, path: string) => openDiffInGroup(groupForInstance(instanceId), `diff:${path}`),
     openPreviewDiffTabByIdIn: (instanceId: string, tabId: string) => previewDiffInGroup(groupForInstance(instanceId), tabId),
     setJumpRequest,
     setShowSearch,
     filesRef,
   }), [
     activeGroupTabInstance, setActiveGroupTab, setMobilePane, updateLayout,
-    openFileRouted, previewFileRouted, openDiffRouted, previewDiffRouted,
-    openFileInGroup, openDiffInGroup, previewDiffInGroup,
+    openFileRouted, previewFileRouted, previewDiffInGroup,
     groupForInstance, filesRef,
   ])
 
@@ -581,14 +574,12 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     setMobilePane('editor')
   }, [openDiffRouted, previewDiffRouted, setMobilePane])
 
-  // closeTab/selectTab act on `id` when given (a pane's own tab — the tab IS the
-  // instance now), else the active editor tab.
-  const closeTab = useCallback((tab: string, id?: string) => {
-    if (id) { closeGroupTab(groupForInstance(id), id); return }
+  const closeTab = useCallback((tab: string) => {
     const hit = activeGroupTabInstance(tab)
     if (hit) closeGroupTab(hit.groupId, hit.instanceId)
-  }, [closeGroupTab, groupForInstance, activeGroupTabInstance])
+  }, [closeGroupTab, activeGroupTabInstance])
 
+  // selectTab acts on `id` when given (a pane's own tab), else the active editor tab.
   const selectTab = useCallback((tab: string, id?: string) => {
     if (id) { setActiveGroupTab(groupForInstance(id), id) }
     else { const hit = activeGroupTabInstance(tab); if (hit) setActiveGroupTab(hit.groupId, hit.instanceId) }
@@ -744,12 +735,12 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [updateLayout])
 
   const commands = useMemo<WorkspaceCommands>(() => ({
-    openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, closeTab, selectTab,
+    openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, selectTab,
     saveFile, forceSave, acceptDisk,
     updateDraft: updateFileDraft, updateViewport: updateFileViewport,
     retargetPaths, deletePath,
     openToSide, closePane, focusPane, movePane, moveLeafToEdge,
-    splitGroup, reorderGroupTab, closeGroup, setActiveGroup, pinTab: pinFocusedTab,
+    splitGroup, closeGroup, setActiveGroup, pinTab: pinFocusedTab,
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openBeside, detachSession,
     setSelectedFilePath, setExplorerFocusedPath, setFocusTarget,
@@ -759,10 +750,10 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds,
     actions: rawActions,
   }), [
-    openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, closeTab, selectTab,
+    openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, selectTab,
     saveFile, forceSave, acceptDisk, updateFileDraft, updateFileViewport, retargetPaths, deletePath,
     openToSide, closePane, focusPane, movePane, moveLeafToEdge,
-    splitGroup, reorderGroupTab, closeGroup, setActiveGroup, pinFocusedTab,
+    splitGroup, closeGroup, setActiveGroup, pinFocusedTab,
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openBeside, detachSession, setFocusTarget,
     revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,

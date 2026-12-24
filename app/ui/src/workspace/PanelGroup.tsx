@@ -24,7 +24,7 @@
 // never read the tab bar. So `vt-bodies` renders against the instance context only.
 //
 // Command wiring goes through the PUBLIC command surface (`useWorkspaceCommands`):
-// select/close, the group-native `splitGroup`/`reorderGroupTab`/`closeGroup`/
+// select/close, the group-native `splitGroup`/`closeGroup`/
 // `setActiveGroup`, the editor view-pref toggles (`setEditorPrefs`), and the dirty-
 // close draft discard (`acceptDisk`) are all wired here and handed to the tab bar.
 import { useCallback, useMemo, useState, type CSSProperties } from 'react'

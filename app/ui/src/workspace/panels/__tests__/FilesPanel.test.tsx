@@ -135,8 +135,6 @@ function renderFilesPanel(opts: RenderOpts = {}) {
       openPreviewTab: vi.fn(),
       setMobilePane: vi.fn(),
       setActiveTab: vi.fn(),
-      openDiffTab: vi.fn(),
-      openPreviewDiffTab: vi.fn(),
     },
   } as unknown as WorkspaceCommands
 

@@ -126,17 +126,15 @@ type EditorPanelHarnessInput = {
 // tabId), focus → focusPane(id)) is observable.
 function makeEditorPanelCommands() {
   const actions = {
-    setActiveTab: vi.fn(), setActiveSession: vi.fn(), setMobilePane: vi.fn(),
+    setActiveTab: vi.fn(), setMobilePane: vi.fn(),
     updateLayout: vi.fn(),
-    openFileTab: vi.fn(), openPreviewTab: vi.fn(), openDiffTab: vi.fn(),
-    openPreviewDiffTab: vi.fn(), openPreviewDiffTabById: vi.fn(),
-    openFileTabIn: vi.fn(), openDiffTabIn: vi.fn(), openPreviewDiffTabByIdIn: vi.fn(),
+    openFileTab: vi.fn(), openPreviewTab: vi.fn(), openPreviewDiffTabByIdIn: vi.fn(),
     setJumpRequest: vi.fn(), setShowSearch: vi.fn(),
   } as unknown as WorkspaceRawActions
 
   const commands = {
     openFile: vi.fn(), previewFile: vi.fn(), openFileAtLine: vi.fn(),
-    openDiff: vi.fn(), openDiffTabId: vi.fn(), closeTab: vi.fn(), selectTab: vi.fn(),
+    openDiff: vi.fn(), openDiffTabId: vi.fn(), selectTab: vi.fn(),
     saveFile: vi.fn().mockResolvedValue({ conflict: false }),
     forceSave: vi.fn().mockResolvedValue(undefined),
     acceptDisk: vi.fn(), updateDraft: vi.fn(), updateViewport: vi.fn(),
@@ -470,7 +468,7 @@ describe('EditorPanel — compare diff tabs', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Next file' }))
     // Instance-scoped open: lands in THIS editor's group (editor:2), not the active one.
     expect(actions.openPreviewDiffTabByIdIn).toHaveBeenCalledWith('editor:2', 'diff:src/bar.ts?base=main&compare=HEAD')
-    expect(actions.openPreviewDiffTabById).not.toHaveBeenCalled()
+    expect(commands.openDiffTabId).not.toHaveBeenCalled()
     expect(commands.focusPane).toHaveBeenCalledWith('editor', 'editor:2')
   })
 

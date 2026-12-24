@@ -10,7 +10,7 @@
 // The hook derives the selection API (`activeEditorTab`/`activeEditorTabId`/
 // `activeEditorPath`, the resolved `activeGroupId`) over the active editor instance
 // and the group tree, and exposes group-targeted dispatchers (open/preview/diff/
-// bound-terminal/pin/close/split/reorder) that the command surface composes on.
+// bound-terminal/pin/close/split/move) that the command surface composes on.
 import { useReducer, useState, useCallback, useRef, useEffect, type MutableRefObject } from 'react'
 import {
   type WorkspaceLayout,
@@ -94,17 +94,14 @@ type Action =
   | { type: 'OPEN_TAB'; groupId: string; tab: GroupTab }
   | { type: 'OPEN_TASKS_TAB'; groupId: string }
   | { type: 'OPEN_PREVIEW_TAB'; groupId: string; tabId: string; newId: string; protectedPaths: ReadonlySet<string> }
-  | { type: 'OPEN_DIFF_TAB'; groupId: string; tabId: string; newId: string }
   | { type: 'OPEN_BOUND_TERMINAL_TAB'; groupId: string; session: string; newId: string; preview: boolean; protectedPaths: ReadonlySet<string> }
   // Routed opens (design: separateKinds). No group/instance ids — the reducer
   // resolves the target group (creating a split when the kind has no group) and
-  // mints ids from LIVE state, so rapid dispatches coalesce into one new group.
   // mints ids from LIVE state, so rapid dispatches coalesce into one new group. The
   // optional `newGroupBasis` (half the center group's measured size, supplied by the
   // command wrapper) seeds a `{new}` split ~50-50 instead of a fixed sliver.
   | { type: 'OPEN_ROUTED_PREVIEW_TAB'; tabId: string; protectedPaths: ReadonlySet<string>; newGroupBasis?: number }
   | { type: 'OPEN_ROUTED_TAB'; tabId: string; newGroupBasis?: number }
-  | { type: 'OPEN_ROUTED_DIFF_TAB'; tabId: string; newGroupBasis?: number }
   | { type: 'OPEN_ROUTED_BOUND_TERMINAL_TAB'; session: string; preview: boolean; protectedPaths: ReadonlySet<string>; newGroupBasis?: number }
   | { type: 'PIN_TAB'; groupId: string; instanceId: string }
   | { type: 'SET_TAB_VIEW'; instanceId: string; patch: Partial<EditorTabView> }
@@ -113,7 +110,6 @@ type Action =
   | { type: 'SET_ACTIVE_GROUP_TAB'; groupId: string; instanceId: string }
   | { type: 'SET_ACTIVE_GROUP'; groupId: string }
   | { type: 'SPLIT_GROUP'; fromGroupId: string; side: SplitSide; newGroupId: string; seed: boolean; basis?: number }
-  | { type: 'REORDER_GROUP_TAB'; groupId: string; instanceId: string; toIndex: number }
   | { type: 'MOVE_TAB'; fromGroupId: string; instanceId: string; toGroupId: string; toIndex: number; protectedPaths: ReadonlySet<string> }
   | { type: 'MOVE_GROUP'; groupId: string; placement: GroupPlacement }
   | { type: 'RETARGET_PATHS'; oldPath: string; newPath: string }
@@ -523,18 +519,6 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
         activeGroupId: action.groupId,
       })
     }
-    case 'OPEN_DIFF_TAB': {
-      const existing = tabsInGroup(state.panelLayout.desktop, action.groupId)
-        .find((t) => t.kind === 'editor' && t.tabId === action.tabId)
-      const activeId = existing?.instanceId ?? action.newId
-      const panelLayout = mapGroup(state.panelLayout, action.groupId, (g) => openEditorTab(g, action.tabId, action.newId))
-      return gcMaps({
-        ...state, panelLayout,
-        editorMru: pushMru(state.editorMru, activeId),
-        focusedPane: { kind: 'editor', instanceId: activeId },
-        activeGroupId: action.groupId,
-      })
-    }
     case 'OPEN_PREVIEW_TAB': {
       const existing = tabsInGroup(state.panelLayout.desktop, action.groupId)
         .find((t) => t.kind === 'editor' && t.tabId === action.tabId)
@@ -579,8 +563,7 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
         activeGroupId: groupId,
       })
     }
-    case 'OPEN_ROUTED_TAB':
-    case 'OPEN_ROUTED_DIFF_TAB': {
+    case 'OPEN_ROUTED_TAB': {
       // Open/activate a PINNED editor tab (a diff tab opens the same way; dedup by
       // exact tabId so `a.ts` and `diff:a.ts` coexist).
       const { layout, groupId } = routeOpen(state, 'editor', action.newGroupBasis)
@@ -707,19 +690,6 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
         }
       }
       return gcMaps({ ...state, panelLayout, activeGroupId: action.newGroupId })
-    }
-    case 'REORDER_GROUP_TAB': {
-      const panelLayout = mapGroup(state.panelLayout, action.groupId, (g) => {
-        const idx = g.tabs.findIndex((t) => t.instanceId === action.instanceId)
-        if (idx === -1) return g
-        const tabs = [...g.tabs]
-        const [moved] = tabs.splice(idx, 1)
-        const to = Math.max(0, Math.min(action.toIndex, tabs.length))
-        tabs.splice(to, 0, moved)
-        return { ...g, tabs }
-      })
-      if (panelLayout === state.panelLayout) return state
-      return gcMaps({ ...state, panelLayout })
     }
     case 'MOVE_TAB': {
       // The universal tab mover. The structural move + preview-travel is the pure
@@ -921,18 +891,9 @@ export function useLayoutState(
     dispatch({ type: 'OPEN_TASKS_TAB', groupId })
   }, [])
 
-  /** Returns true when the caller should fetch the file (it is not already open). */
-  const openPreviewTab = useCallback((groupId: string, tabId: string): boolean => {
-    const grp = tabsInGroup(stateRef.current.panelLayout.desktop, groupId)
-    const existing = grp.find((t) => t.kind === 'editor' && t.tabId === tabId)
-    const shouldFetch = !(existing && existing.kind === 'editor' && !existing.preview)
+  const openPreviewTab = useCallback((groupId: string, tabId: string) => {
     dispatch({ type: 'OPEN_PREVIEW_TAB', groupId, tabId, newId: newEditorId(), protectedPaths: dirtyPathsRef.current })
-    return shouldFetch
   }, [dirtyPathsRef])
-
-  const openDiffTab = useCallback((groupId: string, tabId: string) => {
-    dispatch({ type: 'OPEN_DIFF_TAB', groupId, tabId, newId: newEditorId() })
-  }, [])
 
   const openBoundTerminalTab = useCallback((groupId: string, session: string, preview = false): string => {
     const newId = newTerminalId()
@@ -953,9 +914,6 @@ export function useLayoutState(
   }
   const openRoutedTab = useCallback((tabId: string) => {
     dispatch({ type: 'OPEN_ROUTED_TAB', tabId, newGroupBasis: routedSplitBasis('editor') })
-  }, [])
-  const openRoutedDiffTab = useCallback((tabId: string) => {
-    dispatch({ type: 'OPEN_ROUTED_DIFF_TAB', tabId, newGroupBasis: routedSplitBasis('editor') })
   }, [])
   const openRoutedPreviewTab = useCallback((tabId: string) => {
     dispatch({ type: 'OPEN_ROUTED_PREVIEW_TAB', tabId, protectedPaths: dirtyPathsRef.current, newGroupBasis: routedSplitBasis('editor') })
@@ -992,10 +950,6 @@ export function useLayoutState(
     const newGroupId = freshGroupId()
     dispatch({ type: 'SPLIT_GROUP', fromGroupId, side, newGroupId, seed, basis: halfNodeBasis(fromGroupId, side) })
     return newGroupId
-  }, [])
-
-  const reorderGroupTab = useCallback((groupId: string, instanceId: string, toIndex: number) => {
-    dispatch({ type: 'REORDER_GROUP_TAB', groupId, instanceId, toIndex })
   }, [])
 
   /** The universal tab mover (cross-group move OR from===to within-group reorder). */
@@ -1072,11 +1026,9 @@ export function useLayoutState(
     openTab,
     openTasksTab,
     openPreviewTab,
-    openDiffTab,
     openBoundTerminalTab,
     // routed opens (kind-aware; reducer resolves target + creates group atomically)
     openRoutedTab,
-    openRoutedDiffTab,
     openRoutedPreviewTab,
     openRoutedBoundTerminalTab,
     resolveEditorTarget,
@@ -1088,7 +1040,6 @@ export function useLayoutState(
     setActiveGroupTab,
     setActiveGroup,
     splitGroup,
-    reorderGroupTab,
     moveTab,
     moveTabToSplit,
     moveGroup,

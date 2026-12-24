@@ -39,7 +39,7 @@ function renderGroup(group: TabsNode, opts: { tree?: LayoutNode; dirtyTabs?: str
   const tree = opts.tree ?? group
   const commands = {
     selectTab: vi.fn(), closePane: vi.fn(), splitGroup: vi.fn(),
-    reorderGroupTab: vi.fn(), closeGroup: vi.fn(), setActiveGroup: vi.fn(),
+    closeGroup: vi.fn(), setActiveGroup: vi.fn(),
     setTabView: vi.fn(), setAutocomplete: vi.fn(), acceptDisk: vi.fn(), saveFile: vi.fn(),
     actions: { filesRef: { current: {} } },
   } as unknown as WorkspaceCommands
