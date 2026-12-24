@@ -453,7 +453,7 @@
   margin-left: auto;
   padding: 7px 12px;
   border-radius: 14px 14px 4px 14px;
-  background: var(--sol-code-bg);
+  background: color-mix(in srgb, var(--sol-text-dark) 9%, var(--sol-editor-bg));
   color: var(--sol-text-dark);
   font-size: var(--text-ui-xl);
   line-height: var(--lh-normal);
@@ -529,6 +529,10 @@
 .markdown-preview.chat-markdown pre { border-radius: 6px; }
 .markdown-preview.chat-markdown code { font-size: 0.93em; }
 .markdown-preview.chat-markdown pre code { padding: 10px 12px; font-size: var(--text-ui-md); line-height: var(--lh-normal); }
+/* Prose of an agent: emphasis is weight, so that a color always says a state. */
+.markdown-preview.chat-markdown :is(strong, em) { color: var(--sol-text-dark); }
+.markdown-preview.chat-markdown li::marker { color: var(--sol-text-faint); }
+.markdown-preview.chat-markdown blockquote { color: var(--sol-text); border-left: 2px solid var(--sol-border); }
 .markdown-preview.chat-markdown > :first-child { margin-top: 0; }
 .markdown-preview.chat-markdown > :last-child { margin-bottom: 0; }
 .chat-disclosure {
@@ -655,13 +659,10 @@
 .chat-status-bar [data-part] { flex-shrink: 0; }
 /* A name in a script with wider letters is longer than its number of characters. */
 .chat-status-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.chat-status-place [data-part='folder'] { color: var(--sol-green); }
-.chat-status-place [data-part='branch'] { color: var(--sol-yellow); }
+.chat-status-bar :is([data-part='branch'], [data-part='model'], [data-part='context']) { color: var(--sol-text-faint); }
 .chat-status-bar [data-part='context'] { order: 1; }
 .chat-status-bar::after { content: ''; order: 2; flex: 1; margin-right: -2ch; }
 .chat-status-bar :is([data-part='mode'], [data-part='background']) { order: 3; }
-.chat-status-bar [data-part='model'] { color: var(--sol-cyan); }
-.chat-status-bar [data-part='context'] { color: var(--sol-magenta); }
 .chat-status-bar [data-level='low'] { color: var(--sol-status-warning); }
 .chat-status-bar [data-level='urgent'] { color: var(--sol-status-error); }
 .chat-status-bar [data-part='background'] { color: var(--sol-blue); }

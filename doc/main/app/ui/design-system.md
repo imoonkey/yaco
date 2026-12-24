@@ -76,6 +76,10 @@ The base grays are not text colors: they do not change with the theme.
 - Sidebar primary/secondary hierarchy is driven by **font-weight** (names get `font-medium`, matching Projects/file-tree), not by darkening the primary — keep primary tone consistent across the sidebar so Changes/Sessions don't read heavier than Projects.
 - Section-header hover uses a neutral header-bg darken/lighten (`.section-header-bar`), **not** `--sol-hover-bg` (the warm list-selection tint, which flashes a bright band across the full-width bar).
 
+### One Meaning for Each Color
+
+In the chrome and in the chat a color says the state of something: orange waits for the user, cyan works, yellow is "your turn" or a warning, red failed, blue is selected or a link. Usage below 80% and the emphasis in chat prose use the text scale. In the chat status bar only the permission mode, the background work and a low context have a color.
+
 ## Typography
 
 - **UI font**: `Instrument Sans` (loaded via Google Fonts, without a block of the first paint: the system font shows until it is there), `--font-ui`.
