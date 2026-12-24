@@ -10,7 +10,8 @@ export type ToolAction = 'run' | 'edit' | 'read' | 'other'
  *  the session; absent for that one, null when nobody knows. */
 export type ChatItem = { key: string; ts: string | null; leaves?: number; folder?: string | null } & (
   | { kind: 'user' | 'notice' | 'recap'; text: string }
-  | { kind: 'assistant'; text: string; questions?: AskedQuestion[] }
+  | { kind: 'assistant'; text: string; questions?: AskedQuestion[]; callId?: string }
+  /** `answers`: the `callId` of the questions that this reply in the terminal ends. */
   | { kind: 'info'; text: string; answers?: string[] }
   | { kind: 'thought'; text: string }
   | { kind: 'interrupted' | 'branch' }
@@ -55,14 +56,13 @@ const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !
 export const lastEvent = (page: ChatPage): ChatItem | undefined => page.items.findLast(isEvent)
 
 /** The newest message with questions that nothing answers yet: neither a message of the user
- *  nor a reply in the terminal, which can also be to an older question. It outlives its turn, because the agent takes a late answer
- *  too, but not a Stop. */
+ *  nor a reply in the terminal, which can also be to an older question. It outlives its turn,
+ *  because the agent takes a late answer too, but not a Stop. */
 export function openQuestion(items: ChatItem[]): (ChatItem & { questions: AskedQuestion[] }) | null {
   const last = items.findLast(item => item.kind === 'user' || item.kind === 'interrupted' || (item.kind === 'assistant' && item.questions))
   if (last?.kind !== 'assistant') return null
-  const questions = last.questions!
-  const isAnswer = (item: ChatItem) => item.kind === 'info' && questions.some(({ title }) => item.answers?.includes(title))
-  return items.slice(items.indexOf(last)).some(isAnswer) ? null : { ...last, questions }
+  const isAnswered = items.some(item => item.kind === 'info' && item.answers?.includes(last.callId!))
+  return isAnswered ? null : { ...last, questions: last.questions! }
 }
 
 /** Where the turn that is under way can start: after the last one that ended. */

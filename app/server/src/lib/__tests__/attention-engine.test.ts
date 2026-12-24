@@ -407,7 +407,8 @@ describe('engine — dismissedActGen tombstone store is pruned to live rawAct', 
     await engine.start()
     state.sessions = [sess({ name: 'w', status: 'blocked', blockReason: 'permission', statusEnteredAt: ISO(state.nowMs + 1_000), askedAt: asked })]
     await engine.recompute()
-    expect(state.lastSnapshot?.needsYou).toMatchObject([{ title: 'Needs approval', masks: `session_blocked:proj::w:${asked}` }])
+    expect(state.lastSnapshot?.needsYou).toMatchObject([{ title: 'Needs approval' }])
+    expect(state.lastSnapshot?.hidden).toEqual([`session_blocked:proj::w:${asked}`])
     state.sessions = [question]
     await engine.recompute()
     expect(state.lastSnapshot?.needsYou).toEqual([])

@@ -535,7 +535,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 
 | Record | Items |
 |---|---|
-| `item_completed` / `UserMessage`, `AgentMessage`, `Plan` | `user`, `assistant`, `assistant`; `skill` blocks give nothing. An `AgentMessage` of `request_user_input_async` also has `questions` (`title`, `options`; none for free text only). The reply to it in the terminal, `<send_user_message_question_reply>`, is `info` "Answered: …" with the titles of the questions in `answers` |
+| `item_completed` / `UserMessage`, `AgentMessage`, `Plan` | `user`, `assistant`, `assistant`; `skill` blocks give nothing. An `AgentMessage` of `request_user_input_async` also has `questions` (`title`, `options`; none for free text only) and its `callId`. The reply to it in the terminal, `<send_user_message_question_reply>`, is `info` "Answered: …" with the `callId` of the questions in `answers` |
 | `item_completed` / `Reasoning` | `thought` with its summary; none without one |
 | `item_completed` / `CommandExecution` | `tool` (run, without the `bash -lc` wrapper) + `tool_result` with `exitCode` and `durationMs`; error if the exit code is not 0. A declined one has no output or code: its text is the status |
 | `item_completed` / `FileChange` | `tool` (edit; file names) + `tool_result` with one `diff` of all files, each under a heading. An added or deleted file counts all its lines |

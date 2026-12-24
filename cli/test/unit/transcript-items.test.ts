@@ -468,19 +468,19 @@ describe("codex records", () => {
 
   it("a question that does not stop the agent, with its options", () => {
     const ask = (questions: unknown) => codexItem({
-      type: "AgentMessage", content: [{ type: "Text", text: "Which?\n- A\n- B" }], phase: "final_answer", delivery: "async", questions,
+      type: "AgentMessage", id: "call_1", content: [{ type: "Text", text: "Which?\n- A\n- B" }], phase: "final_answer", delivery: "async", questions,
     });
     const text = "Which?\n- A\n- B";
     expect(ask([{ title: "Which?", options: ["A", "B"] }, { title: "Name?", options: null }])).toEqual([
-      { kind: "assistant", text, questions: [{ title: "Which?", options: ["A", "B"] }, { title: "Name?", options: [] }] },
+      { kind: "assistant", text, questions: [{ title: "Which?", options: ["A", "B"] }, { title: "Name?", options: [] }], callId: "call_1" },
     ]);
     // `send_message_to_user_async` has the same record with no questions.
     for (const none of [undefined, null, []]) expect(ask(none)).toEqual([{ kind: "assistant", text }]);
   });
 
   it("the answer to a question of the agent", () => {
-    const text = '<send_user_message_question_reply>\n[{"answer":"the second","question":"Which one?","questionItemId":"q"}]\n</send_user_message_question_reply>';
-    expect(codexItem({ type: "UserMessage", content: [{ type: "text", text }] })).toEqual([{ kind: "info", text: "Answered: the second", answers: ["Which one?"] }]);
+    const text = '<send_user_message_question_reply>\n[{"answer":"the second","question":"Which one?","questionItemId":"[\\"request_user_input_async\\",\\"call_1\\",0]"}]\n</send_user_message_question_reply>';
+    expect(codexItem({ type: "UserMessage", content: [{ type: "text", text }] })).toEqual([{ kind: "info", text: "Answered: the second", answers: ["call_1"] }]);
   });
 
   it("a text of the user that only looks like such an answer", () => {

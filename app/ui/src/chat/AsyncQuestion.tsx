@@ -13,9 +13,9 @@ const withPrefix = (prefix: string, text: string) =>
 
 const inQuote = (title: string, answer: string) => `${withPrefix('> ', showHidden(title))}\n${withPrefix('Answer: ', answer)}`
 
-/** The agent writes the options. As a message these are a command, or a paste of them can be
- *  an image. */
-const NOT_PLAIN = /^\s*[/!]|\.[a-z]{3,4}\W*$|\n|.{401}/iu
+/** The agent writes the options. One like this is no command, and names no file with an
+ *  extension, also not as a URL: only that can be an image. */
+const PLAIN = /^[\p{L}\p{N}][^.%]*$/u
 
 export interface AsyncQuestionProps {
   handle: string
@@ -42,7 +42,7 @@ function Choices({ question: { title, options }, onAnswer }: { question: AskedQu
         return (
           <button
             key={i} type="button" disabled={!onAnswer}
-            onClick={() => onAnswer?.(NOT_PLAIN.test(label) ? inQuote(title, label) : label)}
+            onClick={() => onAnswer?.(PLAIN.test(label) ? label : inQuote(title, label))}
             className="chat-plain-button chat-choice px-3 text-left text-ui-md font-medium cursor-pointer"
           >
             {label}

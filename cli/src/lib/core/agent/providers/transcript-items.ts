@@ -27,8 +27,8 @@ export interface AsyncQuestion {
 export type ChatContent =
   | { kind: Exclude<TextKind, "assistant" | "info">; text: string }
   /** `questions` are also in the text. */
-  | { kind: "assistant"; text: string; questions?: AsyncQuestion[] }
-  /** `answers`: it is what the user chose in the terminal for such questions. */
+  | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string }
+  /** What the user chose in the terminal. `answers` has the `callId` of the questions. */
   | { kind: "info"; text: string; answers?: string[] }
   | { kind: "interrupted" }
   /** The turn before it is over, after `durationMs` of work. */
@@ -405,12 +405,13 @@ function codexSubAgent({ kind, agent_path: path }: Json): ChatContent[] {
 
 const QUESTION_REPLY = /^<send_user_message_question_reply>([\s\S]*)<\/send_user_message_question_reply>$/;
 
-/** The answers in `text` with their questions, or none when a user typed something that only looks like them. */
-function codexAnswers(text: string): { question: string; answer: string }[] {
+/** The answers in `text`, or none when a user typed something that only looks like them.
+ *  The id of a question is `["request_user_input_async", <call id>, <index>]`. */
+function codexAnswers(text: string): { callId: string; answer: string }[] {
   const json = QUESTION_REPLY.exec(text.trim())?.[1];
   if (json === undefined) return [];
   try {
-    return (JSON.parse(json) as Json[]).map((reply) => ({ question: required(reply.question), answer: required(reply.answer) }));
+    return (JSON.parse(json) as Json[]).map((reply) => ({ callId: required(JSON.parse(reply.questionItemId)[1]), answer: required(reply.answer) }));
   } catch {
     return [];
   }
@@ -419,18 +420,19 @@ function codexAnswers(text: string): { question: string; answer: string }[] {
 function codexUserText(text: string): ChatContent[] {
   const answers = codexAnswers(text);
   return answers.length > 0
-    ? [{ kind: "info", text: answers.map(({ answer }) => `Answered: ${answer}`).join("\n"), answers: answers.map(({ question }) => question) }]
+    ? [{ kind: "info", text: answers.map(({ answer }) => `Answered: ${answer}`).join("\n"), answers: answers.map(({ callId }) => callId) }]
     : message("user", text);
 }
 
 /** The questions of `request_user_input_async`. Null options: only free text. */
-function codexAgentText({ content, questions }: Json): ChatContent[] {
+function codexAgentText({ id, content, questions }: Json): ChatContent[] {
   const text = blockText(content).trim();
   if (!text || !Array.isArray(questions) || questions.length === 0) return message("assistant", text);
   return [{
     kind: "assistant",
     text,
     questions: questions.map(({ title, options }) => ({ title: required(title), options: (options ?? []).map(required) })),
+    callId: required(id),
   }];
 }
 

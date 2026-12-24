@@ -56,8 +56,6 @@ export interface AttentionItem {
    *  here — the pure projector always emits `false` and the engine overrides for
    *  genuinely-new live edges (boot-discovered/pre-acked stay false, spec §5.1). */
   interrupt: boolean
-  /** The open question that this block hides. It comes back when the block is over. */
-  masks?: string
 }
 
 /** Highest-tier color for a badge over a scope (spec §9). `null` ⇒ no badge. */
@@ -84,6 +82,8 @@ export interface AttentionSnapshot {
   badgesBySession: Record<string, AttentionBadge>
   /** Global bell badge = total actionable across all projects. */
   global: AttentionBadge
+  /** Open questions that another block of their session hides. They come back after it. */
+  hidden: string[]
 }
 
 // ── Pure inputs ─────────────────────────────────────────────────────────────
@@ -167,6 +167,10 @@ export function sessionGenerationId(
 ): string {
   return `${type}:${project}::${sessionName}:${statusEnteredAt}`
 }
+
+/** The open questions that another block hides, as the generations they had and will have. */
+export const hiddenQuestions = (sessions: LiveSession[]): string[] =>
+  sessions.flatMap((s) => (s.askedAt ? [sessionGenerationId('session_blocked', s.project, s.name, s.askedAt)] : []))
 
 export function taskGenerationId(
   type: 'task_done' | 'task_blocked',
@@ -352,7 +356,6 @@ function buildOpenAct(input: ProjectionInput): AttentionItem[] {
       tsMs: Date.parse(enteredAt) || 0,
       count: 1,
       interrupt: false,
-      ...(s.askedAt && { masks: sessionGenerationId('session_blocked', s.project, s.name, s.askedAt) }),
     })
   }
 
@@ -755,7 +758,7 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
     buildParentMap(input.sessions),
   )
 
-  return { needsYou, ready, recent, badgesByProject, badgesBySession, global }
+  return { needsYou, ready, recent, badgesByProject, badgesBySession, global, hidden: hiddenQuestions(input.sessions) }
 }
 
 /** Convenience for the engine's boot reconciliation: the set of currently-open
@@ -767,7 +770,6 @@ export function openAndReviewGenerations(input: ProjectionInput): {
   subject: AttentionSubject
   meta: { exitCode?: number; blockReason?: string; agents?: string[]; owner?: OwnerClass; notice?: string }
   tsMs: number
-  masks?: string
 }[] {
   const live = buildLiveIndex(input)
   const out: ReturnType<typeof openAndReviewGenerations> = []
@@ -783,7 +785,7 @@ export function openAndReviewGenerations(input: ProjectionInput): {
       const t = live.taskByKey.get(liveKey(it.subject.project, it.subject.taskId))
       meta = { agents: it.subject.sessionNames, notice: t?.notice }
     }
-    out.push({ type: it.type, generation: it.generation, subject: it.subject, meta, tsMs: it.tsMs, masks: it.masks })
+    out.push({ type: it.type, generation: it.generation, subject: it.subject, meta, tsMs: it.tsMs })
   }
 
   // Current REVIEW conditions: owned-idle sessions + done tasks from the live

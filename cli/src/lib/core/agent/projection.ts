@@ -36,7 +36,7 @@ export interface AgentSessionRow {
   pid: number;
   spawnedBy?: SpawnedBy;
   parentSession?: string;
-  /** What the agent asked while it goes on. Present only when status === "processing". */
+  /** What the agent asked while it goes on. A block can hide it: then both are here. */
   question?: SessionQuestion;
   /** Transient line-2 content for the current attention state (sanitized + clamped). */
   notice?: string;

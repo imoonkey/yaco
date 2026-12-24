@@ -171,8 +171,8 @@ and flowed through the existing session-state read — no app-side `~/.claude` /
 when it asked. The bell, the toast and the push follow from that. A message of the user
 or the end of the turn ends it; an unanswered one is then "Your turn". The status dot
 stays that of a session at work, and as a parent it still owns the blocks of its agents
-(`workingSince`). While a permission hides the question, its item has `masks`: the question
-keeps its dismissal, and its push waits until it is back. An interrupt has no hook, so the item can stay for some seconds after a
+(`workingSince`). While a permission hides the question, the snapshot has it in `hidden`: the
+question keeps its dismissal, and its push waits until it is back. An interrupt has no hook, so the item can stay for some seconds after a
 Stop, as the status does.
 
 - **Capture (CLI).** Written in `applyHookEvent` (question/permission — pure) and

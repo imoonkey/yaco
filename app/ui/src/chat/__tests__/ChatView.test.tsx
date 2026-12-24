@@ -1382,6 +1382,8 @@ describe('a question that does not stop the agent', () => {
   it.each([
     ['/compact', '> Which\n> fruit?\nAnswer: /compact'],
     [' !rm x', '> Which\n> fruit?\nAnswer:  !rm x'],
+    ['file:///tmp/chart%2Epng', '> Which\n> fruit?\nAnswer: file:///tmp/chart%2Epng'],
+    ["'/tmp/a.png' ", "> Which\n> fruit?\nAnswer: '/tmp/a.png' "],
     ['out/chart.PNG', '> Which\n> fruit?\nAnswer: out/chart.PNG'],
     ['A\n/tmp/a.png\nB', '> Which\n> fruit?\nAnswer: A\nAnswer: /tmp/a.png\nAnswer: B'],
     [`${'x'.repeat(500)}/tmp/a.png`, `> Which\n> fruit?\nAnswer: ${'x'.repeat(400)}\nAnswer: ${'x'.repeat(100)}/tmp/a.png`],

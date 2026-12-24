@@ -26,8 +26,6 @@ function isPushItem(item: AttentionItem): item is PushItem {
   return item.type === 'session_blocked' || item.type === 'session_idle'
 }
 
-const isMasked = (items: PushItem[], generation: string) => items.some((item) => item.masks === generation)
-
 function pushItems(snapshot: AttentionSnapshot): PushItem[] {
   return [...snapshot.needsYou, ...snapshot.ready].filter(isPushItem)
 }
@@ -44,10 +42,9 @@ export class PushQueue {
 
   /** Must see a snapshot before the pages do, so that a report finds its item. */
   onSnapshot(snapshot: AttentionSnapshot): void {
-    const items = pushItems(snapshot)
-    const actionable = new Map(items.map((item) => [item.generation, item]))
+    const actionable = new Map(pushItems(snapshot).map((item) => [item.generation, item]))
     for (const [generation, entry] of this.pending) {
-      if (!actionable.has(generation) && !isMasked(items, generation)) this.drop(generation, entry)
+      if (!actionable.has(generation) && !snapshot.hidden.includes(generation)) this.drop(generation, entry)
     }
     for (const [generation, item] of actionable) {
       if (!item.interrupt || this.pending.has(generation)) continue
@@ -73,19 +70,19 @@ export class PushQueue {
   }
 
   private async fire(generation: string): Promise<void> {
-    let masked: Pending | undefined
+    let hidden: Pending | undefined
     try {
       // An answer or a read can be saved while the engine has not projected it yet.
       // This read says nothing about other items: it can be older than their edge.
-      const items = pushItems(await this.readSnapshot())
-      const item = items.find((i) => i.generation === generation)
+      const snapshot = await this.readSnapshot()
+      const item = pushItems(snapshot).find((i) => i.generation === generation)
       const entry = this.pending.get(generation)
-      if (isMasked(items, generation)) masked = entry
+      if (snapshot.hidden.includes(generation)) hidden = entry
       if (item && entry) await this.deliver(item, entry.shownOn)
     } finally {
       this.pending.delete(generation)
     }
-    if (masked) this.pending.set(generation, { ...masked, timer: this.schedule(generation) })
+    if (hidden) this.pending.set(generation, { ...hidden, timer: this.schedule(generation) })
   }
 
   private drop(generation: string, entry: Pending): void {

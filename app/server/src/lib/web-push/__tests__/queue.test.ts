@@ -22,7 +22,7 @@ function item(type: AttentionType, overrides: Partial<AttentionItem> = {}): Atte
 }
 
 function snapshot(needsYou: AttentionItem[], ready: AttentionItem[] = []): AttentionSnapshot {
-  return { needsYou, ready, recent: [], badgesByProject: {}, badgesBySession: {}, global: { count: 0, color: null } }
+  return { needsYou, ready, recent: [], badgesByProject: {}, badgesBySession: {}, global: { count: 0, color: null }, hidden: [] }
 }
 
 describe('PushQueue', () => {
@@ -80,7 +80,8 @@ describe('PushQueue', () => {
     const question = item('session_blocked')
     show(snapshot([question]))
     await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS - 500)
-    show(snapshot([item('session_blocked', { generation: 'permission', interrupt: false, masks: question.generation })]))
+    // With no item of the permission: the user can dismiss that one.
+    show({ ...snapshot([]), hidden: [question.generation] })
     await vi.advanceTimersByTimeAsync(hidden)
     expect(deliver).not.toHaveBeenCalled()
     show(snapshot([{ ...question, interrupt: false }]))

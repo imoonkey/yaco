@@ -26,6 +26,7 @@ import { appendEvent as defaultAppendEvent, readEvents as defaultReadEvents, typ
 import { broadcastAttention as defaultBroadcast } from './notify'
 import {
   projectAttention,
+  hiddenQuestions,
   openAndReviewGenerations,
   idleNotifiable,
   ownerClass,
@@ -277,7 +278,8 @@ export class AttentionEngine {
     const liveActGenerations = new Set(
       openAndReviewGenerations(input)
         .filter((c) => ACT_GENERATION_TYPES.has(c.type))
-        .flatMap((c) => [c.generation, c.masks]),
+        .map((c) => c.generation)
+        .concat(hiddenQuestions(input.sessions)),
     )
     const dead = new Set<string>()
     const pruned = new Set<string>()
