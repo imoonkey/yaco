@@ -1,3 +1,8 @@
+## 2026-12-24: verify.sh takes half the time
+
+- Independent steps run at the same time: about 65 s, before 127 s. All 11 steps stay. A failure names each failed step and stops the rest.
+- Open: `tasks-read-starvation` measures time and is sometimes red on a busy machine, also without `verify.sh`.
+
 ## 2026-12-24: Agent sessions can start at set times
 
 - The clock icon in the Projects panel opens one list for all projects. An entry has a name, project, agent, prompt and time (presets or a cron text). "Run now" starts it at once.
