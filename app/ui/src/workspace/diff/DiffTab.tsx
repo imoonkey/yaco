@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import { GitCompare, ChevronLeft, ChevronRight, ChevronsUpDown, GitBranch } from 'lucide-react'
 
 import type { ParsedFileDiff, DiffRow, DiffSegment } from '../../lib/parseDiff'
@@ -667,11 +667,18 @@ function DiffToolbar({
 
 // --- Main DiffTab component ---
 
+/** How far each diff was scrolled. The pane of a phone, and a tab behind another, are not
+ *  mounted. */
+const places = new Map<string, number>()
+
 export function DiffTab({
+  placeKey,
   parsed,
   isMobile,
   compareContext,
 }: {
+  /** Names the diff, over all projects and worktrees. */
+  placeKey: string
   parsed: ParsedFileDiff
   isMobile: boolean
   compareContext?: CompareContext
@@ -683,6 +690,10 @@ export function DiffTab({
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const hunkRefs = useRef<Map<number, HTMLDivElement>>(new Map())
+
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = places.get(placeKey) ?? 0
+  }, [placeKey])
 
   // Resolve a syntax-highlight tokenizer for this file; null until loaded or for
   // unsupported languages, in which case rows render as plain text. The reset to
@@ -830,6 +841,8 @@ export function DiffTab({
       />
       <div
         ref={scrollRef}
+        data-testid="diff-scroller"
+        onScroll={e => places.set(placeKey, e.currentTarget.scrollTop)}
         style={{
           flex: 1,
           overflow: 'auto',
