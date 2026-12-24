@@ -54,30 +54,11 @@ export function validateTypes(data: Record<string, unknown>): void {
     }
   }
 
-  if (data["acceptCriteria"] !== undefined && data["acceptCriteria"] !== null) {
-    const ac = data["acceptCriteria"];
-    if (typeof ac === "string") {
-      // ok
-    } else if (Array.isArray(ac)) {
-      if (!ac.every((x) => typeof x === "string")) {
-        invalid("acceptCriteria list items must be strings");
-      }
-    } else {
-      invalid("acceptCriteria must be str or list[str]");
-    }
-  }
-
-  if (data["resources"] !== undefined && data["resources"] !== null) {
-    const res = data["resources"];
-    if (typeof res === "string") {
-      // ok
-    } else if (Array.isArray(res)) {
-      if (!res.every((x) => typeof x === "string")) {
-        invalid("resources list items must be strings");
-      }
-    } else {
-      invalid("resources must be str or list[str]");
-    }
+  for (const key of ["acceptCriteria", "resources"]) {
+    const value = data[key];
+    if (value === undefined || value === null || typeof value === "string") continue;
+    if (!Array.isArray(value)) invalid(`${key} must be str or list[str]`);
+    if (!isStringList(value)) invalid(`${key} list items must be strings`);
   }
 
   if ("priority" in data) {
