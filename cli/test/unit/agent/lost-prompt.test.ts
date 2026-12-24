@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { reconcileSession } from "../../../src/commands/agent/status.ts";
 import { blockedOnScreen } from "../../../src/lib/core/agent/asking-screen.ts";
-import { processHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
+import { processHookEvent, runHookEventForSession } from "../../../src/lib/core/agent/hook-event.ts";
 import { readState, statePath, updateState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 
 const m = vi.hoisted(() => ({ screen: "", captures: 0, onCapture: () => {} }));
@@ -63,6 +63,16 @@ describe("reconcile", () => {
     const blocked = readState("worker")!;
     const next = processHookEvent(blocked, "PermissionRequest", { tool_name: "Bash", tool_input: { command: "ls" } });
     expect(next).toMatchObject({ statusEnteredAt: blocked.statusEnteredAt, notice: "Bash: ls" });
+  });
+
+  it("a subagent that works does not end the block, and the main agent does", async () => {
+    await reconcileSession("worker", probe);
+    const blocked = readState("worker")!;
+    const call = { tool_name: "Bash", tool_input: { command: "ls" }, tool_use_id: "t" };
+    for (const event of ["PreToolUse", "PostToolUse"]) await runHookEventForSession(blocked, event, { ...call, agent_id: "a1", agent_type: "general" });
+    expect(readState("worker")).toEqual(blocked);
+    await runHookEventForSession(blocked, "PostToolUse", call);
+    expect(readState("worker")?.status).toBe("processing");
   });
 
   it("a hook that writes during the look wins", async () => {

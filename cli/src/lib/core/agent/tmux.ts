@@ -437,7 +437,7 @@ function readPanes(handle?: string): Map<string, Pane> | null {
     });
     const panes = new Map<string, Pane>();
     for (const line of output.split("\n")) {
-      const [, name, pid, lastOutput, title] = /^([^:]+):(\d+):(\d*):(.*)$/.exec(line) ?? [];
+      const [, name, pid, lastOutput, title] = /^([^:]+):(\d+):(\d*):(.*)$/s.exec(line) ?? [];
       if (name && !panes.has(name)) panes.set(name, { pid: Number(pid), lastOutput: Number(lastOutput), title: title! });
     }
     return panes;
@@ -450,10 +450,10 @@ function readPanes(handle?: string): Map<string, Pane> | null {
 /** An agent that works draws its time each second. */
 const STILL_S = 5;
 /** Codex blinks its title while a dialog waits. */
-const ASKING_TITLE = "Action Required";
+const ASKING_TITLE = /^\[ [.!] \] Action Required/;
 
 const paneMayAsk = (pane: Pane | undefined): boolean =>
-  pane !== undefined && (Date.now() / 1000 - pane.lastOutput >= STILL_S || pane.title.includes(ASKING_TITLE));
+  pane !== undefined && (Date.now() / 1000 - pane.lastOutput >= STILL_S || ASKING_TITLE.test(pane.title));
 
 /** False when the agent surely works, so its screen needs no capture. */
 export const mayAsk = (handle: string): boolean => paneMayAsk(readPanes(handle)?.get(handle));
