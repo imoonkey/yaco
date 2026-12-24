@@ -90,6 +90,7 @@ const WS_RECONNECT_MAX_MS = 15000
 const WS_PRESSURE_INITIAL_MS = 5000
 const WS_PRESSURE_MAX_MS = 60000
 const WS_PRESSURE_CLOSE_CODE = 4002
+const HELD_KEY_MS = 2000
 const TERMINAL_SCROLLBACK_ROWS = 0
 const TERMINAL_RIGHT_CLIP_CUSHION_CELLS = 1
 
@@ -142,7 +143,7 @@ interface TerminalProps {
    *  terminal behind a chat). */
   visible?: boolean
   /** Whether becoming visible takes the keyboard focus. `unless-typing` leaves it in an
-   *  input outside this terminal. */
+   *  input outside this terminal. A dialog always keeps it. */
   takesFocus?: boolean | 'unless-typing'
   onInteract?: () => void
   onFocus?: () => void
@@ -192,7 +193,9 @@ function applyModifiers(data: string, mods: Modifiers): string | null {
 }
 
 function claimFocus(term: XTerm, takesFocus: boolean | 'unless-typing'): void {
-  const typing = document.activeElement?.matches('input, textarea, [contenteditable="true"]')
+  const active = document.activeElement
+  if (active?.closest('[role="dialog"]')) return
+  const typing = active?.matches('input, textarea, [contenteditable="true"]')
   if (takesFocus === true || (takesFocus && !typing)) term.focus()
 }
 
@@ -243,14 +246,17 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     providerRef.current = resolvedProvider
   }, [resolvedProvider])
 
-  // Input that waits for the socket. A paste waits for as long as the session is shown.
-  // Keys wait only while a socket connects: after a longer outage the screen is not the
-  // one that they were meant for.
-  const heldInputRef = useRef<{ type: 'input' | 'text-paste'; data: string }[]>([])
+  // Input that waits until the terminal is attached. A paste waits for as long as the
+  // session is shown. Keys wait only for a short time, while a socket connects: after a
+  // longer outage the screen is not the one that they were meant for.
+  const heldInputRef = useRef<{ type: 'input' | 'text-paste'; data: string; at: number }[]>([])
+  // The server can still refuse an open socket. Its first output proves the attach.
+  const attachedRef = useRef(false)
   const transmit = useCallback((type: 'input' | 'text-paste', data: string) => {
-    const state = wsRef.current?.readyState
-    if (state === WebSocket.OPEN) wsRef.current!.send(JSON.stringify({ type, data }))
-    else if (type === 'text-paste' || state === WebSocket.CONNECTING) heldInputRef.current.push({ type, data })
+    const ws = wsRef.current
+    const alive = ws !== null && ws.readyState <= WebSocket.OPEN
+    if (alive && attachedRef.current) ws.send(JSON.stringify({ type, data }))
+    else if (alive || type === 'text-paste') heldInputRef.current.push({ type, data, at: Date.now() })
   }, [])
 
   const sendInput = useCallback((data: string) => {
@@ -624,6 +630,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       const ws = new WebSocket(url)
       ws.binaryType = 'arraybuffer'
       wsRef.current = ws
+      attachedRef.current = false
 
       ws.onopen = () => {
         if (disposed) { ws.close(); return }
@@ -640,13 +647,18 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
           term!.write('\x1bc\x1b[?25h')
         }
         ws.send(JSON.stringify({ type: 'resize', cols: term!.cols, rows: term!.rows }))
-        for (const input of heldInputRef.current.splice(0)) ws.send(JSON.stringify(input))
         // Reset fail counter once connection is stable
         stableTimer = setTimeout(() => { failCount = 0 }, STABLE_MS)
       }
 
       ws.onmessage = (event) => {
         if (disposed) return
+        if (!attachedRef.current && wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
+          attachedRef.current = true
+          for (const { type, data, at } of heldInputRef.current.splice(0)) {
+            if (type === 'text-paste' || Date.now() - at < HELD_KEY_MS) ws.send(JSON.stringify({ type, data }))
+          }
+        }
         term!.write(typeof event.data === 'string' ? event.data : new Uint8Array(event.data))
       }
 

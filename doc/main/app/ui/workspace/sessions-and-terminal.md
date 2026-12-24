@@ -171,8 +171,9 @@ Two rules keep an off-screen terminal harmless, both driven by its `visible` fla
   `createWs` — the single socket-creation funnel — refuses to attach a hidden pane at all
   (mount, effect re-run, wake, or a backoff armed before the hide). The visible edge takes
   focus, sends the size the pane reached while hidden, and re-attaches at once if the socket
-  dropped. It does not take the focus from another terminal pane that has it, nor from an
-  input that the user types in: a pane also becomes visible when the session of the tab
+  dropped. It does not take the focus from another terminal pane that has it, nor from a
+  dialog. If another panel has the workspace focus, it also leaves the focus in an input that
+  the user types in: a pane also becomes visible when the session of the tab
   before it ends.
 
 `TerminalPanel` uses the same rules for the terminal behind a chat on desktop. A hidden pane
@@ -190,7 +191,7 @@ The terminal component splits into two effects:
 2. On first connect for a session, client sends RIS (`\ec`) + DECTCEM show (`\e[?25h`) to clear stale screen content and reset terminal modes. The explicit cursor-show is needed because xterm.js RIS doesn't reset `isCursorHidden`.
 3. Server attaches a temporary node-pty client to the tmux session. Shell and agent scrollback is tmux-managed; the server no longer keeps a separate shell buffer.
 4. PTY output streamed to terminal via WebSocket
-5. User input sent to PTY via WebSocket (with modifier key application if active). External text insertion, including voice Insert into a terminal, sends `{ type: 'text-paste', data }`; the server validates the payload, loads it into a tmux buffer, and runs `paste-buffer -p` against the target pane without sending Enter. If tmux paste fails, Workflow falls back to the older raw input path so drafts are not silently lost. While no socket is open, inserted text waits for the next one. Keys wait only while a socket connects; during a longer outage they are dropped.
+5. User input sent to PTY via WebSocket (with modifier key application if active). External text insertion, including voice Insert into a terminal, sends `{ type: 'text-paste', data }`; the server validates the payload, loads it into a tmux buffer, and runs `paste-buffer -p` against the target pane without sending Enter. If tmux paste fails, Workflow falls back to the older raw input path so drafts are not silently lost. Until the first output of the server proves the attach, inserted text waits, also across a refused attach. Keys wait for 2 s at most, and only while a socket connects; in a longer outage they are dropped. The server types keys after a paste that came before them.
 6. Resize events sent as `{ type: 'resize', cols, rows }`
 7. Server sends ping every 30s; dead connections (no pong) are terminated to release PTY FDs
 8. On PTY exit (session ended, `/exit`): server sends close code **4001** → client detaches immediately, no reconnect

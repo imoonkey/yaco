@@ -498,7 +498,9 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
           return
         }
         if (msg.type === 'input') {
-          proc.write(msg.data)
+          // A paste goes through tmux and is slower than a key: keys behind it wait.
+          if (pasteChains.has(sessionName)) queuePaste(sessionName, async () => { if (!entry.cleaned) proc.write(msg.data) })
+          else proc.write(msg.data)
           return
         }
         if (msg.type === 'text-paste' && typeof msg.data === 'string') {

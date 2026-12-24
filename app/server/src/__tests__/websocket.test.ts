@@ -134,6 +134,22 @@ describe('server WebSocket upgrade routing', () => {
   }, 15_000)
 })
 
+describe('terminal input', () => {
+  it('types keys after the paste that came before them', async () => {
+    const name = `paste-order-${process.pid}`
+    tmux('new-session', '-d', '-s', name, 'cat -v')
+    try {
+      const ws = await connect(`/ws/terminal/${name}`)
+      ws.send(JSON.stringify({ type: 'text-paste', data: 'PASTE' }))
+      ws.send(JSON.stringify({ type: 'input', data: 'KEY\r' }))
+      await vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', name)).toContain('PASTEKEY'), { timeout: 4_000 })
+      ws.close()
+    } finally {
+      tmux('kill-session', '-t', name)
+    }
+  }, 15_000)
+})
+
 describe('server HTTP fallback routing', () => {
   it('answers an unknown API path with a JSON 404, not the UI page', async () => {
     for (const method of ['GET', 'POST']) {

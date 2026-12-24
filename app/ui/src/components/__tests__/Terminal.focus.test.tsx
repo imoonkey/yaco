@@ -14,7 +14,7 @@ const oscHandlers = new Map<number, OscHandler[]>()
 const wsSends: string[] = []
 const wsUrls: string[] = []
 /** Every fake socket built, so a test can drive a drop the way the network would. */
-const wsInstances: { readyState: number; onopen: ((e: Event) => void) | null; onclose: ((e: CloseEvent) => void) | null }[] = []
+const wsInstances: { readyState: number; onopen: ((e: Event) => void) | null; onmessage: ((e: MessageEvent) => void) | null; onclose: ((e: CloseEvent) => void) | null }[] = []
 /** xterm resize listeners, so a test can fire one the way a refit would. */
 const resizeHandlers: ((size: { cols: number; rows: number }) => void)[] = []
 
@@ -140,7 +140,10 @@ beforeEach(() => {
     constructor(url?: string) {
       wsUrls.push(String(url ?? ''))
       wsInstances.push(this)
-      setTimeout(() => this.onopen?.(new Event('open')), 0)
+      setTimeout(() => {
+        this.onopen?.(new Event('open'))
+        this.onmessage?.({ data: '' } as MessageEvent) // The repaint of tmux.
+      }, 0)
     }
     send(data: string) { wsSends.push(data) }
     close() { this.readyState = 3 }
@@ -568,6 +571,18 @@ describe('Terminal that becomes visible while the user types elsewhere', () => {
     el.remove()
   })
 
+  it('a dialog keeps the focus, also when the pane has the workspace focus', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" visible={false} />)
+    const dialog = document.body.appendChild(document.createElement('div'))
+    dialog.setAttribute('role', 'dialog')
+    dialog.innerHTML = '<textarea></textarea>'
+    dialog.querySelector('textarea')!.focus()
+    rerender(<Terminal sessionName="session-a" visible />)
+    expect(focusSpy).not.toHaveBeenCalled()
+    dialog.remove()
+  })
+
   it('takes the focus when no input has it', async () => {
     const Terminal = await loadTerminal()
     const { rerender } = render(<Terminal sessionName="session-a" visible={false} takesFocus="unless-typing" />)
@@ -588,8 +603,8 @@ describe('Key bar arrows with a modifier', () => {
     fireEvent.pointerDown(screen.getByLabelText('Show more terminal keys'))
     fireEvent.pointerDown(screen.getByLabelText(modifier))
     fireEvent.click(screen.getByLabelText('Left arrow'))
-    const inputs = wsSends.map(s => JSON.parse(s)).filter(m => m.type === 'input')
-    expect(inputs).toEqual([{ type: 'input', data: sequence }])
+    const inputs = () => wsSends.map(s => JSON.parse(s)).filter(m => m.type === 'input')
+    await waitFor(() => expect(inputs()).toEqual([{ type: 'input', data: sequence }]))
   })
 })
 
@@ -600,6 +615,7 @@ describe('Input while the socket is not open', () => {
     ws.readyState = 1
     ws.onopen?.(new Event('open'))
   }
+  const repaint = () => wsInstances.at(-1)!.onmessage?.({ data: '' } as MessageEvent)
   const close = () => {
     const ws = wsInstances.at(-1)!
     ws.readyState = 3
@@ -619,9 +635,40 @@ describe('Input while the socket is not open', () => {
     pressLeft()
     rerender(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={1} />)
     pressLeft()
-    expect(sent()).toEqual([])
     open()
-    expect(sent()).toEqual(['input:\x1bOD', 'text-paste:dictated', 'input:\x1bOD'])
+    pressLeft()
+    expect(sent(), 'an open socket is not yet an attached terminal').toEqual([])
+    repaint()
+    expect(sent()).toEqual(['input:\x1bOD', 'text-paste:dictated', 'input:\x1bOD', 'input:\x1bOD'])
+  })
+
+  it('a paste survives an attach that the server refuses', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" />)
+    wsInstances[0].readyState = 0
+    rerender(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={1} />)
+    open()
+    expect(sent(), 'nothing goes to a socket that can still be refused').toEqual([])
+    close()
+    while (wsInstances.length === 1) vi.advanceTimersToNextTimer()
+    open()
+    repaint()
+    expect(sent()).toEqual(['text-paste:dictated'])
+  })
+
+  it('keys that waited too long are dropped', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    wsInstances[0].onopen = null
+    wsInstances[0].readyState = 0
+    const late = wsInstances[0].onmessage
+    wsInstances[0].onmessage = null
+    pressLeft()
+    vi.advanceTimersByTime(3_000)
+    pressLeft()
+    wsInstances[0].readyState = 1
+    late?.({ data: '' } as MessageEvent)
+    expect(sent()).toHaveLength(1)
   })
 
   it('after a drop only the paste waits for the next socket', async () => {
@@ -636,6 +683,7 @@ describe('Input while the socket is not open', () => {
     close()
     while (wsInstances.length === 2) vi.advanceTimersToNextTimer()
     open()
+    repaint()
     expect(sent()).toEqual(['text-paste:dictated'])
   })
 
@@ -646,6 +694,7 @@ describe('Input while the socket is not open', () => {
     rerender(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={1} />)
     rerender(<Terminal sessionName="session-b" sendText="dictated" sendTextKey={1} />)
     open()
+    repaint()
     expect(sent()).toEqual([])
   })
 })
