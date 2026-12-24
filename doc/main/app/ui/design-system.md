@@ -177,7 +177,7 @@ The dark theme sets `color-scheme: dark`, so native inputs, pickers and scroll b
 
 ## Motion
 
-Motion answers an action: `--transition-fast` for hover, menus and dividers, no transition for pressed. An animation without an end moves only `opacity` or a small spinner, never a background or a shadow. With `prefers-reduced-motion` each animation runs one time and at once.
+Motion answers an action: `--transition-fast` for hover, menus and dividers, no transition for pressed. An animation without an end moves only `opacity` or a small spinner, never a background or a shadow. A state that lasts has a still mark: a session that works is an open ring (`StateMark`). With `prefers-reduced-motion` each animation runs one time and at once.
 
 ## Markdown Preview
 

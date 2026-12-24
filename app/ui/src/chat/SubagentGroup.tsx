@@ -6,6 +6,7 @@ import { formatDuration } from './duration'
 import { refOf, SUBAGENT_STATE_TEXT, type Subagent, type SubagentState } from './subagents'
 import { useSubagentSteps } from './useSubagentSteps'
 import type { SubagentItem } from './transcript'
+import { StateGlyph } from '../components/StateMark'
 import { Clock } from './WorkingLine'
 
 /** What the rows need, for the whole list. Must be stable. */
@@ -21,9 +22,7 @@ export interface SubagentRows {
 const ICONS = { done: Check, failed: X, stopped: Ban, unknown: Minus }
 
 export function SubagentIcon({ state }: { state: SubagentState }) {
-  if (state === 'running') {
-    return <span aria-hidden="true" className="w-1.5 h-1.5 mx-[3px] rounded-full shrink-0 status-pulse" style={{ backgroundColor: 'var(--sol-status-active)' }} />
-  }
+  if (state === 'running') return <StateGlyph kind="works" />
   const Icon = ICONS[state]
   const color = { done: 'var(--sol-green)', failed: 'var(--sol-status-error)', stopped: 'var(--sol-status-warning)', unknown: 'var(--sol-text-faint)' }[state]
   return <Icon size={12} aria-hidden="true" className="shrink-0" style={{ color }} />

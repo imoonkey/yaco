@@ -270,7 +270,7 @@ function ConfirmTimer({ handle, id }: { handle: string; id: number }) {
 
 function StatusLine({ session, reconnecting }: { session: AgentSession; reconnecting: boolean }): ReactNode {
   if (reconnecting) return <StatusText color="var(--sol-status-warning)" text="Reconnecting…" />
-  if (session.status === 'starting') return <StatusText color="var(--sol-status-active)" text="Starting…" pulse />
+  if (session.status === 'starting') return <StatusText color="var(--sol-status-active)" text="Starting…" />
   if (session.status === 'crashed') {
     const code = session.exitCode === undefined ? '' : ` (exit ${session.exitCode})`
     return <StatusText color="var(--sol-status-error)" text={`Crashed${code}`} />
@@ -278,10 +278,10 @@ function StatusLine({ session, reconnecting }: { session: AgentSession; reconnec
   return null
 }
 
-function StatusText({ color, text, pulse = false }: { color: string; text: string; pulse?: boolean }) {
+function StatusText({ color, text }: { color: string; text: string }) {
   return (
     <>
-      <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ${pulse ? 'status-pulse' : ''}`} style={{ backgroundColor: color }} />
+      <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
       <span className="truncate" style={{ color: 'var(--sol-text)' }}>{text}</span>
     </>
   )

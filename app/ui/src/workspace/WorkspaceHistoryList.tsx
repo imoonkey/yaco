@@ -56,7 +56,7 @@ function HistoryItem({
     >
       <ProviderIcon provider={entry.provider} className="w-4 h-4 shrink-0 mt-0.5" />
       {isLive && (
-        <span className="w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 bg-[var(--sol-cyan)] status-pulse" />
+        <span className="w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 bg-[var(--sol-cyan)]" />
       )}
       {isResuming && (
         <span className="w-3 h-3 shrink-0 mt-0.5 border-2 border-current border-t-transparent rounded-full animate-spin" style={{ color: 'var(--sol-muted)' }} />

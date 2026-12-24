@@ -1,6 +1,7 @@
 // The last row of the messages while the agent works: how long, and the newest call that
 // runs. The time comes first, so that a phone cuts the detail.
 import { useEffect, useState } from 'react'
+import { StateGlyph } from '../components/StateMark'
 import { formatClock, type RunningTool } from './live'
 
 export interface Work {
@@ -19,7 +20,7 @@ export function WorkingLine({ turnStart, statusStart, tools }: Work) {
   const newest = tools.at(-1)
   return (
     <>
-      <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full shrink-0 status-pulse" style={{ backgroundColor: 'var(--sol-status-active)' }} />
+      <StateGlyph kind="works" />
       <span className="shrink-0" style={{ color: 'var(--sol-text)' }}>Working{since === undefined ? '…' : <Clock since={since} />}</span>
       {newest && (
         <span data-testid="chat-running" title={newest.detail || newest.tool} className="min-w-0 truncate" style={{ color: 'var(--sol-text)' }}>
