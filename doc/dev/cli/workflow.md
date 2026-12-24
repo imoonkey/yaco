@@ -75,7 +75,9 @@ The suite spawns `bin/yaco.mjs` and resolves the skills manifest from the packag
 root, so a Vitest `globalSetup` (`test/build-bundle.setup.ts`) rebuilds the
 bundle *and* the mirror before anything runs — including a focused
 `npx vitest run <file>`, which is exactly where a `npm test`-only hook would have
-left you testing yesterday's code.
+left you testing yesterday's code. Both writes are safe while another run in the
+same checkout reads: the mirror writes only the files that differ, and the bundle
+comes with a rename.
 
 ### The skills mirror
 
@@ -269,6 +271,14 @@ ls -ld "$wt/.yaco/plan"                  # expect a symlink to the primary's pla
 
 The numbers are load-sensitive enough that a single run in either direction is
 not evidence — record `ps -eo pcpu,pid,comm --sort=-pcpu | head` beside them.
+
+### The environment of a unit test
+
+`test/hermetic-env.setup.ts` runs before each unit test file of `cli` and
+`app/server`. It removes the variables that the calling shell gives (`YACO_*`, the
+provider homes, the tmux client, the Git variables of a hook), and gives tmux a
+socket folder of its own. `HOME` stays: a test that writes to `~/.yaco`, `~/.claude`
+or `~/.codex` sets its own `HOME` or `YACO_HOME`.
 
 ### One runner, two projects
 
