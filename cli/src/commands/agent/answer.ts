@@ -65,8 +65,8 @@ function parseAnswer(value: unknown): QuestionAnswer {
   const sorted = (options as number[]).toSorted((a, b) => a - b);
   if (text === undefined) return { options: sorted };
   if (typeof text !== "string") throw invalid("text must be a string");
-  // The screen does not show spaces at the end of a line.
-  const typed = text.replace(/ +$/gm, "").trim();
+  // The screen does not show spaces of any kind at the end of a line.
+  const typed = text.replace(/[^\S\n]+$/gm, "").trim();
   if (!typed) throw invalid("text is empty");
   if ([...typed].length > MAX_TEXT_CHARS) throw invalid(`text is longer than ${MAX_TEXT_CHARS} characters`);
   if (HIDDEN_CHARACTER.test(typed)) throw invalid("text has a character that does not show");
@@ -164,7 +164,8 @@ class Answering {
   }
 
   private nextStep({ dialog, questions }: Look): DialogStep {
-    if (pageOf(dialog) !== this.page) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
+    const isBegun = pageOf(dialog) !== this.page || (!this.touched && !isUntouched(dialog));
+    if (isBegun) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
     const step = nextKey(dialog, questions, this.request.answers);
     if (!step) throw new CliError(ErrCode.CONFLICT, REASONS.notShown);
     return step;

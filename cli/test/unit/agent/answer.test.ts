@@ -316,6 +316,16 @@ describe("which prompt", () => {
     expect(tui.keys).toEqual([]);
   });
 
+  it("somebody who chooses after both looks, but before the first key, stops it", async () => {
+    await show("claude", [question("A", true)]);
+    let looks = 0;
+    const { screen } = m;
+    m.screen = () => { if (++looks === 3) tui.press("Space"); return screen(); };
+    await expect(send([{ options: [1] }])).rejects.toThrow("began to answer in Terminal");
+    expect(tui.keys).toEqual(["Space"]); // Of that person.
+    expect(readResultsSync("worker")).toEqual([]);
+  });
+
   it("a dialog that opens for the second look stops it", async () => {
     let looks = 0;
     const other = new FakeDialog("claude", [question("Z")]);
@@ -480,7 +490,7 @@ describe("the request", () => {
   const parse = (answers: unknown) => parseAnswerRequest(JSON.stringify({ id: "x", answers })).answers;
 
   it("is made clean", () => {
-    expect(parse([{ options: [2, 0], text: "  a  \nb " }])).toEqual([{ options: [0, 2], text: "a\nb" }]);
+    expect(parse([{ options: [2, 0], text: "  a  \nb\u00a0\u3000\nc " }])).toEqual([{ options: [0, 2], text: "a\nb\nc" }]);
     expect(parse([{ options: [], text: "布局 👩‍💻 ✅️" }])).toEqual([{ options: [], text: "布局 👩‍💻 ✅️" }]);
   });
 
