@@ -1,10 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { computeProjectSessionCounts } from '../sessionCounts'
-import type { AgentSession, SessionStatus } from '../../types'
+import { computeProjectSessionCounts } from '../session-counts'
+import type { AgentSession } from '../agent'
 
-function makeSession(name: string, status: SessionStatus, project = 'p'): AgentSession {
-  return { name, provider: 'claude', status, project, summary: '' }
-}
+const makeSession = (name: string, status: AgentSession['status'], project = 'p') => ({ name, status, project })
 
 describe('computeProjectSessionCounts', () => {
   it('counts processing, starting, and blocked as active; idle as inactive', () => {

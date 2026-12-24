@@ -254,6 +254,14 @@ export function useAccounts(): AccountsState {
   return { accounts, error, quotas, use, save }
 }
 
+export type SessionCounts = Record<string, { active: number; total: number }>
+
+/** The active and total sessions of each project. */
+export function useSessionCounts() {
+  const fetcher = useCallback(() => fetchJson<SessionCounts>('/sessions/counts'), [])
+  return usePolling(fetcher, 30_000, 'sessions')
+}
+
 export function useSessions(projectName?: string | null) {
   const fetcher = useCallback(
     () => fetchJson<AgentSession[]>(projectName ? `/sessions?project=${encodeURIComponent(projectName)}` : '/sessions'),

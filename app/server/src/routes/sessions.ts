@@ -3,6 +3,7 @@ import { PENDING_SESSION_ID, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
 import { answerAgentSession, closeAgentSession, interruptAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, startAgentSession, YacoCommandError } from '../lib/agent'
 import { loadProjects } from '../lib/projects'
+import { computeProjectSessionCounts } from '../lib/session-counts'
 import { invalidateSummaryCache, resolveSessionSummaries } from '../lib/session-summary'
 import { captureSessionScreen, captureSessionText, closeShellSession, listShellSessions, startShellSession } from '../lib/terminal'
 import { findUpload } from '../lib/uploads'
@@ -156,6 +157,12 @@ app.post('/:handle/continue', requireJson, async (c) => {
   } catch (e) {
     return fail(c, e instanceof TranscriptChanged ? 409 : 500, e instanceof Error ? e.message : String(e))
   }
+})
+
+/** `{active, total}` for each project: all that the project list shows of the sessions. */
+app.get('/counts', async (c) => {
+  const [shellSessions, projects] = await Promise.all([listShellSessions(), loadProjects()])
+  return c.json(computeProjectSessionCounts([...await readAllSessionsFromStateFiles(projects), ...shellSessions]))
 })
 
 app.get('/history', async (c) => {
