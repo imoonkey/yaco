@@ -26,12 +26,9 @@ import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_p
 import {
   existsSync,
   lstatSync,
-  readFileSync,
-  readlinkSync,
   realpathSync,
   statSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
 import { listSkillNames, PACKAGE_ROOT, PACKAGED_SKILLS_DIR, packagedAssetPath, packageVersion } from "../package-root.ts";
@@ -48,6 +45,7 @@ import {
 } from "../lib/core/paths/index.ts";
 import { loadTaskStore, validateGraph } from "../lib/core/task/index.ts";
 import { listProviders } from "../lib/core/agent/providers/index.ts";
+import { userHome } from "../lib/core/agent/providers/provider-home.ts";
 
 const HELP = `yaco doctor — run YACO health checks
 
@@ -94,11 +92,6 @@ export const REQUIRED_CHECKS = [
   "providers",
   "task-graph",
 ] as const;
-
-function userHome(): string {
-  const env = process.env["HOME"];
-  return env && env.length > 0 ? env : homedir();
-}
 
 function pass(name: string, detail: string): CheckResult {
   return { name, status: "pass", detail };

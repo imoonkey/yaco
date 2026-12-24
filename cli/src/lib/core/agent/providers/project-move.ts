@@ -38,13 +38,13 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 import { encodeClaudeCwd } from "../../project/encode.ts";
 import { normalizePath, translatePath } from "../../project/match.ts";
 import { replaceFile } from "../../replace-file.ts";
+import { userHome } from "./provider-home.ts";
 import type {
   ProjectMoveInputs,
   ProviderMoveCounts,
@@ -106,13 +106,6 @@ export interface CodexMovePayload extends MovedPath {
   sessions: CodexSessionPlanItem[];
   config: CodexConfigPlanItem[];
   threads: CodexThreadsPlanItem[];
-}
-
-// --- home resolution (honor $HOME at call time for test overrides) ---------
-
-function userHome(): string {
-  const env = process.env["HOME"];
-  return env && env.length > 0 ? env : homedir();
 }
 
 function providerHome(inputs: ProjectMoveInputs, id: string, dir: string): string {

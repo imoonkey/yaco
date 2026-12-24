@@ -12,23 +12,16 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, chmodSync, unlinkSync, rmdirSync } from "fs";
 import { join } from "path";
-import { homedir } from "os";
 import { randomUUID } from "crypto";
 import { parse as parseToml } from "smol-toml";
 import { packagedAssetPath, yacoExecutable } from "../../../package-root.ts";
 import { getYacoHome, agentWrapperPath } from "../paths/yaco-home.ts";
 import { isLiveTextCommand, LIVE_TEXT_COMMAND } from "./live-text.ts";
 import { getProvider } from "./providers/index.ts";
+import { userHome } from "./providers/provider-home.ts";
 import { shellEscape } from "./providers/shell-escape.ts";
 import { replaceFile } from "../replace-file.ts";
 import { CliError, ErrCode } from "../errors.ts";
-
-/** Honor $HOME at call time. Bun's os.homedir() caches at process start,
- *  which breaks tests that swap HOME between invocations. */
-function userHome(): string {
-  const env = process.env["HOME"];
-  return env && env.length > 0 ? env : homedir();
-}
 
 // Marker comment to identify yaco-managed hook entries.
 const HOOK_MARKER = "yaco-agent-hook";

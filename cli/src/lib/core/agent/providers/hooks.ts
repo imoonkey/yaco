@@ -3,16 +3,10 @@
  *  metadata (events, config path, install, probe) for the registry. */
 
 import { existsSync } from "fs";
-import { homedir } from "os";
 import { isAbsolute, join } from "path";
 import { ensureClaudeHooks, ensureCodexHooks, readHookConfig } from "../lifecycle.ts";
+import { userHome } from "./provider-home.ts";
 import type { HookState, ProviderHookEvent, ProviderHooks } from "./types.ts";
-
-/** Honor $HOME at call time so hook paths track test home overrides. */
-function userHome(): string {
-  const env = process.env["HOME"];
-  return env && env.length > 0 ? env : homedir();
-}
 
 /** A YACO-managed hook entry runs `<yaco> agent hook-event <Event>`. */
 function hookState(configPath: string): HookState {
