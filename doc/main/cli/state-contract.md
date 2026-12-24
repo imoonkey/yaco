@@ -214,7 +214,7 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 
 ### `yaco agent start <provider> [yaco-flags] [-- ...passthrough] --json`
 
-- Waits up to 30 s until the session is ready, and throws when the session died
+- Waits until the session is ready, 30 s at most (Codex: then again for the `/rename`), and throws when the session died
 - Returns a single session JSON object. Its status is `idle` or `processing` as a rule, `blocked` when a dialog waits for the user, and `starting` when the time ran out. `pid` is 0 when no agent process was found; `sessionId` is never empty (resolved id, requested resume id, or the pending sentinel)
 - On bootstrap death, exits non-zero (no phantom state)
 - `--json` binds only before `--`. `--name`, `--wait` and `--timeout-ms` bind at any place. All other tokens go to the provider CLI as they are

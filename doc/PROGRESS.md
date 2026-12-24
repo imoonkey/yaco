@@ -3,7 +3,7 @@
 - **Action:** at a name that is not `localhost`, `*.local` or an IP address, the app answers 403 until the name is in `YACO_ALLOWED_HOSTNAMES`. Before, the page opened there, but without terminals.
 - **Action:** a bare git repository can no longer be a project. A linked worktree of one can.
 - **Fix:** the Markdown preview, Chat and the diagrams remove scripts, event handlers and frames from the HTML of a file or an agent.
-- **Fix:** git takes only a real git repository, in the server and in `yaco`, and no ref that is an option.
+- **Fix:** git takes only a real git repository, in the server and in `yaco` (needs git 2.38 or newer), and no ref that is an option.
 - **Fix:** a page of another site cannot write, cause an API read or put the app in a frame. An SVG that opens as a page is in a sandbox.
 - `${YACO_HOME}` is private to the user (0700), also when it was open before.
 - -> See: [security.md](main/app/security.md)
@@ -26,9 +26,9 @@
 
 ## 2026-12-24: An agent that stops at its start screen says so
 
-- A session that waits for the user at a screen that yaco does not know (a sign-in, an update) is `blocked` after 60 s, with the text of the screen in the notice. `--wait` ends with `CONFLICT` and does not wait silently.
+- A session that waits for the user at a screen that yaco does not know (a sign-in, an update) is `blocked` after 60 s (an empty screen after 5 min), with the text of the screen in the notice. `--wait` ends with `CONFLICT` and does not wait silently.
 - **Fix:** the trust dialog of Claude no longer holds or ends a start, and a new session with the name of a killed one keeps its state.
-- `yaco agent` refuses an unknown flag, `--help` after a subcommand prints the help, and `yaco --version` prints the version. `kill --all` reports the sessions that it did not kill.
+- `yaco agent` refuses an unknown flag (`start` and `send` pass it on), `--help` after a subcommand prints the help, and `yaco --version` prints the version. `kill --all` reports the sessions that it did not kill.
 - A switch of the account waits for a token refresh that runs, so the login is not lost. During a rate limit yaco asks for no numbers and shows the last ones.
 - -> See: [lifecycle.md](main/cli/lifecycle.md)
 

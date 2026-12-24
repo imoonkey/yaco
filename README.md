@@ -53,7 +53,8 @@ Linux or macOS, with:
   [Codex](https://developers.openai.com/codex/cli) (`codex`) on your `PATH`** —
   one is enough. YACO ships no agent; you can install one later, but no
   session can run without it.
-- **Node.js ≥ 24.15 + npm**, **tmux**, **git**.
+- **Node.js ≥ 24.15 + npm**, **tmux**, **git** (2.38 or newer, for the protection
+  against a hostile repository).
 - Linux only: `make`, `python3`, and a C/C++ compiler
   (`sudo apt install make python3 build-essential`) — `node-pty` compiles from
   source.
@@ -233,7 +234,8 @@ More screenshots: [doc/main/app/tour.md](doc/main/app/tour.md).
 On this computer all of this runs with no configuration, except the AI text helpers:
 voice transcription needs a signed-in Codex CLI or a `GROQ_API_KEY`;
 transcript auto-formatting and inline suggestions need the `GROQ_API_KEY`.
-Set it in the server's environment (or `.env`).
+Set it in the server's environment, or in a `.env` file: in the folder where you start
+`yaco-app`, or from a clone in `app/server/`.
 
 At a name other than `localhost` or `*.local`, such as a Tailscale name, the app
 answers 403 until the name is in `YACO_ALLOWED_HOSTNAMES`, set in the same place

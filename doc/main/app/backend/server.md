@@ -143,7 +143,7 @@ does not disable MediaRecorder capture.
 | `WORKFLOW_CORS_ORIGINS` | unset | Comma-separated allowed origins (overrides private-network defaults) |
 | `YACO_ALLOWED_HOSTNAMES` | unset | Comma-separated hostnames trusted in addition to loopback, `.local`, and private-LAN addresses — how you reach the app under a LAN or tailnet name. A leading dot allows the subdomains of a domain (`.example.ts.net`), not the domain itself; a bare `.` is dropped with a warning. For origins, ignored when `WORKFLOW_CORS_ORIGINS` is set. The server answers only to these names and to IP addresses. Also read by the Vite dev server for `server.allowedHosts` |
 | `YACO_HOME` | `~/.yaco` | Runtime state root |
-| `YACO_PATH`, `YACO_BIN_DIR` | unset | The `yaco` that the server runs: the file `YACO_PATH`, else `$YACO_BIN_DIR/yaco`, else the first one on `PATH` |
+| `YACO_PATH`, `YACO_BIN_DIR` | unset | The `yaco` that the server runs: the file `YACO_PATH`, else `$YACO_BIN_DIR/yaco`, else the first one on `PATH` outside `node_modules/.bin`, else `~/.local/bin/yaco` |
 | `TZ` | zone of the computer | When it is set, schedules keep this zone and do not follow a change of the computer |
 | `SHELL` | `bash` | The shell of a new shell session |
 | `CODEX_HOME` | `~/.codex` | Optional Codex state root. `yaco-codex-transcribe` reads `auth.json` on each inspection/request; YACO never refreshes tokens or writes this file. |

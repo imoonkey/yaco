@@ -18,7 +18,8 @@ Linux or macOS, with:
 
 - **`claude` or `codex` on your `PATH`** — one is enough. YACO ships no agent,
   and `yaco agent start` refuses a provider whose executable it cannot find.
-- **Node.js ≥ 24.15**, npm, **tmux**, **git**.
+- **Node.js ≥ 24.15**, npm, **tmux**, **git** (2.38 or newer, for the protection
+  against a hostile repository).
 
 ## Install
 
