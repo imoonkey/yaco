@@ -752,6 +752,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   useLayoutEffect(() => {
     visibleRef.current = visible
     const term = termRef.current
+    if (!visible) term?.blur()
     if (!sessionName || !visible || !term) return
     if (takesFocusRef.current) term.focus()
     const ws = wsRef.current

@@ -161,10 +161,10 @@ tmux attach (~1s on a remote browser). Desktop only by construction: mobile rend
 Two rules keep an off-screen terminal harmless, both driven by its `visible` flag
 (`PanelInstance` publishes that of the pane):
 
-- **It cannot take input.** `inert` is what enforces this — Chromium keeps a focused
-  descendant focused, and keeps delivering `keydown` to it, when an ancestor merely turns
-  invisible, so a terminal hidden behind a tab that claims no focus would otherwise go on
-  swallowing keystrokes into a live PTY.
+- **It cannot take input.** The terminal gives up the focus in the commit that hides it, and
+  `inert` keeps the focus out after that. `inert` alone is too late: Chromium removes the
+  focus from an inert element only at a later rendering update, and delivers `keydown` to it
+  until then.
 - **It cannot size its PTY.** Attaching or resizing applies `tmux resize-window`, which
   would resize the window under another device viewing the same session. A hidden pane
   refits locally (so it is correctly sized the moment it is shown) but sends no resize, and

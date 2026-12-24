@@ -6,6 +6,7 @@ import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/re
 // vi.mock factory uses it (vi.mock is hoisted, so reference inside factory
 // is fine as long as the binding exists at call time — vitest allows this).
 const focusSpy = vi.fn()
+const blurSpy = vi.fn()
 const resizeSpy = vi.fn()
 const clearSpy = vi.fn()
 type OscHandler = (data: string) => boolean | Promise<boolean>
@@ -51,6 +52,7 @@ vi.mock('@xterm/xterm', () => {
     }
     options: Record<string, unknown>
     focus = focusSpy
+    blur = blurSpy
     modes = { applicationCursorKeysMode: true }
     constructor(options: Record<string, unknown> = {}) {
       this.options = { ...options }
@@ -163,6 +165,7 @@ beforeEach(() => {
   }))
 
   focusSpy.mockClear()
+  blurSpy.mockClear()
   resizeSpy.mockClear()
   clearSpy.mockClear()
   wsSends.length = 0
@@ -406,6 +409,14 @@ describe('Terminal visibility', () => {
 
     rerender(<Terminal sessionName="session-b" visible />)
     expect(focusSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives up the focus when it is hidden', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" visible />)
+    expect(blurSpy).not.toHaveBeenCalled()
+    rerender(<Terminal sessionName="session-a" visible={false} />)
+    expect(blurSpy).toHaveBeenCalledTimes(1)
   })
 
   it('a socket that is stable gets all its retries back, also after such a late close', async () => {
