@@ -148,6 +148,31 @@ describe('project-watcher agent session refreshes', () => {
       expect(mock.emitCalls).toContain('tasks')
     }, { timeout: 2000 })
   })
+
+  it.each([
+    ['.yaco/plan/tasks/inbox', 'tasks'],
+    ['.yaco/plan', 'tasks'],
+    ['.yaco/worktrees', 'worktrees'],
+  ])('emits a refresh when %s moves away', async (folder, channel) => {
+    mkdirSync(join(projectDir, '.yaco/plan/tasks/inbox'), { recursive: true })
+    mkdirSync(join(projectDir, '.yaco/worktrees/wt'), { recursive: true })
+    writeFileSync(join(projectDir, '.yaco/plan/tasks/inbox/tasks.json'), '{}')
+    await startProjectWatchers(mock.projects)
+    mock.emitCalls = []
+    renameSync(join(projectDir, folder), join(projectDir, 'away'))
+    await vi.waitFor(() => expect(mock.emitCalls).toContain(channel), { timeout: 2000 })
+  })
+
+  it('emits no tasks refresh for the lock of a task file', async () => {
+    const lock = join(projectDir, '.yaco/plan/tasks/inbox/tasks.json.lock.d')
+    mkdirSync(join(projectDir, '.yaco/plan/tasks/inbox'), { recursive: true })
+    await startProjectWatchers(mock.projects)
+    mock.emitCalls = []
+    mkdirSync(lock)
+    writeFileSync(join(lock, 'owner'), '1')
+    await vi.waitFor(() => expect(mock.emitCalls).toContain('filetree'), { timeout: 2000 })
+    expect(mock.emitCalls).not.toContain('tasks')
+  })
 })
 
 
@@ -256,5 +281,26 @@ describe('ensureWorktreeWatched', () => {
     await vi.waitFor(() => {
       expect(mock.emitCalls).toContain('filetree')
     }, { timeout: 2000 })
+  })
+})
+
+describe('a worktree made again at the same path', () => {
+  it('is watched again', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'workflow-worktree-again-'))
+    const path = join(root, 'wt')
+    mock.projects = []
+    try {
+      mkdirSync(path)
+      await ensureWorktreeWatched(path)
+      rmSync(path, { recursive: true })
+      mkdirSync(path)
+      await ensureWorktreeWatched(path)
+      mock.emitCalls = []
+      writeFileSync(join(path, 'file'), 'x')
+      await vi.waitFor(() => expect(mock.emitCalls).toContain('filetree'), { timeout: 2000 })
+    } finally {
+      stopProjectWatchers()
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
