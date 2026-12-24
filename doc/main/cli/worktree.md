@@ -191,8 +191,8 @@ is the safety net. `--force` switches to `git worktree remove --force` and
 `git branch -D` (deletes unmerged branches and force-removes dirty
 worktrees).
 
-`git branch -d` compares with the branch of the primary checkout. For a leaf that is
-merged into a milestone, name the milestone: `--base task/<milestone>`. If that local
+`git branch -d` compares with the upstream of the branch, or without one with HEAD of the
+primary checkout. For a leaf that is merged into a milestone, name the milestone: `--base task/<milestone>`. If that local
 branch does not have all commits of the leaf, the command stops with `CONFLICT` before it
 removes something. All other checks stay.
 

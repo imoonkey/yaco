@@ -419,9 +419,43 @@ describe("cleanup <slug> --base", () => {
     const dir = worktree("leaf");
     expect(() => clean("leaf", "main")).toThrow(/not merged into main/);
     expect(() => clean("leaf", "task/leaf")).toThrow(/itself/);
-    expect(() => clean("leaf", "nope")).toThrow(/not a local branch/);
+    git(repo, "symbolic-ref", "refs/heads/alias", "refs/heads/task/leaf");
+    expect(() => clean("leaf", "alias")).toThrow(/itself/);
+    for (const base of ["nope", "", "task/leaf^0", "task/leaf~0", "task/leaf@{0}"]) {
+      expect(() => clean("leaf", base)).toThrow(/not a local branch/);
+    }
     expect(existsSync(dir)).toBe(true);
     expect(hasBranch("task/leaf")).toBe(true);
+  });
+
+  it("keeps a commit that comes while the worktree goes", () => {
+    const dir = mergedWorktree("leaf");
+    const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf-8" }).stdout.trim();
+    const bin = inRoot(join(root, "bin"));
+    mkdirSync(bin);
+    write(join(bin, "git"), `#!/bin/sh
+"${real}" "$@" || exit
+case "$*" in *"worktree remove"*)
+  "${real}" update-ref refs/heads/task/leaf "$("${real}" commit-tree -p task/leaf -m late 'task/leaf^{tree}')";;
+esac
+`);
+    chmodSync(join(bin, "git"), 0o755);
+    const path = process.env["PATH"];
+    process.env["PATH"] = `${bin}:${path}`;
+    try {
+      expect(() => clean("leaf", "main")).toThrow(/worktree is removed, but task\/leaf is not merged into main/);
+    } finally {
+      process.env["PATH"] = path;
+    }
+    expect(existsSync(dir)).toBe(false);
+    expect(git(repo, "log", "-1", "--format=%s", "task/leaf")).toBe("late");
+  });
+
+  it("gives no advice when the branch has another checkout", () => {
+    const dir = mergedWorktree("leaf");
+    git(dir, "switch", "-qc", "foo");
+    git(repo, "worktree", "add", "-q", inRoot(join(root, "other")), "task/leaf");
+    expect(() => clean("leaf", "main")).toThrow(/^(?!.*--force).*task\/leaf stays: .*other/s);
   });
 
   it("without --base, the refusal names it", () => {

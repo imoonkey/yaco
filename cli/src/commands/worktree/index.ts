@@ -30,7 +30,8 @@ Usage:
 
 Flags:
   --base <branch>     Base branch (default: main). cleanup <slug>: the branch that has
-                      its commits (default: the one of the primary checkout)
+                      its commits (default: its upstream, else HEAD of the
+                      primary checkout)
   --mode <pr|local>   Merge strategy (default: pr)
   --force             cleanup: delete also a dirty worktree, an unmerged branch,
                       ignored .env files, and the folder of a session
