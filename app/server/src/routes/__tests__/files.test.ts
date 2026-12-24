@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, rm, readFile, stat, mkdir, writeFile, symlink } from 'fs/promises'
-import { existsSync } from 'fs'
+import { existsSync, readdirSync, readlinkSync } from 'fs'
 import { execFileSync } from 'child_process'
 import { join } from 'path'
 import { tmpdir } from 'os'
@@ -520,6 +520,20 @@ describe('GET /:project/raw video', () => {
     const res = await get(range)
     expect(res.status).toBe(416)
     expect(res.headers.get('content-range')).toBe('bytes */10')
+  })
+
+  it.skipIf(process.platform !== 'linux')('answers HEAD with the size and leaves no file open', async () => {
+    const path = join(testProjectPath, 'clip.mp4')
+    await writeFile(path, Buffer.alloc(1_000_000))
+    for (const headers of [{}, { Range: 'bytes=0-499999' }]) {
+      const res = await fileRoutes.request('/test-project/raw?path=clip.mp4', { method: 'HEAD', headers })
+      expect(res.headers.get('content-length')).toBe('Range' in headers ? '500000' : '1000000')
+    }
+    await new Promise(resolve => setTimeout(resolve, 100))
+    const open = readdirSync('/proc/self/fd').filter((fd) => {
+      try { return readlinkSync(`/proc/self/fd/${fd}`) === path } catch { return false }
+    })
+    expect(open).toEqual([])
   })
 
   it('serves video past the raw size cap that still bounds other files', async () => {

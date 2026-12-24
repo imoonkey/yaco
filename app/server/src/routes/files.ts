@@ -200,18 +200,19 @@ app.get('/:project/raw', withProject, async (c) => {
     'Cache-Control': 'no-cache',
     'Accept-Ranges': 'bytes',
   }
+  // Hono drops the body of a HEAD answer without a cancel, so its file would stay open.
+  const isHead = c.req.raw.method === 'HEAD'
+  const open = (range?: ByteRange) => isHead ? null : Readable.toWeb(createReadStream(result.path, range)) as ReadableStream
   const rangeHeader = c.req.header('range')
   if (!rangeHeader) {
-    const body = Readable.toWeb(createReadStream(result.path)) as ReadableStream
-    return new Response(body, { headers: { ...headers, 'Content-Length': String(info.size) } })
+    return new Response(open(), { headers: { ...headers, 'Content-Length': String(info.size) } })
   }
 
   const range = parseRange(rangeHeader, info.size)
   if (!range) {
     return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${info.size}` } })
   }
-  const body = Readable.toWeb(createReadStream(result.path, range)) as ReadableStream
-  return new Response(body, {
+  return new Response(open(range), {
     status: 206,
     headers: {
       ...headers,
