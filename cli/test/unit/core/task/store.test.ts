@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from "vitest";
 import {
-  chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, statSync, writeFileSync,
+  chmodSync, closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -265,6 +265,12 @@ describe("loadTaskStore", () => {
     await expect(loadTaskStore(root)).rejects.toMatchObject({ code: "INVALID", message: expect.stringContaining("task 'a' in ") });
   });
 
+  it("names the task whose depends is not a list", async () => {
+    const root = tmp();
+    writeGraph(join(root, "tasks.json"), { a: { state: "ready", depends: 5 } });
+    await expect(loadTaskStore(root)).rejects.toMatchObject({ code: "INVALID", message: expect.stringContaining("'a'") });
+  });
+
   it("does not block the event loop while it walks", async () => {
     // The whole point of rule 5: an unrelated queued callback must get to run
     // during the walk, which a synchronous recursive readdir never allows.
@@ -286,6 +292,24 @@ describe("loadTaskStore", () => {
 });
 
 describe("saveTaskStore", () => {
+  it("keeps a symlink and the mode of its target, whatever the umask", () => {
+    const root = tmp();
+    const real = join(root, "real.json");
+    const link = join(root, "tasks.json");
+    writeFileSync(real, "{}\n");
+    chmodSync(real, 0o664);
+    symlinkSync(real, link);
+    const umask = process.umask(0o077);
+    try {
+      saveTasks(link, { a: { parent: null, depends: [], state: "ready" } });
+    } finally {
+      process.umask(umask);
+    }
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(statSync(real).mode & 0o777).toBe(0o664);
+    expect(readFileSync(real, "utf-8")).toContain('"a"');
+  });
+
   it("replaces the changed file and does not touch the others", async () => {
     const root = tmp();
     const file = (id: string): string => join(root, id, "tasks.json");

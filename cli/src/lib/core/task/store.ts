@@ -177,6 +177,9 @@ export async function loadTaskStore(tasksPath: string): Promise<TaskStore> {
       if (task === null || typeof task !== "object" || Array.isArray(task)) {
         throw new CliError(ErrCode.INVALID, `task '${id}' in ${file} must be a JSON object`);
       }
+      if (!Array.isArray(task.depends ?? [])) {
+        throw new CliError(ErrCode.INVALID, `'depends' of task '${id}' in ${file} must be a list`);
+      }
       tasks[id] = normalizeLoadedTask(task);
       sources.set(id, file);
       if (++sinceYield >= NORMALIZE_BATCH) {
