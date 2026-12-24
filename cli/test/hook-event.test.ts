@@ -168,18 +168,16 @@ describe("applyHookEvent", () => {
   });
 
   it("guards SessionStart when already processing (Codex edge case)", () => {
-    const next = applyHookEvent(makeState({ status: "processing" }), "SessionStart", "x", true);
+    const next = applyHookEvent(makeState({ status: "processing", sessionId: "x" }), "SessionStart", "x", true);
     expect(next).toBeNull();
   });
 
-  it("takes the id of a new thread while processing, only from the agent's own process", () => {
+  it("takes the id of a new thread while processing", () => {
     const state = makeState({ status: "processing", sessionId: "old" });
-    const start = (id: string, fromAgent: boolean) =>
-      applyHookEvent(state, "SessionStart", id, true, undefined, undefined, undefined, fromAgent);
-    expect(start("new", true)).toEqual({ ...state, sessionId: "new" });
-    expect(start("new", false)).toBeNull();
-    expect(start("old", true)).toBeNull();
-    expect(start("", true)).toBeNull();
+    const start = (id: string) => applyHookEvent(state, "SessionStart", id, true);
+    expect(start("new")).toEqual({ ...state, sessionId: "new" });
+    expect(start("old")).toBeNull();
+    expect(start("")).toBeNull();
   });
 
   it("transitions idle → processing on UserPromptSubmit", () => {
@@ -356,14 +354,14 @@ describe("applyHookEvent — blocked transitions", () => {
 
   it("SessionStart does NOT clear blocked(permission)", () => {
     const next = applyHookEvent(
-      makeState({ status: "blocked", blockReason: "permission" }), "SessionStart", "x", true,
+      makeState({ status: "blocked", blockReason: "permission", sessionId: "x" }), "SessionStart", "x", true,
     );
     expect(next).toBeNull();
   });
 
   it("SessionStart does NOT clear blocked(question)", () => {
     const next = applyHookEvent(
-      makeState({ status: "blocked", blockReason: "question" }), "SessionStart", "x", true,
+      makeState({ status: "blocked", blockReason: "question", sessionId: "x" }), "SessionStart", "x", true,
     );
     expect(next).toBeNull();
   });

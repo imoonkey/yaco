@@ -1,4 +1,5 @@
 import { execFileSync } from "child_process";
+import { basename } from "path";
 import { readStates, sessionOwners } from "./session-state.ts";
 import { listProviders } from "./providers/index.ts";
 import { PENDING_SESSION_ID, type SessionState } from "./model.ts";
@@ -16,6 +17,12 @@ export interface WhoamiProcessInfo {
   args?: string;
 }
 
+interface Pane {
+  handle: string;
+  /** The first process in the pane. */
+  pid: number;
+}
+
 interface ResolveWhoamiOptions {
   /** The provider session id of a hook payload. */
   hookSessionId?: string;
@@ -23,7 +30,7 @@ interface ResolveWhoamiOptions {
   currentPid?: number;
   states?: readonly SessionState[];
   processes?: readonly WhoamiProcessInfo[];
-  tmuxSessionNameFromPane?: (pane: string) => string | null;
+  readPane?: (pane: string) => Pane | null;
 }
 
 /** Session-id env vars carried inside a provider TUI, aggregated from every
@@ -35,14 +42,15 @@ function sessionIdEnvKeys(inAppServer: boolean): readonly string[] {
     .flatMap((provider) => provider.sessionId.envKeys);
 }
 
-function defaultTmuxSessionNameFromPane(pane: string): string | null {
+function readTmuxPane(pane: string): Pane | null {
   try {
-    const name = execFileSync(
+    const output = execFileSync(
       "tmux",
-      ["display-message", "-p", "-t", pane, "#{session_name}"],
+      ["display-message", "-p", "-t", pane, "#{session_name}:#{pane_pid}"], // A session name has no colon.
       { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"], timeout: 5000 },
     ).trim();
-    return name || null;
+    const [handle, pid] = output.split(":");
+    return handle ? { handle, pid: Number(pid) } : null;
   } catch {
     return null;
   }
@@ -117,21 +125,30 @@ function knowsAncestors(processes: readonly WhoamiProcessInfo[], distances: Read
  *  the first option; after it, the same words are a prompt. */
 const CODEX_APP_SERVER = /^(?:(?! -).)*\bcodex(?:\.js)?\s+app-server\b/;
 
+/** An agent that another agent runs (`codex exec`, `claude -p`): the ancestors have both.
+ *  A launcher with the name of its agent has the same arguments, so it does not count. */
+function isNested(ancestors: readonly WhoamiProcessInfo[]): boolean {
+  const agents = new Set<string>(listProviders().map(({ executable }) => executable));
+  const runs = ancestors.map(({ args = "" }) => args.split(" ")).filter(([program]) => agents.has(basename(program!)));
+  return new Set(runs.map(([program, ...args]) => [basename(program!), ...args].join(" "))).size > 1;
+}
+
 /** Resolve the calling process to its session.
  *
  *  A hook payload names its session, so an owner of that id wins; of two owners
  *  (a thread resumed while it is open) the one in the calling pane, else the
  *  newest. An id that no session holds is a new one in the same pane (`/clear`,
- *  `/new`), and then the process identity decides: pane, session-id env, ancestor
- *  pid. Under a shared Codex app-server only the session id is evidence, and a
- *  hook whose ancestors cannot all be read counts as under one. */
+ *  `/new`), and then the ancestors decide: the process of the pane, else the pid of
+ *  the state. The id of a nested agent is not that of the session. Under a shared Codex
+ *  app-server only the session id is evidence, and a hook whose ancestors cannot all
+ *  be read counts as under one. */
 export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMatch | null {
   const env = options.env ?? process.env;
   const states = options.states ?? readStates();
   const byHandle = new Map(states.map((state) => [state.handle, state]));
-  const paneHandle = (): string | null => {
+  const ownPane = (): Pane | null => {
     const pane = env["TMUX_PANE"];
-    return pane ? (options.tmuxSessionNameFromPane ?? defaultTmuxSessionNameFromPane)(pane) : null;
+    return pane ? (options.readPane ?? readTmuxPane)(pane) : null;
   };
 
   const { hookSessionId } = options;
@@ -147,17 +164,22 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   if (hookSessionId !== undefined) {
     const ownProcess = !inAppServer && knowsAncestors(processes, distances);
     if (owners.length > 1) {
-      const inPane = ownProcess ? paneHandle() : null;
+      const inPane = ownProcess ? ownPane()?.handle : null;
       const owner = owners.find(({ handle }) => handle === inPane) ?? owners[0]!;
       return { handle: owner.handle, source: "session-id" };
     }
-    if (!ownProcess) return null;
+    if (!ownProcess || isNested(ancestors)) return null;
   }
 
-  const handle = inAppServer ? null : paneHandle();
-  if (handle && byHandle.has(handle)) return { handle, source: "tmux-pane" };
+  // A detached agent (`nohup codex exec &`) keeps the environment of the agent that began
+  // it, so for a new id only the ancestors are evidence.
+  const isHook = hookSessionId !== undefined;
+  const pane = inAppServer ? null : ownPane();
+  if (pane && byHandle.has(pane.handle) && (!isHook || distances.has(pane.pid))) {
+    return { handle: pane.handle, source: "tmux-pane" };
+  }
 
-  const sessionId = firstKnownSessionId(env, inAppServer);
+  const sessionId = isHook ? null : firstKnownSessionId(env, inAppServer);
   if (sessionId) {
     const match = sessionOwners(states, sessionId)[0];
     if (match) return { handle: match.handle, source: "session-id" };

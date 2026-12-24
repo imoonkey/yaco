@@ -4,6 +4,7 @@
  *  provider fires hook event X". The CLI entry point (commands/agent/hook-event.ts)
  *  wires stdin / live tmux into this function — everything testable lives here.
  */
+import { closeSync, openSync, readSync } from "node:fs";
 import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
 import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
 import { followSession, readStates, sessionOwners, updateState } from "./session-state.ts";
@@ -48,8 +49,9 @@ export interface HookInput extends BackgroundEvent {
   agent_id?: string;
   agent_type?: string;
   cwd?: string;
-  /** The log of the session (Claude). A Stop reads its tail to fill the idle notice. */
-  transcript_path?: string;
+  /** The log of the thread. Null for a thread of Codex that has none: its memory job, a title.
+   *  A Stop of Claude reads its tail to fill the idle notice. */
+  transcript_path?: string | null;
 }
 
 /** Extract the line-2 notice for a `blocked(question)` edge: the first question's
@@ -135,7 +137,8 @@ export function withOpenPrompts(state: SessionState, open: PromptRecord[]): Sess
 }
 
 /** Apply a hook event to a session state. Returns the next state, or null when
- *  no write is required (guard hit, or terminal end on a dead session).
+ *  no write is required (guard hit, or terminal end on a dead session). Another
+ *  `sessionId` is that of a thread that the user opened (`opensThread`).
  *
  *  Last-event-wins: there is no explicit "unblock" event — the next
  *  processing/idle transition implicitly clears a `blocked` state. */
@@ -147,8 +150,6 @@ export function applyHookEvent(
   notificationType?: string,
   toolName?: string,
   toolInput?: unknown,
-  /** The agent process of this session ran the hook itself. */
-  fromAgent = false,
   turn?: string,
 ): SessionState | null {
   if (isLate(state, event, turn)) return null;
@@ -164,9 +165,8 @@ export function applyHookEvent(
       // (boot finished after the user granted trust).
       if (isMidSessionActive(next)) {
         // A Codex thread that `/new` opens names itself at its first prompt, when a
-        // `send` has already set `processing`. An agent that this one runs
-        // (`codex exec`) names itself too, but from a process of its own.
-        if (!fromAgent || !sessionId || sessionId === next.sessionId) return null;
+        // `send` has already set `processing`.
+        if (!sessionId || sessionId === next.sessionId) return null;
         next.sessionId = sessionId;
         return next;
       }
@@ -178,9 +178,7 @@ export function applyHookEvent(
       if (turn) openTurn(next, turn);
       // Also a message during the turn: that answers what the agent asked.
       if (turn) next.turn = { id: next.turn!.id, startedAt: next.turn!.startedAt };
-      if (!isResolvedSessionId(next.sessionId) && sessionId) {
-        next.sessionId = sessionId;
-      }
+      if (sessionId) next.sessionId = sessionId;
       return next;
     case "Stop":
     case "StopFailure":
@@ -268,7 +266,6 @@ export function processHookEvent(
     input.notification_type,
     input.tool_name,
     input.tool_input,
-    process.ppid === state.pid,
     turnOf(input),
   );
 }
@@ -287,7 +284,7 @@ function nextState(state: SessionState, eventName: string, input: HookInput, ses
   // The same prompt is still the first one: no new status edge, so no new notification.
   // A block without a record is of the screen: a subagent that works does not end it.
   const isOnScreen = oldest === undefined && state.status === "blocked" && isMidSessionActive(state);
-  const unchanged = oldest ? oldest.id === open[0]?.id : isOnScreen && input.agent_id !== undefined;
+  const unchanged = oldest ? oldest.id === open[0]?.id : isOnScreen && Boolean(input.agent_id);
   const { sessionId, turn, pastTurns } = accepted ?? state;
   const base = unchanged ? { ...state, sessionId, turn, pastTurns } : accepted ?? state;
   const next = withOpenPrompts(base, open);
@@ -322,6 +319,8 @@ export async function runHookEventForSession(
   const change = (state: SessionState): SessionState | null => {
     found = true;
     if (state.status === "crashed") return null; // A hook of the agent that died.
+    // The user opened another thread while the hook waited.
+    if (state.sessionId !== session.sessionId && state.sessionId !== input.session_id) return null;
     // A late Stop for turn N can race with the UserPromptSubmit for turn N+1. Any change
     // since the Stop came means that a fresher event already won.
     if (isStop && JSON.stringify({ ...state, handle: before.handle }) !== JSON.stringify(before)) return null;
@@ -392,15 +391,41 @@ async function idleFinalMessage(state: SessionState, input: HookInput): Promise<
  *  to an unrelated live agent. */
 export async function runHookEvent(eventName: string, input: HookInput): Promise<void> {
   const states = readStates();
-  const session = await sessionOf(input.session_id ?? "", states);
+  const session = await sessionOf(eventName, input, states);
   if (session) await runHookEventForSession(session, eventName, input);
 }
 
 /** The search of the process tree loads much code, and a session that is known needs none. */
-async function sessionOf(sessionId: string, states: readonly SessionState[]): Promise<SessionState | undefined> {
+async function sessionOf(eventName: string, input: HookInput, states: readonly SessionState[]): Promise<SessionState | undefined> {
+  const sessionId = input.session_id ?? "";
   const owners = sessionId ? sessionOwners(states, sessionId) : [];
   if (owners.length === 1) return owners[0];
+  if (owners.length === 0 && !opensThread(eventName, input)) return undefined;
   const { resolveWhoamiMatch } = await import("./whoami.ts");
   const match = resolveWhoamiMatch({ hookSessionId: sessionId, states });
   return states.find((state) => state.handle === match?.handle);
+}
+
+/** An id that no session holds is that of a thread that the user opened (`/new`, `/clear`,
+ *  `/resume`), or of one that runs beside it: the memory job of Codex, a title, a side chat. */
+function opensThread(eventName: string, input: HookInput): boolean {
+  return (eventName === "SessionStart" || eventName === "UserPromptSubmit")
+    && !input.agent_id && input.transcript_path !== null && !isSideChat(input.transcript_path);
+}
+
+/** Codex names the parent of a side chat (`/side`) near the start of its log. */
+function isSideChat(log: string | undefined): boolean {
+  if (!log) return false;
+  let fd: number;
+  try {
+    fd = openSync(log, "r");
+  } catch {
+    return false; // Claude makes the log of a new session after its first hook.
+  }
+  try {
+    const head = Buffer.alloc(4096);
+    return head.toString("utf-8", 0, readSync(fd, head, 0, head.length, 0)).includes('"attached_thread":true');
+  } finally {
+    closeSync(fd);
+  }
 }

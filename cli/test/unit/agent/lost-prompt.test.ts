@@ -71,7 +71,7 @@ describe("reconcile", () => {
     const call = { tool_name: "Bash", tool_input: { command: "ls" }, tool_use_id: "t" };
     for (const event of ["PreToolUse", "PostToolUse"]) await runHookEventForSession(blocked, event, { ...call, agent_id: "a1", agent_type: "general" });
     expect(readState("worker")).toEqual(blocked);
-    await runHookEventForSession(blocked, "PostToolUse", call);
+    await runHookEventForSession(blocked, "PostToolUse", { ...call, agent_id: "" });
     expect(readState("worker")?.status).toBe("processing");
   });
 
