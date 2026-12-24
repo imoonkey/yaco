@@ -18,7 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
-import { listSkillNames, PACKAGED_SKILLS_DIR } from "../../../src/package-root.ts";
+import { listSkillNames, PACKAGE_ROOT, PACKAGED_SKILLS_DIR } from "../../../src/package-root.ts";
 import { runAllChecks, REQUIRED_CHECKS, type CheckResult } from "../../../src/commands/doctor.ts";
 import { runInstall } from "../../../src/commands/install.ts";
 import { CLI_ENTRY, runCli } from "../../helpers/cli-process.ts";
@@ -685,6 +685,28 @@ describe("runAllChecks — individual failure modes", () => {
     const skills = r.checks.find((c) => c.name === "skills-link");
     expect(skills?.status).toBe("pass");
     expect(skills?.detail).toContain(PACKAGED_SKILLS_DIR);
+  });
+
+  it("binary check says when the yaco on $PATH is another one than this package", async () => {
+    const binary = async () => (await runAllChecks()).checks.find((c) => c.name === "binary")!;
+    expect((await binary()).detail).toContain(`another yaco than this one, ${PACKAGE_ROOT}`);
+    const yaco = join(sandbox, "shim-bin", "yaco");
+    rmSync(yaco);
+    symlinkSync(join(PACKAGE_ROOT, "bin", "yaco.mjs"), yaco);
+    expect((await binary()).detail).toBe(yaco);
+  });
+
+  it("binary check names the directory to put on $PATH", () => {
+    const yaco = join(sandbox, "bin", "yaco");
+    symlinkSync(join(PACKAGE_ROOT, "bin", "yaco.mjs"), yaco);
+    const node = join(sandbox, "node-bin");
+    mkdirSync(node);
+    for (const c of ["node", "which"]) {
+      symlinkSync(spawnSync("which", [c], { encoding: "utf-8" }).stdout.trim(), join(node, c));
+    }
+    const r = spawnSync(yaco, ["doctor", "--json"], { encoding: "utf-8", env: { ...process.env, PATH: node } });
+    const check = JSON.parse(r.stdout).data.checks.find((c: any) => c.name === "binary");
+    expect(check).toMatchObject({ status: "fail", detail: expect.stringContaining(`add ${join(sandbox, "bin")} to it`) });
   });
 
   it("agent-wrapper check fails when ${YACO_HOME}/agent-wrapper.sh is missing", async () => {
