@@ -280,6 +280,9 @@ app.post('/:project/rename', withProject, async (c) => {
 
   const absNew = validateNewPath(proj.path, newPath)
   if (!absNew) return c.json({ error: 'invalid new path' }, 400)
+  // On a case-insensitive disk, `a` → `A` finds the source itself as the target.
+  const [source, target] = await Promise.all([lstat(resolvedOld.path), lstat(absNew).catch(() => null)])
+  if (target && (target.ino !== source.ino || target.dev !== source.dev)) return fail(c, 409, 'target already exists')
 
   await fsRename(resolvedOld.path, absNew)
   return c.json({})

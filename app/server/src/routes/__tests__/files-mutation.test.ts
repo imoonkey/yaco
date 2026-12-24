@@ -54,3 +54,13 @@ describe('delete, rename and move of a symlink', () => {
     expect((await post('delete', { path: 'none' })).status).toBe(404)
   })
 })
+
+describe('rename onto an existing entry', () => {
+  it('answers 409 and changes neither file', async () => {
+    await writeFile(join(project, 'a.txt'), 'A')
+    await writeFile(join(project, 'b.txt'), 'B')
+    expect((await post('rename', { oldPath: 'a.txt', newPath: 'b.txt' })).status).toBe(409)
+    expect(await readFile(join(project, 'a.txt'), 'utf-8')).toBe('A')
+    expect(await readFile(join(project, 'b.txt'), 'utf-8')).toBe('B')
+  })
+})
