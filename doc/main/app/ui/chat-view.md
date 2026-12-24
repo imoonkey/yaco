@@ -69,6 +69,10 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 
 **Long prompts.** A user message above 600 characters or 8 lines is clipped to 8 drawn lines, with "Show all". The rule reads only the text, so the first layout is final. A sent bubble has the same rule.
 
+**Long notices.** A `notice` or `info` of several lines or above 160 characters is one closed row (`NoticeText`): its first line, and what it says after the command that it quotes. It opens in place.
+
+**Text size.** On a desktop, messages and the input have the size of the terminal, 12 px on a line of 18 px. A touch device has the UI scale, 14 px on 22 px.
+
 **Copy.** One button for each assistant message (its markdown source) and one for each code block. They are always visible on touch, and on hover or focus elsewhere. The button of a message is in the gap below it and adds no height.
 
 **File paths.** Inline code, a link and the path of a tool call open a file when they name one in the folder of the session (`filePaths.ts`). The rule is lexical: a text with a scheme or a space, or a path that leaves the folder, is no file. A name without a folder needs a known extension, because `session.status` looks like a file too. `useChatFiles` opens it as the explorer does, at its line if it has one, and gives a message when it is missing. The editor shows one checkout: while another one than that of the session is open, a path is text, and a link shows its label and its path.

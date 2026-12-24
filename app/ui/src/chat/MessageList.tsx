@@ -12,6 +12,7 @@ import { formatDuration } from './duration'
 import type { FileRef } from './filePaths'
 import { ImageStrip } from './ImageStrip'
 import { MarkdownText } from './MarkdownText'
+import { NoticeText } from './NoticeText'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { isCommand, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
 import { UserText } from './UserText'
@@ -162,7 +163,7 @@ function holdDisclosure(e: MouseEvent, scroller: HTMLElement): void {
 const Message = memo(function Message({ item, render, open, onToggle }: {
   item: MessageItem
   render: (text: string) => string
-  /** The whole text of a long user message is shown. */
+  /** The whole text of a long user message or notice is shown. */
   open: boolean
   onToggle: (ids: string[], open: boolean) => void
 }) {
@@ -173,7 +174,7 @@ const Message = memo(function Message({ item, render, open, onToggle }: {
       return <AssistantText text={item.text} render={render} />
     case 'notice':
     case 'info':
-      return <div className="chat-notice" data-chat-kind={item.kind}>{item.text}</div>
+      return <NoticeText id={item.key} kind={item.kind} text={item.text} open={open} onToggle={onToggle} />
     case 'turn_end':
       return <div className="chat-notice" data-chat-kind="turn_end">Worked for {formatDuration(item.durationMs)}{item.ts && ` · ${clockTime(item.ts)}`}</div>
     case 'recap':

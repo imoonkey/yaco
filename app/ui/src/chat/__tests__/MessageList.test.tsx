@@ -143,6 +143,21 @@ describe('messages', () => {
     expect(button('Show less')).toBeTruthy()
   })
 
+  it('closes a long notice to one row, with its outcome', () => {
+    const text = 'Background command "cd /r\nmake all\nmake test" completed (exit code 0)'
+    mount([item(1, { kind: 'notice', text })])
+    expect(button('Background command "cd /r completed (exit code 0)').getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText(/make all/)).toBeNull()
+    click(/^Background command/)
+    expect(screen.getByText(/make all/).textContent).toBe(text)
+    click(/^Background command/)
+    expect(screen.queryByText(/make all/)).toBeNull()
+  })
+  it.each([['y'.repeat(161), 1], ['y'.repeat(160), 0]])('a notice of one line is closed above 160 characters', (text, buttons) => {
+    mount([item(1, { kind: 'info', text })])
+    expect(screen.queryAllByRole('button')).toHaveLength(buttons)
+  })
+
   it('copies the source of a message, and the text of a code block', () => {
     const text = 'A **b**:\n\n```ts\nconst a = "<b>"\n```'
     mount([item(1, { kind: 'assistant', text })])

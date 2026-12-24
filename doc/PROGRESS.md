@@ -1,3 +1,8 @@
+## 2026-12-24: Chat text has the size of the terminal on a desktop; long notices are closed
+
+- Messages and the input are 12 px on a line of 18 px, not 14 px on 22 px. A touch device is as before.
+- A notice of several lines or above 160 characters is one row that opens, for example a background command that the agent quotes whole.
+
 ## 2026-12-23: Questions are answered in Chat
 
 - When Claude or Codex asks a question, Chat shows it as a card: single select, multi select (Claude), several questions, and own words. "Send answer" presses the keys in the terminal. It works on a phone.
