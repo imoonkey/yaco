@@ -101,12 +101,15 @@ export function parseHistoryArgs(args: string[]): HistoryArgs {
   }
 
   if (all && path !== undefined) throw usage("--all and --path are mutually exclusive");
-  if (grep === "") throw usage("--grep requires a value");
+  if (grep?.trim() === "") throw usage("--grep requires a value");
   return { projectPath: all ? undefined : resolve(path ?? ""), limit, since, grep, json };
 }
 
 export type HistoryRow = HistorySession & { project?: string; match?: GrepMatch };
-type HistoryResult = Omit<HistoryWindow, "rows"> & { rows: HistoryRow[] };
+type HistoryResult = Omit<HistoryWindow, "rows"> & { rows: HistoryRow[];
+  /** Sessions that `--grep` could not search; absent when it could search all. */
+  unread?: number;
+};
 
 /** The rows of each registered project. A session of a project in another one belongs to
  *  the inner one, which has the longer path. */
@@ -130,8 +133,8 @@ export async function queryHistory({ projectPath, limit, since, grep }: Omit<His
   const options = { since, limit: grep === undefined ? limit : Number.MAX_SAFE_INTEGER - 1 };
   const window: HistoryResult = projectPath === undefined ? await readAllProjects(options) : await runHistory(projectPath, options);
   if (grep === undefined) return window;
-  const found = await grepSessions(window.rows, grep, limit + 1);
-  return windowOf(found.slice(0, limit), found.length > limit);
+  const { found, unread } = await grepSessions(window.rows, grep, limit + 1);
+  return { ...windowOf(found.slice(0, limit), found.length > limit), ...(unread > 0 && { unread }) };
 }
 
 export async function runHistory(
@@ -147,8 +150,7 @@ const LABEL_MAX = 120;
 
 /** Concise text rendering: one line per session, newest-first as returned, and below it
  *  the message that `--grep` found. */
-export function renderHistory({ rows, truncated }: HistoryResult, projectPath: string | undefined): string {
-  if (rows.length === 0) return `(no such sessions ${projectPath === undefined ? "in the registered projects" : `below ${projectPath}; --all: each registered project`})\n`;
+export function renderHistory({ rows, truncated, unread }: HistoryResult, projectPath: string | undefined): string {
   const lines = rows.map((s) => {
     // A live Claude session has its handle as its title.
     const name = s.title && s.title !== s.liveSessionName ? `${s.title}: ` : "";
@@ -159,9 +161,11 @@ export function renderHistory({ rows, truncated }: HistoryResult, projectPath: s
       clampNotice(`${name}${s.summary}`, LABEL_MAX),
     ];
     const { match } = s;
-    const found = match && `    ${match.messages} message${match.messages === 1 ? "" : "s"}, [${match.index}] ${match.role} ${match.types.join(",")}: ${match.text}`;
+    const found = match && `    ${match.messages} message${match.messages === 1 ? "" : "s"}, [${match.index}]${match.log ? ` of ${match.log}` : ""} ${match.role} ${match.types.join(",")}: ${match.text}`;
     return [cells.join("  "), ...(found ? [found] : [])].join("\n");
   });
   if (truncated) lines.push("(older sessions left out: --limit <n> gives more)");
+  if (rows.length === 0) lines.push(`(no such sessions ${projectPath === undefined ? "in the registered projects" : `below ${projectPath}; --all: each registered project`})`);
+  if (unread) lines.push(`(${unread} session${unread === 1 ? "" : "s"} could not be searched: ${unread === 1 ? "its log is" : "their logs are"} not readable)`);
   return lines.join("\n") + "\n";
 }

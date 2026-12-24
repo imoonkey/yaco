@@ -2,7 +2,7 @@
  *  `agent history` (dates, `--since`, `--grep`, `--all`) and `agent messages` by id or name. */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -16,6 +16,8 @@ const LIVE = "cccc1111-0000-4000-8000-000000000004";
 const OTHER = "dddd1111-0000-4000-8000-000000000005";
 const FAR = "ffff1111-0000-4000-8000-000000000007";
 const INNER = "ffff2222-0000-4000-8000-000000000008";
+const SPACED = "ffff4444-0000-4000-8000-000000000012";
+const QUOTED = "ffff3333-0000-4000-8000-000000000011";
 const CODEX = "eeee1111-0000-4000-8000-000000000006";
 
 let home: string;
@@ -121,6 +123,13 @@ describe("agent messages of a session that has ended", () => {
     expect(stderr).toContain(TWIN_B);
   });
 
+  it("takes a name with other characters than a handle", () => {
+    claude(shop, SPACED, "2026-01-01", "Fix the v1.2 login", [["user", "Fix it"]]);
+    expect(run("messages", "Fix the v1.2 login", "--index", "0").stdout).toBe("Fix it\n");
+    expect(run("messages", "Fix the v9 login").status).toBe(2);
+    rmSync(join(home, ".claude", "projects", encodeClaudeCwd(shop), `${SPACED}.jsonl`));
+  });
+
   it("says where to look when no session has the name", () => {
     const { status, stderr } = run("messages", "nobody");
     expect(status).toBe(1);
@@ -192,10 +201,42 @@ describe("agent history", () => {
     expect(run("history", "--grep", "sessionId").stdout).toBe(`(no such sessions below ${shop}; --all: each registered project)\n`);
   });
 
+  it.each(['grep "foo bar" x', String.raw`grep \"foo bar\" x`, '"command":"grep', "x\necho done", "x echo done"])("--grep finds %j in a tool call", (typed) => {
+    claude(far, QUOTED, "2026-12-01", null, [["assistant", tool('grep "foo bar" x\necho done')]]);
+    expect(ids("history", "--path", far, "--grep", typed)).toEqual([QUOTED]);
+  });
+
+  it("--grep looks in each log of a session, and names an earlier one", () => {
+    const [past, now] = ["2026-11-20T10-00-00", "2026-11-21T10-00-00"].map((time) =>
+      join(home, ".codex", "sessions", "2026", "11", "20", `rollout-${time}-${CODEX}${time.includes("21T") ? "_seg" : ""}.jsonl`));
+    writeFileSync(now!, `${JSON.stringify({ type: "response_item", payload: { type: "message", role: "assistant", content: [{ type: "output_text", text: "After the rewind" }] } })}\n`);
+    utimesSync(now!, 1000, 1000);
+    try {
+      expect(json("history", "--grep", "row 5120").rows[0].match).toMatchObject({ index: 1, log: past });
+      expect(json("history", "--grep", "after the rewind").rows[0].match).not.toHaveProperty("log");
+      expect(run("history", "--grep", "row 5120").lines[1]).toContain(`[1] of ${past}`);
+    } finally {
+      rmSync(now!);
+    }
+  });
+
+  it("--grep goes on after a log that it cannot read, and says so", () => {
+    const log = join(home, ".codex", "sessions", "2026", "11", "20", `rollout-2026-11-20T10-00-00-${CODEX}.jsonl`);
+    chmodSync(log, 0);
+    try {
+      expect(json("history", "--grep", "err_gap")).toMatchObject({ returned: 1, unread: 1 });
+      expect(run("history", "--grep", "err_gap").lines.at(-1)).toBe("(1 session could not be searched: its log is not readable)");
+    } finally {
+      chmodSync(log, 0o600);
+    }
+  });
+
   it("--grep finds text on the border of two reads, and another case outside of ASCII", () => {
-    const start = (pad: string) => JSON.stringify({ type: "user", cwd: far, sessionId: FAR, timestamp: "2026-12-01T10:00:00.000Z", message: { content: pad } }).indexOf(pad) + pad.length;
-    const pad = "x".repeat((1 << 20) - start("x") - 5);
+    const start = JSON.stringify({ type: "user", cwd: far, sessionId: FAR, timestamp: "2026-12-01T10:00:00.000Z", message: { content: "~" } }).indexOf("~");
+    const pad = "~".repeat((1 << 20) - start - 5);
     claude(far, FAR, "2026-12-01", null, [["user", `${pad} border-word MÜLLER`], ["assistant", text("Read.")]]);
+    const at = readFileSync(join(home, ".claude", "projects", encodeClaudeCwd(far), `${FAR}.jsonl`)).indexOf("border-word");
+    expect([at < 1 << 20, at + "border-word".length > 1 << 20]).toEqual([true, true]);
     expect(ids("history", "--path", far, "--grep", "border-word")).toEqual([FAR]);
     expect(ids("history", "--path", far, "--grep", "müller")).toEqual([FAR]);
     expect(ids("history", "--path", far, "--grep", "möller")).toEqual([]);

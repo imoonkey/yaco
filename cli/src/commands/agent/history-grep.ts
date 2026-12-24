@@ -5,68 +5,110 @@
 
 import { closeSync, openSync, readSync } from "node:fs";
 import { callingAgent } from "../../lib/core/agent/whoami.ts";
-import { readMessageRows } from "../../lib/core/agent/providers/message-read.ts";
-import { sessionLogs, sourceOf, type SessionLog } from "../../lib/core/agent/providers/session-logs.ts";
+import { messagesForProvider } from "../../lib/core/agent/providers/message-read.ts";
+import { readLines } from "../../lib/core/agent/providers/output.ts";
+import { sessionLogs, type SessionLogs } from "../../lib/core/agent/providers/session-logs.ts";
 import type { HistorySession, MessageFull } from "../../lib/core/agent/providers/types.ts";
-import { CliError, type ErrCode } from "../../lib/core/errors.ts";
-import { isErr } from "../../lib/core/result.ts";
 
 export interface GrepMatch extends Pick<MessageFull, "index" | "role" | "types"> {
-  /** How many messages have the text; the rest is about one of them. */
+  /** How many messages of the log have the text; the rest is about one of them. */
   messages: number;
   /** The words around it, on one line. */
   text: string;
+  /** The log that `index` is of, when it is an earlier one of the session, which
+   *  `agent messages` does not read. */
+  log?: string;
+}
+
+export interface GrepResult<T> {
+  found: (T & { match: GrepMatch })[];
+  /** Sessions with a log that could not be read. */
+  unread: number;
 }
 
 const BEFORE = 80;
 const AFTER = 160;
 
-const literal = (text: string): RegExp => new RegExp(text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"), "i");
+/** `text` in any case, as it was said and as JSON writes it, also JSON in JSON: a message
+ *  shows the input of a tool that way. Each white space fits any other. */
+function patternSource(text: string): string {
+  return text.trim().replace(/\s+|\\+|"|[$.*+?()[\]{}|^/]/g, (part) => {
+    if (part.startsWith("\\")) return "\\\\+";
+    if (part === '"') return '\\\\*"';
+    return part.trim() === "" ? "(?:\\s|\\\\+[nrt])+" : `\\${part}`;
+  });
+}
 
 /** The first `limit` of `rows` that have `text` in a message, in their order. The session
  *  that asks is left out: its own command has the text. */
-export async function grepSessions<T extends HistorySession>(rows: readonly T[], text: string, limit: number): Promise<(T & { match: GrepMatch })[]> {
+export async function grepSessions<T extends HistorySession>(rows: readonly T[], text: string, limit: number): Promise<GrepResult<T>> {
   const caller = callingAgent();
   const self = caller && caller !== "unknown" ? caller.handle : undefined;
   const logs = sessionLogs();
-  const isCandidate = byteScan(text);
-  const found: (T & { match: GrepMatch })[] = [];
+  const source = patternSource(text);
+  const isCandidate = byteScan(source);
+  const pattern = new RegExp(source, "i");
+  const found: GrepResult<T>["found"] = [];
+  let unread = 0;
   for (const row of rows) {
     if (found.length === limit) break;
-    const log = logs.get(row.sessionId);
-    if (!log || (self && row.liveSessionName === self)) continue;
-    const match = isCandidate(log.path) ? await grepLog(log, text) : null;
-    if (match) found.push({ ...row, match });
+    const own = logs.get(row.sessionId);
+    if (!own || (self && row.liveSessionName === self)) continue;
+    try {
+      const match = await grepLogs(own, isCandidate, pattern);
+      if (match) found.push({ ...row, match });
+    } catch (e) {
+      if (!(e as NodeJS.ErrnoException).code) throw e;
+      unread++;
+    }
   }
-  return found;
+  return { found, unread };
 }
 
-async function grepLog(log: SessionLog, text: string): Promise<GrepMatch | null> {
-  const read = await readMessageRows(sourceOf(log));
-  if (isErr(read)) throw new CliError(read.code as ErrCode, read.message, read.details);
-  const pattern = literal(text);
-  const hits = read.value.filter((row) => pattern.test(row.text));
+/** The match in the newest log of the session that has one. */
+async function grepLogs({ provider, paths }: SessionLogs, isCandidate: (path: string) => boolean, pattern: RegExp): Promise<GrepMatch | null> {
+  for (const path of paths.toReversed()) {
+    const match = isCandidate(path) ? await grepMessages(provider, path, pattern) : null;
+    if (match) return path === paths.at(-1) ? match : { ...match, log: path };
+  }
+  return null;
+}
+
+async function grepMessages(provider: string, path: string, pattern: RegExp): Promise<GrepMatch | null> {
+  const { parseLine } = messagesForProvider(provider)!;
+  let index = -1;
+  let messages = 0;
   // What was said tells more than the output of a tool, and the last word more than the first.
-  const best = hits.findLast((row) => row.types.includes("text")) ?? hits.at(-1);
-  if (!best) return null;
-  const at = best.text.search(pattern);
-  const [from, to] = [Math.max(0, at - BEFORE), at + text.length + AFTER];
-  const words = best.text.slice(from, to).replace(/\s+/g, " ").trim();
-  return {
-    messages: hits.length, index: best.index, role: best.role, types: best.types,
-    text: `${from > 0 ? "…" : ""}${words}${to < best.text.length ? "…" : ""}`,
-  };
+  let best: Omit<GrepMatch, "messages"> | null = null;
+  for await (const line of readLines(path)) {
+    const message = parseLine(line);
+    if (!message) continue;
+    index++;
+    const hit = pattern.exec(message.text);
+    if (!hit) continue;
+    messages++;
+    if (best?.types.includes("text") && !message.types.includes("text")) continue;
+    best = { index, role: message.role, types: message.types, text: around(message.text, hit) };
+  }
+  return best && { messages, ...best };
+}
+
+function around(text: string, hit: RegExpExecArray): string {
+  const from = Math.max(0, hit.index - BEFORE);
+  const to = hit.index + hit[0].length + AFTER;
+  return `${from > 0 ? "…" : ""}${text.slice(from, to).replace(/\s+/g, " ").trim()}${to < text.length ? "…" : ""}`;
 }
 
 const CHUNK = 1 << 20;
+/** The most that white space and escapes add to the text. */
+const SLACK = 4096;
 
-/** Tells whether a log can hold `text`, as JSON writes it. Bytes read as Latin-1 are three
- *  times faster to search than decoded text; one character outside of ASCII, which has
- *  another case in other bytes, matches any other one. */
-function byteScan(text: string): (path: string) => boolean {
-  const written = JSON.stringify(text).slice(1, -1);
-  const pattern = new RegExp(literal(written).source.replace(/[^\x00-\x7f]/gu, "[\\x80-\\xff]{1,4}"), "i");
-  const overlap = Buffer.byteLength(written) * 4;
+/** Tells whether a log can hold the pattern. Bytes read as Latin-1 are three times faster
+ *  to search than decoded text; one character outside of ASCII, which has another case in
+ *  other bytes, matches any other one. */
+function byteScan(source: string): (path: string) => boolean {
+  const pattern = new RegExp(source.replace(/[^\x00-\x7f]/gu, "[\\x80-\\xff]{1,4}"), "i");
+  const overlap = Buffer.byteLength(source) + SLACK;
   const buffer = Buffer.allocUnsafe(overlap + CHUNK);
   return (path) => {
     const file = openSync(path, "r");

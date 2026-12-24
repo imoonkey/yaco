@@ -16,8 +16,8 @@ import {
   type MessagesRange,
 } from "../../lib/core/agent/providers/message-read.ts";
 import { isErr } from "../../lib/core/result.ts";
-import { validateName } from "../../lib/core/agent/model.ts";
-import { sessionLogs, sourceOf, type SessionLog } from "../../lib/core/agent/providers/session-logs.ts";
+import { isValidSessionHandle, validateName } from "../../lib/core/agent/model.ts";
+import { sessionLogs, sourceOf, type SessionLogs } from "../../lib/core/agent/providers/session-logs.ts";
 import { readState } from "../../lib/core/agent/session-state.ts";
 import { runHistory } from "./history.ts";
 import type {
@@ -149,29 +149,30 @@ type MessageSource = Parameters<typeof readMessageRows>[0];
 /** The characters that name one id of a home with thousands of them. */
 const MIN_ID_PREFIX = 8;
 
-/** Resolve a session: the live one of this handle, else one that has ended. validateName
- *  runs first (typed USAGE) so a traversal handle never reaches readState. Whether
+/** Resolve a session: the live one of this handle, else one that has ended. A name that is
+ *  no handle never reaches a path: it can only be a title, or it is USAGE. Whether
  *  the provider has a message reader is `readMessageRows`' answer — one
  *  authority, so the CLI and the app cannot disagree about it. */
 async function resolveMessages(name: string): Promise<MessageSource> {
-  validateName(name);
-  const state = readState(name);
+  const isHandle = isValidSessionHandle(name);
+  const state = isHandle ? readState(name) : null;
   if (state) return state;
-  const byId = name.length < MIN_ID_PREFIX ? [] : [...sessionLogs(name).values()];
+  const byId = !isHandle || name.length < MIN_ID_PREFIX ? [] : [...sessionLogs(name).values()];
   const [log, ...others] = byId.length > 0 ? byId : await logsOfName(name);
   if (!log) {
+    validateName(name);
     throw new CliError(ErrCode.NOT_FOUND, `no session "${name}", live or ended, in this project. ` +
       "`yaco agent history` lists them (--all: of each project; --grep <text>: by their text); their id works from any folder.");
   }
   if (others.length > 0) {
     const ids = [log, ...others].map(({ provider, sessionId }) => `  ${provider}  ${sessionId}`).join("\n");
-    throw new CliError(ErrCode.CONFLICT, `"${name}" is the name of ${others.length + 1} sessions that have ended; use an id:\n${ids}`);
+    throw new CliError(ErrCode.CONFLICT, `"${name}" fits ${others.length + 1} sessions; use an id:\n${ids}`);
   }
   return sourceOf(log, name);
 }
 
 /** The sessions of this project that have the title `name`, the newest first. */
-async function logsOfName(name: string): Promise<SessionLog[]> {
+async function logsOfName(name: string): Promise<SessionLogs[]> {
   const { rows } = await runHistory(process.cwd(), { limit: Number.MAX_SAFE_INTEGER - 1 });
   const named = rows.filter(({ title }) => title === name);
   if (named.length === 0) return [];

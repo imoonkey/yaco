@@ -271,7 +271,8 @@ yaco agent messages <name>  --summary            # constant-size session shape +
   first 8 or more characters, of any project, or a name (title) in the project of the
   cwd. A name or prefix of more than one session is `CONFLICT` with the ids.
   `providers/session-logs.ts` finds a log by the id in its file name; for an id in two
-  Claude folders it takes the log written last. `app/server` reads live sessions only.
+  Claude folders it takes the log written last, and of a Codex session that was rewound
+  the newest log only. `app/server` reads live sessions only.
 - **`--summary`** is the orientation entry for a large session: total, role/kind
   histograms, `tool_use`-by-name counts, the empty-row count, total chars, and
   the **prompt landmark indices** (real user messages — `role:user` minus
