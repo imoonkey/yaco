@@ -1,4 +1,5 @@
 import { execFileSync } from "child_process";
+import { basename } from "path";
 import { readStates, sessionOwners } from "./session-state.ts";
 import { listProviders } from "./providers/index.ts";
 import { PENDING_SESSION_ID, type SessionState } from "./model.ts";
@@ -117,14 +118,21 @@ function knowsAncestors(processes: readonly WhoamiProcessInfo[], distances: Read
  *  the first option; after it, the same words are a prompt. */
 const CODEX_APP_SERVER = /^(?:(?! -).)*\bcodex(?:\.js)?\s+app-server\b/;
 
+/** An agent that another agent runs (`codex exec`, `claude -p`): the ancestors have both. */
+function isNested(ancestors: readonly WhoamiProcessInfo[]): boolean {
+  const agents = new Set<string>(listProviders().map(({ executable }) => executable));
+  return ancestors.filter(({ args }) => agents.has(basename(args?.split(" ")[0] ?? ""))).length > 1;
+}
+
 /** Resolve the calling process to its session.
  *
  *  A hook payload names its session, so an owner of that id wins; of two owners
  *  (a thread resumed while it is open) the one in the calling pane, else the
  *  newest. An id that no session holds is a new one in the same pane (`/clear`,
  *  `/new`), and then the process identity decides: pane, session-id env, ancestor
- *  pid. Under a shared Codex app-server only the session id is evidence, and a
- *  hook whose ancestors cannot all be read counts as under one. */
+ *  pid. The id of a nested agent is not that of the session. Under a shared Codex
+ *  app-server only the session id is evidence, and a hook whose ancestors cannot all
+ *  be read counts as under one. */
 export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMatch | null {
   const env = options.env ?? process.env;
   const states = options.states ?? readStates();
@@ -151,7 +159,7 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
       const owner = owners.find(({ handle }) => handle === inPane) ?? owners[0]!;
       return { handle: owner.handle, source: "session-id" };
     }
-    if (!ownProcess) return null;
+    if (!ownProcess || isNested(ancestors)) return null;
   }
 
   const handle = inAppServer ? null : paneHandle();

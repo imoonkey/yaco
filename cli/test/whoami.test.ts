@@ -157,10 +157,33 @@ describe("resolveWhoamiMatch", () => {
         ...inPaneOf("starter"),
         hookSessionId: "new-id",
         // A prompt that names the daemon is not the daemon.
-        processes: daemonOf(100, "/opt/codex --no-daemon fix codex app-server --managed-daemon"),
+        processes: [
+          { pid: 200, ppid: 1, args: "/opt/codex --no-daemon fix codex app-server --managed-daemon" },
+          { pid: 300, ppid: 200, args: "node /opt/yaco agent hook-event SessionStart" },
+        ],
         states: [starter, other],
       });
       expect(match).toEqual({ handle: "starter", source: "tmux-pane" });
+    });
+
+    it.each([
+      ["claude -p review", "claude --resume x", null],
+      ["codex exec review", "/opt/bin/claude", null],
+      ["/opt/vendor/codex --yolo", "node /opt/bin/codex.js --yolo", "starter"],
+      ["claude", "bash /home/x/.yaco/agent-wrapper.sh claude", "starter"],
+    ])("gives a new id of %s below %s to %s", (agent, outer, handle) => {
+      const match = resolveWhoamiMatch({
+        ...inPaneOf("starter"),
+        hookSessionId: "new-id",
+        processes: [
+          { pid: 100, ppid: 1, args: outer },
+          { pid: 200, ppid: 100, args: agent },
+          { pid: 250, ppid: 200, args: "/bin/sh -c yaco agent hook-event Stop" },
+          { pid: 300, ppid: 250, args: "node /opt/yaco agent hook-event Stop" },
+        ],
+        states: [starter],
+      });
+      expect(match?.handle ?? null).toBe(handle);
     });
 
     it("skips a crashed tombstone and takes the newest live owner", () => {

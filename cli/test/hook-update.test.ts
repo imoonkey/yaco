@@ -28,7 +28,7 @@ describe("applyHookEvent", () => {
     expect(next?.sessionId).toBe("claude-session-123");
   });
 
-  it("preserves a resolved sessionId on UserPromptSubmit", () => {
+  it("takes the sessionId of the thread that the user writes to", () => {
     const next = applyHookEvent(
       makeState({ status: "idle", sessionId: "existing-session" }),
       "UserPromptSubmit",
@@ -37,7 +37,7 @@ describe("applyHookEvent", () => {
     );
 
     expect(next?.status).toBe("processing");
-    expect(next?.sessionId).toBe("existing-session");
+    expect(next?.sessionId).toBe("new-session");
   });
 
   it("skips SessionEnd writes when the tmux session is already gone", () => {
@@ -188,7 +188,7 @@ describe("applyHookEvent — blocked transitions", () => {
 
   it("SessionStart does not clear blocked(permission)", () => {
     const next = applyHookEvent(
-      makeState({ status: "blocked", blockReason: "permission" }),
+      makeState({ status: "blocked", blockReason: "permission", sessionId: "x" }),
       "SessionStart",
       "x",
       true,
@@ -198,7 +198,7 @@ describe("applyHookEvent — blocked transitions", () => {
 
   it("SessionStart does not clear blocked(question)", () => {
     const next = applyHookEvent(
-      makeState({ status: "blocked", blockReason: "question" }),
+      makeState({ status: "blocked", blockReason: "question", sessionId: "x" }),
       "SessionStart",
       "x",
       true,
