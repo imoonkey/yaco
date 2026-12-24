@@ -91,4 +91,15 @@ describe('useUsage polling/refresh race handling', () => {
     expect(calls[1].url).toContain('/api/usage/refresh')
     expect(calls).toHaveLength(2)
   })
+
+  it('does not poll in a hidden document, and loads when it is shown', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    const { useUsage } = await import('../useApi')
+    renderHook(() => useUsage())
+    await act(async () => { await vi.advanceTimersByTimeAsync(180_000) })
+    expect(calls).toHaveLength(0)
+    hidden.mockReturnValue(false)
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(calls).toHaveLength(1)
+  })
 })

@@ -216,6 +216,8 @@ exports:
 - `broadcastAttention(snapshot)` — pushes the projected `AttentionSnapshot` as an
   `attention` SSE event. Handled by the client **directly** (not via the
   document-hidden-gated polling path), so a hidden tab still fires interrupts.
+  A snapshot equal to the last one is not sent, unless a client joined since. A push
+  outranks the answer of each feed request that started before it.
 - `broadcastChange('ui-state:changed')` — typed re-fetch signal (ack/clear/pin
   mutations) for other devices.
 - `emitRefresh(channel)` — lightweight channel-only refresh signal.

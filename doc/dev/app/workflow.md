@@ -298,6 +298,9 @@ Name the actual host if you serve one.
 npm run build    # Produces app/server/ui/ (+ .br/.gz siblings)
 ```
 
+The dependencies of the first page are in one chunk `vendor-<hash>.js`, the app code in
+`index-<hash>.js`. An app change gives only the second a new name.
+
 After a build, the backend can serve the built UI directly at `http://localhost:3001/`.
 
 **The build output lives under `app/server`, not `app/ui`.** `build.outDir` is

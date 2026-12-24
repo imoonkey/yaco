@@ -104,8 +104,10 @@ afterEach(() => {
 const spawnedArgv = (): string => readFileSync(stubLog, 'utf-8').trim()
 
 describe('GET /:project — in-process task list', () => {
+  /** The loader gives these to a record that has none. */
+  const noEdges = { parent: null, depends: [] }
+
   it('returns every workset, in the body the spawned list produced', async () => {
-    // Byte-for-byte the fixture the subprocess route was asserted against.
     seedTasks(testProjectPath, {
       A1: { title: 'archived', state: 'done', workset: 'archive' },
       B1: { title: 'backlog', state: 'ready', workset: 'backlog' },
@@ -116,9 +118,9 @@ describe('GET /:project — in-process task list', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
       tasks: {
-        A1: { title: 'archived', state: 'done', workset: 'archive', parent: null, depends: [] },
-        B1: { title: 'backlog', state: 'ready', workset: 'backlog', parent: null, depends: [] },
-        D1: { title: 'active', state: 'ready', workset: 'active', parent: null, depends: [] },
+        A1: { title: 'archived', state: 'done', workset: 'archive', ...noEdges },
+        B1: { title: 'backlog', state: 'ready', workset: 'backlog', ...noEdges },
+        D1: { title: 'active', state: 'ready', workset: 'active', ...noEdges },
       },
     })
   })
@@ -130,16 +132,11 @@ describe('GET /:project — in-process task list', () => {
     expect(spawnedArgv()).toBe('')
   })
 
-  it('defaults a missing workset, parent and depends, as the CLI loader does', async () => {
+  it('defaults a task with no workset to active, as the CLI loader does', async () => {
     seedTasks(testProjectPath, { L1: { title: 'legacy', state: 'ready', agent: 'claude' } })
     const res = await taskRoutes.request('/test-project', { method: 'GET' })
     expect(await res.json()).toEqual({
-      tasks: {
-        L1: {
-          title: 'legacy', state: 'ready', agents: ['claude'], workset: 'active',
-          parent: null, depends: [],
-        },
-      },
+      tasks: { L1: { title: 'legacy', state: 'ready', agents: ['claude'], workset: 'active', ...noEdges } },
     })
   })
 

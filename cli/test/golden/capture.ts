@@ -10,7 +10,7 @@
 
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { encodeClaudeCwd } from "../../src/lib/core/project/encode.ts";
 import { runCli } from "../helpers/cli-process.ts";
 import { buildSandbox, type Sandbox } from "./fixture.ts";
@@ -25,7 +25,7 @@ export interface CaseResult {
   exitCode: number | null;
   stdout: string;
   stderr: string;
-  /** Redacted-content digest per durable file under `$YACO_HOME`, path-sorted. */
+  /** Redacted-content digest per file under `$YACO_HOME`, path-sorted. */
   durable: Record<string, string>;
 }
 
@@ -56,14 +56,10 @@ function walk(dir: string, base = dir): string[] {
   return out.sort();
 }
 
-/** The launcher's compile cache: its file names carry the Node version and the user id,
- *  and a loss of it changes no behavior. */
-const COMPILE_CACHE = join("cache", "compile") + sep;
-
 function durableState(sandbox: Sandbox, redact: (t: string) => string): Record<string, string> {
   const digests: Record<string, string> = {};
   for (const rel of walk(sandbox.yacoHome)) {
-    if (rel.startsWith(COMPILE_CACHE)) continue;
+    if (rel.startsWith("cache/compile/")) continue; // Differs for each Node version and build.
     const content = redact(readFileSync(join(sandbox.yacoHome, rel), "utf-8"));
     digests[rel] = createHash("sha256").update(content).digest("hex").slice(0, 16);
   }
