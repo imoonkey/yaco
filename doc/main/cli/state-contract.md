@@ -239,7 +239,29 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 ### `yaco agent capture <handle>`
 
 - **Dual-mode** — text mode writes the raw pane buffer to stdout (no JSON wrap); `--json` mode wraps as `{ ok:true, data:{ text:"..." } }`
-- `capture` is a diagnostic snapshot only — `--wait` is rejected (`USAGE`). Use `yaco agent wait` for turn completion; it tracks provider-log cursors and never reconciles or mutates state.
+- `capture` is a diagnostic snapshot only — `--wait` is rejected (`USAGE`). Use `yaco agent wait` for turn completion.
+
+### Wait for an idle session
+
+`yaco agent wait <handle> --idle` returns when the session does not work any more, at once when that is
+so already. The result is `{ handle, provider, outcome, text, background? }`; text mode prints `text`.
+It reads the state file each 0.5 s, and tmux when the state is not `processing` or is stale.
+
+| The session | The wait |
+|---|---|
+| is `idle` | `final` with the answer of the last turn. `none` with an empty `text` when that turn has none: an interrupt, an error, no prompt yet. An older answer is never given for it |
+| is `idle` for a moment, before a message that waited | goes on: `idle` counts after 2 s, and after 10 s without an answer, because a new session is idle before its first prompt. The time counts from `statusEnteredAt` |
+| asks a question | `question` with the text and the options |
+| waits for a permission or a trust review | `CONFLICT` with what it asks |
+| is at a startup screen | goes on while it starts; `CONFLICT` with the text of an unknown screen ([lifecycle.md](lifecycle.md#unknown-startup-screens)) |
+| runs a subagent in the background (Claude) | goes on: the end of it starts a turn |
+| runs a shell or a monitor in the background (Claude) | returns, with the count in `background`: a server never ends. The end of a shell can start a turn |
+| crashed or ended | `NOT_FOUND`, `details.reason` is `CRASHED` or `ENDED` |
+| is renamed | goes on with it |
+| works longer than `--timeout-ms` (30 min) | `TIMEOUT` |
+
+A command of the TUI (`/compact`, `/rename`) is no turn, so the answer before it stays the last one.
+`--from-start` and `--cursor` follow the log to the next final answer or question, and see no permission.
 
 ### `yaco agent send`, `rename`, `kill`
 
