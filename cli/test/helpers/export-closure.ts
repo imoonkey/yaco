@@ -222,12 +222,24 @@ export function closureOf(entrySource: string, root: string = SRC_ROOT): Closure
   };
 }
 
+let program: ts.Program | undefined;
+
+/** One program for all entries of the manifest, made again only for a file that is
+ *  not in it. */
+function programWith(entry: string): ts.Program {
+  if (!program?.getSourceFile(entry)) {
+    const entries = packageExports().map((e) => resolve(CLI_ROOT, e.source));
+    program = ts.createProgram([...entries, entry], compilerOptions);
+  }
+  return program;
+}
+
 function moduleExports(entrySource: string): {
   checker: ts.TypeChecker;
   symbols: ts.Symbol[];
 } {
   const entry = resolve(CLI_ROOT, entrySource);
-  const program = ts.createProgram([entry], compilerOptions);
+  const program = programWith(entry);
   const checker = program.getTypeChecker();
   const source = program.getSourceFile(entry);
   if (!source) throw new Error(`export entry not in program: ${entrySource}`);
