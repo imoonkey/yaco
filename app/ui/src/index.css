@@ -600,48 +600,51 @@
   -webkit-backdrop-filter: var(--backdrop-blur);
 }
 .chat-foot { padding-bottom: 6px; }
-/* The status bar of the terminal, in its colors. Both rows are always there, also when they
-   are empty: the composer must not move. */
+/* The status bar of the terminal, in its colors. `statusBarFit.ts` makes the texts fit. The
+   rows have a fixed height, also when they are empty: the composer must not move. */
 .chat-status-bar {
+  position: relative;
   flex-shrink: 0;
   display: flex;
-  justify-content: space-between;
   gap: 2ch;
+  min-height: 16px;
   margin-top: -3px;
   padding: 0 13px;
+  overflow: hidden;
   color: var(--sol-text);
   font-family: var(--font-mono);
   font-size: var(--text-ui-sm);
   line-height: 16px;
   white-space: nowrap;
 }
-.chat-status-group { display: flex; gap: 2ch; height: 16px; min-width: 0; }
-.chat-status-group:last-child, .chat-status-group > :not(.chat-status-place) { flex-shrink: 0; }
-/* The branch gives way first, then the folder. A branch with no room for its last letters
-   wraps to a line that is not on the screen, and the folder has its place. */
-.chat-status-place { display: flex; flex-wrap: wrap; column-gap: 1ch; min-width: 0; overflow: hidden; }
-.chat-status-place [data-part='folder'] { color: var(--sol-green); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.chat-status-place [data-part='branch'] { display: flex; flex-grow: 1; min-width: 0; max-width: max-content; color: var(--sol-yellow); }
-.chat-status-place [data-part='branch'] > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; }
+.chat-status-probe { position: absolute; visibility: hidden; }
+/* One row: place, model and context at the left, the rest at the right. */
+.chat-status-row { display: contents; }
+.chat-status-place [data-part='folder'] { color: var(--sol-green); }
+.chat-status-place [data-part='branch'] { color: var(--sol-yellow); }
+.chat-status-bar [data-part='context'] { order: 1; }
+.chat-status-bar::after { content: ''; order: 2; flex: 1; margin-right: -2ch; }
+.chat-status-bar :is([data-part='mode'], [data-part='background']) { order: 3; }
 .chat-status-bar [data-part='model'] { color: var(--sol-cyan); }
 .chat-status-bar [data-part='context'] { color: var(--sol-magenta); }
 .chat-status-bar [data-level='low'] { color: var(--sol-status-warning); }
 .chat-status-bar [data-level='urgent'] { color: var(--sol-status-error); }
-.chat-status-group > [data-part='background'] { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--sol-blue); }
+.chat-status-bar [data-part='background'] { color: var(--sol-blue); }
 .chat-status-bar [data-tone='bypass'] { color: var(--sol-red); }
 .chat-status-bar [data-tone='edits'] { color: var(--sol-violet); }
 .chat-status-bar [data-tone='auto'] { color: var(--sol-orange); }
 .chat-status-bar [data-tone='plan'] { color: var(--sol-cyan); }
-/* Two rows, each from edge to edge. */
+/* Two rows: place and context, then model, mode and background work. */
 @container (max-width: 680px) {
   .chat-status-bar { flex-direction: column; gap: 0; }
-  .chat-status-group:last-child { justify-content: space-between; }
-  .chat-status-place { flex-grow: 1; }
+  .chat-status-bar::after { display: none; }
+  .chat-status-row { display: flex; gap: 2ch; height: 16px; }
+  .chat-status-row > [data-part='context'] { margin-left: auto; }
 }
 /* The keyboard of a phone is open: only the first row. */
 @media (pointer: coarse) {
   @container (max-width: 680px) and (max-height: 430px) {
-    .chat-status-group:last-child { display: none; }
+    .chat-status-row:last-child { display: none; }
   }
 }
 @media (pointer: coarse) {

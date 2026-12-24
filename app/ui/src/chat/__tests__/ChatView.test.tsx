@@ -69,6 +69,7 @@ let nearStart: (near: boolean) => void
 
 beforeEach(() => {
   vi.useFakeTimers()
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   vi.stubGlobal('IntersectionObserver', class {
     constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
       nearStart = near => callback([{ isIntersecting: near }])

@@ -12,7 +12,6 @@ import { activityPanel, createFixtureProject, selectProject, waitForAppReady, ty
 const chat = (page: Page) => page.getByTestId('chat-view')
 const bar = (page: Page) => page.getByTestId('chat-status-bar')
 const part = (page: Page, name: string) => bar(page).locator(`[data-part="${name}"]`)
-const group = (page: Page, n: number) => bar(page).locator('.chat-status-group').nth(n)
 const box = async (locator: ReturnType<typeof bar>) => (await locator.boundingBox())!
 const composerTop = async (page: Page) => (await box(page.locator('.chat-composer'))).y
 
@@ -27,6 +26,40 @@ const MODEL = {
     next: { model: 'gpt-7', effort: 'high', used: 350_000, window: 380_000 }, nextModel: 'gpt-7 high', nextLeft: '8% left (380k)',
     compactLeft: '97% left (380k)', bypass: 'Full Access',
   },
+}
+
+/** Folder and context, and below them (or beside) model and mode; each row from edge to edge. */
+async function rowsAre(page: Page, two: boolean): Promise<void> {
+  const [folder, context, model, mode, bounds] = await Promise.all([
+    ...['folder', 'context', 'model', 'mode'].map(name => box(part(page, name))), box(bar(page)),
+  ])
+  // An inline box and a flex item of one line differ by a pixel.
+  expect(Math.abs(context.y - folder.y)).toBeLessThanOrEqual(1)
+  expect(model.y).toBe(context.y + (two ? 16 : 0))
+  expect(mode.y).toBe(model.y)
+  expect(folder.x).toBeCloseTo(bounds.x + 13, 0)
+  if (two) {
+    expect(model.x).toBeCloseTo(folder.x, 0)
+    expect(context.x + context.width).toBeCloseTo(bounds.x + bounds.width - 13, 0)
+  } else expect([folder.x, model.x, context.x, mode.x]).toEqual([folder.x, model.x, context.x, mode.x].sort((a, b) => a - b))
+}
+
+/** All that is on the screen is inside of the bar, and no two parts of a row meet. */
+async function nothingIsCut(page: Page): Promise<void> {
+  const bounds = await box(bar(page))
+  const parts = await bar(page).locator('[data-part]').all()
+  const boxes = await Promise.all(parts.map(locator => box(locator)))
+  for (const [i, { x, y, width }] of boxes.entries()) {
+    expect(x + width).toBeLessThanOrEqual(bounds.x + bounds.width - 12)
+    for (const other of boxes.slice(i + 1)) if (Math.abs(other.y - y) < 8) expect(Math.max(x, other.x)).toBeGreaterThanOrEqual(Math.min(x + width, other.x + other.width) - 0.5)
+  }
+}
+
+const FULL = '2 shells, 1 monitor, 2 agents'
+/** The texts of a row on the narrow panes, for a session with that much background work. */
+const allKinds = (session: FakeSession): void => {
+  session.hook('UserPromptSubmit', 'A')
+  session.stopWith('A', 'shell', 'shell', 'monitor', 'subagent', 'subagent')
 }
 
 /** A checkout as the files of git show it. */
@@ -97,13 +130,13 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await shot(page, info.outputPath('bar'))
 
         // The rows: one beside the other where there is room, else one above the other.
-        const [a, b] = [await box(group(page, 0)), await box(group(page, 1))]
-        expect([a.height, b.height]).toEqual([16, 16])
-        expect(b.y).toBe(isPhone ? a.y + 16 : a.y)
+        await rowsAre(page, isPhone)
         const composer = await box(page.locator('.chat-composer'))
-        expect(a.y).toBeGreaterThanOrEqual(composer.y + composer.height)
+        const bounds = await box(bar(page))
+        expect(bounds.height).toBe(isPhone ? 32 : 16)
+        expect(bounds.y).toBeGreaterThanOrEqual(composer.y + composer.height)
         const view = await box(chat(page))
-        expect(b.y + b.height).toBeLessThanOrEqual(view.y + view.height)
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(view.y + view.height)
 
         // An event that says nothing takes nothing away.
         session.write('run', 'ls', 'a file')
@@ -128,52 +161,44 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         expect(await composerTop(page)).toBe(top)
       })
 
-      test('cuts the branch at its start, then the folder, and never the rest', async ({ page }, info) => {
-        const { answer, model, bypass } = MODEL[provider]
+      test('a long place is cut, the branch at its start, and nothing else', async ({ page }, info) => {
+        const { answer, model, left, bypass } = MODEL[provider]
         const long = checkout(project, 'a-folder-with-a-long-name', 'task/a-branch-with-a-very-long-name-that-ends-in-its-task')
         session.cwd = long.cwd
         session.write('answer', 'Old answer', { ...answer, bypass: true })
         for (let n = 0; n < 80; n++) session.write('user', `Prompt ${n}`)
         session.write('user', 'Hello agent')
         await open(page)
-        const isCut = (name: string) => part(page, name).evaluate(el => {
-          const text = el.matches('[data-part="branch"]') ? el.querySelector('span')! : el
-          return text.scrollWidth > text.clientWidth
-        })
-        const whole = async () => {
-          for (const [name, text] of [['model', model], ['mode', bypass]]) {
-            await expect(part(page, name)).toHaveText(text)
-            expect(await isCut(name)).toBe(false)
-          }
-          expect(await isCut('context')).toBe(false)
-          const { x, width } = await box(part(page, 'mode'))
-          expect(x + width).toBeLessThanOrEqual(page.viewportSize()!.width)
-          const context = await box(part(page, 'context'))
-          const bounds = await box(bar(page))
-          expect(context.x + context.width).toBeLessThanOrEqual(bounds.x + bounds.width - 12)
-        }
-        await expect(bar(page)).toContainText(isPhone ? model : 'long-name')
-        await whole()
+        await expect(part(page, 'folder')).toHaveText('a-folder-with-a-long-name')
+        if (isPhone) await expect(part(page, 'branch')).toHaveCount(0)
+        else await expect(part(page, 'branch')).toHaveText(/^\(….*in-its-task\)$/)
+        await expect(part(page, 'model')).toHaveText(model)
+        await expect(part(page, 'context')).toHaveText(left)
+        await expect(part(page, 'mode')).toHaveText(bypass)
+        await nothingIsCut(page)
         await shot(page, info.outputPath('long'))
-        if (isPhone) {
-          expect(await isCut('folder')).toBe(true)
-          return
-        }
-        expect(await isCut('branch')).toBe(true)
-        // The end of the branch is on the screen: its last letters are inside of the row.
-        const end = await part(page, 'branch').locator('bdi').evaluate(el => {
-          const range = document.createRange()
-          range.setStart(el.firstChild!, el.textContent!.length - 2)
-          range.setEnd(el.firstChild!, el.textContent!.length)
-          const letters = range.getBoundingClientRect()
-          const seen = el.parentElement!.getBoundingClientRect()
-          return letters.left >= seen.left - 1 && letters.right <= seen.right + 1
-        })
-        expect(end).toBe(true)
-        expect(await isCut('folder')).toBe(false)
       })
 
-      test('a split pane has two rows, and as much of the branch as says something', async ({ page }, info) => {
+      test('much background work takes the place of the effort, and is never cut in a count', async ({ page }, info) => {
+        test.skip(provider === 'codex', 'Codex tells of none')
+        const { answer, bypass } = MODEL[provider]
+        session.cwd = checkout(project, 'chat-ux', 'task/chat-ux').cwd
+        session.write('user', 'Hello agent')
+        session.write('answer', 'First answer', { ...answer, bypass: true })
+        await open(page)
+        await expect(part(page, 'model')).toHaveText('Opus 5.6 medium')
+        const top = await composerTop(page)
+        allKinds(session)
+        await expect(part(page, 'background')).toHaveText(isPhone ? /^5 (background )?tasks$/ : FULL)
+        await expect(part(page, 'model')).toHaveText(isPhone ? 'Opus 5.6' : 'Opus 5.6 medium')
+        await expect(part(page, 'mode')).toHaveText(bypass)
+        if (isPhone) await expect(part(page, 'background')).toHaveAttribute('title', FULL)
+        await nothingIsCut(page)
+        await shot(page, info.outputPath('tasks'))
+        expect(await composerTop(page)).toBe(top)
+      })
+
+      test('a split pane has two rows, and follows its width', async ({ page }, info) => {
         test.skip(isPhone, 'a desktop')
         const { answer, model, bypass } = MODEL[provider]
         session.cwd = checkout(project, 'chat-ux', 'task/chat-ux').cwd
@@ -183,7 +208,6 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await expect(part(page, 'mode')).toHaveText(bypass)
         await page.locator('[data-group-id="group:1"] [data-testid="split-group-right"]').click()
         await expect.poll(async () => (await box(chat(page))).width).toBeLessThan(600)
-        // The width of the viewport sets the pane to one like in a full window.
         const resize = (width: number) => expect(async () => {
           const now = (await box(chat(page))).width
           if (Math.abs(now - width) < 4) return
@@ -191,34 +215,29 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
           expect(Math.abs((await box(chat(page))).width - width)).toBeLessThan(4)
         }).toPass({ intervals: [100] })
         await resize(450)
-        expect((await box(group(page, 1))).y).toBe((await box(group(page, 0))).y + 16)
+        await rowsAre(page, true)
         await expect(part(page, 'model')).toHaveText(model)
+        await expect(part(page, 'branch')).toHaveText('(task/chat-ux)')
         await shot(page, info.outputPath('split'))
-
         // A low pane is no phone with its keyboard open.
         await page.setViewportSize({ width: page.viewportSize()!.width, height: 440 })
         expect((await box(chat(page))).height).toBeLessThan(430)
         await expect(part(page, 'mode')).toBeVisible()
 
-        // With no room for its last letters the branch goes, and the folder is whole.
-        await resize(provider === 'claude' ? 350 : 380)
-        const seen = async (name: string) => {
-          const [inner, outer] = [await box(part(page, name)), await box(bar(page).locator('.chat-status-place'))]
-          return inner.y < outer.y + outer.height
-        }
-        expect(await seen('branch')).toBe(false)
-        expect(await seen('folder')).toBe(true)
+        const top = await composerTop(page)
         if (provider === 'claude') {
-          const top = await composerTop(page)
-          session.hook('UserPromptSubmit', 'A')
-          session.stopWith('A', 'shell', 'monitor', 'subagent', 'subagent')
-          await expect(part(page, 'background')).toHaveText('1 shell, 1 monitor, 2 agents')
-          const [mode, background, bounds] = [await box(part(page, 'mode')), await box(part(page, 'background')), await box(bar(page))]
-          expect(background.x).toBeGreaterThan(mode.x + mode.width)
-          expect(background.x + background.width).toBeLessThanOrEqual(bounds.x + bounds.width - 12)
-          await expect(part(page, 'mode')).toHaveText(bypass)
+          allKinds(session)
+          await expect(part(page, 'background')).toHaveText('5 background tasks')
+          await nothingIsCut(page)
           expect(await composerTop(page)).toBe(top)
+          await page.setViewportSize({ width: page.viewportSize()!.width, height: 800 })
+          await shot(page, info.outputPath('split-tasks'))
         }
+        await resize(330)
+        if (provider === 'claude') await expect(part(page, 'background')).toHaveText('5 tasks')
+        await expect(part(page, 'mode')).toHaveText(bypass)
+        await expect(part(page, 'folder')).toHaveText('chat-ux')
+        await nothingIsCut(page)
         await shot(page, info.outputPath('narrow'))
       })
 
@@ -232,6 +251,8 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await page.setViewportSize({ width: 390, height: 500 })
         await expect(part(page, 'mode')).toBeHidden()
         await expect(part(page, 'folder')).toBeVisible()
+        await expect(part(page, 'context')).toBeVisible()
+        await expect(part(page, 'model')).toBeHidden()
         expect((await box(bar(page))).height).toBe(16)
       })
     })

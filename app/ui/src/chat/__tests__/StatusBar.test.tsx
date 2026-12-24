@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { StatusBar } from '../StatusBar'
 import type { SessionContext } from '../transcript'
 
 afterEach(cleanup)
+// jsdom has no layout: the bar has all the room, and `statusBarFit.test.ts` has the rest.
+vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 
 const M = 1_000_000
 const show = (context: SessionContext | undefined) => {
@@ -54,8 +56,8 @@ describe('StatusBar', () => {
   })
   it('stays with both rows when nothing is known', () => {
     for (const context of [undefined, {}, { model: 'gpt-6.3-astra', effort: 'medium' }]) {
-      expect(show(context).textContent).toBe('')
-      expect(show(context).children).toHaveLength(2)
+      expect(show(context).querySelectorAll('[data-part]')).toHaveLength(0)
+      expect(show(context).querySelectorAll('.chat-status-row')).toHaveLength(2)
     }
   })
 })

@@ -212,8 +212,9 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
 }
 
 /** Everything appended since `after`, or null when `after` is not a recent line
- *  boundary of this log. */
-async function readForward(file: FileHandle, after: number, size: number, parse: RecordParser, createdAt: number): Promise<RecordRange | null> {
+ *  boundary of this log. `wasOld` tells whether the log before `after` is from before this
+ *  process, which has a mode of its own. */
+async function readForward(file: FileHandle, after: number, size: number, parse: RecordParser, createdAt: number, wasOld: () => Promise<boolean>): Promise<RecordRange | null> {
   if (after > size || size - after > FORWARD_MAX_BYTES) return null;
   // One byte more, to see that a line ends at `after`.
   const from = Math.max(0, after - 1);
@@ -222,15 +223,16 @@ async function readForward(file: FileHandle, after: number, size: number, parse:
 
   const records: LogRecord[] = [];
   let context: SessionContext = {};
-  /** The last time in the log is from before this process, which has a mode of its own. */
-  let isOld = false;
+  /** The last time in the log is from before this process. */
+  let isOld: boolean | undefined;
   let start = after - from;
   for (let nl = bytes.indexOf(NEWLINE, start); nl !== -1; nl = bytes.indexOf(NEWLINE, start)) {
     for (const record of parse(bytes.subarray(start, nl), from + start)) {
       records.push(record);
       if (record.ts !== null) isOld = Date.parse(record.ts) < createdAt;
       const { mode, ...rest } = record.context;
-      context = { ...context, ...rest, ...(mode !== undefined && { mode: isOld ? null : mode }) };
+      context = { ...context, ...rest };
+      if (mode !== undefined) context.mode = (isOld ??= await wasOld()) ? null : mode;
     }
     start = nl + 1;
   }
@@ -345,7 +347,10 @@ export async function readChatPage(
       const parse = recordParser(provider.parseLine);
       const createdAt = Date.parse(session.createdAt);
       const appended = cursor && "after" in cursor
-        ? await readForward(file, cursor.after, size, parse, createdAt)
+        ? await readForward(file, cursor.after, size, parse, createdAt, async () => {
+          const last = await lastCwd(file, cursor.after, provider);
+          return last !== undefined && Date.parse(last.ts) < createdAt;
+        })
         : null;
       const before = cursor && "before" in cursor ? cursor.before : null;
       const range = appended ?? await readBackward(file, Math.min(before ?? size, size), parse, before === null, createdAt);
