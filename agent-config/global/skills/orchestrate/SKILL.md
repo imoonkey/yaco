@@ -43,7 +43,7 @@ primary="$(git rev-parse --show-toplevel)"   # run from the primary checkout
 yaco worktree create <milestone-slug> --base <parent-target> --json   # only for a milestone target
 target="task/<milestone-slug>"                                        # else: target="main"
 cwd="$(yaco worktree create <slug> --base "$target" --json | jq -r .data.path)"
-base="$(git -C "$cwd" rev-parse HEAD)"       # the task's work is $base..HEAD
+base="$(git -C "$cwd" rev-parse HEAD)"       # its work is $base..HEAD
 yaco task set <task-id> --data '{"state":"running"}' --repo "$primary" --json
 cd "$cwd" && yaco agent start claude "/implement <task-ref> — <task-context>" --name "w-<task-id>" --json
 yaco task attach <task-id> w-<task-id> --repo "$primary" --json
@@ -73,13 +73,13 @@ Then:
 
 1. Merge `task/<leaf>` into its target. Clean → `done` in `main`; in a milestone still `running`, `note: "landed <sha>"`. Clean up its worktree once `done`.
 2. Conflict → a resolver in the target checkout, then the resolver gate. Green → as clean; ~3 rounds stuck → the **triggering leaf** (not the milestone) `blocked` / `blockReason: "merge-conflict"`.
-3. **Milestone gate** — when only landed leaves hold up the rest, and before merging up: a fresh agent renews stale review and qa over the merged diff (read them as in Gate), then `yaco gate` in the integration worktree (no `scripts/gate.sh` → full `/verify`), and at the end its `acceptCriteria`. Green → landed leaves are `done`, set from `$primary`; red → the worker at fault merges the target in and fixes; merge that up, gate again. All children terminal → merge up.
+3. **Milestone gate** — when only landed leaves hold up the rest, and before merging up: a fresh agent renews stale review and qa over the merged diff (read them as in Gate), then `yaco gate` in the integration worktree (no `scripts/gate.sh` → full `/verify`), at the end its `acceptCriteria`. Green → landed leaves are `done`, set from `$primary`; red → the worker at fault merges the target in and fixes; merge that up, gate again. All children terminal → merge up.
 4. Deploy or push once, at the end, and only a commit that passed the complete checks.
 
 ## Continue
 
-After each batch, select again; keep every session (yours too) within budget (`/yaco-agent` → Context). Stop only when:
+After each batch, select again; keep every session, also yours, within budget (`/yaco-agent` → Context). Stop only when:
 
 - a `requireHumanReview` leaf is waiting — report it; the human **approves** (→ merge up), **requests changes** (→ `ready` + note) or **abandons** (→ `cancelled`)
-- three tasks in a row failed — report them
-- nothing is runnable or landed — report final status and each `blocked` task with its reason (never unblock them); if a milestone landed, write its `/impl-summary` into the bundle home
+- three tasks failed in a row — report
+- nothing is runnable or landed — report final status and `blocked` tasks with reasons (never unblock them); if a milestone landed, write its `/impl-summary` into the bundle home
