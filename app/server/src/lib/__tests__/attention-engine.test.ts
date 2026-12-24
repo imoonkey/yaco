@@ -85,6 +85,34 @@ const ISO = (ms: number) => new Date(ms).toISOString()
 
 // ── Edge detection for all 5 kinds ───────────────────────────────────────────
 
+it('an ack during the first pass shows after it, without the safety tick', async () => {
+  const enteredAt = new Date(900_000).toISOString()
+  const { state, engine } = harness({ tasks: [{ project: 'p', id: 't', state: 'done', stateEnteredAt: enteredAt, agents: [], notice: 't' }] })
+  state.onReadDismissed = () => {
+    state.onReadDismissed = undefined
+    queueMicrotask(() => {
+      state.watermarks = { projectReadAt: { p: state.nowMs }, sessionReadAt: {} }
+      void engine.recompute()
+    })
+  }
+  await engine.start()
+  await vi.advanceTimersByTimeAsync(10)
+  expect(state.lastSnapshot?.ready).toEqual([])
+  engine.stop()
+})
+
+it('a trigger that comes during a failed pass still gets its pass', async () => {
+  const { state, engine } = harness()
+  await engine.start()
+  state.tasks = [{ project: 'p', id: 't', state: 'done', stateEnteredAt: new Date(state.nowMs).toISOString(), agents: [], notice: 't' }]
+  state.throwOnNextAppend = true
+  const failed = engine.recompute()
+  await engine.recompute()
+  await failed
+  expect(state.lastSnapshot?.ready).toHaveLength(1)
+  engine.stop()
+})
+
 describe('engine — change-driven edge detection', () => {
   it('crash edge appended immediately on transition into crashed', async () => {
     const { state, engine } = harness()

@@ -16,6 +16,7 @@ await mkdir(join(homeDir.value, '.yaco'), { recursive: true })
 const { uiStateRoutes } = await import('../ui-state')
 const notify = await import('../../lib/notify')
 const uiState = await import('../../lib/ui-state')
+const attention = await import('../../lib/attention-runtime')
 
 describe('ui-state routes', () => {
   beforeEach(async () => {
@@ -88,7 +89,8 @@ describe('ui-state routes', () => {
     expect(res.status).toBe(400)
   })
 
-  it('PUT /unread-watermarks max-merges (a client PUTting an older value never lowers the store)', async () => {
+  it('PUT /unread-watermarks max-merges (a client PUTting an older value never lowers the store) and pushes the snapshot', async () => {
+    const recompute = vi.spyOn(attention, 'notifyAttentionWatermarkChange')
     const put = (body: unknown) =>
       uiStateRoutes.request('/unread-watermarks', {
         method: 'PUT',
@@ -97,9 +99,11 @@ describe('ui-state routes', () => {
       })
 
     expect((await put({ projectReadAt: { p: 200 }, sessionReadAt: {} })).status).toBe(204)
+    expect(recompute).toHaveBeenCalledTimes(1)
     // Lower PUT must not lower the stored watermark.
     expect((await put({ projectReadAt: { p: 100 }, sessionReadAt: {} })).status).toBe(204)
     expect((await uiState.getUnreadWatermarks()).projectReadAt).toEqual({ p: 200 })
+    recompute.mockRestore()
   })
 
   it('PUT /unread-watermarks accepts the new taskReadAt / recentClearedAt maps', async () => {

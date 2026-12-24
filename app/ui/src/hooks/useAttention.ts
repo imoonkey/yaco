@@ -408,7 +408,7 @@ export function useAttention(
   // actively viewing a target (attached + visible + window-focused), ack any
   // pending Ready item whose subject is that target: a session_idle for the
   // target → ackSession; a task_* bound to the target → ackTask. Acks each
-  // generation once (it disappears after the F2/F4 refresh anyway).
+  // generation once (it disappears with the next push anyway).
   //
   // `engagementTick` re-fires this effect on window focus / visibility regain,
   // so gaining focus on an already-attached session clears its pending "your
@@ -439,14 +439,6 @@ export function useAttention(
       else ackTask(s.project, s.taskId)
     }
   }, [activeTarget, snapshot.ready, ackSession, ackTask, engagementTick])
-
-  // F4 — Refresh the feed on `ui-state:changed` (an ack/clear/pin advanced a
-  // watermark server-side). This reflects the acting client's own ack promptly
-  // and covers cross-device; it is belt-and-suspenders with F2's `attention`
-  // push (both converge on the same snapshot idempotently).
-  useEffect(() => {
-    return addSSEListener('ui-state:changed', () => loadFeed())
-  }, [loadFeed])
 
   // On visibilitychange → visible, refetch the feed (SSE force-reconnect lives in
   // useSSE). Cross-device acks/clears land too.

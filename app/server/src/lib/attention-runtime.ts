@@ -174,7 +174,7 @@ export function stopAttentionEngine(): void {
   pushQueue.stop()
 }
 
-/** Triggers from the watchers / ui-state. No-op before the engine boots. */
+/** Triggers from the watchers / ui-state. A session or task trigger before the engine exists does nothing. */
 export function notifyAttentionSessionChange(): void { void engine?.recompute() }
 /** A task file or the list of projects changed. */
 export function notifyAttentionTaskChange(): void {
@@ -182,8 +182,21 @@ export function notifyAttentionTaskChange(): void {
   clearTimeout(tasksReread)
   tasksReread = setTimeout(rereadTasks, TASKS_REREAD_MS)
 }
-export function notifyAttentionPinChange(): void { void engine?.recompute() }
+export function notifyAttentionPinChange(): void { pushUiStateChange() }
 /** Ack/clear advanced an unread watermark — recompute + push a fresh snapshot so
  *  the acting client (and every other) reflects the new read/clear state at once
  *  (F2). Called by the /ack and /clear routes after mergeUnreadWatermarks. */
-export function notifyAttentionWatermarkChange(): void { void engine?.recompute() }
+export function notifyAttentionWatermarkChange(): void { pushUiStateChange() }
+
+function pushUiStateChange(): void {
+  if (engine) void engine.recompute()
+  else void pushWithoutEngine().catch((err) => console.error('[attention] push failed:', err))
+}
+
+let lastChange = 0
+/** The server answers before the engine starts, whose first pass then pushes too. */
+async function pushWithoutEngine(): Promise<void> {
+  const change = ++lastChange
+  const snapshot = await currentAttentionSnapshot()
+  if (!engine && change === lastChange) broadcastAttention(snapshot)
+}

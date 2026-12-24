@@ -41,8 +41,8 @@ const readSnapshot = (c: Context): Promise<AttentionSnapshot | Response> =>
     return fail(c, 500, 'failed to project attention snapshot')
   })
 
-/** Push a fresh snapshot to every client. `ui-state:changed` is the fallback, and the
- *  signal for the other readers of the ui-state. */
+/** Push a fresh snapshot to every client. `ui-state:changed` is for the other readers of
+ *  the ui-state. */
 function changed(c: Context): Response {
   notifyAttentionWatermarkChange()
   broadcastChange('ui-state:changed')

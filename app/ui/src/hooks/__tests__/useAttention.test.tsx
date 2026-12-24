@@ -100,9 +100,8 @@ function pushAttention(snapshot: AttentionSnapshot) {
   act(() => { cb({ data: JSON.stringify(snapshot) } as MessageEvent) })
 }
 
-function pushUiStateChanged() {
-  const cb = sseListeners.get('ui-state:changed')!
-  act(() => { cb({ data: '' } as MessageEvent) })
+function returnToPage() {
+  act(() => { document.dispatchEvent(new Event('visibilitychange')) })
 }
 
 function idleReadyItem(over: Partial<AttentionItem> = {}): AttentionItem {
@@ -484,45 +483,22 @@ describe('useAttention', () => {
     expect(calls.some(c => c.method === 'POST' && c.url.includes('/attention/ack'))).toBe(false)
   })
 
-  // ── F4: client refreshes on ui-state:changed ──────────────────────────────────
+  // ── An ack updates the snapshot without a page reload ─────────────────────────
 
-  it('F4: a ui-state:changed SSE event refetches the feed', async () => {
+  it('an ack removes the item with the push of the server, and reads no feed', async () => {
     installNotification('granted')
     const calls = installFetchStub()
-    renderHook(() => useAttention(null))
-    await settleInitialFeed(calls, makeSnapshot())
-    const feedCountBefore = calls.filter(c => c.url.includes('/attention/feed')).length
-
-    pushUiStateChanged()
-
-    await waitFor(() => expect(
-      calls.filter(c => c.url.includes('/attention/feed')).length,
-    ).toBeGreaterThan(feedCountBefore))
-  })
-
-  // ── Headline regression: an ack updates the snapshot WITHOUT a page reload ────
-
-  it('an ack → ui-state:changed → refetch removes the item from the snapshot (no reload)', async () => {
-    installNotification('granted')
-    const calls = installFetchStub()
-    const item = idleReadyItem()
     const { result } = renderHook(() => useAttention(null))
-    // Cold feed shows one Ready item.
-    await settleInitialFeed(calls, makeSnapshot({ ready: [item], global: { count: 1, color: 'yellow' } }))
+    await settleInitialFeed(calls, makeSnapshot({ ready: [idleReadyItem()], global: { count: 1, color: 'yellow' } }))
     await waitFor(() => expect(result.current.snapshot.ready).toHaveLength(1))
 
-    // User acks it; the server merges the watermark and broadcasts ui-state:changed.
     act(() => { result.current.ackSession('proj', 'sess') })
-    pushUiStateChanged()
+    act(() => { sseListeners.get('ui-state:changed')?.({ data: '' } as MessageEvent) })
+    pushAttention(makeSnapshot())
 
-    // The F4 refetch hits /feed again — resolve it with the post-ack snapshot
-    // (item gone). The client reflects it WITHOUT a page reload.
-    await waitFor(() => expect(calls.filter(c => c.url.includes('/attention/feed')).length).toBeGreaterThan(1))
-    const refetch = calls.filter(c => c.url.includes('/attention/feed')).at(-1)!
-    await act(async () => { refetch.resolve({ ...makeSnapshot(), nextBefore: null }) })
-
-    await waitFor(() => expect(result.current.snapshot.ready).toHaveLength(0))
+    expect(result.current.snapshot.ready).toHaveLength(0)
     expect(result.current.snapshot.global).toEqual({ count: 0, color: null })
+    expect(calls.filter(c => c.url.includes('/attention/feed'))).toHaveLength(1)
   })
 
   // ── F3: ack-on-attach re-runs on window focus regain ──────────────────────────
@@ -572,13 +548,13 @@ describe('useAttention', () => {
     await settleInitialFeed(calls, makeSnapshot())
     const baseFeedCount = calls.filter(c => c.url.includes('/attention/feed')).length
 
-    // Two overlapping full-snapshot refreshes (each ui-state:changed triggers a
-    // loadFeed() with before==null, so both are versioned).
-    pushUiStateChanged() // request A (issued first, older version)
+    // Two overlapping full-snapshot refreshes (each return to the page
+    // reads the feed).
+    returnToPage() // request A (issued first, older version)
     await waitFor(() => expect(
       calls.filter(c => c.url.includes('/attention/feed')).length,
     ).toBe(baseFeedCount + 1))
-    pushUiStateChanged() // request B (issued second, newer version)
+    returnToPage() // request B (issued second, newer version)
     await waitFor(() => expect(
       calls.filter(c => c.url.includes('/attention/feed')).length,
     ).toBe(baseFeedCount + 2))

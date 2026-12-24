@@ -2,7 +2,7 @@
  *  not, and no command answers such a screen. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitForAgentCompletion } from "../../../src/commands/agent/output.ts";
@@ -10,6 +10,7 @@ import { runStart } from "../../../src/commands/agent/index.ts";
 import { sendExclusive } from "../../../src/commands/agent/send.ts";
 import { reconcileSession, resolveSession } from "../../../src/commands/agent/status.ts";
 import { applyHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
+import { stripAnsi } from "../../../src/lib/core/agent/model.ts";
 import { screenText } from "../../../src/lib/core/agent/startup-screen.ts";
 import { readState, statePath, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 
@@ -29,7 +30,7 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => {
   const look = () => (m.screens.length > 1 ? m.screens.shift()! : m.screens[0]!);
   return {
     ...(await original<typeof import("../../../src/lib/core/agent/tmux.ts")>()),
-    captureScreen: look, capturePane: look, hasSession: () => true, checkSessionAlive: () => true,
+    captureScreen: look, capturePane: () => stripAnsi(look()), hasSession: () => true, checkSessionAlive: () => true,
     sendKeys: (_handle: string, text: string, beforeKey: (pasted: number, attached: number) => void) => { beforeKey(0, 0); m.keys.push(text); },
   };
 });
@@ -124,6 +125,23 @@ describe("the status", () => {
     await reconcileSession("worker", probe);
     expect(readState("worker")?.status).toBe("idle");
     expect(readState("worker")?.notice).toBeUndefined();
+  });
+
+  it("goes on to idle when the log of a resumed session ends in a turn", async () => {
+    const id = "019a0000-0000-7000-8000-000000000001";
+    const logs = join(dir, "home", ".codex", "sessions", "2026", "01", "01");
+    mkdirSync(logs, { recursive: true });
+    writeFileSync(join(logs, `rollout-2026-01-01T00-00-00-${id}.jsonl`), [
+      { type: "session_meta", payload: { id, cwd: dir } },
+      { type: "event_msg", payload: { type: "task_started", turn_id: "t1" } },
+    ].map((record) => JSON.stringify({ timestamp: "2026-01-01T00:00:00.000Z", ...record }) + "\n").join(""));
+    start(90_000, { provider: "codex", sessionId: id, status: "blocked", notice: "Sign in" });
+    m.screens = [screen("box/codex-busy-wide")]; // It starts its MCP servers.
+    await reconcileSession("worker", probe);
+    expect(readState("worker")).toMatchObject({ status: "blocked", notice: "Sign in" });
+    m.screens = [screen("box/codex-empty-narrow")];
+    await reconcileSession("worker", probe);
+    expect(readState("worker")?.status).toBe("idle");
   });
 });
 

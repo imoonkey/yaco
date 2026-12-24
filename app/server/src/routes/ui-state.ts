@@ -5,7 +5,7 @@ import {
   type UnreadWatermarksPatch,
 } from '../lib/ui-state'
 import { broadcastChange } from '../lib/notify'
-import { notifyAttentionPinChange } from '../lib/attention-runtime'
+import { notifyAttentionPinChange, notifyAttentionWatermarkChange } from '../lib/attention-runtime'
 import { fail } from '../lib/response'
 import { readJsonObject } from '../middleware/json'
 
@@ -58,6 +58,7 @@ app.put('/unread-watermarks', async (c) => {
   // Monotonic-max merge: a client PUTting an older value must not lower the
   // stored watermark (spec §5.3). Returns the persisted (merged) values.
   await mergeUnreadWatermarks(body as UnreadWatermarksPatch)
+  notifyAttentionWatermarkChange()
   broadcastChange('ui-state:changed')
   return c.body(null, 204)
 })

@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   appendedTaskIds: [] as string[],
   taskReads: 0,
   registryFails: false,
+  eventReads: [] as Promise<void>[],
   tasks: {
     'active-done': {
       parent: null,
@@ -60,14 +61,17 @@ vi.mock('../ui-state', () => ({
   removeDismissedActGenerations: async () => {},
 }))
 vi.mock('../eventsLog', () => ({
-  readEvents: async () => [],
+  readEvents: async () => {
+    await state.eventReads.shift()
+    return []
+  },
   appendEvent: async (_projectId: string, event: { taskId?: string }) => {
     if (event.taskId) state.appendedTaskIds.push(event.taskId)
     return event
   },
 }))
 
-const { startAttentionEngine, stopAttentionEngine, currentAttentionSnapshot, notifyAttentionTaskChange } = await import('../attention-runtime')
+const { startAttentionEngine, stopAttentionEngine, currentAttentionSnapshot, notifyAttentionPinChange, notifyAttentionTaskChange, notifyAttentionWatermarkChange } = await import('../attention-runtime')
 
 describe('attention runtime task loading', () => {
   afterEach(() => {
@@ -95,6 +99,21 @@ describe('attention runtime task loading', () => {
         hidden: [`session_blocked:yaco::a:${at}`],
       })
     } finally { state.sessions = [] }
+  })
+  it.each([['an ack', notifyAttentionWatermarkChange], ['a pin', notifyAttentionPinChange]])('pushes the snapshot of %s also before the engine runs', async (_, notify) => {
+    notify()
+    await vi.waitFor(() => expect(state.received).toEqual(['pages']))
+  })
+  it('sends only the snapshot of the newest change before the engine runs', async () => {
+    let endFirst = () => {}
+    state.eventReads = [new Promise<void>((resolve) => { endFirst = resolve })]
+    notifyAttentionWatermarkChange()
+    await vi.waitFor(() => expect(state.eventReads).toEqual([]))
+    notifyAttentionPinChange()
+    await vi.waitFor(() => expect(state.received).toEqual(['pages']))
+    endFirst()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(state.received).toEqual(['pages'])
   })
   it('reads the tasks once for passes in a row, and again after a signal or 5 s', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })

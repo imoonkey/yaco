@@ -309,7 +309,7 @@ Codex by an agent 99.5% took less than 57 s to the hook of the first prompt.
 - `send` refuses with the text after its usual 1.5 s look, also before the 60 s.
 - Limit: a menu whose selected row has `›` and no number (the resume picker of Codex)
   reads as an idle prompt, so it is not reported.
-- The block ends with the first hook, or when two looks show an open input box.
+- The block ends with the first hook, or when two looks show an open input box and no work.
 
 ### `codexHooksAllYacoOwned` — fail-closed security predicate
 
