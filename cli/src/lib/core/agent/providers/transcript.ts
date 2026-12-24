@@ -56,8 +56,6 @@ const FORWARD_MAX_BYTES = 4 * 1024 * 1024;
 
 type RecordParser = (record: Buffer, offset: number) => LogRecord[];
 
-/** No record for a blank line: a failed JSON parse for each would add up to seconds in a
- *  run of them. */
 const recordParser = (parseLine: LineParser): RecordParser => (record, offset) =>
   record.some((byte) => byte > SPACE) ? [{ offset, ...parseLine(record.toString("utf-8")) }] : [];
 
@@ -178,7 +176,6 @@ async function pageContext(
   const { cwd, ...known } = await provider.resolveContext?.(context) ?? context;
   if (kind === "older") return known;
   const folder = cwd ?? (kind === "appended" ? await lastCwd(log.file, start, provider) : undefined);
-  // The log goes on after a resume, but that process began in the folder of the session.
   const isResumed = folder !== undefined && Date.parse(folder.ts) < Date.parse(session.createdAt);
   return {
     ...known,

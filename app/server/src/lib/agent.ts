@@ -69,7 +69,6 @@ export async function readStateFiles(): Promise<AgentSessionState[]> {
   return states.map((state) => {
     const { parentSession, parentCreatedAt } = state
     const current = parentSession && createdAt.get(parentSession)
-    // Another session has the name of the parent now.
     return parentCreatedAt && current && current !== parentCreatedAt ? { ...state, parentSession: undefined } : state
   })
 }
@@ -287,6 +286,6 @@ export async function renameAgentSession(oldHandle: string, newHandle: string): 
   validateSessionName(newHandle)
   await runYacoJson(
     ['agent', 'rename', oldHandle, newHandle, '--json'],
-    YACO_AGENT_SEND_TIMEOUT_MS, // It waits for a send of the same session.
+    YACO_AGENT_SEND_TIMEOUT_MS,
   )
 }

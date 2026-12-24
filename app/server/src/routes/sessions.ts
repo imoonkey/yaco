@@ -49,7 +49,6 @@ async function buildSessionsResponse(projectName: string | null): Promise<unknow
   const projects = await loadProjects()
   const shellSessions = await listShellSessions(projects)
 
-  // Only a read. The reconcile loop corrects stale states.
   let agentSessions
   if (projectName) {
     const project = projects.find(item => item.name === projectName)
@@ -241,7 +240,6 @@ app.get('/:handle/files', withState, async (c) => {
   return c.json(await buildSearchIndex(state.sessionPath, false))
 })
 
-/** 409: the terminal has a dialog or unsent text, or another send is at work. */
 function failKeys(c: Context, e: unknown): Response {
   if (e instanceof YacoCommandError) {
     const isRefusal = e.code === 'CONFLICT' || e.code === 'LOCK'
@@ -315,7 +313,6 @@ app.post('/:handle/answer', async (c) => {
 /** Time for the TUI to put a stopped prompt back into its input box. */
 const INPUT_RETURN_MS = 500
 
-/** A TUI can put a prompt that it did not start, or that waited, back there. */
 async function inputHeldAfterStop(handle: string, provider: string): Promise<boolean> {
   await sleep(INPUT_RETURN_MS)
   try {

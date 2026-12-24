@@ -18,7 +18,6 @@ export interface HookInput extends BackgroundEvent {
   hook_event_name?: string;
   session_id?: string;
   notification_type?: string;
-  /** After `clear` and `resume` the process goes on. */
   reason?: string;
   tool_name?: string;
   tool_input?: unknown;
@@ -27,7 +26,6 @@ export interface HookInput extends BackgroundEvent {
   prompt?: string;
   prompt_id?: string;
   turn_id?: string;
-  /** Subagents only: they share the session id of their parent. */
   agent_id?: string;
   agent_type?: string;
   cwd?: string;
@@ -44,8 +42,6 @@ function questionNotice(toolInput: unknown): string | undefined {
   return typeof text === "string" && text.trim() ? text : undefined;
 }
 
-/** Undefined without an argument, so that a second event does not replace a notice that says
- * more. */
 function permissionNotice(toolName: string | undefined, toolInput: unknown): string | undefined {
   const keyArg = keyArgument(toolInput);
   if (!keyArg) return undefined;
@@ -96,7 +92,6 @@ export function setBlocked(next: SessionState, toolName: string | undefined, too
   fillNotice(next, permissionNotice(toolName, toolInput) ?? (next.notice ? undefined : toolName));
 }
 
-/** Whatever the other agents of the session do. */
 export function withOpenPrompts(state: SessionState, open: PromptRecord[]): SessionState {
   const oldest = open[0];
   if (!oldest) return state;
@@ -142,7 +137,7 @@ export function applyHookEvent(
     case "Stop":
     case "StopFailure":
       setStatus(next, "idle");
-      if (turn) endTurn(next, turn); // Also one that nothing opened.
+      if (turn) endTurn(next, turn);
       return next;
     case "PreToolUse":
       // A turn that a background task starts has no prompt event.
@@ -238,7 +233,6 @@ function nextState(state: SessionState, eventName: string, input: HookInput, ses
   const { sessionId, turn, pastTurns, userAt } = accepted ?? state;
   const base = unchanged ? { ...state, sessionId, turn, pastTurns, userAt } : accepted ?? state;
   const next = withOpenPrompts(base, open);
-  // The stale check of a `blocked` state counts from its last write.
   const isRepeat = next.status === "blocked" && JSON.stringify(next) === JSON.stringify(state);
   return next === state || isRepeat ? null : next;
 }
@@ -356,14 +350,12 @@ export async function runHookEvent(eventName: string, input: HookInput): Promise
   if (session) await runHookEventForSession(session, eventName, input);
 }
 
-/** The search of the process tree loads much code, and a session that is known needs none. */
 async function sessionOf(eventName: string, input: HookInput, states: readonly SessionState[]): Promise<SessionState | undefined> {
   const sessionId = input.session_id ?? "";
   const owners = sessionId ? sessionOwners(states, sessionId) : [];
   if (owners.length === 1) return owners[0];
   if (owners.length === 0) {
     const moved = states.find((state) => claudeJobOf(state)?.sessionId === sessionId);
-    // The log of a `fork` comes with its first prompt; until then the old one is to be shown.
     if (moved && input.source === "fork") return undefined;
     const written = moved && updateState(moved, (state) => ({ ...state, sessionId }));
     if (written) (await import("./origin.ts")).recordOriginIfResolved(written);

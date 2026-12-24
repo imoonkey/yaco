@@ -12,8 +12,6 @@ import { hasSession } from "../agent/tmux.ts";
 const POLL_MS = 200;
 const TIMEOUT_MS = 10_000;
 
-/** `name-2`, … when the name is taken. Returns when the terminal is there; `agent start` goes on
- * alone, also after this process ends, so its errors go to a file and not to a pipe. */
 export async function startSession(
   provider: string, name: string, cwd: string, prompt: string, timeoutMs = TIMEOUT_MS,
 ): Promise<SessionState> {

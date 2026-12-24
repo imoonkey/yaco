@@ -68,8 +68,6 @@ const SUMMARY_MAX = 160;
 const SUMMARY_SCAN = 10_000;
 export const COMPACTED: ChatContent = { kind: "notice", text: "Conversation compacted" };
 
-/** Provider JSON is external input with no schema. A record without a field that an item needs
- * throws inside `lineParser`, and gives no items. */
 type Json = any;
 
 function lineParser(
@@ -351,7 +349,6 @@ function claudeContents(e: Json): ChatContent[] {
       const results = Array.isArray(content) ? content.filter((b) => b?.type === "tool_result") : [];
       const typed = Array.isArray(content) ? content.filter((b) => b?.type !== "tool_result") : content;
       return [
-        // `toolUseResult` is of the record, and a record with an edit has one result.
         ...results.flatMap((b) => [claudeToolResult(b, e.toolUseResult), ...claudeSubagentState(b.tool_use_id, e.toolUseResult)]),
         ...claudeUserText(userText(typed)),
       ];

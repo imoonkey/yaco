@@ -10,8 +10,6 @@ import { worktreeBranch, worktreePath } from "./convention.ts";
 
 export interface CleanupOptions {
   force?: boolean;
-  /** The local branch that must have all commits of the worktree's branch. Without it, git
-   * compares with the upstream of the branch, or else with HEAD of the primary checkout. */
   base?: string;
   cwd?: string;
 }

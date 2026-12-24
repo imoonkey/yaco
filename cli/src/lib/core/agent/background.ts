@@ -40,7 +40,6 @@ const SLACK_BYTES = 2 * 1024 * 1024;
  * under one id: an end from before it was known to run is not its last. */
 const endsTask = ({ kind, since }: RunningTask, endedAt: number): boolean => kind !== "agent" || endedAt >= since.time;
 
-/** The slack and one turn, as a rule: each `Stop` gives a new list. */
 const MAX_BYTES = 6 * 1024 * 1024;
 
 const ENQUEUED = Buffer.from('"type":"queue-operation"');

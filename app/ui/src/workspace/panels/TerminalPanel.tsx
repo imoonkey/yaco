@@ -69,9 +69,7 @@ export function TerminalPanel() {
   if (!bound) return <Placeholder>Select a session to attach terminal</Placeholder>
 
   const { focusedPane, activeGroupId } = selection
-  // The user can choose an empty group while this pane still mounts, as after a split.
   const emptyGroupActive = !isMobile && tabsInGroup(panelLayout.desktop, activeGroupId).length === 0
-  // The active group can change without the focused pane, as after a click on a tab bar.
   const groupActive = isMobile || groupOf(panelLayout.desktop, instanceId) === activeGroupId
   const focused = groupActive && focusedPane.kind === 'terminal' && focusedPane.instanceId === instanceId
   const otherPaneFocused = !focused && (isMobile

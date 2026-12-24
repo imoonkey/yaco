@@ -174,8 +174,6 @@ function provisionStopped(worktreeDir: string): boolean {
   return existsSync(marker) && isPidAlive(Number(readFileSync(marker, "utf-8"))) === false;
 }
 
-/** The file with the PID of the process that provisions this worktree; it stays when that fails.
- * Git deletes it with the worktree, because it is in its git folder. */
 function provisionMarker(worktreeDir: string): string {
   const r = runGit(["rev-parse", "--absolute-git-dir"], worktreeDir);
   if (r.status !== 0) {

@@ -40,7 +40,6 @@ export function createBindingStore(scope: string) {
   }
 
   function persist(): Promise<void> {
-    // The caller of a failed write gets its error; the next write still runs.
     return withKeyedLock(stateFile, async () => {
       await mkdir(scopeDir, { recursive: true })
       await writeFile(stateFile, JSON.stringify(cache, null, 2), 'utf-8')

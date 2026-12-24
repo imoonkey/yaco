@@ -1,6 +1,4 @@
-/** Finds the edges, appends them, and pushes the projection. After a start, an empty cache does
- * not mean "no edges": the boot appends the missing events, without an interrupt. -> See:
- * doc/main/app/ui/notifications.md */
+/** -> See: doc/main/app/ui/notifications.md */
 
 import { PENDING_SESSION_ID } from './constants'
 import type { YacoEvent, EventInput } from './eventsLog'
@@ -28,8 +26,6 @@ import {
 } from './attention-projection'
 
 export const EDGE_DEBOUNCE_MS = 1_500
-/** The least work before an idle counts, from two fixed times, so that a later tick cannot change
- * it. Not the time that the idle holds, which is EDGE_DEBOUNCE_MS. */
 export const MIN_PROCESSING_MS = 1_500
 export const SAFETY_TICK_MS = 60_000
 

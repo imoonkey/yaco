@@ -26,7 +26,6 @@ app.onError((err, c) => {
   return fail(c, 500, message)
 })
 
-// A schedule starts an agent with the rights of the user.
 app.on(['POST', 'PATCH', 'DELETE'], '*', requireJson)
 
 app.use('/:id/*', async (c, next) => isScheduleId(c.req.param('id')) ? next() : fail(c, 404, 'schedule not found'))

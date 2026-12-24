@@ -38,7 +38,6 @@ export function readProjects(): Project[] {
   try {
     raw = readFileSync(projectsRegistryPath(), "utf-8");
   } catch (e) {
-    // Only a missing file is an empty list. One that cannot be read is an error.
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw e;
   }

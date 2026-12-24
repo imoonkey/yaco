@@ -63,8 +63,6 @@ export interface InputCheck {
   waitMs?: number;
 }
 
-/** Throws CONFLICT unless a key would go to the open input box of this same session. Call it
- * under the send lock, directly before the key. */
 export function assertInputOpen(target: InputTarget, {
   accepts, empty = false, marks = 0, waitMs = marks > 0 ? IMAGE_WAIT_MS : INPUT_WAIT_MS,
 }: InputCheck): SessionState {

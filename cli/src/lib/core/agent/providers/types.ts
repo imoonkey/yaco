@@ -49,7 +49,6 @@ export interface ProviderHooks {
 }
 
 export interface ProviderTerminal {
-  /** Reply to the OSC 10/11 color queries during the start in a detached tmux. */
   respondToColorQuery?: boolean;
 }
 

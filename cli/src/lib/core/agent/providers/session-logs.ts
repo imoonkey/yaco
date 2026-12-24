@@ -1,5 +1,3 @@
-/** By the file names alone: no log is opened. */
-
 import { readdirSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { userHome } from "./provider-home.ts";
@@ -35,7 +33,6 @@ const homes = (): LogHome[] => [
   },
   {
     provider: "codex", root: join(userHome(), ".codex", "sessions"),
-    // `rollout-<time>-<sessionId>[_<segmentId>].jsonl`: a rewind starts a new one.
     idOf: (file) => /^rollout-[\dT-]{19}-([^_]+)(?:_.*)?\.jsonl$/.exec(basename(file))?.[1],
     inOrder: (a, b) => (a < b ? -1 : 1),
   },
@@ -57,6 +54,5 @@ export function sessionLogs(prefix = ""): Map<string, SessionLogs> {
   return all;
 }
 
-/** The folder of a Claude log is the encoded path of the session, which encodes to itself. */
 export const sourceOf = ({ provider, sessionId, paths }: SessionLogs, handle = sessionId) =>
   ({ handle, provider, sessionId, sessionPath: basename(dirname(paths.at(-1)!)) });

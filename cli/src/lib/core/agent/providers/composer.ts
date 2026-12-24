@@ -130,7 +130,6 @@ interface Found {
   namespace?: string;
 }
 
-/** Every folder is read once, also when links lead to it again. */
 async function findEntries(root: SkillRoot): Promise<Found[]> {
   const seen = new Set<string>();
   const isEntry = (name: string) => (root.commandFiles ? name.endsWith(".md") : name === "SKILL.md");

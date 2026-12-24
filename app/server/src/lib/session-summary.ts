@@ -14,7 +14,6 @@ function cacheKey(s: Pick<AgentSession, 'provider' | 'sessionId' | 'sessionPath'
   return JSON.stringify([s.provider, s.sessionId, s.sessionPath])
 }
 
-/** A label from before the last invalidation is not stored. */
 let epoch = 0
 export const summaryEpoch = (): number => epoch
 

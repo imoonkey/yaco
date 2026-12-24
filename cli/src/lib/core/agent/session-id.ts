@@ -40,8 +40,6 @@ function scanClaudeSessions(pid: number): string {
 
 const MAX_THREAD_STARTUP_SEC = 60; // As MAX_ROLLOUT_DELAY_MS.
 
-/** With `sessionCreatedMs` only a thread of that time counts: another session in the same folder
- * has its own. */
 function queryCodexThreadId(cwd: string, sessionCreatedMs?: number): string {
   const dbPath = join(homedir(), ".codex", "state_5.sqlite");
   if (!existsSync(dbPath)) return "";

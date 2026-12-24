@@ -208,7 +208,6 @@ export async function worktreeStatuses(
     dirtyFlags(primaryRoot, worktrees.map(w => w.path)),
   ])
   return Promise.all(worktrees.map(async ({ path, branch }, i) => {
-    // A detached HEAD is no local branch: count from the worktree.
     const aheadBehind = branchCounts.get(branch) ?? await readAheadBehind(primaryRoot, path)
     lastCounts.set(path, aheadBehind)
     return { active: true, dirty: dirty[i], branch, ...aheadBehind }

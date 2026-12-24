@@ -8,7 +8,6 @@ interface AuthFile {
   boundAt: string
 }
 
-/** A whitelist from the environment, else the first conversation binds the channel (TOFU). */
 export function createAuthStore(scope: string, whitelistEnvKey: string) {
   const scopeDir = channelScopeDir(scope)
   const authFile = join(scopeDir, 'auth.json')

@@ -10,7 +10,6 @@ import { nextCronTime, parseCron } from "./cron.ts";
 import { readSchedules, type Schedule } from "./model.ts";
 
 const MINUTE_MS = 60_000;
-/** A run that has no result this long after its minute has lost the process that started it. */
 const START_LIMIT_MS = 2 * MINUTE_MS;
 const TICK_LIMIT_MS = 2 * MINUTE_MS;
 

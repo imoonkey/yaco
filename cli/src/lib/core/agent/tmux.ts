@@ -30,7 +30,6 @@ const LINUX_THEME_COMMANDS = [
 ] as const;
 
 const agentTarget = (handle: string) => paneTarget(handle, readState(handle)?.pane);
-/** Without its agent, the pane of an adopted session is a shell of the user. */
 function keyTarget(handle: string): string {
   const state = readState(handle);
   if (!state || hasEnded(state)) throw new CliError(ErrCode.NOT_FOUND, `the agent of "${handle}" ended`);
@@ -164,7 +163,6 @@ export function createSession(handle: string, command: string, cwd?: string): vo
       timeout: EXEC_TIMEOUT_MS,
     });
   } catch (error) {
-    // Its own message has the whole command, and with it the prompt.
     const { code, stderr } = error as { code?: string; stderr?: Buffer };
     const reason = String(stderr ?? "").trim() || code || "no reason given";
     if (!which("tmux")) throw new CliError(ErrCode.ENV, "tmux not found on $PATH — install tmux");
@@ -398,7 +396,6 @@ function readPanes(window?: string): Map<string, Pane> | null {
   }
 }
 
-/** An agent that works draws its time each second. */
 const STILL_S = 5;
 /** Codex blinks its title while a dialog waits. */
 const ASKING_TITLE = /^\[ [.!] \] Action Required/;

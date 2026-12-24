@@ -48,8 +48,6 @@ function modelOf(model: Json, effort: Json): Pick<SessionContext, "model" | "eff
 
 const CLAUDE_MIN_WINDOW = 100_000;
 
-/** A value for the model wins over the one for all models, and "auto" names no size. Source:
- * https://code.claude.com/docs/en/settings-reference (2026-12-24). */
 async function claudeWindow(model: string): Promise<number | null> {
   try {
     const settings: Json = JSON.parse(await readFile(join(userHome(), ".claude", "settings.json"), "utf-8"));
@@ -103,8 +101,6 @@ export async function resolveClaudeContext(context: SessionContext): Promise<Ses
   };
 }
 
-/** What each Codex request holds before the user types: a new session has 100% left
- * (`BASELINE_TOKENS` in codex-rs). */
 const CODEX_BASE_TOKENS = 12_000;
 
 const CODEX_MODES = new Map<string, PermissionMode>([

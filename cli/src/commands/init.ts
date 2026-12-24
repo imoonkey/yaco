@@ -65,7 +65,6 @@ function inspectPath(path: string): PathKind {
 export function runInitLinks(cwd: string): InitLinksResult {
   const root = resolve(cwd);
 
-  // Not followed, so a link that does not resolve yet counts too.
   if (inspectPath(join(root, "CLAUDE.md")) === "missing") {
     throw new CliError(
       ErrCode.ENV,

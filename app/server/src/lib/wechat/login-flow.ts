@@ -117,8 +117,6 @@ export function startLogin(): LoginState {
   return getLoginState()
 }
 
-/** Does not log out. A stop always wins over a login that runs: that one can wait for a scan
- * without end. */
 export function resetLoginState(): void {
   generation += 1
   inflight = null

@@ -226,8 +226,6 @@ export function validateGraph(
       });
     }
 
-    // `loadTaskStore` makes the states again, but a caller of the exported `loadTasks` can have a
-    // graph where nobody did.
     if (implied !== undefined && isState(t.state) && implied !== t.state) {
       problems.milestoneRollup.push({
         id: tid,

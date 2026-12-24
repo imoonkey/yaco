@@ -7,7 +7,6 @@ import { userHome } from "./providers/provider-home.ts";
 
 export interface ClaudeJob {
   id: string;
-  /** Of the conversation now: a `/clear` or `/resume` in the job changes it. */
   sessionId: string;
   movedFrom: string | null;
   movedAt: number;

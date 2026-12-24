@@ -32,7 +32,6 @@ async function loadLiveTasks(): Promise<LiveTask[]> {
       continue
     }
     for (const [id, task] of Object.entries(store.tasks)) {
-      // An archived task must not give a new event at the start.
       if (task.workset === 'archive') continue
 
       const titleNotice = typeof task.title === 'string' ? clampNotice(task.title) : ''

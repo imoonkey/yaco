@@ -99,7 +99,6 @@ export function runPlanInit(opts: PlanInitOptions = {}): PlanInitResult {
   };
 }
 
-/** Only a real `.gitignore` counts: the entry in `info/exclude` is from an earlier run. */
 function rootGitignoreMatches(repoRoot: string, plan: string): boolean {
   const r = runGit(
     ["-c", "core.excludesFile=/dev/null", "check-ignore", "-v", "--", plan],

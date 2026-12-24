@@ -189,8 +189,6 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   return null;
 }
 
-/** Also after options with or without a value. A prompt whose first words read the same counts
- * too: such an agent is then only not managed. */
 const CODEX_EXEC = /^(?:(?! -).)*\bcodex(?:\.js)?(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+(?:exec|e|review)(?:\s|$)/;
 
 export interface UnmanagedAgent {

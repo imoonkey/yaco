@@ -19,7 +19,6 @@ export const DEFAULT_HISTORY_LIMIT = 200;
 const HEAD_BYTES = 16384;
 const TAIL_BYTES = 65536;
 const READ_CONCURRENCY = 8;
-/** Lines that are parsed before the event loop gets a turn. */
 const INDEX_LINES_PER_CHUNK = 500;
 
 export interface HistoryLiveSession {
@@ -125,7 +124,6 @@ function parseFirstUserMessage(head: string): string | null {
   return null;
 }
 
-/** Claude reports cached tokens apart from `input_tokens`, so all are added. */
 function parseLastClaudeTokens(text: string): number | null {
   for (const line of linesFromEnd(text)) {
     if (!line.includes('"usage"')) continue;
@@ -142,7 +140,6 @@ function parseLastClaudeTokens(text: string): number | null {
   return null;
 }
 
-/** Codex has the cached tokens in `input_tokens` already. */
 function parseLastCodexTokens(text: string): number | null {
   for (const line of linesFromEnd(text)) {
     if (!line.includes("last_token_usage")) continue;
@@ -360,7 +357,6 @@ async function claudeList(rawProjectPath: string, cap: number): Promise<HistoryS
   return chunked(window, claudeRow);
 }
 
-/** Codex writes seconds or milliseconds. */
 function epochToISO(epoch: number): string {
   const ms = epoch < 1e12 ? epoch * 1000 : epoch;
   return new Date(ms).toISOString();

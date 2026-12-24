@@ -1,6 +1,4 @@
-/** No attention rules here: it takes the interrupts of the snapshots, and waits, so that an
- * answer or an open page can stop the push. A page that is closed or frozen cannot report, and
- * its device gets the push. -> See: doc/main/app/ui/notifications.md */
+/** -> See: doc/main/app/ui/notifications.md */
 
 import type { AttentionItem, AttentionSnapshot } from '../attention-projection'
 import type { PushItem } from './send'

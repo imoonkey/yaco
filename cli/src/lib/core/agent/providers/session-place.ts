@@ -57,7 +57,6 @@ async function branchOf(path: string): Promise<string | null> {
   return /^[0-9a-f]{40,}$/m.exec(head)?.[0].slice(0, SHORT_COMMIT) ?? null;
 }
 
-/** A branch that cannot be read is not known: it must not hold back the page. */
 export async function readPlace(path: string): Promise<SessionPlace> {
   return { path, branch: await branchOf(path).catch(() => null) };
 }

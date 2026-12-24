@@ -13,7 +13,6 @@ interface Read {
   step: Promise<Step>;
 }
 
-/** All readers share one read of a log that did not grow. */
 const reads = new Map<string, Read>();
 const MAX_READS = 200;
 

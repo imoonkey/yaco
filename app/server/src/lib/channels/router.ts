@@ -140,9 +140,6 @@ async function pickSessionByArg(project: Project, arg: string): Promise<AgentSes
 export function createRouter(store: BindingStore) {
   const currentProjectByConversation = new Map<string, string>()
 
-  // The queue of the reply streams is not here but shared by all routers (`queueHandleStream`): one
-  // follower for each session.
-
   async function resolveCurrentProject(conversationId: string): Promise<Project | undefined> {
     const explicit = currentProjectByConversation.get(conversationId)
     if (explicit) return projectByName(explicit)
@@ -295,8 +292,6 @@ export function createRouter(store: BindingStore) {
     try {
       text = await inspectSessionMessages(active.session, args)
     } catch (e) {
-      // spawnOutput rejects as "exit <code>: <stderr>", and the stderr has the USAGE text of the
-      // CLI.
       const msg = (e as Error).message ?? String(e)
       const m = msg.match(/exit \d+:\s*([\s\S]*)$/)
       return (m ? m[1].trim() : msg) || 'messages failed'

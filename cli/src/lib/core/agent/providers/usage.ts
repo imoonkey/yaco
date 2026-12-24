@@ -118,7 +118,6 @@ interface CodexRateLimits {
   rateLimitsByLimitId?: Record<string, CodexLimit> | null;
 }
 
-/** `rateLimitsByLimitId` also has the limits of single models, which often end first. */
 export function normalizeCodexQuota(result: CodexRateLimits): Quota {
   const accountWide = result.rateLimits ?? undefined;
   const byId = result.rateLimitsByLimitId ?? undefined;
@@ -334,7 +333,6 @@ async function probeCodex(home: string, live: boolean): Promise<Quota> {
           `codex app-server did not report quota within ${timeoutMs}ms`,
         );
       }
-      // First, because it waits for the child: a failure to start is then known.
       const detail = await diagnosis();
       const failedToStart = proc.spawnError();
       if (failedToStart) {
@@ -577,7 +575,6 @@ function lastNumbers(provider: string, account: string | undefined): Omit<Provid
   const cached = readCache(provider, account);
   if (!cached || cached.age >= LAST_NUMBERS_MAX_AGE_MS) return undefined;
   const { credentialGeneration: generation, ...usage } = cached.entry;
-  // A profile has one identity for its life, and a refresh of its token rewrites the file.
   if (account === undefined && generation !== credentialGeneration(credentialFile(provider, liveHome(provider)))) return undefined;
   const windows = usage.windows.filter(({ resetsAt }) => resetsAt === undefined || Date.parse(resetsAt) > Date.now());
   return windows.length > 0 ? { ...usage, windows } : undefined;
@@ -668,9 +665,6 @@ function byWindowOrder(a: UsageWindow, b: UsageWindow): number {
   return (a.scope ?? "").localeCompare(b.scope ?? "");
 }
 
-/** A saved account is read under its profile lock: as the live login when it is that one, else in
- * a temporary home with a copy of its profile, refreshed first. A profile has one identity, so
- * its cache goes by the mtime of its file. */
 async function quotaOf(
   provider: string,
   probeHome: (home: string, live: boolean) => Promise<Quota>,
@@ -685,7 +679,6 @@ async function quotaOf(
   if (!opts.fresh && generation !== undefined) {
     const hit = cachedUsage(provider, account, generation);
     if (hit) return { ...hit, ...(account !== undefined ? { account } : {}) };
-    // A saved account can be the live login, which has its own limit: that is known under the lock.
     if (account === undefined) throwIfHeld(provider, undefined, generation);
   }
   const probe: typeof probeHome = async (home, live) => {
@@ -737,8 +730,6 @@ async function readOne(provider: string, opts: { fresh: boolean; account?: strin
   }
 }
 
-/** The autosave comes after the probe, because the probe can refresh the tokens. It also follows
- * a failed one. */
 async function readLiveUsage(provider: string, fresh: boolean): Promise<ProviderUsage> {
   const usage = await readOne(provider, { fresh });
   try {

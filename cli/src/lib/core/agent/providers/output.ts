@@ -296,8 +296,6 @@ async function* codexLogDays(sessionId: string): AsyncGenerator<string[]> {
   }
 }
 
-/** Two envelopes for the same message: a flat `agent_message`, and an `item_completed` with an
- * `AgentMessage` in it. Null for all else. */
 function codexAgentMessage(payload: unknown): { phase: unknown; text: string } | null {
   if (!payload || typeof payload !== "object") return null;
   const p = payload as {

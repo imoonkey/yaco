@@ -16,7 +16,6 @@ export async function initWeChat(): Promise<void> {
     return
   }
 
-  // Before the first tap: a crash can have left fifos.
   sweepStaleTaps()
 
   if (!isLoggedIn()) {

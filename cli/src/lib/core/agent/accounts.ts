@@ -439,7 +439,6 @@ async function lock(provider: string, names: Array<string | undefined>, deadline
       await acquire(path, deadline);
       owned.push(path);
     }
-    // A signal handler runs only in a turn of the event loop.
     await eventLoopTurn();
     if (deferredExit !== undefined) throw new CliError(ErrCode.LOCK, "stopped by a signal");
   } catch (thrown) {

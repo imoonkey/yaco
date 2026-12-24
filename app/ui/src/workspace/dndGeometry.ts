@@ -54,8 +54,6 @@ export const EDGE_BAND_PX = 24
 
 const SPLIT_ZONES: readonly Zone[] = ['left', 'right', 'up', 'down']
 
-/** Left has docks only, right has docks and one group, the center has no docks. An empty set is
- * an illegal drop. `normalizeRegions` in panelLayoutModel is the gate that decides. */
 export function legalZones(payload: DropPayload, target: DropTarget): Set<Zone> {
   const { kind: pk } = payload
   const { region, kind } = target

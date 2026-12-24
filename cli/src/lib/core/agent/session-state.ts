@@ -83,10 +83,8 @@ export function deleteState(handle: string): void {
   cleanupBreadcrumbs(handle);
 }
 
-/** A state without a process is this young while its start creates the tmux session. */
 const START_GRACE_MS = 10_000;
 
-/** A cleanup must keep a crash that nobody saw, and a session that is just starting. */
 const isKeptByCleanup = ({ status, pid, createdAt }: SessionState) =>
   status === "crashed" || (pid === 0 && Date.now() - Date.parse(createdAt) < START_GRACE_MS);
 
@@ -127,7 +125,6 @@ export function readExitReport(handle: string, createdAt: string): ExitReport | 
   return { exitCode: Number(code), output: rest.join("\n").trim() };
 }
 
-/** Not when the breadcrumb leads to a live session that had this handle before. */
 function cleanupBreadcrumbs(handle: string): void {
   const dir = sessionsRoot();
   try {
@@ -143,7 +140,6 @@ function cleanupBreadcrumbs(handle: string): void {
   } catch { /* best effort */ }
 }
 
-/** A clean exit deletes only the state file, and a crash leaves the others too. */
 export function cleanupOrphans(): void {
   for (const root of [promptsRoot(), runningToolsRoot()]) {
     for (const handle of existsSync(root) ? readdirSync(root) : []) {

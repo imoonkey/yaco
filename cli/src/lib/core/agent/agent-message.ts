@@ -30,7 +30,5 @@ export function parseAgentMessages(record: string): AgentMessage[] | null {
   return messages.length > 0 ? messages : null;
 }
 
-/** False for another agent and for the end of a background task. A timer of Claude looks like the
- * user here, and only its log tells. */
 export const isUserPrompt = (prompt: string): boolean =>
   !prompt.trimStart().startsWith("<task-notification>") && parseAgentMessages(prompt) === null;

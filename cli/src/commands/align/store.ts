@@ -158,7 +158,6 @@ function walk(root: string, dir: string, out: string[]): void {
     if (entry.isDirectory()) walk(root, abs, out);
     else if (entry.isFile()) out.push(abs.slice(root.length + 1));
     else if (entry.isSymbolicLink()) {
-      // A link to a file counts too. A link to a folder does not, because it can make a loop.
       try {
         if (statSync(abs).isFile()) out.push(abs.slice(root.length + 1));
       } catch {
@@ -168,7 +167,6 @@ function walk(root: string, dir: string, out: string[]): void {
   }
 }
 
-/** A turn that is open already keeps its first hash, so `wait` can run again before a handoff. */
 export function openTurn(bundle: string, role: Role, turnSeq: number): OpenTurn {
   const existing = readOpenTurn(bundle);
   if (existing && existing.turnSeq === turnSeq && existing.role === role) {

@@ -39,7 +39,6 @@ function openFds(): Map<number, Stats> {
     try {
       open.set(Number(name), fstatSync(Number(name)))
     } catch (e) {
-      // The descriptor of the directory listing itself, or a file that another thread closed.
       if ((e as NodeJS.ErrnoException).code !== 'EBADF') throw e
     }
   }

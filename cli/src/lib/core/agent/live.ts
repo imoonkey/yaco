@@ -25,7 +25,6 @@ export function runningToolsRoot(): string {
 
 export const runningToolsDir = (handle: string): string => join(runningToolsRoot(), handle);
 
-/** Neither id has a dot. */
 export const toolFile = (turn: string, id: string): string => `${turn}.${id}.json`;
 export const isOfTurn = (file: string, turn: string): boolean => file.startsWith(`${turn}.`);
 

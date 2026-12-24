@@ -43,7 +43,6 @@ export const RAW_FILE_SIZE_LIMIT = 20_000_000
 
 export const YACO_AGENT_COMMAND_TIMEOUT_MS = 5_000
 
-/** The CLI waits up to 20 s for a quota read that has the profile. */
 export const YACO_ACCOUNT_CHANGE_TIMEOUT_MS = 30_000
 
 /** The CLI pastes line by line, and a kill in between leaves half a message in the input. */
@@ -88,7 +87,6 @@ export const VOICE_MAX_UPLOAD_BYTES = 20_000_000
 
 export const VOICE_MAX_TRANSCRIPT_CHARS = 8_000
 
-/** More than NOTICE_MAX (2000) and the state label. */
 export const VOICE_MAX_SPEAK_CHARS = 2400
 
 export const SEARCH_INDEX_BUDGET = 100_000

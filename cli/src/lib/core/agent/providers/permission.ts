@@ -99,7 +99,6 @@ const CLAUDE_NO_DESCRIPTION = "Run shell command";
 const CLAUDE_FILE_LINE = /^ +\d+(?: (.*))?$/;
 const CLAUDE_DIFF_LINE = /^ +\d+(?: ([ +-])(.*))?$/;
 
-/** A narrow pane cuts a hint, but never the one that a key needs. */
 const isClaudeHint = (hint: string) =>
   CLAUDE_HINTS.includes(hint) || (hint.endsWith("…") && CLAUDE_HINTS.some((known) => known.startsWith(hint.slice(0, -1))));
 
@@ -253,7 +252,6 @@ function linesOf(rawScreen: string): { lines: string[]; rawLines: string[] } {
   return { rawLines, lines: rawLines.map((line) => stripAnsi(line).trimEnd()) };
 }
 
-/** True for any tool. It says nothing about the request, so no key can go out on it. */
 export function asksPermission(rawScreen: string, providerId: string): boolean {
   const { lines } = linesOf(rawScreen);
   return providerId === "claude" ? asksClaude(lines) : providerId === "codex" && asksCodex(lines);

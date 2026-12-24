@@ -183,7 +183,6 @@ export function deleteOpenRecords(handle: string, open: PromptRecord[]): void {
   }
 }
 
-/** Not the results: a retry can come later. */
 export function clearRecords(handle: string): void {
   const dir = promptDir(handle);
   for (const file of readRecordFiles(dir)) rmSync(join(dir, file), { force: true });

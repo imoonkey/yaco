@@ -204,9 +204,6 @@ function readPayloadFile(path: string): string {
   }
 }
 
-/** `blockReason` exists only with `blocked`, so an old one goes with the state, and
- * `{"state":"ready"}` is sufficient. One that this payload names is an error, because a silent
- * drop would hide the mistake; `null` clears it. */
 function applyBlockReason(task: Task, id: string, asked: unknown): void {
   if (task.state !== "blocked") {
     if (asked !== undefined && asked !== null) {

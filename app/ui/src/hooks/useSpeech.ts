@@ -168,7 +168,6 @@ export function useSpeech(): UseSpeech {
     }
   }, [prime, preempt])
 
-  // After a reload there was no gesture yet.
   useEffect(() => {
     if (!SUPPORTED || !enabled || primedRef.current) return
     const onGesture = () => prime()

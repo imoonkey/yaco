@@ -99,7 +99,6 @@ function planRegistry(inputs: ProjectMoveInputs): RegistryPlanItem[] {
   try {
     projects = readProjects();
   } catch {
-    // The move goes on without a malformed registry: `yaco install` reports it.
     return [];
   }
   const items: RegistryPlanItem[] = [];

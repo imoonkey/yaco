@@ -15,7 +15,6 @@ const DEBOUNCE_MS = 200
 const MAX_DEBOUNCE_MS = 1_000
 const LATE_SIGNAL_GAP_MS = 5_000
 const SESSIONS_DIR_REARM_MS = 1_000
-/** A slow tree must not hold the start of the server. */
 const WATCHER_READY_TIMEOUT_MS = 10_000
 
 const globalWatchers: FSWatcher[] = []
@@ -32,7 +31,6 @@ const sessionPathCache = new Map<string, string>()
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const WT = escapeRe(WORKTREES_DIR)
 const WORKTREE_SLUG_RE = new RegExp(`^${WT}/[^/]+$`)
-/** Not the lock of a file (`<file>.lock.d`). */
 const TASK_PATH_RE = new RegExp(`(^|/)${escapeRe(TASKS_DIR)}/(?!.*\\.lock\\.d(/|$))`)
 
 /** A folder that moves away is one change, with no change of its own for what is in it. */
@@ -192,7 +190,6 @@ function watchHomeFile(path: string, onChange: () => void): void {
 
 async function watchAgentSessionsDir(): Promise<void> {
   if (!existsSync(AGENT_SESSIONS_DIR)) {
-    // The first session creates the directory.
     sessionsDirRearmTimer = setTimeout(() => { void watchAgentSessionsDir() }, SESSIONS_DIR_REARM_MS)
     sessionsDirRearmTimer.unref?.()
     return
@@ -230,7 +227,6 @@ async function awaitWatcherReady(watcher: TreeWatcher): Promise<void> {
   clearTimeout(timer)
 }
 
-/** False also for a watcher whose root was replaced or got no watch. */
 function isWatched(path: string): boolean {
   return projectWatchers.get(path)?.isCurrent() ?? armGeneration.has(path)
 }
@@ -341,7 +337,6 @@ export async function ensureWorktreeWatched(path: string, scope: Required<Refres
 
   while (watchedWorktrees.length > MAX_WATCHED_WORKTREES) {
     const evicted = watchedWorktrees.shift()
-    // The watcher of a registered project must stay.
     if (evicted && !(await loadProjects()).some(p => p.path === evicted)) {
       unwatchProject(evicted)
     }

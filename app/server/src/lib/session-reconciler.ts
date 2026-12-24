@@ -19,8 +19,6 @@ export function stopSessionReconciler(): void {
   if (reconcileTimer) { clearTimeout(reconcileTimer); reconcileTimer = null }
 }
 
-/** The one read that also repairs state files, through the CLI. A refresh goes out only when the
- * list changed, for a watcher event that was missed. */
 async function reconcile(): Promise<void> {
   let nextDelay = IDLE_RECONCILE_INTERVAL
 

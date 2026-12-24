@@ -1,6 +1,3 @@
-/** A log can hold the text outside of a message, so the scan of its bytes only selects the logs,
- * and the messages decide. */
-
 import { closeSync, openSync, readSync } from "node:fs";
 import { callingAgent } from "../../lib/core/agent/whoami.ts";
 import { messagesForProvider } from "../../lib/core/agent/providers/message-read.ts";

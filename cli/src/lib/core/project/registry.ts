@@ -16,7 +16,6 @@ import { withLockSync } from "../task/lock.ts";
 
 const LOCK_TIMEOUT_MS = 5000;
 
-/** A file that cannot be read stops the change: a write would drop what is in it. */
 export function readProjectsToChange(): Project[] {
   try {
     return readProjects();
@@ -66,7 +65,6 @@ export function addProject(input: { name: string; path: string }): Project {
     throw new CliError(ErrCode.INVALID, `path is not an existing directory: ${resolved}`);
   }
   const path = canonicalPath(rawPath);
-  // The `.yaco/` of the project would be the home of yaco itself.
   if (path === canonicalPath(homedir())) {
     throw new CliError(ErrCode.INVALID, `path must not be the home directory: ${path}`);
   }

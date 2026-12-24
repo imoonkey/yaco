@@ -298,8 +298,6 @@ function removeDeadSkillLinks(claudeSkills: string, actions: string[], dryRun: b
   }
 }
 
-/** Tells a link of an older install from one of the user. The folder names are no proof, because
- * a dotfiles repo can have the same ones: the checkout must be that of yaco. */
 export const SKILLS_DIR_SHAPE = join("agent-config", "global", "skills");
 export function isYacoSkillsDir(path: string): boolean {
   if (path === PACKAGED_SKILLS_DIR) return true;

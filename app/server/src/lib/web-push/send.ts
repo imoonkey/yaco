@@ -1,5 +1,3 @@
-/** `web-push` encrypts and signs; the request is ours, so that it can refuse redirects. */
-
 import { createHmac } from 'node:crypto'
 import { generateRequestDetails, type VapidKeys } from 'web-push'
 import type { AttentionItem } from '../attention-projection'

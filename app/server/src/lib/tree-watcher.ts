@@ -3,7 +3,6 @@ import { readdir } from 'fs/promises'
 import { join } from 'path'
 import chokidar from 'chokidar'
 
-/** The rest of the thread pool stays free for requests. */
 const MAX_SCANS = 2
 const RECHECK_MS = 1_000
 
@@ -176,7 +175,6 @@ export function watchTreeByDirectory(root: string, options: TreeWatchOptions): T
   }
 }
 
-/** One FSEvents stream on macOS, but a watch for each file on Linux. */
 export function watchTreeByChokidar(root: string, options: TreeWatchOptions): TreeWatcher {
   const { ignored, onChange, onError } = options
   const rootIdentity = identity(root)

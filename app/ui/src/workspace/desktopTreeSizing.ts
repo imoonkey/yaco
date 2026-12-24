@@ -1,5 +1,3 @@
-// One expanded child of a split has `grow` and takes the slack; none when all are collapsed. A
-// collapsed panel in a column is only its header and has no size.
 import { getPanelMeta } from './panelMeta'
 import { minForChild } from './panelLayoutModel'
 import type { PanelId } from './context'

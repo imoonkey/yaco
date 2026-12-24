@@ -1,5 +1,4 @@
-/** The wrapper is a shell script, because its EXIT trap must run also when the pane ends
- * abruptly. -> See: `doc/main/cli/lifecycle.md` */
+/** -> See: `doc/main/cli/lifecycle.md` */
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, chmodSync, unlinkSync, rmdirSync } from "fs";
 import { dirname, join } from "path";
 import { randomUUID } from "crypto";
@@ -140,7 +139,6 @@ function isYacoHookCommand(command: unknown): boolean {
   return isLiveTextCommand(command) || /\bagent\s+hook-event\b/.test(command);
 }
 
-/** The `matcher` is that of old installs, which made SessionStart silent. */
 function isYacoOwnedGroup(group: any): boolean {
   if (group?.matcher === HOOK_MARKER) return true;
   if (!Array.isArray(group?.hooks)) return false;
@@ -450,7 +448,6 @@ export function ensureCodexHooks(): boolean {
   if (!hooks.hooks || typeof hooks.hooks !== "object" || Array.isArray(hooks.hooks)) {
     hooks.hooks = {};
   }
-  // Codex has no async hooks.
   let changed = mergeYacoGroups(hooks.hooks, Object.fromEntries(CODEX_HOOK_EVENTS.map((event) => [
     event,
     TOOL_SCOPED_EVENTS.has(event) ? yacoToolHookGroup(event, false) : yacoHookGroup(event, false),

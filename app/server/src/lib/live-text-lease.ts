@@ -1,6 +1,4 @@
-/** The hook of an agent writes its text only while this file is there, and each `/chat` read
- * keeps it. Two servers can share a home: one can delete the file of the other, which makes it
- * again. -> See: doc/main/app/ui/chat-view.md#live-text */
+/** -> See: doc/main/app/ui/chat-view.md#live-text */
 
 import { rmSync } from 'node:fs'
 import { dropAllLiveText, dropLiveText, liveTextFile, openLiveText, readLiveText, type LiveText } from 'yaco-cli/core/agent/live-text'
@@ -43,7 +41,6 @@ export const liveTextOf = (session: Session, turn: string): Promise<LiveText | u
     return undefined
   })
 
-/** A server that crashed left its files. */
 export function startLiveText(): Promise<void> {
   stopped = false
   return dropAllLiveText().catch(warn('cleanup'))

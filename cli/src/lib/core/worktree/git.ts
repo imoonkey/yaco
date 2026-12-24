@@ -12,7 +12,6 @@ export interface GitResult {
   status: number;
 }
 
-/** `safe.bareRepository` is the check of git itself for what `plantedRepositoryError` finds. */
 function gitEnv(): NodeJS.ProcessEnv {
   const n = Number(process.env.GIT_CONFIG_COUNT ?? 0);
   return {

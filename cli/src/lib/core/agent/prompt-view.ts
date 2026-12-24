@@ -66,7 +66,6 @@ const recordPermission = ({ tool, input }: PromptRecord): PromptPermission | nul
 export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, providerId: string): PromptMatch | string {
   if (open.length === 0 && complete) return REASONS.notRecorded;
   if (!complete || open.some((record) => record.terminalOnly)) return REASONS.uncertain;
-  // Its dialog can look like that of another record.
   const isUnknown = (record: PromptRecord) => !recordQuestions(record) && !recordPermission(record);
   if (open.length > 1 && open.some(isUnknown)) return REASONS.uncertain;
   const asked = readDialog(rawScreen, providerId);

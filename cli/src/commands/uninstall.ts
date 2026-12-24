@@ -1,5 +1,3 @@
-/** Finds each thing by the tests that install uses for its own output, so what the user wrote
- * stays. Without `--yes` it only lists. */
 import { existsSync, readdirSync, readlinkSync, rmdirSync, rmSync, unlinkSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 

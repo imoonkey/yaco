@@ -22,7 +22,6 @@ async function git(cwd: string, args: string[]): Promise<GitOutput> {
   } catch {
     return { stdout: '', ok: false, code: 128 } // The answer of git without a repository.
   }
-  // `git diff --no-index` exits with 1 when it found differences.
   const { stdout, error } = read
   return { stdout, ok: !error, code: error?.code ?? undefined, timedOut: error?.killed }
 }
@@ -46,7 +45,6 @@ function unsafeRef(ref: string): boolean {
 
 interface FileRepo { cwd: string; relPath: string }
 
-/** By the path, so that it also finds the repo of a deleted file. */
 async function colocatedFileRepo(projectPath: string, filePath: string): Promise<FileRepo | null> {
   const repo = (await getColocatedRepos(projectPath)).find((r) => filePath.startsWith(`${r}/`))
   return repo ? { cwd: join(projectPath, repo), relPath: filePath.slice(repo.length + 1) } : null
@@ -164,7 +162,6 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
     const xy = entry.substring(0, 2)
     const path = prefix + entry.substring(3)
     changes.push({ path, status: parseStatus(xy) })
-    // The next entry is the old path.
     if (xy[0] === 'R' || xy[0] === 'C') i++
   }
 

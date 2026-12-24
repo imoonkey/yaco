@@ -57,7 +57,6 @@ const CLAUDE_ROW = /^ {2}([❯ ]) (\d)\. (.*)$/;
 const CLAUDE_CHECKBOX = /^\[([ ✔])\] (.*)$/;
 const CLAUDE_BUTTON = /^ {2}([❯ ]) {4}(Submit|Next)$/;
 const CLAUDE_TEXT_ROW = "Type something else";
-/** The current tab is drawn in reverse video. */
 const REVERSE = /\x1b\[(?:1;)?7m/g;
 const CURRENT = "\x01";
 
@@ -82,7 +81,6 @@ function readClaudeTabs(lines: string[], rawLines: string[]): ClaudeTabs | null 
 }
 
 function readClaudeDialog(lines: string[], rawLines: string[]): Dialog | null {
-  // The rule below has the name of the session; a session without a name has none.
   const end = CLAUDE_RULE.test(lines.at(-1) ?? "") ? lines.length - 1 : lines.length;
   const top = lines.slice(0, end).findLastIndex((line) => CLAUDE_RULE.test(line));
   const parts = top !== -1 ? paragraphs(lines.slice(top + 1, end)) : null;
@@ -144,7 +142,7 @@ function readClaudeReview(
   const buttons = body.slice(-2).map((line) => CLAUDE_ROW.exec(line));
   const cursor = buttons.findIndex((row) => row?.[1] === "❯");
   if (buttons[0]?.[3] !== "Submit answers" || buttons[1]?.[3] !== "Cancel" || cursor === -1) return null;
-  const column = Math.max(...base.headers.map(displayWidth)) + 5; // "  " before, ":  " after.
+  const column = Math.max(...base.headers.map(displayWidth)) + 5;
   const blocks = items(trimBlank(body.slice(0, -2)), /^ {2}\S/);
   const answers = blocks?.map(([first, ...others], i) => {
     const name = `  ${base.headers[i]}:`;

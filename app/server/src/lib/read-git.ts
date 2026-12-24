@@ -54,8 +54,6 @@ export interface GitRead {
   ms: number
 }
 
-/** Every git process that only reads starts here. It rejects only for a folder that is no real
- * repository. */
 export async function readGit(
   cwd: string, args: string[], { timeout = GIT_COMMAND_TIMEOUT_MS, maxBuffer = GIT_MAX_BUFFER } = {},
 ): Promise<GitRead> {

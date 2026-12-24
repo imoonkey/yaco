@@ -143,7 +143,6 @@ export async function loadTaskStore(tasksPath: string): Promise<TaskStore> {
     }
   }
 
-  // After all files: the children of a milestone can be in another one.
   deriveMilestoneStates(tasks);
 
   return { tasksPath, defaultFile, files, tasks, sources };
@@ -210,7 +209,6 @@ export async function discoverTaskFiles(tasksPath: string): Promise<string[]> {
   return found.sort();
 }
 
-/** Depth-first in the order of the names: this fixes which unreadable directory the error names. */
 async function walkTaskDir(dir: string, found: string[]): Promise<void> {
   let entries: Dirent[];
   try {

@@ -1,5 +1,3 @@
-/** A file with one row that is not valid is an error as a whole, and it stays as it is. */
-
 import { readFile } from "node:fs/promises";
 
 import { providerCatalog } from "../agent/provider-catalog.ts";
@@ -56,7 +54,6 @@ export function checkScheduleInput(value: unknown): ScheduleInput {
   if (typeof input === "string") throw new CliError(ErrCode.INVALID, input);
   const { name, project, provider, enabled } = input;
   if (isScheduleId(name)) throw new CliError(ErrCode.INVALID, "the name must not look like an id");
-  // A schedule of a removed project can still be turned off.
   if (enabled && !readProjects().some((p) => p.name === project)) {
     throw new CliError(ErrCode.INVALID, `project "${project}" not found`);
   }
@@ -66,7 +63,6 @@ export function checkScheduleInput(value: unknown): ScheduleInput {
   return input;
 }
 
-/** The id is the name of a folder, so it must be a UUID. */
 function parseRows(rows: unknown): Schedule[] | string {
   if (!Array.isArray(rows)) return "it is not a list";
   const ids = new Set<string>();

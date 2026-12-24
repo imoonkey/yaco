@@ -120,8 +120,6 @@ app.get('/:project/text', withProject, async (c) => {
           for (const sub of submatches) {
             matchCount++
             matchedFiles.add(filePath)
-            // The byte offsets of rg are no indices of a JS string, so the page looks for this
-            // text.
             const fullMatch: string = sub.match?.text ?? ''
             if (lineBytes) {
               at += lineBytes.toString('utf8', atByte, sub.start).length

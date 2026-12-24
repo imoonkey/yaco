@@ -126,7 +126,6 @@ export function useKeyboardViewport(): void {
     }
 
     const handleTouchEnd = (e: Event) => {
-      // The focusin comes after the touchend.
       touchCooldown = setTimeout(() => { userTouching = false }, 500)
 
       if (!isIOSLike || touchMoved) return

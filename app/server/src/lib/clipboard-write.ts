@@ -1,8 +1,6 @@
 import { spawn } from 'child_process'
 import { discoverClipboardEnv } from './clipboard-env'
 
-// Agents read PNG with xclip. Another type makes them fall back to `wl-paste`, which hangs on
-// GNOME.
 const SUPPORTED_IMAGE_MIMES = new Set([
   'image/png',
 ])

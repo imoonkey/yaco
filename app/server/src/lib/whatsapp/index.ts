@@ -152,7 +152,6 @@ async function handleMessage(msg: Message): Promise<void> {
 
   const conversationId = msg.id.remote
 
-  // The bot must not answer in a group.
   if (conversationId.endsWith('@g.us')) return
 
   const text = msg.body ?? ''
@@ -207,7 +206,6 @@ async function handleMessage(msg: Message): Promise<void> {
     }
   }
 
-  // Commands that only read do not wait for a turn in flight. The others keep their order.
   const command = router.parseCommand(text)
   if (command && router.isReadOnlyCommand(command.name)) {
     const reply = await router.dispatch({ conversationId }, command)
@@ -343,7 +341,6 @@ async function startClient(): Promise<void> {
     await wa.initialize()
     if (!superseded()) return
   } catch (err) {
-    // A stop makes initialize() reject: this is no failure.
     if (!superseded()) {
       endSession()
       setState({ phase: 'failed', error: (err as Error).message, ready: false, qrAscii: undefined, qrRaw: undefined })
@@ -380,7 +377,6 @@ export async function logoutWhatsApp(): Promise<void> {
 function endSession(): Client | null {
   stopGeneration += 1
   initInflight = null
-  // The listener takes it as "ready", so the next client must not find the old one.
   myJid = null
   const stale = client
   client = null

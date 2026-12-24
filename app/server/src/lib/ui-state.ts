@@ -5,7 +5,6 @@ import { withKeyedLock } from './keyed-lock'
 
 const UI_STATE_DIR = uiStateDir()
 
-/** Every read-modify-write of these files runs under one lock. */
 const withLock = <T>(fn: () => Promise<T>): Promise<T> => withKeyedLock(UI_STATE_DIR, fn)
 
 async function readJson(name: string): Promise<unknown> {

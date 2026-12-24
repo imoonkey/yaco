@@ -16,7 +16,6 @@ export interface BackgroundEvent {
   background_tasks?: unknown;
 }
 
-/** Taken when the event came: a `Stop` waits before it is applied. */
 export interface BackgroundMoment {
   logId: string;
   now: LogMoment;

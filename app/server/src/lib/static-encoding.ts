@@ -1,5 +1,4 @@
-/** Three deliberate differences from RFC 9110 §12.4.2. -> See: `static-encoding` in
- * doc/main/app/backend/libs.md */
+/** -> See: `static-encoding` in doc/main/app/backend/libs.md */
 
 type Encoding = 'br' | 'gzip' | 'identity'
 

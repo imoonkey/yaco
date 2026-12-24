@@ -10,7 +10,6 @@ import { deleteSession, hasEnded, listByPath, readState, readStates, sessionOwne
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { removeKillSentinel, writeKillSentinel } from "../../lib/core/agent/kill-sentinel.ts";
 
-/** The session can end between the check and the kill: that is no failure. */
 function safeKillSession(state: SessionState): void {
   try {
     killSession(state.handle, state.pane);
@@ -98,7 +97,6 @@ export function kill(name: string): void {
   validateName(name);
   const state = readState(name);
   if (state) return killOne(name, state);
-  // Its agent can have ended, and the rest of the session is of the user.
   if (hasSession(name)) {
     throw new CliError(ErrCode.CONFLICT, `yaco has no agent in "${name}". To end the complete tmux session: tmux kill-session -t '=${name}'`);
   }

@@ -133,8 +133,6 @@ type MessageSource = Parameters<typeof readMessageRows>[0];
 
 const MIN_ID_PREFIX = 8;
 
-/** The live session of this handle, else one that has ended. A name that is no handle never gets
- * into a path: it can only be a title. */
 async function resolveMessages(name: string): Promise<MessageSource> {
   const isHandle = isValidSessionHandle(name);
   const state = isHandle ? readState(name) : null;

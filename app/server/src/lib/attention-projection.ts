@@ -574,7 +574,6 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   return { needsYou, ready, recent, ...badges, hidden: [...hiddenQuestions(input.sessions), ...suppressed] }
 }
 
-/** Each of them must have an event after the boot. */
 export function openAndReviewGenerations(input: ProjectionInput): {
   type: AttentionType
   generation: string

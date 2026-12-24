@@ -3,8 +3,6 @@ import { validateName } from "../../lib/core/agent/model.ts";
 import { readState } from "../../lib/core/agent/session-state.ts";
 import { sendRawKeys } from "../../lib/core/agent/tmux.ts";
 
-/** False, and no key, when no turn runs. An Escape in a dialog would deny it, so an open dialog
- * is a CONFLICT. */
 export async function interrupt(name: string): Promise<boolean> {
   validateName(name);
   const target = inputTarget(name);

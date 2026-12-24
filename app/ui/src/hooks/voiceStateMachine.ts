@@ -1,7 +1,5 @@
 import type { ChatOwner } from '../chat/sessionStore'
 
-// `editor` and `terminal` takes go through the compose tray to a pane. A `chat` take has no tray
-// and no pane: its text goes into the draft of `owner`.
 export type VoiceSurface = 'editor' | 'terminal' | 'chat'
 
 export interface VoiceTargetContext {
@@ -66,7 +64,6 @@ export const INITIAL_STATE: VoiceReducerState = {
   runCounter: 0,
 }
 
-// Only the hook makes run ids, so a START_RECORD that is dropped here cannot shift them.
 function beginRun(
   target: VoiceTargetContext,
   targetLost: boolean,
@@ -100,7 +97,6 @@ export function voiceReducer(state: VoiceReducerState, event: VoiceEvent): Voice
       return state
 
     case 'RETARGET':
-      // Safe also during a recording: the target counts only at the Insert.
       if (phase.phase === 'idle') return state
       return { ...state, phase: { ...phase, target: event.target, targetLost: false } }
 
@@ -163,12 +159,10 @@ export function voiceReducer(state: VoiceReducerState, event: VoiceEvent): Voice
       return { ...state, phase: { ...phase, targetLost: true } }
 
     case 'CONFIRM':
-      // A failed take must not block the text that is there already.
       if (phase.phase !== 'composing' && phase.phase !== 'error') return state
       return { ...state, phase: IDLE }
 
     case 'COPY':
-      // Copy closes the tray only when the target is gone and Insert is not possible.
       if (phase.phase === 'composing' && phase.targetLost) {
         return { ...state, phase: IDLE }
       }

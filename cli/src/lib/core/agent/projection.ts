@@ -131,7 +131,6 @@ export function toSessionRow(
   }
   if (typeof state.userAt === "string" && state.userAt) row.userAt = state.userAt;
   if (typeof state.notice === "string" && state.notice) {
-    // Again, because a file that was edited by hand can have any text.
     const notice = clampNotice(state.notice);
     if (notice) row.notice = notice;
   }

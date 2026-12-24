@@ -43,7 +43,6 @@ export async function followOutput(p: FollowParams): Promise<void> {
   let pending: Buffer = Buffer.alloc(0);
 
   const end = (reason: FollowEndReason) => {
-    // An incomplete record parses to null, so this is safe during a write.
     if (p.flushPendingOnEnd && pending.length > 0) {
       const line = pending.toString("utf-8").replace(/\r$/, "").trim();
       if (line) {

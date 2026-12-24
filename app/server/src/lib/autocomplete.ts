@@ -184,7 +184,6 @@ function splitCurrentBlock(prefix: string, suffix: string): BlockSplit {
   return { before, currentPrefix, currentSuffix, after }
 }
 
-/** The one that is inserted must be the only one. */
 function removeMarkers(text: string): string {
   return text.split(CURSOR).join('')
 }

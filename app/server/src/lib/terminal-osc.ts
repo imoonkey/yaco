@@ -12,7 +12,6 @@ export interface TerminalPalette {
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
 const OSC_ST = '\x1b\\'
 const OSC_BEL = '\x07'
-/** A terminal program (tmux 3.6 and later) asks to be told when the theme changes. */
 const THEME_REPORTS_ON = '\x1b[?2031h'
 const DARK_THEME_REPORT = '\x1b[?997;1n'
 const LIGHT_THEME_REPORT = '\x1b[?997;2n'

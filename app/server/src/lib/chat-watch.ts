@@ -1,6 +1,4 @@
-/** Each `/chat` read renews a lease on the watches, and a closed chat lets them end. Without a
- * watch the chat polls, so a failure here only makes it slower. -> See:
- * doc/main/app/ui/chat-view.md */
+/** -> See: doc/main/app/ui/chat-view.md */
 
 import { watch, type FSWatcher } from 'node:fs'
 import { stat } from 'node:fs/promises'

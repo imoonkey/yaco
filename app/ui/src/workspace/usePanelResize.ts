@@ -1,5 +1,3 @@
-// The size is in the layout tree, not in local state. Only a fixed child is resized; the grow child
-// takes the slack. Between two fixed ones, the second gives what the first takes.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { minForChild } from './panelLayoutModel'
 import type { SplitAxis, SplitChild, SplitNode } from '../hooks/workspaceTypes'

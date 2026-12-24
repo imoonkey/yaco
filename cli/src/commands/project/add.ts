@@ -21,8 +21,6 @@ export async function runAdd(
   return ok({ text: `added project ${project.name} -> ${project.path}${planLine}${hint ? `\n${hint}` : ""}` });
 }
 
-/** Not when the plan is a repo already, or the host commits it. Not in a folder of a repo either:
- * the plan would be at the wrong level. */
 function planNeedsInit(path: string): boolean {
   const top = runGit(["rev-parse", "--show-toplevel"], path);
   if (top.status !== 0 || resolve(top.stdout.trim()) !== resolve(path)) return false;

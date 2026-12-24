@@ -39,7 +39,6 @@ app.post('/', async (c) => {
   }
   try {
     const { project: added } = await project<{ project: Project }>('add', body.name, expandHome(body.path))
-    // Else its file tree and git status are not live until a restart.
     await watchProject(added)
     return c.json(added, 201)
   } catch (e) {

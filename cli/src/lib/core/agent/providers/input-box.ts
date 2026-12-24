@@ -18,7 +18,6 @@ interface BoxRules {
   find(lines: string[], rawLines: string[]): { start: number; end: number } | null;
   isPlaceholder(style: Style): boolean;
   fixedHints: RegExp | null;
-  /** The end of a text for which a popup opens, also after a paste, and takes the Enter. */
   popup: RegExp | null;
 }
 
@@ -27,7 +26,6 @@ const isIndented = (line: string) => /^(\s|$)/.test(line);
 /** Claude draws a rule above and below its box, also around a dialog. The rows of a dialog are
  * indented; the prompt is not. */
 const CLAUDE_RULE = /^───.*─$/;
-/** `!` is the shell mode. */
 const CLAUDE_PROMPT = /^[❯!]/;
 /** A tall draft scrolls its prompt away, and the rule above says so. */
 const CLAUDE_SCROLLED = /^─── ↑ \d+ more ─/;

@@ -1,6 +1,3 @@
-/** The GET is in process: a `yaco task list` would cost ~100 ms for each request. Every change is
- * a `yaco task` command: it has the lock and the gate, and one writer owns the file. */
-
 import { Hono, type Context } from 'hono'
 import { readTaskList } from 'yaco-cli/core/task'
 import { isErr } from 'yaco-cli/core/result'

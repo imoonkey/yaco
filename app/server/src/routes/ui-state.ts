@@ -30,7 +30,6 @@ app.put('/pinned-sessions', async (c) => {
   }
 
   await setPinnedSessions(project, sessions)
-  // A pin makes a delegated session one of the user, and that changes its Ready row.
   notifyAttentionPinChange()
   broadcastChange('ui-state:changed')
   return c.body(null, 204)
