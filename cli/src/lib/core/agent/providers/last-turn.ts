@@ -58,14 +58,20 @@ export async function readLastTurn(session: SessionState): Promise<LastTurn> {
   }
 }
 
-/** The agent went on in the bytes `[from, to)` of its log: a turn started, or the result of
- *  a call, which can be the answer to its question. */
-export async function wentOn(session: SessionState, path: string, from: number, to: number): Promise<boolean> {
+async function hasRecord(session: SessionState, path: string, from: number, to: number, is: (line: string, contents: ChatContent[]) => boolean): Promise<boolean> {
   const provider = CHAT_PROVIDERS.get(session.provider);
   if (!provider || from >= to) return false;
   for await (const line of readLines(path, from, to)) {
-    const { contents } = provider.parseLine(line);
-    if (isTurnMark(line, contents) || contents.some(({ kind }) => kind === "tool_result")) return true;
+    if (is(line, provider.parseLine(line).contents)) return true;
   }
   return false;
 }
+
+/** The agent went on in the bytes `[from, to)` of its log: a turn started, or the result of
+ *  a call, which can be the answer to its question. */
+export const wentOn = (session: SessionState, path: string, from: number, to: number): Promise<boolean> =>
+  hasRecord(session, path, from, to, (line, contents) => isTurnMark(line, contents) || contents.some(({ kind }) => kind === "tool_result"));
+
+/** A message came to the log after `from`. */
+export const hasPrompt = (session: SessionState, path: string, from: number): Promise<boolean> =>
+  hasRecord(session, path, from, Infinity, (_line, contents) => contents.some(({ kind }) => kind === "user" || kind === "agent"));

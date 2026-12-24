@@ -292,6 +292,10 @@ A command of the TUI (`/compact`, `/rename`) is no turn, so the answer before it
 `--from-start` and `--cursor` follow the log to the next final answer or question, and see no permission.
 `--from-start` gives the first answer of a new session. It refuses with `CONFLICT` when that answer was old
 already as the wait began: a turn or the result of a call came after it, or the session was resumed.
+When Claude [moves the conversation](#a-conversation-in-the-background) during a wait, the wait goes on
+in the new log, after the records that were copied to it. It does not follow the session to another
+conversation (`/new`, `/clear`, `/resume`): when no message came to the log of the wait and the
+session has another conversation, it fails with `CONFLICT`.
 
 ### `yaco agent send`, `rename`, `kill`
 
@@ -357,6 +361,22 @@ One provider process can run more than one thread, each with its own `session_id
 | only one provider executable in the ancestors of the hook; a launcher with the same name and arguments does not count | an agent that the agent runs (`codex exec`, `claude -p`), except under another program name |
 
 A prompt is enough, because Codex sends no second `SessionStart` when the user goes back to a thread. So a session with a wrong id corrects itself at the next prompt. Until then, all events of a thread that it does not follow are dropped: when both start hooks of a new thread are lost, and when the user goes back to a thread that still runs (`/agents` in Codex) and only watches it. Claude has one id at a time: `/btw`, `/compact` and subagents use that of the session, and a new id begins with a `SessionStart`.
+
+#### A conversation in the background
+
+Left at an empty prompt of Claude opens its agents view and moves the conversation to a job of `claude daemon`. A worker of the daemon goes on with it under a new session id, and the process in the pane only shows it. The hooks of that worker have no `TMUX_PANE`, several `claude` processes above them, and `YACO_AGENT_HANDLE` of the session that started the daemon, so the steps above find nothing. Claude itself names the job (`claude-job.ts`):
+
+```
+~/.claude/sessions/<pid of the state>.json    parkedJobId
+~/.claude/jobs/<parkedJobId>/state.json       resumeSessionId: the conversation now, also after a /clear or /resume in the job
+```
+
+- A hook with exactly that `resumeSessionId` moves the session to it, at any event but the `SessionStart` of the `fork`: the new log comes with the first prompt, and until then the old one is shown. Claude makes that log after the hook of the prompt, so Chat reads the old one (`movedFrom`) while the new one is missing. An agent that runs in the job has another id, so it changes nothing.
+- Reconcile does the same when the new log is there and its hooks were lost.
+- The new log starts at the last compaction. What is before it stays in the old log, which has a row of its own in the history.
+- `kill` runs `claude stop <parkedJobId>`, because the daemon goes on without the pane, but not when another session shows the same job: then `claude stop <id>` ends it. The conversation can be resumed. When the agent ends in another way, its job goes on.
+- In the agents view a `send` is a `CONFLICT`: its box starts a new agent.
+- A session that is resumed while its job still runs is only attached to it, and has no `parkedJobId`. Its events arrive, but it does not follow a `/clear`.
 
 A dialog of a side chat (`/side`) gives no block and no notification: it is on the screen of the user, who writes there.
 
