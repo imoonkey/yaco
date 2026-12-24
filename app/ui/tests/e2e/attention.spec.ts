@@ -116,8 +116,7 @@ test.describe('Attention surfaces', () => {
     const panel = page.locator('.rounded-xl.w-\\[340px\\]')
     await expect(panel).toBeVisible()
 
-    // Match the LEAF row container (NotificationPanel `Row`: `px-3 py-2
-    // cursor-pointer`), never a bare `div`. The feed is GLOBAL, so a sibling
+    // Match the LEAF row container (NotificationPanel `Row`: `cursor-pointer`), never a bare `div`. The feed is GLOBAL, so a sibling
     // spec's Recent item ("Your turn", different location) coexists in the
     // panel; filtering on a bare `div` resolves to an ancestor that wraps BOTH
     // rows and the title assertion then matches 2 "Your turn" spans. The row
@@ -167,11 +166,11 @@ test.describe('Attention surfaces', () => {
     const panel = page.locator('.rounded-xl.w-\\[340px\\]')
     const row = panel.locator('div.cursor-pointer').filter({ hasText: handle }).first()
     await expect(row).toBeVisible()
-    // Title is the state; line-2 is the captured content (`<state> — <notice>`),
+    // Title is the state; line-2 is the captured content (the state, then the notice),
     // NOT the old redundant `project / name` location template.
     await expect(row.getByText('Has a question', { exact: true })).toBeVisible()
-    await expect(row).toContainText(`Has a question — ${question}`)
-    await expect(row).not.toContainText(`${project.name} / ${handle} — ${question}`)
+    await expect(row).toContainText(`Has a question ${question}`)
+    await expect(row).not.toContainText(`${project.name} / ${handle} ${question}`)
   })
 
   test('an unread answer stays while the session works, and the text of an idle session waits for its agents', async ({ page, request }) => {
@@ -197,9 +196,9 @@ test.describe('Attention surfaces', () => {
     await loadProject(page, project)
     await page.getByRole('button', { name: 'Notifications', exact: true }).click()
     const rows = page.locator('.rounded-xl.w-\\[340px\\] div.cursor-pointer')
-    await expect(rows.filter({ hasText: works }).first()).toContainText('Replied — The answer.')
-    await expect(rows.filter({ hasText: over }).first()).toContainText('Your turn — A report.')
-    await expect(rows.filter({ hasText: waits }).first()).toContainText('Replied — Started.')
+    await expect(rows.filter({ hasText: works }).first()).toContainText('Replied The answer.')
+    await expect(rows.filter({ hasText: over }).first()).toContainText('Your turn A report.')
+    await expect(rows.filter({ hasText: waits }).first()).toContainText('Replied Started.')
   })
 
   test('an owned-idle leaf shows the mark "Your turn"; a delegated-idle leaf does not', async ({ page, request }) => {

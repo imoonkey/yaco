@@ -1,20 +1,20 @@
 import { useState, useEffect, useRef } from 'react'
-import { X, AlertTriangle, CornerDownLeft, History, SquareTerminal, ListChecks } from 'lucide-react'
+import { X, ListChecks } from 'lucide-react'
 import { DialogShell, useDialogClose } from './DialogShell'
 import { PushToggle } from './PushToggle'
-import { badgeColorVar, badgeTint, tierColor } from '../lib/attentionColors'
+import { StateMark, type StateKind } from './StateMark'
+import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { identityKey, stateLabel, noticeDisplay } from '../lib/attentionContent'
 import { coalesce } from '../lib/refresh'
-import { fetchRecent, type AttentionItem, type AttentionSnapshot, type BadgeColor } from '../hooks/useAttention'
+import { shortAge } from '../lib/shortAge'
+import { fetchRecent, type AttentionItem, type AttentionSnapshot, type AttentionType } from '../hooks/useAttention'
 
-function timeAgo(ts: number): string {
-  const seconds = Math.floor((Date.now() - ts) / 1000)
-  if (seconds < 60) return 'just now'
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ago`
-  return `${Math.floor(hours / 24)}d ago`
+const STATE_KIND: Record<AttentionType, StateKind> = {
+  session_crashed: 'crashed',
+  session_blocked: 'waits',
+  task_blocked: 'waits',
+  session_idle: 'your-turn',
+  task_done: 'your-turn',
 }
 
 function PanelCloseButton() {
@@ -26,6 +26,7 @@ function PanelCloseButton() {
   )
 }
 
+/** The row of the session list, with the project in place of the provider. */
 function Row({ item, muted, onClick, onDismiss }: {
   item: AttentionItem
   muted: boolean
@@ -34,67 +35,49 @@ function Row({ item, muted, onClick, onDismiss }: {
    *  WITHOUT triggering the row's navigation (stops propagation). Needs-you only. */
   onDismiss?: (item: AttentionItem) => void
 }) {
-  const accent = tierColor(item.tier)
-  const accentVar = accent ? badgeColorVar(accent) : null
+  const accent = muted ? null : tierColor(item.tier)
   const notice = noticeDisplay(item)
-  // Kind glyph distinguishes an agent session from a task-graph node — they route
-  // to different places on click. Faint, so the colored state label keeps emphasis.
-  const isTask = item.subject.kind === 'task'
-  const KindIcon = isTask ? ListChecks : SquareTerminal
-  // The state label leads the content in its tier hue. Recent rows are muted —
-  // they keep their original tier (a seen handoff stays gold), so tier-coloring
-  // would blur them into Ready; the group greys them out instead.
-  const labelColor = muted ? 'var(--sol-text-faint)' : (accentVar ?? 'var(--sol-text-faint)')
+  const label = stateLabel(item)
   return (
     <div
-      className="notif-row px-3 py-2 cursor-pointer"
-      style={{
-        borderBottom: '1px solid var(--sol-border)',
-        borderLeft: `3px solid ${muted ? 'transparent' : (accentVar ?? 'transparent')}`,
-        '--notif-tint': muted ? 'transparent' : badgeTint(accent, 12),
-        '--notif-tint-hover': muted || !accent ? 'var(--sol-hover-bg)' : badgeTint(accent, 22),
-      } as React.CSSProperties}
+      className="notif-row flex items-start gap-1.5 mx-1 pl-2 pr-1.5 py-1 pointer-coarse:py-2 rounded cursor-pointer text-ui-md hover:bg-sol-hover-bg"
       onClick={() => onClick(item)}
     >
-      {/* Scan line: kind glyph + identity anchor it; project · time as faint meta. */}
-      <div className="flex items-center gap-2">
-        <span className="flex items-center gap-1.5 flex-1 min-w-0">
-          <span className="shrink-0 flex" style={{ color: 'var(--sol-text-faint)' }} aria-label={isTask ? 'Task' : 'Session'}>
-            <KindIcon size={13} />
-          </span>
-          <span className="text-ui-sm font-semibold truncate" style={{ color: muted ? 'var(--sol-text)' : 'var(--sol-text-dark)' }}>
+      <StateMark kind={STATE_KIND[item.type]} label={label} muted={muted} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 h-[18px]">
+          <span
+            className={`truncate ${muted ? 'font-medium' : 'font-semibold'}`}
+            style={{ color: muted ? 'var(--sol-text)' : 'var(--sol-text-dark)' }}
+            title={identityKey(item)}
+          >
             {identityKey(item)}
           </span>
-        </span>
-        {item.count > 1 && (
-          <span
-            className="text-ui-2xs font-semibold rounded px-1 shrink-0"
-            style={{ backgroundColor: 'color-mix(in srgb, var(--sol-text-faint) 22%, transparent)', color: 'var(--sol-text-dim)' }}
-          >
-            {item.count}
-          </span>
-        )}
-        <span className="flex items-center gap-1 shrink-0 text-ui-2xs" style={{ color: 'var(--sol-text-faint)' }}>
-          <span className="truncate max-w-[96px]">{item.subject.project}</span>
-          <span style={{ opacity: 0.5 }}>·</span>
-          <span className="whitespace-nowrap">{timeAgo(item.tsMs)}</span>
-          {onDismiss && (
-            <button
-              type="button"
-              aria-label="Dismiss"
-              onClick={(e) => { e.stopPropagation(); onDismiss(item) }}
-              className="flex items-center cursor-pointer opacity-60 hover:opacity-100 ml-0.5"
-            >
-              <X size={12} />
-            </button>
+          {item.count > 1 && (
+            <span className="shrink-0 px-1 rounded text-ui-xs tabular-nums" style={{ color: 'var(--sol-text)', backgroundColor: 'var(--sol-subtle-bg)' }}>
+              {item.count}
+            </span>
           )}
-        </span>
-      </div>
-      {/* Content (the hero): colored state lead-in + the captured notice, 2 lines. */}
-      <div className="text-ui-md line-clamp-2 mt-0.5" style={{ color: muted ? 'var(--sol-text-faint)' : 'var(--sol-text)', lineHeight: 'var(--lh-normal)' }}>
-        <span className="font-semibold" style={{ color: labelColor }}>{stateLabel(item)}</span>
-        {notice && <span style={{ color: 'var(--sol-text-faint)' }}> — </span>}
-        {notice}
+          <span className="ml-auto shrink-0 flex items-center gap-1 text-ui-xs tabular-nums" style={{ color: 'var(--sol-text-faint)' }}>
+            {item.subject.kind === 'task' && <ListChecks size={11} aria-label="Task" />}
+            <span className="truncate max-w-[96px]" title={item.subject.project}>{item.subject.project}</span>
+            <span className="min-w-[20px] text-right" title={`Since ${new Date(item.tsMs).toLocaleString()}`}>{shortAge(item.tsMs)}</span>
+            {onDismiss && (
+              <button
+                type="button"
+                aria-label="Dismiss"
+                onClick={(e) => { e.stopPropagation(); onDismiss(item) }}
+                className="session-action hover:bg-[var(--sol-subtle-bg-active)] pointer-coarse:w-9 pointer-coarse:h-9 pointer-coarse:-my-2"
+              >
+                <X size={12} />
+              </button>
+            )}
+          </span>
+        </div>
+        <div className="text-ui-sm line-clamp-2" style={{ color: muted ? 'var(--sol-text-faint)' : 'var(--sol-text)', lineHeight: 'var(--lh-tight)' }}>
+          <span className="font-semibold" style={{ color: accent ? badgeColorVar(accent) : undefined }}>{label}</span>
+          {notice && <> <span className="ml-0.5">{notice}</span></>}
+        </div>
       </div>
     </div>
   )
@@ -102,7 +85,6 @@ function Row({ item, muted, onClick, onDismiss }: {
 
 function Section({
   label,
-  Icon,
   tone,
   items,
   action,
@@ -111,8 +93,8 @@ function Section({
   onDismissItem,
 }: {
   label: string
-  Icon: typeof AlertTriangle
-  tone: BadgeColor
+  /** The color of the number of rows; without it the header has no number. */
+  tone?: string
   items: AttentionItem[]
   action?: React.ReactNode
   muted?: boolean
@@ -120,21 +102,15 @@ function Section({
   onDismissItem?: (item: AttentionItem) => void
 }) {
   if (items.length === 0) return null
-  const toneVar = tone ? badgeColorVar(tone) : null
   return (
-    <div>
+    <div className="pb-1.5">
       <div
-        className="flex items-center justify-between px-3 py-1.5 sticky top-0 z-10"
-        style={{
-          backgroundColor: badgeTint(tone, 30, 'var(--sol-header-bg)'),
-          borderBottom: `1px solid ${badgeTint(tone, 32, 'var(--sol-border)')}`,
-        }}
+        className="flex items-center gap-1.5 px-3 h-7 sticky top-0 z-10 text-ui-sm font-semibold"
+        style={{ backgroundColor: 'var(--sol-editor-bg)', color: 'var(--sol-text-faint)' }}
       >
-        <span className="flex items-center gap-1.5 text-ui-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--sol-text-brown)' }}>
-          <Icon size={12} style={{ color: toneVar ?? 'var(--sol-text-faint)' }} />
-          {label}
-        </span>
-        {action}
+        <span>{label}</span>
+        {tone && <span className="tabular-nums" style={{ color: tone }}>{items.length}</span>}
+        <span className="ml-auto font-normal">{action}</span>
       </div>
       {items.map(item => <Row key={item.generation} item={item} muted={muted} onClick={onClickItem} onDismiss={onDismissItem} />)}
     </div>
@@ -250,8 +226,7 @@ export function NotificationPanel({
           <>
             <Section
               label="Needs you"
-              Icon={AlertTriangle}
-              tone="red"
+              tone="var(--sol-orange)"
               items={needsYou}
               onClickItem={onClickItem}
               onDismissItem={onDismissNeedsYou}
@@ -259,16 +234,13 @@ export function NotificationPanel({
             />
             <Section
               label="Ready"
-              Icon={CornerDownLeft}
-              tone="yellow"
+              tone="var(--sol-yellow)"
               items={ready}
               onClickItem={onClickItem}
               action={needsYou.length === 0 && ready.length > 0 ? markAllReadButton : undefined}
             />
             <Section
               label="Recent"
-              Icon={History}
-              tone={null}
               items={recent ?? []}
               muted
               onClickItem={onClickItem}
