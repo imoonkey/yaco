@@ -16,8 +16,11 @@ const PERMISSION_FLAGS = [
   "--permission-mode",
 ] as const;
 
-// Trust-folder dialog shown on first launch in an untrusted directory.
-const TRUST_PATTERN = /trust this folder|Yes, I trust/i;
+// Trust-folder dialog shown on first launch in an untrusted directory, by its selected row.
+const TRUST_ON_NO_PATTERN = /^[ \t]*❯[ \t]*No, exit[ \t]*\n[ \t]*Yes, I trust\b/m;
+const TRUST_ON_YES_PATTERN = /^[ \t]*❯[ \t]*Yes, I trust\b/m;
+/** A second Enter must not reach what comes after a dialog that is slow to close. */
+const TRUST_ENTER_RETRY_MS = 2000;
 const INPUT_PROMPT_AFTER_INTERSTITIAL_PATTERN = /^❯/m;
 
 export const claudeProvider: TuiProvider = {
@@ -58,9 +61,11 @@ export const claudeProvider: TuiProvider = {
     },
 
     startupInterstitials: [
-      // Cursor starts on "No, exit"; Down + Enter picks "Yes, I trust this folder".
-      // A bare Enter answers "No" and the provider exits 1 during bootstrap.
-      { pattern: TRUST_PATTERN, keys: ["Down", "Enter"], settleMs: 100, skipWhenPattern: INPUT_PROMPT_AFTER_INTERSTITIAL_PATTERN },
+      // An Enter on "No, exit" ends the provider, so it needs a look at the selected row.
+      // Claude draws the dialog a second time about 0.15 s after the first, with "No, exit"
+      // selected again, and drops the keys that came before.
+      { pattern: TRUST_ON_NO_PATTERN, keys: ["Down"], retryMs: 0, skipWhenPattern: INPUT_PROMPT_AFTER_INTERSTITIAL_PATTERN },
+      { pattern: TRUST_ON_YES_PATTERN, keys: ["Enter"], retryMs: TRUST_ENTER_RETRY_MS, skipWhenPattern: INPUT_PROMPT_AFTER_INTERSTITIAL_PATTERN },
     ],
   },
 

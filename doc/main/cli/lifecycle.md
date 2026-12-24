@@ -271,7 +271,15 @@ menu (`› 1. Trust and continue`). The last `›` on the screen is the live one
   `SessionStart` hook clears `blocked(trust)` → `idle` (the widened SessionStart
   guard — see [state-contract.md](state-contract.md)).
 
-The **trust-FOLDER** interstitial (`Trust this folder?` with
+Claude's **trust-FOLDER** dialog opens on `No, exit`, and an Enter there ends the
+provider. Thus yaco sends one key for each look at the screen: `Down` while
+`No, exit` is the selected row, `Enter` only when `Yes, I trust this folder` (or
+`repository`) is.
+Claude draws this dialog two times and drops the keys that came before the second
+one. Both keys therefore have a `retryMs`, and yaco sends them again while the
+dialog stays open. An interstitial without `retryMs` gets its keys only once.
+
+Codex's **trust-FOLDER** interstitial (`Trust this folder?` with
 `› 1. Trust and continue` selected) is a
 separate per-path mechanism with no foreign-content notion and stays
 **unguarded** (pure auto-Enter).
