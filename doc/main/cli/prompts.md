@@ -11,7 +11,7 @@ flowchart LR
   H["hooks"] -->|"event table"| R["prompts/&lt;handle&gt;/&lt;agent&gt;.json"]
   R --> M{"matchPrompt:<br/>exactly one record<br/>is on the screen"}
   S["capture of the visible pane"] -->|readDialog| M
-  M --> V["readPromptView<br/>(app server shows it)"]
+  M --> V["readPromptView<br/>(app server and agent status)"]
   M --> A["yaco agent answer<br/>(before each key)"]
 ```
 
@@ -93,7 +93,7 @@ A hook can be lost: `yaco` was missing in an install, or the process was killed.
 
 `matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. With several open records it also gives none when one of them cannot be compared (`permissionOf` or `questionsOf` has nothing): its dialog can look like that of another. A permission also needs that no other open request `couldShow` in this dialog: that check ignores all spaces and where a text stands, and of a file it takes only the name. So two requests that a wrap, or a command with the words of a dialog in it, makes look alike get no key. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. So do several questions with the same key: Claude reports the answers by the text of the question, Codex by its id. So does a Codex question with less than 3 s left, or with a countdown that a narrow pane cuts off: Codex would close it itself, and the last key would go to what comes next.
 
-`readPromptView` is the exported read for `GET /api/sessions/:handle/prompt`. It uses the same function, so Chat offers only what the command accepts. `agentId`, from the name of the record file, leads Chat to the transcript of the subagent that asks.
+`readPromptView` is the exported read for `GET /api/sessions/:handle/prompt`, and gives `prompt` in `yaco agent status <name> --json`. It uses the same function, so Chat offers only what the command accepts. `agentId`, from the name of the record file, leads Chat to the transcript of the subagent that asks.
 
 ## Answer
 

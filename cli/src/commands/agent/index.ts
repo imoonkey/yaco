@@ -65,7 +65,8 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
                           [--if-ready]         (refuse unless idle or processing)
                           [--image <path>]     (attach an image file; can repeat)
   yaco agent answer <name> --stdin              (answer the question on its screen: {"id","answers":[{"options":[0],"text"}]},
-                                                 or the permission request: {"id","decision":"allow"|"deny"})
+                                                 or the permission request: {"id","decision":"allow"|"deny"};
+                                                 \`status --json\` has the id and the options in \`prompt\`)
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
   yaco agent wait <name> (--idle | --from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]
                                                 (--idle: until it does not work any more; prints its last answer)
