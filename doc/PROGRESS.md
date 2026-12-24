@@ -17,9 +17,9 @@
 - **Fix:** a late `Stop` of one turn marked the next turn `idle`, and a late `PostToolUse` set `processing` after `idle`. The hooks now compare the turn id of the payload (`prompt_id` in Claude, `turn_id` in Codex).
 - **Verification:** live Claude 2.1.357 and Codex 0.180.0: a running, failed, declined and interrupted command, and a permission between two commands; hook to screen 180 ms or less. `chat-progress.spec.ts` runs the real hook command for both providers at phone and desktop size.
 
-## 2026-12-24: Chat text has the size of the terminal on a desktop; long notices are closed
+## 2026-12-24: Smaller Chat text on a desktop; long notices are closed
 
-- Messages and the input are 12 px on a line of 18 px, not 14 px on 22 px. A touch device is as before.
+- Messages and the input are 13 px on a line of 19 px, not 14 px on 22 px. A touch device is as before.
 - A notice of several lines or above 160 characters is one row that opens, for example a background command that the agent quotes whole.
 
 ## 2026-12-23: Questions are answered in Chat
