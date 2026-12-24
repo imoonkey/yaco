@@ -171,6 +171,10 @@ The dark theme sets `color-scheme: dark`, so native inputs, pickers and scroll b
 - Resize handle: `1px` line, `9px` to grab
 - Terminal pane padding: `3px` symmetric (no extra right-side gutter)
 
+## Motion
+
+Motion answers an action: `--transition-fast` for hover, menus and dividers, no transition for pressed. An animation without an end moves only `opacity` or a small spinner, never a background or a shadow. With `prefers-reduced-motion` each animation runs one time and at once.
+
 ## Markdown Preview
 
 `.markdown-preview` class in `index.css`:

@@ -786,6 +786,8 @@
 .chat-choice { min-height: 32px; padding-block: 5px; line-height: var(--lh-tight); overflow-wrap: anywhere; white-space: pre-wrap; background: var(--sol-editor-bg); }
 .chat-choice:disabled { opacity: 0.5; cursor: default; }
 @media (pointer: coarse) { .chat-choice { min-height: 44px; } }
+.chat-plain-button:hover:enabled { background: var(--sol-subtle-bg); }
+.chat-primary-button:hover:enabled { background: color-mix(in srgb, var(--sol-accent) 88%, var(--sol-base03)); }
 .chat-plain-button { border-radius: 8px; border: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); color: var(--sol-text-dark); }
 .chat-primary-button:disabled { opacity: 0.5; cursor: default; }
 .chat-primary-button { border-radius: 8px; background: var(--sol-accent); color: var(--sol-base3); }
@@ -1154,14 +1156,8 @@ body {
 .markdown-preview .mermaid:not([data-processed="true"]) {
   min-height: 80px;
   border-radius: 6px;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--sol-muted) 8%, transparent) 25%,
-    color-mix(in srgb, var(--sol-muted) 16%, transparent) 50%,
-    color-mix(in srgb, var(--sol-muted) 8%, transparent) 75%
-  );
-  background-size: 200% 100%;
-  animation: skeleton-shimmer 1.5s ease-in-out infinite;
+  background: color-mix(in srgb, var(--sol-muted) 12%, transparent);
+  animation: skeleton-breathe 1.6s ease-in-out infinite;
   color: transparent;
   overflow: hidden;
 }
@@ -1395,9 +1391,9 @@ body {
   50%      { transform: scale(1.02); }
 }
 
-@keyframes skeleton-shimmer {
-  0%   { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
+@keyframes skeleton-breathe {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.5; }
 }
 
 @keyframes spinner {
@@ -1408,14 +1404,8 @@ body {
 .skeleton-row {
   height: 10px;
   border-radius: 4px;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--sol-muted) 12%, transparent) 25%,
-    color-mix(in srgb, var(--sol-muted) 24%, transparent) 50%,
-    color-mix(in srgb, var(--sol-muted) 12%, transparent) 75%
-  );
-  background-size: 200% 100%;
-  animation: skeleton-shimmer 1.5s ease-in-out infinite;
+  background: color-mix(in srgb, var(--sol-muted) 18%, transparent);
+  animation: skeleton-breathe 1.6s ease-in-out infinite;
 }
 
 /* Loading spinner */
@@ -1447,14 +1437,8 @@ body {
 .changes-skeleton-row {
   height: 18px;
   border-radius: 3px;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--sol-muted) 8%, transparent) 25%,
-    color-mix(in srgb, var(--sol-muted) 16%, transparent) 50%,
-    color-mix(in srgb, var(--sol-muted) 8%, transparent) 75%
-  );
-  background-size: 200% 100%;
-  animation: skeleton-shimmer 1.5s ease-in-out infinite;
+  background: color-mix(in srgb, var(--sol-muted) 12%, transparent);
+  animation: skeleton-breathe 1.6s ease-in-out infinite;
 }
 
 /* Collapsed context fold indicator */
@@ -1505,10 +1489,15 @@ body {
 
 /* ═══ Reduced Motion ═══ */
 
+/* Pressed: the answer to a click, before the server answers. */
+:is(.section-header-icon-btn, .chrome-icon-btn, .session-tab-seg, .agent-view-toggle, .usage-quota-refresh, .usage-quota-toggle, .chat-disclosure, .chat-plain-button, .chat-choice, .list-row, .menu-item):active:not(:disabled, [data-selected]) { background-color: var(--sol-subtle-bg-active); transition-duration: 0s; }
+:is(.chat-round-button, .chat-primary-button):active:enabled { transform: scale(0.96); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
 
