@@ -354,8 +354,8 @@ export function useFileState(
   }, [setActiveFiles])
 
   // The last write of each path that is still in flight, resolving to the revision it
-  // wrote (null when it wrote nothing). The next write of that path waits for it and
-  // continues from that revision.
+  // wrote, or to the one before it when it wrote nothing (null when there is none). The
+  // next write of that path waits for it and continues from that revision.
   const writesRef = useRef(new Map<string, Promise<number | null>>())
 
   const write = useCallback(async (path: string, content: string, force: boolean): Promise<{ conflict: boolean }> => {
@@ -376,8 +376,8 @@ export function useFileState(
     const previous = writesRef.current.get(slot)
 
     const put = async (): Promise<{ conflict: boolean; revision: number | null }> => {
+      const written = previous ? await previous : null
       try {
-        const written = previous ? await previous : null
         const baseRevision = force ? undefined : written ?? loaded?.baseRevision ?? undefined
         const res = await fetch(`${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, wt)}`, {
           method: 'PUT',
@@ -386,7 +386,7 @@ export function useFileState(
         })
         if (res.status === 409) {
           dispatch({ type: 'SAVE_CONFLICT' })
-          return { conflict: true, revision: null }
+          return { conflict: true, revision: written }
         }
         if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
         const { revision } = await res.json() as { revision: number }
@@ -395,7 +395,7 @@ export function useFileState(
       } catch (err) {
         dispatch({ type: 'SAVE_ERROR' })
         reportSaveError(path, err)
-        return { conflict: false, revision: null }
+        return { conflict: false, revision: written }
       }
     }
 

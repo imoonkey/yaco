@@ -435,4 +435,19 @@ describe('useFileState saves of one file', () => {
     await act(async () => { answers[1](new Response(null, { status: 409 })); await Promise.all(saves) })
     expect(sent.map(s => s.baseRevision)).toEqual([1, 1])
   })
+
+  it.each(['save', 'forceSave'] as const)('a failed %s passes on the revision of the save before it', async (second) => {
+    const { result } = mount([])
+    const sent: { baseRevision?: number }[] = []
+    const answers = [Response.json({ revision: 1 }), new Response(null, { status: 500 }), Response.json({ revision: 2 })]
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)))
+      return answers[sent.length - 1]
+    }))
+    act(() => { result.current.updateDraft('a.txt', 'text') })
+    await act(async () => {
+      await Promise.all([result.current.save('a.txt', 'one'), result.current[second]('a.txt', 'two'), result.current.save('a.txt', 'three')])
+    })
+    expect(sent.map(s => s.baseRevision)).toEqual([undefined, second === 'save' ? 1 : undefined, 1])
+  })
 })
