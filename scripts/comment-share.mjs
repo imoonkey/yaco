@@ -9,8 +9,8 @@ import ts from 'typescript'
 
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/
 const TEST = /(^|\/)(tests?|e2e|__tests__|fixtures)\/|\.(test|spec)\.|(^|\/)test-/
-const DIRECTIVE = /^#!|^\/\/\/\s*<|sourceMappingURL|[@#]__(?:PURE|NO_SIDE_EFFECTS)__|@vite-ignore|webpack[A-Z]\w+:|@vitest-environment|@ts-(?:expect-error|ignore|nocheck|check)|eslint-(?:disable|enable)|\b(?:istanbul|v8|c8) ignore|(?:prettier|biome)-ignore|@jsx|@license|@type\b|^\/\*\s*(?:global|eslint)\b/
-const CSS_COMMENT_OR_STRING = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\//g
+const DIRECTIVE = /^#!|^\/\/\/\s*<|sourceMappingURL|[@#]__(?:PURE|NO_SIDE_EFFECTS)__|@vite-ignore|webpack[A-Z]\w+:|@vitest-environment|@ts-(?:expect-error|ignore|nocheck|check)|eslint-(?:disable|enable)|\b(?:istanbul|v8|c8) ignore|(?:prettier|biome)-ignore|@jsx|@license|@type\b|@deprecated|@preserve|^\/\*!|^\/\*\s*(?:global|eslint)\b/
+const CSS_TOKEN = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|url\([^)]*\)|\/\*[\s\S]*?\*\/|\s+|./g
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 })
 const lines = (text) => text.split('\n').filter(Boolean)
@@ -51,8 +51,8 @@ function jsxText(raw) {
   const parts = raw.split('\n')
   return parts
     .map((part, i) => {
-      const start = i === 0 ? part : part.trimStart()
-      return i === parts.length - 1 ? start : start.trimEnd()
+      const start = i === 0 ? part : part.replace(/^[ \t\r]+/, '')
+      return i === parts.length - 1 ? start : start.replace(/[ \t\r]+$/, '')
     })
     .filter(Boolean)
     .join(' ')
@@ -66,12 +66,14 @@ function directive(comment) {
 /** The syntax tree with all its tokens and directives, without the other comments. */
 export function fingerprint(name, text) {
   if (name.endsWith('.css')) {
-    const kept = text.replace(CSS_COMMENT_OR_STRING, (match) => (match.startsWith('/*') ? ' ' : match))
-    return kept.trim().split(/\s+/)
+    const tokens = text.match(CSS_TOKEN).map((token) => (/^(\/\*|\s)/.test(token) ? ' ' : token))
+    return tokens.filter((token, i) => token !== ' ' || (i > 0 && tokens[i - 1] !== ' '))
   }
   const file = parse(name, text)
   const out = []
   if (text.startsWith('#!')) out.push(text.slice(0, text.indexOf('\n')))
+  const lineOf = (pos) => file.getLineAndCharacterOfPosition(pos).line
+  let coveredLine = -1
   let skip = 0
   walk(file, {
     enter: (node) => {
@@ -88,8 +90,10 @@ export function fingerprint(name, text) {
         if (!DIRECTIVE.test(comment)) continue
         const ownLine = text.slice(text.lastIndexOf('\n', range.pos) + 1, range.pos).trim() === ''
         out.push(`${ownLine ? 'above' : 'inline'} ${directive(comment)}`)
+        if (comment.includes('-next-line')) coveredLine = lineOf(range.end) + 1
       }
       if (skip) return
+      if (lineOf(node.getStart(file)) === coveredLine) out.push('covered')
       const value = node.kind === ts.SyntaxKind.JsxText ? jsxText(node.text) : node.getText(file)
       if (node.kind !== ts.SyntaxKind.JsxText || value) out.push(`${node.kind} ${value}`)
     },
@@ -142,20 +146,28 @@ function share(showFiles) {
 
 function proof(before, after) {
   const read = (rev, name) => (rev ? git('show', `${rev}:${name}`) : readFileSync(name, 'utf8'))
-  const changes = lines(git('diff', '--name-status', '--no-renames', before, ...(after ? [after] : []))).map((line) => line.split('\t'))
+  const changes = lines(git('diff', '--raw', '--no-renames', before, ...(after ? [after] : []))).map((line) => line.split(/[ \t]/))
+  const untracked = after ? [] : lines(git('ls-files', '--others', '--exclude-standard'))
   let same = 0
+  let docs = 0
   let failed = 0
   const fail = (name, why) => {
     failed++
     console.log(`DIFFERENT  ${name}: ${why}`)
   }
-  for (const [status, name] of changes) {
+  untracked.forEach((name) => fail(name, 'untracked'))
+  for (const [oldMode, mode, , , status, name] of changes) {
     if (name.endsWith('.md')) {
+      docs++
       console.log(`doc        ${name}`)
       continue
     }
     if (status !== 'M') {
       fail(name, `status ${status}`)
+      continue
+    }
+    if (oldMode !== `:${mode}`) {
+      fail(name, `mode ${oldMode.slice(1)} -> ${mode}`)
       continue
     }
     if (!CODE.test(name) && !name.endsWith('.css')) {
@@ -171,7 +183,7 @@ function proof(before, after) {
       fail(name, `"${a.slice(i, i + 4).join(' ')}" -> "${b.slice(i, i + 4).join(' ')}"`)
     }
   }
-  console.log(`${same} files with the same code, ${failed} different`)
+  console.log(`${same} files with the same code, ${failed} different, ${docs} docs to read`)
   if (failed) process.exitCode = 1
 }
 

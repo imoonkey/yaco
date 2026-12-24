@@ -18,7 +18,7 @@ description: Coding conventions and patterns. Auto-applied as reference during c
 ## Comments
 
 No comment by default. Write one only for a reason or a limit that the code cannot show, 3 lines at most; a longer reason goes into the docs.
-No history, no task names, no repeat of the code. When you change code, correct or delete its comment.
+No history, no task names, no repeat of the code. When you change code, correct or delete its comment; before you delete a reason, make sure that a test or the docs have it.
 
 ## Stack-Specific Standards
 
