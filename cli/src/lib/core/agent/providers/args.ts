@@ -28,10 +28,13 @@ export function stripNameFlag(args: readonly string[]): string[] {
   return result;
 }
 
-/** Where the first argument that is no flag is the subcommand of `resume <id>`, else -1. */
-function resumeIndex(args: readonly string[], valueFlags: readonly string[]): number {
+/** Where `resume <id>` stands as the subcommand, else -1. Without `valueFlags` only a name
+ *  can be before it: "resume" behind another flag can be the value of that. */
+function resumeIndex(args: readonly string[], valueFlags?: readonly string[]): number {
   let i = 0;
-  while (args[i]?.startsWith("-")) i += args[i] === "--name" || args[i] === "-n" || valueFlags.includes(args[i]!) ? 2 : 1;
+  while (valueFlags ? args[i]?.startsWith("-") : hasNameFlag(args.slice(i, i + 1))) {
+    i += args[i] === "--name" || args[i] === "-n" || valueFlags?.includes(args[i]!) ? 2 : 1;
+  }
   const id = args[i + 1];
   return args[i] === "resume" && id !== undefined && !id.startsWith("-") ? i : -1;
 }
@@ -39,7 +42,7 @@ function resumeIndex(args: readonly string[], valueFlags: readonly string[]): nu
 /** Extract a resume id from passthrough args — flag form (`--resume <id>`,
  *  `--resume=<id>`) or positional `resume <id>`. `valueFlags`: the flags of the provider
  *  that take the next argument. */
-export function extractResume(args: readonly string[], valueFlags: readonly string[] = []): string | undefined {
+export function extractResume(args: readonly string[], valueFlags?: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--resume" && i + 1 < args.length) return args[i + 1];
@@ -50,7 +53,7 @@ export function extractResume(args: readonly string[], valueFlags: readonly stri
 }
 
 /** Remove the resume flag+value or positional `resume <id>` from args. */
-export function stripResume(args: readonly string[], valueFlags: readonly string[] = []): string[] {
+export function stripResume(args: readonly string[], valueFlags?: readonly string[]): string[] {
   const result: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;

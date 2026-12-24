@@ -263,7 +263,7 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 - Single-session view. **Default is a PURE READ** (`resolveSession`): same read-only resolution as `list`, no writes, no deletes. The handle is **required**: `yaco agent status` with no handle exits non-zero (`USAGE`). There is no no-arg collection mode — use `yaco agent list`. An absent or confirmed-dead session exits non-zero (`NOT_FOUND`) **without deleting** — the `--json` failure envelope is `{ok:false,error:{code:"NOT_FOUND"}}`, never `{ok:true,data:{error:"not found"}}`.
 - `--reconcile` mirrors `list --reconcile`: it persists a stale-status / backfill correction and GCs a confirmed-dead tombstone. Default `status` is pure; reach for `--reconcile` only when a single-session correction must be written.
 - `contextLeft` is as in `list`, also with `--reconcile`.
-- `prompt`, only of a `blocked` session: what it asks, with the `id`, the questions and options or the permission request, and `answerable`. It is the same read as in the app ([prompts.md](prompts.md#which-prompt)), and has what `yaco agent answer` needs. Absent when the screen or the records cannot be read. Text mode has only the line `asks`.
+- `prompt`, only of a `blocked` session: what it asks, with the `id`, the questions and options or the permission request, and `answerable`. It is the same read as in the app ([prompts.md](prompts.md#which-prompt)), and has what `yaco agent answer` needs. Absent when the screen cannot be read; with a record that cannot be read, `answerable` is false and `reason` says why. Text mode has only the line `asks`.
 
 ### `yaco agent capture <handle>`
 
@@ -295,8 +295,8 @@ A command of the TUI (`/compact`, `/rename`) is no turn, so the answer before it
 already as the wait began: a turn or the result of a call came after it, or the session was resumed.
 
 `send --wait` and `start --wait` begin at the end of the log when they know it. Else they read from its
-start and take only an answer from after the command began: `codex resume --last`, or a name in place of
-an id, gives a session whose old log is known only at its first prompt.
+start and take only an answer from after the command began: `codex resume --last` gives a session whose
+old log is known only at its first prompt. With a name in place of an id, `start --wait` is `NOT_FOUND`.
 
 ### `yaco agent send`, `rename`, `kill`
 

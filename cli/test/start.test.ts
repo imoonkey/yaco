@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { resolveStartHandle } from "../src/commands/agent/start.ts";
 import { extractResume, stripResume } from "../src/lib/core/agent/providers/args.ts";
+import { claudeProvider } from "../src/lib/core/agent/providers/claude.ts";
 
 describe("extractResume", () => {
   it("extracts --resume <id>", () => {
@@ -39,6 +40,12 @@ describe("extractResume", () => {
   it("does not take the value of a flag for the subcommand", () => {
     expect(extractResume(["--profile", "resume", "worker"], ["--profile"])).toBeUndefined();
     expect(extractResume(["--name", "resume", "worker", "more"])).toBeUndefined();
+  });
+
+  it("looks only behind the name when the flags of the provider are not known", () => {
+    expect(claudeProvider.command.normalizeResumeArgs(["--agent", "resume", "fix my CV"])).toEqual(["--agent", "resume", "fix my CV"]);
+    expect(claudeProvider.command.normalizeResumeArgs(["--verbose", "resume", "the work"])).toEqual(["--verbose", "resume", "the work"]);
+    expect(claudeProvider.command.normalizeResumeArgs(["--name=w", "resume", "abc123"])).toEqual(["--resume", "abc123", "--name=w"]);
   });
 
   it("finds a positional resume behind flags", () => {
