@@ -151,7 +151,8 @@ A reply of Claude is on the screen while it is written. It is below the last ite
 - **A user who scrolled up** keeps the preview as it was then. More text shows the pill.
 - **Its paths** open from the folder of the last thing that the agent wrote or ran (`lastFolder`). Its record says the folder itself, so after a `cd` the two can differ until the record is there.
 - **The last three rows are always laid out.** With `content-visibility` a new row has a placeholder height first, and the text would move.
-- **No preview** with Codex, with a session from before the hook was installed, and for the message that is under way when the Chat opens. Chat then works as without it.
+- **No preview** with Codex, and for the message that is under way when the Chat opens. Chat then works as without it. A Claude session that runs during the install can need a new start.
+- **In a turn with a tool call**, Claude gives the text of a message at its end, and its terminal shows it then too. So the preview grows only in a turn with no tool call before it.
 
 ## Scroll
 

@@ -20,7 +20,7 @@
 
 ## 2026-12-23: Chat shows a reply of Claude while it is written
 
-- `yaco install` adds the `MessageDisplay` hook of Claude: a shell command that writes only while a Chat reads the session. Run `yaco install` once; sessions from before that have no live text.
+- `yaco install` adds the `MessageDisplay` hook of Claude: a shell command that writes only while a Chat reads the session. Run `yaco install` once; a session that runs at that time can need a new start.
 - Server: a lease on the live file, and `live.text` in the `/chat` answer. UI: one row at the end of the list, which the log record replaces with no move.
 - No live text for Codex: it has no such hook. The line with the running command covers it.
 - -> See: [chat-view.md](main/app/ui/chat-view.md#live-text), [state-contract.md](main/cli/state-contract.md#live-text)
