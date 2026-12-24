@@ -130,10 +130,12 @@ describe('usePolling', () => {
       const resolvers: Array<(v: string) => void> = []
       const fetcher = () => new Promise<string>(resolve => { resolvers.push(resolve) })
       const { result } = renderHook(() => usePolling(fetcher, 60_000))
-      await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+      expect(result.current).toMatchObject({ data: null, loading: false, error: expect.any(Error) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
       await act(async () => { resolvers[1]('new') })
       await act(async () => { resolvers[0]('old') })
-      expect(result.current.data).toBe('new')
+      expect(result.current).toMatchObject({ data: 'new', error: null })
     } finally {
       vi.useRealTimers()
     }

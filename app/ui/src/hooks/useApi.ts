@@ -82,6 +82,11 @@ export function usePolling<T>(
   const refresh = useMemo(() => coalesce(async (signal) => {
     if (document.hidden || activeRef.current !== fetcher) return
     const outdated = () => signal.aborted || activeRef.current !== fetcher
+    signal.addEventListener('abort', () => {
+      if (activeRef.current !== fetcher) return
+      setError(new Error('The server did not answer in time'))
+      setLoading(false)
+    })
     try {
       const answer = await fetcher(signal)
       if (outdated()) return
