@@ -37,7 +37,7 @@ beforeEach(() => vi.clearAllMocks())
 type ChangesPanelOpts = {
   projectName: string
   activeTab?: string | null
-  git?: { changes?: GitChange[]; stale?: boolean; stats?: { added: number; deleted: number } }
+  git?: { loading?: boolean; error?: Error; changes?: GitChange[]; stale?: boolean; stats?: { added: number; deleted: number } }
 }
 
 // Build the panel tree (a stable structure across calls, so re-rendering with a
@@ -54,8 +54,8 @@ function buildChangesTree(opts: ChangesPanelOpts) {
       changes: opts.git?.changes ?? [],
       stale: opts.git?.stale ?? false,
       stats: opts.git?.stats,
-      loading: false,
-      error: null,
+      loading: opts.git?.loading ?? false,
+      error: opts.git?.error ?? null,
       refresh,
     },
   } as unknown as WorkspaceData
@@ -110,6 +110,18 @@ describe('ChangesPanel — working-tree mode (DOM parity with the inline changes
     expect(screen.getByText('Changes')).toBeTruthy()
     expect(screen.getByText('No changes')).toBeTruthy()
     expect(screen.getByText('Working tree is clean')).toBeTruthy()
+  })
+
+  it('does not call the tree clean before the first answer or after a failed one', () => {
+    renderChangesPanel({ projectName: 'loading', git: { loading: true } })
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy()
+    expect(screen.queryByText('Working tree is clean')).toBeNull()
+    for (const git of [{ error: new Error('offline') }, { stale: true }]) {
+      cleanup()
+      renderChangesPanel({ projectName: 'failed', git })
+      expect(screen.getByText('Cannot read the changes')).toBeTruthy()
+      expect(screen.queryByText('Working tree is clean')).toBeNull()
+    }
   })
 
   it('renders a row per change with the stale title, count badge, and +/- stats', () => {

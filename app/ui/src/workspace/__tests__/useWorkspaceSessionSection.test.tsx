@@ -15,8 +15,9 @@ function makeSession(name: string, status: AgentSession['status'], parentSession
   }
 }
 
-function makeSessionsMgr(sessions: AgentSession[]) {
+function makeSessionsMgr(sessions: AgentSession[], loaded = true) {
   return {
+    loaded,
     orderedSessions: sessions,
     projectSessions: sessions,
     pinnedSet: new Set<string>(),
@@ -33,9 +34,9 @@ function makeSessionsMgr(sessions: AgentSession[]) {
   }
 }
 
-function Harness({ sessions }: { sessions: AgentSession[] }) {
+function Harness({ sessions, loaded }: { sessions: AgentSession[]; loaded?: boolean }) {
   const { sessionsBody } = useWorkspaceSessionSection({
-    sessionsMgr: makeSessionsMgr(sessions),
+    sessionsMgr: makeSessionsMgr(sessions, loaded),
     shownSessions: new Set<string>(),
     focusedSession: '',
     isMobile: false,
@@ -62,6 +63,14 @@ describe('useWorkspaceSessionSection', () => {
   afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
+  })
+
+  it('says that there are no live sessions only after the first answer', () => {
+    const { rerender } = render(<Harness sessions={[]} loaded={false} />)
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy()
+    expect(screen.queryByText('No live sessions')).toBeNull()
+    rerender(<Harness sessions={[]} />)
+    expect(screen.getByText('No live sessions')).toBeTruthy()
   })
 
   it('keeps an inline rename draft when a starting session becomes idle', () => {

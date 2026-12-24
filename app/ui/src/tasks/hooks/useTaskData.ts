@@ -34,11 +34,11 @@ async function fetchApi<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function useTaskData(projectName: string): UseTaskDataResult {
-  const fetcher = useCallback(async (signal: AbortSignal) => ({ projectName, ...await fetchTasks(projectName, signal) }), [projectName])
+  const fetcher = useCallback((signal: AbortSignal) => fetchTasks(projectName, signal), [projectName])
   // 'tasks' fires only on plan/tasks writes (not every file change), so the task
   // payload isn't refetched on unrelated edits — same channel as useTaskGraph.
   const { data, error, loading, refresh } = usePolling(fetcher, POLL_INTERVAL, 'tasks')
-  const loaded = useMemo(() => (data?.projectName === projectName ? normalizeTaskMap(data.tasks) : NO_TASKS), [data, projectName])
+  const loaded = useMemo(() => (data ? normalizeTaskMap(data.tasks) : NO_TASKS), [data])
 
   // Optimistic edits: they show until an answer with other content comes, or an edit fails.
   const [edited, setEdited] = useState<{ of: Map<string, TaskV2>; tasks: Map<string, TaskV2> } | null>(null)

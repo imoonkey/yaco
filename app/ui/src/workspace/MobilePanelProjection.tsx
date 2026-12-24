@@ -196,38 +196,21 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
           {isLandscape ? (
             <>
               <LandscapeNav activePane={activePane} onPaneChange={setMobilePane} />
-              {/* Notification bell — right margin, mirroring the toggle position. */}
-              <div
-                className="absolute z-50 flex items-center justify-center"
-                style={{ top: MARGIN_TOP, right: MARGIN_RIGHT, width: 32, height: 32 }}
-              >
+              {/* Notifications, usage and theme — right margin, mirroring the toggle position. */}
+              <div className="absolute z-50 flex flex-col items-center gap-1.5" style={{ top: MARGIN_TOP, right: MARGIN_RIGHT, width: 32 }}>
                 {notificationBell}
-              </div>
-              {/* Usage quota — right margin, below the bell. */}
-              <div
-                className="absolute z-50 flex items-center justify-center"
-                style={{ top: `calc(${MARGIN_TOP} + 36px)`, right: MARGIN_RIGHT, width: 32, height: 32 }}
-              >
                 {usageIndicator}
+                <button
+                  className="flex items-center justify-center rounded-lg cursor-pointer theme-toggle-single"
+                  style={{ width: 32, height: 32, color: 'var(--sol-text-dim)', transition: 'color 120ms' }}
+                  onClick={toggleTheme}
+                  title="Toggle theme"
+                  aria-label="Toggle theme"
+                >
+                  <Sun size={14} strokeWidth={2.5} className="icon-sun" />
+                  <Moon size={14} strokeWidth={2.5} className="icon-moon" />
+                </button>
               </div>
-              {/* Theme toggle — right margin, below the usage icon. */}
-              <button
-                className="absolute z-50 flex items-center justify-center rounded-lg cursor-pointer theme-toggle-single"
-                style={{
-                  top: `calc(${MARGIN_TOP} + 72px)`,
-                  right: MARGIN_RIGHT,
-                  width: 32,
-                  height: 32,
-                  color: 'var(--sol-text-dim)',
-                  transition: 'color 120ms',
-                }}
-                onClick={toggleTheme}
-                title="Toggle theme"
-                aria-label="Toggle theme"
-              >
-                <Sun size={14} strokeWidth={2.5} className="icon-sun" />
-                <Moon size={14} strokeWidth={2.5} className="icon-moon" />
-              </button>
             </>
           ) : (
             <div className="shrink-0 border-b border-[var(--sol-border)] px-2 py-2 flex items-center gap-1.5" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
