@@ -96,20 +96,24 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     const shown = shownRef.current
     shownRef.current = { graph, layout: displayLayout }
     const el = scrollRef.current
-    if (!el || !shown.layout || !displayLayout || shown.graph === graph || el.scrollTop === 0) return
-    el.scrollTop += viewShift(shown.layout.nodes, displayLayout.nodes, el.scrollTop, el.scrollTop + el.clientHeight)
-  }, [graph, displayLayout])
+    // The kept position, because the browser already limits `el.scrollTop` to a shorter graph.
+    const top = taskPlace(projectName).scrollTop
+    if (!el || !shown.layout || !displayLayout || shown.graph === graph || top === 0) return
+    const shift = viewShift(shown.layout.nodes, displayLayout.nodes, top, top + el.clientHeight)
+    if (shift !== 0) el.scrollTop = top + shift
+  }, [projectName, graph, displayLayout])
 
   // A filter or a collapse that hides the selected task clears the selection, and with it
-  // the detail panel. An update of the tasks does not: the reader keeps the task that an
-  // agent moved out of the filter. A task that is gone clears it always.
+  // the detail panel. An update of the tasks does not while the panel is open: the reader
+  // keeps the task that an agent moved out of the filter. A task that is gone clears it always.
   const { filters, collapsedTaskIds } = ix
   useEffect(() => {
     const { layout } = shownRef.current
     if (selection && layout && !layout.nodes.has(selection)) onSelectTask(null)
   }, [filters, collapsedTaskIds, selection, onSelectTask])
-  const isSelectionGone = !!selection && !!graph && !graph.tasks.has(selection)
-  useEffect(() => { if (isSelectionGone) onSelectTask(null) }, [isSelectionGone, onSelectTask])
+  const isSelectionLost = !!selection && !!graph && !!displayLayout
+    && !(openTaskId ? graph.tasks : displayLayout.nodes).has(selection)
+  useEffect(() => { if (isSelectionLost) onSelectTask(null) }, [isSelectionLost, onSelectTask])
   const highlight = selection && displayLayout?.nodes.has(selection) ? ix.highlight : EMPTY_HIGHLIGHT
 
   // Scroll the pending navigate target to the vertical center. This runs after each

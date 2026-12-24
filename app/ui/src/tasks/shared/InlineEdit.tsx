@@ -32,16 +32,17 @@ function DropdownPopover({ options, value, onSelect, onClose }: {
     return () => document.removeEventListener('mousedown', handler)
   }, [onClose])
 
-  // Keyboard. The capture phase, because the keys of the open menu are not for the graph below it.
+  // Keyboard. The open menu takes all keys but shortcuts, in the capture phase: none is for the graph below it.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      e.stopPropagation()
       if (e.key === 'Escape' || e.key === 'Tab') onClose()
       else if (e.key === 'ArrowDown') setFocusedIdx(i => Math.min(i + 1, options.length - 1))
       else if (e.key === 'ArrowUp') setFocusedIdx(i => Math.max(i - 1, 0))
       else if (e.key === 'Enter') onSelect(options[focusedIdx].value)
       else return
       e.preventDefault()
-      e.stopPropagation()
     }
     document.addEventListener('keydown', handler, true)
     return () => document.removeEventListener('keydown', handler, true)
@@ -117,7 +118,7 @@ export function InlineEdit({
     if (e.key === 'Enter' && e.metaKey && type === 'textarea') { e.preventDefault(); save() }
   }, [cancel, save, type])
 
-  if (!editing) {
+  if (!edit) {
     if (type === 'dropdown') {
       const selected = options?.find(o => o.value === value)
       return (
@@ -169,6 +170,12 @@ export function InlineEdit({
     )
   }
 
+  const changed = edit.from !== value && (
+    <div role="status" className="text-ui-sm font-normal whitespace-pre-wrap" style={{ color: 'var(--sol-warning)' }}>
+      The text changed while you edit. Your text replaces it, Esc keeps it: {value || '(empty)'}
+    </div>
+  )
+
   if (type === 'textarea') {
     return (
       <>
@@ -189,16 +196,13 @@ export function InlineEdit({
           lineHeight: 1.5,
         }}
       />
-      {edit!.from !== value && (
-        <div role="status" className="text-ui-sm whitespace-pre-wrap" style={{ color: 'var(--sol-warning)' }}>
-          The text changed while you edit. Your text replaces it, Esc keeps it: {value || '(empty)'}
-        </div>
-      )}
+      {changed}
       </>
     )
   }
 
   return (
+    <>
     <input
       ref={inputRef as React.RefObject<HTMLInputElement>}
       value={draft}
@@ -216,5 +220,7 @@ export function InlineEdit({
         fontWeight: 'inherit',
       }}
     />
+    {changed}
+    </>
   )
 }

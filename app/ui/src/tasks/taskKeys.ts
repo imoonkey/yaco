@@ -1,7 +1,7 @@
 // Which key presses belong to the task screen. Its handlers are on `document`, because a
 // click on the graph can leave the focus on the body.
 
-const TEXT_ENTRY = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
+const TEXT_ENTRY = 'input:not([type="checkbox"]), textarea, select, [contenteditable]:not([contenteditable="false"])'
 
 /** The element that had the focus, or null when it was the page itself. */
 function focusedElement(e: KeyboardEvent): Element | null {

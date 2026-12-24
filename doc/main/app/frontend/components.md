@@ -105,7 +105,7 @@ Workset is a filter, not a view: the workspace receives all worksets and shows
 The visible-set filter is applied before layout in `TaskGraphScreen` (drop tasks
 whose workset is disabled). A filter or a collapse that hides the selected task
 clears the selection and closes the detail panel. An update of the tasks does
-not: a task that an agent moves out of the filter stays open. An update also
+not while the panel is open: a task that an agent moves out of the filter stays. An update also
 keeps the rows on screen where they are (`viewShift.ts`), except at the top.
 A failed read shows its error above the graph, which then has the last tasks.
 
@@ -171,7 +171,7 @@ chips and `TaskDetailPanel`.
 - `ganttSchedule.ts` — pure CPM schedule for Gantt mode (no React). Duration map `xs/s/m/l/xl = 1/2/3/5/8`, missing/unknown estimate → `m` (3) flagged `assumed`. Builds the internal effective-predecessor graph `E` over the filter-visible leaf set (ancestor-inherited + group-expanded deps, self-edges stripped, intersected with the visible set), runs Kahn topo on `E` (effective-cycle nodes flagged `cycle`), then forward/backward passes for `start`/`finish`/`slack`/`critical` (integer-exact slack===0; cycle nodes excluded from critical). Group rows get a summary entry (`start=min`, `finish=max`, `critical=any`). View-local: a predecessor filtered out of the visible set is dropped. `E` is schedule-internal and never rendered as edges.
 - `TaskGanttCanvas.tsx` / `TaskGanttRuler.tsx` / `TaskGanttBar.tsx` — the Gantt view. `TaskGanttBar` colors each bar by aggregate state (`STATE_COLORS`), overlays a diagonal hatch (one shared `<pattern>` via `GanttBarDefs`) when `assumed`, outlines critical-path bars in accent, renders summary bars as a thin lighter span with end-cap wedges, and fills effective-`cycle` bars red (never critical-styled). Selection reuses `computeHighlight` for upstream/downstream dim while the critical chain stays prominent; hover/click reuse the same tooltip/select handlers as nodes.
 - `taskGraphSelection.ts` — `Selection = string | null`, subtree-aware highlight, search, and `computeLinkedTaskIds(tasks, activeSession)` (visible tasks whose `agents` include the active session — the linked-highlight set, separate from the selection-derived `HighlightModel`)
-- `hooks/useTaskData.ts` — fetch + the optimistic edit of one task (PATCH). `done` is not optimistic: the exit gate of the project runs first, and a toast says so after 1 s
+- `hooks/useTaskData.ts` — fetch + the optimistic edit of one task (PATCH). `done` is not optimistic: the exit gate of the project runs first, and a toast says so
 
 **Supporting modules (non-component):**
 - `workspace/markdown.ts` — escapeHtml, renderMarkdown, resolveRelativePath, code highlighting, heading slugification, plus `loadMermaid()` lazy-loader (memoized dynamic import + first-use `initialize`)

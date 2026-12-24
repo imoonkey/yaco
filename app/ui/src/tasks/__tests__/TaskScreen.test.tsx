@@ -88,6 +88,26 @@ describe('keys', () => {
     expect(panel()).toBeNull()
   })
 
+  it.each(['Home', 'End', 'ArrowLeft', 'ArrowRight', ' ', 'E', '/'])('the key %j does nothing below an open menu', async (key) => {
+    await open()
+    fireEvent.doubleClick(row('a-1')!)
+    fireEvent.click(inPanel().getByText('Normal'))
+    press(key)
+    press('ArrowUp')
+    press('Enter')
+    await settle()
+    expect(patches.map(p => [p.url.split('/').at(-1), p.body])).toEqual([['a-1', { priority: 'high' }]])
+  })
+
+  it('Escape closes the panel also after a click on a check box', async () => {
+    tasks['a-1']!.acceptCriteria = ['ships']
+    await open()
+    fireEvent.doubleClick(row('a-1')!)
+    inPanel().getByRole('checkbox').focus()
+    press('Escape')
+    expect(panel()).toBeNull()
+  })
+
   it('a shortcut of the browser and a key of another part of the app do nothing here', async () => {
     await open()
     fireEvent.click(row('a')!)
@@ -186,6 +206,41 @@ describe('an update while the user reads or writes', () => {
     expect(inPanel().getByRole('status').textContent).toContain('one more')
     fireEvent.blur(input())
     expect(patches.map(p => p.body)).toEqual([{ note: 'my text' }])
+  })
+
+  it('shows the new title of another writer below the title that the user types', async () => {
+    await open()
+    fireEvent.doubleClick(row('a-2')!)
+    fireEvent.click(inPanel().getByText('Alpha two'))
+    await change({ ...TASKS, 'a-2': { ...TASKS['a-2'], title: 'Renamed' } })
+    expect(inPanel().getByRole('status').textContent).toContain('Renamed')
+  })
+
+  it('a selected task without an open panel is not kept when it leaves the filter', async () => {
+    await open()
+    fireEvent.click(screen.getByLabelText('Filter: done'))
+    fireEvent.click(row('a-2')!)
+    await change({ ...TASKS, 'a-2': { ...TASKS['a-2'], state: 'done' } })
+    press('Enter')
+    expect(panel()).toBeNull()
+  })
+
+  it('keeps the rows in place when tasks above go away and the browser limits the scroll', async () => {
+    await open()
+    const scroller = row('a')!.closest<HTMLElement>('.overflow-y-scroll')!
+    const height = () => Number(scroller.querySelector('svg')!.getAttribute('height'))
+    let top = 0
+    Object.defineProperties(scroller, {
+      clientHeight: { value: 100 },
+      scrollTop: { get: () => Math.min(top, height() - 100), set: (v: number) => { top = Math.min(v, height() - 100) } },
+    })
+    const y = () => Number(row('s')!.querySelector('rect')!.getAttribute('y')) - scroller.scrollTop
+    scroller.scrollTop = 9999
+    fireEvent.scroll(scroller)
+    const before = y()
+    const { 'b-g-1': _one, 'b-g': _two, ...rest } = TASKS
+    await change(rest)
+    expect(y()).toBe(before)
   })
 
   it('keeps the open task when it leaves the filter, but not when a filter is changed or it is gone', async () => {

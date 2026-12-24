@@ -72,10 +72,13 @@ it('done waits for the checks of the project, and says so', async () => {
   const { result } = mount()
   await settle()
   let edit!: Promise<void>
-  act(() => { edit = result.current.detail.updateTask('a', { state: 'done' }) })
-  await act(async () => { await vi.advanceTimersByTimeAsync(1_100) })
+  act(() => {
+    edit = result.current.detail.updateTask('a', { state: 'done' })
+    void result.current.detail.updateTask('a', { state: 'done' })
+  })
+  expect(fetch).toHaveBeenCalledTimes(2)
   expect(result.current.detail.tasks.get('a')?.state).toBe('ready')
   expect(loading.mock.calls[0]?.[0]).toContain('"one"')
   await act(async () => { end({ ok: true, json: async () => ({}) }); await edit })
-  expect(dismiss).toHaveBeenCalledWith('task-done:a')
+  expect(dismiss).toHaveBeenCalledWith('task-done:p/a')
 })
