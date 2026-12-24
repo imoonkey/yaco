@@ -84,36 +84,37 @@ crash_fallback() {
   printf '%s' "$cf_body" > "$cf_tmp" && mv -f "$cf_tmp" "$cf_file"
 }
 
+# True when the state file of a handle is that of THIS generation. A rename or a
+# kill can give a handle of this session to another one.
+owns_state() {
+  [ -n "$1" ] && [ -f "$sd/$1.json" ] &&
+    [ "$(sed -n "s/.*\"createdAt\":\"\([^\"]*\)\".*/\1/p" "$sd/$1.json" 2>/dev/null)" = "$created_at" ]
+}
+
+# The name that this session has now: that of its own pane while tmux has it, the
+# startup handle, or where a rename moved it. Nothing when the state is gone.
+own_name() {
+  on_pane=""
+  [ -n "$TMUX_PANE" ] && on_pane=$(tmux display-message -p -t "$TMUX_PANE" "#{session_name}" 2>/dev/null)
+  for on_name in "$on_pane" "$sn" "$(cat "$sd/.renamed-$sn" 2>/dev/null)"; do
+    owns_state "$on_name" && printf "%s" "$on_name" && return
+  done
+}
+
 trap '
   ec=$?
-  should_delete=1
-  # Only re-read session name if tmux session is still alive (rename case).
-  # Do NOT query display-message on a dead session — tmux falls back to a
-  # random other session, causing deletion of the wrong state file.
-  name="$sn"
-  if tmux has-session -t "=$sn" 2>/dev/null; then
-    cn=$(tmux display-message -p -t "=$sn" "#{session_name}" 2>/dev/null)
-    [ -n "$cn" ] && name="$cn"
-  elif [ -f "$sd/.renamed-$sn" ]; then
-    name=$(cat "$sd/.renamed-$sn")
-  fi
-  # Clean up breadcrumb regardless of how we resolved the name
+  name=$(own_name)
   rm -f "$sd/.renamed-$sn"
-  if [ -n "$name" ] && [ -f "$sd/$name.json" ]; then
-    current_created_at=$(sed -n "s/.*\"createdAt\":\"\([^\"]*\)\".*/\1/p" "$sd/$name.json")
-    if [ -n "$current_created_at" ] && [ "$current_created_at" != "$created_at" ]; then
-      should_delete=0
-    fi
-  fi
-  if [ -n "$name" ] && [ "$should_delete" = "1" ]; then
+  if [ -n "$name" ]; then
     # Clean exit (0) or an intentional kill of THIS generation deletes the state.
     # Any other non-zero exit is a crash: tombstone it (fail-closed via fallback).
     # The clean-delete branch checks a generation-matched sentinel, never bare
     # file existence, so a stale sentinel cannot erase a future crash.
     if [ "$ec" = "0" ] || kill_sentinel_matches "$name" "$created_at"; then
       rm -f "$sd/$name.json" "$sd/$name".json.*.tmp
+      # A late hook can write the state again, and so can a new session of this name.
       sleep 0.3
-      rm -f "$sd/$name.json" "$sd/$name".json.*.tmp
+      if owns_state "$name"; then rm -f "$sd/$name.json"; fi
     else
       write_exit_report "$name" "$ec" "$created_at"
       $YACO_BIN agent mark-crashed "$name" --exit "$ec" --created-at "$created_at" \

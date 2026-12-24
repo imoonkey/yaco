@@ -146,9 +146,9 @@ from `src/lib/core/paths/yaco-home.ts#agentWrapperPath()`), which sets a bash
 the state file directly.
 
 - **Sole shell artifact.** The wrapper body is shipped as a real file at `cli/scripts/agent-wrapper.sh` and installed to `${YACO_HOME}/agent-wrapper.sh`. Shell is the only stack where the EXIT trap reliably fires when the tmux pane dies abruptly, so this stays out of TypeScript by design (Shell Boundary). At runtime, `ensureHooks` refreshes the managed wrapper from the packaged copy — `<package-root>/scripts/agent-wrapper.sh`, resolved by `package-root.ts` and never by a checkout, cwd, or `$YACO_REPO_ROOT`. A missing packaged copy is a broken install and raises `INTERNAL`.
-- **Session name re-read at exit** — the EXIT trap calls `tmux display-message -p '#{session_name}'` to get the current name (which reflects any renames that occurred during the session's lifetime). Falls back to the startup-cached name when the tmux session is already gone (e.g., `tmux kill-session`).
+- **Own state found at exit** — the EXIT trap looks at three names: the one that `tmux display-message -t $TMUX_PANE` gives its own pane, the startup handle, and the target of its rename breadcrumb. It uses the first whose state file has its own `createdAt`. After a kill tmux has no pane, and after a rename a new session can have the startup handle.
 - **Rename breadcrumb** — `renameState()` writes `.renamed-<oldHandle>` in the sessions dir pointing to the new name. Write-before-delete: new state file is written before old is removed, preventing a race where GC deletes the old file between tmux rename and state rename (leaving no file). Callers pass pre-read state to avoid a re-read race with GC. Chain-safe: A→B→C updates A's breadcrumb to point to C. Cleanup: EXIT trap removes breadcrumb on exit; `deleteState()` removes breadcrumbs to/from the deleted handle; `status` GC sweeps orphans whose target file is gone.
-- **Handle-reuse guard** — the wrapper receives the session's `createdAt` and only deletes the state file if the on-disk file still belongs to the same launch. This prevents an older exiting process from deleting a newer session that quickly reused the same default handle.
+- **Handle-reuse guard** — the wrapper receives the session's `createdAt` and deletes or tombstones only a state file that has it, also at the second look 0.3 s after a delete. A new session can take the handle at any moment.
 - **Exit-code branch (fail-closed crash contract)** — the trap captures `ec=$?` first. exit 0 (or a generation-matching `.killing` sentinel → intentional kill) deletes the state file; a non-zero agent exit instead tombstones it as `crashed`+`exitCode` via `"$YACO_BIN" agent mark-crashed` (absolute path exported at start), with an inline `crash_fallback` shell rewrite when the binary can't run. -> See: [state-contract.md](state-contract.md#crash-contract-fail-closed-crashed-tombstone).
 - **Primary cleanup mechanism** — the only code path that deletes (or crash-tombstones) state files on session end.
 - **Essential for Codex** (which lacks `SessionEnd` hook) and Claude crash scenarios.
@@ -377,7 +377,7 @@ All tmux `-t` targets use the `=` prefix for exact name lookup, preventing cross
 - **`sessionTarget(handle)`** = `"=${handle}"` — for commands that accept `target-session` (`has-session`, `kill-session`, `rename-session`, `list-panes`)
 - **`paneTarget(handle)`** = `"=${handle}:"` — for commands that accept `target-pane` (`set-option`, `set`, `send-keys`, `capture-pane`). The trailing colon is required because tmux parses bare `"=name"` differently in pane-target context (it fails to resolve the session).
 
-The shell wrapper (`agent-wrapper.sh`) only uses `has-session` and `display-message` with `"=$sn"` which are session-target commands. Enforced by source-scan tests in `test/tmux.test.ts` and `test/agent-wrapper.test.ts`.
+The shell wrapper (`agent-wrapper.sh`) targets its own pane through `$TMUX_PANE`. Enforced for `tmux.ts` by source-scan tests in `test/tmux.test.ts`.
 
 -> See: [src/lib/core/agent/tmux.ts](../../../cli/src/lib/core/agent/tmux.ts)
 

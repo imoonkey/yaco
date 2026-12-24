@@ -28,11 +28,6 @@ describe("agent-wrapper.sh content", () => {
     expect(WRAPPER_SCRIPT).not.toContain('$HOME/.multmux/sessions');
   });
 
-  it("uses tmux exact-match syntax (=) to prevent prefix matching", () => {
-    expect(WRAPPER_SCRIPT).toContain('has-session -t "=$sn"');
-    expect(WRAPPER_SCRIPT).toContain('display-message -p -t "=$sn"');
-  });
-
   it("sets up EXIT trap that deletes state file", () => {
     expect(WRAPPER_SCRIPT).toContain("trap");
     expect(WRAPPER_SCRIPT).toContain("EXIT");
@@ -209,6 +204,25 @@ describe("agent-wrapper.sh execution", () => {
     expect(readFileSync(stateFile, "utf-8")).toContain('"createdAt":"2026-04-10T00:00:01.000Z"');
   });
 
+  it("does not delete the state of a session that takes the handle right after a kill", () => {
+    const fakeHome = join(tmpDir, "fakehome");
+    const fakeSessionsDir = join(fakeHome, ".yaco", "sessions");
+    mkdirSync(fakeSessionsDir, { recursive: true });
+    const stateFile = join(fakeSessionsDir, "test.json");
+    writeFileSync(stateFile, `{"status":"idle","sessionId":"","createdAt":"${createdAt}"}`);
+    const newer = '{"status":"starting","sessionId":"","createdAt":"2026-04-10T00:00:01.000Z"}';
+    // The pause before the second look is when the new session writes its state.
+    writeFileSync(join(mockBinDir, "sleep"), `#!/bin/bash\necho '${newer}' > "${stateFile}"\n`, { mode: 0o755 });
+
+    execSync(`bash ${WRAPPER_PATH} test ${createdAt} true`, {
+      encoding: "utf-8",
+      env: defaultChildEnv(fakeHome),
+      timeout: 5000,
+    });
+
+    expect(readFileSync(stateFile, "utf-8").trim()).toBe(newer);
+  });
+
   it("honors YACO_AGENT_SESSIONS_DIR override (wins over YACO_HOME and default)", () => {
     const fakeHome = join(tmpDir, "fakehome-override");
     const decoyDir = join(fakeHome, ".yaco", "sessions");
@@ -328,6 +342,24 @@ describe("agent-wrapper.sh crash contract", () => {
     expect(existsSync(markFile)).toBe(true);
     const recorded = readFileSync(markFile, "utf-8").trim();
     expect(recorded).toBe(`agent mark-crashed test --exit 7 --created-at ${createdAt}`);
+  });
+
+  it("tombstones a renamed session whose old handle a new session has", () => {
+    const newer = '{"handle":"test","status":"idle","createdAt":"2026-04-10T00:00:01.000Z"}';
+    writeStateFile(newer);
+    const renamed = join(sessionsDir, "moved.json");
+    writeFileSync(renamed, `{"handle":"moved","status":"idle","sessionId":"","createdAt":"${createdAt}"}`);
+    // Like tmux: the pane has the new name, and the old name is that of the new session.
+    writeFileSync(
+      join(mockBinDir, "tmux"),
+      '#!/bin/bash\nif [ "$1" = "display-message" ]; then [ "$4" = "%7" ] && echo moved || echo test; fi\n',
+      { mode: 0o755 },
+    );
+
+    runWrapper(3, "/nonexistent/yaco", { TMUX_PANE: "%7" });
+
+    expect(JSON.parse(readFileSync(renamed, "utf-8"))).toMatchObject({ status: "crashed", exitCode: 3 });
+    expect(readFileSync(stateFile(), "utf-8")).toBe(newer);
   });
 
   it("fail-closed fallback tombstones a valid crashed state when mark-crashed cannot run", () => {

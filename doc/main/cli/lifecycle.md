@@ -87,8 +87,9 @@ stateDiagram-v2
 
     note right of dying
         wrapper on EXIT (ec=$?):
-        1. resolve current name (tmux query / breadcrumb)
-        2. compare createdAt
+        1. find the state file with its own createdAt
+           (pane name / startup handle / breadcrumb)
+        2. none → nothing to do
         3. exit 0 OR matching kill sentinel → delete on match
         4. non-zero, no matching sentinel → mark-crashed
            (inline crash_fallback if YACO_BIN can't run)
@@ -365,27 +366,18 @@ sequenceDiagram
 
     Note over W: Agent process exits → EXIT trap fires
 
-    W->>W: name = $sn (startup handle)
-
-    alt tmux session still alive (rename case)
-        W->>W: name = tmux display-message → current session name
-    else tmux dead + breadcrumb exists
-        W->>W: name = cat .renamed-$sn
-    end
-
+    W->>W: names = name of own pane in tmux, $sn (startup handle), target of .renamed-$sn
+    W->>S: read createdAt from each state file
     W->>W: rm -f .renamed-$sn (cleanup breadcrumb)
 
-    alt state file exists
-        W->>S: read createdAt from file
-        alt createdAt == startup createdAt
-            W->>S: rm -f state file (belongs to my session)
-            W->>W: sleep 0.3
-            W->>S: rm -f state file (double-rm to guard against hook race)
-        else createdAt != startup createdAt
-            Note over W: do not delete (new session reused handle)
-        end
-    else state file missing
-        Note over W: already cleaned by kill, nothing to do
+    alt one has createdAt == startup createdAt, and exit 0 or matching kill sentinel
+        W->>S: rm -f state file
+        W->>W: sleep 0.3
+        W->>S: rm -f state file, if a late hook wrote it again (createdAt still matches)
+    else one has it, and any other exit
+        W->>S: exit report + crash tombstone
+    else none has it
+        Note over W: killed already, or a new session has the handle: nothing to do
     end
 ```
 
