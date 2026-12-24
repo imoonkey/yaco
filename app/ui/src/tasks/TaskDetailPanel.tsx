@@ -620,7 +620,7 @@ export function TaskDetailPanel({
       ref={panelRef}
       role="complementary"
       aria-label="Task details"
-      className="absolute top-0 right-0 bottom-0 z-20 flex flex-col shadow-lg"
+      className="absolute top-9 right-0 bottom-0 z-20 flex flex-col shadow-lg"
       style={{
         width,
         maxWidth: 'calc(100% - 48px)',

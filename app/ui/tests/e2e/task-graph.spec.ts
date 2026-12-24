@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
-import { createFixtureProject, type FixtureProject } from './helpers/workspace'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createFixtureProject, openFileViaSearch, type FixtureProject } from './helpers/workspace'
 
 // V1 task workspace: a single stacked graph workspace. No Board/List/Archive
 // panels, no milestone columns, no horizontal pan/zoom canvas — roots stack
@@ -623,6 +625,56 @@ test.describe('Task workspace (V1 stacked graph)', () => {
     expect(resizedSvg).toBeTruthy()
     expect(afterPanel!.width).toBeGreaterThan(beforePanel!.width + 80)
     expect(Math.abs(resizedSvg!.width - beforeSvg!.width)).toBeLessThan(8)
+  })
+
+  test('the search stays in reach beside the open detail panel, and goes to the archive', async ({ page }) => {
+    await openTaskGraph(page)
+    await nodeById(page, 'zeta-task').dblclick()
+    const panel = page.getByRole('complementary', { name: 'Task details' })
+    await expect(panel).toBeVisible()
+
+    const search = page.locator('input[placeholder="Search tasks..."]')
+    await search.click()
+    await search.fill('Delta Cleanup')
+    await search.press('Enter')
+    await expect(nodeById(page, 'delta-cleanup')).toHaveAttribute('data-selected', 'true')
+    await expect(nodeById(page, 'delta-cleanup')).toBeInViewport()
+    await expect(panel).toContainText('Delta Cleanup')
+  })
+
+  test('an open state menu keeps its keys: the task that the user sees is the one that changes', async ({ page }) => {
+    await openTaskGraph(page)
+    await nodeById(page, 'zeta-task').dblclick()
+    const panel = page.getByRole('complementary', { name: 'Task details' })
+    await panel.getByText('Ready', { exact: true }).click()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('g[aria-label="Task: Zeta Task, status: running"]')).toBeVisible({ timeout: 10_000 })
+    await expect(panel).toContainText('Zeta Task')
+  })
+
+  test('new tasks above the view do not move it, and the tab comes back at the same place', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 420 })
+    await openTaskGraph(page)
+    const scroller = ganttScroll(page)
+    await nodeById(page, 'gamma-research').dblclick()
+    await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight })
+    const y = async () => (await nodeById(page, 'gamma-research').boundingBox())!.y
+    const before = await y()
+    const scrollBefore = await scroller.evaluate((el) => el.scrollTop)
+
+    const added = Object.fromEntries([1, 2, 3].map(i => [`alpha-new-${i}`, t('alpha-root', 'active', `Alpha New ${i}`)]))
+    writeFileSync(join(fixture.path, '.yaco/plan/tasks/tasks.json'), JSON.stringify({ ...TASK_GRAPH, ...added }))
+    await expect(nodeById(page, 'alpha-new-3')).toBeAttached({ timeout: 10_000 })
+    expect(Math.abs(await y() - before)).toBeLessThan(2)
+    const scroll = await scroller.evaluate((el) => el.scrollTop)
+    expect(scroll).toBeGreaterThan(scrollBefore)
+
+    await openFileViaSearch(page, 'README.md')
+    await expect(taskNodes(page)).toHaveCount(0)
+    await page.locator('[data-testid="group-tab"][data-tab-kind="tasks"]').click()
+    await expect(page.getByRole('complementary', { name: 'Task details' })).toContainText('Gamma Research')
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBe(scroll)
   })
 
   test('search highlights matches and Enter selects without opening the detail panel', async ({ page }) => {
