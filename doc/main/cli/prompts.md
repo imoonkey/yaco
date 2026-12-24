@@ -25,7 +25,7 @@ flowchart LR
 | `PermissionRequest` of a question tool | none: its `PreToolUse` opened the record |
 | `PermissionRequest` of the same call (tool and `command`, `file_path` or input) | `open`, with the input of this event |
 | `PreToolUse` or `PermissionRequest` of another call while one is open | a **marker**: open, for Terminal only, and no hook of a call removes it |
-| `PermissionRequest` with no record of its call | a marker that is `early`: the `PreToolUse` of the same call makes a normal record of it, and the hook of another call, or the end of this one, an ordinary marker |
+| `PermissionRequest` with no record of its call | a marker that is `early`: the `PreToolUse` of the same call makes a normal record of it, and the hook of another call, or the end of any, an ordinary marker |
 | `PostToolUse`, `PostToolUseFailure` | removed when the `tool_use_id` is equal |
 | `UserPromptSubmit`, `Stop`, `StopFailure` of the main agent | its record is removed; a `Stop` that waited while a new call came does nothing |
 | `SessionStart` that the session accepts | all are removed |
@@ -48,7 +48,7 @@ Claude does not wait for its hooks. In 2 of 10 recorded permissions the `Permiss
 | Last key | "enter to select / submit / confirm" | "enter to submit answer", or "submit all" for the last of several |
 | Without an answer | waits | goes on after 2 minutes; the title counts the last one down, cut off on a narrow pane |
 
-Text is compared row by row, in display columns: a Chinese character or an emoji takes two. Only at the end of a row that has no room can the TUI have dropped one space, moved it to the next row, or cut a word. The comparison covers the question, all labels and descriptions, the headers and single or multi select.
+Text is compared row by row, in display columns: a Chinese character or an emoji takes two. Only at the end of a row that has no room can the TUI have dropped spaces, moved some to the next row, or cut a word. The comparison covers the question, all labels and descriptions, the headers and single or multi select.
 
 ## Permissions
 
@@ -62,8 +62,8 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 | Row that allows once | exactly "Yes" | exactly "Yes, proceed (y)" |
 
 - The whole command and its description must be equal, space by space. When the pane is too small, the TUI hides a part and the dialog does not match.
-- An edit matches when the old text is once in the shown old side, and that side with the new text in its place is the shown new side. A line of a file that wraps does not match.
-- Each row between the first and the last must start with "Yes, and", and in Codex must not name `y` or `esc`. Those rows get no key.
+- An edit matches when the old text is at one place only in the shown old side, and that side with the new text in its place is the shown new side. A line of a file that wraps does not match.
+- Each row between the first and the last must start with "Yes, and", and in Codex must not name `(y)` or `(esc)`. Those rows get no key. The title of Codex must be there once: a command can have the words of a dialog in it.
 - Claude puts a bar before a command of several lines, but not before one line that wraps. So a wrap is not taken for a line break.
 - The view has `background` and `timeoutMs` of the call, and Chat shows them: the dialog does not.
 - A warning of Claude between the command and the question ("A variable in this command can't be checked before it runs") is not compared. The view gives it as `note`, and Chat shows it.
@@ -113,4 +113,4 @@ A permission takes one key: `1` (Claude) or `y` (Codex) allows once, and Escape 
 
 - Between the last look and the key are 10-25 ms, up to the 100 ms limit. When a person answers in the terminal in that time and another dialog opens, the key goes there. `1` and `y` then allow that request once.
 - The proof of a decision does not say who pressed the key: when somebody in the terminal decides in the same moment, Chat reports its own decision, and the log has the real one.
-- A text with two spaces exactly where a row ends is not recognized: `partial`.
+- Two texts that differ only in the spaces, or in a line break, where a full row ends look equal. With two open records both then match, so no key goes out. It matters only when the hook of the shown one was lost.

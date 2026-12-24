@@ -99,7 +99,7 @@ function readRows(lines: string[], start: RegExp, indent: number): string[] | nu
  *  a key for each: no other row can have the key of the first or the last. */
 const isKnown = (rows: string[] | null, yes: string, no: string) =>
   rows !== null && rows.length >= 2 && rows[0] === yes && rows.at(-1) === no
-  && rows.slice(1, -1).every((row) => row.startsWith("Yes, and ") && !/\((y|esc)\)$/.test(row));
+  && rows.slice(1, -1).every((row) => row.startsWith("Yes, and ") && !/\((y|esc)\)/.test(row));
 
 // --- Claude -------------------------------------------------------------------
 
@@ -214,7 +214,8 @@ const CODEX_HIDDEN_PART = /^\[… \d+ lines\]/;
 function readCodex(lines: string[], rawLines: string[]): PermissionDialog | null {
   const rowsStart = lines.findLastIndex((line) => CODEX_ROW.exec(line)?.[2] === "1");
   const start = lines.slice(0, Math.max(rowsStart, 0)).findLastIndex((line) => line.startsWith(CODEX_TITLE_START));
-  if (start === -1) return null;
+  // A command can have the words of a dialog in it: then it is not known where this one starts.
+  if (start === -1 || lines.filter((line) => line.startsWith(CODEX_TITLE_START)).length > 1) return null;
   const below = lines.slice(rowsStart);
   const footerStart = below.findIndex((line) => /^ {2}Press /.test(line));
   const rows = readRows(trimBlank(below.slice(0, Math.max(footerStart, 0))), CODEX_ROW, 5);
@@ -268,6 +269,8 @@ export function showsPermission(
   if (shown.kind === "command" || permission.kind === "command" || resolve(cwd, shown.path) !== permission.path) return false;
   if (shown.kind === "write") return permission.kind === "write" && shown.content === permission.content.replace(/\n$/, "");
   if (permission.kind !== "edit") return false;
-  const [left, right, ...more] = shown.before.split(permission.before);
-  return right !== undefined && more.length === 0 && left + permission.after + right === shown.after;
+  const { before, after } = shown;
+  const at = before.indexOf(permission.before);
+  return at !== -1 && at === before.lastIndexOf(permission.before)
+    && before.slice(0, at) + permission.after + before.slice(at + permission.before.length) === after;
 }

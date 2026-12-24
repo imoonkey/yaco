@@ -20,7 +20,7 @@ export function displayWidth(text: string): number {
 }
 
 /** True when these rows are exactly `text`. At the end of a row the TUI can have dropped
- *  one space, or moved it to the next row, but only where the next word did not fit, or cut
+ *  spaces, or moved some to the next row, but only where the next word did not fit, or cut
  *  a word, but only where the row was full or after a hyphen. */
 export function showsText({ rows, limit }: Wrapped, text: string): boolean {
   let rest = text;
@@ -32,12 +32,13 @@ export function showsText({ rows, limit }: Wrapped, text: string): boolean {
       rest = rest.slice(1);
       continue;
     }
-    const gap = rest.startsWith(" ") ? 1 : 0;
+    const gap = /^ */.exec(rest)![0].length;
     const word = /^\S+/.exec(rest.slice(gap))?.[0];
     if (!word) return false;
-    const next = gap === 1 || row.endsWith("-") ? word : [...word][0]!;
+    const next = gap > 0 || row.endsWith("-") ? word : [...word][0]!;
     if (displayWidth(row) + gap + displayWidth(next) <= limit) return false;
-    if (!rows[i + 1]!.startsWith(" ")) rest = rest.slice(gap);
+    const moved = /^ */.exec(rows[i + 1]!)![0].length;
+    rest = rest.slice(Math.max(gap - moved, 0));
   }
   return rest === "";
 }

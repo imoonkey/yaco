@@ -104,7 +104,7 @@ describe("a recorded screen", () => {
   });
 
   it("Codex: another row with the key of the first or the last one is not known", () => {
-    for (const key of ["(y)", "(esc)"]) {
+    for (const key of ["(y)", "(esc)", "(y) for this session"]) {
       const changed = screen("codex-perm-sub-wide").replace(/^(.*2\. Yes, and.*)$/m, (row) => row.replace(/\((\S*?)p(\S*?)\)/, key));
       expect(changed).not.toBe(screen("codex-perm-sub-wide"));
       expect(readPermission(changed, "codex"), key).toBeNull();
@@ -212,6 +212,12 @@ describe("a file of Claude", () => {
       const twice = new FakePermission("claude", { kind: "edit", path: "/tmp/w.txt", before: "a\na", after });
       expect(matches(twice, { input: { file_path: "/tmp/w.txt", old_string: "a", new_string: "b" } }), after).toBe(false);
     }
+  });
+
+  it("text that is there two times in itself is not certain", () => {
+    const tui = new FakePermission("claude", { kind: "edit", path: "/tmp/w.txt", before: "aaa", after: "ba" });
+    expect(matches(tui)).toBe(true);
+    expect(matches(tui, { input: { file_path: "/tmp/w.txt", old_string: "aa", new_string: "b" } })).toBe(false);
   });
 
   it("a line that wraps needs Terminal", () => {

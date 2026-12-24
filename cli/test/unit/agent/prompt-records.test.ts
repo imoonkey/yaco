@@ -138,7 +138,8 @@ describe("the event table", () => {
   it.each([
     ["the PreToolUse of another call", [pre("ls", "2")]],
     ["another request before its own PreToolUse", [ask("echo a"), pre("echo a", "1")]],
-    ["the end of its call", [{ ...post("1"), tool_input: { command: "echo a" } }]],
+    ["the end of its call", [post("1")]],
+    ["its failure", [{ ...post("1"), hook_event_name: "PostToolUseFailure" }]],
   ])("a PermissionRequest that comes first and then %s leaves a marker", async (_, events) => {
     await fire(ask("echo a"));
     for (const event of events) await fire(event);
