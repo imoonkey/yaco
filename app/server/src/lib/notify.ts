@@ -18,13 +18,19 @@ export function broadcastChange(channel: ChangeChannel): void {
   send(channel, '')
 }
 
+let lastAttention = ''
+
 /** Push the projected attention snapshot to all SSE clients (hidden-safe — the
  *  client handles `attention` directly, not via the document-hidden polling
  *  path). Parallels `dispatch`'s `notification` push; the `/stream` endpoint
  *  passes any (event, data) through, so no endpoint change is needed. Sends the
- *  first feed page, never the whole Recent history. */
+ *  first feed page, never the whole Recent history, and only when it differs from
+ *  the last push or a client joined since. */
 export function broadcastAttention(snapshot: AttentionSnapshot): void {
-  send('attention', JSON.stringify(feedPage(snapshot)))
+  const page = JSON.stringify(feedPage(snapshot))
+  if (page === lastAttention) return
+  lastAttention = page
+  send('attention', page)
 }
 
 /** Tell the chats of `handle` that there is something new to read. No content: the
@@ -40,6 +46,7 @@ export function emitRefresh(channel: string): void {
 
 export function addSSEClient(writer: SSEWriter): void {
   sseClients.add(writer)
+  lastAttention = ''
 }
 
 export function removeSSEClient(writer: SSEWriter): void {

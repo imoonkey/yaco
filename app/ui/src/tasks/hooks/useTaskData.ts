@@ -1,11 +1,13 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { useSSERefresh } from '../../hooks/useSSE'
+import { useState, useCallback, useMemo } from 'react'
+import { usePolling } from '../../hooks/useApi'
 import { ApiError } from '../../lib/apiError'
+import { fetchTasks } from '../fetchTasks'
 import { normalizeTask, normalizeTaskMap, type TaskV2, type RawTaskV2 } from '../model/taskModel'
 import { toast } from 'sonner'
 
 const API = '/api'
 const POLL_INTERVAL = 60_000
+const NO_TASKS = new Map<string, TaskV2>()
 
 export type TaskMutations = {
   updateTask: (id: string, patch: Partial<RawTaskV2>) => Promise<void>
@@ -32,46 +34,20 @@ async function fetchApi<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function useTaskData(projectName: string): UseTaskDataResult {
-  const [tasks, setTasks] = useState<Map<string, TaskV2>>(new Map())
-  const [error, setError] = useState<Error | null>(null)
-  const [loading, setLoading] = useState(true)
-  const initialLoad = useRef(true)
-  const [tick, setTick] = useState(0)
-
-  const refresh = useCallback(() => setTick(t => t + 1), [])
+  const fetcher = useCallback(async (signal: AbortSignal) => ({ projectName, ...await fetchTasks(projectName, signal) }), [projectName])
   // 'tasks' fires only on plan/tasks writes (not every file change), so the task
   // payload isn't refetched on unrelated edits — same channel as useTaskGraph.
-  useSSERefresh('tasks', refresh)
+  const { data, error, loading, refresh } = usePolling(fetcher, POLL_INTERVAL, 'tasks')
+  const loaded = useMemo(() => (data?.projectName === projectName ? normalizeTaskMap(data.tasks) : NO_TASKS), [data, projectName])
 
-  useEffect(() => {
-    let cancelled = false
-
-    const load = async () => {
-      if (initialLoad.current) {
-        setLoading(true)
-        initialLoad.current = false
-      }
-      try {
-        const res = await fetchApi<{ tasks: Record<string, RawTaskV2> }>(
-          `/tasks/${encodeURIComponent(projectName)}`
-        )
-        if (!cancelled) {
-          setTasks(normalizeTaskMap(res.tasks))
-          setError(null)
-          setLoading(false)
-        }
-      } catch (e) {
-        if (!cancelled) {
-          setError(e instanceof Error ? e : new Error(String(e)))
-          setLoading(false)
-        }
-      }
-    }
-
-    void load()
-    const id = setInterval(load, POLL_INTERVAL)
-    return () => { cancelled = true; clearInterval(id) }
-  }, [projectName, tick])
+  // Optimistic edits: they show until an answer with other content comes, or an edit fails.
+  const [edited, setEdited] = useState<{ of: Map<string, TaskV2>; tasks: Map<string, TaskV2> } | null>(null)
+  const tasks = edited?.of === loaded ? edited.tasks : loaded
+  const setTasks = useCallback((next: Map<string, TaskV2>) => setEdited({ of: loaded, tasks: next }), [loaded])
+  const revert = useCallback(() => {
+    setEdited(null)
+    void refresh()
+  }, [refresh])
 
   const base = `/tasks/${encodeURIComponent(projectName)}`
 
@@ -88,10 +64,10 @@ export function useTaskData(projectName: string): UseTaskDataResult {
         body: JSON.stringify(patch),
       })
     } catch (e) {
-      refresh()
+      revert()
       toast.error(e instanceof Error ? e.message : 'Failed to update task')
     }
-  }, [tasks, base, refresh])
+  }, [tasks, setTasks, base, revert])
 
   const createTask = useCallback(async (id: string, task: RawTaskV2) => {
     setTasks(new Map(tasks).set(id, normalizeTask(id, task)))
@@ -102,10 +78,10 @@ export function useTaskData(projectName: string): UseTaskDataResult {
         body: JSON.stringify(task),
       })
     } catch (e) {
-      refresh()
+      revert()
       toast.error(e instanceof Error ? e.message : 'Failed to create task')
     }
-  }, [tasks, base, refresh])
+  }, [tasks, setTasks, base, revert])
 
   const deleteTask = useCallback(async (id: string) => {
     const next = new Map(tasks)
@@ -114,10 +90,10 @@ export function useTaskData(projectName: string): UseTaskDataResult {
     try {
       await fetchApi(`${base}/${encodeURIComponent(id)}`, { method: 'DELETE' })
     } catch (e) {
-      refresh()
+      revert()
       toast.error(e instanceof Error ? e.message : 'Failed to delete task')
     }
-  }, [tasks, base, refresh])
+  }, [tasks, setTasks, base, revert])
 
   const bulkUpdate = useCallback(async (ids: string[], patch: Partial<RawTaskV2>) => {
     const next = new Map(tasks)
@@ -136,10 +112,10 @@ export function useTaskData(projectName: string): UseTaskDataResult {
         body: JSON.stringify({ ids, patch }),
       })
     } catch (e) {
-      refresh()
+      revert()
       toast.error(e instanceof Error ? e.message : 'Failed to bulk update tasks')
     }
-  }, [tasks, base, refresh])
+  }, [tasks, setTasks, base, revert])
 
   return {
     tasks,
