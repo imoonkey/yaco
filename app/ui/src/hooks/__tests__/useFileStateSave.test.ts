@@ -100,7 +100,7 @@ describe('useFileState save', () => {
       await act(() => vi.advanceTimersByTimeAsync(0))
       act(() => { result.current.updateDraft('a.ts', 'mine') })
       act(() => { void result.current.save('a.ts', 'mine') })
-      return { disk, puts, error, file: () => result.current.files['a.ts']! }
+      return { disk, puts, error, file: () => result.current.files['a.ts']!, edit: (text: string) => act(() => { result.current.updateDraft('a.ts', text) }), save: () => result.current.save('a.ts', 'mine') }
     }
     beforeEach(() => { vi.useFakeTimers() })
     afterEach(() => { vi.useRealTimers() })
@@ -120,6 +120,35 @@ describe('useFileState save', () => {
       await act(() => vi.advanceTimersByTimeAsync(45_000))
       expect(file()).toMatchObject({ status: 'clean', draft: null, baseRevision: 11 })
       expect(error).not.toHaveBeenCalled()
+    })
+
+    it('says nothing when the user typed on after the disk showed the saved text', async () => {
+      const { disk, error, file, edit } = await openWithHungSaves()
+      Object.assign(disk, { content: 'mine', revision: 11 })
+      await act(async () => { refetch(); await vi.advanceTimersByTimeAsync(0) })
+      edit('mine, more')
+      await act(() => vi.advanceTimersByTimeAsync(45_000))
+      expect(file()).toMatchObject({ status: 'dirty', draft: 'mine, more', baseRevision: 11 })
+      expect(error).not.toHaveBeenCalled()
+    })
+
+    it('takes its message away when a later read shows the saved text', async () => {
+      const dismiss = vi.spyOn(toast, 'dismiss').mockReset()
+      const { disk, file } = await openWithHungSaves()
+      await act(() => vi.advanceTimersByTimeAsync(45_000))
+      Object.assign(disk, { content: 'mine', revision: 11 })
+      await act(async () => { refetch(); await vi.advanceTimersByTimeAsync(0) })
+      expect(file().status).toBe('clean')
+      expect(dismiss).toHaveBeenCalledWith('save:a.ts')
+    })
+
+    it('takes its message away when a later save works', async () => {
+      const dismiss = vi.spyOn(toast, 'dismiss').mockReset()
+      const { save } = await openWithHungSaves()
+      await act(() => vi.advanceTimersByTimeAsync(45_000))
+      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ revision: 12 }) })))
+      await act(() => save())
+      expect(dismiss).toHaveBeenCalledWith('save:a.ts')
     })
   })
 

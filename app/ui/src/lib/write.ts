@@ -3,7 +3,8 @@
 import { toast } from 'sonner'
 import { assertOk, ApiError, errorText } from './apiError'
 
-/** The server ends its own work on an ordinary write after at most 30 s. */
+/** Longer than each time limit of the server for an ordinary write. The delete of a very
+ *  large folder has none there. */
 export const WRITE_LIMIT_MS = 40_000
 
 export class NoAnswerError extends Error {
@@ -12,6 +13,9 @@ export class NoAnswerError extends Error {
     this.name = 'NoAnswerError'
   }
 }
+
+/** A proxy in front of the server lost it. An error of the server itself has a reason. */
+const isFromProxy = ({ status, body }: ApiError) => status >= 502 && status <= 504 && typeof body.error !== 'string'
 
 /** Send a write and read its answer. `body` is an image or goes as JSON. */
 export async function write<T>(
@@ -30,7 +34,7 @@ export async function write<T>(
     await assertOk(res)
     return { status: res.status, data: (res.status === 204 ? undefined : await res.json()) as T }
   } catch (e) {
-    if (e instanceof ApiError) throw e
+    if (e instanceof ApiError && !isFromProxy(e)) throw e
     console.warn(`[write] ${method} ${url}:`, e)
     throw new NoAnswerError()
   } finally {

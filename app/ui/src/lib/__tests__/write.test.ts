@@ -28,6 +28,13 @@ it('has the same error for a connection that is lost', async () => {
   await expect(write('POST', '/api/x')).rejects.toBeInstanceOf(NoAnswerError)
 })
 
+it('has the same error for a proxy that lost the server, and not for the server itself', async () => {
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response('', { status: 502 })))
+  await expect(write('POST', '/api/x')).rejects.toBeInstanceOf(NoAnswerError)
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response('{"error":"no rg"}', { status: 503 })))
+  await expect(write('POST', '/api/x')).rejects.toEqual(new ApiError(503, { error: 'no rg' }))
+})
+
 it('keeps the reason of a refusal', async () => {
   vi.stubGlobal('fetch', () => Promise.resolve(new Response('{"error":"taken"}', { status: 409 })))
   await expect(write('POST', '/api/x')).rejects.toEqual(new ApiError(409, { error: 'taken' }))
