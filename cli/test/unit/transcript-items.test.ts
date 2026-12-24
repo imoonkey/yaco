@@ -236,6 +236,43 @@ describe("claude records", () => {
     expect(claude({ ...boundary, isMeta: true })).toEqual(notice);
   });
 
+  describe("the place in the tree", () => {
+    const link = (entry: object) => {
+      const { id, parentId } = parseClaudeLine(JSON.stringify({ uuid: "u", parentUuid: "p", ...entry }));
+      return { id, parentId };
+    };
+    const result = { type: "tool_result", tool_use_id: "t", content: "ok" };
+
+    it.each([
+      ["prompt", { type: "user", message: { content: "hi" } }],
+      ["line of the TUI", { type: "system", subtype: "informational", content: "" }],
+      ["attachment", { type: "attachment", attachment: { type: "session_cron_carry" } }],
+      ["compaction", { type: "system", subtype: "compact_boundary", parentUuid: null, logicalParentUuid: "p" }],
+    ])("%s: it can leave a branch", (_name, entry) => {
+      expect(link(entry)).toEqual({ id: "u", parentId: "p" });
+    });
+    it.each([
+      ["tool result, because parallel ones share parents", { type: "user", message: { content: [result] } }],
+      ["tool result with text", { type: "user", message: { content: [result, { type: "text", text: "no" }] } }],
+      ["reply", { type: "assistant", message: { content: [] } }],
+      ["first record", { type: "user", parentUuid: null, message: { content: "hi" } }],
+    ])("%s: it cannot", (_name, entry) => {
+      expect(link(entry)).toEqual({ id: "u", parentId: undefined });
+    });
+    it("the prompt that starts the first turn", () => {
+      const starts = (promptIndex: number, turnIndex: number, extra = {}) => parseClaudeLine(JSON.stringify({
+        type: "user", uuid: "u", turnPosition: { promptIndex, turnIndex }, message: { content: "hi" }, ...extra,
+      })).startsFirstTurn;
+      expect(starts(1, 1)).toBe(true);
+      expect(starts(2, 2)).toBeUndefined();
+      expect(starts(1, 2)).toBeUndefined(); // A message or notice within the first prompt.
+      expect(starts(1, 1, { isCompactSummary: true })).toBeUndefined();
+    });
+    it("none for a record of a sub-agent", () => {
+      expect(link({ type: "user", isSidechain: true, message: { content: "hi" } })).toEqual({ id: undefined, parentId: undefined });
+    });
+  });
+
   it("nothing from other, malformed and surprising records", () => {
     expect(claude({ type: "attachment", attachment: { type: "environment" } })).toEqual([]);
     expect(claude({ type: "system", subtype: "stop_hook_summary", hookCount: 1 })).toEqual([]);
@@ -243,6 +280,20 @@ describe("claude records", () => {
     for (const line of ["", "{not json", "null", "[]", '{"type":"assistant","message":{"content":[null]}}']) {
       expect(parseClaudeLine(line).contents).toEqual([]);
     }
+  });
+});
+
+describe("where the agent worked", () => {
+  it("claude: on what the agent wrote", () => {
+    const cwd = (type: string) => parseClaudeLine(JSON.stringify({ type, uuid: "u", cwd: "/r/a", message: { content: [] } })).cwd;
+    expect([cwd("assistant"), cwd("user")]).toEqual(["/r/a", undefined]);
+  });
+  it("codex: on a command, as a path or a URL", () => {
+    const cwd = (item: object) => parseCodexLine(JSON.stringify({ type: "event_msg", payload: { type: "item_completed", item } })).cwd;
+    expect(cwd({ type: "CommandExecution", id: "c", command: ["ls"], cwd: "file:///r/a%20b" })).toBe("/r/a b");
+    expect(cwd({ type: "CommandExecution", id: "c", command: ["ls"], cwd: "/r/a" })).toBe("/r/a");
+    expect(cwd({ type: "AgentMessage", content: [] })).toBeNull();
+    expect(cwd({ type: "UserMessage", content: [] })).toBeUndefined();
   });
 });
 

@@ -43,7 +43,21 @@ interface ResultFacts {
   durationMs?: number;
 }
 
-export interface LineContent {
+/** What a record says about its place: in a log that is a tree, and on the disk. */
+export interface LineLink {
+  id?: string;
+  /** The id of the record that it follows. Absent when it cannot leave a branch: parallel
+   *  tool results share parents too, and all of them are in the conversation. */
+  parentId?: string;
+  /** It is the prompt that starts the first turn. After a rewind to that prompt the log
+   *  names the last record as the parent of the new one, as if nothing was left. */
+  startsFirstTurn?: true;
+  /** Absolute: where the agent worked. Null for a text that does not say it: that is
+   *  where the last command before it ran. */
+  cwd?: string | null;
+}
+
+export interface LineContent extends LineLink {
   ts: string | null;
   contents: ChatContent[];
 }
@@ -58,12 +72,12 @@ const COMPACTED: ChatContent = { kind: "notice", text: "Conversation compacted" 
  *  inside `lineParser`, which turns it into "no items". */
 type Json = any;
 
-function lineParser(contentsOf: (entry: Json) => ChatContent[]): LineParser {
+function lineParser(contentsOf: (entry: Json) => ChatContent[], linkOf: (entry: Json) => LineLink = () => ({})): LineParser {
   return (line) => {
     try {
       const entry = JSON.parse(line);
       const ts = typeof entry.timestamp === "string" ? entry.timestamp : null;
-      return { ts, contents: contentsOf(entry) };
+      return { ts, ...linkOf(entry), contents: contentsOf(entry) };
     } catch {
       return { ts: null, contents: [] };
     }
@@ -277,6 +291,22 @@ function claudeSystem(e: Json): ChatContent[] {
   }
 }
 
+function claudeLink(e: Json): LineLink {
+  if (e.isSidechain || typeof e.uuid !== "string") return {};
+  if (e.type === "assistant") return { id: e.uuid, ...(typeof e.cwd === "string" && { cwd: e.cwd }) };
+  const content = e.message?.content;
+  const canLeave = e.type === "system" || e.type === "attachment"
+    || (e.type === "user" && !(Array.isArray(content) && content.some((b) => b?.type === "tool_result")));
+  // A compaction starts a new tree, and names the record that it follows elsewhere.
+  const parentId = e.parentUuid ?? e.logicalParentUuid;
+  const { promptIndex, turnIndex } = e.turnPosition ?? {};
+  return {
+    id: e.uuid,
+    ...(canLeave && typeof parentId === "string" && { parentId }),
+    ...(canLeave && !e.isCompactSummary && promptIndex === 1 && turnIndex === 1 && { startsFirstTurn: true }),
+  };
+}
+
 function claudeContents(e: Json): ChatContent[] {
   if (e.isSidechain) return [];
   // Before the `isMeta` test: some of these records carry that flag.
@@ -460,5 +490,13 @@ function codexContents(e: Json): ChatContent[] {
   }
 }
 
-export const parseClaudeLine: LineParser = lineParser(claudeContents);
-export const parseCodexLine: LineParser = lineParser(codexContents);
+const CODEX_TEXTS = new Set(["AgentMessage", "Plan", "Reasoning"]);
+
+function codexLink(e: Json): LineLink {
+  const item = e.payload?.item;
+  if (CODEX_TEXTS.has(item?.type)) return { cwd: null };
+  return item?.type === "CommandExecution" && typeof item.cwd === "string" ? { cwd: localPath(item.cwd) } : {};
+}
+
+export const parseClaudeLine: LineParser = lineParser(claudeContents, claudeLink);
+export const parseCodexLine: LineParser = lineParser(codexContents, codexLink);

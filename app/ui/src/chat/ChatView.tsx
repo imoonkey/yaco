@@ -167,7 +167,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
         ? (
           <MessageList
             key={page.epoch} page={page} sent={sent} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
-            running={running} folder={files.folder} onOpenFile={files.open} onNearStart={setNearStart} onDismiss={dismiss}
+            running={running} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onDismiss={dismiss}
           />
         )
         : (
