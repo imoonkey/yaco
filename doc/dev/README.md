@@ -130,7 +130,8 @@ server through `--conditions=development`. Without that condition plain Node tak
 
 [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on pushes to `main`
 and on every pull request, also for a change of docs only: a cli test checks the links
-of all tracked docs. Four `ubuntu-latest` jobs run at the same time, Linux only:
+of the tracked docs, without the progress history. Four `ubuntu-latest` jobs run at the
+same time, Linux only:
 
 | Job | Step | Command |
 |-----|------|---------|
@@ -149,7 +150,8 @@ of all tracked docs. Four `ubuntu-latest` jobs run at the same time, Linux only:
 
 These are the same commands the README gives contributors, so a local pass and a CI pass
 mean the same thing. Only the number of Vitest workers is different
-(`VITEST_MAX_WORKERS`).
+(`VITEST_MAX_WORKERS`). `scripts/verify.sh` leaves the unit tests of the UI
+(`cd app/ui && npm test`) to CI.
 
 Each job installs only the workspaces that it checks. A job whose code imports one more
 workspace names it in its `npm ci` line. A lockfile that does not match any
