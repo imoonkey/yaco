@@ -17,7 +17,7 @@ import { loadTaskStore } from 'yaco-cli/core/task'
 import { clampNotice } from 'yaco-cli/core/agent'
 import { loadProjects } from './projects'
 import { readAllSessionsFromStateFiles } from './agent'
-import { getPinnedSessions, getUnreadWatermarks, mergeUnreadWatermarks, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
+import { getPinnedSessions, getUnreadWatermarks, mergeUnreadWatermarks, addDismissedActGeneration, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
 import { broadcastAttention } from './notify'
 import { deliverPush } from './web-push'
 import { PushQueue } from './web-push/queue'
@@ -162,7 +162,9 @@ export async function startAttentionEngine(): Promise<void> {
       pushQueue.onSnapshot(snapshot)
       broadcastAttention(snapshot)
     },
+    onRenamed: (from, to) => pushQueue.rename(from, to),
     readDismissedActGen: getDismissedActGenerations,
+    dismissActGen: addDismissedActGeneration,
     removeDismissedActGen: removeDismissedActGenerations,
   })
   await engine.start()

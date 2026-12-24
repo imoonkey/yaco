@@ -58,6 +58,7 @@ vi.mock('../ui-state', () => ({
   getPinnedSessions: async () => [],
   getUnreadWatermarks: async () => ({ projectReadAt: {}, sessionReadAt: {} }),
   getDismissedActGenerations: async () => new Set<string>(),
+  addDismissedActGeneration: vi.fn(),
   removeDismissedActGenerations: async () => {},
 }))
 vi.mock('../eventsLog', () => ({

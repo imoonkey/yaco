@@ -25,6 +25,7 @@ function harness(initial?: { sessions?: LiveSession[]; tasks?: LiveTask[]; pins?
     onReadDismissed: undefined as (() => void) | undefined,
     lastSnapshot: null as AttentionSnapshot | null,
     broadcasts: 0,
+    renamed: [] as [string, string][],
     /** One-shot: make the next appendEvent throw, to exercise append-failure retry. */
     throwOnNextAppend: false,
   }
@@ -39,6 +40,8 @@ function harness(initial?: { sessions?: LiveSession[]; tasks?: LiveTask[]; pins?
     readTasks: async () => state.tasks,
     readPins: async () => state.pins,
     readWatermarks: async () => state.watermarks,
+    dismissActGen: async (generation) => { state.dismissedActGen.add(generation) },
+    onRenamed: (from, to) => { state.renamed.push([from, to]) },
     markSessionRead: async (key, readAt) => { state.watermarks = { ...state.watermarks, sessionReadAt: { ...state.watermarks.sessionReadAt, [key]: readAt } } },
     listProjects: async () => [...new Set([...state.events.keys(), ...state.sessions.map((s) => s.project), ...state.tasks.map((t) => t.project)])],
     readEvents: async (projectId) => state.events.get(projectId) ?? [],
@@ -124,6 +127,14 @@ describe('a renamed session', () => {
     state.sessions = [sess({ name: 'new', ...blocked })]
     await engine.recompute()
     expect(state.lastSnapshot?.needsYou).toMatchObject([{ subject: { sessionName: 'new' }, interrupt: false }])
+    expect(state.renamed).toEqual([[`session_blocked:proj::old:${ISO(990_000)}`, `session_blocked:proj::new:${ISO(990_000)}`]])
+
+    state.dismissedActGen.add(`session_blocked:proj::new:${ISO(990_000)}`)
+    state.sessions = [sess({ name: 'newest', ...blocked })]
+    await engine.recompute()
+    expect(state.lastSnapshot?.needsYou).toEqual([])
+    await engine.recompute()
+    expect(state.lastSnapshot?.needsYou).toEqual([])
     engine.stop()
   })
 })

@@ -61,6 +61,14 @@ export class PushQueue {
     return timer
   }
 
+  /** The session of an item has another name now. */
+  rename(from: string, to: string): void {
+    const entry = this.pending.get(from)
+    if (!entry) return
+    this.drop(from, entry)
+    this.pending.set(to, { ...entry, timer: this.schedule(to) })
+  }
+
   /** A page of the device with this endpoint has shown these generations. */
   markShown(endpoint: string, generations: readonly string[]): void {
     for (const generation of generations) this.pending.get(generation)?.shownOn.add(endpoint)
