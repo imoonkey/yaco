@@ -13,16 +13,23 @@ class FakeSource extends EventTarget {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('useSSE', () => {
-  it('reconnects at once when the page wakes, also while it waits after an error', async () => {
+  it('reconnects at once when the page wakes or the network is back, also while it waits after an error', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('EventSource', FakeSource)
     const { addSSEListener } = await import('../useSSE')
     addSSEListener('attention', () => {})
-    sources[0].onerror!()
-    expect(sources).toHaveLength(1)
-    document.dispatchEvent(new Event('visibilitychange'))
-    expect(sources).toHaveLength(2)
-    vi.advanceTimersByTime(60_000) // the old timer makes no second stream
-    expect(sources).toHaveLength(2)
+    const wakes = [
+      () => document.dispatchEvent(new Event('visibilitychange')),
+      () => window.dispatchEvent(new Event('online')),
+    ]
+    for (const wake of wakes) {
+      const before = sources.length
+      sources.at(-1)!.onerror!()
+      expect(sources).toHaveLength(before)
+      wake()
+      expect(sources).toHaveLength(before + 1)
+      vi.advanceTimersByTime(60_000) // the old timer makes no second stream
+      expect(sources).toHaveLength(before + 1)
+    }
   })
 })

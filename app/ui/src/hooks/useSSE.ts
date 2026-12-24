@@ -88,19 +88,20 @@ function getSource(): EventSource {
   return es
 }
 
-// Force SSE reconnect on wake from sleep/screen lock.
-// Zombie EventSource (readyState not CLOSED but no data) is killed and replaced.
-// The 'open' handler on the new source fires all refresh callbacks automatically.
-// Guarded so importing this module is safe in non-DOM environments (node-env unit
-// tests pull it in transitively through the panel registry).
+/** Replace the stream, also one that looks open or waits for its next try. The `open` of
+ *  the new one fires all refresh callbacks. */
+function reconnectNow(): void {
+  if (document.hidden || !(source || reconnectTimer)) return
+  closeSource()
+  getSource()
+}
+
+// After sleep, a screen lock or a change of the network, a stream can be dead with no
+// error. Guarded so that importing this module is safe in node-env unit tests, which
+// pull it in through the panel registry.
 if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => {
-    // A stream that waits for its next try after an error reconnects now, too.
-    if (!document.hidden && (source || reconnectTimer)) {
-      closeSource()
-      getSource()
-    }
-  })
+  document.addEventListener('visibilitychange', reconnectNow)
+  window.addEventListener('online', reconnectNow)
 }
 
 /** Listen for a specific SSE event type */
