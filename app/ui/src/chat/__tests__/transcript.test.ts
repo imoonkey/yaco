@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openQuestion,
+import { openQuestion, textAboveChoices,
   callsOf, isAnswered, lastEvent, liveItems, mergeNewer, openTurnStart, mergeOlder, toBlocks, toolGroupLabel, unsettled, visibleTail,
   type ChatItem, type ChatPage, type SentMessage, type ToolAction, type ToolCall, type Transcript,
 } from '../transcript'
@@ -335,5 +335,16 @@ describe('openQuestion', () => {
   it('stays when a reply in the terminal is to the question before it', () => {
     const reply = at(3, { kind: 'info', text: 'Answered: A', answers: ['call1'] })
     expect(openQuestion([ask(1), ask(2), reply])?.key).toBe('2:0')
+  })
+})
+
+describe('textAboveChoices', () => {
+  const questions = [{ title: 'Which fruit?', options: ['Apple', 'Banana'] }]
+  it.each([
+    ['only the question and its options', 'Which fruit?\n- Apple\n- Banana', 'Which fruit?'],
+    ['more words', 'I need to know.\nWhich fruit?\n- Apple\n- Banana', null],
+    ['another list', 'Which fruit?\n- Apple\n- Banana (cheap)', null],
+  ])('%s', (_name, text, shown) => {
+    expect(textAboveChoices({ text, questions })).toBe(shown ?? text)
   })
 })

@@ -39,6 +39,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
     test('a tap answers, and only the newest question has choices', async ({ page }) => {
       session.askAside('A', [{ title: 'Which size?', options: ['Small'] }])
       await expect(choices(page).getByRole('button')).toHaveText(['Small'])
+      await expect(chat(page).getByText('Small', { exact: true })).toHaveCount(1)
       session.askAside('A', [FRUIT])
       session.write('assistant', 'I go on with the header')
       await expect(choices(page)).toHaveCount(1)
@@ -52,6 +53,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(users(page)).toHaveText(['Build the page', 'Banana'])
       await expect(choices(page)).toHaveCount(0)
       await expect(page.getByTestId('chat-sent')).toHaveCount(0)
+      await expect(chat(page).getByRole('listitem').getByText('Apple')).toBeVisible()
     })
 
     test('own words in the composer answer it, also after the turn', async ({ page }) => {
