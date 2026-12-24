@@ -11,6 +11,7 @@
  *  polls internally — not one subprocess per poll. */
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
+import { claudeJobOf, isMovedConversation } from "../../lib/core/agent/claude-job.ts";
 import { getProvider, hasProvider } from "../../lib/core/agent/providers/index.ts";
 import { decodeCursorToken } from "../../lib/core/agent/providers/output.ts";
 import {
@@ -19,7 +20,7 @@ import {
   type FollowEndReason,
   type FollowFrame,
 } from "../../lib/core/agent/providers/follow.ts";
-import { wentOn } from "../../lib/core/agent/providers/last-turn.ts";
+import { hasPrompt, wentOn } from "../../lib/core/agent/providers/last-turn.ts";
 import type { AgentOutputEvent, OutputCursor, ProviderOutput } from "../../lib/core/agent/providers/types.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { assertStarted } from "../../lib/core/agent/startup-screen.ts";
@@ -211,7 +212,9 @@ export interface AgentCompletionResult {
  *  `cursor` resumes from a previously captured, session-bound cursor. */
 export type WaitOrigin =
   | { kind: "from-start" }
-  | { kind: "cursor"; token: string; offset: number };
+  | { kind: "cursor"; token: string; offset: number;
+    /** This process took it before a send, and the session can have a new id since then. */
+    isOwn?: true };
 
 export interface WaitOptions {
   /** Max lifetime before a TIMEOUT error (ms). */
@@ -247,7 +250,7 @@ const DRAIN_POLLS = 4;
 export async function resolveSendWaitOrigin(handle: string): Promise<WaitOrigin> {
   const { state, output } = resolveOutput(handle);
   const cursor = await output.resolveCursor(state);
-  if (cursor) return { kind: "cursor", token: cursor.token, offset: cursor.offset };
+  if (cursor) return { kind: "cursor", token: cursor.token, offset: cursor.offset, isOwn: true };
   if (await output.logExists(state)) {
     throw new CliError(
       ErrCode.NOT_FOUND,
@@ -321,25 +324,34 @@ export async function waitForAgentCompletion(
   // A cursor origin must carry a token WE minted for THIS session/provider. A
   // malformed or foreign token is INVALID — we never read its embedded path.
   let startOffset = 0;
+  let sourcePath: string | undefined;
+  let followedId = state.sessionId;
   if (origin.kind === "cursor") {
     const decoded = decodeCursorToken(origin.token);
-    if (!decoded || decoded.provider !== state.provider || decoded.sessionId !== state.sessionId) {
+    if (!decoded || decoded.provider !== state.provider || (!origin.isOwn && decoded.sessionId !== state.sessionId)) {
       throw new CliError(ErrCode.INVALID, `cursor token does not match session "${handle}"`);
     }
     startOffset = origin.offset;
+    followedId = decoded.sessionId;
+    if (decoded.sessionId !== state.sessionId) sourcePath = decoded.path;
   }
 
   // Resolve the read path from the session's own provider, waiting (bounded by
   // the lifetime cap) for a not-yet-written log to appear. Re-read state each
   // poll so a pending→resolved sessionId (Codex first prompt) is picked up.
-  let sourcePath: string | undefined;
   /** The size of the log when the wait began to read it. */
   let sizeAtStart = 0;
+  /** A log that goes on with another one starts with a copy of its records. */
+  let copiedUntil = -Infinity;
   while (!sourcePath) {
-    const cursor = await output.resolveCursor(current());
+    const session = current();
+    const cursor = await output.resolveCursor(session);
     sourcePath = cursor ? decodeCursorToken(cursor.token)?.path : undefined;
     if (sourcePath) {
       sizeAtStart = cursor!.offset;
+      followedId = session.sessionId;
+      const job = claudeJobOf(session);
+      if (job?.sessionId === followedId && isMovedConversation(job)) copiedUntil = job.movedAt;
       break;
     }
     if (now() - start >= maxLifetimeMs || isGone()) {
@@ -360,7 +372,8 @@ export async function waitForAgentCompletion(
   // "caught up, nothing new" point. A captured question ends the wait; a dead
   // session is granted a bounded re-read before we conclude no final arrived.
   const onCaughtUp = async (ms: number) => {
-    if (firstEvent) {
+    movedTo = await newLog();
+    if (firstEvent || movedTo) {
       signal.aborted = true;
       return;
     }
@@ -377,10 +390,39 @@ export async function waitForAgentCompletion(
     await sleep(ms);
   };
 
-  await followOutput({
-    sourcePath,
-    startOffset,
-    classify: (line) => output.classifyLine(line),
+  let path = sourcePath;
+  let isElsewhere = false;
+  /** Of two polls: Claude can write the files of a job during the first one. */
+  const assertSameConversation = async ({ sessionId }: SessionState) => {
+    const wasElsewhere = isElsewhere;
+    isElsewhere = origin.kind === "cursor" && path === sourcePath && sessionId !== followedId && !(await hasPrompt(state, path, origin.offset));
+    if (isElsewhere && wasElsewhere) {
+      throw new CliError(ErrCode.CONFLICT, `session "${handle}" went on with another conversation. For its last answer: yaco agent wait ${handle} --idle`);
+    }
+  };
+  /** Another conversation in the same session gives no answer to this wait. */
+  const newLog = async () => {
+    const session = current();
+    const job = claudeJobOf(session);
+    if (!job || !isMovedConversation(job) || job.movedFrom !== followedId) {
+      await assertSameConversation(session);
+      return undefined;
+    }
+    const cursor = await output.resolveCursor({ ...session, sessionId: job.sessionId });
+    const newPath = cursor && decodeCursorToken(cursor.token)?.path;
+    return newPath ? { path: newPath, ...job } : undefined;
+  };
+  let movedTo: Awaited<ReturnType<typeof newLog>>;
+  const isCopied = (line: string) => Date.parse((JSON.parse(line) as { timestamp?: string }).timestamp ?? "") <= copiedUntil;
+  const followStart = now();
+
+  const follow = (from: number) => followOutput({
+    sourcePath: path,
+    startOffset: from,
+    classify: (line) => {
+      const event = output.classifyLine(line);
+      return event && !isCopied(line) ? event : null;
+    },
     emit: (frame) => {
       if (frame.type === "event") {
         if ((frame.event.kind === "final" || frame.event.kind === "question") && !firstEvent) {
@@ -394,15 +436,24 @@ export async function waitForAgentCompletion(
     now,
     sleep: onCaughtUp,
     pollMs,
-    maxLifetimeMs,
+    maxLifetimeMs: maxLifetimeMs - (now() - followStart),
     signal,
     // A session can die after writing its final record but before the closing
     // newline; flush that trailing record on end so the drain still finds it.
     flushPendingOnEnd: true,
   });
 
+  await follow(startOffset);
+  while (movedTo && !firstEvent) {
+    ({ path, sessionId: followedId, movedAt: copiedUntil } = movedTo);
+    movedTo = undefined;
+    sizeAtStart = 0;
+    signal.aborted = false;
+    await follow(0);
+  }
+
   if (firstEvent) {
-    const isOld = async () => eventEnd <= sizeAtStart && (state.resumedFrom !== undefined || await wentOn(state, sourcePath, eventEnd, sizeAtStart));
+    const isOld = async () => eventEnd <= sizeAtStart && (state.resumedFrom !== undefined || await wentOn(state, path, eventEnd, sizeAtStart));
     if (options.refuseOld && await isOld()) {
       throw new CliError(
         ErrCode.CONFLICT,

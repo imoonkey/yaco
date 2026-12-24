@@ -1,8 +1,10 @@
 /** The provider log that the chat, the context and the last answer are read from: where it
  *  is, how a line of it reads, and a scan from its end that does not depend on its size. */
 
+import { existsSync } from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
 import { CliError, ErrCode } from "../../errors.ts";
+import { claudeJobOf, isMovedConversation } from "../claude-job.ts";
 import type { SessionState } from "../model.ts";
 import { NEWLINE, resolveClaudeLogPath, resolveCodexLogPath } from "./output.ts";
 import { resolveClaudeContext, type SessionContext } from "./session-context.ts";
@@ -20,10 +22,20 @@ export interface ChatProvider {
   resolveContext?(context: SessionContext): Promise<SessionContext>;
 }
 
+/** Claude makes the log of a conversation that it moved to its daemon with the first prompt
+ *  there. Until then the one before the move shows the same conversation. */
+function claudeChatLog(session: SessionState): string | null {
+  const path = resolveClaudeLogPath(session);
+  if (!path || existsSync(path)) return path;
+  const job = claudeJobOf(session);
+  if (!job?.movedFrom || job.sessionId !== session.sessionId || !isMovedConversation(job)) return path;
+  return resolveClaudeLogPath({ ...session, sessionId: job.movedFrom });
+}
+
 /** A Map keeps membership to listed ids only. `test/unit/transcript.test.ts`
  *  fails closed when a registered provider is missing here. */
 export const CHAT_PROVIDERS = new Map<string, ChatProvider>([
-  ["claude", { resolveLogPath: resolveClaudeLogPath, parseLine: parseClaudeLine, cwdMark: '"cwd":', resolveContext: resolveClaudeContext }],
+  ["claude", { resolveLogPath: claudeChatLog, parseLine: parseClaudeLine, cwdMark: '"cwd":', resolveContext: resolveClaudeContext }],
   ["codex", { resolveLogPath: resolveCodexLogPath, parseLine: parseCodexLine, cwdMark: '"turn_context"' }],
 ]);
 

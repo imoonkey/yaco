@@ -6,8 +6,9 @@ import type { OpenPrompts } from "../../lib/core/agent/prompts.ts";
 import { blockedOnScreen } from "../../lib/core/agent/asking-screen.ts";
 import { asStartupBlock, isStartupBlock, startupScreen } from "../../lib/core/agent/startup-screen.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
-import { turnStateFromTranscript, type TranscriptTurnState } from "../../lib/core/agent/providers/output.ts";
+import { resolveClaudeLogPath, turnStateFromTranscript, type TranscriptTurnState } from "../../lib/core/agent/providers/output.ts";
 import { readContextLeft } from "../../lib/core/agent/providers/context-left.ts";
+import { claudeJobOf } from "../../lib/core/agent/claude-job.ts";
 import { getProvider, hasProvider, listProviders } from "../../lib/core/agent/providers/index.ts";
 import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
 import { readState, updateState, isStale, deleteSession, hasEnded, cleanupOrphans, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
@@ -59,6 +60,12 @@ function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxP
 
   if (agentPid && agentPid !== state.pid) {
     state.pid = agentPid;
+    changed = true;
+  }
+
+  const job = claudeJobOf(state);
+  if (job && job.sessionId !== state.sessionId && existsSync(resolveClaudeLogPath({ ...state, sessionId: job.sessionId })!)) {
+    state.sessionId = job.sessionId;
     changed = true;
   }
 
@@ -288,7 +295,7 @@ export async function reconcileSession(handle: string, probe: TmuxProbe = liveTm
       return persist;
     });
     if (!written) return answered ? readState(handle) : resolveSession(handle, probe);
-    if (!isResolvedSessionId(before?.sessionId) && isResolvedSessionId(persist.sessionId)) {
+    if (before?.sessionId !== persist.sessionId) {
       recordOriginIfResolved(persist);
     }
   }
