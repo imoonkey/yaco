@@ -1,3 +1,9 @@
+## 2026-12-24: verify.sh does not run again on content that passed
+
+- A green run on a clean tree leaves a record that all worktrees share. The next run on the same content says when it passed and exits 0. `VERIFY_FORCE=1` runs all steps; CI always does.
+- A record does not measure `tasks-read-starvation` again, and a skipped run does not build `cli/dist`.
+- -> See: [dev/README.md](dev/README.md)
+
 ## 2026-12-24: Agents can manage schedules
 
 - `yaco schedule list | add | set | rm | run`, for example when the user asks an agent for a daily job. It works also when the server is down; the output then says that nothing starts.
