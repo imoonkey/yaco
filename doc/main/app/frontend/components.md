@@ -245,6 +245,7 @@ Multi-pane workspace with file explorer, code editor, terminal, and git integrat
 | `usePanelResize.ts` | Drag-to-resize of a tree split |
 | `WorkspaceEditorColumn.tsx` | Editor pane: tab bar + breadcrumbs + editor area |
 | `WorkspaceEditorArea.tsx` | Editor, split view, preview, diff, conflict banner, skeleton loaders |
+| `MarkdownPreview.tsx` | The Markdown preview: sanitized HTML, diagrams, links, scroll sync. Loads with the first preview |
 | `markdown.ts` | Markdown rendering, syntax highlighting, lazy mermaid loader |
 | `GroupTabBar.tsx` | mixed tab strip with editor/terminal tabs, tab context menus, direct split icons, Split menu, drag-reorder |
 | `PanelFrame.tsx` | framed panel chrome; rightmost dock grip is the drag source and Reset-layout context menu |

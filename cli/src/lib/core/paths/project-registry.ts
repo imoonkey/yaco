@@ -5,7 +5,7 @@
  *  writers are in `core/project/registry.ts`, behind the CLI: they take a lock.
  */
 
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, statSync } from "node:fs";
 
 import { getYacoHome, projectsFile } from "./yaco-home.ts";
 
@@ -27,10 +27,21 @@ export function projectsRegistryPath(): string {
   return projectsFile();
 }
 
-/** Create ${YACO_HOME} (and any parents) if missing. */
-export function ensureYacoHome(): void {
+/** Make sure that ${YACO_HOME} is there and private: it holds logins, notices and what
+ *  agents wrote. False when it is open to other users and only its owner, who is not this
+ *  user, can close it, for example a volume of a container. */
+export function ensureYacoHome(): boolean {
   const root = getYacoHome();
-  if (!existsSync(root)) mkdirSync(root, { recursive: true });
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  const { mode } = statSync(root);
+  if (!(mode & 0o077)) return true;
+  try {
+    chmodSync(root, mode & 0o700);
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EPERM") throw e;
+    return false;
+  }
 }
 
 /** Read projects.json. Missing file ⇒ empty list (and the file is

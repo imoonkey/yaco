@@ -69,7 +69,7 @@ export async function acquireTap(handle: string): Promise<void> {
     try { unlinkSync(fifoPath) } catch { /* noop */ }
   }
 
-  const mk = spawnSync('mkfifo', [fifoPath])
+  const mk = spawnSync('mkfifo', ['-m', '600', fifoPath])
   if (mk.status !== 0) {
     throw new Error(`mkfifo failed for ${fifoPath}: ${mk.stderr?.toString() ?? ''}`)
   }

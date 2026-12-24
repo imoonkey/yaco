@@ -87,4 +87,27 @@ test.describe('Markdown preview', () => {
       }
     })
   }
+
+  test('HTML of a file runs nothing in the page, and a diagram draws', async ({ page, request }) => {
+    const project = await provisionWorkspace(page, request)
+    const fileName = uniqueFileName('html_preview.md')
+    const mark = (name: string) => `window.ran = '${name}'`
+    await createTestFile(page, project.name, fileName, [
+      `<img src="missing.png" onerror="${mark('image')}">`,
+      `<svg onload="${mark('svg')}"></svg>`,
+      `# Title <img src=missing onerror="${mark('heading')}">`,
+      `<iframe srcdoc="<script>parent.ran = 'frame'</script>"></iframe>`,
+      `<details open ontoggle="${mark('toggle')}"><summary>More</summary>DETAILS_TEXT</details>`,
+      '```mermaid\ngraph TD\n  A[First label] --> B[Second label]\n```',
+    ].join('\n\n'))
+    await openFileViaSearch(page, fileName)
+    await page.getByRole('button', { name: 'Preview', exact: true }).click()
+
+    const preview = page.locator('.markdown-preview')
+    await expect(preview.getByText('DETAILS_TEXT')).toBeVisible()
+    await expect(preview.locator('svg').getByText('First label')).toBeVisible()
+    await expect(preview.locator('img')).toHaveCount(2)
+    await page.waitForTimeout(500) // An event of a missing image comes later.
+    expect(await page.evaluate(() => (window as { ran?: string }).ran)).toBeUndefined()
+  })
 })
