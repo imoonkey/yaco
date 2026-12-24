@@ -93,7 +93,7 @@ export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layo
       </div>
 
       {/* Resizable divider gutter — sticky just past the frozen column, so it stays
-          at the column edge during horizontal scroll. The 3px handle is centered,
+          at the column edge during horizontal scroll. The handle is centered,
           leaving margin on both sides. Matches the app's VResizeHandle. */}
       <div
         className="shrink-0 flex justify-center"
@@ -104,8 +104,8 @@ export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layo
           aria-orientation="vertical"
           data-testid="gantt-divider"
           onMouseDown={onDividerMouseDown}
-          className="resize-handle-v shrink-0 cursor-col-resize relative"
-          style={{ width: 3, backgroundColor: dragging ? 'var(--sol-accent)' : 'var(--sol-border)', transition: 'background-color var(--transition-fast)' }}
+          data-dragging={dragging || undefined}
+          className="resize-handle resize-handle-v"
         />
       </div>
 

@@ -47,7 +47,7 @@ Each accent is at least 4.5:1 on the editor and the sidebar surface. Text on a f
 |-------|-------|-------|
 | Border | `#ddd4bc` / `#124552` | Panel borders, section headers |
 | Sidebar, header, tab bar | `--sol-bg`: `#f4eddb` / `#00212b` | Chrome surfaces |
-| Resize handle | `--sol-border`; `--sol-accent` during a drag | 3px |
+| Resize handle | `--sol-border`; `--sol-accent`, 3px, below a resting pointer and during a drag | 1px |
 | Tab | `--sol-editor-bg` active, `--sol-bg` inactive | Editor tabs |
 | Selection | `--sol-editor-selection-bg`; `--sol-blue` at 28% in the terminal | Text selection |
 | Focus ring | `--sol-blue`, 2px | Keyboard focus |
@@ -160,7 +160,7 @@ The dark theme sets `color-scheme: dark`, so native inputs, pickers and scroll b
 
 - Panel padding: `8px`
 - Section gap: `4px`
-- Resize handle: `3px` width
+- Resize handle: `1px` line, `9px` to grab
 - Terminal pane padding: `3px` symmetric (no extra right-side gutter)
 
 ## Markdown Preview

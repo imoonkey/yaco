@@ -165,7 +165,7 @@ test.describe('Desktop tree renderer — dock / activity toggles', () => {
     const w1 = await widthOf(g1)
     const w2 = await widthOf(g2)
 
-    // Hide the dock (Cmd+B): the center gains ≈ 223px (dock 220 + handle 3).
+    // Hide the dock (Cmd+B): the center gains ≈ 221px (dock 220 + handle 1).
     await page.keyboard.press('Meta+b')
     await expect(dock(page)).toHaveCount(0)
 
