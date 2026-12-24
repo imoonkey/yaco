@@ -8,9 +8,7 @@
  *  The exception is a filesystem that enumerates lexicographically no matter how
  *  a directory was built. There these assertions hold without the readers doing
  *  any work — but there the readers have no undefined order to fix either, and
- *  the same suite run anywhere else catches the regression. The proof that
- *  ordering actually changed lives in `test/golden/ordering-delta.test.ts`, which
- *  compares two committed artifacts and reads no directory at all.
+ *  the same suite run anywhere else catches the regression.
  *
  *  The golden matrix pins the same behavior end to end; these pin it per reader,
  *  so a failure names the reader that regressed. */
