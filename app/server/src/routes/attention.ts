@@ -16,11 +16,12 @@
  *     writes a watermark, so the `/ack` clamp invariant is untouched.
  */
 
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { currentAttentionSnapshot, notifyAttentionWatermarkChange } from '../lib/attention-runtime'
 import { addDismissedActGeneration, mergeUnreadWatermarks } from '../lib/ui-state'
 import { broadcastChange } from '../lib/notify'
 import { fail } from '../lib/response'
+import { readJsonObject } from '../middleware/json'
 import { DEFAULT_FEED_LIMIT, MAX_FEED_LIMIT, feedPage, parseCursor } from '../lib/attention-feed'
 import type { AttentionItem, AttentionSnapshot } from '../lib/attention-projection'
 
@@ -33,23 +34,31 @@ function parseIntParam(raw: string | undefined): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+/** The live snapshot, else the 500 answer. */
+const readSnapshot = (c: Context): Promise<AttentionSnapshot | Response> =>
+  currentAttentionSnapshot().catch((err: unknown) => {
+    console.error(`[attention] ${c.req.path} projection failed:`, err)
+    return fail(c, 500, 'failed to project attention snapshot')
+  })
+
+/** Push a fresh snapshot to every client. `ui-state:changed` is the fallback, and the
+ *  signal for the other readers of the ui-state. */
+function changed(c: Context): Response {
+  notifyAttentionWatermarkChange()
+  broadcastChange('ui-state:changed')
+  return c.body(null, 204)
+}
+
 app.get('/feed', async (c) => {
   const limitParam = parseIntParam(c.req.query('limit'))
   const limit = Math.min(MAX_FEED_LIMIT, Math.max(0, limitParam ?? DEFAULT_FEED_LIMIT))
   const cursor = parseCursor(c.req.query('before')) // composite "<tsMs>:<generation>"
 
-  let snapshot: AttentionSnapshot
-  try {
-    snapshot = await currentAttentionSnapshot()
-  } catch (err) {
-    console.error('[attention] /feed projection failed:', err)
-    return fail(c, 500, 'failed to project attention snapshot')
-  }
+  const snapshot = await readSnapshot(c)
+  if (snapshot instanceof Response) return snapshot
 
   return c.json(feedPage(snapshot, limit, cursor))
 })
-
-type AckScope = 'project' | 'session' | 'task'
 
 /** The latest generation ts for a scoped key across the whole snapshot (live ACT
  *  + unacked REVIEW + history). Clamped to `now` by the caller so a future event
@@ -69,16 +78,9 @@ function latestKeyTs(snapshot: AttentionSnapshot, scope: 'session' | 'task', pro
 }
 
 app.post('/ack', async (c) => {
-  let body: unknown
-  try {
-    body = await c.req.json()
-  } catch {
-    return fail(c, 400, 'invalid JSON body')
-  }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return fail(c, 400, 'body must be an object')
-  }
-  const { scope, project, key } = body as { scope?: unknown; project?: unknown; key?: unknown }
+  const body = await readJsonObject(c)
+  if (body instanceof Response) return body
+  const { scope, project, key } = body
   if (scope !== 'project' && scope !== 'session' && scope !== 'task') {
     return fail(c, 400, "scope must be 'project' | 'session' | 'task'")
   }
@@ -97,13 +99,8 @@ app.post('/ack', async (c) => {
     // Ack the key up to its latest generation ts (server-derived from the
     // snapshot), clamped to server-now so a future event ts can't over-ack and
     // a client clock is never trusted.
-    let snapshot: AttentionSnapshot
-    try {
-      snapshot = await currentAttentionSnapshot()
-    } catch (err) {
-      console.error('[attention] /ack projection failed:', err)
-      return fail(c, 500, 'failed to project attention snapshot')
-    }
+    const snapshot = await readSnapshot(c)
+    if (snapshot instanceof Response) return snapshot
     const keyStr = key as string
     const upTo = Math.min(now, latestKeyTs(snapshot, scope, project, keyStr) || now)
     const scopeKey = `${project}::${keyStr}`
@@ -114,35 +111,19 @@ app.post('/ack', async (c) => {
     await mergeUnreadWatermarks(patch)
   }
 
-  // Recompute the attention projection and push a fresh `attention` snapshot to
-  // every connected client (incl. the acting one) reflecting the new watermark —
-  // the primary refresh path (F2). The `ui-state:changed` broadcast remains the
-  // belt-and-suspenders fallback (F4 refetch) + the signal other ui-state
-  // consumers (pins) listen on; both converge on the same snapshot idempotently.
-  notifyAttentionWatermarkChange()
-  broadcastChange('ui-state:changed')
-  return c.body(null, 204)
+  return changed(c)
 })
 
 app.post('/clear', async (c) => {
-  let body: unknown
-  try {
-    body = await c.req.json()
-  } catch {
-    return fail(c, 400, 'invalid JSON body')
-  }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return fail(c, 400, 'body must be an object')
-  }
-  const { project } = body as { project?: unknown }
+  const body = await readJsonObject(c)
+  if (body instanceof Response) return body
+  const { project } = body
   if (typeof project !== 'string' || !project) {
     return fail(c, 400, 'project must be a non-empty string')
   }
 
   await mergeUnreadWatermarks({ recentClearedAt: { [project]: Date.now() } })
-  notifyAttentionWatermarkChange()
-  broadcastChange('ui-state:changed')
-  return c.body(null, 204)
+  return changed(c)
 })
 
 /** The subject key a `/dismiss` targets: the session name for sessions, the task
@@ -153,21 +134,9 @@ function needsYouKey(it: AttentionItem): string {
 }
 
 app.post('/dismiss', async (c) => {
-  let body: unknown
-  try {
-    body = await c.req.json()
-  } catch {
-    return fail(c, 400, 'invalid JSON body')
-  }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return fail(c, 400, 'body must be an object')
-  }
-  const { project, kind, key, generation } = body as {
-    project?: unknown
-    kind?: unknown
-    key?: unknown
-    generation?: unknown
-  }
+  const body = await readJsonObject(c)
+  if (body instanceof Response) return body
+  const { project, kind, key, generation } = body
   if (typeof project !== 'string' || !project) {
     return fail(c, 400, 'project must be a non-empty string')
   }
@@ -184,13 +153,8 @@ app.post('/dismiss', async (c) => {
   // Re-project the live snapshot and require an EXACT `needsYou` match on
   // project+kind+key+generation — exactly the row the user saw in the bell. The
   // projector decides what is open; the route never trusts the client's view.
-  let snapshot: AttentionSnapshot
-  try {
-    snapshot = await currentAttentionSnapshot()
-  } catch (err) {
-    console.error('[attention] /dismiss projection failed:', err)
-    return fail(c, 500, 'failed to project attention snapshot')
-  }
+  const snapshot = await readSnapshot(c)
+  if (snapshot instanceof Response) return snapshot
 
   const matched = snapshot.needsYou.some(
     (it) =>
@@ -210,9 +174,7 @@ app.post('/dismiss', async (c) => {
   // generations are handled purely by exact membership, leaving the `/ack` derived
   // watermark clamp untouched.
   await addDismissedActGeneration(generation)
-  notifyAttentionWatermarkChange()
-  broadcastChange('ui-state:changed')
-  return c.body(null, 204)
+  return changed(c)
 })
 
 export const attentionRoutes = app

@@ -528,7 +528,7 @@ describe('engine — pin reclassifies a delegated idle into a handoff (no re-min
     expect(state.lastSnapshot?.ready).toHaveLength(0) // delegated → FYI
 
     state.pins = { proj: new Set(['s']) }
-    engine.notifyPinChange()
+    void engine.recompute()
     await vi.advanceTimersByTimeAsync(10)
     expect(state.lastSnapshot?.ready.some((i) => i.type === 'session_idle')).toBe(true)
   })

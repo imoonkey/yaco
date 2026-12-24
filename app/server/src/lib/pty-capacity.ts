@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
  *  overloaded") while the cost of letting actual climb is low: a single
  *  pty.spawn at 511 fails in isolation and the client retries.
  *  Soft  470 — start rejecting new attaches (40-slot headroom to ceiling).
- *  Hard  495 — drain non-persistent attaches (16-slot headroom to ceiling).
+ *  Hard  495 — drain the attaches (16-slot headroom to ceiling).
  *  Low   450 — recover threshold; paired with 2-sweep hysteresis. Old 320
  *              never let recovery fire because the natural leak floor was
  *              ~399, so a single transient spike trapped the server in
@@ -22,19 +22,10 @@ export class PtyCapacityError extends Error {
   }
 }
 
-export type PressureState = 'healthy' | 'degraded' | 'draining'
+type PressureState = 'healthy' | 'degraded' | 'draining'
 
 let state: PressureState = 'healthy'
-let actualCount = 0
 let cleanSweeps = 0
-
-export function getPressureState(): PressureState {
-  return state
-}
-
-export function getActualPtyCount(): number {
-  return actualCount
-}
 
 /** Throws PtyCapacityError when not healthy, so callers short-circuit before pty.spawn(). */
 export function assertCanSpawn(): void {
@@ -42,7 +33,7 @@ export function assertCanSpawn(): void {
 }
 
 /** Count PTY-master fds owned by this process via lsof on darwin. Returns null on failure. */
-export function countOwnedPtyFds(): Promise<number | null> {
+function countOwnedPtyFds(): Promise<number | null> {
   return new Promise((resolve) => {
     const child = spawn('lsof', ['-p', String(process.pid), '-F', 'tn'], {
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -63,26 +54,21 @@ export function countOwnedPtyFds(): Promise<number | null> {
   })
 }
 
-export interface SweepInput {
-  trackedCount?: number
+interface SweepInput {
   sampler?: () => Promise<number | null>
   onDrain?: () => void
 }
 
 /** Sample real PTY ownership and transition pressure state.
- *  Pressure is decided by ABSOLUTE actual count vs the soft/hard thresholds —
- *  the prior leakGap check (actual - tracked) was removed because node-pty's
- *  fd-release lag on macOS makes the gap a noisy signal that false-tripped
- *  degraded mode at low load. The 511-slot ceiling is still the real backstop.
+ *  Pressure is the absolute count against the thresholds. The 511-slot ceiling
+ *  is the real backstop.
  *  Sampler may return null on failure — in that case the state is left unchanged. */
 export async function sweep(input: SweepInput): Promise<PressureState> {
-  const sampler = input.sampler ?? countOwnedPtyFds
-  const actual = await sampler()
+  const actual = await (input.sampler ?? countOwnedPtyFds)()
   if (actual == null) {
     console.warn('[pty] sweep: sampler failed, keeping previous state')
     return state
   }
-  actualCount = actual
   const prev = state
 
   if (actual >= PTY_HARD_LIMIT) {
@@ -119,18 +105,8 @@ export async function sweep(input: SweepInput): Promise<PressureState> {
   return state
 }
 
-/** Force degraded state immediately (e.g. after an unexpected pty.spawn failure). */
-export function markDegraded(reason: string): void {
-  if (state === 'healthy') {
-    console.log(`[pty] pressure healthy -> degraded (reason=${reason})`)
-    state = 'degraded'
-    cleanSweeps = 0
-  }
-}
-
 /** Test-only reset. */
 export function __resetForTests(): void {
   state = 'healthy'
-  actualCount = 0
   cleanSweeps = 0
 }

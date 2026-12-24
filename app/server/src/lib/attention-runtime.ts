@@ -7,7 +7,7 @@
  *     reconcile path.
  *   - tasks: per loaded project, `loadTaskStore(join(path, TASKS_DIR))`.
  *   - pins: `getPinnedSessions(project)`.
- *   - watermarks: `getUnreadWatermarks()` (defensively widened for T5 fields).
+ *   - watermarks: `getUnreadWatermarks()`.
  */
 
 import { join } from 'path'
@@ -20,9 +20,9 @@ import { getPinnedSessions, getUnreadWatermarks, getDismissedActGenerations, rem
 import { broadcastAttention } from './notify'
 import { deliverPush } from './web-push'
 import { PushQueue } from './web-push/queue'
-import { readEvents, type YacoEvent } from './eventsLog'
-import { AttentionEngine } from './attention-engine'
-import { projectAttention, type AttentionSnapshot, type LiveSession, type LiveTask, type ProjectionInput, type Watermarks } from './attention-projection'
+import { appendEvent, readEvents } from './eventsLog'
+import { AttentionEngine, collectEvents } from './attention-engine'
+import { projectAttention, type AttentionSnapshot, type LiveSession, type LiveTask } from './attention-projection'
 
 /** Normalize a task's bound agents to the canonical `string[]` (spec §8). */
 function normalizeAgents(raw: unknown): string[] {
@@ -30,6 +30,8 @@ function normalizeAgents(raw: unknown): string[] {
   if (typeof raw === 'string' && raw) return [raw]
   return []
 }
+
+const listProjects = async (): Promise<string[]> => (await loadProjects()).map((p) => p.name)
 
 async function readTasks(): Promise<LiveTask[]> {
   const projects = await loadProjects()
@@ -94,14 +96,6 @@ async function readPins(): Promise<Record<string, Set<string>>> {
   return out
 }
 
-async function readWatermarks(): Promise<Watermarks> {
-  // getUnreadWatermarks returns { projectReadAt, sessionReadAt } today; T5 adds
-  // taskReadAt + recentClearedAt. Spread through whatever is present so this
-  // works before and after T5 without a change here.
-  const wm = (await getUnreadWatermarks()) as Watermarks
-  return wm
-}
-
 /** Gather the global projection inputs straight from the filesystem and project
  *  the CURRENT attention snapshot (spec §4.1). Reuses the SAME readers the engine
  *  is wired with (sessions/tasks/pins/watermarks) plus the durable per-project
@@ -109,29 +103,17 @@ async function readWatermarks(): Promise<Watermarks> {
  *  no edge detection. The attention routes call this to serve a cold mount; the
  *  engine's `attention` SSE push keeps the client fresh afterward (spec §2.1). */
 export async function currentAttentionSnapshot(): Promise<AttentionSnapshot> {
-  const projects = await loadProjects()
-  const [sessions, tasks, pins, watermarks, dismissedActGen] = await Promise.all([
+  const [projects, sessions, tasks, pins, watermarks, dismissedActGen] = await Promise.all([
+    listProjects(),
     readSessions(),
     readTasks(),
     readPins(),
-    readWatermarks(),
+    getUnreadWatermarks(),
     getDismissedActGenerations(),
   ])
-
-  // Read events for every known project plus any project surfaced by a live
-  // session/task (a project may carry events before it is in the registry).
-  const projectIds = new Set<string>(projects.map((p) => p.name))
-  for (const s of sessions) projectIds.add(s.project)
-  for (const t of tasks) projectIds.add(t.project)
-  const events: YacoEvent[] = []
-  for (const projectId of projectIds) {
-    for (const e of await readEvents(projectId)) events.push(e)
-  }
-
-  // Cold-feed clock (the engine uses its injectable `deps.now()`). The stored
-  // tombstones are passed as-is; the engine owns pruning the persisted store.
-  const input: ProjectionInput = { events, sessions, tasks, pins, watermarks, nowMs: Date.now(), dismissedActGen }
-  return projectAttention(input)
+  const events = await collectEvents(projects, { sessions, tasks }, readEvents)
+  // The stored tombstones are passed as they are: the engine prunes the store.
+  return projectAttention({ events, sessions, tasks, pins, watermarks, nowMs: Date.now(), dismissedActGen })
 }
 
 let engine: AttentionEngine | null = null
@@ -145,8 +127,11 @@ export async function startAttentionEngine(): Promise<void> {
     readSessions,
     readTasks,
     readPins,
-    readWatermarks,
-    listProjects: async () => (await loadProjects()).map((p) => p.name),
+    readWatermarks: getUnreadWatermarks,
+    listProjects,
+    readEvents,
+    appendEvent,
+    now: () => Date.now(),
     broadcast: (snapshot) => {
       pushQueue.onSnapshot(snapshot)
       broadcastAttention(snapshot)
@@ -164,10 +149,10 @@ export function stopAttentionEngine(): void {
 }
 
 /** Triggers from the watchers / ui-state. No-op before the engine boots. */
-export function notifyAttentionSessionChange(): void { engine?.notifySessionChange() }
-export function notifyAttentionTaskChange(): void { engine?.notifyTaskChange() }
-export function notifyAttentionPinChange(): void { engine?.notifyPinChange() }
+export function notifyAttentionSessionChange(): void { void engine?.recompute() }
+export function notifyAttentionTaskChange(): void { void engine?.recompute() }
+export function notifyAttentionPinChange(): void { void engine?.recompute() }
 /** Ack/clear advanced an unread watermark — recompute + push a fresh snapshot so
  *  the acting client (and every other) reflects the new read/clear state at once
  *  (F2). Called by the /ack and /clear routes after mergeUnreadWatermarks. */
-export function notifyAttentionWatermarkChange(): void { engine?.notifyWatermarkChange() }
+export function notifyAttentionWatermarkChange(): void { void engine?.recompute() }

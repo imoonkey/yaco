@@ -1,11 +1,9 @@
 import { appendFile, mkdir, readFile, rename, stat, writeFile } from 'fs/promises'
 import { dirname } from 'path'
-import { randomUUID } from 'crypto'
 import { projectEventsFile } from 'yaco-cli/core/paths'
 import { withKeyedLock } from './keyed-lock'
 
-/** One line of `~/.yaco/projects/<id>/events.jsonl`. Immutable once appended.
- *  See plan/active/yaco-core/final/schemas/event.schema.json. */
+/** One line of `~/.yaco/projects/<id>/events.jsonl`. Immutable once appended. */
 export interface YacoEvent {
   id: string
   ts: string
@@ -16,18 +14,8 @@ export interface YacoEvent {
   payload?: Record<string, unknown>
 }
 
-/** Input shape accepted by `appendEvent(projectId, input)`. `projectId` is
- *  supplied as the first arg (and stamped onto the event by the writer), so
- *  callers must NOT pass it inside `input`. `id` and `ts` are optional —
- *  the writer assigns a uuid v4 / ISO now when omitted. */
-export type EventInput = Omit<YacoEvent, 'id' | 'ts' | 'projectId'> & Partial<Pick<YacoEvent, 'id' | 'ts'>>
-
-function validate(event: YacoEvent): void {
-  if (!event.id) throw new Error('eventsLog: event.id is required')
-  if (!event.ts) throw new Error('eventsLog: event.ts is required')
-  if (!event.kind) throw new Error('eventsLog: event.kind is required')
-  if (!event.projectId) throw new Error('eventsLog: event.projectId is required')
-}
+/** What the writer takes: it stamps `projectId` itself. */
+export type EventInput = Omit<YacoEvent, 'projectId'>
 
 /** FIFO retention per project log: once the file passes EVENTS_MAX_BYTES, drop the
  *  oldest lines down to the newest EVENTS_KEEP_BYTES. An attention pass goes
@@ -50,43 +38,23 @@ async function trimOldest(file: string): Promise<void> {
 }
 
 /** Append a single event line to `~/.yaco/projects/<projectId>/events.jsonl`.
- *  Assigns `id` (uuid v4) and `ts` (ISO) if the caller omitted them.
  *
- *  Idempotent by id: when the caller supplies an `id` that already exists in the
- *  log, this is a no-op and returns the existing event — so a producer restart
- *  or safety-net re-observation can never mint a duplicate generation (spec §4).
- *  Auto-generated uuids are unique, so this only constrains stable caller ids. */
+ *  Idempotent by id: an `id` that is already in the log is a no-op and returns the
+ *  existing event — so a producer restart or safety-net re-observation can never
+ *  mint a duplicate generation (spec §4). */
 export async function appendEvent(projectId: string, input: EventInput): Promise<YacoEvent> {
-  const event: YacoEvent = {
-    id: input.id ?? randomUUID(),
-    ts: input.ts ?? new Date().toISOString(),
-    kind: input.kind,
-    projectId,
-    ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
-    ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
-    ...(input.payload !== undefined ? { payload: input.payload } : {}),
-  }
-  validate(event)
-
+  const { id, ts, kind, ...subject } = input
+  const event: YacoEvent = { id, ts, kind, projectId, ...subject }
   const file = projectEventsFile(projectId)
   // One writer at a time, so that concurrent appends do not mix their bytes.
   return withKeyedLock(file, async () => {
     await mkdir(dirname(file), { recursive: true })
-    if (input.id !== undefined) {
-      const existing = (await loadLog(file)).find((e) => e.id === input.id)
-      if (existing) return existing
-    }
+    const existing = (await loadLog(file)).find((e) => e.id === id)
+    if (existing) return existing
     await appendFile(file, JSON.stringify(event) + '\n', 'utf-8')
     await trimOldest(file)
     return event
   })
-}
-
-export interface ReadEventsOptions {
-  /** Only return events whose `kind` is in this set. */
-  kinds?: string[]
-  /** Cap the number of events returned (most-recent N, after filtering). */
-  limit?: number
 }
 
 const SNIPPET_MAX = 120
@@ -141,8 +109,6 @@ async function loadLog(file: string): Promise<readonly YacoEvent[]> {
 
 /** The events of a project, oldest first; [] when it has no log. The event objects are
  *  shared between calls: do not change them. */
-export async function readEvents(projectId: string, options: ReadEventsOptions = {}): Promise<YacoEvent[]> {
-  const kinds = options.kinds?.length ? new Set(options.kinds) : null
-  const events = (await loadLog(projectEventsFile(projectId))).filter((ev) => !kinds || kinds.has(ev.kind))
-  return options.limit !== undefined && options.limit >= 0 ? events.slice(Math.max(0, events.length - options.limit)) : events
+export async function readEvents(projectId: string): Promise<readonly YacoEvent[]> {
+  return loadLog(projectEventsFile(projectId))
 }

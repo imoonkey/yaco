@@ -2,6 +2,7 @@ import type { Client, Message } from 'whatsapp-web.js'
 import { spawnSync } from 'node:child_process'
 import { readlinkSync, readFileSync, unlinkSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { withKeyedLock } from '../keyed-lock'
 import { createRouter, type ChannelReply } from '../channels/router'
 import { sweepStaleTaps, shutdownAllTaps } from '../channels/pty-tap'
 import { whatsappStore } from './state'
@@ -93,8 +94,6 @@ const router = createRouter(whatsappStore)
 
 const BOUND_CHAT_JID = (process.env.WHATSAPP_CHAT_JID ?? '').trim() || null
 
-const queues = new Map<string, Promise<unknown>>()
-
 // Body-content dedup: mark a (chat, body) pair as "we just sent this"
 // BEFORE awaiting msg.reply(). When the matching message_create event
 // arrives (same chat + same body), it's our reply — skip it.
@@ -144,17 +143,6 @@ const HIDE_MEDIA_MODEL_ID = `(() => {
   patched.hidesModelId = true
   window.WWebJS.processMediaData = patched
 })()`
-
-function serialize<T>(conversationId: string, fn: () => Promise<T>): Promise<T> {
-  const prev = queues.get(conversationId) ?? Promise.resolve()
-  const next = prev.then(fn, fn)
-  const tail = next.catch(() => undefined)
-  queues.set(conversationId, tail)
-  void tail.then(() => {
-    if (queues.get(conversationId) === tail) queues.delete(conversationId)
-  })
-  return next
-}
 
 function setState(patch: Partial<WhatsAppLoginState>): void {
   state = { ...state, ...patch, updatedAt: new Date().toISOString() }
@@ -263,9 +251,7 @@ async function handleMessage(msg: Message): Promise<void> {
     return
   }
 
-  await serialize(conversationId, async () => {
-    await router.handleMessage({ conversationId }, text, sendReply)
-  })
+  await withKeyedLock(`whatsapp ${conversationId}`, () => router.handleMessage({ conversationId }, text, sendReply))
 }
 
 export function initWhatsApp(): Promise<void> {
@@ -294,7 +280,7 @@ export function initWhatsApp(): Promise<void> {
   })
 
   // Only clear the slot if it is still ours: a stop plus a restart can install
-  // a newer start before this one unwinds (same guard as serialize() above).
+  // a newer start before this one unwinds.
   const started: Promise<void> = startClient()
     .finally(() => { if (initInflight === started) initInflight = null })
   initInflight = started
