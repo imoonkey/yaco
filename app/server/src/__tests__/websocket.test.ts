@@ -269,3 +269,13 @@ describe('server and other sites', () => {
 it('closes the state folder to other users', async () => {
   expect((await stat(home)).mode & 0o777).toBe(0o700)
 })
+
+// The last test: the server has no log after it.
+it('goes on when nobody reads its log', async () => {
+  child.stdout!.destroy()
+  child.stderr!.destroy()
+  const ws = await connect('/ws/terminal/none') // Logs that it cannot attach.
+  await new Promise((resolveClosed) => ws.once('close', resolveClosed))
+  const response = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(3000) })
+  expect(response.ok).toBe(true)
+})

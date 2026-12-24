@@ -572,6 +572,10 @@ process.on('exit', () => {
   cleanupTerminalResources()
 })
 
+// When the reader of the log is gone, each line fails. Without these handlers the failure
+// is an uncaught exception, which logs a line, and the server does nothing else.
+for (const log of [process.stdout, process.stderr]) log.on('error', () => {})
+
 process.on('unhandledRejection', (reason, promise) => {
   console.error('[unhandledRejection]', reason instanceof Error ? reason.stack : reason, promise)
 })
