@@ -206,6 +206,10 @@ Double-clicking inside the preview:
 
 Single clicks are intentionally inert for line-sync — they're reserved for link navigation (next section), so a stray click doesn't flip into edit mode.
 
+### Preview HTML
+
+HTML in a Markdown file is sanitized ([security.md](../../security.md#html-in-the-page)). `<details>`, `<mark>`, tables and image sizes stay. Inline `style`, `<style>`, forms, frames and links such as `file:` or `vscode:` are removed.
+
 ### Preview Link Navigation
 
 Clicking links in the preview intercepts navigation to keep the SPA intact:
