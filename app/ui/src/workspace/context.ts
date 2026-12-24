@@ -12,7 +12,7 @@
 // Plus one INTERNAL context (`controllers`) in which FilesPanel registers the
 // reveal callback that the provider commands need.
 import { createContext, useContext, type ReactNode, type MutableRefObject, type Dispatch, type SetStateAction } from 'react'
-import type { Project, GitChange, AgentSession, SessionProvider, FileNode, HistorySession } from '../types'
+import type { Project, FileNode, HistorySession } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import type {
   FileState, EditorTabView, MobilePane, WorkspaceLayout,
@@ -416,6 +416,3 @@ export const useOptionalWorkspacePanelResources = (): WorkspacePanelResources | 
 /** The single screen-level voice surface (inert default outside the screen). */
 export const useWorkspaceVoiceSurface = (): WorkspaceVoiceSurface =>
   useContext(WorkspaceVoiceContext)
-
-// Re-exported for the data-resource consumers.
-export type { GitChange, AgentSession, SessionProvider }

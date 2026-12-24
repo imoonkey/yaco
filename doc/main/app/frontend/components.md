@@ -159,7 +159,7 @@ chips and `TaskDetailPanel`.
 
 **Supporting modules (non-component):**
 - `workspace/markdown.ts` — escapeHtml, renderMarkdown, resolveRelativePath, code highlighting, heading slugification, plus `loadMermaid()` lazy-loader (memoized dynamic import + first-use `initialize`)
-- `workspace/useResize.ts` — drag-to-resize hook, accepts `number | (() => number)` for dynamic max
+- `workspace/useResize.ts` — drag-to-resize hook of the detail pane, with a dynamic max
 - `hooks/useWorkspaceState.ts` — composition root wiring useLayoutState + useFileState + usePersistence
 - `hooks/fileStateMachine.ts` — explicit file state transitions (clean→dirty→saving→clean, clean→conflict) via `fileTransition(state, event)` pure function
 - `lib/theme.ts` — `getTheme()`, `setTheme()`, `toggleTheme()` for dark/light mode switching via `data-theme` attribute + localStorage
@@ -188,7 +188,7 @@ Single-workspace shell. Manages project selection, the attention feed, and brows
 
 ## Workspace / WorkspaceScreen
 
-**File**: `ui/src/components/Workspace.tsx` (re-export) → `ui/src/workspace/WorkspaceScreen.tsx`
+**File**: `ui/src/workspace/WorkspaceScreen.tsx`
 
 Multi-pane workspace with file explorer, code editor, terminal, and git integration. `Workspace` wires `WorkspaceProvider` around `WorkspaceScreen`. The provider owns the state (`useWorkspaceState`), the git and session pollers (`resources.ts`), and the command surface, and publishes them as contexts (`context.ts`). Each panel reads the contexts and renders itself through `PanelHost`.
 

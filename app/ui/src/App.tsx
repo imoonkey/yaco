@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
-import { Workspace } from './components/Workspace'
+import { Workspace } from './workspace/WorkspaceScreen'
 import { useProjects, useSessionCounts, useUsage, removeProject, reorderProjects, type SessionCounts } from './hooks/useApi'
 import { useActiveWorktree } from './hooks/useActiveWorktree'
 import { AddProjectDialog } from './components/AddProjectDialog'

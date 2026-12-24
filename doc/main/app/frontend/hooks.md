@@ -111,7 +111,6 @@ Generic data fetching layer. All hooks follow the same pattern: immediate fetch,
 | `useSessionCounts()` | `{ [project]: { active, total } }` | `sessions` | 30s |
 | `useSessions(project?)` | `AgentSession[]` | `sessions` | 30s |
 | `useFileTree(project, worktree?)` | `FileNode[]` | `filetree` | 60s |
-| `useFileContent(project, path)` | `string` | — | — |
 | `useGitStatus(project, worktree?)` | `{ changes: GitChange[], stale: boolean }` | `git` | 30s |
 | `useHistory(project)` | `HistorySession[]` | — | — |
 
@@ -151,8 +150,6 @@ Behavior:
 - SSE `filetree` refresh re-fetches root + all expanded dirs in batches of 6, one cycle at a time (`coalesce`). A cycle that started before a `patchTree` changes nothing, and a folder that was opened during a cycle keeps its rows
 - **Worktree race guard (design §P3)**: root load (`loadRoot`), child loads (`expandDir`), and the SSE refresh all capture their `worktree` and drop a result whose captured worktree ≠ current — on both the success and the failure path (a stale failure never `setError`s on the new worktree nor deletes its `loadedDirs`). The current-worktree ref is updated in a `useLayoutEffect`, so it is current before any fetch callback runs; a per-worktree-epoch AbortController cancels the previous worktree's in-flight loads. With no remount, the load effect also **clears `data` + `loadedDirs` pre-paint (`useLayoutEffect`)** on a worktree switch, so the explorer never renders the old worktree's rows (which a destructive op — delete/move/rename — would otherwise execute against the newly selected worktree).
 - Focus/visibility-triggered refresh
-
-`useFileContent` is one-shot (no polling/SSE) — fetches when project+path change.
 
 ### Mutation Functions
 

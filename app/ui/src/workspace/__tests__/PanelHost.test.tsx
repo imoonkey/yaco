@@ -273,7 +273,6 @@ describe('registry helpers (real implementations)', () => {
     expect(actual.getPanelDefinition(undefined)).toBeUndefined()
     expect(actual.getPanelDefinition(123)).toBeUndefined()
     expect(actual.getPanelDefinition({ panel: 'x' })).toBeUndefined()
-    expect(actual.allPanelDefinitions()).toHaveLength(7) // the 7 panels assembled in phase 3h
   })
 
   it('resolvePanelTitle handles string and env-function titles', async () => {

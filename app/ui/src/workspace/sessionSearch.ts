@@ -313,11 +313,6 @@ export function matchAgentSessions(sessions: AgentSession[], query: string): Sea
   ], ['summary', 'provider', 'status', 'project', 'worktree', 'spawnedBy', 'parentSession'])
 }
 
-export function filterAgentSessions(sessions: AgentSession[], query: string): AgentSession[] {
-  if (!query.trim()) return sessions
-  return matchAgentSessions(sessions, query).map(result => result.item)
-}
-
 export function matchHistorySessions(history: HistorySession[], query: string): SearchResult<HistorySession>[] {
   return matchByFields(history, query, entry => [
     { key: 'id', label: 'id', value: entry.id },
@@ -327,9 +322,4 @@ export function matchHistorySessions(history: HistorySession[], query: string): 
     { key: 'gitBranch', label: 'branch', value: entry.gitBranch },
     { key: 'liveSessionName', label: 'live', value: entry.liveSessionName },
   ], ['summary', 'provider', 'id', 'gitBranch', 'liveSessionName'])
-}
-
-export function filterHistorySessions(history: HistorySession[], query: string): HistorySession[] {
-  if (!query.trim()) return history
-  return matchHistorySessions(history, query).map(result => result.item)
 }

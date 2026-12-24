@@ -464,29 +464,6 @@ function updateNodeChildren(nodes: FileNode[], dirPath: string, children: FileNo
   })
 }
 
-export function useFileContent(projectName: string | null, filePath: string | null) {
-  const [content, setContent] = useState<string | null>(null)
-  const [revision, setRevision] = useState<number | null>(null)
-  const [loading, setLoading] = useState(false)
-
-  // Data-fetching effect: the synchronous setState calls reset on cleared inputs and
-  // drive the loading flag; the fetched content arrives via the async .then.
-  /* eslint-disable react-hooks/set-state-in-effect */
-  useEffect(() => {
-    if (!projectName || !filePath) { setContent(null); setRevision(null); return }
-    let cancelled = false
-    setLoading(true)
-    fetchJson<{ content: string; revision: number }>(`/files/${encodeURIComponent(projectName)}/content?path=${encodeURIComponent(filePath)}`)
-      .then(r => { if (!cancelled) { setContent(r.content); setRevision(r.revision) } })
-      .catch(() => { if (!cancelled) { setContent(null); setRevision(null) } })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
-  }, [projectName, filePath])
-  /* eslint-enable react-hooks/set-state-in-effect */
-
-  return { content, revision, loading }
-}
-
 export async function addProject(name: string, path: string): Promise<void> {
   await postJson('/projects', { name, path })
 }
