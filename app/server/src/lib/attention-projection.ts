@@ -211,9 +211,16 @@ function interruptedIdleGeneration(session: LiveSession): string | null {
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
+/** Each pass goes through all events, and the event log gives the same objects each time. */
+const tsMsByEvent = new WeakMap<YacoEvent, number>()
+
 function tsMsOf(event: YacoEvent): number {
-  const ms = Date.parse(event.ts)
-  return Number.isFinite(ms) ? ms : 0
+  let ms = tsMsByEvent.get(event)
+  if (ms === undefined) {
+    ms = Date.parse(event.ts) || 0
+    tsMsByEvent.set(event, ms)
+  }
+  return ms
 }
 
 function badgeColorForTier(tier: AttentionTier): Exclude<BadgeColor, null> {
