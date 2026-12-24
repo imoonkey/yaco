@@ -5,8 +5,8 @@
  *  so a reload / second device / clock-skewed client can never re-surface a read
  *  row or lower a cleared watermark.
  *
- *   - `GET  /feed?limit=&before=` — bounded/paginated Recent history + the full
- *     live snapshot (needsYou/ready/badges) so a cold mount has everything. The
+ *   - `GET  /feed?limit=&before=` — the live snapshot (needsYou/ready/badges) + a
+ *     bounded page of Recent history; `limit=0` gives the live part alone. The
  *     engine's `attention` SSE push keeps it fresh afterward.
  *   - `POST /ack   { scope, project, key? }` — ack a project up to server-now, or a
  *     session/task key up to its latest generation ts.
@@ -35,7 +35,7 @@ function parseIntParam(raw: string | undefined): number | null {
 
 app.get('/feed', async (c) => {
   const limitParam = parseIntParam(c.req.query('limit'))
-  const limit = Math.min(MAX_FEED_LIMIT, Math.max(1, limitParam ?? DEFAULT_FEED_LIMIT))
+  const limit = Math.min(MAX_FEED_LIMIT, Math.max(0, limitParam ?? DEFAULT_FEED_LIMIT))
   const cursor = parseCursor(c.req.query('before')) // composite "<tsMs>:<generation>"
 
   let snapshot: AttentionSnapshot

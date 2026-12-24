@@ -132,7 +132,7 @@ A **colocated repo** is a directory that is its own git repo but is deliberately
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/notifications/stream` | SSE transport — events: `attention` (projected `AttentionSnapshot`), `refresh`, `ui-state:changed`, `chat` (30s heartbeat). No per-item notification event |
-| GET | `/api/attention/feed?limit=&before=` | Live attention snapshot + bounded/paginated Recent history. `limit` default 50, max 200; `before` is the opaque composite cursor; response carries `nextBefore` |
+| GET | `/api/attention/feed?limit=&before=` | Live attention snapshot + bounded/paginated Recent history. `limit` default 50, max 200, 0 for the live part alone; `recentDone` lists the tasks with a `task_done` on the first Recent page; `before` is the opaque composite cursor; response carries `nextBefore` |
 | POST | `/api/attention/ack` | `{ scope: 'project'\|'session'\|'task', project, key? }` — server-stamped, monotonic-max ack (rejects/clamps a future or lower value). 204 |
 | POST | `/api/attention/clear` | `{ project }` — set the project's monotonic `recentClearedAt`. 204 |
 | POST | `/api/attention/dismiss` | `{ project, kind: 'session'\|'task', key, generation }` — tombstone one ACT generation. Requires an exact live `needsYou` match on project+kind+key+generation; **204** match, **409** stale/resolved, 400 bad body. Writes no watermark |

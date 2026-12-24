@@ -518,25 +518,29 @@ describe('attention routes', () => {
 })
 
 describe('attention SSE push', () => {
-  it('pushes the first feed page, never the whole Recent history', () => {
-    const rows = Array.from({ length: 120 }, (_, i) => recentRow(1000 * (i + 1)))
+  it('pushes the live part with no Recent rows, equal to GET /feed?limit=0', async () => {
+    const done = { ...recentRow(500), type: 'task_done' as const, subject: { kind: 'task' as const, project: 'proj', taskId: 'T1', sessionNames: [] } }
+    const old = { ...done, tsMs: 1, generation: 'task_done:proj::T0:1', subject: { ...done.subject, taskId: 'T0' } }
+    // T1 is row 50 of Recent and T0 is row 51.
+    const rows = [...Array.from({ length: 49 }, (_, i) => recentRow(1000 * (i + 1))), done, old]
+    snapshot.value = { ...emptySnapshot(), ready: [recentRow(8000, 'ready-one')], recent: rows }
     const pushes: string[] = []
     const writer = (event: string, data: string) => { if (event === 'attention') pushes.push(data) }
     notify.addSSEClient(writer)
     try {
-      notify.broadcastAttention({ ...emptySnapshot(), recent: rows })
+      notify.broadcastAttention(snapshot.value)
     } finally {
       notify.removeSSEClient(writer)
     }
 
     expect(pushes).toHaveLength(1)
     const body = JSON.parse(pushes[0]!)
-    expect(body.recent).toHaveLength(50) // DEFAULT_FEED_LIMIT
-    expect(body.recent[0].tsMs).toBe(120_000) // newest first
-    expect(body.nextBefore).toBe(`71000:${rows[70]!.generation}`) // same cursor GET /feed would give
+    expect(body).toMatchObject({ recent: [], nextBefore: null, recentDone: [{ project: 'proj', taskId: 'T1' }] })
+    expect(body.ready).toHaveLength(1)
+    expect(await (await attentionRoutes.request('/feed?limit=0')).json()).toEqual(body)
   })
 
-  it('pushes a snapshot only when it differs from the last push or a client joined', () => {
+  it('pushes only when the live part or Recent differs from the last push, or a client joined', () => {
     const pushes: string[] = []
     const writer = (event: string, data: string) => { if (event === 'attention') pushes.push(data) }
     notify.addSSEClient(writer)
@@ -548,6 +552,6 @@ describe('attention SSE push', () => {
     } finally {
       notify.removeSSEClient(writer)
     }
-    expect(pushes.map(data => JSON.parse(data).recent[0].tsMs)).toEqual([1000, 2000, 1000, 1000])
+    expect(pushes).toHaveLength(4)
   })
 })

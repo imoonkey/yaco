@@ -275,7 +275,7 @@ function App() {
       if (s.kind === 'task' && s.project === activeProject && item.type === 'task_blocked') blocked.add(s.taskId)
     }
     for (const item of snapshot.ready) addDone(item)
-    for (const item of snapshot.recent) addDone(item)
+    for (const { project, taskId } of snapshot.recentDone) if (project === activeProject) done.add(taskId)
     return { blocked, done }
   }, [snapshot, activeProject])
 

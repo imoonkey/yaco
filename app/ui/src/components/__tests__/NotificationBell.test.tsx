@@ -4,7 +4,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NotificationBell } from '../NotificationBell'
 import type { AttentionItem, AttentionSnapshot } from '../../hooks/useAttention'
 
-afterEach(cleanup)
+const feedUrls: string[] = []
+let recentRows: AttentionItem[] | null = []
+/** The feed route; `null` rows are a server error. */
+function serveRecent(rows: AttentionItem[] | null) { recentRows = rows }
+
+beforeEach(() => {
+  feedUrls.length = 0
+  serveRecent([])
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    feedUrls.push(url)
+    return recentRows
+      ? { ok: true, status: 200, json: async () => ({ needsYou: [], ready: [], recent: recentRows }) }
+      : { ok: false, status: 500, json: async () => ({ error: 'no feed' }) }
+  }))
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 function sessionItem(over: Partial<AttentionItem> & { project: string; sessionName: string }): AttentionItem {
   const { project, sessionName, ...rest } = over
@@ -44,7 +59,7 @@ function makeSnapshot(over: Partial<AttentionSnapshot> = {}): AttentionSnapshot 
   return {
     needsYou: [],
     ready: [],
-    recent: [],
+    recentDone: [],
     badgesByProject: {},
     badgesBySession: {},
     global: { count: 0, color: null },
@@ -88,17 +103,44 @@ describe('NotificationBell', () => {
     expect(props.requestPermission).toHaveBeenCalledTimes(1)
   })
 
-  it('renders the three sections from the snapshot', () => {
+  it('renders the two live sections from the snapshot and Recent from the feed', async () => {
     const snapshot = makeSnapshot({
       needsYou: [sessionItem({ project: 'p', sessionName: 'crashy', type: 'session_crashed', tier: 'critical', title: 'crashed' })],
       ready: [taskItem({ project: 'p', taskId: 'T1' })],
-      recent: [sessionItem({ project: 'p', sessionName: 'old', group: 'recent', tier: 'fyi', title: 'went idle' })],
     })
+    serveRecent([sessionItem({ project: 'p', sessionName: 'old', group: 'recent', tier: 'fyi', title: 'went idle' })])
     render(<NotificationBell {...makeProps(snapshot)} />)
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
     expect(screen.getByText('Needs you')).toBeTruthy()
     expect(screen.getByText('Ready')).toBeTruthy()
-    expect(screen.getByText('Recent')).toBeTruthy()
+    expect(await screen.findByText('Recent')).toBeTruthy()
+    expect(screen.getByText('old')).toBeTruthy()
+  })
+
+  it('reads Recent when the bell opens and again after each snapshot, never while closed', async () => {
+    const props = makeProps(makeSnapshot())
+    const { rerender } = render(<NotificationBell {...props} />)
+    rerender(<NotificationBell {...props} snapshot={makeSnapshot()} />)
+    expect(feedUrls).toEqual([])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+    expect(screen.queryByText('Nothing needs you')).toBeNull() // Recent is not known yet
+    expect(await screen.findByText('Nothing needs you')).toBeTruthy()
+    expect(feedUrls).toEqual(['/api/attention/feed?limit=50'])
+
+    serveRecent([sessionItem({ project: 'p', sessionName: 'late', group: 'recent', tier: 'fyi' })])
+    rerender(<NotificationBell {...props} snapshot={makeSnapshot()} />)
+    expect(await screen.findByText('late')).toBeTruthy()
+    expect(feedUrls).toHaveLength(2)
+  })
+
+  it('says so when Recent does not load, and the live sections stay', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    serveRecent(null)
+    render(<NotificationBell {...makeProps(makeSnapshot({ ready: [taskItem({ project: 'p', taskId: 'T1' })] }))} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+    expect(await screen.findByText('Recent notifications did not load')).toBeTruthy()
+    expect(screen.getByText('T1')).toBeTruthy()
   })
 
   it('renders identity on the scan line and the notice as state-led content', () => {
@@ -149,17 +191,16 @@ describe('NotificationBell', () => {
     expect(props.ackTask).not.toHaveBeenCalled()
   })
 
-  it('Clear calls clear() once per distinct project in Recent', () => {
-    const props = makeProps(makeSnapshot({
-      recent: [
-        sessionItem({ project: 'p1', sessionName: 'a', group: 'recent', tier: 'fyi', title: 'idle a' }),
-        sessionItem({ project: 'p1', sessionName: 'b', group: 'recent', tier: 'fyi', title: 'idle b' }),
-        sessionItem({ project: 'p2', sessionName: 'c', group: 'recent', tier: 'fyi', title: 'idle c' }),
-      ],
-    }))
+  it('Clear calls clear() once per distinct project in Recent', async () => {
+    const props = makeProps(makeSnapshot())
+    serveRecent([
+      sessionItem({ project: 'p1', sessionName: 'a', group: 'recent', tier: 'fyi', title: 'idle a' }),
+      sessionItem({ project: 'p1', sessionName: 'b', group: 'recent', tier: 'fyi', title: 'idle b' }),
+      sessionItem({ project: 'p2', sessionName: 'c', group: 'recent', tier: 'fyi', title: 'idle c' }),
+    ])
     render(<NotificationBell {...props} />)
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
-    fireEvent.click(screen.getByText('Clear'))
+    fireEvent.click(await screen.findByText('Clear'))
     expect(props.clear).toHaveBeenCalledTimes(2)
     expect(props.clear).toHaveBeenCalledWith('p1')
     expect(props.clear).toHaveBeenCalledWith('p2')
@@ -236,9 +277,9 @@ describe('NotificationBell', () => {
     expect(props.dismissNeedsYou).toHaveBeenCalledTimes(2)
   })
 
-  it('shows the empty state when the snapshot has no items', () => {    render(<NotificationBell {...makeProps(makeSnapshot())} />)
+  it('shows the empty state when the snapshot has no items', async () => {    render(<NotificationBell {...makeProps(makeSnapshot())} />)
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
-    expect(screen.getByText('Nothing needs you')).toBeTruthy()
+    expect(await screen.findByText('Nothing needs you')).toBeTruthy()
     // No Clear when there is nothing recent.
     expect(screen.queryByText('Clear')).toBeNull()
   })

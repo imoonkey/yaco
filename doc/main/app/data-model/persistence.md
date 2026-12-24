@@ -236,7 +236,7 @@ State is split between server files (shared across devices via REST + SSE) and `
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `GET`    | `/api/attention/feed?limit=&before=` | Bounded/paginated Recent history + the full live snapshot (needsYou/ready/badges). Cursor is the opaque composite `nextBefore` |
+| `GET`    | `/api/attention/feed?limit=&before=` | Bounded/paginated Recent history + the full live snapshot (needsYou/ready/badges). `limit=0` gives the live part alone. Cursor is the opaque composite `nextBefore` |
 | `POST`   | `/api/attention/ack` | `{ scope: 'project'\|'session'\|'task', project, key? }` — server-stamped, monotonic-max ack |
 | `POST`   | `/api/attention/clear` | `{ project }` — set the project's monotonic `recentClearedAt` |
 | `POST`   | `/api/attention/dismiss` | `{ project, kind: 'session'\|'task', key, generation }` — tombstone one ACT generation; exact live `needsYou` match required (204 match, 409 stale). Writes no watermark |
@@ -249,8 +249,8 @@ State is split between server files (shared across devices via REST + SSE) and `
 
 | Event | Payload | Trigger |
 |-------|---------|---------|
-| `attention`        | full `AttentionSnapshot` | engine projected a new state (push; handled directly so it reaches hidden tabs) |
+| `attention`        | live part of the `AttentionSnapshot`, no Recent rows | engine projected a new state (push; handled directly so it reaches hidden tabs) |
 | `refresh`          | channel name            | lightweight re-fetch signal (sessions/filetree/git/…) |
 | `ui-state:changed` | none                    | server-side ui-state mutation (ack/clear/pin) — other devices re-fetch |
 
-Hooks: `useAttention` (cold `GET /attention/feed` + live `attention` SSE; hidden-safe interrupts; ack/clear), `usePinnedSessions` (per-project optimistic writes, version-tracked refetch protects in-flight edits from stale GET clobber).
+Hooks: `useAttention` (cold `GET /attention/feed?limit=0` + live `attention` SSE; hidden-safe interrupts; ack/clear), `usePinnedSessions` (per-project optimistic writes, version-tracked refetch protects in-flight edits from stale GET clobber).
