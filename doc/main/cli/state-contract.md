@@ -30,6 +30,7 @@ interface StateFile {
   spawnedBy?: "user:web" | "user:terminal" | "agent"  // spawn source, captured once at start
   parentSession?: string                      // parent handle; present only when spawnedBy === "agent"
   parentCreatedAt?: string                    // `createdAt` of the parent: tells it from a later session of that name
+  userAt?: string                             // ISO time of the last message of the user
   turn?: { id: string; startedAt: string;     // the open turn; not present when idle
            question?: { text: string; at: string } }  // asked while the agent goes on
   resumedFrom?: string                        // provider session id given to --resume
@@ -48,7 +49,9 @@ silent idle can never bleed into a later normal idle.
 
 ### Turns (`turn` / `pastTurns`)
 
-A hook payload names its turn: `prompt_id` in Claude, `turn_id` in Codex. `UserPromptSubmit` opens the turn, and `PreToolUse` too, because a turn that a background task starts has no prompt event. A prompt that is queued during a turn names that turn, so `startedAt` stays. `setStatus` ends the turn on `idle` and `crashed`, whoever writes that. (The shell fallback of the wrapper changes only the status, so a crashed file can have a `turn`; readers ignore it.) No hook changes a `crashed` session.
+A hook payload names its turn: `prompt_id` in Claude, `turn_id` in Codex. `UserPromptSubmit` opens the turn, and `PreToolUse` too, because the prompt event of a turn can come late or not at all. A prompt that is queued during a turn names that turn, so `startedAt` stays. `setStatus` ends the turn on `idle` and `crashed`, whoever writes that. (The shell fallback of the wrapper changes only the status, so a crashed file can have a `turn`; readers ignore it.) No hook changes a `crashed` session.
+
+`userAt` tells which work the user asked for. A `UserPromptSubmit` sets it, also one during a turn, and so does the answer to a question. These prompts do not count: a [marked message](providers.md#messages-between-agents) of another agent, `<task-notification>` (the end of a background task), and a timer of Claude. The payload of a timer looks like the user; its log record has `promptSource: "system"`, so the hook waits up to 0.5 s for the record of a prompt that opens a turn and then puts the old `userAt` back. With no record the prompt is of the user. A state file of an older version has no `userAt` until the next message.
 
 `turn.question` is what Codex asked with `request_user_input_async`: the first question of the last call. The `PreToolUse` of the call sets it. A `UserPromptSubmit` removes it, also one of the same turn: any message is an answer. It goes with its turn, and stays over a permission. `agent list --json` has it as `question` while the status is `processing` or `blocked`. -> See: [prompts.md](prompts.md#question-tools)
 
