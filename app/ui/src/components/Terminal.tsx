@@ -79,7 +79,10 @@ const ARROW_KEY_SUFFIX: Partial<Record<TerminalKeyBarKey, 'A' | 'B' | 'C' | 'D'>
   'arrow-up': 'A',
   'arrow-right': 'C',
 }
-const ARROW_KEY_SUFFIXES = new Set(['A', 'B', 'C', 'D'])
+/** The final letter of an arrow, in normal (`ESC [`) or application (`ESC O`) cursor mode. */
+function arrowSuffix(data: string): string | null {
+  return data[0] === '\x1b' && /^[[O][ABCD]$/.test(data.slice(1)) ? data[2] : null
+}
 
 const WS_RECONNECT_MAX_RETRIES = 5
 const WS_RECONNECT_INITIAL_MS = 1000
@@ -169,6 +172,8 @@ function suppressOscColorReportQuery(data: string, provider?: string): boolean {
 }
 
 function applyModifiers(data: string, mods: Modifiers): string | null {
+  const arrow = arrowSuffix(data)
+  if (arrow) return `\x1b[1;${1 + Number(mods.shift) + 2 * Number(mods.meta) + 4 * Number(mods.ctrl)}${arrow}`
   if (mods.meta && data.length === 1) {
     const key = data.toLowerCase()
     if (key === 'p' || key === 'b') {
@@ -181,11 +186,7 @@ function applyModifiers(data: string, mods: Modifiers): string | null {
     const code = data.toUpperCase().charCodeAt(0)
     if (code >= 65 && code <= 90) return String.fromCharCode(code - 64) // Ctrl+A-Z
   }
-  if (mods.shift) {
-    const arrowSuffix = data.length === 3 && data.startsWith('\x1b[') ? data[2] : ''
-    if (ARROW_KEY_SUFFIXES.has(arrowSuffix)) return `\x1b[1;2${arrowSuffix}` // Shift+arrow
-    if (data === '\t') return '\x1b[Z' // Shift+Tab
-  }
+  if (mods.shift && data === '\t') return '\x1b[Z' // Shift+Tab
   return data
 }
 

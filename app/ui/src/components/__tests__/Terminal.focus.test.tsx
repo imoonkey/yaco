@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, cleanup, waitFor } from '@testing-library/react'
+import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 
 // Shared spy across all fake XTerm instances. Must be declared before the
 // vi.mock factory uses it (vi.mock is hoisted, so reference inside factory
@@ -13,7 +13,7 @@ const oscHandlers = new Map<number, OscHandler[]>()
 const wsSends: string[] = []
 const wsUrls: string[] = []
 /** Every fake socket built, so a test can drive a drop the way the network would. */
-const wsInstances: { readyState: number; onclose: ((e: CloseEvent) => void) | null }[] = []
+const wsInstances: { readyState: number; onopen: ((e: Event) => void) | null; onclose: ((e: CloseEvent) => void) | null }[] = []
 /** xterm resize listeners, so a test can fire one the way a refit would. */
 const resizeHandlers: ((size: { cols: number; rows: number }) => void)[] = []
 
@@ -51,6 +51,7 @@ vi.mock('@xterm/xterm', () => {
     }
     options: Record<string, unknown>
     focus = focusSpy
+    modes = { applicationCursorKeysMode: true }
     constructor(options: Record<string, unknown> = {}) {
       this.options = { ...options }
       this.element = document.createElement('div')
@@ -466,5 +467,22 @@ describe('Terminal visibility', () => {
     rerender(<Terminal sessionName="session-a" visible={false} takesFocus={false} />)
     rerender(<Terminal sessionName="session-a" visible takesFocus={false} />)
     expect(focusSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('Key bar arrows with a modifier', () => {
+  it.each([
+    ['Shift modifier', '\x1b[1;2D'],
+    ['Meta modifier', '\x1b[1;3D'],
+    ['Control modifier', '\x1b[1;5D'],
+  ])('%s', async (modifier, sequence) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    fireEvent.pointerDown(screen.getByLabelText('Show more terminal keys'))
+    fireEvent.pointerDown(screen.getByLabelText(modifier))
+    fireEvent.click(screen.getByLabelText('Left arrow'))
+    const inputs = wsSends.map(s => JSON.parse(s)).filter(m => m.type === 'input')
+    expect(inputs).toEqual([{ type: 'input', data: sequence }])
   })
 })
