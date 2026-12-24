@@ -80,7 +80,7 @@ export function ProjectList({
               {...menu.bind(() => setMenuProject(project))}
               className={`relative w-full text-left px-2 py-0.5 rounded text-ui-md font-medium cursor-pointer flex items-center gap-1 ${
                 isActive
-                  ? 'bg-[var(--sol-blue)]/15 text-[var(--sol-blue)]'
+                  ? 'bg-[var(--sol-blue)]/15 text-[var(--sol-text-dark)]'
                   : 'text-[var(--sol-text)] hover:text-[var(--sol-text-dark)] hover:bg-[var(--sol-hover-bg)]'
               }`}
               style={{

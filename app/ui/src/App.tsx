@@ -417,7 +417,7 @@ function App() {
           />
         )}
         {!activeProject && (
-          <div className="flex items-center justify-center h-full text-ui-lg" style={{ color: 'var(--sol-muted)' }}>
+          <div className="flex items-center justify-center h-full text-ui-lg" style={{ color: 'var(--sol-text-faint)' }}>
             {projects && (
               <button onClick={handleAddProject} className="px-4 py-2 rounded-md bg-[var(--sol-blue)]/10 hover:bg-[var(--sol-blue)]/20 text-[var(--sol-blue)] cursor-pointer">
                 Add a project to get started

@@ -45,7 +45,7 @@ const BASE_STYLE: React.CSSProperties = {
 const VISUAL_STYLES: Record<VisualState, React.CSSProperties> = {
   ready: {
     background: 'var(--sol-subtle-bg)',
-    color: 'var(--sol-base01)',
+    color: 'var(--sol-text)',
     opacity: 1,
   },
   recording: {

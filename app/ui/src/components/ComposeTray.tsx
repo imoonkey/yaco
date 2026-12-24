@@ -495,7 +495,7 @@ const BTN_BASE: React.CSSProperties = {
 const RECORD_BTN_STYLE: React.CSSProperties = {
   ...BTN_BASE,
   background: 'var(--sol-subtle-bg)',
-  color: 'var(--sol-base01)',
+  color: 'var(--sol-text)',
 }
 
 const FORMAT_BTN_STYLE: React.CSSProperties = {

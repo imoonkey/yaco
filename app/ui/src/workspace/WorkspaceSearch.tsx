@@ -133,7 +133,7 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
             className="quick-search-ignore-button px-2 py-1 mr-1 rounded text-ui-xs font-medium"
             style={{
               backgroundColor: includeIgnored ? 'var(--sol-blue)' : undefined,
-              color: includeIgnored ? 'var(--sol-base3)' : 'var(--sol-text)',
+              color: includeIgnored ? 'var(--sol-editor-bg)' : 'var(--sol-text)',
               borderColor: includeIgnored ? 'var(--sol-blue)' : undefined,
             }}
           >.gitignore</button>

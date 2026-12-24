@@ -243,7 +243,7 @@ Fallback: `document.execCommand('copy')` when the async Clipboard API is unavail
 ### Selection Visibility
 
 - Terminal pane has explicit `user-select: text` (overrides workspace `select-none`)
-- Selection background: Solarized blue tint (`#268BD2` at 30%) instead of terminal background color
+- Selection background: Solarized blue tint (`--sol-blue` at 28%) instead of terminal background color
 
 ## Terminal Fit
 

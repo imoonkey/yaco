@@ -358,7 +358,7 @@ function ToggleBtn({ label, active, title, onClick }: { label: string; active: b
       className="px-1 py-0 rounded text-ui-xs font-mono cursor-pointer transition-colors"
       style={{
         backgroundColor: active ? 'color-mix(in srgb, var(--sol-blue) 15%, transparent)' : 'transparent',
-        color: active ? 'var(--sol-blue)' : 'var(--sol-muted)',
+        color: active ? 'var(--sol-blue)' : 'var(--sol-text-faint)',
         border: active ? '1px solid color-mix(in srgb, var(--sol-blue) 31%, transparent)' : '1px solid var(--sol-border)',
       }}
     >
@@ -434,7 +434,7 @@ function MatchLine({ match, focused, dataIdx, onClick }: {
       <span className="shrink-0 text-ui-xs w-7 text-right" style={{ color: 'var(--sol-text-faint)' }}>{match.line}</span>
       <span className="truncate">
         {before}
-        <span className="font-semibold" style={{ backgroundColor: 'color-mix(in srgb, var(--sol-yellow) 19%, transparent)', color: 'var(--sol-base02)' }}>{highlighted}</span>
+        <span className="font-semibold" style={{ backgroundColor: 'color-mix(in srgb, var(--sol-yellow) 19%, transparent)', color: 'var(--sol-text-dark)' }}>{highlighted}</span>
         {after}
       </span>
     </div>
@@ -445,7 +445,7 @@ function StatusBar({ status }: { status: SearchStatus }) {
   if (status.state === 'idle') return null
 
   let text: string
-  let color: string = 'var(--sol-muted)'
+  let color: string = 'var(--sol-text-faint)'
 
   switch (status.state) {
     case 'searching':

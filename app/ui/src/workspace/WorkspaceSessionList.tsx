@@ -174,11 +174,11 @@ export function SessionItem({
 
   // Three visual tiers by background depth: closed (hover only) → open in a
   // terminal (faint blue wash) → focused (deeper wash + left accent bar). Open
-  // and focused share the blue text; the wash alpha and accent bar separate them.
+  // and focused share the dark text; the wash alpha and accent bar separate them.
   const rowTone = focused
-    ? 'bg-[var(--sol-blue)]/20 text-[var(--sol-blue)]'
+    ? 'bg-[var(--sol-blue)]/20 text-[var(--sol-text-dark)]'
     : isActive
-      ? 'bg-[var(--sol-blue)]/10 text-[var(--sol-blue)]'
+      ? 'bg-[var(--sol-blue)]/10 text-[var(--sol-text-dark)]'
       : 'hover:bg-sol-hover-bg'
 
   return (
@@ -293,7 +293,7 @@ export function SessionItem({
             {blockLabel && (
               <span
                 className="inline-flex items-center px-1 py-px rounded text-ui-xs font-medium ml-1.5 align-middle"
-                style={{ color: 'var(--sol-orange)', backgroundColor: 'color-mix(in srgb, var(--sol-orange) 14%, transparent)' }}
+                style={{ color: 'var(--sol-orange)', backgroundColor: 'color-mix(in srgb, var(--sol-orange) 14%, var(--sol-sidebar-bg))' }}
                 title={blockLabel}
                 aria-label={blockLabel}
               >
@@ -303,7 +303,7 @@ export function SessionItem({
             {crashLabel && (
               <span
                 className="inline-flex items-center px-1 py-px rounded text-ui-xs font-medium ml-1.5 align-middle"
-                style={{ color: 'var(--sol-red)', backgroundColor: 'color-mix(in srgb, var(--sol-red) 14%, transparent)' }}
+                style={{ color: 'var(--sol-red)', backgroundColor: 'color-mix(in srgb, var(--sol-red) 14%, var(--sol-sidebar-bg))' }}
                 title={crashLabel}
                 aria-label={crashLabel}
               >
@@ -313,7 +313,7 @@ export function SessionItem({
             {yourTurn && (
               <span
                 className="inline-flex items-center gap-0.5 px-1 py-px rounded text-ui-xs font-medium ml-1.5 align-middle"
-                style={{ color: 'var(--sol-yellow)', backgroundColor: 'color-mix(in srgb, var(--sol-yellow) 16%, transparent)' }}
+                style={{ color: 'var(--sol-yellow)', backgroundColor: 'color-mix(in srgb, var(--sol-yellow) 16%, var(--sol-sidebar-bg))' }}
                 title={session.status === 'idle' ? 'Your turn — this session is waiting on your review' : 'It answered you, and goes on with its work'}
                 aria-label={session.status === 'idle' ? 'Your turn' : 'Replied'}
               >
@@ -326,13 +326,13 @@ export function SessionItem({
                 text={summaryText}
                 positions={summaryPositions}
                 className="text-ui-sm ml-1.5"
-                style={{ color: 'var(--sol-text-faint)' }}
+                style={{ color: focused ? 'var(--sol-text)' : 'var(--sol-text-faint)' }}
               />
             )}
           </div>
           {extraSnippet && (
             <div className="text-ui-sm mt-0.5 truncate" style={{ color: 'var(--sol-text-faint)' }}>
-              <span className="uppercase text-ui-xs mr-1" style={{ color: 'var(--sol-muted)' }}>{extraSnippet.label}:</span>
+              <span className="uppercase text-ui-xs mr-1" style={{ color: 'var(--sol-text-faint)' }}>{extraSnippet.label}:</span>
               <SearchHighlightedText text={extraSnippet.text} positions={extraSnippet.positions} />
             </div>
           )}
