@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Workspace } from './components/Workspace'
 import { useProjects, useSessions, useUsage, removeProject, reorderProjects } from './hooks/useApi'
-import { useProjectWorktrees } from './hooks/useProjectWorktrees'
+import { useActiveWorktree } from './hooks/useActiveWorktree'
 import { AddProjectDialog } from './components/AddProjectDialog'
 import { SchedulesDialog } from './components/SchedulesDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
@@ -44,15 +44,6 @@ function loadProject(): string {
 
 function saveProject(project: string) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ project }))
-}
-
-function loadWorktree(project: string): string | null {
-  return localStorage.getItem(`yaco-worktree:${project}`)
-}
-
-function saveWorktree(project: string, wt: string | null) {
-  if (wt) localStorage.setItem(`yaco-worktree:${project}`, wt)
-  else localStorage.removeItem(`yaco-worktree:${project}`)
 }
 
 function arraysEqual(a: string[], b: string[]): boolean {
@@ -184,38 +175,7 @@ function App() {
     return orderedProjects[0]?.name ?? ''
   }, [projectName, orderedProjects])
 
-  // Worktree state for the active project
-  const [activeWorktree, setActiveWorktree] = useState<string | null>(null)
-  const worktrees = useProjectWorktrees(activeProject || null)
-
-  // Worktree reset + validation are coupled with the async worktree list
-  // (useProjectWorktrees); keep the original effect timing to preserve restore-on-switch
-  // behavior rather than collapse it into render.
-  /* eslint-disable react-hooks/set-state-in-effect */
-  // Reset worktree when project changes; restore from localStorage
-  useEffect(() => {
-    if (!activeProject) { setActiveWorktree(null); return }
-    setActiveWorktree(loadWorktree(activeProject))
-  }, [activeProject])
-
-  // Validate activeWorktree (an abspath) is still a registered worktree. Guard on a
-  // loaded list: `worktrees` is briefly [] while useProjectWorktrees refetches on a
-  // project switch, and clearing then would drop a valid restored selection. The
-  // git-sourced list always has >=1 entry (the primary) once loaded, so length>0
-  // distinguishes "loaded, selection gone" (clear) from "not loaded yet" (wait).
-  useEffect(() => {
-    if (!activeWorktree || worktrees.length === 0) return
-    if (!worktrees.some(w => w.id === activeWorktree)) {
-      setActiveWorktree(null)
-    }
-  }, [activeWorktree, worktrees])
-  /* eslint-enable react-hooks/set-state-in-effect */
-
-  // Persist worktree selection
-  useEffect(() => {
-    if (!activeProject) return
-    saveWorktree(activeProject, activeWorktree)
-  }, [activeProject, activeWorktree])
+  const { worktrees, activeWorktree, setActiveWorktree } = useActiveWorktree(activeProject)
 
   // Per-project session counts: { active, total }
   const projectSessionCounts = useMemo(
@@ -334,10 +294,6 @@ function App() {
     setProjectName(name)
   }, [])
 
-  const handleWorktreeSelect = useCallback((id: string | null) => {
-    setActiveWorktree(id)
-  }, [])
-
   const handleAddProject = useCallback(() => {
     setShowAddDialog(true)
   }, [])
@@ -438,7 +394,7 @@ function App() {
             worktree={activeWorktree}
             worktrees={worktrees}
             activeWorktree={activeWorktree}
-            onWorktreeSelect={handleWorktreeSelect}
+            onWorktreeSelect={setActiveWorktree}
             projects={orderedProjects}
             activeProject={activeProject}
             badgesByProject={snapshot.badgesByProject}
