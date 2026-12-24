@@ -1,8 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { AttentionEngine, MIN_PROCESSING_MS, EDGE_DEBOUNCE_MS, SAFETY_TICK_MS } from '../attention-engine'
 import type { AttentionEngineDeps } from '../attention-engine'
 import type { AttentionSnapshot, LiveSession, LiveTask, Watermarks } from '../attention-projection'
 import type { YacoEvent, EventInput } from '../eventsLog'
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { vi.useRealTimers() })
 
 /** A controllable harness: mutable snapshot inputs, an in-memory event log,
  *  a fake clock, and the last broadcast snapshot. */
@@ -119,7 +122,7 @@ describe('engine — change-driven edge detection', () => {
 
     // Clock advances past the window; the real wake timer fires a recompute that appends.
     state.nowMs = t0 + EDGE_DEBOUNCE_MS + 50
-    await new Promise((r) => setTimeout(r, EDGE_DEBOUNCE_MS + 50))
+    await vi.advanceTimersByTimeAsync(EDGE_DEBOUNCE_MS + 50)
     expect((state.events.get('proj') ?? []).some((e) => e.kind === 'session_blocked')).toBe(true)
   })
 
@@ -135,7 +138,7 @@ describe('engine — change-driven edge detection', () => {
 
     // Even past the window the gate now reads processing → nothing appends.
     state.nowMs = t0 + EDGE_DEBOUNCE_MS + 50
-    await new Promise((r) => setTimeout(r, EDGE_DEBOUNCE_MS + 50))
+    await vi.advanceTimersByTimeAsync(EDGE_DEBOUNCE_MS + 50)
     expect((state.events.get('proj') ?? []).some((e) => e.kind === 'session_blocked')).toBe(false)
   })
 
@@ -253,7 +256,7 @@ describe('engine — change-driven edge detection', () => {
     // Advance the clock past the window and let the REAL wake timer fire the
     // recompute that appends — proves the idle wake path actually triggers.
     state.nowMs = idleAt + EDGE_DEBOUNCE_MS + 50
-    await new Promise((r) => setTimeout(r, EDGE_DEBOUNCE_MS + 50))
+    await vi.advanceTimersByTimeAsync(EDGE_DEBOUNCE_MS + 50)
     expect((state.events.get('proj') ?? []).some((e) => e.kind === 'session_idle')).toBe(true)
   })
 
@@ -272,7 +275,7 @@ describe('engine — change-driven edge detection', () => {
     // fresh snapshot, see processing, and append nothing.
     state.sessions = [sess({ name: 's', status: 'processing', statusEnteredAt: ISO(idleAt + 500), spawnedBy: 'user:web' })]
     state.nowMs = idleAt + EDGE_DEBOUNCE_MS + 50
-    await new Promise((r) => setTimeout(r, EDGE_DEBOUNCE_MS + 50))
+    await vi.advanceTimersByTimeAsync(EDGE_DEBOUNCE_MS + 50)
     expect((state.events.get('proj') ?? []).some((e) => e.kind === 'session_idle')).toBe(false)
   })
 
@@ -526,7 +529,7 @@ describe('engine — pin reclassifies a delegated idle into a handoff (no re-min
 
     state.pins = { proj: new Set(['s']) }
     engine.notifyPinChange()
-    await new Promise((r) => setTimeout(r, 10))
+    await vi.advanceTimersByTimeAsync(10)
     expect(state.lastSnapshot?.ready.some((i) => i.type === 'session_idle')).toBe(true)
   })
 })
@@ -627,11 +630,11 @@ describe('engine — blocked edge appends once (no re-append loop)', () => {
     await engine.recompute()
     // Advance past the window; the real wake timer fires a recompute that appends.
     state.nowMs = t0 + EDGE_DEBOUNCE_MS + 100
-    await new Promise((r) => setTimeout(r, EDGE_DEBOUNCE_MS + 100))
+    await vi.advanceTimersByTimeAsync(EDGE_DEBOUNCE_MS + 100)
     const broadcastsAfterAppend = state.broadcasts
     // Stay blocked on the same generation; let two more windows pass with NO
     // external trigger. The settled edge must not re-arm a wake timer.
-    await new Promise((r) => setTimeout(r, EDGE_DEBOUNCE_MS * 2 + 100))
+    await vi.advanceTimersByTimeAsync(EDGE_DEBOUNCE_MS * 2 + 100)
     expect(state.broadcasts).toBe(broadcastsAfterAppend)
     expect((state.events.get('proj') ?? []).filter((e) => e.kind === 'session_blocked')).toHaveLength(1)
   })

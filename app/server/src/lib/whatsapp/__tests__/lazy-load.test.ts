@@ -45,7 +45,7 @@ async function freePort(): Promise<number> {
   return port
 }
 
-describe('whatsapp-web.js is loaded lazily', () => {
+describe.concurrent('whatsapp-web.js is loaded lazily', () => {
   it('stays out of the module registry when the channel is off, and loads on demand', async () => {
     const port = await freePort()
     const { stdout } = await runProbe('boot-probe.ts', { env: { WORKFLOW_PORT: String(port) } })
@@ -97,7 +97,7 @@ interface LifecycleResult {
 const lifecycle = async (mode: string): Promise<LifecycleResult> =>
   probeResult<LifecycleResult>((await runProbe('lifecycle-probe.ts', { args: [mode] })).stdout)
 
-describe('a stop wins against the start it races', () => {
+describe.concurrent('a stop wins against the start it races', () => {
   // The load is the one window where a start is running but `client` is not yet
   // published, so a stop arriving in it has nothing to destroy.
   it.each(['shutdown', 'logout'])('%s during the load leaves no browser behind', async (stop) => {
