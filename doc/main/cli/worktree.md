@@ -100,9 +100,10 @@ and `app/ui` are unchanged.
   stdout/stderr are captured so the dispatcher's envelope channel stays
   pristine; a non-zero exit surfaces as `IO` (exit 1) with the captured
   output in the message. Non-executable scripts are silently skipped.
-  The worktree stays after a failure, and the next `create` runs the hook again
-  until it succeeds one time (`yaco-provision-pending` in the git folder of the
-  worktree marks this).
+  The worktree stays after a failure, and the next `create` provisions it again
+  until that succeeds one time. `yaco-provision-pending` in the git folder of the
+  worktree marks this; it holds the PID of the process that provisions, so a
+  `create` during that time does not run the hook a second time.
   The CLI owns the hook, never its policy: what this repo's script shares and
   why a non-zero exit is a designed signal rather than a mishap is
   [dev/README.md](../../dev/README.md#worktrees-share-the-dependencies-never-the-workspace-links).

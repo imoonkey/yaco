@@ -272,7 +272,7 @@ function canReclaim(owner: LockOwner, currentHost: string): boolean {
 }
 
 /** True if pid exists, false if known-dead, null if unknown (permission). */
-function isPidAlive(pid: number): boolean | null {
+export function isPidAlive(pid: number): boolean | null {
   try {
     process.kill(pid, 0);
     return true;

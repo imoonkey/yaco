@@ -16,6 +16,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readFileSync,
   readlinkSync,
   realpathSync,
   rmSync,
@@ -26,6 +27,7 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 import { CliError, ErrCode } from "../errors.ts";
 import { PLAN_DIR, WORKTREES_DIR } from "../paths/index.ts";
+import { isPidAlive } from "../task/lock.ts";
 import {
   branchExists,
   ensureExcluded,
@@ -62,8 +64,8 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
   if (existsSync(worktreeDir)) {
     const resolvedDir = realpathSync(worktreeDir);
     if (isWorktreeRegistered(repoRoot, resolvedDir)) {
-      provisionPlanStore(repoRoot, worktreeDir);
-      if (existsSync(provisionMarker(worktreeDir))) runProvisionHook(repoRoot, worktreeDir);
+      if (provisionStopped(worktreeDir)) provision(repoRoot, worktreeDir);
+      else provisionPlanStore(repoRoot, worktreeDir);
       return { slug, branch, path: worktreeDir, base, reused: true };
     }
     throw new CliError(
@@ -79,14 +81,17 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
     : ["worktree", "add", worktreeDir, "-b", branch, base];
   const r = runGit(args, repoRoot);
   if (r.status !== 0) {
+    // A git hook can fail after git made the worktree.
+    if (existsSync(worktreeDir) && isWorktreeRegistered(repoRoot, realpathSync(worktreeDir))) {
+      markProvisioning(worktreeDir);
+    }
     throw new CliError(
       ErrCode.IO,
       `git worktree add failed: ${r.stderr.trim() || r.stdout.trim() || `exit ${r.status}`}`,
     );
   }
 
-  provisionPlanStore(repoRoot, worktreeDir);
-  runProvisionHook(repoRoot, worktreeDir);
+  provision(repoRoot, worktreeDir);
 
   return { slug, branch, path: worktreeDir, base, reused: false };
 }
@@ -166,8 +171,25 @@ function assertPhysicallyContained(owner: string, candidate: string, label: stri
   }
 }
 
-/** The file that says the provision hook of this worktree did not succeed yet. It is
- *  in the git folder of the worktree, so git deletes it with the worktree. */
+function provision(repoRoot: string, worktreeDir: string): void {
+  markProvisioning(worktreeDir);
+  provisionPlanStore(repoRoot, worktreeDir);
+  runProvisionHook(repoRoot, worktreeDir);
+  rmSync(provisionMarker(worktreeDir), { force: true });
+}
+
+function markProvisioning(worktreeDir: string): void {
+  writeFileSync(provisionMarker(worktreeDir), String(process.pid));
+}
+
+/** The process that provisioned this worktree ended before it was complete. */
+function provisionStopped(worktreeDir: string): boolean {
+  const marker = provisionMarker(worktreeDir);
+  return existsSync(marker) && isPidAlive(Number(readFileSync(marker, "utf-8"))) === false;
+}
+
+/** The file with the PID of the process that provisions this worktree; it stays when
+ *  that fails. Git deletes it with the worktree, because it is in its git folder. */
 function provisionMarker(worktreeDir: string): string {
   const r = runGit(["rev-parse", "--absolute-git-dir"], worktreeDir);
   if (r.status !== 0) {
@@ -192,8 +214,6 @@ function runProvisionHook(repoRoot: string, worktreeDir: string): void {
   } catch {
     return;
   }
-  const marker = provisionMarker(worktreeDir);
-  writeFileSync(marker, "");
   const r = spawnSync(provision, [worktreeDir], {
     cwd: worktreeDir,
     encoding: "utf-8",
@@ -205,5 +225,4 @@ function runProvisionHook(repoRoot: string, worktreeDir: string): void {
       `worktree-provision.sh failed (exit ${r.status}): ${(r.stderr ?? "").trim() || (r.stdout ?? "").trim() || "no output"}`,
     );
   }
-  rmSync(marker, { force: true });
 }

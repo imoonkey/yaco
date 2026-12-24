@@ -20,7 +20,7 @@ import {
   writeFileSync,
 } from "node:fs";import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { runCli } from "../../helpers/cli-process.ts";
+import { CLI_ENTRY, runCli } from "../../helpers/cli-process.ts";
 
 
 interface RunResult {
@@ -514,6 +514,30 @@ echo "provisioned $1" > "$1/.provisioned"
 
     const r = runYaco(repo, ["worktree", "create", "skip", "--json"]);
     expect(r.status).toBe(0);
+  });
+
+  it("a create during the provision hook does not run the hook a second time", () => {
+    mkdirSync(join(repo, "scripts"), { recursive: true });
+    const scriptPath = join(repo, "scripts", "worktree-provision.sh");
+    // The hook itself is the second caller; a second run would call it again.
+    writeFileSync(scriptPath, `#!/usr/bin/env bash\nset -e\necho run >> .provisioned\n[ "$(wc -l < .provisioned)" -lt 3 ]\n"${process.execPath}" "${CLI_ENTRY}" worktree create twice --json\n`);
+    chmodSync(scriptPath, 0o755);
+    expect(runYaco(repo, ["worktree", "create", "twice", "--json"]).status).toBe(0);
+    expect(readFileSync(join(repo, ".yaco", "worktrees", "twice", ".provisioned"), "utf-8")).toBe("run\n");
+  });
+
+  it("provisions on the next create when a git hook failed the first one", () => {
+    mkdirSync(join(repo, "scripts"), { recursive: true });
+    const scriptPath = join(repo, "scripts", "worktree-provision.sh");
+    writeFileSync(scriptPath, "#!/usr/bin/env bash\necho run >> .provisioned\n");
+    chmodSync(scriptPath, 0o755);
+    const hook = join(repo, ".git", "hooks", "post-checkout");
+    mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
+    writeFileSync(hook, "#!/bin/sh\nexit 1\n");
+    chmodSync(hook, 0o755);
+    expect(runYaco(repo, ["worktree", "create", "late", "--json"]).status).toBe(1);
+    expect(runYaco(repo, ["worktree", "create", "late", "--json"]).status).toBe(0);
+    expect(existsSync(join(repo, ".yaco", "worktrees", "late", ".provisioned"))).toBe(true);
   });
 
   it("surfaces non-zero provision exit as IO error (exit 1)", () => {
