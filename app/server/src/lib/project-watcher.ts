@@ -148,8 +148,17 @@ function routeChange(filename: string): string | null {
 /** What a change in the checkout at `root` is about. Empty when nothing claims it, and the
  *  signal is then for all. */
 async function scopesOf(root: string): Promise<RefreshScope[]> {
-  const projects = (await loadProjects()).filter(p => p.path === root || gitHomes.get(p.path) === root)
+  const projects = (await loadProjects()).filter(({ path }) => {
+    if (path === root || gitHomes.get(path) === root) return true
+    // `root` in a project that can ignore it, and then has no watch of its own there.
+    const rel = toRel(path, root)
+    return rel !== null && !rel.startsWith(`${WORKTREES_DIR}/`)
+  })
   return [...projects.map(p => ({ project: p.name })), ...worktreeScopes.get(root)?.values() ?? []]
+}
+
+async function emitFrom(root: string, channel: string): Promise<void> {
+  emitRefresh(channel, await scopesOf(root).catch(() => []))
 }
 
 /** `root` is the watched checkout that changed; without it the signal is for all projects. */
@@ -159,8 +168,8 @@ function debouncedEmit(channel: string, root?: string): void {
   if (existing) clearTimeout(existing)
   debounceTimers.set(key, setTimeout(() => {
     debounceTimers.delete(key)
-    if (root === undefined) return emitRefresh(channel)
-    void scopesOf(root).catch(() => []).then(scopes => emitRefresh(channel, scopes))
+    if (root === undefined) emitRefresh(channel)
+    else void emitFrom(root, channel)
   }, DEBOUNCE_MS))
 }
 
@@ -227,17 +236,17 @@ async function handleGlobalSessionChange(filename: string): Promise<void> {
   }
 }
 
-/** Emit `channel` when a file of YACO_HOME changes, also through the CLI. Watch the
+/** Call `onChange` when a file of YACO_HOME changes, also through the CLI. Watch the
  *  directory, not the file: each change replaces the file by a rename, and a watcher of the
  *  file would stay on the old one. */
-function watchHomeFile(path: string, channel: string): void {
+function watchHomeFile(path: string, onChange: () => void): void {
   try {
     ensureYacoHome()
     const file = existsSync(path) ? realpathSync(path) : path
     const name = basename(file)
     const watcher = watch(dirname(file), (_event, filename) => {
       // macOS can leave the name out.
-      if (!filename || String(filename) === name) debouncedEmit(channel)
+      if (!filename || String(filename) === name) onChange()
     })
     watcher.on('error', (err) => {
       console.warn(`[project-watcher] watcher error of ${path}:`, err)
@@ -394,6 +403,25 @@ export async function watchProject(project: Project): Promise<void> {
   }
 }
 
+/** Watch a checkout that a page can already show: a change from before the watch gave no
+ *  signal, so the page reads once more. */
+async function watchLate(path: string): Promise<void> {
+  if (projectWatchers.has(path) || armGeneration.has(path)) return
+  await watchProject({ name: path, path })
+  if (!projectWatchers.has(path)) return
+  await emitFrom(path, 'filetree')
+  await emitFrom(path, 'git')
+}
+
+/** Watch exactly the projects in the registry, and the worktrees on screen. */
+async function followRegistry(): Promise<void> {
+  const paths = new Set((await loadProjects()).map(p => p.path))
+  for (const path of projectWatchers.keys()) {
+    if (!paths.has(path) && !watchedWorktrees.includes(path)) unwatchProject(path)
+  }
+  for (const path of paths) await watchLate(path)
+}
+
 /** Worktree checkouts holding an on-demand watcher, least-recently-used first. */
 const watchedWorktrees: string[] = []
 /** How many worktree checkouts may hold a watcher at once. A checkout is a full
@@ -422,7 +450,7 @@ export async function ensureWorktreeWatched(path: string, scope: Required<Refres
     }
   }
 
-  await watchProject({ name: path, path })
+  await watchLate(path)
 }
 
 export function __watchedWorktreesForTests(): string[] {
@@ -447,9 +475,12 @@ export async function startProjectWatchers(projects: Project[]): Promise<void> {
   stopProjectWatchers()
 
   // Register small, high-value global watchers before per-project watchers.
-  watchHomeFile(yacoProjectsFile(), 'projects')
+  watchHomeFile(yacoProjectsFile(), () => {
+    debouncedEmit('projects')
+    void followRegistry().catch(err => { console.warn('[project-watcher] failed to follow projects.json:', err) })
+  })
   // The list of schedules refreshes with the sessions that they start.
-  watchHomeFile(schedulesFile(), 'sessions')
+  watchHomeFile(schedulesFile(), () => debouncedEmit('sessions'))
   await watchAgentSessionsDir()
 
   for (const project of projects) {

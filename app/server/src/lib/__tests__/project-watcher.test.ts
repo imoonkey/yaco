@@ -304,4 +304,42 @@ describe('the scope of a signal', () => {
     await vi.waitFor(() => expect(mock.signals.filter(s => s.channel === 'filetree').map(s => s.scopes![0].project).sort())
       .toEqual(['a', 'c']), { timeout: 2000 })
   })
+
+  it('names a project around the checkout, but not the primary of a worktree in its container', async () => {
+    for (const dir of ['c/sub', 'c/.yaco/worktrees/w']) mkdirSync(join(root, dir), { recursive: true })
+    mock.projects.push({ name: 'sub', path: join(root, 'c/sub') })
+    const w = join(root, 'c/.yaco/worktrees/w')
+    await ensureWorktreeWatched(w, { project: 'c', worktree: w })
+    expect(await scopesAfter('filetree', 'c/.yaco/worktrees/w/f')).toEqual([{ project: 'c', worktree: w }])
+    await ensureWorktreeWatched(join(root, 'c/sub'), { project: 'x', worktree: 'x' })
+    expect(await scopesAfter('filetree', 'c/sub/f')).toEqual([{ project: 'c' }, { project: 'sub' }, { project: 'x', worktree: 'x' }])
+  })
+
+  it('refreshes once a worktree that gets its watch after the page read it', async () => {
+    const path = join(root, 'c')
+    mock.signals = []
+    await ensureWorktreeWatched(path, { project: 'p', worktree: path })
+    await ensureWorktreeWatched(path, { project: 'p', worktree: path })
+    expect(mock.signals.map(s => s.channel)).toEqual(['filetree', 'git'])
+  })
+
+  it('follows a project that the CLI adds or removes', async () => {
+    const [a, b, c] = mock.projects
+    vi.stubEnv('YACO_HOME', join(root, 'home'))
+    try {
+      mock.projects = [a, b]
+      await startProjectWatchers(mock.projects)
+      mock.projects = [a, c]
+      mock.signals = []
+      writeFileSync(join(root, 'home/projects.json'), '[]')
+      await vi.waitFor(() => expect(mock.signals).toContainEqual({ channel: 'filetree', scopes: [{ project: 'c' }] }), { timeout: 2000 })
+      expect(await scopesAfter('filetree', 'c/file')).toEqual([{ project: 'c' }])
+      mock.signals = []
+      writeFileSync(join(root, 'b/file'), 'x')
+      await new Promise(resolve => setTimeout(resolve, 500))
+      expect(mock.signals.filter(s => s.channel === 'filetree')).toEqual([])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })
