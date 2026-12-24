@@ -31,8 +31,8 @@ A task in the active workset (`yaco task list --json`) is runnable when:
   outside the project (`lsof -i :9222`)
 - its slug (the `worktree` field, else the task id) is unique among runnable leaves, else flag it
 
-Dispatch **every** runnable leaf in parallel: overlapping `scope` is settled at merge, and
-ordering comes only from `depends`. When slots or resources are scarce: higher priority,
+Dispatch **every** runnable leaf in parallel: merges settle overlapping `scope`, only
+`depends` orders. When slots or resources are scarce: higher priority,
 then disjoint scopes, fewer depends, smaller estimate, alphabetical.
 
 ## Dispatch
@@ -49,7 +49,7 @@ cd "$cwd" && yaco agent start claude "/implement <task-ref> — <task-context>" 
 yaco task attach <task-id> w-<task-id> --repo "$primary" --json
 ```
 
-- **The prompt** carries the title, acceptCriteria, design-doc path, scope, merge target, stated intent (demo, spike), and the contract: **finish the recipe, report to `<your handle>` as `/yaco-agent` → Talking between agents says, stop — never mark the task `done`**. A leaf without code (docs, design, planning) gets its task prompt directly, without `/implement`.
+- **The prompt** carries the title, acceptCriteria, design-doc path, scope, merge target, `$base`, stated intent (demo), and the contract: **finish the recipe, report to `<your handle>` as `/yaco-agent` → Talking between agents says, stop — never mark the task `done`**. A leaf without code (docs, design, planning) gets its task prompt directly, without `/implement`.
 - **The live task graph is the primary's**: `--repo "$primary"` on every `yaco task` call. If the host repo tracks the plan (`/yaco-paths` → Plan privacy), commit each graph change before merging (`git -C "$primary" commit -m "chore(plan): <task-id>" -- .yaco/plan`): the merge refuses a dirty primary.
 - **Then end your turn.** A worker's report wakes you to gate; it is no proof.
 
@@ -69,11 +69,11 @@ Then:
 
 ## Merge up
 
-`done` means merged **and completely checked**. `/yaco-worktree` owns the mechanics:
+`done` means merged, **after complete checks of the leaf or its milestone**. `/yaco-worktree` owns the mechanics:
 
 1. Merge `task/<leaf>` into its target. Clean → `done` in `main`; in a milestone still `running`, `note: "landed <sha>"`. Clean up its worktree once `done`.
 2. Conflict → a resolver in the target checkout, then the resolver gate. Green → as clean; ~3 rounds stuck → the **triggering leaf** (not the milestone) `blocked` / `blockReason: "merge-conflict"`.
-3. **Milestone gate** — when only landed leaves hold up the rest, and before merging up: a fresh agent renews stale review and qa over the merged diff (read them as in Gate), then `yaco gate` in the integration worktree (no `scripts/gate.sh` → full `/verify`), and at the end its `acceptCriteria`. Green → landed leaves are `done`, set from `$primary`; red → the worker at fault merges the target in and fixes; gate again. All children terminal → merge up.
+3. **Milestone gate** — when only landed leaves hold up the rest, and before merging up: a fresh agent renews stale review and qa over the merged diff (read them as in Gate), then `yaco gate` in the integration worktree (no `scripts/gate.sh` → full `/verify`), and at the end its `acceptCriteria`. Green → landed leaves are `done`, set from `$primary`; red → the worker at fault merges the target in and fixes; merge that up, gate again. All children terminal → merge up.
 4. Deploy or push once, at the end, and only a commit that passed the complete checks.
 
 ## Continue
