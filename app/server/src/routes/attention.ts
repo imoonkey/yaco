@@ -7,7 +7,7 @@
  *
  *   - `GET  /feed?limit=&before=` — the live snapshot (needsYou/ready/badges) + a
  *     bounded page of Recent history; `limit=0` gives the live part alone. The
- *     engine's `attention` SSE push keeps it fresh afterward.
+ *     engine's `attention` SSE push keeps the live part fresh afterward.
  *   - `POST /ack   { scope, project, key? }` — ack a project up to server-now, or a
  *     session/task key up to its latest generation ts.
  *   - `POST /clear { project }` — set the project's monotonic clear watermark to now.

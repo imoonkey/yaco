@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NotificationBell } from '../NotificationBell'
 import type { AttentionItem, AttentionSnapshot } from '../../hooks/useAttention'
@@ -132,6 +132,40 @@ describe('NotificationBell', () => {
     rerender(<NotificationBell {...props} snapshot={makeSnapshot()} />)
     expect(await screen.findByText('late')).toBeTruthy()
     expect(feedUrls).toHaveLength(2)
+  })
+
+  it('says so when a later read of Recent fails, and tries again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const props = makeProps(makeSnapshot())
+      serveRecent([sessionItem({ project: 'p', sessionName: 'old', group: 'recent', tier: 'fyi' })])
+      const { rerender } = render(<NotificationBell {...props} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+      expect(await screen.findByText('old')).toBeTruthy()
+
+      serveRecent(null)
+      rerender(<NotificationBell {...props} snapshot={makeSnapshot()} />)
+      expect(await screen.findByText('Recent notifications did not load')).toBeTruthy()
+      serveRecent([])
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(await screen.findByText('Nothing needs you')).toBeTruthy()
+      expect(screen.queryByText('Recent notifications did not load')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not say "Nothing needs you" while the last live row moves to Recent', async () => {
+    const props = makeProps(makeSnapshot({ ready: [taskItem({ project: 'p', taskId: 'T1' })] }))
+    const { rerender } = render(<NotificationBell {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+    await waitFor(() => expect(screen.queryByText('Loading recent notifications…')).toBeNull())
+
+    serveRecent([taskItem({ project: 'p', taskId: 'T1', group: 'recent' })])
+    rerender(<NotificationBell {...props} snapshot={makeSnapshot()} />)
+    expect(screen.queryByText('Nothing needs you')).toBeNull()
+    expect(await screen.findByText('Recent')).toBeTruthy()
   })
 
   it('says so when Recent does not load, and the live sections stay', async () => {

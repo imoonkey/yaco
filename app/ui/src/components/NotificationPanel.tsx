@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { X, AlertTriangle, CornerDownLeft, History, SquareTerminal, ListChecks } from 'lucide-react'
 import { DialogShell, useDialogClose } from './DialogShell'
 import { PushToggle } from './PushToggle'
@@ -141,32 +141,42 @@ function Section({
   )
 }
 
+const RETRY_MS = 5_000
+
 /** The Recent rows, read when the panel opens and again after each new snapshot: the
- *  server sends one when Recent changes. `null` before the first answer. */
-function useRecent(snapshot: AttentionSnapshot): { recent: AttentionItem[] | null; failed: boolean } {
-  const [recent, setRecent] = useState<AttentionItem[] | null>(null)
+ *  server sends one when Recent changes. `recent` is `null` before the first answer, and
+ *  `current` is false while the rows can be older than the snapshot. */
+function useRecent(snapshot: AttentionSnapshot): { recent: AttentionItem[] | null; current: boolean; failed: boolean } {
+  const [read, setRead] = useState<{ rows: AttentionItem[]; snapshot: AttentionSnapshot } | null>(null)
   const [failed, setFailed] = useState(false)
-  const mountedRef = useRef(false)
+  /** The snapshot on screen; `null` when the panel is closed. */
+  const snapshotRef = useRef<AttentionSnapshot | null>(null)
   // `coalesce` calls nothing during render.
   // eslint-disable-next-line react-hooks/refs
-  const refresh = useMemo(() => coalesce(async (signal) => {
-    if (!mountedRef.current) return
+  const [refresh] = useState(() => coalesce(async (signal) => {
+    const readFor = snapshotRef.current
+    if (!readFor) return
     try {
       const rows = await fetchRecent(signal)
       if (signal.aborted) return
-      setRecent(rows)
+      setRead({ rows, snapshot: readFor })
       setFailed(false)
     } catch (err) {
       console.warn('[notifications] Recent read failed:', err)
       setFailed(true)
     }
-  }), [])
+  }))
   useEffect(() => {
-    mountedRef.current = true
-    return () => { mountedRef.current = false }
-  }, [])
-  useEffect(() => { void refresh() }, [refresh, snapshot])
-  return { recent, failed }
+    snapshotRef.current = snapshot
+    void refresh()
+    return () => { snapshotRef.current = null }
+  }, [refresh, snapshot])
+  useEffect(() => {
+    if (!failed) return
+    const id = setInterval(refresh, RETRY_MS)
+    return () => clearInterval(id)
+  }, [failed, refresh])
+  return { recent: read?.rows ?? null, current: read?.snapshot === snapshot, failed }
 }
 
 export function NotificationPanel({
@@ -185,7 +195,7 @@ export function NotificationPanel({
   onClose: () => void
 }) {
   const { needsYou, ready } = snapshot
-  const { recent, failed } = useRecent(snapshot)
+  const { recent, current, failed } = useRecent(snapshot)
 
   // Force a re-render every 60s so relative timestamps stay fresh.
   const [, setTick] = useState(0)
@@ -194,7 +204,9 @@ export function NotificationPanel({
     return () => clearInterval(id)
   }, [])
 
-  const empty = needsYou.length === 0 && ready.length === 0 && recent?.length === 0
+  const noRows = needsYou.length === 0 && ready.length === 0 && !recent?.length
+  const empty = noRows && current
+  const loading = recent === null || (noRows && !current)
 
   // Clearing Recent clears every project that has a recent row.
   const clearRecent = () => {
@@ -270,7 +282,7 @@ export function NotificationPanel({
                 </button>
               )}
             />
-            {recent === null && (
+            {(failed || loading) && (
               <div className="px-3 py-2 text-center text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>
                 {failed ? 'Recent notifications did not load' : 'Loading recent notifications…'}
               </div>

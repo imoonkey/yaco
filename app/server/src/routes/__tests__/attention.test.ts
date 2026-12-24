@@ -546,7 +546,11 @@ describe('attention SSE push', () => {
     notify.addSSEClient(writer)
     try {
       const snapshot = (tsMs: number) => ({ ...emptySnapshot(), recent: [recentRow(tsMs)] })
-      for (const tsMs of [1000, 1000, 2000, 2000, 1000]) notify.broadcastAttention(snapshot(tsMs))
+      const counts = [1000, 1000, 2000, 2000, 1000].map((tsMs) => {
+        notify.broadcastAttention(snapshot(tsMs))
+        return pushes.length
+      })
+      expect(counts).toEqual([1, 1, 2, 2, 3])
       notify.addSSEClient(writer)
       notify.broadcastAttention(snapshot(1000))
     } finally {

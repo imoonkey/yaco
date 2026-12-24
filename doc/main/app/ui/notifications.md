@@ -363,7 +363,7 @@ bell + badge + panel; manages its own open/close.
 `NotificationPanel` (`ui/src/components/NotificationPanel.tsx`) — dropdown with
 three sections: **Needs you** (`needsYou`), **Ready** (`ready`), **Recent**.
 It reads Recent (`fetchRecent`, the first page) when it opens and again after each new
-snapshot while it is open. Each Needs-you (ACT) row carries a ✕ (generation dismiss). "Clear"
+snapshot while it is open; after a failed read it says so and tries again each 5 s. Each Needs-you (ACT) row carries a ✕ (generation dismiss). "Clear"
 sets the clear watermark for every project that has a Recent row. The Web Push
 switch of this device is below the sections. Click-outside /
 Escape to dismiss.
