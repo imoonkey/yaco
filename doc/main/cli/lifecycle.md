@@ -132,7 +132,7 @@ stateDiagram-v2
 
 ## Bootstrap Failure: What Start Can Name, and What Only the Provider Can
 
-`start` binds four yaco flags and forwards every other token to the provider CLI
+`start` binds four yaco flags, gives its help for `--help` before `--`, and forwards every other token to the provider CLI
 verbatim. That is deliberate — it is what lets a caller pass arbitrary provider
 arguments through — and it has one unavoidable consequence: **a mistyped yaco
 flag is a provider error.** yaco cannot validate it away without taking

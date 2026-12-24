@@ -1,5 +1,5 @@
 {
-  "casesDigest": "4891a6107afba064",
+  "casesDigest": "d13143a86a31154f",
   "cases": [
     {
       "id": "help",
@@ -596,14 +596,14 @@
       "id": "err-internal-json",
       "argv": [
         "agent",
-        "capture",
+        "kill",
         "absent-x",
         "--json"
       ],
       "cwd": "root",
       "exitCode": 5,
       "stdout": "",
-      "stderr": "{\"error\":{\"code\":\"INTERNAL\",\"message\":\"Session \\\"absent-x\\\" not found\"},\"ok\":false}\n",
+      "stderr": "{\"error\":{\"code\":\"INTERNAL\",\"message\":\"Cannot determine tmux status for \\\"absent-x\\\" — state preserved\"},\"ok\":false}\n",
       "durable": {
         "projects.json": "984aafeb8dbc9370",
         "sessions/alpha-1.json": "86d2e30746ac3795",

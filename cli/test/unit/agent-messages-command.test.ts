@@ -30,7 +30,7 @@ describe("parseMessagesArgs", () => {
   it("parses role, type, preview, ts (split and equal forms)", () => {
     const m = parseMessagesArgs(["h", "--role", "assistant", "--type=tool_use", "--preview", "--ts"]).mode;
     expect(m).toMatchObject({ kind: "meta", role: "assistant", type: "tool_use", preview: 100, ts: true });
-    expect(parseMessagesArgs(["h", "--preview=40"]).mode).toMatchObject({ preview: 40 });
+    expect(parseMessagesArgs(["h", "--preview=3000"]).mode).toMatchObject({ preview: 3000 });
   });
 
   it("rejects malformed values", () => {
@@ -40,7 +40,6 @@ describe("parseMessagesArgs", () => {
       ["h", "--range", "1.2.3"],
       ["h", "--role", "bad"],
       ["h", "--preview=0"],
-      ["h", "--preview=2000"],
     ]) {
       expect(() => parseMessagesArgs(args)).toThrow(CliError);
     }
@@ -56,6 +55,16 @@ describe("parseMessagesArgs", () => {
     for (const extra of [["--meta"], ["--role", "user"], ["--type", "text"], ["--range", "0..1"], ["--preview"], ["--ts"]]) {
       expect(() => parseMessagesArgs(["h", "--index", "1", ...extra])).toThrow(CliError);
     }
+  });
+
+  it("takes a role and a type with a negative index", () => {
+    expect(parseMessagesArgs(["h", "--role", "assistant", "--type", "text", "--index", "-1"]).mode)
+      .toEqual({ kind: "index", index: -1, role: "assistant", type: "text" });
+    expect(() => parseMessagesArgs(["h", "--role", "user", "--ts", "--index", "-1"])).toThrow(CliError);
+  });
+
+  it("gives the reason before the usage", () => {
+    expect(() => parseMessagesArgs(["h", "--role", "bad"])).toThrow(/^--role must be user\|assistant.*\nUsage: yaco agent messages/);
   });
 
   it("parses summary mode and rejects combining it with other flags", () => {

@@ -28,14 +28,14 @@ export const MESSAGES_USAGE =
   "yaco agent messages <name> [--meta] [--role user|assistant] [--type <t>] " +
   "[--range a..b] [--preview[=N]] [--ts] [--json]\n" +
   "  or: yaco agent messages <name> --index <i>   (i may be negative; -1 = last)\n" +
+  "  or: yaco agent messages <name> --role assistant --type text --index -1   (the last one of these)\n" +
   "  or: yaco agent messages <name> --summary     (session shape + prompt landmarks)";
 
 const PREVIEW_DEFAULT = 100;
-const PREVIEW_MAX = 1000;
 
 export type MessagesMode =
   | { kind: "meta"; role?: MessageRole; type?: string; range?: MessagesRange; preview?: number; ts: boolean }
-  | { kind: "index"; index: number }
+  | { kind: "index"; index: number; role?: MessageRole; type?: string }
   | { kind: "summary" };
 
 export interface MessagesArgs {
@@ -44,7 +44,7 @@ export interface MessagesArgs {
 }
 
 function usage(detail: string): CliError {
-  return new CliError(ErrCode.USAGE, `${MESSAGES_USAGE} (${detail})`);
+  return new CliError(ErrCode.USAGE, `${detail}\nUsage: ${MESSAGES_USAGE}`);
 }
 
 /** A value that must be present and not flag-like (role/type/preview). */
@@ -76,10 +76,8 @@ function parseRoleValue(v: string): MessageRole {
 }
 
 function parsePreviewValue(v: string): number {
-  if (!/^\d+$/.test(v)) throw usage(`--preview must be a positive integer`);
-  const n = Number.parseInt(v, 10);
-  if (n < 1 || n > PREVIEW_MAX) throw usage(`--preview must be in 1..${PREVIEW_MAX}`);
-  return n;
+  if (!/^[1-9]\d*$/.test(v)) throw usage("--preview must be a positive integer");
+  return Number.parseInt(v, 10);
 }
 
 /** Strict allowlist parser. Exactly one handle plus only the documented flags;
@@ -116,17 +114,19 @@ export function parseMessagesArgs(args: string[]): MessagesArgs {
     throw usage(`unexpected argument: ${arg}`);
   }
 
-  if (handle === undefined) throw new CliError(ErrCode.USAGE, MESSAGES_USAGE);
+  if (handle === undefined) throw usage("a session name is required");
 
-  const hasMetaFlags = metaSeen || role !== undefined || type !== undefined || range !== undefined || preview !== undefined || ts;
+  const hasFilter = role !== undefined || type !== undefined;
+  const hasMetaFlags = metaSeen || range !== undefined || preview !== undefined || ts;
 
   if (summarySeen) {
-    if (index !== undefined || hasMetaFlags) throw usage("--summary takes no other flags");
+    if (index !== undefined || hasFilter || hasMetaFlags) throw usage("--summary takes no other flags");
     return { handle, mode: { kind: "summary" } };
   }
   if (index !== undefined) {
-    if (hasMetaFlags) throw usage("--index cannot be combined with meta filters");
-    return { handle, mode: { kind: "index", index } };
+    if (hasMetaFlags) throw usage("--index takes no other flag than --role and --type");
+    if (hasFilter && index >= 0) throw usage("--role and --type need a negative --index: a positive one names one message");
+    return { handle, mode: { kind: "index", index, role, type } };
   }
   return { handle, mode: { kind: "meta", role, type, range, preview, ts } };
 }
@@ -153,10 +153,14 @@ function toMeta(row: MessageFull, preview: number | undefined, ts: boolean): Mes
   return meta;
 }
 
-/** Which rows the shared read should return for a mode. `--index` and
- *  `--summary` are computed over the whole inventory, so they filter nothing. */
+/** Which rows the shared read should return for a mode. `--summary` is computed
+ *  over the whole inventory. A negative `--index` counts from the end of these rows. */
 function filterFor(mode: MessagesMode): MessageFilter {
-  return mode.kind === "meta" ? { role: mode.role, type: mode.type, range: mode.range } : {};
+  switch (mode.kind) {
+    case "meta": return { role: mode.role, type: mode.type, range: mode.range };
+    case "index": return { role: mode.role, type: mode.type };
+    case "summary": return {};
+  }
 }
 
 export async function runMessages(args: MessagesArgs): Promise<MessageMeta[] | MessageFull | MessagesSummary> {

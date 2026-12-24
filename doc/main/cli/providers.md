@@ -263,6 +263,7 @@ own text rendering, which lives in the command layer.
 ```text
 yaco agent messages <name> [--meta] [--role r] [--type t] [--range a..b] [--preview[=N]] [--ts] [--json]
 yaco agent messages <name>  --index <i>          # full message; i may be negative (-1 = last)
+yaco agent messages <name>  --role assistant --type text --index -1   # the last one of these
 yaco agent messages <name>  --summary            # constant-size session shape + prompt landmarks
 ```
 
@@ -278,7 +279,8 @@ yaco agent messages <name>  --summary            # constant-size session shape +
   negative bounds; `-20..` = last 20) select which rows are **shown without
   changing an index**.
 - **`--index <i>`** returns one `MessageFull` `{index, role, types, chars, ts,
-  text}`; text mode prints `text` raw.
+  text}`; text mode prints `text` raw. A negative `i` can have `--role` and `--type`: it
+  then counts from the end of the rows that they keep.
 
 Contract details:
 
