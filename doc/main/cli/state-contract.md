@@ -80,6 +80,28 @@ One small file for each call that runs, written by the same hooks (`live-store.t
 - A call that was interrupted or declined gets no `PostToolUse`, in both providers. Its file stays until the next prompt. So a reader that knows the log also checks it for a result.
 - A command can hold a secret: the folder is 0700, the files are 0600. The folder goes with the state file (`kill`, reconcile), moves with a `rename`, and `list --reconcile` deletes one that has no session.
 
+### Background work
+
+```
+${YACO_HOME:-~/.yaco}/running/<handle>/background.json    { createdAt, logId, tasks: [{ id, kind, since }] }
+```
+
+The shells, monitors and subagents that Claude runs in the background. The hooks tell what starts, and the log tells what ends. So the hooks keep a list (`background-store.ts`), and a reader takes from it what has its end in the log (`readBackground`, `background.ts`). `since` is the size of the log when the task was known to run.
+
+| Event | Action |
+|---|---|
+| `SessionStart` (`startup`, `resume`) of a new process | an empty list |
+| `PostToolUse` | add the task that `tool_response` names: `Bash` (`backgroundTaskId`, also after Ctrl+B), `Monitor` (`taskId`), `Agent` (`agentId`, `isAsync`), `SendMessage` (`resumedAgentId`). This includes the shell of a subagent, which the main log does not have. `TaskStop` removes one: the log has no end for it |
+| `Stop` | `background_tasks` replaces the list. What began after it stays |
+| `PreToolUse` of a known subagent | it runs again: one that ended to wait for its own shell wakes with no other sign |
+
+The end is an enqueued `<task-notification>` with the id and a `<status>` (`completed`, `failed`, `killed`, `stopped`), or with the event `[Monitor expired after …`. Claude logs it at once, also during a turn and when the user stops the task.
+
+- **It is not known, and the reader gives null,** when the file is of another process (`createdAt`) or another log (`logId`), or when more than 4 MB were logged since. A `/clear` keeps the tasks and starts a new log, so they are known again after the next `Stop`.
+- A subagent that ended stays in the list with `since: null`, 50 at most, because it can wake up. Its first event is the next tool call: until then it is not counted.
+- Not counted: workflows, teammates, cloud sessions, MCP tasks and timers. Codex tells nothing of its background terminals to its hooks, and logs a command only at its end.
+- It is written under the state lock and is no part of the state file, for the same reasons as the running tools. It has no command or output of a task.
+
 ### Live text
 
 ```

@@ -315,7 +315,7 @@ describe("log lookup", () => {
       ["a run of blank lines", filler(300_000) + RUN + "\n".repeat(262_656) + "{}\n".repeat(8), SAY, "doc"],
     ])("reads each part of the log about once for %s", async (_name, older, texts, folder) => {
       // It names the folder of the session, so no other read looks for that.
-      const turn = '{"type":"turn_context","payload":{"cwd":"/w"}}\n';
+      const turn = '{"type":"turn_context","timestamp":"2026-12-20T10:00:00.000Z","payload":{"cwd":"/w"}}\n';
       write(older + turn + texts);
       const handle = await open(log, "a");
       const reads = vi.spyOn(Object.getPrototypeOf(handle) as typeof handle, "read");

@@ -21,7 +21,7 @@ import { ok, type Result } from "../../result.ts";
 import { readBackground, type BackgroundCount } from "../background.ts";
 import type { SessionState } from "../model.ts";
 import { NEWLINE, resolveClaudeLogPath, resolveCodexLogPath } from "./output.ts";
-import { resolveClaudeContext, type SessionContext } from "./session-context.ts";
+import { resolveClaudeContext, type SessionContext, type WorkingFolder } from "./session-context.ts";
 import { readPlace, type SessionPlace } from "./session-place.ts";
 import { contextsOf, type LogRecord, type ReadOlder, type RecordContext } from "./transcript-context.ts";
 import {
@@ -254,8 +254,8 @@ function itemsOf({ offset, ts, contents }: LogRecord, { leaves, cwd }: RecordCon
 }
 
 /** The folder that the last record before `limit` with one names. */
-async function lastCwd(file: FileHandle, limit: number, { parseLine, cwdMark }: ChatProvider): Promise<string | undefined> {
-  let cwd: string | undefined;
+async function lastCwd(file: FileHandle, limit: number, { parseLine, cwdMark }: ChatProvider): Promise<WorkingFolder | undefined> {
+  let cwd: WorkingFolder | undefined;
   await scanBackward(file, limit, (record) => {
     if (record.includes(cwdMark)) cwd = parseLine(record.toString("utf-8")).context.cwd;
     return cwd !== undefined;
@@ -274,10 +274,14 @@ async function pageContext(
 ): Promise<PageContext> {
   const { cwd, ...known } = await provider.resolveContext?.(context) ?? context;
   if (kind === "older") return known;
-  const path = cwd ?? (kind === "appended" ? await lastCwd(log.file, start, provider) : undefined);
+  const folder = cwd ?? (kind === "appended" ? await lastCwd(log.file, start, provider) : undefined);
+  // The log goes on after a resume, but that process began in the folder of the session, and
+  // with a mode of its own.
+  const isResumed = folder !== undefined && Date.parse(folder.ts) < Date.parse(session.createdAt);
+  if (isResumed && kind === "newest") delete known.mode;
   return {
     ...known,
-    ...(path !== undefined && { place: await readPlace(path) }),
+    ...(folder && { place: await readPlace(isResumed ? session.sessionPath : folder.path) }),
     background: await readBackground(session, log.id, log.size, (from) => readBytes(log.file, from, log.size)),
   };
 }

@@ -11,6 +11,8 @@ import { parseClaudeLine, parseCodexLine } from "../../src/lib/core/agent/provid
 import { encodeClaudeCwd } from "../../src/lib/core/project/encode.ts";
 
 const M = 1_000_000;
+/** After the start of the session of the page tests. */
+const timestamp = "2026-12-20T10:00:00.000Z";
 const MB = 1024 * 1024;
 
 const claudeAnswer = (used: number, model = "claude-opus-5-6", extra: object = {}): object => ({
@@ -52,11 +54,12 @@ describe("Claude records", () => {
     ["a new one", null],
   ])("the mode %s", (id, mode) => {
     expect(contextOf(claudeMode(id))).toEqual({ mode });
+    expect(contextOf({ type: "user", permissionMode: id, message: { content: "hi" } })).toEqual({ mode });
   });
   it("each record says where the agent works, and one of a subagent does not", () => {
-    expect(contextOf({ type: "user", cwd: "/work/a", message: { content: "hi" } })).toEqual({ cwd: "/work/a" });
-    expect(contextOf({ ...compactBoundary, cwd: "/work/a" })).toEqual({ cwd: "/work/a", tokens: null });
-    expect(contextOf({ type: "user", cwd: "/work/a", isSidechain: true })).toEqual({});
+    expect(contextOf({ type: "user", cwd: "/work/a", timestamp, message: { content: "hi" } })).toEqual({ cwd: { path: "/work/a", ts: timestamp } });
+    expect(contextOf({ ...compactBoundary, cwd: "/work/a", timestamp })).toEqual({ cwd: { path: "/work/a", ts: timestamp }, tokens: null });
+    expect(contextOf({ type: "user", cwd: "/work/a", timestamp, isSidechain: true })).toEqual({});
   });
   it.each([
     ["a subagent", claudeAnswer(1000, "claude-haiku-4-5", { isSidechain: true })],
@@ -80,7 +83,7 @@ describe("Codex records", () => {
     ["read-only", { text: "Read Only", tone: "read" }],
     ["workspace-write", null],
   ])("the sandbox %s", (type, mode) => {
-    expect(contextOf(turnContext("gpt-7", null, { cwd: "/work/a", sandbox_policy: { type } }))).toEqual({ model: "gpt-7", effort: null, cwd: "/work/a", mode });
+    expect(contextOf({ ...turnContext("gpt-7", null, { cwd: "/work/a", sandbox_policy: { type } }), timestamp })).toEqual({ model: "gpt-7", effort: null, cwd: { path: "/work/a", ts: timestamp }, mode });
   });
   // Pairs read from the status line of Codex 0.180.0.
   it.each([
@@ -260,7 +263,7 @@ describe("pages", () => {
     mkdirSync(join(work, ".git"), { recursive: true });
     const head = (branch: string) => writeFileSync(join(work, ".git", "HEAD"), `ref: refs/heads/${branch}\n`);
     head("one");
-    const turn = { claude: { ...user, cwd: work }, codex: turnContext("gpt-7", null, { cwd: work }) };
+    const turn = { claude: { ...user, cwd: work, timestamp }, codex: { ...turnContext("gpt-7", null, { cwd: work }), timestamp } };
     for (const provider of ["claude", "codex"] as const) {
       const log = text([{ type: "noise", cwd: 1 }, turn[provider], noise(MB)]);
       head("one");
@@ -272,8 +275,17 @@ describe("pages", () => {
   });
 
   it("the newest folder and mode win", async () => {
-    const log = text([claudeMode("plan"), { ...user, cwd: "/work/a" }, claudeMode("bypassPermissions"), { ...user, cwd: "/work/b" }]);
+    const log = text([claudeMode("plan"), { ...user, cwd: "/work/a", timestamp }, claudeMode("bypassPermissions"), { ...user, cwd: "/work/b", timestamp }]);
     expect(await contextOf("claude", log)).toEqual({ mode: { text: "bypass permissions on", tone: "bypass" }, place: { path: "/work/b", branch: null } });
+  });
+
+  it("after a resume the folder is that of the session and the mode is not known, until the next record", async () => {
+    const old = { ...user, cwd: "/work/a", timestamp: "2026-12-19T10:00:00.000Z" };
+    const log = text([claudeMode("plan"), old]);
+    expect(await contextOf("claude", log)).toEqual({ place: { path: CWD, branch: null } });
+    expect(await contextOf("claude", log, { after: log.length })).toEqual({ place: { path: CWD, branch: null } });
+    const next = text([claudeMode("acceptEdits"), { ...old, timestamp }]);
+    expect(await contextOf("claude", log + next)).toEqual({ mode: { text: "accept edits on", tone: "edits" }, place: { path: "/work/a", branch: null } });
   });
 
   it("a session with no answer yet has none", async () => {

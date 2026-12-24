@@ -1,3 +1,10 @@
+## 2026-12-24: The status bar of Chat is that of the terminal
+
+- The grey row below the composer is now a bar in the words and colors of the Claude CLI: folder and git branch, model and effort, context left, permission mode, and the shells, monitors and subagents that run in the background. A narrow pane and a phone have two rows.
+- The branch comes from the git files at each read, so a `git switch` shows without a new record and with no process.
+- The hooks keep a list of the background work, and its ends come from the log. **A session that runs already shows it after its next `Stop`.**
+- **Verification:** live Claude 2.1.357 and Codex 0.180.0 beside the pane: tasks that end, fail or expire, that the agent or the user stops, the shell of a subagent, a compact, `/clear`, a resume, a `cd` to a worktree, `git switch`, and each permission mode.
+
 ## 2026-12-24: The questions that Codex asks by default have choices in Chat
 
 - Codex by default asks and goes on with its work, with no dialog. Chat now shows the options of such a question as buttons, and several questions as one form. The answer is a normal message.

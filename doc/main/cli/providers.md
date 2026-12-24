@@ -1,6 +1,6 @@
 # Providers
 
-> Last updated: 2026-12-24 (model and context of a chat page; prior: 2026-12-23 chat items for diffs, thoughts, `info` and `turn_end`; prior: chat transcript; the live Codex rollout is the newest segment of its day; prior: 2026-08-12 `start` prechecks the provider executable; prior: session summaries are a shared in-process read; provider identity is one catalog; prior: Codex `Stop` fills idle `notice` from the rollout `final_answer`)
+> Last updated: 2026-12-24 (state of the session in a chat page; prior: 2026-12-23 chat items for diffs, thoughts, `info` and `turn_end`; prior: chat transcript; the live Codex rollout is the newest segment of its day; prior: 2026-08-12 `start` prechecks the provider executable; prior: session summaries are a shared in-process read; provider identity is one catalog; prior: Codex `Stop` fills idle `notice` from the rollout `final_answer`)
 
 ## Supported Providers
 
@@ -552,12 +552,18 @@ A path can be a `file:` URL; items have the plain path. Every other record gives
 bookkeeping, settings, file history, `pr-link`, and records of sub-agents. Codex logs a command when it completes, so a running
 or interrupted one is not in the transcript.
 
-### Model and context
+### Session state
 
-Each page has `context: { model?, effort?, tokens? }`: what its records change, the newest
-last. An absent field did not change. `tokens` is `{ used, window, left }`, or null after a
-compact until the next answer. `left` is the percent that the TUI shows, and is null when
-the window is not known. The rules are in `providers/session-context.ts`.
+Each page has `context: { model?, effort?, tokens?, mode?, place?, background? }`: what its
+records change, the newest last. An absent field did not change. The rules are in
+`providers/session-context.ts`.
+
+- `tokens` is `{ used, window, left }`, or null after a compact until the next answer.
+  `left` is the percent that the TUI shows, and is null when the window is not known.
+- `mode` is `{ text, tone }` with the words of the TUI, or null for the default mode.
+- `place` is `{ path, branch }`, and `background` is a count for each kind, or null when it
+  is not known. Both are as they are at the read, so the newest page and each poll have
+  them, and an older page has not.
 
 | | Claude | Codex |
 |---|---|---|
@@ -566,6 +572,17 @@ the window is not known. The rules are in `providers/session-context.ts`.
 | window | the auto-compact window in `~/.claude/settings.json`: `modelSettings.<model id>.autoCompactWindow`, else `autoCompactWindow`. The log does not have it | `model_context_window` in `token_count`, the effective value of the session |
 | left | `1 - used / window` | the same after 12,000 tokens are taken from both: the TUI counts a new session as 100% |
 | compact | `compact_boundary` makes the number null | `compacted` makes the number null; a `token_count` with the new one follows |
+| mode | `permissionMode` of a prompt, and of a `permission-mode` record after a change during a turn. `bypassPermissions` "bypass permissions on", `dontAsk` "don't ask on", `acceptEdits` "accept edits on", `auto` "auto mode on", `plan` "plan mode on" | `sandbox_policy.type` of `turn_context`: `danger-full-access` "Full Access", `read-only` "Read Only". The footer of the TUI names the sandbox too, whatever the approval policy |
+| folder | `cwd` of each record: a `cd` of the agent changes it | `cwd` of `turn_context`: a `cd` in a command does not change it |
+
+**Folder and branch.** `providers/session-place.ts` reads the branch from `.git` (a folder,
+or a file that names one) and its `HEAD`, on each read and with no process. No branch
+checked out: a short commit. No repository, a folder that is gone, or the reftable format:
+no branch. A poll that brings no folder looks back for the last one, 8 MB at most.
+
+**A resume** goes on in the same log, but the new process starts in the folder of the
+session, with a mode of its own. So a folder that was logged before the session was created
+gives way to `sessionPath`, and the mode is not known until the next prompt.
 
 Subagent records and `<synthetic>` answers change nothing.
 
@@ -574,8 +591,8 @@ there is no `left`. A window from `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `--autocomp
 project or managed settings is not seen. Claude Code caps a setting at the limit of the
 model; the reader does not know that limit.
 
-**The newest page** scans on behind its items when it has no model or number yet, because
-a long Codex turn names the model only at its start. It is one scan with one budget of
+**The newest page** scans on behind its items while the model, the number, the mode or the
+folder is missing, because a long Codex turn names them only at its start. It is one scan with one budget of
 8 MB. When that ends, the page has what was found.
 
 -> See: [src/lib/core/agent/providers/transcript.ts](../../../cli/src/lib/core/agent/providers/transcript.ts), [src/lib/core/agent/providers/transcript-items.ts](../../../cli/src/lib/core/agent/providers/transcript-items.ts), [exports.md](exports.md)

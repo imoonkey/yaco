@@ -35,8 +35,14 @@ export interface SessionContext {
   tokens?: ContextTokens | null;
   /** Null for the default mode. */
   mode?: PermissionMode | null;
-  /** Absolute: where the agent works. */
-  cwd?: string;
+  cwd?: WorkingFolder;
+}
+
+/** Where the agent worked at the time of the record. */
+export interface WorkingFolder {
+  /** Absolute. */
+  path: string;
+  ts: string;
 }
 
 /** Provider JSON is external input with no schema. */
@@ -46,6 +52,10 @@ function contextTokens(used: number, window: number | null, base = 0): ContextTo
   if (window === null || window <= base) return { used, window: null, left: null };
   const left = Math.round((100 * (window - Math.max(used, base))) / (window - base));
   return { used, window, left: Math.max(0, left) };
+}
+
+function folderOf(cwd: Json, ts: Json): Pick<SessionContext, "cwd"> {
+  return typeof cwd === "string" && typeof ts === "string" ? { cwd: { path: cwd, ts } } : {};
 }
 
 const isCount = (n: Json): n is number => Number.isSafeInteger(n) && n >= 0;
@@ -87,12 +97,17 @@ const CLAUDE_MODES = new Map<string, PermissionMode>([
   ["plan", { text: "plan mode on", tone: "plan" }],
 ]);
 
+/** A prompt has the mode, and a record `permission-mode` has a change during a turn. Nothing
+ *  is logged at the key press itself. */
+function claudeMode({ permissionMode: id }: Json): Pick<SessionContext, "mode"> {
+  return typeof id === "string" ? { mode: CLAUDE_MODES.get(id) ?? null } : {};
+}
+
 /** `model` is the id without its date here, and `tokens` has no window: the log does not
  *  say it. `resolveClaudeContext` completes both. */
 export function claudeContext(e: Json): SessionContext {
   if (e.isSidechain) return {};
-  if (e.type === "permission-mode") return { mode: CLAUDE_MODES.get(e.permissionMode) ?? null };
-  return { ...(typeof e.cwd === "string" && { cwd: e.cwd }), ...claudeTokens(e) };
+  return { ...claudeMode(e), ...folderOf(e.cwd, e.timestamp), ...claudeTokens(e) };
 }
 
 function claudeTokens(e: Json): SessionContext {
@@ -128,10 +143,10 @@ const CODEX_MODES = new Map<string, PermissionMode>([
   ["read-only", { text: "Read Only", tone: "read" }],
 ]);
 
-function codexTurn({ model, effort, cwd, sandbox_policy: sandbox }: Json): SessionContext {
+function codexTurn({ model, effort, cwd, sandbox_policy: sandbox }: Json, ts: Json): SessionContext {
   return {
     ...modelOf(model, effort),
-    ...(typeof cwd === "string" && { cwd }),
+    ...folderOf(cwd, ts),
     ...(typeof sandbox?.type === "string" && { mode: CODEX_MODES.get(sandbox.type) ?? null }),
   };
 }
@@ -140,7 +155,7 @@ function codexTurn({ model, effort, cwd, sandbox_policy: sandbox }: Json): Sessi
  *  `ContextCompaction` comes after both, so it says nothing here. */
 export function codexContext(e: Json): SessionContext {
   const { payload } = e;
-  if (e.type === "turn_context") return codexTurn(payload ?? {});
+  if (e.type === "turn_context") return codexTurn(payload ?? {}, e.timestamp);
   if (e.type === "compacted") return { tokens: null };
   if (e.type !== "event_msg" || payload?.type !== "token_count") return {};
   const used = payload.info?.last_token_usage?.total_tokens;

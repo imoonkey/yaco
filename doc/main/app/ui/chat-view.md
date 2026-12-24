@@ -7,7 +7,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 - The chat/terminal setting of a device and its toggle
 - Transcript reads (signal and poll), page merge, tool groups, diffs, folds, copy, file paths, scroll behaviour
 - The clock and the running command
-- The row with the model and the context left
+- The status bar below the composer
 - The composer, the life of a sent message, Stop, the blocked card, the choices of a question beside the work, the suggested reply
 - The `@`, `/` and `$` pickers and the prompt history
 - The images of a draft and of a sent message
@@ -23,7 +23,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `server/src/lib/live-text-lease.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-async-question.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-context.spec.ts`, `ui/tests/e2e/chat-live-text.spec.ts`, `ui/tests/e2e/chat-rewind.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `server/src/lib/live-text-lease.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-async-question.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-status-bar.spec.ts`, `ui/tests/e2e/chat-live-text.spec.ts`, `ui/tests/e2e/chat-rewind.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -116,14 +116,30 @@ The data is `live` in the answer to each `/chat` read: `{ turn, startedAt, tools
 
 Hook to screen, live, three samples each: 137 to 151 ms (Claude, desktop size) and 34 to 180 ms (Codex, phone size).
 
-## Model and context
+## Status bar
 
-One row below the composer (`ContextLine`) says `Opus 5.6 medium · 59% left (1M)`: the model, the effort, the percent that the terminal shows as left, and the size of the window. The CLI makes the values from the log and the settings. -> See: [../../cli/providers.md](../../cli/providers.md#model-and-context)
+The bar below the composer (`StatusBar`) says what the terminal of the agent says below its input, in the same words and colors:
 
-- Without a known window there is no percent: `Opus 5.6 medium · 420k used`. After a compact of Claude, only the model is there until the next answer. A session with no answer yet has no text.
-- From 20% left down, the number has the warning color.
-- Each page has in `context` what it changes, and `mergeNewer` puts that over what is known. So a page without numbers blanks nothing, and a poll reads nothing more. A page that replaces the transcript replaces the context too. It is part of the page cache, so a switch shows it at once.
-- The row is 16 px high, also when it is empty, so the composer does not move. It is one line and is cut at its end. It takes the margin that was below the composer: the box is 6 px higher on a desktop.
+```
+chat-ux (task/chat-ux)  Opus 5.6 medium  71% left (1M)          bypass permissions on  1 shell, 1 monitor
+```
+
+The CLI makes all values, from the log, the settings, the git files and the hooks. -> See: [providers.md](../../cli/providers.md#session-state), [state-contract.md](../../cli/state-contract.md#background-work)
+
+| Part | Color | Says |
+|---|---|---|
+| folder, branch | green, yellow | where the agent works now. The full path is the tooltip |
+| model, effort | cyan | |
+| context | magenta | the percent that the terminal shows as left, and the size of the window. From 20% down in the warning color, from 10% down in red. Without a known window `420k used`; after a compact of Claude nothing until the next answer |
+| mode | red, violet, orange, cyan | the permission mode. The default mode says nothing |
+| background work | blue | the shells, monitors and subagents of a Claude session that run |
+
+- **What is not known is not there.** No part has a placeholder.
+- **The mode is that of the last prompt.** A mode change in the terminal is in no log and no hook until then.
+- **The background work can differ from the footer of Claude in form.** Claude says `3 background tasks` when subagents run beside other work, and gives no number when only they run. Its `← 2 agents` is the agent view of the machine, not work of the session.
+- **Two rows on a narrow pane** (a container query on `.chat-view`, 680 px): the mode and the background work are below. With the keyboard of a phone open only the first row is there. The rows have a fixed height, also when they are empty, so the composer does not move.
+- **When space is short** the branch is cut at its start, because its end names the task. With room for less than 9 characters it goes, and then the folder is cut. The other parts are never cut.
+- Each page has in `context` what it changes, and `mergeNewer` puts that over what is known. So a page without numbers blanks nothing. The branch and the background work change without a record: a poll with no new item brings them too. A page that replaces the transcript replaces the context. It is part of the page cache, so a switch shows it at once.
 
 ## Live text
 
