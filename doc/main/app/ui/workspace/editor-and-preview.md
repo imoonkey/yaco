@@ -254,7 +254,6 @@ The extension only mounts, and only requests a suggestion, when **all** guards p
 - Cursor is **not inside a fenced code block** (` ``` ` / `~~~`).
 - Cursor is **not mid-word** (skipped when word chars sit on both sides).
 - Selection is empty and the transaction is genuine user typing (not paste, programmatic sync, accept, save, or jump).
-- The current paragraph / list item / table cell has at least `MIN_CONTEXT_CHARS` (8) non-whitespace chars — **except** when the user has just started a list/heading marker (`- `, `* `, `1. `, `## `), which is eligible immediately.
 - File path does not match the secret-glob exclusion (`.env*`, `*.pem`, `*.key`, `*.crt`, `id_rsa*`, `.ssh/**`, `secrets/**`).
 
 Typing is debounced by `SUGGESTION_DEBOUNCE_MS` (1000ms). Any cursor move, edit, blur, paste, mode toggle, or disable cancels pending/in-flight work and clears the ghost.
@@ -268,7 +267,7 @@ When a ghost suggestion is visible:
 | `Tab` | Accept the full suggestion |
 | `Mod-→` (accept next word) | Insert up to the next word boundary, re-anchor the remaining suggestion locally — **no** server call |
 | `Esc` | Dismiss |
-| `Alt-\` | Manual trigger — request a suggestion at the cursor even below the length threshold (still respects file-scope, fenced-code, secret, and availability guards) |
+| `Alt-\` | Manual trigger — request a suggestion at the cursor immediately (still respects file-scope, fenced-code, secret, and availability guards) |
 
 Continuing to type clears the current ghost.
 
