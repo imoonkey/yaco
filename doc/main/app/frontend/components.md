@@ -77,7 +77,7 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId,
 │   │     sol-border → sol-accent on drag; persists leftWidth via ganttLeftWidth),
 │   │     then a horizontally-scrollable time pane (sticky-top TaskGanttRuler,
 │   │     TaskGraphEdges as finish-to-start links, one TaskGanttBar per row, faint
-│   │     gridlines). One `scale()` transform per pane; rows keep their `y` so
+│   │     gridlines). Rows keep their `y` in both panes, so
 │   │     switching modes is non-disorienting.
 │   └── TaskGraphTooltip — hover overlay (title, description, progress, full
 │         metadata chips: id/priority/workset/agents/tags)

@@ -94,12 +94,12 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
     if (!graph) return null
     const worksets = ix.filters.worksets
     const visibleTasks = new Map([...graph.tasks].filter(([, t]) => worksets.has(t.workset)))
-    const model = { tasks: visibleTasks, childIdsByTask: graph.childIdsByTask, rootIds: graph.rootIds, subtreeIdsByTask: graph.subtreeIdsByTask, dependenciesByTask: graph.dependenciesByTask }
+    const model = { ...graph, tasks: visibleTasks }
     const viewState = { collapsedTaskIds: ix.collapsedTaskIds, filters: ix.filters.states }
     if (isGantt) {
-      return computeGanttLayout(model, viewState, graph.aggregateStateByTask, graph.leafProgressByTask, graph.cycleEdgeIds, ix.ganttLeftWidth ?? undefined)
+      return computeGanttLayout(model, viewState, ix.ganttLeftWidth ?? undefined)
     }
-    return computeDisplayLayout(model, viewState, graph.aggregateStateByTask, graph.leafProgressByTask, graph.cycleEdgeIds, containerWidth)
+    return computeDisplayLayout(model, viewState, containerWidth)
   }, [graph, ix.collapsedTaskIds, ix.filters, isGantt, containerWidth, ix.ganttLeftWidth])
 
   // Tasks linked to the active terminal session get a distinct highlight on their
