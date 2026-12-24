@@ -42,7 +42,8 @@ and `yaco task set … done` get this too.
   operating system, the versions of Node, npm, git and tmux, and the paths of these tools and of
   `claude` and `codex`.
 - A changed file, an untracked file that is not ignored, a file that git skips
-  (sparse checkout), or a part of the key that is not known turns the record off:
+  (sparse checkout), an ignored file in a source folder (`src`, `test`, `tests`,
+  `scripts`, `tools`, `agent-config`), or a part of the key that is not known turns the record off:
   such a run reads none and writes none. A run writes none when the content is
   different at its end, or when it is red. A red run also removes an old record.
 - `VERIFY_FORCE=1 bash scripts/verify.sh` runs all steps. It works through
@@ -54,7 +55,7 @@ A record does not prove what is not in the key:
 
 - `tasks-read-starvation` measures time and reads the real plan data, which is not
   in the tree. Force a run to measure it again.
-- Other environment variables, ignored files such as `.env`, a hand edit inside an
+- Other environment variables, ignored files outside the source folders such as `.env`, a hand edit inside an
   installed package (its own `node_modules` too), and a file that changes and changes back
   during the run.
 - A skipped run does not build: `cli/dist` can be old or missing in this worktree.

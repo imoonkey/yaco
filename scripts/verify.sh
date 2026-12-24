@@ -98,12 +98,16 @@ trap 'exit 129' HUP
 
 # content_key : print one hash of all that a result depends on: the git tree, the
 # installed dependencies and the tools. Fails when a part is not known, or when the
-# files are not the tree: a change, an untracked file, a file that git skips.
+# files are not the tree: a change, an untracked file, a file that git skips, an
+# ignored file in a source folder.
 content_key() {
-  local LC_ALL=C changes skipped main facts
+  local LC_ALL=C changes skipped ignored main facts
   shopt -s nullglob
   changes="$(git status --porcelain --untracked-files=normal)" && [ -z "$changes" ] || return
   skipped="$(git ls-files -v | sed '/^H /d')" && [ -z "$skipped" ] || return
+  ignored="$(git ls-files --others --ignored --exclude-standard --directory |
+    sed -En -e '/(^|\/)\.DS_Store$/d' -e '/^"?(tools|agent-config|(.*\/)?(src|tests?|scripts))\//p')" &&
+    [ -z "$ignored" ] || return
   main="$(cd "$git_dir/.." && pwd -P)" || return
   facts="$(
     git rev-parse --verify --quiet HEAD:./ &&
