@@ -582,6 +582,18 @@ describe("codex records", () => {
     ]);
   });
 
+  it("a record of Codex before 0.147 says where the agent worked, as an item does", () => {
+    const cwdOf = (payload: object) => parseCodexLine(JSON.stringify({ timestamp: TS, type: "event_msg", payload })).cwd;
+    expect(cwdOf({ type: "exec_command_end", call_id: "c", command: ["ls"], cwd: "/r/sub", exit_code: 0 })).toBe("/r/sub");
+    expect(cwdOf({ type: "agent_message", message: "See a.ts" })).toBeNull();
+    expect(cwdOf({ type: "user_message", message: "Go" })).toBeUndefined();
+  });
+
+  it("a web search without a query says what it did", () => {
+    expect(codexEvent({ type: "web_search_end", call_id: "w", query: "", action: { type: "open_page", url: "https://example.com" } })[0])
+      .toMatchObject({ summary: 'action: {"type":"open_page","url":"https://example.com"}' });
+  });
+
   it("nothing from bookkeeping and response items", () => {
     expect(codexEvent({ type: "token_count", info: {} })).toEqual([]);
     const injected = { type: "message", role: "user", content: [{ type: "input_text", text: "<environment_context>" }] };
