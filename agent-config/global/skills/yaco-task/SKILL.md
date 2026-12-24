@@ -60,7 +60,7 @@ ID (JSON key) is a stable slug — used in `depends`/`parent` references, never 
 | `tags` | no | Free-form string[] for semantic grouping (e.g. `["backend", "refactor"]`) |
 | `estimate` | no | `xs \| s \| m \| l \| xl` — helps scheduling and workload assessment |
 | `blockReason` | no | `verification-failed \| human-review \| external \| dependency \| merge-conflict` — why a task is blocked. Valid only with `state: "blocked"`: set both in one write, and any write that leaves the task in another state drops it (so unblocking needs no second call). Sending a reason with a non-blocked state is an error; send `null` to clear it while staying blocked |
-| `worktree` | no | Worktree slug for isolated execution (lowercase alphanumeric and hyphens, e.g. `auth-v2`). Absent = execute in main checkout. Multiple tasks can share the same slug. Physical path: `<repo>/.yaco/worktrees/<slug>/`, branch: `task/<slug>`. Lifecycle (create/merge/cleanup) is driven by `/yaco-worktree` |
+| `worktree` | no | Overrides the worktree slug of a leaf (lowercase alphanumeric and hyphens, e.g. `auth-v2`); default: the task id. Unique among runnable leaves, never inherited. See `/yaco-worktree` |
 | `created` | auto | ISO timestamp, set automatically on creation |
 | `updated` | auto | ISO timestamp, set automatically on every write |
 
@@ -99,7 +99,7 @@ Before writing any task, analyze and decide:
 - **parent**: Where does this task belong? Parent tasks are milestones (derived state). Leaf tasks are executable (managed state).
 - **depends**: What must finish first? Check existing tasks for ordering constraints. Can cross parent boundaries.
 - **scope**: What files will this task touch? Check for overlap with running tasks to enable safe parallelism.
-- **worktree**: Does this task need an isolated checkout? Large-scope work or work that touches build artifacts/dependencies benefits from worktree isolation. Parent typically specifies the slug, subtasks inherit.
+- **worktree**: Every leaf runs in its own worktree. Set the field only when the slug must differ from the task id.
 - **acceptCriteria**: What does done look like? Include both observable outcomes and runnable verification commands.
 - **state**: Is it ready to start, or blocked on something?
 - **workset**: Is this in the active workset, backlog, or terminal archive?
