@@ -99,7 +99,7 @@ export async function answer(name: string, request: AnswerRequest): Promise<bool
   const from = sender();
   return withSendLock(name, "yaco agent answer", () => {
     const now = readState(name);
-    if (now) assertMayAnswer(from, now);
+    if (now?.createdAt === target.createdAt) assertMayAnswer(from, now);
     const held = readResultsSync(name).find((result) => result.id === request.id);
     if (held) return repeat(held, request);
     new Answering(target, request).run();
