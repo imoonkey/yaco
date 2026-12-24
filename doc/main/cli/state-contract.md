@@ -32,7 +32,7 @@ interface StateFile {
   parentCreatedAt?: string                    // `createdAt` of the parent: tells it from a later session of that name
   turn?: { id: string; startedAt: string;     // the open turn; not present when idle
            question?: { text: string; at: string } }  // asked while the agent goes on
-  resumedFrom?: string                        // provider session id given to --resume
+  resumedFrom?: string                        // provider session id given to --resume or `resume <id>`
   notice?: string                             // what the current state is about: the question, the permission request, or the last message
   pastTurns?: string[]                        // ids of the last 8 turns that ended or were replaced, newest last
   pane?: string                               // tmux pane id of the agent; only in a tmux session that yaco did not start
@@ -289,6 +289,10 @@ A command of the TUI (`/compact`, `/rename`) is no turn, so the answer before it
 `--from-start` and `--cursor` follow the log to the next final answer or question, and see no permission.
 `--from-start` gives the first answer of a new session. It refuses with `CONFLICT` when that answer was old
 already as the wait began: a turn or the result of a call came after it, or the session was resumed.
+
+`send --wait` and `start --wait` begin at the end of the log when they know it. Else they read from its
+start and take only an answer from after the command began: `codex resume --last`, or a name in place of
+an id, gives a session whose old log is known only at its first prompt.
 
 ### `yaco agent send`, `rename`, `kill`
 

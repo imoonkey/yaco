@@ -207,10 +207,10 @@ export interface AgentCompletionResult {
   text: string;
 }
 
-/** Where the wait begins. `from-start` reads the provider log from byte 0;
- *  `cursor` resumes from a previously captured, session-bound cursor. */
+/** Where the wait begins. `from-start` reads the provider log from byte 0, and skips what was
+ *  logged before `after` (ms); `cursor` resumes from a previously captured, session-bound cursor. */
 export type WaitOrigin =
-  | { kind: "from-start" }
+  | { kind: "from-start"; after?: number }
   | { kind: "cursor"; token: string; offset: number };
 
 export interface WaitOptions {
@@ -237,13 +237,11 @@ const DRAIN_POLLS = 4;
 /** Pick the wait origin for `send --wait`, capturing the cursor BEFORE the send.
  *
  *  A resolved cursor means a prior provider log exists — wait from there so a
- *  fast reply cannot land between send and wait. A null cursor is only safe to
- *  treat as "wait from log start" when NO provider log FILE existed before the
- *  send (true first prompt / Codex `awaiting-first-prompt`). If a log file
- *  already exists but its cursor is momentarily unresolvable — e.g. a pending
- *  session whose id the hook has not backfilled yet — from-start would replay
- *  that log's OLD final after backfill, so we fail instead. The discriminator is
- *  the actual presence of a log file, never the session-id state. */
+ *  fast reply cannot land between send and wait. If a log file exists at the path
+ *  of the session but its cursor is momentarily unresolvable, fail. Else the log is
+ *  not known: a first prompt has none yet, but a Codex session that was resumed
+ *  without its id has an old one and names it only at its first prompt. So that
+ *  wait reads from the start and takes only an answer from now on. */
 export async function resolveSendWaitOrigin(handle: string): Promise<WaitOrigin> {
   const { state, output } = resolveOutput(handle);
   const cursor = await output.resolveCursor(state);
@@ -254,7 +252,7 @@ export async function resolveSendWaitOrigin(handle: string): Promise<WaitOrigin>
       `provider log exists but its cursor is unresolved for "${handle}"`,
     );
   }
-  return { kind: "from-start" };
+  return { kind: "from-start", after: Date.now() };
 }
 
 /** Resolve a resume session's provider-log cursor from its resume id, before a
@@ -281,6 +279,10 @@ export async function resolveResumeCursor(
   const cursor = await output.resolveCursor(synthetic);
   return cursor ? { token: cursor.token, offset: cursor.offset } : null;
 }
+
+/** Both providers write the time on each line of their log. */
+const isBefore = (line: string, after: number): boolean =>
+  Date.parse((JSON.parse(line) as { timestamp?: string }).timestamp ?? "") < after;
 
 /** Wait for a provider turn to reach a `final` or `question`, reading only the
  *  provider log (never tmux capture).
@@ -349,6 +351,12 @@ export async function waitForAgentCompletion(
     await sleep(pollMs);
   }
 
+  const after = origin.kind === "from-start" ? origin.after : undefined;
+  const classify = (line: string) => {
+    const event = output.classifyLine(line);
+    return event && after !== undefined && isBefore(line, after) ? null : event;
+  };
+
   let firstEvent: AgentOutputEvent | undefined;
   let eventEnd = 0;
   let endReason: FollowEndReason | undefined;
@@ -380,7 +388,7 @@ export async function waitForAgentCompletion(
   await followOutput({
     sourcePath,
     startOffset,
-    classify: (line) => output.classifyLine(line),
+    classify,
     emit: (frame) => {
       if (frame.type === "event") {
         if ((frame.event.kind === "final" || frame.event.kind === "question") && !firstEvent) {

@@ -36,9 +36,14 @@ describe("extractResume", () => {
     expect(extractResume(["resume", "--name"])).toBeUndefined();
   });
 
-  it("does not match positional resume when not at args[0]", () => {
-    // e.g. --profile resume worker — "resume" is not a subcommand here
-    expect(extractResume(["--profile", "resume", "worker"])).toBeUndefined();
+  it("does not take the value of a flag for the subcommand", () => {
+    expect(extractResume(["--profile", "resume", "worker"], ["--profile"])).toBeUndefined();
+    expect(extractResume(["--name", "resume", "worker", "more"])).toBeUndefined();
+  });
+
+  it("finds a positional resume behind flags", () => {
+    expect(extractResume(["--name", "worker", "resume", "abc123"])).toBe("abc123");
+    expect(extractResume(["-n", "worker", "--yolo", "-m", "gpt", "resume", "abc123", "go on"], ["-m"])).toBe("abc123");
   });
 
   it("prefers flag form over positional", () => {
@@ -64,8 +69,8 @@ describe("stripResume", () => {
     expect(stripResume(["resume", "abc123", "--name", "fix"])).toEqual(["--name", "fix"]);
   });
 
-  it("does not strip resume when not at args[0]", () => {
-    expect(stripResume(["--name", "worker", "resume", "abc123"])).toEqual(["--name", "worker", "resume", "abc123"]);
+  it("removes a positional resume behind flags", () => {
+    expect(stripResume(["--name", "worker", "-m", "gpt", "resume", "abc123", "go on"], ["-m"])).toEqual(["--name", "worker", "-m", "gpt", "go on"]);
   });
 
   it("preserves args when resume is not first positional", () => {

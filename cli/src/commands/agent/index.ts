@@ -343,9 +343,10 @@ export async function runStart(
     // Pick the wait origin BEFORE launching. A resumed session must wait from a
     // cursor captured at the resume log's current EOF, or we risk replaying its
     // old final answer; if that cursor cannot be resolved, fail rather than
-    // return a stale answer. A fresh session waits from provider-log start.
+    // return a stale answer. Each other session waits from provider-log start for an
+    // answer from now on: `codex resume --last` names no id.
     let origin: WaitOrigin;
-    const resumeId = extractResume(passthrough);
+    const resumeId = extractResume(passthrough, getProvider(provider).command.valueFlags);
     if (resumeId) {
       const pre = await resolveResumeCursor(provider, resumeId, process.cwd());
       if (!pre) {
@@ -356,7 +357,7 @@ export async function runStart(
       }
       origin = { kind: "cursor", token: pre.token, offset: pre.offset };
     } else {
-      origin = { kind: "from-start" };
+      origin = { kind: "from-start", after: Date.now() };
     }
     const state = start(provider, passthrough);
     if (state.blockReason === "trust") {
@@ -454,10 +455,7 @@ export async function handleAgent(
       }
       if (parsed.options.wait) {
         // Pick the wait origin BEFORE sending so a fast reply cannot land
-        // between send and wait. resolveSendWaitOrigin waits from log start only
-        // when no provider log existed before the send (Codex pending first
-        // turn); it fails rather than risk replaying an old final answer when a
-        // resolved session's cursor is only momentarily unresolved.
+        // between send and wait.
         const origin = await resolveSendWaitOrigin(name);
         await sendExclusive(name, message, { ifReady, images });
         const result = await waitForAgentCompletion(name, origin, { timeoutMs: parsed.options.timeoutMs });
