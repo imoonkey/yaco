@@ -32,6 +32,7 @@ ${YACO_HOME:-~/.yaco}/
   running/<handle>/          # the tool calls that run now, one file each, and background.json (mode 0600)
   live-text/                 # the replies that Claude writes now, <sessionId>.jsonl, 0700; files 0600, only while a Chat reads
   shell-sessions/            # workflow-managed tmux shell sessions: <id>.json
+  cache/                     # usage numbers, and compile/: the compiled `yaco` command; safe to delete
   uploads/                   # images of chat messages, 0700; files 0600, deleted after 24 h
   ui-state/                  # cross-device shared UI state
     pinned-sessions.json     # per-project ordered session pins

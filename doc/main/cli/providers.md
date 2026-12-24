@@ -58,7 +58,7 @@ Adapter responsibilities, by capability:
 | `sessionId` | yes | pending sentinel, session-id env keys, start-resolution strategy, `resolve` from provider storage |
 | `hooks` | optional | hook events, install/merge, config path, install probe (drives `install` + `doctor`) |
 | `terminal` | optional | provider-runtime / headless-PTY terminal compatibility (see below) |
-| `history` | optional | History-tab rows; absent ⇒ provider omitted from history. A row's `summary` is the **first meaningful** user message — `<system-reminder>`/command-stdout dropped, slash commands restored to `/name args`, `/rename`·`/clear`·`/compact` and handle echoes skipped (`providers/prompt-label.ts`, shared with the live-session labels in [Session Summaries](#session-summaries)). Each row also carries `tokens` — the last turn's total token count (a cheap session-size signal read from the log tail: Claude sums `input + cache_creation + cache_read + output` of the last `message.usage` in the JSONL tail it already reads; Codex tail-reads the `rollout_path` for the last `last_token_usage.total_tokens`), `null` when no usage record is reachable. Rows come back newest-first with an ascending-`sessionId` tie break → See: [architecture.md#read-ordering](architecture.md#read-ordering), `src/lib/core/agent/providers/history.ts` |
+| `history` | optional | History-tab rows; absent ⇒ provider omitted from history. A row's `summary` is the **first meaningful** user message — `<system-reminder>`, command stdout and its caveat dropped, slash commands restored to `/name args`, commands that only set up the session (`/rename`, `/clear`, `/compact`, `/model`, `/effort`, `/login`) and handle echoes skipped (`providers/prompt-label.ts`, shared with the live-session labels in [Session Summaries](#session-summaries)). Each row also carries `tokens` — the last turn's total token count (a cheap session-size signal read from the log tail: Claude sums `input + cache_creation + cache_read + output` of the last `message.usage` in the JSONL tail it already reads; Codex tail-reads the `rollout_path` for the last `last_token_usage.total_tokens`), `null` when no usage record is reachable. Rows come back newest-first with an ascending-`sessionId` tie break → See: [architecture.md#read-ordering](architecture.md#read-ordering), `src/lib/core/agent/providers/history.ts` |
 | `output` | optional | output cursor + line classification for reply streaming; absent ⇒ callers fall back to `capture` |
 | `projectMove` | optional | provider-native cwd-keyed rewrites (see [Project Move](#project-move)) |
 
@@ -634,7 +634,8 @@ implemented in `src/lib/core/agent/providers/project-move.ts`). Each adapter own
 its own private rewrites:
 
 - **Claude:** `~/.claude/projects/<encoded-cwd>/` directory rename + per-file
-  JSONL `cwd` rewrite. The rewrite preserves each file's mtime (the web app
+  JSONL `cwd` rewrite. In a log that moves, the records from the moved folder and from
+  all folders below it change, in each mode. The rewrite preserves each file's mtime (the web app
   sorts history by mtime), and handles encoded-name collisions by merging
   file-by-file without clobbering.
 - **Codex:** `~/.codex/sessions/.../rollout-*.jsonl` `cwd`, `~/.codex/config.toml`

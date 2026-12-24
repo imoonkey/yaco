@@ -13,7 +13,7 @@
  */
 
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { mkdirSync, renameSync, statSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, statSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Readable } from "node:stream";
 import { CliError, ErrCode } from "../../errors.ts";
@@ -72,6 +72,11 @@ const UNSPECIFIED_WINDOW = "quota";
 /** Serve cached numbers for this long before re-probing. The Claude endpoint
  *  rate-limits aggressively under repeated polling. */
 const CACHE_TTL_MS = 120_000;
+
+/** How long a rate limit holds back the next probes when the provider does not say it. */
+const RATE_LIMIT_HOLD_MS = 5 * 60_000;
+/** The longest wait that a provider can ask for. */
+const RATE_LIMIT_HOLD_MAX_MS = 60 * 60_000;
 
 const CODEX_PROBE_TIMEOUT_MS = 20_000;
 /** A saved account's token is refreshed during the probe. Killing the refresher
@@ -556,6 +561,22 @@ function readClaudeCredentials(home: string, live: boolean): { token: string; pl
   };
 }
 
+class RateLimitError extends CliError {
+  readonly until: number;
+
+  constructor(until: number) {
+    super(ErrCode.RATE_LIMIT, "the Claude usage endpoint is rate-limiting this client — retry in a few minutes");
+    this.until = until;
+  }
+}
+
+/** When a `Retry-After` ends: it has a number of seconds or a date. */
+function retryAt(header: string | null): number {
+  const now = Date.now();
+  const at = header === null ? NaN : /^\d+$/.test(header) ? now + Number(header) * 1000 : Date.parse(header);
+  return Number.isNaN(at) ? now + RATE_LIMIT_HOLD_MS : Math.min(at, now + RATE_LIMIT_HOLD_MAX_MS);
+}
+
 async function probeClaude(home: string, live: boolean): Promise<Quota> {
   const { token, plan } = readClaudeCredentials(home, live);
   let response: Response;
@@ -570,10 +591,7 @@ async function probeClaude(home: string, live: boolean): Promise<Quota> {
   }
 
   if (response.status === 429) {
-    throw new CliError(
-      ErrCode.RATE_LIMIT,
-      "the Claude usage endpoint is rate-limiting this client — retry in a few minutes",
-    );
+    throw new RateLimitError(retryAt(response.headers.get("retry-after")));
   }
   if (response.status === 401 || response.status === 403) {
     throw new CliError(
@@ -685,13 +703,16 @@ function writeCache(usage: ProviderUsage, account: string | undefined, generatio
   // Nothing useful to serve, and a transient empty answer must not be pinned
   // for the whole TTL.
   if (usage.windows.length === 0) return;
-  const path = usageCacheFile(usage.provider, account);
   const entry: CacheEntry = {
     credentialGeneration: generation,
     checkedAt: usage.checkedAt,
     ...(usage.plan ? { plan: usage.plan } : {}),
     windows: usage.windows,
   };
+  writeCacheFile(usageCacheFile(usage.provider, account), entry);
+}
+
+function writeCacheFile(path: string, entry: CacheEntry | Hold): void {
   try {
     mkdirSync(dirname(path), { recursive: true });
     // Write-then-rename so a concurrent reader sees either the old file or the
@@ -702,6 +723,29 @@ function writeCache(usage: ProviderUsage, account: string | undefined, generatio
   } catch {
     // A cache that cannot be written only costs a re-probe next time.
   }
+}
+
+/** A rate limit of one login. A probe before its end gets the same answer, and can make
+ *  the limit longer. */
+interface Hold {
+  credentialGeneration: number;
+  until: number;
+}
+
+function holdFile(provider: string, account: string | undefined): string {
+  return `${usageCacheFile(provider, account)}.hold`;
+}
+
+function throwIfHeld(provider: string, account: string | undefined, generation: number): void {
+  let hold: Partial<Hold> | null;
+  try {
+    hold = JSON.parse(readFileSync(holdFile(provider, account), "utf8"));
+  } catch {
+    return;
+  }
+  const left = hold?.credentialGeneration === generation && typeof hold.until === "number" ? hold.until - Date.now() : 0;
+  // A longer time than a hold can have is from another clock.
+  if (left > 0 && left <= RATE_LIMIT_HOLD_MAX_MS) throw new RateLimitError(hold!.until!);
 }
 
 // -- Entry point --
@@ -764,7 +808,7 @@ function byWindowOrder(a: UsageWindow, b: UsageWindow): number {
  *  mtime — a profile only ever holds one identity, live or not. */
 async function quotaOf(
   provider: string,
-  probe: (home: string, live: boolean) => Promise<Quota>,
+  probeHome: (home: string, live: boolean) => Promise<Quota>,
   opts: { fresh: boolean; account?: string },
 ): Promise<ProviderUsage> {
   const { account } = opts;
@@ -777,7 +821,20 @@ async function quotaOf(
   if (!opts.fresh && generation !== undefined) {
     const hit = cachedUsage(provider, account, generation);
     if (hit) return { ...hit, ...(account !== undefined ? { account } : {}) };
+    throwIfHeld(provider, account, generation);
   }
+  const probe: typeof probeHome = async (home, live) => {
+    try {
+      const quota = await probeHome(home, live);
+      rmSync(holdFile(provider, account), { force: true });
+      return quota;
+    } catch (thrown) {
+      if (thrown instanceof RateLimitError && generation !== undefined) {
+        writeCacheFile(holdFile(provider, account), { credentialGeneration: generation, until: thrown.until });
+      }
+      throw thrown;
+    }
+  };
   if (account === undefined) {
     const usage: ProviderUsage = { provider, ...(await probe(liveHome(provider), true)), checkedAt: toIso(Date.now()) };
     if (generation !== undefined) writeCache(usage, undefined, generation);
@@ -821,7 +878,7 @@ async function readLiveUsage(provider: string, fresh: boolean): Promise<Provider
  *
  *  A provider that fails comes back as an entry with `error` set and no
  *  windows rather than rejecting the whole read, so one broken login still
- *  leaves the other provider's numbers visible. Only successes are cached.
+ *  leaves the other provider's numbers visible. Only successes and rate limits are cached.
  *  A read of the live logins also autosaves them. */
 export async function readUsage(
   providerIds: string[],
