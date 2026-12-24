@@ -165,8 +165,9 @@ detail** so a report does not read as a clean install while part of it is
 somebody else's.
 
 A link of an earlier install to a skill that the package has no more dangles after
-an upgrade. Install removes it (`remove skill <name>`). The same `isYacoSkillsDir`
-test applies, so a dangling link to a folder of the user stays.
+an upgrade in the same prefix. Install removes it (`remove skill <name>`). The same
+`isYacoSkillsDir` test applies, so a dangling link to a folder of the user, to another
+npm prefix or to a deleted clone stays.
 
 ## Installed Binary Boundary
 
@@ -352,8 +353,10 @@ install.ts edit.
 
 Existing yaco entries are overwritten in place when their command drifts;
 unrelated user entries are preserved verbatim, in their original position.
+Each event has one yaco group: another one, or one in an event that yaco does not
+install, is removed. A hook of the user in a yaco group moves to a group of its own.
 The file is replaced by rename, through a symlink if there is one, because a running
-provider reads it. A config that is not JSON of the expected shape is left alone: install
+provider reads it; a mount point or a file in a read-only folder is written in place. A config that is not JSON of the expected shape is left alone: install
 reports `skipped <path> hooks` and doctor fails until its owner repairs it.
 yaco ownership is keyed off the hook **command** (`agent hook-event <Event>`, or
 `: yaco live text;` at the start, for [the live text](state-contract.md#live-text)),

@@ -21,7 +21,7 @@ function hookState(configPath: string): HookState {
   const executables = Object.values<any[]>(config.hooks ?? {})
     .flat()
     .flatMap((group) => group?.hooks ?? [])
-    .flatMap((hook) => /^"?(.+?)"? agent hook-event\b/.exec(hook?.command)?.[1] ?? []);
+    .flatMap((hook) => /([^\s"]+)"? agent hook-event\b/.exec(hook?.command)?.[1] ?? []);
   if (executables.length === 0) return { kind: "missing" };
   const gone = executables.find((path) => isAbsolute(path) && !existsSync(path));
   if (gone) return { kind: "broken", reason: `${configPath} runs ${gone}, which does not exist — run \`yaco install\`` };

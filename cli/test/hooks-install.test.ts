@@ -5,7 +5,7 @@
  *  entries are preserved.
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { closeSync, lstatSync, mkdtempSync, openSync, rmSync, readFileSync, symlinkSync, writeFileSync, existsSync, mkdirSync } from "fs";
+import { chmodSync, closeSync, lstatSync, mkdtempSync, openSync, rmSync, readFileSync, symlinkSync, writeFileSync, existsSync, mkdirSync } from "fs";
 import { join } from "path";
 import { tmpdir, homedir } from "os";
 import { ensureClaudeHooks, ensureCodexHooks, ensureHooks, dropLegacyMultmuxHooks, HOOK_MARKER, CLAUDE_HOOK_EVENTS } from "../src/lib/core/agent/lifecycle.ts";
@@ -146,7 +146,7 @@ describe("ensureClaudeHooks — merge semantics", () => {
     expect(ourStop.hooks[0].command).toMatch(/\bagent hook-event Stop\b/);
   });
 
-  it.each(["{ // a comment\n}", "null", "[]", '{"hooks":{"Stop":{}}}'])(
+  it.each(["{ // a comment\n}", "null", "[]", '{"hooks":{"Stop":{}}}', '{"hooks":{"Stop":[null]}}'])(
     "leaves a config that it cannot read alone, and says so: %s", (body) => {
       mkdirSync(join(sandbox, ".claude"));
       const path = join(sandbox, ".claude", "settings.json");
@@ -154,6 +154,34 @@ describe("ensureClaudeHooks — merge semantics", () => {
       expect(ensureClaudeHooks()).toBe(false);
       expect(readFileSync(path, "utf-8")).toBe(body);
     });
+
+  it("keeps one yaco group for each event that it installs, and each hook of the user", () => {
+    ensureClaudeHooks();
+    const path = join(sandbox, ".claude", "settings.json");
+    const clean = JSON.parse(readFileSync(path, "utf-8"));
+    const old = { type: "command", command: "/gone/yaco agent hook-event Stop" };
+    const mine = { type: "command", command: "my-notify" };
+    const dirty = structuredClone(clean);
+    dirty.hooks.Stop = [{ hooks: [mine, old] }, { hooks: [old] }];
+    dirty.hooks.SubagentStop = [{ hooks: [old] }];
+    writeFileSync(path, JSON.stringify(dirty));
+    ensureClaudeHooks();
+    clean.hooks.Stop.push({ hooks: [mine] });
+    expect(JSON.parse(readFileSync(path, "utf-8"))).toEqual(clean);
+  });
+
+  it("writes in place when the folder of the config is read-only", () => {
+    const dir = join(sandbox, ".claude");
+    mkdirSync(dir);
+    writeFileSync(join(dir, "settings.json"), "{}");
+    chmodSync(dir, 0o555);
+    try {
+      expect(ensureClaudeHooks()).toBe(true);
+    } finally {
+      chmodSync(dir, 0o755);
+    }
+    expect(JSON.parse(readFileSync(join(dir, "settings.json"), "utf-8")).hooks.Stop).toHaveLength(1);
+  });
 
   it("fills a blank config", () => {
     mkdirSync(join(sandbox, ".claude"));
