@@ -4,7 +4,8 @@
 # Runs every component's build/lint/test. Steps that do not affect each other run
 # at the same time. The output of a step prints as one block when the step ends.
 # At a failure it names each step that failed, stops the steps that still run,
-# and exits non-zero; exits 0 only when all steps pass.
+# and exits non-zero; exits 0 only when all steps pass, or when they passed before
+# on the same content (see content_key). VERIFY_FORCE=1 always runs the steps.
 # Pure shell with no CLI/TS dependency, so it is callable from scripts/gate.sh,
 # a hook, or a human shell identically. Must work with bash 3.2 (macOS).
 set -uo pipefail
@@ -15,6 +16,7 @@ set -m
 # Repo root resolved from this script's own location (hardcoded convention,
 # same as scripts/worktree-provision.sh) — never from cwd or git probing.
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$repo_root" || exit 1
 logs="$(mktemp -d)" || exit 1
 
 # One entry for each step, by number. An empty pid means that the step has ended.
@@ -94,6 +96,47 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
+# content_key : print one hash of all that a result depends on: the git tree, the
+# installed dependencies and the tools. Fails when a part is not known, or when the
+# files are not the tree: a change, an untracked file, a file that git skips.
+content_key() {
+  local LC_ALL=C changes skipped main facts
+  shopt -s nullglob
+  changes="$(git status --porcelain --untracked-files=normal)" && [ -z "$changes" ] || return
+  skipped="$(git ls-files -v | sed '/^H /d')" && [ -z "$skipped" ] || return
+  main="$(cd "$git_dir/.." && pwd -P)" || return
+  facts="$(
+    git rev-parse --verify --quiet HEAD:./ &&
+      git hash-object node_modules/.package-lock.json &&
+      printf '%s\n' {,*/,*/*/}node_modules/{,.bin/,@*/}* &&
+      # A command link is relative, and can point to a build output that is not there.
+      # Its text is sufficient only when its folder is not a link too.
+      linked="$(find {,*/,*/*/}node_modules/.bin -maxdepth 0 -type l)" && [ -z "$linked" ] &&
+      readlink {,*/,*/*/}node_modules/.bin/* &&
+      # Where each package is. A worktree links to the packages of the main
+      # checkout, but must have its own workspace packages.
+      realpath {,*/,*/*/}node_modules/{,@*/}* |
+      sed -e "s|^$main\(.*/node_modules/\)|main\1|" -e "s|^$(pwd -P)/|own/|" &&
+      # Some tests look for the agent CLIs on PATH.
+      { type -P node npm git tmux claude codex || true; } &&
+      uname -sm && node -v && npm -v && git --version && tmux -V
+  )" 2>/dev/null || return
+  git hash-object --stdin <<<"$facts"
+}
+
+# A green run leaves a file with its time, in the git folder that all worktrees
+# share. A run removes the file first, so a red run also takes back an old pass.
+record=""
+git_dir="$(git rev-parse --git-common-dir 2>/dev/null)" && key="$(content_key)" || key=""
+if [ -n "$key" ] && [ -z "${CI:-}" ]; then
+  record="$git_dir/verify-passed/$key"
+  if [ -z "${VERIFY_FORCE:-}" ] && [ -s "$record" ]; then
+    echo "verify: ✓ this content passed at $(cat "$record"); VERIFY_FORCE=1 runs it again"
+    exit 0
+  fi
+  rm -f "$record" || exit 1
+fi
+
 # The CLI's gates are separate steps on purpose. `npm run test` passes on code
 # that does not type-check (Vitest strips types, it does not check them) and on
 # code that does not build, so a single test step reported green for both classes
@@ -124,4 +167,7 @@ finish
 start "cli pack smoke" cli npm run test:pack
 finish
 
+if [ -n "$record" ] && end_key="$(content_key)" && [ "$end_key" = "$key" ]; then
+  mkdir -p "${record%/*}" && date '+%Y-%m-%d %H:%M:%S %z' >"$record"
+fi
 echo "verify: ✓ all steps passed"

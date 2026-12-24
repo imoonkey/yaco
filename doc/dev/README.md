@@ -32,6 +32,33 @@ same time:
    fails beside other steps. Load from outside `verify.sh` can make it fail too.
 4. `cli` pack smoke, alone: `prepack` deletes `cli/dist` and builds it again.
 
+**The same content runs one time.** A green run on a clean tree leaves a record in
+the git folder (`verify-passed/`), which all worktrees share. The next run on the
+same content prints one line with the time of that pass, and exits 0. `gate.sh`
+and `yaco task set … done` get this too.
+
+- The key holds the git tree (not the commit; `verify.sh` is in the tree), the
+  lockfile of the installed `node_modules` and the name and target of each link in it, the
+  operating system, the versions of Node, npm, git and tmux, and the paths of these tools and of
+  `claude` and `codex`.
+- A changed file, an untracked file that is not ignored, a file that git skips
+  (sparse checkout), or a part of the key that is not known turns the record off:
+  such a run reads none and writes none. A run writes none when the content is
+  different at its end, or when it is red. A red run also removes an old record.
+- `VERIFY_FORCE=1 bash scripts/verify.sh` runs all steps. It works through
+  `yaco gate` too.
+- CI always runs all steps: `ci.yml` calls the component commands, not `verify.sh`.
+  `verify.sh` also ignores the records when `CI` is set.
+
+A record does not prove what is not in the key:
+
+- `tasks-read-starvation` measures time and reads the real plan data, which is not
+  in the tree. Force a run to measure it again.
+- Other environment variables, ignored files such as `.env`, a hand edit inside an
+  installed package (its own `node_modules` too), and a file that changes and changes back
+  during the run.
+- A skipped run does not build: `cli/dist` can be old or missing in this worktree.
+
 A new step goes into stage 2, unless it measures time, or reads or writes the
 build output of another step. The output of a step prints as one block when the
 step ends. The script must work with bash 3.2, the version of macOS.
