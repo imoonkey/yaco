@@ -105,6 +105,38 @@ describe("yaco agent --help names every flag `start` binds", () => {
   });
 });
 
+describe("yaco agent <subcommand> --help", () => {
+  const run = (args: string[]) => {
+    const home = mkdtempSync(resolve(tmpdir(), "yaco-agent-help-"));
+    try {
+      return runCli(["agent", ...args], {
+        env: { ...process.env, NO_COLOR: "1", HOME: home, YACO_HOME: home, YACO_AGENT_SESSIONS_DIR: home, TMUX_TMPDIR: home, TMUX: "" },
+      });
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  };
+
+  it.each([
+    ["kill", "--help"],
+    ["kill", "worker", "--help"],
+    ["rename", "worker", "-h"],
+    ["status", "--help"],
+    ["send", "--help"],
+    ["start", "--help"],
+  ])("agent %s %s prints the help and does nothing else", (...args) => {
+    const r = run(args.filter(Boolean));
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("yaco agent start <provider>");
+  });
+
+  it("leaves --help in a message to the message", () => {
+    const r = run(["send", "worker", "--help"]);
+    expect(r.status).not.toBe(0);
+    expect(r.stdout).toBe("");
+  });
+});
+
 describe("yaco agent wait — origin contract", () => {
   it("requires an explicit origin (no flags → USAGE)", () => {
     const r = runCli(["agent", "wait", "some-handle", "--json"], { env: { ...process.env, NO_COLOR: "1" } });

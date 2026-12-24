@@ -77,7 +77,7 @@ Usage:
   yaco agent summaries --path <project-path> [--json]
   yaco agent providers [--json]
   yaco agent usage [provider] [--account <name>] [--fresh] [--json]
-  yaco agent account list [provider] | save <provider> <name> | use <provider> <name> [--json]
+  yaco agent account list [provider] | save <provider> | use <provider> <name> [--json]
   yaco agent output-cursor <name> [--json]
   yaco agent output-follow <name> [--cursor <token>] [--offset <bytes>] [--json]
   yaco agent messages <name> [--meta|--index <i>|--summary] [--role r] [--type t] [--range a..b] [--preview[=N]] [--ts] [--json]
@@ -106,6 +106,19 @@ session in one step. \`yaco agent <provider>\` (without 'start') is rejected.
 pass: GC confirmed-dead tombstones and persist stale-status corrections (the
 app server's 60s loop is the intended reconcile caller).
 `;
+
+/** Subcommands that pass text on: after their first argument, `--help` is
+ *  a part of the message or a flag of the provider. */
+const PASSES_TEXT = new Set(["start", "send", "_send-when-input-empty"]);
+
+/** Subcommands that print a help text of their own. */
+const HAS_OWN_HELP = new Set(["usage", "account"]);
+
+function asksForHelp(sub: string, rest: string[]): boolean {
+  if (HAS_OWN_HELP.has(sub)) return false;
+  const own = PASSES_TEXT.has(sub) ? rest.slice(0, 1) : rest;
+  return own.some((arg) => arg === "--help" || arg === "-h");
+}
 
 interface ParsedSubArgs {
   positional: string[];
@@ -327,6 +340,7 @@ export async function handleAgent(
 
   const sub = argv[0]!;
   const rest = argv.slice(1);
+  if (asksForHelp(sub, rest)) return ok({ help: HELP });
 
   // Provider shortcut policy — mid-layer `yaco agent claude ...` is REJECTED.
   // Top-level `yaco claude ...` is handled by the dispatcher and never lands here.

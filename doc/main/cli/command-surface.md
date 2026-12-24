@@ -40,7 +40,7 @@ result-bearing command; `--json` is reserved for programmatic consumption and
 the `{ok}` success/failure discriminator. Two text-mode envelopes exist, both
 written verbatim by `render()` in `main.ts`:
 
-- **`{help}`** — usage text only (`--help`).
+- **`{help}`** — usage text only. `--help` anywhere in a command gives it, and the command does nothing. The exceptions pass text on: `agent send` and `agent start` take only `--help` as their first argument.
 - **`{text}`** — the single result-rendering envelope for ordinary commands.
 
 A handler branches exactly once, through the `dual` helper
