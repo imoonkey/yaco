@@ -119,12 +119,11 @@ Whole-worktree cleanup unlinks that link safely. Never append `.yaco/plan` and a
 trailing slash to a recursive remove command: that spelling follows the link
 into the shared task graph. Use `yaco worktree cleanup <slug>`.
 
-**Build the CLI before running `app/server` tests in a fresh worktree.** A few of
-them spawn a plain `node --import tsx` child, which resolves `yaco-cli/*` to
-`cli/dist/` rather than the source — unbuilt, that is now an honest
-`ERR_MODULE_NOT_FOUND` instead of a silent load of main's build. `scripts/verify.sh`
-already orders `cli build` ahead of `server test`; a bare `npm test` in `app/server`
-does not.
+**A fresh worktree needs no build for the `app/server` tests or for E2E.** Both resolve
+`yaco-cli/*` and `yaco-codex-transcribe` to their source: vitest by itself, a started
+server through `--conditions=development`. Without that condition plain Node takes
+`dist/`. `tasks-read-starvation.test.ts` skips itself, with a message, until
+`npm run build:bundle` ran in `cli/`; `scripts/verify.sh` builds the CLI first.
 
 ## Continuous integration
 

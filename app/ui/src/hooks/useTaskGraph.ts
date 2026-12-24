@@ -22,7 +22,7 @@ export function useTaskGraph(projectName: string): UseTaskGraphResult {
   const fetcher = useCallback((signal: AbortSignal) => fetchTasks(projectName, signal), [projectName])
   // The 'tasks' channel fires only on .yaco/plan/tasks writes, so unrelated file edits
   // do not refetch the payload.
-  const { data, error, refresh } = usePolling(fetcher, POLL_INTERVAL, 'tasks')
+  const { data, error, refresh } = usePolling(fetcher, POLL_INTERVAL, 'tasks', { scope: { project: projectName } })
 
   const built = useMemo(
     () => (data ? buildTaskGraphModel(data.tasks) : null),
