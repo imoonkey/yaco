@@ -42,6 +42,7 @@ import { startLiveText, stopLiveText } from './lib/live-text-lease.js'
 import { startAttentionEngine, stopAttentionEngine } from './lib/attention-runtime.js'
 import { emitRefresh } from './lib/notify.js'
 import { fail } from './lib/response.js'
+import { gzipJson } from './middleware/gzip-json.js'
 import { initWeChat, shutdownWeChat } from './lib/wechat/index.js'
 import { initWhatsApp, shutdownWhatsApp } from './lib/whatsapp/index.js'
 import { readChannelEnabled } from './lib/channels/enabled.js'
@@ -195,6 +196,7 @@ const app = new Hono()
 app.use('*', cors({
   origin: (origin) => isAllowedOrigin(origin) ? origin : undefined,
 }))
+app.use('/api/*', gzipJson)
 
 app.route('/api/projects', projectRoutes)
 app.route('/api/sessions', sessionRoutes)
