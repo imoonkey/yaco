@@ -149,6 +149,9 @@ interface TerminalProps {
   /** Whether becoming visible takes the keyboard focus. `unless-typing` leaves it in an
    *  input outside this terminal. A dialog always keeps it. */
   takesFocus?: boolean | 'unless-typing'
+  /** True while this pane has the workspace focus. To get it takes the keyboard focus
+   *  too, as `takesFocus` allows. */
+  focused?: boolean
   onInteract?: () => void
   onFocus?: () => void
   onCloseRequest?: () => void
@@ -215,7 +218,7 @@ function buildWsUrl(sessionName: string, cols: number, rows: number, palette: Te
   return `${proto}//${host}/ws/terminal/${encodeURIComponent(sessionName)}?${params.toString()}`
 }
 
-export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
+export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, focused = false, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<XTerm | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
@@ -792,6 +795,11 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     }
     resumeConnectionRef.current?.()
   }, [sessionName, visible])
+  useLayoutEffect(() => {
+    // On a touch screen this would open the keyboard for a tap on the key bar.
+    if (!focused || !visibleRef.current || !termRef.current || matchMedia('(pointer: coarse)').matches) return
+    claimFocus(termRef.current, takesFocusRef.current)
+  }, [focused])
 
   // The XTerm instance is shared across attached sessions, so re-apply the
   // provider-specific contrast floor whenever the attached session changes.

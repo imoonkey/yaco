@@ -52,7 +52,6 @@ import {
   attachSession,
   pasteTextToSession,
   reconcileShellSessionExit,
-  releaseSession,
   setShellSessionChangeCallback,
   TerminalTextPasteError,
 } from './lib/terminal.js'
@@ -69,7 +68,7 @@ import {
   terminalPaletteFromSearchParams,
   type TerminalPalette,
 } from './lib/terminal-osc.js'
-import type { IPty } from 'node-pty'
+import { releasePty, resizePty, writePty, type Pty } from './lib/pty-io'
 
 const { isAllowedOrigin, isAllowedHost } = createRequestGuard(process.env)
 
@@ -292,11 +291,11 @@ const voiceWss = new WebSocketServer({
   maxPayload: CODEX_VOICE_MAX_PENDING_BYTES,
 })
 const voiceBridge = createCodexVoiceStreamBridge()
-type PtySubscription = ReturnType<IPty['onData']>
+type PtySubscription = ReturnType<Pty['onData']>
 
 type TerminalConnection = {
   sessionName: string
-  proc: IPty
+  proc: Pty
   dataSub: PtySubscription
   exitSub: PtySubscription
   alive: boolean
@@ -333,7 +332,7 @@ function cleanupConnection(ws: WebSocket): void {
   connections.delete(ws)
   conn.dataSub.dispose()
   conn.exitSub.dispose()
-  releaseSession(conn.proc)
+  releasePty(conn.proc)
   console.log(`[ws] terminal detached: ${conn.sessionName}`)
 }
 
@@ -398,7 +397,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
   // The client can send from the moment the socket opens. Nothing is read until the
   // handlers below are there, else that input is lost.
   ws.pause()
-  let proc: IPty
+  let proc: Pty
   try {
     proc = await attachSession(sessionName, cols, rows)
   } catch (err) {
@@ -416,7 +415,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
   // The client can disconnect while the attach is in flight; without this the
   // PTY would be orphaned, since no 'close' handler is registered yet.
   if (ws.readyState !== WebSocket.OPEN) {
-    releaseSession(proc)
+    releasePty(proc)
     return
   }
 
@@ -427,7 +426,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
 
   const forward = (data: string) => {
     const result = oscResponder.handle(data)
-    for (const response of result.responses) proc.write(response)
+    for (const response of result.responses) writePty(proc, response)
     if (result.output && ws.readyState === WebSocket.OPEN) ws.send(result.output)
   }
 
@@ -461,18 +460,18 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
       try {
         const msg = JSON.parse(str)
         if (msg.type === 'resize') {
-          proc.resize(msg.cols, msg.rows)
+          resizePty(proc, msg.cols, msg.rows)
           return
         }
         if (msg.type === 'terminal-theme') {
           const palette = parseTerminalPalette(msg)
-          if (palette) proc.write(oscResponder.updatePalette(palette))
+          if (palette) writePty(proc, oscResponder.updatePalette(palette))
           return
         }
         if (msg.type === 'input') {
           // A paste goes through tmux and is slower than a key: keys behind it wait.
-          if (pasteChains.has(sessionName)) queuePaste(sessionName, async () => { if (connections.has(ws)) proc.write(msg.data) })
-          else proc.write(msg.data)
+          if (pasteChains.has(sessionName)) queuePaste(sessionName, async () => { if (connections.has(ws)) writePty(proc, msg.data) })
+          else writePty(proc, msg.data)
           return
         }
         if (msg.type === 'text-paste' && typeof msg.data === 'string') {
@@ -484,7 +483,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
               const message = err instanceof TerminalTextPasteError ? `${err.code}: ${err.message}` : String(err)
               console.warn(`[ws] text-paste failed for ${sessionName}: ${message}`)
               if (!(err instanceof TerminalTextPasteError && err.code === 'too-large')) {
-                proc.write(text)
+                writePty(proc, text)
               }
             }
           })
@@ -502,7 +501,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
           queuePaste(sessionName, async () => {
             try {
               await writeImageToClipboard(mime, bytes)
-              proc.write('\x16')
+              writePty(proc, '\x16')
               // Keep the queue pending across the agent's read so a back-to-back
               // paste can't replace the X11 owner while it is still being read.
               await new Promise(resolve => setTimeout(resolve, IMAGE_PASTE_READ_WINDOW_MS))
@@ -515,7 +514,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
         }
       } catch { /* not JSON */ }
     }
-    proc.write(str)
+    writePty(proc, str)
   })
 
   ws.on('close', () => cleanupConnection(ws))

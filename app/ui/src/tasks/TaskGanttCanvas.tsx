@@ -5,6 +5,7 @@ import type { TooltipTarget } from './TaskGraphTooltip'
 import type { AttentionTaskIds } from '../hooks/useAttention'
 import { TaskGraphEdges } from './TaskGraphEdges'
 import { TaskGraphRows } from './TaskGraphRows'
+import { edgesInWindow, nodesInWindow, type RowWindow } from './rowWindow'
 import { TaskGanttBar, GanttBarDefs } from './TaskGanttBar'
 import { TaskGanttRuler, RULER_HEIGHT } from './TaskGanttRuler'
 
@@ -20,8 +21,9 @@ const DIVIDER_GUTTER = 19
 // the stacked canvas, so cards, indent guides, and workset section dividers render
 // identically; a draggable divider (the app's VResizeHandle style) between the
 // panes resizes that column.
-export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, layout, searchMatchIds, linkedTaskIds, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onClearSelection, onToggleCollapse, onPointerEnter, onPointerLeave, onResizeLeftWidth }: {
+export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layout, searchMatchIds, linkedTaskIds, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onClearSelection, onToggleCollapse, onPointerEnter, onPointerLeave, onResizeLeftWidth }: {
   graph: TaskGraphModel
+  rows: RowWindow
   layout: GanttLayout
   searchMatchIds: Set<string>
   linkedTaskIds: Set<string>
@@ -73,6 +75,7 @@ export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, layout, se
         >
           <TaskGraphRows
             graph={graph}
+            rows={rows}
             layout={layout}
             searchMatchIds={searchMatchIds}
             linkedTaskIds={linkedTaskIds}
@@ -125,24 +128,28 @@ export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, layout, se
             ))}
           </g>
 
-          <TaskGraphEdges edges={layout.edges} highlight={highlight} />
+          <TaskGraphEdges edges={edgesInWindow(layout, rows)} highlight={highlight} />
 
           <g data-layer="bars">
             <GanttBarDefs />
-            {Array.from(layout.bars.entries()).map(([id, bar]) => (
-              <TaskGanttBar
-                key={id}
-                id={id}
-                bar={bar}
-                leftWidth={layout.leftWidth + DIVIDER_GUTTER}
-                highlight={highlight}
-                isSelected={selection === id}
-                onClick={onSelectTask}
-                onOpen={onOpenTask}
-                onPointerEnter={onPointerEnter}
-                onPointerLeave={onPointerLeave}
-              />
-            ))}
+            {nodesInWindow(layout, rows).map(({ id }) => {
+              // A group with no visible leaf has a row and no bar.
+              const bar = layout.bars.get(id)
+              return bar && (
+                <TaskGanttBar
+                  key={id}
+                  id={id}
+                  bar={bar}
+                  leftWidth={layout.leftWidth + DIVIDER_GUTTER}
+                  highlight={highlight}
+                  isSelected={selection === id}
+                  onClick={onSelectTask}
+                  onOpen={onOpenTask}
+                  onPointerEnter={onPointerEnter}
+                  onPointerLeave={onPointerLeave}
+                />
+              )
+            })}
           </g>
         </svg>
       </div>

@@ -279,7 +279,7 @@ Detects **colocated repos** — directories that are their own git repo but kept
 
 PTY management for terminal sessions.
 
-**Exports**: `listShellSessions()`, `startShellSession()`, `closeShellSession()`, `reconcileShellSessionExit()`, `attachSession()`, `releaseSession()`, `setShellSessionChangeCallback()`, `pasteTextToSession()`, `MAX_TERMINAL_TEXT_PASTE_BYTES`, `TerminalTextPasteError`
+**Exports**: `listShellSessions()`, `startShellSession()`, `closeShellSession()`, `reconcileShellSessionExit()`, `attachSession()`, `setShellSessionChangeCallback()`, `pasteTextToSession()`, `MAX_TERMINAL_TEXT_PASTE_BYTES`, `TerminalTextPasteError`
 
 - Shell sessions: Workflow-managed tmux sessions named `shell-1`, `shell-2`, etc., with ownership state in `${YACO_HOME:-~/.yaco}/shell-sessions/<name>.json` (path from `yacoHome.shellSessionsDir()`; can be overridden via `WORKFLOW_SHELL_SESSIONS_DIR`)
 - Shell state schema: `{ name, project, cwd, createdAt }`; the state file is the ownership marker that lets Workflow list and close only shells it created
@@ -296,7 +296,15 @@ PTY management for terminal sessions.
 - New tmux sessions and attach clients use `buildChildProcessEnv()` so child processes inherit a repaired SSH environment instead of a stale `SSH_AUTH_SOCK`. `buildChildProcessEnv` also strips `npm_(config|lifecycle|package)_*` vars that npm leaks into `process.env` when the server is launched via `npm run` (defense-in-depth alongside the shell-command `unset`). On Linux it additionally injects DISPLAY / XAUTHORITY / WAYLAND_DISPLAY discovered by `clipboard-env.ts`, so children can reach the user's graphical session for clipboard ops.
 - `attachSession(name, cols, rows)` always spawns a temporary tmux attach client after `assertCanSpawn()`; browser detach destroys only that attach client, not the underlying tmux session. On Linux it lazily calls `tmux set-environment -g` once per server lifetime to push DISPLAY/XAUTHORITY/WAYLAND_DISPLAY into the running tmux server's globals, so future shell/agent windows inherit them even if the tmux server pre-dates the workflow server (existing children keep their old env until restart).
 - `pasteTextToSession(name, text)` is the server-side path for external terminal text insertion. It rejects payloads over `MAX_TERMINAL_TEXT_PASTE_BYTES`, writes the text to a uniquely named tmux buffer via stdin, runs `paste-buffer -p` against `=<name>:` without sending Enter, and best-effort deletes the buffer. WebSocket `text-paste` uses this for voice terminal Insert so Claude/Codex receive one bracketed paste instead of a raw input stream.
-- `releaseSession(proc)` destroys the PTY of a tmux attach as soon as its last write is done. When nothing reads the input for about 1 s, it drops the rest of the input
+
+### pty-io.ts
+
+**Exports**: `writePty()`, `resizePty()`, `releasePty()`, `Pty`
+
+- The only code that sends input to a PTY, resizes it or ends it. The `Pty` type has no `write`, `resize` or `kill`. The system gives the number of a closed fd to the next file, socket or PTY, so each function first checks that the fd is still open
+- `writePty(pty, data)` writes synchronously to the non-blocking fd, at most 64 KiB in one turn of the event loop. Input that the PTY does not take yet stays in a queue; when the PTY is full, the next try is after 1 ms, then later each time up to 20 ms
+- `releasePty(pty)` destroys the PTY of a tmux attach as soon as its input queue is empty. When nothing reads the input for 1 s, it drops the rest of the input
+- It uses `fd`, `_socket` and `destroy()` of node-pty, which its types do not have. `package.json` therefore names the exact version of node-pty; `pty-io.test.ts` runs with the real one
 
 ### terminal-osc.ts
 

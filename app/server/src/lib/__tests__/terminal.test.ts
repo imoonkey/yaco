@@ -93,10 +93,10 @@ const {
   pasteTextToSession,
   captureSessionText,
   reconcileShellSessionExit,
-  releaseSession,
   setShellSessionChangeCallback,
   startShellSession,
 } = await import('../terminal')
+import { releasePty } from '../pty-io'
 import { PtyCapacityError, PTY_SOFT_LIMIT, sweep, __resetForTests as resetPtyCapacity } from '../pty-capacity'
 
 /** Fake node-pty handle whose `emit` reaches only the currently-subscribed
@@ -105,6 +105,7 @@ function createPty() {
   const listeners = new Set<(data: string) => void>()
   return {
     pid: 12345,
+    _socket: { destroyed: false },
     destroy: vi.fn(),
     kill: vi.fn(),
     onData: vi.fn((listener: (data: string) => void) => {
@@ -295,7 +296,7 @@ describe('attachSession', () => {
     }))
     expect(attached).toBe(proc)
 
-    releaseSession(attached)
+    releasePty(attached)
 
     expect(proc.destroy).toHaveBeenCalled()
     expect(aliveTmuxSessions.has(shellName)).toBe(true)
@@ -461,7 +462,7 @@ describe('attachSession', () => {
     const proc = createPty()
     spawnMock.mockReturnValue(proc)
     const attached = await attachSession('worker', 80, 24)
-    releaseSession(attached)
+    releasePty(attached)
 
     expect(proc.destroy).toHaveBeenCalled()
   })
