@@ -394,6 +394,7 @@ export function useFileState(
         if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
         const { revision } = await res.json() as { revision: number }
         dispatch({ type: 'SAVE_SUCCESS', content, revision })
+        if (res.status === 201) toast.success(`${path} was deleted on disk. The save created it again.`)
         return { conflict: false, revision }
       } catch (err) {
         dispatch({ type: 'SAVE_ERROR' })

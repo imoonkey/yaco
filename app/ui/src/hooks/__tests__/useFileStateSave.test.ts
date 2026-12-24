@@ -125,6 +125,20 @@ describe('useFileState save', () => {
     await act(async () => { await result.current.save('a.ts', 'mine') })
     expect(bodies).toEqual(sent)
   })
+
+  it('says that a save created a file that was deleted on disk', async () => {
+    const message = vi.spyOn(toast, 'success').mockReturnValue('id')
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => Promise.resolve(init?.method === 'PUT'
+      ? { ok: true, status: 201, json: () => Promise.resolve({ revision: 11 }) }
+      : { ok: true, status: 200, json: () => Promise.resolve({ content: 'disk', revision: 10 }) })))
+    const openTabs = { current: ['a.ts'] }
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+    await waitFor(() => expect(result.current.files['a.ts']?.serverRevision).toBe(10))
+    act(() => { result.current.updateDraft('a.ts', 'mine') })
+    await act(async () => { await result.current.save('a.ts', 'mine') })
+    expect(message).toHaveBeenCalledTimes(1)
+    expect(result.current.files['a.ts']).toMatchObject({ status: 'clean', serverContent: 'mine', baseRevision: 11 })
+  })
 })
 
 describe('Undo of Accept Disk', () => {

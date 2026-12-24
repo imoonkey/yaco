@@ -235,10 +235,23 @@ app.put('/:project/content', withProject, async (c) => {
   const filePath = c.req.query('path')
   if (!filePath) return c.json({ error: 'path required' }, 400)
 
-  const result = await resolveAndValidate(proj.path, filePath)
-  if ('error' in result) return fail(c, result.error === 'not_found' ? 404 : 403, result.error === 'not_found' ? 'File not found' : 'Path traversal denied')
-
   const { content, baseRevision } = await c.req.json<{ content: string; baseRevision?: number }>()
+  const result = await resolveAndValidate(proj.path, filePath)
+  if ('error' in result) {
+    if (result.error === 'forbidden') return fail(c, 403, 'Path traversal denied')
+    // The file was deleted under the editor: a save creates it again. A dead link is an
+    // entry, and a write through it could land outside the project.
+    const absPath = validateNewPath(proj.path, filePath)
+    if (!absPath || await lstat(absPath).catch(() => null)) return fail(c, 404, 'File not found')
+    await mkdir(dirname(absPath), { recursive: true })
+    try {
+      await writeFile(absPath, content, { encoding: 'utf-8', flag: 'wx' })
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+      return fail(c, 409, 'revision conflict')
+    }
+    return c.json({ revision: (await stat(absPath)).mtimeMs }, 201)
+  }
 
   // The check of the revision and the write are one step for each file.
   return withKeyedLock(result.path, async () => {
