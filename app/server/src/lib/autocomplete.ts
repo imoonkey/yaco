@@ -1,5 +1,6 @@
 import { createHash } from 'crypto'
 import OpenAI from 'openai'
+import { parseModelEnv, reasoningParams, stripThinking } from './groq-models'
 
 const DEFAULT_MODELS = [
   'qwen/qwen3.6-27b',                  // strong prose lead
@@ -34,24 +35,10 @@ const CURSOR = '<CURSOR>'
 /** Extensions we treat as Markdown prose. */
 const MARKDOWN_EXTS = new Set(['md', 'mdx', 'markdown'])
 
-/** Run reasoning models with reasoning off/minimal and hidden so it never bleeds
- *  into the inline completion or eats the small max_tokens budget. */
-function applyReasoningParams(model: string, params: Record<string, unknown>): void {
-  if (model.includes('qwen')) params.reasoning_effort = 'none'
-  else if (model.includes('gpt-oss')) params.reasoning_effort = 'low'
-  else return
-  params.reasoning_format = 'hidden'
-}
-
 /** A fenced-code delimiter line: up to 3 spaces of indent then ``` or ~~~. */
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/
 /** An ATX heading line: 1–6 `#` then text. */
 const HEADING_RE = /^(#{1,6})\s+(.*\S)\s*$/
-
-/** Strip <think>...</think> blocks that some models (e.g. Qwen3) emit. */
-function stripThinking(text: string): string {
-  return text.replace(/<think>[\s\S]*?<\/think>\s*/g, '')
-}
 
 /** Extract file extension from path. */
 function ext(filePath: string): string {
@@ -62,10 +49,6 @@ function ext(filePath: string): string {
 function stripControlChars(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/[\u0000-\u001f\u007f]/g, '')
-}
-
-function sanitizeFilePath(filePath: string): string {
-  return stripControlChars(filePath)
 }
 
 export function isMarkdownPath(filePath?: string): boolean {
@@ -267,7 +250,7 @@ export function buildProseContext(prefix: string, suffix: string): ProseContext 
 }
 
 function buildSystemPrompt(filePath?: string): string {
-  const safePath = filePath ? sanitizeFilePath(filePath) : undefined
+  const safePath = filePath ? stripControlChars(filePath) : undefined
   return [
     'You are an inline writing assistant for Markdown documents.',
     `Output ONLY the raw text to insert at the ${CURSOR} marker — no explanations, labels, quotes, or code fences.`,
@@ -505,14 +488,8 @@ export function isAutocompleteEnabled(): boolean {
  * Priority: AUTOCOMPLETE_MODELS (comma-separated) > AUTOCOMPLETE_MODEL (single) > defaults.
  */
 export function resolveAutocompleteModels(): string[] {
-  const multi = process.env.AUTOCOMPLETE_MODELS
-  if (multi) {
-    const models = multi.split(',').map((m) => m.trim()).filter(Boolean)
-    if (models.length > 0) return models
-  }
   const single = process.env.AUTOCOMPLETE_MODEL
-  if (single) return [single]
-  return DEFAULT_MODELS
+  return parseModelEnv(process.env.AUTOCOMPLETE_MODELS) ?? (single ? [single] : DEFAULT_MODELS)
 }
 
 export function getAutocompleteModel(): string {
@@ -574,9 +551,8 @@ export async function complete(
         ],
         temperature: 0,
         max_tokens: MAX_TOKENS,
+        ...reasoningParams(model),
       }
-
-      applyReasoningParams(model, params)
 
       const completion = await client.chat.completions.create(
         params as unknown as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming,
