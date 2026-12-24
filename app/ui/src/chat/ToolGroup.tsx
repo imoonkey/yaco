@@ -26,7 +26,8 @@ interface DetailProps {
   /** A call from this offset on can still get a result. */
   pendingFrom: number
   place?: ChatPlace
-  render: (markdown: string) => string
+  /** The markdown renderer for a text that was written in `folder`. */
+  renderIn: (folder?: string) => (markdown: string) => string
 }
 
 type ToolGroupProps = {
@@ -139,11 +140,11 @@ function Disclosure({ ids, disclosures, label, testId, children }: {
   )
 }
 
-function StepDetail({ step, pendingFrom, place, render }: { step: ToolStep } & DetailProps) {
+function StepDetail({ step, pendingFrom, place, renderIn }: { step: ToolStep } & DetailProps) {
   return (
     <div className="flex flex-col gap-1.5 pt-1 pb-2">
       {'thought' in step
-        ? <MarkdownText text={step.thought.text} render={render} />
+        ? <MarkdownText text={step.thought.text} render={renderIn(step.thought.folder)} />
         : <CallDetail call={step} pending={offsetOf(step.tool) >= pendingFrom} place={place} />}
     </div>
   )

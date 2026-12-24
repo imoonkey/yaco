@@ -14,7 +14,7 @@ import { ImageStrip } from './ImageStrip'
 import { MarkdownText } from './MarkdownText'
 import { NoticeText } from './NoticeText'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { foldersOf, isCommand, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
+import { isCommand, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
 import { UserText } from './UserText'
 
 /** Within this distance the user is at the bottom and follows the tail. */
@@ -50,7 +50,6 @@ export function MessageList({ page, sent, busy, turnOpen, running, place, onOpen
   const tail = useMemo(() => visibleTail(page, sent, frozen), [page, sent, frozen])
   const blocks = useMemo(() => toBlocks(tail.items), [tail.items])
   const hasOlder = page.start > 0
-  const folders = useMemo(() => foldersOf(blocks), [blocks])
   const renderIn = useMemo(() => rendererByFolder(place), [place])
   const pendingFrom = turnOpen ? openTurnStart(page.items) : Infinity
 
@@ -106,11 +105,11 @@ export function MessageList({ page, sent, busy, turnOpen, running, place, onOpen
               Loading earlier messages…
             </div>
           )}
-          {blocks.map((block, i) => (
+          {blocks.map(block => (
             <div key={block.key} className="chat-block" data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}>
               {block.kind === 'tools'
-                ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} render={renderIn(folders[i])} />
-                : <Message item={block.item} render={renderIn(folders[i])} open={openRows.has(block.key)} onToggle={setRows} />}
+                ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
+                : <Message item={block.item} render={renderIn(block.item.folder)} open={openRows.has(block.key)} onToggle={setRows} />}
             </div>
           ))}
           {tail.sent.map(message => !message.seen && (
@@ -137,8 +136,7 @@ export function MessageList({ page, sent, busy, turnOpen, running, place, onOpen
   )
 }
 
-/** One renderer for each folder, so that a message is parsed again only when its folder
- *  gets known. */
+/** One renderer for each folder, stable: a new one parses each message again. */
 function rendererByFolder(place: ChatPlace | undefined): (folder?: string) => (text: string) => string {
   const made = new Map<string, (text: string) => string>()
   return (folder = '.') => {

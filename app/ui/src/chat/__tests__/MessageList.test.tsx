@@ -130,15 +130,17 @@ describe('the folder of a path in a text', () => {
   const opened = (name: string) => { click(name); return onOpenFile.mock.lastCall![0].folder }
 
   it('is where the agent was when it wrote the message', () => {
-    mount([says(1, '`a.md:3`', 'docs/x'), says(2, '`b.md`', '.')])
+    mount([says(1, '`a.md:3`', 'docs/x'), says(2, '`b.md`')])
     expect(opened('a.md:3')).toBe('/r/docs/x')
     expect(onOpenFile).toHaveBeenLastCalledWith({ name: 'a.md', folder: '/r/docs/x', line: 3 })
     expect(opened('b.md')).toBe('/r')
   })
-  it('is that of the last command when the message does not say it, as in Codex', () => {
-    const run = (offset: number, folder: string) => ({ ...bash(offset, `c${offset}`), folder })
-    mount([says(1, '`a.md`'), run(2, 'docs'), says(3, '`b.md`'), run(4, 'docs/y'), run(5, '.'), says(6, '`c.md`')])
-    expect(['a.md', 'b.md', 'c.md'].map(opened)).toEqual(['/r', '/r/docs', '/r'])
+  it('is that of a thought itself, not of its group', () => {
+    const thought = (offset: number, name: string, folder?: string) => item(offset, { kind: 'thought', text: `\`${name}\``, folder })
+    mount([thought(1, 'a.md', 'docs'), bash(2), thought(3, 'b.md')])
+    click('Requested 1 command')
+    for (const row of screen.getAllByRole('button', { name: /^Thought/ })) fireEvent.click(row)
+    expect(['a.md', 'b.md'].map(opened)).toEqual(['/r/docs', '/r'])
   })
 })
 

@@ -4,10 +4,11 @@
 
 export type ToolAction = 'run' | 'edit' | 'read' | 'other'
 
-/** `key` is `<byte offset of the log record>:<n>`, the same in every read. An item that
- *  can leave a branch of the conversation has the id of the record that it follows.
- *  `folder` is where the agent worked, relative to the folder of the session. */
-export type ChatItem = { key: string; ts: string | null; parentId?: string; folder?: string } & (
+/** `key` is `<byte offset of the log record>:<n>`, the same in every read. All from
+ *  `leaves` (an offset) up to the item is a branch of the conversation that was left; a
+ *  `branch` says only that. `folder` is where the agent worked, relative to the folder of
+ *  the session; absent for that one. */
+export type ChatItem = { key: string; ts: string | null; leaves?: number; folder?: string } & (
   | { kind: 'user' | 'assistant' | 'notice' | 'recap' | 'info'; text: string }
   | { kind: 'thought'; text: string }
   | { kind: 'interrupted' | 'branch' }
@@ -94,21 +95,13 @@ export function mergeOlder(held: Transcript, page: ChatPage): Transcript | null 
 }
 
 /** What the agent has in its context. A prompt that was taken back or rewound stays in the
- *  log, with all that came of it, until an item that follows the same record: there the
- *  conversation goes on. For drawing only: a left record still proves that a sent
+ *  log, with all that came of it. For drawing only: a left record still proves that a sent
  *  message arrived. */
 export function liveItems(items: ChatItem[]): ChatItem[] {
   const live: ChatItem[] = []
-  /** The place in `live` of the prompt after each record. */
-  const prompts = new Map<string, number>()
   for (const item of items) {
-    const { kind, parentId } = item
-    if (parentId !== undefined) {
-      const at = prompts.get(parentId)
-      if (at !== undefined && live[at]?.parentId === parentId) live.length = at
-      if (kind === 'user') prompts.set(parentId, live.length)
-      else prompts.delete(parentId)
-    }
+    const { kind, leaves } = item
+    if (leaves !== undefined) while (live.length > 0 && offsetOf(live.at(-1)!) >= leaves) live.pop()
     if (kind !== 'branch') live.push(item)
   }
   return live
@@ -154,17 +147,6 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
     else blocks.push({ kind: 'tools', key: item.key, steps: [step] })
   }
   return blocks
-}
-
-/** Where the agent worked in each block. Codex says it only of a command, so a block that
- *  does not say it has that of the one before. */
-export function foldersOf(blocks: ChatBlock[]): (string | undefined)[] {
-  let folder: string | undefined
-  return blocks.map((block) => {
-    const items = block.kind === 'message' ? [block.item] : block.steps.map(step => ('tool' in step ? step.tool : step.thought))
-    folder = items.findLast(item => item.folder !== undefined)?.folder ?? folder
-    return folder
-  })
 }
 
 const ACTION_TEXT: Record<ToolAction, { done: string; running: string; noun: string }> = {

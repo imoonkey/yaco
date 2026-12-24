@@ -113,6 +113,11 @@ describe('file paths', () => {
     expect(root.querySelector<HTMLElement>('[data-path]')!.dataset.path).toBe('src/a&b.ts')
     expect(root.querySelector('[onmouseover]')).toBeNull()
   })
+  it('escapes the folder', () => {
+    const root = render('`a.ts`', PLACE, 'x" onmouseover="y&amp;')
+    expect(root.querySelector<HTMLElement>('[data-path]')!.dataset.folder).toBe('/r/app/x" onmouseover="y&amp;')
+    expect(root.querySelector('[onmouseover]')).toBeNull()
+  })
 })
 
 it('reads a text with many marks in time that grows with its length', () => {

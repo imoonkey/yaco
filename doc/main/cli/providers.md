@@ -472,32 +472,32 @@ results above 4000 characters keep the first 2500 and the last 1500, with the co
 what is missing. A diff that is too long loses the middle of its long lines, then
 whole lines; its counts are those of the whole change.
 
+**Context.** What a record means can depend on records before it, on an older page.
+`transcript-context.ts` finds that in the log, so each item says it whole and pages join
+in any order. It reads back from the start of the page until it has the answer: one record
+as a rule, 16 MB at most. What it does not find it does not say, so in doubt an item is shown.
+
 **Left branches (Claude).** The log is a tree. A prompt that was taken back with Escape
-before any output, or rewound with a double Escape, stays in it. The next record then has
-the same parent, and all from the old prompt up to that record is not in the context of
-the agent. The reader does not remove it: a poll reads the new record when the old ones
-are already with the caller, and an older page is read after the newer ones. In its place,
-an item of a record that can leave a branch has a `parentId`, and the caller applies one
-rule: **an item with the `parentId` of an earlier `user` item drops all from that item up
-to itself.**
+before any output, or rewound with a double Escape, stays in it, with all that came of it.
+The item where the conversation goes on has `leaves`, the offset of that prompt: all from
+there up to the item is not in the context of the agent. Pages contain the left items, and
+the caller does not show them.
 
-| Case | `parentId` |
+A record leaves a branch when the nearest record before it that follows the same parent is
+a prompt. Special cases:
+
+| Case | Rule |
 |---|---|
-| `user` without a tool result, `system`, `attachment` | the parent of the record |
-| tool result, assistant | none. Parallel tool calls share parents, and all of them are in the conversation |
-| compaction | its `logicalParentUuid`: `/compact` can follow a prompt that was taken back |
-| the prompt that starts the first turn (`turnPosition` 1, 1) | a fixed name. After a rewind to the first prompt, Claude names the last record as the parent of the new one, as if nothing was left |
-| `attachment` / `session_cron_carry`, `system` / `informational` without text | the parent, on an item `branch` that draws nothing: a rewind can start with such a record |
+| tool result, assistant | leaves nothing. Parallel tool calls share parents, and all of them are in the conversation |
+| compaction | its parent is `logicalParentUuid`: `/compact` can follow a prompt that was taken back |
+| the prompt that starts the first turn (`turnPosition` 1, 1) | leaves the one before it. After a rewind to the first prompt, Claude names the last record as the parent of the new one, as if nothing was left |
+| a record without items, such as `session_cron_carry` | an item `branch`, only when it leaves one |
 
-A backward page does not start inside a left branch: it goes on until it has the parent of
-its oldest such record, within the 8 MB. Without this the end of a left branch would show
-until the next page. In 2050 logs of 30 days the rule finds 275 left branches (largest
-1.2 MB) and drops no record that a shown one follows.
+In 2060 logs of 30 days this finds 313 such items and hides no record that a shown one follows.
 
-**Folder.** An item says where the agent worked, relative to the folder of the session:
-`folder` is `.` for that folder itself. Claude has it on each assistant record (`cwd`).
-Codex has it only on a command (a `file:` URL), so its messages have none, and the caller
-takes that of the last command before them: a poll can have the message without the command.
+**Folder.** `folder` is where the agent worked, relative to the folder of the session, and
+absent for that one. Claude has it on each assistant record (`cwd`). Codex has it only on a
+command (a `file:` URL), so a Codex text has that of the last command before it.
 
 **Codex rollouts.** When the user rewinds, Codex continues the session in a new file,
 `rollout-<time>-<sessionId>_<segmentId>.jsonl`, and stops writing to the old one.
@@ -523,8 +523,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `system` / `local_command` | as a `user` record with that text |
 | `system` / `compact_boundary` | `notice` "Conversation compacted" |
 | `system` / `away_summary` | `recap` |
-| `system` / `informational` | `info`; `branch` if empty (state of a plugin) |
-| `attachment` / `session_cron_carry` | `branch` |
+| `system` / `informational` | `info`; none if empty (state of a plugin) |
 | `system` / `scheduled_task_fire` | `notice`: it starts a turn |
 | `system` / `turn_duration` | `turn_end` |
 | `attachment` / `read_truncation_notice` | `info` with the lines that were read |

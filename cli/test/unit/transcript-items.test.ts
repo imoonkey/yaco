@@ -155,10 +155,10 @@ describe("claude records", () => {
 
   const system = (subtype: string, fields: object) => claude({ type: "system", subtype, isMeta: false, ...fields });
 
-  it("a message of Claude Code to the user is info, and one without text only a place in the tree", () => {
+  it("a message of Claude Code to the user is info, and one without text nothing", () => {
     expect(system("informational", { level: "warning", content: "Backgrounding after the current tool finishes…" }))
       .toEqual([{ kind: "info", text: "Backgrounding after the current tool finishes…" }]);
-    expect(system("informational", { level: "info", content: "", pluginRow: { plugin: "p", name: "state:kept" } })).toEqual([{ kind: "branch" }]);
+    expect(system("informational", { level: "info", content: "", pluginRow: { plugin: "p", name: "state:kept" } })).toEqual([]);
   });
 
   it("a scheduled task, which starts a turn", () => {
@@ -259,20 +259,17 @@ describe("claude records", () => {
     ])("%s: it cannot", (_name, entry) => {
       expect(link(entry)).toEqual({ id: "u", parentId: undefined });
     });
-    it("a first prompt that is sent again: the same place as the one before, whatever the log names as its parent", () => {
-      const prompt = (parentUuid: string | null, promptIndex: number, turnIndex: number, extra = {}) =>
-        link({ type: "user", parentUuid, turnPosition: { promptIndex, turnIndex }, message: { content: "hi" }, ...extra }).parentId;
-      expect(prompt(null, 1, 1)).toBeTypeOf("string");
-      expect(prompt("last", 1, 1)).toBe(prompt(null, 1, 1));
-      expect(prompt("last", 2, 2)).toBe("last");
-      expect(prompt("last", 1, 2)).toBe("last"); // A message or notice within the first prompt.
-      expect(prompt("last", 1, 1, { isCompactSummary: true })).toBe("last");
+    it("the prompt that starts the first turn", () => {
+      const starts = (promptIndex: number, turnIndex: number, extra = {}) => parseClaudeLine(JSON.stringify({
+        type: "user", uuid: "u", turnPosition: { promptIndex, turnIndex }, message: { content: "hi" }, ...extra,
+      })).startsFirstTurn;
+      expect(starts(1, 1)).toBe(true);
+      expect(starts(2, 2)).toBeUndefined();
+      expect(starts(1, 2)).toBeUndefined(); // A message or notice within the first prompt.
+      expect(starts(1, 1, { isCompactSummary: true })).toBeUndefined();
     });
     it("none for a record of a sub-agent", () => {
       expect(link({ type: "user", isSidechain: true, message: { content: "hi" } })).toEqual({ id: undefined, parentId: undefined });
-    });
-    it("a record with no text that a rewind can start with", () => {
-      expect(claude({ type: "attachment", attachment: { type: "session_cron_carry" } })).toEqual([{ kind: "branch" }]);
     });
   });
 
@@ -295,7 +292,8 @@ describe("where the agent worked", () => {
     const cwd = (item: object) => parseCodexLine(JSON.stringify({ type: "event_msg", payload: { type: "item_completed", item } })).cwd;
     expect(cwd({ type: "CommandExecution", id: "c", command: ["ls"], cwd: "file:///r/a%20b" })).toBe("/r/a b");
     expect(cwd({ type: "CommandExecution", id: "c", command: ["ls"], cwd: "/r/a" })).toBe("/r/a");
-    expect(cwd({ type: "AgentMessage", content: [] })).toBeUndefined();
+    expect(cwd({ type: "AgentMessage", content: [] })).toBeNull();
+    expect(cwd({ type: "UserMessage", content: [] })).toBeUndefined();
   });
 });
 

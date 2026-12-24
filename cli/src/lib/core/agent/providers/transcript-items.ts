@@ -21,8 +21,6 @@ type TextKind = "user" | "assistant" | "notice" | "recap" | "thought" | "info";
 export type ChatContent =
   | { kind: TextKind; text: string }
   | { kind: "interrupted" }
-  /** Draws nothing. The conversation goes on from `parentId` of its item. */
-  | { kind: "branch" }
   /** The turn before it is over, after `durationMs` of work. */
   | { kind: "turn_end"; durationMs: number }
   | {
@@ -48,12 +46,15 @@ interface ResultFacts {
 /** What a record says about its place: in a log that is a tree, and on the disk. */
 export interface LineLink {
   id?: string;
-  /** What it follows: the id of a record, or a fixed name for the start of the log.
-   *  Absent when the record cannot leave a branch: parallel tool results share
-   *  parents too, and all of them are in the conversation. */
+  /** The id of the record that it follows. Absent when it cannot leave a branch: parallel
+   *  tool results share parents too, and all of them are in the conversation. */
   parentId?: string;
-  /** Absolute: where the agent was when it wrote the record. */
-  cwd?: string;
+  /** It is the prompt that starts the first turn. After a rewind to that prompt the log
+   *  names the last record as the parent of the new one, as if nothing was left. */
+  startsFirstTurn?: true;
+  /** Absolute: where the agent worked. Null for a text that does not say it: that is
+   *  where the last command before it ran. */
+  cwd?: string | null;
 }
 
 export interface LineContent extends LineLink {
@@ -65,7 +66,6 @@ export type LineParser = (line: string) => LineContent;
 
 const SUMMARY_MAX = 160;
 const COMPACTED: ChatContent = { kind: "notice", text: "Conversation compacted" };
-const BRANCH: ChatContent = { kind: "branch" };
 
 /** Provider JSON is external input with no schema: optional fields are read as
  *  possibly absent, and a record without a field that an item needs throws
@@ -269,10 +269,6 @@ function claudeAttachment(attachment: Json): ChatContent[] {
       return attachment.isMeta ? [] : claudeUserText(userText(attachment.prompt));
     case "read_truncation_notice":
       return truncatedRead(required(attachment.banner));
-    // After a rewind it can come before the new prompt, and is then the record that
-    // has the parent of the old one.
-    case "session_cron_carry":
-      return [BRANCH];
     default:
       return [];
   }
@@ -284,10 +280,8 @@ function claudeSystem(e: Json): ChatContent[] {
       return message("recap", blockText(e.content));
     case "local_command":
       return claudeUserText(blockText(e.content));
-    case "informational": {
-      const info = message("info", stripAnsi(blockText(e.content)));
-      return info.length > 0 ? info : [BRANCH];
-    }
+    case "informational":
+      return message("info", stripAnsi(blockText(e.content)));
     case "scheduled_task_fire":
       return message("notice", blockText(e.content));
     case "turn_duration":
@@ -297,14 +291,6 @@ function claudeSystem(e: Json): ChatContent[] {
   }
 }
 
-/** After a rewind to the first prompt, the log names the last record as the parent of the
- *  new one, as if nothing was left. Only the turn number says that it is the first again. */
-const FIRST_TURN = "first-turn";
-
-function startsFirstTurn(e: Json): boolean {
-  return e.type === "user" && !e.isCompactSummary && e.turnPosition?.promptIndex === 1 && e.turnPosition.turnIndex === 1;
-}
-
 function claudeLink(e: Json): LineLink {
   if (e.isSidechain || typeof e.uuid !== "string") return {};
   if (e.type === "assistant") return { id: e.uuid, ...(typeof e.cwd === "string" && { cwd: e.cwd }) };
@@ -312,8 +298,13 @@ function claudeLink(e: Json): LineLink {
   const canLeave = e.type === "system" || e.type === "attachment"
     || (e.type === "user" && !(Array.isArray(content) && content.some((b) => b?.type === "tool_result")));
   // A compaction starts a new tree, and names the record that it follows elsewhere.
-  const parentId = startsFirstTurn(e) ? FIRST_TURN : e.parentUuid ?? e.logicalParentUuid;
-  return { id: e.uuid, ...(canLeave && typeof parentId === "string" && { parentId }) };
+  const parentId = e.parentUuid ?? e.logicalParentUuid;
+  const { promptIndex, turnIndex } = e.turnPosition ?? {};
+  return {
+    id: e.uuid,
+    ...(canLeave && typeof parentId === "string" && { parentId }),
+    ...(canLeave && !e.isCompactSummary && promptIndex === 1 && turnIndex === 1 && { startsFirstTurn: true }),
+  };
 }
 
 function claudeContents(e: Json): ChatContent[] {
@@ -499,9 +490,11 @@ function codexContents(e: Json): ChatContent[] {
   }
 }
 
-/** Only a command says where it ran. */
+const CODEX_TEXTS = new Set(["AgentMessage", "Plan", "Reasoning"]);
+
 function codexLink(e: Json): LineLink {
   const item = e.payload?.item;
+  if (CODEX_TEXTS.has(item?.type)) return { cwd: null };
   return item?.type === "CommandExecution" && typeof item.cwd === "string" ? { cwd: localPath(item.cwd) } : {};
 }
 

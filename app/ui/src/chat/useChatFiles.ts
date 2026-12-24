@@ -25,20 +25,28 @@ export function useChatFiles(handle: string, sessionPath: string | undefined): C
     if (!place) return
     const inRoot = (path: string) => path.slice(place.root.length + 1)
 
-    /** The files that it can be, the best first. More than one: it is a guess. */
-    const find = async (): Promise<string[]> => {
+    const exists = (path: string) => fileExists(projectName, inRoot(path), worktree)
+
+    /** The file, and whether another one matches as well. */
+    const find = async (): Promise<{ path?: string; unsure?: boolean }> => {
       const paths = candidates(place, file)
-      const exist = await Promise.all(paths.map(path => fileExists(projectName, inRoot(path), worktree)))
-      const found = paths.find((_, i) => exist[i])
-      if (found !== undefined || file.name.startsWith('/')) return found === undefined ? [] : [found]
+      const exist = await Promise.all(paths.map(exists))
+      const path = paths.find((_, i) => exist[i])
+      if (path !== undefined || file.name.startsWith('/')) return { path }
       const index = await fetchSessionFiles(handle, new AbortController().signal)
-      return matches(place, file, index.flatMap(({ type, path }) => (type === 'file' ? [`${place.folder}/${path}`] : [])))
+      const found: string[] = []
+      for (const match of matches(place, file, index.flatMap(({ type, path }) => (type === 'file' ? [`${place.folder}/${path}`] : [])))) {
+        // The index can have a file that is deleted.
+        if (await exists(match)) found.push(match)
+        if (found.length === 2) break
+      }
+      return { path: found[0], unsure: found.length > 1 }
     }
-    void find().then(([path, ...others]) => {
+    void find().then(({ path, unsure }) => {
       // The answer can come after a switch to another checkout.
       if (now.current.place?.root !== place.root) return
       if (path === undefined) return void toast.error(`File not found: ${file.name}`)
-      if (others.length > 0) toast(`${others.length + 1} files match ${file.name}. Opened ${inRoot(path)}`)
+      if (unsure) toast(`Several files match ${file.name}. Opened ${inRoot(path)}`)
       if (file.line === undefined) now.current.commands.openFile(inRoot(path))
       else now.current.commands.openFileAtLine(inRoot(path), file.line)
     }, (e: unknown) => { toast.error(`Cannot open ${file.name}: ${e instanceof Error ? e.message : String(e)}`) })

@@ -192,6 +192,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       test('opens a file from a parent of that folder', async ({ page }) => {
         mkdirSync(join(project.path, 'docs/review'), { recursive: true })
         writeFileSync(join(project.path, 'docs/plan.ts'), 'export const plan = "of the parent"\n')
+        writeFileSync(join(project.path, 'plan.ts'), 'export const plan = "of the root"\n')
         session.write('workIn', join(project.path, 'docs/review'), 'See `plan.ts`.')
         await openChat(page, project, session, device)
         await button(page, 'plan.ts').click()
@@ -207,7 +208,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         session.write('workIn', join(project.path, 'b/y'), 'See `far.ts`.')
         await openChat(page, project, session, device)
         await button(page, 'far.ts').click()
-        await expect(page.getByText('2 files match far.ts. Opened b/x/far.ts')).toBeVisible()
+        await expect(page.getByText('Several files match far.ts. Opened b/x/far.ts')).toBeVisible()
         await expect(page.locator('.cm-content').getByText('"b/x"')).toBeVisible()
       })
 

@@ -83,19 +83,19 @@ describe('a name that is relative to where the agent worked', () => {
     expect(mocks.openFile).toHaveBeenCalledWith('docs/todo.md')
     expect(mocks.fetchSessionFiles).not.toHaveBeenCalled()
   })
-  it('opens the one file that the search index has, with no message', async () => {
-    disk()
-    index('sub/z/todo.md', 'sub/other.md')
+  it('opens the one file of the search index that exists, with no message', async () => {
+    disk('sub/z/todo.md')
+    index('docs/deleted/todo.md', 'sub/z/todo.md', 'sub/other.md')
     await open('/r', { name: 'todo.md', folder: '/r/docs' })
     expect(mocks.openFile).toHaveBeenCalledWith('sub/z/todo.md')
     expect(mocks.toast).not.toHaveBeenCalled()
   })
   it('opens the closest of several and names it', async () => {
-    disk()
+    disk('b/todo.md', 'docs/z/todo.md')
     index('b/todo.md', 'docs/z/todo.md')
     await open('/r', { name: 'todo.md', folder: '/r/docs' })
     expect(mocks.openFile).toHaveBeenCalledWith('docs/z/todo.md')
-    expect(mocks.toast).toHaveBeenCalledWith('2 files match todo.md. Opened docs/z/todo.md')
+    expect(mocks.toast).toHaveBeenCalledWith('Several files match todo.md. Opened docs/z/todo.md')
   })
   it('does not search for an absolute name', async () => {
     disk()
@@ -105,7 +105,7 @@ describe('a name that is relative to where the agent worked', () => {
     expect(mocks.error).toHaveBeenCalledWith('File not found: /r/todo.md')
   })
   it('takes the index from the folder of the session', async () => {
-    disk()
+    disk('sub/z/todo.md')
     index('z/todo.md')
     await open('/r/sub', { name: 'todo.md', folder: '/r/docs' })
     expect(mocks.openFile).toHaveBeenCalledWith('sub/z/todo.md')
