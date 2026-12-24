@@ -16,6 +16,8 @@ export type FileState = {
   status: FileStatus
   editedAt: number
   loadError: LoadError | null
+  /** The bytes on disk are not UTF-8 text, so the server refuses a save. */
+  readOnly?: boolean
 }
 
 export type PreviewMode = 'edit' | 'preview' | 'split'
@@ -88,8 +90,10 @@ export type EditorView = {
 }
 
 /** The single focused pane. `kind` generalizes the old `focusTarget`; `instanceId`
- *  is meaningful for editor/terminal and otherwise equals the kind. */
-export type FocusedPane = { kind: FocusTarget; instanceId: string }
+ *  is meaningful for editor/terminal and otherwise equals the kind. `passive`: a
+ *  session ended and no act of the user came after it, so a terminal that this
+ *  brings to the front leaves the keyboard focus in an input. */
+export type FocusedPane = { kind: FocusTarget; instanceId: string; passive?: true }
 
 export type PersistedState = {
   // Per-instance auxiliary state, keyed by instanceId. Editor-tab payload

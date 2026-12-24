@@ -143,7 +143,7 @@ SSE broadcast registry + push helpers. The osascript desktop sink and the inbox 
 
 **Exports**: `broadcastAttention()`, `broadcastChange()`, `broadcastChat()`, `emitRefresh()`, `addSSEClient()`, `removeSSEClient()`
 
-- `broadcastAttention(snapshot)` — pushes the projected `AttentionSnapshot` as an `attention` SSE event (handled client-side directly, so hidden tabs still get it). A snapshot equal to the last one is not sent, unless a client joined since
+- `broadcastAttention(snapshot)` — pushes the live part of the projected `AttentionSnapshot` (no Recent rows) as an `attention` SSE event (handled client-side directly, so hidden tabs still get it). Sent only when the live part or the first Recent page changed, or a client joined since
 - `broadcastChange('ui-state:changed')` — typed re-fetch signal for other devices (ack/clear/pin mutations)
 - `broadcastChat(handle)` — there is something new to read in the chat of `handle`; no content
 - `emitRefresh(channel, scopes?)` — lightweight refresh signal without content. With `scopes`, a client that opened the stream with `?scoped=1` gets `refresh:scoped`; all others get `refresh`
@@ -304,7 +304,7 @@ Pure OSC color-query responder used by the WebSocket terminal bridge.
 
 **Exports**: `TerminalOscColorResponder`, `parseTerminalPalette()`, `terminalPaletteFromSearchParams()`, `shouldAnswerTerminalOscColor()`, `TerminalPalette`
 
-- `TerminalOscColorResponder` consumes Codex OSC 10/11/12 pure color report queries from PTY output, supports ST (`ESC \`) and BEL terminators, carries partial query bytes across chunks, and returns `{ output, responses }` so `index.ts` can forward normal output to the browser while writing OSC RGB responses directly back to the PTY.
+- `TerminalOscColorResponder` consumes Codex OSC 10/11/12 pure color report queries from PTY output, supports ST (`ESC \`) and BEL terminators, carries partial query bytes across chunks, and returns `{ output, responses }` so `index.ts` can forward normal output to the browser while writing OSC RGB responses directly back to the PTY. `updatePalette()` returns the theme report (`CSI ? 997 ; 1\|2 n`) to write to the PTY, or `''` when the output had no subscription (`CSI ? 2031 h`).
 - `terminalPaletteFromSearchParams()` validates `#rrggbb` foreground/background/cursor colors from the terminal WebSocket URL and falls back per channel to the app's light terminal palette when params are missing or malformed.
 - `shouldAnswerTerminalOscColor(handle)` reads `${YACO_HOME:-~/.yaco}/sessions/<handle>.json` and enables server-side answering only when the trusted provider field is `codex`; shell/Claude panes continue through the browser-side replay guard.
 

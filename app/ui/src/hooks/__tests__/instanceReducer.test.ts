@@ -247,6 +247,15 @@ describe('CLOSE_GROUP_TAB / empty-group invariant', () => {
     expect(activeEditorTabOf(s)?.tabId).toBe('c.ts')
   })
 
+  it('marks a focus that came with the end of a session, until the next act of the user', () => {
+    let s = makeState({ layout: oneGroup([{ instanceId: 't1', kind: 'terminal' }, { instanceId: 't2', kind: 'terminal' }]), terminalBindings: { t1: 'a', t2: 'b' } })
+    s = instanceReducer(s, { type: 'SET_ACTIVE_GROUP_TAB', groupId: 'group:1', instanceId: 't1' })
+    s = instanceReducer(s, { type: 'CLOSE_GROUP_TAB', groupId: 'group:1', instanceId: 't1', passive: true })
+    expect(s.focusedPane).toEqual({ kind: 'terminal', instanceId: 't2', passive: true })
+    s = instanceReducer(s, { type: 'FOCUS_PANE', kind: 'terminal', instanceId: 't2' })
+    expect(s.focusedPane).toEqual({ kind: 'terminal', instanceId: 't2' })
+  })
+
   it('an explicit CLOSE_GROUP removes an empty non-last group', () => {
     let s = makeState({ layout: twoGroups([editor('editor', 'a.ts')], []) })
     s = instanceReducer(s, { type: 'CLOSE_GROUP', groupId: 'group:2' })

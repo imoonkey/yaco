@@ -157,6 +157,24 @@ describe('useFileState active-worktree projection', () => {
   // the user switches worktrees before the disk read resolves. It rides a mount-lifetime
   // controller, not the per-worktree epoch — the switch neither aborts it nor fails a
   // captured-key guard.
+  it('retargets and removes drafts only in the worktree of the rename or the delete', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+    const openTabsRef = { current: [] as string[] }
+    const { result, rerender } = renderHook(
+      ({ wt }: { wt: string | null }) => useFileState('proj', PROJECT_PATH, wt, NO_DRAFTS, [], openTabsRef),
+      { initialProps: { wt: null as string | null } },
+    )
+    act(() => { result.current.updateDraft('a.ts', 'primary'); result.current.updateDraft('c.ts', 'primary c') })
+    rerender({ wt: '/wt/B' })
+    act(() => { result.current.updateDraft('a.ts', 'other'); result.current.updateDraft('c.ts', 'other c') })
+
+    act(() => { result.current.retargetFile('a.ts', 'b.ts', null); result.current.removeFilesUnder('c.ts', null) })
+    expect(Object.keys(result.current.files).sort()).toEqual(['a.ts', 'c.ts'])
+    rerender({ wt: null })
+    expect(Object.keys(result.current.files)).toEqual(['b.ts'])
+    expect(result.current.files['b.ts'].draft).toBe('primary')
+  })
+
   it('lands acceptDisk in the captured worktree bucket even after a switch (#3a)', async () => {
     type Pending = { url: string; resolve: (data: unknown) => void }
     const pending: Pending[] = []

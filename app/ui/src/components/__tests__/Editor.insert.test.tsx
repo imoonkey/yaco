@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
 import { Editor } from '../Editor'
+
+const offerCopy = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/offerCopy', () => ({ offerCopy }))
 
 afterEach(cleanup)
 
@@ -33,5 +36,12 @@ describe('Editor voice insert', () => {
     const view = render(<Editor content="hello world" filePath="a.md" />)
     view.rerender(<Editor content="hello world" filePath="a.md" insertText="X" insertRequestKey={222} />)
     expect(docText()).toBe('Xhello world')
+  })
+
+  it('offers a copy of the text in place of an insert into a read-only file', () => {
+    const view = render(<Editor content="hello world" filePath="a.md" readOnly />)
+    view.rerender(<Editor content="hello world" filePath="a.md" readOnly insertText="X" insertRequestKey={223} />)
+    expect(docText()).toBe('hello world')
+    expect(offerCopy).toHaveBeenCalledWith(expect.any(String), 'X')
   })
 })

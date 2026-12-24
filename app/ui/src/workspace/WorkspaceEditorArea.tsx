@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, Component, type ReactNode } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, lazy, Suspense, Component, type ReactNode } from 'react'
 import { Editor } from '../components/Editor'
 import type { DiffHunk } from '../lib/parseDiff'
 import type { ParsedFileDiff } from '../lib/parseDiff'
@@ -14,13 +14,16 @@ import { VResizeHandle, HResizeHandle } from './ResizeHandle'
 // every correctness path unchanged. (Tuned so it feels immediate on a pause.)
 const PREVIEW_DEBOUNCE_MS = 180
 import type { PreviewMode, SplitDirection } from '../hooks/useWorkspaceState'
-import { DiffTab } from './diff/DiffTab'
 import { isImageFile, isPdfFile, isVideoFile, rawFileUrl } from '../lib/binaryFiles'
 import { ImagePreview } from './ImagePreview'
 import { PdfPreview } from './PdfPreview'
 import { VideoPreview } from './VideoPreview'
 import { HtmlPreview } from './HtmlPreview'
-import { DelimitedPreview } from './DelimitedPreview'
+
+const LazyDiffTab = lazy(() => import('./diff/DiffTab').then((m) => ({ default: m.DiffTab })))
+const LazyDelimitedPreview = lazy(() => import('./DelimitedPreview').then((m) => ({ default: m.DelimitedPreview })))
+
+const Loading = <div className="flex items-center justify-center h-full"><div className="loading-spinner" /></div>
 
 // --- Error boundary for binary previews (isolates react-pdf/image errors from the app) ---
 class PreviewErrorBoundary extends Component<{ children: ReactNode; fileName: string }, { error: Error | null }> {
@@ -414,6 +417,7 @@ export function WorkspaceEditorArea({
   splitSize,
   onSplitResize,
   hasConflict,
+  readOnly,
   jumpRequest,
   onAcceptDisk,
   onForceSave,
@@ -451,6 +455,7 @@ export function WorkspaceEditorArea({
   splitSize: number
   onSplitResize: (size: number) => void
   hasConflict: boolean
+  readOnly?: boolean
   jumpRequest: { key: number; path: string; line: number; scroll?: boolean } | null
   onAcceptDisk: () => void
   onForceSave: () => void
@@ -592,6 +597,7 @@ export function WorkspaceEditorArea({
       onCloseRequest={onCloseTab}
       onChange={onDraftChange}
       onSave={onSave}
+      readOnly={readOnly}
       diffHunks={diffHunks}
       insertText={insertText}
       insertRequestKey={insertRequestKey}
@@ -612,7 +618,7 @@ export function WorkspaceEditorArea({
       useRaw={tooLarge && activeFileContent === null}
     />
   ) : isDelimited ? (
-    <DelimitedPreview content={previewContent} filePath={activeTab ?? ''} />
+    <Suspense fallback={Loading}><LazyDelimitedPreview content={previewContent} filePath={activeTab ?? ''} /></Suspense>
   ) : (
     <MarkdownPreview
       content={previewContent}
@@ -649,11 +655,16 @@ export function WorkspaceEditorArea({
           </button>
         </div>
       )}
+      {activeFilePath && readOnly && (
+        <div role="status" className="px-3 py-2 text-ui-md shrink-0" style={{ borderBottom: '1px solid var(--sol-border)', color: 'var(--sol-muted)' }}>
+          Read-only: this file is not UTF-8 text, so a save would change its bytes.
+        </div>
+      )}
       {composeTray}
       <div className="flex-1 min-h-0">
       {isDiffTab ? (
-        !activeDiff || (activeDiff.loading && activeDiff.raw == null) ? <div className="flex items-center justify-center h-full"><div className="loading-spinner" /></div>
-        : activeDiff?.parsed != null ? <DiffTab parsed={activeDiff.parsed} isMobile={!!isMobile} compareContext={compareContext} />
+        !activeDiff || (activeDiff.loading && activeDiff.raw == null) ? Loading
+        : activeDiff?.parsed != null ? <Suspense fallback={Loading}><LazyDiffTab parsed={activeDiff.parsed} isMobile={!!isMobile} compareContext={compareContext} /></Suspense>
         : <div className="flex items-center justify-center h-full" style={{ color: 'var(--sol-text)' }}>Unable to load diff</div>
       ) : activeTab ? (
         activeFilePath && isImageFile(activeFilePath) ? (
@@ -668,7 +679,7 @@ export function WorkspaceEditorArea({
           <PreviewErrorBoundary key={activeFilePath} fileName={activeFilePath.split('/').pop() ?? ''}>
             <VideoPreview src={rawFileUrl(projectName, activeFilePath, worktree)} />
           </PreviewErrorBoundary>
-        ) : activeFileLoading ? <div className="flex items-center justify-center h-full"><div className="loading-spinner" /></div>
+        ) : activeFileLoading ? Loading
         : activeFileContent !== null || (isHtml && tooLarge) ? (
           showSplit ? (
             <div ref={splitContainerRef} className={splitDirection === 'vertical' ? 'flex flex-col h-full' : 'flex h-full'} style={{ userSelect: isDragging ? 'none' : undefined }}>

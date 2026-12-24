@@ -504,7 +504,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
         }
         if (msg.type === 'terminal-theme') {
           const palette = parseTerminalPalette(msg)
-          if (palette) oscResponder.updatePalette(palette)
+          if (palette) proc.write(oscResponder.updatePalette(palette))
           return
         }
         if (msg.type === 'input') {

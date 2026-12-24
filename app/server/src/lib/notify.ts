@@ -29,14 +29,15 @@ let lastAttention = ''
 /** Push the projected attention snapshot to all SSE clients (hidden-safe — the
  *  client handles `attention` directly, not via the document-hidden polling
  *  path). Parallels `dispatch`'s `notification` push; the `/stream` endpoint
- *  passes any (event, data) through, so no endpoint change is needed. Sends the
- *  first feed page, never the whole Recent history, and only when it differs from
- *  the last push or a client joined since. */
+ *  passes any (event, data) through, so no endpoint change is needed. Sends
+ *  the live part only: a client reads Recent from the feed route. A change of the first
+ *  Recent page is also a push, so that an open bell reads it again. No push when nothing
+ *  changed since the last one, unless a client joined. */
 export function broadcastAttention(snapshot: AttentionSnapshot): void {
   const page = JSON.stringify(feedPage(snapshot))
   if (page === lastAttention) return
   lastAttention = page
-  send('attention', page)
+  send('attention', JSON.stringify(feedPage(snapshot, 0)))
 }
 
 /** Tell the chats of `handle` that there is something new to read. No content: the

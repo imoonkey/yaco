@@ -71,6 +71,7 @@ type FileState = {
   viewportLine: number        // source line for editor/preview sync
   status: FileStatus
   editedAt: number
+  readOnly?: boolean          // the bytes on disk are not UTF-8 text
 }
 
 // One tab in a working-area group; an editor tab carries its file/diff payload.
@@ -186,7 +187,7 @@ Behavior:
 - Manual reconnect with exponential backoff (1s → 4s, plus a random part of the same size) on error — disables browser's built-in auto-reconnect to prevent listener accumulation and refresh storms
 - On reconnect: fires all registered refresh callbacks immediately (catch-up)
 - Trailing-edge debounce (150ms) on refresh events, for each channel and scope — prevents fetch cascades during rapid file changes (server already debounces at 200ms)
-- Routes the `attention` event (server-projected `AttentionSnapshot`, Facet B) **directly** to listeners — not via the document-hidden-gated polling path — so a backgrounded tab still receives it and can fire OS interrupts
+- Routes the `attention` event (live part of the server-projected `AttentionSnapshot`, Facet B) **directly** to listeners — not via the document-hidden-gated polling path — so a backgrounded tab still receives it and can fire OS interrupts
 - Routes `ui-state:changed` and `chat` events to their listeners at once too; `refresh` events go to the callbacks of their channel, debounced
 - **Wake and network recovery**: when the page becomes visible or the network returns (`online`), the stream is replaced at once, also one that looks open or waits for its next try. A stream that does not open in 10 s, or gets no heartbeat for 70 s, is replaced too. The `open` handler then refreshes all polling hooks
 
@@ -196,10 +197,10 @@ Hidden-tab-safe Facet B consumer — the single client entry point for the bell,
 badges, and interrupts. Mirrors the server `AttentionSnapshot` shape (does not
 import across packages).
 
-**Export**: `useAttention(activeTarget, onItemClick?, onSpeak?)` → `{ snapshot, nextBefore, loadMore, ackProject, ackSession, ackTask, dismissNeedsYou, clear, requestPermission, permission }`. `onSpeak(items)` (optional) is invoked with the toasted batch in the visible branch only — drives voice read-back, -> See: [useSpeech.ts](#usespeechts) and [notifications.md](../ui/notifications.md#voice-read-back-tts).
+**Export**: `useAttention(activeTarget, onItemClick?, onSpeak?)` → `{ snapshot, ackProject, ackSession, ackTask, dismissNeedsYou, clear, requestPermission, permission }`. `onSpeak(items)` (optional) is invoked with the toasted batch in the visible branch only — drives voice read-back, -> See: [useSpeech.ts](#usespeechts) and [notifications.md](../ui/notifications.md#voice-read-back-tts).
 
 Behavior:
-- Cold mount: `GET /api/attention/feed` for the initial snapshot + first Recent page; `loadMore()` pages older history via the opaque composite `nextBefore` cursor.
+- Cold mount: `GET /api/attention/feed?limit=0` for the initial snapshot. Recent is not in it: `NotificationPanel` reads it with `fetchRecent` while the bell is open.
 - Live: subscribes to the `attention` SSE event directly (hidden-safe) and replaces the snapshot.
 - Interrupts: a newly-seen `interrupt` item fires `toast.custom` (visible) or one `new Notification` (hidden, permission-granted only); a burst collapses to one summary; dedup by generation so reconnect/re-projection never re-toasts.
 - Active-viewing guard: `visible && document.hasFocus() && attached to target` → the interrupt **still surfaces** (toast + read-back), not suppressed; the guard only auto-acks **when `group==='ready'`** — a viewed REVIEW acks, a viewed ACT (crash/block) is never auto-dismissed (it needs an explicit ✕). Read-back itself is visibility-independent (a hidden tab still speaks).

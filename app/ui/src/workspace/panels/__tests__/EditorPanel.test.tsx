@@ -295,6 +295,11 @@ describe('EditorPanel — single-tab body (no own tab bar)', () => {
     expect(screen.queryByTestId('tab')).toBeNull()
   })
 
+  it('says why a file that is not UTF-8 is read-only', () => {
+    renderEditorPanel({ instanceId: 'editor:2', tabId: 'latin1.txt', files: { 'latin1.txt': { serverContent: 'caf\ufffd', readOnly: true } } })
+    expect(screen.getByRole('status').textContent).toContain('not UTF-8')
+  })
+
   it('reads the md/html view from its OWN tab: a previewMode=preview markdown tab renders no editor (preview only)', () => {
     // Default (edit) → the CodeMirror editor mounts.
     const edit = renderEditorPanel({ instanceId: 'editor:2', tabId: 'notes.md', files: { 'notes.md': { serverContent: '# hi' } } })

@@ -110,6 +110,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
         splitSize={splitSize}
         onSplitResize={(size) => onSetView({ splitSize: size })}
         hasConflict={hasConflict}
+        readOnly={activeFileState?.readOnly}
         jumpRequest={jumpRequest}
         onAcceptDisk={() => activeFilePath && onAcceptDisk(activeFilePath)}
         onForceSave={() => activeFilePath && void onForceSave(activeFilePath, activeFileContent ?? '')}

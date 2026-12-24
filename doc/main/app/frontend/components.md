@@ -45,9 +45,9 @@ Panels (`workspace/panels/`):
 │   ├── ImagePreview — toolbar with zoom (+/−), fit-width (W), fit-height (H); auto-focused, scrollable canvas
 │   ├── PdfPreview — `<iframe>` to raw URL; browser-native viewer (scroll, keyboard nav, zoom, search)
 │   ├── VideoPreview — `<video controls>` on the raw URL (`.mp4/.m4v/.mov/.webm`); seeking uses range requests
-│   ├── diff/ — unified/split views, navigation
+│   ├── diff/ — (lazy) unified/split views, navigation
 │   ├── MarkdownPreview, HtmlPreview
-│   ├── DelimitedPreview — CSV/TSV table; papaparse + @tanstack/react-virtual windowing + @tanstack/react-table sorting
+│   ├── DelimitedPreview — (lazy) CSV/TSV table; papaparse + @tanstack/react-virtual windowing + @tanstack/react-table sorting
 │   └── Editor
 ├── TerminalPanel → Terminal (TerminalKeyBar on touch) | the chat view
 └── TaskGraphPanel → TaskScreen
@@ -258,7 +258,7 @@ Virtualized file tree using react-arborist. Wrapped in `React.memo` to prevent r
 - Context menu (right-click on desktop, long-press on mobile): New File, New Folder, Rename, Delete, Copy Relative Path, Copy Absolute Path, Reveal in Finder
 - Inline rename (F2) with stem-only selection (excludes file extension)
 - Optimistic mutations: tree is patched locally before server call completes, reverted on failure
-- Tab retargeting on rename/move: updates every editor tab's `tabId` (file + diff) across all groups, file state, selectedFilePath
+- Tab retargeting on rename/move: updates every editor tab's `tabId` (file + diff) across all groups, file state, selectedFilePath. An answer that comes after a worktree switch changes only the file state of its own worktree
 - Selection sync with active editor tab
 - Preview tab support (single-click opens preview, double-click pins)
 
@@ -289,8 +289,8 @@ xterm.js wrapper with WebSocket PTY connection.
 **Responsibilities**:
 - WebSocket connection management
 - Solarized Light terminal theme
-- Terminal palette reporting: sends resolved foreground/background/cursor colors to app/server in the WebSocket URL so the server can answer Codex OSC 10/11/12 probes at the PTY bridge; Claude/shell pure query replays are still suppressed browser-side
-- OSC 52 clipboard bridge
+- Terminal palette reporting: sends resolved foreground/background/cursor colors to app/server in the WebSocket URL, and again in a `terminal-theme` message when the theme changes, so the server can answer Codex OSC 10/11/12 probes at the PTY bridge; Claude/shell pure query replays are still suppressed browser-side
+- OSC 52 clipboard bridge; a copy that the browser refuses, and an inserted text above 1 MB, give a toast with a Copy button (`lib/offerCopy.ts`)
 - External text insertion via `text-paste` WebSocket messages for tmux bracketed paste without auto-submit
 - Touch-to-WheelEvent bridge for mobile scroll
 - Ctrl/Shift modifier state management (shared with TerminalKeyBar)

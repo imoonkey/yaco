@@ -122,8 +122,9 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
       const key = e.key.toLowerCase()
       // Cmd+K prefix completion: only a clean Cmd+\ flips the split axis. Any
       // other key (incl. a bare '\' after Cmd was released) cancels the prefix
-      // and is handled normally below — no preventDefault.
-      if (chordPendingRef.current) {
+      // and is handled normally below — no preventDefault. A modifier on its own is
+      // the start of the next key.
+      if (chordPendingRef.current && !['Meta', 'Control', 'Alt', 'Shift'].includes(e.key)) {
         chordPendingRef.current = false
         if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'Backslash') {
           e.preventDefault()
