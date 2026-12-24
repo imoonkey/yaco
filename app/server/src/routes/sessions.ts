@@ -15,7 +15,7 @@ import { readSessionState } from '../lib/session-state'
 import { requireJson } from '../middleware/json'
 import { buildContinuePrompt, TranscriptChanged } from '../lib/session-continue'
 import { fail } from '../lib/response'
-import { shareRunning } from '../lib/share-running'
+import { shareNext, type Runs } from '../lib/share-running'
 import { extractWorktreeSlug } from '../lib/worktree'
 import { emitRefresh } from '../lib/notify'
 import { watchChat } from '../lib/chat-watch'
@@ -34,16 +34,14 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 const app = new Hono()
 
-/** Coalesce concurrent identical /api/sessions requests, keyed by project (or '' for all). */
-const sessionsInflight = new Map<string, Promise<unknown[]>>()
+/** GET / by project (or '' for all). A change can be the reason of a request, so the
+ *  answer comes from a read that started after it. */
+const sessionRuns: Runs<unknown[]> = new Map()
 
-/** Drop any in-flight cached responses so the next GET reads fresh state, and
- *  drop cached session summaries so a rename or restart re-resolves labels.
- *  Sessions GET aggregates across all projects, so any mutation invalidates everything.
+/** Drop cached session summaries so a rename or restart re-resolves labels.
  *  Also push an SSE 'sessions' refresh so every client repaints immediately rather
  *  than waiting on the 30s poll or the (debounce-prone) sessions-dir file watcher. */
-function invalidateSessionsCache(): void {
-  sessionsInflight.clear()
+function signalSessionsChange(): void {
   invalidateSummaryCache()
   emitRefresh('sessions')
 }
@@ -97,7 +95,7 @@ const withState = createMiddleware<{ Variables: { state: AgentSessionState } }>(
 
 app.get('/', async (c) => {
   const projectName = c.req.query('project') ?? null
-  return c.json(await shareRunning(sessionsInflight, projectName ?? '', () => buildSessionsResponse(projectName)))
+  return c.json(await shareNext(sessionRuns, projectName ?? '', () => buildSessionsResponse(projectName)))
 })
 
 app.post('/start', requireJson, async (c) => {
@@ -117,7 +115,7 @@ app.post('/start', requireJson, async (c) => {
 
     if (provider === 'shell') {
       const shellName = await startShellSession(cwd, project, name)
-      invalidateSessionsCache()
+      signalSessionsChange()
       return c.json({ name: shellName })
     }
 
@@ -131,7 +129,7 @@ app.post('/start', requireJson, async (c) => {
     }
 
     const { handle } = await startAgentSession(provider, name, cwd, prompt, resumeId)
-    invalidateSessionsCache()
+    signalSessionsChange()
     return c.json({ name: handle })
   } catch (e) {
     return c.json({ error: String(e) }, 500)
@@ -153,7 +151,7 @@ app.post('/:handle/continue', requireJson, async (c) => {
     const prompt = await buildContinuePrompt(state)
     if (!prompt) return fail(c, 409, 'the session has no transcript yet')
     const started = await startAgentSession(body.provider, undefined, state.sessionPath, prompt)
-    invalidateSessionsCache()
+    signalSessionsChange()
     return c.json({ name: started.handle })
   } catch (e) {
     return fail(c, e instanceof TranscriptChanged ? 409 : 500, e instanceof Error ? e.message : String(e))
@@ -374,7 +372,7 @@ app.post('/:handle/rename', async (c) => {
   if (!name) return c.json({ error: 'name required' }, 400)
   try {
     await renameAgentSession(handle, name)
-    invalidateSessionsCache()
+    signalSessionsChange()
     return c.json({ name })
   } catch (e) {
     return c.json({ error: String(e) }, 500)
@@ -385,12 +383,12 @@ app.post('/:handle/close', async (c) => {
   const handle = c.req.param('handle')
   try {
     if (await closeShellSession(handle)) {
-      invalidateSessionsCache()
+      signalSessionsChange()
       return c.json({})
     }
 
     await closeAgentSession(handle)
-    invalidateSessionsCache()
+    signalSessionsChange()
     return c.json({})
   } catch {
     return c.json({ error: 'failed to close session' }, 500)
