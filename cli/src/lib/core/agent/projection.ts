@@ -6,7 +6,7 @@
  *  GC (`resolveSession` / `reconcileSession`) stay CLI-only — the app must never
  *  pull them into its hot read path.
  */
-import { isAbsolute, normalize, relative, sep } from "node:path";
+import { normalize, sep } from "node:path";
 import { clampNotice } from "./model.ts";
 import type { BlockReason, IdleReason, SessionQuestion, SessionStatus, SpawnedBy } from "./model.ts";
 
@@ -72,13 +72,15 @@ export function normalizeProjectPath(path: string): string {
   return normalized.replace(/[\\/]+$/, "");
 }
 
-/** True when `candidatePath` is `rootPath` or a descendant of it. */
+/** `path` is `root` or below it. Both are normalized. */
+function isWithin(path: string, root: string): boolean {
+  return path === root || path.startsWith(root === sep ? sep : root + sep);
+}
+
+/** True when `candidatePath` is `rootPath` or a descendant of it. Both are absolute. */
 export function isPathDescendantOrEqual(candidatePath: string, rootPath: string): boolean {
   if (!candidatePath || !rootPath) return false;
-  const candidate = normalizeProjectPath(candidatePath);
-  const root = normalizeProjectPath(rootPath);
-  const rel = relative(root, candidate);
-  return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
+  return isWithin(normalizeProjectPath(candidatePath), normalizeProjectPath(rootPath));
 }
 
 /** Longest-prefix project owning `sessionPath`, or null when none matches. */
@@ -86,11 +88,16 @@ export function resolveProjectForPath(
   sessionPath: string,
   projects: ProjectRef[],
 ): ProjectRef | null {
+  if (!sessionPath) return null;
+  const path = normalizeProjectPath(sessionPath);
   let match: ProjectRef | null = null;
+  let matchRoot = "";
   for (const project of projects) {
-    if (!isPathDescendantOrEqual(sessionPath, project.path)) continue;
-    if (!match || normalizeProjectPath(project.path).length > normalizeProjectPath(match.path).length) {
+    if (!project.path) continue;
+    const root = normalizeProjectPath(project.path);
+    if (root.length > matchRoot.length && isWithin(path, root)) {
       match = project;
+      matchRoot = root;
     }
   }
   return match;

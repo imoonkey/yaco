@@ -479,6 +479,7 @@ export async function startProjectWatchers(projects: Project[]): Promise<void> {
   // Register small, high-value global watchers before per-project watchers.
   watchHomeFile(yacoProjectsFile(), () => {
     debouncedEmit('projects')
+    notifyAttentionTaskChange()
     // One run at a time, so that the last one sees the watchers of those before.
     registryRun = registryRun.then(followRegistry)
       .catch(err => { console.warn('[project-watcher] failed to follow projects.json:', err) })
