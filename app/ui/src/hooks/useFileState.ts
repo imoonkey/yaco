@@ -365,13 +365,11 @@ export function useFileState(
     // That revision comes from the promise, because a render can be later than the next save.
     const inFlight = savesInFlightRef.current
     const fileKey = `${key}\0${path}`
-    let previous: number | undefined
-    while (inFlight.has(fileKey)) previous = await inFlight.get(fileKey)
+    let baseRevision = filesByWorktreeRef.current[key]?.[path]?.baseRevision ?? undefined
+    while (inFlight.has(fileKey)) baseRevision = (await inFlight.get(fileKey)) ?? baseRevision
     let settle!: (revision: number | undefined) => void
     inFlight.set(fileKey, new Promise(r => { settle = r }))
     let saved: number | undefined
-
-    const baseRevision = previous ?? filesByWorktreeRef.current[key]?.[path]?.baseRevision ?? undefined
     setFilesIn(key, prev => {
       const s = prev[path]
       if (!s) return prev

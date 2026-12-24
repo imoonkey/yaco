@@ -414,4 +414,25 @@ describe('useFileState saves of one file', () => {
     expect(sent.map(s => s.body)).toEqual([{ content: 'one' }, { content: 'two', baseRevision: 1 }, { content: 'three', baseRevision: 2 }])
     expect(result.current.files['a.txt']).toMatchObject({ status: 'clean', serverContent: 'three', baseRevision: 3 })
   })
+
+  it('a waiting save keeps the revision of its key press when the one before fails', async () => {
+    const answers: ((res: Response) => void)[] = []
+    const sent: { baseRevision?: number }[] = []
+    let disk = { content: 'base', revision: 1 }
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return Promise.resolve(Response.json(disk))
+      sent.push(JSON.parse(String(init.body)))
+      return new Promise<Response>(resolve => { answers.push(resolve) })
+    }))
+    const { result } = mount(['a.ts'])
+    await waitFor(() => expect(result.current.files['a.ts']?.baseRevision).toBe(1))
+    const saves: Promise<unknown>[] = []
+    for (let i = 0; i < 2; i++) act(() => { saves.push(result.current.save('a.ts', 'base')) })
+    disk = { content: 'agent', revision: 2 }
+    act(() => { sseCallback?.() })
+    await waitFor(() => expect(result.current.files['a.ts'].baseRevision).toBe(2))
+    await act(async () => { answers[0](new Response(null, { status: 409 })) })
+    await act(async () => { answers[1](new Response(null, { status: 409 })); await Promise.all(saves) })
+    expect(sent.map(s => s.baseRevision)).toEqual([1, 1])
+  })
 })
