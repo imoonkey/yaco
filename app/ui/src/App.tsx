@@ -21,8 +21,9 @@ import { useKeyboardViewport } from './hooks/useKeyboardViewport'
 import { useIsMobile } from './hooks/useIsMobile'
 import { store } from './lib/storage'
 import { toggleTheme } from './lib/theme'
+import { toastFailure } from './lib/write'
 import { Sun, Moon } from 'lucide-react'
-import { Toaster, toast } from 'sonner'
+import { Toaster } from 'sonner'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './workspace/visibility'
 import type { Project } from './types'
 
@@ -323,7 +324,7 @@ function App() {
         setProjectName(neighbor?.name ?? '')
       }
     } catch (err) {
-      toast.error(`Failed to remove project: ${err}`)
+      toastFailure(`remove ${project.name}`, err)
     }
   }, [confirmRemove, orderedProjects, activeProject, refreshProjects])
 
@@ -341,7 +342,7 @@ function App() {
       refreshProjects()
     } catch (err) {
       setProjectOrder(projects?.map((project) => project.name) ?? [])
-      toast.error(`Failed to reorder projects: ${err}`)
+      toastFailure('reorder the projects', err)
     }
   }, [orderedProjects, projectOrder, projects, refreshProjects])
 

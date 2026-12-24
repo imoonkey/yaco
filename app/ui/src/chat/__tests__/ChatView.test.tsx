@@ -331,7 +331,7 @@ describe('sending', () => {
     settle()
     await tick()
     expect(input().value).toBe(outcome === 'fails' ? 'unsaved\nnext' : 'next')
-    expect(screen.queryByRole('alert')?.textContent).toBe(outcome === 'fails' ? 'Not sent: no pane' : undefined)
+    expect(screen.queryByRole('alert')?.textContent).toBe(outcome === 'fails' ? 'Not confirmed: no pane' : undefined)
     expect(screen.queryByTestId('chat-sent')).toBeNull()
     expect(button('Send').disabled).toBe(false)
   })

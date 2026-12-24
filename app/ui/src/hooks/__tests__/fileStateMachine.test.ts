@@ -187,3 +187,12 @@ describe('a file that is not UTF-8', () => {
     expect(fileTransition(opened, { type: 'SAVE_SUCCESS', content: 'x', revision: 2 }).readOnly).toBe(false)
   })
 })
+
+describe('fileStateMachine — a save that fails', () => {
+  it('keeps the draft, and a conflict that a read found meanwhile', () => {
+    const saving = { ...synced('old', 100, 'mine'), status: 'saving' as const }
+    expect(fileTransition(saving, { type: 'SAVE_ERROR' })).toMatchObject({ status: 'dirty', draft: 'mine' })
+    const conflict = fileTransition(saving, { type: 'SERVER_SYNC', content: 'theirs', revision: 200 })
+    expect(fileTransition(conflict, { type: 'SAVE_ERROR' })).toMatchObject({ status: 'conflict', draft: 'mine' })
+  })
+})

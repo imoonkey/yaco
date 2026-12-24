@@ -50,9 +50,9 @@ describe('open tabs after a rename or a move', () => {
     vi.mocked(renameFile).mockRejectedValue(new Error('target already exists'))
     vi.mocked(moveFile).mockRejectedValue(new Error('target already exists'))
     await rename()
-    expect(toastError).toHaveBeenLastCalledWith('Failed to rename: target already exists')
+    expect(toastError).toHaveBeenLastCalledWith('Failed to rename: target already exists', { id: undefined })
     await move()
-    expect(toastError).toHaveBeenLastCalledWith('Failed to move: target already exists')
+    expect(toastError).toHaveBeenLastCalledWith('Failed to move: target already exists', { id: undefined })
     expect(onFileRenamed).not.toHaveBeenCalled()
   })
 

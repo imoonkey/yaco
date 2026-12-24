@@ -20,7 +20,7 @@ vi.mock('../useSSE', () => ({
 }))
 
 const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }))
-vi.mock('sonner', () => ({ toast: { error: toastError } }))
+vi.mock('sonner', () => ({ toast: { error: toastError, dismiss: () => {} } }))
 
 import { useFileState } from '../useFileState'
 import type { PersistedDraftsByWorktree } from '../workspaceTypes'

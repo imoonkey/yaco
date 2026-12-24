@@ -2,7 +2,8 @@ import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } fr
 import { useSSERefresh } from './useSSE'
 import { API, appendWorktree } from './useApi'
 import { toast } from 'sonner'
-import { ApiError, assertOk, errorText } from '../lib/apiError'
+import { ApiError, assertOk } from '../lib/apiError'
+import { NoAnswerError, toastFailure, write as send } from '../lib/write'
 import { offerCopy } from '../lib/offerCopy'
 import {
   type FileState,
@@ -43,10 +44,8 @@ async function fetchContent(
 
 // --- Hook ---
 
-/** One toast for each file, so a repeated save does not pile them up. */
-function reportSaveError(path: string, err: unknown): void {
-  toast.error(`Failed to save ${path}: ${errorText(err)}`, { id: `save:${path}` })
-}
+/** One for each file, so a repeated save does not pile them up. */
+const saveToast = (path: string) => `save:${path}`
 
 const UNDO_ACCEPT_MS = 8000
 
@@ -169,6 +168,7 @@ export function useFileState(
     try {
       const result = await fetchContent(projectName, path, worktree, read.signal)
       if (outdated()) return
+      if (result && filesRef.current[path]?.draft === result.content) toast.dismiss(saveToast(path))
       setActiveFiles(prev => {
         const next = reconcileFile(prev[path], result)
         return next === prev[path] ? prev : { ...prev, [path]: next }
@@ -356,23 +356,24 @@ export function useFileState(
       const written = previous ? await previous : null
       try {
         const baseRevision = force ? undefined : written ?? loaded?.baseRevision ?? undefined
-        const res = await fetch(`${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, wt)}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content, baseRevision }),
-        })
-        if (res.status === 409) {
-          dispatch({ type: 'SAVE_CONFLICT' })
-          return { conflict: true, revision: written }
-        }
-        await assertOk(res)
-        const { revision } = await res.json() as { revision: number }
+        const { status, data: { revision } } = await send<{ revision: number }>(
+          'PUT', `${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, wt)}`, { content, baseRevision },
+        )
         dispatch({ type: 'SAVE_SUCCESS', content, revision })
-        if (res.status === 201) toast.success(`${path} was deleted on disk. The save created it again.`)
+        toast.dismiss(saveToast(path))
+        if (status === 201) toast.success(`${path} was deleted on disk. The save created it again.`)
         return { conflict: false, revision }
       } catch (err) {
+        if (err instanceof ApiError && err.status === 409) {
+          dispatch({ type: 'SAVE_CONFLICT' })
+          toast.dismiss(saveToast(path))
+          return { conflict: true, revision: written }
+        }
         dispatch({ type: 'SAVE_ERROR' })
-        reportSaveError(path, err)
+        // A read can have shown the saved text on disk before the answer was given up.
+        const now = filesByWorktreeRef.current[key]?.[path]
+        if (err instanceof NoAnswerError && now?.serverContent === content) return { conflict: false, revision: now.baseRevision }
+        toastFailure(`save ${path}`, err, saveToast(path))
         return { conflict: false, revision: written }
       }
     }
