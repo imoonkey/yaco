@@ -426,10 +426,16 @@
   margin-inline: auto;
   width: 100%;
 }
-.chat-block {
+/* The last rows are laid out at once: a new row would have the placeholder height first, and
+   the reply that takes the place of its preview would move. The last child is the working row. */
+.chat-block:nth-last-child(n + 5) {
   content-visibility: auto;
+}
+.chat-block {
   contain-intrinsic-size: auto 80px;
 }
+/* It takes the place of the space below the last message. */
+.chat-working { height: 24px; margin-top: -6px; padding-bottom: 6px; }
 /* The copy button of a message is below its last line, in the gap to the next block, and so
    takes no height. The block reaches into the gap, because `content-visibility` clips it. */
 .chat-block[data-copyable] {
@@ -593,9 +599,20 @@
   backdrop-filter: var(--backdrop-blur);
   -webkit-backdrop-filter: var(--backdrop-blur);
 }
-.chat-foot { padding-bottom: 20px; }
+.chat-foot { padding-bottom: 6px; }
+/* Always there, also when empty: the composer must not move. */
+.chat-context {
+  flex-shrink: 0;
+  height: 16px;
+  margin-top: -4px;
+  padding: 0 13px;
+  color: var(--sol-text-faint);
+  font-size: var(--text-ui-sm);
+  line-height: 16px;
+}
+.chat-context [data-low] { color: var(--sol-status-warning); }
 @media (pointer: coarse) {
-  .chat-foot { padding-bottom: calc(8px + var(--kb-safe-bottom, env(safe-area-inset-bottom)) / 2); }
+  .chat-foot { padding-bottom: calc(2px + var(--kb-safe-bottom, env(safe-area-inset-bottom)) / 2); }
 }
 .chat-composer {
   border: 1px solid color-mix(in srgb, var(--sol-text-dim) 35%, transparent);

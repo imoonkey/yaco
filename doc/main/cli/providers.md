@@ -1,6 +1,6 @@
 # Providers
 
-> Last updated: 2026-12-23 (chat items for diffs, thoughts, `info` and `turn_end`; prior: chat transcript; the live Codex rollout is the newest segment of its day; prior: 2026-08-12 `start` prechecks the provider executable; prior: session summaries are a shared in-process read; provider identity is one catalog; prior: Codex `Stop` fills idle `notice` from the rollout `final_answer`)
+> Last updated: 2026-12-24 (model and context of a chat page; prior: 2026-12-23 chat items for diffs, thoughts, `info` and `turn_end`; prior: chat transcript; the live Codex rollout is the newest segment of its day; prior: 2026-08-12 `start` prechecks the provider executable; prior: session summaries are a shared in-process read; provider identity is one catalog; prior: Codex `Stop` fills idle `notice` from the rollout `final_answer`)
 
 ## Supported Providers
 
@@ -112,6 +112,7 @@ Hook is the **primary** status signal; screen scraping is fallback only (trust d
 | PostCompact | Yes | Yes | no change |
 | Notification (`idle_prompt`/`permission_prompt`) | Yes | No | → idle |
 | SessionEnd | Yes | No | → idle |
+| MessageDisplay | Yes | No | none: it writes the [live text](state-contract.md#live-text) |
 
 `PostToolUse` keeps state file mtime fresh during long turns, preventing the stale threshold (5min) from triggering capture fallback. Also corrects status if `Stop` fired prematurely. Codex `PostToolUse` currently only fires for Bash tool calls.
 
@@ -548,8 +549,34 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `error` | `notice` with the message |
 
 A path can be a `file:` URL; items have the plain path. Every other record gives none:
-bookkeeping, settings, tokens, file history, `pr-link`, and records of sub-agents. Codex logs a command when it completes, so a running
+bookkeeping, settings, file history, `pr-link`, and records of sub-agents. Codex logs a command when it completes, so a running
 or interrupted one is not in the transcript.
+
+### Model and context
+
+Each page has `context: { model?, effort?, tokens? }`: what its records change, the newest
+last. An absent field did not change. `tokens` is `{ used, window, left }`, or null after a
+compact until the next answer. `left` is the percent that the TUI shows, and is null when
+the window is not known. The rules are in `providers/session-context.ts`.
+
+| | Claude | Codex |
+|---|---|---|
+| model, effort | `assistant` record: `message.model` ("Opus 5.6"), `effort` | `turn_context` |
+| used | input + cache creation + cache read tokens of `message.usage` | `total_tokens` of `last_token_usage` in `token_count` |
+| window | the auto-compact window in `~/.claude/settings.json`: `modelSettings.<model id>.autoCompactWindow`, else `autoCompactWindow`. The log does not have it | `model_context_window` in `token_count`, the effective value of the session |
+| left | `1 - used / window` | the same after 12,000 tokens are taken from both: the TUI counts a new session as 100% |
+| compact | `compact_boundary` makes the number null | `compacted` makes the number null; a `token_count` with the new one follows |
+
+Subagent records and `<synthetic>` answers change nothing.
+
+**The window is a setting, not the limit of the model**, and is never guessed: without one
+there is no `left`. A window from `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `--autocompact`, or
+project or managed settings is not seen. Claude Code caps a setting at the limit of the
+model; the reader does not know that limit.
+
+**The newest page** scans on behind its items when it has no model or number yet, because
+a long Codex turn names the model only at its start. It is one scan with one budget of
+8 MB. When that ends, the page has what was found.
 
 -> See: [src/lib/core/agent/providers/transcript.ts](../../../cli/src/lib/core/agent/providers/transcript.ts), [src/lib/core/agent/providers/transcript-items.ts](../../../cli/src/lib/core/agent/providers/transcript-items.ts), [exports.md](exports.md)
 

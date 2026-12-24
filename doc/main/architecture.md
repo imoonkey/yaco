@@ -28,6 +28,7 @@ app, the `yaco` CLI/runtime, and global agent configuration.
   `app/server` imports all subpaths in process: `yaco-cli/core/paths`,
   `yaco-cli/core/task`, `yaco-cli/core/agent`,
   `yaco-cli/core/agent/input-box`, `yaco-cli/core/agent/live`,
+  `yaco-cli/core/agent/live-text`,
   `yaco-cli/core/agent/messages`, `yaco-cli/core/agent/prompts`,
   `yaco-cli/core/agent/summaries`,
   `yaco-cli/core/agent/transcript`, `yaco-cli/core/agent/tmux-escape`,

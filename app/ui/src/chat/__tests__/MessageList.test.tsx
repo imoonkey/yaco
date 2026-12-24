@@ -20,7 +20,7 @@ const onOpenFile = vi.fn()
 function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
   const view = (p: Partial<MessageListProps>) => (
     <MessageList
-      handle="a" onAnswer={null} page={{ logId: 'l', start: 0, end: 999, items }} sent={[]} busy={false} turnOpen={false} running={new Set()} place={R}
+      handle="a" onAnswer={null} page={{ logId: 'l', start: 0, end: 999, items, context: {} }} sent={[]} preview={null} busy={false} turnOpen={false} work={null} running={new Set()} place={R}
       onOpenFile={onOpenFile} onNearStart={() => {}} onDismiss={() => {}} {...p}
     />
   )
@@ -33,6 +33,43 @@ const click = (name: string | RegExp) => fireEvent.click(button(name))
 beforeEach(() => { onOpenFile.mockReset(); clipboard.writeTextToClipboard.mockReset().mockResolvedValue(true) })
 afterEach(cleanup)
 
+describe('the preview', () => {
+  const preview = { id: 'm', startedAt: '', text: 'So **far**', final: false }
+  it('is the last reply, before what waits, and is drawn as its record', () => {
+    const sent = [{ id: 1, text: 'and then?', state: 'pending', queued: true, logId: 'l', after: 999 }] as SentMessage[]
+    const { update } = mount([item(1, { kind: 'assistant', text: 'Before' })], { preview, sent })
+    const row = screen.getByTestId('chat-preview')
+    expect(row.previousElementSibling!.textContent).toContain('Before')
+    expect(row.nextElementSibling).toBe(screen.getByTestId('chat-sent'))
+    const html = row.innerHTML
+    update({ preview: null, page: { logId: 'l', start: 0, end: 999, items: [item(1, { kind: 'assistant', text: 'So **far**' })], context: {} } })
+    expect(screen.queryByTestId('chat-preview')).toBeNull()
+    expect(document.querySelector('.chat-block')!.innerHTML).toBe(html)
+  })
+  it('opens its paths from where the agent worked last', () => {
+    const items = [item(1, { kind: 'assistant', text: 'a' }), { ...bash(2), folder: 'sub' }, result(3)]
+    const { update } = mount(items, { preview: { ...preview, text: 'See `todo.md`' } })
+    const html = screen.getByTestId('chat-preview').innerHTML
+    fireEvent.click(screen.getByText('todo.md'))
+    expect(onOpenFile).toHaveBeenCalledWith({ name: 'todo.md', folder: `${R.folder}/sub` })
+    update({ preview: null, page: { logId: 'l', start: 0, end: 999, items: [...items, item(4, { kind: 'assistant', text: 'See `todo.md`', folder: 'sub' })], context: {} } })
+    expect([...document.querySelectorAll('.chat-block')].at(-1)!.innerHTML).toBe(html)
+  })
+  it('opens them from the folder of the session when the agent went back to it', () => {
+    mount([{ ...bash(1), folder: 'sub' }, result(2), bash(3, 'd'), result(4, {}, 'd')], { preview: { ...preview, text: 'See `todo.md`' } })
+    fireEvent.click(screen.getByText('todo.md'))
+    expect(onOpenFile).toHaveBeenCalledWith({ name: 'todo.md', folder: R.folder })
+  })
+  it('is above the working row', () => {
+    mount([], { preview, work: { turnStart: null, statusStart: undefined, tools: [] } })
+    expect(screen.getByTestId('chat-preview').nextElementSibling).toBe(screen.getByTestId('chat-working'))
+  })
+  it('is no empty chat', () => {
+    mount([], { preview })
+    expect(screen.queryByText('No messages yet')).toBeNull()
+  })
+})
+
 describe('tool calls', () => {
   it('a call with no result says so, and waits for one only while its turn goes on', () => {
     const { update } = mount([bash(1)], { turnOpen: true })
@@ -42,7 +79,7 @@ describe('tool calls', () => {
     expect(screen.getByText('No result')).toBeTruthy()
   })
   it('gets its result, and further calls, while the group is on the screen', () => {
-    const page = (...items: ChatItem[]) => ({ page: { logId: 'l', start: 0, end: 999, items } })
+    const page = (...items: ChatItem[]) => ({ page: { logId: 'l', start: 0, end: 999, items, context: {} } })
     const call = bash(1)
     const { update } = mount([call], { turnOpen: true })
     update(page(call, result(2)))

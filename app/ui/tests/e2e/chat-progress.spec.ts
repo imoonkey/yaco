@@ -9,7 +9,7 @@ import { activityPanel, createFixtureProject, requireEphemeralHome, selectProjec
 // agent to the screen. Each flow runs for both providers and both sizes.
 
 const chat = (page: Page) => page.getByTestId('chat-view')
-const row = (page: Page) => chat(page).getByRole('status').last()
+const row = (page: Page) => chat(page).getByTestId('chat-working')
 const running = (page: Page) => page.getByTestId('chat-running')
 const group = (page: Page) => page.getByTestId('chat-tool-group')
 const seconds = async (page: Page): Promise<number> => {
@@ -59,11 +59,14 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         else await expect(group(page)).toHaveCount(0)
         await expect(page.getByText(/\bRan\b/)).toHaveCount(0)
 
-        // One line, in the place it had; the Stop button stays in view.
+        // One line, below the messages and above the composer; the Stop button stays in view.
         const box = (await row(page).boundingBox())!
         expect(box.height).toBe(height)
+        expect(box.y).toBeGreaterThan(textTop)
+        expect(box.y + box.height).toBeLessThanOrEqual((await chat(page).locator('.chat-composer').boundingBox())!.y)
+        const line = (await running(page).boundingBox())!
+        expect(line.x + line.width).toBeLessThanOrEqual(box.x + box.width)
         const stop = (await chat(page).getByRole('button', { name: 'Stop' }).boundingBox())!
-        expect(box.x + box.width).toBeLessThanOrEqual(stop.x)
         expect(stop.x + stop.width).toBeLessThanOrEqual(page.viewportSize()!.width)
         if (provider === 'codex') expect((await chat(page).getByText('Wait a little').boundingBox())!.y).toBe(textTop)
 
@@ -77,8 +80,10 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await expect(group(page)).toHaveText('Ran 2 commands')
         await expect(row(page)).toHaveText(/^Working/)
 
+        const groupTop = (await group(page).boundingBox())!.y
         session.hook('Stop', 'A')
         await expect(row(page)).toHaveText('')
+        expect((await group(page).boundingBox())!.y).toBe(groupTop)
       })
 
       test('the clock goes on over a permission, and starts again with the next turn', async ({ page }) => {

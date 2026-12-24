@@ -2,10 +2,10 @@
 
 > What `yaco-cli` may publish for in-process use, and the audit that decides it.
 
-Last updated: 2026-12-23 (`core/agent/live`, what runs in a session; prior: `core/agent/prompts`, the open question of a session; prior: `core/agent/composer`, the skills and commands of a provider; prior: `core/agent/input-box`, the input box parser; prior: `core/agent/transcript`, the chat page read; prior: 2026-09-17 yaco-dir-layout: `core/paths` publishes the fixed-layout constants, `core/worktree`'s closure gains `paths/project.ts`; prior history-read-land) · Code: `cli/test/unit/export-audit.test.ts`, `cli/test/helpers/export-closure.ts`, `cli/test/bench/{history,summary}-stall.ts` · Parent: [README.md](README.md)
+Last updated: 2026-12-24 (a chat page has the model and the context left; prior: 2026-12-23 `core/agent/live-text`, the reply that is written now; prior: `core/agent/live`, what runs in a session; prior: `core/agent/prompts`, the open question of a session; prior: `core/agent/composer`, the skills and commands of a provider; prior: `core/agent/input-box`, the input box parser; prior: `core/agent/transcript`, the chat page read; prior: 2026-09-17 yaco-dir-layout: `core/paths` publishes the fixed-layout constants, `core/worktree`'s closure gains `paths/project.ts`; prior history-read-land) · Code: `cli/test/unit/export-audit.test.ts`, `cli/test/helpers/export-closure.ts`, `cli/test/bench/{history,summary}-stall.ts` · Parent: [README.md](README.md)
 
 `app/server` imports all exported subpaths in process today —
-`core/paths`, `core/task`, `core/agent`, `core/agent/composer`, `core/agent/input-box`, `core/agent/live`, `core/agent/messages`,
+`core/paths`, `core/task`, `core/agent`, `core/agent/composer`, `core/agent/input-box`, `core/agent/live`, `core/agent/live-text`, `core/agent/messages`,
 `core/agent/prompts`, `core/agent/summaries`, `core/agent/transcript`, `core/agent/tmux-escape`,
 `core/worktree`, and the `core/result` / `core/errors`
 failure vocabulary that shared reads answer in. Each import is a piece of the
@@ -145,6 +145,11 @@ the message read reaches `output.ts` for provider log paths. The tailer is now
   runs. The writer (`live-store.ts`) stays with the hooks.
   -> See: [state-contract.md](state-contract.md#running-tools)
 
+- **`core/agent/live-text`** publishes the file of the live text and what opens and drops
+  it. The reader writes here: the file is how it asks the hook for text. Each call is
+  asynchronous and touches one file of at most about 1 MB.
+  -> See: [state-contract.md](state-contract.md#live-text)
+
 - **`core/agent/prompts`** publishes one verb, `readPromptView`, and its answer. It
   reads at most 32 small files and one list of results, asynchronously, and compares
   them with the pane capture of the caller. The writers (`prompt-store.ts`), the keys
@@ -152,9 +157,14 @@ the message read reaches `output.ts` for provider log paths. The tailer is now
   -> See: [prompts.md](prompts.md#which-prompt)
 
 - **`core/agent/transcript`** publishes one verb, `readChatPage`, and the shape of
-  its cursor, page and items. The record parsers (`providers/transcript-items.ts`)
+  its cursor, page and items. It also reads the Claude settings, for the size of the
+  context window. The record parsers (`providers/transcript-items.ts`)
   stay module exports. The read pages by byte offset, so its cost follows the page
-  and not the log: at most 8 MB scanned, or one larger record. It has no subprocess
+  and not the log: at most 8 MB scanned, or one larger record, for the page and the look
+  for the model and the tokens together. What an item depends on is looked for up to 8 MB
+  before that item. A record that the first scan left unfinished at its limit is read
+  again there, so up to 8 MB can be read twice (13 ms more, measured with a record of
+  13 MB). It has no subprocess
   route to compare with, so its bound is stated directly. `test/bench/transcript-bench.ts`,
   worst of 20 warm samples unless noted:
 

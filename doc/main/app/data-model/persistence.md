@@ -30,6 +30,7 @@ ${YACO_HOME:-~/.yaco}/
       events.jsonl           # append-only event stream (yc-events-jsonl)
   sessions/                  # yaco agent session state: <handle>.json
   running/<handle>/          # the tool calls that run now, one file each (mode 0600)
+  live-text/                 # the replies that Claude writes now, <sessionId>.jsonl, 0700; files 0600, only while a Chat reads
   shell-sessions/            # workflow-managed tmux shell sessions: <id>.json
   uploads/                   # images of chat messages, 0700; files 0600, deleted after 24 h
   ui-state/                  # cross-device shared UI state

@@ -12,11 +12,13 @@ import { chatMarkdown } from './chatMarkdown'
 import { formatDuration } from './duration'
 import type { ChatPlace, FileRef } from './filePaths'
 import { ImageStrip } from './ImageStrip'
+import type { LiveText } from './live'
 import { MarkdownText } from './MarkdownText'
 import { NoticeText } from './NoticeText'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { isCommand, openQuestion, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
+import { isCommand, lastFolder, openQuestion, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
 import { UserText } from './UserText'
+import { WorkingLine, type Work } from './WorkingLine'
 
 /** Within this distance the user is at the bottom and follows the tail. */
 const BOTTOM_PX = 32
@@ -27,10 +29,14 @@ export interface MessageListProps {
   handle: string
   page: ChatPage
   sent: SentMessage[]
+  /** The reply that is written now and is not in `page`. */
+  preview: LiveText | null
   /** The agent is at work, so a queued message still waits. */
   busy: boolean
   /** The last turn has not ended: a call with no result can still get one. */
   turnOpen: boolean
+  /** Null when the agent is not at work. */
+  work: Work | null
   /** The ids of the calls that run now. */
   running: ReadonlySet<string>
   /** Where the files of the session are. Absent when they cannot open: a path is then
@@ -46,12 +52,12 @@ export interface MessageListProps {
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of
  *  one content. */
-export function MessageList({ handle, page, sent, busy, turnOpen, running, place, onOpenFile, onNearStart, onDismiss, onAnswer }: MessageListProps) {
+export function MessageList({ handle, page, sent, preview, busy, turnOpen, work, running, place, onOpenFile, onNearStart, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const [frozen, setFrozen] = useState<FrozenTail | null>(null)
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set())
-  const tail = useMemo(() => visibleTail(page, sent, frozen), [page, sent, frozen])
+  const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
   const blocks = useMemo(() => toBlocks(tail.items), [tail.items])
   // It stays in what the user reads, but an answer that is not shown yet closes it.
   const asked = useMemo(() => openQuestion(tail.items), [tail.items])
@@ -73,7 +79,7 @@ export function MessageList({ handle, page, sent, busy, turnOpen, running, place
   const onScroll = () => {
     const atBottom = scrollerRef.current!.scrollTop > -BOTTOM_PX
     if (atBottom === !frozen) return
-    setFrozen(atBottom ? null : { end: page.end, sent })
+    setFrozen(atBottom ? null : { end: page.end, sent, preview })
   }
 
   const jumpToEnd = () => {
@@ -106,7 +112,7 @@ export function MessageList({ handle, page, sent, busy, turnOpen, running, place
           runTextControl(e, onOpenFile)
         }}
       >
-        <div className="chat-column flex flex-col gap-3 px-3 py-3 mb-auto">
+        <div className="chat-column flex flex-col gap-3 px-3 pt-3 mb-auto">
           {hasOlder && (
             <div ref={olderRef} className="text-center text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>
               Loading earlier messages…
@@ -124,15 +130,25 @@ export function MessageList({ handle, page, sent, busy, turnOpen, running, place
               )}
             </div>
           ))}
+          {/* As its record will be drawn, so that the change to it moves nothing. */}
+          {tail.preview && (
+            <div key={tail.preview.id} className="chat-block" data-copyable data-testid="chat-preview">
+              <AssistantText text={tail.preview.text} render={renderIn(lastFolder(tail.items))} />
+            </div>
+          )}
           {tail.sent.map(message => !message.seen && (
             <SentBubble
               key={message.id} message={message} waits={busy && message.queued} onDismiss={onDismiss}
               open={openRows.has(sentRow(message))} onToggle={setRows}
             />
           ))}
-          {blocks.length === 0 && tail.sent.length === 0 && !hasOlder && (
+          {blocks.length === 0 && tail.sent.length === 0 && !tail.preview && !hasOlder && (
             <p className="py-8 text-center text-ui-lg" style={{ color: 'var(--sol-text)' }}>No messages yet</p>
           )}
+          {/* Always there, so that no message moves when the work starts or ends. */}
+          <div role="status" data-testid="chat-working" className="chat-working flex items-center gap-1.5 text-ui-md">
+            {work && <WorkingLine {...work} />}
+          </div>
         </div>
       </div>
       {tail.hasNew && (

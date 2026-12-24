@@ -1,4 +1,4 @@
-// The message box and its foot row: what the session does now, Stop, the mic and Send.
+// The message box and its foot row: a problem of the session, Stop, the mic and Send.
 //
 // The foot row always has the same height. The list above is anchored at its
 // bottom, so a row that comes and goes would move the text that the user reads.

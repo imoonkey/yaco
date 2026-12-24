@@ -7,11 +7,13 @@ import { ApiError } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
 import type { AgentSession, SessionStatus } from '../types'
 import { Composer } from './Composer'
+import { ContextLine } from './ContextLine'
 import { dictate } from './dictation'
 import { useImageDrop } from './images'
 import { openTurn, runningTools } from './live'
 import { MessageList } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
+import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
 import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
 import { isAnswered, isCovered, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
@@ -19,7 +21,6 @@ import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
 import type { ChatFiles } from './useChatFiles'
 import type { ChatVoice } from './VoiceTake'
-import { WorkingLine, type Work } from './WorkingLine'
 
 const CONFIRM_MS = 15_000
 const STOP_LOCK_MS = 3000
@@ -74,6 +75,8 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
   // sent since then is new work, also when the log does not show it, as a `/compact`.
   const stopped = (lastItem?.kind === 'interrupted' || returned) && !sent.some(m => m.state === 'pending')
   const working = page !== null && status === 'processing' && !stopped
+  // Not with `working`: that can end before the read that brings the record.
+  const preview = useMemo(() => (stopped ? null : previewOf(openTurn(live, page), page)), [stopped, live, page])
   const turn = useMemo(() => (working ? openTurn(live, page) : null), [working, live, page])
   const tools = useMemo(() => runningTools(turn, page), [turn, page])
   const running = useMemo(() => new Set(tools.map(tool => tool.id)), [tools])
@@ -170,7 +173,8 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
       {page
         ? (
           <MessageList
-            key={page.epoch} handle={name} page={page} sent={sent} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
+            key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
+            work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
             running={running} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onDismiss={dismiss}
             onAnswer={disabled || failed || !current || stopping || sent.length > 0 ? null : text => void send(text)}
           />
@@ -214,13 +218,11 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
           placeholder={status === 'blocked' ? 'Answer the agent first' : 'Message'}
           status={suggestion !== null && takeSuggestion
             ? <SuggestedReply text={suggestion} onTake={takeSuggestion} tabKey={!isMobile} />
-            : <StatusLine
-                session={session} reconnecting={failed && page !== null}
-                work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
-              />}
+            : <StatusLine session={session} reconnecting={failed && page !== null} />}
           enterSends={!isMobile}
           focused={visible && focused && !isMobile && page !== null}
         />
+        <ContextLine context={page?.context} />
       </div>
     </div>
   )
@@ -238,14 +240,8 @@ function ConfirmTimer({ handle, id }: { handle: string; id: number }) {
   return null
 }
 
-function StatusLine({ session, work, reconnecting }: {
-  session: AgentSession
-  /** Null when the agent is not at work. */
-  work: Work | null
-  reconnecting: boolean
-}): ReactNode {
+function StatusLine({ session, reconnecting }: { session: AgentSession; reconnecting: boolean }): ReactNode {
   if (reconnecting) return <StatusText color="var(--sol-status-warning)" text="Reconnecting…" />
-  if (work) return <WorkingLine {...work} />
   if (session.status === 'starting') return <StatusText color="var(--sol-status-active)" text="Starting…" pulse />
   if (session.status === 'crashed') {
     const code = session.exitCode === undefined ? '' : ` (exit ${session.exitCode})`

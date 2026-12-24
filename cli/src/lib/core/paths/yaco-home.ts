@@ -35,6 +35,12 @@ export function runningDir(): string {
   return join(getYacoHome(), "running");
 }
 
+/** ${YACO_HOME}/live-text — the replies that Claude writes now, one file for each session
+ *  that a Chat shows. */
+export function liveTextDir(): string {
+  return join(getYacoHome(), "live-text");
+}
+
 /** ${YACO_HOME}/prompts — the open question or permission request of each agent. */
 export function promptsDir(): string {
   return join(getYacoHome(), "prompts");

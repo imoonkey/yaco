@@ -2,6 +2,8 @@
 // the frozen tail. Pure — the hook and the components only hold and draw it.
 // -> See: doc/main/app/ui/chat-view.md
 
+import type { LiveText } from './live'
+
 export type ToolAction = 'run' | 'edit' | 'read' | 'other'
 
 /** `key` is `<byte offset of the log record>:<n>`, the same in every read. All from
@@ -45,6 +47,21 @@ export interface ChatPage {
   items: ChatItem[]
   start: number
   end: number
+  context: SessionContext
+}
+
+/** The model and the context window, as far as a page says something about them. The
+ *  newest page says all that is known. */
+export interface SessionContext {
+  model?: string
+  effort?: string | null
+  /** Null after a compact, until the next answer. */
+  tokens?: {
+    used: number
+    window: number | null
+    /** Percent, as the terminal shows it. */
+    left: number | null
+  } | null
 }
 
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)
@@ -102,7 +119,7 @@ export function mergeNewer(held: Transcript | null, page: ChatPage): Transcript 
     return { ...page, epoch: (held?.epoch ?? 0) + 1 }
   }
   if (page.end === held.end) return held
-  return { ...held, items: [...held.items, ...page.items], end: page.end }
+  return { ...held, items: [...held.items, ...page.items], end: page.end, context: { ...held.context, ...page.context } }
 }
 
 /** Put the page before `held` in front of it, or null when they do not join: the
@@ -124,6 +141,11 @@ export function liveItems(items: ChatItem[]): ChatItem[] {
   }
   return live
 }
+
+/** Where the agent works now, as the `folder` of an item. Only what it wrote says it: a
+ *  result has none. */
+export const lastFolder = (items: ChatItem[]): ChatItem['folder'] =>
+  items.findLast(({ kind }) => kind === 'assistant' || kind === 'tool' || kind === 'thought')?.folder
 
 // --- Blocks -----------------------------------------------------------------
 
@@ -296,14 +318,17 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
 export interface FrozenTail {
   end: number
   sent: SentMessage[]
+  preview: LiveText | null
 }
 
 /** The list to draw, and whether the freeze hides something newer. */
-export function visibleTail(page: ChatPage, sent: SentMessage[], frozen: FrozenTail | null): {
-  items: ChatItem[]; sent: SentMessage[]; hasNew: boolean
+export function visibleTail(page: ChatPage, sent: SentMessage[], preview: LiveText | null, frozen: FrozenTail | null): {
+  items: ChatItem[]; sent: SentMessage[]; preview: LiveText | null; hasNew: boolean
 } {
-  if (!frozen) return { items: liveItems(page.items), sent, hasNew: false }
+  if (!frozen) return { items: liveItems(page.items), sent, preview, hasNew: false }
   // Cut first: a branch that is left after the freeze stays in what the user reads.
   const items = liveItems(page.items.filter(item => offsetOf(item) < frozen.end))
-  return { items, sent: frozen.sent, hasNew: page.items.some(item => item.kind !== 'branch' && offsetOf(item) >= frozen.end) }
+  const logged = page.items.some(item => item.kind !== 'branch' && offsetOf(item) >= frozen.end)
+  const written = preview !== null && preview.text !== frozen.preview?.text
+  return { items, sent: frozen.sent, preview: frozen.preview, hasNew: logged || written }
 }

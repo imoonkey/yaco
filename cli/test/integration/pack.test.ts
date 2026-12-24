@@ -28,6 +28,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { LIVE_TEXT_COMMAND } from "../../src/lib/core/agent/live-text.ts";
 
 const CLI_DIR = resolve(import.meta.dirname, "../..");
 const REPO_ROOT = resolve(CLI_DIR, "..");
@@ -223,7 +224,8 @@ describe("an installed tarball, with no checkout above it", () => {
     const commands: string[] = Object.values(settings.hooks ?? {})
       .flatMap((groups) => groups as { hooks?: { command?: string }[] }[])
       .flatMap((group) => group.hooks ?? [])
-      .map((hook) => hook.command ?? "");
+      .map((hook) => hook.command ?? "")
+      .filter((command) => command !== LIVE_TEXT_COMMAND); // It runs no yaco.
     expect(commands.length).toBeGreaterThan(0);
     for (const command of commands) {
       const executable = command.split(" ")[0]!;

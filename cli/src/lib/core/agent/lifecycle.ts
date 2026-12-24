@@ -17,6 +17,7 @@ import { randomUUID } from "crypto";
 import { parse as parseToml } from "smol-toml";
 import { packagedAssetPath, yacoExecutable } from "../../../package-root.ts";
 import { getYacoHome, agentWrapperPath } from "../paths/yaco-home.ts";
+import { isLiveTextCommand, LIVE_TEXT_COMMAND } from "./live-text.ts";
 import { getProvider } from "./providers/index.ts";
 import { CliError, ErrCode } from "../errors.ts";
 
@@ -182,6 +183,12 @@ function yacoSessionEndHookGroup(event: string): Record<string, unknown> {
   };
 }
 
+/** Seconds. Claude runs it for each piece of text, also when no Chat looks. */
+const LIVE_TEXT_TIMEOUT = 1;
+function liveTextHookGroup(): Record<string, unknown> {
+  return { hooks: [{ type: "command", command: LIVE_TEXT_COMMAND, async: false, timeout: LIVE_TEXT_TIMEOUT }] };
+}
+
 const CLAUDE_HOOK_EVENTS = [
   "SessionStart",
   "UserPromptSubmit",
@@ -195,6 +202,7 @@ const CLAUDE_HOOK_EVENTS = [
   "PreCompact",
   "PostCompact",
   "SessionEnd",
+  "MessageDisplay",
 ] as const;
 const CODEX_HOOK_EVENTS = [
   "SessionStart",
@@ -208,14 +216,15 @@ const CODEX_HOOK_EVENTS = [
 ] as const;
 
 /** True if any hook in this group is a yaco-managed entry. Every yaco hook,
- *  whatever executable it names, runs `agent hook-event <Event>`. */
+ *  whatever executable it names, runs `agent hook-event <Event>`, but for the one that
+ *  only appends a line. */
 function isYacoHookCommand(command: unknown): boolean {
   if (typeof command !== "string") return false;
-  return /\bagent\s+hook-event\b/.test(command);
+  return isLiveTextCommand(command) || /\bagent\s+hook-event\b/.test(command);
 }
 
 /** True if a hook group was authored by yaco. The hook *command* is the
- *  canonical ownership signal: every yaco entry runs `agent hook-event <Event>`.
+ *  canonical ownership signal (see {@link isYacoHookCommand}).
  *  The legacy `matcher === HOOK_MARKER` check is kept only to recognize — and
  *  thus migrate/overwrite — groups written by older installs that abused the
  *  marker as a matcher (which silently disabled SessionStart). */
@@ -527,6 +536,7 @@ export function ensureClaudeHooks(): void {
   for (const event of CLAUDE_HOOK_EVENTS) {
     settings.hooks[event] = settings.hooks[event] || [];
     const targetGroup = event === "SessionEnd" ? yacoSessionEndHookGroup(event)
+      : event === "MessageDisplay" ? liveTextHookGroup()
       : TOOL_SCOPED_EVENTS.has(event) ? yacoToolHookGroup(event)
       : yacoHookGroup(event);
     if (upsertYacoGroup(settings.hooks[event], targetGroup)) changed = true;

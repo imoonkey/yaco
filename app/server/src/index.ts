@@ -36,6 +36,7 @@ import {
 import { startSessionReconciler, stopSessionReconciler } from './lib/session-reconciler.js'
 import { startProjectWatchers, stopProjectWatchers } from './lib/project-watcher.js'
 import { stopChatWatches } from './lib/chat-watch.js'
+import { startLiveText, stopLiveText } from './lib/live-text-lease.js'
 import { startAttentionEngine, stopAttentionEngine } from './lib/attention-runtime.js'
 import { emitRefresh } from './lib/notify.js'
 import { fail } from './lib/response.js'
@@ -255,6 +256,7 @@ function deleteOldUploads(): void {
 // Top-level await is supported (ES2022 + ESNext modules).
 try {
   await ensureYacoHome()
+  await startLiveText() // Before the first chat read makes a file.
 } catch (err) {
   console.error('[startup] bootstrap failed:', err)
   process.exit(1)
@@ -558,6 +560,7 @@ function cleanupTerminalResources(): void {
   stopAttentionEngine()
   stopProjectWatchers()
   stopChatWatches()
+  void stopLiveText()
   shutdownWeChat()
   for (const ws of [...connections.keys()]) {
     cleanupConnection(ws)
@@ -571,6 +574,7 @@ function cleanupTerminalResources(): void {
 // reloads leak orphan Chromes that block the next initWhatsApp.
 async function shutdownGracefully(): Promise<void> {
   cleanupTerminalResources()
+  await stopLiveText()
   try { await shutdownWhatsApp() }
   catch (e) { console.error('[shutdown] whatsapp:', e) }
 }

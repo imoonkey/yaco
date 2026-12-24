@@ -25,6 +25,7 @@ import { join, resolve } from "node:path";
 import { listSkillNames, PACKAGE_ROOT, packagedAssetPath, yacoExecutable } from "../../src/package-root.ts";
 import { readAgentWrapperScript } from "../../src/lib/core/agent/lifecycle.ts";
 import { runCli } from "../helpers/cli-process.ts";
+import { LIVE_TEXT_COMMAND } from "../../src/lib/core/agent/live-text.ts";
 
 /** Hand every reader in this file's module graph its directory entries in
  *  descending name order, whatever the filesystem would have answered. */
@@ -247,7 +248,8 @@ describe("package assets from the built artifact", () => {
     const commands: string[] = Object.values(settings.hooks ?? {})
       .flatMap((groups) => groups as { hooks?: { command?: string }[] }[])
       .flatMap((group) => group.hooks ?? [])
-      .map((hook) => hook.command ?? "");
+      .map((hook) => hook.command ?? "")
+      .filter((command) => command !== LIVE_TEXT_COMMAND); // It runs no yaco.
     expect(commands.length).toBeGreaterThan(0);
     for (const command of commands) {
       expect(command).toMatch(/^\/.*\/bin\/yaco\.mjs agent hook-event [A-Za-z]+$/);

@@ -7,7 +7,7 @@ import { mergeOlder, type ChatItem, type SentMessage, type Transcript } from '..
 /** One log record of 10 bytes with `parts` items. */
 const record = (n: number, parts = 1): ChatItem[] =>
   Array.from({ length: parts }, (_, i) => ({ key: `${n * 10}:${i}`, ts: null, kind: 'assistant', text: `${n}.${i}` }))
-const pageOf = (items: ChatItem[], start = 0): Transcript => ({ logId: 'log', items, start, end: 9999, epoch: 3 })
+const pageOf = (items: ChatItem[], start = 0): Transcript => ({ logId: 'log', items, start, end: 9999, epoch: 3, context: {} })
 const records = (count: number) => Array.from({ length: count }, (_, n) => record(n)).flat()
 const waiting: SentMessage = { id: 1, text: 'go', state: 'pending', queued: false, logId: 'log', after: 9999 }
 
@@ -22,7 +22,7 @@ describe('newestPart', () => {
     const cut = newestPart(pageOf(records(100)))
     expect(cut).toMatchObject({ start: 400, end: 9999, epoch: 3 })
     expect(cut.items).toHaveLength(60)
-    const older = { logId: 'log', items: records(40), start: 0, end: 400 }
+    const older = { logId: 'log', items: records(40), start: 0, end: 400, context: {} }
     expect(mergeOlder(cut, older)!.items).toEqual(records(100))
   })
   it('never cuts a record in two', () => {

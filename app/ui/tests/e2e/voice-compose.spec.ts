@@ -121,7 +121,7 @@ async function recordToCompose(page: Page): Promise<void> {
   const stop = page.getByRole('button', { name: 'Stop', exact: true })
   await expect(stop).toBeVisible({ timeout: 5_000 })
   await stop.click()
-  // The transcript is appended once /transcribe and /format have both returned.
+  // The transcript is appended once /transcribe has returned.
   await expect(page.getByLabel('Compose input')).toHaveValue(/original transcript/, { timeout: 10_000 })
 }
 
@@ -177,18 +177,17 @@ test('plain Enter inserts a newline; only Cmd/Ctrl+Enter sends', async ({ page }
 
 test('Format replaces the draft; the inline Undo button restores it', async ({ page }) => {
   await stubVoice(page, 'original transcript')
-  // The Format button (and the take pipeline) post to /voice/format; return a
-  // distinct polished string so the replace is observable.
+  // A distinct polished string makes the replace observable.
   await page.route('**/api/voice/format', (route) =>
     route.fulfill({ json: { displayText: 'Polished text.', formattingStatus: 'formatted' } }),
   )
   await openFileForVoice(page)
 
-  // A take lands the formatted text; then type raw text so Format produces a change.
+  // Auto format is off by default: a take lands the raw transcript.
   await page.getByRole('button', { name: 'Start voice recording' }).click()
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   const input = page.getByLabel('Compose input')
-  await expect(input).toHaveValue('Polished text.', { timeout: 10_000 })
+  await expect(input).toHaveValue('original transcript', { timeout: 10_000 })
 
   await input.fill('some unformatted draft')
   await page.getByRole('button', { name: 'Format' }).click()
@@ -215,6 +214,7 @@ test('failure allows an explicit provider switch and Retry reuses the cached aud
     }
     await route.fulfill({ json: { text: 'raw retry transcript' } })
   })
+  await page.addInitScript(() => localStorage.setItem('yaco.voiceAutoFormat', '1'))
   await openFileForVoice(page)
 
   await page.getByRole('button', { name: 'Start voice recording' }).click()

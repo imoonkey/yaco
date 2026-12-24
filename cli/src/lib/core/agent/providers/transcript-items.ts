@@ -1,4 +1,4 @@
-/** One provider log line → the chat items it shows.
+/** One provider log line → the chat items it shows, and what it changes in the context.
  *
  *  All provider differences of the chat transcript end here: `transcript.ts`
  *  and everything above it see one `ChatContent` union. A line that is
@@ -8,6 +8,7 @@
 
 import { stripAnsi } from "../model.ts";
 import { formatQuestion, type ClaudeQuestion } from "./output.ts";
+import { claudeContext, codexContext, type SessionContext } from "./session-context.ts";
 import { diffOf, signedLines, toolText, type Diff } from "./transcript-diff.ts";
 
 export type { Diff } from "./transcript-diff.ts";
@@ -70,6 +71,7 @@ export interface LineLink {
 export interface LineContent extends LineLink {
   ts: string | null;
   contents: ChatContent[];
+  context: SessionContext;
 }
 
 export type LineParser = (line: string) => LineContent;
@@ -82,14 +84,18 @@ const COMPACTED: ChatContent = { kind: "notice", text: "Conversation compacted" 
  *  inside `lineParser`, which turns it into "no items". */
 type Json = any;
 
-function lineParser(contentsOf: (entry: Json) => ChatContent[], linkOf: (entry: Json) => LineLink = () => ({})): LineParser {
+function lineParser(
+  contentsOf: (entry: Json) => ChatContent[],
+  contextOf: (entry: Json) => SessionContext,
+  linkOf: (entry: Json) => LineLink,
+): LineParser {
   return (line) => {
     try {
       const entry = JSON.parse(line);
       const ts = typeof entry.timestamp === "string" ? entry.timestamp : null;
-      return { ts, ...linkOf(entry), contents: contentsOf(entry) };
+      return { ts, ...linkOf(entry), contents: contentsOf(entry), context: contextOf(entry) };
     } catch {
-      return { ts: null, contents: [] };
+      return { ts: null, contents: [], context: {} };
     }
   };
 }
@@ -521,5 +527,5 @@ function codexLink(e: Json): LineLink {
   return item?.type === "CommandExecution" && typeof item.cwd === "string" ? { cwd: localPath(item.cwd) } : {};
 }
 
-export const parseClaudeLine: LineParser = lineParser(claudeContents, claudeLink);
-export const parseCodexLine: LineParser = lineParser(codexContents, codexLink);
+export const parseClaudeLine: LineParser = lineParser(claudeContents, claudeContext, claudeLink);
+export const parseCodexLine: LineParser = lineParser(codexContents, codexContext, codexLink);

@@ -1,9 +1,10 @@
 /** The chat transcript of a live session, read in pages from its provider log.
  *
- *  Byte offsets are the cursor. A log reaches hundreds of megabytes, so a page
- *  never costs more than the bytes it covers plus one record: the tail and the
- *  older pages scan backward in chunks, a poll reads what was appended. Both also
- *  read the few records before the page that its items depend on, about 8 MB at most
+ *  Byte offsets are the cursor. A log reaches hundreds of megabytes, so no read depends
+ *  on its size. The newest and the older pages scan backward in chunks, 8 MB at most or
+ *  one larger record; the newest one looks in that scan for the model and the tokens too
+ *  (`session-context.ts`). A poll reads what was appended. All also read the records
+ *  before the page that its items depend on, up to 8 MB before the item
  *  (`transcript-context.ts`).
  *  Both ends of a page are line boundaries, which makes pages join exactly and
  *  makes an item's `key` (its record's offset) the same in every read.
@@ -18,6 +19,7 @@ import { CliError, ErrCode, toErr } from "../../errors.ts";
 import { ok, type Result } from "../../result.ts";
 import type { SessionState } from "../model.ts";
 import { NEWLINE, resolveClaudeLogPath, resolveCodexLogPath } from "./output.ts";
+import { resolveClaudeContext, type SessionContext } from "./session-context.ts";
 import { contextsOf, type LogRecord, type ReadOlder, type RecordContext } from "./transcript-context.ts";
 import {
   parseClaudeLine,
@@ -52,6 +54,9 @@ export interface ChatPage {
   /** The byte range the page covers. `start === 0` means nothing is older. */
   start: number;
   end: number;
+  /** What the page changes in the model and the context of the session. The newest page
+   *  has all that is known, also from before its start. */
+  context: SessionContext;
 }
 
 /** `before` asks for the page that ends there, `after` for what was appended
@@ -69,12 +74,14 @@ const FORWARD_MAX_BYTES = 4 * 1024 * 1024;
 interface ChatProvider {
   resolveLogPath(session: SessionState): string | null | Promise<string | null>;
   parseLine: LineParser;
+  /** Add what the log does not say. */
+  resolveContext?(context: SessionContext): Promise<SessionContext>;
 }
 
 /** A Map keeps membership to listed ids only. `test/unit/transcript.test.ts`
  *  fails closed when a registered provider is missing here. */
 const CHAT_PROVIDERS = new Map<string, ChatProvider>([
-  ["claude", { resolveLogPath: resolveClaudeLogPath, parseLine: parseClaudeLine }],
+  ["claude", { resolveLogPath: resolveClaudeLogPath, parseLine: parseClaudeLine, resolveContext: resolveClaudeContext }],
   ["codex", { resolveLogPath: resolveCodexLogPath, parseLine: parseCodexLine }],
 ]);
 
@@ -147,19 +154,31 @@ interface RecordRange {
   records: LogRecord[];
   start: number;
   end: number;
+  /** What the records change. */
+  context: SessionContext;
+  /** Records before `start` that the scan read too, and where they start. */
+  older?: { records: LogRecord[]; start: number };
 }
 
-async function readBackward(file: FileHandle, limit: number, parse: RecordParser): Promise<RecordRange> {
+/** With `findContext` the scan goes on behind the full page until the model and the tokens
+ *  are known: a long turn names the model only at its start. Both have one budget. */
+async function readBackward(file: FileHandle, limit: number, parse: RecordParser, findContext: boolean): Promise<RecordRange> {
   const records: LogRecord[] = [];
+  const older: LogRecord[] = [];
   let itemCount = 0;
-  const range = await scanBackward(file, limit, (bytes, offset) => {
+  let context: SessionContext = {};
+  /** Where the page starts, once it is full. */
+  let pageStart: number | null = null;
+  const { start, end } = await scanBackward(file, limit, (bytes, offset) => {
     for (const record of parse(bytes, offset)) {
-      records.push(record);
+      (pageStart === null ? records : older).push(record);
       itemCount += record.contents.length;
+      context = { ...record.context, ...context };
     }
-    return itemCount >= PAGE_ITEMS;
+    if (itemCount >= PAGE_ITEMS) pageStart ??= offset;
+    return pageStart !== null && (!findContext || (context.model !== undefined && context.tokens !== undefined));
   });
-  return { records, ...range };
+  return { records, start: pageStart ?? start, end, context, older: { records: older, start } };
 }
 
 /** Everything appended since `after`, or null when `after` is not a recent line
@@ -172,19 +191,31 @@ async function readForward(file: FileHandle, after: number, size: number, parse:
   if (after > 0 && bytes[0] !== NEWLINE) return null;
 
   const records: LogRecord[] = [];
+  let context: SessionContext = {};
   let start = after - from;
   for (let nl = bytes.indexOf(NEWLINE, start); nl !== -1; nl = bytes.indexOf(NEWLINE, start)) {
-    for (const record of parse(bytes.subarray(start, nl), from + start)) records.push(record);
+    for (const record of parse(bytes.subarray(start, nl), from + start)) {
+      records.push(record);
+      context = { ...context, ...record.context };
+    }
     start = nl + 1;
   }
-  return { records: records.reverse(), start: after, end: from + start };
+  return { records: records.reverse(), start: after, end: from + start, context };
 }
 
-/** Reads on from `start` toward byte 0: first a few records, because the answer is most
- *  often there, then a chunk each time. */
-function olderReader(file: FileHandle, start: number, parse: RecordParser): ReadOlder {
+/** Reads on from the start of the page toward byte 0: first what the scan of the page has
+ *  read already, or a few records, because the answer is most often there, then a chunk
+ *  each time. */
+function olderReader(file: FileHandle, { older, start: pageStart }: RecordRange, parse: RecordParser): ReadOlder {
+  const start = older?.start ?? pageStart;
+  let known = older?.records ?? [];
   let limit = start;
   return async () => {
+    if (known.length > 0) {
+      const records = known;
+      known = [];
+      return records;
+    }
     const records: LogRecord[] = [];
     while (records.length === 0 && limit > 0) {
       const from = limit;
@@ -241,18 +272,19 @@ export async function readChatPage(
     const path = await provider.resolveLogPath(session);
     await onLog?.(path);
     const file = await openLog(path);
-    if (!path || !file) return ok({ logId: null, items: [], start: 0, end: 0 });
+    if (!path || !file) return ok({ logId: null, items: [], start: 0, end: 0, context: {} });
     try {
       const { size } = await file.stat();
       const parse = recordParser(provider.parseLine);
       const appended = cursor && "after" in cursor
         ? await readForward(file, cursor.after, size, parse)
         : null;
-      const limit = cursor && "before" in cursor ? Math.min(cursor.before, size) : size;
-      const { records, start, end } = appended ?? await readBackward(file, limit, parse);
-      const contexts = await contextsOf(records, olderReader(file, start, parse));
+      const before = cursor && "before" in cursor ? cursor.before : null;
+      const range = appended ?? await readBackward(file, Math.min(before ?? size, size), parse, before === null);
+      const { records, start, end } = range;
+      const contexts = await contextsOf(records, olderReader(file, range, parse));
       const items = records.map((record, i) => itemsOf(record, contexts[i]!, session.sessionPath)).reverse().flat();
-      return ok({ logId: basename(path, ".jsonl"), items, start, end });
+      return ok({ logId: basename(path, ".jsonl"), items, start, end, context: await provider.resolveContext?.(range.context) ?? range.context });
     } finally {
       await file.close();
     }

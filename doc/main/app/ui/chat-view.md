@@ -7,6 +7,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 - The chat/terminal setting of a device and its toggle
 - Transcript reads (signal and poll), page merge, tool groups, diffs, folds, copy, file paths, scroll behaviour
 - The clock and the running command
+- The row with the model and the context left
 - The composer, the life of a sent message, Stop, the blocked card, the choices of a question beside the work, the suggested reply
 - The `@`, `/` and `$` pickers and the prompt history
 - The images of a draft and of a sent message
@@ -22,7 +23,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-async-question.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-rewind.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `server/src/lib/live-text-lease.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-async-question.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-context.spec.ts`, `ui/tests/e2e/chat-live-text.spec.ts`, `ui/tests/e2e/chat-rewind.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -48,9 +49,9 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 
 `useChatTranscript` reads `GET /api/sessions/:handle/chat` when the server signals new log content, and also polls it: each second while the session is `processing` or a sent message waits, else each 4 s. It stops while the pane or the document is hidden, and reads at once when it is visible again. A pane has one request at a time. A failed request keeps the items, shows "Reconnecting…" and is tried again after 4 s; an older page at the first read after that. Older pages are read while the start of the list is near; each round reads the new items too, so a history that cannot be read does not hold up the replies.
 
-**Signal.** The server watches only what a Chat reads now: the log, and the folder of the running tools (`chat-watch.ts`). It joins the changes of 50 ms and sends the SSE event `chat` with the session handle and no content. The client then reads after its offset, as a poll does; a signal during a read gives one more read after it. Append to screen, local, 40 samples for each provider and layout: p50 about 85 ms, p95 97 to 116 ms, and up to 171 ms on a machine under load. Two live sessions, 34 messages each: p95 107 ms (Claude) and 104 ms (Codex).
+**Signal.** The server watches only what a Chat reads now: the log, the folder of the running tools and the [live text](#live-text) (`chat-watch.ts`). It joins the changes of 50 ms and sends the SSE event `chat` with the session handle and no content. The client then reads after its offset, as a poll does; a signal during a read gives one more read after it. Append to screen, local, 40 samples for each provider and layout: p50 about 85 ms, p95 97 to 116 ms, and up to 171 ms on a machine under load. Two live sessions, 34 messages each: p95 107 ms (Claude) and 104 ms (Codex).
 
-- **Lease.** Each `/chat` read keeps the two watches of its session for 10 s. A closed or hidden chat and a closed tab read no more, so they end without a goodbye. All readers of a session share them.
+- **Lease.** Each `/chat` read keeps the watches of its session for 10 s. A closed or hidden chat and a closed tab read no more, so they end without a goodbye. All readers of a session share them.
 - **Which file.** Each read compares the file that the reader resolved with the watched one, by device and inode. So the watch follows a `/clear`, the new rollout of a Codex rewind, and a replaced file, and the other clients get a signal. The first look at a new file is a poll: 1 s while busy, 4 s while idle. A log that does not exist has no watch until a read finds it.
 - **Fallback.** The poll does not depend on the state of SSE or of the watch. When a signal is lost, the next read starts at most 4 s after the answer to the last one. Signals do not shorten the 4 s after a failed read.
 
@@ -101,18 +102,40 @@ A file that is nowhere gives "File not found" with the name. An absolute path is
 
 ## What the agent does now
 
-The foot row says `Working 1:23 · npm test +1`: the time of the turn, the newest call that runs, and how many others run. The time comes first, so that a phone cuts the command. A call with no command, file, pattern or query shows the name of its tool.
+The last row of the messages says `Working 1:23 · npm test +1`: the time of the turn, the newest call that runs, and how many others run. The time comes first, so that a phone cuts the command. A call with no command, file, pattern or query shows the name of its tool.
 
-The data is `live` in the answer to each `/chat` read: `{ turn, startedAt, tools: [{ id, tool, detail, startedAt }] }`, or null with no open turn. The hooks of the agent write it. -> See: [state-contract.md](../../cli/state-contract.md#running-tools)
+The data is `live` in the answer to each `/chat` read: `{ turn, startedAt, tools: [{ id, tool, detail, startedAt }], text? }`, or null with no open turn. The hooks of the agent write it. -> See: [state-contract.md](../../cli/state-contract.md#running-tools)
 
 - **It is no part of the transcript.** `useChatTranscript` holds it next to `page`. Each read of newer items sets it, also when the log has nothing new and also to null; a read of older pages does not. It is not in the page cache, so a switch starts without it.
 - **It shows only while the agent works.** An interrupt has no hook, so its call stays in the data until the next prompt. An interrupt in the log that is newer than the start of the turn ends it on the screen, also after the next send (`openTurn`).
 - **A result in the log ends a call too** (`runningTools`). No hook follows a call that was declined. When the page does not reach back to the start of a call, older pages are read first, and the call is not shown until then.
+- **The row is below the newest message and scrolls with it.** Its place is always there, so no message moves when the work starts or ends. A user who scrolled up sees Stop in the composer.
 - **The clock** starts with the turn. It goes on over a permission and a queued prompt. The end of a turn can be read before the status says it, and the clock does not jump then. For a session whose hooks name no turn, it counts from the status.
-- Codex logs a command only at its end, so only the foot row shows it while it runs.
+- Codex logs a command only at its end, so only this row shows it while it runs.
 - While a permission is open, the row is empty. No hook tells that the user approved in the terminal, so the status then stays `blocked` until the call ends. An Allow from Chat sets `processing` at once.
 
 Hook to screen, live, three samples each: 137 to 151 ms (Claude, desktop size) and 34 to 180 ms (Codex, phone size).
+
+## Model and context
+
+One row below the composer (`ContextLine`) says `Opus 5.6 medium · 59% left (1M)`: the model, the effort, the percent that the terminal shows as left, and the size of the window. The CLI makes the values from the log and the settings. -> See: [../../cli/providers.md](../../cli/providers.md#model-and-context)
+
+- Without a known window there is no percent: `Opus 5.6 medium · 420k used`. After a compact of Claude, only the model is there until the next answer. A session with no answer yet has no text.
+- From 20% left down, the number has the warning color.
+- Each page has in `context` what it changes, and `mergeNewer` puts that over what is known. So a page without numbers blanks nothing, and a poll reads nothing more. A page that replaces the transcript replaces the context too. It is part of the page cache, so a switch shows it at once.
+- The row is 16 px high, also when it is empty, so the composer does not move. It is one line and is cut at its end. It takes the margin that was below the composer: the box is 6 px higher on a desktop.
+
+## Live text
+
+A reply of Claude is on the screen while it is written. It is below the last item of the log, above the messages that wait and the working row, and it is drawn as its log record will be. The source is a hook of Claude, never the terminal. -> See: [state-contract.md](../../cli/state-contract.md#live-text)
+
+- **The log is the truth.** The preview is `live.text`, so it is no item, has no offset and settles nothing. The page and `live` come in one answer and are drawn at once, so the record takes the place of the preview with no gap.
+- **When it goes** (`previewOf`). No field pairs a message with its record. The preview is hidden when an `assistant` item of the turn has the same text, or starts with it while the message is not final. The test has no memory. Two replies with the same first sentence: the second one is hidden until its text differs, and those words are on the screen then. An item of a branch that was left does not count, because it is not on the screen. The preview also goes with the turn, with an interrupt, and when its record can be on an older page that is not read.
+- **The order of the answer.** The server reads `live` first and the log after it, so the log is never the older one. The record comes about 100 ms after the `Stop` of Claude; the `Stop` hook of yaco waits 120 ms before it ends the turn.
+- **A user who scrolled up** keeps the preview as it was then. More text shows the pill.
+- **Its paths** open from the folder of the last thing that the agent wrote or ran (`lastFolder`). Its record says the folder itself, so after a `cd` the two can differ until the record is there.
+- **The last three rows are always laid out.** With `content-visibility` a new row has a placeholder height first, and the text would move.
+- **No preview** with Codex, with a session from before the hook was installed, and for the message that is under way when the Chat opens. Chat then works as without it.
 
 ## Scroll
 
@@ -120,7 +143,7 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 
 - **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". A tap on it, or a scroll to the bottom, ends the freeze.
 - **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only taps write it: the pill, and a disclosure (a tool row, a folded prompt), whose top stays where it is while it opens downward, also when that is below the visible area.
-- **The foot row of the composer has a constant height.** It shows the status or a take, Stop, the mic and Send. A row that comes and goes would move the text that the user reads.
+- **The foot row of the composer has a constant height.** It shows a problem of the session (`Starting…`, `Reconnecting…`, `Crashed`), a suggested reply or a take, Stop, the mic and Send. A row that comes and goes would move the text that the user reads.
 
 ## Composer
 

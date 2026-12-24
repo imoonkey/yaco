@@ -5,7 +5,7 @@
 // quote/space in the path can't break `rm`) and refuses to touch anything that
 // is not under the ephemeral e2e root. Wipes + recreates it for a clean slate.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 
@@ -29,5 +29,8 @@ mkdirSync(home, { recursive: true })
 // HOME is this one already, so take the user's from the password database.
 const serverHome = join(home, 'home')
 mkdirSync(serverHome)
+// The Chat reads the size of the context window from here.
+mkdirSync(join(serverHome, '.claude'))
+writeFileSync(join(serverHome, '.claude', 'settings.json'), JSON.stringify({ autoCompactWindow: 1_000_000 }))
 const userTools = join(userInfo().homedir, '.local')
 if (existsSync(userTools)) symlinkSync(userTools, join(serverHome, '.local'))
