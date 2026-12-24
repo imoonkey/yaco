@@ -1,3 +1,69 @@
+## 2026-12-24: The app answers only to names that it knows, and cleans the HTML of a file
+
+- **Action:** at a name that is not `localhost`, `*.local` or an IP address, the app answers 403 until the name is in `YACO_ALLOWED_HOSTNAMES`. Before, the page opened there, but without terminals.
+- **Action:** a bare git repository can no longer be a project. A linked worktree of one can.
+- **Fix:** the Markdown preview, Chat and the diagrams remove scripts, event handlers and frames from the HTML of a file or an agent.
+- **Fix:** git takes only a real git repository, in the server and in `yaco`, and no ref that is an option.
+- **Fix:** a page of another site cannot write, cause an API read or put the app in a frame. An SVG that opens as a page is in a sandbox.
+- `${YACO_HOME}` is private to the user (0700), also when it was open before.
+- -> See: [security.md](main/app/security.md)
+
+## 2026-12-24: No lost files and saves in the editor and the explorer
+
+- **Fix:** a save sends the revision that the user edited, so it no longer replaces a file that an agent changed. Saves of one file go one after the other. A failed save says why, and the draft stays.
+- **Fix:** delete, rename and move act on a symlink and not on its target, and a rename does not replace a file that exists.
+- A file that is not UTF-8 opens as read-only. A save creates a file again that was deleted on disk. "Accept Disk" has an Undo for 8 seconds.
+- Quick open takes Enter at once, and finds files in a large repo in a few milliseconds for each key.
+- A file, a chat and a diff open again where the user read them.
+- -> See: [editor-and-preview.md](main/app/ui/workspace/editor-and-preview.md)
+
+## 2026-12-24: Keys go to the terminal that the user chose
+
+- **Fix:** a terminal that is hidden, that ends or that mounts late takes no keys from another input or terminal.
+- **Fix:** terminals stay through an outage while the page is in the background, and text that is sent during a reconnect arrives in its order.
+- A Copy button shows when the browser refuses a copy of a program, or when a paste is too large. Shift, Ctrl and Meta work with the arrows of the phone key bar.
+- -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md)
+
+## 2026-12-24: An agent that stops at its start screen says so
+
+- A session that waits for the user at a screen that yaco does not know (a sign-in, an update) is `blocked` after 60 s, with the text of the screen in the notice. `--wait` ends with `CONFLICT` and does not wait silently.
+- **Fix:** the trust dialog of Claude no longer holds or ends a start, and a new session with the name of a killed one keeps its state.
+- `yaco agent` refuses an unknown flag, `--help` after a subcommand prints the help, and `yaco --version` prints the version. `kill --all` reports the sessions that it did not kill.
+- A switch of the account waits for a token refresh that runs, so the login is not lost. During a rate limit yaco asks for no numbers and shows the last ones.
+- -> See: [lifecycle.md](main/cli/lifecycle.md)
+
+## 2026-12-24: The task store and worktrees keep what they have
+
+- **Upgrade:** let each older `yaco` command end first. An older `yaco` and this one do not hold each other's locks.
+- A task write replaces only the changed files, each in one step, and a reader never sees half a file. The exit gate runs before the lock, so other tasks can be changed at that time; `done` is refused when the task or `HEAD` changed during the gate.
+- `yaco worktree cleanup <slug>` keeps local files, sessions, and commits of a detached `HEAD`, unless `--force` is there.
+- `yaco-cli/core/result` no longer exports `map` and `unwrap`, and `yaco-cli/core/task` no longer exports `formatJson`.
+- -> See: [task.md](main/cli/task.md), [worktree.md](main/cli/worktree.md)
+
+## 2026-12-24: The task graph keeps its place and says when it is old
+
+- The Tasks tab opens at the same task and place. An update keeps the open task and its draft. A link or the search goes also to a task that the graph hides.
+- A `done` shows that it waits for the exit gate, and one at a time runs in each project. The graph says when it is old, when its filters hide all, and when it cannot be edited.
+
+## 2026-12-24: Less work for the server, a smaller first page, a steadier phone
+
+- With 8 busy agents the server uses 18 to 24% of a CPU core, before 56 to 62%, and starts 450 processes a minute, before 2,400. The first page is 547 KB, before 928 KB.
+- After an outage the page is up to date in 8 s or less.
+- On a phone, a turn of the device keeps the chat and the keyboard, all sections of Browse are in reach, and Kill asks first.
+
+## 2026-12-24: Installs that repair themselves
+
+- **Fix:** `yaco install` reports a provider config that it cannot read, replaces it in one step, keeps the hooks of the user, and removes its links to skills that are gone.
+- **Fix:** the app from npm uses the `yaco` on `$PATH` before an older one in `~/.local/bin`, and its terminals start on macOS.
+- `yaco doctor` names the folder that is missing on `$PATH`, and another `yaco` that comes first.
+- -> See: [install.md](main/cli/install.md)
+
+## 2026-12-24: CI checks cli, server and UI at the same time
+
+- Four jobs. The unit tests of the UI, the type check of `app/server` and the checks of `codex-transcribe` are new in CI.
+- `doc-links.test.ts` checks the relative links and anchors of the docs.
+- -> See: [dev/README.md](dev/README.md)
+
 ## 2026-12-24: verify.sh does not run again on content that passed
 
 - A green run on a clean tree leaves a record that all worktrees share. The next run on the same content says when it passed and exits 0. `VERIFY_FORCE=1` runs all steps; CI always does.
