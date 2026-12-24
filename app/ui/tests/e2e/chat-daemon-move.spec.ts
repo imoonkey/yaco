@@ -11,16 +11,16 @@ const composer = (page: Page) => chat(page).getByRole('textbox', { name: 'Messag
 const working = (page: Page) => chat(page).getByTestId('chat-working')
 
 async function countFramesWithout(page: Page, text: string): Promise<() => Promise<number>> {
-  await page.evaluate((text) => {
-    const seen = window as unknown as { framesWithout: number }
-    seen.framesWithout = 0
+  const count = await page.evaluateHandle((text) => {
+    const count = { frames: 0 }
     const look = () => {
-      if (!document.querySelector('[data-testid="chat-scroller"]')?.textContent?.includes(text)) seen.framesWithout++
+      if (!document.querySelector('[data-testid="chat-scroller"]')?.textContent?.includes(text)) count.frames++
       requestAnimationFrame(look)
     }
     look()
+    return count
   }, text)
-  return () => page.evaluate(() => (window as unknown as { framesWithout: number }).framesWithout)
+  return () => count.evaluate(({ frames }) => frames)
 }
 
 test.describe.configure({ mode: 'parallel' })
@@ -99,6 +99,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await composer(page).fill('Now the docs')
       await chat(page).getByRole('button', { name: 'Send' }).click()
       await expect(said(page, 'Now the docs')).toBeVisible()
+      const framesWithoutMessage = await countFramesWithout(page, 'Now the docs')
       await expect.poll(() => session.hasLog()).toBe(true) // The message is on screen before the agent has it.
       await composer(page).fill('My next draft')
       session.write('assistant', 'The docs are done')
@@ -108,6 +109,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       for (const text of ['The build is fixed', 'Now the docs', 'The docs are done']) await expect(said(page, text)).toHaveCount(1)
       await expect(composer(page)).toHaveValue('My next draft')
       expect(await framesWithout()).toBe(0)
+      expect(await framesWithoutMessage()).toBe(0)
     })
   })
 }
