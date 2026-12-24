@@ -31,6 +31,7 @@ import {
   resetLayout as modelResetLayout,
   relayoutToViewport as modelRelayoutToViewport,
 } from './panelLayoutModel'
+import { toast } from 'sonner'
 import type { Project } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './visibility'
@@ -475,7 +476,10 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     }
     // A page that comes back from the background has an old list: the tapped session
     // can be newer. The refresh on wake brings it, so give up only after a while.
-    const timer = setTimeout(clearAttachIntent, attachIntent.token + ATTACH_INTENT_MS - Date.now())
+    const timer = setTimeout(() => {
+      toast(`${attachIntent.sessionName} is not running any more`)
+      clearAttachIntent()
+    }, attachIntent.token + ATTACH_INTENT_MS - Date.now())
     return () => clearTimeout(timer)
   }, [attachIntent, clearAttachIntent, projectName, sessionsLoaded, liveSessionHandles, clickSession])
 

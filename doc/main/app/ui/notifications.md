@@ -304,7 +304,7 @@ iOS cancels a subscription that gets pushes without one. A tap sends `open-sessi
 to an open page and focuses it, or opens `/?project=…&session=…`;
 `usePushNavigation` handles both, also for a session of another project. A page that
 comes back from the background can have an old session list, so the attach intent waits
-up to 10 s for the session to appear.
+up to 10 s for the session to appear, and then says that it is not running any more.
 
 **States.** `on`, `off`, `denied`, `needs-install` (iOS outside a Home Screen app),
 `unsupported` (no HTTPS, or no Web Push) and `unknown` (the server did not answer). A
