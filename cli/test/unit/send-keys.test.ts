@@ -67,3 +67,9 @@ it("sends nothing when the session ended", () => {
   expect(() => sendKeys("fake", "one", () => {})).toThrow('the agent of "fake" ended');
   expect(calls()).toEqual(["load-buffer", "delete-buffer"]);
 });
+
+it("sends nothing to the shell that an agent of the user left in its pane", () => {
+  writeState({ ...STATE, pane: "%7", processStart: "1" }); // The pid belongs to a later process.
+  expect(() => sendKeys("fake", "one", () => {})).toThrow('the agent of "fake" ended');
+  expect(calls()).toEqual(["load-buffer", "delete-buffer"]);
+});

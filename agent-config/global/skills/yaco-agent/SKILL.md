@@ -69,10 +69,6 @@ yaco agent whoami
 yaco agent kill <handle> --json
 ```
 
-`--resume <id>` resumes a conversation: Claude receives `--resume` as a flag;
-Codex is rewritten to the `codex resume <id>` subcommand. The state file records
-`sessionId` immediately.
-
 ## Talking between agents
 
 `yaco agent send` is the one way, for both providers; it names you as the sender. A message from
@@ -125,6 +121,10 @@ yaco agent list --all
 yaco agent status <handle>
 ```
 
+Answer a dialog of your own child; a permission is for the user to decide. `yaco agent status <handle> --json`
+has it in `prompt`: `echo '{"id":"<prompt.id>","answers":[{"options":[0]}]}' | yaco agent answer <handle> --stdin`,
+one answer for each question, options counted from 0.
+
 `status` takes exactly one handle and returns that session's full metadata: `handle`, `provider`, `sessionPath`, `pid`,
 `sessionId`, `status`, `createdAt`, `contextLeft`, plus the lineage fields below.
 
@@ -155,9 +155,8 @@ the last action of a turn — nothing queued behind it resumes you.
 
 ## Navigating message history
 
-`messages` reads a session's **full** message history from the provider's
-structured log, by a stable index: a row's `index` is frozen for the
-session's log.
+`messages` reads the **full** message history of a session, live or ended, from the
+provider's log. The `index` of a row is frozen.
 
 ```bash
 # Orient first on a long session: role/kind/tool histograms + `prompts` landmark indices, constant size
@@ -168,7 +167,10 @@ yaco agent messages <handle> --json
 
 # Narrow first (filters never change a row's absolute index), then preview the window
 yaco agent messages <handle> --role assistant --type tool_use --json
-yaco agent messages <handle> --range -20.. --preview --json     # last 20 of all, with snippets
+yaco agent messages <handle> --type text --last 20 --full       # the conversation
+
+# Find an old session by a text in it (--all: each project). Then read it by its id, as above
+yaco agent history --grep <text> --since 14d
 
 # Pull one full message by index (negative counts from the end)
 yaco agent messages <handle> --index 47 --json

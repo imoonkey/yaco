@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { answer, parseAnswerRequest } from "../../../src/commands/agent/answer.ts";
 import { markCrashed } from "../../../src/commands/agent/mark-crashed.ts";
+import { status } from "../../../src/commands/agent/status.ts";
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
 import { runHookEventForSession } from "../../../src/lib/core/agent/hook-event.ts";
 import { applyPromptEvent, deletePrompts, readOpenPromptsSync, readResultsSync } from "../../../src/lib/core/agent/prompt-store.ts";
@@ -33,6 +34,8 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => {
   return {
     ...real,
     captureScreen: () => m.screen(),
+    checkSessionAlive: () => true,
+    getAgentPid: () => 1,
     sendRawKeys: (_: string, key: string) => m.press(key),
     pasteText: (_: string, chunks: string[], beforeKey: (pasted: number) => void) => {
       for (const [i, chunk] of chunks.entries()) {
@@ -50,7 +53,7 @@ const question = (header: string, multiSelect = false): PromptQuestion => ({
 });
 
 const STATE: SessionState = {
-  handle: "worker", provider: "claude", sessionPath: "/tmp/answer", pid: 1, sessionId: "s",
+  handle: "worker", provider: "claude", sessionPath: "/tmp/answer", pid: 0, sessionId: "s",
   status: "processing", createdAt: "2026-12-23T00:00:00.000Z",
 };
 const TOOL = { claude: "AskUserQuestion", codex: "request_user_input" };
@@ -86,6 +89,8 @@ beforeEach(() => {
   delete process.env["YACO_AGENT_SESSIONS_DIR"];
   process.env["YACO_HOME"] = dir;
   m.loadMs = 0;
+  // The tests can run in the terminal of an agent.
+  for (const key of ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]) delete process.env[key];
 });
 afterEach(() => {
   process.env = { ...ENV };
@@ -348,6 +353,20 @@ describe("which prompt", () => {
     };
     await expect(send([{ options: [0] }])).rejects.toThrow("not certain");
     expect(tui.keys).toEqual([]);
+  });
+
+  it("the status has all that an answer needs, only while the prompt is open", async () => {
+    const { prompt } = await status("worker");
+    expect(prompt).toEqual({ id: open()[0]!.id, questions: one, answerable: true });
+    await send([{ options: [1] }], prompt!.id);
+    expect(await status("worker")).not.toHaveProperty("prompt");
+  });
+
+  it("the status comes also when the screen cannot be read", async () => {
+    m.screen = () => { throw new Error("no server"); };
+    const shown = await status("worker");
+    expect(shown).toMatchObject({ status: "blocked" });
+    expect(shown).not.toHaveProperty("prompt");
   });
 
   it("the view and the command agree", () => {
