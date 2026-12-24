@@ -18,7 +18,7 @@ export function exclusive<T>(task: () => Promise<T>): Promise<T> {
 }
 
 /** Replace a file in one step, so that a reader never sees a part of it. */
-export async function writePrivateJson(file: string, value: unknown): Promise<void> {
+export async function writeScheduleJson(file: string, value: unknown): Promise<void> {
   const tmp = `${file}.${randomUUID()}.tmp`;
   await writeFile(tmp, JSON.stringify(value, null, 2), { mode: 0o600, flag: "wx" });
   await rename(tmp, file);
@@ -40,7 +40,7 @@ export function findSchedule(schedules: Schedule[], ref: string): Schedule {
 export function addSchedule(value: unknown): Promise<Schedule> {
   return exclusive(async () => {
     const schedule = { id: randomUUID(), ...checkScheduleInput(value) };
-    await writePrivateJson(schedulesFile(), [...await readSchedules(), schedule]);
+    await writeScheduleJson(schedulesFile(), [...await readSchedules(), schedule]);
     return schedule;
   });
 }
@@ -51,7 +51,7 @@ export function changeSchedule(ref: string, changes: Partial<ScheduleInput>): Pr
     const schedules = await readSchedules();
     const old = findSchedule(schedules, ref);
     const schedule = { id: old.id, ...checkScheduleInput({ ...old, ...changes }) };
-    await writePrivateJson(schedulesFile(), schedules.map((s) => (s === old ? schedule : s)));
+    await writeScheduleJson(schedulesFile(), schedules.map((s) => (s === old ? schedule : s)));
     return schedule;
   });
 }
@@ -61,7 +61,7 @@ export function removeSchedule(ref: string): Promise<Schedule> {
   return exclusive(async () => {
     const schedules = await readSchedules();
     const schedule = findSchedule(schedules, ref);
-    await writePrivateJson(schedulesFile(), schedules.filter((s) => s !== schedule));
+    await writeScheduleJson(schedulesFile(), schedules.filter((s) => s !== schedule));
     await rm(runsDir(schedule.id), { recursive: true, force: true });
     return schedule;
   });

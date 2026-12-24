@@ -14,7 +14,7 @@ import { CliError, ErrCode } from "../errors.ts";
 import { readProjects } from "../paths/index.ts";
 import { isDue, readSchedules, type Schedule } from "./model.ts";
 import { startSession } from "./start.ts";
-import { exclusive, writePrivateJson } from "./store.ts";
+import { exclusive, writeScheduleJson } from "./store.ts";
 import {
   hasResult, isStarting, minuteOf, readLastRun, runMinutes, runsDir, sessionOf, type RunResult,
 } from "./view.ts";
@@ -84,7 +84,7 @@ export async function runSchedule(
   const result = await start(await claimRun(id, now, isWanted), now);
   await exclusive(async () => {
     // The schedule can be deleted during the start, and its runs go with it.
-    if ((await runMinutes(id)).includes(minuteOf(now))) await writePrivateJson(runFile(id, minuteOf(now)), result);
+    if ((await runMinutes(id)).includes(minuteOf(now))) await writeScheduleJson(runFile(id, minuteOf(now)), result);
   });
   return result;
 }
@@ -94,7 +94,7 @@ function noteSkip(id: string, now: Date): Promise<void> {
     const last = await readLastRun(id);
     if (!last || !hasResult(last)) return;
     const { minute, ...result } = last;
-    await writePrivateJson(runFile(id, minute), { ...result, skippedAt: now.toISOString() });
+    await writeScheduleJson(runFile(id, minute), { ...result, skippedAt: now.toISOString() });
   });
 }
 

@@ -24,7 +24,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
-import { runHookEvent } from "../src/lib/core/agent/hook-event.ts";
+import { runHookEvent, runHookEventForSession } from "../src/lib/core/agent/hook-event.ts";
 import type { SessionState } from "../src/lib/core/agent/model.ts";
 
 /** Three concurrently live agents; the ambient answer is the third. */
@@ -66,9 +66,9 @@ function writeTmuxShim(dir: string): void {
       'if [ "$1" != "display-message" ]; then exit 0; fi',
       'pane=""; prev=""',
       'for a in "$@"; do if [ "$prev" = "-t" ]; then pane="$a"; fi; prev="$a"; done',
-      `if [ "$pane" = "${OWN_PANE}" ]; then echo "${HANDLES[1]}"; exit 0; fi`,
+      `if [ "$pane" = "${OWN_PANE}" ]; then echo "${HANDLES[1]}:6"; exit 0; fi`,
       'if [ -n "$pane" ]; then exit 1; fi',
-      `echo "${AMBIENT}"`,
+      `echo "${AMBIENT}:1"`,
     ].join("\n") + "\n",
   );
   chmodSync(path, 0o755);
@@ -77,12 +77,12 @@ function writeTmuxShim(dir: string): void {
 /** ps, reduced to this process and its ancestors. Like the real one, it cuts a
  *  line at 80 columns unless `-ww` asks for all of it. The runner's real ones must
  *  not count: it can itself run inside a Codex daemon. */
-function writePsShim(dir: string, parentArgs: string): void {
+function writePsShim(dir: string, parentArgs: string, outerArgs = "bash"): void {
   const path = join(dir, "ps");
   writeFileSync(path, [
     "#!/bin/bash",
     'width=80; [[ " $* " == *" -ww "* ]] && width=10000',
-    `printf '%s\\n' "${process.pid} 7 node hook" "7 1 ${parentArgs}" | cut -c1-$width`,
+    `printf '%s\\n' "${process.pid} 7 node hook" "7 6 ${parentArgs}" "6 1 ${outerArgs}" | cut -c1-$width`,
   ].join("\n") + "\n");
   chmodSync(path, 0o755);
 }
@@ -167,14 +167,11 @@ describe("hook-event session identity", () => {
     }
   });
 
-  it("applies a Stop to the session that owns the calling pane", async () => {
+  it("ignores a Stop of another thread in the pane of a live agent", async () => {
     process.env["TMUX_PANE"] = OWN_PANE;
     await foreignStop();
 
-    expect(stateOf(HANDLES[1]).status).toBe("idle");
-    expect(stateOf(HANDLES[1]).notice).toBe(FOREIGN_FINAL);
-    expect(stateOf(HANDLES[0]).status).toBe("processing");
-    expect(stateOf(HANDLES[2]).status).toBe("processing");
+    for (const handle of HANDLES) expect(stateOf(handle).status).toBe("processing");
   });
 
   it("applies an event to the owner of its session id, not to the pane", async () => {
@@ -218,5 +215,100 @@ describe("hook-event session identity", () => {
     for (const handle of HANDLES) {
       expect(stateOf(handle).status).toBe("processing");
     }
+  });
+
+  describe("threads of one Codex process", () => {
+    const [, HANDLE] = HANDLES;
+    const MAIN = `own-${HANDLE}`;
+    const send = (event: string, session_id: string, transcript_path: string | null, more: object = {}) =>
+      runHookEvent(event, { hook_event_name: event, session_id, transcript_path, ...more });
+    const log = (name: string, header: object) => {
+      const path = join(root, name);
+      writeFileSync(path, `${JSON.stringify({ type: "session_meta", payload: header })}\n`);
+      return path;
+    };
+    const thread = (id: string) => log(`${id}.jsonl`, { id, thread_source: "user" });
+    /** All that a thread sends in a turn with one tool. */
+    const turn = async (id: string, path: string | null, source: string) => {
+      await send("SessionStart", id, path, { source });
+      await send("UserPromptSubmit", id, path, { turn_id: `turn-${id}` });
+      for (const event of ["PreToolUse", "PostToolUse"]) {
+        await send(event, id, path, { turn_id: `turn-${id}`, tool_name: "Bash", tool_use_id: "call-1", tool_input: { command: "ls" } });
+      }
+      await send("Stop", id, path, { turn_id: `turn-${id}` });
+      await send("SessionEnd", id, path);
+    };
+    const setState = (change: Partial<SessionState>) =>
+      writeFileSync(statePathOf(HANDLE), JSON.stringify({ ...stateOf(HANDLE), provider: "codex", ...change }));
+    const raw = () => readFileSync(statePathOf(HANDLE), "utf-8");
+
+    beforeEach(() => {
+      process.env["TMUX_PANE"] = OWN_PANE;
+      writePsShim(join(root, "bin"), "codex --no-daemon");
+      setState({});
+    });
+
+    const STATES: Partial<SessionState>[] = [
+      { status: "processing" }, { status: "idle" }, { status: "blocked", blockReason: "permission" },
+      { status: "starting", sessionId: "pending:awaiting-first-prompt" },
+    ];
+
+    it.each(STATES)("the memory job changes nothing: %o", async (state) => {
+      setState(state);
+      const before = raw();
+      await turn("memory-job", null, "startup");
+      expect(raw()).toBe(before);
+    });
+
+    it.each(STATES.slice(0, 3))("a side chat changes nothing: %o", async (state) => {
+      setState(state);
+      const before = raw();
+      await turn("side", log("side.jsonl", { id: "side", attached_thread: true, thread_source: "tui_side_chat" }), "fork");
+      expect(raw()).toBe(before);
+    });
+
+    it.each(["codex", "claude"])("an agent that a %s runs changes nothing", async (agent) => {
+      writePsShim(join(root, "bin"), "codex exec do it", agent);
+      const before = raw();
+      await turn("nested", thread("nested"), "startup");
+      expect(raw()).toBe(before);
+    });
+
+    it("an agent that left the pane changes nothing", async () => {
+      writeFileSync(join(root, "bin", "ps"), `#!/bin/bash\nprintf '%s\\n' "${process.pid} 7 node hook" "7 1 codex exec do it"\n`);
+      const before = raw();
+      await turn("detached", thread("detached"), "startup");
+      expect(raw()).toBe(before);
+    });
+
+    it.each(["startup", "clear", "resume", "fork"])("follows a thread that the user opens: %s", async (source) => {
+      for (const state of STATES) {
+        setState({ sessionId: MAIN, blockReason: undefined, ...state });
+        await send("SessionStart", "next", thread("next"), { source });
+        expect(stateOf(HANDLE).sessionId).toBe("next");
+      }
+    });
+
+    it("drops what the old thread still sends", async () => {
+      await send("SessionStart", "next", thread("next"), { source: "startup" });
+      const before = raw();
+      await send("Stop", MAIN, thread(MAIN));
+      expect(raw()).toBe(before);
+    });
+
+    it("drops an event that began before the user changed the thread", async () => {
+      setState({ status: "idle" });
+      const matched = stateOf(HANDLE);
+      setState({ sessionId: "next" });
+      const before = raw();
+      await runHookEventForSession(matched, "PostToolUse", { session_id: MAIN, tool_name: "Bash" });
+      expect(raw()).toBe(before);
+    });
+
+    it("goes back to the thread of the user at its next prompt", async () => {
+      setState({ sessionId: "memory-job" });
+      await send("UserPromptSubmit", MAIN, thread(MAIN), { turn_id: "turn-2" });
+      expect(stateOf(HANDLE)).toMatchObject({ sessionId: MAIN, status: "processing", turn: { id: "turn-2" } });
+    });
   });
 });
