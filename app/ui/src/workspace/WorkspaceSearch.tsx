@@ -207,7 +207,7 @@ function SearchResultRow({ result, selected, index, hasQuery, onClick, onHover }
       data-search-result-idx={index}
       className={`flex items-center gap-1.5 px-3 py-0.5 text-ui-md cursor-pointer ${selected ? 'bg-[var(--sol-blue)]/15 text-[var(--sol-blue)]' : 'hover:bg-sol-hover-bg'}`}
       style={!selected ? { color: 'var(--sol-text)' } : undefined}
-      onMouseEnter={onHover}>
+      onMouseMove={onHover}>
       <FileTypeIcon name={entry.name} />
       {hasQuery ? (
         <>
