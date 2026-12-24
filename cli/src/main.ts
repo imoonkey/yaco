@@ -238,7 +238,19 @@ function renderExitCode(result: Result<unknown>, json: boolean): number {
   return 0;
 }
 
+/** A reader that closes the pipe ends the command without a stack trace. A closed stderr
+ *  loses messages only, so the command goes on and keeps its exit code. */
+function endOnClosedPipe(): void {
+  const onError = (closed: () => void) => (e: NodeJS.ErrnoException) => {
+    if (e.code !== "EPIPE") throw e;
+    closed();
+  };
+  process.stdout.on("error", onError(() => process.exit()));
+  process.stderr.on("error", onError(() => {}));
+}
+
 async function main(): Promise<void> {
+  endOnClosedPipe();
   const argv = process.argv.slice(2);
   // Fast-path: `yaco agent hook-event <Event>` is fired by provider hooks on
   // every event, and Codex blocks its loop until the hook returns. The branch

@@ -703,8 +703,6 @@ export async function handleAgent(
       };
       process.once("SIGTERM", abort);
       process.once("SIGINT", abort);
-      // Reader closed the pipe (EPIPE) — stop without a stack trace.
-      process.stdout.once("error", () => process.exit(0));
       await runOutputFollow(
         followArgs,
         { write: (line) => process.stdout.write(line) },
