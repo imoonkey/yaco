@@ -101,10 +101,10 @@ function parseSub(argv: string[], sub: string): ParsedSub {
   return out;
 }
 
-export function handleProject(
+export async function handleProject(
   argv: string[],
   opts: { json: boolean },
-): Result<unknown> {
+): Promise<Result<unknown>> {
   if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") {
     return ok({ help: HELP });
   }

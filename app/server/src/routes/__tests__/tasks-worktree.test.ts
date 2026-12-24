@@ -61,6 +61,15 @@ describe('GET /:project — worktree enrichment', () => {
     expect(json.tasks['T2'].worktreeStatus).toBeUndefined()
   })
 
+  it('passes the hint about an old layout on', async () => {
+    getWorktreeStatusesMock.mockResolvedValue(new Map())
+    mkdirSync(join(testProjectPath, 'plan/tasks'), { recursive: true })
+    writeFileSync(join(testProjectPath, 'plan/tasks/tasks.json'), '{}')
+
+    const json = await (await taskRoutes.request('/test-project')).json()
+    expect(json).toEqual({ tasks: {}, hint: expect.stringContaining('mv plan .yaco/plan') })
+  })
+
   it('tasks without worktree field have no worktreeStatus', async () => {
     seedTasks({
       'T1': { title: 'Plain task' },

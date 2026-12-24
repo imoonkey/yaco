@@ -54,9 +54,9 @@ function fixture(): Fix {
   };
 }
 
-function expectThrowCode(fn: () => unknown, code: string): void {
+async function expectThrowCode(fn: () => Promise<unknown>, code: string): Promise<void> {
   try {
-    fn();
+    await fn();
     expect.unreachable("expected throw");
   } catch (e) {
     expect((e as { code?: string }).code).toBe(code);
@@ -72,9 +72,9 @@ function registryRaw(fix: Fix): Array<{ id: string; path: string }> {
 }
 
 describe("yaco project list", () => {
-  it("returns an empty list (and the registry path) before any add", () => {
+  it("returns an empty list (and the registry path) before any add", async () => {
     const fix = fixture();
-    const r = handleProject(["list"], { json: true });
+    const r = await handleProject(["list"], { json: true });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       const v = r.value as { projects: unknown[]; projectsFile: string };
@@ -83,11 +83,11 @@ describe("yaco project list", () => {
     }
   });
 
-  it("returns added projects", () => {
+  it("returns added projects", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
-    handleProject(["add", "alpha", path], { json: true });
-    const r = handleProject(["list"], { json: true });
+    await handleProject(["add", "alpha", path], { json: true });
+    const r = await handleProject(["list"], { json: true });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       const v = r.value as { projects: Array<{ name: string; path: string }> };
@@ -97,12 +97,12 @@ describe("yaco project list", () => {
 
   // render-foundation: text mode re-homed from `{help}` to `{text}`, byte output
   // unchanged. Pin the exact rendered table.
-  it("text mode returns a `{text}` envelope with the byte-identical table", () => {
+  it("text mode returns a `{text}` envelope with the byte-identical table", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
-    handleProject(["add", "alpha", path], { json: true });
+    await handleProject(["add", "alpha", path], { json: true });
     const projectsFile = join(fix.yacoHome, "projects.json");
-    const r = handleProject(["list"], { json: false });
+    const r = await handleProject(["list"], { json: false });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       expect(r.value).toEqual({
@@ -113,18 +113,18 @@ describe("yaco project list", () => {
 });
 
 describe("yaco project add", () => {
-  it("registers a name -> absolute directory", () => {
+  it("registers a name -> absolute directory", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
-    const r = handleProject(["add", "alpha", path], { json: true });
+    const r = await handleProject(["add", "alpha", path], { json: true });
     expect(isOk(r)).toBe(true);
     expect(registryRaw(fix)).toEqual([{ id: "alpha", path }]);
   });
 
-  it("returns { project, projectsFile } in the json envelope", () => {
+  it("returns { project, projectsFile } in the json envelope", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
-    const r = handleProject(["add", "alpha", path], { json: true });
+    const r = await handleProject(["add", "alpha", path], { json: true });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       expect(r.value).toEqual({
@@ -135,18 +135,18 @@ describe("yaco project add", () => {
     }
   });
 
-  it("initializes a private plan repo when the path is a git root", () => {
+  it("initializes a private plan repo when the path is a git root", async () => {
     const fix = fixture();
     const path = fix.dir("repo");
     git(path, "init", "--initial-branch=main");
-    const r = handleProject(["add", "repo", path], { json: true });
+    const r = await handleProject(["add", "repo", path], { json: true });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) expect((r.value as { plan: { initialized: boolean } }).plan.initialized).toBe(true);
     expect(existsSync(join(path, ".yaco", "plan", ".git"))).toBe(true);
     expect(readFileSync(join(path, ".git", "info", "exclude"), "utf-8")).toContain("/.yaco/plan\n");
   });
 
-  it("leaves a plan the host repo commits alone", () => {
+  it("leaves a plan the host repo commits alone", async () => {
     const fix = fixture();
     const path = fix.dir("tracked");
     git(path, "init", "--initial-branch=main");
@@ -154,104 +154,104 @@ describe("yaco project add", () => {
     writeFileSync(join(path, ".yaco", "plan", "progress.json"), "{}\n");
     git(path, "add", ".yaco/plan");
     git(path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "plan");
-    const r = handleProject(["add", "tracked", path], { json: true });
+    const r = await handleProject(["add", "tracked", path], { json: true });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) expect((r.value as { plan: unknown }).plan).toBeNull();
     expect(existsSync(join(path, ".yaco", "plan", ".git"))).toBe(false);
   });
 
-  it("rejects a non URL-safe name with INVALID", () => {
+  it("rejects a non URL-safe name with INVALID", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
-    expectThrowCode(() => handleProject(["add", "bad name", path], { json: false }), "INVALID");
+    await expectThrowCode(() => handleProject(["add", "bad name", path], { json: false }), "INVALID");
   });
 
-  it("rejects a non-absolute path with INVALID", () => {
+  it("rejects a non-absolute path with INVALID", async () => {
     fixture();
-    expectThrowCode(() => handleProject(["add", "alpha", "relative/dir"], { json: false }), "INVALID");
+    await expectThrowCode(() => handleProject(["add", "alpha", "relative/dir"], { json: false }), "INVALID");
   });
 
-  it("rejects a non-existent directory with INVALID", () => {
+  it("rejects a non-existent directory with INVALID", async () => {
     const fix = fixture();
-    expectThrowCode(
+    await expectThrowCode(
       () => handleProject(["add", "alpha", join(fix.root, "missing")], { json: false }),
       "INVALID",
     );
   });
 
-  it("rejects a duplicate name with CONFLICT", () => {
+  it("rejects a duplicate name with CONFLICT", async () => {
     const fix = fixture();
-    handleProject(["add", "alpha", fix.dir("a")], { json: true });
-    expectThrowCode(
+    await handleProject(["add", "alpha", fix.dir("a")], { json: true });
+    await expectThrowCode(
       () => handleProject(["add", "alpha", fix.dir("b")], { json: false }),
       "CONFLICT",
     );
   });
 
-  it("rejects a duplicate normalized path with CONFLICT", () => {
+  it("rejects a duplicate normalized path with CONFLICT", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
-    handleProject(["add", "alpha", path], { json: true });
+    await handleProject(["add", "alpha", path], { json: true });
     // Trailing slash normalizes to the same path -> conflict on a new name.
-    expectThrowCode(
+    await expectThrowCode(
       () => handleProject(["add", "beta", path + "/"], { json: false }),
       "CONFLICT",
     );
   });
 
-  it("rejects an equivalent absolute path (.. segments) with CONFLICT", () => {
+  it("rejects an equivalent absolute path (.. segments) with CONFLICT", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
-    handleProject(["add", "alpha", path], { json: true });
+    await handleProject(["add", "alpha", path], { json: true });
     // /root/alpha/../alpha resolves to /root/alpha -> same directory.
-    expectThrowCode(
+    await expectThrowCode(
       () => handleProject(["add", "beta", join(path, "..", "alpha")], { json: false }),
       "CONFLICT",
     );
   });
 
-  it("stores a canonical path (collapses .. segments)", () => {
+  it("stores a canonical path (collapses .. segments)", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
-    handleProject(["add", "alpha", join(path, "..", "alpha")], { json: true });
+    await handleProject(["add", "alpha", join(path, "..", "alpha")], { json: true });
     expect(registryRaw(fix)).toEqual([{ id: "alpha", path }]);
   });
 
-  it("rejects the bare '.' and '..' names with INVALID", () => {
+  it("rejects the bare '.' and '..' names with INVALID", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
-    expectThrowCode(() => handleProject(["add", ".", path], { json: false }), "INVALID");
-    expectThrowCode(() => handleProject(["add", "..", path], { json: false }), "INVALID");
+    await expectThrowCode(() => handleProject(["add", ".", path], { json: false }), "INVALID");
+    await expectThrowCode(() => handleProject(["add", "..", path], { json: false }), "INVALID");
   });
 
-  it("rejects names with leading/trailing whitespace with INVALID (no mutation)", () => {
+  it("rejects names with leading/trailing whitespace with INVALID (no mutation)", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
-    expectThrowCode(() => handleProject(["add", " alpha ", path], { json: false }), "INVALID");
-    expectThrowCode(() => handleProject(["add", "alpha ", path], { json: false }), "INVALID");
-    expectThrowCode(() => handleProject(["add", " alpha", path], { json: false }), "INVALID");
+    await expectThrowCode(() => handleProject(["add", " alpha ", path], { json: false }), "INVALID");
+    await expectThrowCode(() => handleProject(["add", "alpha ", path], { json: false }), "INVALID");
+    await expectThrowCode(() => handleProject(["add", " alpha", path], { json: false }), "INVALID");
     // Nothing was stored under any whitespace-trimmed name.
-    const r = handleProject(["list"], { json: true });
+    const r = await handleProject(["list"], { json: true });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) expect((r.value as { projects: unknown[] }).projects).toEqual([]);
   });
 });
 
 describe("yaco project remove", () => {
-  it("removes by name", () => {
+  it("removes by name", async () => {
     const fix = fixture();
-    handleProject(["add", "alpha", fix.dir("a")], { json: true });
-    handleProject(["add", "beta", fix.dir("b")], { json: true });
-    const r = handleProject(["remove", "alpha"], { json: true });
+    await handleProject(["add", "alpha", fix.dir("a")], { json: true });
+    await handleProject(["add", "beta", fix.dir("b")], { json: true });
+    const r = await handleProject(["remove", "alpha"], { json: true });
     expect(isOk(r)).toBe(true);
     expect(registryRaw(fix).map((p) => p.id)).toEqual(["beta"]);
   });
 
-  it("returns { removed: true, project, projectsFile } in the json envelope", () => {
+  it("returns { removed: true, project, projectsFile } in the json envelope", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
-    handleProject(["add", "alpha", path], { json: true });
-    const r = handleProject(["remove", "alpha"], { json: true });
+    await handleProject(["add", "alpha", path], { json: true });
+    const r = await handleProject(["remove", "alpha"], { json: true });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       expect(r.value).toEqual({
@@ -262,38 +262,38 @@ describe("yaco project remove", () => {
     }
   });
 
-  it("returns NOT_FOUND when the name is missing", () => {
+  it("returns NOT_FOUND when the name is missing", async () => {
     fixture();
-    expectThrowCode(() => handleProject(["remove", "ghost"], { json: false }), "NOT_FOUND");
+    await expectThrowCode(() => handleProject(["remove", "ghost"], { json: false }), "NOT_FOUND");
   });
 });
 
 describe("yaco project — argument validation", () => {
-  it("reads what follows `--` as names, not flags", () => {
+  it("reads what follows `--` as names, not flags", async () => {
     const fix = fixture();
-    for (const name of ["a", "b"]) handleProject(["add", "--json", "--", name, fix.dir(name)], { json: false });
-    expectThrowCode(() => handleProject(["reorder", "--json", "--", "b", "a", "--json"], { json: false }), "INVALID");
-    expectThrowCode(() => handleProject(["remove", "--json", "--", "--help"], { json: false }), "NOT_FOUND");
+    for (const name of ["a", "b"]) await handleProject(["add", "--json", "--", name, fix.dir(name)], { json: false });
+    await expectThrowCode(() => handleProject(["reorder", "--json", "--", "b", "a", "--json"], { json: false }), "INVALID");
+    await expectThrowCode(() => handleProject(["remove", "--json", "--", "--help"], { json: false }), "NOT_FOUND");
     expect(registryRaw(fix).map((p) => p.id)).toEqual(["a", "b"]);
   });
 
-  it("add requires <name> <absolute-path>", () => {
+  it("add requires <name> <absolute-path>", async () => {
     fixture();
-    expect(() => handleProject(["add", "only-name"], { json: false })).toThrow(/yaco project add/);
+    await expect(handleProject(["add", "only-name"], { json: false })).rejects.toThrow(/yaco project add/);
   });
 
-  it("remove requires <name>", () => {
+  it("remove requires <name>", async () => {
     fixture();
-    expect(() => handleProject(["remove"], { json: false })).toThrow(/yaco project remove/);
+    await expect(handleProject(["remove"], { json: false })).rejects.toThrow(/yaco project remove/);
   });
 
-  it("rejects move-only flags on non-move subcommands (and does not mutate)", () => {
+  it("rejects move-only flags on non-move subcommands (and does not mutate)", async () => {
     const fix = fixture();
-    handleProject(["add", "alpha", fix.dir("a")], { json: true });
+    await handleProject(["add", "alpha", fix.dir("a")], { json: true });
     for (const flag of ["--dry-run", "--prefix", "--force"]) {
-      expectThrowCode(() => handleProject(["remove", "alpha", flag], { json: false }), "USAGE");
-      expectThrowCode(() => handleProject(["list", flag], { json: false }), "USAGE");
-      expectThrowCode(
+      await expectThrowCode(() => handleProject(["remove", "alpha", flag], { json: false }), "USAGE");
+      await expectThrowCode(() => handleProject(["list", flag], { json: false }), "USAGE");
+      await expectThrowCode(
         () => handleProject(["add", "beta", fix.dir("b"), flag], { json: false }),
         "USAGE",
       );
@@ -309,7 +309,7 @@ describe("yaco project — --json envelope (subprocess)", () => {
     return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", status: r.status ?? -1 };
   }
 
-  it("list success envelope on stdout, exit 0", () => {
+  it("list success envelope on stdout, exit 0", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
     runYaco(["project", "add", "alpha", path, "--json"], { YACO_HOME: fix.yacoHome });
@@ -322,7 +322,7 @@ describe("yaco project — --json envelope (subprocess)", () => {
     expect(parsed.data.projectsFile).toBe(join(fix.yacoHome, "projects.json"));
   });
 
-  it("duplicate add failure envelope on stderr: CONFLICT -> exit 1", () => {
+  it("duplicate add failure envelope on stderr: CONFLICT -> exit 1", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
     runYaco(["project", "add", "alpha", path, "--json"], { YACO_HOME: fix.yacoHome });
@@ -334,7 +334,7 @@ describe("yaco project — --json envelope (subprocess)", () => {
     expect(parsed.error.code).toBe("CONFLICT");
   });
 
-  it("remove missing failure envelope on stderr: NOT_FOUND -> exit 1", () => {
+  it("remove missing failure envelope on stderr: NOT_FOUND -> exit 1", async () => {
     const fix = fixture();
     const r = runYaco(["project", "remove", "ghost", "--json"], { YACO_HOME: fix.yacoHome });
     expect(r.status).toBe(1);

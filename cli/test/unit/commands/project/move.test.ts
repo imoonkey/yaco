@@ -146,8 +146,8 @@ afterEach(() => {
 });
 
 describe("yaco project — help", () => {
-  it("bare `yaco project` returns help", () => {
-    const r = handleProject([], { json: false });
+  it("bare `yaco project` returns help", async () => {
+    const r = await handleProject([], { json: false });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       const v = r.value as { help: string };
@@ -156,39 +156,39 @@ describe("yaco project — help", () => {
     }
   });
 
-  it("`yaco project --help` returns help", () => {
-    const r = handleProject(["--help"], { json: false });
+  it("`yaco project --help` returns help", async () => {
+    const r = await handleProject(["--help"], { json: false });
     expect(isOk(r)).toBe(true);
   });
 });
 
 describe("yaco project move — argument + flag validation", () => {
-  it("rejects unknown subcommand with USAGE", () => {
-    expect(() => handleProject(["wat"], { json: false })).toThrow(/USAGE|unknown subcommand|Run/);
+  it("rejects unknown subcommand with USAGE", async () => {
+    await expect(handleProject(["wat"], { json: false })).rejects.toThrow(/USAGE|unknown subcommand|Run/);
   });
 
-  it("rejects missing args with USAGE", () => {
-    expect(() => handleProject(["move"], { json: false })).toThrow(/yaco project move/);
-    expect(() => handleProject(["move", "/only-one"], { json: false })).toThrow(/yaco project move/);
+  it("rejects missing args with USAGE", async () => {
+    await expect(handleProject(["move"], { json: false })).rejects.toThrow(/yaco project move/);
+    await expect(handleProject(["move", "/only-one"], { json: false })).rejects.toThrow(/yaco project move/);
   });
 
-  it("rejects unknown flag with USAGE", () => {
-    expect(() => handleProject(["move", "/a", "/b", "--bogus"], { json: false })).toThrow(/unknown flag/);
+  it("rejects unknown flag with USAGE", async () => {
+    await expect(handleProject(["move", "/a", "/b", "--bogus"], { json: false })).rejects.toThrow(/unknown flag/);
   });
 
-  it("rejects identical old/new paths with USAGE", () => {
+  it("rejects identical old/new paths with USAGE", async () => {
     const fix = fixture();
     process.env["YACO_HOME"] = fix.yacoHome;
-    expect(() => handleProject(["move", fix.newPath, fix.newPath], { json: false })).toThrow(/same path/);
+    await expect(handleProject(["move", fix.newPath, fix.newPath], { json: false })).rejects.toThrow(/same path/);
   });
 });
 
 describe("yaco project move — preconditions", () => {
-  it("IO error when <new-path> does not exist", () => {
+  it("IO error when <new-path> does not exist", async () => {
     const fix = fixture();
     process.env["YACO_HOME"] = fix.yacoHome;
     try {
-      handleProject(["move", fix.oldPath, join(fix.root, "does-not-exist")], { json: false });
+      await handleProject(["move", fix.oldPath, join(fix.root, "does-not-exist")], { json: false });
       expect.unreachable("expected throw");
     } catch (e) {
       expect((e as { code?: string }).code).toBe("IO");
@@ -196,12 +196,12 @@ describe("yaco project move — preconditions", () => {
     }
   });
 
-  it("IO error when <old-path> still exists as a directory", () => {
+  it("IO error when <old-path> still exists as a directory", async () => {
     const fix = fixture();
     process.env["YACO_HOME"] = fix.yacoHome;
     mkdirSync(fix.oldPath, { recursive: true });
     try {
-      handleProject(["move", fix.oldPath, fix.newPath], { json: false });
+      await handleProject(["move", fix.oldPath, fix.newPath], { json: false });
       expect.unreachable("expected throw");
     } catch (e) {
       expect((e as { code?: string }).code).toBe("IO");
@@ -209,12 +209,12 @@ describe("yaco project move — preconditions", () => {
     }
   });
 
-  it("--force overrides the precondition check", () => {
+  it("--force overrides the precondition check", async () => {
     const fix = fixture();
     process.env["YACO_HOME"] = fix.yacoHome;
     mkdirSync(fix.oldPath, { recursive: true });
     stageRegistry(fix, [{ id: "alpha", path: fix.oldPath }]);
-    const r = handleProject(
+    const r = await handleProject(
       ["move", fix.oldPath, fix.newPath, "--force", "--dry-run"],
       { json: false },
     );
@@ -223,11 +223,11 @@ describe("yaco project move — preconditions", () => {
 });
 
 describe("yaco project move — NOT_FOUND when nothing matches", () => {
-  it("returns NOT_FOUND when no metadata references oldPath", () => {
+  it("returns NOT_FOUND when no metadata references oldPath", async () => {
     const fix = fixture();
     process.env["YACO_HOME"] = fix.yacoHome;
     try {
-      handleProject(["move", fix.oldPath, fix.newPath], { json: false });
+      await handleProject(["move", fix.oldPath, fix.newPath], { json: false });
       expect.unreachable("expected throw");
     } catch (e) {
       expect((e as { code?: string }).code).toBe("NOT_FOUND");
@@ -237,14 +237,14 @@ describe("yaco project move — NOT_FOUND when nothing matches", () => {
 });
 
 describe("yaco project move — dry-run", () => {
-  it("--dry-run reports a non-empty plan and does not mutate the fs", () => {
+  it("--dry-run reports a non-empty plan and does not mutate the fs", async () => {
     const fix = fixture();
     process.env["YACO_HOME"] = fix.yacoHome;
     stageRegistry(fix, [{ id: "alpha", path: fix.oldPath }]);
 
     const beforeRaw = readFileSync(join(fix.yacoHome, "projects.json"), "utf-8");
     // json:true so we get the structured report (text mode would return {help:"..."})
-    const r = handleProject(["move", fix.oldPath, fix.newPath, "--dry-run"], { json: true });
+    const r = await handleProject(["move", fix.oldPath, fix.newPath, "--dry-run"], { json: true });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       const v = r.value as {
@@ -260,11 +260,11 @@ describe("yaco project move — dry-run", () => {
     expect(readFileSync(join(fix.yacoHome, "projects.json"), "utf-8")).toBe(beforeRaw);
   });
 
-  it("text mode returns a human-readable text payload (not raw JSON)", () => {
+  it("text mode returns a human-readable text payload (not raw JSON)", async () => {
     const fix = fixture();
     process.env["YACO_HOME"] = fix.yacoHome;
     stageRegistry(fix, [{ id: "alpha", path: fix.oldPath }]);
-    const r = handleProject(["move", fix.oldPath, fix.newPath, "--dry-run"], { json: false });
+    const r = await handleProject(["move", fix.oldPath, fix.newPath, "--dry-run"], { json: false });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       const v = r.value as { text: string };
@@ -278,12 +278,12 @@ describe("yaco project move — dry-run", () => {
 });
 
 describe("yaco project move — apply", () => {
-  it("rewrites the registry entry on a real run", () => {
+  it("rewrites the registry entry on a real run", async () => {
     const fix = fixture();
     process.env["YACO_HOME"] = fix.yacoHome;
     stageRegistry(fix, [{ id: "alpha", path: fix.oldPath }]);
 
-    const r = handleProject(["move", fix.oldPath, fix.newPath], { json: false });
+    const r = await handleProject(["move", fix.oldPath, fix.newPath], { json: false });
     expect(isOk(r)).toBe(true);
     const raw = JSON.parse(readFileSync(join(fix.yacoHome, "projects.json"), "utf-8"));
     expect(raw).toEqual([{ id: "alpha", path: fix.newPath }]);
@@ -291,12 +291,12 @@ describe("yaco project move — apply", () => {
 });
 
 describe("yaco project move — legacy provider count surface", () => {
-  it("dry-run exposes legacy flat provider count keys in JSON", () => {
+  it("dry-run exposes legacy flat provider count keys in JSON", async () => {
     const fix = fixture();
     process.env["YACO_HOME"] = fix.yacoHome;
     stageAllProviders(fix);
 
-    const r = handleProject(["move", fix.oldPath, fix.newPath, "--dry-run"], { json: true });
+    const r = await handleProject(["move", fix.oldPath, fix.newPath, "--dry-run"], { json: true });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       const v = r.value as { dryRun: boolean; rewrote: Record<string, number> };
@@ -309,12 +309,12 @@ describe("yaco project move — legacy provider count surface", () => {
     }
   });
 
-  it("dry-run text shows the legacy per-store count rows", () => {
+  it("dry-run text shows the legacy per-store count rows", async () => {
     const fix = fixture();
     process.env["YACO_HOME"] = fix.yacoHome;
     stageAllProviders(fix);
 
-    const r = handleProject(["move", fix.oldPath, fix.newPath, "--dry-run"], { json: false });
+    const r = await handleProject(["move", fix.oldPath, fix.newPath, "--dry-run"], { json: false });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       const help = (r.value as { text: string }).text;
@@ -328,13 +328,13 @@ describe("yaco project move — legacy provider count surface", () => {
     }
   });
 
-  it("legacy count rows are present even when a provider has zero hits", () => {
+  it("legacy count rows are present even when a provider has zero hits", async () => {
     const fix = fixture();
     process.env["YACO_HOME"] = fix.yacoHome;
     // Only the registry matches; provider stores stay empty.
     stageRegistry(fix, [{ id: "alpha", path: fix.oldPath }]);
 
-    const r = handleProject(["move", fix.oldPath, fix.newPath, "--dry-run"], { json: true });
+    const r = await handleProject(["move", fix.oldPath, fix.newPath, "--dry-run"], { json: true });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       const v = r.value as { rewrote: Record<string, number> };
@@ -346,12 +346,12 @@ describe("yaco project move — legacy provider count surface", () => {
     }
   });
 
-  it("real apply reports legacy provider apply counts", () => {
+  it("real apply reports legacy provider apply counts", async () => {
     const fix = fixture();
     process.env["YACO_HOME"] = fix.yacoHome;
     stageAllProviders(fix);
 
-    const r = handleProject(["move", fix.oldPath, fix.newPath], { json: true });
+    const r = await handleProject(["move", fix.oldPath, fix.newPath], { json: true });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       const v = r.value as { dryRun: boolean; rewrote: Record<string, number> };
@@ -374,7 +374,7 @@ describe("yaco project move — --json envelope (subprocess)", () => {
     };
   }
 
-  it("success envelope on stdout, exit 0, with rewrote counts + plan", () => {
+  it("success envelope on stdout, exit 0, with rewrote counts + plan", async () => {
     const fix = fixture();
     stageRegistry(fix, [{ id: "alpha", path: fix.oldPath }]);
     const r = runYaco(
@@ -395,7 +395,7 @@ describe("yaco project move — --json envelope (subprocess)", () => {
     });
   });
 
-  it("failure envelope on stderr: NOT_FOUND -> exit 1", () => {
+  it("failure envelope on stderr: NOT_FOUND -> exit 1", async () => {
     const fix = fixture();
     const r = runYaco(
       ["project", "move", fix.oldPath, fix.newPath, "--json"],
@@ -408,7 +408,7 @@ describe("yaco project move — --json envelope (subprocess)", () => {
     expect(parsed.error.code).toBe("NOT_FOUND");
   });
 
-  it("failure envelope on stderr: IO (missing new path) -> exit 1", () => {
+  it("failure envelope on stderr: IO (missing new path) -> exit 1", async () => {
     const fix = fixture();
     const r = runYaco(
       ["project", "move", fix.oldPath, join(fix.root, "no-such"), "--json"],

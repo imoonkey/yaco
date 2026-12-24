@@ -47,8 +47,8 @@ VS Code Solarized Light theme adapted for web.
 
 | Token | Value | Usage |
 |-------|-------|-------|
-| Border | `#D3CBB7` | Panel borders, section headers |
-| Resize handle hover | `#584B2E` | 3px dark brown on hover/drag |
+| Border | `#ddd6c1` | Panel borders, section headers |
+| Resize handle | `--sol-border`; `--sol-accent` during a drag | 3px |
 | Tab active bg | `#FDF6E3` | Active editor tab |
 | Tab inactive bg | `#EEE8D5` | Inactive editor tabs |
 | Selection | `#268BD2` at 30% | Editor and terminal text selection |
@@ -72,7 +72,7 @@ Text uses **theme-split semantic tokens** (resolved per `[data-theme]`), not the
 | `--sol-text-disabled` | `#93a1a1` / `#506872` | Disabled controls (replaces opacity-only fades); reads "off" but visible | ~2.5 (intentional) |
 
 **Rules & pitfalls:**
-- Non-primary text is a **two-tier scale**: `--sol-text` (read it) → `--sol-text-faint` (ambient). There is **no `--sol-text-secondary`** — it was removed because it resolved to the same `#586e75` as `--sol-text` in light (a redundant middle tier). Don't reintroduce it.
+- Non-primary text is a **two-tier scale**: `--sol-text` (read it) → `--sol-text-faint` (ambient). There is **no `--sol-text-secondary`** — in light it would be the same `#586e75` as `--sol-text`.
 - Sidebar primary/secondary hierarchy is driven by **font-weight** (names get `font-medium`, matching Projects/file-tree), not by darkening the primary — keep primary tone consistent across the sidebar so Changes/Sessions don't read heavier than Projects.
 - Do **not** use `--sol-text-dim` for must-read text: it is fixed `#657b83` and only ~3.4:1 on the dark editor surface. Use `--sol-text` (must-read) or `--sol-text-faint` (ambient) instead.
 - Section-header hover uses a neutral header-bg darken/lighten (`.section-header-bar`), **not** `--sol-hover-bg` (the warm list-selection tint, which flashes a bright band across the full-width bar).
@@ -107,7 +107,7 @@ All UI font sizes flow from one named scale, declared as `@theme static` in `ind
 | `--text-ui-xl` | 14 | emphasis, dialog titles |
 | `--text-ui-2xl` | 16 | screen / section titles |
 
-**Applying:** Tailwind class `text-ui-sm` (the `@theme` token auto-generates a font-size-only utility — no injected line-height) **or** inline/CSS `var(--text-ui-sm)`. Both resolve from the same token. **Do not** hardcode `text-[Npx]` or numeric `fontSize` — that was the pre-token sprawl (9 ad-hoc sizes across `text-[Npx]` classes + inline `fontSize`) this scale replaced. Consolidating the scale further (e.g. merging 11/12/13) is now a one-line token edit.
+**Applying:** Tailwind class `text-ui-sm` (the `@theme` token auto-generates a font-size-only utility — no injected line-height) **or** inline/CSS `var(--text-ui-sm)`. Both resolve from the same token. **Do not** hardcode `text-[Npx]` or numeric `fontSize`.
 
 **Exceptions (intentionally not tokenized):**
 - **xterm** (`Terminal.tsx`) — its `fontSize` is a canvas option; CSS `var()` can't resolve in canvas text.
@@ -118,18 +118,7 @@ All UI font sizes flow from one named scale, declared as `@theme static` in `ind
 
 ### File Type Icons
 
-Colored SVG document icons by file extension (Seti-like convention):
-
-| Extension | Color | Category |
-|-----------|-------|----------|
-| `.ts`, `.tsx` | Blue (`#3178C6`) | TypeScript |
-| `.js`, `.jsx` | Yellow (`#F0DB4F`) | JavaScript |
-| `.json` | Gold (`#CB8E10`) | Data |
-| `.md` | Teal (`#2AA198`) | Markdown |
-| `.css` | Blue (`#264DE4`) | Styles |
-| `.html` | Orange (`#E44D26`) | Markup |
-| `.py` | Blue (`#306998`) | Python |
-| Other | Gray (`#93A1A1`) | Default |
+Seti icons and colors: `SETI_COLORS` in `ui/src/components/fileExplorerIcons.tsx`.
 
 ### Git Status Badges
 
@@ -140,7 +129,7 @@ File tree badges for changed files:
 | M (Modified) | `M` | Yellow |
 | A (Added) | `A` | Green |
 | D (Deleted) | `D` | Red |
-| U (Untracked) | `U` | Gray |
+| U (Untracked) | `U` | Green |
 
 Folders containing changed files show a yellow dot indicator.
 
@@ -149,14 +138,14 @@ Folders containing changed files show a yellow dot indicator.
 | Provider | Icon |
 |----------|------|
 | Claude | `/public/claude-code-symbol.svg` |
-| Codex | `/public/chatgpt-logo.svg` |
+| Codex | Inline SVG |
 | Shell | Inline SVG terminal window |
 
 ## Spacing
 
 - Panel padding: `8px`
 - Section gap: `4px`
-- Resize handle: `3px` width, expands on hover/drag
+- Resize handle: `3px` width
 - Terminal pane padding: `3px` symmetric (no extra right-side gutter)
 
 ## Markdown Preview
@@ -164,7 +153,7 @@ Folders containing changed files show a yellow dot indicator.
 `.markdown-preview` class in `index.css`:
 - Heading hierarchy with bottom borders (h1, h2)
 - Ordered/unordered list markers restored (global reset removes them)
-- Inline code: red foreground (`#DC322F`), light background
+- Inline code: red foreground (`--sol-code-fg`, `#a31515` in light), light background
 - Code blocks: `#EEE8D5` background with border, horizontal-only overflow (`overflow-x: auto; overflow-y: hidden`) with `overscroll-behavior-x: contain` so vertical wheel events propagate to the parent
 - Syntax tokens colored to match Solarized scheme
 - Tables wrapped in `.table-scroll` div (`overflow-x: auto`) for horizontal scrolling when content exceeds container width

@@ -1,7 +1,5 @@
 # Lifecycle
 
-> Last updated: 2026-08-12 (Bootstrap failure has two channels: an absent executable is refused before anything is created; everything else the provider rejects is carried out of the dying pane as `.exit-<handle>`. Prior — crash contract: a non-zero agent exit tombstones the session as `crashed`+`exitCode` via `mark-crashed` or an inline fail-closed fallback; a generation-scoped `.killing` sentinel distinguishes an intentional kill; GC + `start` reclaim skip a `crashed` tombstone. `setStatus` stamps `statusEnteredAt` on every transition.)
-
 Visual state diagrams and sequence flows for session lifecycle. For the text-based state machine summary, see [architecture.md](architecture.md#state-machine). For provider-specific hooks and assumptions, see [providers.md](providers.md).
 
 ## State Diagram A: State File Status
@@ -25,6 +23,8 @@ stateDiagram-v2
 
         processing --> crashed : non-zero agent exit (mark-crashed / fallback)
         blocked --> crashed : non-zero agent exit
+        idle --> crashed : non-zero agent exit
+        starting --> crashed : non-zero agent exit (a start that still waits then deletes it)
     }
 
     NO_FILE --> starting : yaco agent start (writeState)
@@ -32,32 +32,32 @@ stateDiagram-v2
     starting --> blocked : unknown startup screen for 60 s
     starting --> NO_FILE : yaco agent kill
     starting --> NO_FILE : wrapper EXIT trap (createdAt match)
-    starting --> NO_FILE : passive GC (reconcile/status)
+    starting --> NO_FILE : GC (--reconcile)
 
     idle --> NO_FILE : yaco agent kill
     idle --> NO_FILE : wrapper EXIT trap (createdAt match)
-    idle --> NO_FILE : passive GC (reconcile/status)
+    idle --> NO_FILE : GC (--reconcile)
 
     processing --> NO_FILE : yaco agent kill
     processing --> NO_FILE : wrapper EXIT trap (createdAt match)
-    processing --> NO_FILE : passive GC (reconcile/status)
+    processing --> NO_FILE : GC (--reconcile)
 
     crashed --> NO_FILE : yaco agent kill (ONLY — GC + start reclaim skip crashed)
 
     note right of EXISTS
-        Runtime reconciliation on read (no file mutation):
-        • liveness=false → not found + delete state file
+        A read writes nothing: a dead session is left out.
+        With --reconcile its state file is deleted, and
+        corrections are written:
         • status === crashed → dead-but-retained (never GC'd,
           never reclaimed by start; only kill clears it)
-        • processing + mtime > 30min → capturePane detection
-        • starting + mtime > 30min → same as above
+        • processing + mtime > 15 s → transcript, then capturePane
+        • starting + mtime > 5 min → capturePane
         • pid/sessionId backfilled from live process/provider metadata
         • SessionEnd hook → idle (no file delete,
           process may still be alive after context reset)
         • Stop debounce drops stale Stop if a fresher event
           mutated state during the 120ms re-check window
-        • GC only triggered passively in
-          reconcile/status / kill / EXIT trap, not background
+        • GC only in --reconcile, kill and the EXIT trap
     end note
 ```
 
@@ -83,7 +83,7 @@ stateDiagram-v2
     preserved --> [*]
 
     alive --> orphan : tmux server crash / reboot
-    orphan --> cleaned : passive GC (reconcile/status)
+    orphan --> cleaned : GC (--reconcile)
     cleaned --> [*]
 
     note right of dying
@@ -197,10 +197,10 @@ sequenceDiagram
     M->>M: waitForSessionId (3s poll)
     Note over M: ~/.claude/sessions/<pid>.json
     M->>S: syncStateAfterStart(pid, observedStatus, sessionId)
-    Note over M: syncStateAfterStart only allows forward transitions:<br/>starting→idle or starting→processing<br/>never downgrades processing→idle
+    Note over M: syncStateAfterStart changes the status only<br/>from starting to idle; the hook sets all others
     M-->>U: return SessionState (or throw if session died)
 
-    Note over S: guarantee: status ∈ {idle, processing}<br/>pid > 0, sessionId best-effort resolved<br/>if session dies during bootstrap → throw, never return phantom state
+    Note over S: status: idle or processing as a rule, blocked at a dialog,<br/>starting after 30 s without readiness<br/>pid 0 when no agent process was found<br/>if session dies during bootstrap → throw, never return phantom state
 ```
 
 ## Sequence Diagram 2: Codex Start Flow
@@ -265,9 +265,9 @@ menu (`› 1. Trust and continue`). The last `›` on the screen is the live one
   → auto-press the keys; the session boots to `idle` as before.
 - **guard fails** → `handleStartupInterstitial` writes `setStatus(state,
   "blocked", "trust")`, sends **no keys**, marks the interstitial handled, and
-  `waitForReady` **bails early** (returns `false` — its hook-first check only
-  returns ready for `idle`/`processing`, so without the bail a `blocked(trust)`
-  session would spin to the 30s timeout). `start` returns without `/rename`; the
+  `waitForReady` **bails early** (returns `false` — its status check accepts each
+  status but `starting`, so without the bail the blocked session would count as
+  ready and get `/rename`). `start` returns without `/rename`; the
   `starting`-only guard in `syncStateAfterStart` leaves `blocked(trust)` intact.
   The user attaches, reviews, presses the key themselves, and Codex's
   `SessionStart` hook clears `blocked(trust)` → `idle` (the widened SessionStart
@@ -343,7 +343,7 @@ shape, non-command type, unparseable/unreadable source, or unexpected shape.
 `bypass_hook_trust` is out of scope (YACO never sets it); plugin-bundled hooks
 are not modeled (YACO never installs them) → the conservative default blocks.
 
--> Tests: `test/trust-gate.test.ts` (registered in `package.json` `test:unit`).
+-> Tests: `cli/test/trust-gate.test.ts`.
 
 ## Sequence Diagram 3: Resume Flow
 

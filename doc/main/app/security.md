@@ -46,7 +46,7 @@ The file content endpoint (`PUT /api/files/:project/content`) validates the targ
 
 ## HTML in the Page
 
-Text of a file, an agent or a diagram that becomes HTML goes through `sanitizeHtml` directly before it enters the page: the Markdown preview, the chat and the Mermaid diagrams. It drops scripts, event handlers, `javascript:` and `data:` links, frames, forms, `name`, and in documents also styles. A `target` always gets `rel="noopener noreferrer"`, and the preview opens each link itself, in a new tab. The HTML file preview does not use it: it runs in a sandboxed frame with an origin of its own. All other text goes through React or CodeMirror, which escape it. The only other HTML is the set of file icons that ships with the app.
+Text of a file, an agent or a diagram that becomes HTML goes through `sanitizeHtml` directly before it enters the page: the Markdown preview, the chat and the Mermaid diagrams. It drops scripts, event handlers, `javascript:` and `data:` links, frames, forms, and popover and command attributes, and in documents also styles and `name`. A `target` always gets `rel="noopener noreferrer"`, and the preview opens each link itself, in a new tab. The HTML file preview does not use it: it runs in a sandboxed frame with an origin of its own. All other text goes through React or CodeMirror, which escape it. The only other HTML is the set of file icons that ships with the app.
 
 **Code path**: `ui/src/lib/sanitizeHtml.ts`
 
@@ -109,6 +109,6 @@ An `/api` request with `Sec-Fetch-Site: cross-site` and no `Origin` also gets 40
 
 ## Git Command Safety
 
-Git operations use `execFile` with argument arrays (no shell interpolation). Command injection via file paths or branch names is not possible. A ref that starts with `-` gets 400, because git would read it as an option. Each git command that the server or `yaco` runs in a project has `safe.bareRepository=explicit` (`gitReadEnv`, `runGit`): git then does not take a folder that only looks like a git directory for a repository, and does not obey the config in it. A bare repository is thus no project; a linked worktree of one is. git older than 2.38 ignores the setting: there, neither is true.
+Git operations use `execFile` with argument arrays (no shell interpolation). Command injection via file paths or branch names is not possible. A ref that starts with `-` gets 400, because git would read it as an option. Before each git command in a project, the server (`gitReadOptions`) and `yaco` (`runGit`) look where git looks: from the folder up to the first `.git`. A folder on the way that only has the layout of a git directory stops the command (`plantedRepositoryError`), because git would obey the config in it. The command also has `safe.bareRepository=explicit`, the same check in git 2.38 and newer. A bare repository is thus no project; a linked worktree of one is.
 
-**Code path**: `server/src/routes/git.ts`
+**Code path**: `cli/src/lib/core/worktree/planted-repository.ts`, `server/src/lib/gitReadOptions.ts`, `server/src/routes/git.ts`

@@ -42,7 +42,7 @@ app.onError((err, c) => {
   return fail(c, status, err.reason, status === 400 && err.details ? { details: err.details } : undefined)
 })
 
-interface TasksResponse { tasks: Record<string, Record<string, unknown>> }
+interface TasksResponse { tasks: Record<string, Record<string, unknown>>; hint?: string }
 
 /** Coalesce concurrent identical GET /:project requests by effective project path
  *  (so worktree variants don't share the main repo's promise). */
@@ -74,7 +74,7 @@ async function buildTasksResponse(projectPath: string): Promise<TasksResponse> {
       task.worktreeStatus = statuses.get(slug)
     }
   }
-  return { tasks }
+  return { tasks, hint: result.value.hint }
 }
 
 // GET /:project — Read tasks

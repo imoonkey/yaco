@@ -33,13 +33,13 @@ export async function runList(opts: ListOpts): Promise<Result<unknown>> {
   });
   if (isErr(result)) return result;
 
-  const { tasks, tasksPath, tasksFile } = result.value;
+  const { tasks, tasksPath, hint } = result.value;
   const workset = opts.workset ?? DEFAULT_WORKSET;
   const wanted = opts.state ? `${opts.state} tasks in ${workset} workset` : `${workset} tasks`;
   return dual(
     opts.json,
-    { tasks, tasksPath, tasksFile },
-    () => renderText(tasks) || `(no ${wanted} in ${tasksPath})\n`,
+    result.value,
+    () => renderText(tasks) || `(no ${wanted} in ${tasksPath})\n${hint ? `${hint}\n` : ""}`,
   );
 }
 

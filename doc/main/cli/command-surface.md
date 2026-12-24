@@ -42,7 +42,7 @@ result-bearing command; `--json` is reserved for programmatic consumption and
 the `{ok}` success/failure discriminator. Two text-mode envelopes exist, both
 written verbatim by `render()` in `main.ts`:
 
-- **`{help}`** — usage text only. `--help` as a flag of a command gives it, and the command does nothing. A flag error before it and text after `--` have priority. For a subcommand of `agent` it is the usage of that subcommand only. `agent send` takes it only as its first argument, and else sends it. `agent start` and the provider shortcuts take it at any place before `--`; `yaco claude -- --help` goes to the provider.
+- **`{help}`** — usage text only. `--help` as a flag of a command gives it, and the command does nothing. In `project` and `schedule`, a flag error before it and text after `--` have priority; in `agent`, it has priority at any place. For a subcommand of `agent` it is the usage of that subcommand only. `agent send` takes it only as its first argument, and else sends it. `agent start` and the provider shortcuts take it at any place before `--`; `yaco claude -- --help` goes to the provider. `agent history` and `output-follow` take it only alone.
 - **`{text}`** — the single result-rendering envelope for ordinary commands.
 
 `yaco --version` prints the version of the package; with `--json` it is `{version}`.
@@ -66,11 +66,11 @@ the dispatcher renders an envelope: `agent output-follow` (NDJSON stream),
 whose exit code is the pass/fail signal, so a red/failing result is not mapped
 to the error envelope).
 
-**Guarded fallback.** After the text sweep, `render()` treats any ordinary
+**Guarded fallback.** `render()` treats any ordinary
 ok-result that reaches text mode without a `{text}`/`{help}` envelope as an
 `INTERNAL` error (`renderExitCode` sets the exit code). A result-bearing handler
 that forgets to branch through `dual` fails loudly instead of silently dumping a
-compact JSON blob — the old behavior the read-surface pass removed.
+compact JSON blob.
 
 **Closed pipe.** `main()` handles `EPIPE` for all commands. A closed stdout ends the
 command without output; a closed stderr loses the messages and nothing else.
@@ -81,11 +81,6 @@ Thirteen top-level areas: `agent` · `task` · `worktree` · `schedule` · `proj
 `init` · `install` · `uninstall` · `doctor` · `paths` · `plan` · `gate`. `gate` (the thin verb
 over `scripts/gate.sh`; see [gate.md](gate.md)) is a status command outside the
 CRUD grid, shaped like `doctor` — it owns stdout and its exit code is the
-pass/fail signal. A follow-up `surface-hygiene` design
-proposes consolidating these to six (folding `init links` + `agent hooks
-install` into `install`, relocating `align` under `agent`, and merging
-`doctor` + `paths` into a read-only `env` area) — **not shipped**; tracked
-separately so it does not entangle install/init/doctor semantics with the read
-surface.
+pass/fail signal.
 
 -> See: [README.md](README.md) for the per-area doc map.

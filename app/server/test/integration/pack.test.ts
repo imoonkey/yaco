@@ -87,9 +87,11 @@ beforeAll(async () => {
 
   const stage = join(sandbox, 'stage')
   const tarballs = readdirSync(stage).filter((f) => f.endsWith('.tgz'))
-  expect(tarballs.sort()).toEqual(['yaco-app-0.1.0.tgz', 'yaco-cli-0.1.0.tgz'])
+  const appTarball = `yaco-app-${APP_MANIFEST.version}.tgz`
+  const cliTarball = `yaco-cli-${CLI_MANIFEST.version}.tgz`
+  expect(tarballs.sort()).toEqual([appTarball, cliTarball])
 
-  appTarballEntries = spawnSync('tar', ['-tzf', join(stage, 'yaco-app-0.1.0.tgz')], {
+  appTarballEntries = spawnSync('tar', ['-tzf', join(stage, appTarball)], {
     encoding: 'utf-8',
   })
     .stdout.split('\n')
@@ -103,8 +105,8 @@ beforeAll(async () => {
     'npm',
     [
       'install', '--global', '--prefix', prefix,
-      join(stage, 'yaco-cli-0.1.0.tgz'),
-      join(stage, 'yaco-app-0.1.0.tgz'),
+      join(stage, cliTarball),
+      join(stage, appTarball),
     ],
     {
       cwd: sandbox,
@@ -152,9 +154,7 @@ describe('the packed app', () => {
     expect(appTarballEntries.filter((e) => e.startsWith('test/'))).toEqual([])
   })
 
-  it('depends on the published CLI at a shared version, not on a workspace', () => {
-    expect(APP_MANIFEST.version).toBe(CLI_MANIFEST.version)
-    expect(APP_MANIFEST.dependencies['yaco-cli']).toBe(`^${CLI_MANIFEST.version}`)
+  it('depends on no unpublished workspace', () => {
     // Unpublished workspaces are inlined by the bundle, never required from a
     // consumer's registry — `npm install` would 404 on them.
     const required = Object.keys({

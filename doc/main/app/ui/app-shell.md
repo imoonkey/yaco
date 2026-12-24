@@ -28,7 +28,7 @@ The app is a single-workspace shell — no view switcher, no Monitor tab, no sep
 ### Top Bar
 
 Top bar (hidden on mobile via `useIsMobile()` conditional rendering, 40px height):
-- Left: active project name or "Workflow"
+- Left: active project name or "YACO"
 - Center: Claude/Codex quota rail
 - Right: global voice control (desktop), notification bell, channels button, theme toggle, Clock component (dark pill style)
 
@@ -56,11 +56,11 @@ On desktop, voice is a single **mic** in the top bar (`GlobalVoiceControl`), ren
 
 ### Clock
 
-Styled as a dark pill badge (`base02` background, `base2` text, `rounded-md`) for visual anchoring in the Solarized Light UI. Interval aligned to minute boundaries to prevent skipping quarter-hour marks.
+Styled as a dark pill badge (`base02` background, `base2` text, `rounded-lg`) for visual anchoring in the Solarized Light UI. Interval aligned to minute boundaries to prevent skipping quarter-hour marks.
 
 The Clock triggers rhythm pulse at quarter-hour marks:
-- `:15`, `:45` → light pulse (3s, 50% opacity)
-- `:00`, `:30` → strong pulse (4s, full opacity)
+- `:15`, `:45` → light pulse (3 s)
+- `:00`, `:30` → strong pulse (4 s)
 
 ### Rhythm Pulse
 
@@ -72,13 +72,13 @@ CSS animation (`rhythm-pulse` keyframe in `index.css`) animates opacity for smoo
 
 - `Cmd+1` through `Cmd+9` switch projects by sidebar order
 - Holding `Cmd` displays index hints (1–9) after the project name in `ProjectList`, so the correct shortcut is visible before pressing
-- Selected project persisted in localStorage key `workflow-ui-state`
+- Selected project persisted in localStorage key `yaco-ui-state`
 - Project order persisted server-side via `POST /api/projects/reorder`
 
 ### State
 
-- `workflow-ui-state` stores `{ project }` (tolerates old `{ view, project }` shape — ignores `view`)
-- App-level bridge state: `visibilityReport` and `attachIntent`. The workspace's visibility report (the focused terminal's session + whether that terminal is on screen) derives the `activeTarget` whose interrupts `useAttention` suppresses and auto-acks; `attachIntent` routes a clicked attention item to its project + session. `voiceSlot` is the top-bar element the workspace portals `GlobalVoiceControl` into.
+- `yaco-ui-state` stores `{ project }`
+- App-level bridge state: `visibilityReport` and `attachIntent`. The workspace's visibility report (the focused terminal's session + whether that terminal is on screen) derives the `activeTarget` whose Ready items `useAttention` acks (the toast still shows); `attachIntent` routes a clicked attention item to its project + session. `voiceSlot` is the top-bar element the workspace portals `GlobalVoiceControl` into.
 
 ## PWA Shell
 
@@ -90,11 +90,11 @@ The app is installable as an iPhone home-screen web app:
 - Render `favicon.svg` at each PNG size with a solid `#e3f2e7` background. This fills the transparent corners before iOS applies its mask.
 - `apple-mobile-web-app-capable` and `apple-mobile-web-app-status-bar-style` meta tags
 - `viewport-fit=cover` in viewport meta tag — enables `env(safe-area-inset-*)` for notch/gesture-zone padding
-- Theme color matches Solarized Light base3 (`#FDF6E3`)
+- Theme color: `#eee8d5`, dark `#00212b`
 
 ### Safe-Area Handling
 
-The bottom area applies `padding-bottom: var(--safe-area-bottom)` to lift content above the iPhone home indicator / system gesture zone. The CSS variable `--safe-area-bottom` is defined in `ui/src/index.css` via `env(safe-area-inset-bottom)`.
+The terminal key bar and the chat composer keep space for the iPhone home indicator (`--kb-safe-bottom`, else `env(safe-area-inset-bottom)`).
 
 For installed/mobile use, `npm run start:app` builds the UI and has the Hono server serve everything from one origin on `:3001`.
 

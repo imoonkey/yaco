@@ -129,22 +129,3 @@ export const MAX_TERMINAL_ROWS = 200
 
 /** WebSocket ping interval for dead connection detection (ms) */
 export const WS_PING_INTERVAL_MS = 30_000
-
-/** Environment of each git command that only reads. Without it `git status` and
- *  `git diff` take `index.lock` to refresh the index, and a commit that runs at
- *  the same time in that checkout fails. `git diff` obeys only the config.
- *
- *  A folder of files in the layout of a git directory is no repository: git would obey
- *  the config in it, which can name a program, and a clone can bring such a folder. */
-export function gitReadEnv(): NodeJS.ProcessEnv {
-  const n = Number(process.env.GIT_CONFIG_COUNT ?? 0)
-  return {
-    ...process.env,
-    GIT_OPTIONAL_LOCKS: '0',
-    GIT_CONFIG_COUNT: String(n + 2),
-    [`GIT_CONFIG_KEY_${n}`]: 'diff.autoRefreshIndex',
-    [`GIT_CONFIG_VALUE_${n}`]: 'false',
-    [`GIT_CONFIG_KEY_${n + 1}`]: 'safe.bareRepository',
-    [`GIT_CONFIG_VALUE_${n + 1}`]: 'explicit',
-  }
-}

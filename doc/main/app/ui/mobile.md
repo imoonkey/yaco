@@ -22,7 +22,7 @@ Responsive layouts, pane switching, touch handling, and mobile-specific behavior
 
 Mobile layout activates when either condition is true:
 
-1. Viewport width ≤ 768px (portrait phones, small tablets) — configurable via `useIsMobile(maxWidth)`
+1. Viewport width ≤ 768px (portrait phones, small tablets)
 2. Viewport height ≤ 500px **and** touch device (`pointer: coarse`) — catches landscape phones
 
 This prevents modern phones in landscape (width 780–932px, height 375–430px) from crossing the 768px width threshold and getting the desktop multi-panel layout. The 500px height threshold cleanly separates phones (max landscape height ~480px) from tablets (min landscape height ~744px). The App.tsx top bar uses the same `useIsMobile()` hook for conditional rendering.
@@ -37,17 +37,17 @@ On mobile, the Workspace collapses from multi-column to a single full-width pane
 
 ### Portrait
 
-Top PaneSwitch bar (`py-2`, ~36px) with text labels: Browse | Editor | Tasks | Terminal, then the usage indicator, notification bell, and theme toggle. Increased padding (from `py-0.5`) for better tap targets. The segments are label-only and truncate under pressure — glyphs plus four labels plus the chrome icons overflow a 390px header.
+Top PaneSwitch bar (`py-2`, ~36px) with text labels: Browse | Editor | Tasks | Terminal, then the usage indicator, notification bell, and theme toggle. The segments are label-only and truncate under pressure — glyphs plus four labels plus the chrome icons overflow a 390px header.
 
 ### Landscape
 
 Collapsible floating nav (`LandscapeNav` component) to maximize vertical space:
 
 - **Toggle button**: 32×32px glass pill, positioned at the inner edge of the left margin (`calc(margin - 34px)`), below iPhone rounded corners (`top: max(env(safe-area-inset-top), 24px)`). Always visible.
-- **Nav panel**: appears on toggle tap. Glass background with backdrop-blur, horizontal row of 4 pane icons + theme toggle expanding to the RIGHT from the toggle. Active pane highlighted in blue. Dismissed on Escape, click outside, or pane selection. Uses `menu-enter` animation.
+- **Nav panel**: appears on toggle tap. Glass background with backdrop-blur, horizontal row of 4 pane icons expanding to the RIGHT from the toggle. Active pane highlighted in blue. Dismissed on Escape, click outside, or pane selection. Uses `menu-enter` animation.
 - **Notification bell, usage indicator, theme toggle**: standalone in the right margin at the inner edge, stacked 36px apart from the toggle's vertical position. Bell panel and usage sheet open naturally toward screen center.
 - **Equal margins**: both sides use `max(env(safe-area-inset-left), env(safe-area-inset-right), 36px)` — symmetric regardless of Dynamic Island orientation. Icons positioned at inner margin edge to maximize distance from iPhone rounded corners.
-- **Content area**: full height, no extra padding (margins on outer container handle clearance).
+- **Content area**: full height, with 8 px of space at the top and bottom.
 
 -> See: `ui/src/components/LandscapeNav.tsx`
 
@@ -111,7 +111,7 @@ On desktop, right-click opens context menus (file explorer, project list, sessio
 
 -> See: `app/ui/src/components/TerminalKeyBar.tsx`
 
-**Mobile IME fix**: xterm v6's `_inputEvent()` silently drops spaces and symbols from Chinese mobile keyboards. The IME keydown (keyCode 229) sets `_keyDownSeen=true`, and subsequent space/symbol `input` events with `ev.composed=true` fail the guard condition `(!ev.composed || !this._keyDownSeen)`. Terminal.tsx works around this with a capture-phase `input` listener on the terminal **container** (not the textarea — same-element listeners fire in registration order, and xterm registers first, causing our flag reset to run after `onData` already set it). A companion capture-phase `keydown` listener tracks whether the key had a real keyCode (not 229); when it does, xterm handles the char via its keydown path and the fallback is skipped to prevent double input (this was the root cause of double-spaces on English mobile keyboards). Only active on touch devices.
+**Mobile IME fix**: xterm v6's `_inputEvent()` silently drops spaces and symbols from Chinese mobile keyboards. The IME keydown (keyCode 229) sets `_keyDownSeen=true`, and subsequent space/symbol `input` events with `ev.composed=true` fail the guard condition `(!ev.composed || !this._keyDownSeen)`. Terminal.tsx works around this with a capture-phase `input` listener on the terminal **container** (not the textarea — same-element listeners fire in registration order, and xterm registers first, causing our flag reset to run after `onData` already set it). A companion capture-phase `keydown` listener tracks whether the key had a real keyCode (not 229); when it does, xterm handles the char via its keydown path and the fallback is skipped to prevent double input (double spaces on English mobile keyboards). Active on all devices.
 
 **Touch scrolling** uses a synthetic event bridge:
 
@@ -167,7 +167,7 @@ Edge cases:
 
 ## Safe-Area
 
-The bottom project tab bar applies `padding-bottom: var(--safe-area-bottom)` (defined in `index.css`) to lift content above the iPhone home indicator / system gesture zone. See [app-shell.md](app-shell.md) for details.
+The terminal key bar and the chat composer keep space for the iPhone home indicator. See [app-shell.md](app-shell.md) for details.
 
 ## Input Focus Zoom Prevention
 

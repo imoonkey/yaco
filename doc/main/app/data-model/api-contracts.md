@@ -85,15 +85,16 @@ On EventSource reconnect (`open` event), all registered refresh callbacks fire t
 
 | Trigger | Channel(s) | Source |
 |---------|------------|--------|
-| File create/delete/rename in project | `filetree` | project-watcher.ts |
+| Any file change in a project | `filetree` and `git` | project-watcher.ts |
 | `.yaco/plan/tasks/**/*.json` write (task-graph edit, primary or inside a worktree) | `tasks` | project-watcher.ts (on the file write; one matcher on `TASKS_DIR`), tasks.ts (`invalidateTasksCache`, on app-initiated mutation) |
 | `.yaco/worktrees/<slug>` top-level change | `worktrees` | project-watcher.ts |
 | `.git/` change | `git` | project-watcher.ts |
 | Session status change | `sessions` | project-watcher.ts (`${YACO_HOME:-~/.yaco}/sessions/*.json`, filtered by `sessionPath`), terminal.ts (Workflow shell lifecycle in `${YACO_HOME:-~/.yaco}/shell-sessions` + tmux), session-reconciler.ts (drift), sessions.ts (`invalidateSessionsCache`, on every mutation) |
 | `projects.json` change | `projects` | project-watcher.ts |
+| `schedules.json` change | `sessions` | project-watcher.ts |
 | Provider log append, a tool call that starts or ends, or a piece of a reply, while a Chat reads the session | event `chat` | chat-watch.ts |
 
-Project-watcher filesystem events (`filetree`, `git`, `projects`) are debounced at 200ms, separately for each watched checkout. A `.yaco/plan/tasks/**` write emits both `filetree` (explorer) and the dedicated `tasks` channel; the Task Graph / Gantt / detail views subscribe to `tasks` only, so unrelated file writes don't refetch the (large) task payload.
+All signals of the project watcher are debounced at 200ms, separately for each watched checkout. A `.yaco/plan/tasks/**` write emits both `filetree` (explorer) and the dedicated `tasks` channel; the Task Graph / Gantt / detail views subscribe to `tasks` only, so unrelated file writes don't refetch the (large) task payload.
 
 ## Polling Fallbacks
 
@@ -112,9 +113,8 @@ Each frontend hook has a safety-net polling interval in case SSE disconnects:
 
 ## File Tree Caching
 
-- Server caches the built tree per project in memory
-- Cache invalidated on structural filesystem changes (rename/create/delete)
-- Client caches per project and shows the cached tree immediately on project switch
+- The server reads one folder level for each request and has no tree cache
+- A project or worktree switch shows a skeleton until the root is read
 - Background refresh updates the tree without blocking the UI
 - Focus/visibility events trigger immediate refresh
 
@@ -124,7 +124,7 @@ The file content endpoints use mtime-based revision tracking for conflict detect
 
 ### Read: `GET /api/files/:project/content?path=...`
 
-Response: `{ content: string, path: string, revision: number }`
+Response: `{ content: string, path: string, revision: number, readOnly?: true }`. `readOnly`: the file is not UTF-8 text.
 
 `revision` is the file's `mtimeMs` at read time.
 
@@ -132,9 +132,10 @@ Response: `{ content: string, path: string, revision: number }`
 
 Request: `{ content: string, baseRevision?: number }`
 
-- If `baseRevision` is omitted: unconditional write (force save)
+- If `baseRevision` is omitted: no revision check. A file that is not UTF-8 text still gets 415
+- A file that does not exist is created (201)
 - If `baseRevision` is provided: server compares against current `mtimeMs`
-  - Match → write succeeds, returns `{ ok: true, revision: number }` (new mtime)
+  - Match → write succeeds, returns `{ revision: number }` (new mtime)
   - Mismatch → returns HTTP 409 `{ error: "revision conflict", currentRevision: number }`
 
 The frontend's `useWorkspaceState` hook stores the revision from reads and sends it on saves to detect concurrent edits (e.g. agent writing to a file while the user has unsaved changes).

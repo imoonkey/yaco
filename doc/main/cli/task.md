@@ -25,7 +25,7 @@ locking, payload parsing, and the `--json` envelope.
 | `model.ts` | `STATES`, `WORKSETS`, `TERMINAL`, `PRIORITIES`, `ESTIMATES`, `BLOCK_REASONS`, `SLUG_RE`, `AGENT_HANDLE_RE`, `DEFAULT_TASK_LOCK_TIMEOUT_MS`, guards, types (`Task`, `TaskGraph`, …) | Task schema constants. `workset` is `active`, `backlog`, or `archive`; missing normalizes to `active`. `agents?: string[]` holds session-handle links (validated against `AGENT_HANDLE_RE` `/^[a-zA-Z0-9_-]+$/`); the legacy scalar `agent` is upgraded to `agents` on load. Both `agent` and a full `agents` array are rejected on `set` — links are mutated only through `attach`/`detach`. |
 | `validation.ts` | `validateTypes`, `isAcceptCriteriaBlank` | Shape checks for a `set` payload. Throws `CliError(INVALID)`. |
 | `graph.ts` | `validateRefs`, `checkCycles`, `validateState`, `deriveMilestoneStates`, `hasChildren`, `childrenOf`, `validateGraph`, `collectParentChain` | Ref + cycle + state-guard checks, and the [milestone state derivation](#milestone-state-is-derived-not-stored). `validateGraph` collects **all** problems for the `validate` command. |
-| `read.ts` | `readTaskList` | The composed list read: explicit `repoRoot` in, `Promise<Result<{tasks, tasksPath, tasksFile}>>` out. `yaco task list` and `app/server`'s task GET are both adapters over it. See [Reading](#reading). |
+| `read.ts` | `readTaskList` | The composed list read: explicit `repoRoot` in, `Promise<Result<{tasks, tasksPath, tasksFile, hint?}>>` out. `yaco task list` and `app/server`'s task GET are both adapters over it. See [Reading](#reading). |
 | `store.ts` | `loadTasks`, `saveTasks`, `loadTaskStore`, `saveTaskStore`, `resolveTasksPathForSessionPath` | On-disk I/O; **the loads are asynchronous** (see [Reading](#reading)). Exported: `loadTasks`, `loadTaskStore`, `sourceForTask`, `sourceForNewTask`, `defaultTaskFileFor`, `defaultTaskFileForId`, `resolveTasksPathForSessionPath`. Not exported: `saveTasks`, `saveTaskStore`. Directory stores recursively load descendant `tasks.json` files and remember each task's source file so updates write back to the owning file. A save replaces only the files whose content changed, each in one step (`replace-file.ts`): the readers take no lock. `resolveTasksPathForSessionPath` walks a session's `sessionPath` upward to the nearest project root (used by `yaco agent rename`). |
 | `link.ts` | `mutateTaskAgentLink`, `applyAgentLink`, `rewriteTaskAgentHandle` | Locked attach/detach delta on `task.agents`, plus the handle-rewrite used by rename. See [`attach`/`detach`](#attach-id-handle--detach-id-handle) and [agents rewrite on rename](#agents-link-rewrite-on-rename). |
 | `archive.ts` | `collectDescendants`, `archiveTask` | Terminal-subtree collection and `workset=archive` marking. |
@@ -35,12 +35,8 @@ locking, payload parsing, and the `--json` envelope.
 ## Reading
 
 `app/server` reads the task graph in process — `GET /api/tasks/:project` calls
-`readTaskList` instead of spawning `yaco task list --workset all --json`.
-Measured against a server running the previous code over this repository's own
-485-task graph: **181.6 ms → 28.5 ms** median end to end, of which the read
-itself went 153.9 ms → 10.7 ms. One implementation serves both callers — the
-CLI command is an argv-and-render adapter over the same function, so a
-divergence between them is a compile error rather than a drift.
+`readTaskList`. The CLI command is an argv-and-render adapter over the same
+function, so both callers have one implementation.
 
 That is what makes the loads asynchronous. Rule 5 of the
 [export eligibility rules](exports.md) forbids an exported closure from walking
@@ -107,9 +103,7 @@ Two consequences worth stating outright:
 
 - **`ready` means untouched.** A milestone that has landed most of its children
   reads `running`, so `task list` distinguishes *not started* from *in flight*
-  from *finished*. Before this was derived, a milestone kept its seeded `ready`
-  for its entire working life — `cli-node-sdk` read `ready` across 17 completed
-  children, which is what surfaced the bug.
+  from *finished*.
 - **A recorded milestone `state` is never trusted.** Hand-edit one in
   `tasks.json`, or move the last open child to another parent, and the next read
   corrects it — so `yaco task validate` and `yaco doctor` never report a
@@ -147,6 +141,10 @@ yaco task archive <id>                  [--repo <p>] [--json]
 yaco task validate [--id <id>]          [--repo <p>] [--json]
 yaco task list  [--workset active|backlog|archive|all] [--state <s>] [--repo <p>] [--json]
 ```
+
+`list` of a project without `.yaco/plan` that has task files in `plan/tasks`, or a
+`yaco.toml`, also says how to move them (`hint` in the JSON). `yaco doctor` says the
+same in `task-graph`.
 
 Reads (`get`, `list`) default to a rendered `{text}` block; `--json` returns the
 structured record. See [command-surface.md](command-surface.md#output-convention--text-is-the-default-result-envelope).
@@ -310,9 +308,9 @@ filtered map.
 ## Path resolution
 
 Every subcommand resolves the task store as `join(repoRoot, TASKS_DIR)`
-(`cli/src/commands/task/paths.ts`, `TASKS_DIR` from `yaco-cli/core/paths`); the
-default file for a new task is `<tasks>/tasks.json` and the archive dir is
-`<repoRoot>/.yaco/plan/archive`.
+(`cli/src/commands/task/paths.ts`, `TASKS_DIR` from `yaco-cli/core/paths`).
+A new top-level task goes to `<tasks>/<id>/tasks.json`, a new child to the file of its
+parent. `archive` changes only `workset`.
 
 `--repo <path>` overrides cwd. Empty / missing value → USAGE exit 2.
 

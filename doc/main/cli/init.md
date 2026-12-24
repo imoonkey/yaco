@@ -44,14 +44,6 @@ symlinks always resolve immediately after `init links` returns.
 | Target path (`.agents`, `.codex`, `AGENTS.md`, `GEMINI.md`) is a regular file or directory | **IO** (exit 1) — `will not overwrite non-symlink at <path>`. Hardens the shell baseline's silent skip. |
 | Target path is an existing symlink (broken or live) | Removed and re-created idempotently — re-running `init links` always converges to the four canonical targets. |
 
-## Differences vs the shell baseline
-
-| Behavior | Shell | TS port |
-|----------|-------|---------|
-| Missing `CLAUDE.md` | warn + skip the `AGENTS.md` / `GEMINI.md` half | **ENV exit 3** — hard precondition failure |
-| Non-symlink at target path | skip + log "exists" | **IO exit 1** — refuse to clobber |
-| Existing symlink at target path | skip + log "exists" | **replace** — idempotent across re-runs |
-| Output | shell echos to stdout | `--json` envelope with `{cwd, links: [{path, target, action}]}` |
 
 ## Tests
 

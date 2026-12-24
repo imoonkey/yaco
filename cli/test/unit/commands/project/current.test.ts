@@ -55,9 +55,9 @@ function fixture(): Fix {
   };
 }
 
-function expectThrowCode(fn: () => unknown, code: string): void {
+async function expectThrowCode(fn: () => Promise<unknown>, code: string): Promise<void> {
   try {
-    fn();
+    await fn();
     expect.unreachable("expected throw");
   } catch (e) {
     expect((e as { code?: string }).code).toBe(code);
@@ -65,20 +65,20 @@ function expectThrowCode(fn: () => unknown, code: string): void {
 }
 
 describe("findProjectForCwd", () => {
-  it("returns null when no registered path contains the cwd", () => {
+  it("returns null when no registered path contains the cwd", async () => {
     const fix = fixture();
     const projects: Project[] = [{ name: "alpha", path: fix.dir("alpha") }];
     expect(findProjectForCwd(fix.dir("beta"), projects)).toBeNull();
   });
 
-  it("matches an exact registered path", () => {
+  it("matches an exact registered path", async () => {
     const fix = fixture();
     const alpha = fix.dir("alpha");
     const projects: Project[] = [{ name: "alpha", path: alpha }];
     expect(findProjectForCwd(alpha, projects)).toEqual({ name: "alpha", path: alpha });
   });
 
-  it("matches a child of a registered path", () => {
+  it("matches a child of a registered path", async () => {
     const fix = fixture();
     const alpha = fix.dir("alpha");
     const projects: Project[] = [{ name: "alpha", path: alpha }];
@@ -88,7 +88,7 @@ describe("findProjectForCwd", () => {
     });
   });
 
-  it("picks the longest prefix when parent and child are both registered", () => {
+  it("picks the longest prefix when parent and child are both registered", async () => {
     const fix = fixture();
     const parent = fix.dir("parent");
     const child = fix.dir("parent/child");
@@ -108,7 +108,7 @@ describe("findProjectForCwd", () => {
     });
   });
 
-  it("canonicalizes `..` segments before matching", () => {
+  it("canonicalizes `..` segments before matching", async () => {
     const fix = fixture();
     const alpha = fix.dir("alpha");
     const projects: Project[] = [{ name: "alpha", path: alpha }];
@@ -118,13 +118,13 @@ describe("findProjectForCwd", () => {
     });
   });
 
-  it("a registered root path `/` owns child directories", () => {
+  it("a registered root path `/` owns child directories", async () => {
     const projects: Project[] = [{ name: "root", path: "/" }];
     expect(findProjectForCwd("/tmp", projects)).toEqual({ name: "root", path: "/" });
     expect(findProjectForCwd("/", projects)).toEqual({ name: "root", path: "/" });
   });
 
-  it("a deeper registration still wins over a registered root `/`", () => {
+  it("a deeper registration still wins over a registered root `/`", async () => {
     const fix = fixture();
     const alpha = fix.dir("alpha");
     const projects: Project[] = [
@@ -139,10 +139,10 @@ describe("findProjectForCwd", () => {
 });
 
 describe("yaco project current", () => {
-  it("resolves the cwd to its owning project (json envelope)", () => {
+  it("resolves the cwd to its owning project (json envelope)", async () => {
     const fix = fixture();
     const alpha = fix.dir("alpha");
-    handleProject(["add", "alpha", alpha], { json: true });
+    await handleProject(["add", "alpha", alpha], { json: true });
     const r = runCurrent({ json: true, cwd: join(alpha, "src") });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
@@ -153,10 +153,10 @@ describe("yaco project current", () => {
     }
   });
 
-  it("renders a `{text}` envelope in text mode", () => {
+  it("renders a `{text}` envelope in text mode", async () => {
     const fix = fixture();
     const alpha = fix.dir("alpha");
-    handleProject(["add", "alpha", alpha], { json: true });
+    await handleProject(["add", "alpha", alpha], { json: true });
     const r = runCurrent({ json: false, cwd: alpha });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
@@ -164,14 +164,14 @@ describe("yaco project current", () => {
     }
   });
 
-  it("returns NOT_FOUND when the cwd is unregistered", () => {
+  it("returns NOT_FOUND when the cwd is unregistered", async () => {
     const fix = fixture();
-    handleProject(["add", "alpha", fix.dir("alpha")], { json: true });
-    expectThrowCode(() => runCurrent({ json: false, cwd: fix.dir("beta") }), "NOT_FOUND");
+    await handleProject(["add", "alpha", fix.dir("alpha")], { json: true });
+    await expectThrowCode(async () => runCurrent({ json: false, cwd: fix.dir("beta") }), "NOT_FOUND");
   });
 
-  it("rejects positional args with USAGE", () => {
+  it("rejects positional args with USAGE", async () => {
     fixture();
-    expectThrowCode(() => handleProject(["current", "extra"], { json: false }), "USAGE");
+    await expectThrowCode(() => handleProject(["current", "extra"], { json: false }), "USAGE");
   });
 });

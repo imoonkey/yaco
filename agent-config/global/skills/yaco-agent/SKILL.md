@@ -20,7 +20,8 @@ and task `attach`/`detach`) carry it so you can check success.
 ## Session model
 
 - **Handle = tmux session name**, used directly with no suffix. Default handles
-  are `<provider>-<words>-<hex>`; an explicit `--name <handle>` is used as-is.
+  are `<provider>-<words>-<hex>`; an explicit `--name <handle>` gets `-2`, `-3`, …
+  when a session has that name, so use the handle that `start` returns.
 - **State files** live in `${YACO_HOME:-~/.yaco}/sessions/<handle>.json` — a
   global registry. Commands filter by `sessionPath` to scope to a project, so
   run follow-up `yaco agent` commands from the same project root, or store the

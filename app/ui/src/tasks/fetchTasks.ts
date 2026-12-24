@@ -1,7 +1,8 @@
 import { fetchJson } from '../hooks/useApi'
 import type { RawTaskV2 } from './model/taskModel'
 
-type TaskList = { tasks: Record<string, RawTaskV2> }
+/** `hint` says why the list is empty, for a project that still has an old layout. */
+type TaskList = { tasks: Record<string, RawTaskV2>; hint?: string }
 
 const started = new Map<string, Promise<TaskList>>()
 

@@ -34,18 +34,18 @@ A derived single `activeSession` (= the active terminal's binding) feeds the key
 
 ## Session List
 
-On desktop, located in the activity column (right panel) below the terminal. On mobile, located in the Files pane below Explorer, Changes, and Tasks. The session UI is one panel (`SessionsPanel`), which both layout renderers show through `PanelHost`.
+On desktop, in the right sidebar. On mobile, in the Browse pane below Projects, Explorer and Changes. The session UI is one panel (`SessionsPanel`), which both layout renderers show through `PanelHost`.
 
 The row active highlight follows what the user can actually see: desktop highlights every session bound to an open terminal tab because multiple terminal tabs can be visible/tiled; mobile highlights only `activeSession`, the one bound to the terminal instance currently projected on the Terminal pane. Other bound terminal tabs remain in the layout model and can be focused later, but they do not read as visible in the mobile Sessions list.
 
 ### Display
 
 Each session row shows:
-- Pin toggle (diamond icon) — pins session to top of list
+- Pin toggle (pin icon) — pins session to top of list
 - Provider icon (Claude symbol, ChatGPT logo, or terminal SVG). For a session that has visible children, the icon doubles as a **collapse/expand toggle** — a small Solarized-blue triangle badge sits in its corner (▾ expanded, ▸ collapsed) and clicking it folds the subtree. Leaf rows show the plain icon, so nothing shifts the pin/icon/status columns.
-- Session name + status indicator (cyan pulse = processing, yellow pulse = starting, gray = idle, **orange pulse = blocked**)
+- Session name + status indicator (cyan pulse = processing, yellow pulse = starting, gray = idle, **orange pulse = blocked**, red = crashed, with a badge that has the exit code)
 - For a `blocked` session, a small orange reason badge next to the name reads what it is waiting on: `permission` → "needs approval", `question` → "has a question", `trust` → "needs trust review", no reason (an unknown startup screen) → "needs you" (also surfaced via `title`/`aria-label`). The orange `animate-pulse` dot reads as *needs-you* attention, deliberately distinct from processing's cyan glow.
-- Summary line (dimmed, below name) — the first *meaningful* user message from Claude/Codex conversation logs (slash commands restored to their original `/name args` input). Empty if session just started, JSONL not yet flushed, or provider is shell.
+- Summary (dimmed, after the name; both are cut at two lines) — the first *meaningful* user message from Claude/Codex conversation logs (slash commands restored to their original `/name args` input). Empty if session just started, JSONL not yet flushed, or provider is shell.
 
 **Optimistic placeholder.** Clicking a New-session button inserts a placeholder row instantly (before the server returns the real handle), keyed by a synthetic `__starting__:<provider>:<n>` name so the list never sits empty during the ~1-3s CLI cold-start. The row shows a friendly **"Starting…"** label (not the raw synthetic id) and suppresses kill/rename/pin actions (the pin keeps its layout box but is invisible+inert, so the row stays aligned with normal rows). It reconciles into the real session row once the handle lands, or ages out (TTL) if the start never materializes. Placeholders are detected by the name prefix, not status, so a *real* server session reporting `starting` with a proper name still renders normally. Because the sessions-dir watcher can surface the real session in the list *before* the start POST resolves with the handle (so it can't yet be matched by name), a still-nameless placeholder is also retired when a session **newly appears for the same provider** — identity-free correlation that prevents a brief "placeholder + real row" duplicate (provider-coarse by necessity; baselined off a real non-null snapshot, reset across project switches). -> See: `useWorkspaceSessions.ts` (`STARTING_SESSION_PREFIX`, `pendingStarts`, `seenSessions`).
 
@@ -53,19 +53,19 @@ Each session row shows:
 
 Sessions display in three tiers with dividers between non-empty tiers:
 1. **Pinned** — user-pinned sessions, drag-reorderable among themselves
-2. **Active** — `blocked` then `processing`/`starting` sessions (not pinned). `blocked` sorts above `processing` so sessions waiting on the user surface first.
+2. **Active** — `blocked`, then `crashed`, then `processing`/`starting` sessions (not pinned), so sessions waiting on the user surface first.
 3. **Idle** — waiting sessions (not pinned)
 
 `blocked` counts toward the per-project active session count (`computeProjectSessionCounts` in `server/src/lib/session-counts.ts`, which the project list reads from `GET /api/sessions/counts`).
 
-Pin state and order are client-side only (not persisted across page reloads).
+The server stores the pins and their order for each project (`/api/ui-state/pinned-sessions`), so all clients show the same pins, also after a reload.
 The visual tiers are rendered as one keyed row list, so local row state such as
 an inline rename draft survives refreshes that move a session between
 `starting`/processing/blocked and idle.
 
 **Parent/child lineage.** Within this ordering, the live list renders agent spawn lineage as indentation, derived from each session's `parentSession` handle (no `childSessions` is persisted or required). `sessionLineage.ts` is the pure, tested core:
 - `buildSessionLineage(sessions)` flattens the ordered list into `{ session, depth, hasChildren }` rows — each parent immediately followed by its visible descendants, depth-first, preserving input order for roots and siblings. A session is a **root** when it has no `parentSession`, its parent is not in the visible list, or it self-references. Cycles are broken with a visited set; a session reachable only through a cycle is rendered as a root, so nothing loops or drops.
-- `groupSessionLineage(sessions, isPinned)` builds lineage over the **full** visible list (not per tier), then assigns each root-anchored subtree to the pinned/active/idle tier by a **subtree-max priority** (`blocked > processing > idle`): a subtree lands in the active tier if *any* member is blocked or processing, so a blocked/processing child under an idle parent is not buried in the idle tier. Within the active tier, subtrees rooted at a `blocked` session sort to the top. Pinned roots still take precedence over status. This keeps a parent and all its visible descendants contiguous and indented even when a child's status or pin state differs. Pin state for drag/star affordances is still derived per row.
+- `groupSessionLineage(sessions, isPinned)` builds lineage over the **full** visible list (not per tier), then assigns each root-anchored subtree to the pinned/active/idle tier by a **subtree-max priority** (`blocked > crashed/processing/starting > idle`): a subtree lands in the active tier if *any* member is blocked or processing, so a blocked/processing child under an idle parent is not buried in the idle tier. Within the active tier, subtrees rooted at a `blocked` session sort to the top. Pinned roots still take precedence over status. This keeps a parent and all its visible descendants contiguous and indented even when a child's status or pin state differs. Pin state for drag/star affordances is still derived per row.
 - `filterCollapsedRows(rows, collapsed)` — **collapse/expand**. Each parent's icon-toggle adds/removes its name in a `collapsedSessions` set (`useWorkspaceSessionSection`); this pure helper then drops that subtree's descendants per render bucket while keeping the collapsed parent visible (one depth-threshold sweep, since a subtree is contiguous and depth-first). Bucketing runs over the full lineage *before* filtering, so collapsing never moves a parent between tiers. The set persists per project in `localStorage['yaco-sessions:<project>']` (`{ collapsedSessions: string[] }`), pruned on save to names still present so dead sessions don't accumulate.
 
 Indentation is `paddingLeft = 8 + depth*14` px on the row, with one dashed vertical guide line per ancestor level (`var(--sol-muted)` @ 0.6 opacity) drawn in the indent gutter so the parent→child relationship reads at a glance, mirroring the task-graph tree connectors. Renaming a parent does not rewrite a live child's `parentSession` here — that reference rewrite is owned by the CLI `yaco agent rename` path, not the UI. → See: `doc/main/cli/lifecycle.md` (rename).
@@ -79,9 +79,7 @@ Server resolves summaries on `GET /api/sessions`, but not by reading provider ho
 
 > Summaries are cached in-process by `(provider, sessionId, sessionPath)` and only re-resolve on a `processing → idle` transition or session mutation. The read is a library call now, so a stale label survives a CLI rebuild *and* a CLI edit — restart the server (it runs under `tsx watch`, so touching `app/server/src/**` triggers a reload).
 
-Full summary strings are returned (no server-side truncation). The UI truncates with CSS `text-overflow: ellipsis`.
-
-**Hover tooltip**: when a summary line is truncated, hovering (300ms delay) shows a styled tooltip with the full text. Overflow is detected via `scrollWidth > clientWidth` — no tooltip if the text fits. The tooltip is positioned below the summary line and can be hovered into without dismissing.
+Full summary strings are returned; the UI cuts them.
 
 → See: `server/src/lib/session-summary.ts`
 
@@ -110,8 +108,8 @@ Plain terms use case-insensitive substring matching with AND semantics across wh
 | Open beside | Right-click / long-press → "Open beside" | `openBeside` — focus if shown, else split an empty group and create a bound terminal tab in it (1-per-session) |
 | Continue in Claude / Codex | Right-click / long-press an agent row → "Continue in …"; the one of the same provider says "(fresh context)" | `POST /api/sessions/:handle/continue { provider }`. A new session starts in the folder of the old one, with a prompt that names the old transcript and quotes its last prompt and answer. The old session is only read. The new one shows a "Starting…" row and opens as any new session; a failed start shows a toast |
 | Kill session | Click Kill button on row; a touch device asks first | `POST /api/sessions/:handle/close`; the row is **hidden optimistically on click** (the endpoint blocks on a ~1.4s cold `yaco agent kill` spawn), then dropped for real once the session leaves the live list — a failed kill un-hides it, a TTL bounds any stuck/reused name. Its terminal pane(s) close via the reconcile when the session leaves the live set |
-| Rename session | Right-click → Rename (inline edit) | `POST /api/sessions/:handle/rename { name, cwd }`; the CLI renames state/tmux immediately and input-gates provider-native `/rename` so it never merges into a user's draft |
-| Reorder session | Drag pinned session row vertically | Reorders within pinned section (client-side only, not persisted) |
+| Rename session | Right-click → Rename (inline edit) | `POST /api/sessions/:handle/rename { name }`; the CLI renames state/tmux immediately and input-gates provider-native `/rename` so it never merges into a user's draft |
+| Reorder session | Drag pinned session row vertically | Reorders within the pinned section; the server stores the order |
 | Refresh sessions | Click refresh in the Sessions header | Live tab re-fetches `GET /api/sessions?project=<name>`; History tab re-fetches `GET /api/sessions/history?project=<name>`. The refresh icon is the far-right header action and spins until the request settles. |
 
 ### Session Scoping
@@ -175,7 +173,8 @@ Two rules keep an off-screen terminal harmless, both driven by its `visible` fla
   dialog. If another panel has the workspace focus, or if the session of the tab before it
   ended (`focusedPane.passive`), it also leaves the focus in an input that the user types in.
   A terminal that is already on screen takes the focus by the same rules when its pane gets
-  the workspace focus, for example after the close of an empty group or of another terminal.
+  the workspace focus, for example after the close of an empty group or of another terminal. Not on a touch screen, because
+  that would open the keyboard.
 
 `TerminalPanel` uses the same rules for the terminal behind a chat on desktop. A hidden pane
 mounts its terminal when it is first shown. -> See: [../chat-view.md](../chat-view.md#view-setting)

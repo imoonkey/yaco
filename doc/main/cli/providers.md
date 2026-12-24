@@ -1,7 +1,5 @@
 # Providers
 
-> Last updated: 2026-12-24 (state of the session in a chat page; prior: 2026-12-23 chat items for diffs, thoughts, `info` and `turn_end`; prior: chat transcript; the live Codex rollout is the newest segment of its day; prior: 2026-08-12 `start` prechecks the provider executable; prior: session summaries are a shared in-process read; provider identity is one catalog; prior: Codex `Stop` fills idle `notice` from the rollout `final_answer`)
-
 ## Supported Providers
 
 | Provider | CLI Command | Idle Pattern | Flags |
@@ -32,13 +30,10 @@ two cannot disagree; `test/providers.test.ts` asserts it anyway, which is what
 catches a third adapter that writes its own literals.
 -> See: [exports.md](exports.md)
 
-Two capabilities are deliberately **not** on `TuiProvider`: the message reader
-and the summary reader. `app/server` calls both in process, so their registries
-live in the read modules (`providers/message-read.ts`,
-`providers/summary-read.ts`) where no adapter is reachable. A capability flag on
-the adapter would only be a shadow of those registries — and a provider that
-omitted the flag would slip past the guard — so each read module's test instead
-asserts that *every registered provider id* has a reader.
+These capabilities are **not** on `TuiProvider`: history, messages, summaries, chat
+transcript, composer and input box. `app/server` uses them in process, so each has a
+registry in its own module, where no adapter is reachable. Tests assert that every
+provider has its entries.
 
 All provider-specific filesystem, database, and log parsing lives under `cli/`.
 `app/server` never resolves or parses `~/.claude`, `~/.codex`, or a future
@@ -56,7 +51,6 @@ Adapter responsibilities, by capability:
 | `sessionId` | yes | session-id env keys, start-resolution strategy, `resolve` from provider storage |
 | `hooks` | optional | install/merge, config path, install probe (drives `install` + `doctor`) |
 | `terminal` | optional | provider-runtime / headless-PTY terminal compatibility (see below) |
-| `history` | optional | History-tab rows; absent ⇒ provider omitted from history. A row's `summary` is the **first meaningful** user message — `<system-reminder>`, command stdout and its caveat dropped, slash commands restored to `/name args`, commands that only set up the session (`/rename`, `/clear`, `/compact`, `/model`, `/effort`, `/login`) and handle echoes skipped (`providers/prompt-label.ts`, shared with the live-session labels in [Session Summaries](#session-summaries)). Each row also carries `tokens` — the last turn's total token count (a cheap session-size signal read from the log tail: Claude sums `input + cache_creation + cache_read + output` of the last `message.usage` in the JSONL tail it already reads; Codex tail-reads the `rollout_path` for the last `last_token_usage.total_tokens`), `null` when no usage record is reachable. Rows come back newest-first with an ascending-`sessionId` tie break → See: [architecture.md#read-ordering](architecture.md#read-ordering), `src/lib/core/agent/providers/history.ts` |
 | `output` | optional | output cursor + line classification for reply streaming; absent ⇒ callers fall back to `capture` |
 | `projectMove` | optional | provider-native cwd-keyed rewrites (see [Project Move](#project-move)) |
 
@@ -64,6 +58,7 @@ Registered in the read modules rather than on the adapter, for the reason above:
 
 | Reader | Registry | Owns |
 |---|---|---|
+| history | `providers/history.ts` | History-tab rows. A row's `summary` is the **first meaningful** user message — `<system-reminder>`, command stdout and its caveat dropped, slash commands restored to `/name args`, commands that only set up the session (`/rename`, `/clear`, `/compact`, `/model`, `/effort`, `/login`) skipped, but not an echo of the handle, which only the live labels skip (`providers/prompt-label.ts`, shared with the live-session labels in [Session Summaries](#session-summaries)). Each row also carries `tokens` — the last turn's total token count (a cheap session-size signal read from the log tail: Claude sums `input + cache_creation + cache_read + output` of the last `message.usage` in the JSONL tail it already reads; Codex tail-reads the `rollout_path` for the last `last_token_usage.total_tokens`), `null` when no usage record is reachable. Rows come back newest-first with an ascending-`sessionId` tie break → See: [architecture.md#read-ordering](architecture.md#read-ordering), `src/lib/core/agent/providers/history.ts` |
 | `ProviderMessages` | `providers/message-read.ts` | full-inventory message reader: log-path resolution + per-line reconstruction into normalized `{role,types,text,ts}` rows for `agent messages`; unregistered ⇒ `INVALID`. → See [Message Inventory](#message-inventory) |
 | summarizer | `providers/summary-read.ts` | the live session's display label; unregistered ⇒ the session is dropped from the list. → See [Session Summaries](#session-summaries) |
 
@@ -101,19 +96,19 @@ Hook is the **primary** status signal; screen scraping is fallback only (trust d
 | UserPromptSubmit | Yes | Yes | → processing |
 | Stop | Yes | Yes | → idle |
 | StopFailure | Yes | No | → idle |
-| PreToolUse | Yes | Yes | → processing |
+| PreToolUse | Yes | Yes | → blocked(question) for a question tool, else → processing |
 | PostToolUse | Yes | Yes (Bash only) | → processing (error correction + mtime refresh) |
 | PostToolUseFailure | Yes | No | → processing |
-| PermissionRequest | Yes | Yes | → idle (waiting for user) |
+| PermissionRequest | Yes | Yes | → blocked(permission), or blocked(question) for a question tool |
 | PreCompact | Yes | Yes | no change |
 | PostCompact | Yes | Yes | no change |
-| Notification (`idle_prompt`/`permission_prompt`) | Yes | No | → idle |
+| Notification (`idle_prompt`/`permission_prompt`) | Yes | No | `idle_prompt` → idle; `permission_prompt` → blocked(permission), unless blocked(question) |
 | SessionEnd | Yes | No | → idle |
 | MessageDisplay | Yes | No | none: it writes the [live text](state-contract.md#live-text) |
 
-`PostToolUse` keeps state file mtime fresh during long turns, preventing the stale threshold (5min) from triggering capture fallback. Also corrects status if `Stop` fired prematurely. Codex `PostToolUse` currently only fires for Bash tool calls.
+`PostToolUse` keeps state file mtime fresh during long turns, preventing the stale threshold (15 s) from triggering capture fallback. Also corrects status if `Stop` fired prematurely. Codex `PostToolUse` currently only fires for Bash tool calls.
 
-**No-tool thinking gap.** A turn with no tool calls (pure reasoning / long text generation) fires no `PostToolUse`, so mtime can cross the stale threshold while the agent is still working. `reconcile()` then capture-screens and must not misread it as idle. `isIdle()` matches the rendered pane against the **union of every provider's `idlePatterns`**, so each pattern must be a strong provider-specific prompt glyph (`❯` / `›`) — a loose fallback like `>\s*$` leaks across providers and false-matches stray blockquote/diff/echo lines mid-thinking. Such fallbacks were removed; only the real prompt glyphs remain.
+**No-tool thinking gap.** A turn with no tool calls (pure reasoning / long text generation) fires no `PostToolUse`, so mtime can cross the stale threshold while the agent is still working. The check then reads the transcript and the screen and must not misread it as idle. `isIdle()` matches the rendered pane against the **union of every provider's `idlePatterns`**, so each pattern must be a strong provider-specific prompt glyph (`❯` / `›`) — a loose fallback like `>\s*$` leaks across providers and false-matches stray blockquote/diff/echo lines mid-thinking.
 
 `Notification`, `PreCompact`, and `PostCompact` use the matcher field as a content filter (notification type / compaction trigger) rather than a label, so they are registered with `matcher: "*"` (the same path as tool-scoped events). Lifecycle events are registered with **no** `matcher` at all — `SessionStart` filters on the start *source* (`startup|resume|clear|compact`), so a label there compiles to a regex matching no source and silently disables the hook, while an absent matcher means "match all". Ownership is carried by the hook *command*, not by a matcher; see [architecture.md](architecture.md#hook-installation).
 
@@ -125,12 +120,15 @@ Codex's missing `SessionEnd` is compensated by the exit-trap wrapper (`${YACO_HO
 
 ## Adding a Provider
 
-1. Add a `TuiProvider` adapter at `src/lib/core/agent/providers/<id>.ts`.
+1. Add its `{id, label, executable}` to `src/lib/core/agent/provider-catalog.ts`.
+2. Add a `TuiProvider` adapter at `src/lib/core/agent/providers/<id>.ts`.
    `command` + `detection` + `sessionId` are required; `hooks`, `terminal`,
-   `history`, `output`, and `projectMove` are optional (a provider can start as
+   `output`, and `projectMove` are optional (a provider can start as
    a usable tmux-backed TUI and gain richer reconstruction later).
-2. Register it in `src/lib/core/agent/providers/index.ts`.
-3. Add browser presentation metadata (icon, contrast floor, OSC suppression,
+3. Register it in `src/lib/core/agent/providers/index.ts`, and in the registries of
+   `history.ts`, `message-read.ts`, `summary-read.ts`, `transcript.ts`, `composer.ts` and
+   `input-box.ts` beside it.
+4. Add browser presentation metadata (icon, contrast floor, OSC suppression,
    `canStart`) in `app/ui/src/lib/providerUi.ts`.
 
 Start/status/rename/whoami/lifecycle/tmux, install/doctor, project move, and the
@@ -141,7 +139,7 @@ needed.
 
 - Top-level: `yaco claude [args...]` / `yaco codex [args...]` is shorthand for `yaco agent start <provider> [args...]`. The dispatcher recognizes the provider name as the area token and delegates to `runStart`.
 - Mid-layer: `yaco agent claude ...` is REJECTED with USAGE (exit 2). The canonical form is `yaco agent start <provider>`.
-- Passthrough split: in `start`, yaco-side flags (`--json`) bind only before a standalone `--`; everything after is forwarded verbatim to the provider. Backward-compatible when `--` is omitted (any unrecognized flag flows through to the provider, as before).
+- Passthrough split: in `start`, `--json` binds only before a standalone `--`; `--name`, `--wait` and `--timeout-ms` bind at any place. All other tokens go to the provider as they are.
 - Precheck: `start` refuses a provider whose `executable` is not on `$PATH` — `CliError(ENV)`, exit 3, before any state file or tmux session exists. It is the same `which` behind `doctor`'s `providers` check. Anything else the provider rejects (a forwarded mistyped flag included) can only be reported after it exits, from the pane the wrapper salvages. -> See: [lifecycle.md](lifecycle.md#bootstrap-failure-what-start-can-name-and-what-only-the-provider-can)
 
 An empty prompt opens an idle session (no initial task).
@@ -243,10 +241,10 @@ Contract details:
 ## Message Inventory
 
 Where `output` is turn-completion only (final/question text, dropping
-thinking/tool_use/tool_result), the optional `messages` capability
-(`ProviderMessages` in `src/lib/core/agent/providers/types.ts`) is a **full
+thinking/tool_use/tool_result), the message reader
+(`ProviderMessages`, registered in `src/lib/core/agent/providers/message-read.ts`) is a **full
 inventory**: every message in the session log as a normalized row with a stable
-index. Claude and Codex both declare it
+index. Claude and Codex both have one
 (`src/lib/core/agent/providers/messages.ts`); a provider without it → `INVALID`.
 It serves `agent messages` so an orchestrator can navigate a session's history
 without PTY `capture` (debug-only) — the structured **final** message still
@@ -443,7 +441,7 @@ Both logs have the marks in the text of the message.
 ## Chat Transcript
 
 `readChatPage(session, cursor?, onLog?)` in `providers/transcript.ts` reads the chat of a
-live session as `ChatItem`s: `user`, `assistant`, `thought`, `notice`, `info`, `recap`,
+live session as `ChatItem`s: `user`, `agent`, `assistant`, `thought`, `notice`, `info`, `recap`,
 `interrupted`, `turn_end`, `tool`, `tool_result`, `branch`. An `info` is a line beside the
 conversation: it starts, ends and answers nothing. `app/server` calls it in process through
 `yaco-cli/core/agent/transcript`. Provider differences end in
@@ -590,7 +588,7 @@ records change, the newest last. An absent field did not change. The rules are i
 |---|---|---|
 | model, effort | `assistant` record: `message.model` ("Opus 5.6"), `effort` | `turn_context` |
 | used | input + cache creation + cache read tokens of `message.usage` | `total_tokens` of `last_token_usage` in `token_count` |
-| window | the auto-compact window in `~/.claude/settings.json`: `modelSettings.<model id>.autoCompactWindow`, else `autoCompactWindow`. The log does not have it | `model_context_window` in `token_count`, the effective value of the session |
+| window | the auto-compact window in `~/.claude/settings.json`: `modelSettings.<model id>.autoCompactWindow`, else `autoCompactWindow`. A value below 100,000 counts as not set. The log does not have it | `model_context_window` in `token_count`, the effective value of the session |
 | left | `1 - used / window` | the same after 12,000 tokens are taken from both: the TUI counts a new session as 100% |
 | compact | `compact_boundary` makes the number null | `compacted` makes the number null; a `token_count` with the new one follows |
 | mode | `permissionMode` of a prompt, and of a `permission-mode` record after a change during a turn. `bypassPermissions` "bypass permissions on", `dontAsk` "don't ask on", `acceptEdits` "accept edits on", `auto` "auto mode on", `plan` "plan mode on" | `sandbox_policy.type` of `turn_context`: `danger-full-access` "Full Access", `read-only` "Read Only". The footer of the TUI names the sandbox too, whatever the approval policy |
@@ -679,15 +677,15 @@ apply displays apply counts (matching the historical plan-vs-apply split).
 | # | Assumption | Source | Code Location | Guard Test | If Violated |
 |---|-----------|--------|---------------|------------|-------------|
 | C1 | idle prompt is `❯` (U+276F) followed by NBSP+text or whitespace | TUI observation; Claude UI added a placeholder hint after `❯` separated by U+00A0 in 2026-05 — naive `❯\s*$` regex fails | `src/lib/core/agent/providers/claude.ts` (regex `/^❯\s/m`) | providers.test.ts: NBSP placeholder regression | waitForReady falls back to hook signal; if hook also broken → 30s timeout |
-| C2 | shows "esc to interrupt" / "Thinking" / "Running…" when busy | TUI observation | `src/lib/core/agent/providers/idle.ts` (BUSY_PATTERNS) | agent-lifecycle: send→processing | isIdle false positive, status/list reports idle too early |
+| C2 | shows "esc to interrupt" or a timer such as "(5s ·" when busy | TUI observation | `src/lib/core/agent/providers/idle.ts` (BUSY_PATTERNS) | agent-lifecycle: send→processing | isIdle false positive, status/list reports idle too early |
 | C3 | hooks in `~/.claude/settings.json` | Claude docs | `src/lib/core/agent/lifecycle.ts#ensureClaudeHooks` | agent-lifecycle: processing→idle | hooks inactive, capture-only fallback |
-| C4 | 12 hook events (SessionStart/UserPromptSubmit/Stop/StopFailure/PreToolUse/PostToolUse/PostToolUseFailure/PermissionRequest/Notification/PreCompact/PostCompact/SessionEnd) | Claude docs (code.claude.com/docs/en/hooks) | `src/lib/core/agent/lifecycle.ts` (CLAUDE_HOOK_EVENTS) | hook-event.test.ts: applyHookEvent transitions; hooks-install.test.ts: install + idempotent overwrite | missing event → status stale, 5min fallback |
+| C4 | 12 hook events (SessionStart/UserPromptSubmit/Stop/StopFailure/PreToolUse/PostToolUse/PostToolUseFailure/PermissionRequest/Notification/PreCompact/PostCompact/SessionEnd) | Claude docs (code.claude.com/docs/en/hooks) | `src/lib/core/agent/lifecycle.ts` (CLAUDE_HOOK_EVENTS) | hook-event.test.ts: applyHookEvent transitions; hooks-install.test.ts: install + idempotent overwrite | missing event → status stale until the 15 s check |
 | C5 | SessionStart delayed until first prompt | R1 tested | `src/commands/agent/start.ts` ready→idle compensation | status detection: no-prompt start asserts idle | if Claude fires at boot → no impact (idempotent) |
 | C6 | session file at `~/.claude/sessions/<pid>.json` | reverse engineering | `src/lib/core/agent/session-id.ts` | agent-lifecycle: sessionId not pending | sessionId fails, falls back to PENDING |
 | C7 | session file has `{pid, sessionId, name}` | reverse engineering | `src/lib/core/agent/session-id.ts` | agent-sync: rename verifies name field | name sync verification fails (multmux doesn't depend on this field) |
 | C8 | `--name` sets session name | Claude docs | `src/lib/core/agent/providers/claude.ts` | agent-lifecycle: session file name === handle | if Claude ignores --name → handle still correct |
 | C9 | `--resume <uuid>` restores session | Claude docs | `src/commands/agent/start.ts` | agent-sync: capture after resume contains token | resume fails |
-| C10 | `--dangerously-skip-permissions` skips confirmation | Claude docs | `src/lib/core/agent/providers/claude.ts` | all Claude tests implicitly depend | trust dialog blocks, TRUST_PATTERN attempts confirmation |
+| C10 | `--dangerously-skip-permissions` skips confirmation | Claude docs | `src/lib/core/agent/providers/claude.ts` | all Claude tests implicitly depend | the trust dialog opens, and `startupInterstitials` answers it |
 | C11 | `env -u CLAUDECODE` prevents nesting conflicts | observation | `src/lib/core/agent/providers/claude.ts` | **none** | nesting anomaly (low risk) |
 | C12 | hook stdin is `{hook_event_name, session_id}` | Claude docs | `src/lib/core/agent/hook-event.ts#applyHookEvent` | hook-event.test.ts: end-to-end stdin/state-file | hook silently fails, capture fallback |
 | C13 | Bash/PowerShell tool subprocesses expose `CLAUDE_CODE_SESSION_ID`, matching YACO state `sessionId` | Claude docs + live QA 2026-06-05 (`qa-claude-whoami`) | `src/lib/core/agent/whoami.ts` | whoami.test.ts: session-id fallback; live QA: `env -u TMUX_PANE yaco agent whoami --json` | `whoami` still resolves via `TMUX_PANE`; session-id fallback fails outside tmux pane env |

@@ -81,14 +81,14 @@ to work.
 
 ## What this cost the barrels
 
-- **`core/worktree`** publishes `validateSlug`, `worktreePath`, `worktreeBranch`
+- **`core/worktree`** publishes `validateSlug`, `worktreePath`, `worktreeBranch`, `plantedRepositoryError`
   and nothing else. `git`, `create`, `merge`, `cleanup`, `pr` spawn git or gh
   synchronously and read `process.cwd()`; `cli/src/commands/worktree/*` imports
   those modules directly. `convention.ts` imports `WORKTREES_DIR` from
   `paths/project.ts`, so the pinned closure is `errors`, `paths/project`,
-  `result`, `worktree/{convention,index,slug}` with externals `node:fs` +
-  `node:path` (`node:fs` is `resolveDocsDir`'s single `statSync` — a bounded
-  read under rule 5). -> See: [worktree.md](worktree.md#convention-export)
+  `result`, `worktree/{convention,index,planted-repository,slug}` with externals `node:fs` +
+  `node:path` (`resolveDocsDir` and `plantedRepositoryError` read the state of a few known
+  paths — bounded reads under rule 5). -> See: [worktree.md](worktree.md#convention-export)
 - **`core/schedule`** publishes the validation and the reads. The writers, the claim and
   the start (`store.ts`, `run.ts`, `start.ts`) hold a lock or start a process.
   -> See: [schedule.md](schedule.md#shared-code)
@@ -120,9 +120,7 @@ to work.
   `agent messages` rejects.
   -> See: [providers.md](providers.md#message-inventory)
 
-Getting there cost `providers/output.ts` its follower: `followOutput` polls, and
-the message read reaches `output.ts` for provider log paths. The tailer is now
-`providers/follow.ts`, which no export reaches.
+`followOutput` polls, so it is in `providers/follow.ts`, which no export reaches.
 
 - **`core/agent/summaries`** publishes `readSessionSummaries` and the
   `summarizerForProvider` registry, on the same terms and for the same reason.
@@ -130,11 +128,11 @@ the message read reaches `output.ts` for provider log paths. The tailer is now
   rules (`providers/prompt-label.ts`, extracted so the history list and the
   summary read cannot drift, with `agent-message.ts` for the mark of a sender), and `providers/provider-home.ts` — one definition
   of `$HOME`-at-call-time, which retired three copies. It reaches neither
-  `history.ts`, whose provider scans are unbounded, nor `session-state.ts`,
+  `history.ts` nor `session-state.ts`,
   which is a mutation module: the sessions are explicit inputs.
   -> See: [providers.md](providers.md#session-summaries)
 
-- **`core/agent/composer`** publishes `readComposer` and the shape of its answer. All
+- **`core/agent/composer`** publishes `readComposer`, the shape of its answer and `readFrontMatter`. All
   its reads are asynchronous. It reads each `SKILL.md` in the roots of the provider:
   11 to 53 ms for 41 Claude and 89 Codex skills.
   -> See: [providers.md](providers.md#composer)
@@ -181,7 +179,7 @@ the message read reaches `output.ts` for provider log paths. The tailer is now
   -> See: [providers.md](providers.md#chat-transcript)
 
 - **`core/agent`** publishes the pure session projection, the provider catalog,
-  and one read. The catalog is the only part of the provider registry an
+  the default session name, the notice limit (`clampNotice`, `NOTICE_MAX`), and one read. The catalog is the only part of the provider registry an
   in-process caller may hold — the adapters reach tmux, hook installation and the
   lifecycle — so the identity lives in `provider-catalog.ts` and the adapters
   spread it. The audit asserts both halves of "static metadata" directly: the
@@ -267,14 +265,6 @@ either way. The synthetic fixture had the opposite belief compiled into it, an
 index named `…_updated_at_ms` that indexed `updated_at`, and so measured a plan
 production does not run; it now carries Codex's real columns and index set.
 
-Widening the exact cwd to its subtree ([read-path.md](read-path.md#a-project-is-a-subtree))
-is what moved this off `idx_threads_archived_cwd_recency_at_ms` and roughly
-tripled the statement — it was 3.0 ms p50 / 8.3 max over the busiest single cwd.
-That is a re-judgement of an admission, not a test to update, so the prepared
-statement, the emitted JavaScript and the bound were re-pinned together from a
-fresh probe. The bound that governs remains the design's own, and the route
-comparison below is where it is checked.
-
 What is admitted is **the code that was measured**. Adding `DatabaseSync` to
 the walker's `BOUNDED_SYNC` list would have admitted `.all()` over a whole table
 anywhere, invisibly — but so, it turned out, would any list of forbidden
@@ -356,8 +346,8 @@ p95 starvation of an already-queued timer against route wall time:
 
 Four things follow, and they are what a future rule-5 candidate should copy:
 
-- **The database is not the cost.** The `threads` query is 3.0 ms at the p50. The
-  cost is the per-row provider work it feeds — a 64 KB rollout tail per Codex
+- **The database is not the main cost.** The `threads` query has the bound in the table
+  above. The main cost is the per-row provider work it feeds — a 64 KB rollout tail per Codex
   row, a 16 KB head plus 64 KB tail per Claude log, ~22 MB of parsing a request.
   Measure the whole read, not the query.
 - **`spawn()` is not free either.** A child that reads nothing accounts for
