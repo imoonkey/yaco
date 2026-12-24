@@ -251,6 +251,53 @@ describe("two reads of one profile", () => {
   });
 });
 
+describe("rate limit of a saved account", () => {
+  /** A fetch that logs each request and then answers 429, after a time. */
+  function limited(w: World): void {
+    writeFileSync(join(w.root, "fetch.mjs"), `import { appendFileSync } from "node:fs";
+globalThis.fetch = async () => {
+  appendFileSync(${JSON.stringify(join(w.root, "fetches.log"))}, "x");
+  await new Promise((r) => setTimeout(r, 300));
+  return new Response("", { status: 429, headers: { "retry-after": "600" } });
+};`);
+    w.env["NODE_OPTIONS"] = `--import=${join(w.root, "fetch.mjs")}`;
+  }
+  const fetches = (w: World) => readFileSync(join(w.root, "fetches.log"), "utf8").length;
+
+  it("holds back a read that waited for the first one, also after a token refresh", async () => {
+    const w = makeWorld();
+    limited(w);
+    put(profile(w, "claude", "friend"), claudeProfile("friend", 1));
+    put(join(w.root, "rotated-claude.json"), { claudeAiOauth: claudeProfile("friend", 2).claudeAiOauth });
+    const read = () => new Promise((resolve) => spawn(process.execPath, [CLI_ENTRY, "agent", "usage", "claude", "--account", "friend", "--json"], {
+      env: { ...w.env, YACO_ACCOUNT_LOCK_TIMEOUT_MS: "20000" }, stdio: "ignore",
+    }).once("exit", resolve));
+    await Promise.all([read(), read()]);
+    expect(readJson(profile(w, "claude", "friend"))).toEqual(claudeProfile("friend", 2));
+    expect(fetches(w)).toBe(1);
+  });
+
+  it("the active account has the last numbers of the live login", () => {
+    const w = makeWorld();
+    limited(w);
+    const home = w.env["CLAUDE_CONFIG_DIR"]!;
+    const me = claudeProfile("me");
+    put(profile(w, "claude", "me"), me);
+    put(join(home, ".credentials.json"), { claudeAiOauth: me.claudeAiOauth });
+    put(join(home, ".claude.json"), { oauthAccount: me.oauthAccount });
+    const entry = (percent: number, ageMs: number) => ({
+      credentialGeneration: statSync(join(home, ".credentials.json")).mtimeMs,
+      checkedAt: new Date(Date.now() - ageMs).toISOString(), windows: [{ window: "weekly", percent }],
+    });
+    put(join(w.root, ".yaco", "cache", "usage-claude.json"), entry(80, 180_000));
+    put(join(w.root, ".yaco", "cache", "usage-claude@me.json"), entry(10, 3_600_000));
+    const live = usage(w, ["claude"]).data[0];
+    expect(live).toMatchObject({ windows: [{ percent: 80 }], error: { code: "RATE_LIMIT" } });
+    expect(usage(w, ["claude", "--account", "me"]).data[0]).toEqual({ ...live, account: "me" });
+    expect(fetches(w)).toBe(1);
+  });
+});
+
 describe("signals", () => {
   it("SIGTERM during a probe still writes back, removes the home and unlocks before exiting", async () => {
     const w = codexWorld();

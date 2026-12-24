@@ -416,6 +416,24 @@ describe("profile lock", () => {
     expect(readJson(w.claudeConfig).oauthAccount).toEqual(claudeAccount("yemin"));
   });
 
+  it("a signal during the wait stops the switch and leaves no lock", async () => {
+    const w = switchWorld();
+    const lock = `${profilePath(w, "claude", "yemin")}.lock`;
+    writeFileSync(lock, String(process.pid));
+    const child = spawn(process.execPath, [CLI_ENTRY, "agent", "account", "use", "claude", "yemin", "--json"], {
+      env: { ...w.env, YACO_ACCOUNT_LOCK_TIMEOUT_MS: "5000" },
+    });
+    const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
+    const liveLock = join(w.store, "claude", ".live.lock");
+    while (!existsSync(liveLock) && child.exitCode === null) await new Promise((r) => setTimeout(r, 10));
+    child.kill("SIGINT");
+    await new Promise((r) => setTimeout(r, 200));
+    rmSync(lock, { force: true });
+    expect(await exited).toBe(130);
+    expect(readJson(w.claudeConfig).oauthAccount).toEqual(claudeAccount("me"));
+    expect(existsSync(liveLock)).toBe(false);
+  });
+
   it("releases both locks after a switch", () => {
     const w = switchWorld();
     expect(run(w, ["use", "claude", "yemin"]).status).toBe(0);

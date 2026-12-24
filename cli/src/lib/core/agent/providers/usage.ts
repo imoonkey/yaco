@@ -761,7 +761,9 @@ function throwIfHeld(provider: string, account: string | undefined, generation: 
   } catch {
     return;
   }
-  const left = hold?.credentialGeneration === generation && typeof hold.until === "number" ? hold.until - Date.now() : 0;
+  // A profile has one identity for its life, and a refresh of its token rewrites the file.
+  const sameLogin = account !== undefined || hold?.credentialGeneration === generation;
+  const left = sameLogin && typeof hold?.until === "number" ? hold.until - Date.now() : 0;
   // A longer time than a hold can have is from another clock.
   if (left > 0 && left <= RATE_LIMIT_HOLD_MAX_MS) throw new RateLimitError(hold!.until!);
 }
@@ -821,7 +823,7 @@ function byWindowOrder(a: UsageWindow, b: UsageWindow): number {
 /** The numbers for one provider's live login, or for its saved `account`.
  *
  *  A saved account is read under its profile lock (`withProfile`): when it is
- *  the live login, as that login with its cache and rate limit, otherwise in a
+ *  the live login, as that login (cache, rate limit, last numbers), otherwise in a
  *  throwaway home holding a copy of its profile, refreshed first. Its cache is
  *  bound to the profile file's mtime — a profile only ever holds one identity,
  *  live or not. */
@@ -860,16 +862,19 @@ async function quotaOf(
     return usage;
   }
   const { value, generation: written } = await withProfile(provider, account, async (home, live) => {
-    if (live) return quotaOf(provider, probeHome, { fresh: opts.fresh });
-    // The last owner of the lock can have read the same numbers.
+    if (live) return readOne(provider, { fresh: opts.fresh });
+    // The last owner of the lock can have an answer already.
     const current = opts.fresh ? undefined : credentialGeneration(profileFile(provider, account));
-    const hit = current === undefined ? undefined : cachedUsage(provider, account, current);
-    if (hit) return hit;
+    if (current !== undefined) {
+      const hit = cachedUsage(provider, account, current);
+      if (hit) return hit;
+      throwIfHeld(provider, account, current);
+    }
     await REFRESH[provider]?.(home);
     return { ...(await probe(home, live)), checkedAt: toIso(Date.now()) };
   });
   const usage: ProviderUsage = { provider, account, ...value };
-  writeCache(usage, account, written);
+  if (!usage.error) writeCache(usage, account, written);
   return usage;
 }
 
@@ -892,7 +897,7 @@ async function readOne(provider: string, opts: { fresh: boolean; account?: strin
 async function readLiveUsage(provider: string, fresh: boolean): Promise<ProviderUsage> {
   const usage = await readOne(provider, { fresh });
   try {
-    autosaveAccount(provider);
+    await autosaveAccount(provider);
     return usage;
   } catch (thrown) {
     return { ...usage, saveError: failure(thrown) };
