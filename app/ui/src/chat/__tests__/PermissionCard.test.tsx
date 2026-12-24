@@ -84,9 +84,9 @@ it('a request that Chat cannot check shows all of it and why', async () => {
 })
 
 it('a kind that is not known has the notice of the session and why', async () => {
-  api.fetchPrompt.mockResolvedValue({ id: 'p1', answerable: false, reason: 'Chat cannot answer this kind of request.' })
+  api.fetchPrompt.mockResolvedValue({ id: 'p1', answerable: false, reason: 'Chat cannot check this request.' })
   await mount()
-  expect(screen.getByRole('alert').textContent).toContain('Bash: lsChat cannot answer')
+  expect(screen.getByRole('alert').textContent).toContain('Bash: lsChat cannot check')
 })
 
 it('names a subagent and gives the warning of the terminal', async () => {
@@ -95,6 +95,13 @@ it('names a subagent and gives the warning of the terminal', async () => {
   expect(card().textContent).toContain('From a subagent (Explore)')
   expect(card().textContent).toContain('A variable cannot be checked')
   expect(card().textContent).not.toContain('Deny stops')
+})
+
+it('says that a command runs in the background, and its time limit', async () => {
+  api.fetchPrompt.mockResolvedValue(prompt({ permission: { kind: 'command', command: 'ls', background: true, timeoutMs: 600_000 } }))
+  await mount()
+  expect(card().textContent).toContain('It runs in the background.')
+  expect(card().textContent).toContain('Time limit: 600 s')
 })
 
 it('shows both sides of an edit, and that one is empty', async () => {

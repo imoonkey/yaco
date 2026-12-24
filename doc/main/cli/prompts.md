@@ -25,7 +25,7 @@ flowchart LR
 | `PermissionRequest` of a question tool | none: its `PreToolUse` opened the record |
 | `PermissionRequest` of the same call (tool and `command`, `file_path` or input) | `open`, with the input of this event |
 | `PreToolUse` or `PermissionRequest` of another call while one is open | a **marker**: open, for Terminal only, and no hook of a call removes it |
-| `PermissionRequest` with no record of its call | a marker that is `early`: the `PreToolUse` of the same call makes a normal record of it, and each other hook of a call an ordinary marker |
+| `PermissionRequest` with no record of its call | a marker that is `early`: the `PreToolUse` of the same call makes a normal record of it, and the hook of another call, or the end of this one, an ordinary marker |
 | `PostToolUse`, `PostToolUseFailure` | removed when the `tool_use_id` is equal |
 | `UserPromptSubmit`, `Stop`, `StopFailure` of the main agent | its record is removed; a `Stop` that waited while a new call came does nothing |
 | `SessionStart` that the session accepts | all are removed |
@@ -63,13 +63,15 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 
 - The whole command and its description must be equal, space by space. When the pane is too small, the TUI hides a part and the dialog does not match.
 - An edit matches when the old text is once in the shown old side, and that side with the new text in its place is the shown new side. A line of a file that wraps does not match.
-- Each row between the first and the last must start with "Yes, and". Those rows get no key.
+- Each row between the first and the last must start with "Yes, and", and in Codex must not name `y` or `esc`. Those rows get no key.
+- Claude puts a bar before a command of several lines, but not before one line that wraps. So a wrap is not taken for a line break.
+- The view has `background` and `timeoutMs` of the call, and Chat shows them: the dialog does not.
 - A warning of Claude between the command and the question ("A variable in this command can't be checked before it runs") is not compared. The view gives it as `note`, and Chat shows it.
-- `permissionOf` gives the request of a call. It gives none, so the prompt needs Terminal, for each other tool, for an input field that is not known, for `replace_all`, for another sandbox of Codex, and for text with a character that does not show, a tab, or a space that is not the plain one.
+- `permissionOf` gives the request of a call. It gives none, so the prompt needs Terminal, for each other tool, for an input field that is not known, for `replace_all`, for another sandbox of Codex, and for text with a character that does not show, a tab, a space that is not the plain one, or a space or blank line that the screen drops.
 
 ## Which prompt
 
-`matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. So do several questions with the same key: Claude reports the answers by the text of the question, Codex by its id. So does a Codex question with less than 3 s left, or with a countdown that a narrow pane cuts off: Codex would close it itself, and the last key would go to what comes next.
+`matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. With several open records it also gives none when one of them cannot be compared (`permissionOf` or `questionsOf` has nothing): its dialog can look like that of another. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. So do several questions with the same key: Claude reports the answers by the text of the question, Codex by its id. So does a Codex question with less than 3 s left, or with a countdown that a narrow pane cuts off: Codex would close it itself, and the last key would go to what comes next.
 
 `readPromptView` is the exported read for `GET /api/sessions/:handle/prompt`. It uses the same function, so Chat offers only what the command accepts.
 

@@ -94,6 +94,23 @@ describe("a recorded screen", () => {
     }
   });
 
+  it("Claude: a command that wraps is not one with a line break there", () => {
+    for (const size of ["narrow", "wide"]) {
+      const { input, ...call } = RECORDED["claude-perm-described"]!;
+      const changed = String(input["command"]).replace("echo made", "echo\n made");
+      expect(changed).not.toBe(input["command"]);
+      expect(shows(screen(`claude-perm-described-${size}`), "claude", { ...call, input: { ...input, command: changed } })).toBe(false);
+    }
+  });
+
+  it("Codex: another row with the key of the first or the last one is not known", () => {
+    for (const key of ["(y)", "(esc)"]) {
+      const changed = screen("codex-perm-sub-wide").replace(/^(.*2\. Yes, and.*)$/m, (row) => row.replace(/\((\S*?)p(\S*?)\)/, key));
+      expect(changed).not.toBe(screen("codex-perm-sub-wide"));
+      expect(readPermission(changed, "codex"), key).toBeNull();
+    }
+  });
+
   it("gives the warning of the TUI", () => {
     const warning = "A variable in this command can't be checked before it runs";
     for (const size of ["wide", "narrow"]) expect(readPermission(screen(`claude-perm-lines-${size}`), "claude")).toMatchObject({ warning });
@@ -205,6 +222,12 @@ describe("a file of Claude", () => {
 });
 
 describe("the request of a call", () => {
+  it("has the options that the user must see", () => {
+    expect(permissionOf("Bash", { command: "ls", timeout: 1000, run_in_background: true }))
+      .toEqual({ kind: "command", command: "ls", timeoutMs: 1000, background: true });
+    expect(permissionOf("Bash", { command: "ls", run_in_background: false })).toEqual({ kind: "command", command: "ls" });
+  });
+
   it.each<[string, string, unknown]>([
     ["another tool", "WebFetch", { url: "https://example.com" }],
     ["a patch of Codex", "apply_patch", { command: "*** Begin Patch" }],
@@ -215,6 +238,12 @@ describe("the request of a call", () => {
     ["an edit of all places", "Edit", { file_path: "/a", old_string: "a", new_string: "b", replace_all: true }],
     ["an edit of nothing", "Edit", { file_path: "/a", old_string: "", new_string: "b" }],
     ["no input", "Bash", undefined],
+    ["a space at the end of a line", "Bash", { command: "ls \\ \n -a" }],
+    ["a space at the end", "Bash", { command: "ls " }],
+    ["a line break at the end", "Bash", { command: "ls\n" }],
+    ["a line break before the reason", "Bash", { command: "ls", description: "\nwhy" }],
+    ["a time limit that is no number", "Bash", { command: "ls", timeout: "1" }],
+    ["a background that is no choice", "Bash", { command: "ls", run_in_background: "no" }],
     ...["\t", "\u001b[8m", "\r", "\u202e", "\u200b", "\u00a0", "\u3164", "\u3000"].map((char): [string, string, unknown] =>
       [`the character ${JSON.stringify(char)}`, "Bash", { command: `ls ${char}x` }]),
     ["such a character in the reason", "Bash", { command: "ls", description: "a\u202eb" }],

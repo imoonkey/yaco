@@ -98,6 +98,8 @@ export function nextRecord(current: PromptRecord | null, event: PromptEvent, ses
     }
     case "PostToolUse":
     case "PostToolUseFailure":
+      // The call can be over, or this is the late end of an equal one.
+      if (current?.early && current.call === callHash(event.tool ?? "", event.input)) return afterOtherCall(current, event, session);
       return current?.toolUseId && current.toolUseId === event.toolUseId ? null : current;
     case "UserPromptSubmit":
     case "Stop":

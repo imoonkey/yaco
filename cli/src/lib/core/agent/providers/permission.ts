@@ -12,8 +12,13 @@ import { stripAnsi } from "../model.ts";
 import type { PromptPermission, PromptRecord } from "../prompts.ts";
 import { displayWidth, isBlank, items, showsText, trimBlank, WRAP_SLACK, type Wrapped } from "./screen-text.ts";
 
+interface ShownText extends Wrapped {
+  /** Claude: has a bar. A command has one exactly when it has a line break of its own. */
+  isBarred?: boolean;
+}
+
 type Shown =
-  | { kind: "command"; command: Wrapped; description: Wrapped | null }
+  | { kind: "command"; command: ShownText; description: ShownText | null }
   | { kind: "write"; path: string; content: string }
   | { kind: "edit"; path: string; before: string; after: string };
 
@@ -29,8 +34,9 @@ export interface PermissionDialog {
 
 // --- What the hook said -------------------------------------------------------
 
-/** All but the line break that does not show, or that looks like a plain space. */
-const HIDDEN = /(?!\n)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}/u;
+/** All but the line break that does not show, or that looks like a plain space, and a space
+ *  at the end of a line. */
+const HIDDEN = /(?!\n)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}| (?=\n|$)/u;
 
 /** The fields of each tool that Chat knows. Another one could change what the call does. */
 const COMMAND_FIELDS = ["command", "description", "timeout", "run_in_background", "sandbox_permissions"];
@@ -43,10 +49,17 @@ export function permissionOf(tool: string, input: unknown): PromptPermission | n
   const has = (known: string[], texts: string[]) =>
     Object.keys(fields).every((field) => known.includes(field))
     && texts.every((field) => typeof fields[field] === "string" && !HIDDEN.test(fields[field]));
+  const { timeout, run_in_background: background } = fields;
   const { command, description, sandbox_permissions: sandbox, file_path: path, content, old_string: before, new_string: after } = fields as Record<string, string>;
   if (tool === "Bash" && has(COMMAND_FIELDS, ["command", ...(description === undefined ? [] : ["description"])])) {
-    if (!command!.trim() || (sandbox !== undefined && sandbox !== "require_escalated")) return null;
-    return { kind: "command", command: command!, ...(description === undefined ? {} : { description }) };
+    // The screen does not show the blank lines around a text.
+    if (!command || [command, description].some((text) => text !== text?.trim())) return null;
+    if (sandbox !== undefined && sandbox !== "require_escalated") return null;
+    if (!["undefined", "number"].includes(typeof timeout) || !["undefined", "boolean"].includes(typeof background)) return null;
+    return {
+      kind: "command", command, ...(description === undefined ? {} : { description }),
+      ...(background ? { background } : {}), ...(timeout === undefined ? {} : { timeoutMs: timeout as number }),
+    } as PromptPermission;
   }
   if (tool === "Write" && has(WRITE_FIELDS, WRITE_FIELDS)) return { kind: "write", path: path!, content: content! };
   if (tool === "Edit" && has(EDIT_FIELDS, EDIT_FIELDS.slice(0, 3)) && !fields["replace_all"] && before) {
@@ -82,10 +95,11 @@ function readRows(lines: string[], start: RegExp, indent: number): string[] | nu
   return isNumbered && rows.filter((row) => row.current).length === 1 ? rows.map((row) => row.text) : null;
 }
 
-/** The first row allows once, the last one denies, and those between allow more. */
+/** The first row allows once, the last one denies, and those between allow more. Codex names
+ *  a key for each: no other row can have the key of the first or the last. */
 const isKnown = (rows: string[] | null, yes: string, no: string) =>
   rows !== null && rows.length >= 2 && rows[0] === yes && rows.at(-1) === no
-  && rows.slice(1, -1).every((row) => row.startsWith("Yes, and "));
+  && rows.slice(1, -1).every((row) => row.startsWith("Yes, and ") && !/\((y|esc)\)$/.test(row));
 
 // --- Claude -------------------------------------------------------------------
 
@@ -158,11 +172,11 @@ function readClaudeTitle(lines: string[]): ClaudeTitle | null {
 
 /** Text in the dialog. A bar marks what has several rows, but not a command of one line
  *  that wraps. */
-function claudeText(lines: string[], width: number): Wrapped | null {
+function claudeText(lines: string[], width: number): ShownText | null {
   const isBarred = lines[0]?.startsWith(" │") ?? false;
   const indent = isBarred ? 3 : 1;
   if (lines.length === 0 || !lines.every((line) => (isBarred ? /^ │( |$)/ : /^ /).test(line))) return null;
-  return { rows: lines.map((line) => line.slice(indent)), limit: width - indent - WRAP_SLACK };
+  return { rows: lines.map((line) => line.slice(indent)), limit: width - indent - WRAP_SLACK, isBarred };
 }
 
 function readClaudeShown({ name, below }: ClaudeTitle, content: string[], width: number): Shown | null {
@@ -244,7 +258,10 @@ export function showsPermission(
   if ((asker !== null) !== (agentType !== undefined) || (asker?.type !== undefined && asker.type !== agentType)) return false;
   if (shown.kind === "command" && permission.kind === "command") {
     const { command, description } = permission;
-    if (allowKey === "1") return showsText(shown.command, command) && showsText(shown.description!, description ?? CLAUDE_NO_DESCRIPTION);
+    if (allowKey === "1") {
+      return shown.command.isBarred === command.includes("\n") && showsText(shown.command, command)
+        && showsText(shown.description!, description ?? CLAUDE_NO_DESCRIPTION);
+    }
     return showsText(shown.command, `$ ${command}`)
       && (shown.description ? description !== undefined && showsText(shown.description, `Reason: ${description}`) : description === undefined);
   }

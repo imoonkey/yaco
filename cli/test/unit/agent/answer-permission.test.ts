@@ -242,6 +242,25 @@ describe.each<[Provider, string]>([["claude", "1"], ["codex", "y"]])("%s", (prov
     expect(tui.keys).toEqual([]);
   });
 
+  it.each([
+    ["a field that is not known", { command: "echo one", dangerouslyDisableSandbox: true }],
+    ["a space that the screen does not show", { command: "echo one " }],
+  ])("a second agent with the same words and %s: no key, whoever asked first", async (_, extra) => {
+    await fire("PostToolUse", tui, "call-1");
+    const known = new FakePermission(provider, command("echo one"), { agentType: "general-purpose" });
+    const other = Object.create(known, { call: { value: { tool: "Bash", input: { ...known.call.input, ...extra } } } }) as FakePermission;
+    for (const order of [[known, other], [other, known]]) {
+      show(known);
+      await ask(order[0]!, "a");
+      await ask(order[1]!, "b");
+      expect(open()).toHaveLength(2);
+      for (const { id } of open()) await expect(decide("allow", id)).rejects.toThrow("not certain");
+      expect(known.keys).toEqual([]);
+      await fire("PostToolUse", order[0]!, "a");
+      await fire("PostToolUse", order[1]!, "b");
+    }
+  });
+
   it("a request that is not all on the screen gets no key, but Chat shows all of it", async () => {
     m.screen = () => tui.screen().replace("echo one", "echo");
     expect(view()).toMatchObject({ permission: tui.permission, answerable: false, reason: expect.stringContaining("hides a part") });
@@ -282,8 +301,8 @@ it("a kind that Chat does not know is for Terminal", async () => {
   await fire("PostToolUse", tui, "call-1");
   const patch = Object.create(tui, { call: { value: { tool: "apply_patch", input: { command: "*** Begin Patch" } } } }) as FakePermission;
   await ask(patch, "call-2");
-  expect(view()).toEqual({ id: open()[0]!.id, answerable: false, reason: "Chat cannot answer this kind of request." });
-  await expect(decide("allow")).rejects.toThrow("this kind");
+  expect(view()).toEqual({ id: open()[0]!.id, answerable: false, reason: "Chat cannot check this request. Answer it in Terminal." });
+  await expect(decide("allow")).rejects.toThrow("cannot check");
 });
 
 it.each([{ decision: "always" }, { decision: "allow", answers: [{ options: [0] }] }, { decision: true }, { decision: null }])("the request %j is refused", (request) => {

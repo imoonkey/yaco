@@ -31,6 +31,10 @@ export function PermissionCard({ permission, ...target }: PermissionCardProps) {
         <p className="chat-question-text text-ui-md" style={{ color: 'var(--sol-text)' }}>{permission.description}</p>
       )}
       <Request permission={permission} />
+      {permission.kind === 'command' && permission.background && <Reason text="It runs in the background." />}
+      {permission.kind === 'command' && permission.timeoutMs !== undefined && (
+        <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>Time limit: {permission.timeoutMs / 1000} s</p>
+      )}
       {note && <Reason text={note} />}
       <div role="status" className="empty:hidden">{problem && <Reason text={problem} />}</div>
       {answerable && !agentType && <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>Deny stops the current turn.</p>}

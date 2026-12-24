@@ -52,7 +52,7 @@ export type PromptResult = PromptReply & {
 
 /** What a tool call wants to do. */
 export type PromptPermission =
-  | { kind: "command"; command: string; description?: string }
+  | { kind: "command"; command: string; description?: string; background?: true; timeoutMs?: number }
   | { kind: "write"; path: string; content: string }
   | { kind: "edit"; path: string; before: string; after: string };
 

@@ -60,7 +60,7 @@ export const REASONS = {
   notComplete: "Chat cannot check this request: the terminal hides a part of it, or shows it in another form.",
   uncertain: "It is not certain which request the terminal shows.",
   notRecorded: "Chat does not know what the terminal asks.",
-  otherKind: "Chat cannot answer this kind of request.",
+  otherKind: "Chat cannot check this request. Answer it in Terminal.",
   sameKey: "Two of the questions have the same name. Answer them in Terminal.",
   subagent: "A subagent asks. Answer it in Terminal.",
   expiring: "The agent soon goes on without an answer. Answer it in Terminal.",
@@ -77,6 +77,9 @@ export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, 
   if (open.length === 0 && complete) return REASONS.notRecorded;
   // Each other prompt could be the one on the screen.
   if (!complete || open.some((record) => record.terminalOnly)) return REASONS.uncertain;
+  // Its dialog can look like that of another record.
+  const isUnknown = (record: PromptRecord) => !recordQuestions(record) && !recordPermission(record);
+  if (open.length > 1 && open.some(isUnknown)) return REASONS.uncertain;
   const asked = readDialog(rawScreen, providerId);
   const requested = readPermission(rawScreen, providerId);
   const matches = open.flatMap((record): PromptMatch[] => {
