@@ -209,8 +209,9 @@ export type WorkspaceCommands = {
   acceptDisk: (path: string) => void
   updateDraft: (path: string, content: string) => void
   updateViewport: (path: string, line: number) => void
-  retargetPaths: (oldPath: string, newPath: string) => void
-  deletePath: (path: string) => void
+  // `worktree` is where the rename or the delete happened (null = the project root).
+  retargetPaths: (oldPath: string, newPath: string, worktree: string | null) => void
+  deletePath: (path: string, worktree: string | null) => void
 
   // Multi-instance structural commands (design: §C table)
   splitEditor: (sourceId: string, side: SplitSide) => void

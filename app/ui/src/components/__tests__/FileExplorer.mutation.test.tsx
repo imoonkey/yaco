@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act, render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { moveFile, renameFile } from '../../hooks/useApi'
+import { createFile, moveFile, renameFile } from '../../hooks/useApi'
 import type { FileNode } from '../../types'
 
 type TreeCallbacks = {
+  onCreate: (args: { parentId: string | null; type: 'internal' | 'leaf' }) => { path: string }
   onRename: (args: { id: string; name: string }) => Promise<void>
   onMove: (args: { dragIds: string[]; parentId: string | null; index: number }) => Promise<void>
 }
@@ -16,6 +17,7 @@ vi.mock('../../hooks/useApi', async (actual) => ({
   ...await actual<typeof import('../../hooks/useApi')>(),
   renameFile: vi.fn(),
   moveFile: vi.fn(),
+  createFile: vi.fn(),
 }))
 
 const { FileExplorer } = await import('../FileExplorer')
@@ -26,13 +28,18 @@ const nodes: FileNode[] = [
   { name: 'b.txt', path: 'b.txt', type: 'file' },
 ]
 const onFileRenamed = vi.fn()
+const onSelectFile = vi.fn()
+let view: ReturnType<typeof render>
+const explorer = (worktree: string) => (
+  <FileExplorer projectName="p" projectPath="/p" worktree={worktree} tree={nodes} gitMap={new Map()} gitFolders={new Set()}
+    selectedFile={null} onSelectFile={onSelectFile} onFocusExplorer={() => {}} onFileRenamed={onFileRenamed} />
+)
 
 beforeEach(() => {
   vi.resetAllMocks()
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 400))
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
-  render(<FileExplorer projectName="p" projectPath="/p" tree={nodes} gitMap={new Map()} gitFolders={new Set()}
-    selectedFile={null} onSelectFile={() => {}} onFocusExplorer={() => {}} onFileRenamed={onFileRenamed} />)
+  view = render(explorer('/wt/a'))
 })
 
 describe('open tabs after a rename or a move', () => {
@@ -51,8 +58,25 @@ describe('open tabs after a rename or a move', () => {
 
   it('retargets them when it worked', async () => {
     await rename()
-    expect(onFileRenamed).toHaveBeenLastCalledWith('a.txt', 'b.txt')
+    expect(onFileRenamed).toHaveBeenLastCalledWith('a.txt', 'b.txt', '/wt/a')
     await move()
-    expect(onFileRenamed).toHaveBeenLastCalledWith('a.txt', 'dir/a.txt')
+    expect(onFileRenamed).toHaveBeenLastCalledWith('a.txt', 'dir/a.txt', '/wt/a')
   })
+})
+
+it('a new file opens only while its worktree is on screen', async () => {
+  const create = async (name: string, during: () => void) => {
+    let answer = () => {}
+    vi.mocked(createFile).mockReturnValue(new Promise(resolve => { answer = () => resolve() }))
+    let id = ''
+    act(() => { id = tree.onCreate({ parentId: null, type: 'leaf' }).path })
+    let done: Promise<void>
+    act(() => { done = tree.onRename({ id, name }) })
+    during()
+    await act(async () => { answer(); await done })
+  }
+  await create('here.txt', () => {})
+  expect(onSelectFile).toHaveBeenLastCalledWith('here.txt')
+  await create('there.txt', () => view.rerender(explorer('/wt/b')))
+  expect(onSelectFile).toHaveBeenCalledTimes(1)
 })

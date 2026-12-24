@@ -1,4 +1,4 @@
-import { useCallback, useRef, useEffect, useMemo } from 'react'
+import { useCallback, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import {
   type PersistedDraftsByWorktree, type PersistedDraftEntry, type FileState, type LayoutNode,
   isFileTab, parseDiffTab,
@@ -272,17 +272,29 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     acceptDisk(path)
   }, [acceptDisk])
 
-  /** Retarget tabs and file state when a file/dir is renamed or moved */
-  const retargetPaths = useCallback((oldPath: string, newPath: string) => {
-    retargetLayoutPaths(oldPath, newPath)
-    retargetFile(oldPath, newPath)
-  }, [retargetLayoutPaths, retargetFile])
+  // The worktree on screen, for an answer of the server that comes after a switch. The
+  // tabs show the files of that worktree only.
+  const worktreeRef = useRef(worktree)
+  useLayoutEffect(() => { worktreeRef.current = worktree })
+  const onScreen = useCallback((wt: string | null) => (worktreeRef.current ?? null) === wt, [])
 
-  /** Close tabs and remove file state when a file/dir is deleted */
-  const onDeletePath = useCallback((path: string) => {
+  /** Retarget tabs and file state when a file/dir is renamed or moved in `wt`. Returns
+   *  whether that worktree is on screen. */
+  const retargetPaths = useCallback((oldPath: string, newPath: string, wt: string | null): boolean => {
+    retargetFile(oldPath, newPath, wt)
+    if (!onScreen(wt)) return false
+    retargetLayoutPaths(oldPath, newPath)
+    return true
+  }, [retargetLayoutPaths, retargetFile, onScreen])
+
+  /** Close tabs and remove file state when a file/dir is deleted in `wt`. Returns
+   *  whether that worktree is on screen. */
+  const onDeletePath = useCallback((path: string, wt: string | null): boolean => {
+    removeFilesUnder(path, wt)
+    if (!onScreen(wt)) return false
     closeTabsUnder(path)
-    removeFilesUnder(path)
-  }, [closeTabsUnder, removeFilesUnder])
+    return true
+  }, [closeTabsUnder, removeFilesUnder, onScreen])
 
   // Bind the active terminal to a session (compat for the legacy setActiveSession).
   const setActiveSession = useCallback((name: string) => {

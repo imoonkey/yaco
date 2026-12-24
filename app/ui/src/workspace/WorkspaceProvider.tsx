@@ -619,8 +619,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     void revealParents(path)
   }, [splitGroup, openFileInGroup, revealParents, resolveTarget, setMobilePane])
 
-  const retargetPaths = useCallback((oldPath: string, newPath: string) => {
-    retargetTabPaths(oldPath, newPath)
+  const retargetPaths = useCallback((oldPath: string, newPath: string, wt: string | null) => {
+    if (!retargetTabPaths(oldPath, newPath, wt)) return
     setSelectedFilePath(prev => {
       if (prev === oldPath) return newPath
       if (prev && prev.startsWith(oldPath + '/')) return newPath + prev.slice(oldPath.length)
@@ -628,8 +628,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     })
   }, [retargetTabPaths])
 
-  const deletePath = useCallback((path: string) => {
-    onDeletePath(path)
+  const deletePath = useCallback((path: string, wt: string | null) => {
+    if (!onDeletePath(path, wt)) return
     setSelectedFilePath(prev => {
       if (prev === path || (prev && prev.startsWith(path + '/'))) return null
       return prev

@@ -300,9 +300,10 @@ export function useFileState(
     })
   }, [setActiveFiles])
 
-  /** Retarget file state from oldPath to newPath (rename/move) */
-  const retargetFile = useCallback((oldPath: string, newPath: string) => {
-    setActiveFiles(prev => {
+  /** Retarget file state from oldPath to newPath (rename/move) in the worktree of the
+   *  rename, which can be in the background when the answer comes. */
+  const retargetFile = useCallback((oldPath: string, newPath: string, wt: string | null) => {
+    setFilesIn(wt ?? projectPath, prev => {
       const next = { ...prev }
       let changed = false
       for (const key of Object.keys(prev)) {
@@ -319,11 +320,11 @@ export function useFileState(
       }
       return changed ? next : prev
     })
-  }, [setActiveFiles])
+  }, [setFilesIn, projectPath])
 
-  /** Remove file state for a path and all children (delete) */
-  const removeFilesUnder = useCallback((path: string) => {
-    setActiveFiles(prev => {
+  /** Remove file state for a path and all children (delete) in the worktree of the delete */
+  const removeFilesUnder = useCallback((path: string, wt: string | null) => {
+    setFilesIn(wt ?? projectPath, prev => {
       const next = { ...prev }
       let changed = false
       for (const key of Object.keys(prev)) {
@@ -334,7 +335,7 @@ export function useFileState(
       }
       return changed ? next : prev
     })
-  }, [setActiveFiles])
+  }, [setFilesIn, projectPath])
 
   const updateDraft = useCallback((path: string, draft: string) => {
     setActiveFiles(prev => {
