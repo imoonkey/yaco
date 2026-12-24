@@ -515,7 +515,8 @@ export async function renameAgentSession(oldHandle: string, newHandle: string): 
 function spawnOutput(cmd: string, args: string[], timeoutMs: number, input = ''): Promise<string> {
   return new Promise((resolve, reject) => {
     const proc = spawn(cmd, args, {
-      env: buildChildProcessEnv(),
+      // What the app sends is from its user, also when an agent started this server.
+      env: { ...buildChildProcessEnv(), YACO_AGENT_SPAWNED_BY: 'user:web' },
     })
     let out = ''
     let err = ''

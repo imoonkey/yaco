@@ -37,7 +37,7 @@ const show = (text: string) => writeFileSync(at("screen"), text);
 const showAfter = (event: "paste" | `paste-${number}` | "capture", text: string) => writeFileSync(at(`screen-after-${event}`), text);
 
 const STATE: SessionState = {
-  handle: "worker", provider: "claude", sessionPath: "/tmp/guarded-input", pid: 1, sessionId: "s",
+  handle: "worker", provider: "claude", sessionPath: "/tmp/guarded-input", pid: 0, sessionId: "s",
   status: "processing", createdAt: "2026-12-23T00:00:00.000Z",
 };
 
@@ -260,6 +260,48 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
     }
     expect(readState("worker")?.createdAt).toBe("2026-12-24T00:00:00.000Z");
     expect(recorded("keys")).toEqual([]);
+  });
+
+  describe("from another agent", () => {
+    const from = (name: string) => writeState({ ...STATE, handle: name, pid: process.pid, sessionId: name });
+    beforeEach(() => { show(box); from("w-1"); });
+
+    it("names the sender", async () => {
+      await sendExclusive("worker", "Done.\nSee /r/report.md");
+      expect(recorded("pasted").join("\n").replace(/\n+/g, "\n")).toBe('<yaco-message from="w-1">\nDone.\nSee /r/report.md\n</yaco-message>');
+      expect(recorded("keys").at(-1)).toBe("Enter");
+    });
+
+    it.each(["/compact keep the plan", "/clear"])("leaves the command %s as it is", async (command) => {
+      await sendExclusive("worker", command);
+      expect(recorded("pasted")).toEqual([command]);
+    });
+
+    it("marks a text that starts with a path", async () => {
+      await sendExclusive("worker", "/r/report.md is ready");
+      expect(recorded("pasted")[0]).toBe('<yaco-message from="w-1">');
+    });
+
+    it("does not mark what the app sends", async () => {
+      vi.stubEnv("YACO_AGENT_SPAWNED_BY", "user:web");
+      await sendExclusive("worker", "one");
+      expect(recorded("pasted")).toEqual(["one"]);
+    });
+
+    it("answers the dialog of its own child, without a mark", async () => {
+      show(dialog);
+      writeState({ ...state, status: "blocked", blockReason: "question", parentSession: "w-1" });
+      await sendExclusive("worker", "2");
+      expect(recorded("pasted")).toEqual(["2"]);
+    });
+
+    it.each([undefined, "w-2"])("does not reach the dialog of a session whose parent is %s", async (parentSession) => {
+      show(dialog);
+      writeState({ ...state, status: "blocked", blockReason: "question", ...(parentSession && { parentSession }) });
+      await expect(sendExclusive("worker", "Done.")).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual([]);
+      expect(readState("worker")?.status).toBe("blocked");
+    });
   });
 
   it("types when the box is open", async () => {
