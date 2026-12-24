@@ -440,16 +440,26 @@ describe("autosave of the live login", () => {
     expect(readJson(profile(w, "codex", "me"))).toEqual(codexAuth("me"));
   });
 
-  it("reports a held lock beside the quota and changes nothing", () => {
-    const w = codexWorld();
-    login(w, codexAuth("me", 2));
-    writeFileSync(join(w.store, "codex", ".live.lock"), String(process.pid));
-    const r = usage(w, ["codex"]);
-    expect(r.status).toBe(0);
-    expect(r.data[0].windows).toHaveLength(1);
-    expect(r.data[0].saveError.code).toBe("LOCK");
-    expect(readJson(profile(w, "codex", "me"))).toEqual(codexAuth("me"));
-  });
+  for (const [owner, pid, ageMs, message] of [
+    ["an operation that runs", process.pid, 0, undefined],
+    ["a process that has it for too long", process.pid, 600_000, /in use by process \d+ since .*retry/],
+    ["a dead process", 2147483646, 0, /remove the lock file/],
+  ] as const) {
+    it(`a lock of ${owner}: changes nothing, and ${message ? "the entry says why" : "leaves the save to the next read"}`, () => {
+      const w = codexWorld();
+      login(w, codexAuth("me", 2));
+      const lock = join(w.store, "codex", ".live.lock");
+      writeFileSync(lock, String(pid));
+      const then = new Date(Date.now() - ageMs);
+      utimesSync(lock, then, then);
+      const r = usage(w, ["codex"]);
+      expect(r.status).toBe(0);
+      expect(r.data[0].windows).toHaveLength(1);
+      if (message) expect(r.data[0].saveError).toEqual({ code: "LOCK", message: expect.stringMatching(message) });
+      else expect(r.data[0].saveError).toBeUndefined();
+      expect(readJson(profile(w, "codex", "me"))).toEqual(codexAuth("me"));
+    });
+  }
 
   it("never saves the claude tokens of one account under another", () => {
     const w = makeWorld();
