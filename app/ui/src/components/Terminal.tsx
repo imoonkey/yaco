@@ -93,6 +93,8 @@ const WS_PRESSURE_INITIAL_MS = 5000
 const WS_PRESSURE_MAX_MS = 60000
 const WS_PRESSURE_CLOSE_CODE = 4002
 const HELD_KEY_MS = 2000
+/** How long a socket has to answer after the return to the page. */
+const SOCKET_ANSWER_MS = 5000
 /** The server refuses a larger text paste (`MAX_TERMINAL_TEXT_PASTE_BYTES`). */
 const MAX_PASTE_BYTES = 1_000_000
 const TERMINAL_SCROLLBACK_ROWS = 0
@@ -611,6 +613,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     let firstConnect = true
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null
     let stableTimer: ReturnType<typeof setTimeout> | null = null
+    let answerTimer: ReturnType<typeof setTimeout> | undefined
     let failCount = 0
     // Tries that no server answered. They end no session, so they have no limit.
     let outageCount = 0
@@ -665,6 +668,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
 
       ws.onmessage = (event) => {
         if (disposed) return
+        // Only the answer to a `resize` is empty. Output can be from before a sleep.
+        if (event.data === '' && wsRef.current === ws) clearTimeout(answerTimer)
         if (!attachedRef.current && wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
           attachedRef.current = true
           for (const { type, data, at } of heldInputRef.current.splice(0)) {
@@ -729,9 +734,16 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       if (ws?.readyState === WebSocket.CONNECTING) return
       if (ws?.readyState === WebSocket.OPEN) {
         // The server drops a client that sleeps, and the close can be lost on the way:
-        // this socket is then dead but looks open. A write makes the network answer,
-        // and `onclose` reconnects.
+        // this socket is then dead but looks open. A live server answers a `resize`.
+        // Input waits for a sign of life, so that a paste is not lost.
+        attachedRef.current = false
         ws.send(JSON.stringify({ type: 'resize', cols: term!.cols, rows: term!.rows }))
+        clearTimeout(answerTimer)
+        answerTimer = setTimeout(() => {
+          if (document.hidden || wsRef.current !== ws || ws.readyState !== WebSocket.OPEN) return
+          ws.close()
+          createWs()
+        }, SOCKET_ANSWER_MS)
         return
       }
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
@@ -758,6 +770,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       document.removeEventListener('visibilitychange', handleVisibility)
       if (reconnectTimer) clearTimeout(reconnectTimer)
       if (stableTimer) clearTimeout(stableTimer)
+      clearTimeout(answerTimer)
       const ws = wsRef.current
       if (ws) {
         ws.onopen = null

@@ -599,6 +599,36 @@ describe('Terminal in a page that was in the background', () => {
     expect(wsSends.map(s => JSON.parse(s).type)).toEqual(['resize'])
     expect(wsInstances).toHaveLength(1)
   })
+
+  it('replaces a socket that does not answer that write, and sends the paste of the meantime there', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" sendTextKey={0} />)
+    vi.advanceTimersByTime(0)
+    setHidden(true)
+    setHidden(false)
+    wsInstances[0].onmessage?.({ data: 'output from before the sleep' } as MessageEvent)
+    setHidden(true)
+    setHidden(false)
+    rerender(<Terminal sessionName="session-a" sendTextKey={1} sendText="paste" />)
+    vi.advanceTimersByTime(4_999)
+    expect(wsInstances).toHaveLength(1)
+    expect(wsSends.some(s => s.includes('paste'))).toBe(false)
+    vi.advanceTimersByTime(1)
+    expect(wsInstances).toHaveLength(2)
+    vi.advanceTimersByTime(1)
+    expect(wsSends.filter(s => s.includes('paste'))).toHaveLength(1)
+  })
+
+  it('keeps a socket that answers', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    vi.advanceTimersByTime(0)
+    setHidden(true)
+    setHidden(false)
+    wsInstances[0].onmessage?.({ data: '' } as MessageEvent)
+    vi.advanceTimersByTime(30_000)
+    expect(wsInstances).toHaveLength(1)
+  })
 })
 
 describe('Terminal that becomes visible while the user types elsewhere', () => {
