@@ -82,6 +82,8 @@ export interface AttentionSnapshot {
   badgesBySession: Record<string, AttentionBadge>
   /** Global bell badge = total actionable across all projects. */
   global: AttentionBadge
+  /** Open questions that another block of their session hides. They come back after it. */
+  hidden: string[]
 }
 
 // ── Pure inputs ─────────────────────────────────────────────────────────────
@@ -97,6 +99,11 @@ export interface LiveSession {
   idleReason?: 'interrupted'
   spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
   parentSession?: string
+  /** Set when the session is `blocked` only for the user: it asked, and goes on with the
+   *  work that it began then. */
+  workingSince?: string
+  /** When it asked the question that this block hides. */
+  askedAt?: string
   /** Transient line-2 content for the current attention state (CLI-captured). */
   notice?: string
 }
@@ -160,6 +167,10 @@ export function sessionGenerationId(
 ): string {
   return `${type}:${project}::${sessionName}:${statusEnteredAt}`
 }
+
+/** The open questions that another block hides, as the generations they had and will have. */
+export const hiddenQuestions = (sessions: LiveSession[]): string[] =>
+  sessions.flatMap((s) => (s.askedAt ? [sessionGenerationId('session_blocked', s.project, s.name, s.askedAt)] : []))
 
 export function taskGenerationId(
   type: 'task_done' | 'task_blocked',
@@ -405,7 +416,8 @@ function ownerDisposition(
   const enteredMs = Date.parse(session.statusEnteredAt ?? '')
   const fresh =
     Number.isFinite(enteredMs) && enteredMs <= nowMs && nowMs - enteredMs < GRACE_MS // future-dated/unparseable ⇒ not fresh
-  if (parent.status === 'processing' && fresh) return 'SUPPRESS'
+  const works = parent.status === 'processing' || parent.workingSince !== undefined
+  if (works && fresh) return 'SUPPRESS'
   return 'SURFACE' // parent gone / idle / starting / grace-expired / future-dated / unparseable
 }
 
@@ -746,7 +758,7 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
     buildParentMap(input.sessions),
   )
 
-  return { needsYou, ready, recent, badgesByProject, badgesBySession, global }
+  return { needsYou, ready, recent, badgesByProject, badgesBySession, global, hidden: hiddenQuestions(input.sessions) }
 }
 
 /** Convenience for the engine's boot reconciliation: the set of currently-open

@@ -57,9 +57,16 @@ export interface SessionState {
   pastTurns?: string[];
 }
 
+export interface SessionQuestion {
+  text: string;
+  at: string;
+}
+
 export interface SessionTurn {
   id: string;
   startedAt: string;
+  /** What the agent asked while it goes on with its work, until the user says something. */
+  question?: SessionQuestion;
 }
 
 /** SessionState extended with runtime-only status values (never persisted). */

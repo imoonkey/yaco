@@ -10,6 +10,7 @@ import {
   startOscColorQueryResponder,
 } from "../../lib/core/agent/tmux.ts";
 import { getProvider } from "../../lib/core/agent/providers/index.ts";
+import { stripNameFlag } from "../../lib/core/agent/providers/args.ts";
 import { isIdle } from "../../lib/core/agent/providers/idle.ts";
 import { isInputEmpty } from "../../lib/core/agent/providers/input-box.ts";
 import type { StartupInterstitial, TuiProvider } from "../../lib/core/agent/providers/types.ts";
@@ -46,6 +47,10 @@ import { sleepSync } from "../../lib/core/sleep.ts";
 const READY_TIMEOUT_MS = 30000;
 const POLL_MS = 500;
 const STABLE_IDLE_MS = 1000;
+/** The same for a start with a prompt. Codex shows an empty composer before it runs that,
+ *  and holds what is typed there until the turn is over. The hook of the turn comes long
+ *  before this. */
+const PROMPT_IDLE_MS = 10_000;
 const SID_POLL_TIMEOUT_MS = 3000;
 const SID_POLL_MS = 200;
 
@@ -150,11 +155,12 @@ interface StartupPane {
 }
 
 /** Poll until the status settles, or the screen stays settled for
- *  STABLE_IDLE_MS, answering startup dialogs on the way. False when the session is gone, a dialog blocks it, or time runs out. */
+ *  `stableMs`, answering startup dialogs on the way. False when the session is gone, a dialog blocks it, or time runs out. */
 function pollStartup(
   { handle, prov, sessionPath, createdAt, handled }: StartupPane,
   statusSettled: (status: SessionState["status"]) => boolean,
   screenSettled: (output: string) => boolean,
+  stableMs = STABLE_IDLE_MS,
 ): boolean {
   const start = Date.now();
   let settledSince: number | null = null;
@@ -176,7 +182,7 @@ function pollStartup(
       if (outcome === "blocked") return false;
       if (outcome === "none" && screenSettled(output)) {
         settledSince ??= Date.now();
-        if (Date.now() - settledSince >= STABLE_IDLE_MS) return true;
+        if (Date.now() - settledSince >= stableMs) return true;
       } else {
         settledSince = null;
       }
@@ -190,11 +196,12 @@ function pollStartup(
 
 /** Hook-first ready detection. Hook is the source of truth for status; screen is fallback
  *  for adapter-declared startup interstitials and for hook-less / hook-broken scenarios. */
-function waitForReady(pane: StartupPane): boolean {
+function waitForReady(pane: StartupPane, stableMs: number): boolean {
   return pollStartup(
     pane,
     (status) => status !== "starting",
     (output) => isIdle(output),
+    stableMs,
   );
 }
 
@@ -312,6 +319,11 @@ export function stripResume(args: string[]): string[] {
   return result;
 }
 
+
+/** An argument that is neither a flag nor the value of one. */
+export function hasPrompt(args: readonly string[], valueFlags: readonly string[]): boolean {
+  return args.some((arg, i) => !arg.startsWith("-") && !valueFlags.includes(args[i - 1] ?? ""));
+}
 
 /** Submit the adapter's post-start inputs. False when the provider did not take
  *  one, so the session is not ready for a message. */
@@ -492,7 +504,8 @@ export function start(provider: string, passthroughArgs: string[] | string, name
   }
 
   const pane: StartupPane = { handle: resolvedName, prov, sessionPath: cwd, createdAt, handled: new Set() };
-  const ready = waitForReady(pane) && submitPostStartInputs(pane, postStartInputs);
+  const typesOverPrompt = postStartInputs.length > 0 && hasPrompt(stripNameFlag(stripResume(args)), prov.command.valueFlags ?? []);
+  const ready = waitForReady(pane, typesOverPrompt ? PROMPT_IDLE_MS : STABLE_IDLE_MS) && submitPostStartInputs(pane, postStartInputs);
 
   // Resolve sessionId — skip polling if already known from --resume
   let sessionId = resumeId ?? "";

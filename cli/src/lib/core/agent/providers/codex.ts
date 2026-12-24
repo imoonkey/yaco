@@ -20,6 +20,13 @@ const PERMISSION_FLAGS = [
   "--sandbox",
 ] as const;
 
+/** The flags that take the next argument as their value. */
+const VALUE_FLAGS = [
+  "-c", "--config", "--enable", "--disable", "--remote", "--remote-auth-token-env", "--env", "-i", "--image",
+  "-m", "--model", "--local-provider", "-p", "--profile", "-s", "--sandbox", "-C", "--cd", "--add-dir",
+  "-a", "--ask-for-approval",
+] as const;
+
 // Codex needs truecolor advertised so its TUI renders correctly in headless tmux.
 const LAUNCH_ENV: Record<string, string> = { COLORTERM: "truecolor" };
 
@@ -45,6 +52,7 @@ export const codexProvider: TuiProvider = {
 
   command: {
     permissionFlags: PERMISSION_FLAGS,
+    valueFlags: VALUE_FLAGS,
 
     build(args: string[]): string {
       const parts: string[] = ["env", ...envPrefix(LAUNCH_ENV), "codex", "-c", "features.hooks=true"];

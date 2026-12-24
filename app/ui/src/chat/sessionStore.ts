@@ -37,6 +37,9 @@ export interface PromptChoice {
   text: string
 }
 
+export const NO_CHOICE: PromptChoice = { options: [], other: false, text: '' }
+export const isComplete = ({ options, other, text }: PromptChoice) => (other ? text.trim() !== '' : options.length > 0)
+
 const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, imagesUnsaved: false, sent: [], page: null, stoppedAt: null, stopping: false, held: null, choices: {}, unsureAnswer: null }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()

@@ -7,6 +7,7 @@ import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { writeTextToClipboard } from '../lib/clipboard'
+import { AsyncQuestion } from './AsyncQuestion'
 import { chatMarkdown } from './chatMarkdown'
 import { formatDuration } from './duration'
 import type { ChatPlace, FileRef } from './filePaths'
@@ -15,7 +16,7 @@ import type { LiveText } from './live'
 import { MarkdownText } from './MarkdownText'
 import { NoticeText } from './NoticeText'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { isCommand, lastFolder, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
+import { isCommand, lastFolder, openQuestion, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
 import { UserText } from './UserText'
 import { WorkingLine, type Work } from './WorkingLine'
 
@@ -25,6 +26,7 @@ const BOTTOM_PX = 32
 const OLDER_MARGIN = '800px 0px 0px 0px'
 
 export interface MessageListProps {
+  handle: string
   page: ChatPage
   sent: SentMessage[]
   /** The reply that is written now and is not in `page`. */
@@ -44,17 +46,22 @@ export interface MessageListProps {
   /** The start of what is loaded is near: older pages are wanted while this holds. */
   onNearStart: (near: boolean) => void
   onDismiss: (id: number) => void
+  /** Sends the answer to a question. Null while no message can go out. */
+  onAnswer: ((text: string) => void) | null
 }
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of
  *  one content. */
-export function MessageList({ page, sent, preview, busy, turnOpen, work, running, place, onOpenFile, onNearStart, onDismiss }: MessageListProps) {
+export function MessageList({ handle, page, sent, preview, busy, turnOpen, work, running, place, onOpenFile, onNearStart, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const [frozen, setFrozen] = useState<FrozenTail | null>(null)
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set())
   const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
   const blocks = useMemo(() => toBlocks(tail.items), [tail.items])
+  // It stays in what the user reads, but an answer that is not shown yet closes it.
+  const asked = useMemo(() => openQuestion(tail.items), [tail.items])
+  const stillOpen = useMemo(() => asked !== null && openQuestion(page.items)?.key === asked.key, [asked, page.items])
   const hasOlder = page.start > 0
   const renderIn = useMemo(() => rendererByFolder(place), [place])
   const pendingFrom = turnOpen ? openTurnStart(page.items) : Infinity
@@ -115,7 +122,12 @@ export function MessageList({ page, sent, preview, busy, turnOpen, work, running
             <div key={block.key} className="chat-block" data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}>
               {block.kind === 'tools'
                 ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
-                : <Message item={block.item} render={renderIn(block.item.folder)} open={openRows.has(block.key)} onToggle={setRows} />}
+                // A form for several questions has all of the text.
+                : (asked?.key !== block.key || asked.questions.length === 1)
+                  && <Message item={block.item} render={renderIn(block.item.folder)} open={openRows.has(block.key)} onToggle={setRows} />}
+              {asked?.key === block.key && (
+                <AsyncQuestion handle={handle} id={`${page.logId} ${asked.key}`} questions={asked.questions} onAnswer={stillOpen ? onAnswer : null} />
+              )}
             </div>
           ))}
           {/* As its record will be drawn, so that the change to it moves nothing. */}

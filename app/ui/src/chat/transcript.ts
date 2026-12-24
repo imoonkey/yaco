@@ -11,13 +11,21 @@ export type ToolAction = 'run' | 'edit' | 'read' | 'other'
  *  `branch` says only that. `folder` is where the agent worked, relative to the folder of
  *  the session; absent for that one, null when nobody knows. */
 export type ChatItem = { key: string; ts: string | null; leaves?: number; folder?: string | null } & (
-  | { kind: 'user' | 'assistant' | 'notice' | 'recap' | 'info'; text: string }
+  | { kind: 'user' | 'notice' | 'recap'; text: string }
+  | { kind: 'assistant'; text: string; questions?: AskedQuestion[]; callId?: string }
+  /** `answers`: the `callId` of the questions that this reply in the terminal ends. */
+  | { kind: 'info'; text: string; answers?: string[] }
   | { kind: 'thought'; text: string }
   | { kind: 'interrupted' | 'branch' }
   | { kind: 'turn_end'; durationMs: number }
   | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; input: string; path?: string }
   | { kind: 'tool_result'; callId: string; text: string; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
 )
+/** A question that does not stop the agent. With no options it wants free text. */
+export interface AskedQuestion {
+  title: string
+  options: string[]
+}
 /** Lines with their signs under headings. The counts are of the whole change, the text
  *  can miss its middle. */
 export interface Diff {
@@ -69,6 +77,16 @@ export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10
 const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end' && item.kind !== 'branch'
 
 export const lastEvent = (page: ChatPage): ChatItem | undefined => page.items.findLast(isEvent)
+
+/** The newest message with questions that nothing answers yet: neither a message of the user
+ *  nor a reply in the terminal, which can also be to an older question. It outlives its turn,
+ *  because the agent takes a late answer too, but not a Stop. */
+export function openQuestion(items: ChatItem[]): (ChatItem & { questions: AskedQuestion[] }) | null {
+  const last = items.findLast(item => item.kind === 'user' || item.kind === 'interrupted' || (item.kind === 'assistant' && item.questions))
+  if (last?.kind !== 'assistant') return null
+  const isAnswered = items.some(item => item.kind === 'info' && item.answers?.includes(last.callId!))
+  return isAnswered ? null : { ...last, questions: last.questions! }
+}
 
 /** Where the turn that is under way can start: after the last one that ended. */
 export const openTurnStart = (items: ChatItem[]): number => {

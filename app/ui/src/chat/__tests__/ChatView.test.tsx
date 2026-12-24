@@ -1342,3 +1342,104 @@ describe('images', () => {
     expect(input().value).toBe('look')
   })
 })
+
+describe('a question that does not stop the agent', () => {
+  const ask = (offset: number, ...questions: { title: string; options: string[] }[]) =>
+    item(offset, { kind: 'assistant', text: 'the question', questions })
+  const FRUIT = { title: 'Which fruit?', options: ['Apple', 'Banana'] }
+  const add = (...items: ChatItem[]) => { log = { ...log, items: [...log.items, ...items], end: log.end + 100 }; signal('a-1') }
+  const open = async (...questions: { title: string; options: string[] }[]) => {
+    log = { ...log, items: [user(0, 'hello'), ask(5, ...questions)] }
+    const view = mount({ status: 'processing', provider: 'codex' })
+    await tick()
+    return view
+  }
+
+  it('a double tap sends the label once; the draft stays, and the logged answer removes the choices', async () => {
+    api.sendToSession.mockResolvedValue(undefined)
+    await open(FRUIT)
+    type('my draft')
+    const banana = button('Banana')
+    fireEvent.click(banana)
+    fireEvent.click(banana)
+    expect(api.sendToSession.mock.calls).toEqual([['a-1', 'Banana', []]])
+    await tick()
+    fireEvent.click(banana) // On its way, but not logged yet.
+    expect(api.sendToSession).toHaveBeenCalledTimes(1)
+    expect(input().value).toBe('my draft')
+    add(user(20, 'Banana'))
+    await tick()
+    expect(screen.queryByTestId('chat-choices')).toBeNull()
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
+
+  it('a refused answer leaves the draft alone and can be tapped again', async () => {
+    api.sendToSession.mockRejectedValue(new ApiError(409, { error: 'busy' }))
+    await open(FRUIT)
+    fireEvent.click(button('Banana'))
+    await tick()
+    expect(screen.getByRole('alert').textContent).toBe('Not sent: busy')
+    expect(input().value).toBe('')
+    expect(button('Banana').disabled).toBe(false)
+  })
+
+  it.each([
+    ['/compact', '> Which\n> fruit?\nAnswer: /compact'],
+    [' !rm x', '> Which\n> fruit?\nAnswer:  !rm x'],
+    ['file:///tmp/chart%2Epng', '> Which\n> fruit?\nAnswer: file:///tmp/chart%2Epng'],
+    ["'/tmp/a.png' ", "> Which\n> fruit?\nAnswer: '/tmp/a.png' "],
+    ['out/chart.PNG', '> Which\n> fruit?\nAnswer: out/chart.PNG'],
+    ['A\n/tmp/a.png\nB', '> Which\n> fruit?\nAnswer: A\nAnswer: /tmp/a.png\nAnswer: B'],
+    [`${'x'.repeat(500)}/tmp/a.png`, `> Which\n> fruit?\nAnswer: ${'x'.repeat(400)}\nAnswer: ${'x'.repeat(100)}/tmp/a.png`],
+    ['a\u001b[201~b', 'a\\u001b[201~b'],
+  ])('the option %j cannot act as a command or a key', async (option, sent) => {
+    api.sendToSession.mockResolvedValue(undefined)
+    await open({ title: 'Which\nfruit?', options: [option] })
+    fireEvent.click(screen.getByTestId('chat-choices').querySelector('button')!)
+    expect(api.sendToSession.mock.calls).toEqual([['a-1', sent, []]])
+  })
+
+  it('an answer that possibly arrived says so, until the log settles it', async () => {
+    api.sendToSession.mockRejectedValue(new Error('timeout'))
+    await open(FRUIT)
+    fireEvent.click(button('Banana'))
+    await tick()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByTestId('chat-sent').textContent).toContain('Not confirmed')
+    expect(button('Banana').disabled).toBe(true)
+    add(user(20, 'Banana'))
+    await tick()
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
+
+  it('takes no answer while the log cannot be read', async () => {
+    await open(FRUIT)
+    api.fetchChatPage.mockRejectedValue(new Error('offline'))
+    signal('a-1')
+    await tick()
+    expect(button('Banana').disabled).toBe(true)
+  })
+
+  it('takes no answer while a dialog is open', async () => {
+    const { update } = await open(FRUIT)
+    update({ status: 'blocked', blockReason: 'permission' })
+    expect(button('Banana').disabled).toBe(true)
+  })
+
+  it('free text only: nothing but the composer', async () => {
+    await open({ title: 'Name?', options: [] })
+    expect(screen.queryByTestId('chat-choices')).toBeNull()
+  })
+
+  it('several questions go out as one message, when each has an answer', async () => {
+    api.sendToSession.mockResolvedValue(undefined)
+    await open(FRUIT, { title: 'Which\ncolour?', options: ['Red'] }, { title: 'Name?', options: [] })
+    const sendAll = () => button('Send answers')
+    fireEvent.click(screen.getByRole('radio', { name: 'Banana' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your own answer: Which\ncolour?' }), { target: { value: 'pink' } })
+    expect(sendAll().disabled).toBe(true)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your own answer: Name?' }), { target: { value: ' Bo ' } })
+    fireEvent.click(sendAll())
+    expect(api.sendToSession.mock.calls).toEqual([['a-1', '> Which fruit?\nAnswer: Banana\n\n> Which\n> colour?\nAnswer: pink\n\n> Name?\nAnswer: Bo', []]])
+  })
+})

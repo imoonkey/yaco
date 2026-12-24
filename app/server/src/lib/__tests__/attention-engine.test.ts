@@ -183,6 +183,19 @@ describe('engine — change-driven edge detection', () => {
     expect(state.lastSnapshot?.ready.some((i) => i.type === 'session_idle')).toBe(true)
   })
 
+  it('counts the work before a question that the engine saw first', async () => {
+    const { state, engine } = harness()
+    await engine.start()
+    const asked = state.nowMs
+    state.sessions = [sess({ name: 'w', status: 'blocked', blockReason: 'question', statusEnteredAt: ISO(asked), workingSince: ISO(asked - 60_000), spawnedBy: 'user:web' })]
+    await engine.recompute()
+    const idleAt = asked + MIN_PROCESSING_MS - 500
+    state.sessions = [sess({ name: 'w', status: 'idle', statusEnteredAt: ISO(idleAt), spawnedBy: 'user:web' })]
+    state.nowMs = idleAt + EDGE_DEBOUNCE_MS
+    await engine.recompute()
+    expect((state.events.get('proj') ?? []).map((e) => e.kind)).toContain('session_idle')
+  })
+
   it('interrupt-derived idle produces no live session_idle edge', async () => {
     const { state, engine } = harness()
     await engine.start()
@@ -383,6 +396,22 @@ describe('engine — dismissedActGen tombstone store is pruned to live rawAct', 
     await engine.recompute()
     expect(state.dismissedActGen.has(genA)).toBe(false)
     expect(state.dismissedActGen.has(genB)).toBe(true)
+  })
+
+  it('a dismissed question stays dismissed after a permission that hid it', async () => {
+    const { state, engine } = harness()
+    const asked = ISO(state.nowMs)
+    const question = sess({ name: 'w', status: 'blocked', blockReason: 'question', statusEnteredAt: asked, workingSince: asked })
+    state.dismissedActGen.add(`session_blocked:proj::w:${asked}`)
+    state.sessions = [question]
+    await engine.start()
+    state.sessions = [sess({ name: 'w', status: 'blocked', blockReason: 'permission', statusEnteredAt: ISO(state.nowMs + 1_000), askedAt: asked })]
+    await engine.recompute()
+    expect(state.lastSnapshot?.needsYou).toMatchObject([{ title: 'Needs approval' }])
+    expect(state.lastSnapshot?.hidden).toEqual([`session_blocked:proj::w:${asked}`])
+    state.sessions = [question]
+    await engine.recompute()
+    expect(state.lastSnapshot?.needsYou).toEqual([])
   })
 
   it('a concurrent /dismiss add (still-live) survives a prune that drops a dead id', async () => {

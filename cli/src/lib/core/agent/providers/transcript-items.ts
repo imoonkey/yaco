@@ -19,8 +19,18 @@ export type ToolAction = "run" | "edit" | "read" | "other";
  *  conversation: it starts, ends and answers nothing. */
 type TextKind = "user" | "assistant" | "notice" | "recap" | "thought" | "info";
 
+/** A question that does not stop the agent: any message of the user answers it. */
+export interface AsyncQuestion {
+  title: string;
+  options: string[];
+}
+
 export type ChatContent =
-  | { kind: TextKind; text: string }
+  | { kind: Exclude<TextKind, "assistant" | "info">; text: string }
+  /** `questions` are also in the text. */
+  | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string }
+  /** What the user chose in the terminal. `answers` has the `callId` of the questions. */
+  | { kind: "info"; text: string; answers?: string[] }
   | { kind: "interrupted" }
   /** The turn before it is over, after `durationMs` of work. */
   | { kind: "turn_end"; durationMs: number }
@@ -401,12 +411,13 @@ function codexSubAgent({ kind, agent_path: path }: Json): ChatContent[] {
 
 const QUESTION_REPLY = /^<send_user_message_question_reply>([\s\S]*)<\/send_user_message_question_reply>$/;
 
-/** The answers in `text`, or none when a user typed something that only looks like them. */
-function codexAnswers(text: string): string[] {
+/** The answers in `text`, or none when a user typed something that only looks like them.
+ *  The id of a question is `["request_user_input_async", <call id>, <index>]`. */
+function codexAnswers(text: string): { callId: string; answer: string }[] {
   const json = QUESTION_REPLY.exec(text.trim())?.[1];
   if (json === undefined) return [];
   try {
-    return (JSON.parse(json) as Json[]).map((reply) => required(reply.answer));
+    return (JSON.parse(json) as Json[]).map((reply) => ({ callId: required(JSON.parse(reply.questionItemId)[1]), answer: required(reply.answer) }));
   } catch {
     return [];
   }
@@ -415,8 +426,20 @@ function codexAnswers(text: string): string[] {
 function codexUserText(text: string): ChatContent[] {
   const answers = codexAnswers(text);
   return answers.length > 0
-    ? message("info", answers.map((answer) => `Answered: ${answer}`).join("\n"))
+    ? [{ kind: "info", text: answers.map(({ answer }) => `Answered: ${answer}`).join("\n"), answers: answers.map(({ callId }) => callId) }]
     : message("user", text);
+}
+
+/** The questions of `request_user_input_async`. Null options: only free text. */
+function codexAgentText({ id, content, questions }: Json): ChatContent[] {
+  const text = blockText(content).trim();
+  if (!text || !Array.isArray(questions) || questions.length === 0) return message("assistant", text);
+  return [{
+    kind: "assistant",
+    text,
+    questions: questions.map(({ title, options }) => ({ title: required(title), options: (options ?? []).map(required) })),
+    callId: required(id),
+  }];
 }
 
 function codexMcpCall(item: Json): ChatContent[] {
@@ -449,7 +472,7 @@ function codexItem(item: Json): ChatContent[] {
     case "UserMessage":
       return codexUserText(userText(item.content));
     case "AgentMessage":
-      return message("assistant", blockText(item.content));
+      return codexAgentText(item);
     case "Plan":
       return message("assistant", item.text);
     case "Reasoning":

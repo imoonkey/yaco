@@ -78,6 +78,9 @@ async function readSessions(): Promise<LiveSession[]> {
     spawnedBy: r.spawnedBy,
     parentSession: r.parentSession,
     notice: r.notice,
+    ...(r.question && r.status === 'blocked' && { askedAt: r.question.at }),
+    // It waits for the user although it goes on with its work.
+    ...(r.question && r.status === 'processing' && { status: 'blocked', blockReason: 'question', statusEnteredAt: r.question.at, notice: r.question.text, workingSince: r.statusEnteredAt }),
   }))
 }
 

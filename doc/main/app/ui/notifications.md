@@ -165,6 +165,16 @@ and flowed through the existing session-state read — no app-side `~/.claude` /
 | `Done` / `Blocked` (task) | the task title (`Task.title \|\| id`), set in `readTasks` |
 | `Crashed (exit N)` | — `notice` ignored; the exit code is already in the label |
 
+**A question beside the work.** Codex can ask and go on, so the status stays
+`processing`. The session state then has `turn.question`, and `readSessions` in
+`attention-runtime.ts` gives that session to the engine as `blocked(question)`, entered
+when it asked. The bell, the toast and the push follow from that. A message of the user
+or the end of the turn ends it; an unanswered one is then "Your turn". The status dot
+stays that of a session at work, and as a parent it still owns the blocks of its agents
+(`workingSince`). While a permission hides the question, the snapshot has it in `hidden`: the
+question keeps its dismissal, and its push waits until it is back. An interrupt has no hook, so the item can stay for some seconds after a
+Stop, as the status does.
+
 - **Capture (CLI).** Written in `applyHookEvent` (question/permission — pure) and
   the hook wrapper (idle — impure, reads the provider log). `setStatus`
   clears `notice` on every status/blocked-reason **edge** (the same predicate that

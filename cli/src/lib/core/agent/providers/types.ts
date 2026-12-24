@@ -48,6 +48,8 @@ export interface StartupInterstitial {
 export interface ProviderCommand {
   /** Flags that, when already present, suppress YACO's default permission flag. */
   permissionFlags: readonly string[];
+  /** Flags whose next argument is their value, for a provider with post-start inputs. */
+  valueFlags?: readonly string[];
   /** Assemble the shell command string from already-normalized args. */
   build(args: string[]): string;
   /** Rewrite resume args into the provider's canonical form. */

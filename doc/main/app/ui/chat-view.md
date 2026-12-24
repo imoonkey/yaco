@@ -8,7 +8,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 - Transcript reads (signal and poll), page merge, tool groups, diffs, folds, copy, file paths, scroll behaviour
 - The clock and the running command
 - The row with the model and the context left
-- The composer, the life of a sent message, Stop, the blocked card, the suggested reply
+- The composer, the life of a sent message, Stop, the blocked card, the choices of a question beside the work, the suggested reply
 - The `@`, `/` and `$` pickers and the prompt history
 - The images of a draft and of a sent message
 - Dictation into the draft
@@ -23,7 +23,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `server/src/lib/live-text-lease.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-context.spec.ts`, `ui/tests/e2e/chat-live-text.spec.ts`, `ui/tests/e2e/chat-rewind.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `server/src/lib/live-text-lease.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-async-question.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-context.spec.ts`, `ui/tests/e2e/chat-live-text.spec.ts`, `ui/tests/e2e/chat-rewind.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -190,6 +190,17 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 - Codex goes on without an answer after 2 minutes. In the last one the card says how much time is left. When a narrow terminal cuts that time off, the question needs Terminal.
 - The card is at most 60% of the visible height and scrolls inside; its buttons stay in view. Rows are at least 44 px high. No key is bound to Send.
 - Plans and trust questions are answered in Terminal.
+
+## Questions beside the work
+
+Codex by default asks with a tool that does not stop it (`request_user_input_async`): no dialog opens, the status stays `processing`, and the next message of the user is the answer. `AsyncQuestion` draws the choices in the transcript. -> See: [prompts.md](../../cli/prompts.md#question-tools)
+
+- **One question** has its options as buttons below the text. A tap sends the label as a normal message, and the draft stays. Own words, and a question with no options, use the composer.
+- **Several questions** in one call are one form in the place of the text, with the fields of `PromptCard`, and go out as one message: each question as a quote, then its answer. The first message settles all of them in Codex, so one message for each would lose the rest.
+- **Only the newest open question has choices** (`openQuestion`). It is over when a user message, a reply to it in the terminal or an interrupt comes after it in the log. It is not over at the end of its turn: the terminal drops it then, but the agent takes a late answer, which starts a new turn.
+- **No answer goes out twice.** The buttons are disabled while there is a sent message that the log does not show, a dialog is open, or the log is not current. After a refusal they can be tapped again, and the label does not go to the draft. When it is not known if the answer arrived, its bubble says "Not confirmed", and the choices stay disabled until the log shows the answer or the user dismisses the bubble.
+- **The agent wrote the options**, so what is sent is what the button shows, with hidden characters written as `\u202e`. An option that starts with `/` or `!` would be a command, and one that is the path or the file URL of an image would be attached. So only a label that starts with a letter or a digit and has no `.` and no `%` goes out alone. All others go as `Answer: …` under a quote of the question, as in the form. The CLI pastes each line, and each 500 characters, by itself, so each line has its prefix and at most 400 characters.
+- While the user reads further up, the choices stay in the frozen list, and an answer that is not shown yet disables them.
 
 ## Permissions
 

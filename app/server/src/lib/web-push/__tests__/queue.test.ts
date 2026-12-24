@@ -22,7 +22,7 @@ function item(type: AttentionType, overrides: Partial<AttentionItem> = {}): Atte
 }
 
 function snapshot(needsYou: AttentionItem[], ready: AttentionItem[] = []): AttentionSnapshot {
-  return { needsYou, ready, recent: [], badgesByProject: {}, badgesBySession: {}, global: { count: 0, color: null } }
+  return { needsYou, ready, recent: [], badgesByProject: {}, badgesBySession: {}, global: { count: 0, color: null }, hidden: [] }
 }
 
 describe('PushQueue', () => {
@@ -74,6 +74,19 @@ describe('PushQueue', () => {
     show(snapshot([]))
     await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
     expect(deliver).not.toHaveBeenCalled()
+  })
+
+  it.each([1_000, PUSH_DELAY_MS * 2])('a question that a permission hides for %d ms is delivered when it is back', async (hidden) => {
+    const question = item('session_blocked')
+    show(snapshot([question]))
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS - 500)
+    // With no item of the permission: the user can dismiss that one.
+    show({ ...snapshot([]), hidden: [question.generation] })
+    await vi.advanceTimersByTimeAsync(hidden)
+    expect(deliver).not.toHaveBeenCalled()
+    show(snapshot([{ ...question, interrupt: false }]))
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS * 2)
+    expect(deliver.mock.calls.map(([i]) => i.generation)).toEqual([question.generation])
   })
 
   it('delivers the newest text of the item', async () => {

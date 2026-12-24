@@ -64,6 +64,11 @@ export const RECORDS = {
     ] })],
     user: (n, text) => [codexItem(n, { type: 'UserMessage', client_id: `c-${n}`, content: [{ type: 'text', text, text_elements: [] }] })],
     assistant: (n, text) => [codexItem(n, { type: 'AgentMessage', content: [{ type: 'Text', text }], phase: 'final_answer' })],
+    /** `request_user_input_async`: the agent goes on. */
+    askAside: (n, questions) => [codexItem(n, {
+      type: 'AgentMessage', phase: 'final_answer', delivery: 'async', questions,
+      content: [{ type: 'Text', text: questions.map(({ title, options }) => [title, ...(options ?? []).map(o => `- ${o}`)].join('\n')).join('\n\n') }],
+    })],
     run: (n, command, output, failed = false) => [codexItem(n, {
       type: 'CommandExecution', process_id: `${n}`, command: ['/bin/bash', '-lc', command], cwd: '/repo',
       parsed_cmd: [{ type: 'unknown', cmd: command }], source: 'unified_exec_startup',

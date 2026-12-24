@@ -26,6 +26,7 @@ import { appendEvent as defaultAppendEvent, readEvents as defaultReadEvents, typ
 import { broadcastAttention as defaultBroadcast } from './notify'
 import {
   projectAttention,
+  hiddenQuestions,
   openAndReviewGenerations,
   idleNotifiable,
   ownerClass,
@@ -109,7 +110,7 @@ function isActiveStatus(status: LiveSession['status']): boolean {
  *  for a non-active status or an unparseable timestamp. */
 function activeSinceFrom(s: LiveSession): number | undefined {
   if (!isActiveStatus(s.status)) return undefined
-  const ms = Date.parse(s.statusEnteredAt ?? '')
+  const ms = Date.parse(s.workingSince ?? s.statusEnteredAt ?? '')
   return Number.isFinite(ms) ? ms : undefined
 }
 
@@ -277,7 +278,8 @@ export class AttentionEngine {
     const liveActGenerations = new Set(
       openAndReviewGenerations(input)
         .filter((c) => ACT_GENERATION_TYPES.has(c.type))
-        .map((c) => c.generation),
+        .map((c) => c.generation)
+        .concat(hiddenQuestions(input.sessions)),
     )
     const dead = new Set<string>()
     const pruned = new Set<string>()

@@ -148,6 +148,14 @@ describe("toSessionRow", () => {
     expect(row?.notice?.endsWith("…")).toBe(true);
   });
 
+  it("carries an open question, also while a dialog hides it", () => {
+    const turn = { question: { text: "Which?", at: "2026-12-23T09:00:00.000Z" } };
+    expect(toSessionRow(state({ status: "processing", turn }), proj)?.question).toEqual(turn.question);
+    expect(toSessionRow(state({ status: "blocked", turn }), proj)?.question).toEqual(turn.question);
+    expect(toSessionRow(state({ status: "idle", turn }), proj)).not.toHaveProperty("question");
+    expect(toSessionRow(state({ status: "processing", turn: { question: { text: 1 } } }), proj)).not.toHaveProperty("question");
+  });
+
   it("omits notice when absent or empty", () => {
     expect(toSessionRow(state({}), proj)).not.toHaveProperty("notice");
     expect(toSessionRow(state({ notice: "   " }), proj)).not.toHaveProperty("notice");

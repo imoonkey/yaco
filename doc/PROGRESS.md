@@ -1,3 +1,10 @@
+## 2026-12-24: The questions that Codex asks by default have choices in Chat
+
+- Codex by default asks and goes on with its work, with no dialog. Chat now shows the options of such a question as buttons, and several questions as one form. The answer is a normal message.
+- The session is in the bell as "Has a question" and gets a push, although it works.
+- **Fix:** `yaco agent start codex "<prompt>"` could type its `/rename` into the startup composer of Codex. It then stayed in the input box for the whole first turn, and each message was refused.
+- **Verification:** live Codex 0.180.0 with the default setup, desktop and phone size: an option, own words, three questions at once, and an answer after the end of the turn. Each was logged one time, and the agent repeated it. `/rename` stayed in the box in 3 of 3 slow starts before the fix, and in 0 of 3 after it.
+
 ## 2026-12-24: Chat shows the model and the context left
 
 - A row below the composer says `Opus 5.6 medium · 59% left (1M)`, for Claude and Codex, with the percent of the terminal. From 20% down it is a warning.

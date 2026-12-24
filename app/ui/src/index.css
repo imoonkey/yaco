@@ -745,6 +745,9 @@
 .chat-permission-new { border-color: var(--sol-diff-add); }
 .chat-question-button { height: 32px; }
 @media (pointer: coarse) { .chat-question-button { height: 44px; } }
+.chat-choice { min-height: 32px; padding-block: 5px; line-height: var(--lh-tight); overflow-wrap: anywhere; white-space: pre-wrap; background: var(--sol-editor-bg); }
+.chat-choice:disabled { opacity: 0.5; cursor: default; }
+@media (pointer: coarse) { .chat-choice { min-height: 44px; } }
 .chat-plain-button { border-radius: 8px; border: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); color: var(--sol-text-dark); }
 .chat-primary-button:disabled { opacity: 0.5; cursor: default; }
 .chat-primary-button { border-radius: 8px; background: var(--sol-accent); color: var(--sol-base3); }

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
+  sessions: [] as object[],
   received: [] as string[],
   appendedTaskIds: [] as string[],
   tasks: {
@@ -35,7 +36,7 @@ vi.mock('../projects', () => ({
   loadProjects: async () => [{ name: 'yaco', path: '/repo/yaco' }],
 }))
 
-vi.mock('../agent', () => ({ readAllSessionsFromStateFiles: async () => [] }))
+vi.mock('../agent', () => ({ readAllSessionsFromStateFiles: async () => state.sessions }))
 vi.mock('../notify', () => ({ broadcastAttention: () => state.received.push('pages') }))
 vi.mock('../web-push', () => ({ deliverPush: vi.fn() }))
 vi.mock('../web-push/queue', () => ({
@@ -58,7 +59,7 @@ vi.mock('../eventsLog', () => ({
   },
 }))
 
-const { startAttentionEngine, stopAttentionEngine } = await import('../attention-runtime')
+const { startAttentionEngine, stopAttentionEngine, currentAttentionSnapshot } = await import('../attention-runtime')
 
 describe('attention runtime task loading', () => {
   afterEach(() => {
@@ -71,6 +72,21 @@ describe('attention runtime task loading', () => {
     await startAttentionEngine()
 
     expect(state.appendedTaskIds).toEqual(['active-done'])
+  })
+  it('a session with an open question waits for the user, although it works', async () => {
+    const at = '2026-08-17T12:00:05.000Z'
+    const busy = { project: 'yaco', name: 'a', status: 'processing', statusEnteredAt: '2026-08-17T12:00:00.000Z' }
+    state.sessions = [busy, { ...busy, name: 'b', question: { text: 'Which fruit?', at } }]
+    try {
+      expect((await currentAttentionSnapshot()).needsYou).toMatchObject([
+        { type: 'session_blocked', title: 'Has a question', message: 'Which fruit?', generation: `session_blocked:yaco::b:${at}` },
+      ])
+      state.sessions = [{ ...busy, status: 'blocked', blockReason: 'permission', question: { text: 'Which fruit?', at } }]
+      expect(await currentAttentionSnapshot()).toMatchObject({
+        needsYou: [{ title: 'Needs approval', generation: `session_blocked:yaco::a:${busy.statusEnteredAt}` }],
+        hidden: [`session_blocked:yaco::a:${at}`],
+      })
+    } finally { state.sessions = [] }
   })
   it('gives a snapshot to the push queue before the pages, so that their reports find the item', async () => {
     await startAttentionEngine()
