@@ -77,7 +77,7 @@ The recommended setup behind a proxy on the same computer (`tailscale serve`, ng
 - `127.0.0.1` is always there. The address of a VPN is not there before the VPN runs, and a server that starts first ends with an error.
 - The first line of the log says `(all interfaces)` when the variable is not set.
 - A name, an address with a port, or an address that this computer does not have is an error with the name of the variable. The server never listens on another address instead.
-- The Vite dev server proxies the API, so it listens on the same address.
+- The Vite dev server proxies the API and listens on the same address, but on `127.0.0.1` when the variable is not set. A page in a browser on this computer still reaches it, so keep Vite up to date.
 - The CLI and the hooks do not use the port: they work through files and tmux.
 
 **Code path**: `server/src/index.ts`, `ui/vite.config.ts`
