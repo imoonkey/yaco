@@ -3,7 +3,9 @@
  *  order, the merge order, and *which* error a broken tree reports. */
 
 import { describe, it, expect } from "vitest";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, statSync, writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -270,6 +272,26 @@ describe("loadTaskStore", () => {
 });
 
 describe("saveTaskStore", () => {
+  it("replaces the changed file and does not touch the others", async () => {
+    const root = tmp();
+    const file = (id: string): string => join(root, id, "tasks.json");
+    for (const id of ["a", "b"]) saveTasks(file(id), { [id]: { parent: null, depends: [], state: "ready", workset: "active" } });
+    const inode = (id: string): number => statSync(file(id)).ino;
+    const before = { a: inode("a"), b: inode("b") };
+    const reader = openSync(file("a"), "r");
+
+    const store = await loadTaskStore(root);
+    store.tasks["a"]!.title = "new";
+    saveTaskStore(store);
+
+    expect(inode("a")).not.toBe(before.a);
+    expect(inode("b")).toBe(before.b);
+    // A reader that opened the file before the write still has all of the old one.
+    expect(JSON.parse(readFileSync(reader, "utf-8")).a.title).toBeUndefined();
+    closeSync(reader);
+    expect(readdirSync(join(root, "a"))).toEqual(["tasks.json"]);
+  });
+
   it("writes existing tasks back to their source file and new tasks to their own bundle file", async () => {
     const root = tmp();
     const tasksRoot = join(root, "tasks");

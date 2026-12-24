@@ -141,6 +141,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/paths/project-registry.ts",
       "src/lib/core/paths/project.ts",
       "src/lib/core/paths/yaco-home.ts",
+      "src/lib/core/replace-file.ts",
       "src/lib/core/result.ts",
       "src/lib/core/task/graph.ts",
       "src/lib/core/task/index.ts",
