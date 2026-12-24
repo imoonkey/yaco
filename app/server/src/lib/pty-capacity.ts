@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { lsof } from './run'
 
 /** macOS PTY table is 511 slots. Thresholds sit close to the ceiling because
  *  the cost of false-rejecting is high (every browser tab shows "Server
@@ -26,6 +26,7 @@ type PressureState = 'healthy' | 'degraded' | 'draining'
 
 let state: PressureState = 'healthy'
 let cleanSweeps = 0
+let samplerFailed = false
 
 /** Throws PtyCapacityError when not healthy, so callers short-circuit before pty.spawn(). */
 export function assertCanSpawn(): void {
@@ -33,25 +34,10 @@ export function assertCanSpawn(): void {
 }
 
 /** Count PTY-master fds owned by this process via lsof on darwin. Returns null on failure. */
-function countOwnedPtyFds(): Promise<number | null> {
-  return new Promise((resolve) => {
-    const child = spawn('lsof', ['-p', String(process.pid), '-F', 'tn'], {
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-    let out = ''
-    let failed = false
-    child.stdout.on('data', (d) => { out += d })
-    child.on('error', () => { failed = true; resolve(null) })
-    child.on('exit', (code) => {
-      if (failed) return
-      if (code !== 0) { resolve(null); return }
-      let count = 0
-      for (const line of out.split('\n')) {
-        if (line.startsWith('n') && /\/dev\/(ptmx|ttys)/.test(line)) count += 1
-      }
-      resolve(count)
-    })
-  })
+async function countOwnedPtyFds(): Promise<number | null> {
+  const { status, stdout } = await lsof(['-p', String(process.pid), '-F', 'tn'])
+  if (status !== 0) return null
+  return stdout.split('\n').filter(line => line.startsWith('n') && /\/dev\/(ptmx|ttys)/.test(line)).length
 }
 
 interface SweepInput {
@@ -66,9 +52,11 @@ interface SweepInput {
 export async function sweep(input: SweepInput): Promise<PressureState> {
   const actual = await (input.sampler ?? countOwnedPtyFds)()
   if (actual == null) {
-    console.warn('[pty] sweep: sampler failed, keeping previous state')
+    if (!samplerFailed) console.warn('[pty] sweep: sampler failed, keeping previous state until it works again')
+    samplerFailed = true
     return state
   }
+  samplerFailed = false
   const prev = state
 
   if (actual >= PTY_HARD_LIMIT) {
@@ -109,4 +97,5 @@ export async function sweep(input: SweepInput): Promise<PressureState> {
 export function __resetForTests(): void {
   state = 'healthy'
   cleanSweeps = 0
+  samplerFailed = false
 }
