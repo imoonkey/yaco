@@ -13,7 +13,7 @@
  *  `doc/main/cli/exports.md`. */
 
 import { open, readdir, stat } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { join } from "node:path";
 import { encodeClaudeCwd } from "../../project/encode.ts";
 import { isResolvedSessionId, type SessionState } from "../model.ts";
@@ -482,4 +482,21 @@ export async function readRange(path: string, from: number, to: number): Promise
   } finally {
     await fh.close();
   }
+}
+
+/** The lines of the bytes `[from, to)` of a log, in chunks, so that no read depends on its
+ *  size. It splits at a newline only: `node:readline` also splits at U+2028 and U+2029,
+ *  which JSON has unescaped in a text. */
+export async function* readLines(path: string, from = 0, to = Infinity): AsyncGenerator<string> {
+  let rest: Buffer[] = [];
+  for await (const chunk of createReadStream(path, { start: from, end: to - 1, highWaterMark: 256 * 1024 }) as AsyncIterable<Buffer>) {
+    let start = 0;
+    for (let nl = chunk.indexOf(NEWLINE); nl !== -1; nl = chunk.indexOf(NEWLINE, start)) {
+      yield Buffer.concat([...rest, chunk.subarray(start, nl)]).toString("utf-8");
+      rest = [];
+      start = nl + 1;
+    }
+    if (start < chunk.length) rest.push(chunk.subarray(start));
+  }
+  if (rest.length > 0) yield Buffer.concat(rest).toString("utf-8");
 }

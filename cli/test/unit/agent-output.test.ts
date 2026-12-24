@@ -17,6 +17,7 @@ import {
   codexOutput,
   decodeCursorToken,
   encodeCursorToken,
+  readLines,
   turnStateFromTranscript,
 } from "../../src/lib/core/agent/providers/output.ts";
 import { followOutput, type FollowFrame } from "../../src/lib/core/agent/providers/follow.ts";
@@ -26,6 +27,7 @@ import {
   parseTimeoutMs,
   resolveSendWaitOrigin,
   runOutputCursor,
+  runOutputFollow,
   waitForAgentCompletion,
 } from "../../src/commands/agent/output.ts";
 import { parseWaitArgs } from "../../src/commands/agent/wait.ts";
@@ -1164,6 +1166,7 @@ describe("wait --from-start on a session that went on", () => {
     ["a second answer", "claude", [userLine("go"), claudeLine("one", true), userLine("more"), claudeLine("two", true)]],
     ["a turn that a task started", "claude", [userLine("go"), claudeLine("one", true), userLine("<task-notification><summary>done</summary></task-notification>"), claudeLine("two", true)]],
     ["an answered question", "claude", [userLine("go"), questionLine, userLine([{ type: "tool_result", tool_use_id: "q", content: "Yes" }])]],
+    ["a second prompt with a line separator in it", "claude", [userLine("go"), claudeLine("one", true), userLine("more\u2028text")]],
     ["a second prompt of codex", "codex", [codexLine("one", "final_answer"), codexUser]],
   ] as const)("refuses after %s, and names the command to use", async (_name, provider, lines) => {
     expect(await waitOnce(provider, [...lines])).toMatchObject({ code: "CONFLICT", message: expect.stringContaining("yaco agent wait wait-h --idle") });
@@ -1307,6 +1310,38 @@ describe("parseTimeoutMs", () => {
   it("rejects missing, zero, negative, and non-numeric values", () => {
     for (const bad of [undefined, "", "0", "-5", "abc", "1.5"]) {
       expect(() => parseTimeoutMs(bad as string | undefined)).toThrow();
+    }
+  });
+});
+
+describe("the lines of a log", () => {
+  it("end at a newline only, also over the end of a chunk", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yaco-lines-"));
+    try {
+      const path = join(dir, "log");
+      const lines = ["a\u2028b\u2029c", "", "é".repeat(200_000), "last"];
+      writeFileSync(path, lines.join("\n"));
+      const read = async (from?: number, to?: number) => {
+        const all: string[] = [];
+        for await (const line of readLines(path, from, to)) all.push(line);
+        return all;
+      };
+      expect(await read()).toEqual(lines);
+      expect(await read(0, Buffer.byteLength(`${lines[0]}\n`))).toEqual([lines[0]]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("a frame of output-follow has none of the other line ends", async () => {
+    const { handle, cleanup } = waitSandbox({ logLines: [claudeLine("one\u2028two\u2029", true)] });
+    try {
+      const frames: string[] = [];
+      await runOutputFollow({ handle, offset: 0, maxLifetimeMs: 50 }, { write: (line) => frames.push(line) });
+      expect(frames.join("")).not.toMatch(/[\u2028\u2029]/);
+      expect(JSON.parse(frames[0]!)).toMatchObject({ event: { kind: "final", text: "one\u2028two" } });
+    } finally {
+      cleanup();
     }
   });
 });

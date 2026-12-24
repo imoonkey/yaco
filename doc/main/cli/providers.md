@@ -295,7 +295,8 @@ Contract details:
   `preview = collapseWhitespace(text).slice(0, N)`. Path resolution reuses the
   `output` log-path helpers (`resolveClaudeLogPath` / `resolveCodexLogPath`)
   and the pending-session guard.
-- **Event-loop budget.** The scan yields every 256 KB consumed, and `--role` /
+- **Event-loop and memory budget.** The log is read in chunks of 256 KB (`readLines` in
+  `providers/output.ts`) with a yield between them, and `--role` /
   `--type` are applied as it goes so only kept rows are materialized. Bytes, not
   lines: a real 38 MB log here is 854 records, sixteen of them over a megabyte.
   What that cannot bound is one record's own parse — measured 2 ms for a 1.36 MB

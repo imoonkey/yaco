@@ -42,6 +42,17 @@ vi.mock('node:fs/promises', async (orig) => {
   }
 })
 
+vi.mock('node:fs', async (orig) => {
+  const actual = await orig<typeof import('node:fs')>()
+  return {
+    ...actual,
+    createReadStream: (...args: Parameters<typeof actual.createReadStream>) => {
+      probe.readFiles.push(String(args[0]))
+      return actual.createReadStream(...args)
+    },
+  }
+})
+
 const PROJECT_A = '/tmp/yaco-app-msgs-a'
 const PROJECT_B = '/tmp/yaco-app-msgs-b'
 
