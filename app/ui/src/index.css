@@ -1262,51 +1262,37 @@ body {
   height: var(--section-icon-size);
 }
 .section-header-icon-btn:hover {
-  color: var(--sol-text);
-  background: var(--sol-base2);
+  color: var(--sol-text-dark);
+  background: var(--sol-subtle-bg);
 }
 .section-header-icon-btn[aria-pressed="true"] {
-  color: var(--sol-text-brown);
-  background: var(--sol-base3);
-}
-[data-theme="dark"] .section-header-icon-btn:hover {
-  background: color-mix(in srgb, #fff 12%, transparent);
-}
-[data-theme="dark"] .section-header-icon-btn[aria-pressed="true"] {
-  background: color-mix(in srgb, #fff 20%, transparent);
+  color: var(--sol-text-dark);
+  background: var(--sol-subtle-bg-active);
 }
 .section-header-icon-btn:disabled {
   cursor: default;
   opacity: 0.72;
 }
 
-/* Sessions live/history segmented toggle — original flat segments with a clearer
-   outer edge so the two icons read as one toggle. */
+/* Sessions live/history segmented toggle: the fill shows the open list. */
 .session-tab-toggle {
-  padding: 2px;
-  border: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent);
+  padding: 1px;
 }
 .session-tab-seg {
   display: flex;
   align-items: center;
-  padding: 2px 6px;
+  padding: 2px 3px;
   border-radius: 4px;
   color: var(--sol-text-dim);
   transition: color 120ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms;
 }
 .session-tab-seg:hover {
   color: var(--sol-text);
-  background: var(--sol-base2);
-}
-[data-theme="dark"] .session-tab-toggle {
-  border-color: color-mix(in srgb, var(--sol-text-dim) 58%, transparent);
-}
-[data-theme="dark"] .session-tab-seg:hover {
-  background: color-mix(in srgb, #fff 12%, transparent);
+  background: var(--sol-subtle-bg);
 }
 .session-tab-seg[data-active="true"] {
-  color: var(--sol-editor-bg);
-  background: var(--sol-accent);
+  color: var(--sol-text-dark);
+  background: var(--sol-subtle-bg-active);
 }
 .session-search-row {
   background: var(--sol-bg);

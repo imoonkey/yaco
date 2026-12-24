@@ -88,6 +88,10 @@ In the chrome and in the chat a color says the state of something: orange waits 
 - **Editor**: CodeMirror 6 with a Solarized syntax theme (its own line-height metrics — not the `--lh-*` tokens below)
 - **Terminal**: xterm.js; its 16 colors come from the same tokens (`buildXtermTheme`), so each chromatic one is at least 4.5:1 on the editor surface. The 256-color and RGB colors of a program stay as they are
 
+### Section Headers
+
+A section header (`SectionHeader`) is sentence case in `text-ui-md` semibold with a line above it. Its icons are faint until hover, a pressed one has `--sol-subtle-bg-active`, and its count has no fill.
+
 ### Line-Height Tokens
 
 `--lh-tight: 1.3` (compact multi-line: tooltips) and `--lh-normal: 1.5` (wrapped body: compose transcript/textarea, diff content). **Applied only to genuinely multi-line / wrapping text** — single-line fixed-height rows, icon/badge geometry (`lineHeight: 1`), xterm, and the CodeMirror editor set no `--lh-*` (they have their own tuned metrics). Don't blanket-apply line-height to chrome rows.
