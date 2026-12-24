@@ -7,7 +7,7 @@
 // the same way the inline `Projects` section did via `SectionHeader`. The header
 // is published through the `useHeader` hook contract from the scaffold; the body
 // renders `ProjectList`.
-import { Plus } from 'lucide-react'
+import { CalendarClock, Plus } from 'lucide-react'
 import { ProjectList } from '../../components/ProjectList'
 import { useWorkspaceEnv } from '../context'
 import { PANEL_META } from '../panelMeta'
@@ -37,22 +37,32 @@ function ProjectsPanelBody() {
   )
 }
 
-// Header: publishes the add-project action into the shared framed header. No
+// Header: publishes the schedules and add-project actions into the shared framed header. No
 // dynamic title, badge, or stats — the static "Projects" title carries through.
-// Byte-identical to the former inline `projectActions`.
 function useProjectsHeader(): PanelHeaderSlots {
   const env = useWorkspaceEnv()
   return {
     actions: (
-      <button
-        type="button"
-        onClick={env.addProject}
-        aria-label="Add project"
-        title="Add project"
-        className="section-header-icon-btn"
-      >
-        <Plus />
-      </button>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={env.openSchedules}
+          aria-label="Schedules"
+          title="Schedules"
+          className="section-header-icon-btn"
+        >
+          <CalendarClock />
+        </button>
+        <button
+          type="button"
+          onClick={env.addProject}
+          aria-label="Add project"
+          title="Add project"
+          className="section-header-icon-btn"
+        >
+          <Plus />
+        </button>
+      </div>
     ),
   }
 }

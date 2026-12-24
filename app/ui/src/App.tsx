@@ -3,6 +3,7 @@ import { Workspace } from './components/Workspace'
 import { useProjects, useSessions, useUsage, removeProject, reorderProjects } from './hooks/useApi'
 import { useProjectWorktrees } from './hooks/useProjectWorktrees'
 import { AddProjectDialog } from './components/AddProjectDialog'
+import { SchedulesDialog } from './components/SchedulesDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { UsageQuotaRail } from './components/UsageQuotaRail'
 import { MobileUsageIndicator } from './components/MobileUsageIndicator'
@@ -135,6 +136,7 @@ function App() {
   const { data: allSessions } = useSessions()
   const usage = useUsage()
   const [showAddDialog, setShowAddDialog] = useState(false)
+  const [showSchedules, setShowSchedules] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState<Project | null>(null)
 
   // App/Workspace bridge state
@@ -340,6 +342,10 @@ function App() {
     setShowAddDialog(true)
   }, [])
 
+  const handleOpenSchedules = useCallback(() => {
+    setShowSchedules(true)
+  }, [])
+
   const handleProjectAdded = (name: string) => {
     setShowAddDialog(false)
     refreshProjects()
@@ -444,6 +450,7 @@ function App() {
             onProjectReorder={handleProjectReorder}
             onProjectRemove={handleRemoveProject}
             onAddProject={handleAddProject}
+            onOpenSchedules={handleOpenSchedules}
             onMarkAllRead={handleProjectMarkAllRead}
             ackSession={ackSession}
             onVisibilityReport={setVisibilityReport}
@@ -468,6 +475,15 @@ function App() {
         <AddProjectDialog
           onAdded={handleProjectAdded}
           onClose={() => setShowAddDialog(false)}
+        />
+      )}
+
+      {showSchedules && (
+        <SchedulesDialog
+          projects={orderedProjects}
+          activeProject={activeProject}
+          onOpenSession={(project, session) => { setShowSchedules(false); openSession(project, session) }}
+          onClose={() => setShowSchedules(false)}
         />
       )}
 

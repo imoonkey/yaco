@@ -44,6 +44,7 @@ type WorkspaceProps = {
   onProjectReorder: (fromName: string, toName: string) => void
   onProjectRemove: (project: Project) => void
   onAddProject: () => void
+  onOpenSchedules: () => void
   onMarkAllRead: (projectName: string) => void
   ackSession: (project: string, sessionName: string) => void
   onVisibilityReport?: (report: WorkspaceVisibilityReport) => void

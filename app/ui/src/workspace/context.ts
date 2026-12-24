@@ -87,6 +87,7 @@ export type WorkspaceEnv = {
   reorderProjects: (fromName: string, toName: string) => void
   removeProject: (project: Project) => void
   addProject: () => void
+  openSchedules: () => void
   // Ack the project's attention (the "Mark All Read" affordance).
   markAllRead: (projectName: string) => void
 }
