@@ -332,6 +332,7 @@ The pair is selected by `<picture><source media="(prefers-color-scheme: dark)">`
 
 ```bash
 cd app/server && npm test                                # Server unit tests (vitest)
+cd app/server && npm run typecheck                       # tsc; vitest strips types, it does not check them
 cd app/server && npm run test:integration                # Pack + clean-prefix install + HTTP (slow)
 cd app/ui && npx playwright test                         # Full E2E suite (isolated, static build)
 cd app/ui && npx playwright test tests/e2e/foo.spec.ts   # Single spec

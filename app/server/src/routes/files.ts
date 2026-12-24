@@ -6,6 +6,7 @@ import { promisify } from 'util'
 import { isUtf8 } from 'buffer'
 import { join, relative, resolve, dirname, normalize, basename, extname } from 'path'
 import { Hono } from 'hono'
+import type { Ignore } from 'ignore'
 import { getProjectGitignore } from '../lib/gitignore'
 import { getColocatedRepos } from '../lib/colocatedRepos'
 import { FILE_SIZE_LIMIT, RAW_FILE_SIZE_LIMIT } from '../lib/constants'
@@ -29,7 +30,7 @@ export interface FileNode {
  *  relPrefix overrides relative-path computation (needed for symlinked dirs outside the project).
  *  colocated holds the host's detected colocated-repo paths: a dir node whose relPath is one
  *  of them is flagged `colocated: true`, at any depth (`.yaco/plan` sits at depth 2). */
-async function listDir(absDir: string, basePath: string, ig: ReturnType<typeof import('ignore').default> | null, relPrefix?: string, colocated?: Set<string>): Promise<FileNode[]> {
+async function listDir(absDir: string, basePath: string, ig: Ignore | null, relPrefix?: string, colocated?: Set<string>): Promise<FileNode[]> {
   let entries
   try {
     entries = await readdir(absDir, { withFileTypes: true })

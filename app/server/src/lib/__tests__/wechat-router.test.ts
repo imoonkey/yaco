@@ -307,7 +307,7 @@ describe('dispatch', () => {
     expect(who.text).toMatch(/\+ alpha\/claude-1/)
 
     // Re-activating an already-subscribed session promotes it without a new tap.
-    acquireTap.mockClear()
+    vi.mocked(acquireTap).mockClear()
     const r3 = await d({ conversationId: conv }, { name: 'use', args: ['s', 'claude-1'] })
     expect(r3.kind === 'text' && r3.text).toMatch(/^active: alpha\/claude-1/)
     expect(acquireTap).not.toHaveBeenCalled()

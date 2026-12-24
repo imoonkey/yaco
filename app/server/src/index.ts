@@ -133,7 +133,7 @@ async function serveUiFile(
   const sourcePath =
     picked === 'br' ? `${filePath}.br` : picked === 'gzip' ? `${filePath}.gz` : filePath
 
-  let body: Buffer
+  let body: Buffer<ArrayBuffer>
   try {
     body = await readFile(sourcePath)
   } catch (error) {

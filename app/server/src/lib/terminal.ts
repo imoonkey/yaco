@@ -520,5 +520,5 @@ export function releaseSession(sessionName: string, attached: AttachedSession): 
   // queues SIGHUP behind its socket-close event, which on macOS occasionally
   // lags. Sending it directly shortens the window.
   try { attached.proc.kill('SIGHUP') } catch { /* already dead */ }
-  attached.proc.destroy()
+  ;(attached.proc as IPty & { destroy(): void }).destroy() // node-pty has it, its types do not.
 }
