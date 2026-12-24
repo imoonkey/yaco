@@ -12,6 +12,8 @@ export interface ClaudeJob {
   id: string;
   /** Of the conversation now: a `/clear` or `/resume` in the job changes it. */
   sessionId: string;
+  /** The conversation that the process in the pane had before the move. */
+  movedFrom: string | null;
   /** When Claude moved the conversation, in ms. The new log starts with a copy of older records. */
   movedAt: number;
 }
@@ -33,12 +35,13 @@ function field(path: string, name: string, pattern: RegExp): string | null {
 export function claudeJobOf({ provider, pid }: Pick<SessionState, "provider" | "pid">): ClaudeJob | null {
   if (provider !== "claude" || pid <= 0) return null;
   const root = join(userHome(), ".claude");
-  const id = field(join(root, "sessions", `${pid}.json`), "parkedJobId", JOB_ID);
+  const paneRecord = join(root, "sessions", `${pid}.json`);
+  const id = field(paneRecord, "parkedJobId", JOB_ID);
   if (!id) return null;
   const job = join(root, "jobs", id, "state.json");
   const sessionId = field(job, "resumeSessionId", SESSION_ID);
   const createdAt = field(job, "createdAt", TIME);
-  return sessionId && createdAt ? { id, sessionId, movedAt: Date.parse(createdAt) } : null;
+  return sessionId && createdAt ? { id, sessionId, movedFrom: field(paneRecord, "sessionId", SESSION_ID), movedAt: Date.parse(createdAt) } : null;
 }
 
 /** The conversation that Claude moved, and not another one that the user opened in the job:

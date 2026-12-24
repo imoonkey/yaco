@@ -10,6 +10,7 @@
  *  `~/.codex` itself. One provider turn is one `output-follow` subprocess that
  *  polls internally — not one subprocess per poll. */
 
+import { statSync } from "node:fs";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { claudeJobOf, isMovedConversation } from "../../lib/core/agent/claude-job.ts";
 import { getProvider, hasProvider } from "../../lib/core/agent/providers/index.ts";
@@ -387,12 +388,22 @@ export async function waitForAgentCompletion(
   };
 
   let path = sourcePath;
+  /** A message went to another conversation (`/new`, `/clear`) when the session has that one
+   *  and nothing came to the log since the cursor. */
+  const assertSameConversation = ({ sessionId }: SessionState) => {
+    const size = statSync(path, { throwIfNoEntry: false })?.size ?? 0;
+    if (origin.kind !== "cursor" || sessionId === followedId || size > origin.offset) return;
+    throw new CliError(ErrCode.CONFLICT, `session "${handle}" went on with another conversation. For its last answer: yaco agent wait ${handle} --idle`);
+  };
   /** Where the same conversation goes on, when Claude moved it to its daemon. Another
    *  conversation in the same session gives no answer to this wait. */
   const newLog = async () => {
     const session = current();
     const job = claudeJobOf(session);
-    if (!job || !isMovedConversation(job) || job.sessionId === followedId) return undefined;
+    if (!job || !isMovedConversation(job) || job.movedFrom !== followedId) {
+      assertSameConversation(session);
+      return undefined;
+    }
     const cursor = await output.resolveCursor({ ...session, sessionId: job.sessionId });
     const newPath = cursor && decodeCursorToken(cursor.token)?.path;
     return newPath ? { path: newPath, ...job } : undefined;

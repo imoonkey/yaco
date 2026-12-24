@@ -2,7 +2,7 @@
  *  under a new session id. The files are those of Claude Code 2.1.358. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveSendWaitOrigin, waitForAgentCompletion, type WaitOrigin } from "../../../src/commands/agent/output.ts";
@@ -174,10 +174,27 @@ describe("a wait", () => {
   });
 
   it.each(["in the pane", "in the job"])("takes no answer of another conversation that the user opened %s", async (where) => {
+    const open = () => {
+      writeLog(CLEARED, answer("of another one", "2026-12-24T03:00:00.000Z"));
+      if (where === "in the job") park(CLEARED);
+      writeState({ ...STATE, sessionId: CLEARED });
+    };
     const origin = await resolveSendWaitOrigin("worker");
-    writeLog(CLEARED, answer("of another one", "2026-12-24T03:00:00.000Z"));
-    if (where === "in the job") park(CLEARED);
+    await expect(wait(origin, (n) => { if (n === 2) open(); })).rejects.toMatchObject({ code: "CONFLICT" });
+    // The message is in the log: its answer can still come.
+    appendFileSync(logOf(OLD), '{"type":"user","message":{"content":"task"}}\n');
+    writeState(STATE);
+    expect(await wait(origin, (n) => { if (n === 2) open(); if (n === 4) appendFileSync(logOf(OLD), `${answer("own", "2026-12-24T04:00:00.000Z")}\n`); }))
+      .toMatchObject({ text: "own" });
+  });
+
+  it("that began in another conversation of the job does not go to the one that was moved", async () => {
+    park(CLEARED);
+    writeLog(CLEARED, answer("cleared", "2026-12-24T03:30:00.000Z"));
     writeState({ ...STATE, sessionId: CLEARED });
+    const origin = await resolveSendWaitOrigin("worker");
+    appendFileSync(logOf(CLEARED), '{"type":"user","message":{"content":"task"}}\n');
+    move();
     await expect(wait(origin)).rejects.toMatchObject({ code: "TIMEOUT" });
   });
 
