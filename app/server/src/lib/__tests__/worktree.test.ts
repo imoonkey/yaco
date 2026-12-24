@@ -445,6 +445,34 @@ describe('worktreeStatuses', () => {
     expect(fresh.every(s => s.dirty)).toBe(true)
   })
 
+  it.each([
+    ['a poll each 60 s, batch of 50 s', 500, 60_000],
+    ['a poll each 60 s, batch of 150 s', 1_500, 60_000],
+    ['a request at each limit, batch of 50 s', 500, 30_000],
+    ['a request at each limit, batch of 150 s', 1_500, 30_000],
+  ])('answers a page that drops each request after 30 s from one batch: %s', async (name, spawnMs, everyMs) => {
+    const root = `/${name}`
+    const worktrees = many(root, 400)
+    execFileMock.mockImplementation((_cmd: string, args: string[], opts: { cwd: string }, cb: Function) => {
+      if (args[0] === 'status') statusReads.push(opts.cwd)
+      const out = args[0] === 'worktree' ? worktrees.map(w => `worktree ${w.path}\nbranch refs/heads/${w.branch}\n\n`)
+        : args[0] === 'for-each-ref' ? worktrees.map(w => `refs/heads/${w.branch} 0 0\n`) : []
+      setTimeout(() => cb(null, out.join(''), ''), args[0] === 'status' ? spawnMs : 20)
+    })
+    let answeredInTime = 0
+    let requests = 0
+    while (!answeredInTime && ++requests < 20) {
+      const start = Date.now()
+      void listRegisteredWorktrees(root).then(entries => worktreeStatuses(root, entries)).then(statuses => {
+        if (Date.now() - start < 30_000) answeredInTime = statuses.length
+      })
+      await vi.advanceTimersByTimeAsync(everyMs)
+    }
+    expect(answeredInTime).toBe(400)
+    expect(requests).toBeGreaterThan(1)
+    expect(statusReads).toHaveLength(400)
+  })
+
   it('does not count the wait behind another repo', async () => {
     const small = many('/small', 1)
     void worktreeStatuses('/large', many('/large', 400))
