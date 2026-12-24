@@ -19,8 +19,12 @@ export interface GitResult {
   status: number;
 }
 
+/** A folder of files in the layout of a git directory is no repository: git would obey the
+ *  config in it, which can name a program, and a clone can bring such a folder. */
+const ONLY_REAL_REPOSITORIES = ["-c", "safe.bareRepository=explicit"];
+
 export function runGit(args: string[], cwd: string = process.cwd()): GitResult {
-  const r: SpawnSyncReturns<string> = spawnSync("git", args, {
+  const r: SpawnSyncReturns<string> = spawnSync("git", [...ONLY_REAL_REPOSITORIES, ...args], {
     encoding: "utf-8",
     cwd,
     stdio: ["ignore", "pipe", "pipe"],
