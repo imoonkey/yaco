@@ -45,6 +45,8 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 | POST | `/api/sessions/:handle/answer` | `{id, answers: [{options, text?}]}` for a question, `{id, decision: "allow"|"deny"}` for a permission request → `yaco agent answer --stdin`. `{already: true}` when this answer had gone out. 400 for an answer that does not fit, 409 when the terminal does not show this prompt untouched, 409 with `partial: true` or 500 with `unknown: true` when keys went out: only the terminal can tell. A retry with the same body is safe |
 | POST | `/api/sessions/:handle/pause` | Send `/stop` to a session that is ready; refused as a send is (409) |
 | POST | `/api/sessions/:handle/resume` | Send the optional prompt, else `continue`; refused as a send is (409) |
+| GET | `/api/sessions/:handle/text?lines=` | `{text}`: the pane text of an agent or shell session, scrollback included, to copy on a touch device. `lines` default 1,000, at most 10,000 |
+| POST | `/api/sessions/:handle/rename` | `{name}` → `yaco agent rename <handle> <name>` |
 | POST | `/api/sessions/:handle/close` | Close session (shell or agent — `yaco agent kill <handle>` for the latter) |
 
 ### Uploads
@@ -268,7 +270,7 @@ Flow: validate → blank `text` → `204` → paraphrase into spoken text when k
 (`rewriteForSpeech`, raw text otherwise) → re-validate (trim + re-cap, raw on empty) →
 `synthesizeSpeech` (edge-tts) → `200 audio/mpeg` bytes (`Cache-Control: no-store`). The
 client plays the mp3 and degrades to browser TTS on any non-200. -> See:
-[../ui/notifications.md § Voice read-back](../ui/notifications.md#voice-read-back-tts), [libs.md § tts.ts](libs.md#ttsts-100-lines).
+[../ui/notifications.md § Voice read-back](../ui/notifications.md#voice-read-back-tts), [libs.md § tts.ts](libs.md#ttsts).
 
 **Error responses** — stable JSON `{ "error": "<message>" }`:
 
@@ -296,9 +298,7 @@ waits, and retries the upload once.
 
 Audio is never persisted to disk. API keys and Codex OAuth credentials are never exposed to the browser or downstream WebSocket messages. `yaco-codex-transcribe` reads `${CODEX_HOME:-~/.codex}/auth.json` for each operation, accepts only `auth_mode: "chatgpt"`, and never reads a refresh token, refreshes credentials, or writes the Codex-owned file. Its upstream WebSocket uses the App-observed ordered subprotocols plus `User-Agent: codex-desktop`, requests `provider_mode=streaming_sse`, accepts the service-selected `streaming_sse` or `buffered` mode, and requires `transcript_delivery_mode=final_only`. The ChatGPT dictation WebSocket and batch transcription endpoint are hidden interfaces observed from the current Codex app, **not officially supported public APIs**. Either may change or reject a host/account; unknown streaming messages and segment/delta delivery fail closed and the browser receives only `failed`, while batch 403 remains a provider failure rather than starting a browser/Cloudflare challenge flow.
 
--> Current design: `.yaco/plan/all/codex-dictation-streaming/design.md`. History:
-`.yaco/plan/archive/20260605_voice-streaming/` describes the retired multi-request
-batch chunking approach; current streaming keeps one take and one upstream
+Streaming keeps one take and one upstream
 dictation session instead.
 
 ### Tasks
@@ -322,7 +322,7 @@ The read moved because it was the app's most expensive route: **181.6 ms → 28.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/worktrees/:project` | `{ worktrees: WorktreeInfo[] }` — every entry of `git worktree list --porcelain` run in the project root, **including the primary checkout and worktrees created outside `.yaco/worktrees/`** (git is the source of truth, not `tasks.json`). Each `WorktreeInfo` = `{ id, name, branch, head, isPrimary, dirty, ahead, behind }`: `id` is the worktree's absolute path (stable identity); `name` is `"<repo> (primary)"` for the primary, else the directory basename; `branch` is `task/foo`/`(detached)`/`(bare)`; `head` is the short sha; `dirty`/`ahead`/`behind` come from `git status` + `git rev-list --left-right main...HEAD`. Shares `listRegisteredWorktrees()` + `worktreeStatus()` with the task-badge enrichment (see [libs.md § worktree.ts](libs.md#worktreets-160-lines)) |
+| GET | `/api/worktrees/:project` | `{ worktrees: WorktreeInfo[] }` — every entry of `git worktree list --porcelain` run in the project root, **including the primary checkout and worktrees created outside `.yaco/worktrees/`** (git is the source of truth, not `tasks.json`). Each `WorktreeInfo` = `{ id, name, branch, head, isPrimary, dirty, ahead, behind }`: `id` is the worktree's absolute path (stable identity); `name` is `"<repo> (primary)"` for the primary, else the directory basename; `branch` is `task/foo`/`(detached)`/`(bare)`; `head` is the short sha; `dirty`/`ahead`/`behind` come from `git status` + `git rev-list --left-right main...HEAD`. Shares `listRegisteredWorktrees()` + `worktreeStatus()` with the task-badge enrichment (see [libs.md § worktree.ts](libs.md#worktreets)) |
 
 ### Search
 
@@ -377,6 +377,21 @@ Guards: body capped at 32 KB (413), JSON-validated (400), `prefix`/`suffix` must
 | Upstream failure | 502 | Completion failed. Try again. |
 
 Config: `GROQ_API_KEY` + optional `AUTOCOMPLETE_MODELS` (comma-separated) / `AUTOCOMPLETE_MODEL` in `server/.env`. Business logic: [libs.md § autocomplete.ts](libs.md). Behavior spec: [../ui/workspace/editor-and-preview.md](../ui/workspace/editor-and-preview.md#inline-suggestions).
+
+### UI State
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/ui-state/pinned-sessions?project=` | The pinned session names of a project, `string[]` |
+| PUT | `/api/ui-state/pinned-sessions?project=` | `{ sessions: string[] }` — replace them, recompute the attention snapshot, and signal the other devices. 204 |
+| GET | `/api/ui-state/unread-watermarks` | `{ projectReadAt, sessionReadAt, taskReadAt, recentClearedAt }` |
+| PUT | `/api/ui-state/unread-watermarks` | Any of those maps. Monotonic-max merge: a lower value does not replace a stored one. 204 |
+
+### Browse
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/browse?prefix=` | `{ entries: [{ name, path, isGit }] }`: the visible subdirectories of a directory below `$HOME`. `~` is expanded. An unreadable directory gives no entries; a path outside `$HOME` gives 400 |
 
 ### Health
 

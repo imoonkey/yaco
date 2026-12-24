@@ -24,7 +24,14 @@ src/
       index.ts                         # yaco agent area handler + parseStartArgs (-- passthrough split)
       start.ts                         # start an agent session (returns SessionState)
       send.ts                          # send a message (or stdin) to a running session
-      capture.ts                       # capture terminal output (with idle wait)
+      answer.ts                        # answer the question or permission request on the screen
+      interrupt.ts                     # stop the current turn
+      wait.ts                          # block until a turn completes (reads the provider log)
+      capture.ts                       # capture terminal output
+      messages.ts, output.ts           # message history; cursor + NDJSON follow of the replies
+      history.ts, summaries.ts, providers.ts   # argv adapters over the shared reads
+      usage.ts, account.ts             # subscription quota; saved provider logins
+      mark-crashed.ts                  # called by the EXIT trap of the wrapper
       rename.ts                        # rename a session handle (input-gated provider title sync)
       kill.ts                          # kill one session or all current-project sessions
       status.ts                        # list sessions and their idle/busy state (supports --json)
@@ -32,15 +39,17 @@ src/
       hook-event.ts                    # CLI handler for `yaco agent hook-event <EventName>`
       hooks/install.ts                 # yaco agent hooks install
     project/
-      index.ts                         # yaco project area handler (list/add/remove/move dispatch; move-only flag scoping)
+      index.ts                         # yaco project area handler (list/current/add/remove/reorder/move dispatch; move-only flag scoping)
       list.ts                          # yaco project list — {projects, projectsFile} envelope
       add.ts                           # yaco project add <name> <abs-path> — validated registry insert + plan init
       remove.ts                        # yaco project remove <name> — by-name delete, NOT_FOUND when missing
+      current.ts                       # yaco project current — cwd → owning project
+      reorder.ts                       # yaco project reorder <name>...
       move.ts                          # yaco project move — cwd-metadata rekey after an on-disk path move
   lib/core/agent/
     model.ts                           # SessionState, RuntimeSessionState, HookEvent, PENDING_SESSION_ID, name helpers, ANSI strip
     projection.ts                      # pure state→AgentSessionRow projection (project/projectPath resolve, lineage passthrough)
-    index.ts                           # yaco-cli/core/agent barrel — exports projection only (reconcile stays CLI-only)
+    index.ts                           # yaco-cli/core/agent barrel — projection, provider catalog, project history (reconcile stays CLI-only)
     providers/                         # typed TuiProvider registry (index, types, claude, codex; idle/hooks/history/output/project-move capabilities)
     providers.ts                       # legacy shim over providers/ for not-yet-migrated call sites (Provider, getProvider, isIdle)
     session-state.ts                   # state file CRUD; YACO_AGENT_SESSIONS_DIR / sessionsDir() resolver
@@ -395,4 +404,4 @@ One fixed unit name per user account is sound because yaco always talks to one t
 
 Detection result is cached per process. macOS and non-systemd Linux return `""` and behave exactly as before — no wrapping, no overhead, and `newSessionCommand()` pins that command line byte-for-byte. launchd doesn't have cgroup-style group-kill semantics, so macOS doesn't need this.
 
-> A session dying has never been able to end that scope, and the fix does not change that: the scope goes away when the **server** exits, which is what happened on 2026-08-11. See `.yaco/plan/all/tmux-server-shared-scope/qa-cgroup-escape.md` for how that was established and what remains unexplained.
+> A session dying has never been able to end that scope, and the fix does not change that: the scope goes away when the **server** exits, which is what happened on 2026-08-11.

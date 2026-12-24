@@ -2,9 +2,9 @@
 
 ## Prerequisites
 
-- Node.js >= 22
+- Node.js 24.15 or later
 - tmux (for Claude/Codex terminal attach)
-- yaco (Bun-based unified CLI; the `yaco agent` surface drives Claude/Codex session management — see `cli/`)
+- yaco (the unified CLI; the `yaco agent` surface drives Claude/Codex session management — see `cli/`)
 
 ### WhatsApp channel (optional, opt-in cost)
 
@@ -395,9 +395,8 @@ name** (`selectProject`) — never rely on `projects[0]` or anything already in 
 registry. The workspace localStorage key is `yaco-workspace:<project>`
 (`:wt:<slug>` when worktree-scoped).
 
-**Dev-only specs:** `voice-compose` self-skips in the default build suite
-(its fake MicVAD is `import.meta.env.DEV`-gated, the only dev-gated UI behavior) —
-run it with `E2E_REUSE=1`.
+**Fake microphone:** `voice-compose` drives a fake capture session. It is on in Vite
+dev and in the E2E build (`VITE_YACO_E2E_FAKE_CAPTURE=1`), and off in a normal build.
 
 ### Tab-group workspace surfaces
 

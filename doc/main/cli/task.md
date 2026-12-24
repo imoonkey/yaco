@@ -71,7 +71,6 @@ bundle file and the stall is a few milliseconds. A single-file store passed
 straight to the loader would be one parse of the whole graph, and at multiple
 megabytes (28-65 ms for 7.5 MB) that is comparable to what the subprocess route
 cost; no CLI or app path reaches that topology.
--> See: `.yaco/plan/all/cli-node-sdk/qa-task-read-cutover.md` §2.
 
 Only reads moved. Every mutation still spawns `yaco task …`: the lock, the
 repository gate and the write are one authority, and half of it inside the app
