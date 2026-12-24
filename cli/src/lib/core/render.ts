@@ -9,7 +9,7 @@
  *  `render` callback is only invoked in text mode, so callers pay no formatting
  *  cost on the JSON path.
  *
- *  Streaming / process-owning commands (`agent output-follow`, `align poll`,
+ *  Streaming / process-owning commands (`agent output-follow`, `align wait`,
  *  `doctor`) are explicit exceptions: they own stdout directly and never go
  *  through `dual` or the `{text}` rule.
  */

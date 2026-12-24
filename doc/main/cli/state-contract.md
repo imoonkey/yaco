@@ -32,6 +32,8 @@ interface StateFile {
   parentCreatedAt?: string                    // `createdAt` of the parent: tells it from a later session of that name
   turn?: { id: string; startedAt: string;     // the open turn; not present when idle
            question?: { text: string; at: string } }  // asked while the agent goes on
+  resumedFrom?: string                        // provider session id given to --resume
+  notice?: string                             // what the current state is about: the question, the permission request, or the last message
   pastTurns?: string[]                        // ids of the last 8 turns that ended or were replaced, newest last
 }
 ```

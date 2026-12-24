@@ -2,9 +2,9 @@
 
 ## Prerequisites
 
-- Node.js >= 22
+- Node.js 24.15 or later
 - tmux (for Claude/Codex terminal attach)
-- yaco (Bun-based unified CLI; the `yaco agent` surface drives Claude/Codex session management — see `cli/`)
+- yaco (the unified CLI; the `yaco agent` surface drives Claude/Codex session management — see `cli/`)
 
 ### WhatsApp channel (optional, opt-in cost)
 

@@ -168,7 +168,7 @@ async function dispatch(argv: string[]): Promise<{
  *
  *  Streaming / process-owning commands are NOT covered here because they never
  *  reach render(): `agent output-follow` writes its NDJSON stream and exits,
- *  `align poll` and `doctor` own stdout and `process.exit()` directly. That
+ *  `align wait` and `doctor` own stdout and `process.exit()` directly. That
  *  allowlist is exact — anything else returning a bare object in text mode is a
  *  bug, surfaced as INTERNAL rather than a silent JSON dump. */
 function textEnvelope(value: unknown): string | undefined {
