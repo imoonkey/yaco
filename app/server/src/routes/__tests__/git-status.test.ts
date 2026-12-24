@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, rm, mkdir, writeFile, readFile, utimes } from 'fs/promises'
+import { chmod, mkdtemp, rm, mkdir, writeFile, readFile, utimes } from 'fs/promises'
 import { existsSync, realpathSync } from 'fs'
 import { execFileSync } from 'child_process'
 import { join } from 'path'
@@ -241,5 +241,45 @@ describe('GET /:project/status — colocated repos', () => {
     const worktree = await fetchStatus(`?worktree=${encodeURIComponent(realpathSync(wt))}`)
     expect(worktree.changes.some(c => c.path === 'wt-only.md')).toBe(true)
     expect(worktree.changes.some(c => c.path.startsWith('plan/'))).toBe(false)
+  })
+})
+
+describe('GET /:project/status — requests during a run', () => {
+  const { PATH } = process.env
+  let bin: string
+  beforeEach(async () => {
+    testProjectPath = await mkdtemp(join(tmpdir(), 'git-status-test-'))
+    bin = await mkdtemp(join(tmpdir(), 'git-status-bin-'))
+    gitInit(testProjectPath)
+    clearColocatedReposCache()
+    // Git that has its answer, and gives it when `hold` is gone.
+    const real = execFileSync('which', ['git'], { encoding: 'utf-8' }).trim()
+    await writeFile(join(bin, 'git'), `#!/bin/sh
+[ "$1" = status ] || exec '${real}' "$@"
+'${real}' "$@" > '${bin}/answer'
+echo run >> '${bin}/runs'
+while [ -e '${bin}/hold' ]; do sleep 0.02; done
+cat '${bin}/answer'
+`)
+    await chmod(join(bin, 'git'), 0o755)
+    await writeFile(join(bin, 'hold'), '')
+    process.env.PATH = `${bin}:${PATH}`
+  })
+  afterEach(async () => {
+    process.env.PATH = PATH
+    await rm(testProjectPath, { recursive: true, force: true })
+    await rm(bin, { recursive: true, force: true })
+  })
+
+  it('show the change that came before them, and share one more run', async () => {
+    const early = fetchStatus()
+    await vi.waitFor(() => expect(existsSync(join(bin, 'runs'))).toBe(true))
+    await writeFile(join(testProjectPath, 'late.txt'), 'x')
+    const later = [fetchStatus(), fetchStatus(), fetchStatus()]
+    await new Promise(resolve => setTimeout(resolve, 50)) // The requests reach the route.
+    await rm(join(bin, 'hold'))
+    expect((await early).changes).toEqual([])
+    for (const { changes } of await Promise.all(later)) expect(changes).toEqual([{ path: 'late.txt', status: 'U' }])
+    expect(await readFile(join(bin, 'runs'), 'utf-8')).toBe('run\nrun\n')
   })
 })

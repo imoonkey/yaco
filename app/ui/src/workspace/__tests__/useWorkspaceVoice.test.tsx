@@ -3,12 +3,12 @@
 // Which draft a mic and the Insert of the tray write to, by the view of the pane.
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getChatSession, updateChatSession } from '../../chat/sessionStore'
+import { chatOwner, getChatSession, updateChatSession } from '../../chat/sessionStore'
 import type { UseVoiceReturn, VoiceTargetContext } from '../../hooks/useVoice'
 import { useWorkspaceVoice } from '../useWorkspaceVoice'
 
 const TERMINAL: VoiceTargetContext = { surface: 'terminal', sessionName: 'a-1', instanceId: 'terminal' }
-const CHAT: VoiceTargetContext = { surface: 'chat', sessionName: 'a-1' }
+const CHAT: VoiceTargetContext = { surface: 'chat', owner: chatOwner('a-1') }
 const voice = { record: vi.fn(), confirm: vi.fn(), markTargetLost: vi.fn(), state: 'idle', target: null as VoiceTargetContext | null }
 const setTerminalSend = vi.fn()
 

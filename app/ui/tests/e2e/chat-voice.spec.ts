@@ -209,6 +209,28 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(composer(page)).toHaveValue('for the first again for the first')
       })
 
+      test('a take and its text follow a rename of the session', async ({ page }) => {
+        const voice = await stubVoice(page)
+        voice.answers = ['for the renamed']
+        await openChat(page, project, session.name, device)
+        const before = session.name
+        await button(page, 'Dictate').click()
+        await expect(chat(page).getByRole('timer')).toBeVisible()
+
+        session.rename(`${before}-new`)
+        await openSession(page, `${before}-new`, device)
+        await expect(chat(page).getByText('Recording', { exact: true })).toBeVisible()
+        other = new FakeSession(project, provider)
+        other.rename(before)
+        await openSession(page, before, device)
+        await expect(chat(page).getByText(`Recording for ${before}-new`)).toBeVisible()
+        await button(page, 'Finish recording').click()
+        await expect(button(page, 'Dictate')).toBeVisible()
+        await expect(composer(page)).toHaveValue('')
+        await openSession(page, `${before}-new`, device)
+        await expect(composer(page)).toHaveValue('for the renamed')
+      })
+
       test('a take goes on over a switch of project', async ({ page, request }) => {
         const second = await createFixtureProject(request)
         try {

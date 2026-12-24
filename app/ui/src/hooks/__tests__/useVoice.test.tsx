@@ -18,6 +18,9 @@ vi.mock('../codexVoiceStream', () => ({
 }))
 
 const { useVoice } = await import('../useVoice')
+const { useWorkspaceVoice } = await import('../../workspace/useWorkspaceVoice')
+const { dictate } = await import('../../chat/dictation')
+const { chatOwner, getChatSession, renameChatSessions } = await import('../../chat/sessionStore')
 
 const writeTextToClipboardMock = vi.fn(async () => true)
 vi.mock('../../lib/clipboard', () => ({ writeTextToClipboard: () => writeTextToClipboardMock() }))
@@ -637,7 +640,7 @@ describe('useVoice single-take flow', () => {
 })
 
 describe('chat takes', () => {
-  const CHAT = { surface: 'chat', sessionName: 'a-1' } as const
+  const CHAT = { surface: 'chat', owner: chatOwner('a-1') } as const
   let transcribe: ReturnType<typeof vi.fn<(audio: Blob) => Promise<Response>>>
   let formatBody: unknown
 
@@ -682,6 +685,26 @@ describe('chat takes', () => {
     expect(hook.result.current.failure).toBeNull()
     expect(startCaptureSessionMock).toHaveBeenCalledTimes(1)
     expect(await Promise.all(transcribe.mock.calls.map(([audio]) => audio.text()))).toEqual(['audio', 'audio'])
+  })
+
+  it('a rename moves the take, its failure and its text to the new name', async () => {
+    transcribe.mockResolvedValueOnce(jsonResponse({}, { status: 502 }))
+    const rename = (from: string, to: string) => act(() => renameChatSessions(new Map([[from, to]]), new Map([[from, to]])))
+    const hook = renderHook(() => {
+      const voice = useVoice(dictate)
+      const { record } = useWorkspaceVoice({ voice, inChat: () => true } as unknown as Parameters<typeof useWorkspaceVoice>[0])
+      return { ...voice, record }
+    })
+    await waitFor(() => expect(hook.result.current.capability.status).toBe('ready'))
+    act(() => hook.result.current.record({ surface: 'terminal', sessionName: 'm-1', instanceId: 't' }))
+    await waitFor(() => expect(hook.result.current.state).toBe('recording'))
+    rename('m-1', 'n-1')
+    act(() => hook.result.current.stop())
+    await waitFor(() => expect(hook.result.current.failure).not.toBeNull())
+    rename('n-1', 'o-1')
+    act(() => hook.result.current.retry())
+    await waitFor(() => expect(getChatSession('o-1').draft).toBe('Raw words.'))
+    expect(['m-1', 'n-1'].map(name => getChatSession(name).draft)).toEqual(['', ''])
   })
 
   it('the tray opens over a failure and cannot retry the audio of the chat', async () => {
