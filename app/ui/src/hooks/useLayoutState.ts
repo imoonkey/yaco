@@ -21,6 +21,7 @@ import {
   type EditorTabView,
   type LayoutNode,
   type TabsNode,
+  diffTabId,
   parseDiffTab,
   TASKS_INSTANCE_ID,
 } from './workspaceTypes'
@@ -34,6 +35,11 @@ import {
   moveLeafToEdge as modelMoveLeafToEdge,
   mapGroup,
   collectIds,
+  eachGroup,
+  findGroup,
+  freshId,
+  groupCount,
+  hasLeafPanel,
   newInstanceId,
   groupOf,
   centerOf,
@@ -155,13 +161,6 @@ function remapPlainPath(path: string, oldPath: string, newPath: string): string 
   return path
 }
 
-/** Rebuild a diff tab id from its underlying path, preserving compare refs. */
-function diffIdOf(path: string, base?: string, compare?: string): string {
-  return base && compare
-    ? `diff:${path}?base=${encodeURIComponent(base)}&compare=${encodeURIComponent(compare)}`
-    : `diff:${path}`
-}
-
 /** Remap a single tab id on rename/move. A diff tab is retargeted on its UNDERLYING
  *  path (via `parseDiffTab`) with its `base`/`compare` query refs preserved, so a
  *  compare diff (`diff:a.ts?base=…&compare=…`) is not left stale. */
@@ -169,7 +168,7 @@ function remapTab(tab: string, oldPath: string, newPath: string): string {
   const diff = parseDiffTab(tab)
   if (diff) {
     const next = remapPlainPath(diff.path, oldPath, newPath)
-    return next === diff.path ? tab : diffIdOf(next, diff.base, diff.compare)
+    return next === diff.path ? tab : diffTabId(next, diff.base, diff.compare)
   }
   return remapPlainPath(tab, oldPath, newPath)
 }
@@ -203,24 +202,7 @@ function closeTabsUnderGroup(group: TabsNode, path: string): TabsNode {
   return { ...group, tabs, activeTab }
 }
 
-// --- Tree walks (group-level, state-layer scoped) ---------------------------
-
-function forEachGroup(node: LayoutNode, cb: (group: TabsNode) => void): void {
-  if (node.kind === 'tabs') cb(node)
-  else if (node.kind === 'split') for (const c of node.children) forEachGroup(c.node, cb)
-}
-
-function groupCount(tree: LayoutNode): number {
-  let n = 0
-  forEachGroup(tree, () => { n++ })
-  return n
-}
-
-function hasGroupId(tree: LayoutNode, id: string): boolean {
-  let found = false
-  forEachGroup(tree, (g) => { if (g.id === id) found = true })
-  return found
-}
+// --- Target group -----------------------------------------------------------
 
 /** Apply `fn` to every group node, re-normalizing the result. */
 function mapEveryGroup(layout: WorkspacePanelLayout, fn: (group: TabsNode) => TabsNode): WorkspacePanelLayout {
@@ -236,7 +218,7 @@ function mapEveryGroup(layout: WorkspacePanelLayout, fn: (group: TabsNode) => Ta
  *  focused tab's group, else the first CENTER group (the working area's default). */
 export function targetGroup(state: InstanceState): string {
   const tree = state.panelLayout.desktop
-  if (state.activeGroupId && hasGroupId(tree, state.activeGroupId)) return state.activeGroupId
+  if (findGroup(tree, state.activeGroupId)) return state.activeGroupId
   const g = groupOf(tree, state.focusedPane.instanceId)
   if (g) return g
   return firstCenterGroupId(centerOf(tree)) ?? ''
@@ -244,9 +226,7 @@ export function targetGroup(state: InstanceState): string {
 
 /** The active tab instance id of the group `groupId` ('' when empty/absent). */
 function activeTabOf(tree: LayoutNode, groupId: string): string {
-  let at = ''
-  forEachGroup(tree, (g) => { if (g.id === groupId) at = g.activeTab })
-  return at
+  return findGroup(tree, groupId)?.activeTab ?? ''
 }
 
 /** The selection API's active editor tab: the ACTIVE GROUP's active tab, iff it is
@@ -262,13 +242,6 @@ export function activeEditorTabOf(state: InstanceState): EditorGroupTab | null {
 }
 
 // --- Open routing (design: separateKinds) -----------------------------------
-
-/** The group (tabs) node `id`, or null. */
-function groupById(tree: LayoutNode, id: string): TabsNode | null {
-  let hit: TabsNode | null = null
-  forEachGroup(tree, (g) => { if (g.id === id) hit = g })
-  return hit
-}
 
 /** The kind of a group's ACTIVE tab for OPEN ROUTING — a diff tab counts as
  *  editor-kind; '' for an empty/absent group OR a tasks-active group. Tasks is
@@ -295,7 +268,7 @@ export function resolveOpenTarget(kind: 'editor' | 'terminal', state: InstanceSt
   if (!state.panelLayout.panelState.separateKinds) return { groupId: targetGroup(state) }
   const tree = state.panelLayout.desktop
   const focused = targetGroup(state)
-  const fk = activeTabKind(groupById(tree, focused))
+  const fk = activeTabKind(findGroup(tree, focused))
   if (fk === kind || fk === '') return { groupId: focused }
   const mru = kind === 'editor' ? state.editorMru : state.terminalMru
   for (const id of mru) {
@@ -308,7 +281,7 @@ export function resolveOpenTarget(kind: 'editor' | 'terminal', state: InstanceSt
   // `{new}` and split a thin editor sliver beside the empty center, instead of just
   // filling it. (When focus IS the empty center, `fk === ''` already returned it above.)
   const centerFirstId = firstCenterGroupId(centerOf(tree))
-  if (centerFirstId && centerFirstId !== focused && activeTabKind(groupById(tree, centerFirstId)) === '') {
+  if (centerFirstId && centerFirstId !== focused && activeTabKind(findGroup(tree, centerFirstId)) === '') {
     return { groupId: centerFirstId }
   }
   return { new: true }
@@ -317,10 +290,7 @@ export function resolveOpenTarget(kind: 'editor' | 'terminal', state: InstanceSt
 /** The lowest free `group:${n}` not in the LIVE tree — minted inside the reducer so
  *  back-to-back routed opens that each need a new group still coalesce into one. */
 function mintGroupId(tree: LayoutNode): string {
-  const ids = collectIds(tree)
-  let n = 1
-  while (ids.has(`group:${n}`)) n++
-  return `group:${n}`
+  return freshId(collectIds(tree), 'group')
 }
 
 /** Split a fresh empty group beside the center's first group (seed:false), the id
@@ -359,29 +329,17 @@ function focusKind(tab: GroupTab | null | undefined): FocusTarget {
   return tab ? tab.kind : 'editor'
 }
 
-function containsDockPanel(node: LayoutNode | null, panel: string): boolean {
-  if (!node) return false
-  if (node.kind === 'leaf') return node.panel === panel
-  if (node.kind === 'split') return node.children.some((c) => containsDockPanel(c.node, panel))
-  return false
-}
-
-function centerGroupIds(node: LayoutNode | null, out: string[] = []): string[] {
-  if (!node) return out
-  if (node.kind === 'tabs') out.push(node.id)
-  else if (node.kind === 'split') for (const c of node.children) centerGroupIds(c.node, out)
-  return out
-}
-
 function sessionsDockSide(tree: LayoutNode): 'left' | 'right' | null {
   const regions = regionsOf(tree)
-  if (containsDockPanel(regions.left, 'sessions')) return 'left'
-  if (containsDockPanel(regions.right, 'sessions')) return 'right'
+  if (regions.left && hasLeafPanel(regions.left, 'sessions')) return 'left'
+  if (regions.right && hasLeafPanel(regions.right, 'sessions')) return 'right'
   return null
 }
 
 function newGroupPlacement(kind: 'editor' | 'terminal', tree: LayoutNode): NewGroupPlacement {
-  const groups = centerGroupIds(centerOf(tree))
+  const center = centerOf(tree)
+  const groups: string[] = []
+  if (center) eachGroup(center, (g) => groups.push(g.id))
   const first = groups[0] ?? firstGroupId(tree) ?? ''
   const last = groups[groups.length - 1] ?? first
   const sessionsSide = sessionsDockSide(tree)
@@ -442,7 +400,7 @@ function gcMaps(state: InstanceState): InstanceState {
   const editorMru = filterLive(state.editorMru, editorIds)
   const terminalMru = filterLive(state.terminalMru, terminalIds)
   const focusedPane = reconcileFocus(state.focusedPane, state.panelLayout, editorIds, terminalIds, editorMru, terminalMru)
-  const activeGroupId = hasGroupId(tree, state.activeGroupId) ? state.activeGroupId : (firstCenterGroupId(centerOf(tree)) ?? '')
+  const activeGroupId = findGroup(tree, state.activeGroupId) ? state.activeGroupId : (firstCenterGroupId(centerOf(tree)) ?? '')
   if (
     terminalBindings === state.terminalBindings
     && editorMru === state.editorMru && terminalMru === state.terminalMru
@@ -499,7 +457,7 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
       // append it to the target group, make it active + focused. No MRU writes
       // (tasks is neither editor nor terminal).
       if (groupOf(state.panelLayout.desktop, TASKS_INSTANCE_ID)) return state
-      if (!hasGroupId(state.panelLayout.desktop, action.groupId)) return state
+      if (!findGroup(state.panelLayout.desktop, action.groupId)) return state
       const tab: GroupTab = { instanceId: TASKS_INSTANCE_ID, kind: 'tasks' }
       const panelLayout = mapGroup(state.panelLayout, action.groupId,
         (g) => ({ ...g, tabs: [...g.tabs, tab], activeTab: TASKS_INSTANCE_ID }))
@@ -643,7 +601,7 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
     case 'CLOSE_GROUP':
       return gcMaps({ ...state, panelLayout: closeGroupNode(state.panelLayout, action.groupId) })
     case 'SET_ACTIVE_GROUP': {
-      if (!hasGroupId(state.panelLayout.desktop, action.groupId)) return state
+      if (!findGroup(state.panelLayout.desktop, action.groupId)) return state
       if (state.activeGroupId === action.groupId) return state
       return { ...state, activeGroupId: action.groupId }
     }

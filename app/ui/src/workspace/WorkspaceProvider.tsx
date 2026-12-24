@@ -11,7 +11,7 @@ import {
   useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react'
 import { useWorkspaceState, isFileTab } from '../hooks/useWorkspaceState'
-import { mobilePaneToDock, TASKS_INSTANCE_ID, type LayoutNode } from '../hooks/workspaceTypes'
+import { diffTabId, mobilePaneToDock, TASKS_INSTANCE_ID, type LayoutNode } from '../hooks/workspaceTypes'
 import { useIsMobile, useIsLandscape, useIsTouch } from '../hooks/useIsMobile'
 import { useFileTree, useHistory } from '../hooks/useApi'
 import { useWorkspaceData } from './resources'
@@ -96,13 +96,6 @@ function visibleTerminalIds(node: LayoutNode, out: string[] = []): string[] {
     for (const c of node.children) if (c.hidden !== true) visibleTerminalIds(c.node, out)
   }
   return out
-}
-
-/** Build a self-describing compare diff tab id (design: ChangesPanel). */
-function diffTabId(path: string, base?: string, compare?: string): string {
-  return base && compare
-    ? `diff:${path}?base=${encodeURIComponent(base)}&compare=${encodeURIComponent(compare)}`
-    : `diff:${path}`
 }
 
 export function WorkspaceProvider(props: WorkspaceProviderProps) {

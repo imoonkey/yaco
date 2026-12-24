@@ -1,23 +1,16 @@
 import { useCallback, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import {
   type PersistedDraftsByWorktree, type PersistedDraftEntry, type FileState, type LayoutNode,
-  isFileTab, parseDiffTab,
+  isFileTab,
 } from './workspaceTypes'
 import { isBinaryPreviewFile } from '../lib/binaryFiles'
 import { usePersistence } from './usePersistence'
 import { useFileState } from './useFileState'
 import { useLayoutState, editorTabByInstance } from './useLayoutState'
-import { editorTabPaths, editorInstancesInOrder, groupOf } from '../workspace/panelLayoutModel'
+import { editorTabPaths, editorInstancesInOrder, groupOf, tabIdToPath } from '../workspace/panelLayoutModel'
 
 // Re-export shared types and guards so existing consumers don't break
 export { type FileStatus, type FileState, type PreviewMode, type SplitDirection, type WorkspaceLayout, DEFAULT_LAYOUT, isDiffTab, isFileTab, parseDiffTab } from './workspaceTypes'
-
-/** The underlying file path of an editor tab id (a diff tab's target, else itself). */
-function tabFilePath(tabId: string): string | null {
-  const diff = parseDiffTab(tabId)
-  if (diff) return diff.path
-  return isFileTab(tabId) ? tabId : null
-}
 
 /** A stable, collision-free signature for the shared-buffer keep-set. JSON (not a
  *  space-join) so a filename-legal character — a space in "src/my file.ts" — never
@@ -213,7 +206,7 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     const tree: LayoutNode = panelLayout.desktop
     for (const id of editorInstancesInOrder(tree)) {
       const tab = editorTabByInstance(tree, id)
-      if (tab && tab.kind === 'editor' && tab.preview && tabFilePath(tab.tabId) === path) {
+      if (tab && tab.kind === 'editor' && tab.preview && tabIdToPath(tab.tabId) === path) {
         const g = groupOf(tree, id)
         if (g) pinTab(g, id)
       }

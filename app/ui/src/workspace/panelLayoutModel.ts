@@ -159,7 +159,7 @@ export function defaultWorkspacePanelLayout(): WorkspacePanelLayout {
 // --- Tree walks (group + tab helpers) ---------------------------------------
 
 /** Visit every group (tabs) node in document order. */
-function eachGroup(node: LayoutNode, cb: (group: TabsNode) => void): void {
+export function eachGroup(node: LayoutNode, cb: (group: TabsNode) => void): void {
   if (node.kind === 'tabs') cb(node)
   else if (node.kind === 'split') for (const c of node.children) eachGroup(c.node, cb)
 }
@@ -175,7 +175,7 @@ export function collectIds(node: LayoutNode, out: Set<string> = new Set()): Set<
 }
 
 /** Lowest free `${kind}:${n}` (n >= start) not already used. Deterministic. */
-function freshId(used: ReadonlySet<string>, kind: string, start = 1): string {
+export function freshId(used: ReadonlySet<string>, kind: string, start = 1): string {
   let n = start
   while (used.has(`${kind}:${n}`)) n++
   return `${kind}:${n}`
@@ -1067,7 +1067,7 @@ export function leafPanelsInOrder(node: LayoutNode, out: PanelId[] = []): PanelI
   return out
 }
 
-function hasLeafPanel(node: LayoutNode, panel: PanelId): boolean {
+export function hasLeafPanel(node: LayoutNode, panel: PanelId): boolean {
   if (node.kind === 'leaf') return node.panel === panel
   if (node.kind === 'split') return node.children.some((c) => hasLeafPanel(c.node, panel))
   return false
@@ -1323,7 +1323,7 @@ export function moveLeafToEdge(
 // intermediate empty/single-child shape is repaired and the region invariants hold.
 
 /** The group (tabs) node `id`, or null. */
-function findGroup(tree: LayoutNode, id: string): TabsNode | null {
+export function findGroup(tree: LayoutNode, id: string): TabsNode | null {
   let hit: TabsNode | null = null
   eachGroup(tree, (g) => { if (!hit && g.id === id) hit = g })
   return hit

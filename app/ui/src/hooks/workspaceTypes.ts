@@ -146,6 +146,13 @@ export function isFileTab(tab: string | null): tab is string {
   return typeof tab === 'string' && tab.length > 0 && !isDiffTab(tab)
 }
 
+/** The tab id of a diff, with the refs of a compare. */
+export function diffTabId(path: string, base?: string, compare?: string): string {
+  return base && compare
+    ? `diff:${path}?base=${encodeURIComponent(base)}&compare=${encodeURIComponent(compare)}`
+    : `diff:${path}`
+}
+
 export function parseDiffTab(tab: string): { path: string; base?: string; compare?: string } | null {
   if (!tab.startsWith('diff:')) return null
   const rest = tab.slice(5)
