@@ -52,8 +52,8 @@ export function spawnOutput(cmd: string, args: string[], timeoutMs: number, { in
     })
     let out = ''
     let err = ''
-    proc.stdout.on('data', (chunk: Buffer) => { out += chunk.toString() })
-    proc.stderr.on('data', (chunk: Buffer) => { err += chunk.toString() })
+    proc.stdout.setEncoding('utf-8').on('data', (chunk: string) => { out += chunk })
+    proc.stderr.setEncoding('utf-8').on('data', (chunk: string) => { err += chunk })
     const timer = setTimeout(() => { proc.kill(); reject(new Error(`${args.slice(0, 2).join(' ')} timed out`)) }, timeoutMs)
     proc.on('close', (code) => {
       clearTimeout(timer)

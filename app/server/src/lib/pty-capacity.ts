@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
  *  overloaded") while the cost of letting actual climb is low: a single
  *  pty.spawn at 511 fails in isolation and the client retries.
  *  Soft  470 — start rejecting new attaches (40-slot headroom to ceiling).
- *  Hard  495 — drain non-persistent attaches (16-slot headroom to ceiling).
+ *  Hard  495 — drain the attaches (16-slot headroom to ceiling).
  *  Low   450 — recover threshold; paired with 2-sweep hysteresis. Old 320
  *              never let recovery fire because the natural leak floor was
  *              ~399, so a single transient spike trapped the server in

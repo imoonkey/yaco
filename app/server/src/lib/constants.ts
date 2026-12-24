@@ -77,7 +77,7 @@ export const YACO_AGENT_STATUS_TIMEOUT_MS = 10_000
 /** Timeout for `yaco task <subcommand>` commands (ms).
  *  Must strictly EXCEED the CLI's task-lock timeout so that, under
  *  contention, the CLI emits its structured LOCK envelope before this
- *  server-side execFile kills the child — otherwise we'd swallow LOCK
+ *  server-side timer kills the child — otherwise we'd swallow LOCK
  *  into a generic 500. +5_000ms headroom covers fork/parse overhead. */
 export const YACO_TASK_COMMAND_TIMEOUT_MS = DEFAULT_TASK_LOCK_TIMEOUT_MS + 5_000
 
