@@ -100,7 +100,7 @@ function isTask(task: BackgroundTask | null): boolean {
 export function parseBackgroundFile(json: string, createdAt: string): BackgroundFile | null {
   try {
     const file = JSON.parse(json) as BackgroundFile;
-    return file.createdAt === createdAt && Array.isArray(file.tasks) && file.tasks.every(isTask) ? file : null;
+    return file.createdAt === createdAt && file.tasks.every(isTask) ? file : null;
   } catch {
     return null;
   }

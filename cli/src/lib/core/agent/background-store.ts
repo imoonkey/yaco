@@ -114,10 +114,9 @@ function nextFile(state: SessionState, event: HookEvent, input: BackgroundEvent,
     if (!file) return input.source === "startup" || input.source === "resume" ? { logId, isComplete: true, tasks: [] } : null;
     return file.logId === logId ? null : { logId, isComplete: false, tasks: file.tasks.flatMap(endTask) };
   }
-  const tasksOf = (held: BackgroundFile | null) => (held?.logId === logId ? held.tasks : []);
   if (event === "Stop" || event === "StopFailure") {
     if (!Array.isArray(input.background_tasks)) return null;
-    return { logId, isComplete: true, tasks: replaceTasks(tasksOf(before), tasksOf(file), input.background_tasks, now) };
+    return { logId, isComplete: true, tasks: replaceTasks(before?.tasks ?? [], file?.tasks ?? [], input.background_tasks, now) };
   }
   if (file?.logId !== logId) return null;
   const tasks = nextTasks(file.tasks, event, input, now);

@@ -81,6 +81,7 @@ describe("background work", () => {
     enqueue("m1", "<summary>Monitor event</summary>\n<event>the build <status>completed</status></event>");
     expect(await count()).toEqual({ monitor: 1 });
     enqueue("m1", "<event>[Monitor expired after 6 builds] still running</event>");
+    enqueue("m1", "<event>[Monitor expired after 6s of silence] still running</event>");
     expect(await count()).toEqual({ monitor: 1 });
     enqueue("m1", "<event>[Monitor expired after 6s with no events delivered. Re-arm it if you still need the watch.]</event>");
     expect(await count()).toEqual({});
@@ -215,6 +216,15 @@ describe("background work", () => {
     expect(await read()).toEqual({ shell: 3 });
     hook("PreToolUse", { agent_id: "a1", tool_name: "Bash" }, moment(next));
     expect(await read()).toEqual({ shell: 3, agent: 1 });
+  });
+
+  it("an event of another log changes nothing, and nothing is known of that log", async () => {
+    start();
+    shell("b1");
+    const other = join(dir, "log-2.jsonl");
+    hook("PostToolUse", { tool_name: "Bash", tool_response: { backgroundTaskId: "b2" } }, moment(other));
+    expect(await count()).toEqual({ shell: 1 });
+    expect(await readBackground(session, "log-2", 0, async () => Buffer.alloc(0))).toBeNull();
   });
 
   it("reads one turn of the log, and is not known when that is too long", async () => {
