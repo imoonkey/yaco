@@ -133,9 +133,6 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
     }
   })
 
-  // Keyboard shortcuts
-  useTaskGraphKeyboard(graph, displayLayout, ix.selection, ix.collapsedTaskIds, ix)
-
   const handleTaskClick = useCallback((id: string) => {
     const wasSelected = graphSelection === id
     selectGraphTask(id)
@@ -145,6 +142,8 @@ export function TaskGraphScreen({ projectName, onOpenTasksFile, onSelectTask, on
     }
     if (wasSelected) onOpenTask?.(id)
   }, [graphSelection, selectGraphTask, openTaskId, onCloseTask, onOpenTask])
+
+  useTaskGraphKeyboard(graph, displayLayout, ix.selection, ix.collapsedTaskIds, ix, handleTaskClick)
 
   const handleTaskDoubleClick = useCallback((id: string) => {
     selectGraphTask(id)

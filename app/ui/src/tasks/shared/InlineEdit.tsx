@@ -32,16 +32,19 @@ function DropdownPopover({ options, value, onSelect, onClose }: {
     return () => document.removeEventListener('mousedown', handler)
   }, [onClose])
 
-  // Keyboard
+  // Keyboard. The capture phase, because the keys of the open menu are not for the graph below it.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); onClose() }
-      if (e.key === 'ArrowDown') { e.preventDefault(); setFocusedIdx(i => Math.min(i + 1, options.length - 1)) }
-      if (e.key === 'ArrowUp') { e.preventDefault(); setFocusedIdx(i => Math.max(i - 1, 0)) }
-      if (e.key === 'Enter') { e.preventDefault(); onSelect(options[focusedIdx].value) }
+      if (e.key === 'Escape' || e.key === 'Tab') onClose()
+      else if (e.key === 'ArrowDown') setFocusedIdx(i => Math.min(i + 1, options.length - 1))
+      else if (e.key === 'ArrowUp') setFocusedIdx(i => Math.max(i - 1, 0))
+      else if (e.key === 'Enter') onSelect(options[focusedIdx].value)
+      else return
+      e.preventDefault()
+      e.stopPropagation()
     }
-    document.addEventListener('keydown', handler)
-    return () => document.removeEventListener('keydown', handler)
+    document.addEventListener('keydown', handler, true)
+    return () => document.removeEventListener('keydown', handler, true)
   }, [onClose, onSelect, options, focusedIdx])
 
   return (

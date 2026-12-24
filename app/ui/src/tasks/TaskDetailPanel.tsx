@@ -6,6 +6,7 @@ import type { UpdateTask } from './hooks/useTaskData'
 import { STATE_COLORS } from './taskGraphConstants'
 import { StateDot } from './shared/StateDot'
 import { InlineEdit } from './shared/InlineEdit'
+import { isTaskScreenKey } from './taskKeys'
 
 const ALL_STATES: { value: TaskState; label: string }[] = [
   { value: 'ready', label: 'Ready' },
@@ -210,7 +211,7 @@ export function TaskDetailPanel({
   // Escape to close
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); onClose() }
+      if (e.key === 'Escape' && isTaskScreenKey(e)) onClose()
     }
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)

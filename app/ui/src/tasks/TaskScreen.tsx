@@ -52,7 +52,7 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, activeSes
   }, [])
 
   return (
-    <div ref={rootRef} className="relative h-full min-h-0 overflow-hidden">
+    <div ref={rootRef} data-task-screen className="relative h-full min-h-0 overflow-hidden">
       <TaskGraphScreen
         projectName={projectName}
         onOpenTasksFile={onOpenTasksFile}

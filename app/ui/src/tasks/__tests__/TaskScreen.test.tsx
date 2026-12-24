@@ -1,0 +1,117 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+
+const signals = new Set<() => void>()
+vi.mock('../../hooks/useSSE', async () => {
+  const { useEffect } = await import('react')
+  return {
+    useSSERefresh: (_channel: string, callback: () => void) => {
+      useEffect(() => { signals.add(callback); return () => { signals.delete(callback) } })
+    },
+  }
+})
+vi.mock('../../hooks/useIsMobile', () => ({ useIsMobile: () => false, useIsWideViewport: () => true }))
+const { TaskScreen } = await import('../TaskScreen')
+
+type Task = Record<string, unknown>
+const task = (parent: string | null, title: string, extra: Task = {}): Task =>
+  ({ parent, title, depends: [], state: 'ready', workset: 'active', ...extra })
+const TASKS: Record<string, Task> = {
+  a: task(null, 'Alpha'),
+  'a-1': task('a', 'Alpha one', { depends: ['b-1', 'z-1'] }),
+  'a-2': task('a', 'Alpha two', { note: 'first note' }),
+  b: task(null, 'Beta'),
+  'b-1': task('b', 'Beta one'),
+  'b-g': task('b', 'Beta group'),
+  'b-g-1': task('b-g', 'Needle'),
+  z: task(null, 'Old', { workset: 'archive', state: 'done' }),
+  'z-1': task('z', 'Old one', { workset: 'archive', state: 'done' }),
+}
+
+let tasks: Record<string, Task>
+let project = 0
+const patches: { url: string; body: Task }[] = []
+const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(5) })
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  tasks = structuredClone(TASKS)
+  patches.length = 0
+  localStorage.clear()
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  Element.prototype.scrollTo = vi.fn() as never
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method) patches.push({ url, body: JSON.parse(init.body as string) })
+    return { ok: true, json: async () => (init?.method ? {} : { tasks: structuredClone(tasks) }) }
+  }))
+})
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); signals.clear() })
+
+async function open(name = `p${++project}`) {
+  const view = render(<><button>elsewhere</button><TaskScreen projectName={name} /></>)
+  await settle()
+  return { ...view, name }
+}
+async function change(next: Record<string, Task>) {
+  tasks = next
+  act(() => { for (const signal of [...signals]) signal() })
+  await settle()
+}
+const row = (id: string) => document.querySelector(`[data-layer="nodes"] [data-task-id="${id}"]`)
+const selected = () => document.querySelector('[data-selected="true"]')?.getAttribute('data-task-id') ?? null
+const panel = () => screen.queryByRole('complementary', { name: 'Task details' })
+const inPanel = () => within(panel()!)
+const press = (key: string, extra: KeyboardEventInit = {}) =>
+  fireEvent.keyDown(document.activeElement ?? document.body, { key, ...extra })
+
+describe('keys', () => {
+  it('the keys of an open menu stay in the menu', async () => {
+    await open()
+    fireEvent.doubleClick(row('a-1')!)
+    fireEvent.click(inPanel().getByText('Ready'))
+    press('ArrowDown')
+    expect(selected()).toBe('a-1')
+    press('Enter')
+    await settle()
+    expect(patches.map(p => [p.url.split('/').at(-1), p.body])).toEqual([['a-1', { state: 'running' }]])
+
+    fireEvent.click(inPanel().getByText('Normal'))
+    press('Escape')
+    expect(panel()).not.toBeNull()
+    press('Escape')
+    expect(panel()).toBeNull()
+  })
+
+  it('a shortcut of the browser and a key of another part of the app do nothing here', async () => {
+    await open()
+    fireEvent.click(row('a')!)
+    press('c', { ctrlKey: true })
+    expect(row('a-1')).not.toBeNull()
+
+    screen.getByText('elsewhere').focus()
+    expect(press('Tab')).toBe(true)
+    press('ArrowDown')
+    expect(selected()).toBe('a')
+  })
+
+  it('Enter acts on the selected task, not on the one that was clicked before', async () => {
+    await open()
+    ;(row('a-1') as unknown as HTMLElement).focus()
+    fireEvent.click(row('a-1')!)
+    press('ArrowDown')
+    expect(selected()).toBe('a-2')
+    press('Enter')
+    expect(selected()).toBe('a-2')
+    expect(inPanel().getByText('Alpha two')).toBeTruthy()
+  })
+
+  it('Enter on a control of the toolbar is for that control', async () => {
+    await open()
+    fireEvent.click(row('a')!)
+    screen.getByLabelText('Workset: backlog').focus()
+    expect(press('Enter')).toBe(true)
+    expect(panel()).toBeNull()
+  })
+})

@@ -150,13 +150,6 @@ export function TaskGraphNode({ node, task, group, highlight, isSelected, isSear
       data-selected={isSelected ? 'true' : 'false'}
       onClick={(e) => { e.stopPropagation(); onClick(node.id) }}
       onDoubleClick={(e) => { e.stopPropagation(); onOpen(node.id) }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          e.stopPropagation()
-          onClick(node.id)
-        }
-      }}
       onPointerEnter={() => onPointerEnter({
         id: node.id,
         graphX: node.x + node.width / 2,
