@@ -146,6 +146,13 @@ function imagePath(arg: string | undefined): string {
   return resolve(arg);
 }
 
+function lineCount(arg: string | undefined): number {
+  if (!/^[1-9]\d{0,8}$/.test(arg ?? "")) {
+    throw new CliError(ErrCode.USAGE, `--lines requires a positive integer, got: ${arg ?? "nothing"}`);
+  }
+  return Number(arg);
+}
+
 /** Parse the args for a generic agent subcommand (not start, which uses
  *  passthrough semantics handled separately). */
 function parseSubArgs(argv: string[]): ParsedSubArgs {
@@ -177,7 +184,7 @@ function parseSubArgs(argv: string[]): ParsedSubArgs {
     } else if (arg === "--reconcile") {
       parsed.options.reconcile = true;
     } else if (arg === "--lines") {
-      parsed.options.lines = parseInt(argv[++i]!, 10);
+      parsed.options.lines = lineCount(argv[++i]);
     } else if (arg === "--strip-ansi") {
       const val = argv[++i];
       parsed.options.stripAnsi = val !== "false";
