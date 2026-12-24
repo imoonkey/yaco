@@ -17,7 +17,7 @@ export interface ConversationBindings {
   active: string | null
 }
 
-export type BindingFile = Record<string, ConversationBindings>
+type BindingFile = Record<string, ConversationBindings>
 
 /** Per-channel binding store backed by ${YACO_HOME}/channels/<scope>/state.json.
  *  Module-private cache + serialized writes to avoid concurrent fs races. */
@@ -118,10 +118,6 @@ export function createBindingStore(scope: string) {
       if (!(conversationId in state)) return
       delete state[conversationId]
       await persist()
-    },
-
-    async listConversations(): Promise<BindingFile> {
-      return { ...(await load()) }
     },
   }
 }

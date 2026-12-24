@@ -71,9 +71,6 @@ export const UPLOAD_SWEEP_INTERVAL_MS = 60 * 60_000
  *  (the CLI bounds a refresh at 90s). */
 export const YACO_AGENT_USAGE_TIMEOUT_MS = 120_000
 
-/** Timeout for `yaco agent start` command (ms) */
-export const YACO_AGENT_START_TIMEOUT_MS = 15_000
-
 /** Timeout for `yaco agent status --json` backfill (ms) */
 export const YACO_AGENT_STATUS_TIMEOUT_MS = 10_000
 
@@ -92,9 +89,6 @@ export const SSE_HEARTBEAT_MS = 30_000
 
 /** Sentinel value for sessions that haven't received a first prompt */
 export const PENDING_SESSION_ID = 'pending:awaiting-first-prompt'
-
-/** node-pty scrollback buffer cap (bytes) */
-export const PTY_MAX_BUFFER_SIZE = 200_000
 
 /** Voice upload size limit (20 MB) */
 export const VOICE_MAX_UPLOAD_BYTES = 20_000_000

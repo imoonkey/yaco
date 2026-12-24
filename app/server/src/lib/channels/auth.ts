@@ -84,5 +84,3 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
     },
   }
 }
-
-export type AuthStore = ReturnType<typeof createAuthStore>

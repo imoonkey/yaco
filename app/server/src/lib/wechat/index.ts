@@ -6,10 +6,6 @@ import { sweepStaleTaps, shutdownAllTaps } from '../channels/pty-tap'
 let bot: Bot | null = null
 let abortController: AbortController | null = null
 
-export function getBot(): Bot | null {
-  return bot
-}
-
 export function isInitialized(): boolean {
   return bot !== null
 }
