@@ -72,6 +72,12 @@ function writeSession(handle: string, sessionPath: string): void {
   }))
 }
 
+/** macOS loses a change in the first moments of a watch. */
+async function startWatching(projects: typeof mock.projects): Promise<void> {
+  await startProjectWatchers(projects)
+  if (process.platform === 'darwin') await new Promise(resolve => setTimeout(resolve, 300))
+}
+
 describe('project-watcher agent session refreshes', () => {
   let projectDir: string
 
@@ -90,7 +96,7 @@ describe('project-watcher agent session refreshes', () => {
   })
 
   it('emits sessions refresh when an agent session state file is created', async () => {
-    await startProjectWatchers(mock.projects)
+    await startWatching(mock.projects)
 
     writeSession('created-session', projectDir)
 
@@ -101,7 +107,7 @@ describe('project-watcher agent session refreshes', () => {
 
   it('emits sessions refresh when a primed agent session state file is deleted', async () => {
     writeSession('deleted-session', projectDir)
-    await startProjectWatchers(mock.projects)
+    await startWatching(mock.projects)
     mock.emitCalls = []
 
     rmSync(join(mock.sessionsDir, 'deleted-session.json'))
@@ -130,7 +136,7 @@ describe('project-watcher agent session refreshes', () => {
     vi.mocked(notifyAttentionTaskChange).mockClear()
     vi.stubEnv('YACO_HOME', projectDir)
     try {
-      await startProjectWatchers([])
+      await startWatching([])
       for (const round of [1, 2]) {
         mock.emitCalls = []
         writeFileSync(join(projectDir, 'projects.json.tmp'), `[${round}]`)
@@ -148,7 +154,7 @@ describe('project-watcher agent session refreshes', () => {
     // new-subdir watch race), then start the watcher and write the task file.
     const tasksDir = join(projectDir, '.yaco', 'plan', 'tasks', 'inbox')
     mkdirSync(tasksDir, { recursive: true })
-    await startProjectWatchers(mock.projects)
+    await startWatching(mock.projects)
 
     writeFileSync(join(tasksDir, 'tasks.json'), '{}')
 

@@ -1,6 +1,6 @@
 // What a closed chat keeps of its log, so that it is drawn at once when it opens again.
 // -> See: doc/main/app/ui/chat-view.md
-import { getChatSession, updateChatSession, type ChatSession, type ReadingPlace } from './sessionStore'
+import { chatOwner, getChatSession, updateChatSession, type ChatSession, type ReadingPlace } from './sessionStore'
 import { offsetOf, type Transcript } from './transcript'
 
 /** About one page of the server. */
@@ -42,9 +42,10 @@ export function trimClosedPages(): void {
 
 /** Hold the whole page of `handle` while its chat is open. Returns the release. */
 export function holdPage(handle: string): () => void {
+  const owner = chatOwner(handle)
   closed = closed.filter(other => other !== handle)
   return () => {
-    closed = [...closed.filter(other => other !== handle), handle]
+    closed = [...closed.filter(other => other !== owner.name), owner.name]
     trimClosedPages()
   }
 }

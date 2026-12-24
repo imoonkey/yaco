@@ -17,8 +17,8 @@ import { loadTaskStore } from 'yaco-cli/core/task'
 import { clampNotice } from 'yaco-cli/core/agent'
 import { loadProjects } from './projects'
 import { readAllSessionsFromStateFiles } from './agent'
-import { getPinnedSessions, getUnreadWatermarks, mergeUnreadWatermarks, addDismissedActGeneration, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
-import { broadcastAttention } from './notify'
+import { getPinnedSessions, renamePinnedSessions, getUnreadWatermarks, mergeUnreadWatermarks, addDismissedActGeneration, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
+import { broadcastAttention, broadcastChange } from './notify'
 import { deliverPush } from './web-push'
 import { PushQueue } from './web-push/queue'
 import { appendEvent, readEvents } from './eventsLog'
@@ -152,6 +152,9 @@ export async function startAttentionEngine(): Promise<void> {
     readSessions,
     readTasks,
     readPins,
+    renamePins: async (project, renames) => {
+      if (await renamePinnedSessions(project, renames)) broadcastChange('ui-state:changed')
+    },
     readWatermarks: getUnreadWatermarks,
     markSessionRead: async (key, readAt) => { await mergeUnreadWatermarks({ sessionReadAt: { [key]: readAt } }) },
     listProjects,

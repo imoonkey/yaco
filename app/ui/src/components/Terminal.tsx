@@ -141,6 +141,10 @@ function fitTerminal(term: XTerm): void {
   term.resize(cols, rows)
 }
 
+type TerminalInput =
+  | { type: 'input' | 'text-paste'; data: string }
+  | { type: 'image-paste'; mime: string; base64: string }
+
 interface TerminalProps {
   sessionName: string
   projectName?: string
@@ -259,20 +263,27 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   // Input that waits until the terminal is attached. A paste waits for as long as the
   // session is shown. Keys wait only for a short time, while a socket connects: after a
   // longer outage the screen is not the one that they were meant for.
-  const heldInputRef = useRef<{ type: 'input' | 'text-paste'; data: string; at: number }[]>([])
+  const heldInputRef = useRef<{ input: TerminalInput; at: number }[]>([])
   // The server can still refuse an open socket, and until tmux draws, a key goes to the
   // attach itself. The first output proves the attach.
   const attachedRef = useRef(false)
-  const transmit = useCallback((type: 'input' | 'text-paste', data: string) => {
+  const transmit = useCallback((input: TerminalInput) => {
     const ws = wsRef.current
     const alive = ws !== null && ws.readyState <= WebSocket.OPEN
-    if (alive && attachedRef.current) ws.send(JSON.stringify({ type, data }))
-    else if (alive || type === 'text-paste') heldInputRef.current.push({ type, data, at: Date.now() })
+    if (alive && attachedRef.current) ws.send(JSON.stringify(input))
+    else if (alive || input.type !== 'input') heldInputRef.current.push({ input, at: Date.now() })
+  }, [])
+
+  /** The `resize` messages of this socket that the server did not answer yet. */
+  const unansweredRef = useRef(0)
+  const sendSize = useCallback((ws: WebSocket, { cols, rows }: XTerm) => {
+    unansweredRef.current++
+    ws.send(JSON.stringify({ type: 'resize', cols, rows }))
   }, [])
 
   const sendInput = useCallback((data: string) => {
     onInteractRef.current?.()
-    transmit('input', data)
+    transmit({ type: 'input', data })
   }, [transmit])
 
   const pasteText = useCallback((data: string) => {
@@ -281,7 +292,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       offerCopy('Not pasted: the text is larger than 1 MB', data)
       return
     }
-    transmit('text-paste', data)
+    transmit({ type: 'text-paste', data })
   }, [transmit])
 
   /** Apply the modifiers of the key bar, once: they are off for the next key. */
@@ -489,7 +500,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     term.onData((data) => {
       imeInputHandled = true
       const out = modified(data)
-      if (out !== null) transmit('input', out)
+      if (out !== null) transmit({ type: 'input', data: out })
     })
 
     // IME fix: xterm v6 silently drops characters from Chinese/CJK IME input.
@@ -509,7 +520,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         if (!imeInputHandled && visibleRef.current && ie.data) {
           onInteractRef.current?.() // CJK/IME input → pin a previewed terminal
           const out = modified(ie.data)
-          if (out !== null) transmit('input', out)
+          if (out !== null) transmit({ type: 'input', data: out })
         }
       }, 0)
     }
@@ -532,15 +543,14 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         event.preventDefault()
         event.stopPropagation()
         file.arrayBuffer().then((buf) => {
-          const ws = wsRef.current
-          if (!visibleRef.current || ws?.readyState !== WebSocket.OPEN) return // The user left the pane.
+          if (!visibleRef.current) return // The user left the pane.
           const u8 = new Uint8Array(buf)
           let binary = ''
           const chunkSize = 0x8000
           for (let i = 0; i < u8.length; i += chunkSize) {
             binary += String.fromCharCode.apply(null, u8.subarray(i, i + chunkSize) as unknown as number[])
           }
-          ws.send(JSON.stringify({ type: 'image-paste', mime: file.type || 'image/png', base64: btoa(binary) }))
+          transmit({ type: 'image-paste', mime: file.type || 'image/png', base64: btoa(binary) })
         }).catch((err) => {
           console.warn('[terminal] image paste failed', err)
         })
@@ -557,9 +567,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     // The visible edge below sends the pane's dimensions once instead.
     term.onResize(() => {
       const ws = wsRef.current
-      if (visibleRef.current && ws?.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))
-      }
+      if (visibleRef.current && ws?.readyState === WebSocket.OPEN) sendSize(ws, term)
     })
 
     // Refit at most once per animation frame while the container resizes, so
@@ -603,7 +611,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       term.dispose()
       termRef.current = null
     }
-  }, [containerReady, transmit, modified])
+  }, [containerReady, transmit, sendSize, modified])
 
   // --- Effect 2: WebSocket lifecycle with reconnection ---
   useEffect(() => {
@@ -642,6 +650,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       ws.binaryType = 'arraybuffer'
       wsRef.current = ws
       attachedRef.current = false
+      unansweredRef.current = 0
       let opened = false
       let drawn = false
 
@@ -661,7 +670,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
           // Follow with \e[?25h because xterm.js RIS doesn't reset isCursorHidden.
           term!.write('\x1bc\x1b[?25h')
         }
-        ws.send(JSON.stringify({ type: 'resize', cols: term!.cols, rows: term!.rows }))
+        sendSize(ws, term!)
         const current = readTerminalPalette()
         if (JSON.stringify(current) !== JSON.stringify(palette)) ws.send(JSON.stringify({ type: 'terminal-theme', ...current }))
         // Reset fail counter once connection is stable
@@ -670,21 +679,24 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
 
       ws.onmessage = (event) => {
         if (disposed) return
-        // Only the answer to a `resize` is empty. Output can be from before a sleep, or it
-        // can hold the answer back on a slow link: the wait starts again.
+        // Only the answer to a `resize` is empty. Output and the answer to an earlier `resize`
+        // can be from before a sleep, or they can hold the last answer back on a slow link:
+        // the wait starts again.
         const isAnswer = event.data === ''
+        if (isAnswer && wsRef.current === ws) unansweredRef.current--
+        const isEarlierAnswer = isAnswer && unansweredRef.current > 0
         const wasAttached = drawn
         if (!isAnswer) drawn = true
         if (answerTimer && wsRef.current === ws) {
           clearTimeout(answerTimer)
           answerTimer = undefined
-          if (!isAnswer) awaitAnswer(ws)
+          if (!isAnswer || isEarlierAnswer) awaitAnswer(ws)
         }
-        if (drawn && !attachedRef.current && wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
+        if (drawn && !isEarlierAnswer && !attachedRef.current && wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
           attachedRef.current = true
           // After a check of this socket the screen is still the one that the keys were meant for.
-          for (const { type, data, at } of heldInputRef.current.splice(0)) {
-            if (type === 'text-paste' || wasAttached || Date.now() - at < HELD_KEY_MS) ws.send(JSON.stringify({ type, data }))
+          for (const { input, at } of heldInputRef.current.splice(0)) {
+            if (input.type !== 'input' || wasAttached || Date.now() - at < HELD_KEY_MS) ws.send(JSON.stringify(input))
           }
         }
         term!.write(typeof event.data === 'string' ? event.data : new Uint8Array(event.data))
@@ -698,7 +710,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         // A pane that was hidden and shown again can have its next socket already.
         if (disposed || wsRef.current !== ws) return
         if (stableTimer) { clearTimeout(stableTimer); stableTimer = null }
-        heldInputRef.current = heldInputRef.current.filter(input => input.type === 'text-paste')
+        heldInputRef.current = heldInputRef.current.filter(({ input }) => input.type !== 'input')
         // 4001 = PTY exited (session ended) — detach immediately, no reconnect
         if (event.code === 4001) {
           onDisconnectRef.current?.()
@@ -753,7 +765,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     // for a sign of life, so that a paste is not lost.
     function probe(ws: WebSocket) {
       attachedRef.current = false
-      ws.send(JSON.stringify({ type: 'resize', cols: term!.cols, rows: term!.rows }))
+      sendSize(ws, term!)
       awaitAnswer(ws)
     }
 
@@ -804,7 +816,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       wsRef.current = null
       heldInputRef.current = []
     }
-  }, [sessionName, containerReady, projectName])
+  }, [sessionName, containerReady, projectName, sendSize])
 
   // Becoming the visible pane: take keyboard focus (a keep-alive pane is not
   // remounted on a tab switch, so nothing else would move focus into it), hand the

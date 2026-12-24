@@ -2,7 +2,7 @@
 // keeps its name. The agent gets the file when the message is sent.
 import { useState, type ClipboardEvent, type DragEvent } from 'react'
 import { uploadImage } from '../hooks/useApi'
-import { getChatSession, updateChatSession } from './sessionStore'
+import { chatOwner, getChatSession, updateChatSession, type ChatOwner } from './sessionStore'
 
 /** What both agents take. The list also makes an iPhone convert its HEIC photos. */
 export const IMAGE_TYPES = 'image/png,image/jpeg,image/gif,image/webp'
@@ -17,23 +17,24 @@ async function upload(file: File): Promise<string> {
 }
 
 /** What was attached first is first in the message, also when its upload takes longer. */
-const lastBatch = new Map<string, Promise<void>>()
+const lastBatch = new Map<ChatOwner, Promise<void>>()
 
 /** Attach `files` to the draft of a session, also when its chat closes meanwhile. */
 export async function attachImages(handle: string, files: File[]): Promise<void> {
+  const owner = chatOwner(handle)
   const { images, uploading } = getChatSession(handle)
   const taken = files.slice(0, Math.max(0, MAX_IMAGES - images.length - uploading))
   const tooMany = taken.length < files.length ? `A message takes at most ${MAX_IMAGES} images.` : null
   updateChatSession(handle, s => ({ uploading: s.uploading + taken.length, imageError: tooMany }))
   const uploads = Promise.allSettled(taken.map(upload))
-  const before = lastBatch.get(handle)
+  const before = lastBatch.get(owner)
   const batch = uploads.then(() => before)
-  lastBatch.set(handle, batch)
+  lastBatch.set(owner, batch)
   await batch
-  if (lastBatch.get(handle) === batch) lastBatch.delete(handle)
+  if (lastBatch.get(owner) === batch) lastBatch.delete(owner)
   const results = await uploads
   const failed = results.find(result => result.status === 'rejected')
-  updateChatSession(handle, s => ({
+  updateChatSession(owner.name, s => ({
     uploading: s.uploading - taken.length,
     images: [...s.images, ...results.flatMap(result => (result.status === 'fulfilled' ? [result.value] : []))],
     imageError: failed ? `Not attached: ${failed.reason instanceof Error ? failed.reason.message : failed.reason}` : s.imageError,

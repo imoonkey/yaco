@@ -53,6 +53,18 @@ export async function setPinnedSessions(project: string, sessions: string[]): Pr
   })
 }
 
+/** Put the new names of sessions in the place of the old ones. False when none is pinned. */
+export async function renamePinnedSessions(project: string, renames: ReadonlyMap<string, string>): Promise<boolean> {
+  return withLock(async () => {
+    const pinned = await readPinned()
+    const sessions = pinned.get(project) ?? []
+    if (!sessions.some(name => renames.has(name))) return false
+    pinned.set(project, [...new Set(sessions.map(name => renames.get(name) ?? name))])
+    await replaceFile(PINNED_FILE, Object.fromEntries(pinned))
+    return true
+  })
+}
+
 const WATERMARKS_FILE = 'unread-watermarks.json'
 
 /** Monotonic ack/clear watermarks (spec §5.3). Every map is `key → server-time

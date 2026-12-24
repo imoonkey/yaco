@@ -65,7 +65,7 @@ export interface WorkspaceSessionsResourceOptions {
   projectPath: string
   onSessionChange?: () => void
   onAttachSession: (name: string) => void
-  onRenameBoundTerminals?: (oldName: string, newName: string) => void
+  onRenamed?: (oldName: string, newName: string) => void
   badgesBySession?: Record<string, AttentionBadge>
   readySessionKeys?: Set<string>
   ackSession: (project: string, sessionName: string) => void
@@ -110,7 +110,7 @@ export function useWorkspaceSessionsResource(
     projectName,
     onSessionChange: opts.onSessionChange,
     onAttachSession: opts.onAttachSession,
-    onRenameBoundTerminals: opts.onRenameBoundTerminals,
+    onRenamed: opts.onRenamed,
     badgesBySession: opts.badgesBySession,
     readySessionKeys: opts.readySessionKeys,
     ackSession: opts.ackSession,

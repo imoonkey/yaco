@@ -15,7 +15,7 @@ import { diffTabId, isFileTab, mobilePaneToDock, TASKS_INSTANCE_ID, type LayoutN
 import { useIsMobile, useIsLandscape, useIsTouch } from '../hooks/useIsMobile'
 import { useFileTree, useHistory } from '../hooks/useApi'
 import { useWorkspaceData } from './resources'
-import { resolveSessionClick, resolveOpenBeside, stepSessionMisses, findRenames, sessionIdsByName, STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
+import { resolveSessionClick, resolveOpenBeside, stepSessionMisses, findRenames, loadSessionIds, saveSessionIds, sessionIdsByName, STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
 import {
   collapsePanel as modelCollapsePanel,
   resizeSplitChild as modelResizeSplitChild,
@@ -32,7 +32,7 @@ import {
   relayoutToViewport as modelRelayoutToViewport,
 } from './panelLayoutModel'
 import { toast } from 'sonner'
-import { showChatEnd } from '../chat/sessionStore'
+import { renameChatSessions, showChatEnd } from '../chat/sessionStore'
 import type { AgentSession, Project } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './visibility'
@@ -219,12 +219,22 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   // Rename rebinds every terminal bound to the old name (the binding outlives the
   // rename). Also drop the old name from the miss map, so a reconcile poll that
   // races the rebind can never mistake the renamed-away session for a death.
-  const renameBoundTerminals = useCallback((oldName: string, newName: string) => {
-    for (const [id, session] of Object.entries(bindingsRef.current)) {
-      if (session === oldName) bindTerminal(id, newName)
+  // A name that a terminal shows already gets no second one. The chat draft moves too.
+  const followRenames = useCallback((renames: ReadonlyMap<string, string>, stored: ReadonlyMap<string, string>) => {
+    const bindings = Object.entries(bindingsRef.current)
+    const bound = new Set(bindings.map(([, session]) => session))
+    for (const [id, session] of bindings) {
+      const name = renames.get(session)
+      if (!name || bound.has(name)) continue
+      bindTerminal(id, name)
+      missRef.current.delete(session)
     }
-    missRef.current.delete(oldName)
+    renameChatSessions(renames, stored)
   }, [bindTerminal])
+  const onRenamed = useCallback((from: string, to: string) => {
+    const renames = new Map([[from, to]])
+    followRenames(renames, renames)
+  }, [followRenames])
 
   // A new session is shown through the create-or-focus-or-bind path (clickSession,
   // defined below) via a ref, so the sessions resource never no-op binds against
@@ -236,22 +246,29 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   // session absent from the live handles for 2 polls closes its terminal pane(s) →
   // the session goes to History. It counts answers, not changes of the session list:
   // the second answer without the session is often equal to the first.
-  // A session that another window or the CLI renamed keeps its terminal.
-  const sessionIdsRef = useRef<ReadonlyMap<string, string>>(new Map())
+  // A session that another window or the CLI renamed keeps its terminal and its chat draft.
+  const sessionIdsRef = useRef<ReadonlyMap<string, string> | null>(null)
   const reconcileSessions = useCallback((sessions: AgentSession[]) => {
-    const ids = sessionIdsByName(sessions, sessionIdsRef.current)
-    const renames = findRenames(new Set(Object.values(bindingsRef.current)), sessionIdsRef.current, ids)
+    const stored = loadSessionIds(projectName)
+    const before = sessionIdsRef.current ?? stored
+    const ids = sessionIdsByName(sessions, before)
+    // What is stored can show a rename of a session that only another window saw.
+    const storedRenames = findRenames(stored, sessionIdsByName(sessions, stored))
+    const renames = new Map([...storedRenames, ...findRenames(before, ids)])
     sessionIdsRef.current = ids
-    for (const [from, to] of renames) renameBoundTerminals(from, to)
+    saveSessionIds(projectName, ids)
+    const shown = Object.values(bindingsRef.current)
+    if (renames.size > 0) followRenames(renames, storedRenames)
     const live = new Set(sessions.map(s => s.name))
-    const bindings = Object.fromEntries(Object.entries(bindingsRef.current).filter(([, session]) => !renames.has(session)))
+    const isFollowed = (session: string) => renames.has(session) && !shown.includes(renames.get(session)!)
+    const bindings = Object.fromEntries(Object.entries(bindingsRef.current).filter(([, session]) => !isFollowed(session)))
     const bound = new Set(Object.values(bindings).filter(Boolean))
     const { next, dead } = stepSessionMisses(missRef.current, bound, live)
     missRef.current = next
     for (const [id, session] of Object.entries(bindings)) {
       if (dead.includes(session)) closeGroupTab(groupForInstance(id), id, true)
     }
-  }, [closeGroupTab, groupForInstance, renameBoundTerminals])
+  }, [projectName, closeGroupTab, groupForInstance, followRenames])
 
   // Single shared resources: one git poller, one sessions poller + manager.
   // Sessions take the BASE projectPath (new-session cwd), decoupled from the
@@ -262,7 +279,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     projectName, projectPath, worktree,
     onSessionsAnswer: reconcileSessions,
     onSessionChange,
-    onRenameBoundTerminals: renameBoundTerminals,
+    onRenamed,
     onAttachSession,
     badgesBySession, readySessionKeys, ackSession,
   })
