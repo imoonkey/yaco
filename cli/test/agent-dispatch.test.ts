@@ -130,6 +130,13 @@ describe("yaco agent <subcommand> --help", () => {
     expect(r.stdout).toContain("yaco agent start <provider>");
   });
 
+  it("keeps the help text that a subcommand has of its own", () => {
+    const r = run(["wait", "--help"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("--from-start");
+    expect(r.stdout).not.toContain("yaco agent start <provider>");
+  });
+
   it("leaves --help in a message to the message", () => {
     const r = run(["send", "worker", "--help"]);
     expect(r.status).not.toBe(0);

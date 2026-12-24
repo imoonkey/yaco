@@ -9,9 +9,17 @@ import { describe, expect, it } from "vitest";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 
-const docs = execFileSync("git", ["ls-files", "-z", "--", "*.md"], { cwd: REPO, encoding: "utf-8" })
+const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: REPO, encoding: "utf-8", maxBuffer: 1 << 26 })
   .split("\0")
-  .filter((file) => file && existsSync(join(REPO, file)) && !/progress/i.test(file));
+  .filter((file) => file && existsSync(join(REPO, file)));
+
+/** The files that a clone has, and their directories. */
+const targets = new Set(["."]);
+for (const file of tracked) {
+  for (let path = file; path !== "."; path = dirname(path)) targets.add(path);
+}
+
+const docs = tracked.filter((file) => file.endsWith(".md") && !/progress/i.test(file));
 
 /** The text without fenced blocks, where `#` and `](` are not markdown. */
 const prose = (file: string) => readFileSync(join(REPO, file), "utf-8").replace(/^\s*(```|~~~)[\s\S]*?^\s*\1.*$/gm, "");
@@ -38,8 +46,8 @@ function brokenLinks(file: string): string[] {
   return links.filter((link) => {
     if (/^\w+:/.test(link)) return false;
     const [path, anchor] = link.split("#");
-    const target = path ? normalize(join(dirname(file), path)) : file;
-    if (!existsSync(join(REPO, target))) return true;
+    const target = path ? normalize(join(dirname(file), path)).replace(/\/$/, "") : file;
+    if (!targets.has(target)) return true;
     return Boolean(anchor) && target.endsWith(".md") && !anchors(target).has(anchor!);
   });
 }

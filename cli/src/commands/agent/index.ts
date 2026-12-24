@@ -107,16 +107,17 @@ pass: GC confirmed-dead tombstones and persist stale-status corrections (the
 app server's 60s loop is the intended reconcile caller).
 `;
 
-/** Subcommands that pass text on: after their first argument, `--help` is
- *  a part of the message or a flag of the provider. */
-const PASSES_TEXT = new Set(["start", "send", "_send-when-input-empty"]);
+/** Subcommands without a help text of their own, where `--help` is a flag at any place. */
+const HELP_ANYWHERE = new Set([
+  "answer", "capture", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
+]);
 
-/** Subcommands that print a help text of their own. */
-const HAS_OWN_HELP = new Set(["usage", "account"]);
+/** Subcommands that pass text on: after the first argument, `--help` is a part of
+ *  the message or a flag of the provider. */
+const HELP_FIRST = new Set(["send", "start"]);
 
 function asksForHelp(sub: string, rest: string[]): boolean {
-  if (HAS_OWN_HELP.has(sub)) return false;
-  const own = PASSES_TEXT.has(sub) ? rest.slice(0, 1) : rest;
+  const own = HELP_ANYWHERE.has(sub) ? rest : HELP_FIRST.has(sub) ? rest.slice(0, 1) : [];
   return own.some((arg) => arg === "--help" || arg === "-h");
 }
 

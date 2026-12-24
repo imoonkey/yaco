@@ -10,7 +10,7 @@
  *  cost on the JSON path.
  *
  *  Streaming / process-owning commands (`agent output-follow`, `align wait`,
- *  `doctor`) are explicit exceptions: they own stdout directly and never go
+ *  `doctor`, `gate`) are explicit exceptions: they own stdout directly and never go
  *  through `dual` or the `{text}` rule.
  */
 
