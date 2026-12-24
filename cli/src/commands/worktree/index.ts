@@ -12,6 +12,7 @@
  *  resolved per-invocation from cwd via `git rev-parse --git-common-dir`.
  */
 
+import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
@@ -163,10 +164,7 @@ export function handleWorktree(
   const json = opts.json || parsed.flags.json;
 
   if (!(sub in ALLOWED_FLAGS)) {
-    throw new CliError(
-      ErrCode.USAGE,
-      `unknown subcommand: worktree ${sub}. Run \`yaco worktree --help\`.`,
-    );
+    throw unknownSubcommand("worktree", sub, HELP, " `git worktree list` shows the worktrees.");
   }
 
   rejectExtraFlags(parsed, sub);

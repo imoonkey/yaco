@@ -6,7 +6,7 @@
  *          the host's info/exclude so the host repo never tracks it. Idempotent. `--remote <url>` adds an origin (never pushes).
  */
 
-import { CliError, ErrCode } from "../../lib/core/errors.ts";
+import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
 import { handlePlanInit } from "./init.ts";
 
@@ -43,8 +43,5 @@ export async function handlePlan(
     return handlePlanInit(rest, opts.json, HELP);
   }
 
-  throw new CliError(
-    ErrCode.USAGE,
-    `unknown subcommand: plan ${sub}. Run \`yaco plan --help\`.`,
-  );
+  throw unknownSubcommand("plan", sub, HELP);
 }

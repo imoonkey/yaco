@@ -24,6 +24,7 @@ import { readFileSync, statSync } from "fs";
 import { resolve } from "path";
 import { err, ok, type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
+import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { getProvider, hasProvider, listProviderIds } from "../../lib/core/agent/providers/index.ts";
 import { validateName } from "../../lib/core/agent/model.ts";
@@ -740,9 +741,6 @@ export async function handleAgent(
       return handleHookEvent(rest);
 
     default:
-      throw new CliError(
-        ErrCode.USAGE,
-        `unknown subcommand: agent ${sub}. Run \`yaco agent --help\`.`,
-      );
+      throw unknownSubcommand("agent", sub, HELP);
   }
 }
