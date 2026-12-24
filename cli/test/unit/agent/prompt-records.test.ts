@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -125,6 +126,16 @@ describe("the event table", () => {
   });
 
   const askFirst = (command: string) => ({ ...ask(command), tool_input: { command } });
+
+  it.each([["a long call", "x".repeat(5000)], ["a call that an older version kept as its hash", "ls"]])("knows %s", async (_, command) => {
+    await fire(pre(command, "1"));
+    const path = join(promptDir(HANDLE), "_main.json");
+    const call = createHash("sha256").update(JSON.stringify(["Bash", command])).digest("hex");
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf-8")), call }));
+    await fire(ask(command));
+    expect(open()).toMatchObject([{ toolUseId: "1" }]);
+    expect(open()[0]!.terminalOnly).toBeUndefined();
+  });
 
   it("a PermissionRequest that comes before its PreToolUse waits for it", async () => {
     await fire(askFirst("echo a"));

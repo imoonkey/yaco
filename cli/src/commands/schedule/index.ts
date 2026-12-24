@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { CLAUDE_IDENTITY } from "../../lib/core/agent/provider-catalog.ts";
-import { readStates } from "../../lib/core/agent/whoami.ts";
+import { readStates } from "../../lib/core/agent/session-state.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { readProjects } from "../../lib/core/paths/index.ts";
 import { findProjectForCwd } from "../../lib/core/project/find-cwd.ts";

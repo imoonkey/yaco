@@ -349,8 +349,8 @@ their source, and the E2E command builds the CLI bundle itself. Only
 for why a worktree resolves its workspace packages to its own checkout at all.
 
 E2E env knobs: `E2E_WORKERS=N` tunes parallelism (default 6; lower on a busy box);
-`E2E_SKIP_BUILD=1` reuses the existing `dist-e2e` and `cli/dist/yaco.mjs` instead of
-rebuilding (fast iteration); `E2E_REUSE=1` runs against the **live dev server** (`5173/3001`, real
+`E2E_SKIP_BUILD=1` reuses the existing `dist-e2e` and the bundles in `cli/dist`
+(`yaco.mjs`, `hook.cjs`) instead of rebuilding (fast iteration); `E2E_REUSE=1` runs against the **live dev server** (`5173/3001`, real
 `~/.yaco`) for interactive debugging. A worktree ignores it.
 
 ### E2E isolation (hermetic, static build)

@@ -2,9 +2,9 @@
  *  the state lock of the session: a record and the status change together.
  *  -> See: `doc/main/cli/prompts.md`. */
 
-import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { uniqueName } from "../unique-name.ts";
 import type { HookEvent } from "./model.ts";
 import {
   MAX_PROMPT_FILES, openPrompts, parseRecord, parseResults, promptDir, QUESTION_TOOLS, recordFiles, RESULTS_FILE,
@@ -13,6 +13,7 @@ import {
 import { hasAnswers } from "./providers/question-response.ts";
 
 const MAX_INPUT_BYTES = 64 * 1024;
+const MAX_CALL_CHARS = 4096;
 /** A call asks within a second of its PreToolUse, or not at all. */
 const CLOSED_MAX_AGE_MS = 60_000;
 const KEPT_RESULTS = 20;
@@ -38,10 +39,16 @@ const agentKey = (agentId: string | undefined) =>
   !agentId ? MAIN : AGENT_ID.test(agentId) ? agentId : UNKNOWN;
 
 /** `command` names a call: Codex adds a reason to the input when it asks. */
-function callHash(tool: string, input: unknown): string {
-  const { command } = (input ?? {}) as Record<string, unknown>;
-  return createHash("sha256").update(JSON.stringify([tool, command ?? input])).digest("hex");
-}
+const callText = (tool: string, input: unknown): string =>
+  JSON.stringify([tool, (input as { command?: unknown } | null | undefined)?.command ?? input]);
+
+/** Only a long call needs the hash: its module takes longer to load than a hook to run. */
+const callHash = (text: string): string =>
+  process.getBuiltinModule("node:crypto").createHash("sha256").update(text).digest("hex");
+
+const callOf = (text: string): string => (text.length > MAX_CALL_CHARS ? callHash(text) : text);
+const isCall = (call: string | undefined, text: string): boolean =>
+  call !== undefined && (call === text || call === callHash(text));
 
 const keptInput = (input: unknown): Pick<PromptRecord, "input" | "terminalOnly"> =>
   (Buffer.byteLength(JSON.stringify(input) ?? "") > MAX_INPUT_BYTES ? { terminalOnly: true } : { input });
@@ -49,8 +56,8 @@ const keptInput = (input: unknown): Pick<PromptRecord, "input" | "terminalOnly">
 function newRecord(event: PromptEvent, session: string, open: boolean): PromptRecord {
   const { tool = "", input, toolUseId, agentId, agentType = "subagent", cwd = "" } = event;
   return {
-    id: randomUUID(), session, at: new Date().toISOString(), tool, cwd, open,
-    call: callHash(tool, input),
+    id: uniqueName(), session, at: new Date().toISOString(), tool, cwd, open,
+    call: callOf(callText(tool, input)),
     ...keptInput(input),
     ...(toolUseId ? { toolUseId } : {}),
     ...(agentId ? { agentType } : {}),
@@ -92,7 +99,7 @@ export function nextRecord(current: PromptRecord | null, event: PromptEvent, ses
     case "PermissionRequest": {
       if (isQuestion) return current; // Its PreToolUse opened the record.
       if (current?.open) return afterOtherCall(current, event, session);
-      if (current?.call !== callHash(event.tool ?? "", event.input)) {
+      if (!current || !isCall(current.call, callText(event.tool ?? "", event.input))) {
         return { ...marker(event, session), ...(isUnknownAgent ? {} : { early: true }) };
       }
       return { ...current, input: undefined, ...keptInput(event.input), open: true, cwd: event.cwd ?? current.cwd };

@@ -5,7 +5,6 @@
  *  validation, ANSI stripping) so callers can import from one place.
  *  Heavier surfaces live in their own files (providers, lifecycle, etc.).
  */
-import { randomBytes } from "node:crypto";
 import { CliError, ErrCode } from "../errors.ts";
 import { ADJECTIVES, NOUNS } from "./words.ts";
 
@@ -234,8 +233,11 @@ export function clampNotice(text: string, max = NOTICE_MAX): string {
   return `${cps.slice(0, max).join("")}…`;
 }
 
+const randomHex = (bytes: number): string =>
+  Math.floor(Math.random() * 256 ** bytes).toString(16).padStart(bytes * 2, "0");
+
 export function shortHash(): string {
-  return randomBytes(2).toString("hex");
+  return randomHex(2);
 }
 
 export function resolveName(
@@ -253,6 +255,6 @@ export function resolveName(
 export function buildDefaultSessionName(provider: string): string {
   const pick = (list: readonly string[]) =>
     list[Math.floor(Math.random() * list.length)]!;
-  const hex = randomBytes(3).toString("hex");
+  const hex = randomHex(3);
   return `${provider}-${pick(ADJECTIVES)}-${pick(ADJECTIVES)}-${pick(NOUNS)}-${hex}`;
 }

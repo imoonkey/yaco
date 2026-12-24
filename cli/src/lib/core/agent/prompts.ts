@@ -25,7 +25,7 @@ export interface PromptRecord {
   /** The input of the call; absent when it was too large to keep. */
   input?: unknown;
   cwd: string;
-  /** A hash of the call. It pairs a PermissionRequest, which has no id, with its PreToolUse. */
+  /** The call, or its hash when it is long. It pairs a PermissionRequest, which has no id, with its PreToolUse. */
   call: string;
   toolUseId?: string;
   /** False until the provider asks. */

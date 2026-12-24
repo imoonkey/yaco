@@ -52,13 +52,13 @@ The root `scripts/verify.sh` runs it automatically.
 
 ## Building
 
-`npm run build` produces **two** artifacts from one source tree, and the
-duplication is deliberate:
+`npm run build` produces the bundles and the module emit from one source tree, and
+the duplication is deliberate:
 
 | Script | Output | Why it exists |
 |---|---|---|
 | `build:assets` | `agent-config/global/` | the skills, mirrored in from the repo — see [The skills mirror](#the-skills-mirror) |
-| `build:bundle` | `dist/yaco.mjs` (esbuild, ESM, `node24`) | the command artifact. A `tsc` module graph costs +65–85 ms per command — see [Startup budget](#startup-budget) |
+| `build:bundle` | `dist/yaco.mjs` (`build:main`: esbuild, ESM, `node24`) and `dist/hook.cjs` (`build:hook`: CommonJS) | the command artifact, and the one that provider hooks run ([architecture.md](../../main/cli/architecture.md#hook-installation)). A `tsc` module graph costs +65–85 ms per command — see [Startup budget](#startup-budget) |
 | `build:lib` | `dist/**.js` + `dist/**.d.ts` (`tsconfig.build.json`) | the exports map. TypeScript source under `node_modules` fails plain Node with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`, so an installed consumer can only import emitted JS |
 
 `rootDir: src` → `outDir: dist` is load-bearing, not cosmetic: it puts
@@ -73,9 +73,9 @@ retargets every packaged asset.
 
 The suite spawns `bin/yaco.mjs` and resolves the skills manifest from the package
 root, so a Vitest `globalSetup` (`test/build-bundle.setup.ts`) rebuilds the
-bundle *and* the mirror before anything runs — including a focused
+bundles *and* the mirror before anything runs — including a focused
 `npx vitest run <file>`, which is exactly where a `npm test`-only hook would have
-left you testing yesterday's code. Another run in the same checkout can go on: the
+left you testing yesterday's code. Another run in the same checkout can go on: a
 bundle comes with a rename, and the mirror writes only the files that differ.
 
 ### The skills mirror
@@ -463,7 +463,7 @@ shape should re-run those too.
 
 ```
 src/
-  main.ts                   # dispatcher; early `agent hook-event` branch (the hook contract, not a code split)
+  main.ts                   # dispatcher; `agent hook-event` runs from commands/agent/hook-event.ts#runHook
   package-root.ts           # the one package-relative expression: shipped assets + "am I the executable"
   commands/                 # per-area handlers (agent/, align/, plan/, project/, schedule/, task/, worktree/, and one file each for the others)
   lib/core/                 # shared core primitives

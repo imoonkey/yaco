@@ -180,7 +180,7 @@ The installed executable is `<prefix>/bin/yaco`, an npm symlink to the package's
 be on `$PATH` wherever a hook fires**. This is the ordinary npm global-bin
 contract.
 
-The launcher keeps the compiled bundle in `$YACO_HOME/cache/compile`, because hooks
+The launcher keeps the compiled bundles in `$YACO_HOME/cache/compile`, because hooks
 start `yaco` at each event. You can delete this folder. Without a YACO home there is
 no cache.
 
@@ -343,9 +343,9 @@ Hook configs written by `yaco install` use the canonical form:
   had left behind. `tools/install.sh` always passes one, so the bootstrap still
   names the prefix it just installed into.
 - Only the PATH walk is memoized, keyed on `$PATH` itself.
-- `main.ts` branches on `argv[0:2] === ['agent','hook-event']` for the hook
-  *contract* — read stdin, update state, suppress every failure, exit 0 — not
-  for load time. The dispatcher statically imports the handler either way.
+- `bin/yaco.mjs` runs `agent hook-event` from its own bundle, `dist/hook.cjs`: read
+  stdin, update state, suppress every failure, exit 0. -> See:
+  [architecture.md](architecture.md#hook-installation)
 - Ownership (`isYacoHookCommand`, `providers/hooks.ts#hookState`) is one
   vocabulary: a command containing `agent hook-event`. The merge also owns the
   shell command of the live text, which starts with `: yaco live text;`; the

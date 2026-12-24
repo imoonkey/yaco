@@ -1,3 +1,8 @@
+## 2026-12-24: A provider hook costs a quarter less
+
+- `yaco agent hook-event`, which runs at each tool call of each agent, takes about 59 ms in place of 82 ms, and 27% less CPU. The installed hook command stays the same.
+- -> See: [architecture.md](main/cli/architecture.md#hook-installation)
+
 ## 2026-12-24: Closed terminals leave no PTY open on macOS
 
 - Each terminal left descriptors open in the server. After about 470 closed, reloaded or reconnected terminals, the server refused new ones until a restart.

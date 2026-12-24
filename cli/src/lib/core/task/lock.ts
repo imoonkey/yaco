@@ -14,7 +14,6 @@
  *  escape hatch.
  */
 
-import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
   readdirSync,
@@ -30,6 +29,7 @@ import { dirname, join } from "node:path";
 
 import { CliError, ErrCode } from "../errors.ts";
 import { sleepSync } from "../sleep.ts";
+import { uniqueName } from "../unique-name.ts";
 import { DEFAULT_TASK_LOCK_TIMEOUT_MS } from "./model.ts";
 
 export interface LockOwner {
@@ -220,7 +220,7 @@ export function describeLock(
  *  was faster. */
 function tryTake(tasksPath: string, owner: LockOwner): string | null {
   const lockPath = lockPathFor(tasksPath);
-  const id = randomUUID();
+  const id = uniqueName();
   const staged = lockPathFor(`${tasksPath}.${id}`);
   const name = `owner-${id}.json`;
   try {

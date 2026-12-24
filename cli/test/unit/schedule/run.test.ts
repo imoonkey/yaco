@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 const fake = vi.hoisted(() => ({ states: [] as { handle: string; createdAt: string; status: string }[], start: vi.fn() }))
 vi.mock('../../../src/lib/core/schedule/start.ts', () => ({ startSession: fake.start }))
-vi.mock('../../../src/lib/core/agent/whoami.ts', () => ({ readStates: () => fake.states }))
+vi.mock('../../../src/lib/core/agent/session-state.ts', () => ({ readStates: () => fake.states }))
 
 import { RunRefused, runDue, runSchedule } from '../../../src/lib/core/schedule/run.ts'
 import type { Schedule, ScheduleInput } from '../../../src/lib/core/schedule/model.ts'

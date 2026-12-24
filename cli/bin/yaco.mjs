@@ -9,17 +9,16 @@
  *  comparator's own import is static and safe: `./node-floor.mjs` has no
  *  dependencies and no syntax an old Node cannot parse.
  *
- *  It also keeps the compiled bundle in `$YACO_HOME/cache/compile`, because provider
- *  hooks start this command at each event. A cache that cannot be read or written only
- *  costs the compile, and a machine without a YACO home gets none.
+ *  Providers start this command at each event of an agent, so `agent hook-event` has a
+ *  bundle of its own, with only what an event needs. A built-in module comes from
+ *  `getBuiltinModule`: an `import` of `node:fs` also loads its streams.
+ *
+ *  It also keeps the compiled bundles in `$YACO_HOME/cache/compile`. A cache that cannot be
+ *  read or written only costs the compile, and a machine without a YACO home gets none.
  *
  *  Exit 3 is the CLI's own ENV code (`lib/core/errors.ts#exitCodeFor`), spelled
  *  literally because this file must stay this small.
  */
-import { existsSync } from "node:fs";
-import module from "node:module";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { MINIMUM_NODE, belowNodeFloor } from "./node-floor.mjs";
 
 if (belowNodeFloor(process.versions.node)) {
@@ -29,8 +28,18 @@ if (belowNodeFloor(process.versions.node)) {
   process.exit(3);
 }
 
-const yacoHome = process.env.YACO_HOME || join(homedir(), ".yaco");
-if (existsSync(yacoHome)) module.enableCompileCache(join(yacoHome, "cache", "compile"));
+const { existsSync } = process.getBuiltinModule("node:fs");
+const { homedir } = process.getBuiltinModule("node:os");
+const { join } = process.getBuiltinModule("node:path");
+const { createRequire, enableCompileCache } = process.getBuiltinModule("node:module");
 
-const { main } = await import("../dist/yaco.mjs");
-await main();
+const yacoHome = process.env.YACO_HOME || join(homedir(), ".yaco");
+if (existsSync(yacoHome)) enableCompileCache(join(yacoHome, "cache", "compile"));
+
+const [area, action, ...rest] = process.argv.slice(2);
+if (area === "agent" && action === "hook-event") {
+  await createRequire(import.meta.url)("../dist/hook.cjs").runHook(rest);
+} else {
+  const { main } = await import("../dist/yaco.mjs");
+  await main();
+}

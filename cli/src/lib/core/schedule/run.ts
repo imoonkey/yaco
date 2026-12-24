@@ -9,7 +9,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { SessionStatus } from "../agent/model.ts";
-import { readStates } from "../agent/whoami.ts";
+import { readStates } from "../agent/session-state.ts";
 import { CliError, ErrCode } from "../errors.ts";
 import { readProjects } from "../paths/index.ts";
 import { isDue, readSchedules, type Schedule } from "./model.ts";
