@@ -1,5 +1,5 @@
-/** The folder where an agent works, and the git branch there. The branch comes from the
- *  files of git: it is read with each page of a chat, and must not start a process. */
+/** The branch comes from the files of git: it is read with each page of a chat, and must not
+ * start a process. */
 
 import { constants } from "node:fs";
 import { open, stat } from "node:fs/promises";
@@ -23,7 +23,6 @@ const orNull = (error: unknown): null => {
 /** The files of git that are read here have one short line. */
 const MAX_BYTES = 4096;
 
-/** The text of a small file, or null when it is a larger one. */
 async function readSmall(path: string): Promise<string | null> {
   // Without a block: a pipe with no writer would hold the request.
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(orNull);
@@ -37,8 +36,7 @@ async function readSmall(path: string): Promise<string | null> {
   }
 }
 
-/** The git folder of the checkout that `path` is in. A linked worktree or a submodule has a
- *  file `.git` that names it. */
+/** A linked worktree or a submodule has a file `.git` that names the folder. */
 async function gitDir(path: string): Promise<string | null> {
   const git = join(path, ".git");
   const stats = await stat(git).catch(orNull);

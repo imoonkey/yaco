@@ -1,18 +1,6 @@
-/** The chat transcript of a live session, read in pages from its provider log.
- *
- *  Byte offsets are the cursor. A log reaches hundreds of megabytes, so no read depends
- *  on its size. The newest and the older pages scan backward in chunks, 8 MB at most or
- *  one larger record; the newest one looks in that scan for the state of the session too
- *  (`session-context.ts`). A poll reads what was appended, and further back to the folder
- *  of the agent, 8 MB at most, because its branch changes without a record. All also read the records
- *  before the page that its items depend on, up to 8 MB before the item
- *  (`transcript-context.ts`).
- *  Both ends of a page are line boundaries, which makes pages join exactly and
- *  makes an item's `key` (its record's offset) the same in every read.
- *
- *  The session is an explicit input and failures come back as `Result`, like
- *  the other exported reads. -> See: `doc/main/cli/exports.md`,
- *  `doc/main/cli/providers.md#chat-transcript`. */
+/** Byte offsets are the cursor, and both ends of a page are line boundaries: no read depends on
+ * the size of the log, and pages join exactly. -> See:
+ * `doc/main/cli/providers.md#chat-transcript` */
 
 import type { FileHandle } from "node:fs/promises";
 import { basename, relative } from "node:path";
@@ -31,16 +19,15 @@ import type { ChatContent, LineParser } from "./transcript-items.ts";
 export type { ChatContent, ToolAction } from "./transcript-items.ts";
 export { readSubagentSteps } from "./subagent-steps.ts";
 
-/** `key` is `<record byte offset>:<n>`, stable over all reads of one log. */
+/** `<record offset>:<n>`, the same in every read. */
 export type ChatItem = {
   key: string;
   ts: string | null;
-  /** All from this offset up to the item is a branch of the conversation that was left:
-   *  a prompt that was taken back or rewound, and what came of it. Pages contain it, so
-   *  that they join; the caller does not show it. */
+  /** All from this offset up to the item is a branch that was left. Pages contain it, so that
+   * they join; the caller does not show it. */
   leaves?: number;
-  /** Where the agent worked, seen from the folder of the session. Absent for that one,
-   *  null when it is too far back in the log to know. */
+  /** Relative to the folder of the session, and absent for that one. Null when it is too far back
+   * to know. */
   folder?: string | null;
 } & (ChatContent | {
   /** Draws nothing: a record without content that `leaves` a branch. */
@@ -48,41 +35,36 @@ export type ChatItem = {
 });
 
 export interface ChatPage {
-  /** Identifies the log *file*; offsets of two different ids do not compare.
-   *  Null, with no items, while the session has no log. */
+  /** Offsets of two different ids do not compare. Null while the session has no log. */
   logId: string | null;
   items: ChatItem[];
-  /** The byte range the page covers. `start === 0` means nothing is older. */
+  /** At 0 nothing is older. */
   start: number;
   end: number;
-  /** What the page changes in the state of the session. The newest page has all that is
-   *  known, also from before its start. */
+  /** The newest page has all that is known, also from before its start. */
   context: PageContext;
-  /** Whose log it is, when it is not that of the session. */
+  /** Absent for the log of the session itself. */
   subagent?: Pick<SubagentLog, "name" | "role" | "callId">;
 }
 
 export interface PageContext extends Omit<SessionContext, "cwd"> {
-  /** Names the process of the agent: another one has a mode of its own. Absent as `place`. */
+  /** Another process of the agent has a mode of its own. Absent as `place`. */
   process?: string;
-  /** Where the agent works, as it is at the read. Null when the log does not say it near its
-   *  end; absent on an older page. */
+  /** As it is at the read. Null when the log does not say it near its end; absent on an older
+   * page. */
   place?: SessionPlace | null;
-  /** What runs in the background at the read. Null when it is not known; absent as `place`. */
+  /** At the read. Null when it is not known; absent as `place`. */
   background?: BackgroundCount | null;
 }
 
-/** `before` asks for the page that ends there, a `large` one for a caller that
- *  wants much of the log; `after` for what was appended since. Neither asks for the newest page. */
+/** `large` is for a caller that wants much of the log. Neither `before` nor `after`: the newest
+ * page. */
 export type ChatCursor = { before: number; large?: true } | { after: number };
 
 const SPACE = 0x20;
-/** Where a backward scan stops. */
 interface ScanLimits { items: number; bytes: number }
-/** A page ends with the record that brings its items to this many characters of JSON: the
- *  caller writes them in one go. */
+/** In characters of JSON: the caller writes a page in one go. */
 const PAGE_TEXT = 4 * 1024 * 1024;
-/** Records read at first to find what a page depends on. */
 const FIRST_LOOK = 8;
 const ONE_PAGE: ScanLimits = { items: 60, bytes: SCAN_BYTES };
 /** Bounded too: what is done with a page in one go holds the event loop of the caller. */
@@ -96,12 +78,11 @@ type RecordParser = (record: Buffer, offset: number) => LogRecord[];
 const recordParser = (parseLine: LineParser): RecordParser => (record, offset) =>
   record.some((byte) => byte > SPACE) ? [{ offset, ...parseLine(record.toString("utf-8")) }] : [];
 
-/** A byte range, and its records, the newest first. */
+/** The newest record first. */
 interface RecordRange {
   records: LogRecord[];
   start: number;
   end: number;
-  /** What the records change. */
   context: SessionContext;
   /** Records before `start` that the scan read too, and where they start. */
   older?: { records: LogRecord[]; start: number };
@@ -121,7 +102,6 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
   let context: SessionContext = {};
   /** A mode whose record has no time: it came after the next older record that has one. */
   let mode: SessionContext["mode"];
-  /** Where the page starts, once it is full. */
   let pageStart: number | null = null;
   /** The records before this one are of the parent. */
   let isFirst = false;
@@ -146,9 +126,8 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
   return { records, start: pageStart ?? (isFirst ? 0 : start), end, context, older: { records: older, start } };
 }
 
-/** Everything appended since `after`, or null when `after` is not a recent line
- *  boundary of this log. `wasOld` tells whether the log before `after` is from before this
- *  process, which has a mode of its own, or of a time that is not known. */
+/** Null when `after` is not a recent line boundary. `wasOld`: the log before `after` is from
+ * before this process, or of a time that is not known. */
 async function readForward(file: FileHandle, after: number, size: number, parse: RecordParser, createdAt: number, wasOld: () => Promise<boolean>): Promise<RecordRange | null> {
   if (after > size || size - after > FORWARD_MAX_BYTES) return null;
   // One byte more, to see that a line ends at `after`.
@@ -158,7 +137,6 @@ async function readForward(file: FileHandle, after: number, size: number, parse:
 
   const records: LogRecord[] = [];
   let context: SessionContext = {};
-  /** The last time in the log is from before this process. */
   let isOld: boolean | undefined;
   let start = after - from;
   for (let nl = bytes.indexOf(NEWLINE, start); nl !== -1; nl = bytes.indexOf(NEWLINE, start)) {
@@ -174,9 +152,8 @@ async function readForward(file: FileHandle, after: number, size: number, parse:
   return { records: records.reverse(), start: after, end: from + start, context };
 }
 
-/** Reads on from the start of the page toward byte 0: first what the scan of the page has
- *  read already, or a few records, because the answer is most often there, then a chunk
- *  each time. */
+/** First what the scan of the page has read already, or a few records: the answer is most often
+ * there. */
 function olderReader(file: FileHandle, { older, start: pageStart }: RecordRange, parse: RecordParser): ReadOlder {
   const start = older?.start ?? pageStart;
   let known = older?.records ?? [];
@@ -208,7 +185,6 @@ function itemsOf({ offset, ts, contents }: LogRecord, { leaves, cwd }: RecordCon
   }));
 }
 
-/** The folder that the last record before `limit` with one names. */
 async function lastCwd(file: FileHandle, limit: number, { parseLine, cwdMark }: ChatProvider): Promise<WorkingFolder | undefined> {
   let cwd: WorkingFolder | undefined;
   await scanBackward(file, limit, (record) => {
@@ -218,8 +194,8 @@ async function lastCwd(file: FileHandle, limit: number, { parseLine, cwdMark }: 
   return cwd;
 }
 
-/** `log.size` is the end of the log. The scan of a newest page has looked for the folder
- *  already; a page of what was appended says it only when it changed. */
+/** The scan of a newest page has looked for the folder already; a page of what was appended says
+ * it only when it changed. */
 async function pageContext(
   session: SessionState,
   provider: ChatProvider,
@@ -241,21 +217,9 @@ async function pageContext(
   };
 }
 
-/** Read one page of the session's chat.
- *
- *  An `after` that cannot be continued — past the end, more than 4 MB behind,
- *  or not a line boundary — answers with the newest page instead. The caller
- *  appends when `logId` is unchanged and `start === after`, whichever way the
- *  page was read, and replaces all it has otherwise.
- *
- *  `onLog` gets the path of the log before it is read, or null when there is none.
- *  It is awaited, so a watch that it sets misses nothing after the page.
- *
- *  With `agent` it is the log of that subagent: its id, or that of the call that started it.
- *  Its page says nothing of the state of the session.
- *
- *  Errors: `INVALID` for a provider with no chat reader, `NOT_FOUND` for an `agent` that is
- *  no subagent of the session, or has no log yet, `IO` when the log cannot be read. */
+/** An `after` that cannot be continued gives the newest page. `onLog` is awaited before the read,
+ * so a watch that it sets misses nothing. `agent` is the id of a subagent, or that of the call
+ * that started it: its page says nothing of the state of the session. */
 export async function readChatPage(
   session: SessionState,
   cursor?: ChatCursor,

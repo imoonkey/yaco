@@ -1,5 +1,3 @@
-/** The last step of subagents that work: the call or the text at the end of their logs. */
-
 import type { SessionState } from "../model.ts";
 import { openLog, scanBackward } from "./chat-log.ts";
 import { resolveSubagentLog, type SubagentLog } from "./subagent-log.ts";
@@ -17,11 +15,10 @@ interface Read {
   step: Promise<Step>;
 }
 
-/** By path. All readers share one read of a log that did not grow. */
+/** All readers share one read of a log that did not grow. */
 const reads = new Map<string, Read>();
 const MAX_READS = 200;
 
-/** A row has one line. */
 const MAX_CHARS = 200;
 
 function stepOf(contents: ChatContent[]): string | null {
@@ -65,8 +62,8 @@ async function readStep({ path, parseLine }: SubagentLog): Promise<string | null
   return (await step).text;
 }
 
-/** By the id that was asked for. One that is not known, has no log that can be read now, or
- *  did nothing is absent: a step is only shown, and the next look reads it again. */
+/** By the id that was asked for. One without a log or a step is absent: the next look reads it
+ * again. */
 export async function readSubagentSteps(session: SessionState, ids: string[]): Promise<Record<string, string>> {
   const readOne = async (id: string): Promise<string | null> => {
     const log = await resolveSubagentLog(session, id);

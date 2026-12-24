@@ -1,10 +1,4 @@
-/** One provider log record → what it changes in the state of the session that a TUI shows
- *  below its input: model, context left, permission mode and folder.
- *
- *  All provider differences of that state end here: the name of a model, the size of its
- *  window, how the TUI counts what is left, and the words for a mode.
- *
- *  -> See: `doc/main/cli/providers.md#model-and-context`. */
+/** -> See: `doc/main/cli/providers.md#model-and-context` */
 
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
@@ -12,15 +6,15 @@ import { userHome } from "./provider-home.ts";
 
 export interface ContextTokens {
   used: number;
-  /** What the agent can fill before it compacts, a setting of the user. Null when it is
-   *  not known. */
+  /** What the agent can fill before it compacts, a setting of the user. Null when it is not
+   * known. */
   window: number | null;
   /** The percent that the TUI shows as left; null without a window. */
   left: number | null;
 }
 
-/** What the agent may do without asking, in the words of its TUI. `tone` is what they mean:
- *  nothing is asked at all, only edits pass, a classifier decides, only plans, only reads. */
+/** `tone` is what it means: nothing is asked, only edits pass, a classifier decides, only plans,
+ * only reads. */
 export interface PermissionMode {
   text: string;
   tone: "bypass" | "edits" | "auto" | "plan" | "read";
@@ -38,7 +32,6 @@ export interface SessionContext {
   cwd?: WorkingFolder;
 }
 
-/** Where the agent worked at the time of the record. */
 export interface WorkingFolder {
   /** Absolute. */
   path: string;
@@ -64,14 +57,11 @@ function modelOf(model: Json, effort: Json): Pick<SessionContext, "model" | "eff
   return typeof model === "string" ? { model, effort: typeof effort === "string" ? effort : null } : {};
 }
 
-// -- Claude --
-
 /** Claude Code refuses a smaller setting. */
 const CLAUDE_MIN_WINDOW = 100_000;
 
-/** The auto-compact window that the user set for `model`, from which the TUI counts.
- *  A value for the model wins over the one for all models, and "auto" names no size.
- *  Source: https://code.claude.com/docs/en/settings-reference (2026-12-24). */
+/** A value for the model wins over the one for all models, and "auto" names no size. Source:
+ * https://code.claude.com/docs/en/settings-reference (2026-12-24). */
 async function claudeWindow(model: string): Promise<number | null> {
   try {
     const settings: Json = JSON.parse(await readFile(join(userHome(), ".claude", "settings.json"), "utf-8"));
@@ -82,7 +72,7 @@ async function claudeWindow(model: string): Promise<number | null> {
   }
 }
 
-/** `claude-opus-5-6` → "Opus 5.6". An id of another form stays as it is. */
+/** `claude-opus-5-6` → "Opus 5.6". */
 function claudeModelName(id: string): string {
   const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(id) ?? [];
   if (!family) return id;
@@ -97,14 +87,13 @@ const CLAUDE_MODES = new Map<string, PermissionMode>([
   ["plan", { text: "plan mode on", tone: "plan" }],
 ]);
 
-/** A prompt has the mode, and a record `permission-mode` has a change during a turn. Nothing
- *  is logged at the key press itself. */
+/** Nothing is logged at the key press: the next prompt has the mode, or a record
+ * `permission-mode` during a turn. */
 function claudeMode({ permissionMode: id }: Json): Pick<SessionContext, "mode"> {
   return typeof id === "string" ? { mode: CLAUDE_MODES.get(id) ?? null } : {};
 }
 
-/** `model` is the id without its date here, and `tokens` has no window: the log does not
- *  say it. `resolveClaudeContext` completes both. */
+/** The log does not have the window: `resolveClaudeContext` adds it. */
 export function claudeContext(e: Json): SessionContext {
   if (e.isSidechain) return {};
   return { ...claudeMode(e), ...folderOf(e.cwd, e.timestamp), ...claudeTokens(e) };
@@ -131,13 +120,11 @@ export async function resolveClaudeContext(context: SessionContext): Promise<Ses
   };
 }
 
-// -- Codex --
-
-/** What each Codex request holds before the user types. The TUI counts from there, so
- *  that a new session has 100% left (`BASELINE_TOKENS` in codex-rs). */
+/** What each Codex request holds before the user types: a new session has 100% left
+ * (`BASELINE_TOKENS` in codex-rs). */
 const CODEX_BASE_TOKENS = 12_000;
 
-/** The footer of the TUI names the sandbox. `Workspace` is the default. */
+/** As in the footer of the TUI. `Workspace` is the default. */
 const CODEX_MODES = new Map<string, PermissionMode>([
   ["danger-full-access", { text: "Full Access", tone: "bypass" }],
   ["read-only", { text: "Read Only", tone: "read" }],
