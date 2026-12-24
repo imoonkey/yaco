@@ -635,6 +635,20 @@ describe('Text that does not arrive', () => {
   })
 })
 
+describe('Theme change', () => {
+  it('sends the new palette to the server', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    await waitFor(() => expect(wsSends).toHaveLength(1))
+    document.documentElement.style.setProperty('--sol-editor-bg', '#002b36')
+    document.documentElement.dataset.theme = 'dark'
+    await waitFor(() => expect(wsSends.map(s => JSON.parse(s))).toContainEqual(
+      expect.objectContaining({ type: 'terminal-theme', background: '#002b36' })))
+    document.documentElement.removeAttribute('style')
+    delete document.documentElement.dataset.theme
+  })
+})
+
 describe('Key bar arrows with a modifier', () => {
   it.each([
     ['Shift modifier', '\x1b[1;2D'],

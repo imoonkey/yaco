@@ -12,6 +12,10 @@ export interface TerminalPalette {
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
 const OSC_ST = '\x1b\\'
 const OSC_BEL = '\x07'
+/** A terminal program (tmux 3.6 and later) asks to be told when the theme changes. */
+const THEME_REPORTS_ON = '\x1b[?2031h'
+const DARK_THEME_REPORT = '\x1b[?997;1n'
+const LIGHT_THEME_REPORT = '\x1b[?997;2n'
 const QUERY_SLOTS = [10, 11, 12] as const
 const DEFAULT_TERMINAL_PALETTE: TerminalPalette = {
   foreground: '#657b83',
@@ -59,18 +63,24 @@ export function shouldAnswerTerminalOscColor(sessionName: string, sessionsDir = 
 
 export class TerminalOscColorResponder {
   private pending = ''
+  private reportsTheme = false
 
   constructor(
     private readonly enabled: boolean,
     private palette: TerminalPalette,
   ) {}
 
-  updatePalette(palette: TerminalPalette): void {
+  /** Use `palette` from now on. Returns the input that makes the program ask for it, or
+   *  '' when the program did not ask for theme reports. */
+  updatePalette(palette: TerminalPalette): string {
     this.palette = palette
+    if (!this.reportsTheme) return ''
+    return isDark(palette.background) ? DARK_THEME_REPORT : LIGHT_THEME_REPORT
   }
 
   handle(data: string): { output: string; responses: string[] } {
     if (!this.enabled) return { output: data, responses: [] }
+    if (data.includes(THEME_REPORTS_ON)) this.reportsTheme = true
 
     const responses: string[] = []
     let output = ''
@@ -133,6 +143,11 @@ function oscColorResponse(slot: QuerySlot, palette: TerminalPalette): string {
       ? palette.background
       : palette.cursor
   return `\x1b]${slot};rgb:${hexToRgbPayload(color)}${OSC_ST}`
+}
+
+function isDark(color: string): boolean {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16))
+  return 0.299 * r + 0.587 * g + 0.114 * b < 128
 }
 
 function hexToRgbPayload(color: string): string {

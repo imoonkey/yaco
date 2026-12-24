@@ -596,6 +596,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     // Live theme switching
     const themeObserver = new MutationObserver(() => {
       term.options.theme = buildXtermTheme()
+      const ws = wsRef.current
+      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'terminal-theme', ...readTerminalPalette() }))
     })
     themeObserver.observe(document.documentElement, {
       attributes: true,
