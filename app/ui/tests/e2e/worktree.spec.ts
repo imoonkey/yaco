@@ -1,5 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
-import { createWorktreeFixture, selectProject, type FixtureProject } from './helpers/workspace'
+import { execFileSync } from 'node:child_process'
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { createWorktreeFixture, requireEphemeralHome, seedSession, selectProject, type FixtureProject } from './helpers/workspace'
 
 async function fetchTasks(page: Page, projectName: string) {
   return page.evaluate(async (name: string) => {
@@ -98,6 +101,35 @@ test.describe('Worktree features', () => {
     await page.getByLabel('Hide worktree picker').click()
     await expect(worktreeList(page)).toHaveCount(0)
     await expect(worktreeToggle(page)).toBeVisible()
+  })
+
+  test('the list says which worktree is merged and where a session works', async ({ page }) => {
+    // main moves on, so it has all commits of perf-cache and more.
+    execFileSync('git', ['commit', '-q', '--allow-empty', '-m', 'later'], { cwd: fixture.path })
+    const handle = seedSession({
+      handle: `wt-worker-${fixture.name}`,
+      sessionPath: join(fixture.path, '.yaco/worktrees/perf-cache'),
+      status: 'idle',
+      statusEnteredAt: new Date().toISOString(),
+    })
+    const stateFile = join(requireEphemeralHome(), 'sessions', `${handle}.json`)
+    const row = (branch: string) => worktreeList(page).getByRole('option').filter({ hasText: branch })
+    try {
+      await selectProject(page, fixture.name)
+      await openWorktreePicker(page)
+      await expect(row('task/perf-cache').getByTitle(`Sessions: ${handle}`)).toBeVisible({ timeout: 10_000 })
+      await expect(row('task/perf-cache').getByText('merged', { exact: true })).toHaveCount(0)
+
+      // The session ends: now nothing works there, and the branch is merged.
+      rmSync(stateFile)
+      await page.reload()
+      await selectProject(page, fixture.name)
+      await openWorktreePicker(page)
+      await expect(row('task/perf-cache').getByText('merged', { exact: true })).toBeVisible({ timeout: 10_000 })
+      await expect(row('task/auth-v2').getByText('merged', { exact: true })).toHaveCount(0)
+    } finally {
+      rmSync(stateFile, { force: true })
+    }
   })
 
   test('selecting a worktree in the Files panel re-roots the file explorer AND closes the picker', async ({ page }) => {
