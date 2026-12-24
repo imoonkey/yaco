@@ -38,6 +38,15 @@ test.afterEach(async () => {
   await Promise.all(all.map((f) => f.dispose().catch(() => undefined)))
 })
 
+/** Load the page on this project. Without a choice it is on the first project of the
+ *  list, which can belong to another worker and go away during the test. */
+async function openProject(page: Page, name: string) {
+  await page.goto('/api/health') // The same origin without the app, which saves its own choice.
+  await page.evaluate((project) => localStorage.setItem('yaco-ui-state', JSON.stringify({ project })), name)
+  await page.goto('/')
+  await waitForAppReady(page)
+}
+
 /** Two projects: the app is on `here`, and the session is in `there`. */
 async function seedElsewhere(page: Page, request: APIRequestContext, device: string) {
   const here = await createFixtureProject(request)
@@ -46,9 +55,7 @@ async function seedElsewhere(page: Page, request: APIRequestContext, device: str
   provisioned.push(there)
   const session = new FakeSession(there, PROVIDERS[device])
   sessions.push(session)
-  await page.goto('/')
-  await waitForAppReady(page)
-  await page.evaluate((project) => localStorage.setItem('yaco-ui-state', JSON.stringify({ project })), here.name)
+  await openProject(page, here.name)
   return { there, session }
 }
 
@@ -140,8 +147,6 @@ for (const [device, use] of Object.entries(DEVICES)) {
 
     test('a tap with the app open moves the open page to the session', async ({ page, context, request }) => {
       const { there, session } = await seedElsewhere(page, request, device)
-      await page.reload()
-      await waitForAppReady(page)
       await tap(page, context, there.name, session.name)
       await expect.poll(() => boundSession(page, there.name)).toBe(session.name)
     })
@@ -175,9 +180,9 @@ test.describe('iPhone browser', () => {
   })
 
   test('the bell asks to add the app to the Home Screen first', async ({ page, request }) => {
-    provisioned.push(await createFixtureProject(request))
-    await page.goto('/')
-    await waitForAppReady(page)
+    const here = await createFixtureProject(request)
+    provisioned.push(here)
+    await openProject(page, here.name)
     await page.getByRole('button', { name: 'Notifications', exact: true }).click()
     await expect(page.getByText('Add YACO to the Home Screen first')).toBeVisible()
     await expect(page.getByRole('switch', { name: /Push/ })).toHaveCount(0)
