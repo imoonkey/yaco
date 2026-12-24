@@ -185,7 +185,7 @@ Boot-time autostart on Linux additionally needs `loginctl enable-linger <user>` 
 Two consequences, both pointing the same way — **use `:8741` while iterating on UI code**:
 
 - `/` has no HMR and no live reload. A rebuild needs a browser refresh; plain `Cmd+R` suffices, because `index.html` is served `no-cache` and every asset it names is content-hashed and `immutable` (a hard refresh is never needed).
-- Vite empties `../server/ui` on each watch rebuild, so for ~13 s per UI source change (~1 s build + ~12 s brotli over 170 files) `/` can 404 or serve uncompressed assets.
+- Vite empties `../server/ui` on each watch rebuild, so for ~6 s per UI source change (~1 s build + ~5 s brotli over 170 files) `/` can 404 or serve uncompressed assets.
 
 Vite keeps host validation enabled; `app/ui/vite.config.ts` allows `laptop`, `desktop`, and the `.tailnet-example.ts.net` tailnet domain.
 
