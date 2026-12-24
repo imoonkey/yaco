@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import { dictate } from '../chat/dictation'
+import { chatOwner } from '../chat/sessionStore'
 import type { UseVoiceReturn, VoiceTargetContext } from '../hooks/useVoice'
 import type { LayoutNode, PreviewMode } from '../hooks/workspaceTypes'
 import type { FocusTarget, InsertRequest } from './context'
@@ -82,7 +83,7 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
   // take goes there and not through the tray.
   const record = useCallback((ctx: VoiceTargetContext) => {
     const { sessionName } = ctx
-    voice.record(ctx.surface === 'terminal' && sessionName && inChat(sessionName) ? { surface: 'chat', sessionName } : ctx)
+    voice.record(ctx.surface === 'terminal' && sessionName && inChat(sessionName) ? { surface: 'chat', owner: chatOwner(sessionName) } : ctx)
   }, [voice, inChat])
 
   // Start a take directly into the active instance (the F5 / Ctrl+Shift+V quick-

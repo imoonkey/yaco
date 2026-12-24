@@ -17,6 +17,7 @@ import type { Project } from '../types'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './visibility'
 import type { AttentionBadge, AttentionTaskIds } from '../hooks/useAttention'
 import { useWorkspaceKeyboard } from './useWorkspaceKeyboard'
+import { chatOwner } from '../chat/sessionStore'
 import { useWorkspaceVoice, type VoiceInsert } from './useWorkspaceVoice'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import { WorkspaceProvider } from './WorkspaceProvider'
@@ -181,7 +182,8 @@ function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'v
   // Publish the voice surface to the editor/terminal panels. Eligibility for the
   // editor is computed here (the panel renders no button until eligible); the
   // terminal panel renders its button whenever a session is attached.
-  const chatTake = voice.target?.surface === 'chat' ? voice.target.sessionName! : null
+  const chatTake = voice.target?.owner?.name ?? null
+  const failedTake = voice.failure?.target.owner?.name ?? null
   const voiceSurface = useMemo<WorkspaceVoiceSurface>(() => ({
     editor: {
       eligible: voiceBridge.editorVoiceEligible,
@@ -199,14 +201,14 @@ function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'v
       elapsedMs: voice.elapsedMs,
       session: chatTake,
       failure: voice.failure && {
-        session: voice.failure.target.sessionName!, message: voice.failure.message, retryable: voice.failure.retryable,
+        session: failedTake!, message: voice.failure.message, retryable: voice.failure.retryable,
       },
-      onRecord: sessionName => voiceBridge.record({ surface: 'chat', sessionName }),
+      onRecord: sessionName => voiceBridge.record({ surface: 'chat', owner: chatOwner(sessionName) }),
       onStop: voice.stop, onDiscard: voice.discard, onRetry: voice.retry,
     },
     editorInsert,
     terminalSend,
-  }), [voiceBridge, voice, chatTake, editorInsert, terminalSend])
+  }), [voiceBridge, voice, chatTake, failedTake, editorInsert, terminalSend])
 
   const handleToggleTextSearch = useCallback(() => {
     actions.updateLayout({ showTextSearch: !layout.showTextSearch, showSidebar: true, showExplorer: true })

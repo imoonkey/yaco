@@ -191,7 +191,7 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 **The input is enabled only while `idle` or `processing`, as a safety rule.** A send ends with Enter, and Enter accepts an open permission or startup dialog. The server refuses such a send too (409). The status can be wrong while two subagents ask, so the CLI also looks at the screen before each key. -> See: [state-contract.md](../../cli/state-contract.md#send-guard)
 
 - Desktop: Enter sends, Shift+Enter is a new line. Mobile: Enter is a new line. Enter during IME composition never sends.
-- The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. The draft and the sent messages are also in localStorage (`yaco-chat-draft:<handle>`, `yaco-chat-sent:<handle>`), so a reload keeps them. All of it follows a rename of the session, and a send, a Stop or an upload that still runs ends under the new name (`chatOwner`).
+- The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. The draft and the sent messages are also in localStorage (`yaco-chat-draft:<handle>`, `yaco-chat-sent:<handle>`), so a reload keeps them. All of it follows a rename of the session, and a send, a Stop, an upload or a dictation that still runs ends under the new name (`chatOwner`).
 - Stop sends one Escape, but not while a dialog is open: then the reason is shown. It is then disabled until the status or the last item changes, or 3 s pass. A double Escape opens the rewind dialog of Claude.
 - The root carries `data-terminal-surface`, so that the keyboard shrinks the layout as it does for the terminal. -> See: [mobile.md](mobile.md#virtual-keyboard)
 
@@ -288,7 +288,7 @@ The mic next to Send records without a tray. The text goes into the draft and is
 
 The Stop of the agent stays in the row during a take. It is a gray square, so that the two are not confused.
 
-- **There is one voice.** Chat uses the `useVoice` of the app with the surface `chat`. A chat take is bound to a session, not to a pane, and `App` owns the hook. So a take goes on when the user changes the session, the view or the project, and its text goes to the session where it began.
+- **There is one voice.** Chat uses the `useVoice` of the app with the surface `chat`. A chat take is bound to a session, not to a pane, and `App` owns the hook. So a take goes on when the user changes the session, the view or the project, and its text goes to the session where it began, also after a rename of that session.
 - **Each composer shows the take**, with the session name if it is not its own. It can be finished or canceled from there.
 - **All mics of a pane in Chat do the same**: the mic of the phone header, the mic of the top bar and F5. `useWorkspaceVoice` changes a terminal target into a chat target. Insert in the compose tray also writes to the draft when the target pane is in Chat.
 - **Place of the text.** `dictation.ts` keeps the caret by session, so that it is known when the composer is not mounted. The spacing rule is `lib/spliceText.ts`, shared with the tray. While an IME composes, the text waits for the end of the composition.

@@ -404,7 +404,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     }
     audioRef.current = null
     dispatch({ type: 'TRANSCRIBED', runId })
-    if (target.surface === 'chat') onChatText(target.sessionName!, output)
+    if (target.surface === 'chat') onChatText(target.owner!.name, output)
     else setAppendText({ text: output, key: runId })
   }, [postTranscribe, requestFormat, onChatText])
 
