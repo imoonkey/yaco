@@ -115,9 +115,9 @@ function describeFormatError(err: unknown): string {
 }
 
 /**
- * Try each model in order until one returns non-empty cleaned output. All share
+ * Try each model in order until one returns complete, non-empty cleaned output. All share
  * the same API key + base URL. Returns `{ text, model }` on the first success, or
- * `null` when every model fails or returns empty — the caller owns the fallback
+ * `null` when every model fails, returns empty or stops at the token limit — the caller owns the fallback
  * (the formatter falls back to the raw transcript, the rewrite to the raw notice),
  * so the raw value is never wrapped inside this loop.
  */
@@ -154,7 +154,12 @@ async function completeWithFallback(
         { timeout: TIMEOUT_MS },
       )
 
-      const raw = completion.choices[0]?.message?.content
+      const choice = completion.choices[0]
+      if (choice?.finish_reason === 'length') {
+        console.warn(`[${logLabel}] model ${model} stopped at the token limit; trying next`)
+        continue
+      }
+      const raw = choice?.message?.content
       const cleaned = raw ? cleanFormatterOutput(raw) : ''
       if (cleaned) return { text: cleaned, model }
       console.warn(`[${logLabel}] model ${model} returned empty output; trying next`)

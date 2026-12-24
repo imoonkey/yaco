@@ -1,5 +1,6 @@
 import { useReducer, useEffect, useRef, useCallback, useState } from 'react'
 import { API } from './useApi'
+import { keepEqual } from '../lib/refresh'
 import { writeTextToClipboard } from '../lib/clipboard'
 import {
   voiceReducer, INITIAL_STATE,
@@ -111,6 +112,10 @@ function parseVoiceStatus(value: unknown): VoiceStatusResponse | null {
   }
 }
 
+const STATUS_RETRY_MS = 30_000
+/** The longest time that a take waits by itself after a rate limit. */
+const MAX_RATE_LIMIT_WAIT_MS = 10_000
+const TRANSCRIBE_FAILED = 'Transcription failed. Try again.'
 const DEFAULT_MAX_UPLOAD_BYTES = 20_000_000
 const TRANSCRIBE_TIMEOUT_MS = 60_000
 const FORMAT_TIMEOUT_MS = 30_000
@@ -161,13 +166,30 @@ function delay(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 
-type TranscribeResult = { ok: true; text: string } | { ok: false }
+type TranscribeResult = { ok: true; text: string } | { ok: false; message: string }
+
+/** The reason that the server gives, as an expired login. */
+async function failureOf(res: Response): Promise<{ ok: false; message: string }> {
+  const body: unknown = await res.json().catch(() => null)
+  return { ok: false, message: isRecord(body) && typeof body.error === 'string' ? body.error : TRANSCRIBE_FAILED }
+}
+
+function micFailure(error: unknown): string {
+  switch (error instanceof DOMException ? error.name : '') {
+    case 'NotAllowedError': return 'Microphone permission denied.'
+    case 'NotFoundError': return 'No microphone found.'
+    case 'NotReadableError': return 'The microphone is not available. Another app can have it.'
+    default: return 'Could not start the recording.'
+  }
+}
 
 type ActiveTake = {
   readonly runId: number
   readonly provider: VoiceProvider
   readonly stream: CodexVoiceStream | null
   readonly capture: AbortController
+  /** The recording ended by itself. */
+  ended: boolean
 }
 
 /** `onChatText` gets the text of a finished chat take, once. */
@@ -180,6 +202,8 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
   })
   const [voiceState, dispatch] = useReducer(voiceReducer, INITIAL_STATE)
   const [elapsedMs, setElapsedMs] = useState(0)
+  /** The last run whose recording ended by itself. */
+  const [endedRun, setEndedRun] = useState<number | null>(null)
   const [appendText, setAppendText] = useState<AppendText | null>(null)
   const [availableProviders, setAvailableProviders] = useState<VoiceProvider[]>([])
   const [provider, setProviderState] = useState<VoiceProvider | null>(loadProvider)
@@ -190,6 +214,9 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
   const takeRef = useRef<ActiveTake | null>(null)
   const audioRef = useRef<Blob | null>(null) // cached take, kept for Retry until appended
   const runCounterRef = useRef(0)
+  /** The run that is being transcribed. Set at once and not after a render, because the
+   *  audio of a recording that ended by itself is there before one. */
+  const transcribingRef = useRef<number | null>(null)
   const phaseRef = useRef(voiceState.phase)
   useEffect(() => { phaseRef.current = voiceState.phase })
   const maxUploadBytesRef = useRef(DEFAULT_MAX_UPLOAD_BYTES)
@@ -203,57 +230,64 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     if (takeRef.current === take) takeRef.current = null
   }, [])
 
-  // Capability check on mount
+  // Capability check: on mount, then again while the server cannot do voice, because it
+  // can restart and a login can come later.
+  const serverUnavailable = capability.status === 'unavailable' && capability.reason === 'server'
+  const [statusCheck, setStatusCheck] = useState(0)
+  useEffect(() => {
+    if (!serverUnavailable) return
+    const check = () => { if (!document.hidden) setStatusCheck(n => n + 1) }
+    const id = setInterval(check, STATUS_RETRY_MS)
+    document.addEventListener('visibilitychange', check)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', check) }
+  }, [serverUnavailable])
   useEffect(() => {
     if (!checkBrowserCapability().ok) return
     let cancelled = false
+    const unavailable = (message: string) => setCapability(prev => keepEqual<CapabilityState>(
+      prev, { status: 'unavailable', reason: 'server', message },
+    ))
     fetch(`${API}/voice/status`)
       .then(res => res.json() as Promise<unknown>)
       .then(value => {
         if (cancelled) return
         const data = parseVoiceStatus(value)
         if (!data) {
-          setCapability({
-            status: 'unavailable',
-            reason: 'server',
-            message: 'Voice service returned an invalid status.',
-          })
+          unavailable('Voice service returned an invalid status.')
           return
         }
         const providers = PROVIDER_ORDER.filter(provider => data.providers[provider].available)
-        const selected = providerRef.current && providers.includes(providerRef.current)
-          ? providerRef.current
-          : providers[0] ?? null
+        const preferred = providerRef.current ?? loadProvider()
+        const selected = preferred && providers.includes(preferred) ? preferred : providers[0] ?? null
 
-        setAvailableProviders(providers)
+        setAvailableProviders(prev => keepEqual(prev, providers))
         providerRef.current = selected
         setProviderState(selected)
         if (selected) persistPreference(PROVIDER_STORAGE_KEY, selected)
         setFormatterAvailable(data.formatter.available)
-        if (!data.formatter.available) {
-          autoFormatRef.current = false
-          setAutoFormatState(false)
-        }
+        autoFormatRef.current = data.formatter.available && loadAutoFormat()
+        setAutoFormatState(autoFormatRef.current)
 
         if (data.enabled && providers.length > 0) {
           maxUploadBytesRef.current = data.maxUploadBytes
           setCapability({ status: 'ready', maxUploadBytes: data.maxUploadBytes })
         } else {
-          setCapability({ status: 'unavailable', reason: 'server', message: 'Voice input is unavailable. Server not configured.' })
+          unavailable('Voice input is unavailable. Server not configured.')
         }
       })
       .catch(() => {
         if (cancelled) return
-        setCapability({ status: 'unavailable', reason: 'server', message: 'Could not reach voice service.' })
+        unavailable('Could not reach voice service.')
       })
     return () => { cancelled = true }
-  }, [])
+  }, [statusCheck])
 
   // Cleanup on unmount
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      transcribingRef.current = null
       if (takeRef.current) endTake(takeRef.current)
       void sessionRef.current?.release().catch(() => {})
     }
@@ -273,8 +307,8 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     }
   }, [])
 
-  // One whole-take blob → raw transcript. ok:false means a transient failure
-  // (network / timeout / 5xx) the caller can Retry from the cached blob; ok with
+  // One whole-take blob → raw transcript. ok:false means a failure (network /
+  // timeout / HTTP error) the caller can Retry from the cached blob; ok with
   // empty text means the recording held no speech.
   const postTranscribe = useCallback(async (
     blob: Blob, provider: VoiceProvider, isCurrent: () => boolean,
@@ -290,19 +324,20 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
           body: formData,
         }, TRANSCRIBE_TIMEOUT_MS)
 
-        if (res.status === 429 && attempt === 0) {
-          await delay(parseRetryAfterMs(res.headers.get('retry-after')))
-          if (!isCurrent()) return { ok: false } // Canceled: do not send the audio again.
+        const waitMs = res.status === 429 && attempt === 0 ? parseRetryAfterMs(res.headers.get('retry-after')) : Infinity
+        if (waitMs <= MAX_RATE_LIMIT_WAIT_MS) {
+          await delay(waitMs)
+          if (!isCurrent()) break // Canceled: do not send the audio again.
           continue
         }
-        if (!res.ok) return { ok: false }
+        if (!res.ok) return await failureOf(res)
         const data = await res.json() as { text?: string }
         return { ok: true, text: data.text ?? '' }
       } catch {
-        return { ok: false }
+        break
       }
     }
-    return { ok: false }
+    return { ok: false, message: TRANSCRIBE_FAILED }
   }, [fetchWithTimeout])
 
   // Whole transcript → polished text. Never throws: on any failure it returns
@@ -326,7 +361,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
   }, [fetchWithTimeout])
 
   // transcribe → (no-speech | fail | format → append). Shared by stop() and
-  // retry(); guards every async hop on the run id and live phase.
+  // retry(); `transcribingRef` guards every async hop.
   const processTake = useCallback(async (
     blob: Blob,
     runId: number,
@@ -335,8 +370,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     shouldAutoFormat: boolean,
     streamResult: Promise<string | null> | null = null,
   ) => {
-    const isCurrent = () => mountedRef.current
-      && phaseRef.current.phase === 'transcribing' && phaseRef.current.runId === runId
+    const isCurrent = () => transcribingRef.current === runId
     let streamedText: string | null = null
     if (streamResult) {
       try {
@@ -352,7 +386,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     if (!isCurrent()) return
 
     if (!result.ok) {
-      dispatch({ type: 'FAIL', message: 'Transcription failed. Try again.', runId, retryable: true })
+      dispatch({ type: 'FAIL', message: result.message, runId, retryable: true })
       return
     }
     const text = result.text.trim()
@@ -420,7 +454,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
 
     const runId = ++runCounterRef.current
     const stream = selectedProvider === 'codex' ? createCodexVoiceStream() : null
-    const take: ActiveTake = { runId, provider: selectedProvider, stream, capture: new AbortController() }
+    const take: ActiveTake = { runId, provider: selectedProvider, stream, capture: new AbortController(), ended: false }
     takeRef.current = take
     const pcmSink: PcmCaptureSink | undefined = stream ? {
       start: stream.start,
@@ -433,14 +467,8 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
 
     startCaptureSession({
       onElapsed: setElapsedMs,
-      // The capture session self-releases the mic on a recorder error (see
-      // voiceCapture). The hook only surfaces it — and must NOT touch sessionRef,
-      // which a late stale-run error could otherwise steal from a newer take. The
-      // reducer drops the FAIL if this run is no longer current.
-      onError: (message) => {
-        endTake(take)
-        dispatch({ type: 'FAIL', message, runId })
-      },
+      // It can come before the session, so the effect below ends the take.
+      onEnded: () => { take.ended = true; setEndedRun(runId) },
     }, pcmSink, take.capture.signal)
       .then(session => {
         setTimeout(() => {
@@ -454,11 +482,11 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
           dispatch({ type: 'PERMISSION_GRANTED', startedAt: Date.now(), runId })
         }, 0)
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         endTake(take)
         const p = phaseRef.current
         if (!mountedRef.current || p.phase !== 'requesting_permission' || p.runId !== runId) return
-        dispatch({ type: 'PERMISSION_DENIED', message: 'Microphone permission denied.', runId })
+        dispatch({ type: 'PERMISSION_DENIED', message: micFailure(error), runId })
       })
   }, [capability, endTake])
 
@@ -472,6 +500,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     if (!take || take.runId !== runId) return
     const shouldAutoFormat = autoFormatRef.current
 
+    transcribingRef.current = runId
     dispatch({ type: 'STOP', runId })
     void (async () => {
       let blob: Blob | null = null
@@ -485,15 +514,14 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
         await session?.release().catch(() => {})
         if (sessionRef.current === session) sessionRef.current = null
       }
-      if (!mountedRef.current || phaseRef.current.phase !== 'transcribing' || phaseRef.current.runId !== runId) {
-        endTake(take)
-        return
-      }
+      if (transcribingRef.current !== runId) return // Discarded or unmounted.
 
       if (!blob || blob.size === 0) {
         endTake(take)
         audioRef.current = null
-        dispatch({ type: 'NO_SPEECH', message: 'No speech detected.', runId })
+        dispatch(take.ended
+          ? { type: 'FAIL', message: 'Recording failed.', runId }
+          : { type: 'NO_SPEECH', message: 'No speech detected.', runId })
         return
       }
       if (blob.size > maxUploadBytesRef.current) {
@@ -527,6 +555,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     const selectedProvider = providerRef.current
     if (!selectedProvider || !availableProviders.includes(selectedProvider)) return
     const runId = ++runCounterRef.current
+    transcribingRef.current = runId
     dispatch({ type: 'RETRY', runId })
     void processTake(
       blob,
@@ -537,22 +566,24 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     )
   }, [availableProviders, processTake, record])
 
-  // Enforce the session cap by ending the take (the only finalizing path).
+  // End the take at the session cap, or when its recording ended by itself, so that
+  // the audio up to then is transcribed.
   useEffect(() => {
     if (voiceState.phase.phase !== 'recording') return
-    if (elapsedMs >= MAX_RECORDING_SECONDS * 1000) stopRef.current()
-  }, [elapsedMs, voiceState.phase])
+    if (elapsedMs >= MAX_RECORDING_SECONDS * 1000 || endedRun === voiceState.phase.runId) stopRef.current()
+  }, [elapsedMs, endedRun, voiceState.phase])
 
   const confirm = useCallback((_text: string) => { dispatch({ type: 'CONFIRM' }) }, [])
   const copy = useCallback((text: string) => {
-    void writeTextToClipboard(text)
-    dispatch({ type: 'COPY' })
+    // COPY can close the tray, and the draft goes with it.
+    void writeTextToClipboard(text).then(copied => { if (copied) dispatch({ type: 'COPY' }) })
   }, [])
   const discard = useCallback(() => {
     if (takeRef.current) endTake(takeRef.current)
     const session = sessionRef.current
     if (session) { void session.release().catch(() => {}); sessionRef.current = null }
     audioRef.current = null
+    transcribingRef.current = null
     dispatch({ type: 'DISCARD' })
   }, [endTake])
   const closeTray = useCallback(() => {

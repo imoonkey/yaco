@@ -94,6 +94,7 @@ function makeWorld(): World {
     env: {
       ...(process.env as Record<string, string>),
       NO_COLOR: "1",
+      YACO_ACCOUNT_LOCK_TIMEOUT_MS: "100",
       HOME: root,
       YACO_HOME: join(root, ".yaco"),
       CODEX_HOME: join(root, "codex"),
@@ -231,6 +232,78 @@ describe("inactive profile", () => {
   });
 });
 
+describe("two reads of one profile", () => {
+  it("the second one waits and takes the numbers of the first", async () => {
+    const w = codexWorld();
+    fake(w, "codex", codexScript(w, true).replace("read -r _line\n", "read -r _line\nsleep 0.5\n"));
+    const read = () => {
+      const child = spawn(process.execPath, [CLI_ENTRY, "agent", "usage", "codex", "--account", "friend", "--json"], {
+        env: { ...w.env, YACO_ACCOUNT_LOCK_TIMEOUT_MS: "20000" },
+      });
+      let out = "";
+      child.stdout.on("data", (chunk) => (out += chunk));
+      return new Promise<any>((resolve) => child.once("close", () => resolve(out && JSON.parse(out).data[0])));
+    };
+    const [a, b] = await Promise.all([read(), read()]);
+    expect(a.windows).toHaveLength(1);
+    expect(b).toEqual(a);
+    expect(calls(w)).toHaveLength(1);
+  });
+});
+
+describe("rate limit of a saved account", () => {
+  /** A fetch that logs each request and then answers 429, after a time. */
+  function limited(w: World): void {
+    writeFileSync(join(w.root, "fetch.mjs"), `import { appendFileSync } from "node:fs";
+globalThis.fetch = async () => {
+  appendFileSync(${JSON.stringify(join(w.root, "fetches.log"))}, "x");
+  await new Promise((r) => setTimeout(r, 300));
+  return new Response("", { status: 429, headers: { "retry-after": "600" } });
+};`);
+    w.env["NODE_OPTIONS"] = `--import=${join(w.root, "fetch.mjs")}`;
+  }
+  const fetches = (w: World) => readFileSync(join(w.root, "fetches.log"), "utf8").length;
+
+  it("holds back a read that waited for the first one, also after a token refresh", async () => {
+    const w = makeWorld();
+    limited(w);
+    put(profile(w, "claude", "friend"), claudeProfile("friend", 1));
+    put(join(w.root, "rotated-claude.json"), { claudeAiOauth: claudeProfile("friend", 2).claudeAiOauth });
+    const read = () => new Promise((resolve) => spawn(process.execPath, [CLI_ENTRY, "agent", "usage", "claude", "--account", "friend", "--json"], {
+      env: { ...w.env, YACO_ACCOUNT_LOCK_TIMEOUT_MS: "20000" }, stdio: "ignore",
+    }).once("exit", resolve));
+    await Promise.all([read(), read()]);
+    expect(readJson(profile(w, "claude", "friend"))).toEqual(claudeProfile("friend", 2));
+    expect(fetches(w)).toBe(1);
+  });
+
+  it("an account that is live now does not obey the limit from before the switch", () => {
+    const w = codexWorld();
+    put(join(w.root, ".yaco", "cache", "usage-codex@me.json.hold"), { credentialGeneration: 1, until: Date.now() + 600_000 });
+    expect(usage(w, ["codex", "--account", "me"]).data[0].windows).toHaveLength(1);
+  });
+
+  it("the active account has the last numbers of the live login", () => {
+    const w = makeWorld();
+    limited(w);
+    const home = w.env["CLAUDE_CONFIG_DIR"]!;
+    const me = claudeProfile("me");
+    put(profile(w, "claude", "me"), me);
+    put(join(home, ".credentials.json"), { claudeAiOauth: me.claudeAiOauth });
+    put(join(home, ".claude.json"), { oauthAccount: me.oauthAccount });
+    const entry = (percent: number, ageMs: number) => ({
+      credentialGeneration: statSync(join(home, ".credentials.json")).mtimeMs,
+      checkedAt: new Date(Date.now() - ageMs).toISOString(), windows: [{ window: "weekly", percent }],
+    });
+    put(join(w.root, ".yaco", "cache", "usage-claude.json"), entry(80, 180_000));
+    put(join(w.root, ".yaco", "cache", "usage-claude@me.json"), entry(10, 3_600_000));
+    const live = usage(w, ["claude"]).data[0];
+    expect(live).toMatchObject({ windows: [{ percent: 80 }], error: { code: "RATE_LIMIT" } });
+    expect(usage(w, ["claude", "--account", "me"]).data[0]).toEqual({ ...live, account: "me" });
+    expect(fetches(w)).toBe(1);
+  });
+});
+
 describe("signals", () => {
   it("SIGTERM during a probe still writes back, removes the home and unlocks before exiting", async () => {
     const w = codexWorld();
@@ -246,6 +319,27 @@ describe("signals", () => {
   });
 });
 
+describe("a signal to the process group", () => {
+  for (const [signal, code] of [["SIGINT", 130], ["SIGHUP", 129]] as const) {
+    it(`${signal} during a token refresh still saves the new token and unlocks`, async () => {
+      const w = makeWorld();
+      put(profile(w, "claude", "friend"), claudeProfile("friend", 1));
+      put(join(w.root, "rotated-claude.json"), { claudeAiOauth: claudeProfile("friend", 2, 1).claudeAiOauth });
+      fake(w, "claude", claudeScript(w).replace(`cp ${w.root}`, `sleep 0.5\ncp ${w.root}`));
+      const child = spawn(process.execPath, [CLI_ENTRY, "agent", "usage", "claude", "--account", "friend", "--json"], {
+        env: w.env, stdio: "ignore", detached: true,
+      });
+      const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
+      while (calls(w).length === 0) await new Promise((r) => setTimeout(r, 20));
+      process.kill(-child.pid!, signal);
+      expect(await exited).toBe(code);
+      expect(readJson(profile(w, "claude", "friend"))).toEqual(claudeProfile("friend", 2, 1));
+      expect(existsSync(`${profile(w, "claude", "friend")}.lock`)).toBe(false);
+      expect(readdirSync(w.tmp)).toEqual([]);
+    });
+  }
+});
+
 describe("active profile", () => {
   it("takes the live path: no temp home is created", () => {
     const w = codexWorld();
@@ -255,6 +349,15 @@ describe("active profile", () => {
     expect(calls(w)).toHaveLength(1);
     expect(calls(w)[0]!.startsWith(`codex ${w.env["CODEX_HOME"]} `)).toBe(true);
     expect(readdirSync(w.tmp)).toEqual([]);
+  });
+
+  it("takes the numbers of the live login from its cache", () => {
+    const w = codexWorld();
+    const live = usage(w, ["codex"]).data[0];
+    expect(usage(w, ["codex", "--account", "me"]).data[0]).toEqual({ ...live, account: "me" });
+    expect(calls(w)).toHaveLength(1);
+    usage(w, ["codex", "--account", "me", "--fresh"]);
+    expect(calls(w)).toHaveLength(2);
   });
 
   it("discards the numbers when the provider signs in to another account mid-probe", () => {

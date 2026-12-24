@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { fail } from '../lib/response'
-import { YACO_AGENT_COMMAND_TIMEOUT_MS } from '../lib/constants'
+import { YACO_ACCOUNT_CHANGE_TIMEOUT_MS, YACO_AGENT_COMMAND_TIMEOUT_MS } from '../lib/constants'
 import { requireJson } from '../middleware/json'
 import { ACCOUNT_NAME, CLI_NAME, failFromCliError, runYacoJson } from '../lib/yaco-cli'
 
@@ -76,7 +76,7 @@ for (const action of ['save', 'use'] as const) {
     try {
       const payload = await runYacoJson(
         ['agent', 'account', action, provider, ...(target ? [target] : []), '--json'],
-        YACO_AGENT_COMMAND_TIMEOUT_MS,
+        YACO_ACCOUNT_CHANGE_TIMEOUT_MS,
       )
       if (!confirms(payload, provider, target)) return fail(c, 500, `invalid yaco agent account ${action} payload`)
       return c.json(payload)
