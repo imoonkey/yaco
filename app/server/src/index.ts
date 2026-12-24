@@ -26,12 +26,12 @@ import { scheduleRoutes } from './routes/schedules.js'
 import { worktreeRoutes } from './routes/worktrees.js'
 import { wechatRoutes } from './routes/wechat.js'
 import { whatsappRoutes } from './routes/whatsapp.js'
-import { requireAllowedOrigin } from './middleware/origin.js'
+import { pageHeaders, requireAllowedHost, requireAllowedOrigin } from './middleware/origin.js'
 import { PACKAGE_ROOT } from './package-root.js'
-import { ensureYacoHome } from 'yaco-cli/core/paths'
+import { ensureYacoHome, getYacoHome } from 'yaco-cli/core/paths'
 import { loadProjects } from './lib/projects.js'
 import { pickEncoding, appendVary } from './lib/static-encoding.js'
-import { createOriginGuard } from './lib/origin.js'
+import { createRequestGuard } from './lib/origin.js'
 import {
   CODEX_VOICE_MAX_PENDING_BYTES,
   createCodexVoiceStreamBridge,
@@ -70,7 +70,7 @@ import {
 } from './lib/terminal-osc.js'
 import { releasePty, resizePty, writePty, type Pty } from './lib/pty-io'
 
-const isAllowedOrigin = createOriginGuard(process.env)
+const { isAllowedOrigin, isAllowedHost } = createRequestGuard(process.env)
 
 // Built UI to serve. It ships inside this package at `<package-root>/ui`, which
 // is also where `app/ui`'s vite build writes from a checkout, so one path is
@@ -193,8 +193,10 @@ async function serveUiApp(
 
 const app = new Hono()
 
+app.use('*', pageHeaders)
+app.use('*', requireAllowedHost(isAllowedHost))
 app.use('*', cors({
-  origin: (origin) => isAllowedOrigin(origin) ? origin : undefined,
+  origin: (origin, c) => isAllowedOrigin(origin, c.req.header('host')) ? origin : undefined,
 }))
 app.use('/api/*', requireAllowedOrigin(isAllowedOrigin))
 app.use('/api/*', gzipJson)
@@ -258,7 +260,7 @@ function deleteOldUploads(): void {
 // Bootstrap the YACO runtime dir before binding the HTTP port.
 // Top-level await is supported (ES2022 + ESNext modules).
 try {
-  ensureYacoHome()
+  if (!ensureYacoHome()) console.warn(`[startup] other users can open ${getYacoHome()}, and only its owner can close it`)
   makeSpawnHelperExecutable()
   await startLiveText() // Before the first chat read makes a file.
 } catch (err) {
@@ -365,7 +367,7 @@ sweepInterval.unref()
 
 server.on('upgrade', (req: IncomingMessage, socket, head) => {
   const url = URL.parse(req.url ?? '', `http://localhost:${port}`)
-  if (!url || !isAllowedOrigin(req.headers.origin)) {
+  if (!url || !isAllowedHost(req.headers.host) || !isAllowedOrigin(req.headers.origin, req.headers.host)) {
     socket.destroy()
     return
   }
@@ -569,6 +571,10 @@ for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
 process.on('exit', () => {
   cleanupTerminalResources()
 })
+
+// When the reader of the log is gone, each line fails. Without these handlers the failure
+// is an uncaught exception, which logs a line, and the server does nothing else.
+for (const log of [process.stdout, process.stderr]) log.on('error', () => {})
 
 process.on('unhandledRejection', (reason, promise) => {
   console.error('[unhandledRejection]', reason instanceof Error ? reason.stack : reason, promise)

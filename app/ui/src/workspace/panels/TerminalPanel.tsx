@@ -29,7 +29,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { AgentViewToggle } from '../../chat/AgentViewToggle'
 import { hasChat, showsChat, useAgentView } from '../../chat/agentView'
-import { ChatView } from '../../chat/ChatView'
 import { useChatFiles } from '../../chat/useChatFiles'
 import { VoiceControl } from '../../components/VoiceControl'
 import { ProviderIcon } from '../../components/SessionIcons'
@@ -48,6 +47,8 @@ import type { PanelDefinition } from '../panelRegistry'
 const LazyTerminal = lazy(() =>
   import('../../components/Terminal').then(m => ({ default: m.Terminal })),
 )
+
+const LazyChatView = lazy(() => import('../../chat/ChatView').then(m => ({ default: m.ChatView })))
 
 function Placeholder({ children }: { children: string }) {
   return (
@@ -177,16 +178,18 @@ export function TerminalPanel() {
           </div>
         )}
         {showChat && (sessionInfo ? (
-          <ChatView
-            key={bound}
-            session={sessionInfo}
-            isMobile={isMobile}
-            visible={visible}
-            focused={focused}
-            passive={focusedPane.passive}
-            voice={voice.chat}
-            files={chatFiles}
-          />
+          <Suspense fallback={<Placeholder>Loading session…</Placeholder>}>
+            <LazyChatView
+              key={bound}
+              session={sessionInfo}
+              isMobile={isMobile}
+              visible={visible}
+              focused={focused}
+              passive={focusedPane.passive}
+              voice={voice.chat}
+              files={chatFiles}
+            />
+          </Suspense>
         ) : <Placeholder>Loading session…</Placeholder>)}
       </div>
     </>

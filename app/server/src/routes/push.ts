@@ -4,7 +4,7 @@
 
 import { Hono, type Context } from 'hono'
 import { pushQueue } from '../lib/attention-runtime'
-import { createOriginGuard } from '../lib/origin'
+import { createRequestGuard } from '../lib/origin'
 import { fail } from '../lib/response'
 import { pushStore } from '../lib/web-push'
 import { parseSubscription } from '../lib/web-push/subscription'
@@ -12,7 +12,7 @@ import { requireAllowedOrigin } from '../middleware/origin'
 
 const app = new Hono()
 
-app.use('*', requireAllowedOrigin(createOriginGuard(process.env)))
+app.use('*', requireAllowedOrigin(createRequestGuard(process.env).isAllowedOrigin))
 
 async function readBody(c: Context): Promise<Record<string, unknown>> {
   const body: unknown = await c.req.json().catch(() => null)
