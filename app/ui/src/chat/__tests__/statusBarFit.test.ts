@@ -24,6 +24,10 @@ describe('two rows', () => {
     expect(rows({}, 20)[0]).toBe('chat…  71% left (1M)')
     expect(rows({ place: { path: '/work/chat-ux', branch: 'main' } }, 29)[0]).toBe('chat-ux (main)  71% left (1M)')
   })
+  it('cuts no character in two', () => {
+    const { branch } = fitStatusBar({ ...context, place: { path: '/work/chat-ux', branch: 'task/abc🚀12345' } }, 32, true)
+    expect(branch).toBe('(…🚀12345)')
+  })
   it('cuts the effort first, then the kinds of the background work, and no count in its middle', () => {
     const background = { shell: 2, monitor: 1, agent: 2 }
     expect(rows({ background }, 69)[1]).toBe('Opus 5.6 medium  bypass permissions on  2 shells, 1 monitor, 2 agents')

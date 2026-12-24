@@ -44,6 +44,10 @@ const widthOf = (...texts: string[]): number => {
   return shown.reduce((sum, text) => sum + text.length, 0) + GAP * Math.max(0, shown.length - 1)
 }
 
+/** The first or the last characters, and no half of one. */
+const firstOf = (text: string, n: number): string => [...text].slice(0, n).join('')
+const lastOf = (text: string, n: number): string => [...text].slice(-n).join('')
+
 /** The branch gives way first and is cut at its start: its end names the task. */
 function fitPlace(place: SessionContext['place'], room: number): Pick<BarTexts, 'folder' | 'branch'> {
   if (!place) return { folder: '', branch: '' }
@@ -51,8 +55,8 @@ function fitPlace(place: SessionContext['place'], room: number): Pick<BarTexts, 
   const branch = place.branch ? `(${place.branch})` : ''
   const left = room - folder.length - 1
   if (branch.length <= left) return { folder, branch }
-  if (left >= MIN_BRANCH && branch) return { folder, branch: `(…${branch.slice(-(left - 2))}` }
-  return { folder: folder.length <= room ? folder : `${folder.slice(0, Math.max(1, room - 1))}…`, branch: '' }
+  if (left >= MIN_BRANCH && branch) return { folder, branch: `(…${lastOf(branch, left - 2)}` }
+  return { folder: folder.length <= room ? folder : `${firstOf(folder, Math.max(1, room - 1))}…`, branch: '' }
 }
 
 /** `columns` is the width of a row. With `twoRows` the place and the context are above the

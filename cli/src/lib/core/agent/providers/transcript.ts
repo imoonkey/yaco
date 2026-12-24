@@ -213,7 +213,7 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
 
 /** Everything appended since `after`, or null when `after` is not a recent line
  *  boundary of this log. `wasOld` tells whether the log before `after` is from before this
- *  process, which has a mode of its own. */
+ *  process, which has a mode of its own, or of a time that is not known. */
 async function readForward(file: FileHandle, after: number, size: number, parse: RecordParser, createdAt: number, wasOld: () => Promise<boolean>): Promise<RecordRange | null> {
   if (after > size || size - after > FORWARD_MAX_BYTES) return null;
   // One byte more, to see that a line ends at `after`.
@@ -349,7 +349,7 @@ export async function readChatPage(
       const appended = cursor && "after" in cursor
         ? await readForward(file, cursor.after, size, parse, createdAt, async () => {
           const last = await lastCwd(file, cursor.after, provider);
-          return last !== undefined && Date.parse(last.ts) < createdAt;
+          return last === undefined || Date.parse(last.ts) < createdAt;
         })
         : null;
       const before = cursor && "before" in cursor ? cursor.before : null;

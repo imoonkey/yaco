@@ -620,6 +620,9 @@
 .chat-status-probe { position: absolute; visibility: hidden; }
 /* One row: place, model and context at the left, the rest at the right. */
 .chat-status-row { display: contents; }
+.chat-status-bar [data-part] { flex-shrink: 0; }
+/* A name in a script with wider letters is longer than its number of characters. */
+.chat-status-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chat-status-place [data-part='folder'] { color: var(--sol-green); }
 .chat-status-place [data-part='branch'] { color: var(--sol-yellow); }
 .chat-status-bar [data-part='context'] { order: 1; }

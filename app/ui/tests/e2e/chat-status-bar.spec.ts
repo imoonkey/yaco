@@ -179,6 +179,17 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await shot(page, info.outputPath('long'))
       })
 
+      test('a folder with wide letters does not push the context away', async ({ page }) => {
+        session.cwd = checkout(project, '一个名字很长的文件夹用来检查状态栏的宽度', 'main').cwd
+        session.write('user', 'Hello agent')
+        session.write('answer', 'First answer', { ...MODEL[provider].answer, bypass: true })
+        await open(page)
+        await expect(part(page, 'context')).toHaveText(MODEL[provider].left)
+        const [context, place, bounds] = [await box(part(page, 'context')), await box(bar(page).locator('.chat-status-place')), await box(bar(page))]
+        expect(context.x + context.width).toBeLessThanOrEqual(bounds.x + bounds.width - 12)
+        expect(place.x + place.width).toBeLessThanOrEqual(context.x)
+      })
+
       test('much background work takes the place of the effort, and is never cut in a count', async ({ page }, info) => {
         test.skip(provider === 'codex', 'Codex tells of none')
         const { answer, bypass } = MODEL[provider]

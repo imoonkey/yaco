@@ -313,6 +313,8 @@ describe("pages", () => {
     expect((await contextOf("claude", text(unread), { after: 0 })).mode).toBeNull();
     const read = text(unread.slice(0, 1)).length;
     expect((await contextOf("claude", text(unread), { after: read })).mode).toBeNull();
+    const noFolder = [{ type: "queue-operation", timestamp: old.timestamp }, claudeMode("plan")];
+    expect((await contextOf("claude", text(noFolder), { after: text(noFolder.slice(0, 1)).length })).mode).toBeNull();
     const own = [{ ...user, cwd: "/work/a", timestamp }, claudeMode("plan")];
     expect((await contextOf("claude", text(own), { after: text(own.slice(0, 1)).length })).mode?.text).toBe("plan mode on");
     expect((await contextOf("claude", text([...unread, { ...user, timestamp, permissionMode: "auto" }]), { after: 0 })).mode?.text).toBe("auto mode on");
