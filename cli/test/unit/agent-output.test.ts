@@ -29,6 +29,7 @@ import {
   waitForAgentCompletion,
 } from "../../src/commands/agent/output.ts";
 import { parseWaitArgs } from "../../src/commands/agent/wait.ts";
+import { renameState } from "../../src/lib/core/agent/session-state.ts";
 import { CliError } from "../../src/lib/core/errors.ts";
 import { encodeClaudeCwd } from "../../src/lib/core/project/encode.ts";
 import { PENDING_SESSION_ID, type SessionState } from "../../src/lib/core/agent/model.ts";
@@ -1082,6 +1083,27 @@ describe("waitForAgentCompletion", () => {
     try {
       const r = await runWait(handle, { kind: "from-start" }, { isAlive: false });
       expect(r).toEqual({ handle, provider: "claude", outcome: "final", text: "tail final" });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("follows a session that is renamed during the wait", async () => {
+    const { handle, logPath, cleanup } = waitSandbox({ logLines: [claudeLine("interim", false)] });
+    try {
+      let polls = 0;
+      let current = handle;
+      const r = await waitForAgentCompletion(handle, { kind: "from-start" }, {
+        isAlive: (name) => name === current,
+        timeoutMs: 100_000,
+        ...fakeTimer(10),
+        sleep: async () => {
+          polls++;
+          if (polls === 2) renameState(handle, current = "moved");
+          if (polls === 20) appendFileSync(logPath, claudeLine("done", true) + "\n");
+        },
+      });
+      expect(r).toEqual({ handle, provider: "claude", outcome: "final", text: "done" });
     } finally {
       cleanup();
     }
