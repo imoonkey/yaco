@@ -6,7 +6,7 @@ export function SectionHeader({ title, collapsed, onToggle, actions, badge, stat
 }) {
   return (
     <div className="section-header-bar flex items-center h-7 px-2 text-ui-md font-semibold cursor-pointer select-none shrink-0"
-      style={{ color: 'var(--sol-text-brown)', borderTop: '1px solid var(--sol-border)', transition: 'background-color 120ms cubic-bezier(0.2, 0, 0, 1)' }}
+      style={{ color: 'var(--sol-text-brown)', transition: 'background-color 120ms cubic-bezier(0.2, 0, 0, 1)' }}
       role="button" aria-expanded={!collapsed} aria-label={`${title} section`}
       onClick={onToggle}>
       <span className="w-3 flex items-center justify-center"><ChevronRight size={12} aria-hidden="true" style={{ transform: collapsed ? 'rotate(0deg)' : 'rotate(90deg)', transition: 'transform 200ms cubic-bezier(0.2, 0, 0, 1)' }} /></span>

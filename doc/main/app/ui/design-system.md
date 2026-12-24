@@ -62,7 +62,7 @@ VS Code Solarized Light theme adapted for web. The Solarized themes keep their o
 | Token | Value | Usage |
 |-------|-------|-------|
 | Border | `#ddd6c1` | Panel borders, section headers |
-| Resize handle | `--sol-border`; `--sol-accent` during a drag | 3px |
+| Resize handle | `--sol-border`; `--sol-accent`, 3px, below a resting pointer and during a drag | 1px |
 | Tab active bg | `#FDF6E3` | Active editor tab |
 | Tab inactive bg | `#EEE8D5` | Inactive editor tabs |
 | Selection | `#268BD2` at 30% | Editor and terminal text selection |
@@ -171,7 +171,7 @@ Each px radius is `calc(Npx * var(--round))`, and the `rounded-*` classes follow
 
 - Panel padding: `8px`
 - Section gap: `4px`
-- Resize handle: `3px` width
+- Resize handle: `1px` line, `9px` to grab
 - Terminal pane padding: `3px` symmetric (no extra right-side gutter)
 
 ## Markdown Preview

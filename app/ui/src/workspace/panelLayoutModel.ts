@@ -387,8 +387,8 @@ export function minForChild(node: LayoutNode, axis: SplitAxis): number {
   return axis === 'row' ? min.width : min.height
 }
 
-/** Thickness of a resize handle, as in ResizeHandle.tsx. */
-export const SPLIT_HANDLE_PX = 3
+/** Thickness of a resize handle, as `.resize-handle` in index.css. */
+export const SPLIT_HANDLE_PX = 1
 
 function visibleChildren(children: SplitChild[]): SplitChild[] {
   return children.filter((c) => c.hidden !== true)

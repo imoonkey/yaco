@@ -31,7 +31,7 @@ import {
 //   - tasks-active keeps the activity column docked (migrated from the legacy
 //     close-surface case).
 
-const VHANDLE = 3 // ResizeHandle.tsx width
+const VHANDLE = 1 // Width of .resize-handle-v (index.css)
 const DOCK = 220 // default dock split basis
 const ACTIVITY = 280 // default activity split basis
 const PROJECTS = 120 // default projects leaf basis
@@ -165,7 +165,7 @@ test.describe('Desktop tree renderer — dock / activity toggles', () => {
     const w1 = await widthOf(g1)
     const w2 = await widthOf(g2)
 
-    // Hide the dock (Cmd+B): the center gains ≈ 223px (dock 220 + handle 3).
+    // Hide the dock (Cmd+B): the center gains ≈ 221px (dock 220 + handle 1).
     await page.keyboard.press('Meta+b')
     await expect(dock(page)).toHaveCount(0)
 
@@ -299,6 +299,48 @@ test.describe('Desktop tree renderer — resize persistence', () => {
     await waitForAppReady(page)
     await page.waitForTimeout(1500)
     expectApproxSize(await heightOf(projectsLeaf(page)), startH + dy, 18)
+  })
+
+  test('dragging the divider between files and changes, and those of split editors, persists', async ({ page, request }) => {
+    await treeWorkspace(page, request)
+    await openFileViaSearch(page, 'README')
+    await mainNode(page).locator('.cm-content').first().click()
+    await page.keyboard.press('Meta+\\')
+    await expect(group(page, 'group:2')).toBeVisible()
+    await page.keyboard.press('Meta+k')
+    await page.keyboard.press('Meta+\\')
+    await expect(group(page, 'group:3')).toBeVisible()
+
+    const beside = (selector: string, side: 'Right' | 'Bottom') => page.locator(selector).evaluate((element, side) => {
+      const edge = element.getBoundingClientRect()[side.toLowerCase() as 'right' | 'bottom']
+      return [...document.querySelectorAll(side === 'Right' ? '.resize-handle-v' : '.resize-handle-h')]
+        .findIndex(handle => Math.abs(handle.getBoundingClientRect()[side === 'Right' ? 'left' : 'top'] - edge) < 2)
+    }, side)
+    const cases = [
+      { selector: '[data-group-id="group:1"]', side: 'Right', size: () => widthOf(group(page, 'group:1')) },
+      { selector: '[data-group-id="group:2"]', side: 'Bottom', size: () => heightOf(group(page, 'group:2')) },
+      { selector: '[data-panel-leaf="files"]', side: 'Bottom', size: () => heightOf(page.locator('[data-panel-leaf="files"]')) },
+    ] as const
+    const sizes: number[] = []
+    for (const { selector, side, size } of cases) {
+      const index = await beside(selector, side)
+      expect(index, `divider of ${selector}`).toBeGreaterThanOrEqual(0)
+      const before = await size()
+      const box = (await page.locator(side === 'Right' ? '.resize-handle-v' : '.resize-handle-h').nth(index).boundingBox())!
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+      const [toX, toY] = side === 'Right' ? [x - 60, y] : [x, y - 60]
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(toX, toY, { steps: 8 })
+      await page.mouse.up()
+      await expect.poll(size).toBeLessThan(before - 46)
+      sizes.push(await size())
+    }
+    await page.waitForTimeout(700) // the layout is saved after 300 ms
+
+    await page.reload()
+    await waitForAppReady(page)
+    for (const [i, { size }] of cases.entries()) await expect.poll(async () => Math.abs(await size() - sizes[i])).toBeLessThan(4)
   })
 
   // Migrated from the deleted legacy resize-persist.spec.ts "right handle resizes

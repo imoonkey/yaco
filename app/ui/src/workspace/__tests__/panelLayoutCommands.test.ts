@@ -207,8 +207,8 @@ describe('resizeSplitChild', () => {
       },
     })
 
-    const next = resizeSplitChild(layout, 'root', 'files', 300, { containerBasis: 1003 })
-    // Root content: 1003px total - one 3px handle = 1000px. The center shrinks
+    const next = resizeSplitChild(layout, 'root', 'files', 300, { containerBasis: 1001 })
+    // Root content: 1001px total - one 1px handle = 1000px. The center shrinks
     // from 800px to 700px, so its fixed 400px child scales to ~350px instead of
     // keeping the center divider pinned in absolute pixels.
     expect(findSplit(next.desktop, 'center').children[1].basis).toBeCloseTo(350, 0)
@@ -283,19 +283,19 @@ describe('sidebar toggle — proportional center rescale', () => {
     },
   })
 
-  // rootBasis 1000: center is 514px with the dock shown (1000 - 6px handles -
-  // 480px sidebars), 717px hidden (1000 - 3px - 280px). The center's own 3px
-  // handle gives interior ratio 714/511, scaling group:2 from 400 → ~559.
+  // rootBasis 1000: center is 518px with the dock shown (1000 - 2px handles -
+  // 480px sidebars), 719px hidden (1000 - 1px - 280px). The center's own 1px
+  // handle gives interior ratio 718/517, scaling group:2 from 400 → ~555.
   it('grows the center interior proportionally when a sidebar hides', () => {
     const next = setDockVisible(splitCenter(), false, 1000)
-    expect(findSplit(next.desktop, 'center').children[1].basis).toBeCloseTo(558.9, 0)
+    expect(findSplit(next.desktop, 'center').children[1].basis).toBeCloseTo(555.5, 0)
   })
 
   it('shrinks the center interior proportionally when a sidebar shows', () => {
     const hidden = setDockVisible(splitCenter(), false) // dock hidden, group:2 still 400
     const shown = setDockVisible(hidden, true, 1000)
-    // Reverse of the hide ratio (511/714): group:2 returns from 400 → ~286.
-    expect(findSplit(shown.desktop, 'center').children[1].basis).toBeCloseTo(286.3, 0)
+    // Reverse of the hide ratio (517/718): group:2 returns from 400 → ~288.
+    expect(findSplit(shown.desktop, 'center').children[1].basis).toBeCloseTo(288.0, 0)
   })
 
   it('leaves the interior bases untouched when no root width is supplied', () => {
@@ -306,9 +306,9 @@ describe('sidebar toggle — proportional center rescale', () => {
   it('scales for the right sidebar too (setActivityVisible with a live width)', () => {
     const next = setActivityVisible(splitCenter(), false, 1000)
     expect(asSplit(next.desktop).children[2].hidden).toBe(true)
-    // Hiding sessions (280px) widens the center 514 → 797; interior ratio
-    // 794/511 scales group:2 from 400 → ~621.
-    expect(findSplit(next.desktop, 'center').children[1].basis).toBeCloseTo(621.5, 0)
+    // Hiding sessions (280px) widens the center 518 → 799; interior ratio
+    // 798/517 scales group:2 from 400 → ~617.
+    expect(findSplit(next.desktop, 'center').children[1].basis).toBeCloseTo(617.4, 0)
   })
 })
 

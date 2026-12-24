@@ -265,7 +265,7 @@ test.describe('Workspace sidebar', () => {
     await expect(page.locator(`[aria-label="${fixture.name} section"]`)).toBeVisible({ timeout: 5000 })
     await expect(page.locator('text=Changes').first()).toBeVisible({ timeout: 5000 })
 
-    const handle = page.locator('.cursor-row-resize').first()
+    const handle = page.locator('.resize-handle-h').first()
     await expect(handle).toBeVisible()
 
     const handleBoxBefore = await handle.boundingBox()

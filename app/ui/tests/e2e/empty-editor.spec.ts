@@ -17,7 +17,7 @@ import {
 // whether a file is open. These boundingBox assertions pin that uniform geometry.
 
 const DOCKED_ACTIVITY = 280 // default activity split basis (with the working group present)
-const VHANDLE = 3 // VResizeHandle width (workspace/ResizeHandle.tsx)
+const VHANDLE = 1 // Width of .resize-handle-v (index.css)
 
 let provisioned: FixtureProject[] = []
 
