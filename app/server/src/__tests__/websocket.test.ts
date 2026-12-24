@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { createServer } from 'node:net'
+import { createConnection, createServer } from 'node:net'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -96,6 +96,15 @@ describe('server WebSocket upgrade routing', () => {
     await expectRejected('/ws/voice/codex', 'https://evil.example')
     await expectRejected('/ws/voice/codex/extra')
     await expectRejected('/ws/not-a-route')
+  })
+
+  it('closes the socket of a malformed upgrade path', async () => {
+    for (const path of ['/ws/terminal/%zz', '//']) {
+      const socket = createConnection(port, '127.0.0.1')
+      socket.write(`GET ${path} HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`)
+      await new Promise((resolveClosed) => socket.once('close', resolveClosed).on('error', () => {}).resume())
+    }
+    expect(stderr).not.toContain('uncaughtException')
   })
 
   it('continues to route terminal sockets through the terminal attach path', async () => {

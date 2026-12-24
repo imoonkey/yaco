@@ -372,7 +372,11 @@ sweepInterval = setInterval(() => {
 sweepInterval.unref()
 
 server.on('upgrade', (req: IncomingMessage, socket, head) => {
-  const url = new URL(req.url ?? '', `http://localhost:${port}`)
+  const url = URL.parse(req.url ?? '', `http://localhost:${port}`)
+  if (!url) {
+    socket.destroy()
+    return
+  }
 
   if (url.pathname === '/ws/voice/codex') {
     if (!isAllowedOrigin(req.headers.origin)) {
@@ -397,7 +401,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
     return
   }
 
-  const sessionName = decodeURIComponent(url.pathname.slice('/ws/terminal/'.length))
+  const sessionName = url.pathname.slice('/ws/terminal/'.length)
   if (!SESSION_NAME_RE.test(sessionName)) {
     socket.destroy()
     return
