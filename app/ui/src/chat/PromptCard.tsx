@@ -1,18 +1,16 @@
-// What a blocked agent waits for. A question can be answered here: the options as in the
-// terminal, and one Send for all. Everything else is answered in Terminal.
+// What a blocked agent waits for. A question is answered here: the options as in the
+// terminal, and one Send for all. A permission request has its own card, and what Chat
+// cannot check is answered in Terminal.
 // -> See: doc/main/app/ui/chat-view.md#questions
-import { useEffect, useId, useState } from 'react'
-import { SquareTerminal } from 'lucide-react'
-import { answerPrompt } from '../hooks/useApi'
-import { ApiError } from '../lib/apiError'
-import type { AgentSession, BlockReason, ChatPrompt, PromptAnswer, PromptQuestion } from '../types'
-import { setAgentView } from './agentView'
+import { useId, useState } from 'react'
+import type { AgentSession, BlockReason, PromptAnswer, PromptQuestion } from '../types'
+import { PermissionCard } from './PermissionCard'
+import { OpenTerminal, Reason } from './promptParts'
 import { showHidden } from './showHidden'
 import { updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
 import { usePrompt } from './usePrompt'
+import { useReply, type ReplyTarget } from './useReply'
 
-/** A double tap on one card must not answer the next one. */
-const ARM_MS = 600
 /** The limit of `yaco agent answer`. */
 const MAX_TEXT = 500
 
@@ -21,8 +19,6 @@ const BLOCK_TITLE: Record<BlockReason, string> = {
   question: 'Has a question',
   trust: 'Asks if you trust this folder',
 }
-
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 /** For an answer whose card is gone: the card itself says it too. */
 export function UnsureAnswer() {
@@ -48,6 +44,13 @@ export function PromptCard({ session, visible }: { session: AgentSession; visibl
             onAnswered={setAnsweredId} reload={reload}
           />
         )
+        : prompt?.id && prompt.permission
+        ? (
+          <PermissionCard
+            key={prompt.id} handle={session.name} id={prompt.id} permission={prompt.permission} prompt={prompt}
+            onAnswered={setAnsweredId} reload={reload}
+          />
+        )
         : <ReasonCard session={session} reason={prompt?.reason} />}
     </>
   )
@@ -62,7 +65,7 @@ function ReasonCard({ session, reason }: { session: AgentSession; reason?: strin
           {session.blockReason ? BLOCK_TITLE[session.blockReason] : 'Waits for you'}
         </p>
         {session.notice && <p className="chat-blocked-notice text-ui-md" style={{ color: 'var(--sol-text)' }}>{session.notice}</p>}
-        {session.blockReason === 'question' && reason && <Reason text={reason} />}
+        {session.blockReason !== 'trust' && reason && <Reason text={reason} />}
       </div>
       <OpenTerminal primary />
     </div>
@@ -74,58 +77,22 @@ const NO_CHOICE: PromptChoice = { options: [], other: false, text: '' }
 const toAnswer = ({ options, other, text }: PromptChoice): PromptAnswer => (other ? { options, text: text.trim() } : { options })
 const isComplete = ({ options, other, text }: PromptChoice) => (other ? text.trim() !== '' : options.length > 0)
 
-interface QuestionCardProps {
-  handle: string
-  id: string
+interface QuestionCardProps extends ReplyTarget {
   questions: PromptQuestion[]
-  prompt: ChatPrompt
-  onAnswered(id: string): void
-  reload(): Promise<void>
 }
 
 function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: QuestionCardProps) {
   const { choices } = useChatSession(handle)
   const list = choices[id] ?? questions.map(() => NO_CHOICE)
-  const [armed, setArmed] = useState(false)
-  const [sending, setSending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  /** Keys went out: whatever a later look says, it is finished in Terminal. */
-  const [closed, setClosed] = useState<string | null>(null)
-  useEffect(() => {
-    const timer = setTimeout(() => setArmed(true), ARM_MS)
-    return () => clearTimeout(timer)
-  }, [])
+  const reply = useReply({ handle, id, prompt, onAnswered, reload })
+  const { answerable, armed, sending } = reply
 
   const choose = (index: number, choice: PromptChoice) => {
-    setError(null)
+    reply.clearError()
     updateChatSession(handle, s => ({ choices: { ...s.choices, [id]: list.map((held, i) => (i === index ? choice : held)) } }))
-  }
-  const send = async () => {
-    setError(null)
-    setSending(true)
-    updateChatSession(handle, () => ({ unsureAnswer: null }))
-    try {
-      await answerPrompt(handle, id, list.map(toAnswer))
-      updateChatSession(handle, s => ({ choices: Object.fromEntries(Object.entries(s.choices).filter(([key]) => key !== id)) }))
-      onAnswered(id)
-    } catch (e) {
-      const isClosed = e instanceof ApiError && Boolean(e.body.partial || e.body.unknown)
-      const refused = e instanceof ApiError && e.status < 500 && !isClosed
-      if (!refused) updateChatSession(handle, () => ({ unsureAnswer: id }))
-      if (isClosed) setClosed(errorText(e))
-      else {
-        // A lost response can hide an answer that arrived. To send it again is safe.
-        setError(`${refused ? 'Not sent' : 'Not confirmed'}: ${errorText(e)}`)
-        await reload()
-      }
-    } finally {
-      setSending(false)
-    }
   }
 
   const { agentType, note } = prompt
-  const reason = closed ?? prompt.reason
-  const answerable = prompt.answerable && closed === null
   return (
     <div role="group" aria-label="Question of the agent" data-testid="chat-question" className="chat-blocked chat-question flex flex-col">
       <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pt-2.5 flex flex-col gap-3">
@@ -136,9 +103,7 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: Que
       </div>
       <div className="shrink-0 px-3 py-2 flex flex-wrap items-center justify-end gap-2">
         <div role="status" className="flex-1 basis-40 min-w-0 empty:hidden">
-          {reason ? <Reason text={reason} />
-            : error ? <Reason text={error} />
-            : note && <Reason text={note} />}
+          {reply.problem ? <Reason text={reply.problem} /> : note && <Reason text={note} />}
         </div>
         {answerable && questions.length > 1 && (
           <p className="grow text-ui-md whitespace-nowrap" style={{ color: 'var(--sol-text)' }}>
@@ -149,7 +114,7 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: Que
         {answerable && (
           <button
             type="button"
-            onClick={() => void send()}
+            onClick={() => void reply.send({ answers: list.map(toAnswer) })}
             disabled={!armed || sending || !list.every(isComplete)}
             className="chat-primary-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
           >
@@ -211,21 +176,5 @@ function Question({ question: { header, question, options, multiSelect }, withHe
         />
       </div>
     </fieldset>
-  )
-}
-
-function Reason({ text }: { text: string }) {
-  return <p className="text-ui-md" style={{ color: 'var(--sol-status-warning)' }}>{text}</p>
-}
-
-function OpenTerminal({ primary }: { primary: boolean }) {
-  return (
-    <button
-      type="button"
-      onClick={() => setAgentView('terminal')}
-      className={`${primary ? 'chat-primary-button' : 'chat-plain-button'} chat-question-button shrink-0 inline-flex items-center gap-1.5 px-3 text-ui-md font-medium cursor-pointer`}
-    >
-      <SquareTerminal size={14} aria-hidden="true" /> Open Terminal
-    </button>
   )
 }

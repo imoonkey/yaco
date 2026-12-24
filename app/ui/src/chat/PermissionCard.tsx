@@ -1,0 +1,88 @@
+// A command or a change to a file that an agent wants to make: all of it, then Allow once
+// and Deny. No button takes the focus, and no key is bound to one.
+// -> See: doc/main/app/ui/chat-view.md#permissions
+import type { PromptPermission } from '../types'
+import { OpenTerminal, Reason } from './promptParts'
+import { showHidden } from './showHidden'
+import { useReply, type ReplyTarget } from './useReply'
+
+const TITLE: Record<PromptPermission['kind'], string> = {
+  command: 'Run this command?',
+  write: 'Create this file?',
+  edit: 'Edit this file?',
+}
+
+interface PermissionCardProps extends ReplyTarget {
+  permission: PromptPermission
+}
+
+export function PermissionCard({ permission, ...target }: PermissionCardProps) {
+  const { answerable, armed, sending, problem, send } = useReply(target)
+  const { agentType, cwd, note } = target.prompt
+  const disabled = !armed || sending
+  // The buttons come after the text, so a long command is passed before they are reached.
+  return (
+    <div role="group" aria-label="Permission request" data-testid="chat-permission" className="chat-blocked chat-question overflow-y-auto overscroll-contain px-3 py-2.5 flex flex-col gap-2">
+      <p className="text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>{TITLE[permission.kind]}</p>
+      <p className="chat-question-text text-ui-md" style={{ color: 'var(--sol-text)' }}>
+        {agentType && <>From a subagent ({agentType}). </>}In {showHidden(cwd ?? '')}
+      </p>
+      {permission.kind === 'command' && permission.description && (
+        <p className="chat-question-text text-ui-md" style={{ color: 'var(--sol-text)' }}>{permission.description}</p>
+      )}
+      <Request permission={permission} />
+      {permission.kind === 'command' && permission.background && <Reason text="It runs in the background." />}
+      {permission.kind === 'command' && permission.timeoutMs !== undefined && (
+        <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>Time limit: {permission.timeoutMs / 1000} s</p>
+      )}
+      {note && <Reason text={note} />}
+      <div role="status" className="empty:hidden">{problem && <Reason text={problem} />}</div>
+      {answerable && !agentType && <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>Deny stops the current turn.</p>}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <OpenTerminal primary={!answerable} />
+        {answerable && (
+          <>
+            <button
+              type="button" onClick={() => void send({ decision: 'deny' })} disabled={disabled}
+              className="chat-plain-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
+            >
+              Deny
+            </button>
+            <button
+              type="button" onClick={() => void send({ decision: 'allow' })} disabled={disabled}
+              className="chat-primary-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
+            >
+              {sending ? 'Sending…' : 'Allow once'}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Request({ permission }: { permission: PromptPermission }) {
+  if (permission.kind === 'command') return <pre className="chat-permission-text">{permission.command}</pre>
+  return (
+    <>
+      <p className="chat-question-text text-ui-md font-medium" style={{ color: 'var(--sol-text-dark)' }}>{permission.path}</p>
+      {permission.kind === 'write'
+        ? <FileText label="Text of the file" text={permission.content} />
+        : (
+          <>
+            <FileText label="Old text" text={permission.before} className="chat-permission-old" />
+            <FileText label="New text" text={permission.after} className="chat-permission-new" />
+          </>
+        )}
+    </>
+  )
+}
+
+function FileText({ label, text, className = '' }: { label: string; text: string; className?: string }) {
+  return (
+    <figure className="flex flex-col gap-1">
+      <figcaption className="text-ui-md" style={{ color: 'var(--sol-text)' }}>{label}{text === '' && ': nothing'}</figcaption>
+      {text !== '' && <pre className={`chat-permission-text ${className}`}>{text}</pre>}
+    </figure>
+  )
+}

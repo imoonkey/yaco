@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  callsOf, isAnswered, lastEvent, mergeNewer, openTurnStart, mergeOlder, toBlocks, toolGroupLabel, unsettled, visibleTail,
+  callsOf, isAnswered, lastEvent, liveItems, mergeNewer, openTurnStart, mergeOlder, toBlocks, toolGroupLabel, unsettled, visibleTail,
   type ChatItem, type ChatPage, type SentMessage, type ToolAction, type ToolCall, type Transcript,
 } from '../transcript'
 
@@ -16,6 +16,50 @@ const page = (start: number, end: number, items: ChatItem[], logId: string | nul
 
 const held = (...args: Parameters<typeof page>): Transcript => ({ ...page(...args), epoch: 7 })
 
+/** `item` as a record where the conversation goes on, after a branch that starts at `from`. */
+const leaving = (from: number, item: ChatItem): ChatItem => ({ ...item, leaves: from })
+const reply = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'assistant', text: `a${offset}` })
+const branch = (offset: number, from: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'branch', leaves: from })
+const offsets = (items: ChatItem[]) => items.map(item => Number.parseInt(item.key, 10))
+
+describe('live items', () => {
+  const first = [user(0), reply(10)]
+  it.each<[string, ChatItem[], number[]]>([
+    ['a prompt that was corrected', [user(20), leaving(20, user(30)), reply(40)], [0, 10, 30, 40]],
+    ['a rewind of several turns', [user(20), reply(30), tool(50, 'c'), result(60, 'c'), interrupted(70), leaving(20, user(80)), reply(90)], [0, 10, 80, 90]],
+    ['a branch inside a branch', [user(20), user(30), leaving(30, user(40)), leaving(20, user(50))], [0, 10, 50]],
+    ['a branch whose next record draws nothing', [user(20), reply(30), branch(40, 20), user(50)], [0, 10, 50]],
+    ['nothing without a branch', [user(20), user(30)], [0, 10, 20, 30]],
+  ])('drop %s', (_name, items, live) => {
+    expect(offsets(liveItems([...first, ...items]))).toEqual(live)
+  })
+  it('never show a part of a left branch, whatever pages are read', () => {
+    const all = [...first, user(20), reply(30), user(40), leaving(20, user(50)), reply(60)]
+    for (let from = all.length - 1; from >= 0; from--) {
+      const shown = offsets(liveItems(all.slice(from)))
+      if (from <= 5) expect(shown.filter(offset => offset >= 20 && offset < 50), `from ${from}`).toEqual([])
+    }
+  })
+  it('do not settle less: a message that was taken back has arrived, and the one after it waits', () => {
+    const sentAt = (id: number, text: string, at: number): SentMessage => ({ id, text, state: 'pending', queued: false, logId: 'log', after: at })
+    const now = page(0, 50, [...first, user(20, 'helo'), leaving(20, user(30, 'hello'))])
+    expect(unsettled([sentAt(1, 'helo', 20), sentAt(2, 'hello', 25)], now)).toEqual([])
+    const same = page(0, 30, [...first, user(20, 'hi')])
+    expect(unsettled([sentAt(1, 'hi', 20), sentAt(2, 'hi', 25)], same).map(m => m.id)).toEqual([2])
+  })
+  it('do not change under a reader after a freeze', () => {
+    const now = page(0, 50, [...first, user(20), reply(30), leaving(20, user(40))])
+    const read = visibleTail(now, [], null, { end: 40, sent: [], preview: null })
+    expect(offsets(read.items)).toEqual([0, 10, 20, 30])
+    expect(read.hasNew).toBe(true)
+    expect(offsets(visibleTail(now, [], null, null).items)).toEqual([0, 10, 40])
+  })
+  it('have nothing new for a branch alone, and it is no event', () => {
+    const now = page(0, 50, [...first, user(20), branch(30, 20)])
+    expect(visibleTail(now, [], null, { end: 30, sent: [], preview: null }).hasNew).toBe(false)
+    expect(lastEvent(now)?.key).toBe('20:0')
+  })
+})
 const NONE: ReadonlySet<string> = new Set()
 
 describe('page merge', () => {

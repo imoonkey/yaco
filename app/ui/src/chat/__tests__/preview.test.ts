@@ -51,6 +51,10 @@ describe('previewOf', () => {
   it('only the words of the agent count', () => {
     expect(shown(live(10, 'Hello.'), { key: '1:0', ts: at(10), kind: 'user', text: 'Hello.' })).toBe('Hello.')
   })
+  it('a reply of a branch that was left does not count', () => {
+    const again: ChatItem = { key: '2000:0', ts: at(6), kind: 'user', text: 'Again', leaves: 1000 }
+    expect(shown(live(7, 'Done.', true), says(5, 'Done.'), again)).toBe('Done.')
+  })
   it('is empty when its record can be on an older page', () => {
     expect(previewOf(live(10, 'Hello.', true), page([says(20, 'Next')], 500))).toBeNull()
     expect(previewOf(live(10, 'Hello.', true), page([], 500))).toBeNull()

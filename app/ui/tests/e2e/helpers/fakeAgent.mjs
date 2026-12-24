@@ -4,6 +4,7 @@
 // with "wait:" is queued and logged only after an Escape. The screen ends with an input
 // box with a hint in it, drawn as the provider draws it; Ctrl+U clears it. Ctrl+G opens a
 // permission dialog in its place: Enter logs "APPROVED" and Escape logs "DENIED".
+// "request:<JSON>" opens a permission dialog; what the key chose goes to the log.
 // "ask:<JSON>" opens a question dialog that takes the keys of the provider; its answers go
 // to the log and to the hook of the call.
 // A path of an image that is a paste of its own becomes a mark a moment later. An Enter
@@ -11,6 +12,7 @@
 import { spawn } from 'node:child_process'
 import { appendFileSync, existsSync } from 'node:fs'
 import { FakeDialog } from '../../../../../cli/test/helpers/fake-dialog.ts'
+import { FakePermission } from '../../../../../cli/test/helpers/fake-permission.ts'
 import { RECORDS, toLines } from './providerLog.mjs'
 
 const [provider, log] = process.argv.slice(2)
@@ -48,15 +50,15 @@ const question = () => provider === 'claude'
   ? [RULE, ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', ' esc to cancel', RULE]
   : ['  Would you like to run it?', '\x1b[1;7m› 1. Yes, proceed (y)\x1b[0m', '  2. No', '  Press enter to confirm']
 const draw = () => process.stdout.write(`\x1b[H\x1b[J${asked ? asked.screen().replaceAll('\n', '\r\n') : ['FAKE AGENT READY', ...(dialog ? question() : box())].join('\r\n')}`)
-const KEYS = { '\x1b[A': 'Up', '\x1b[B': 'Down', '\t': 'Tab', ' ': 'Space', '\r': 'Enter' }
+const KEYS = { '\x1b[A': 'Up', '\x1b[B': 'Down', '\t': 'Tab', ' ': 'Space', '\r': 'Enter', '\x1b': 'Escape', 1: '1', 2: '2', 3: '3', y: 'y' }
 function answer(data) {
   for (const [part, pasted] of data.matchAll(/\x1b\[200~([^]*?)\x1b\[201~|\x1b\[[AB]|[^]/g)) {
     if (pasted !== undefined) asked.paste(pasted.replaceAll('\r', '\n'))
     else if (KEYS[part]) asked.press(KEYS[part])
   }
   if (asked.open) return
-  append(records.user(n++, `ANSWERED ${asked.submitted.join(' | ')}`))
-  if (hook) {
+  append(records.user(n++, asked instanceof FakePermission ? `TOOK ${asked.taken}` : `ANSWERED ${asked.submitted.join(' | ')}`))
+  if (hook && asked.taken !== 'denied') {
     const { args, home, payload } = hook
     const child = spawn(process.execPath, args, { env: { ...process.env, YACO_HOME: home }, stdio: ['pipe', 'ignore', 'ignore'] })
     child.stdin.end(JSON.stringify({ ...payload, tool_response: asked.response }))
@@ -96,6 +98,10 @@ process.stdin.on('data', (data) => {
         const request = JSON.parse(input.slice(4))
         asked = new FakeDialog(provider, request.questions, process.stdout.columns)
         hook = request.hook
+      } else if (input.startsWith('request:')) {
+        const { permission, hook: after } = JSON.parse(input.slice(8))
+        asked = new FakePermission(provider, permission, { width: process.stdout.columns })
+        hook = after
       } else if (input.startsWith('wait:')) queue.push(input)
       else if (images.length > 0) append(records.userWithImages(n++, input, images))
       else if (input.trim()) append(records.user(n++, input))

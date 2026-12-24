@@ -201,7 +201,7 @@ and diff views, terminals — plus the parts a traditional IDE doesn't have:
 - **The whole workspace on your phone.** Over Tailscale or however you
   connect: touch layout, a terminal key bar, voice input. Kick off a task
   from anywhere and get the notification when it's done.
-- **Voice input built for prompting.** Record, transcribe, auto-format the
+- **Voice input built for prompting.** Record, transcribe, optionally format the
   rambling into clean prose, review — then insert into the editor or paste
   straight into an agent's terminal.
 - **Plans and design docs, first-class.** The task graph under `.yaco/plan/`

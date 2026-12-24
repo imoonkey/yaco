@@ -1,5 +1,5 @@
-// The foot row while the agent works: how long, and the newest call that runs. The time
-// comes first, so that a phone cuts the detail.
+// The last row of the messages while the agent works: how long, and the newest call that
+// runs. The time comes first, so that a phone cuts the detail.
 import { useEffect, useState } from 'react'
 import { formatClock, type RunningTool } from './live'
 

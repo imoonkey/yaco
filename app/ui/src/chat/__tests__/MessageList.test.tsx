@@ -15,11 +15,12 @@ const bash = (offset: number, callId = 'c') => item(offset, { kind: 'tool', call
 const result = (offset: number, facts: object = {}, callId = 'c') =>
   item(offset, { kind: 'tool_result', callId, text: 'the output', isError: false, ...facts })
 
+const R = { root: '/r', folder: '/r' }
 const onOpenFile = vi.fn()
 function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
   const view = (p: Partial<MessageListProps>) => (
     <MessageList
-      page={{ logId: 'l', start: 0, end: 999, items }} sent={[]} preview={null} busy={false} turnOpen={false} running={new Set()} folder="/r"
+      page={{ logId: 'l', start: 0, end: 999, items }} sent={[]} preview={null} busy={false} turnOpen={false} work={null} running={new Set()} place={R}
       onOpenFile={onOpenFile} onNearStart={() => {}} onDismiss={() => {}} {...p}
     />
   )
@@ -44,6 +45,19 @@ describe('the preview', () => {
     update({ preview: null, page: { logId: 'l', start: 0, end: 999, items: [item(1, { kind: 'assistant', text: 'So **far**' })] } })
     expect(screen.queryByTestId('chat-preview')).toBeNull()
     expect(document.querySelector('.chat-block')!.innerHTML).toBe(html)
+  })
+  it('opens its paths from where the agent worked last', () => {
+    const items = [item(1, { kind: 'assistant', text: 'a' }), item(2, { kind: 'assistant', text: 'b', folder: 'sub' })]
+    const { update } = mount(items, { preview: { ...preview, text: 'See `todo.md`' } })
+    const html = screen.getByTestId('chat-preview').innerHTML
+    fireEvent.click(screen.getByText('todo.md'))
+    expect(onOpenFile).toHaveBeenCalledWith({ name: 'todo.md', folder: `${R.folder}/sub` })
+    update({ preview: null, page: { logId: 'l', start: 0, end: 999, items: [...items, item(3, { kind: 'assistant', text: 'See `todo.md`', folder: 'sub' })] } })
+    expect([...document.querySelectorAll('.chat-block')].at(-1)!.innerHTML).toBe(html)
+  })
+  it('is above the working row', () => {
+    mount([], { preview, work: { turnStart: null, statusStart: undefined, tools: [] } })
+    expect(screen.getByTestId('chat-preview').nextElementSibling).toBe(screen.getByTestId('chat-working'))
   })
   it('is no empty chat', () => {
     mount([], { preview })
@@ -108,10 +122,10 @@ describe('tool calls', () => {
     expect(screen.getByRole('button').textContent).toBe('Made 1 editnotes.md /r/src/+1 −2')
   })
   it('a relative path opens the file in the folder of the session', () => {
-    mount([edit(1, 'a', 'src/a.ts'), result(2, {}, 'a')], { folder: '/r/sub' })
+    mount([edit(1, 'a', 'src/a.ts'), result(2, {}, 'a')], { place: { root: '/r', folder: '/r/sub' } })
     click(/^Made 1 edit/)
     click('src/a.ts')
-    expect(onOpenFile).toHaveBeenCalledWith({ path: '/r/sub/src/a.ts' })
+    expect(onOpenFile).toHaveBeenCalledWith({ name: 'src/a.ts', folder: '/r/sub' })
   })
   it('a failed edit shows its error too, and one without a diff its input', () => {
     mount([edit(1, 'a', '/r/a'), result(2, { diff, isError: true }, 'a')])
@@ -123,11 +137,11 @@ describe('tool calls', () => {
     click(/Made 1 edit/)
     expect(screen.getByLabelText('Input')).toBeTruthy()
   })
-  it('opens the file of a call, unless it is outside of the folder', () => {
+  it('opens the file of a call, unless it is outside of the checkout', () => {
     mount([edit(1, 'a', '/r/src/a.ts'), result(2, {}, 'a')])
     click(/^Made 1 edit/)
     click('/r/src/a.ts')
-    expect(onOpenFile).toHaveBeenCalledWith({ path: '/r/src/a.ts' })
+    expect(onOpenFile).toHaveBeenCalledWith({ name: '/r/src/a.ts', folder: '/r' })
     cleanup()
     mount([edit(1, 'a', '/tmp/a.ts'), result(2, {}, 'a')])
     click(/^Made 1 edit/)
@@ -140,6 +154,25 @@ describe('tool calls', () => {
     expect(screen.queryByText(/It drops lines/)).toBeNull()
     click(/^Thought.*Check it$/)
     expect(screen.getByText(/It drops lines/)).toBeTruthy()
+  })
+})
+
+describe('the folder of a path in a text', () => {
+  const says = (offset: number, text: string, folder?: string) => item(offset, { kind: 'assistant', text, folder })
+  const opened = (name: string) => { click(name); return onOpenFile.mock.lastCall![0].folder }
+
+  it('is where the agent was when it wrote the message', () => {
+    mount([says(1, '`a.md:3`', 'docs/x'), says(2, '`b.md`')])
+    expect(opened('a.md:3')).toBe('/r/docs/x')
+    expect(onOpenFile).toHaveBeenLastCalledWith({ name: 'a.md', folder: '/r/docs/x', line: 3 })
+    expect(opened('b.md')).toBe('/r')
+  })
+  it('is that of a thought itself, not of its group', () => {
+    const thought = (offset: number, name: string, folder?: string) => item(offset, { kind: 'thought', text: `\`${name}\``, folder })
+    mount([thought(1, 'a.md', 'docs'), bash(2), thought(3, 'b.md')])
+    click('Requested 1 command')
+    for (const row of screen.getAllByRole('button', { name: /^Thought/ })) fireEvent.click(row)
+    expect(['a.md', 'b.md'].map(opened)).toEqual(['/r/docs', '/r'])
   })
 })
 
@@ -196,6 +229,6 @@ describe('messages', () => {
   it('opens a file that the text names, at its line', () => {
     mount([item(1, { kind: 'assistant', text: 'See `src/a.ts:12`.' })])
     click('src/a.ts:12')
-    expect(onOpenFile).toHaveBeenCalledWith({ path: '/r/src/a.ts', line: 12 })
+    expect(onOpenFile).toHaveBeenCalledWith({ name: 'src/a.ts', folder: '/r', line: 12 })
   })
 })

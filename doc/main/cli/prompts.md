@@ -2,7 +2,7 @@
 
 > The question or permission request that an agent has open: the records of the hooks, the parser that compares them with the screen, and `yaco agent answer`.
 
-Last updated: 2026-12-23 · Code: `cli/src/lib/core/agent/{prompts,prompt-store,prompt-view,prompt-read}.ts`, `providers/{dialog,dialog-keys,question-response}.ts`, `commands/agent/answer.ts` · Parent: [README.md](README.md)
+Last updated: 2026-12-24 · Code: `cli/src/lib/core/agent/{prompts,prompt-store,prompt-view,prompt-read}.ts`, `providers/{dialog,permission,screen-text,dialog-keys,question-response}.ts`, `commands/agent/answer.ts` · Parent: [README.md](README.md)
 
 The state file says that a session is `blocked`. It does not say on what: with two agents that ask at once, it has the last hook and the screen shows the first. So an answer needs both: the **record** has the full text, and only the **screen** says which prompt is open.
 
@@ -23,8 +23,9 @@ flowchart LR
 |---|---|
 | `PreToolUse` | a new record; `open` only for a question tool |
 | `PermissionRequest` of a question tool | none: its `PreToolUse` opened the record |
-| `PermissionRequest` of the same call (tool and `command`, `file_path` or input) | `open`, with the input of this event |
-| `PreToolUse` or `PermissionRequest` of another call while one is open, or a `PermissionRequest` with no record | a **marker**: open, for Terminal only, and no hook of a call removes it |
+| `PermissionRequest` of the same call (tool, and `command` or the whole input) | `open`, with the input of this event |
+| `PreToolUse` or `PermissionRequest` of another call while one is open | a **marker**: open, for Terminal only, and no hook of a call removes it |
+| `PermissionRequest` with no record of its call | a marker that is `early`: a `PreToolUse` of that tool with exactly the same input makes a normal record of it, and the hook of another call, or the end of any, an ordinary marker |
 | `PostToolUse`, `PostToolUseFailure` | removed when the `tool_use_id` is equal |
 | `UserPromptSubmit`, `Stop`, `StopFailure` of the main agent | its record is removed; a `Stop` that waited while a new call came does nothing |
 | `SessionStart` that the session accepts | all are removed |
@@ -33,7 +34,7 @@ An open record keeps the session `blocked`, with the reason and notice of the ol
 
 Records and state change together under the [state lock](state-contract.md#state-lock). `kill`, a crash and `start` delete the folder, a rename moves it, and `list --reconcile` removes the folder of a session that is gone.
 
-Claude runs its hooks in parallel. Two hooks that arrive in the wrong order leave a marker: then the prompt needs Terminal, but no key goes to a wrong dialog.
+Claude does not wait for its hooks. In 2 of 10 recorded permissions the `PermissionRequest` came first; that is what `early` is for. Hooks of two calls in the wrong order leave a marker: then the prompt needs Terminal, but no key goes to a wrong dialog.
 
 ## Dialogs
 
@@ -47,11 +48,30 @@ Claude runs its hooks in parallel. Two hooks that arrive in the wrong order leav
 | Last key | "enter to select / submit / confirm" | "enter to submit answer", or "submit all" for the last of several |
 | Without an answer | waits | goes on after 2 minutes; the title counts the last one down, cut off on a narrow pane |
 
-Text is compared row by row, in display columns: a Chinese character or an emoji takes two. Only at the end of a row that has no room can the TUI have dropped one space or cut a word. The comparison covers the question, all labels and descriptions, the headers and single or multi select.
+Text is compared row by row, in display columns: a Chinese character or an emoji takes two. Only at the end of a row that has no room can the TUI have dropped one space, moved it to the next row, or cut a word. The comparison covers the question, all labels and descriptions, the headers and single or multi select.
+
+## Permissions
+
+`readPermission(screen, provider)` reads the permission dialogs, as strictly, and `showsPermission` compares one with the request of a record. A key here lets a command run, so each doubt goes to Terminal.
+
+| | Claude Code 2.1.357 | Codex 0.180.0 |
+|---|---|---|
+| Command | "Bash command", with the description of the call or "Run shell command" | "Would you like to run the following command?", with the reason and `Environment: local` |
+| File | a new file, or an edit | none: the dialog shows only the first 3 changed lines |
+| Subagent | "from the `<type>` agent", equal to that of the record | a "Thread" line; it does not give the type |
+| Row that allows once | exactly "Yes" | exactly "Yes, proceed (y)" |
+
+- The whole command and its description must be equal, space by space. When the pane is too small, the TUI hides a part and the dialog does not match.
+- An edit matches when the old text is at one place only in the shown old side, and that side with the new text in its place is the shown new side. A line of a file that wraps does not match.
+- Each row between the first and the last must start with "Yes, and", and in Codex must not name `(y)` or `(esc)`. Those rows get no key. The title of Codex must be there once: a command can have the words of a dialog in it.
+- Claude puts a bar before a text that has several rows when the dialog opens. A wrap without a bar, after the terminal became narrow, is not taken for a line break.
+- The view has `background` and `timeoutMs` of the call, and Chat shows them: the dialog does not.
+- A warning of Claude between the command and the question ("A variable in this command can't be checked before it runs") is not compared. The view gives it as `note`, and Chat shows it.
+- `permissionOf` gives the request of a call. It gives none, so the prompt needs Terminal, for each other tool, for an input field that is not known, for `replace_all`, for another sandbox of Codex, and for text with a character that does not show, a tab, a space that is not the plain one, or a space or blank line that the screen drops.
 
 ## Which prompt
 
-`matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. Permission requests stay in Terminal too, and so do several questions with the same key: Claude reports the answers by the text of the question, Codex by its id. So does a Codex question with less than 3 s left, or with a countdown that a narrow pane cuts off: Codex would close it itself, and the last key would go to what comes next.
+`matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. With several open records it also gives none when one of them cannot be compared (`permissionOf` or `questionsOf` has nothing): its dialog can look like that of another. A permission also needs that no other open request `couldShow` in this dialog: that check ignores all spaces and where a text stands, and of a file it takes only the name. So two requests that a wrap, or a command with the words of a dialog in it, makes look alike get no key. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. So do several questions with the same key: Claude reports the answers by the text of the question, Codex by its id. So does a Codex question with less than 3 s left, or with a countdown that a narrow pane cuts off: Codex would close it itself, and the last key would go to what comes next.
 
 `readPromptView` is the exported read for `GET /api/sessions/:handle/prompt`. It uses the same function, so Chat offers only what the command accepts.
 
@@ -60,7 +80,10 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 ```
 yaco agent answer <name> --stdin --json
 { "id": "…", "answers": [{ "options": [0, 2], "text": "…" }] }
+{ "id": "…", "decision": "allow" }
 ```
+
+A permission request takes `allow` (once) or `deny`. There is no "always allow".
 
 One answer for each question: option indexes, and up to 500 characters of text with no hidden characters. A single select takes one option **or** a text. The command holds the send lock from start to end, so no send, Stop or second answer comes between.
 
@@ -70,21 +93,25 @@ One answer for each question: option indexes, and up to 500 characters of text w
 4. The result `unknown` is written, then one more look, then the last key.
 5. The proof is the `PostToolUse` of the call. That hook compares the answers that the provider reports (`hasAnswers`) with the result, and makes it `confirmed` only when they are equal. It also removes the record and sets the status. The command waits 5 s for it. The screen is no proof: a cancel closes the dialog too.
 
+**The proof of a decision** is another one: the hook after Allow comes only when the command ends, and a denial has no hook. The dialog must be gone for 300 ms, with something that is known in its place: the open input box, or the dialog of another record. Then the command itself makes the result `confirmed`, removes the record and sets the status: `idle` after a denial for the main agent, because that ends the turn, else `processing`. A `PostToolUse` that comes first confirms an Allow, but never a Deny.
+
 | Result | Exit |
 |---|---|
 | answered now | `{}` |
 | the same answer again | `{"already": true}`, no key |
 | not the prompt on the screen, or somebody began in the terminal | `CONFLICT`, no key |
 | stopped after some keys | `CONFLICT` with `details.partial` |
-| the last key failed, or no hook confirmed the answer | `INTERNAL` with `details.unknown` |
+| the last key failed, or nothing proved the answer | `INTERNAL` with `details.unknown` |
 
 A prompt with a `partial` or `unknown` result never gets a key again. A session that ended or crashed gets no result. Results stay after their record (the last 20): a retry can come after the hook deleted it, and a late hook can still confirm it.
 
 ### Keys
 
-Digits are never used: in a permission dialog, 2 or 3 is "always allow". Rows are reached with Up and Down. Space, Tab and Enter go out only when the footer names them.
+A permission takes one key: `1` (Claude) or `y` (Codex) allows once, and Escape denies. None of them depends on the current row, which can be "always allow"; Enter does. A question never gets a digit: in a permission dialog, 2 or 3 is "always allow". Rows are reached with Up and Down. Space, Tab and Enter go out only when the footer names them.
 
 ## Limits
 
-- Between the last look and the key are 10-25 ms, up to the 100 ms limit. When a person answers in the terminal in that time and another dialog opens, the key goes there.
-- A text with two spaces exactly where a row ends is not recognized: `partial`.
+- Between the last look and the key are 10-25 ms, up to the 100 ms limit. When a person answers in the terminal in that time and another dialog opens, the key goes there. `1` and `y` then allow that request once.
+- The proof of a decision does not say who pressed the key: when somebody in the terminal decides in the same moment, Chat reports its own decision, and the log has the real one.
+- A text with two spaces exactly where a row ends is not recognized: `partial` for a question, Terminal for a permission.
+- Two requests that differ only in a space or a line break where a full row ends look equal. It matters only when the hook of the shown one was lost: with both records there is no key.

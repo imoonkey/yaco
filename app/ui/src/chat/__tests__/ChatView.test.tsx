@@ -60,6 +60,8 @@ function mount(fields: Partial<AgentSession> = {}, props: Partial<ChatViewProps>
 const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
 const input = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' })
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
+/** The foot row of the composer. The last row of the messages is a status too. */
+const footRow = () => screen.getAllByRole('status').at(-1)!.textContent
 const type = (text: string) => fireEvent.change(input(), { target: { value: text } })
 const enter = (fields: object = {}) => fireEvent.keyDown(input(), { key: 'Enter', ...fields })
 
@@ -136,15 +138,17 @@ describe('session status', () => {
     mount({ status, exitCode: 3 })
     await tick()
     expect(input().disabled).toBe(true)
-    expect(screen.getByRole('status').textContent).toBe(text)
+    expect(footRow()).toBe(text)
   })
   it('shows Working and Stop while it processes, but not after an interrupt', async () => {
     mount({ status: 'processing' })
     await tick()
-    expect(screen.getByRole('status').textContent).toMatch(/^Working/)
+    expect(screen.getByTestId('chat-working').textContent).toMatch(/^Working/)
+    expect(footRow()).toBe('')
     expect(button('Stop')).toBeTruthy()
     log = { ...log, items: [...log.items, item(10, { kind: 'interrupted' })], end: 20 }
     await tick(1000)
+    expect(screen.getByTestId('chat-working').textContent).toBe('')
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
     expect(input().disabled).toBe(false)
   })
@@ -957,7 +961,7 @@ describe('polling', () => {
       signal('a-1')
       await tick(1000)
       expect(screen.getByText(`new ${n}`)).toBeTruthy()
-      expect(screen.getByRole('status').textContent).toBe('Reconnecting…')
+      expect(footRow()).toBe('Reconnecting…')
     }
     expect(tries).toBe(1)
     await tick(1000)
@@ -984,9 +988,9 @@ describe('polling', () => {
     api.fetchChatPage.mockRejectedValueOnce(new Error('offline'))
     await tick(4000)
     expect(screen.getByText('hello')).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toBe('Reconnecting…')
+    expect(footRow()).toBe('Reconnecting…')
     await tick(4000)
-    expect(screen.getByRole('status').textContent).toBe('')
+    expect(footRow()).toBe('')
   })
   it('a history that cannot be read does not hold up new messages', async () => {
     log = { ...log, items: [user(50, 'recent')], start: 50, end: 60 }
@@ -1034,7 +1038,7 @@ describe('what the agent does now', () => {
   const ago = (seconds: number) => new Date(NOW - seconds * 1000).toISOString()
   const run = (id: string, detail: string) => ({ id, tool: 'Bash', detail, startedAt: ago(1) })
   const turn = (seconds: number, ...tools: LiveTurn['tools']): LiveTurn => ({ turn: 'A', startedAt: ago(seconds), tools })
-  const row = () => screen.getByRole('status').textContent
+  const row = () => screen.getByTestId('chat-working').textContent
   const call = (offset: number, callId: string) => item(offset, { kind: 'tool', callId, action: 'run', name: 'Bash', summary: 's', input: 's' })
   const busy = { status: 'processing', statusEnteredAt: ago(5) } as const
   beforeEach(() => { vi.setSystemTime(NOW) })

@@ -129,10 +129,9 @@ function loadProvider(): VoiceProvider | null {
 
 function loadAutoFormat(): boolean {
   try {
-    const value = localStorage.getItem(AUTO_FORMAT_STORAGE_KEY)
-    return value === null || value === '1'
+    return localStorage.getItem(AUTO_FORMAT_STORAGE_KEY) === '1'
   } catch {
-    return true
+    return false
   }
 }
 

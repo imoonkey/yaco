@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { chatMarkdown } from './chatMarkdown'
 import { formatDuration } from './duration'
-import type { FileRef } from './filePaths'
+import type { ChatPlace, FileRef } from './filePaths'
 import { ImageStrip } from './ImageStrip'
 import type { LiveText } from './live'
 import { MarkdownText } from './MarkdownText'
@@ -17,6 +17,7 @@ import { NoticeText } from './NoticeText'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { isCommand, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
 import { UserText } from './UserText'
+import { WorkingLine, type Work } from './WorkingLine'
 
 /** Within this distance the user is at the bottom and follows the tail. */
 const BOTTOM_PX = 32
@@ -32,11 +33,13 @@ export interface MessageListProps {
   busy: boolean
   /** The last turn has not ended: a call with no result can still get one. */
   turnOpen: boolean
+  /** Null when the agent is not at work. */
+  work: Work | null
   /** The ids of the calls that run now. */
   running: ReadonlySet<string>
-  /** Of the session: what a path in the text is relative to. Absent when its files cannot
-   *  open: a path is then text. */
-  folder?: string
+  /** Where the files of the session are. Absent when they cannot open: a path is then
+   *  text. Must be stable. */
+  place?: ChatPlace
   onOpenFile: (file: FileRef) => void
   /** The start of what is loaded is near: older pages are wanted while this holds. */
   onNearStart: (near: boolean) => void
@@ -45,7 +48,7 @@ export interface MessageListProps {
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of
  *  one content. */
-export function MessageList({ page, sent, preview, busy, turnOpen, running, folder, onOpenFile, onNearStart, onDismiss }: MessageListProps) {
+export function MessageList({ page, sent, preview, busy, turnOpen, work, running, place, onOpenFile, onNearStart, onDismiss }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const [frozen, setFrozen] = useState<FrozenTail | null>(null)
@@ -53,7 +56,7 @@ export function MessageList({ page, sent, preview, busy, turnOpen, running, fold
   const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
   const blocks = useMemo(() => toBlocks(tail.items), [tail.items])
   const hasOlder = page.start > 0
-  const render = useMemo(() => chatMarkdown(folder), [folder])
+  const renderIn = useMemo(() => rendererByFolder(place), [place])
   const pendingFrom = turnOpen ? openTurnStart(page.items) : Infinity
 
   const setRows = useCallback((ids: string[], open: boolean) => setOpenRows((rows) => {
@@ -102,7 +105,7 @@ export function MessageList({ page, sent, preview, busy, turnOpen, running, fold
           runTextControl(e, onOpenFile)
         }}
       >
-        <div className="chat-column flex flex-col gap-3 px-3 py-3 mb-auto">
+        <div className="chat-column flex flex-col gap-3 px-3 pt-3 mb-auto">
           {hasOlder && (
             <div ref={olderRef} className="text-center text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>
               Loading earlier messages…
@@ -111,14 +114,15 @@ export function MessageList({ page, sent, preview, busy, turnOpen, running, fold
           {blocks.map(block => (
             <div key={block.key} className="chat-block" data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}>
               {block.kind === 'tools'
-                ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} folder={folder} render={render} />
-                : <Message item={block.item} render={render} open={openRows.has(block.key)} onToggle={setRows} />}
+                ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
+                : <Message item={block.item} render={renderIn(block.item.folder)} open={openRows.has(block.key)} onToggle={setRows} />}
             </div>
           ))}
-          {/* As its record will be drawn, so that the change to it moves nothing. */}
+          {/* As its record will be drawn, so that the change to it moves nothing. The agent
+              works where it was at the last item. */}
           {tail.preview && (
             <div key={tail.preview.id} className="chat-block" data-copyable data-testid="chat-preview">
-              <AssistantText text={tail.preview.text} render={render} />
+              <AssistantText text={tail.preview.text} render={renderIn(tail.items.at(-1)?.folder)} />
             </div>
           )}
           {tail.sent.map(message => !message.seen && (
@@ -130,6 +134,10 @@ export function MessageList({ page, sent, preview, busy, turnOpen, running, fold
           {blocks.length === 0 && tail.sent.length === 0 && !tail.preview && !hasOlder && (
             <p className="py-8 text-center text-ui-lg" style={{ color: 'var(--sol-text)' }}>No messages yet</p>
           )}
+          {/* Always there, so that no message moves when the work starts or ends. */}
+          <div role="status" data-testid="chat-working" className="chat-working flex items-center gap-1.5 text-ui-md">
+            {work && <WorkingLine {...work} />}
+          </div>
         </div>
       </div>
       {tail.hasNew && (
@@ -145,6 +153,16 @@ export function MessageList({ page, sent, preview, busy, turnOpen, running, fold
   )
 }
 
+/** One renderer for each folder, stable: a new one parses each message again. */
+function rendererByFolder(place: ChatPlace | undefined): (folder?: string | null) => (text: string) => string {
+  const made = new Map<string | null, (text: string) => string>()
+  return (folder = '.') => {
+    const render = made.get(folder) ?? chatMarkdown(place, folder)
+    made.set(folder, render)
+    return render
+  }
+}
+
 async function copy(text: string): Promise<void> {
   if (await writeTextToClipboard(text)) toast.success('Copied')
   else toast.error('Copy failed')
@@ -155,9 +173,9 @@ function runTextControl(e: MouseEvent, onOpenFile: (file: FileRef) => void): voi
   const control = (e.target as Element).closest<HTMLElement>('[data-copy], [data-path]')
   if (!control) return
   e.preventDefault()
-  const { path, line } = control.dataset
+  const { path, folder, line } = control.dataset
   if (path === undefined) void copy(control.parentElement!.querySelector('code')!.textContent)
-  else onOpenFile(line === undefined ? { path } : { path, line: Number(line) })
+  else onOpenFile({ name: path, folder, ...(line !== undefined && { line: Number(line) }) })
 }
 
 /** A disclosure opens downward, but the scroller holds the bottom, so everything from

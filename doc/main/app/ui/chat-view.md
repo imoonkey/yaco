@@ -22,7 +22,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `server/src/lib/live-text-lease.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-live-text.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `server/src/lib/live-text-lease.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-live-text.spec.ts`, `ui/tests/e2e/chat-rewind.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -56,6 +56,13 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 
 **Merge rule.** A page is appended when its `logId` is that of the page held and its `start` is the offset that was asked for. If not, it replaces everything, and the list starts new: scroll, freeze and open rows are those of one content. This one rule covers `/clear`, a resume, a truncated log and a long sleep.
 
+**Left branches.** The chat shows what the agent has in its context. A prompt that was taken back or rewound in Claude stays in the log with all that came of it, and `liveItems` drops it for the drawing: all from `leaves` of an item up to that item. -> See: [providers.md](../../cli/providers.md#chat-transcript)
+
+- The pages that are held keep every item. A left record still settles the message that it is of, ends the note after a Stop, and is the last event until a new one comes. The prompt history has the left prompts too, as that of the terminal does.
+- A branch goes away when the next prompt is in the log, not at the rewind: until then the log does not say it.
+- `liveItems` runs after the cut of the frozen tail. So a branch that is left while the user reads it stays until the user goes to the end of the list.
+- Codex goes on in a new log after a rewind, and the merge rule replaces the page.
+
 **Page cache.** `pageCache.ts` keeps what a closed chat read last, in memory. The chat shows it at once when it opens again, and then reads what is newer; the merge rule decides if that is appended or replaces it. The cache holds about the newest 60 items of each chat, one page of the server, for the 10 chats that closed last. The cut is between two log records, so `start` stays the start of a line and an older page joins there. A page that a sent message waits on stays whole and is not dropped until the message is settled.
 
 A cached page can be old: the log can be longer now, or another one. So Send, Stop and the 15 s of a sent message wait until the log was read once since the pane is on screen, and again when an older page shows that the log is another one. Each of them notes the log and its end, and an old end would let an older record settle a new message. Text and focus do not wait.
@@ -68,43 +75,55 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 
 **Edits.** `ToolDiff` draws the diff of the result in place of the input, in the colors of the diff view and with the signs. The row has the file name, then the folder, then the counts, so that a narrow row cuts the folder. A group of one call has them in its own row. A failed edit shows its error too.
 
-**Events.** `info` (a line beside the conversation) and `turn_end` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. `turn_end` is drawn as "Worked for 2m 14s · 14:05" from 10 s on.
+**Events.** `info` (a line beside the conversation), `turn_end` and `branch` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. `turn_end` is drawn as "Worked for 2m 14s · 14:05" from 10 s on.
 
 **Long prompts.** A user message above 600 characters or 8 lines is clipped to 8 drawn lines, with "Show all". The rule reads only the text, so the first layout is final. A sent bubble has the same rule.
 
 **Long notices.** A `notice` or `info` of several lines or above 160 characters is one closed row (`NoticeText`): its first line, and what it says after the command that it quotes. It opens in place.
 
-**Text size.** On a desktop, messages and the input have the size of the terminal, 12 px on a line of 18 px. A touch device has the UI scale, 14 px on 22 px.
+**Text size.** On a desktop, messages and the input are 13 px on a line of 19 px: this looks as large as the 12 px mono text of the terminal. A touch device has the UI scale, 14 px on 22 px.
 
 **Copy.** One button for each assistant message (its markdown source) and one for each code block. They are always visible on touch, and on hover or focus elsewhere. The button of a message is in the gap below it and adds no height.
 
-**File paths.** Inline code, a link and the path of a tool call open a file when they name one in the folder of the session (`filePaths.ts`). The rule is lexical: a text with a scheme or a space, or a path that leaves the folder, is no file. A name without a folder needs a known extension, because `session.status` looks like a file too. `useChatFiles` opens it as the explorer does, at its line if it has one, and gives a message when it is missing. The editor shows one checkout: while another one than that of the session is open, a path is text, and a link shows its label and its path.
+**File paths.** Inline code, a link and the path of a tool call open a file when they can name one in the open checkout (`filePaths.ts`). The rule is lexical: a text with a scheme or a space, or a path that leaves the checkout, is no file. A name without a folder needs a known extension, because `session.status` looks like a file too. The editor shows one checkout: while another one than that of the session is open, a path is text, and a link shows its label and its path.
+
+An agent names a file from the folder where it works, and that folder moves. So each item has the `folder` of its moment. A tap (`useChatFiles`) opens the first that exists of:
+
+1. the path from that folder, then from each parent up to the root of the checkout;
+2. the same from the folder of the session;
+3. the files of the search index of the session whose path ends as the name does. One match opens. Of several, the closest to the folder opens, and a message names it. The index can have a deleted file, so each match is checked first.
+
+The checkout is lexical, as in the explorer: a link in it can lead to a folder outside.
+
+A file that is nowhere gives "File not found" with the name. An absolute path is only itself. A line number stays. When the folder of the agent is not known, the search begins at the folder of the session, and a message names the file that opens.
 
 **Markdown.** Agent text can quote fetched web pages, so it is untrusted. `chatMarkdown.ts` uses its own `Marked` instance with the HTML tokenizers off: a tag in the source is text. Links open in a new tab and only for `http`, `https` and `mailto`; one that cannot open shows its label and its target. The copy and path controls in the HTML have no handlers: `MessageList` reads their `data-copy` and `data-path`. Text that nests too deep to parse is shown as it is. An image is shown as a link, because its URL would otherwise load without a click. Standard markdown does not end a bold text between punctuation and a letter, which Chinese writes without a space (`**完成。**下一步`); an inline rule accepts it next to CJK punctuation.
 
 ## What the agent does now
 
-The foot row says `Working 1:23 · npm test +1`: the time of the turn, the newest call that runs, and how many others run. The time comes first, so that a phone cuts the command. A call with no command, file, pattern or query shows the name of its tool.
+The last row of the messages says `Working 1:23 · npm test +1`: the time of the turn, the newest call that runs, and how many others run. The time comes first, so that a phone cuts the command. A call with no command, file, pattern or query shows the name of its tool.
 
 The data is `live` in the answer to each `/chat` read: `{ turn, startedAt, tools: [{ id, tool, detail, startedAt }], text? }`, or null with no open turn. The hooks of the agent write it. -> See: [state-contract.md](../../cli/state-contract.md#running-tools)
 
 - **It is no part of the transcript.** `useChatTranscript` holds it next to `page`. Each read of newer items sets it, also when the log has nothing new and also to null; a read of older pages does not. It is not in the page cache, so a switch starts without it.
 - **It shows only while the agent works.** An interrupt has no hook, so its call stays in the data until the next prompt. An interrupt in the log that is newer than the start of the turn ends it on the screen, also after the next send (`openTurn`).
 - **A result in the log ends a call too** (`runningTools`). No hook follows a call that was declined. When the page does not reach back to the start of a call, older pages are read first, and the call is not shown until then.
+- **The row is below the newest message and scrolls with it.** Its place is always there, so no message moves when the work starts or ends. A user who scrolled up sees Stop in the composer.
 - **The clock** starts with the turn. It goes on over a permission and a queued prompt. The end of a turn can be read before the status says it, and the clock does not jump then. For a session whose hooks name no turn, it counts from the status.
-- Codex logs a command only at its end, so only the foot row shows it while it runs.
-- While a permission is open, the row is empty. No hook tells that the user approved, so the status stays `blocked` until the call ends.
+- Codex logs a command only at its end, so only this row shows it while it runs.
+- While a permission is open, the row is empty. No hook tells that the user approved in the terminal, so the status then stays `blocked` until the call ends. An Allow from Chat sets `processing` at once.
 
 Hook to screen, live, three samples each: 137 to 151 ms (Claude, desktop size) and 34 to 180 ms (Codex, phone size).
 
 ## Live text
 
-A reply of Claude is on the screen while it is written. It is the last row of the list, above the messages that wait, and it is drawn as its log record will be. The source is a hook of Claude, never the terminal. -> See: [state-contract.md](../../cli/state-contract.md#live-text)
+A reply of Claude is on the screen while it is written. It is below the last item of the log, above the messages that wait and the working row, and it is drawn as its log record will be. The source is a hook of Claude, never the terminal. -> See: [state-contract.md](../../cli/state-contract.md#live-text)
 
 - **The log is the truth.** The preview is `live.text`, so it is no item, has no offset and settles nothing. The page and `live` come in one answer and are drawn at once, so the record takes the place of the preview with no gap.
-- **When it goes** (`previewOf`). No field pairs a message with its record. The preview is hidden when an `assistant` item of the turn has the same text, or starts with it while the message is not final. The test has no memory. Two replies with the same first sentence: the second one is hidden until its text differs, and those words are on the screen then. It also goes with the turn, with an interrupt, and when its record can be on an older page that is not read.
+- **When it goes** (`previewOf`). No field pairs a message with its record. The preview is hidden when an `assistant` item of the turn has the same text, or starts with it while the message is not final. The test has no memory. Two replies with the same first sentence: the second one is hidden until its text differs, and those words are on the screen then. An item of a branch that was left does not count, because it is not on the screen. The preview also goes with the turn, with an interrupt, and when its record can be on an older page that is not read.
 - **The order of the answer.** The server reads `live` first and the log after it, so the log is never the older one. The record comes about 100 ms after the `Stop` of Claude; the `Stop` hook of yaco waits 120 ms before it ends the turn.
 - **A user who scrolled up** keeps the preview as it was then. More text shows the pill.
+- **Its paths** open from the folder of the last item, which is where the agent works.
 - **The last three rows are always laid out.** With `content-visibility` a new row has a placeholder height first, and the text would move.
 - **No preview** with Codex, with a session from before the hook was installed, and for the message that is under way when the Chat opens. Chat then works as without it.
 
@@ -114,7 +133,7 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 
 - **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". A tap on it, or a scroll to the bottom, ends the freeze.
 - **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only taps write it: the pill, and a disclosure (a tool row, a folded prompt), whose top stays where it is while it opens downward, also when that is below the visible area.
-- **The foot row of the composer has a constant height.** It shows the status or a take, Stop, the mic and Send. A row that comes and goes would move the text that the user reads.
+- **The foot row of the composer has a constant height.** It shows a problem of the session (`Starting…`, `Reconnecting…`, `Crashed`), a suggested reply or a take, Stop, the mic and Send. A row that comes and goes would move the text that the user reads.
 
 ## Composer
 
@@ -122,7 +141,7 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 |---|---|---|
 | `processing` | the clock, the running command and Stop; nothing after a Stop until a message is sent | enabled, the agent queues the text |
 | `idle` | the suggested reply, or empty | enabled |
-| `blocked` | empty; a [card](#questions) above has the question, or the reason and "Open Terminal" | disabled |
+| `blocked` | empty; a [card](#questions) above has the question or the [permission request](#permissions), or the reason and "Open Terminal" | disabled |
 | `starting` | Starting… | disabled |
 | `crashed` | Crashed (exit code) | disabled |
 
@@ -160,7 +179,17 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 - Without `answerable`, the questions are shown but disabled, with the reason: somebody began in the terminal, a subagent asks, or the screen does not match. When it is not known what the screen shows, the card has the notice of the session.
 - Codex goes on without an answer after 2 minutes. In the last one the card says how much time is left. When a narrow terminal cuts that time off, the question needs Terminal.
 - The card is at most 60% of the visible height and scrolls inside; its buttons stay in view. Rows are at least 44 px high. No key is bound to Send.
-- Permission requests, plans and trust questions are answered in Terminal.
+- Plans and trust questions are answered in Terminal.
+
+## Permissions
+
+`PermissionCard` shows a command, a new file or an edit (the last two only for Claude) that waits for approval, with the folder, the description, the kind of the subagent, and the warning of the TUI.
+
+- **All of the text is there, and the buttons come after it** in the same scroll area, so a long command is passed before "Allow once". The card has at most 60% of the height.
+- The buttons are "Allow once" and "Deny", never "always". No button takes the focus and no key is bound. They do nothing for 600 ms after the request appears or becomes answerable.
+- "Deny stops the current turn" is not there for a subagent: only its one call is denied.
+- Without `answerable` the card has the text, the reason and "Open Terminal": for example, a small terminal hides a part of the command. A kind that Chat does not know has the notice of the session and the reason; all file edits of Codex are of that kind.
+- Sending, refusals and doubts are as for a question (`useReply.ts`). -> See: [prompts.md](../../cli/prompts.md#permissions)
 
 ## Pickers
 

@@ -8,7 +8,7 @@
 // block around it, `data-path` opens a file.
 import { Marked, Renderer, type TokenizerAndRendererExtension, type Tokens } from 'marked'
 import { escapeHtml, renderCodeBlock } from '../workspace/markdown'
-import { fileRef } from './filePaths'
+import { fileRef, folderIn, type ChatPlace } from './filePaths'
 
 const ALLOWED_LINK = /^(https?:\/\/|mailto:)/i
 
@@ -39,17 +39,19 @@ function decoded(href: string): string {
   }
 }
 
-/** The renderer of a session. A path is a control when it names a file in `folder`. */
-export function chatMarkdown(folder: string | undefined): (text: string) => string {
+/** The renderer of what an agent wrote in `folder`, relative to that of the session. A path
+ *  is a control when it can name a file of the checkout; without `place` none does. */
+export function chatMarkdown(place: ChatPlace | undefined, folder?: string | null): (text: string) => string {
   /** Inside the label of a link, where another control cannot be. */
   let inLabel = false
 
   /** `label` (HTML) as a control that opens the file `text` names, or null. */
   function fileControl(text: string, label: string): string | null {
-    const file = folder === undefined || inLabel ? null : fileRef(folder, text)
+    const file = place === undefined || inLabel ? null : fileRef(place, folderIn(place, folder), text)
     if (!file) return null
+    const from = file.folder === undefined ? '' : ` data-folder="${escapeHtml(file.folder)}"`
     const line = file.line === undefined ? '' : ` data-line="${file.line}"`
-    return `<a href="#" role="button" class="chat-path" data-path="${escapeHtml(file.path)}"${line}>${label}</a>`
+    return `<a href="#" role="button" class="chat-path" data-path="${escapeHtml(file.name)}"${from}${line}>${label}</a>`
   }
 
   /** `label` (HTML) as a link. One that cannot open shows where it goes. */

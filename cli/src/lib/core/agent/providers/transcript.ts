@@ -2,7 +2,9 @@
  *
  *  Byte offsets are the cursor. A log reaches hundreds of megabytes, so a page
  *  never costs more than the bytes it covers plus one record: the tail and the
- *  older pages scan backward in chunks, a poll reads only what was appended.
+ *  older pages scan backward in chunks, a poll reads what was appended. Both also
+ *  read the few records before the page that its items depend on, about 8 MB at most
+ *  (`transcript-context.ts`).
  *  Both ends of a page are line boundaries, which makes pages join exactly and
  *  makes an item's `key` (its record's offset) the same in every read.
  *
@@ -11,11 +13,12 @@
  *  `doc/main/cli/providers.md#chat-transcript`. */
 
 import { open, type FileHandle } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, relative } from "node:path";
 import { CliError, ErrCode, toErr } from "../../errors.ts";
 import { ok, type Result } from "../../result.ts";
 import type { SessionState } from "../model.ts";
 import { NEWLINE, resolveClaudeLogPath, resolveCodexLogPath } from "./output.ts";
+import { contextsOf, type LogRecord, type ReadOlder, type RecordContext } from "./transcript-context.ts";
 import {
   parseClaudeLine,
   parseCodexLine,
@@ -26,7 +29,20 @@ import {
 export type { ChatContent, ToolAction } from "./transcript-items.ts";
 
 /** `key` is `<record byte offset>:<n>`, stable over all reads of one log. */
-export type ChatItem = { key: string; ts: string | null } & ChatContent;
+export type ChatItem = {
+  key: string;
+  ts: string | null;
+  /** All from this offset up to the item is a branch of the conversation that was left:
+   *  a prompt that was taken back or rewound, and what came of it. Pages contain it, so
+   *  that they join; the caller does not show it. */
+  leaves?: number;
+  /** Where the agent worked, seen from the folder of the session. Absent for that one,
+   *  null when it is too far back in the log to know. */
+  folder?: string | null;
+} & (ChatContent | {
+  /** Draws nothing: a record without content that `leaves` a branch. */
+  kind: "branch";
+});
 
 export interface ChatPage {
   /** Identifies the log *file*; offsets of two different ids do not compare.
@@ -45,7 +61,9 @@ export type ChatCursor = { before: number } | { after: number };
 const SPACE = 0x20;
 const CHUNK_BYTES = 256 * 1024;
 const PAGE_ITEMS = 60;
-const PAGE_SCAN_BYTES = 8 * 1024 * 1024;
+/** Records read at first to find what a page depends on. */
+const FIRST_LOOK = 8;
+const SCAN_BYTES = 8 * 1024 * 1024;
 const FORWARD_MAX_BYTES = 4 * 1024 * 1024;
 
 interface ChatProvider {
@@ -60,8 +78,6 @@ const CHAT_PROVIDERS = new Map<string, ChatProvider>([
   ["codex", { resolveLogPath: resolveCodexLogPath, parseLine: parseCodexLine }],
 ]);
 
-type PageRange = Omit<ChatPage, "logId">;
-
 /** Bytes `[from, to)`. A short read means the log shrank under us, which leaves
  *  every offset in hand meaningless. */
 async function readBytes(file: FileHandle, from: number, to: number): Promise<Buffer> {
@@ -75,31 +91,25 @@ async function readBytes(file: FileHandle, from: number, to: number): Promise<Bu
   return buffer;
 }
 
-function itemsOf(record: Buffer, offset: number, parseLine: LineParser): ChatItem[] {
-  // A failed JSON parse per blank line would add up to seconds in a run of them.
-  if (!record.some((byte) => byte > SPACE)) return [];
-  const { ts, contents } = parseLine(record.toString("utf-8"));
-  return contents.map((content, n) => ({ key: `${offset}:${n}`, ts, ...content }));
-}
-
-/** The page that ends at the last line boundary at or before `limit`. */
-async function readBackward(file: FileHandle, limit: number, parseLine: LineParser): Promise<PageRange> {
-  const newestFirst: ChatItem[][] = [];
-  let itemCount = 0;
+/** The records that end at the last line boundary at or before `limit`, the newest
+ *  first, until `take` returns true, byte 0, or the scan budget. */
+async function scanBackward(
+  file: FileHandle,
+  limit: number,
+  take: (record: Buffer, offset: number) => boolean,
+): Promise<{ start: number; end: number }> {
   /** Start of the oldest record read so far; null until the first boundary. */
   let start: number | null = null;
   let end = 0;
   /** The later parts of the record whose start is not found yet. */
   let rest: Buffer[] = [];
 
-  const takeRecord = (offset: number, head: Buffer): void => {
-    const items = itemsOf(rest.length === 0 ? head : Buffer.concat([head, ...rest]), offset, parseLine);
+  const takeRecord = (offset: number, head: Buffer): boolean => {
+    const record = rest.length === 0 ? head : Buffer.concat([head, ...rest]);
     rest = [];
     start = offset;
-    itemCount += items.length;
-    if (items.length > 0) newestFirst.push(items);
+    return take(record, offset);
   };
-  const page = (): PageRange => ({ items: newestFirst.reverse().flat(), start: start ?? 0, end });
 
   for (let hi = limit; hi > 0; ) {
     const lo = Math.max(0, hi - CHUNK_BYTES);
@@ -109,9 +119,8 @@ async function readBackward(file: FileHandle, limit: number, parseLine: LinePars
       i = chunk.lastIndexOf(NEWLINE, i);
       if (i === -1) break;
       if (start === null) start = end = lo + i + 1;
-      else takeRecord(lo + i + 1, chunk.subarray(i + 1, recordEnd));
+      else if (takeRecord(lo + i + 1, chunk.subarray(i + 1, recordEnd))) return { start, end };
       recordEnd = i;
-      if (itemCount >= PAGE_ITEMS) return page();
     }
     if (start !== null) {
       const head = chunk.subarray(0, recordEnd);
@@ -119,34 +128,82 @@ async function readBackward(file: FileHandle, limit: number, parseLine: LinePars
       else rest.unshift(head);
       // At least one record per page, or a record larger than the budget would
       // stop every page at the same offset.
-      if (limit - lo >= PAGE_SCAN_BYTES && start < end) return page();
+      if (limit - lo >= SCAN_BYTES && start < end) break;
     }
     hi = lo;
   }
-  return page();
+  return { start: start ?? 0, end };
+}
+
+type RecordParser = (record: Buffer, offset: number) => LogRecord[];
+
+/** No record for a blank line: a failed JSON parse for each would add up to seconds in a
+ *  run of them. */
+const recordParser = (parseLine: LineParser): RecordParser => (record, offset) =>
+  record.some((byte) => byte > SPACE) ? [{ offset, ...parseLine(record.toString("utf-8")) }] : [];
+
+/** A byte range, and its records, the newest first. */
+interface RecordRange {
+  records: LogRecord[];
+  start: number;
+  end: number;
+}
+
+async function readBackward(file: FileHandle, limit: number, parse: RecordParser): Promise<RecordRange> {
+  const records: LogRecord[] = [];
+  let itemCount = 0;
+  const range = await scanBackward(file, limit, (bytes, offset) => {
+    for (const record of parse(bytes, offset)) {
+      records.push(record);
+      itemCount += record.contents.length;
+    }
+    return itemCount >= PAGE_ITEMS;
+  });
+  return { records, ...range };
 }
 
 /** Everything appended since `after`, or null when `after` is not a recent line
  *  boundary of this log. */
-async function readForward(
-  file: FileHandle,
-  after: number,
-  size: number,
-  parseLine: LineParser,
-): Promise<PageRange | null> {
+async function readForward(file: FileHandle, after: number, size: number, parse: RecordParser): Promise<RecordRange | null> {
   if (after > size || size - after > FORWARD_MAX_BYTES) return null;
   // One byte more, to see that a line ends at `after`.
   const from = Math.max(0, after - 1);
   const bytes = await readBytes(file, from, size);
   if (after > 0 && bytes[0] !== NEWLINE) return null;
 
-  const items: ChatItem[] = [];
+  const records: LogRecord[] = [];
   let start = after - from;
   for (let nl = bytes.indexOf(NEWLINE, start); nl !== -1; nl = bytes.indexOf(NEWLINE, start)) {
-    for (const item of itemsOf(bytes.subarray(start, nl), from + start, parseLine)) items.push(item);
+    for (const record of parse(bytes.subarray(start, nl), from + start)) records.push(record);
     start = nl + 1;
   }
-  return { items, start: after, end: from + start };
+  return { records: records.reverse(), start: after, end: from + start };
+}
+
+/** Reads on from `start` toward byte 0: first a few records, because the answer is most
+ *  often there, then a chunk each time. */
+function olderReader(file: FileHandle, start: number, parse: RecordParser): ReadOlder {
+  let limit = start;
+  return async () => {
+    const records: LogRecord[] = [];
+    while (records.length === 0 && limit > 0) {
+      const from = limit;
+      const range = await scanBackward(file, limit, (bytes, offset) => {
+        records.push(...parse(bytes, offset));
+        return from === start ? records.length >= FIRST_LOOK : from - offset >= CHUNK_BYTES;
+      });
+      limit = range.start;
+    }
+    return records;
+  };
+}
+
+function itemsOf({ offset, ts, contents }: LogRecord, { leaves, cwd }: RecordContext, sessionPath: string): ChatItem[] {
+  const folder = cwd && relative(sessionPath, cwd);
+  const drawn = contents.length === 0 && leaves !== undefined ? [{ kind: "branch" as const }] : contents;
+  return drawn.map((content, n) => ({
+    key: `${offset}:${n}`, ts, ...(leaves !== undefined && { leaves }), ...((folder || folder === null) && { folder }), ...content,
+  }));
 }
 
 async function openLog(path: string | null): Promise<FileHandle | null> {
@@ -187,13 +244,15 @@ export async function readChatPage(
     if (!path || !file) return ok({ logId: null, items: [], start: 0, end: 0 });
     try {
       const { size } = await file.stat();
-      const { parseLine } = provider;
+      const parse = recordParser(provider.parseLine);
       const appended = cursor && "after" in cursor
-        ? await readForward(file, cursor.after, size, parseLine)
+        ? await readForward(file, cursor.after, size, parse)
         : null;
       const limit = cursor && "before" in cursor ? Math.min(cursor.before, size) : size;
-      const range = appended ?? await readBackward(file, limit, parseLine);
-      return ok({ logId: basename(path, ".jsonl"), ...range });
+      const { records, start, end } = appended ?? await readBackward(file, limit, parse);
+      const contexts = await contextsOf(records, olderReader(file, start, parse));
+      const items = records.map((record, i) => itemsOf(record, contexts[i]!, session.sessionPath)).reverse().flat();
+      return ok({ logId: basename(path, ".jsonl"), items, start, end });
     } finally {
       await file.close();
     }
