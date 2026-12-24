@@ -333,7 +333,7 @@ delay (never a stale cross-file frame); both leave the live value untouched.
 Device and viewport detection hooks.
 
 **Exports**:
-- `useIsMobile(maxWidth?)` — returns `true` when viewport is at or below `maxWidth` (default 768px). Uses `matchMedia` with change listener.
+- `useIsMobile()` — returns `true` when the viewport is 768px wide or less, or is a landscape phone (500px high or less, with a coarse pointer). Uses `matchMedia` with change listener.
 - `useIsTouch()` — returns `true` on touch-capable devices via `(pointer: coarse)` media query. Used to conditionally remove `user-select: none` on touch devices.
 
 ## useKeyboardViewport.ts
@@ -360,7 +360,7 @@ Behavior:
 Owns the single-workspace UI state for the Tasks graph (selection, filters,
 search, collapse, tooltip) and is the home of the workspace state model.
 
-**Export**: `useTaskGraphInteraction(project, graph, viewport, isMobile)` →
+**Export**: `useTaskGraphInteraction(project, graph, isMobile)` →
 `{ selection, layout, filters, searchQuery, collapsedTaskIds, highlight, ... handlers }`
 
 State model:

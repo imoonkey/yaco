@@ -124,7 +124,6 @@ function parseTerminalBindings(raw: unknown, orderedTerminalIds: string[]): Reco
   return out
 }
 
-/** Does the tree have a group (tabs) node with this id? */
 /** A synthetic OLD-shape default tree (dock + main editor tabs node + optional
  *  terminal leaf + a sessions activity column) used to migrate a flat blob that
  *  never persisted a tree, so it lands the same dock as a stored old tree would.

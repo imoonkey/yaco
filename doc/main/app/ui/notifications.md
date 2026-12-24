@@ -221,7 +221,7 @@ exports:
   client joined since the last one. A push
   outranks the answer of each feed request that started before it.
 - `broadcastChange('ui-state:changed')` — typed re-fetch signal (ack/clear/pin
-  mutations) for other devices.
+  mutations) for all clients.
 - `emitRefresh(channel, scopes?)` — lightweight refresh signal without content; `scopes` names the projects that changed.
 - `addSSEClient` / `removeSSEClient` — registry for `/api/notifications/stream`.
 

@@ -134,7 +134,7 @@ Only dirty drafts are persisted (with `baseRevision` as the save token for recon
 
 ## In-Memory State
 
-### Diff Cache
+### Diff Content
 
 `useWorkspaceDiff` is panel-private, so each editor tab body holds the diff of its own path. A git refresh keeps the shown diff until the answer comes, so nothing flashes.
 
