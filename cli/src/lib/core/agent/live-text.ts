@@ -1,19 +1,14 @@
-/** The reply that Claude writes now, before the log has it. Claude tells each piece of text
- *  to its `MessageDisplay` hook. The hook appends it to the live file of the session, and
- *  only if that file is there: a reader makes it, keeps it while someone looks, and drops
- *  it.
- *  -> See: `doc/main/cli/state-contract.md#live-text`. */
+/** The hook writes only when the file is there: a reader makes it, keeps it while someone looks,
+ * and drops it. -> See: `doc/main/cli/state-contract.md#live-text` */
 
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { liveTextDir } from "../paths/yaco-home.ts";
 import type { SessionState } from "./model.ts";
 
-/** The hook: `<seconds>\t<payload>`. It is a shell command and not a script, so no file has
- *  to be planted, and the home is that of the session. With no file it ends before it reads
- *  the payload. It must not print or fail: Claude would show that. The id is a file name,
- *  so it has no dot and no slash. The first words do nothing: they are the name by which
- *  an install finds its own command again. */
+/** Writes `<seconds>\t<payload>`. A shell command, so no script must be installed. It must not
+ * print or fail, because Claude would show that. The id is a file name, so it has no dot and no
+ * slash. The first words do nothing: an install finds its command by them. */
 const LIVE_TEXT_MARK = ": yaco live text;";
 export const LIVE_TEXT_COMMAND = [
   ": yaco live text",
@@ -26,7 +21,6 @@ export const LIVE_TEXT_COMMAND = [
 ].join("; ");
 export const isLiveTextCommand = (command: string): boolean => command.startsWith(LIVE_TEXT_MARK);
 
-/** A reply that is written now. */
 export interface LiveText {
   id: string;
   startedAt: string;
@@ -43,7 +37,7 @@ const SESSION_ID = /^[A-Za-z0-9-]+$/;
 export const liveTextFile = ({ provider, sessionId }: SessionState): string | null =>
   provider === "claude" && SESSION_ID.test(sessionId) ? join(liveTextDir(), `${sessionId}.jsonl`) : null;
 
-/** Ask the hook for text. */
+/** The hook writes from now on. */
 export async function openLiveText(path: string): Promise<void> {
   const size = await stat(path).then((file) => file.size, () => 0);
   if (size > MAX_BYTES) await dropLiveText(path);
@@ -84,7 +78,7 @@ function parsePiece(payload: string): Piece | null {
   }
 }
 
-/** The newest message of `turn`, as far as its text has no gap. */
+/** Only as far as its text has no gap. */
 export async function readLiveText(state: SessionState, turn: string): Promise<LiveText | undefined> {
   const path = liveTextFile(state);
   if (!path) return undefined;

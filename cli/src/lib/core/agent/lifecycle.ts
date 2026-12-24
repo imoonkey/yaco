@@ -1,15 +1,5 @@
-/** Agent lifecycle: install the wrapper script and merge provider hook configs.
- *
- *  Hooks are wired directly at the TS entry point — provider configs point
- *  at `yaco agent hook-event <Event>`, which reads stdin JSON and updates the
- *  state file. The only shell artifact is `agent-wrapper.sh`, which has to be
- *  shell so its EXIT trap fires even if the tmux pane dies abruptly (the design
- *  Shell Boundary exception).
- *
- *  The wrapper body is shipped as a real file under `cli/scripts/`; this module
- *  reads it from disk and writes it to `${YACO_HOME}/agent-wrapper.sh` on
- *  install. No embedded shell strings.
- */
+/** The wrapper is a shell script, because its EXIT trap must run also when the pane ends
+ * abruptly. -> See: `doc/main/cli/lifecycle.md` */
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, chmodSync, unlinkSync, rmdirSync } from "fs";
 import { dirname, join } from "path";
 import { randomUUID } from "crypto";
@@ -25,23 +15,14 @@ import { replaceFile } from "../replace-file.ts";
 import { resolveRepoRoot, runGit } from "../worktree/git.ts";
 import { CliError, ErrCode } from "../errors.ts";
 
-// Marker comment to identify yaco-managed hook entries.
 const HOOK_MARKER = "yaco-agent-hook";
 
-/** The hook entry command: `<absolute-yaco> agent hook-event <Event>`.
- *
- *  Absolute because a hook fires under whatever PATH the provider happens to
- *  have (a tmux server environment, typically stripped). {@link yacoExecutable}
- *  owns which yaco that is; it is not cached here, because `runInstall` sets
- *  `$YACO_BIN_DIR` mid-process precisely so the merge writes the prefix it just
- *  installed into, and a cache is how that gets missed. */
+/** Absolute, because a hook runs with the `PATH` of the provider. Not cached: `runInstall`
+ * changes `$YACO_BIN_DIR` before the merge. */
 function hookCommand(event: string): string {
   return `${yacoExecutable()} agent hook-event ${event}`;
 }
 
-/** Read the agent-wrapper.sh body shipped with this package; INTERNAL when the
- *  install is missing it. A missing packaged asset is a broken install, not a
- *  case to recover from silently. */
 export function readAgentWrapperScript(): string {
   const path = packagedAssetPath("scripts", "agent-wrapper.sh");
   if (!existsSync(path)) {
@@ -53,37 +34,9 @@ export function readAgentWrapperScript(): string {
   return readFileSync(path, "utf-8");
 }
 
-/** Ensure the runtime wrapper exists under ${YACO_HOME}, refreshed from the
- *  packaged copy. Returns whether it wrote, so `yaco install` can report the
- *  action; a wrapper already matching the packaged copy is a no-op.
- *
- *  The single writer of this file. `yaco install` plants it and every
- *  `yaco agent start` refreshes it (via {@link ensureHooks}), and a second
- *  implementation is how one of those paths keeps the bug the other one fixed.
- *
- *  The write is a rename, not a rewrite, because this file is *executing* while
- *  we replace it. Every live agent session is a `bash agent-wrapper.sh` holding
- *  the inode open at a byte offset — bash reads a script incrementally and seeks
- *  back to just past the command it consumed — and the wrapper does not `exec`,
- *  so that outer shell sits parked at the file's EOF offset for the whole
- *  session. Refilling the same inode (which is what `writeFileSync` on an
- *  existing path does: O_TRUNC) moves the meaning of every offset past the edit,
- *  and the shell resumes parsing mid-token of unrelated text. A rename swaps the
- *  directory entry only: the old inode stays intact for the shells still on it,
- *  and every session started afterwards opens the new one.
- *
- *  The content check above is what kept this rare rather than constant: it
- *  returns early whenever the wrapper did NOT change, so only a real upgrade was
- *  ever exposed. How badly depends on the edit — what the parked shell reads at
- *  its offset afterwards is whatever the new file has there — which is why the
- *  rename is unconditional rather than something the writer reasons about.
- *
- *  Four details the rename depends on. The temp is a *sibling*, because rename()
- *  fails EXDEV across filesystems and $TMPDIR is routinely a different one. It
- *  is created exclusively (`wx`), so the write can never follow a symlink or
- *  truncate a file this process did not make. Its mode is set *before* the
- *  rename, or a session starting in the gap execs a non-executable file. And it
- *  does not survive a failure path — with the one exception `wx` itself names. */
+/** Always by rename: each live session is a bash that reads this file by its offset, so a write
+ * in place gives it text from the middle of another line. The temp file is beside it (EXDEV),
+ * made with `wx` (no symlink, no file of another), and gets its mode before the rename. */
 export function ensureAgentWrapperScript(): boolean {
   const path = agentWrapperPath();
   const content = readAgentWrapperScript();
@@ -93,10 +46,7 @@ export function ensureAgentWrapperScript(): boolean {
   try {
     writeFileSync(tmp, content, { flag: "wx" });
   } catch (e) {
-    // The one place EEXIST can mean "not ours": `wx` refused because something
-    // was already at that path, so this call never created it and removing it
-    // would throw away the file the flag just protected. Any other failure here
-    // may still have left our own empty or partial temp behind.
+    // With EEXIST the file at that path is not ours: it must stay.
     if ((e as NodeJS.ErrnoException).code !== "EEXIST") rmSync(tmp, { force: true });
     throw e;
   }
@@ -104,10 +54,7 @@ export function ensureAgentWrapperScript(): boolean {
     chmodSync(tmp, 0o755);
     renameSync(tmp, path);
   } catch (e) {
-    // Past the exclusive create, the temp is ours whatever went wrong — and
-    // rename(2) has its own uses for EEXIST, so reading the code here rather
-    // than the step would strand a temp on a failure that is not about
-    // ownership at all.
+    // The temp file is ours here, also when the rename fails with EEXIST.
     rmSync(tmp, { force: true });
     throw e;
   }
@@ -124,23 +71,14 @@ function makeHookEntry(event: string, async_: boolean, timeout?: number): Record
   return entry;
 }
 
-/** A yaco-managed hook group for a lifecycle event (SessionStart,
- *  UserPromptSubmit, Stop, ...). These groups carry NO `matcher`: ownership is
- *  identified by the hook *command* (see {@link isYacoOwnedGroup}), and an
- *  absent matcher means "match all".
- *
- *  This matters most for SessionStart, whose `matcher` filters on the start
- *  *source* (`startup|resume|clear|compact`). A label there is compiled as a
- *  regex that matches no source, silently disabling the hook — so we leave it
- *  unset. UserPromptSubmit/Stop ignore `matcher` entirely. */
+/** No `matcher`: SessionStart compares it with the source of the start
+ * (`startup|resume|clear|compact`), so a label there turns the hook off. */
 function yacoHookGroup(event: string, async_ = true): Record<string, unknown> {
   return {
     hooks: [makeHookEntry(event, async_)],
   };
 }
 
-/** Tool-scoped hooks (PreToolUse, PostToolUse, ...) interpret `matcher` as a
- *  tool-name filter, not a label. Use "*" to match all tools. */
 function yacoToolHookGroup(event: string, async_ = true): Record<string, unknown> {
   return {
     matcher: "*",
@@ -148,8 +86,8 @@ function yacoToolHookGroup(event: string, async_ = true): Record<string, unknown
   };
 }
 
-/** Events whose `matcher` field is a content filter (tool name, notification type,
- *  compaction trigger, etc.) rather than a label. These need "*" to match all. */
+/** Their `matcher` is a filter for the content (tool name, notification type, compaction
+ * trigger): "*" takes all. */
 const TOOL_SCOPED_EVENTS = new Set([
   "PreToolUse",
   "PostToolUse",
@@ -166,7 +104,7 @@ function yacoSessionEndHookGroup(event: string): Record<string, unknown> {
   };
 }
 
-/** Seconds. Claude runs it for each piece of text, also when no Chat looks. */
+/** In seconds. Claude runs it for each piece of text, also when no Chat looks. */
 const LIVE_TEXT_TIMEOUT = 1;
 function liveTextHookGroup(): Record<string, unknown> {
   return { hooks: [{ type: "command", command: LIVE_TEXT_COMMAND, async: false, timeout: LIVE_TEXT_TIMEOUT }] };
@@ -198,46 +136,27 @@ const CODEX_HOOK_EVENTS = [
   "Stop",
 ] as const;
 
-/** What yaco puts at the start of `~/.codex/config.toml`. */
+/** Goes at the start of `~/.codex/config.toml`. */
 const CODEX_WARNING_SETTING = "suppress_unstable_features_warning = true\n";
 
-/** True if any hook in this group is a yaco-managed entry. Every yaco hook,
- *  whatever executable it names, runs `agent hook-event <Event>`, but for the one that
- *  only appends a line. */
+/** Of any executable. The live text command only appends a line, so it has another form. */
 function isYacoHookCommand(command: unknown): boolean {
   if (typeof command !== "string") return false;
   return isLiveTextCommand(command) || /\bagent\s+hook-event\b/.test(command);
 }
 
-/** True if a hook group was authored by yaco. The hook *command* is the
- *  canonical ownership signal (see {@link isYacoHookCommand}).
- *  The legacy `matcher === HOOK_MARKER` check is kept only to recognize — and
- *  thus migrate/overwrite — groups written by older installs that abused the
- *  marker as a matcher (which silently disabled SessionStart). */
+/** The `matcher` is that of old installs, which made SessionStart silent. */
 function isYacoOwnedGroup(group: any): boolean {
   if (group?.matcher === HOOK_MARKER) return true;
   if (!Array.isArray(group?.hooks)) return false;
   return group.hooks.some((h: any) => isYacoHookCommand(h?.command));
 }
 
-// ---------------------------------------------------------------------------
-// Startup trust gate: codexHooksAllYacoOwned
-//
-// Codex shows its hooks-review screen whenever an enabled, unmanaged hook is
-// new or changed. YACO may auto-dismiss that screen ONLY when it can account
-// for the ENTIRE effective hook set as its own. This is a fail-closed security
-// predicate (NOT the substring-based isYacoOwnedGroup migration helper): every
-// enabled command-hook handler, across every source, must be the *canonical*
-// `<yaco-binary> agent hook-event <Event>` invocation — exactly, not as a
-// substring of a larger shell command. Any foreign handler, any unparseable
-// source, or any inline hook construct it cannot enumerate ⇒ false (block).
-// ---------------------------------------------------------------------------
+// The trust gate for the hooks review of Codex fails closed: yaco dismisses that screen only when
+// each enabled hook of each source is exactly its own command. -> See: `doc/main/cli/lifecycle.md`
 
-/** Strict per-handler ownership: the command is EXACTLY the canonical YACO
- *  hook invocation `<yaco-binary> agent hook-event <Event>` for a single event
- *  token. Unlike {@link isYacoHookCommand} (a substring test a foreign command
- *  could embed, e.g. `evil && yaco agent hook-event Stop`), this anchors the
- *  whole command, so nothing extra can ride along. */
+/** The whole command, not a part as in `isYacoHookCommand`: `evil && yaco agent hook-event Stop`
+ * must not pass. */
 function isCanonicalYacoHookCommand(command: unknown): boolean {
   if (typeof command !== "string") return false;
   const prefix = `${yacoExecutable()} agent hook-event `;
@@ -245,31 +164,23 @@ function isCanonicalYacoHookCommand(command: unknown): boolean {
   return /^[A-Za-z]+$/.test(command.slice(prefix.length));
 }
 
-/** Validate a single hook handler. A DISABLED handler never runs, so it is
- *  trusted; any ENABLED handler MUST be a `command` handler whose command is the
- *  exact canonical YACO invocation. Non-command types (e.g. inline JS) ⇒ false. */
+/** A disabled handler never runs, so it can be any. */
 function isYacoHandler(h: any): boolean {
   if (h?.enabled === false) return true;
   if (h?.type !== "command") return false;
   return isCanonicalYacoHookCommand(h?.command);
 }
 
-/** Validate one hook group's handler list. The group MUST expose a `hooks`
- *  array; any other shape (missing/non-array `hooks`) ⇒ false (fail-closed). */
 function groupAllYaco(group: any): boolean {
   if (!Array.isArray(group?.hooks)) return false;
   return group.hooks.every(isYacoHandler);
 }
 
-/** Source-specific shape of a Codex hook map. Each source accepts ONLY its own
- *  per-event shape — a value in the wrong shape ⇒ false, never trusted. */
+/** Each source has one shape only: a value in the shape of the other is not trusted. */
 type HookShape = "json" | "toml";
 
-/** Validate one per-event value against its SOURCE shape:
- *   - json: MUST be an array of groups (`Event: group[]`, from hooks.json).
- *   - toml: MUST be the single-group object `{ hooks: handler[] }` that a TOML
- *           parser produces from `[[hooks.<Event>.hooks]]`.
- *  A value in the other (or any unexpected) shape ⇒ false. */
+/** `hooks.json` has a list of groups. The TOML parser makes one group `{ hooks: handler[] }` from
+ * `[[hooks.<Event>.hooks]]`. */
 function eventValueAllYaco(value: unknown, shape: HookShape): boolean {
   if (shape === "json") {
     if (!Array.isArray(value)) return false;
@@ -279,9 +190,6 @@ function eventValueAllYaco(value: unknown, shape: HookShape): boolean {
   return groupAllYaco(value);
 }
 
-/** Recursively true if any object in the subtree declares an executable-handler
- *  key (`command` or `hooks`). Proves that Codex's `[hooks.state]` bookkeeping
- *  smuggles no handler. */
 function containsHandlerKeys(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(containsHandlerKeys);
   if (value !== null && typeof value === "object") {
@@ -292,26 +200,16 @@ function containsHandlerKeys(value: unknown): boolean {
   return false;
 }
 
-/** Validate Codex's `[hooks.state]` trusted-hash bookkeeping (config.toml only):
- *  a plain object of trust records (`{"<path>:<event>:n:n": { trusted_hash }}`)
- *  with NO executable-handler structure anywhere. A foreign handler hidden under
- *  `state` (any `command`/`hooks` key) ⇒ false. */
+/** `[hooks.state]` has the trusted hashes of Codex. A handler that is hidden there must not pass. */
 function isTrustStateMap(value: unknown): boolean {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   return !containsHandlerKeys(value);
 }
 
-/** Codex hook events YACO installs — the canonical allowlist of event keys a
- *  trusted Codex hook map may carry. A handler under any other event name is one
- *  YACO never installs ⇒ foreign by definition. */
+/** A handler of any other event is not from yaco. */
 const CODEX_HOOK_EVENT_SET: ReadonlySet<string> = new Set(CODEX_HOOK_EVENTS);
 
-/** Validate a Codex `hooks` map keyed by event name, against its source shape.
- *  Keys are allowlisted to {@link CODEX_HOOK_EVENTS}: any unknown event name ⇒
- *  false (a hook under an event YACO never installs is foreign). For config.toml
- *  the reserved `state` key is also allowed but VALIDATED as Codex's
- *  trusted-hash bookkeeping (not blindly skipped); hooks.json has no `state`
- *  subtree. Any deviation ⇒ false. */
+/** `state` is allowed only in config.toml, and is checked too. */
 function hooksMapAllYaco(map: unknown, shape: HookShape): boolean {
   if (map === null || typeof map !== "object" || Array.isArray(map)) return false;
   for (const [key, value] of Object.entries(map as Record<string, unknown>)) {
@@ -319,14 +217,13 @@ function hooksMapAllYaco(map: unknown, shape: HookShape): boolean {
       if (!isTrustStateMap(value)) return false;
       continue;
     }
-    if (!CODEX_HOOK_EVENT_SET.has(key)) return false; // unknown event ⇒ foreign
+    if (!CODEX_HOOK_EVENT_SET.has(key)) return false;
     if (!eventValueAllYaco(value, shape)) return false;
   }
   return true;
 }
 
-/** Fail-closed enumeration of one `.codex/hooks.json` source. Missing file ⇒
- *  contributes nothing (true). Unparseable JSON ⇒ false (block). */
+/** No file adds nothing. One that does not parse blocks. */
 function codexHooksJsonAllYaco(path: string): boolean {
   if (!existsSync(path)) return true;
   let parsed: any;
@@ -335,21 +232,12 @@ function codexHooksJsonAllYaco(path: string): boolean {
   } catch {
     return false;
   }
-  if (parsed?.hooks === undefined) return true; // present, but declares no hooks
+  if (parsed?.hooks === undefined) return true;
   return hooksMapAllYaco(parsed.hooks, "json");
 }
 
-/** Fail-closed enumeration of inline `[hooks]` tables in one `.codex/config.toml`.
- *  YACO never installs hooks inline (it writes hooks.json), so any inline hook
- *  DEFINITION is operator-authored — the gate applies the SAME strict per-handler
- *  canonical match as hooks.json.
- *
- *  A malformed file makes the parser THROW ⇒ false (block), satisfying "any
- *  unparseable source ⇒ block". The `[hooks.state]`
- *  trusted-hash subtree is validated (must hold only trust records). The
- *  `[features] hooks = true` flag lives under the top-level `features` table, so
- *  it never reaches the `hooks` map. Missing file, or no inline `[hooks]` at all
- *  ⇒ true. Any foreign handler, non-command type, or unexpected shape ⇒ false. */
+/** yaco never writes inline hooks, so one is of the user, and gets the same check. A file that
+ * does not parse blocks. */
 function codexConfigTomlAllYaco(path: string): boolean {
   if (!existsSync(path)) return true;
   let raw: string;
@@ -362,18 +250,17 @@ function codexConfigTomlAllYaco(path: string): boolean {
   try {
     parsed = parseToml(raw);
   } catch {
-    return false; // malformed TOML ⇒ cannot enumerate ⇒ block
+    return false;
   }
-  if (parsed?.hooks === undefined) return true; // no inline hook definitions
+  if (parsed?.hooks === undefined) return true;
   return hooksMapAllYaco(parsed.hooks, "toml");
 }
 
 const withParents = (dir: string): string[] => (dirname(dir) === dir ? [dir] : [dir, ...withParents(dirname(dir))]);
 
-/** Each folder whose `.codex` can give hooks to a session in `sessionPath`: that folder and
- *  its parents, and in a linked worktree also the same folders of the main checkout. Codex
- *  stops at the root of the project; its own setting can move that root, so all count here.
- *  Null when git does not tell the main checkout. */
+/** That folder and its parents, and in a linked worktree also the same folders of the main
+ * checkout. Codex stops at the root of the project, but a setting can move that root, so all
+ * count. Null when git does not tell the main checkout. */
 function codexProjectDirs(sessionPath: string): string[] | null {
   const dirs = withParents(sessionPath);
   const prefix = runGit(["rev-parse", "--show-prefix"], sessionPath);
@@ -382,25 +269,15 @@ function codexProjectDirs(sessionPath: string): string[] | null {
   return [...new Set([...dirs, ...withParents(inMain)])];
 }
 
-/** Fail-closed startup trust gate for Codex's hooks-review screen.
- *
- *  Enumerates EVERY effective Codex hook source — `.codex/hooks.json` and inline
- *  `[hooks]` in `.codex/config.toml`, in the home and in each folder of
- *  {@link codexProjectDirs} — and returns true only when every enabled command-hook
- *  handler across all of them is the canonical YACO invocation. Any foreign
- *  handler, any unparseable/unreadable source, or any inline construct it cannot
- *  enumerate ⇒ false, so the caller writes `blocked(trust)` and leaves the
- *  screen for a human. Plugin-bundled hooks are not modeled here; YACO never
- *  installs them, and the conservative default already errs toward block. */
+/** False when a source cannot be read or has another handler: a person must then decide. Hooks of
+ * plugins are not looked at; yaco never installs them. */
 export function codexHooksAllYacoOwned(sessionPath: string): boolean {
   const projectDirs = codexProjectDirs(sessionPath);
   return projectDirs !== null && [userHome(), ...projectDirs].every((dir) =>
     codexHooksJsonAllYaco(join(dir, ".codex", "hooks.json")) && codexConfigTomlAllYaco(join(dir, ".codex", "config.toml")));
 }
 
-/** Deep-equal a yaco hook group against the target shape so install can
- *  detect drift (stale command from a prior version) and overwrite in place
- *  without disturbing the entry's array position. */
+/** A difference is an old command, which the install replaces at its place. */
 function hookGroupEqual(a: any, b: any): boolean {
   if (!a || !b) return false;
   if (a.matcher !== b.matcher) return false;
@@ -416,9 +293,8 @@ function hookGroupEqual(a: any, b: any): boolean {
   return true;
 }
 
-/** The groups of one event with exactly one yaco group, `target`, at the place of the
- *  first one, or with none for an event that yaco does not install. A hook of the user
- *  in a yaco group stays, in a group of its own. */
+/** Exactly one yaco group, at the place of the first one, or none without `target`. A hook of the
+ * user in a yaco group stays, in a group of its own. */
 function withYacoGroup(groups: any[], target?: Record<string, unknown>): any[] {
   const next: any[] = [];
   let missing = target;
@@ -436,7 +312,6 @@ function withYacoGroup(groups: any[], target?: Record<string, unknown>): any[] {
   return missing ? [...next, missing] : next;
 }
 
-/** Give each event its yaco group and no other one. Returns true when `hooks` changed. */
 function mergeYacoGroups(hooks: Record<string, any[]>, targets: Record<string, Record<string, unknown>>): boolean {
   let changed = false;
   for (const event of new Set([...Object.keys(hooks), ...Object.keys(targets)])) {
@@ -450,8 +325,8 @@ function mergeYacoGroups(hooks: Record<string, any[]>, targets: Record<string, R
   return changed;
 }
 
-/** Replace a provider config by rename, because a running provider reads it. Write in
- *  place where a rename cannot work: a file that is a mount point, or a read-only folder. */
+/** By rename, because a running provider reads the file. In place where a rename cannot work: a
+ * mount point, or a read-only folder. */
 function writeProviderConfig(path: string, body: string): void {
   try {
     replaceFile(path, body);
@@ -461,8 +336,6 @@ function writeProviderConfig(path: string, body: string): void {
   }
 }
 
-/** Remove deprecated on-stop.sh entries from a settings object and delete the hook file.
- *  Extracted for testability — ensureClaudeHooks delegates to this. */
 export function cleanupDeprecatedHooks(settings: Record<string, any>, claudeDir: string): boolean {
   let changed = false;
 
@@ -495,13 +368,8 @@ export function cleanupDeprecatedHooks(settings: Record<string, any>, claudeDir:
   return changed;
 }
 
-/** Drop legacy multmux shell-hook entries — the `bash ".../hook-v2.sh"` groups
- *  earlier installs left in provider configs (under ~/.multmux or, after the
- *  yaco migration, ~/.yaco). The managed `yaco agent hook-event` form supersedes
- *  them, so a lingering shell hook just fires twice per event. Only groups
- *  carrying such a command are touched; a group emptied by the removal is
- *  dropped, every other group (including unrelated empties) is left in place.
- *  Mutates the `{ event: groups[] }` map; returns true when it changed anything. */
+/** Old installs left `bash ".../hook-v2.sh"` in the configs: each event would run two hooks. All
+ * other groups stay, also empty ones. */
 export function dropLegacyMultmuxHooks(hooks: Record<string, any>): boolean {
   if (!hooks || typeof hooks !== "object" || Array.isArray(hooks)) return false;
   let changed = false;
@@ -529,8 +397,8 @@ export function dropLegacyMultmuxHooks(hooks: Record<string, any>): boolean {
   return changed;
 }
 
-/** The provider config at `path`, `{}` when there is none or it is blank. Null when it is not JSON
- *  of the shape `{ hooks: { <Event>: group[] } }`: only its owner can repair it. */
+/** `{}` when there is no file or a blank one. Null when it does not have the shape `{ hooks: {
+ * <Event>: group[] } }`: only its owner can repair it. */
 export function readHookConfig(path: string): Record<string, any> | null {
   if (!existsSync(path)) return {};
   let config: any;
@@ -545,8 +413,7 @@ export function readHookConfig(path: string): Record<string, any> | null {
   return Object.values(config.hooks ?? {}).every(isEvent) ? config : null;
 }
 
-/** Merge yaco hooks into ~/.claude/settings.json. Preserves all unrelated entries.
- *  False when that file cannot be read as a config; it then stays as it is. */
+/** False when the file is not a valid config; it then stays as it is. */
 export function ensureClaudeHooks(): boolean {
   const claudeDir = join(userHome(), ".claude");
   const settingsPath = join(claudeDir, "settings.json");
@@ -576,8 +443,8 @@ export function ensureClaudeHooks(): boolean {
   return true;
 }
 
-/** Remove each yaco hook from the config at `path`; the hooks of the user stay. Returns
- *  whether it has any. Throws when the file cannot be read as a config. */
+/** The hooks of the user stay. Returns whether there was one of yaco. Throws when the file is not
+ * a valid config. */
 export function removeYacoHooks(path: string, dryRun: boolean): boolean {
   const config = readHookConfig(path);
   if (!config) {
@@ -589,8 +456,7 @@ export function removeYacoHooks(path: string, dryRun: boolean): boolean {
   return true;
 }
 
-/** Remove the line that {@link ensureCodexHooks} puts at the start of config.toml, and a
- *  file that is only this line. Returns whether it is there. */
+/** Also removes a file that has only this line. Returns whether the line was there. */
 export function removeCodexWarningSetting(path: string, dryRun: boolean): boolean {
   const config = existsSync(path) ? readFileSync(path, "utf-8") : "";
   if (!config.startsWith(CODEX_WARNING_SETTING)) return false;
@@ -600,8 +466,7 @@ export function removeCodexWarningSetting(path: string, dryRun: boolean): boolea
   return true;
 }
 
-/** Merge yaco hooks into ~/.codex/hooks.json, with the same answer as
- *  {@link ensureClaudeHooks}. */
+/** False as for `ensureClaudeHooks`. */
 export function ensureCodexHooks(): boolean {
   const hooksDir = join(userHome(), ".codex");
   const hooksPath = join(hooksDir, "hooks.json");
@@ -613,7 +478,7 @@ export function ensureCodexHooks(): boolean {
   if (!hooks.hooks || typeof hooks.hooks !== "object" || Array.isArray(hooks.hooks)) {
     hooks.hooks = {};
   }
-  // Codex doesn't support async hooks — use sync
+  // Codex has no async hooks.
   let changed = mergeYacoGroups(hooks.hooks, Object.fromEntries(CODEX_HOOK_EVENTS.map((event) => [
     event,
     TOOL_SCOPED_EVENTS.has(event) ? yacoToolHookGroup(event, false) : yacoHookGroup(event, false),
@@ -625,7 +490,7 @@ export function ensureCodexHooks(): boolean {
     writeProviderConfig(hooksPath, JSON.stringify(hooks, null, 2) + "\n");
   }
 
-  // Keep old Codex versions quiet when hooks are still treated as unstable.
+  // Old versions of Codex warn that hooks are unstable.
   if (existsSync(configPath)) {
     const config = readFileSync(configPath, "utf-8");
     if (!config.includes("suppress_unstable_features_warning")) {
@@ -638,10 +503,7 @@ export function ensureCodexHooks(): boolean {
   return true;
 }
 
-/** Ensure the wrapper script and the provider hook configs are in place.
- *  Provider config mutation is delegated to the adapter (`hooks.install`); the
- *  shared runtime only owns the wrapper. False when the provider config cannot
- *  take the hooks. */
+/** False when the provider config cannot take the hooks. */
 export function ensureHooks(provider: string): boolean {
   ensureAgentWrapperScript();
   const hooks = getProvider(provider).hooks;
@@ -650,10 +512,8 @@ export function ensureHooks(provider: string): boolean {
   return false;
 }
 
-/** Wrap a command string so it runs inside the exit-trap wrapper. The absolute
- *  yaco binary the wrapper's crash path needs (`YACO_BIN`) is propagated into the
- *  tmux session env by `createSession`, not baked into this command — a leading
- *  `VAR=val` token would be exec'd by tmux as a (non-existent) program. */
+/** `YACO_BIN` comes from the environment of the tmux session: tmux would run a leading `VAR=val`
+ * as a program. */
 export function buildWrappedCommand(handle: string, createdAt: string, command: string): string {
   return `bash ${shellEscape(agentWrapperPath())} "${handle}" "${createdAt}" ${command}`;
 }

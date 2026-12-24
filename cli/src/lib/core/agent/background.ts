@@ -1,8 +1,5 @@
-/** What a Claude session runs in the background: shells, monitors and subagents. Claude
- *  tells what starts to its hooks, and what ends to its log. The hooks keep a list
- *  (`background-store.ts`), and a task of it runs unless the log has its end.
- *
- *  -> See: `doc/main/cli/state-contract.md#background-work`. */
+/** The hooks of Claude tell what starts, and its log tells what ends: a task of the list runs
+ * unless the log has its end. -> See: `doc/main/cli/state-contract.md#background-work` */
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -21,7 +18,7 @@ export interface BackgroundTask {
 type RunningTask = BackgroundTask & { since: LogMoment };
 
 export interface LogMoment {
-  /** The size of the log. */
+  /** Of the log. */
   size: number;
   /** In ms. */
   time: number;
@@ -36,7 +33,7 @@ export interface BackgroundFile {
   tasks: BackgroundTask[];
 }
 
-/** How many of each kind run. A kind that has none is absent. */
+/** A kind that has none is absent. */
 export type BackgroundCount = Partial<Record<BackgroundKind, number>>;
 
 export const BACKGROUND_FILE = "background.json";
@@ -46,8 +43,8 @@ export const backgroundPath = (handle: string): string => join(runningToolsDir(h
  *  and large records after it. */
 const SLACK_BYTES = 2 * 1024 * 1024;
 
-/** An id is used once, so any end of it is the end. Only an agent runs and ends more than
- *  once under one id: an end from before it was known to run is not its last. */
+/** An id is used once, so any end of it is the end. Only an agent runs and ends more than once
+ * under one id: an end from before it was known to run is not its last. */
 const endsTask = ({ kind, since }: RunningTask, endedAt: number): boolean => kind !== "agent" || endedAt >= since.time;
 
 /** The slack and one turn, as a rule: each `Stop` gives a new list. */
@@ -60,7 +57,6 @@ const EXPIRED = /<event>\[Monitor expired after (?:\d+[dhms] )+with (?:no|\d+) e
 /** What a monitor printed: any text. */
 const EVENT = /<event>[\s\S]*<\/event>/;
 
-/** The task that the record in `line` ends, and when. */
 function endIn(line: string): { id: string; time: number } | undefined {
   try {
     const { type, operation, content, timestamp } = JSON.parse(line);
@@ -74,7 +70,6 @@ function endIn(line: string): { id: string; time: number } | undefined {
   }
 }
 
-/** The time of the last end of each task in `log`. */
 function endsIn(log: Buffer): Map<string, number> {
   const ends = new Map<string, number>();
   for (let at = log.indexOf(ENQUEUED); at !== -1; ) {
@@ -95,8 +90,7 @@ function isTask(task: BackgroundTask | null): boolean {
   return task.since === null || (isCount(task.since?.size) && Number.isFinite(task.since.time));
 }
 
-/** The list of this process, or null when there is none that can be read: then the next
- *  `Stop` writes a new one. */
+/** Null when there is none of this process that can be read: the next `Stop` writes a new one. */
 export function parseBackgroundFile(json: string, createdAt: string): BackgroundFile | null {
   try {
     const file = JSON.parse(json) as BackgroundFile;
@@ -106,8 +100,8 @@ export function parseBackgroundFile(json: string, createdAt: string): Background
   }
 }
 
-/** Null when it is not known: no hook has told it for this process and this log, or too much
- *  was logged since. `readLog` gives the bytes from an offset to `size`. */
+/** Null when it is not known: no hook has told it for this process and this log, or too much was
+ * logged since. `readLog` gives the bytes from an offset to `size`. */
 export async function readBackground(
   { handle, createdAt }: SessionState,
   logId: string,

@@ -1,5 +1,4 @@
-/** The writer of the background work: which tasks the hooks of Claude have named. Call it
- *  under the state lock of the session. The reader is `background.ts`. */
+/** Call it under the state lock of the session. */
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
@@ -9,7 +8,7 @@ import {
 } from "./background.ts";
 import type { HookEvent, SessionState } from "./model.ts";
 
-/** The part of a hook payload that tells of background work. All of it is external input. */
+/** All of it is external input. */
 export interface BackgroundEvent {
   /** SessionStart: `startup`, `resume`, `clear` or `compact`. */
   source?: string;
@@ -20,16 +19,16 @@ export interface BackgroundEvent {
   background_tasks?: unknown;
 }
 
-/** What there was when a hook event came. A `Stop` waits before it is applied. */
+/** Taken when the event came: a `Stop` waits before it is applied. */
 export interface BackgroundMoment {
   logId: string;
   now: LogMoment;
   held: BackgroundFile | null;
 }
 
-/** From a `Stop` to the start of its hook, in ms, with a large margin. An agent that its
- *  payload names can end in between. One that ended just before, and runs again, is missing
- *  until its next tool call. */
+/** From a `Stop` to the start of its hook, in ms, with a large margin. An agent that its payload
+ * names can end in between. One that ended just before, and runs again, is missing until its
+ * next tool call. */
 const STOP_DELAY_MS = 2000;
 
 /** Take it at once. `startedAt` is when the hook began. */
@@ -46,7 +45,6 @@ function readHeld({ handle, createdAt }: SessionState): BackgroundFile | null {
   return existsSync(path) ? parseBackgroundFile(readFileSync(path, "utf-8"), createdAt) : null;
 }
 
-/** The types of a `Stop` payload that are counted. */
 const KINDS = new Map<unknown, BackgroundKind>([["shell", "shell"], ["monitor", "monitor"], ["subagent", "agent"]]);
 
 /** Agents that ended and can wake up. A session with more forgets the oldest. */
@@ -77,8 +75,8 @@ const isEndedAgent = ({ kind, since }: BackgroundTask): boolean => kind === "age
 /** An agent that ended can wake up; a shell or a monitor cannot. */
 const endTask = (task: BackgroundTask): BackgroundTask[] => (task.kind === "agent" ? [{ ...task, since: null }] : []);
 
-/** All that runs, as the payload of a `Stop` tells it. A task that another hook changed since
- *  the `Stop` came (`before`) is newer than the payload and stays as it is. */
+/** A task that another hook changed since the `Stop` came (`before`) is newer than the payload
+ * and stays as it is. */
 function replaceTasks(before: BackgroundTask[], held: BackgroundTask[], payload: unknown[], now: LogMoment): BackgroundTask[] {
   const text = (tasks: BackgroundTask[], id: string) => JSON.stringify(tasks.find((task) => task.id === id));
   const isNewer = (id: string) => text(before, id) !== text(held, id);
@@ -92,7 +90,7 @@ function replaceTasks(before: BackgroundTask[], held: BackgroundTask[], payload:
   return [...others.flatMap((task) => (isNewer(task.id) ? [task] : endTask(task))), ...running];
 }
 
-/** The list after an event that is no `Stop`, or null when it says nothing new. */
+/** Null when the event says nothing new. */
 function nextTasks(held: BackgroundTask[], event: HookEvent, input: BackgroundEvent, now: LogMoment): BackgroundTask[] | null {
   if (event === "PreToolUse") {
     // An agent that waited for its own shell wakes up, and no tool of the parent tells it.
@@ -123,7 +121,6 @@ function nextFile(state: SessionState, event: HookEvent, input: BackgroundEvent,
   return tasks && { ...file, tasks };
 }
 
-/** Keep the list in step with the hooks. */
 export function applyBackgroundEvent(state: SessionState, event: HookEvent, input: BackgroundEvent, moment: BackgroundMoment): void {
   const file = nextFile(state, event, input, moment);
   if (!file) return;

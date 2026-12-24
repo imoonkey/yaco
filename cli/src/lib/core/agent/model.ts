@@ -1,22 +1,12 @@
-/** Shared agent-runtime model: types, constants, and name helpers.
- *
- *  Co-locates the small primitives that every other module under
- *  lib/core/agent/ needs (SessionState, PENDING_SESSION_ID, name
- *  validation, ANSI stripping) so callers can import from one place.
- *  Heavier surfaces live in their own files (providers, lifecycle, etc.).
- */
 import { CliError, ErrCode } from "../errors.ts";
 import { ADJECTIVES, NOUNS } from "./words.ts";
 
 export type SessionStatus = "starting" | "idle" | "processing" | "blocked" | "crashed";
 
-/** Sub-reason for a `blocked` status. Presentation-only tag for the UI badge. */
 export type BlockReason = "permission" | "question" | "trust";
 
-/** Why an `idle` status was derived. Interrupt idles are user-initiated and silent. */
 export type IdleReason = "interrupted";
 
-/** How a session was spawned. Captured once at start; never mutated after. */
 export type SpawnedBy = "user:web" | "user:terminal" | "agent";
 
 export interface SessionState {
@@ -27,40 +17,35 @@ export interface SessionState {
   sessionId: string;
   status: SessionStatus;
   createdAt: string;
-  /** ISO time the current status was entered. Stamped on every status
-   *  transition; the durable status-edge generation identity is derived from it
-   *  (`<kind>:<subjectKey>:<statusEnteredAt>`). Legacy files may omit it. */
+  /** Each change of the status or of `blockReason` sets it. The app makes the id of a
+   * notification from it. Absent in old files. */
   statusEnteredAt?: string;
-  /** Agent process exit code. Present iff status === "crashed". */
+  /** Only when `crashed`. */
   exitCode?: number;
-  /** Block sub-reason. Only when status === "blocked"; absent there: an unknown startup screen. */
+  /** Only when `blocked`; absent there: an unknown startup screen. */
   blockReason?: BlockReason;
-  /** Idle sub-reason. Present iff status === "idle" and the user interrupted the turn. */
+  /** Only when `idle`, after the user stopped the turn. */
   idleReason?: IdleReason;
-  /** Spawn source. New starts always write it; legacy files may omit it. */
+  /** Absent in old files. */
   spawnedBy?: SpawnedBy;
-  /** Parent session handle. Present only when spawnedBy === "agent". */
+  /** Only when `spawnedBy` is `agent`. */
   parentSession?: string;
   /** The `createdAt` of the parent: a later session can take its handle. */
   parentCreatedAt?: string;
-  /** Provider session id passed to --resume. Origin is unknown for resumed threads. */
+  /** The id that went to `--resume`. */
   resumedFrom?: string;
-  /** Transient line-2 content for the current attention state (the question, the
-   *  permission request, or the idle final-message opening). CLI-owned: written
-   *  by `setStatus` (cleared on every status/reason edge) + the hook handler
-   *  (filled from the event payload). Sanitized + clamped via `clampNotice`. */
+  /** The question, the permission request, or the last message. `setStatus` clears it, and the
+   * hook fills it through `clampNotice`. */
   notice?: string;
-  /** ISO time of the last message of the user. A message of another agent, the end of a
-   *  background task and a timer do not count. */
+  /** A message of another agent, the end of a background task and a timer do not count. */
   userAt?: string;
-  /** The turn that is open, as the hook payloads name it. Present only when they do, and
-   *  never while the session is `idle` or `crashed`. */
+  /** As the hook payloads name it. Never while the session is `idle` or `crashed`. */
   turn?: SessionTurn;
-  /** The ids of the turns that ended or were replaced, the last one at the end: their late
-   *  hooks change nothing. */
+  /** Of the turns that ended or were replaced, the last one at the end: their late hooks change
+   * nothing. */
   pastTurns?: string[];
-  /** The tmux pane of the agent (`%12`), in a tmux session that yaco did not start. Such
-   *  an agent has no wrapper: its session ends with its process, and the pane stays. */
+  /** The tmux pane of the agent (`%12`), in a tmux session that yaco did not start. Such an agent
+   * has no wrapper: its session ends with its process, and the pane stays. */
   pane?: string;
   /** With `pane`, on Linux: the start time of `pid`, which another process can have later. */
   processStart?: string;
@@ -78,12 +63,11 @@ export interface SessionTurn {
   question?: SessionQuestion;
 }
 
-/** SessionState extended with runtime-only status values (never persisted). */
+/** `stopped` is never in a file. */
 export type RuntimeSessionState = Omit<SessionState, "status"> & {
   status: SessionStatus | "stopped";
 };
 
-/** Mutable status-bearing shape: both SessionState and RuntimeSessionState satisfy it. */
 type StatusWritable = {
   status: string;
   blockReason?: BlockReason;
@@ -94,19 +78,8 @@ type StatusWritable = {
   pastTurns?: string[];
 };
 
-/** Write status and blockReason atomically, preserving the invariant
- *  `blockReason` is set only when status === "blocked". A non-blocked status (or a
- *  blocked status with no reason) clears blockReason. In-place mutator: callers
- *  (send.ts, status.ts, hook-event.ts) own a mutable session-state object.
- *
- *  Stamps `statusEnteredAt` (ISO now) and clears `notice` on a real EDGE — a
- *  status transition OR a blocked-reason change. The durable status-edge
- *  generation key (`<kind>:<subject>:<statusEnteredAt>`) is derived from
- *  `statusEnteredAt`, so a direct `blocked(question) → blocked(permission)` must
- *  mint a fresh generation, not inherit the prior block's tombstone/history row.
- *  Re-affirming the same (status, reason) leaves both untouched, so re-seeing the
- *  same edge never re-mints a generation (the recurrence fix, spec §4). The
- *  notice resets with the edge; the caller refills it from a payload afterward. */
+/** A new `statusEnteredAt` only for a real change, also from one `blockReason` to another: the id
+ * of a notification comes from it, and the same state seen again must not notify again. */
 export function setStatus<T extends StatusWritable>(
   state: T,
   status: T["status"],
@@ -131,14 +104,14 @@ export function setStatus<T extends StatusWritable>(
 /** A hook comes seconds late, not turns; this bounds the state file. */
 const PAST_TURNS = 8;
 
-/** `id` is over: the open turn, or one that no hook opened. */
+/** `id` can also be a turn that no hook opened. */
 export function endTurn(state: StatusWritable, id = state.turn?.id): void {
   if (state.turn?.id === id) delete state.turn;
   if (id) state.pastTurns = [...(state.pastTurns ?? []).filter((past) => past !== id), id].slice(-PAST_TURNS);
 }
 
-/** Make `id` the open turn. A turn that is open already keeps its start: a prompt that is
- *  queued during a turn names that turn. */
+/** A turn that is open already keeps its start: a prompt that is queued during a turn names that
+ * turn. */
 export function openTurn(state: SessionState, id: string): void {
   if (state.turn?.id === id) return;
   endTurn(state);
@@ -146,14 +119,13 @@ export function openTurn(state: SessionState, id: string): void {
   state.turn = { id, startedAt: new Date().toISOString() };
 }
 
-/** Sentinel sessionId written before the hook reports the real one. */
+/** Until a hook tells the real id. */
 export const PENDING_SESSION_ID = "pending:awaiting-first-prompt";
 
 export function isResolvedSessionId(sessionId: string | undefined | null): sessionId is string {
   return Boolean(sessionId && sessionId !== PENDING_SESSION_ID);
 }
 
-/** Provider hook events recognized by the TS hook-event handler. */
 export type HookEvent =
   | "SessionStart"
   | "UserPromptSubmit"
@@ -170,7 +142,7 @@ export type HookEvent =
 
 const VALID_NAME = /^[a-zA-Z0-9_-]+$/;
 
-/** Non-throwing handle-syntax check (for ambient env-derived handles). */
+/** For a handle from the environment: does not throw. */
 export function isValidSessionHandle(name: string): boolean {
   return VALID_NAME.test(name);
 }
@@ -184,7 +156,7 @@ export function validateName(name: string): void {
   }
 }
 
-/** Extract --name / -n value from args (last occurrence wins). */
+/** The last one wins. */
 export function extractName(args: string[]): string | undefined {
   let name: string | undefined;
   for (let i = 0; i < args.length; i++) {
@@ -219,23 +191,13 @@ export function stripAnsi(text: string): string {
     .replace(CONTROL_CHARS_REGEX, "");
 }
 
-/** Max characters of `notice` retained (before the ellipsis). The notice now
- *  carries the agent's (near-)full final message: the app's voice read-back
- *  paraphrases it into spoken text, while the toast / panel / OS-notification
- *  clamp it to a short teaser at render. A generous bound keeps real messages
- *  intact while bounding durable events.jsonl retention + synth latency. */
+/** The voice of the app speaks from it, and the views cut it shorter. The limit is for the size
+ * of `events.jsonl`. */
 export const NOTICE_MAX = 2000;
 
-/** Sanitize + clamp line-2 content for `SessionState.notice`. Strips ANSI / C0 /
- *  C1 controls (via stripAnsi), collapses all whitespace + newlines to single
- *  spaces, trims, and cuts to `max` chars with a trailing ellipsis. Pure —
- *  no tmux/hook deps — so it lives here and is re-exported for app/server. */
 export function clampNotice(text: string, max = NOTICE_MAX): string {
   const cleaned = stripAnsi(text).replace(/\s+/g, " ").trim();
-  // Count + slice by Unicode codepoints (not UTF-16 code units), so the bound is
-  // consistent for non-BMP text (emoji, CJK-ext) and a char at the boundary is
-  // never split into a lone surrogate — the notice is durable in events.jsonl,
-  // where a lone surrogate would be invalid UTF-8.
+  // By code points: half of a surrogate pair is invalid UTF-8 in `events.jsonl`.
   const cps = [...cleaned];
   if (cps.length <= max) return cleaned;
   return `${cps.slice(0, max).join("")}…`;
@@ -244,7 +206,7 @@ export function clampNotice(text: string, max = NOTICE_MAX): string {
 /** The end of a closing message is where it asks the user something. */
 const CLOSING_TAIL = 300;
 
-/** The notice of a closing message: a long one loses its middle and not its end. */
+/** A long one loses its middle and not its end. */
 export function clampClosing(text: string): string {
   const cps = [...clampNotice(text, Infinity)];
   if (cps.length <= NOTICE_MAX) return cps.join("");

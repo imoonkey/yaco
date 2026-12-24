@@ -5,8 +5,7 @@ import { processStart } from "../task/lock.ts";
 import { deleteState, hasEnded, readState, withStateLock, writeState } from "./session-state.ts";
 import { unmanagedAgent } from "./whoami.ts";
 
-/** Make the state for the agent that runs this hook, or return null when it is not one to
- *  manage or its tmux session has an agent already. The hook then gives it its status. */
+/** Null when the agent is not one to manage, or its tmux session has an agent already. */
 export function adoptSession({ session_id: sessionId = "", cwd }: { session_id?: string; cwd?: string }): SessionState | null {
   const agent = unmanagedAgent();
   if (!agent) return null;

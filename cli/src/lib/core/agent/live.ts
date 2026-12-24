@@ -1,16 +1,11 @@
-/** What an agent does right now: the turn that is open and the tools that run in it. It is
- *  a read of its own, apart from the state file and the log, so it cannot change a status,
- *  start a notification or stay in a transcript.
- *
- *  Exported: the app server reads it in process. The writer is `live-store.ts`.
- *  -> See: `doc/main/cli/state-contract.md#running-tools`. */
+/** A read of its own, so it cannot change a status or start a notification. -> See:
+ * `doc/main/cli/state-contract.md#running-tools` */
 
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runningDir } from "../paths/yaco-home.ts";
 import type { SessionState } from "./model.ts";
 
-/** A call that has begun and not ended. */
 export interface RunningTool {
   /** The id of the call in the log of the provider. */
   id: string;
@@ -33,10 +28,10 @@ export function runningToolsRoot(): string {
   return override ? join(override, "running") : runningDir();
 }
 
-/** The folder of a session. It stays over its turns, so one watch covers them all. */
+/** It stays over the turns, so one watch covers them all. */
 export const runningToolsDir = (handle: string): string => join(runningToolsRoot(), handle);
 
-/** `<turn>.<call>.json`: neither id has a dot. */
+/** Neither id has a dot. */
 export const toolFile = (turn: string, id: string): string => `${turn}.${id}.json`;
 export const isOfTurn = (file: string, turn: string): boolean => file.startsWith(`${turn}.`);
 
@@ -62,7 +57,7 @@ async function readTools(handle: string, turn: string): Promise<RunningTool[]> {
   return tools.filter((tool) => tool !== null).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 }
 
-/** The open turn of a session, or null when it has none. */
+/** Null when no turn is open. */
 export async function readLiveTurn({ handle, status, turn }: SessionState): Promise<LiveTurn | null> {
   if (!turn || (status !== "processing" && status !== "blocked")) return null;
   return { turn: turn.id, startedAt: turn.startedAt, tools: await readTools(handle, turn.id) };
