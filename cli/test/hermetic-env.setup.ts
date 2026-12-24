@@ -6,10 +6,9 @@
  *  - The Git variables that a hook sets: they point each fixture repo at the outer repo.
  *  - tmux: a test gets its own socket, never the server that has the sessions of the user.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll } from "vitest";
 
 const INHERITED =
   /^(YACO_.*|CLAUDE_CONFIG_DIR|CODEX_HOME|TMUX|TMUX_PANE|GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX))$/;
@@ -18,6 +17,7 @@ for (const name of Object.keys(process.env)) {
   if (INHERITED.test(name)) delete process.env[name];
 }
 
-const tmuxDir = mkdtempSync(join(tmpdir(), "yaco-test-tmux-"));
+// One folder for all runs: Vitest can end a worker without its cleanup.
+const tmuxDir = join(tmpdir(), `yaco-test-tmux-${process.getuid?.()}`);
+mkdirSync(tmuxDir, { recursive: true });
 process.env["TMUX_TMPDIR"] = tmuxDir;
-afterAll(() => rmSync(tmuxDir, { recursive: true, force: true }));

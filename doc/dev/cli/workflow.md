@@ -75,9 +75,8 @@ The suite spawns `bin/yaco.mjs` and resolves the skills manifest from the packag
 root, so a Vitest `globalSetup` (`test/build-bundle.setup.ts`) rebuilds the
 bundle *and* the mirror before anything runs — including a focused
 `npx vitest run <file>`, which is exactly where a `npm test`-only hook would have
-left you testing yesterday's code. Both writes are safe while another run in the
-same checkout reads: the mirror writes only the files that differ, and the bundle
-comes with a rename.
+left you testing yesterday's code. Another run in the same checkout can go on: the
+bundle comes with a rename, and the mirror writes only the files that differ.
 
 ### The skills mirror
 
@@ -90,8 +89,8 @@ its own skills and never links into a checkout.
 A checked-in `cli/agent-config -> ../agent-config` symlink would have avoided the
 copy and was measured first: **`npm pack` drops a symlinked directory from the
 tarball without a word**, which ships a package with no skills and no error. The
-copy is destructive (the destination is removed first), so a skill deleted
-upstream cannot survive in the package as a stale link target.
+script also deletes what the source no longer has, so a skill deleted upstream
+cannot survive in the package as a stale link target.
 
 Two consequences for a skill author working from a clone:
 

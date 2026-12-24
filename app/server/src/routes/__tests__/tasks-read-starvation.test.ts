@@ -23,9 +23,9 @@ import { buildChildProcessEnv } from '../../lib/ssh-auth'
  *  The statistic is the **worst** gap within one invocation, and the median of
  *  those across invocations. A queued request waits for the worst gap, not the
  *  typical one, so the gaps are not pooled: one 50 ms stall among four hundred
- *  ordinary 1 ms timer gaps does not show in a pool. A read that blocks the loop
- *  does it in each invocation, so the median shows it; a stall of the host comes
- *  in few of them, and the median leaves it out.
+ *  ordinary 1 ms timer gaps does not show in a pool. The median shows a read that
+ *  blocks the loop in most invocations. It does not show a block in few of them,
+ *  such as a long garbage collection, because a stall of the host looks the same.
  *
  *  Two fixtures, because a task graph's size is input-controlled: this
  *  repository's graph, and ten times it, both in the directory store the CLI
@@ -231,7 +231,8 @@ describe.skipIf(!cliBuilt)('GET /:project — in process vs the complete subproc
       // Anti-vacuity: a route that did nothing would win both.
       expect(tasks).toBeGreaterThan(100)
       expect(subprocess.starvation).toBeGreaterThan(0)
-    })
+      // The time grows with the task graph and the load of the host, and proves nothing here.
+    }, 60_000)
   }
 })
 
