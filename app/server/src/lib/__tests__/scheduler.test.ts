@@ -62,6 +62,24 @@ it('starts what is due in the minute of its own start', async () => {
   expect((yaco.mock.calls[0] as unknown as [string[]])[0][3]).toBe(new Date('2026-12-24T09:00:30').toISOString())
 })
 
+it('makes Node read the time zone again at each tick, unless TZ is set', async () => {
+  const env = process.env
+  const deleted: PropertyKey[] = []
+  process.env = new Proxy({ ...env }, {
+    deleteProperty: (target, key) => { deleted.push(key); return Reflect.deleteProperty(target, key) },
+  })
+  try {
+    process.env.TZ = 'UTC'
+    startScheduler()
+    expect(deleted).toEqual([])
+    delete process.env.TZ
+    await nextMinute()
+    expect(deleted).toEqual(['TZ', 'TZ'])
+  } finally {
+    process.env = env
+  }
+})
+
 it('has a tick file while it runs', async () => {
   startScheduler()
   const file = join(home, 'schedule-runs', '.tick')

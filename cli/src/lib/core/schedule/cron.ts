@@ -11,7 +11,8 @@ export interface Cron {
   /** True when both day fields are set. As in cron, one that matches is then enough. */
   eitherDay: boolean;
   /** True when the hour field names hours. Each time is then a local time that comes one time
-   *  in a day, also over a clock change. With `*`, it is an interval of real minutes. */
+   *  in a day, also over a clock change. With `*`, it follows the
+   *  clock: a time that the change removes is lost, and one that it repeats comes again. */
   fixedHours: boolean;
 }
 

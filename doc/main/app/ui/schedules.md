@@ -30,7 +30,8 @@ The form has presets (hourly, daily, weekdays, weekly) and a cron text for all o
 
 - A cron text has 5 fields: minute, hour, day of month, month, day of week (0 and 7 are Sunday). A field is `*`, a number, a range, a step after `*` or a range, or a list. Names such as `MON` are not permitted. When both day fields are set, one that matches is enough.
 - Times are in the time zone of the server computer. The dialog names the zone. The server sees a change of the zone in a minute, unless `TZ` is set.
-- When the hour field names hours, each time runs one time in a day. A time that a clock change removes runs later by the change (02:30 runs at 03:30), and a time that it repeats runs the first time. With `*` in the hour field, the runs keep their interval in real time.
+- When the hour field names hours, each time runs one time in a day. A time that a clock change removes runs later by the change (02:30 runs at 03:30), and a time that it repeats runs the first time. One exception: a time that a change over midnight removes from the evening before (`America/Nuuk`) is not run.
+- With `*` in the hour field, the runs follow the clock: a time that a clock change removes is not run, and a time that it repeats runs two times.
 
 ## Rules of a Run
 
