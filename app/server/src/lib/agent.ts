@@ -420,7 +420,8 @@ async function startWithHandle(
       throw new Error(`yaco agent start exit ${exitCode}: ${stderr}`)
     }
     const state = await readSessionState(handle)
-    if (state && state.pid > 0) return { handle, sessionId: state.sessionId ?? '' }
+    // A start of another process can take the handle after the check. A resume can tell.
+    if (state && state.pid > 0 && (!resumeId || state.sessionId === resumeId)) return { handle, sessionId: state.sessionId ?? '' }
     await new Promise(r => setTimeout(r, STATE_POLL_MS))
   }
 

@@ -33,10 +33,11 @@ beforeEach(() => {
   script('tmux', '[ "$*" = "has-session -t =shell-x" ]')
   // Another session gets its state file first, then this one.
   script('yaco', `echo "$*" >> '${paths.dir}/argv'
-while [ "$1" != -n ]; do shift; done
+id=
+while [ "$1" != -n ]; do [ "$1" != --resume ] || id="$2"; shift; done
 echo '${state('OTHER')}' > '${paths.dir}'/sessions/$2-other.json
 sleep 0.5
-echo '${state('OWN')}' | sed "s/OWN/$2/g" > '${paths.dir}'/sessions/$2.json`)
+echo '${state('OWN')}' | sed "s/id-OWN/\${id:-id-$2}/; s/OWN/$2/g" > '${paths.dir}'/sessions/$2.json`)
 })
 
 describe('startAgentSession', () => {
@@ -58,10 +59,17 @@ describe('startAgentSession', () => {
     expect((await startAgentSession('claude', 'shell-x', paths.dir)).handle).toBe('shell-x-2')
   })
 
+  it('does not take a session with another id for the one that it resumes', async () => {
+    script('yaco', `echo '${state('back')}' > '${paths.dir}'/sessions/back.json
+sleep 0.5
+echo '${state('back')}' | sed 's/id-back/sid/' > '${paths.dir}'/sessions/back.json`)
+    expect(await startAgentSession('claude', 'back', paths.dir, undefined, 'sid')).toEqual({ handle: 'back', sessionId: 'sid' })
+  })
+
   it('resumes under the name, or under a new one', async () => {
-    expect((await startAgentSession('claude', 'back', paths.dir, undefined, 'sid')).handle).toBe('back')
+    expect((await startAgentSession('claude', 'back', paths.dir, undefined, 'id-back')).handle).toBe('back')
     const { handle } = await startAgentSession('codex', undefined, paths.dir, undefined, 'sid')
-    expect(argv()).toEqual(['agent start claude --json --resume sid -n back', `agent start codex --json --resume sid -n ${handle}`])
+    expect(argv()).toEqual(['agent start claude --json --resume id-back -n back', `agent start codex --json --resume sid -n ${handle}`])
   })
 
   it('gives the error of the CLI, and the name is free again', async () => {

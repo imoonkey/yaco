@@ -27,7 +27,7 @@ export function runGit(args: string[], cwd: string = process.cwd()): GitResult {
     maxBuffer: 64 * 1024 * 1024,
   });
   // Too much output gives an error, a part of stdout, and at times status 0.
-  if (r.error) return { stdout: "", stderr: r.error.message, status: -1 };
+  if ((r.error as NodeJS.ErrnoException | undefined)?.code === "ENOBUFS") return { stdout: "", stderr: r.error!.message, status: -1 };
   return {
     stdout: r.stdout ?? "",
     stderr: r.stderr ?? "",
