@@ -428,7 +428,7 @@
 }
 /* The last rows are laid out at once: a new row would have the placeholder height first, and
    the reply that takes the place of its preview would move. The last child is the working row. */
-.chat-block:nth-last-child(n + 5) {
+.chat-block:nth-last-child(n + 5):not([data-laid]) {
   content-visibility: auto;
 }
 .chat-block {
@@ -591,6 +591,55 @@
 .chat-diff > [data-line='hunk'] { color: var(--sol-text-faint); }
 .chat-diff > [data-line='heading'] { color: var(--sol-text-dark); }
 .chat-tool-text[data-error] { border-left: 3px solid var(--sol-status-error); }
+.chat-prompt-bar {
+  position: relative;
+  z-index: 10;
+  height: 28px;
+  border-bottom: 1px solid var(--sol-border);
+  color: var(--sol-text);
+}
+.chat-prompt-toggle:hover { color: var(--sol-text-dark); }
+.chat-prompt-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 100%;
+  cursor: pointer;
+}
+.chat-prompt-step:hover:enabled { color: var(--sol-text-dark); }
+.chat-prompt-step:disabled { opacity: 0.35; cursor: default; }
+.chat-prompt-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 8px;
+  right: 8px;
+  max-width: 764px;
+  max-height: 60cqh;
+  margin-inline: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--sol-border);
+  border-radius: 10px;
+  background: var(--sol-editor-bg);
+  box-shadow: var(--elevation-2);
+  outline: none;
+}
+.chat-prompt-row { min-height: 30px; border-radius: 6px; color: var(--sol-text-dark); }
+.chat-prompt-row time { color: var(--sol-text); }
+.chat-prompt-row:hover { background: var(--sol-subtle-bg); }
+.chat-prompt-row[aria-current] { background: color-mix(in srgb, var(--sol-blue) 15%, transparent); }
+@media (pointer: coarse) {
+  .chat-prompt-bar { height: 34px; }
+  .chat-prompt-step { width: 40px; }
+  .chat-prompt-row { min-height: 44px; }
+  /* The keyboard of a phone is open: the room is for the messages. */
+  @container (max-width: 680px) and (max-height: 430px) {
+    .chat-prompt-bar { display: none; }
+  }
+}
 .chat-pill {
   background: var(--sol-glass-bg);
   color: var(--sol-text-dark);

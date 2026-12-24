@@ -484,7 +484,7 @@ export async function startSession(provider: SessionProvider, projectPath: strin
 /** One page of a session's chat, and what its agent does now. The cursor is a byte offset in its log; none asks
  *  for the newest page. */
 export function fetchChatPage(
-  name: string, cursor: { before: number } | { after: number } | null, signal: AbortSignal,
+  name: string, cursor: { before: number; large?: 1 } | { after: number } | null, signal: AbortSignal,
 ): Promise<ChatPage & { live: LiveTurn | null }> {
   const query = cursor ? `?${new URLSearchParams(Object.entries(cursor).map(([k, v]) => [k, String(v)]))}` : ''
   return fetchJson<ChatPage & { live: LiveTurn | null }>(`/sessions/${encodeURIComponent(name)}/chat${query}`, signal)

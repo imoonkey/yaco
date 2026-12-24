@@ -28,6 +28,8 @@ export interface TranscriptOptions {
   busy: boolean
   /** Read older pages too, until this is false. */
   wantOlder: boolean
+  /** The same, in large pages: the user looks for something far back. */
+  wantAll: boolean
   /** Called with the transcript after each read that changed it. Must be stable. */
   onRead: (transcript: Transcript) => void
 }
@@ -35,7 +37,7 @@ export interface TranscriptOptions {
 /** Reads `handle` while `visible`. A change of an option starts the loop again at
  *  once and drops a request in flight. The state is one session's: key the component
  *  that calls this by handle. */
-export function useChatTranscript(handle: string, { cached, visible, busy, wantOlder, onRead }: TranscriptOptions): {
+export function useChatTranscript(handle: string, { cached, visible, busy, wantOlder, wantAll, onRead }: TranscriptOptions): {
   /** Null until the first page arrives, if there is no cached one. */
   page: Transcript | null
   /** What the agent did at the last read; null while the page is not current. */
@@ -82,8 +84,8 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
     /** True when an older page was added. */
     const readOlder = async (): Promise<boolean> => {
       const current = held.current
-      if (!current || current.start === 0 || !(wantOlder || needsOlder(turn.current, current)) || Date.now() < olderRetryAt) return false
-      const older = await fetchChatPage(handle, { before: current.start }, abort.signal)
+      if (!current || current.start === 0 || !(wantOlder || wantAll || needsOlder(turn.current, current)) || Date.now() < olderRetryAt) return false
+      const older = await fetchChatPage(handle, { before: current.start, ...(wantAll && { large: 1 }) }, abort.signal)
       if (abort.signal.aborted) return false
       const joined = mergeOlder(current, older)
       if (joined) {
@@ -135,7 +137,7 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
       abort.abort()
       clearTimeout(timer)
     }
-  }, [handle, polling, busy, wantOlder, onRead])
+  }, [handle, polling, busy, wantOlder, wantAll, onRead])
 
   return { page, live, current, failed }
 }

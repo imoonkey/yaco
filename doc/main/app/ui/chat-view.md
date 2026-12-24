@@ -10,6 +10,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 - The status bar below the composer
 - The composer, the life of a sent message, Stop, the blocked card, the choices of a question beside the work, the suggested reply
 - The `@`, `/` and `$` pickers and the prompt history
+- The prompt bar: the way back to a prompt of the user
 - The images of a draft and of a sent message
 - Dictation into the draft
 
@@ -23,7 +24,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `server/src/lib/live-text-lease.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-async-question.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-status-bar.spec.ts`, `ui/tests/e2e/chat-live-text.spec.ts`, `ui/tests/e2e/chat-rewind.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `server/src/lib/live-text-lease.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-async-question.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-status-bar.spec.ts`, `ui/tests/e2e/chat-live-text.spec.ts`, `ui/tests/e2e/chat-rewind.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`, `ui/tests/e2e/chat-prompt-nav.spec.ts`
 
 ## View Setting
 
@@ -159,8 +160,20 @@ A reply of Claude is on the screen while it is written. It is below the last ite
 The scroller is a reversed column (`flex-direction: column-reverse`) with one child that holds the items in normal order. The browser then holds the bottom, and an older page added at the top moves nothing.
 
 - **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". A tap on it, or a scroll to the bottom, ends the freeze.
-- **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only taps write it: the pill, and a disclosure (a tool row, a folded prompt), whose top stays where it is while it opens downward, also when that is below the visible area.
+- **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only taps write it: the pill, a [jump to a prompt](#prompt-bar), and a disclosure (a tool row, a folded prompt), whose top stays where it is while it opens downward, also when that is below the visible area.
 - **The foot row of the composer has a constant height.** It shows a problem of the session (`Starting…`, `Reconnecting…`, `Crashed`), a suggested reply or a take, Stop, the mic and Send. A row that comes and goes would move the text that the user reads.
+
+## Prompt bar
+
+One line above the messages (`PromptBar`) has the prompt of the user that the visible text answers, a button for the previous and one for the next prompt, and, on a tap on its text, the list of all prompts. It is the same on a phone and a desktop. It is not there without a prompt, and not while the keyboard of a phone is open.
+
+- **Only prompts of the user**: the items of kind `user` that are not of a left branch. The first prompt of an agent that another one started is of that kind too.
+- **Previous** goes to the last prompt that starts above the visible text: in an answer, the prompt of that answer. **Next** goes to the next one, and after the newest to the end of the list. After a jump, both count from the prompt where it went (`around`): one on the last screen cannot reach the top.
+- **The place.** The prompt is at the top. If it is so tall that its answer starts below the middle, that start is at the middle (`landingShift`).
+- **What is not loaded.** While the list is open, and after "previous" with no older prompt loaded, older pages are read with `large=1`: up to 1000 items or 64 MB each, until all is there, the list closes or the prompt is found. Between two of them the new items are read, so replies go on. A 461 MB log has 9 such pages. A bar with no prompt loaded says "Your prompts". A scroll drops a jump that waits.
+- **New output does not move the reader.** A jump freezes the tail, also at the bottom, where only the pill or "next" ends that.
+- **Rows have their real height from the target of a jump to the end** (`laidFrom`), until the tail goes on. A row that was never drawn has a placeholder height. Without this a jump over many rows ends thousands of pixels away, and the text moves while the user reads on. Rows above the target grow upward and move nothing.
+- **One write of `scrollTop` for each tap**, at once or when its page is there.
 
 ## Composer
 

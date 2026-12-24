@@ -2,7 +2,7 @@
 //
 // ChatView over a stubbed API: what the user can do in each session status, and the
 // life of a sent message. Scroll behaviour needs a layout engine: see the e2e spec.
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSession } from '../../types'
 import { ApiError } from '../../lib/apiError'
@@ -59,6 +59,8 @@ function mount(fields: Partial<AgentSession> = {}, props: Partial<ChatViewProps>
 
 const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
 const input = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' })
+/** Not the bar above them, which has the text of a prompt too. */
+const messages = () => within(screen.getByTestId('chat-scroller'))
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
 /** The foot row of the composer. The last row of the messages is a status too. */
 const footRow = () => screen.getAllByRole('status').at(-1)!.textContent
@@ -298,7 +300,7 @@ describe('sending', () => {
     type('next')
     log = { ...log, items: [...log.items, user(10, 'continue')], end: 20 }
     await tick(1000)
-    expect(screen.getAllByText('continue')).toHaveLength(1)
+    expect(messages().getAllByText('continue')).toHaveLength(1)
     enter()
     expect(button('Send').disabled).toBe(true)
     expect(api.sendToSession).toHaveBeenCalledTimes(1)
@@ -446,7 +448,7 @@ describe('a message that waits its turn', () => {
     render(<later.ChatView session={session()} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {} }} />)
     await tick()
     expect(screen.queryByTestId('chat-sent')).toBeNull()
-    expect(screen.getByText('newest')).toBeTruthy()
+    expect(messages().getByText('newest')).toBeTruthy()
     expect(localStorage.getItem('yaco-chat-sent:a-1')).toBeNull()
   })
 
@@ -484,7 +486,7 @@ describe('a message that waits its turn', () => {
     expect(screen.queryByText(/^Working/)).toBeNull()
     log = { ...log, items: [...log.items, user(10, 'write a poem'), item(12, INFO), item(14, TURN_END)], end: 20 } // Logged after the Stop.
     await tick(4000)
-    expect(screen.getByText('write a poem')).toBeTruthy()
+    expect(messages().getByText('write a poem')).toBeTruthy()
     expect(screen.queryByText(/^Working/)).toBeNull()
     update({ status: 'processing', statusEnteredAt: 't1' })
     expect(screen.getByText(/^Working/)).toBeTruthy()
@@ -612,12 +614,12 @@ describe('a chat that opens again', () => {
     const release = holdReads()
     mount({}, { focused: true })
     expect(screen.queryByText('Loading chat…')).toBeNull()
-    expect(screen.getByText('hello')).toBeTruthy()
+    expect(messages().getByText('hello')).toBeTruthy()
     expect(document.activeElement).toBe(input())
     await release()
     expect(api.fetchChatPage.mock.lastCall![1]).toEqual({ after: 10 })
-    expect(screen.getByText('hello')).toBeTruthy()
-    expect(screen.getByText('newer')).toBeTruthy()
+    expect(messages().getByText('hello')).toBeTruthy()
+    expect(messages().getByText('newer')).toBeTruthy()
   })
   it('shows only the new log after a /clear', async () => {
     await visit()
@@ -625,7 +627,7 @@ describe('a chat that opens again', () => {
     mount()
     await tick()
     expect(screen.queryByText('hello')).toBeNull()
-    expect(screen.getByText('fresh start')).toBeTruthy()
+    expect(messages().getByText('fresh start')).toBeTruthy()
   })
   it('keeps the old page on screen until the new log is read, also when an older page is asked for first', async () => {
     log = { items: [user(500, 'hello')], start: 500, end: 510, logId: 'log' }
@@ -641,13 +643,13 @@ describe('a chat that opens again', () => {
     act(() => nearStart(true))
     await tick()
     expect(api.fetchChatPage.mock.calls.some(([, cursor]) => cursor && 'before' in cursor)).toBe(true)
-    expect(screen.getByText('hello')).toBeTruthy()
+    expect(messages().getByText('hello')).toBeTruthy()
     expect(input().disabled).toBe(false)
     act(() => nearStart(false))
     release()
     await tick()
     expect(screen.queryByText('hello')).toBeNull()
-    expect(screen.getByText('fresh start')).toBeTruthy()
+    expect(messages().getByText('fresh start')).toBeTruthy()
   })
   it('takes no message from the time that it finds another log until it has read that one', async () => {
     log = { items: [user(500, 'hello')], start: 500, end: 510, logId: 'log' }
@@ -899,7 +901,7 @@ describe('polling', () => {
     log = { ...log, items: [...log.items, user(10, 'from the terminal')], end: 20 }
     signal('a-1')
     await tick()
-    expect(screen.getByText('from the terminal')).toBeTruthy()
+    expect(messages().getByText('from the terminal')).toBeTruthy()
     expect(api.fetchChatPage).toHaveBeenCalledTimes(1)
     await tick(3999)
     expect(api.fetchChatPage).toHaveBeenCalledTimes(1)
@@ -925,7 +927,7 @@ describe('polling', () => {
     answer()
     await tick()
     await tick()
-    expect(screen.getByText('just missed')).toBeTruthy()
+    expect(messages().getByText('just missed')).toBeTruthy()
     expect(api.fetchChatPage).toHaveBeenCalledTimes(2)
   })
   it('signals do not shorten the wait after a failed read', async () => {
@@ -961,7 +963,7 @@ describe('polling', () => {
       log = { ...log, items: [...log.items, user(50 + 10 * n, `new ${n}`)], end: 60 + 10 * n }
       signal('a-1')
       await tick(1000)
-      expect(screen.getByText(`new ${n}`)).toBeTruthy()
+      expect(messages().getByText(`new ${n}`)).toBeTruthy()
       expect(footRow()).toBe('Reconnecting…')
     }
     expect(tries).toBe(1)
@@ -988,7 +990,7 @@ describe('polling', () => {
     await tick()
     api.fetchChatPage.mockRejectedValueOnce(new Error('offline'))
     await tick(4000)
-    expect(screen.getByText('hello')).toBeTruthy()
+    expect(messages().getByText('hello')).toBeTruthy()
     expect(footRow()).toBe('Reconnecting…')
     await tick(4000)
     expect(footRow()).toBe('')
@@ -1002,11 +1004,11 @@ describe('polling', () => {
     act(() => nearStart(true))
     log = { ...log, items: [...log.items, user(60, 'newest')], end: 70 }
     await tick(4000)
-    expect(screen.getByText('newest')).toBeTruthy()
+    expect(messages().getByText('newest')).toBeTruthy()
     api.fetchChatPage.mockImplementation(servePage)
     log = { ...log, items: [user(0, 'oldest'), ...log.items] }
     await tick(4000)
-    expect(screen.getByText('oldest')).toBeTruthy()
+    expect(messages().getByText('oldest')).toBeTruthy()
   })
   it('draws a new log that reuses the offsets of the old one', async () => {
     mount()
@@ -1014,7 +1016,7 @@ describe('polling', () => {
     log = { items: [user(0, 'fresh start')], start: 0, end: 5, logId: 'next' }
     await tick(4000)
     expect(screen.queryByText('hello')).toBeNull()
-    expect(screen.getByText('fresh start')).toBeTruthy()
+    expect(messages().getByText('fresh start')).toBeTruthy()
   })
   it('an open call stays open when an older page extends its group', async () => {
     const call = (offset: number, id: string) => [

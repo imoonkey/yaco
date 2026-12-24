@@ -15,8 +15,11 @@ import { ImageStrip } from './ImageStrip'
 import type { LiveText } from './live'
 import { MarkdownText } from './MarkdownText'
 import { NoticeText } from './NoticeText'
+import { PromptBar } from './PromptBar'
+import { isPrompt } from './promptNav'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { isCommand, lastFolder, openQuestion, openTurnStart, textAboveChoices, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
+import { isCommand, lastFolder, liveItems, openQuestion, openTurnStart, textAboveChoices, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
+import { usePromptNav } from './usePromptNav'
 import { UserText } from './UserText'
 import { WorkingLine, type Work } from './WorkingLine'
 
@@ -45,6 +48,8 @@ export interface MessageListProps {
   onOpenFile: (file: FileRef) => void
   /** The start of what is loaded is near: older pages are wanted while this holds. */
   onNearStart: (near: boolean) => void
+  /** The user looks for a prompt that is not loaded: much of the log is wanted. */
+  onWantAll: (want: boolean) => void
   onDismiss: (id: number) => void
   /** Sends the answer to a question. Null while no message can go out. */
   onAnswer: ((text: string) => void) | null
@@ -52,7 +57,7 @@ export interface MessageListProps {
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of
  *  one content. */
-export function MessageList({ handle, page, sent, preview, busy, turnOpen, work, running, place, onOpenFile, onNearStart, onDismiss, onAnswer }: MessageListProps) {
+export function MessageList({ handle, page, sent, preview, busy, turnOpen, work, running, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const [frozen, setFrozen] = useState<FrozenTail | null>(null)
@@ -77,7 +82,16 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
   }), [])
   const disclosures: Disclosures = useMemo(() => ({ open: openRows, set: setRows }), [openRows, setRows])
 
+  const prompts = useMemo(() => liveItems(page.items).filter(isPrompt), [page.items])
+  const nav = usePromptNav({
+    scrollerRef, items: tail.items, hasOlder, onWantAll,
+    freezeAt: key => flushSync(() => setFrozen(held => (
+      { end: page.end, sent, preview, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity) }
+    ))),
+  })
+
   const onScroll = () => {
+    if (nav.onScroll()) return // A jump to the last screen stays frozen at the bottom.
     const atBottom = scrollerRef.current!.scrollTop > -BOTTOM_PX
     if (atBottom === !frozen) return
     setFrozen(atBottom ? null : { end: page.end, sent, preview })
@@ -86,6 +100,12 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
   const jumpToEnd = () => {
     flushSync(() => setFrozen(null))
     scrollerRef.current!.scrollTop = 0
+  }
+
+  const goNext = () => {
+    const next = nav.findNext()
+    if (next === undefined) jumpToEnd()
+    else nav.jumpTo(next)
   }
 
   useEffect(() => {
@@ -102,6 +122,13 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
   }, [hasOlder, onNearStart])
 
   return (
+    <>
+    {(prompts.length > 0 || hasOlder) && (
+      <PromptBar
+        prompts={prompts} current={nav.current} hasOlder={hasOlder} open={nav.listOpen} onOpenChange={nav.setListOpen} onChoose={nav.jumpTo}
+        onPrevious={nav.canGoPrevious ? nav.goPrevious : null} onNext={frozen ? goNext : null} waiting={nav.waiting}
+      />
+    )}
     <div className="relative flex-1 min-h-0">
       <div
         ref={scrollerRef}
@@ -120,7 +147,12 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
             </div>
           )}
           {blocks.map(block => (
-            <div key={block.key} className="chat-block" data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}>
+            <div
+              key={block.key} className="chat-block"
+              data-prompt={block.kind === 'message' && isPrompt(block.item) ? block.key : undefined}
+              data-laid={(frozen?.laidFrom !== undefined && Number.parseInt(block.key, 10) >= frozen.laidFrom) || undefined}
+              data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}
+            >
               {block.kind === 'tools'
                 ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
                 // A form for several questions has all of the text.
@@ -162,6 +194,7 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
         </button>
       )}
     </div>
+    </>
   )
 }
 
