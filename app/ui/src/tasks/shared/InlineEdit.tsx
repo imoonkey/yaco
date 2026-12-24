@@ -111,6 +111,7 @@ export function InlineEdit({
   }, [edit, value, onSave])
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key === 'Escape') { e.stopPropagation(); cancel() }
     if (e.key === 'Enter' && type !== 'textarea') { e.preventDefault(); save() }
     if (e.key === 'Enter' && e.metaKey && type === 'textarea') { e.preventDefault(); save() }

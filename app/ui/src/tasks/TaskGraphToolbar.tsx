@@ -209,7 +209,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
           placeholder="Search tasks..."
           value={searchQuery}
           onChange={e => onSearchChange(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') onSearchSubmit(); if (e.key === 'Escape') searchRef.current?.blur() }}
+          onKeyDown={e => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') onSearchSubmit(); if (e.key === 'Escape') searchRef.current?.blur() }}
           className="h-6 px-2 rounded text-ui-sm outline-none focus:border-[var(--sol-focus-border)]"
           style={{
             width: isMobile ? 100 : 160,

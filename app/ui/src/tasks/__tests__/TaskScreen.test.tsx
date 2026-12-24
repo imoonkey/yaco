@@ -248,3 +248,19 @@ it('the state of a group is not a menu, because the server refuses to set it', a
   fireEvent.click(inPanel().getByTitle('The state of a group follows its tasks'))
   expect(inPanel().queryByText('Blocked')).toBeNull()
 })
+
+it('Enter and Escape of an input method do not end an edit or start the search', async () => {
+  await open()
+  fireEvent.doubleClick(row('a-2')!)
+  fireEvent.click(inPanel().getByText('Alpha two'))
+  const input = panel()!.querySelector('input')!
+  fireEvent.change(input, { target: { value: 'ni' } })
+  for (const key of ['Enter', 'Escape']) fireEvent.keyDown(input, { key, isComposing: true })
+  expect(patches).toEqual([])
+  expect(panel()!.querySelector('input')!.value).toBe('ni')
+
+  const search = screen.getByPlaceholderText('Search tasks...')
+  fireEvent.change(search, { target: { value: 'needle' } })
+  fireEvent.keyDown(search, { key: 'Enter', isComposing: true })
+  expect(selected()).toBe('a-2')
+})
