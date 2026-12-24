@@ -10,14 +10,14 @@
  *  The absolute path, not a boolean, because `doctor` reports it. It starts no
  *  `which`: some Linux installations do not have that command.
  */
-import { statSync } from "node:fs";
+import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
 
-/** A file that at least one of user, group and others can execute. */
+/** A file that this user can execute. */
 export function isExecutable(path: string): boolean {
   try {
-    const st = statSync(path);
-    return st.isFile() && (st.mode & 0o111) !== 0;
+    accessSync(path, constants.X_OK);
+    return statSync(path).isFile();
   } catch {
     return false;
   }

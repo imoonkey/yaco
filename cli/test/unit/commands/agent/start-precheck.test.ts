@@ -11,7 +11,7 @@
  *  assertion here a statement about this machine.
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -60,6 +60,13 @@ describe("which", () => {
     const bin = pathWith("claude");
     process.env["PATH"] = bin;
     expect(which("claude")).toBe(join(bin, "claude"));
+  });
+
+  it("passes over a file that this user cannot execute", () => {
+    const [locked, good] = [pathWith("claude"), pathWith("claude")];
+    chmodSync(join(locked, "claude"), 0o611);
+    process.env["PATH"] = `${locked}:${good}`;
+    expect(which("claude")).toBe(join(good, "claude"));
   });
 
   it("answers null for a name $PATH does not carry", () => {
