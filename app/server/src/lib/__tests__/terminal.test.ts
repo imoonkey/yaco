@@ -97,7 +97,7 @@ const {
   setShellSessionChangeCallback,
   startShellSession,
 } = await import('../terminal')
-import { PtyCapacityError, markDegraded, __resetForTests as resetPtyCapacity } from '../pty-capacity'
+import { PtyCapacityError, PTY_SOFT_LIMIT, sweep, __resetForTests as resetPtyCapacity } from '../pty-capacity'
 
 /** Fake node-pty handle whose `emit` reaches only the currently-subscribed
  *  listeners, like node-pty: output emitted while nobody is listening is dropped. */
@@ -464,7 +464,7 @@ describe('attachSession', () => {
   })
 
   it('rejects tmux attaches under pressure without calling pty.spawn', async () => {
-    markDegraded('test')
+    await sweep({ sampler: async () => PTY_SOFT_LIMIT })
 
     await expect(attachSession('worker', 80, 24)).rejects.toThrow(PtyCapacityError)
     expect(spawnMock).not.toHaveBeenCalled()
@@ -473,7 +473,7 @@ describe('attachSession', () => {
   it('reattaching to shell sessions uses the same pressure gate as other tmux attaches', async () => {
     const shellName = await startShellSession('/tmp/project', 'workflow', 'shell-p')
 
-    markDegraded('test')
+    await sweep({ sampler: async () => PTY_SOFT_LIMIT })
     spawnMock.mockClear()
 
     await expect(attachSession(shellName, 80, 24)).rejects.toThrow(PtyCapacityError)
