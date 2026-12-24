@@ -6,7 +6,7 @@ import { join, dirname, basename, sep } from 'path'
 import { GIT_COMMAND_TIMEOUT_MS } from '../lib/constants'
 import { gitReadOptions } from '../lib/gitReadOptions'
 import { fail } from '../lib/response'
-import { shareRunning } from '../lib/share-running'
+import { shareNext, type Runs } from '../lib/share-running'
 import { getColocatedRepos } from '../lib/colocatedRepos'
 import { withProject, type ProjectEnv } from '../middleware/project'
 
@@ -123,8 +123,9 @@ interface RefsResult {
   recentCommits: { hash: string; subject: string; date: string; author: string }[]
 }
 
-/** Coalesce concurrent identical /:project/status requests, keyed by effective project path. */
-const statusInflight = new Map<string, Promise<{ changes: GitChange[]; stale: boolean; noRepo?: boolean; stats?: { added: number; deleted: number } }>>()
+/** /:project/status by effective project path. A change can be the reason of a request, so
+ *  the answer comes from a run that started after it. */
+const statusRuns: Runs<Awaited<ReturnType<typeof resolveStatus>>> = new Map()
 
 const app = new Hono<ProjectEnv>()
 
@@ -241,7 +242,7 @@ async function resolveStatus(projectPath: string) {
 // GET /:project/status — aggregated git status (host + colocated repos)
 app.get('/:project/status', withProject, async (c) => {
   const proj = c.var.project
-  return c.json(await shareRunning(statusInflight, proj.path, () => resolveStatus(proj.path)))
+  return c.json(await shareNext(statusRuns, proj.path, () => resolveStatus(proj.path)))
 })
 
 // GET /:project/baseline?path=... — file content from HEAD for editor-buffer diffing
