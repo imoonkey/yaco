@@ -21,10 +21,10 @@ import { TerminalPanel, terminalPanelDef } from '../TerminalPanel'
 import { PanelInstanceProvider } from '../../panelInstance'
 import {
   WorkspaceEnvContext, WorkspaceSelectionContext,
-  WorkspaceDataContext, WorkspaceCommandsContext, WorkspaceVoiceContext,
+  WorkspaceDataContext, WorkspaceLayoutContext, WorkspaceCommandsContext, WorkspaceVoiceContext,
   DEFAULT_WORKSPACE_VOICE,
   type WorkspaceEnv, type WorkspaceSelection,
-  type WorkspaceData, type WorkspaceCommands,
+  type WorkspaceData, type WorkspaceLayoutContextValue, type WorkspaceCommands,
   type WorkspaceVoiceSurface, type InsertRequest,
 } from '../../context'
 
@@ -81,6 +81,7 @@ type MockOpts = {
   /** False for a hidden tab of a group. */
   visible?: boolean
   focusedPane?: { kind: string; instanceId: string; passive?: true }
+  activeGroupId?: string
   // terminalBindings[instanceId]; '' (default unbound when omitted) → placeholder.
   binding?: string
   sessions?: Array<{ name: string; provider: string }>
@@ -97,6 +98,7 @@ function panel(opts: MockOpts) {
     instanceId = 'terminal:2',
     visible = true,
     focusedPane = { kind: 'editor', instanceId: 'editor' },
+    activeGroupId = 'group:1',
     binding,
     sessions = [{ name: 'claude-1', provider: 'claude' }],
     isMobile = false,
@@ -116,7 +118,14 @@ function panel(opts: MockOpts) {
   const selection = {
     terminalBindings: bound ? { [instanceId]: bound } : {},
     focusedPane,
+    activeGroupId,
   } as unknown as WorkspaceSelection
+  const group = (id: string, tabs: object[]) => ({ basis: 1, node: { kind: 'tabs', id, tabs, activeTab: '' } })
+  const layout = {
+    panelLayout: { desktop: { kind: 'split', id: 'root', children: [
+      group('group:1', [{ kind: 'terminal', instanceId }]), group('group:empty', []),
+    ] } },
+  } as unknown as WorkspaceLayoutContextValue
   const data = { sessions: { projectSessions: sessions } } as unknown as WorkspaceData
   const commands = { closePane, focusPane, pinTab } as unknown as WorkspaceCommands
   const voice: WorkspaceVoiceSurface = { ...DEFAULT_WORKSPACE_VOICE, terminalSend, chat: chatVoice }
@@ -125,6 +134,7 @@ function panel(opts: MockOpts) {
     <WorkspaceEnvContext.Provider value={env}>
       <WorkspaceDataContext.Provider value={data}>
         <WorkspaceSelectionContext.Provider value={selection}>
+          <WorkspaceLayoutContext.Provider value={layout}>
           <WorkspaceCommandsContext.Provider value={commands}>
             <WorkspaceVoiceContext.Provider value={voice}>
               <PanelInstanceProvider value={{ type: 'terminal', instanceId, visible }}>
@@ -132,6 +142,7 @@ function panel(opts: MockOpts) {
               </PanelInstanceProvider>
             </WorkspaceVoiceContext.Provider>
           </WorkspaceCommandsContext.Provider>
+          </WorkspaceLayoutContext.Provider>
         </WorkspaceSelectionContext.Provider>
       </WorkspaceDataContext.Provider>
     </WorkspaceEnvContext.Provider>
@@ -360,6 +371,20 @@ describe('TerminalPanel — the terminal behind the chat', () => {
     expect(closePane).not.toHaveBeenCalled()
     expect(terminal()).toBeNull()
     expect(screen.getByTestId('mock-chat')).toBeTruthy()
+  })
+  it('takes no focus while an empty group is the active one', async () => {
+    const { update, instanceId } = renderTerminalPanel({
+      focusedPane: { kind: 'terminal', instanceId: 'terminal:2' }, activeGroupId: 'group:empty',
+    })
+    await screen.findByTestId('mock-terminal')
+    const takes = () => terminal()!.dataset.takesFocus
+    expect(takes()).toBe('false')
+    update({ focusedPane: { kind: 'editor', instanceId: 'editor' } })
+    expect(takes()).toBe('false')
+    update({ focusedPane: { kind: 'terminal', instanceId }, isMobile: true }) // A phone shows no groups.
+    expect(takes()).toBe('true')
+    update({ focusedPane: { kind: 'terminal', instanceId }, activeGroupId: 'group:1' })
+    expect(takes()).toBe('true')
   })
   it('takes the focus unless another terminal pane has it', async () => {
     const { update, instanceId } = renderTerminalPanel()

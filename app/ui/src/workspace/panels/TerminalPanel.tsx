@@ -34,11 +34,12 @@ import { useChatFiles } from '../../chat/useChatFiles'
 import { VoiceControl } from '../../components/VoiceControl'
 import { ProviderIcon } from '../../components/SessionIcons'
 import {
-  useWorkspaceEnv, useWorkspaceSelection,
+  useWorkspaceEnv, useWorkspaceSelection, useWorkspaceLayout,
   useWorkspaceDataContext, useWorkspaceCommands, useWorkspaceVoiceSurface,
   type InsertRequest,
 } from '../context'
 import { usePanelInstance } from '../panelInstance'
+import { tabsInGroup } from '../panelLayoutModel'
 import { PANEL_META } from '../panelMeta'
 import type { PanelDefinition } from '../panelRegistry'
 
@@ -59,6 +60,7 @@ function Placeholder({ children }: { children: string }) {
 export function TerminalPanel() {
   const env = useWorkspaceEnv()
   const selection = useWorkspaceSelection()
+  const { panelLayout } = useWorkspaceLayout()
   const data = useWorkspaceDataContext()
   const commands = useWorkspaceCommands()
   const voice = useWorkspaceVoiceSurface()
@@ -110,11 +112,13 @@ export function TerminalPanel() {
 
   if (!bound) return <Placeholder>Select a session to attach terminal</Placeholder>
 
-  const { focusedPane } = selection
-  const focused = focusedPane.kind === 'terminal' && focusedPane.instanceId === instanceId
+  const { focusedPane, activeGroupId } = selection
+  // The user can choose an empty group while this pane still mounts, as after a split.
+  const emptyGroupActive = !isMobile && tabsInGroup(panelLayout.desktop, activeGroupId).length === 0
+  const focused = !emptyGroupActive && focusedPane.kind === 'terminal' && focusedPane.instanceId === instanceId
   // A pane also becomes visible with no act of the user: the tab before it closes when
   // its session ends (`passive`). A session shortcut leaves the workspace focus on `session`.
-  const takesFocus = focusedPane.kind === 'terminal' && !focused ? false
+  const takesFocus = emptyGroupActive || (focusedPane.kind === 'terminal' && !focused) ? false
     : !focusedPane.passive && (focused || focusedPane.kind === 'session') ? true : 'unless-typing'
 
   return (
