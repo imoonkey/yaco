@@ -23,6 +23,7 @@ interface ListOpts {
   repo?: string | boolean;
   workset?: TaskWorksetFilter;
   state?: State;
+  grep?: string;
 }
 
 export async function runList(opts: ListOpts): Promise<Result<unknown>> {
@@ -33,15 +34,24 @@ export async function runList(opts: ListOpts): Promise<Result<unknown>> {
   });
   if (isErr(result)) return result;
 
-  const { tasks, tasksPath, hint } = result.value;
+  const { tasksPath, hint } = result.value;
+  const tasks = opts.grep === undefined ? result.value.tasks : withText(result.value.tasks, opts.grep);
   const workset = opts.workset ?? DEFAULT_WORKSET;
-  const wanted = opts.state ? `${opts.state} tasks in ${workset} workset` : `${workset} tasks`;
+  const inWorkset = opts.state ? `${opts.state} tasks in ${workset} workset` : `${workset} tasks`;
+  const wanted = opts.grep === undefined ? inWorkset : `${inWorkset} with ${JSON.stringify(opts.grep)}`;
   return dual(
     opts.json,
-    result.value,
+    { ...result.value, tasks },
     () => renderText(tasks) || `(no ${wanted} in ${tasksPath})\n${hint ? `${hint}\n` : ""}`,
   );
 }
+
+/** Upper and lower case are the same, and so is each white space. */
+const plain = (text = ""): string => text.replace(/\s+/g, " ").toLowerCase();
+
+const withText = (tasks: TaskGraph, text: string): TaskGraph =>
+  Object.fromEntries(Object.entries(tasks).filter(([, { title, description }]) =>
+    [title, description].some((field) => plain(field).includes(plain(text)))));
 
 /** Empty when there are no tasks. */
 function renderText(tasks: TaskGraph): string {
