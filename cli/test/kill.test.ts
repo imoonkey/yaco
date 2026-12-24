@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -47,6 +47,7 @@ describe("kill", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "yaco-kill-"));
     vi.stubEnv("YACO_HOME", home);
+    vi.stubEnv("HOME", home);
     tmux.aliveResult = () => true;
     tmux.killCalled = false;
   });
@@ -64,6 +65,23 @@ describe("kill", () => {
     kill(handle);
 
     expect(tmux.killCalled).toBe(true);
+    expect(readState(handle)).toBeNull();
+  });
+
+  it("ends the background job that Claude moved the conversation to", () => {
+    const handle = `${testPrefix}-job`;
+    const bin = join(home, "bin");
+    const claude = join(home, ".claude");
+    for (const dir of [bin, join(claude, "sessions"), join(claude, "jobs", "a7d56152")]) mkdirSync(dir, { recursive: true });
+    writeFileSync(join(bin, "claude"), `#!/bin/bash\necho "$@" >> "${home}/calls"\n`, { mode: 0o755 });
+    writeFileSync(join(claude, "sessions", "12345.json"), JSON.stringify({ pid: 12345, sessionId: "sess-1", parkedJobId: "a7d56152" }));
+    writeFileSync(join(claude, "jobs", "a7d56152", "state.json"), JSON.stringify({ resumeSessionId: "a7d56152-0000-4000-8000-000000000002" }));
+    vi.stubEnv("PATH", `${bin}:${process.env["PATH"]}`);
+    writeState(makeState(handle));
+
+    kill(handle);
+
+    expect(readFileSync(join(home, "calls"), "utf-8")).toBe("stop a7d56152\n");
     expect(readState(handle)).toBeNull();
   });
 
