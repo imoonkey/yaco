@@ -154,8 +154,8 @@ const DIRTY_REUSE_FACTOR = 9
 /** From the end of the batch. */
 const DIRTY_MAX_AGE_MS = 60_000
 
-/** Dirty flags of `paths`, in order. A worktree that git cannot read is clean here
- *  and is read again by the next caller. */
+/** Dirty flags of `paths`, in order. A worktree that git cannot read is clean here, and
+ *  is reused like the others: many reads that time out must not start again each time. */
 async function dirtyFlags(paths: string[]): Promise<boolean[]> {
   const start = Date.now()
   for (const [path, read] of dirtyReads) if (read.until <= start) dirtyReads.delete(path)
@@ -170,10 +170,10 @@ async function dirtyFlags(paths: string[]): Promise<boolean[]> {
     batch.push(read)
     return read.dirty
   })
-  const flags = await Promise.all(batch.map(read => read.dirty))
+  await Promise.all(batch.map(read => read.dirty))
   const reuseMs = Math.min(gitMs / GIT_CONCURRENCY * DIRTY_REUSE_FACTOR, DIRTY_MAX_AGE_MS)
   const until = Date.now() + reuseMs
-  batch.forEach((read, i) => { read.until = flags[i] === null ? 0 : until })
+  for (const read of batch) read.until = until
   return (await Promise.all(reads)).map(dirty => dirty ?? false)
 }
 

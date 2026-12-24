@@ -446,18 +446,21 @@ describe('worktreeStatuses', () => {
   })
 
   it.each([
-    ['a poll each 60 s, batch of 50 s', 500, 60_000],
-    ['a poll each 60 s, batch of 150 s', 1_500, 60_000],
-    ['a request at each limit, batch of 50 s', 500, 30_000],
-    ['a request at each limit, batch of 150 s', 1_500, 30_000],
-  ])('answers a page that drops each request after 30 s from one batch: %s', async (name, spawnMs, everyMs) => {
+    ['a poll each 60 s, batch of 50 s', 400, 500, 60_000],
+    ['a poll each 60 s, batch of 150 s', 400, 1_500, 60_000],
+    ['a request at each limit, batch of 50 s', 400, 500, 30_000],
+    ['a request at each limit, batch of 150 s', 400, 1_500, 30_000],
+    ['a poll each 60 s, each git status times out', 40, 5_000, 60_000],
+    ['a request at each limit, each git status times out', 40, 5_000, 30_000],
+  ])('answers a page that drops each request after 30 s from one batch: %s', async (name, count, spawnMs, everyMs) => {
     const root = `/${name}`
-    const worktrees = many(root, 400)
+    const worktrees = many(root, count)
     execFileMock.mockImplementation((_cmd: string, args: string[], opts: { cwd: string }, cb: Function) => {
       if (args[0] === 'status') statusReads.push(opts.cwd)
       const out = args[0] === 'worktree' ? worktrees.map(w => `worktree ${w.path}\nbranch refs/heads/${w.branch}\n\n`)
         : args[0] === 'for-each-ref' ? worktrees.map(w => `refs/heads/${w.branch} 0 0\n`) : []
-      setTimeout(() => cb(null, out.join(''), ''), args[0] === 'status' ? spawnMs : 20)
+      const error = args[0] === 'status' && spawnMs >= 5_000 ? new Error('timeout') : null
+      setTimeout(() => cb(error, out.join(''), ''), args[0] === 'status' ? spawnMs : 20)
     })
     let answeredInTime = 0
     let requests = 0
@@ -468,9 +471,9 @@ describe('worktreeStatuses', () => {
       })
       await vi.advanceTimersByTimeAsync(everyMs)
     }
-    expect(answeredInTime).toBe(400)
+    expect(answeredInTime).toBe(count)
     expect(requests).toBeGreaterThan(1)
-    expect(statusReads).toHaveLength(400)
+    expect(statusReads).toHaveLength(count)
   })
 
   it('does not count the wait behind another repo', async () => {
@@ -481,19 +484,20 @@ describe('worktreeStatuses', () => {
     expect(statusReads.filter(cwd => cwd.startsWith('/small'))).toHaveLength(2)
   })
 
-  it('does not keep the flag of a failed read', async () => {
-    const worktrees = many('/fail', 1)
+  it('reads a worktree again some seconds after one failure', async () => {
+    const worktrees = many('/once', 1)
     execFileMock.mockImplementation((_cmd: string, _args: string[], _opts: unknown, cb: Function) => {
       setTimeout(() => cb(new Error('timeout')), 5_000)
     })
-    const failed = worktreeStatuses('/fail', worktrees)
+    const failed = worktreeStatuses('/once', worktrees)
     await vi.advanceTimersByTimeAsync(10_000)
     expect((await failed)[0].dirty).toBe(false)
 
+    await vi.advanceTimersByTimeAsync(12_000)
     execFileMock.mockImplementation((_cmd: string, args: string[], _opts: unknown, cb: Function) => {
       cb(null, args[0] === 'status' ? ' M f\n' : '', '')
     })
-    expect((await worktreeStatuses('/fail', worktrees))[0].dirty).toBe(true)
+    expect((await worktreeStatuses('/once', worktrees))[0].dirty).toBe(true)
   })
 
   it('reads a worktree again soon when its batch was quick, and a new one at once', async () => {
