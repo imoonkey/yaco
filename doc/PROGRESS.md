@@ -1,3 +1,8 @@
+## 2026-12-24: Closed terminals leave no PTY open on macOS
+
+- Each terminal left descriptors open in the server. After about 470 closed, reloaded or reconnected terminals, the server refused new ones until a restart.
+- -> See: [libs.md](main/app/backend/libs.md#pty-spawnts)
+
 ## 2026-12-24: The app answers only to names that it knows, and cleans the HTML of a file
 
 - **Action:** at a name that is not `localhost`, `*.local` or an IP address, the app answers 403 until the name is in `YACO_ALLOWED_HOSTNAMES`. Before, the page opened there, but without terminals.
