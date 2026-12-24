@@ -129,8 +129,8 @@ server through `--conditions=development`. Without that condition plain Node tak
 ## Continuous integration
 
 [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on pushes to `main`
-and on every pull request, but not for a change that touches only `doc/`. Three
-`ubuntu-latest` jobs run at the same time, Linux only:
+and on every pull request, also for a change of docs only: a cli test checks the links
+of all tracked docs. Three `ubuntu-latest` jobs run at the same time, Linux only:
 
 | Job | Step | Command |
 |-----|------|---------|
