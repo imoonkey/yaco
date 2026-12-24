@@ -1,18 +1,6 @@
-/** Tasks-file lock — a `<tasks-file>.lock.d` directory that holds one owner file.
- *
- *  The name of the owner file is unique for each acquisition, and the directory
- *  arrives by rename with that file in it. Three properties follow:
- *    - a rename succeeds only over a missing or an empty directory, so one of
- *      many writers gets the lock, and it never exists without its owner;
- *    - to reclaim a lock is to delete the owner file that was read. A writer that
- *      is late finds that name gone, and cannot hurt the lock that replaced it;
- *    - a release deletes only the file of its own owner.
- *
- *  A local stale lock (same hostname, and its PID is dead or, on Linux, belongs to
- *  a newer process) is reclaimed silently. Cross-host
- *  locks are NEVER auto-broken — manual `rm -rf <tasks-file>.lock.d` is the
- *  escape hatch.
- */
+/** The directory arrives by rename with its owner file in it, so a lock never exists without an
+ * owner. The file name is unique, so a late reclaim or release cannot hurt the next lock. A lock
+ * of another host is never broken. -> See: doc/main/cli/task.md */
 
 import {
   mkdirSync,
@@ -37,7 +25,6 @@ export interface LockOwner {
   hostname: string;
   startedAt: string;
   command: string;
-  /** `processStart(pid)`, where the platform gives it. */
   processStart?: string;
 }
 
@@ -45,9 +32,7 @@ export interface AcquireOptions {
   timeoutMs?: number;
   pollMs?: number;
   command?: string;
-  /** Override hostname for testing — defaults to os.hostname(). */
   hostname?: string;
-  /** Override pid for testing — defaults to process.pid. */
   pid?: number;
 }
 
@@ -57,13 +42,8 @@ export interface LockHandle {
   owner: LockOwner;
 }
 
-/** Acquire the lock for `tasksPath`: yields the time to wait before each next
- *  attempt and returns once the lock dir is owned by this process; throws
- *  CliError(LOCK, ...) if the timeout expires while another live owner holds it. */
 function* lockAttempts(tasksPath: string, opts: AcquireOptions): Generator<number, LockHandle, void> {
   const lockPath = lockPathFor(tasksPath);
-  // The tasks-file dir is also the lock-file dir — make sure it exists so
-  // the very first mutation on a fresh repo can succeed.
   mkdirSync(dirname(lockPath), { recursive: true });
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TASK_LOCK_TIMEOUT_MS;
   const pollMs = opts.pollMs ?? 50;
@@ -77,7 +57,6 @@ function* lockAttempts(tasksPath: string, opts: AcquireOptions): Generator<numbe
   };
   const deadline = Date.now() + timeoutMs;
 
-  // First attempt is immediate; subsequent attempts back off by pollMs.
   while (true) {
     let held = readOwnerFile(lockPath);
     if (held?.owner && canReclaim(held.owner, owner.hostname)) {
@@ -109,7 +88,6 @@ export async function acquireLock(tasksPath: string, opts: AcquireOptions = {}):
   return step.value;
 }
 
-/** `withLock` for a caller that is synchronous from start to end. */
 export function withLockSync<T>(tasksPath: string, fn: () => T, opts: AcquireOptions = {}): T {
   const attempts = lockAttempts(tasksPath, opts);
   let step = attempts.next();
@@ -124,8 +102,6 @@ export function withLockSync<T>(tasksPath: string, fn: () => T, opts: AcquireOpt
   }
 }
 
-/** Sync-friendly release: delete the owner file `file`, then the empty directory.
- *  Safe to call twice, because no other owner has a file of that name. */
 function makeHandle(lockPath: string, file: string, owner: LockOwner): LockHandle {
   return {
     path: lockPath,
@@ -141,7 +117,6 @@ function makeHandle(lockPath: string, file: string, owner: LockOwner): LockHandl
   };
 }
 
-/** Run `fn` while holding the lock; release in `finally`. */
 export async function withLock<T>(
   tasksPath: string,
   fn: () => T | Promise<T>,
@@ -159,8 +134,6 @@ export function lockPathFor(tasksPath: string): string {
   return `${tasksPath}.lock.d`;
 }
 
-/** Inspect the lock dir without taking it. Returns null if no lock,
- *  or a description used by `yaco task validate` for stale-lock surfacing. */
 export interface LockStatus {
   held: boolean;
   owner?: LockOwner;
@@ -209,10 +182,6 @@ export function describeLock(
   return { held: true, owner, ageMs, sameHost, pidAlive, reclaimable, notes };
 }
 
-// ----- internals --------------------------------------------------------
-
-/** Take a free lock: the path of the new owner file, or null when another writer
- *  was faster. */
 function tryTake(tasksPath: string, owner: LockOwner): string | null {
   const lockPath = lockPathFor(tasksPath);
   const id = uniqueName();
@@ -234,8 +203,7 @@ function tryTake(tasksPath: string, owner: LockOwner): string | null {
   }
 }
 
-/** The owner file in the lock directory, or null when the lock is free: the
- *  directory is missing or empty. `owner` is null when the file cannot be read. */
+/** null when the lock is free; `owner` is null when the file cannot be read. */
 function readOwnerFile(lockPath: string): { file: string; owner: LockOwner | null } | null {
   let name: string | undefined;
   try {
@@ -271,16 +239,15 @@ function canReclaim(owner: LockOwner, currentHost: string): boolean {
   return isOwnerAlive(owner) === false;
 }
 
-/** A PID that is alive can belong to a newer process: then its start time is different.
- *  Without both start times, the PID alone decides. */
+/** A live PID can belong to a newer process: then its start time is different. */
 export function isOwnerAlive({ pid, processStart: started }: Pick<LockOwner, "pid" | "processStart">): boolean | null {
   const alive = isPidAlive(pid);
   const current = alive && started ? processStart(pid) : undefined;
   return current !== undefined && current !== started ? false : alive;
 }
 
-/** The start time of a process, in clock ticks after boot. Linux only: elsewhere it
- *  costs a child process, and the session state takes a lock at each hook. */
+/** Linux only: elsewhere it costs a child process, and the session state takes a lock at each
+ * hook. */
 export function processStart(pid: number): string | undefined {
   try {
     const stat = readFileSync(`/proc/${pid}/stat`, "utf-8");
@@ -291,7 +258,7 @@ export function processStart(pid: number): string | undefined {
   }
 }
 
-/** True if pid exists, false if known-dead, null if unknown (permission). */
+/** null = unknown. */
 export function isPidAlive(pid: number): boolean | null {
   try {
     process.kill(pid, 0);
@@ -299,7 +266,7 @@ export function isPidAlive(pid: number): boolean | null {
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === "ESRCH") return false;
-    if (code === "EPERM") return true; // can't signal, but it does exist
+    if (code === "EPERM") return true; // it exists, but is not ours
     return null;
   }
 }

@@ -1,16 +1,3 @@
-/** Wires the pure `AttentionEngine` to real filesystem readers + the SSE push.
- *
- *  Keeps the engine class free of fs/CLI concerns (so its unit tests inject
- *  fakes) while this module owns the concrete readers:
- *   - sessions: `readAllSessionsFromStateFiles` — direct state-file HOT read
- *     (carries crashed/statusEnteredAt/exitCode/spawnedBy), NOT the CLI-spawning
- *     reconcile path.
- *   - tasks: per loaded project, `loadTaskStore(join(path, TASKS_DIR))`, reused for a
- *     few seconds.
- *   - pins: `getAllPinnedSessions()`.
- *   - watermarks: `getUnreadWatermarks()`.
- */
-
 import { join } from 'path'
 import { TASKS_DIR } from 'yaco-cli/core/paths'
 import { loadTaskStore } from 'yaco-cli/core/task'
@@ -25,7 +12,6 @@ import { appendEvent, readEvents } from './eventsLog'
 import { AttentionEngine, collectEvents } from './attention-engine'
 import { projectAttention, type AttentionSnapshot, type LiveSession, type LiveTask } from './attention-projection'
 
-/** Normalize a task's bound agents to the canonical `string[]` (spec §8). */
 function normalizeAgents(raw: unknown): string[] {
   if (Array.isArray(raw)) return raw.filter((a): a is string => typeof a === 'string')
   if (typeof raw === 'string' && raw) return [raw]
@@ -43,16 +29,12 @@ async function loadLiveTasks(): Promise<LiveTask[]> {
     try {
       store = await loadTaskStore(tasksPath)
     } catch {
-      continue // missing/invalid task store — skip this project
+      continue
     }
     for (const [id, task] of Object.entries(store.tasks)) {
-      // Archived tasks are historical and must not mint new live edges on boot.
+      // An archived task must not give a new event at the start.
       if (task.workset === 'archive') continue
 
-      // Carry every live-workset task; the projector decides which states become ACT/REVIEW
-      // (only `blocked` → ACT, `done` → REVIEW). `ready`/`running`/`cancelled`
-      // are inert there but cheap to pass through.
-      // Line-2 for a task row: its title (or id when untitled/blank), clamped.
       const titleNotice = typeof task.title === 'string' ? clampNotice(task.title) : ''
       out.push({
         project: project.name,
@@ -67,16 +49,15 @@ async function loadLiveTasks(): Promise<LiveTask[]> {
   return out
 }
 
-/** For this long one read of the task files serves each pass. A signal of the watcher drops
- *  it at once. A change without a signal, as behind a link, shows at the first pass after
- *  this time, which can be the safety tick. */
+/** A signal of the watcher ends it at once. A change without a signal, as behind a link, shows at
+ * the first pass after this time. */
 const TASKS_REUSE_MS = 5_000
 /** The watcher drops a change of a file within 50 ms of the one before. */
 const TASKS_REREAD_MS = 100
 let tasksRead: { tasks: Promise<LiveTask[]>; until: number } | null = null
 let tasksReread: ReturnType<typeof setTimeout> | undefined
 
-/** The live tasks of all projects, shared between the passes: do not change them. */
+/** Shared between the passes: do not change them. */
 function readTasks(): Promise<LiveTask[]> {
   if (tasksRead && Date.now() < tasksRead.until) return tasksRead.tasks
   const read = { tasks: loadLiveTasks(), until: Date.now() + TASKS_REUSE_MS }
@@ -116,12 +97,6 @@ async function readPins(): Promise<Record<string, Set<string>>> {
   return Object.fromEntries([...await getAllPinnedSessions()].map(([project, names]) => [project, new Set(names)]))
 }
 
-/** Gather the global projection inputs straight from the filesystem and project
- *  the CURRENT attention snapshot (spec §4.1). Reuses the SAME readers the engine
- *  is wired with (sessions/tasks/pins/watermarks) plus the durable per-project
- *  event log, then calls the pure `projectAttention` — no engine state, no SSE,
- *  no edge detection. The attention routes call this to serve a cold mount; the
- *  engine's `attention` SSE push keeps the client fresh afterward (spec §2.1). */
 export async function currentAttentionSnapshot(): Promise<AttentionSnapshot> {
   const [projects, sessions, tasks, pins, watermarks, dismissedActGen] = await Promise.all([
     listProjects(),
@@ -140,7 +115,6 @@ let engine: AttentionEngine | null = null
 
 export const pushQueue = new PushQueue(currentAttentionSnapshot, deliverPush)
 
-/** Construct + boot the singleton attention engine (called from startRuntime). */
 export async function startAttentionEngine(): Promise<void> {
   if (engine) return
   engine = new AttentionEngine({
@@ -176,18 +150,13 @@ export function stopAttentionEngine(): void {
   pushQueue.stop()
 }
 
-/** Triggers from the watchers / ui-state. A session or task trigger before the engine exists does nothing. */
 export function notifyAttentionSessionChange(): void { void engine?.recompute() }
-/** A task file or the list of projects changed. */
 export function notifyAttentionTaskChange(): void {
   rereadTasks()
   clearTimeout(tasksReread)
   tasksReread = setTimeout(rereadTasks, TASKS_REREAD_MS)
 }
 export function notifyAttentionPinChange(): void { pushUiStateChange() }
-/** Ack/clear advanced an unread watermark — recompute + push a fresh snapshot so
- *  the acting client (and every other) reflects the new read/clear state at once
- *  (F2). Called by the /ack and /clear routes after mergeUnreadWatermarks. */
 export function notifyAttentionWatermarkChange(): void { pushUiStateChange() }
 
 function pushUiStateChange(): void {

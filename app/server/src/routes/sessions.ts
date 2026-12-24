@@ -34,13 +34,10 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 const app = new Hono()
 
-/** GET / by project (or '' for all). A change can be the reason of a request, so the
- *  answer comes from a read that started after it. */
+/** A change can be the reason of a request, so the answer comes from a read that started after
+ * it. */
 const sessionRuns: Runs<unknown[]> = new Map()
 
-/** Drop cached session summaries so a rename or restart re-resolves labels.
- *  Also push an SSE 'sessions' refresh so every client repaints immediately rather
- *  than waiting on the 30s poll or the (debounce-prone) sessions-dir file watcher. */
 function signalSessionsChange(): void {
   invalidateSummaryCache()
   emitRefresh('sessions')
@@ -51,11 +48,7 @@ async function buildSessionsResponse(projectName: string | null): Promise<unknow
   const projects = await loadProjects()
   const shellSessions = await listShellSessions(projects)
 
-  // Read state files (always fresh — picks up new sessions immediately).
-  // This is a PURE read; it never mutates state. Stale state files (stuck at
-  // "processing" when hooks fail) are corrected out-of-band by the 60s session
-  // reconciler, which calls `yaco agent list --reconcile` — the CLI owns all
-  // GC and status-correction writes.
+  // Only a read. The reconcile loop corrects stale states.
   let agentSessions
   if (projectName) {
     const project = projects.find(item => item.name === projectName)
@@ -84,8 +77,6 @@ async function buildSessionsResponse(projectName: string | null): Promise<unknow
   return [...enriched, ...filteredShell.map(s => ({ ...s, summary: '' }))]
 }
 
-/** Gives the state of the agent session in the path: 400 for a name that is not valid, 404
- *  when it has no state. */
 const withState = createMiddleware<{ Variables: { state: AgentSessionState } }>(async (c, next) => {
   const handle = c.req.param('handle') ?? ''
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
@@ -121,7 +112,6 @@ app.post('/start', requireJson, async (c) => {
       return c.json({ name: shellName })
     }
 
-    // Idempotency preflight: if resuming, query CLI for live session with this sessionId
     if (resumeId) {
       const liveSessions = await queryAgentStatus(cwd)
       const existing = liveSessions.find(
@@ -138,8 +128,6 @@ app.post('/start', requireJson, async (c) => {
   }
 })
 
-/** Start a session that goes on with the work of this one, in the same folder. This one is
- *  only read. */
 app.post('/:handle/continue', requireJson, async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
@@ -160,7 +148,6 @@ app.post('/:handle/continue', requireJson, async (c) => {
   }
 })
 
-/** `{active, total}` for each project: all that the project list shows of the sessions. */
 app.get('/counts', async (c) => {
   const projects = await loadProjects()
   const shellSessions = await listShellSessions(projects)
@@ -182,8 +169,7 @@ app.get('/history', async (c) => {
 const TEXT_LINES_DEFAULT = 1000
 const TEXT_LINES_MAX = 10_000
 
-/** Pane text for copying out of the terminal where xterm selection is unusable
- *  (touch devices). Works for agent and shell sessions alike — both are tmux. */
+/** xterm has no usable selection on a touch device. */
 app.get('/:handle/text', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return c.json({ error: 'invalid session name' }, 400)
@@ -200,7 +186,7 @@ app.get('/:handle/text', async (c) => {
 const BAD_CURSOR = 'give at most one of before and after, as a byte offset; large=1 only with before'
 const SUBAGENT_STEPS_MAX = 50
 
-/** The page a chat request asks for: none is the newest, null is a bad request. */
+/** Undefined is the newest page, null a bad request. */
 function parseChatCursor({ before = [], after = [], large = [] }: Record<string, string[]>): ChatCursor | undefined | null {
   const [raw, ...others] = [...before, ...after]
   if (large.length > 0 && (large.join() !== '1' || before.length === 0)) return null
@@ -211,9 +197,7 @@ function parseChatCursor({ before = [], after = [], large = [] }: Record<string,
   return large.length > 0 ? { before: offset, large: true } : { before: offset }
 }
 
-/** One page of an agent session's chat, read from its provider log, and what the agent
- *  does right now. A read also keeps the watches on them alive, which signal what comes
- *  next. */
+/** A read also keeps the watches on the log and the turn alive. */
 app.get('/:handle/chat', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
@@ -235,7 +219,7 @@ app.get('/:handle/chat', async (c) => {
   return page.ok ? c.json({ ...page.value, live }) : fail(c, 500, page.message)
 })
 
-/** One page of the log of a subagent. No watch: only a chat that has it open polls it. */
+/** No watch: only a chat that has it open polls it. */
 app.get('/:handle/subagents/:agent/chat', withState, async (c) => {
   const cursor = parseChatCursor(c.req.queries())
   if (cursor === null) return fail(c, 400, BAD_CURSOR)
@@ -243,29 +227,25 @@ app.get('/:handle/subagents/:agent/chat', withState, async (c) => {
   return page.ok ? c.json({ ...page.value, live: null }) : fail(c, page.code === 'NOT_FOUND' ? 404 : 500, page.message)
 })
 
-/** The last step of each `agent`. One that is not known is absent. */
 app.get('/:handle/subagent-steps', withState, async (c) => {
   const agents = c.req.queries('agent') ?? []
   if (agents.length > SUBAGENT_STEPS_MAX) return fail(c, 400, `at most ${SUBAGENT_STEPS_MAX} agents`)
   return c.json(await readSubagentSteps(c.var.state, agents))
 })
 
-/** What a message to the agent can name: its skills and commands, and their tokens. */
 app.get('/:handle/composer', withState, async (c) => {
   const { state } = c.var
   const composer = await readComposer(state.provider, state.sessionPath)
   return composer ? c.json(composer) : fail(c, 404, `${state.provider} has no composer`)
 })
 
-/** The files and folders below the working directory of the session: the agent resolves
- *  a path in a message from there. */
+/** The agent resolves a path in a message from its working directory. */
 app.get('/:handle/files', withState, async (c) => {
   const { state } = c.var
   return c.json(await buildSearchIndex(state.sessionPath, false))
 })
 
-/** The answer to a send or a Stop that failed. A refusal (409) means that the terminal
- *  has a dialog or unsent text, or that another send is at work. */
+/** 409: the terminal has a dialog or unsent text, or another send is at work. */
 function failKeys(c: Context, e: unknown): Response {
   if (e instanceof YacoCommandError) {
     const isRefusal = e.code === 'CONFLICT' || e.code === 'LOCK'
@@ -284,8 +264,8 @@ app.post('/:handle/send', async (c) => {
   if (typeof text !== 'string' || (!text.trim() && names.length === 0)) return fail(c, 400, 'text required')
   const state = await readSessionState(handle)
   if (!state) return fail(c, 404, `no agent session named "${handle}"`)
-  // A send ends with Enter, and Enter accepts an open dialog. A `blocked` session has
-  // one, and a `starting` session can have one.
+  // A send ends with Enter, and Enter accepts an open dialog. A `starting` session can have one
+  // too.
   if (state.status !== 'idle' && state.status !== 'processing') {
     return fail(c, 409, `session is ${state.status}; answer it in its terminal`)
   }
@@ -299,8 +279,7 @@ app.post('/:handle/send', async (c) => {
   }
 })
 
-/** The reply that the TUI suggests in its empty input box, or null. It is only on the
- *  screen, so this costs one tmux process: ask for it seldom. */
+/** It costs one tmux process: ask for it seldom. */
 app.get('/:handle/suggestion', withState, async (c) => {
   const { state } = c.var
   if (state.status !== 'idle' || !suggestsReplies(state.provider)) return c.json({ text: null })
@@ -311,8 +290,7 @@ app.get('/:handle/suggestion', withState, async (c) => {
   }
 })
 
-/** What a `blocked` session asks, and whether Chat can answer it. The records of the hooks
- *  have the text and the screen says which one is open, so this costs one tmux process. */
+/** The hooks have the text, and only the screen says which one is open: one tmux process. */
 app.get('/:handle/prompt', withState, async (c) => {
   const { state } = c.var
   if (state.status !== 'blocked') return c.json({ prompt: null })
@@ -323,8 +301,8 @@ app.get('/:handle/prompt', withState, async (c) => {
   }
 })
 
-/** Answer that prompt. The CLI validates the answer and presses the keys. A 409 with
- *  `partial`, or a 500 with `unknown`, means that keys went out: only Terminal can tell. */
+/** A 409 with `partial`, or a 500 with `unknown`, means that keys went out: only Terminal can
+ * tell. */
 app.post('/:handle/answer', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
@@ -343,8 +321,7 @@ app.post('/:handle/answer', async (c) => {
 /** Time for the TUI to put a stopped prompt back into its input box. */
 const INPUT_RETURN_MS = 500
 
-/** True when the input box holds text after a Stop: a TUI can put a prompt that it
- *  did not start, or that waited, back there. */
+/** A TUI can put a prompt that it did not start, or that waited, back there. */
 async function inputHeldAfterStop(handle: string, provider: string): Promise<boolean> {
   await sleep(INPUT_RETURN_MS)
   try {
@@ -404,8 +381,8 @@ app.post('/:handle/close', async (c) => {
   const handle = c.req.param('handle')
   const { provider } = await c.req.json<{ provider?: string }>().catch(() => ({ provider: undefined }))
   try {
-    // An agent can run in a shell and end there. A kill of the agent leaves the shell of the
-    // user, so the row that the user saw must still be true.
+    // An agent can run in a shell and end there. A kill of the agent leaves the shell of the user,
+    // so the row that the user saw must still be true.
     const isAgent = await readSessionState(handle) !== null
     if (provider !== undefined && (provider !== 'shell') !== isAgent) {
       return c.json({ error: isAgent ? 'an agent runs in this session now' : 'the agent ended' }, 409)

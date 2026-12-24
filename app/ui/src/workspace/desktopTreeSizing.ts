@@ -1,45 +1,22 @@
-// Desktop tree sizing — the pure layout math behind `DesktopPanelTreeLayout`.
-//
-// Kept component-free (like `panelMeta`) so the flex/absorber rules are
-// unit-testable without mounting React, and so the renderer file exports only
-// components (fast-refresh clean). The renderer composes these with `PanelHost`,
-// `usePanelResize`, and the resize handles.
-//
-// Sizing model (design: Layout Model / Invariants / Resize Rule):
-//   - exactly one visible child per split absorbs slack. The absorber is the
-//     visible grow child if expanded; else the last expanded child; else the last
-//     visible child. `canonicalizeSplit` rewrites the split so one child carries
-//     `grow`, giving the flex planner and `usePanelResize` one consistent view.
-//   - a collapsed framed leaf is header-only and drops out of sizing — matching
-//     the legacy `flexFallback` (a collapsed Explorer lets the next section grow).
-//   - a working group (tabs node) sizes like any split child — uniform, with no
-//     special empty-editor rule.
+// Exactly one visible child of a split has `grow` and takes the slack. A collapsed panel in a
+// column is only its header and has no size.
 import { getPanelMeta } from './panelMeta'
 import { minForChild } from './panelLayoutModel'
 import type { PanelId } from './context'
 import type { LayoutNode, SplitNode, SplitChild, SplitAxis } from '../hooks/workspaceTypes'
 import type { CSSProperties } from 'react'
 
-/** A collapsed framed leaf renders header-only, so it drops out of split sizing.
- *  Only framed panels expose the collapse toggle, so the chrome check keeps an
- *  (impossible) collapsed unframed leaf from hiding its whole body. */
 export function isCollapsedLeaf(node: LayoutNode): boolean {
   return node.kind === 'leaf'
     && node.collapsed === true
     && getPanelMeta(node.panel)?.chrome === 'framed'
 }
 
-/** A framed section collapses to its HEADER, which is a vertical (height) shrink —
- *  so a collapsed leaf only drops out of sizing inside a COLUMN split. In a ROW
- *  split (the right activity column is a row child of the root) the collapsed leaf
- *  keeps its fixed width and renders a header-only body, so the column does not
- *  squeeze to the header width. */
+/** In a row it keeps its width, or the column would shrink to the width of the header. */
 function isCollapsedForAxis(node: LayoutNode, axis: SplitAxis): boolean {
   return axis === 'col' && isCollapsedLeaf(node)
 }
 
-/** Pick the child that absorbs slack: the visible grow child if expanded, else
- *  the last expanded visible child, else the last visible child. */
 function pickAbsorber(visible: SplitChild[], axis: SplitAxis): SplitChild | undefined {
   const grow = visible.find((c) => c.grow === true && !isCollapsedForAxis(c.node, axis))
   if (grow) return grow
@@ -49,11 +26,7 @@ function pickAbsorber(visible: SplitChild[], axis: SplitAxis): SplitChild | unde
   return visible[visible.length - 1]
 }
 
-/** Rewrite a split so exactly one visible child (the absorber) carries `grow`
- *  and collapsed leaves drop their fixed size. This gives the flex planner and
- *  `usePanelResize` one consistent view: the absorber flexes, fixed children
- *  resize, collapsed/header-only children are neither. Render-only — child ids
- *  are preserved so resize commits still target the real tree. */
+/** Only for the render. The ids stay, so that a resize still finds the real tree. */
 export function canonicalizeSplit(split: SplitNode): SplitNode {
   const axis = split.axis
   const visible = split.children.filter((c) => c.hidden !== true)
@@ -61,13 +34,12 @@ export function canonicalizeSplit(split: SplitNode): SplitNode {
   const children = split.children.map((c) => {
     if (c.hidden === true) return c
     if (isCollapsedForAxis(c.node, axis)) {
-      // Header-only (vertical): neither fixed nor the absorber.
       const { basis: _basis, grow: _grow, ...rest } = c
       return rest
     }
     if (c === absorber) return c.grow === true ? c : { ...c, grow: true }
     if (c.grow === true) {
-      // A non-absorber grow child (its grow neighbor collapsed) becomes fixed.
+      // The grow child beside it is collapsed.
       const { grow: _grow, ...rest } = c
       return rest
     }
@@ -78,9 +50,6 @@ export function canonicalizeSplit(split: SplitNode): SplitNode {
 
 export type SplitItem = { child: SplitChild; sizing: CSSProperties; collapsed: boolean }
 
-/** Flex sizing for each visible child of a canonical split: the absorber flexes
- *  to fill, a collapsed leaf in a column is content-sized (header height), every
- *  other child takes its fixed pixel basis along the axis. */
 export function planSplitChildren(canonical: SplitNode): SplitItem[] {
   const axis = canonical.axis
   return canonical.children
@@ -102,8 +71,6 @@ export function planSplitChildren(canonical: SplitNode): SplitItem[] {
     })
 }
 
-// Per-framed-panel body chrome, mirroring the legacy section body wrappers so
-// each panel's scroll behavior matches. Unframed panels never get a slot.
 export const FRAMED_BODY_CLASS: Record<string, string> = {
   projects: 'flex-1 min-h-0 overflow-y-auto',
   files: 'flex-1 min-h-0 flex flex-col',
@@ -113,8 +80,6 @@ export const FRAMED_BODY_CLASS: Record<string, string> = {
 
 export type FramedLeafInfo = { id: string; panel: PanelId; collapsed: boolean }
 
-/** Collect every framed leaf in the tree (id, panel, collapse flag) so the
- *  renderer can publish a chrome slot per framed panel. */
 export function collectFramedLeaves(node: LayoutNode, out: FramedLeafInfo[] = []): FramedLeafInfo[] {
   if (node.kind === 'leaf') {
     if (getPanelMeta(node.panel)?.chrome === 'framed') {
