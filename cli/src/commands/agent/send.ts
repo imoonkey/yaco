@@ -6,7 +6,7 @@ import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { readState, updateState } from "../../lib/core/agent/session-state.ts";
 import { validateName, setStatus, type SessionState, type SessionStatus } from "../../lib/core/agent/model.ts";
-import { resolveWhoamiMatch } from "../../lib/core/agent/whoami.ts";
+import { inAgentProcess, resolveWhoamiMatch } from "../../lib/core/agent/whoami.ts";
 
 export interface SendOptions {
   /** Refuse unless the session is `idle` or `processing`, so that the message never
@@ -18,10 +18,21 @@ export interface SendOptions {
   from?: string | null;
 }
 
+/** An agent that is no session of yaco, or whose session is not known yet. */
+const UNKNOWN_AGENT = "unknown-agent";
+
 /** The agent that runs this command. The app says that its user sends, because its server
  *  can itself run in the terminal of an agent. */
-const sender = (): string | null =>
-  process.env["YACO_AGENT_SPAWNED_BY"] === "user:web" ? null : resolveWhoamiMatch()?.handle ?? null;
+function sender(): string | null {
+  if (process.env["YACO_AGENT_SPAWNED_BY"] === "user:web") return null;
+  return resolveWhoamiMatch()?.handle ?? (inAgentProcess() ? UNKNOWN_AGENT : null);
+}
+
+/** The parent is older than its child: a younger session only took over the name. */
+function isParent(handle: string, child: SessionState): boolean {
+  const parent = handle === child.parentSession ? readState(handle) : null;
+  return parent !== null && parent.createdAt < child.createdAt;
+}
 
 const isReady = (status: SessionStatus) => status === "idle" || status === "processing";
 const isNotBlocked = (status: SessionStatus) => status !== "blocked";
@@ -45,7 +56,7 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   const mustBeReady = ifReady || images.length > 0;
   const answers = !mustBeReady && now?.status === "blocked" && now.createdAt === target.createdAt;
   // The dialog of another agent waits for its user, or for the agent that started it.
-  if (answers && from !== null && from !== now.parentSession) {
+  if (answers && from !== null && !isParent(from, now)) {
     throw new CliError(ErrCode.CONFLICT, "the session waits for an answer, and only its user or its parent can give one");
   }
   const accepts = mustBeReady ? isReady : isNotBlocked;

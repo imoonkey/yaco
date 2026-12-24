@@ -60,6 +60,8 @@ exit 0
   vi.stubEnv("YACO_AGENT_SESSIONS_DIR", dir);
   vi.stubEnv("YACO_HOME", dir);
   vi.stubEnv("YACO_PATH", at("yaco"));
+  // The tests can run in the terminal of an agent.
+  for (const key of ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]) vi.stubEnv(key, undefined);
 });
 afterEach(() => {
   vi.unstubAllEnvs(); // A new object in `process.env` would not set the PATH that finds tmux.
@@ -263,7 +265,12 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
   });
 
   describe("from another agent", () => {
-    const from = (name: string) => writeState({ ...STATE, handle: name, pid: process.pid, sessionId: name });
+    const from = (name: string, createdAt = "2026-12-22T00:00:00.000Z") =>
+      writeState({ ...STATE, handle: name, pid: process.pid, sessionId: name, createdAt });
+    const blockedChildOf = (parentSession?: string) => {
+      show(dialog);
+      writeState({ ...state, status: "blocked", blockReason: "question", ...(parentSession && { parentSession }) });
+    };
     beforeEach(() => { show(box); from("w-1"); });
 
     it("names the sender", async () => {
@@ -289,18 +296,34 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
     });
 
     it("answers the dialog of its own child, without a mark", async () => {
-      show(dialog);
-      writeState({ ...state, status: "blocked", blockReason: "question", parentSession: "w-1" });
+      blockedChildOf("w-1");
       await sendExclusive("worker", "2");
       expect(recorded("pasted")).toEqual(["2"]);
     });
 
     it.each([undefined, "w-2"])("does not reach the dialog of a session whose parent is %s", async (parentSession) => {
-      show(dialog);
-      writeState({ ...state, status: "blocked", blockReason: "question", ...(parentSession && { parentSession }) });
+      blockedChildOf(parentSession);
       await expect(sendExclusive("worker", "Done.")).rejects.toEqual(CONFLICT);
       expect(recorded("keys")).toEqual([]);
       expect(readState("worker")?.status).toBe("blocked");
+    });
+
+    it("does not reach the dialog of a child whose parent had the same name before", async () => {
+      from("w-1", "2026-12-24T00:00:00.000Z");
+      blockedChildOf("w-1");
+      await expect(sendExclusive("worker", "Done.")).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual([]);
+    });
+
+    it("says so when no session holds the agent, and reaches no dialog", async () => {
+      rmSync(at("w-1.json"));
+      vi.stubEnv("CODEX_THREAD_ID", "not-a-session");
+      await sendExclusive("worker", "Done.");
+      expect(recorded("pasted")[0]).toBe('<yaco-message from="unknown-agent">');
+      rmSync(at("keys"));
+      blockedChildOf();
+      await expect(sendExclusive("worker", "Done.")).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual([]);
     });
   });
 

@@ -129,6 +129,13 @@ describe("resolveWhoamiMatch", () => {
       expect(match).toBeNull();
     });
 
+    it("takes the thread id under a daemon, not the id of the Claude session that started it", () => {
+      const env = { CLAUDE_CODE_SESSION_ID: "starter-id", CODEX_THREAD_ID: "other-id" };
+      const options = { currentPid: 300, processes: daemonOf(100, DAEMON), states: [starter, other] };
+      expect(resolveWhoamiMatch({ ...options, env })).toEqual({ handle: "other", source: "session-id" });
+      expect(resolveWhoamiMatch({ ...options, env: { ...env, CODEX_THREAD_ID: "unowned-id" } })).toBeNull();
+    });
+
     it("gives a new id to the pane when the session has its own process", () => {
       const match = resolveWhoamiMatch({
         ...inPaneOf("starter"),

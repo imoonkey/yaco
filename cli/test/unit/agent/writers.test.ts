@@ -44,7 +44,8 @@ const ENV = { ...process.env };
 let dir: string;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "yaco-writers-"));
-  delete process.env["YACO_AGENT_SESSIONS_DIR"];
+  // The last two: the tests can run in the terminal of an agent.
+  for (const key of ["YACO_AGENT_SESSIONS_DIR", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]) delete process.env[key];
   process.env["YACO_HOME"] = dir;
   Object.assign(m, { alive: true, killed: [], onSend: () => {}, afterLook: () => {}, afterUnlock: () => {} });
   writeState(STATE);

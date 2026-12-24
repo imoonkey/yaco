@@ -27,9 +27,12 @@ interface ResolveWhoamiOptions {
 }
 
 /** Session-id env vars carried inside a provider TUI, aggregated from every
- *  registered adapter so a new provider needs no edit here. */
-function sessionIdEnvKeys(): readonly string[] {
-  return listProviders().flatMap((provider) => provider.sessionId.envKeys);
+ *  registered adapter so a new provider needs no edit here. In a Codex app-server
+ *  only those of Codex: any other comes from the agent that started the server. */
+function sessionIdEnvKeys(inAppServer: boolean): readonly string[] {
+  return listProviders()
+    .filter(({ id }) => !inAppServer || id === "codex")
+    .flatMap((provider) => provider.sessionId.envKeys);
 }
 
 /** All sessions; one that is renamed during the read is there too. */
@@ -80,13 +83,17 @@ function readProcesses(): WhoamiProcessInfo[] {
   }
 }
 
-function firstKnownSessionId(env: Record<string, string | undefined>): string | null {
-  for (const key of sessionIdEnvKeys()) {
+function firstKnownSessionId(env: Record<string, string | undefined>, inAppServer: boolean): string | null {
+  for (const key of sessionIdEnvKeys(inAppServer)) {
     const value = env[key]?.trim();
     if (value && value !== PENDING_SESSION_ID) return value;
   }
   return null;
 }
+
+/** An agent runs this process, also one that no session of yaco holds. */
+export const inAgentProcess = (env: Record<string, string | undefined> = process.env): boolean =>
+  sessionIdEnvKeys(false).some((key) => Boolean(env[key]?.trim()));
 
 function ancestorDistances(
   processes: readonly WhoamiProcessInfo[],
@@ -168,7 +175,7 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   const handle = inAppServer ? null : paneHandle();
   if (handle && byHandle.has(handle)) return { handle, source: "tmux-pane" };
 
-  const sessionId = firstKnownSessionId(env);
+  const sessionId = firstKnownSessionId(env, inAppServer);
   if (sessionId) {
     const match = sessionOwners(states, sessionId)[0];
     if (match) return { handle: match.handle, source: "session-id" };
