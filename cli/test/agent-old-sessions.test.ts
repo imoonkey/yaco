@@ -16,6 +16,7 @@ const LIVE = "cccc1111-0000-4000-8000-000000000004";
 const OTHER = "dddd1111-0000-4000-8000-000000000005";
 const FAR = "ffff1111-0000-4000-8000-000000000007";
 const INNER = "ffff2222-0000-4000-8000-000000000008";
+const WORDS = "ffff6666-0000-4000-8000-000000000014";
 const SPACED = "ffff4444-0000-4000-8000-000000000012";
 const QUOTED = "ffff3333-0000-4000-8000-000000000011";
 const CODEX = "eeee1111-0000-4000-8000-000000000006";
@@ -226,6 +227,8 @@ describe("agent history", () => {
     const find = (typed: string) => ids("history", "--path", far, "--grep", typed);
     expect(find("可视化界面设计写进私有仓库")).toEqual([wide]);
     expect(find("可视化界面设计写进私有 zzqq")).toEqual([]);
+    claude(far, WORDS, "2026-12-01", null, [["user", "我们会议记录".repeat(1000)]]);
+    expect(find("我们 会议 记录 zzqq")).toEqual([]);
     expect(find("приветприветпривет alpha beta gamma")).toEqual([wide]);
     expect(find("приветприветпривет zzqq")).toEqual([]);
   }, 10_000);

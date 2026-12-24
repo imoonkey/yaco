@@ -108,12 +108,16 @@ const CHUNK = 1 << 20;
 /** The most that white space and escapes add to the text. */
 const SLACK = 4096;
 
+/** The same in UTF-8 bytes. It must fit no other byte: a wider one makes the search of
+ *  words with spaces between them polynomial. */
+const SPACE_BYTES = String.raw`(?:[\t-\r ]|\xc2\xa0|\xe1\x9a\x80|\xe2\x80[\x80-\x8a\xa8\xa9\xaf]|\xe2\x81\x9f|\xe3\x80\x80|\xef\xbb\xbf|\\+[nrtf])+`;
+
 const bytesOf = (text: string): string => Buffer.from(text).toString("latin1");
 
 /** The source for bytes read as Latin-1, which are three times faster to search than decoded
- *  text. Outside of ASCII, any bytes fit white space, and a letter is the bytes of either case. */
+ *  text. Outside of ASCII, a letter is the bytes of either case. */
 function byteSource(source: string): string {
-  return source.replaceAll(SPACE, "(?:[\\s\\x80-\\xff]|\\\\+[nrtf])+").replace(/[^\x00-\x7f]/gu, (char) => {
+  return source.replaceAll(SPACE, SPACE_BYTES).replace(/[^\x00-\x7f]/gu, (char) => {
     const forms = new Set([char, char.toLowerCase(), char.toUpperCase()].map(bytesOf));
     return `(?:${[...forms].join("|")})`;
   });
