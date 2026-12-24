@@ -49,6 +49,17 @@ export interface SessionState {
    *  by `setStatus` (cleared on every status/reason edge) + the hook handler
    *  (filled from the event payload). Sanitized + clamped via `clampNotice`. */
   notice?: string;
+  /** The turn that is open, as the hook payloads name it. Present only when they do, and
+   *  never while the session is `idle` or `crashed`. */
+  turn?: SessionTurn;
+  /** The ids of the turns that ended or were replaced, the last one at the end: their late
+   *  hooks change nothing. */
+  pastTurns?: string[];
+}
+
+export interface SessionTurn {
+  id: string;
+  startedAt: string;
 }
 
 /** SessionState extended with runtime-only status values (never persisted). */
@@ -63,6 +74,8 @@ type StatusWritable = {
   idleReason?: IdleReason;
   statusEnteredAt?: string;
   notice?: string;
+  turn?: SessionTurn;
+  pastTurns?: string[];
 };
 
 /** Write status and blockReason atomically, preserving the invariant
@@ -96,6 +109,25 @@ export function setStatus<T extends StatusWritable>(
     delete state.blockReason;
   }
   if (status !== "idle") delete state.idleReason;
+  if (status === "idle" || status === "crashed") endTurn(state);
+}
+
+/** A hook comes seconds late, not turns; this bounds the state file. */
+const PAST_TURNS = 8;
+
+/** `id` is over: the open turn, or one that no hook opened. */
+export function endTurn(state: StatusWritable, id = state.turn?.id): void {
+  if (state.turn?.id === id) delete state.turn;
+  if (id) state.pastTurns = [...(state.pastTurns ?? []).filter((past) => past !== id), id].slice(-PAST_TURNS);
+}
+
+/** Make `id` the open turn. A turn that is open already keeps its start: a prompt that is
+ *  queued during a turn names that turn. */
+export function openTurn(state: SessionState, id: string): void {
+  if (state.turn?.id === id) return;
+  endTurn(state);
+  state.pastTurns = state.pastTurns?.filter((past) => past !== id);
+  state.turn = { id, startedAt: new Date().toISOString() };
 }
 
 /** Sentinel sessionId written before the hook reports the real one. */
@@ -172,17 +204,17 @@ export const NOTICE_MAX = 2000;
 
 /** Sanitize + clamp line-2 content for `SessionState.notice`. Strips ANSI / C0 /
  *  C1 controls (via stripAnsi), collapses all whitespace + newlines to single
- *  spaces, trims, and cuts to NOTICE_MAX chars with a trailing ellipsis. Pure —
+ *  spaces, trims, and cuts to `max` chars with a trailing ellipsis. Pure —
  *  no tmux/hook deps — so it lives here and is re-exported for app/server. */
-export function clampNotice(text: string): string {
+export function clampNotice(text: string, max = NOTICE_MAX): string {
   const cleaned = stripAnsi(text).replace(/\s+/g, " ").trim();
   // Count + slice by Unicode codepoints (not UTF-16 code units), so the bound is
   // consistent for non-BMP text (emoji, CJK-ext) and a char at the boundary is
   // never split into a lone surrogate — the notice is durable in events.jsonl,
   // where a lone surrogate would be invalid UTF-8.
   const cps = [...cleaned];
-  if (cps.length <= NOTICE_MAX) return cleaned;
-  return `${cps.slice(0, NOTICE_MAX).join("")}…`;
+  if (cps.length <= max) return cleaned;
+  return `${cps.slice(0, max).join("")}…`;
 }
 
 export function shortHash(): string {

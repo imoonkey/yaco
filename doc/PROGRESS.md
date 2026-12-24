@@ -1,3 +1,15 @@
+## 2026-12-23: Chat shows the running command and the time of the turn
+
+- The foot row of Chat says `Working 1:23 · npm test`, and a tool group says "Running 1 command" until the call ends. The clock goes on over a permission and a queued prompt.
+- The data comes from the hooks that yaco has. Each running call is a small file in `${YACO_HOME}/running/<handle>/`, not a field of the session state: a tool must not hold back the idle state or cause a notification.
+- **Fix:** a late `Stop` of one turn marked the next turn `idle`, and a late `PostToolUse` set `processing` after `idle`. The hooks now compare the turn id of the payload (`prompt_id` in Claude, `turn_id` in Codex).
+- **Verification:** live Claude 2.1.357 and Codex 0.180.0: a running, failed, declined and interrupted command, and a permission between two commands; hook to screen 180 ms or less. `chat-progress.spec.ts` runs the real hook command for both providers at phone and desktop size.
+
+## 2026-12-24: Chat text has the size of the terminal on a desktop; long notices are closed
+
+- Messages and the input are 12 px on a line of 18 px, not 14 px on 22 px. A touch device is as before.
+- A notice of several lines or above 160 characters is one row that opens, for example a background command that the agent quotes whole.
+
 ## 2026-12-23: Questions are answered in Chat
 
 - When Claude or Codex asks a question, Chat shows it as a card: single select, multi select (Claude), several questions, and own words. "Send answer" presses the keys in the terminal. It works on a phone.

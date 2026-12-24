@@ -29,6 +29,8 @@ interface StateFile {
   createdAt: string                           // ISO 8601
   spawnedBy?: "user:web" | "user:terminal" | "agent"  // spawn source, captured once at start
   parentSession?: string                      // parent handle; present only when spawnedBy === "agent"
+  turn?: { id: string; startedAt: string }    // the open turn; not present when idle
+  pastTurns?: string[]                        // ids of the last 8 turns that ended or were replaced, newest last
 }
 ```
 
@@ -39,6 +41,41 @@ generation id from, so re-seeing the same edge never re-notifies. `setStatus`
 also clears transient edge fields (`notice`, `blockReason` when leaving blocked,
 and `idleReason` when leaving idle / entering a new edge) so an interrupt-derived
 silent idle can never bleed into a later normal idle.
+
+### Turns (`turn` / `pastTurns`)
+
+A hook payload names its turn: `prompt_id` in Claude, `turn_id` in Codex. `UserPromptSubmit` opens the turn, and `PreToolUse` too, because a turn that a background task starts has no prompt event. A prompt that is queued during a turn names that turn, so `startedAt` stays. `setStatus` ends the turn on `idle` and `crashed`, whoever writes that. (The shell fallback of the wrapper changes only the status, so a crashed file can have a `turn`; readers ignore it.) No hook changes a `crashed` session.
+
+Hooks are separate processes and an interrupted turn has no `Stop`, so an event can come after its turn is over. An event of a turn in `pastTurns` is **late** and changes nothing:
+
+| Event | Late when its turn is in `pastTurns` and |
+|---|---|
+| `Stop`, `StopFailure` | the session is not `idle`, because it would end the work that came after it; or it is not the last one |
+| `PostToolUse`, `PostToolUseFailure` | always: it would set `processing` after `idle`, or hide what the next turn asks |
+| `PreToolUse` | another turn is open, or it is not the last one. If not, the last turn goes on: a Stop hook of the user can demand that |
+
+An event with no turn id, with one that does not match `[A-Za-z0-9_-]{1,100}`, or of a subagent (`agent_id`) keeps the last-event rule.
+
+### Running tools
+
+```
+${YACO_HOME:-~/.yaco}/running/<handle>/<turn>.<call>.json    { id, tool, detail, startedAt }
+```
+
+One small file for each call that runs, written by the same hooks (`live-store.ts`) and read by `readLiveTurn` (`live.ts`). `id` is the id of the call in the provider log. `detail` is its command, file, pattern or query in one line of at most 300 characters; for a patch of Codex, the files in it. It comes from a list of known fields (`tool-input.ts`), because another field can hold content, such as the keys that Codex types into a process.
+
+| Event | Action |
+|---|---|
+| `UserPromptSubmit` | make the folder, delete the files of other turns |
+| `PreToolUse` | write the file, unless the event is late |
+| `PostToolUse`, `PostToolUseFailure` | delete the file |
+| `Stop`, `StopFailure` | delete the files of its own turn |
+
+- **It is not in the state file.** A `Stop` gives up when that file changed in its pause, and each change of it wakes the attention engine. So the file of a tool cannot hold back the idle state or cause a notification. (A new call of the main agent in the pause of a `Stop` does cancel that `Stop`, by its prompt record: the agent goes on.) An error with these files is reported on stderr, and the status is written without them.
+- **One write with the state.** The hook changes the turn and its files under the state lock, and follows a rename. A late event touches only the files of its own turn. A reader takes only the files of the open `turn`, and none while the session is not `processing` or `blocked`.
+- Events of a subagent, with no turn id, or with a call id that does not match `[A-Za-z0-9_-]{1,100}` write nothing.
+- A call that was interrupted or declined gets no `PostToolUse`, in both providers. Its file stays until the next prompt. So a reader that knows the log also checks it for a result.
+- A command can hold a secret: the folder is 0700, the files are 0600. The folder goes with the state file (`kill`, reconcile), moves with a `rename`, and `list --reconcile` deletes one that has no session.
 
 ### Session Lineage (`spawnedBy` / `parentSession`)
 
@@ -138,7 +175,7 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 
 - Collection view of live sessions. Default scope is the cwd subtree; `--all` spans every project; `--path <path>` scopes to an explicit subtree. `--all` and `--path` are mutually exclusive — passing both exits non-zero (`USAGE`).
 - **Default is a PURE READ.** It resolves each session read-only (`resolveSession`): liveness check (for the dead/visible verdict only), state read, capture-based status refinement **for display**, and in-memory metadata backfill. It **never** deletes a state file and **never** persists a status/backfill correction. Confirmed-dead sessions are filtered out of the returned rows, but their files are left untouched.
-- **`--reconcile` is the single mutation point.** Only this path performs side effects: it GCs confirmed-dead tombstones (`deleteState`), cleans orphan breadcrumbs, and persists stale-status / metadata corrections (`writeState`) via `reconcileSession`. A `crashed` tombstone is **never** GC'd here — `resolveDetail` short-circuits it as dead-but-retained so the app can observe the crash. The app server's 60s session-reconciler loop is the intended caller; everything else (UI display reads, polling) uses the pure default.
+- **`--reconcile` is the single mutation point.** Only this path performs side effects: it GCs confirmed-dead tombstones (`deleteState`), cleans orphan breadcrumbs and running tools, and persists stale-status / metadata corrections (`writeState`) via `reconcileSession`. A `crashed` tombstone is **never** GC'd here — `resolveDetail` short-circuits it as dead-but-retained so the app can observe the crash. The app server's 60s session-reconciler loop is the intended caller; everything else (UI display reads, polling) uses the pure default.
 - **GC is socket-safe.** `tmux has-session` is scoped to one tmux socket and yaco pins none, so a `list` whose `$TMUX` points at the wrong tmux server would see every live session as "dead". Even under `--reconcile`, deletion is gated on `confirmedDead()` = tmux reports gone **AND** the recorded PID is not running (`isProcessAlive`, a socket-independent `process.kill(pid, 0)` probe). A live process is never GC'd, regardless of which socket the caller can see. The pure default never deletes at all.
 - Returns an array of `AgentSessionRow` (not raw state): each row adds the resolved `project`/`projectPath` (longest-prefix match against the project registry; basename fallback for unregistered paths) to the session fields, and passes through valid `spawnedBy`/`parentSession`. Text mode renders a `name  status  project` table.
 - **Row order is ascending by `name`** and is part of the contract, not an accident of the directory read. -> See: [architecture.md#read-ordering](architecture.md#read-ordering).

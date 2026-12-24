@@ -1,7 +1,7 @@
 // The chat of one live agent session: its provider log as native text, and a
 // composer that types into the same tmux session. Key it by session.
 // -> See: doc/main/app/ui/chat-view.md
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import { ApiError } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
@@ -9,6 +9,7 @@ import type { AgentSession, SessionStatus } from '../types'
 import { Composer } from './Composer'
 import { dictate } from './dictation'
 import { useImageDrop } from './images'
+import { openTurn, runningTools } from './live'
 import { MessageList } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
 import { PromptCard, UnsureAnswer } from './PromptCard'
@@ -18,6 +19,7 @@ import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
 import type { ChatFiles } from './useChatFiles'
 import type { ChatVoice } from './VoiceTake'
+import { WorkingLine, type Work } from './WorkingLine'
 
 const CONFIRM_MS = 15_000
 const STOP_LOCK_MS = 3000
@@ -54,7 +56,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
     }))
   }, [name])
   useEffect(() => holdPage(name), [name])
-  const { page, current, failed } = useChatTranscript(name, {
+  const { page, live, current, failed } = useChatTranscript(name, {
     cached: lastRead,
     visible,
     busy: status === 'processing' || sent.some(m => m.state !== 'unconfirmed'),
@@ -72,6 +74,9 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
   // sent since then is new work, also when the log does not show it, as a `/compact`.
   const stopped = (lastItem?.kind === 'interrupted' || returned) && !sent.some(m => m.state === 'pending')
   const working = page !== null && status === 'processing' && !stopped
+  const turn = useMemo(() => (working ? openTurn(live, page) : null), [working, live, page])
+  const tools = useMemo(() => runningTools(turn, page), [turn, page])
+  const running = useMemo(() => new Set(tools.map(tool => tool.id)), [tools])
 
   // --- Send -----------------------------------------------------------------
 
@@ -162,7 +167,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
         ? (
           <MessageList
             key={page.epoch} page={page} sent={sent} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
-            folder={files.folder} onOpenFile={files.open} onNearStart={setNearStart} onDismiss={dismiss}
+            running={running} folder={files.folder} onOpenFile={files.open} onNearStart={setNearStart} onDismiss={dismiss}
           />
         )
         : (
@@ -204,7 +209,10 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
           placeholder={status === 'blocked' ? 'Answer the agent first' : 'Message'}
           status={suggestion !== null && takeSuggestion
             ? <SuggestedReply text={suggestion} onTake={takeSuggestion} tabKey={!isMobile} />
-            : <StatusLine session={session} working={working} reconnecting={failed && page !== null} />}
+            : <StatusLine
+                session={session} reconnecting={failed && page !== null}
+                work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
+              />}
           enterSends={!isMobile}
           focused={visible && focused && !isMobile && page !== null}
         />
@@ -225,9 +233,14 @@ function ConfirmTimer({ handle, id }: { handle: string; id: number }) {
   return null
 }
 
-function StatusLine({ session, working, reconnecting }: { session: AgentSession; working: boolean; reconnecting: boolean }): ReactNode {
+function StatusLine({ session, work, reconnecting }: {
+  session: AgentSession
+  /** Null when the agent is not at work. */
+  work: Work | null
+  reconnecting: boolean
+}): ReactNode {
   if (reconnecting) return <StatusText color="var(--sol-status-warning)" text="Reconnecting…" />
-  if (working) return <StatusText color="var(--sol-status-active)" text="Working…" pulse />
+  if (work) return <WorkingLine {...work} />
   if (session.status === 'starting') return <StatusText color="var(--sol-status-active)" text="Starting…" pulse />
   if (session.status === 'crashed') {
     const code = session.exitCode === undefined ? '' : ` (exit ${session.exitCode})`

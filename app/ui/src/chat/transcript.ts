@@ -133,30 +133,37 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
   return blocks
 }
 
-const ACTION_TEXT: Record<ToolAction, { verb: string; noun: string }> = {
-  run: { verb: 'ran', noun: 'command' },
-  edit: { verb: 'made', noun: 'edit' },
-  read: { verb: 'looked up', noun: 'item' },
-  other: { verb: 'used', noun: 'tool' },
+const ACTION_TEXT: Record<ToolAction, { done: string; running: string; noun: string }> = {
+  run: { done: 'ran', running: 'running', noun: 'command' },
+  edit: { done: 'made', running: 'making', noun: 'edit' },
+  read: { done: 'looked up', running: 'looking up', noun: 'item' },
+  other: { done: 'used', running: 'using', noun: 'tool' },
 }
 
 /** The exit code of a command. An error text of another call can start as if it had one. */
 export const exitCodeOf = ({ tool, result }: ToolCall): number | undefined => (tool.action === 'run' ? result?.exitCode : undefined)
 
-/** The log proves that the call was carried out. One with no result can still run or be
- *  lost, and one that failed can have been declined, unless it has an exit code. */
-const isDone = (call: ToolCall): boolean => call.result !== undefined && (!call.result.isError || exitCodeOf(call) !== undefined)
+/** `done`: the log proves that the call was carried out. One with no result can be lost if
+ *  it does not run now, and one that failed can have been declined, unless it has an exit
+ *  code: those are `requested`. */
+function stateOf(call: ToolCall, running: ReadonlySet<string>): 'done' | 'running' | 'requested' {
+  if (!call.result) return running.has(call.tool.callId) ? 'running' : 'requested'
+  return !call.result.isError || exitCodeOf(call) !== undefined ? 'done' : 'requested'
+}
 
-/** "Ran 6 commands, made 3 edits". It counts calls: how many files one touched is
- *  not in the data of both providers. */
-export function toolGroupLabel(steps: ToolStep[]): string {
+/** "Ran 6 commands, made 3 edits", "Ran 2 commands, running 1". It counts calls: how many
+ *  files one touched is not in the data of both providers. */
+export function toolGroupLabel(steps: ToolStep[], running: ReadonlySet<string>): string {
   const calls = callsOf(steps)
   if (calls.length === 0) return 'Thought'
-  const parts = [true, false].flatMap(done => (Object.keys(ACTION_TEXT) as ToolAction[]).flatMap((action) => {
-    const n = calls.filter(call => call.tool.action === action && isDone(call) === done).length
-    const { verb, noun } = ACTION_TEXT[action]
-    return n > 0 ? [`${done ? verb : 'requested'} ${n} ${noun}${n === 1 ? '' : 's'}`] : []
-  }))
+  const parts = (['done', 'running', 'requested'] as const).flatMap(state => (Object.keys(ACTION_TEXT) as ToolAction[]).flatMap((action) => {
+    const n = calls.filter(call => call.tool.action === action && stateOf(call, running) === state).length
+    return n > 0 ? [{ state, action, n }] : []
+  })).map(({ state, action, n }, i, all) => {
+    const { noun, ...verbs } = ACTION_TEXT[action]
+    const verb = state === 'requested' ? state : verbs[state]
+    return state === 'running' && all[i - 1]?.action === action ? `${verb} ${n}` : `${verb} ${n} ${noun}${n === 1 ? '' : 's'}`
+  })
   const label = parts.join(', ')
   return label.charAt(0).toUpperCase() + label.slice(1)
 }

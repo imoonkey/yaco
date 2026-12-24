@@ -19,7 +19,7 @@ const onOpenFile = vi.fn()
 function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
   const view = (p: Partial<MessageListProps>) => (
     <MessageList
-      page={{ logId: 'l', start: 0, end: 999, items }} sent={[]} busy={false} turnOpen={false} folder="/r"
+      page={{ logId: 'l', start: 0, end: 999, items }} sent={[]} busy={false} turnOpen={false} running={new Set()} folder="/r"
       onOpenFile={onOpenFile} onNearStart={() => {}} onDismiss={() => {}} {...p}
     />
   )
@@ -49,6 +49,14 @@ describe('tool calls', () => {
     expect(screen.getByText('the output')).toBeTruthy()
     update(page(call, result(2), bash(3, 'd')))
     expect(button('Ran 1 command, requested 1 command')).toBeTruthy()
+  })
+  it('marks the call that runs, in its group and in its row', () => {
+    const { update } = mount([bash(1), result(2), bash(3, 'd'), bash(4, 'e')], { turnOpen: true, running: new Set(['d']) })
+    click('Ran 1 command, running 1, requested 1 command')
+    expect(screen.getAllByRole('button', { name: /^Bash/ }).map(row => row.textContent!.includes('running'))).toEqual([false, true, false])
+    update({ running: new Set() })
+    expect(button('Ran 1 command, requested 2 commands')).toBeTruthy()
+    expect(screen.queryByText('running')).toBeNull()
   })
   it('a call of a turn that was interrupted does not wait in the next one', () => {
     mount([bash(1), item(2, { kind: 'interrupted' }), item(3, { kind: 'user', text: 'again' })], { turnOpen: true })
@@ -141,6 +149,21 @@ describe('messages', () => {
     mount([], { sent: [sent] })
     fireEvent.click(within(screen.getByTestId('chat-sent')).getByRole('button', { name: 'Show all' }))
     expect(button('Show less')).toBeTruthy()
+  })
+
+  it('closes a long notice to one row, with its outcome', () => {
+    const text = 'Background command "cd /r\nmake all\nmake test" completed (exit code 0)'
+    mount([item(1, { kind: 'notice', text })])
+    expect(button('Background command "cd /r completed (exit code 0)').getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText(/make all/)).toBeNull()
+    click(/^Background command/)
+    expect(screen.getByText(/make all/).textContent).toBe(text)
+    click(/^Background command/)
+    expect(screen.queryByText(/make all/)).toBeNull()
+  })
+  it.each([['y'.repeat(161), 1], ['y'.repeat(160), 0]])('a notice of one line is closed above 160 characters', (text, buttons) => {
+    mount([item(1, { kind: 'info', text })])
+    expect(screen.queryAllByRole('button')).toHaveLength(buttons)
   })
 
   it('copies the source of a message, and the text of a code block', () => {
