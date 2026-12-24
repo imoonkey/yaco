@@ -1,0 +1,216 @@
+/** End-to-end tests of how an agent finds and reads a session that has ended:
+ *  `agent history` (dates, `--since`, `--grep`, `--all`) and `agent messages` by id or name. */
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { encodeClaudeCwd } from "../src/lib/core/project/encode.ts";
+import { runCli } from "./helpers/cli-process.ts";
+
+const CHARGE = "aaaa1111-0000-4000-8000-000000000001";
+const TWIN_A = "bbbb1111-0000-4000-8000-000000000002";
+const TWIN_B = "bbbb2222-0000-4000-8000-000000000003";
+const LIVE = "cccc1111-0000-4000-8000-000000000004";
+const OTHER = "dddd1111-0000-4000-8000-000000000005";
+const FAR = "ffff1111-0000-4000-8000-000000000007";
+const CODEX = "eeee1111-0000-4000-8000-000000000006";
+
+let home: string;
+let shop: string;
+let site: string;
+let far: string;
+
+type Row = [type: "user" | "assistant", content: unknown];
+const text = (value: string) => [{ type: "text", text: value }];
+const tool = (command: string) => [{ type: "tool_use", name: "Bash", input: { command } }];
+const output = (value: string) => [{ type: "tool_result", content: value }];
+
+function claude(cwd: string, id: string, day: string, title: string | null, rows: Row[]): void {
+  const dir = join(home, ".claude", "projects", encodeClaudeCwd(cwd));
+  mkdirSync(dir, { recursive: true });
+  const lines: object[] = rows.map(([type, content], i) => ({
+    type, cwd, sessionId: id, timestamp: `${day}T10:00:${String(i).padStart(2, "0")}.000Z`, message: { content },
+  }));
+  if (title) lines.push({ type: "custom-title", customTitle: title });
+  writeFileSync(join(dir, `${id}.jsonl`), lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+}
+
+function codex(cwd: string, id: string, day: string): void {
+  const dir = join(home, ".codex", "sessions", ...day.split("-"));
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, `rollout-${day}T10-00-00-${id}.jsonl`);
+  const item = (payload: object) => `${JSON.stringify({ timestamp: `${day}T10:00:00.000Z`, type: "response_item", payload })}\n`;
+  writeFileSync(path,
+    item({ type: "message", role: "user", content: [{ type: "input_text", text: "Why does the export stop?" }] })
+    + item({ type: "function_call_output", output: "Error: ERR_GAP at row 5120" }));
+  const db = new DatabaseSync(join(home, ".codex", "state_5.sqlite"));
+  db.exec("CREATE TABLE threads (id TEXT, rollout_path TEXT, created_at INTEGER, updated_at INTEGER, source TEXT, cwd TEXT, title TEXT, first_user_message TEXT, git_branch TEXT, archived INTEGER)");
+  const at = Date.parse(`${day}T10:00:00Z`) / 1000;
+  db.prepare("INSERT INTO threads VALUES (?, ?, ?, ?, 'cli', ?, '', 'Why does the export stop?', 'main', 0)").run(id, path, at, at, cwd);
+  db.close();
+}
+
+beforeAll(() => {
+  home = realpathSync(mkdtempSync(join(tmpdir(), "yaco-old-")));
+  shop = join(home, "shop");
+  site = join(home, "site");
+  far = join(home, "far");
+  for (const dir of [shop, site, join(home, ".yaco", "sessions")]) mkdirSync(dir, { recursive: true });
+  claude(shop, CHARGE, "2026-12-01", "ticket-4417", [
+    ["user", "Read the ticket"],
+    ["assistant", tool("cat ticket.md")],
+    ["user", output("charged \"twice\" on mobile")],
+    ["assistant", text("The client sends\nthe charge again. Err_Gap is not the cause.")],
+    ["assistant", tool("git log # err_gap")],
+  ]);
+  claude(shop, TWIN_A, "2026-12-02", "twin", [["user", "First twin"]]);
+  claude(shop, TWIN_B, "2026-12-03", "twin", [["user", "Second twin"]]);
+  claude(shop, LIVE, "2026-12-05", null, [["user", "I live"]]);
+  claude(site, OTHER, "2026-12-04", null, [["user", "Look at the logs"], ["assistant", text("Only ERR_GAP, 14 times.")]]);
+  codex(shop, CODEX, "2026-11-20");
+  writeFileSync(join(home, ".yaco", "sessions", "alive.json"), JSON.stringify({
+    handle: "alive", provider: "claude", sessionPath: shop, pid: process.pid, sessionId: LIVE, status: "blocked",
+    blockReason: "question", notice: "Which logo?", createdAt: new Date().toISOString(), statusEnteredAt: new Date().toISOString(),
+  }));
+  writeFileSync(join(home, ".yaco", "projects.json"), JSON.stringify([{ id: "shop", path: shop }, { id: "site", path: site }]));
+});
+
+afterAll(() => rmSync(home, { recursive: true, force: true }));
+
+function run(...args: string[]) {
+  const env = { HOME: home, YACO_HOME: join(home, ".yaco"), PATH: "/usr/bin:/bin", TMUX_TMPDIR: home };
+  const { status, stdout, stderr } = runCli(["agent", ...args], { cwd: shop, env });
+  return { status, stdout, stderr, lines: stdout.trimEnd().split("\n") };
+}
+const json = (...args: string[]) => JSON.parse(run(...args, "--json").stdout).data;
+const ids = (...args: string[]): string[] => json(...args).rows.map((row: { sessionId: string }) => row.sessionId);
+
+describe("agent messages of a session that has ended", () => {
+  it.each([["its id", CHARGE], ["the start of its id", CHARGE.slice(0, 8)], ["its name", "ticket-4417"]])("takes %s", (_, name) => {
+    expect(run("messages", name, "--index", "0").stdout).toBe("Read the ticket\n");
+  });
+
+  it("takes an id of another project and of Codex", () => {
+    expect(run("messages", OTHER, "--index", "0").stdout).toBe("Look at the logs\n");
+    expect(run("messages", CODEX.slice(0, 13), "--index", "0").stdout).toBe("Why does the export stop?\n");
+  });
+
+  it("prefers a live handle, and names the ids when a name fits more than one session", () => {
+    expect(run("messages", "alive", "--index", "0").stdout).toBe("I live\n");
+    const { status, stderr } = run("messages", "twin");
+    expect(status).not.toBe(0);
+    expect(stderr).toContain("CONFLICT");
+    expect(stderr).toContain(TWIN_A);
+    expect(stderr).toContain(TWIN_B);
+  });
+
+  it("says where to look when no session has the name", () => {
+    const { status, stderr } = run("messages", "nobody");
+    expect(status).toBe(1);
+    expect(stderr).toMatch(/NOT_FOUND.*"nobody".*yaco agent history/);
+  });
+});
+
+describe("agent messages, the part that a reader wants", () => {
+  it("--last counts the rows that --role and --type keep", () => {
+    expect(json("messages", CHARGE, "--type", "text", "--last", "1").map((row: { index: number }) => row.index)).toEqual([3]);
+    expect(json("messages", CHARGE, "--last=2").map((row: { index: number }) => row.index)).toEqual([3, 4]);
+  });
+
+  it("--type takes a list", () => {
+    expect(json("messages", CHARGE, "--type", "text,tool_use").map((row: { index: number }) => row.index)).toEqual([0, 1, 3, 4]);
+  });
+
+  it("--full gives the complete text, with its lines, in both forms", () => {
+    const said = "The client sends\nthe charge again. Err_Gap is not the cause.";
+    expect(json("messages", CHARGE, "--type", "text", "--last", "1", "--full")).toEqual([
+      { index: 3, role: "assistant", types: ["text"], chars: said.length, text: said },
+    ]);
+    expect(run("messages", CHARGE, "--type", "text", "--full").stdout).toBe(`[0] user text\nRead the ticket\n\n[3] assistant text\n${said}\n`);
+  });
+
+  it("--full and --preview exclude each other", () => {
+    expect(run("messages", CHARGE, "--full", "--preview").status).toBe(2);
+    expect(run("messages", CHARGE, "--last", "0").status).toBe(2);
+  });
+});
+
+describe("agent history", () => {
+  it("shows the time in UTC, the live handle, the name and the first prompt", () => {
+    const { lines } = run("history");
+    expect(lines[0]).toBe(`2026-12-05T10:00Z  claude  ${LIVE}  * alive  I live`);
+    expect(lines).toContain(`2026-12-01T10:00Z  claude  ${CHARGE}  ticket-4417: Read the ticket`);
+  });
+
+  it("says when older sessions are left out", () => {
+    expect(run("history", "--limit", "2").lines.at(-1)).toBe("(older sessions left out: --limit <n> gives more)");
+    expect(run("history", "--limit", "5").lines).toHaveLength(5);
+  });
+
+  it("--since takes a date and an age", () => {
+    expect(ids("history", "--since", "2026-12-03")).toEqual([LIVE, TWIN_B]);
+    const days = Math.ceil((Date.now() - Date.parse("2026-12-03T00:00:00Z")) / 864e5);
+    expect(ids("history", "--since", `${days}d`)).toEqual([LIVE, TWIN_B]);
+    expect(run("history", "--since", "2026-13-45").status).toBe(2);
+  });
+
+  it("takes a relative path, as summaries and list do", () => {
+    expect(ids("history", "--path", ".")).toContain(CHARGE);
+    expect(ids("history", "--path", "../site")).toEqual([OTHER]);
+    expect(run("summaries", "--path", ".").stdout).toContain("alive");
+    expect(run("list", "--path", ".").stdout).toContain("alive");
+  });
+
+  it("--grep finds text in any message, whatever its case, with the message to read", () => {
+    expect(ids("history", "--grep", "err_gap")).toEqual([CHARGE, CODEX]);
+    const [charge, rollout] = json("history", "--grep", "ERR_GAP").rows;
+    expect(charge.match).toEqual({ messages: 2, index: 3, role: "assistant", types: ["text"], text: "The client sends the charge again. Err_Gap is not the cause." });
+    expect(rollout.match).toMatchObject({ messages: 1, index: 1, types: ["tool_result"] });
+    expect(run("history", "--grep", "ERR_GAP").lines[1]).toBe("    2 messages, [3] assistant text: The client sends the charge again. Err_Gap is not the cause.");
+  });
+
+  it("--grep finds text that JSON escapes, and does not search the records themselves", () => {
+    expect(ids("history", "--grep", 'charged "twice"')).toEqual([CHARGE]);
+    expect(ids("history", "--grep", "sends\nthe charge")).toEqual([CHARGE]);
+    expect(run("history", "--grep", "sessionId").stdout).toBe(`(no such sessions below ${shop}; --all: each registered project)\n`);
+  });
+
+  it("--grep finds text on the border of two reads, and another case outside of ASCII", () => {
+    const start = (pad: string) => JSON.stringify({ type: "user", cwd: far, sessionId: FAR, timestamp: "2026-12-01T10:00:00.000Z", message: { content: pad } }).indexOf(pad) + pad.length;
+    const pad = "x".repeat((1 << 20) - start("x") - 5);
+    claude(far, FAR, "2026-12-01", null, [["user", `${pad} border-word MÜLLER`]]);
+    expect(ids("history", "--path", far, "--grep", "border-word")).toEqual([FAR]);
+    expect(ids("history", "--path", far, "--grep", "müller")).toEqual([FAR]);
+    expect(ids("history", "--path", far, "--grep", "möller")).toEqual([]);
+  });
+
+  it("--grep stops at the limit and says so", () => {
+    const found = json("history", "--grep", "err_gap", "--limit", "1");
+    expect(found).toMatchObject({ returned: 1, truncated: true });
+    expect(json("history", "--grep", "err_gap", "--limit", "2").truncated).toBe(false);
+  });
+
+  it("--all covers each registered project and names it", () => {
+    expect(ids("history", "--all", "--grep", "err_gap")).toEqual([OTHER, CHARGE, CODEX]);
+    expect(json("history", "--all", "--limit", "2").rows.map((row: { project: string }) => row.project)).toEqual(["shop", "site"]);
+    expect(run("history", "--all").stdout).toContain(`${OTHER}  site  Look at the logs`);
+    expect(run("history", "--all", "--path", shop).status).toBe(2);
+  });
+
+  it("is what `agent search` points at", () => {
+    expect(run("search", "x").stderr).toContain("yaco agent history --grep");
+  });
+});
+
+describe("a session that waits for a person", () => {
+  it("list and status say why", () => {
+    expect(run("list").stdout).toMatch(/^alive +blocked +shop +question: Which logo\?$/m);
+    expect(run("status", "alive").stdout).toMatch(/^status: +blocked\nasks: +question: Which logo\?$/m);
+  });
+
+  it("status of a session that has ended names the command that reads it", () => {
+    expect(run("status", "ticket-4417").stderr).toMatch(/no live session.*yaco agent history/);
+  });
+});

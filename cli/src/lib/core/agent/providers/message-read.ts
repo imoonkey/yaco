@@ -44,7 +44,8 @@ export interface MessagesRange {
 export interface MessageFilter {
   role?: MessageRole;
   /** Matches a row whose `types` contains this token exactly or as the head of
-   *  a `head:detail` token, so `tool_use` matches `tool_use:Bash`. */
+   *  a `head:detail` token, so `tool_use` matches `tool_use:Bash`. With commas it is a
+   *  list, and one match is enough. */
   type?: string;
   range?: MessagesRange;
 }
@@ -70,7 +71,7 @@ export function messagesForProvider(provider: string): ProviderMessages | null {
 }
 
 function matchesType(types: string[], t: string): boolean {
-  return types.some((x) => x === t || x.startsWith(`${t}:`));
+  return t.split(",").some((one) => types.some((x) => x === one || x.startsWith(`${one}:`)));
 }
 
 /** An absolute-index window resolved against `n` rows: end-relative negatives
@@ -88,7 +89,7 @@ function resolveRange(range: MessagesRange, n: number): { from: number; to: numb
  *  the session has no log yet or it has since disappeared, `IO` when the log
  *  cannot be read. */
 export async function readMessageRows(
-  session: SessionState,
+  session: Pick<SessionState, "handle" | "provider" | "sessionId" | "sessionPath">,
   filter: MessageFilter = {},
 ): Promise<Result<MessageFull[]>> {
   try {
