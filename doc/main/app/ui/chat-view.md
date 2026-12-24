@@ -111,7 +111,7 @@ The subagents of Claude Code and Codex. Those that start one after another are o
 
 - **State.** `foldSubagents` joins the start of each with all later states of the loaded items, so a row changes also while the user reads above. Without a state, a call runs while a hook or the open turn says so. One that worked when the process of the agent ended has "no result".
 - **Last step.** `useSubagentSteps` asks each 2 s, one request for a block, while the block is on the screen, the page is visible and no transcript covers it.
-- **Transcript.** A row opens `SubagentView` over the list: a Back bar and the same `MessageList` with the log of the subagent. It is read only while it is open, each second while the subagent works, else each 4 s, with no signal. Back or Escape goes to the chat, where the user read. A nested subagent opens in the same way, one level deeper.
+- **Transcript.** A row opens `SubagentView` over the list: a Back bar and the same `MessageList` with the log of the subagent. It is read only while it is open, each second while the subagent works or its state is not known, else each 4 s, with no signal. Back or Escape goes to the chat, where the user read. A nested subagent opens in the same way, one level deeper.
 - **Composer.** It is hidden meanwhile, because the terminal takes text only for the main agent. The card of a blocked agent stays.
 - **Result.** It is the last message of the transcript, and the row does not repeat it. Claude also logs a notification that starts a turn: that is a notice, "Agent … finished".
 - **Permission.** "From a subagent (…)" in a card opens the transcript of the one that asks, when its id is known. A nested one has no row in the list of the session, so its bar shows no state.
