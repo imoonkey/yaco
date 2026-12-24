@@ -30,9 +30,11 @@ const GIT_CONCURRENCY = 4
 let gitRunning = 0
 const gitWaiting: Array<() => void> = []
 
-async function git(cwd: string, args: string[]): Promise<string> {
+/** `onRun` gets the run time of git, without the wait for a slot. */
+async function git(cwd: string, args: string[], onRun?: (ms: number) => void): Promise<string> {
   if (gitRunning < GIT_CONCURRENCY) gitRunning++
   else await new Promise<void>(resolve => gitWaiting.push(resolve)) // slot handed over by the finisher
+  const start = Date.now()
   try {
     return await new Promise((resolve, reject) => {
       execFile('git', args, { cwd, timeout: 5000, env: gitReadEnv() }, (err, stdout) => {
@@ -41,6 +43,7 @@ async function git(cwd: string, args: string[]): Promise<string> {
       })
     })
   } finally {
+    onRun?.(Date.now() - start)
     const next = gitWaiting.shift()
     if (next) next()
     else gitRunning--
@@ -130,37 +133,48 @@ async function branchAheadBehind(primaryRoot: string): Promise<Map<string, Ahead
   return counts
 }
 
-function readDirty(absPath: string): Promise<boolean> {
-  return git(absPath, ['status', '--porcelain'])
+/** Whether a worktree has changes, or null when git fails. */
+function readDirty(absPath: string, onRun?: (ms: number) => void): Promise<boolean | null> {
+  return git(absPath, ['status', '--porcelain'], onRun)
     .then(out => out.trim().length > 0)
-    .catch(() => false)
+    .catch(() => null)
 }
 
-/** Dirty flags by worktree path. `until` is Infinity while git still runs, so
- *  concurrent callers share one read. */
-const dirtyReads = new Map<string, { dirty: Promise<boolean>; until: number }>()
-/** A flag is reused for this many times what its batch took, so that hundreds of
- *  worktrees keep git busy for at most about a tenth of the time. */
+interface DirtyRead {
+  dirty: Promise<boolean | null>
+  /** When the flag expires. Infinity while git still runs, so concurrent callers
+   *  share one read. */
+  until: number
+}
+const dirtyReads = new Map<string, DirtyRead>()
+/** A flag is reused for this many times what git needed for its batch, so that
+ *  the reads of one repo keep git busy for about a tenth of the time, or for more
+ *  when a batch is so slow that the age limit comes first. */
 const DIRTY_REUSE_FACTOR = 9
+/** From the end of the batch. */
 const DIRTY_MAX_AGE_MS = 60_000
 
-/** Dirty flags of `paths`, in order. */
+/** Dirty flags of `paths`, in order. A worktree that git cannot read is clean here
+ *  and is read again by the next caller. */
 async function dirtyFlags(paths: string[]): Promise<boolean[]> {
   const start = Date.now()
-  const batch: Array<{ dirty: Promise<boolean>; until: number }> = []
+  for (const [path, read] of dirtyReads) if (read.until <= start) dirtyReads.delete(path)
+
+  const batch: DirtyRead[] = []
+  let gitMs = 0
   const reads = paths.map((path) => {
     const held = dirtyReads.get(path)
-    if (held && held.until > start) return held.dirty
-    const read = { dirty: readDirty(path), until: Infinity }
+    if (held) return held.dirty
+    const read = { dirty: readDirty(path, ms => { gitMs += ms }), until: Infinity }
     dirtyReads.set(path, read)
     batch.push(read)
     return read.dirty
   })
-  await Promise.all(batch.map(read => read.dirty))
-  const end = Date.now()
-  const until = end + Math.min((end - start) * DIRTY_REUSE_FACTOR, DIRTY_MAX_AGE_MS)
-  for (const read of batch) read.until = until
-  return Promise.all(reads)
+  const flags = await Promise.all(batch.map(read => read.dirty))
+  const reuseMs = Math.min(gitMs / GIT_CONCURRENCY * DIRTY_REUSE_FACTOR, DIRTY_MAX_AGE_MS)
+  const until = Date.now() + reuseMs
+  batch.forEach((read, i) => { read.until = flags[i] === null ? 0 : until })
+  return (await Promise.all(reads)).map(dirty => dirty ?? false)
 }
 
 /** Resolve the working-tree status (dirty + ahead/behind vs main) of a single
@@ -174,7 +188,7 @@ export async function worktreeStatus(
   knownDirty?: boolean,
 ): Promise<WorktreeStatus> {
   const [dirty, aheadBehind] = await Promise.all([
-    knownDirty ?? readDirty(absPath),
+    knownDirty ?? readDirty(absPath).then(read => read ?? false),
     branchCounts.get(branch) ?? git(absPath, ['rev-list', '--count', '--left-right', `main...HEAD`])
       .then(parseAheadBehind)
       .catch(() => ({ ahead: 0, behind: 0 })),
@@ -183,7 +197,7 @@ export async function worktreeStatus(
 }
 
 /** Status of many live worktrees of one repo, in order. Ahead/behind is always
- *  current; `dirty` can be up to `DIRTY_MAX_AGE_MS` old when the repo has many. */
+ *  current; `dirty` is reused, for longer when the repo has many worktrees. */
 export async function worktreeStatuses(
   primaryRoot: string,
   worktrees: Array<{ path: string; branch: string }>,

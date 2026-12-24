@@ -181,8 +181,7 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
 
   const [result, statResult] = await Promise.all([
     git(cwd, ['status', '--porcelain', '-z']),
-    // `diff` refreshes the index even without optional locks.
-    git(cwd, ['-c', 'diff.autoRefreshIndex=false', 'diff', '--shortstat']),
+    git(cwd, ['diff', '--shortstat']),
   ])
 
   if (!result.ok) {

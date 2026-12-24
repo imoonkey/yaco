@@ -15,7 +15,7 @@ import { buildChildProcessEnv } from '../../lib/ssh-auth'
  *  The design's condition is specific: an already-queued unrelated request must
  *  be starved no longer by the in-process read than by *the complete subprocess
  *  route it replaces*. "Complete" is why this test lives here and not in `cli`:
- *  the old route was `buildChildProcessEnv()` — whose `spawnSync('ssh-add')`
+ *  the old route was `buildChildProcessEnv()` — whose `spawnSync('ssh-add')` on macOS
  *  blocks this process on every request — followed by `execFile` of the yaco
  *  binary and an envelope parse. Both halves are real production code, imported
  *  here rather than reconstructed.

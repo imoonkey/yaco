@@ -425,7 +425,7 @@ describe('worktreeStatuses', () => {
     expect(statusReads).toHaveLength(3)
   })
 
-  it('reuses the flags of a slow batch, at most for a minute', async () => {
+  it('reuses the flags of a slow batch for a minute after its end', async () => {
     const worktrees = many('/slow', 400) // 400 x 100 ms, 4 at a time: 10 s
     await settle(worktreeStatuses('/slow', worktrees))
     expect(statusReads).toHaveLength(400)
@@ -435,10 +435,37 @@ describe('worktreeStatuses', () => {
     expect(statusReads).toHaveLength(400)
     expect(held.some(s => s.dirty)).toBe(false)
 
-    await vi.advanceTimersByTimeAsync(15_000) // 75 s from the start
+    await vi.advanceTimersByTimeAsync(9_000) // 69 s from the start, 59 s from the end
+    void worktreeStatuses('/slow', worktrees)
+    expect(statusReads).toHaveLength(400)
+
+    await vi.advanceTimersByTimeAsync(2_000)
     const fresh = await settle(worktreeStatuses('/slow', worktrees))
     expect(statusReads).toHaveLength(800)
     expect(fresh.every(s => s.dirty)).toBe(true)
+  })
+
+  it('does not count the wait behind another repo', async () => {
+    const small = many('/small', 1)
+    void worktreeStatuses('/large', many('/large', 400))
+    await settle(worktreeStatuses('/small', small)) // answered at 10 s, read again at 30 s
+    await settle(worktreeStatuses('/small', small))
+    expect(statusReads.filter(cwd => cwd.startsWith('/small'))).toHaveLength(2)
+  })
+
+  it('does not keep the flag of a failed read', async () => {
+    const worktrees = many('/fail', 1)
+    execFileMock.mockImplementation((_cmd: string, _args: string[], _opts: unknown, cb: Function) => {
+      setTimeout(() => cb(new Error('timeout')), 5_000)
+    })
+    const failed = worktreeStatuses('/fail', worktrees)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect((await failed)[0].dirty).toBe(false)
+
+    execFileMock.mockImplementation((_cmd: string, args: string[], _opts: unknown, cb: Function) => {
+      cb(null, args[0] === 'status' ? ' M f\n' : '', '')
+    })
+    expect((await worktreeStatuses('/fail', worktrees))[0].dirty).toBe(true)
   })
 
   it('reads a worktree again soon when its batch was quick, and a new one at once', async () => {

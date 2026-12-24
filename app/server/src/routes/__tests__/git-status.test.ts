@@ -88,6 +88,8 @@ describe('GET /:project/status — colocated repos', () => {
     const before = await index()
 
     expect((await fetchStatus()).changes).toEqual([])
+    const diff = await gitRoutes.request('/test-project/diff?path=host.md')
+    expect(diff.status).toBe(200)
     expect(before.equals(await index())).toBe(true)
   })
 

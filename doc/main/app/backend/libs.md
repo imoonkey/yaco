@@ -236,7 +236,7 @@ Asks the hook of Claude for the text of a reply while a visible Chat reads the s
 - `leaseLiveText(session)` — called by each `/chat` read. It makes the live file and keeps it for 10 s; null when the agent has no such hook or the file cannot be made.
 - `startLiveText()` deletes what a crashed server left, `stopLiveText()` deletes its own files at the exit; from then on no read makes one. -> See: [state-contract.md](../../cli/state-contract.md#live-text)
 
-### worktree.ts (160 lines)
+### worktree.ts (~260 lines)
 
 Git worktree enumeration + status resolution. Reads worktree state from the filesystem and git CLI, shared by the task-badge enrichment and the worktrees route.
 
@@ -244,10 +244,10 @@ Git worktree enumeration + status resolution. Reads worktree state from the file
 
 - `WorktreeStatus` type: `{ active: boolean, dirty: boolean, branch: string, ahead: number, behind: number }`
 - `WorktreeEntry` type: `{ path: string, branch: string, head: string, isPrimary: boolean }` — one parsed `git worktree list --porcelain` entry (`branch` is `task/foo`, `(detached)`, or `(bare)`; `head` is the short sha; the first entry git emits is the main working tree, so `isPrimary` is true for it).
-- The git calls behind `/worktrees`, `/tasks` and `/git` run with `GIT_OPTIONAL_LOCKS=0` (`gitReadEnv()` in `constants.ts`), and the `git diff --shortstat` of a status poll with `diff.autoRefreshIndex=false`, so a poll never holds `index.lock` against the commit of an agent.
+- The git calls behind `/worktrees`, `/tasks` and `/git` run with `gitReadEnv()` of `constants.ts`: `GIT_OPTIONAL_LOCKS=0`, and `diff.autoRefreshIndex=false` because `git diff` ignores the variable. So a poll never holds `index.lock` against the commit of an agent.
 - `listRegisteredWorktrees(primaryRoot)` — runs `git worktree list --porcelain` once and parses every entry (primary + linked, including worktrees outside `.yaco/worktrees/`); returns `[]` if git fails. The shared lister behind both the worktrees route and the badge helpers.
 - `worktreeStatus(absPath, branch)` — runs `git status --porcelain` (dirty) and `git rev-list --count --left-right main...HEAD` (ahead/behind) in parallel for one live worktree; both default safely on git failure.
-- `worktreeStatuses(primaryRoot, worktrees)` — the status of many worktrees: ahead/behind of all branches from one `git for-each-ref`, and one `git status` for each worktree, at most 4 git processes at once. Callers share a running read, and a dirty flag is reused for 9 times what its batch took, at most 60 s. With hundreds of worktrees `dirty` can thus be up to a minute old; ahead/behind is always current.
+- `worktreeStatuses(primaryRoot, worktrees)` — the status of many worktrees: ahead/behind of all branches from one `git for-each-ref` (a detached worktree, or a repo with no `main`, costs one `git rev-list` each), and one `git status` for each worktree, at most 4 git processes at once. Callers share a running read. A dirty flag is reused for 9 times what git needed for its batch, at most 60 s from its end; a failed read is not reused. With hundreds of worktrees the UI, which polls each 60 s, can thus show a `dirty` that is about two minutes old. Ahead/behind is always current.
 - `getWorktreeStatus(projectPath, slug)` — verifies `.yaco/worktrees/<slug>/` (`worktreePath(projectPath, slug)` from `yaco-cli/core/worktree`) is a registered git worktree via `listRegisteredWorktrees` (not just `existsSync` — prevents stale directories from appearing active), then resolves its `worktreeStatus`. Returns inactive status if not registered.
 - `getWorktreeStatuses(projectPath, tasks)` — batch-resolves all unique worktree slugs found in a task map on top of the same lister. Used by the tasks route to enrich responses.
 - `extractWorktreeSlug(sessionPath, worktreesPath)` — the first path segment of `sessionPath` below `worktreesPath` (`<project>/.yaco/worktrees`), else `undefined`. Used by the sessions route to tag agent sessions with their worktree.
