@@ -45,7 +45,10 @@ class Client extends EventEmitter {
     fake.log.push('construct#' + fake.constructed)
     fake.clients.push(this)
   }
-  async initialize() { fake.initialized++ }
+  async initialize() {
+    fake.initialized++
+    if (globalThis.__failInitialize) throw new Error('navigation timed out')
+  }
   async logout() {}
   async destroy() {
     const n = ++fake.destroyed
@@ -79,6 +82,7 @@ const MODES = [
   'restart-during-shutdown',
   'restart-during-logout',
   'stale-readiness',
+  'failed-initialize',
 ] as const
 type Mode = typeof MODES[number]
 
@@ -148,6 +152,16 @@ switch (mode) {
       id: { remote: '10000000000@c.us' },
       reply: async () => { fake().log.push('replied') },
     })
+    break
+  }
+  // The browser is up, but the page never loads. A second start follows.
+  case 'failed-initialize': {
+    const flags = globalThis as { __failInitialize?: boolean }
+    flags.__failInitialize = true
+    await initWhatsApp()
+    fake().log.push(`phase:${getLoginState().phase} initialized:${isInitialized()}`)
+    flags.__failInitialize = false
+    await initWhatsApp()
     break
   }
 }

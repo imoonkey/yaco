@@ -153,3 +153,15 @@ describe('a stop wins against the start it races', () => {
     expect(probe.tofuBound).toBeNull()
   }, 60_000)
 })
+
+describe('a start that fails', () => {
+  it('closes its browser, and the next start works', async () => {
+    const probe = await lifecycle('failed-initialize')
+
+    expect(probe.log).toEqual([
+      'construct#1', 'destroy#1:start', 'destroy#1:end', 'phase:failed initialized:false', 'construct#2',
+    ])
+    expect(probe.isInitialized).toBe(true)
+    expect(probe.login.phase).toBe('awaiting-qr')
+  }, 60_000)
+})
