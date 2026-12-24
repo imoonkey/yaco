@@ -122,7 +122,7 @@ describe('POST /:handle/continue', () => {
     expect(await promptOf('near')).toContain('> long ago')
     seed('far', 'claude', [claude(0, 'user', 'long ago'), ...answers(400)])
     const far = await promptOf('far')
-    expect(far).not.toContain('Last prompt')
+    expect(far).not.toContain('Last user prompt')
     expect(far).toContain('> answer 399')
   })
 

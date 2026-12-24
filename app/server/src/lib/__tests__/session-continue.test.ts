@@ -51,11 +51,18 @@ it('gives up when the log changes again', async () => {
   await expect(buildContinuePrompt(state)).rejects.toThrow(TranscriptChanged)
 })
 
-it('quotes the last prompt when another agent sent it', async () => {
-  page('one', 'assistant', 600, 900)
-  page('one', 'agent', 300, 600)
+it('quotes the last prompt of the user and a newer message of another agent', async () => {
+  page('one', 'agent', 600, 900)
+  page('one', 'assistant', 300, 600)
   page('one', 'user', 0, 300)
   const prompt = await buildContinuePrompt(state)
-  expect(prompt).toContain('Last prompt, from the agent "boss" (it can be cut):\n> agent of one')
-  expect(prompt).not.toContain('user of one')
+  expect(prompt).toContain('Last user prompt (it can be cut):\n> user of one')
+  expect(prompt).toContain('Last message of the agent "boss" (it can be cut):\n> agent of one')
+})
+
+it('quotes no message of an agent that is older than the last prompt of the user', async () => {
+  page('one', 'user', 600, 900)
+  page('one', 'agent', 300, 600)
+  page('one', 'assistant', 0, 300)
+  expect(await buildContinuePrompt(state)).not.toContain('agent of one')
 })
