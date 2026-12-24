@@ -102,6 +102,21 @@ describe("agent-wrapper.sh execution", () => {
     expect(existsSync(stateFile)).toBe(false);
   });
 
+  it("strips npm variables without a complaint about names the shell cannot unset", () => {
+    const output = execSync(`bash ${WRAPPER_PATH} test ${createdAt} env 2>&1`, {
+      encoding: "utf-8",
+      env: {
+        ...defaultChildEnv(join(tmpDir, "fakehome")),
+        npm_config_prefix: "/some/prefix",
+        "npm_package_bin_yaco-app": "dist/main.js",
+      },
+      timeout: 5000,
+    });
+
+    expect(output).not.toContain("not a valid identifier");
+    expect(output).not.toContain("npm_config_prefix=");
+  });
+
   it("passes through command arguments", () => {
     const fakeHome = join(tmpDir, "fakehome");
     const fakeSessionsDir = join(fakeHome, ".yaco", "sessions");

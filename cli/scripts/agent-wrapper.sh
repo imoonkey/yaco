@@ -124,8 +124,9 @@ trap '
 # Strip npm_config_* / npm_lifecycle_* / npm_package_* leaked when the parent
 # was launched via `npm run`; nvm refuses to initialize otherwise. The tmux
 # server caches its initial env, so this can persist even when the immediate
-# parent already stripped them.
-unset $(env | awk -F= '/^npm_(config|lifecycle|package)_/{print $1}')
+# parent already stripped them. Only valid shell names: npm also exports names
+# such as `npm_package_bin_yaco-app`, which `unset` rejects.
+unset $(env | awk -F= '$1 ~ /^npm_(config|lifecycle|package)_[A-Za-z0-9_]*$/{print $1}')
 # Session lineage capture: export this session's handle so a child `yaco agent
 # start` launched from inside the agent inherits it and records spawnedBy=agent
 # with parentSession=<this handle>. Clear the one-shot web spawn marker so it
