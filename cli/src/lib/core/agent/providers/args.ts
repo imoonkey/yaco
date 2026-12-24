@@ -28,13 +28,19 @@ export function stripNameFlag(args: readonly string[]): string[] {
   return result;
 }
 
-/** Where `resume <id>` stands as the subcommand, else -1. Without `valueFlags` only a name
- *  can be before it: "resume" behind another flag can be the value of that. */
-function resumeIndex(args: readonly string[], valueFlags?: readonly string[]): number {
+/** Where the first argument that is no flag stands: a subcommand or the prompt. Without
+ *  `valueFlags` only a name is skipped: what is behind another flag can be the value of that. */
+export function firstWordIndex(args: readonly string[], valueFlags?: readonly string[]): number {
   let i = 0;
   while (valueFlags ? args[i]?.startsWith("-") : hasNameFlag(args.slice(i, i + 1))) {
     i += args[i] === "--name" || args[i] === "-n" || valueFlags?.includes(args[i]!) ? 2 : 1;
   }
+  return i;
+}
+
+/** Where `resume <id>` stands as the subcommand, else -1. */
+function resumeIndex(args: readonly string[], valueFlags?: readonly string[]): number {
+  const i = firstWordIndex(args, valueFlags);
   const id = args[i + 1];
   return args[i] === "resume" && id !== undefined && !id.startsWith("-") ? i : -1;
 }

@@ -29,7 +29,7 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { getProvider, hasProvider, listProviderIds } from "../../lib/core/agent/providers/index.ts";
 import { validateName } from "../../lib/core/agent/model.ts";
 import { waitForInputEmptyThenSend } from "../../lib/core/agent/guarded-input.ts";
-import { extractResume } from "../../lib/core/agent/providers/args.ts";
+import { extractResume, firstWordIndex } from "../../lib/core/agent/providers/args.ts";
 import { start, requireProviderExecutable } from "./start.ts";
 import { sendExclusive } from "./send.ts";
 import { answer, parseAnswerRequest } from "./answer.ts";
@@ -347,7 +347,15 @@ export async function runStart(
     // return a stale answer. Each other session waits from provider-log start for an
     // answer from now on: `codex resume --last` names no id.
     let origin: WaitOrigin;
-    const resumeId = extractResume(passthrough, getProvider(provider).command.valueFlags);
+    const { valueFlags } = getProvider(provider).command;
+    // Codex can write the old answers again at a fork, with the time of now.
+    if (provider === "codex" && passthrough[firstWordIndex(passthrough, valueFlags)] === "fork") {
+      throw new CliError(
+        ErrCode.USAGE,
+        'start --wait cannot tell the answer of a fork from an old one. Start it without --wait and without a prompt, then: yaco agent send <name> "message" --wait',
+      );
+    }
+    const resumeId = extractResume(passthrough, valueFlags);
     if (resumeId) {
       const pre = await resolveResumeCursor(provider, resumeId, process.cwd());
       if (!pre) {

@@ -297,6 +297,8 @@ already as the wait began: a turn or the result of a call came after it, or the 
 `send --wait` and `start --wait` begin at the end of the log when they know it. Else they read from its
 start and take only an answer from after the command began: `codex resume --last` gives a session whose
 old log is known only at its first prompt. With a name in place of an id, `start --wait` is `NOT_FOUND`.
+`start codex --wait` with `fork` is `USAGE` and starts nothing: Codex can write the old answers again with
+the time of now. Start it without a prompt, then `send --wait`.
 
 ### `yaco agent send`, `rename`, `kill`
 
