@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { buildChildProcessEnv } from '../ssh-auth'
 import { YACO_PATH, YACO_AGENT_COMMAND_TIMEOUT_MS } from '../constants'
+import { runYacoJson } from '../yaco-cli'
 import type { AgentSession } from '../agent'
 
 /** A pending agent turn: the opaque output cursor (token + byte offset) the CLI
@@ -117,24 +118,9 @@ export function queueHandleStream(handle: string, fn: () => Promise<void>): void
  *  provider without an `output` adapter, or no provider log on disk — so the
  *  caller falls back to terminal capture. */
 async function resolveCursorViaCli(handle: string): Promise<{ token: string, offset: number } | null> {
-  let raw: string
-  try {
-    raw = await spawnCapture(
-      YACO_PATH,
-      ['agent', 'output-cursor', handle, '--json'],
-      YACO_AGENT_COMMAND_TIMEOUT_MS,
-    )
-  } catch {
-    return null
-  }
-  try {
-    const parsed = JSON.parse(raw) as { ok?: boolean, data?: { token?: unknown, offset?: unknown } }
-    const data = parsed?.ok === true ? parsed.data : undefined
-    if (data && typeof data.token === 'string' && typeof data.offset === 'number') {
-      return { token: data.token, offset: data.offset }
-    }
-  } catch { /* malformed envelope — treat as no cursor */ }
-  return null
+  const data = await runYacoJson(['agent', 'output-cursor', handle, '--json'], YACO_AGENT_COMMAND_TIMEOUT_MS)
+    .catch(() => null) as { token?: unknown, offset?: unknown } | null
+  return typeof data?.token === 'string' && typeof data.offset === 'number' ? { token: data.token, offset: data.offset } : null
 }
 
 /** Spawn a persistent `yaco agent output-follow` child and expose its stdout as
@@ -279,24 +265,4 @@ export async function* streamAgentReply(
     unregisterFollower(turn.handle, stream)
     stream.close()
   }
-}
-
-/** Collect stdout from a one-shot `yaco agent <...> --json` invocation. Rejects
- *  on non-zero exit (carrying stderr) or timeout. Streaming surfaces use
- *  spawnFollow instead. */
-function spawnCapture(cmd: string, args: string[], timeoutMs: number): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const proc = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], env: buildChildProcessEnv() })
-    let out = ''
-    let err = ''
-    proc.stdout.on('data', (chunk: Buffer) => { out += chunk.toString() })
-    proc.stderr.on('data', (chunk: Buffer) => { err += chunk.toString() })
-    const timer = setTimeout(() => { proc.kill(); reject(new Error('timeout')) }, timeoutMs)
-    proc.on('close', (code) => {
-      clearTimeout(timer)
-      if (code === 0) resolve(out)
-      else reject(new Error(`exit ${code}: ${err}`))
-    })
-    proc.on('error', (e) => { clearTimeout(timer); reject(e) })
-  })
 }
