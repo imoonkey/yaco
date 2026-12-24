@@ -426,7 +426,7 @@ function tryAcquire(lock: string): boolean {
 
 /** Take the lock, or wait for its live owner until `deadline` or a signal. */
 async function acquire(lock: string, deadline: number): Promise<void> {
-  while (!tryAcquire(lock)) {
+  while (deferredExit !== undefined || !tryAcquire(lock)) {
     const owner = lockOwner(lock);
     // No owner: the lock went away between the two calls.
     const wait = owner === undefined ? !existsSync(lock) : isAlive(owner);
@@ -516,7 +516,12 @@ export async function saveAccount(
     const name = nameFor(provider, live);
     const unlockProfile = await lock(provider, [name], deadline);
     try {
-      writeProfile(provider, name, live);
+      // The provider can write the login during the wait.
+      const latest = readLive(provider);
+      if (!latest || adapter(provider).identity(latest) !== adapter(provider).identity(live)) {
+        throw new CliError(ErrCode.CONFLICT, `the ${provider} login changed during the save — retry`);
+      }
+      writeProfile(provider, name, latest);
     } finally {
       unlockProfile();
     }

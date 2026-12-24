@@ -842,7 +842,8 @@ async function quotaOf(
   if (!opts.fresh && generation !== undefined) {
     const hit = cachedUsage(provider, account, generation);
     if (hit) return { ...hit, ...(account !== undefined ? { account } : {}) };
-    throwIfHeld(provider, account, generation);
+    // A saved account can be the live login, which has its own limit: that is known under the lock.
+    if (account === undefined) throwIfHeld(provider, undefined, generation);
   }
   const probe: typeof probeHome = async (home, live) => {
     try {

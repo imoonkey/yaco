@@ -277,6 +277,12 @@ globalThis.fetch = async () => {
     expect(fetches(w)).toBe(1);
   });
 
+  it("an account that is live now does not obey the limit from before the switch", () => {
+    const w = codexWorld();
+    put(join(w.root, ".yaco", "cache", "usage-codex@me.json.hold"), { credentialGeneration: 1, until: Date.now() + 600_000 });
+    expect(usage(w, ["codex", "--account", "me"]).data[0].windows).toHaveLength(1);
+  });
+
   it("the active account has the last numbers of the live login", () => {
     const w = makeWorld();
     limited(w);

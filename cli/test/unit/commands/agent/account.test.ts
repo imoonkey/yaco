@@ -416,6 +416,23 @@ describe("profile lock", () => {
     expect(readJson(w.claudeConfig).oauthAccount).toEqual(claudeAccount("yemin"));
   });
 
+  it("save writes the login as it is after the wait", async () => {
+    const w = switchWorld();
+    const lock = `${profilePath(w, "claude", "me")}.lock`;
+    writeFileSync(lock, String(process.pid));
+    const child = spawn(process.execPath, [CLI_ENTRY, "agent", "account", "save", "claude", "--json"], {
+      env: { ...w.env, YACO_ACCOUNT_LOCK_TIMEOUT_MS: "20000" },
+    });
+    const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
+    const liveLock = join(w.store, "claude", ".live.lock");
+    while (!existsSync(liveLock) && child.exitCode === null) await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 200));
+    loginClaude(w, "me", 2);
+    rmSync(lock, { force: true });
+    expect(await exited).toBe(0);
+    expect(readJson(profilePath(w, "claude", "me"))).toEqual(claudeProfile("me", 2));
+  });
+
   it("a signal during the wait stops the switch and leaves no lock", async () => {
     const w = switchWorld();
     const lock = `${profilePath(w, "claude", "yemin")}.lock`;
@@ -427,8 +444,7 @@ describe("profile lock", () => {
     const liveLock = join(w.store, "claude", ".live.lock");
     while (!existsSync(liveLock) && child.exitCode === null) await new Promise((r) => setTimeout(r, 10));
     child.kill("SIGINT");
-    await new Promise((r) => setTimeout(r, 200));
-    rmSync(lock, { force: true });
+    rmSync(lock, { force: true }); // Free at once: the signal still comes first.
     expect(await exited).toBe(130);
     expect(readJson(w.claudeConfig).oauthAccount).toEqual(claudeAccount("me"));
     expect(existsSync(liveLock)).toBe(false);
