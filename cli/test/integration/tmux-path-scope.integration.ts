@@ -4,7 +4,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { describe, expect, it, afterEach } from "vitest";
 import { capture } from "../../src/commands/agent/capture.ts";
-import { kill } from "../../src/commands/agent/kill.ts";
+import { killAll } from "../../src/commands/agent/kill.ts";
 import { sendExclusive } from "../../src/commands/agent/send.ts";
 import { list } from "../../src/commands/agent/status.ts";
 import {
@@ -201,7 +201,7 @@ describe("tmux global handles", () => {
 
       await waitFor(() => hasSession(h1) && hasSession(h2));
 
-      await withCwd(projectA, () => kill(undefined, { all: true }));
+      await withCwd(projectA, () => killAll());
 
       await waitFor(() => !hasSession(h1));
       expect(hasSession(h2)).toBe(true);
