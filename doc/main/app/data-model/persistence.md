@@ -64,7 +64,7 @@ Managed by: `server/src/lib/projects.ts` (path from `yacoHome.projectsFile()`).
 
 ### `${YACO_HOME}/projects/<id>/events.jsonl`
 
-Append-only NDJSON event stream per registered project. **Durable source of truth** for the attention feed (Facet B), sidebar badges, and downstream channel deliveries. The actionable attention state is *projected* from this log + the live snapshot + the ack/clear watermarks every time it is computed — there is no derived inbox cache. One event per line; lines are immutable. Schema: [`.yaco/plan/all/yaco-core/final/schemas/event.schema.json`](../../../../.yaco/plan/all/yaco-core/final/schemas/event.schema.json).
+Append-only NDJSON event stream per registered project. **Durable source of truth** for the attention feed (Facet B), sidebar badges, and downstream channel deliveries. The actionable attention state is *projected* from this log + the live snapshot + the ack/clear watermarks every time it is computed — there is no derived inbox cache. One event per line; lines are immutable.
 
 Line shape:
 

@@ -56,5 +56,3 @@ yaco agent state files / Workflow shell state files + tmux
 - **Frontend writes**: localStorage workspace state, file content (via API), file operations (via API), task mutations (via Tasks API, which spawns `yaco task set|rm|archive --json` and unwraps the envelope)
 - **Agent writes**: tasks (via the same `yaco task` CLI surface)
 - **Neither rewrites the other's owned state directly** — all cross-boundary mutations go through the API
-
-> Historical note: an earlier model used `<plan>/active/<bundle>/workstream.json` as a live status file with its own API; that model was removed in favor of `tasks.json` (see [yaco-core design](../../../../.yaco/plan/all/yaco-core/final/design.md) §First-Class Entities and §Migration).

@@ -298,9 +298,7 @@ waits, and retries the upload once.
 
 Audio is never persisted to disk. API keys and Codex OAuth credentials are never exposed to the browser or downstream WebSocket messages. `yaco-codex-transcribe` reads `${CODEX_HOME:-~/.codex}/auth.json` for each operation, accepts only `auth_mode: "chatgpt"`, and never reads a refresh token, refreshes credentials, or writes the Codex-owned file. Its upstream WebSocket uses the App-observed ordered subprotocols plus `User-Agent: codex-desktop`, requests `provider_mode=streaming_sse`, accepts the service-selected `streaming_sse` or `buffered` mode, and requires `transcript_delivery_mode=final_only`. The ChatGPT dictation WebSocket and batch transcription endpoint are hidden interfaces observed from the current Codex app, **not officially supported public APIs**. Either may change or reject a host/account; unknown streaming messages and segment/delta delivery fail closed and the browser receives only `failed`, while batch 403 remains a provider failure rather than starting a browser/Cloudflare challenge flow.
 
--> Current design: `.yaco/plan/all/codex-dictation-streaming/design.md`. History:
-`.yaco/plan/archive/20260605_voice-streaming/` describes the retired multi-request
-batch chunking approach; current streaming keeps one take and one upstream
+Streaming keeps one take and one upstream
 dictation session instead.
 
 ### Tasks

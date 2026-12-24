@@ -96,7 +96,7 @@ Orthogonal to location, each global skill declares its relationship to the `yaco
 | `"optional"` | Runs in any repo; has an optional "Inside a YACO project" integration | design, update-doc |
 | *(absent)* | Standalone — pure workflow prompt, runs in any repo | everything else |
 
-The field is inert metadata (no runtime reads it yet). The shipped set is deliberately yaco-shaped: CLI companions plus the `/orchestrate` runtime closure (see `plan` bundle skill-separate); personal-methodology skills live in a private repo whose per-skill links coexist in `~/.claude/skills`.
+The field is inert metadata (no runtime reads it yet). The shipped set is deliberately yaco-shaped: CLI companions plus the `/orchestrate` runtime closure; personal-methodology skills live in a private repo whose per-skill links coexist in `~/.claude/skills`.
 
 ### Design decision: methodology skills are global
 

@@ -109,5 +109,4 @@ duplicating the helpers.
 
 ## Related
 
-- Design: [`.yaco/plan/all/yaco-dir-layout/design.md`](../../../.yaco/plan/all/yaco-dir-layout/design.md)
 - App-side overview: [`doc/main/app/backend/libs.md`](../app/backend/libs.md#path-resolvers-yacoclicorepaths)
