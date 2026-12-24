@@ -13,6 +13,8 @@ import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { CLI_ENTRY, runCli } from "../../../helpers/cli-process.ts";
 
+const ACCOUNTS = new URL("../../../../src/lib/core/agent/accounts.ts", import.meta.url).href;
+
 const TMP: string[] = [];
 afterAll(() => {
   for (const dir of TMP) rmSync(dir, { recursive: true, force: true });
@@ -384,6 +386,16 @@ globalThis.fetch = async () => { appendFileSync(${JSON.stringify(join(w.root, "f
     expect(existsSync(join(w.root, "fetches.log"))).toBe(false);
   });
 
+  it("saves the token of a codex that gets no quota, without a long wait", async () => {
+    const w = codexWorld();
+    fake(w, "codex", late(w, "codex", `process.env.CODEX_HOME + "/auth.json");
+  setInterval(() => {}, 1000);`));
+    const start = Date.now();
+    await stopDuringRefresh(w, "codex");
+    expect(Date.now() - start).toBeLessThan(20_000);
+    expect(readJson(profile(w, "codex", "friend"))).toEqual(codexAuth("friend", 2));
+  });
+
   it("still saves the token that codex gets", async () => {
     const w = codexWorld();
     fake(w, "codex", late(w, "codex", `process.env.CODEX_HOME + "/auth.json");
@@ -498,6 +510,7 @@ describe("autosave of the live login", () => {
     ["an operation that runs", process.pid, 0, undefined],
     ["a process that has it for too long", process.pid, 600_000, /in use by process \d+ since .*retry/],
     ["a dead process", 2147483646, 0, /remove the lock file/],
+    ["a dead process whose pid is in use again", process.pid, 40 * 86_400_000, /remove the lock file/],
   ] as const) {
     it(`a lock of ${owner}: changes nothing, and ${message ? "the entry says why" : "leaves the save to the next read"}`, () => {
       const w = codexWorld();
@@ -506,6 +519,7 @@ describe("autosave of the live login", () => {
       writeFileSync(lock, String(pid));
       const then = new Date(Date.now() - ageMs);
       utimesSync(lock, then, then);
+      if (owner === "a process that has it for too long") fake(w, "ps", "#!/bin/sh\necho 'Thu Jan  1 00:00:00 2026'\n");
       const r = usage(w, ["codex"]);
       expect(r.status).toBe(0);
       expect(r.data[0].windows).toHaveLength(1);
@@ -514,6 +528,24 @@ describe("autosave of the live login", () => {
       expect(readJson(profile(w, "codex", "me"))).toEqual(codexAuth("me"));
     });
   }
+
+  it("a lock that is released at that moment is not a dead one", async () => {
+    const w = codexWorld();
+    login(w, codexAuth("me", 2));
+    const script = join(w.root, "save.mjs");
+    writeFileSync(script, `const { saveAccount } = await import(${JSON.stringify(ACCOUNTS)});
+let bad = 0;
+for (const end = Date.now() + 2000; Date.now() < end; )
+  await saveAccount("codex", 0).catch((e) => { if (!/in use by process/.test(e.message)) { bad++; console.error(e.message); } });
+process.exit(bad ? 1 : 0);`);
+    const run = () => new Promise((resolve) => {
+      let err = "";
+      const child = spawn(process.execPath, [script], { env: w.env, stdio: ["ignore", "ignore", "pipe"] });
+      child.stderr.on("data", (chunk) => (err = err || String(chunk)));
+      child.once("close", (code) => resolve(code === 0 ? "" : err));
+    });
+    expect(await Promise.all([run(), run(), run()])).toEqual(["", "", ""]);
+  });
 
   it("never saves the claude tokens of one account under another", () => {
     const w = makeWorld();

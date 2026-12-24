@@ -11,7 +11,8 @@ import { spawnSync } from "node:child_process";
 import { cgroupEscapeNeeded } from "../tmux.ts";
 import { which } from "../../which.ts";
 
-const SCOPE = ["--user", "--scope", "--collect", "--quiet"];
+/** The time limit is for a command that hangs after yaco was killed; yaco has a shorter one. */
+const SCOPE = ["--user", "--scope", "--collect", "--quiet", "--property=RuntimeMaxSec=120"];
 
 /** systemd-run replaces itself with the command, so the pid is that of the command. */
 export function refreshCommand(command: string, args: string[]): [string, string[]] {

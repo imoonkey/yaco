@@ -24,7 +24,6 @@
 import {
   chmodSync,
   closeSync,
-  existsSync,
   fsyncSync,
   linkSync,
   mkdirSync,
@@ -37,6 +36,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate as eventLoopTurn, setTimeout as sleep } from "node:timers/promises";
@@ -398,13 +398,20 @@ function holdSignals(): () => void {
   };
 }
 
-function lockOwner(path: string): number | undefined {
+/** The pid in the lock file: undefined when it has none, null when there is no file. */
+function lockOwner(path: string): number | undefined | null {
   try {
     const pid = Number.parseInt(readFileSync(path, "utf8"), 10);
     return Number.isInteger(pid) && pid > 0 ? pid : undefined;
-  } catch {
-    return undefined;
+  } catch (thrown) {
+    return (thrown as NodeJS.ErrnoException).code === "ENOENT" ? null : undefined;
   }
+}
+
+/** True when `pid` is a process that started after `ms`: its number was used again. */
+function startedAfter(pid: number, ms: number): boolean {
+  const ps = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+  return Date.parse(ps.stdout ?? "") > ms + 60_000; // The margin is for a corrected clock.
 }
 
 function isAlive(pid: number): boolean {
@@ -435,28 +442,29 @@ function tryAcquire(lock: string): boolean {
 /** Another operation that runs now has the lock. */
 class BusyError extends CliError {}
 
-function lockError(lock: string, owner: number | undefined): CliError {
-  if (owner === undefined || !isAlive(owner)) {
+function lockError(lock: string, owner: number | undefined, alive: boolean): CliError {
+  const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
+  const old = Date.now() - since >= LOCK_HOLD_MAX_MS;
+  if (!alive || (old && startedAfter(owner!, since))) {
     return new CliError(
       ErrCode.LOCK,
       `account profile is locked by process ${owner ?? "?"}, which does not run: remove the lock file ${lock}`,
     );
   }
-  const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
   const message = `account profile is in use by process ${owner} since ${new Date(since).toISOString()}: ${lock} — retry later`;
-  return Date.now() - since < LOCK_HOLD_MAX_MS
-    ? new BusyError(ErrCode.LOCK, message)
-    : new CliError(ErrCode.LOCK, message);
+  return old ? new CliError(ErrCode.LOCK, message) : new BusyError(ErrCode.LOCK, message);
 }
 
 /** Take the lock, or wait for its live owner until `deadline` or a signal. */
 async function acquire(lock: string, deadline: number): Promise<void> {
   while (!tryAcquire(lock)) {
     const owner = lockOwner(lock);
-    // No owner: the lock went away between the two calls.
-    const wait = owner === undefined ? !existsSync(lock) : isAlive(owner);
-    if (!wait || deferredExit !== undefined || Date.now() >= deadline) {
-      throw lockError(lock, owner);
+    if (owner === null) continue; // Released between the two calls.
+    const alive = owner !== undefined && isAlive(owner);
+    // The owner can release the lock and end between the two calls.
+    if (!alive && lockOwner(lock) !== owner) continue;
+    if (!alive || deferredExit !== undefined || Date.now() >= deadline) {
+      throw lockError(lock, owner, alive);
     }
     await sleep(LOCK_POLL_MS);
   }

@@ -91,6 +91,11 @@ const CODEX_PROBE_TIMEOUT_MS = 20_000;
  *  one loses the login, so this outlasts the provider's own refresh timeout
  *  (Codex: 45s). */
 const REFRESH_TIMEOUT_MS = 90_000;
+/** After a signal: more than the refresh timeout of Codex, less than the 90 s after which
+ *  systemd kills a service that does not stop. */
+const CODEX_STOP_TIMEOUT_MS = 50_000;
+/** How long the login file must be unchanged to be completely written. */
+const CODEX_WRITE_MS = 1_000;
 const CLAUDE_PROBE_TIMEOUT_MS = 15_000;
 /** Grace between SIGTERM and SIGKILL for the app-server child. */
 const TERMINATE_GRACE_MS = 2_000;
@@ -407,10 +412,29 @@ async function readRpcResponse(
   return { ok: false, reason: timedOut ? "timeout" : "exited" };
 }
 
+/** Codex refreshes the token and reads the quota in one process. After a signal, end it
+ *  when it has written the new login, or at the time limit. */
+function endCodexAfterSignal(proc: CodexProc, home: string): () => void {
+  const written = () => credentialGeneration(credentialFile("codex", home));
+  const before = written();
+  let stoppedAt: number | undefined;
+  const timer = setInterval(() => {
+    if (!stopRequested()) return;
+    stoppedAt ??= Date.now();
+    const now = written();
+    const stored = now !== undefined && now !== before && Date.now() - now >= CODEX_WRITE_MS;
+    if (!stored && Date.now() - stoppedAt < CODEX_STOP_TIMEOUT_MS) return;
+    clearInterval(timer);
+    void terminate(proc);
+  }, 200);
+  return () => clearInterval(timer);
+}
+
 async function probeCodex(home: string, live: boolean): Promise<Quota> {
   const timeoutMs = live ? CODEX_PROBE_TIMEOUT_MS : REFRESH_TIMEOUT_MS;
   const proc = spawnCodexAppServer(home, live);
   const stderr = drainStderr(proc.child.stderr);
+  const watchDone = live ? undefined : endCodexAfterSignal(proc, home);
   /** The child's last words, once it has actually finished saying them. */
   const diagnosis = async (): Promise<string> => {
     await terminate(proc);
@@ -465,6 +489,7 @@ async function probeCodex(home: string, live: boolean): Promise<Quota> {
     }
     return normalizeCodexQuota((outcome.message["result"] ?? {}) as CodexRateLimits);
   } finally {
+    watchDone?.();
     await terminate(proc);
     stderr.cancel();
   }
