@@ -166,8 +166,10 @@ function ChangesPanelBody() {
           />
         )
       })}
-      {git.changes.length === 0 && (git.loading ? <ListSkeleton /> : git.error || git.stale ? (
-        <p className="py-4 text-center text-ui-sm" style={{ color: 'var(--sol-text)' }}>Cannot read the changes</p>
+      {git.changes.length === 0 && (git.loading ? <ListSkeleton /> : git.error || git.stale || git.noRepo ? (
+        <p className="py-4 text-center text-ui-sm" style={{ color: 'var(--sol-text)' }}>
+          {git.noRepo ? 'Not a git repository' : 'Cannot read the changes'}
+        </p>
       ) : (
         <div className="flex flex-col items-center py-4 gap-1">
           <span className="text-ui-sm font-medium" style={{ color: 'var(--sol-text)' }}>No changes</span>

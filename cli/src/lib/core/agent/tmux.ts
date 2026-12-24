@@ -5,6 +5,7 @@ import { listProviders } from "./providers/index.ts";
 import { shellEscape } from "./providers/shell-escape.ts";
 import { isPidAlive } from "../task/lock.ts";
 import { CliError, ErrCode } from "../errors.ts";
+import { which } from "../which.ts";
 import { yacoExecutable } from "../../../package-root.ts";
 
 const EXEC_TIMEOUT_MS = 5000;
@@ -201,6 +202,7 @@ export function createSession(handle: string, command: string, cwd?: string): vo
     // Its own message has the whole command, and with it the prompt.
     const { code, stderr } = error as { code?: string; stderr?: Buffer };
     const reason = String(stderr ?? "").trim() || code || "no reason given";
+    if (!which("tmux")) throw new CliError(ErrCode.ENV, "tmux not found on $PATH — install tmux");
     if (reason !== "command too long" && code !== "E2BIG") {
       throw new CliError(ErrCode.INTERNAL, `tmux could not create the session: ${reason}`);
     }

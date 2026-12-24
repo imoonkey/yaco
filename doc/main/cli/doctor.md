@@ -140,7 +140,7 @@ Three outcomes, kept distinct:
 | non-zero exit, or killed by a signal | `fail` — `cannot execute — exit 127: <what it said>` / `killed by SIGABRT: …`, where *what it said* is the first non-empty line of **stderr**, falling back to stdout | not usable; `installed but cannot execute: …` |
 | no answer within **3000 ms** | `fail` — `\`tmux -V\` did not answer within 3000ms` | not usable; `installed but did not answer \`--version\` within 3000ms` |
 
-The bound is the same one `which.ts` spawns under, and a timeout is its own
+A timeout is its own
 outcome: a machine too loaded to answer and a binary that cannot load call for
 different remedies, and a hung binary must not hang the doctor run.
 

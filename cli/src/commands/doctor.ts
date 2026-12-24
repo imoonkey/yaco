@@ -32,7 +32,7 @@ import {
 import { basename, dirname, join } from "node:path";
 
 import { listSkillNames, PACKAGE_ROOT, PACKAGED_SKILLS_DIR, packagedAssetPath, packageVersion } from "../package-root.ts";
-import { which } from "../lib/core/which.ts";
+import { isExecutable, which } from "../lib/core/which.ts";
 import { ok, type Result } from "../lib/core/result.ts";
 import { CliError, ErrCode } from "../lib/core/errors.ts";
 import { emit } from "../lib/core/json.ts";
@@ -101,17 +101,6 @@ function fail(name: string, detail: string): CheckResult {
 }
 function skip(name: string, detail: string): CheckResult {
   return { name, status: "skip", detail };
-}
-
-function isExecutable(path: string): boolean {
-  try {
-    const st = statSync(path);
-    if (!st.isFile()) return false;
-    // mode bit 0o111 — executable for at least one of {user, group, other}.
-    return (st.mode & 0o111) !== 0;
-  } catch {
-    return false;
-  }
 }
 
 /** `binary` (stable check name): the `yaco` that a user and the skills run. The
@@ -270,8 +259,7 @@ function checkAgentWrapper(): CheckResult {
   return pass("agent-wrapper", path);
 }
 
-/** How long an executable gets to answer its version flag. Same bound as
- *  `which()`'s own spawn: a binary that cannot print its version in three
+/** How long an executable gets to answer its version flag: a binary that cannot print its version in three
  *  seconds is not one doctor should wait on, and a hung one must not hang the
  *  whole run. */
 const PROBE_TIMEOUT_MS = 3000;
@@ -335,8 +323,7 @@ function firstLine(out: string | null): string {
 }
 
 /** Run `path <flag>` and report what happened. Bounded, and `env` is passed
- *  explicitly for the same reason `which()` does it — the tests build a machine
- *  by mutating `process.env.PATH`.
+ *  explicitly: the tests build a machine by mutating `process.env.PATH`.
  *
  *  This probe deliberately lives in `doctor` and not in `which()`: that module
  *  is the one `$PATH` lookup shared with `agent status` (a status-bar render)

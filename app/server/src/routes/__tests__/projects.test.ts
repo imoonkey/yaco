@@ -1,7 +1,7 @@
 /** The routes over a stub `yaco` that records its arguments and answers with one envelope. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const stub = vi.hoisted(() => ({ dir: '' }))
@@ -64,4 +64,15 @@ it('answers 400 to a NUL byte, which no process can take', async () => {
 it('answers 500 when the CLI fails without an envelope', async () => {
   answer({}, 1)
   expect((await send('DELETE', '/demo')).status).toBe(500)
+})
+
+it.each([
+  ['~/my app', `${homedir()}/my app`],
+  ['~', homedir()],
+  ['~other/app', '~other/app'],
+  ['/srv/~/app', '/srv/~/app'],
+])('adds the folder %s as %s', async (path, expected) => {
+  answer({ ok: true, data: { project: { name: 'app', path: expected } } })
+  expect((await send('POST', '/', { name: 'app', path })).status).toBe(201)
+  expect(argv()).toBe(`project|add|--json|--|app|${expected}|`)
 })

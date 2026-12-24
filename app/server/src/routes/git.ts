@@ -117,7 +117,7 @@ interface RefsResult {
 }
 
 /** Coalesce concurrent identical /:project/status requests, keyed by effective project path. */
-const statusInflight = new Map<string, Promise<{ changes: GitChange[]; stale: boolean; stats?: { added: number; deleted: number } }>>()
+const statusInflight = new Map<string, Promise<{ changes: GitChange[]; stale: boolean; noRepo?: boolean; stats?: { added: number; deleted: number } }>>()
 
 const app = new Hono<ProjectEnv>()
 
@@ -188,15 +188,26 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
   return { prefix, changes, fresh: true, stats }
 }
 
+function isInRepo(dir: string): boolean {
+  if (existsSync(join(dir, '.git'))) return true
+  const parent = dirname(dir)
+  return parent !== dir && isInRepo(parent)
+}
+
 /** Aggregate status across the host plus every colocated repo. Order is
  *  deterministic — host first, then colocated repos sorted by prefix
  *  (getColocatedRepos returns them sorted) — and a single seen-set prevents any
  *  path from being listed twice. If any repo is stale the response is stale and
- *  stats are suppressed; otherwise stats are summed across all repos. */
+ *  stats are suppressed; otherwise stats are summed across all repos. A host folder
+ *  that is in no repo is left out; without a colocated repo the answer is then `noRepo`. */
 async function resolveStatus(projectPath: string) {
   const repos = await getColocatedRepos(projectPath)
   const prefixes = ['', ...repos.map((r) => `${r}/`)]
-  const results = await Promise.all(prefixes.map((p) => resolveRepoStatus(projectPath, p)))
+  const [host, ...colocated] = await Promise.all(prefixes.map((p) => resolveRepoStatus(projectPath, p)))
+  // A folder that is gone, for example not mounted, says nothing about its repository.
+  const isPlainFolder = !host.fresh && existsSync(projectPath) && !isInRepo(projectPath)
+  const results = isPlainFolder ? colocated : [host, ...colocated]
+  if (results.length === 0) return { changes: [], stale: false, noRepo: true }
 
   const seen = new Set<string>()
   const changes: GitChange[] = []

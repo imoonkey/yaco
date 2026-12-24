@@ -70,16 +70,6 @@ function isUrlSafeName(name: string): boolean {
  *  (equivalent absolute paths compare equal). Throws CliError
  *  (INVALID/CONFLICT) on any failure. Returns the added project. */
 export function addProject(input: { name: string; path: string }): Project {
-  // Validate the original string (no trimming): the URL-safe charset already
-  // excludes whitespace, so a leading/trailing space must be rejected, not
-  // silently stripped into a different stored name.
-  const name = typeof input.name === "string" ? input.name : "";
-  if (!isUrlSafeName(name)) {
-    throw new CliError(
-      ErrCode.INVALID,
-      `invalid project name: ${String(input.name)}. Use URL-safe characters [A-Za-z0-9._-] (not '.' or '..').`,
-    );
-  }
   const rawPath = typeof input.path === "string" ? input.path : "";
   if (!isAbsolute(rawPath)) {
     throw new CliError(ErrCode.INVALID, `path must be absolute: ${String(input.path)}`);
@@ -92,6 +82,16 @@ export function addProject(input: { name: string; path: string }): Project {
   // A project's `.yaco/` at $HOME would sit on top of the runtime home.
   if (path === canonicalPath(homedir())) {
     throw new CliError(ErrCode.INVALID, `path must not be the home directory: ${path}`);
+  }
+  // Validate the original string (no trimming): the URL-safe charset already
+  // excludes whitespace, so a leading/trailing space must be rejected, not
+  // silently stripped into a different stored name.
+  const name = typeof input.name === "string" ? input.name : "";
+  if (!isUrlSafeName(name)) {
+    throw new CliError(
+      ErrCode.INVALID,
+      `invalid project name: ${String(input.name)}. Use URL-safe characters [A-Za-z0-9._-] (not '.' or '..').`,
+    );
   }
 
   const project: Project = { name, path };

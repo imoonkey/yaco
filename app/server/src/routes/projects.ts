@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono'
 import { fail } from '../lib/response'
 import { loadProjects, type Project } from '../lib/projects'
 import { watchProject, unwatchProject } from '../lib/project-watcher'
+import { expandHome } from '../lib/constants'
 import { runYacoJson, YacoCommandError } from '../lib/yaco-cli'
 
 const app = new Hono()
@@ -39,7 +40,7 @@ app.post('/', async (c) => {
     return fail(c, 400, 'name and path required')
   }
   try {
-    const { project: added } = await project<{ project: Project }>('add', body.name, body.path)
+    const { project: added } = await project<{ project: Project }>('add', body.name, expandHome(body.path))
     // Start watching immediately so a project registered at runtime gets live
     // file-tree / git SSE without a server restart.
     await watchProject(added)

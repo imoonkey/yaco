@@ -8,6 +8,11 @@ function userHome(): string {
   return process.env.HOME || homedir()
 }
 
+/** `path` with a leading `~` as the home directory. */
+export function expandHome(path: string): string {
+  return path.replace(/^~(?=\/|$)/, () => homedir())
+}
+
 function isExecutableFile(path: string): boolean {
   try {
     const st = statSync(path)

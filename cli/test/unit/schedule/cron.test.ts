@@ -59,12 +59,28 @@ describe('nextCronTime', () => {
     expect(next('0 0 30 2 *', '2026-12-24T00:00-08:00')).toBeNull()
   })
 
-  it('skips a time that a clock change removes', () => {
-    expect(next('30 2 * * *', '2027-03-13T12:00-08:00')).toBe('2027-03-15T09:30:00.000Z')
+  /** All times from `after` until `end`. */
+  const times = (text: string, after: string, end: string) => {
+    const found: string[] = []
+    for (let time = next(text, after)!; time < new Date(end).toISOString(); time = next(text, time)!) found.push(time)
+    return found
+  }
+  const spring = ['2027-03-13T12:00-08:00', '2027-03-15T12:00-07:00'] as const
+  const fall = ['2027-11-06T12:00-07:00', '2027-11-08T12:00-08:00'] as const
+
+  it('moves a time that a clock change removes forward by the change', () => {
+    expect(times('30 2 * * *', ...spring)).toEqual(['2027-03-14T10:30:00.000Z', '2027-03-15T09:30:00.000Z'])
+    expect(times('0 2,3 * * *', ...spring)).toEqual(['2027-03-14T10:00:00.000Z', '2027-03-15T09:00:00.000Z', '2027-03-15T10:00:00.000Z'])
   })
 
-  it('gives a time that a clock change repeats two times', () => {
-    expect(next('30 1 * * *', '2027-11-07T00:00-07:00')).toBe('2027-11-07T08:30:00.000Z')
-    expect(next('30 1 * * *', '2027-11-07T08:30:00Z')).toBe('2027-11-07T09:30:00.000Z')
+  it('gives a time that a clock change repeats one time', () => {
+    expect(times('30 1 * * *', ...fall)).toEqual(['2027-11-07T08:30:00.000Z', '2027-11-08T09:30:00.000Z'])
+  })
+
+  it('keeps the interval of an hourly time over a clock change', () => {
+    expect(times('30 * * * *', '2027-11-07T00:00-07:00', '2027-11-07T03:00-08:00')).toEqual(
+      ['07', '08', '09', '10'].map((hour) => `2027-11-07T${hour}:30:00.000Z`))
+    expect(times('30 */1 * * *', '2027-03-14T01:00-08:00', '2027-03-14T04:00-07:00')).toEqual(
+      ['09', '10'].map((hour) => `2027-03-14T${hour}:30:00.000Z`))
   })
 })

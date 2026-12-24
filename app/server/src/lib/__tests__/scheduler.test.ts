@@ -36,8 +36,8 @@ const nextMinute = async () => {
 }
 
 it('asks the CLI to start what is due, sees a change of the file, and does not make up a missed time', async () => {
-  save('0 9 * * *')
-  startScheduler() // After 09:00:01, so the run of today is lost.
+  save('59 8 * * *')
+  startScheduler()
   await nextMinute()
   expect(yaco).not.toHaveBeenCalled()
   save('3 9 * * *')
@@ -53,6 +53,31 @@ it('asks the CLI to start what is due, sees a change of the file, and does not m
   await nextMinute()
   await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(2))
   expect((yaco.mock.calls[1] as unknown as [string[]])[0][3]).toBe(new Date('2026-12-24T09:05:01').toISOString())
+})
+
+it('starts what is due in the minute of its own start', async () => {
+  save('0 9 * * *')
+  startScheduler()
+  await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(1))
+  expect((yaco.mock.calls[0] as unknown as [string[]])[0][3]).toBe(new Date('2026-12-24T09:00:30').toISOString())
+})
+
+it('makes Node read the time zone again at each tick, unless TZ is set', async () => {
+  const env = process.env
+  const deleted: PropertyKey[] = []
+  process.env = new Proxy({ ...env }, {
+    deleteProperty: (target, key) => { deleted.push(key); return Reflect.deleteProperty(target, key) },
+  })
+  try {
+    process.env.TZ = 'UTC'
+    startScheduler()
+    expect(deleted).toEqual([])
+    delete process.env.TZ
+    await nextMinute()
+    expect(deleted).toEqual(['TZ', 'TZ'])
+  } finally {
+    process.env = env
+  }
 })
 
 it('has a tick file while it runs', async () => {
