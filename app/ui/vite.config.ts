@@ -92,6 +92,7 @@ export default defineConfig({
     host: '0.0.0.0',
     port: UI_PORT,
     allowedHosts: ALLOWED_HOSTS,
+    headers: { 'X-Frame-Options': 'SAMEORIGIN' },
     warmup: {
       clientFiles: [
         './src/main.tsx',

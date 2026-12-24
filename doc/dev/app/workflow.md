@@ -251,7 +251,7 @@ If it does not work:
 - *"Add YACO to the Home Screen first"* — the page is in Safari, not in the app of step 1.
 - *"Blocked"* — allow it in Settings → Notifications → Workflow (iOS), or in the site
   settings of the browser.
-- *"origin not allowed"* — add the host name to `YACO_ALLOWED_HOSTNAMES` (below).
+- *"origin not allowed"* or *"host not allowed"* — add the host name to `YACO_ALLOWED_HOSTNAMES` (below).
 - **On**, but nothing comes — look for `[web-push]` in the server log. A device that
   has the app open shows the toast in place of the push. Check also the Focus mode of
   the device.
@@ -270,7 +270,7 @@ syntax, but each has its own source for it:
   to `app/server/.env` (loaded by `dotenv/config`, the same file as `GROQ_API_KEY`).
   This is the backend's only source; nothing puts it in the service environment, where
   it would outrank `.env` permanently (`dotenv` leaves a key alone once it is present).
-  Without it the WebSocket upgrade is dropped and terminals sit in "Reconnecting".
+  Without it each request gets 403 with a text that names the variable.
 - **Vite dev server** (`yaco-ui`) — `vite.config.ts` reads `process.env` and does not
   load `.env`, so this one has to come from the service environment. Export it and
   regenerate the definitions rather than hand-editing them; the generated unit and plist

@@ -5,7 +5,9 @@ Cross-cutting security controls for the workflow system.
 ## Owns
 
 - Input validation rules for session names and file paths
-- Origin validation for HTTP and WebSocket requests
+- Origin and host validation for HTTP and WebSocket requests
+- Sanitizing of HTML in the page
+- Permissions of the state folder
 - File access boundaries and write safety
 
 ## Does Not Own
@@ -19,7 +21,7 @@ Cross-cutting security controls for the workflow system.
 
 ## Session Name Validation
 
-Session names must match `[a-zA-Z0-9_.-]+`. The regex is enforced at both the HTTP route layer and the WebSocket upgrade handler.
+Session names must match `[a-zA-Z0-9_.-]+` and not start with `-`, which a command reads as an option. The regex is enforced at both the HTTP route layer and the WebSocket upgrade handler.
 
 **Code path**: `server/src/lib/session-names.ts`, `server/src/index.ts`
 
@@ -41,6 +43,18 @@ The file content endpoint (`PUT /api/files/:project/content`) validates the targ
 
 **Code path**: `server/src/lib/keyed-lock.ts`, `server/src/lib/eventsLog.ts`, `server/src/routes/files.ts`
 
+## HTML in the Page
+
+Text of a file, an agent or a diagram that becomes HTML goes through `sanitizeHtml` directly before it enters the page: the Markdown preview, the chat and the Mermaid diagrams. It drops scripts, event handlers, `javascript:` and `data:` links, frames, forms, `name`, and in documents also styles. A `target` always gets `rel="noopener noreferrer"`, and the preview opens each link itself, in a new tab. The HTML file preview does not use it: it runs in a sandboxed frame with an origin of its own. All other text goes through React or CodeMirror, which escape it. The only other HTML is the set of file icons that ships with the app.
+
+**Code path**: `ui/src/lib/sanitizeHtml.ts`
+
+## State Folder
+
+`${YACO_HOME}` holds logins, notices and what agents wrote. `ensureYacoHome` makes it 0700, also when it was open before. The server calls it when it starts, the CLI when it installs the agent wrapper or changes the project registry.
+
+**Code path**: `cli/src/lib/core/paths/project-registry.ts`
+
 ## Uploads
 
 Images for chat messages are private files: folder `${YACO_HOME}/uploads` 0700, files 0600. The server makes each name (a random UUID and the extension of the type), and a request can name only such a file. The type comes from the content: PNG, JPEG, GIF or WebP, no SVG. An answer has `nosniff`. The body must be `application/octet-stream`, so a page of another origin needs a preflight, which fails. The limit is 10 MB for each image. The server deletes files older than 24 hours when it starts and each hour.
@@ -55,7 +69,7 @@ A schedule starts an agent with the rights of the user, so its routes have the o
 
 ## CORS and Origin Validation
 
-The server validates the `Origin` header on both HTTP requests and WebSocket upgrades. An `/api` request with a disallowed `Origin` gets 403 before it reaches a route; the CORS middleware adds the headers for an allowed one. A request without `Origin` passes: a CLI, a same-origin GET, and also a GET from an `<img>` of any page. So a GET route must have no side effect.
+The server validates the `Origin` header on both HTTP requests and WebSocket upgrades. An `/api` request with a disallowed `Origin` gets 403 before it reaches a route; the CORS middleware adds the headers for an allowed one. A request without `Origin` passes: a CLI and a same-origin GET. A browser sends `Sec-Fetch-Site` only to `localhost` and over HTTPS, so a GET route must have no side effect.
 
 When `WORKFLOW_CORS_ORIGINS` is set, only those explicit origins are allowed. When unset, the server allows:
 
@@ -72,10 +86,14 @@ Two deliberate narrowings guard that syntax:
 - A leading-dot entry must name a domain. A bare `.` is dropped with a warning, since it would otherwise match any hostname a browser writes with the DNS root dot (`evil.example.`) and open the allowlist to the public internet.
 - A leading-dot entry does **not** allow the bare domain, only names under it. Vite is wider here and admits the domain itself; this guard cannot be, because the shipped `.local` default would then trust a single-label `local` origin nobody configured. The practical difference is that a UI served by the dev server at a bare domain would still fail the API and WebSocket origin checks.
 
-**Code path**: `server/src/lib/origin.ts` (`createOriginGuard`), `server/src/middleware/origin.ts`, wired in `server/src/index.ts`
+The server also validates the `Host` header of each request and upgrade, because a page can point a name of its own at this computer, and its requests are then same-origin. An IP address, `localhost`, a `.local` name, an entry of `YACO_ALLOWED_HOSTNAMES` and the host of an entry of `WORKFLOW_CORS_ORIGINS` are allowed. The page of an IP address is an allowed origin when the request goes to that same address and `WORKFLOW_CORS_ORIGINS` is unset. Each other name gets 403 with a text that names the variable. A reverse proxy must send an allowed name or its own address as `Host`.
+
+An `/api` request with `Sec-Fetch-Site: cross-site` and no `Origin` also gets 403: it is an `<img>`, a script or a link of another site. Each answer has `X-Frame-Options: SAMEORIGIN` and `X-Content-Type-Options: nosniff`.
+
+**Code path**: `server/src/lib/origin.ts` (`createRequestGuard`), `server/src/middleware/origin.ts`, wired in `server/src/index.ts`
 
 ## Git Command Safety
 
-Git operations use `execFile` with argument arrays (no shell interpolation). Command injection via file paths or branch names is not possible. A ref that starts with `-` gets 400, because git would read it as an option.
+Git operations use `execFile` with argument arrays (no shell interpolation). Command injection via file paths or branch names is not possible. A ref that starts with `-` gets 400, because git would read it as an option. Each git command that the server or `yaco` runs in a project has `safe.bareRepository=explicit` (`gitReadEnv`, `runGit`): git then does not take a folder that only looks like a git directory for a repository, and does not obey the config in it. A bare repository is thus no project; a linked worktree of one is.
 
 **Code path**: `server/src/routes/git.ts`

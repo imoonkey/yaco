@@ -15,7 +15,8 @@ import { join } from "path";
 import { randomUUID } from "crypto";
 import { parse as parseToml } from "smol-toml";
 import { packagedAssetPath, yacoExecutable } from "../../../package-root.ts";
-import { getYacoHome, agentWrapperPath } from "../paths/yaco-home.ts";
+import { ensureYacoHome } from "../paths/project-registry.ts";
+import { agentWrapperPath } from "../paths/yaco-home.ts";
 import { isLiveTextCommand, LIVE_TEXT_COMMAND } from "./live-text.ts";
 import { getProvider } from "./providers/index.ts";
 import { userHome } from "./providers/provider-home.ts";
@@ -86,8 +87,7 @@ export function ensureAgentWrapperScript(): boolean {
   const path = agentWrapperPath();
   const content = readAgentWrapperScript();
   if (existsSync(path) && readFileSync(path, "utf-8") === content) return false;
-  const yacoHome = getYacoHome();
-  if (!existsSync(yacoHome)) mkdirSync(yacoHome, { recursive: true });
+  ensureYacoHome();
   const tmp = `${path}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
   try {
     writeFileSync(tmp, content, { flag: "wx" });

@@ -13,9 +13,12 @@ const parseList = (value: string | undefined): string[] =>
 const isUsableEntry = (entry: string): boolean =>
   !entry.startsWith('.') || (entry.length > 1 && !entry.includes('..'))
 
-// `new URL('http://[::1]:3001').hostname` is `'[::1]'`; compare on the bare address.
-const normalizeHostname = (hostname: string): string =>
-  hostname.replace(/^\[|\]$/g, '').toLowerCase()
+/** The hostname of an http(s) URL, an IPv6 address without its brackets, or null. */
+function hostnameOf(value: string): string | null {
+  const url = URL.parse(value)
+  if (url?.protocol !== 'http:' && url?.protocol !== 'https:') return null
+  return url.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+}
 
 function isPrivateIpv4(hostname: string): boolean {
   if (isIP(hostname) !== 4) return false
@@ -28,12 +31,20 @@ function isPrivateIpv4(hostname: string): boolean {
     || (a === 169 && b === 254)
 }
 
+interface RequestGuard {
+  /** For the `Origin` header. A client that is no page, and a same-origin GET, send none.
+   *  `host` is the `Host` header of the same request. */
+  isAllowedOrigin: (origin?: string | null, host?: string | null) => boolean
+  /** For the `Host` header: a page can point a name of its own at this computer, and the
+   *  requests to it are then same-origin, without an `Origin` that shows them. */
+  isAllowedHost: (host?: string | null) => boolean
+}
+
 /**
- * Builds the `Origin` check used by both the HTTP CORS middleware and the
- * WebSocket upgrade handler.
+ * Builds the checks used by both the HTTP middleware and the WebSocket upgrade handler.
  *
  * - `WORKFLOW_CORS_ORIGINS` — comma-separated exact origins. When set it is the
- *   entire allowlist; nothing else is trusted.
+ *   entire allowlist of origins; nothing else is trusted.
  * - `YACO_ALLOWED_HOSTNAMES` — comma-separated hostnames trusted in addition to
  *   loopback and private-LAN addresses, for reaching the app over a LAN or
  *   tailnet name. A leading dot allows the subdomains of a domain
@@ -41,9 +52,14 @@ function isPrivateIpv4(hostname: string): boolean {
  *   one value configures both processes. Vite additionally admits the bare
  *   domain; this guard does not, because the shipped `.local` default would
  *   then trust a single-label `local` origin that nobody configured.
+ *
+ * A host is allowed when it is an address, one of those hostnames, or the host of an
+ * exact origin. A reverse proxy can put its own address there. Without exact origins, the
+ * page of an address is allowed when the request goes to that same address.
  */
-export function createOriginGuard(env: NodeJS.ProcessEnv): (origin?: string | null) => boolean {
+export function createRequestGuard(env: NodeJS.ProcessEnv): RequestGuard {
   const explicitOrigins = parseList(env.WORKFLOW_CORS_ORIGINS)
+  const explicitHosts = explicitOrigins.map(origin => hostnameOf(origin))
 
   const configured = parseList(env.YACO_ALLOWED_HOSTNAMES).map(h => h.toLowerCase())
   const rejected = configured.filter(entry => !isUsableEntry(entry))
@@ -60,19 +76,21 @@ export function createOriginGuard(env: NodeJS.ProcessEnv): (origin?: string | nu
     allowedHostnames.some(allowed =>
       allowed.startsWith('.') ? hostname.endsWith(allowed) : hostname === allowed)
 
-  return (origin?: string | null): boolean => {
-    if (!origin) return true
-
-    try {
-      const url = new URL(origin)
-      if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
-
+  return {
+    isAllowedOrigin: (origin, host) => {
+      if (!origin) return true
+      const hostname = hostnameOf(origin)
+      if (hostname === null) return false
       if (explicitOrigins.length > 0) return explicitOrigins.includes(origin)
-
-      const hostname = normalizeHostname(url.hostname)
-      return isAllowedHostname(hostname) || isPrivateIpv4(hostname)
-    } catch {
-      return false
-    }
+      // The page of an address that this server answered at, for example a tailnet address.
+      const isOwnAddress = isIP(hostname) !== 0 && new URL(origin).host === host
+      return isOwnAddress || isAllowedHostname(hostname) || isPrivateIpv4(hostname)
+    },
+    isAllowedHost: (host) => {
+      if (!host) return true // HTTP/1.0: no browser sends it.
+      const hostname = hostnameOf(`http://${host}`)
+      return hostname !== null
+        && (isIP(hostname) !== 0 || isAllowedHostname(hostname) || explicitHosts.includes(hostname))
+    },
   }
 }

@@ -1,6 +1,7 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { request } from 'node:http'
 import { createConnection, createServer } from 'node:net'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -62,6 +63,7 @@ async function expectRejected(path: string, origin = ALLOWED_ORIGIN): Promise<vo
 
 beforeAll(async () => {
   home = await mkdtemp(join(tmpdir(), 'yaco-websocket-test-'))
+  await chmod(home, 0o775)
   port = await freePort()
   child = spawn(process.execPath, ['--conditions=development', '--import', 'tsx', 'src/index.ts'], {
     cwd: SERVER_ROOT,
@@ -85,7 +87,9 @@ beforeAll(async () => {
 afterAll(async () => {
   child?.kill('SIGTERM')
   if (child && child.exitCode === null) {
+    const force = setTimeout(() => child.kill('SIGKILL'), 3000) // It hangs.
     await new Promise<void>((resolveExit) => child.once('exit', () => resolveExit()))
+    clearTimeout(force)
   }
   await rm(home, { recursive: true, force: true })
 })
@@ -215,4 +219,65 @@ describe('server origin guard', () => {
     expect((await put(ALLOWED_ORIGIN)).status).toBe(204)
     expect((await put()).status).toBe(204)
   })
+})
+
+describe('server host guard', () => {
+  /** `fetch` cannot set the Host header. An upgrade that is refused has no answer: null. */
+  const statusFor = (host: string, path: string, headers: Record<string, string> = {}) =>
+    new Promise<number | null>((resolveStatus) => {
+      request({ port, host: '127.0.0.1', path, headers: { Host: host, ...headers } }, (response) => {
+        response.resume()
+        resolveStatus(response.statusCode!)
+      }).on('upgrade', (response, socket) => { socket.destroy(); resolveStatus(response.statusCode!) })
+        .on('error', () => resolveStatus(null))
+        .end()
+    })
+  const UPGRADE = { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' }
+
+  it('refuses a name that is not its own, on each kind of request', async () => {
+    for (const path of ['/api/health', '/api/projects', '/']) {
+      expect(await statusFor('evil.example', path)).toBe(403)
+      expect(await statusFor(`evil.example:${port}`, path)).toBe(403)
+    }
+    expect(await statusFor('evil.example', '/ws/voice/codex', UPGRADE)).toBeNull()
+  })
+
+  it('answers to its addresses, its local names and the names of the allowed origins', async () => {
+    for (const host of ['localhost', `127.0.0.1:${port}`, '[::1]:3001', '100.64.0.7:3001', 'desktop.local', 'allowed.test']) {
+      expect(await statusFor(host, '/api/health')).toBe(200)
+    }
+    expect(await statusFor('allowed.test', '/ws/voice/codex', UPGRADE)).toBe(101)
+  })
+})
+
+describe('server and other sites', () => {
+  const get = (path: string, headers?: Record<string, string>) => fetch(`http://127.0.0.1:${port}${path}`, { headers })
+
+  it('refuses an API read that a page of another site causes', async () => {
+    expect((await get('/api/projects', { 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403)
+    expect((await get('/api/projects', { 'Sec-Fetch-Site': 'cross-site', Origin: ALLOWED_ORIGIN })).status).toBe(200)
+    expect((await get('/api/projects', { 'Sec-Fetch-Site': 'same-origin' })).status).toBe(200)
+  })
+
+  it('lets no other site put the app in a frame, and no browser guess a type', async () => {
+    for (const path of ['/', '/api/projects']) {
+      const { headers } = await get(path)
+      expect(headers.get('x-frame-options')).toBe('SAMEORIGIN')
+      expect(headers.get('x-content-type-options')).toBe('nosniff')
+    }
+  })
+})
+
+it('closes the state folder to other users', async () => {
+  expect((await stat(home)).mode & 0o777).toBe(0o700)
+})
+
+// The last test: the server has no log after it.
+it('goes on when nobody reads its log', async () => {
+  child.stdout!.destroy()
+  child.stderr!.destroy()
+  const ws = await connect('/ws/terminal/none') // Logs that it cannot attach.
+  await new Promise((resolveClosed) => ws.once('close', resolveClosed))
+  const response = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(3000) })
+  expect(response.ok).toBe(true)
 })

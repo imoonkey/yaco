@@ -206,6 +206,10 @@ Double-clicking inside the preview:
 
 Single clicks are intentionally inert for line-sync — they're reserved for link navigation (next section), so a stray click doesn't flip into edit mode.
 
+### Preview HTML
+
+HTML in a Markdown file is sanitized ([security.md](../../security.md#html-in-the-page)). `<details>`, `<mark>`, tables and image sizes stay. Inline `style`, `<style>`, forms, frames and links such as `file:` or `vscode:` are removed.
+
 ### Preview Link Navigation
 
 Clicking links in the preview intercepts navigation to keep the SPA intact:
@@ -225,7 +229,7 @@ Clicking links in the preview intercepts navigation to keep the SPA intact:
 
 **Image src rewriting** — relative `<img src>` URLs are rewritten in the same `useLayoutEffect` that sets `innerHTML` (right after the HTML mounts, before `buildAnchorCache`). Each `<img[src]>` whose value lacks a scheme (`http:`, `https:`, `data:`, `blob:`, `//…`) is resolved against `filePath` via `resolveRelativePath` and pointed at the server's `rawFileUrl(projectName, resolvedPath, worktree)` endpoint (`/api/files/<project>/raw?path=…&worktree=…`). This mirrors the `<a>` handling so READMEs with `<img src="doc/screenshots/foo.png" />` render correctly in preview. `MarkdownPreview` therefore takes `projectName` and `worktree` props in addition to `filePath`. Markdown image syntax is rewritten by the same pass since `marked` emits a plain `<img src>`.
 
--> See: `ui/src/workspace/markdown.ts` (`resolveRelativePath`, `slugify`, `renderer.heading`), `ui/src/workspace/WorkspaceEditorArea.tsx` (click handler + props), `ui/src/workspace/WorkspaceScreen.tsx` (wiring)
+-> See: `ui/src/workspace/markdown.ts` (`resolveRelativePath`, `slugify`, `renderer.heading`), `ui/src/workspace/MarkdownPreview.tsx` (click handler + props), `ui/src/workspace/WorkspaceScreen.tsx` (wiring)
 
 ## Editor Features
 
