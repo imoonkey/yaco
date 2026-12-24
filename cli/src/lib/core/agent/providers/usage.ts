@@ -14,7 +14,7 @@
 
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdirSync, renameSync, rmSync, statSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import type { Readable } from "node:stream";
 import { CliError, ErrCode } from "../../errors.ts";
 import { usageCacheFile } from "../../paths/yaco-home.ts";

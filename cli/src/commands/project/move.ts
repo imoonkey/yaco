@@ -12,6 +12,7 @@
  */
 
 import { existsSync, statSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
@@ -21,10 +22,9 @@ import {
   moveCountRows,
   planMove,
   renderProviderSections,
-  resolveMoveArg,
-  type MatchMode,
   type MovePlan,
-} from "../../lib/core/project/index.ts";
+} from "../../lib/core/project/move.ts";
+import type { MatchMode } from "../../lib/core/project/match.ts";
 
 export interface MoveHandlerOpts {
   json: boolean;
@@ -47,8 +47,8 @@ export function runMove(
   newArg: string,
   opts: MoveHandlerOpts,
 ): Result<unknown> {
-  const oldPath = resolveMoveArg(oldArg);
-  const newPath = resolveMoveArg(newArg);
+  const oldPath = resolve(oldArg);
+  const newPath = resolve(newArg);
 
   if (oldPath === newPath) {
     throw new CliError(

@@ -21,7 +21,7 @@
 import { open } from "node:fs/promises";
 import { toErr } from "../../errors.ts";
 import { ok, type Result } from "../../result.ts";
-import { PENDING_SESSION_ID } from "../model.ts";
+import { isResolvedSessionId } from "../model.ts";
 import { NEWLINE, resolveClaudeLogPath, resolveCodexLogPaths } from "./output.ts";
 import { extractUserText, firstMeaningfulMessage } from "./prompt-label.ts";
 import { codexThreadRow } from "./codex-thread.ts";
@@ -276,7 +276,7 @@ export async function readSessionSummaries(
   try {
     const summaries: SessionSummary[] = [];
     const readable = targets.filter(
-      (t) => t.sessionId && t.sessionId !== PENDING_SESSION_ID && summarizerForProvider(t.provider),
+      (t) => isResolvedSessionId(t.sessionId) && summarizerForProvider(t.provider),
     );
 
     for (let i = 0; i < readable.length; i += READ_CONCURRENCY) {

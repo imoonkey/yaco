@@ -155,7 +155,7 @@ describe("waitForTurn (stubbed clock)", () => {
   it("returns YOUR_TURN immediately when NEXT matches", async () => {
     const dir = bundle();
     initBundle(dir, "CLAUDE");
-    const out = await waitForTurn({ bundle: dir, role: "CLAUDE", intervalMs: 1000, timeoutMs: 5000, silent: true });
+    const out = await waitForTurn({ bundle: dir, role: "CLAUDE", intervalMs: 1000, timeoutMs: 5000 });
     expect(out.status).toBe("YOUR_TURN");
     expect(out.parsed?.seq).toBe(0);
   });
@@ -164,12 +164,12 @@ describe("waitForTurn (stubbed clock)", () => {
     const dir = bundle();
     initBundle(dir, "CODEX");
     writeFileSync(join(dir, "discussion", "status.txt"), "SEQ=4 NEXT=DONE CODEX=APPROVE CLAUDE=APPROVE\n");
-    const out = await waitForTurn({ bundle: dir, role: "CLAUDE", intervalMs: 1000, timeoutMs: 5000, silent: true });
+    const out = await waitForTurn({ bundle: dir, role: "CLAUDE", intervalMs: 1000, timeoutMs: 5000 });
     expect(out.status).toBe("DONE");
   });
 
   it("ERROR when the bundle has no status (uninitialized)", async () => {
-    const out = await waitForTurn({ bundle: bundle(), role: "CODEX", intervalMs: 1000, timeoutMs: 5000, silent: true });
+    const out = await waitForTurn({ bundle: bundle(), role: "CODEX", intervalMs: 1000, timeoutMs: 5000 });
     expect(out.status).toBe("ERROR");
   });
 
@@ -182,7 +182,6 @@ describe("waitForTurn (stubbed clock)", () => {
       role: "CLAUDE",
       intervalMs: 1000,
       timeoutMs: 3000,
-      silent: true,
       sleep: d.mk(),
       now: d.now,
     });
@@ -199,7 +198,6 @@ describe("waitForTurn (stubbed clock)", () => {
       role: "CLAUDE",
       intervalMs: 1000,
       timeoutMs: 10000,
-      silent: true,
       sleep: d.mk((n) => {
         if (n === 2) {
           writeFileSync(join(dir, "discussion", "status.txt"), "SEQ=1 NEXT=CLAUDE CODEX=CHANGES CLAUDE=PENDING\n");

@@ -1,8 +1,7 @@
 /** Task graph model: types + enumerations.
  *
- *  Mirrors the schema enforced by agent-config/.../update-tasks.py.
  *  Optional fields keep the JSON shape minimal — only present fields are
- *  serialized, matching the Python implementation's behaviour.
+ *  serialized.
  */
 
 /** Default ms `acquireLock` waits for the tasks-file lock before raising LOCK.

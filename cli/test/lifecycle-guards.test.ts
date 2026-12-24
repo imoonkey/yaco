@@ -209,15 +209,10 @@ vi.mock("../src/lib/core/agent/lifecycle.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/core/agent/lifecycle.ts")>()),
   ensureHooks: () => {},
   buildWrappedCommand: (_h: string, _c: string, cmd: string) => cmd,
-  HOOK_MARKER: "yaco-agent-hook",
-  yacoToolHookGroup: () => ({ matcher: "*", hooks: [] }),
-  yacoHookGroup: () => ({ matcher: "yaco-agent-hook", hooks: [] }),
-  TOOL_SCOPED_EVENTS: new Set(["PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "Notification", "PreCompact", "PostCompact"]),
 }));
 
 vi.mock("../src/lib/core/agent/session-id.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/core/agent/session-id.ts")>()),
-  PENDING_SESSION_ID: "pending:awaiting-first-prompt",
   resolveSessionId: () => {
     m.resolveSessionIdCalls++;
     return m.config.resolveSessionIdResult;
@@ -231,7 +226,7 @@ vi.mock("../src/lib/core/agent/session-id.ts", async (importOriginal) => ({
 import { send, sendExclusive } from "../src/commands/agent/send.ts";
 import { inputTarget } from "../src/lib/core/agent/guarded-input.ts";
 import { acquireLock } from "../src/lib/core/task/lock.ts";
-import { list, reconcileSession, resolveSession, status } from "../src/commands/agent/status.ts";
+import { list, reconcileSession, renderStatus, resolveSession, status } from "../src/commands/agent/status.ts";
 import { start } from "../src/commands/agent/start.ts";
 import {
   readState,
@@ -1066,7 +1061,7 @@ describe("list/status command surface — read vs --reconcile mutation", () => {
     writeState(makeState({ handle, pid: 0 })); // pid dead
     m.config.checkSessionAlive = [false];     // tmux gone → confirmed dead
 
-    const rows = JSON.parse(await list({ all: true, json: true }));
+    const rows = await list({ all: true });
     expect(rows.find((r: any) => r.name === handle)).toBeUndefined(); // hidden
     expect(readState(handle)).not.toBeNull();                          // not GC'd
   });
@@ -1077,7 +1072,7 @@ describe("list/status command surface — read vs --reconcile mutation", () => {
     writeState(makeState({ handle, pid: 0 }));
     m.config.checkSessionAlive = [false];
 
-    JSON.parse(await list({ all: true, reconcile: true, json: true }));
+    await list({ all: true, reconcile: true });
     expect(readState(handle)).toBeNull(); // GC'd
   });
 
@@ -1088,7 +1083,7 @@ describe("list/status command surface — read vs --reconcile mutation", () => {
     writeState(makeState({ handle, pid: process.pid, status: "idle" }));
     m.config.checkSessionAlive = [false]; // wrong-socket: tmux says gone
 
-    const rows = JSON.parse(await list({ all: true, reconcile: true, json: true }));
+    const rows = await list({ all: true, reconcile: true });
     expect(readState(handle)).not.toBeNull();                        // live pid vetoes GC
     expect(rows.find((r: any) => r.name === handle)).toBeDefined();  // still listed
   });
@@ -1099,7 +1094,7 @@ describe("list/status command surface — read vs --reconcile mutation", () => {
     writeState(makeState({ handle, status: "idle" }));
     m.config.checkSessionAlive = [true]; // alive
 
-    const obj = JSON.parse(await status(handle, { json: true, reconcile: true }));
+    const obj = await status(handle, { reconcile: true });
     expect(obj.handle).toBe(handle);
     expect(obj.status).toBe("idle");
   });
@@ -1121,7 +1116,7 @@ describe("list/status command surface — read vs --reconcile mutation", () => {
     }));
     m.config.checkSessionAlive = [true];
 
-    const obj = JSON.parse(await status(handle, { json: true }));
+    const obj = await status(handle);
     expect(obj).toMatchObject({
       handle,
       provider: "claude",
@@ -1143,7 +1138,7 @@ describe("list/status command surface — read vs --reconcile mutation", () => {
     writeState(makeState({ handle, status: "idle", sessionId: "test-session-id" }));
     m.config.checkSessionAlive = [true];
 
-    const text = await status(handle);
+    const text = renderStatus(await status(handle));
     expect(text.split("\n").length).toBeGreaterThan(1);
     expect(text).not.toBe("idle");
     expect(text).toContain(`handle:`);
@@ -1164,7 +1159,7 @@ describe("list/status command surface — read vs --reconcile mutation", () => {
     m.config.checkSessionAlive = [true];
     m.config.captureOutput = CLAUDE_DIALOG;
 
-    const text = await status(handle);
+    const text = renderStatus(await status(handle));
     expect(text).toMatch(/^status:\s+blocked$/m);
   });
 

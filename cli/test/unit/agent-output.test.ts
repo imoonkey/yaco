@@ -21,11 +21,11 @@ import {
 } from "../../src/lib/core/agent/providers/output.ts";
 import { followOutput, type FollowFrame } from "../../src/lib/core/agent/providers/follow.ts";
 import {
-  captureWaitCursor,
   parseByteOffset,
   parseOutputFollowArgs,
   parseTimeoutMs,
   resolveSendWaitOrigin,
+  runOutputCursor,
   waitForAgentCompletion,
 } from "../../src/commands/agent/output.ts";
 import { parseWaitArgs } from "../../src/commands/agent/wait.ts";
@@ -1034,28 +1034,14 @@ describe("waitForAgentCompletion", () => {
     // session gone, it drains to ENDED_NO_FINAL.
     const { handle, cleanup } = waitSandbox({ logLines: [claudeLine("OLD answer", true)] });
     try {
-      const cursor = await captureWaitCursor(handle);
-      expect(cursor).not.toBeNull();
+      const cursor = await runOutputCursor(handle);
       const err = await expectWaitError(
         handle,
-        { kind: "cursor", token: cursor!.token, offset: cursor!.offset },
+        { kind: "cursor", token: cursor.token, offset: cursor.offset },
         { isAlive: false },
       );
       expect(err.code).toBe("NOT_FOUND");
       expect((err.details as { reason?: string }).reason).toBe("ENDED_NO_FINAL");
-    } finally {
-      cleanup();
-    }
-  });
-
-  it("captureWaitCursor returns null for a pending-id session (Codex first send)", async () => {
-    const { handle, cleanup } = waitSandbox({
-      provider: "codex",
-      sessionId: PENDING_SESSION_ID,
-      logLines: [codexLine("hi", "final_answer")],
-    });
-    try {
-      expect(await captureWaitCursor(handle)).toBeNull();
     } finally {
       cleanup();
     }

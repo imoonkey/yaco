@@ -25,11 +25,11 @@ import { resolve } from "path";
 import { err, ok, type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
-import { PROVIDERS } from "../../lib/core/agent/providers.ts";
-import { getProvider } from "../../lib/core/agent/providers/index.ts";
+import { getProvider, hasProvider, listProviderIds } from "../../lib/core/agent/providers/index.ts";
 import { validateName } from "../../lib/core/agent/model.ts";
 import { waitForInputEmptyThenSend } from "../../lib/core/agent/guarded-input.ts";
-import { start, extractResume, requireProviderExecutable } from "./start.ts";
+import { extractResume } from "../../lib/core/agent/providers/args.ts";
+import { start, requireProviderExecutable } from "./start.ts";
 import { sendExclusive } from "./send.ts";
 import { answer, parseAnswerRequest } from "./answer.ts";
 import { interrupt } from "./interrupt.ts";
@@ -37,7 +37,7 @@ import { capture } from "./capture.ts";
 import { kill, killAll } from "./kill.ts";
 import { markCrashed } from "./mark-crashed.ts";
 import { rename } from "./rename.ts";
-import { status, list } from "./status.ts";
+import { status, renderStatus, list, renderList } from "./status.ts";
 import { whoami } from "./whoami.ts";
 import { HISTORY_USAGE, parseHistoryArgs, runHistory, renderHistory } from "./history.ts";
 import { runSummaries } from "./summaries.ts";
@@ -53,7 +53,7 @@ import {
   waitForAgentCompletion,
   type WaitOrigin,
 } from "./output.ts";
-import { parseWaitArgs, runWait, WAIT_USAGE } from "./wait.ts";
+import { parseWaitArgs, WAIT_USAGE } from "./wait.ts";
 import { handleHookEvent } from "./hook-event.ts";
 import { handleHooksInstall } from "./hooks/install.ts";
 
@@ -87,7 +87,7 @@ Usage:
   yaco agent hooks install
   yaco agent hook-event <EventName>   (called by provider hook runner)
 
-Providers (start): ${Object.keys(PROVIDERS).join(", ")}
+Providers (start): ${listProviderIds().join(", ")}
 
 \`start\` binds exactly four yaco flags: \`-n\`/\`--name <handle>\` (also
 \`--name=<handle>\`), \`--json\`, \`--wait\` and \`--timeout-ms\`. EVERY other token,
@@ -303,10 +303,10 @@ export async function runStart(
       "yaco agent start requires a provider (e.g. `yaco agent start claude`)",
     );
   }
-  if (!(provider in PROVIDERS)) {
+  if (!hasProvider(provider)) {
     throw new CliError(
       ErrCode.USAGE,
-      `unknown provider: ${provider}. Available: ${Object.keys(PROVIDERS).join(", ")}`,
+      `unknown provider: ${provider}. Available: ${listProviderIds().join(", ")}`,
     );
   }
   // Before the `--wait` preflight, not only inside start(). `--wait --resume`
@@ -335,14 +335,14 @@ export async function runStart(
     } else {
       origin = { kind: "from-start" };
     }
-    const state = start(provider, passthrough, undefined);
+    const state = start(provider, passthrough);
     const result = await waitForAgentCompletion(state.handle, origin, { timeoutMs });
     // Text mode prints the reply text raw (pipe-friendly); --json keeps the
     // AgentCompletionResult record.
     return dual(json || opts.json, result, () => result.text);
   }
 
-  const state = start(provider, passthrough, undefined);
+  const state = start(provider, passthrough);
   // Text mode prints the handle raw (pipe-friendly); --json keeps the full
   // session-state record so callers can read pid/sessionId/path etc.
   return dual(json || opts.json, state, () => `${state.handle}\n`);
@@ -368,7 +368,7 @@ export async function handleAgent(
 
   // Provider shortcut policy — mid-layer `yaco agent claude ...` is REJECTED.
   // Top-level `yaco claude ...` is handled by the dispatcher and never lands here.
-  if (sub in PROVIDERS) {
+  if (hasProvider(sub)) {
     throw new CliError(
       ErrCode.USAGE,
       `\`yaco agent ${sub}\` is not a valid shortcut. ` +
@@ -390,7 +390,7 @@ export async function handleAgent(
         );
       }
       validateName(name);
-      if (!(provider in PROVIDERS)) {
+      if (!hasProvider(provider)) {
         throw new CliError(ErrCode.USAGE, `unknown provider: ${provider}`);
       }
       const result = waitForInputEmptyThenSend({ handle: name, provider, createdAt }, input, parsed.options.timeoutMs);
@@ -477,8 +477,8 @@ export async function handleAgent(
       if (rest.includes("--help") || rest.includes("-h")) {
         return ok({ help: `${WAIT_USAGE}\n` });
       }
-      const waitArgs = parseWaitArgs(rest);
-      const result = await runWait(waitArgs);
+      const { handle, origin, timeoutMs } = parseWaitArgs(rest);
+      const result = await waitForAgentCompletion(handle, origin, { timeoutMs });
       return dual(opts.json, result, () => result.text);
     }
 
@@ -555,19 +555,9 @@ export async function handleAgent(
           "yaco agent list: --all and --path are mutually exclusive",
         );
       }
-      const json = parsed.options.json || opts.json;
-      const output = await list({
-        json,
-        all: parsed.options.all,
-        path: parsed.options.path,
-        reconcile: parsed.options.reconcile,
-      });
-      // list() returns a string (JSON array or text table). Pre-parse for the
-      // JSON envelope so the dispatcher emits one `{ok,data:[...]}` line.
-      if (json) {
-        return ok(JSON.parse(output));
-      }
-      return ok({ text: output });
+      const { json, all, path, reconcile } = parsed.options;
+      const rows = await list({ all, path, reconcile });
+      return dual(json || opts.json, rows, () => renderList(rows));
     }
 
     case "status": {
@@ -579,14 +569,8 @@ export async function handleAgent(
           "yaco agent status <name> [--reconcile] [--json]. Use `yaco agent list` to enumerate sessions.",
         );
       }
-      const json = parsed.options.json || opts.json;
-      const output = await status(name, { json, reconcile: parsed.options.reconcile });
-      // status() returns a string (JSON or the text detail block). Pre-parse for
-      // the JSON envelope; text mode carries the block raw via `{text}`.
-      if (json) {
-        return ok(JSON.parse(output));
-      }
-      return ok({ text: output });
+      const state = await status(name, { reconcile: parsed.options.reconcile });
+      return dual(parsed.options.json || opts.json, state, () => renderStatus(state));
     }
 
     case "whoami": {
@@ -603,8 +587,7 @@ export async function handleAgent(
         );
       }
 
-      if (parsed.options.json || opts.json) return ok(identity);
-      return ok({ text: identity.handle });
+      return dual(parsed.options.json || opts.json, identity, () => identity.handle);
     }
 
     case "history": {
@@ -703,8 +686,6 @@ export async function handleAgent(
       };
       process.once("SIGTERM", abort);
       process.once("SIGINT", abort);
-      // Reader closed the pipe (EPIPE) — stop without a stack trace.
-      process.stdout.once("error", () => process.exit(0));
       await runOutputFollow(
         followArgs,
         { write: (line) => process.stdout.write(line) },

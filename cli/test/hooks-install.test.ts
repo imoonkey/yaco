@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { chmodSync, closeSync, lstatSync, mkdtempSync, openSync, rmSync, readFileSync, symlinkSync, writeFileSync, existsSync, mkdirSync } from "fs";
 import { join } from "path";
-import { tmpdir, homedir } from "os";
+import { tmpdir } from "os";
 import { ensureClaudeHooks, ensureCodexHooks, ensureHooks, dropLegacyMultmuxHooks, HOOK_MARKER, CLAUDE_HOOK_EVENTS } from "../src/lib/core/agent/lifecycle.ts";
 import { agentWrapperPath } from "../src/lib/core/paths/yaco-home.ts";
 import { LIVE_TEXT_COMMAND } from "../src/lib/core/agent/live-text.ts";

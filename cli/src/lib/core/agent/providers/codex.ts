@@ -1,6 +1,6 @@
 /** Codex TUI provider adapter. */
 
-import { resolveSessionId, PENDING_SESSION_ID } from "../session-id.ts";
+import { resolveSessionId } from "../session-id.ts";
 import { shellEscape } from "./shell-escape.ts";
 import { hasPermissionFlag, stripNameFlag, extractResume, stripResume } from "./args.ts";
 import { codexHooks } from "./hooks.ts";
@@ -28,7 +28,7 @@ const VALUE_FLAGS = [
 ] as const;
 
 // Codex needs truecolor advertised so its TUI renders correctly in headless tmux.
-const LAUNCH_ENV: Record<string, string> = { COLORTERM: "truecolor" };
+const LAUNCH_ENV = "COLORTERM=truecolor";
 
 // Codex draws `›` before its input prompt and before the selected row of a menu
 // (`› 1. Trust and continue`). The last one on the screen is the live one.
@@ -43,19 +43,14 @@ const TRUST_PATTERN = /trust this folder[^›]*^[ \t]*›[ \t]*1\.[ \t]*Trust an
 const HOOK_REVIEW_PATTERN = /Hooks need review[\s\S]*Trust all and continue/i;
 const HOOK_TRUST_OVERLAY_PATTERN = /^\s*t trust all · enter review\b/im;
 
-function envPrefix(env: Record<string, string>): string[] {
-  return Object.entries(env).map(([k, v]) => `${k}=${v}`);
-}
-
 export const codexProvider: TuiProvider = {
   ...CODEX_IDENTITY,
 
   command: {
-    permissionFlags: PERMISSION_FLAGS,
     valueFlags: VALUE_FLAGS,
 
     build(args: string[]): string {
-      const parts: string[] = ["env", ...envPrefix(LAUNCH_ENV), "codex", "-c", "features.hooks=true"];
+      const parts: string[] = ["env", LAUNCH_ENV, "codex", "-c", "features.hooks=true"];
       // One process per session: hooks of a daemon thread run with the daemon's
       // environment, which names the pane of whichever session started it.
       if (!args.includes("--no-daemon")) parts.push("--no-daemon");
@@ -104,12 +99,10 @@ export const codexProvider: TuiProvider = {
   },
 
   terminal: {
-    launchEnv: LAUNCH_ENV,
     respondToColorQuery: true,
   },
 
   sessionId: {
-    pendingValue: PENDING_SESSION_ID,
     envKeys: ["CODEX_THREAD_ID"],
     startResolution: "state-file-only",
     resolve: (ctx) => resolveSessionId(ctx.pid, "codex", ctx.sessionCreatedMs, ctx.sessionPath),

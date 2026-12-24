@@ -1,15 +1,13 @@
 /** Graph-level helpers: reference checks, cycle detection, rollup, validate.
  *
- *  All read-only on a TaskGraph object. The mutation surfaces (set / rm /
- *  archive) call into these to enforce the invariants the Python script
- *  enforces, with one addition: validateGraph collects ALL problems instead
- *  of throwing on the first — `yaco task validate` needs the full picture
+ *  The mutation surfaces (set / rm / archive) call into these to enforce the
+ *  invariants. validateGraph collects ALL problems instead of throwing on
+ *  the first — `yaco task validate` needs the full picture
  *  for its structured error.details payload.
  */
 
 import { CliError, ErrCode } from "../errors.ts";
 import {
-  STATES,
   DEFAULT_WORKSET,
   TERMINAL,
   isState,
@@ -44,32 +42,41 @@ export function validateRefs(tasks: TaskGraph, tid: string, task: Task): void {
   }
 }
 
-/** Throw on parent-chain cycles or depends-graph cycles. */
-export function checkCycles(tasks: TaskGraph): void {
-  for (const tid of Object.keys(tasks)) {
+/** Each cycle in the parent chains of `ids`, then each one in the depends graph. */
+function* findCycles(tasks: TaskGraph, ids: string[]): Generator<{ kind: "parent" | "depends"; id: string }> {
+  for (const tid of ids) {
     const visited = new Set<string>();
     let cur: string | null = tid;
-    while (cur) {
-      if (visited.has(cur)) fail(`cycle in parent chain: ${cur}`);
+    while (cur && !visited.has(cur)) {
       visited.add(cur);
       const next: string | null | undefined = tasks[cur]?.parent;
       cur = next ?? null;
     }
+    if (cur) yield { kind: "parent", id: cur };
   }
   // depends DFS — gray/black coloring.
   const GRAY = 1;
   const BLACK = 2;
   const color = new Map<string, number>();
+  const found = new Set<string>();
   const dfs = (t: string): void => {
     color.set(t, GRAY);
     for (const d of tasks[t]?.depends ?? []) {
-      if (color.get(d) === GRAY) fail(`cycle in depends: ${d}`);
-      if (!color.has(d)) dfs(d);
+      if (color.get(d) === GRAY) found.add(d);
+      else if (!color.has(d)) dfs(d);
     }
     color.set(t, BLACK);
   };
   for (const t of Object.keys(tasks)) {
     if (!color.has(t)) dfs(t);
+  }
+  for (const id of found) yield { kind: "depends", id };
+}
+
+/** Throw on parent-chain cycles or depends-graph cycles. */
+export function checkCycles(tasks: TaskGraph): void {
+  for (const { kind, id } of findCycles(tasks, Object.keys(tasks))) {
+    fail(`cycle in ${kind === "parent" ? "parent chain" : "depends"}: ${id}`);
   }
 }
 
@@ -312,61 +319,13 @@ export function validateGraph(
     }
   }
 
-  // Parent-chain cycles — walk only within scope ids; the chain may step
-  // outside, but a cycle by definition is wholly contained.
-  for (const tid of ids) {
-    const visited = new Set<string>();
-    let cur: string | null = tid;
-    while (cur) {
-      if (visited.has(cur)) {
-        problems.cycles.push({ kind: "parent", id: cur });
-        break;
-      }
-      visited.add(cur);
-      const next: string | null | undefined = tasks[cur]?.parent;
-      cur = next ?? null;
-    }
-  }
+  // A cycle that is not in the scope is not reported.
+  problems.cycles = [...findCycles(tasks, ids)].filter(({ id }) => set.has(id));
 
-  // Depends cycles via DFS on full graph (filtered to scope for reporting).
-  const GRAY = 1;
-  const BLACK = 2;
-  const color = new Map<string, number>();
-  const seenCycle = new Set<string>();
-  const dfs = (t: string): void => {
-    color.set(t, GRAY);
-    for (const d of tasks[t]?.depends ?? []) {
-      if (color.get(d) === GRAY) {
-        if (!seenCycle.has(d)) {
-          seenCycle.add(d);
-          problems.cycles.push({ kind: "depends", id: d });
-        }
-        continue;
-      }
-      if (!color.has(d) && tasks[d]) dfs(d);
-    }
-    color.set(t, BLACK);
-  };
-  for (const t of Object.keys(tasks)) {
-    if (!color.has(t)) dfs(t);
-  }
-  // If scoped, filter depends-cycles to ones touching scope ids.
-  if (scope) {
-    problems.cycles = problems.cycles.filter((c) =>
-      c.kind === "parent" ? set.has(c.id) : set.has(c.id),
-    );
-  }
+  const { staleBlockReason, ...structural } = problems;
+  const malformed = Object.values(structural).some((list) => list.length > 0);
 
-  const malformed =
-    problems.cycles.length > 0 ||
-    problems.dangling.length > 0 ||
-    problems.selfReference.length > 0 ||
-    problems.missingAC.length > 0 ||
-    problems.invalidState.length > 0 ||
-    problems.invalidWorkset.length > 0 ||
-    problems.milestoneRollup.length > 0;
-
-  const hasAny = malformed || problems.staleBlockReason.length > 0;
+  const hasAny = malformed || staleBlockReason.length > 0;
 
   return hasAny ? { ok: false, malformed, details: problems } : { ok: true, malformed: false };
 }

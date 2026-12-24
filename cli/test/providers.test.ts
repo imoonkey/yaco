@@ -8,9 +8,7 @@ import {
 } from "../src/lib/core/agent/providers/index.ts";
 import { isIdle } from "../src/lib/core/agent/providers/idle.ts";
 import { isInputEmpty } from "../src/lib/core/agent/providers/input-box.ts";
-import { PROVIDERS, getProvider as getLegacyProvider } from "../src/lib/core/agent/providers.ts";
 import { providerCatalog } from "../src/lib/core/agent/provider-catalog.ts";
-import { PENDING_SESSION_ID } from "../src/lib/core/agent/model.ts";
 
 /** Mirror the runtime start flow: resume-normalize, name-normalize, assemble. */
 function startCommand(id: string, args: string[], handle = ""): string {
@@ -157,17 +155,6 @@ describe("provider catalog", () => {
   });
 });
 
-describe("legacy provider surface", () => {
-  it("exposes only registered ids, never inherited keys", () => {
-    expect(Object.keys(PROVIDERS).sort()).toEqual(["claude", "codex"]);
-    for (const key of ["toString", "constructor", "hasOwnProperty", "__proto__"]) {
-      expect(key in PROVIDERS).toBe(false);
-      expect(PROVIDERS[key]).toBeUndefined();
-      expect(() => getLegacyProvider(key)).toThrow("Unknown provider");
-    }
-  });
-});
-
 describe("command — claude", () => {
   it("adds default --dangerously-skip-permissions", () => {
     const cmd = startCommand("claude", ["Fix tests"]);
@@ -288,10 +275,8 @@ describe("command — name and rename inputs", () => {
 });
 
 describe("terminal runtime compatibility", () => {
-  it("codex declares truecolor launch env and color-query responder", () => {
-    const terminal = getProvider("codex").terminal;
-    expect(terminal?.launchEnv?.COLORTERM).toBe("truecolor");
-    expect(terminal?.respondToColorQuery).toBe(true);
+  it("codex declares the color-query responder", () => {
+    expect(getProvider("codex").terminal?.respondToColorQuery).toBe(true);
   });
 
   it("claude declares no special terminal runtime needs", () => {
@@ -302,7 +287,6 @@ describe("terminal runtime compatibility", () => {
 describe("session-id strategy", () => {
   it("claude polls provider storage and exposes its env key", () => {
     const sid = getProvider("claude").sessionId;
-    expect(sid.pendingValue).toBe(PENDING_SESSION_ID);
     expect(sid.envKeys).toEqual(["CLAUDE_CODE_SESSION_ID"]);
     expect(sid.startResolution).toBe("poll-provider-storage");
   });
@@ -319,13 +303,8 @@ describe("session-id strategy", () => {
 });
 
 describe("hook metadata", () => {
-  it("each provider declares its hook events and config path", () => {
-    const claude = getProvider("claude").hooks!;
-    expect(claude.events).toContain("SessionStart");
-    expect(claude.configPath()).toContain(".claude");
-
-    const codex = getProvider("codex").hooks!;
-    expect(codex.events).toContain("UserPromptSubmit");
-    expect(codex.configPath()).toContain(".codex");
+  it("each provider declares its config path", () => {
+    expect(getProvider("claude").hooks!.configPath()).toContain(".claude");
+    expect(getProvider("codex").hooks!.configPath()).toContain(".codex");
   });
 });

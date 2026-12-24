@@ -284,7 +284,7 @@ class Answering {
   /** Do for a permission what no hook does now: confirm the result, close the record and
    *  set the status. False when a hook was here first and did not confirm it. */
   private close(screen: string): boolean {
-    const { handle, createdAt, provider } = this.target;
+    const { handle, createdAt } = this.target;
     return withStateLock(handle, () => {
       if (this.hasProof()) return true;
       const state = readState(handle);

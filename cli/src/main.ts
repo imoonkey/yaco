@@ -29,7 +29,7 @@ import { handleDoctor } from "./commands/doctor.ts";
 import { handleGate } from "./commands/gate.ts";
 import { handleProject } from "./commands/project/index.ts";
 import { handlePlan } from "./commands/plan/index.ts";
-import { PROVIDERS } from "./lib/core/agent/providers.ts";
+import { hasProvider, listProviderIds } from "./lib/core/agent/providers/index.ts";
 
 const AREAS = [
   "agent",
@@ -64,7 +64,7 @@ const AREA_HELP: Record<Area, string> = {
 
 function helpText(): string {
   const rows = AREAS.map((a) => `  ${a.padEnd(10)} ${AREA_HELP[a]}`).join("\n");
-  const providerList = Object.keys(PROVIDERS).join(", ");
+  const providerList = listProviderIds().join(", ");
   return `yaco — YACO unified CLI
 
 Usage:
@@ -135,7 +135,7 @@ async function dispatch(argv: string[]): Promise<{
 
   // Top-level provider shortcut: `yaco claude ...` / `yaco codex ...`.
   // Routes to `agent start <provider>` with everything else passed through.
-  if (area in PROVIDERS) {
+  if (hasProvider(area)) {
     const idx = argv.indexOf(area);
     const rest = idx >= 0 ? argv.slice(idx + 1) : [];
     try {
@@ -238,7 +238,19 @@ function renderExitCode(result: Result<unknown>, json: boolean): number {
   return 0;
 }
 
+/** A reader that closes the pipe ends the command without a stack trace. A closed stderr
+ *  loses messages only, so the command goes on and keeps its exit code. */
+function endOnClosedPipe(): void {
+  const onError = (closed: () => void) => (e: NodeJS.ErrnoException) => {
+    if (e.code !== "EPIPE") throw e;
+    closed();
+  };
+  process.stdout.on("error", onError(() => process.exit()));
+  process.stderr.on("error", onError(() => {}));
+}
+
 async function main(): Promise<void> {
+  endOnClosedPipe();
   const argv = process.argv.slice(2);
   // Fast-path: `yaco agent hook-event <Event>` is fired by provider hooks on
   // every event, and Codex blocks its loop until the hook returns. The branch

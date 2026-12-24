@@ -51,7 +51,6 @@ src/
     projection.ts                      # pure state→AgentSessionRow projection (project/projectPath resolve, lineage passthrough)
     index.ts                           # yaco-cli/core/agent barrel — projection, provider catalog, project history (reconcile stays CLI-only)
     providers/                         # typed TuiProvider registry (index, types, claude, codex; idle/hooks/history/output/project-move capabilities)
-    providers.ts                       # legacy shim over providers/ for not-yet-migrated call sites (Provider, getProvider, isIdle)
     session-state.ts                   # state file CRUD; YACO_AGENT_SESSIONS_DIR / sessionsDir() resolver
     session-id.ts                      # Claude PID scan; Codex rollout (primary) + DB (fallback)
     whoami.ts                          # current-agent identity resolver (tmux pane, session env, ancestor pid)
@@ -106,7 +105,7 @@ Three-layer approach, in priority order. All read paths (`status` text/JSON, `ag
 
    **Stop debounce.** `Stop`/`StopFailure` events go through a 120 ms re-check window: read state, sleep, re-read; if the file mutated during the pause, a fresher event (typically the next turn's `UserPromptSubmit`) already won and the Stop is dropped. Otherwise, the transition to `idle` is applied. This protects against a late Stop for turn N overwriting the processing state of turn N+1.
 
-2. **Screen-scrape fallback**: Regex pattern matching on the live tail of terminal output (`isIdle`, `BUSY_PATTERNS` in `providers/idle.ts`). Used when hooks aren't installed (third-party providers, broken hook script) or to auto-accept trust/review startup dialogs. Interstitial matching is guarded against historical scrollback: a provider prompt that appears after the matched dialog text means the dialog has already cleared. The busy-pattern check uses a tighter ~12-line window so transient MCP-boot messages (`esc to interrupt`) that scroll into history do not mask a settled idle prompt. Each adapter's `detection` declares `idlePatterns` (prompt regexes) and `busyPatterns` (working indicators), aggregated by `providers/idle.ts`. The Claude prompt regex `/^❯\s/m` accepts both U+0020 and U+00A0 (NBSP) after `❯`.
+2. **Screen-scrape fallback**: Regex pattern matching on the live tail of terminal output (`isIdle`, `BUSY_PATTERNS` in `providers/idle.ts`). Used when hooks aren't installed (third-party providers, broken hook script) or to auto-accept trust/review startup dialogs. Interstitial matching is guarded against historical scrollback: a provider prompt that appears after the matched dialog text means the dialog has already cleared. The busy-pattern check uses a tighter ~12-line window so transient MCP-boot messages (`esc to interrupt`) that scroll into history do not mask a settled idle prompt. Each adapter's `detection` declares `idlePatterns` (prompt regexes); the busy patterns are common to all providers. The Claude prompt regex `/^❯\s/m` accepts both U+0020 and U+00A0 (NBSP) after `❯`.
 
 3. **Staleness fallback**: If the state file says `processing` but its mtime is > 30 minutes old, distrust it and fall through to capture-based detection.
 

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { formatJson, loadTaskStore } from "../../../../src/lib/core/task/index.ts";
+import { loadTaskStore } from "../../../../src/lib/core/task/index.ts";
 import { applyAgentLink, mutateTaskAgentLink } from "../../../../src/lib/core/task/link.ts";
 
 function repoWith(task: Record<string, unknown>): { tasksPath: string; file: string } {
@@ -15,7 +15,7 @@ function repoWith(task: Record<string, unknown>): { tasksPath: string; file: str
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(
     file,
-    formatJson({ t: { parent: null, depends: [], state: "ready", ...task } }),
+    JSON.stringify({ t: { parent: null, depends: [], state: "ready", ...task } }),
   );
   return { tasksPath, file };
 }
@@ -109,7 +109,7 @@ describe("mutateTaskAgentLink", () => {
     // change when we attach to `t`.
     writeFileSync(
       file,
-      formatJson({
+      JSON.stringify({
         t: { parent: null, depends: [], state: "ready" },
         other: { parent: null, depends: [], state: "ready", agent: "legacy" },
       }),

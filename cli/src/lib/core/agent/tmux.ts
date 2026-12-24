@@ -2,7 +2,8 @@ import { execFileSync, execSync } from "child_process";
 import { readFileSync } from "fs";
 import { cgroupEscapePrefix, cgroupLeaf, needsCgroupEscape } from "./tmux-escape.ts";
 import { listProviders } from "./providers/index.ts";
-import { stripAnsi } from "./model.ts";
+import { shellEscape } from "./providers/shell-escape.ts";
+import { isPidAlive } from "../task/lock.ts";
 import { CliError, ErrCode } from "../errors.ts";
 import { yacoExecutable } from "../../../package-root.ts";
 
@@ -72,10 +73,6 @@ function execTmux(args: string[], input?: string): void {
   });
 }
 
-function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, `'\\''`)}'`;
-}
-
 export function isTmuxAvailable(): boolean {
   return execOk("which tmux");
 }
@@ -143,14 +140,7 @@ export function checkSessionAlive(handle: string): boolean | null {
  *  this to gate state-file deletion: a session whose process is alive is never
  *  deleted, even if tmux on the current socket can't see it. */
 export function isProcessAlive(pid: number | undefined | null): boolean {
-  if (!pid || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e: unknown) {
-    // EPERM = process exists but we may not signal it → still alive.
-    return typeof e === "object" && e !== null && "code" in e && (e as { code: string }).code === "EPERM";
-  }
+  return Boolean(pid && pid > 0 && isPidAlive(pid));
 }
 
 export function ensureTrueColorSupport(): void {
@@ -178,20 +168,20 @@ export function newSessionCommand(
 ): string {
   // Always given: while tmux loads its configuration, a session without it gets the folder
   // of the client that started the server.
-  const cwdArg = `-c ${shellQuote(tmuxFolder(projectPath))}`;
+  const cwdArg = `-c ${shellEscape(tmuxFolder(projectPath))}`;
   // Propagate an explicit YACO_HOME into the session so the agent's hooks and
   // wrapper write state to the same runtime root as the launching `yaco`
   // process. tmux new-session against an already-running server does not copy
   // arbitrary caller env vars, so without this an explicit YACO_HOME (tests,
   // multi-root setups) is ignored and the session's state lands in ~/.yaco.
   const yacoHome = process.env["YACO_HOME"];
-  const envArg = yacoHome && yacoHome.length > 0 ? `-e ${shellQuote(`YACO_HOME=${yacoHome}`)} ` : "";
+  const envArg = yacoHome && yacoHome.length > 0 ? `-e ${shellEscape(`YACO_HOME=${yacoHome}`)} ` : "";
   // Propagate the absolute yaco invocation as YACO_BIN so the wrapper's EXIT-trap
   // crash path can run `yaco agent mark-crashed` without depending on the dying
   // shell's PATH. Delivered via tmux -e (not a command prefix): a leading
   // `VAR=val` token would be exec'd by tmux as a program and the pane would die.
   const yacoBin = yacoExecutable();
-  const yacoBinArg = yacoBin.length > 0 ? `-e ${shellQuote(`YACO_BIN=${yacoBin}`)} ` : "";
+  const yacoBinArg = yacoBin.length > 0 ? `-e ${shellEscape(`YACO_BIN=${yacoBin}`)} ` : "";
   // -x/-y is the initial detached size; window-size=latest sizes the window
   // to whatever client most recently became active — so the device you're
   // currently using always sees content fit to its own screen.
@@ -305,8 +295,8 @@ export function startOscColorQueryResponder(handle: string): void {
   const target = paneTargetValue(handle);
   const hex = oscColorResponseHex();
   const script = [
-    `target=${shellQuote(target)}`,
-    `hex=${shellQuote(hex)}`,
+    `target=${shellEscape(target)}`,
+    `hex=${shellEscape(hex)}`,
     "query10=$'\\033]10;?\\033\\\\'",
     "query11=$'\\033]11;?\\033\\\\'",
     "buf=''",
@@ -323,7 +313,7 @@ export function startOscColorQueryResponder(handle: string): void {
     "done",
   ].join("\n");
   try {
-    execTmux(["pipe-pane", "-o", "-t", target, `bash -lc ${shellQuote(script)}`]);
+    execTmux(["pipe-pane", "-o", "-t", target, `bash -lc ${shellEscape(script)}`]);
   } catch { /* best-effort */ }
 }
 

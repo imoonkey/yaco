@@ -8,12 +8,13 @@
  *  consumer can write `(yaco paths runtime --json).sessionsDir`.
  */
 
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { parseArgs } from "../lib/core/args.ts";
 import { CliError, ErrCode } from "../lib/core/errors.ts";
 import { ok, type Result } from "../lib/core/result.ts";
 import { dual } from "../lib/core/render.ts";
+import { resolveRepoRoot } from "./task/paths.ts";
 import {
   agentWrapperPath,
   channelsDir,
@@ -89,7 +90,7 @@ export async function handlePaths(
         return ok({ help: HELP });
       }
       const parsed = parseArgs(rest);
-      const repo = resolveRepoFlag(parsed.flags["repo"]);
+      const repo = resolveRepoRoot(parsed.flags["repo"]);
       const data = {
         plan: join(repo, PLAN_DIR),
         tasks: join(repo, TASKS_DIR),
@@ -112,15 +113,4 @@ function renderPaths(paths: Record<string, string>): string {
   const keys = Object.keys(paths);
   const width = Math.max(...keys.map((k) => k.length));
   return keys.map((k) => `${k.padEnd(width)}  ${paths[k]}`).join("\n") + "\n";
-}
-
-/** Validate the `--repo` flag and resolve it to an absolute path.
- *  Absent → cwd. Present but missing a value (`--repo` alone, or
- *  followed by another flag) → USAGE error so the contract holds. */
-function resolveRepoFlag(value: string | boolean | undefined): string {
-  if (value === undefined) return resolve(process.cwd());
-  if (typeof value !== "string" || value.length === 0) {
-    throw new CliError(ErrCode.USAGE, `--repo requires a value`);
-  }
-  return resolve(value);
 }

@@ -2,30 +2,27 @@
  *
  *  These are provider-agnostic: both the generic mover (YACO sessions and
  *  registry) and the provider move adapters translate cwd-keyed paths through
- *  the same exact/prefix semantics. Keeping them in a dependency-free module
- *  lets `core/project/move.ts` and `core/agent/providers/project-move.ts`
- *  share the logic without an import cycle.
+ *  the same exact/prefix semantics. In a module of their own
+ *  `core/project/move.ts` and `core/agent/providers/project-move.ts`
+ *  share them without an import cycle.
  */
 
-import { isAbsolute, resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { normalizePath } from "../paths/project-registry.ts";
 
 export type MatchMode = "exact" | "prefix";
 
-/** Trim trailing slashes (preserving the root `/`). */
-export function normalizePath(p: string): string {
-  const trimmed = p.replace(/\/+$/, "");
-  return trimmed.length === 0 ? "/" : trimmed;
-}
-
-/** Resolve a path argument to an absolute, slash-normalized form. */
-export function resolveMoveArg(p: string): string {
-  return normalizePath(isAbsolute(p) ? p : resolve(p));
-}
-
-/** True iff `candidate` is `prefix` or lives under `prefix + "/"`. */
-export function isPathOrChild(candidate: string, prefix: string): boolean {
-  if (candidate === prefix) return true;
-  return candidate.startsWith(prefix + "/");
+/** The physical path, or the lexical one when it does not exist. Two inputs that name the
+ *  same directory compare equal. */
+export function canonicalPath(p: string): string {
+  const abs = resolve(p);
+  try {
+    return realpathSync(abs);
+  } catch {
+    return abs;
+  }
 }
 
 /** Translate one path under the move. Returns null when no rewrite applies.
