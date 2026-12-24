@@ -77,6 +77,7 @@ const closeGroupButton = (page: Page, groupId: string) =>
   group(page, groupId).locator('[data-testid="close-group"]')
 const emptyArea = (page: Page, groupId: string) =>
   group(page, groupId).locator('[data-testid="group-empty-area"]')
+const terminalInput = (page: Page, groupId: string) => group(page, groupId).locator('.xterm-helper-textarea')
 const allGroups = (page: Page) => page.locator('[data-group-id]')
 
 async function openProjectWithSessions(
@@ -222,6 +223,48 @@ test.describe('USER-QA: terminal tabs — bind-on-create (3) / close × (4) / op
     await expect(allGroups(page)).toHaveCount(1, { timeout: 10_000 })
     await expect(terminalTab(page, s1), 's1 terminal survives — Cmd+W closed the empty group, not the terminal').toHaveCount(1)
     await expect(idlePlaceholder(page)).toHaveCount(0)
+  })
+
+  // With three groups the others stay mounted when one goes.
+  for (const [what, middle] of [['an empty group', false], ['a terminal', true]] as const) {
+    test(`the close of ${what} gives the keys to the terminal that is still on screen`, async ({ page, request }) => {
+      const { sessions: [s1, s2] } = await openProjectWithSessions(page, request, 2)
+      await splitSingleTerminalLeavingEmptySource(page, s1)
+      await splitRightButton(page, 'group:1').click()
+      await expect(allGroups(page)).toHaveCount(3)
+      await emptyArea(page, 'group:3').click()
+      if (middle) {
+        await sessionRow(page, s2).click()
+        await expect(terminalInput(page, 'group:3')).toBeFocused({ timeout: 15_000 })
+      }
+      await expect(terminalInput(page, 'group:2')).not.toBeFocused()
+      await page.keyboard.press('Meta+w')
+      await expect(allGroups(page)).toHaveCount(2)
+      await expect(terminalInput(page, 'group:2')).toBeFocused()
+    })
+  }
+
+  test('the keys go to the session that the user chooses, and to no terminal after a click on another group', async ({ page, request }) => {
+    const { sessions: [s1, s2] } = await openProjectWithSessions(page, request, 2)
+    await splitSingleTerminalLeavingEmptySource(page, s1)
+    await splitRightButton(page, 'group:1').click()
+    await emptyArea(page, 'group:1').click()
+    await sessionRow(page, s2).click()
+    await expect(terminalInput(page, 'group:1')).toBeFocused({ timeout: 15_000 })
+
+    await page.keyboard.press('Meta+Control+ArrowDown')
+    await expect(terminalInput(page, 'group:2'), 'the next session').toBeFocused()
+    const names = await activityPanel(page).innerText()
+    const row = (name: string) => (names.indexOf(name) < names.indexOf(name === s1 ? s2 : s1) ? 1 : 2)
+    await page.keyboard.press(`Meta+Control+Digit${row(s2)}`)
+    await expect(terminalInput(page, 'group:1'), 'the session by its number').toBeFocused()
+    await page.keyboard.press(`Meta+Control+Digit${row(s1)}`)
+    await expect(terminalInput(page, 'group:2')).toBeFocused()
+
+    await emptyArea(page, 'group:3').click()
+    await emptyArea(page, 'group:1').click()
+    await page.waitForTimeout(300)
+    await expect(terminalInput(page, 'group:2')).not.toBeFocused()
   })
 
   test('flow 5 (contrast): Open beside binds each session to its own distinct tab', async ({ page, request }) => {

@@ -27,7 +27,7 @@ Hono-based Node.js backend serving HTTP API, terminal and voice WebSockets, SSE 
 | Runtime | Node.js (24.15 or later) + tsx |
 | Framework | Hono (HTTP via @hono/node-server) |
 | WebSocket | ws (on same HTTP server) |
-| Terminal | node-pty 1.0 (PTY for tmux attach clients) |
+| Terminal | node-pty 1.1.0, exact version (PTY for tmux attach clients) |
 
 ## Initialization Sequence
 
@@ -54,10 +54,10 @@ Flow:
 2. Validate session name against `[a-zA-Z0-9_.-]+`
 3. Parse `cols`, `rows`, and validated attach-time terminal palette params (`fg`, `bg`, `cursor`)
 4. Call `attachSession(name, cols, rows)` to get a PTY handle. `attachSession` calls `assertCanSpawn()` from `pty-capacity.ts` and spawns a new `tmux attach-session` client for shell and agent sessions alike. The socket is paused until the handlers of steps 9–12 are there, so input that arrives during the attach is not lost
-5. Each socket owns one `TerminalConnection` record; `cleanupConnection()` is the single path that disposes subs, calls `releaseSession()`, and removes the record — `proc.onExit`, `ws.on('close')`, `ws.on('error')`, and shutdown all route through it
+5. Each socket owns one `TerminalConnection` record; `cleanupConnection()` is the single path that disposes subs, calls `releasePty()`, and removes the record — `proc.onExit`, `ws.on('close')`, `ws.on('error')`, and shutdown all route through it
 6. Subscribe to PTY output on the microtask that resumes the `await attachSession(...)`. That still precedes every PTY I/O turn, so tmux's attach repaint (~30ms after the spawn) and its capability queries land on this subscription. `attachSession` guarantees the gap by awaiting nothing between `pty.spawn()` and its return; there is no startup buffer, and no scrollback either — shell and agent scrollback is tmux-managed. -> See: [libs.md#terminalts](./libs.md#terminalts)
 7. For Codex sessions, build a server-side OSC color responder from the trusted agent state file (`provider === 'codex'`) and attach-time palette
-8. Pipe PTY output through the OSC responder before WebSocket; Codex OSC 10/11/12 pure color queries are consumed and answered directly with `proc.write()`, while normal output continues to the browser
+8. Pipe PTY output through the OSC responder before WebSocket; Codex OSC 10/11/12 pure color queries are consumed and answered directly with `writePty()`, while normal output continues to the browser
 9. Pipe WebSocket `{ type: 'input', data }` keystrokes to PTY
 10. Handle resize messages (`{ type: 'resize', cols, rows }`) and theme changes (`{ type: 'terminal-theme', foreground, background, cursor }`): the responder uses the new palette, and a tmux that subscribed to theme reports (3.6 and later) gets one, so it asks for the colors again
 11. Handle text-paste messages (`{ type: 'text-paste', data }`) via `terminal.ts#pasteTextToSession()`: validate the payload, load it into a tmux buffer, and run `paste-buffer -p` against the exact target pane without sending Enter. Used by voice terminal Insert and other external text injection so agent TUIs receive one bracketed paste instead of a slow ordinary input stream.

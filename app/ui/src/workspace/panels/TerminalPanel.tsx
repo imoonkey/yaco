@@ -39,7 +39,7 @@ import {
   type InsertRequest,
 } from '../context'
 import { usePanelInstance } from '../panelInstance'
-import { tabsInGroup } from '../panelLayoutModel'
+import { groupOf, tabsInGroup } from '../panelLayoutModel'
 import { PANEL_META } from '../panelMeta'
 import type { PanelDefinition } from '../panelRegistry'
 
@@ -115,7 +115,9 @@ export function TerminalPanel() {
   const { focusedPane, activeGroupId } = selection
   // The user can choose an empty group while this pane still mounts, as after a split.
   const emptyGroupActive = !isMobile && tabsInGroup(panelLayout.desktop, activeGroupId).length === 0
-  const focused = !emptyGroupActive && focusedPane.kind === 'terminal' && focusedPane.instanceId === instanceId
+  // The active group can change without the focused pane, as after a click on a tab bar.
+  const groupActive = isMobile || groupOf(panelLayout.desktop, instanceId) === activeGroupId
+  const focused = groupActive && focusedPane.kind === 'terminal' && focusedPane.instanceId === instanceId
   // A pane also becomes visible with no act of the user: the tab before it closes when
   // its session ends (`passive`). A session shortcut leaves the workspace focus on `session`.
   const takesFocus = emptyGroupActive || (focusedPane.kind === 'terminal' && !focused) ? false
@@ -157,6 +159,7 @@ export function TerminalPanel() {
                 provider={sessionInfo?.provider}
                 visible={visible && !showChat}
                 takesFocus={takesFocus}
+                focused={focused}
                 onInteract={interactTerminal}
                 onFocus={focusTerminal}
                 onCloseRequest={() => commands.closePane(instanceId)}
