@@ -13,7 +13,7 @@ import type { PromptQuestion, PromptResult, QuestionAnswer } from "../../lib/cor
 import { matchPrompt, REASONS, type PromptMatch } from "../../lib/core/agent/prompt-view.ts";
 import { isPlaceholderText, isUntouched, type Dialog } from "../../lib/core/agent/providers/dialog.ts";
 import { nextKey, type DialogStep } from "../../lib/core/agent/providers/dialog-keys.ts";
-import { readState } from "../../lib/core/agent/session-state.ts";
+import { readState, withStateLock } from "../../lib/core/agent/session-state.ts";
 import { captureScreen, pasteText, sendRawKeys } from "../../lib/core/agent/tmux.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 
@@ -131,7 +131,7 @@ class Answering {
     try {
       this.pressUntilLast();
     } catch (error) {
-      this.save(this.touched ? "partial" : null);
+      if (this.save(this.touched ? "partial" : null)) return;
       throw this.touched ? partial() : error;
     }
     // From here on the result is `unknown` until a hook confirms it: also a key that failed
@@ -236,13 +236,24 @@ class Answering {
     const until = Date.now() + CONFIRM_WAIT_MS;
     while (Date.now() < until) {
       sleepSync(POLL_MS);
-      if (readResultsSync(this.target.handle).some(({ id, state }) => id === this.request.id && state === "confirmed")) return true;
+      if (this.hasProof()) return true;
     }
     return false;
   }
 
-  private save(state: PromptResult["state"] | null): void {
+  /** True, and nothing written, when a hook has confirmed the answer: somebody in the
+   *  terminal pressed the same last key first. */
+  private save(state: PromptResult["state"] | null): boolean {
     const { id, answers } = this.request;
-    saveResult(this.target.handle, this.target.createdAt, id, state && { id, answers, state });
+    const { handle, createdAt } = this.target;
+    return withStateLock(handle, () => {
+      if (this.hasProof()) return true;
+      saveResult(handle, createdAt, id, state && { id, answers, state });
+      return false;
+    });
+  }
+
+  private hasProof(): boolean {
+    return readResultsSync(this.target.handle).some(({ id, state }) => id === this.request.id && state === "confirmed");
   }
 }

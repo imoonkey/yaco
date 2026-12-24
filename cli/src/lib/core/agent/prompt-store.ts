@@ -136,13 +136,14 @@ export function applyPromptEvent(handle: string, session: string, event: PromptE
   if (next === current) return;
   if (next) return writeAtomically(dir, file, next);
   rmSync(path, { force: true });
-  if (current) confirmResult(handle, session, current.id, event);
+  if (current) settleResult(handle, session, current.id, event);
 }
 
-/** Somebody can have answered in the terminal, so the provider must report the same answers. */
-function confirmResult(handle: string, session: string, id: string, { input, response }: PromptEvent): void {
+/** The prompt is closed. Somebody can have answered it in the terminal, so its result is
+ *  confirmed only when the provider reports the same answers. */
+function settleResult(handle: string, session: string, id: string, { input, response }: PromptEvent): void {
   const held = readResultsSync(handle).find((result) => result.id === id);
-  if (held && hasAnswers(input, response, held.answers)) saveResult(handle, session, id, { ...held, state: "confirmed" });
+  if (held) saveResult(handle, session, id, hasAnswers(input, response, held.answers) ? { ...held, state: "confirmed" } : held);
 }
 
 /** The call that the main agent made last, while it is not known to be done. */

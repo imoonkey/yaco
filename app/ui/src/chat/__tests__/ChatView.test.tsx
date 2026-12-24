@@ -72,7 +72,7 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   })
-  updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, stoppedAt: null, stopping: false, held: null, choices: {}, answerUnsure: false }))
+  updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, stoppedAt: null, stopping: false, held: null, choices: {}, unsureAnswer: null }))
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
   api.sendToSession.mockReset().mockResolvedValue(undefined)
@@ -114,7 +114,16 @@ describe('session status', () => {
     update({ status: 'processing' })
     fail(new ApiError(500, { error: 'Not confirmed. Check Terminal.', unknown: true }))
     await tick()
-    expect(screen.getByRole('alert').textContent).toContain('not certain that your answer arrived')
+    const warning = () => screen.queryByText(/not certain that your answer arrived/)
+    expect(warning()).toBeTruthy()
+    // The next question does not hide it, and one that is still open says it itself.
+    update({ status: 'blocked', blockReason: 'question' })
+    await tick()
+    expect(warning()).toBeNull()
+    api.fetchPrompt.mockResolvedValue({ id: 'p2', answerable: true, questions: [] })
+    await tick(2000)
+    expect(warning()).toBeTruthy()
+    update({ status: 'processing' })
     type('go on')
     enter()
     await tick()

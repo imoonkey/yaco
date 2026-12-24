@@ -11,7 +11,7 @@ import { dictate } from './dictation'
 import { useImageDrop } from './images'
 import { MessageList } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
-import { PromptCard } from './PromptCard'
+import { PromptCard, UnsureAnswer } from './PromptCard'
 import { getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
 import { isAnswered, isCovered, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
@@ -45,7 +45,7 @@ export interface ChatViewProps {
 
 export function ChatView({ session, isMobile, visible, focused, voice, files }: ChatViewProps) {
   const { name, status } = session
-  const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, answerUnsure } = useChatSession(name)
+  const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, unsureAnswer } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
   const settle = useCallback((page: Transcript) => {
@@ -85,7 +85,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
     const id = nextId++
     setError(null)
     updateChatSession(name, s => ({
-      held: null, answerUnsure: false, draft: '', images: [], imageError: null, sent: [...s.sent, { id, text: draft, images, state: 'sending', queued: working, logId: page.logId, after: page.end }],
+      held: null, unsureAnswer: null, draft: '', images: [], imageError: null, sent: [...s.sent, { id, text: draft, images, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
     /** What is open when the message itself has its answer. */
     const answered = (s: ChatSession) => {
@@ -173,11 +173,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
       {status === 'idle' && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
         {status === 'blocked' && <PromptCard session={session} visible={visible} />}
-        {answerUnsure && status !== 'blocked' && (
-          <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-warning)' }}>
-            It is not certain that your answer arrived. Check Terminal.
-          </p>
-        )}
+        {unsureAnswer !== null && status !== 'blocked' && <UnsureAnswer />}
         {alert && (
           <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>{alert}</p>
         )}

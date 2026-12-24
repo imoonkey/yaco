@@ -7,6 +7,7 @@
 import type { OpenPrompts, PromptQuestion, PromptRecord, PromptResult } from "./prompts.ts";
 import { questionsOf, QUESTION_TOOLS } from "./prompts.ts";
 import { isUntouched, readDialog, showsQuestions, type Dialog } from "./providers/dialog.ts";
+import { responseKeys } from "./providers/question-response.ts";
 
 export interface PromptMatch {
   record: PromptRecord;
@@ -47,7 +48,7 @@ export const REASONS = {
   uncertain: "It is not certain which question the terminal shows.",
   notRecorded: "Chat does not know what the terminal asks.",
   notAQuestion: "Chat cannot answer a permission request.",
-  sameText: "Two questions have the same text. Answer them in Terminal.",
+  sameKey: "Two of the questions have the same name. Answer them in Terminal.",
   subagent: "A subagent asks. Answer it in Terminal.",
   expiring: "The agent soon goes on without an answer. Answer it in Terminal.",
 } as const;
@@ -67,8 +68,7 @@ export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, 
   });
   // How a TUI names the subagent of a question was never seen, so it cannot be compared.
   if (matches.length === 1) {
-    // Claude reports the answers by the text of the question.
-    if (new Set(matches[0]!.questions.map(({ question }) => question)).size < matches[0]!.questions.length) return REASONS.sameText;
+    if (!responseKeys(matches[0]!.record.input)) return REASONS.sameKey;
     if (matches[0]!.record.agentType !== undefined) return REASONS.subagent;
     return isExpiring(matches[0]!.dialog) ? REASONS.expiring : matches[0]!;
   }

@@ -51,7 +51,7 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 
 ## Which prompt
 
-`matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. Permission requests stay in Terminal too, and so do several questions with the same text: Claude reports the answers by that text. So does a Codex question with less than 3 s left, or with a countdown that a narrow pane cuts off: Codex would close it itself, and the last key would go to what comes next.
+`matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. Permission requests stay in Terminal too, and so do several questions with the same key: Claude reports the answers by the text of the question, Codex by its id. So does a Codex question with less than 3 s left, or with a countdown that a narrow pane cuts off: Codex would close it itself, and the last key would go to what comes next.
 
 `readPromptView` is the exported read for `GET /api/sessions/:handle/prompt`. It uses the same function, so Chat offers only what the command accepts.
 
