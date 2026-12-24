@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { matchesCron, nextCronTime, parseCron } from '../cron'
+import { matchesCron, nextCronTime, parseCron } from '../../../src/lib/core/schedule/cron.ts'
 
 const originalZone = process.env.TZ
 beforeAll(() => { process.env.TZ = 'America/Los_Angeles' })

@@ -195,12 +195,12 @@ export class YacoCommandError extends Error {
   }
 }
 
-/** Spawn `yaco agent <args> --json` and return the unwrapped `data`.
+/** Spawn `yaco <args>`, which has `--json`, and return the unwrapped `data`.
  *  Throws with the structured CLI error message on `{ok:false}` envelopes
  *  or non-zero exit. Per app↔CLI contract, every spawn from app/server
  *  uses `--json` so failures surface as parseable envelopes on stderr
  *  rather than free-form text. */
-async function runYacoAgentJson(args: string[], timeoutMs: number, what: string, input?: string): Promise<unknown> {
+export async function runYacoJson(args: string[], timeoutMs: number, what: string, input?: string): Promise<unknown> {
   let raw: string
   try {
     raw = await spawnOutput(YACO_PATH, args, timeoutMs, input)
@@ -241,7 +241,7 @@ export async function fetchAllSessionsFromCli(
   projects: Pick<Project, 'name' | 'path'>[],
 ): Promise<AgentSession[]> {
   // execSync.*'yaco agent list --reconcile --all --json'
-  const data = await runYacoAgentJson(
+  const data = await runYacoJson(
     ['agent', 'list', '--reconcile', '--all', '--json'],
     YACO_AGENT_STATUS_TIMEOUT_MS,
     'agent list',
@@ -260,7 +260,7 @@ export async function sendToSession(
 ): Promise<void> {
   validateSessionName(handle)
   // execSync.*'yaco agent send <handle> --stdin --json'
-  await runYacoAgentJson(
+  await runYacoJson(
     ['agent', 'send', handle, '--stdin', ...(ifReady ? ['--if-ready'] : []), ...images.flatMap(path => ['--image', path]), '--json'],
     YACO_AGENT_SEND_TIMEOUT_MS + images.length * YACO_AGENT_SEND_IMAGE_TIMEOUT_MS,
     'agent send',
@@ -272,7 +272,7 @@ export async function sendToSession(
  *  turn runs. Like a send, it refuses with CONFLICT while a dialog is open. */
 export async function interruptAgentSession(handle: string): Promise<boolean> {
   validateSessionName(handle)
-  const data = await runYacoAgentJson(
+  const data = await runYacoJson(
     ['agent', 'interrupt', handle, '--json'],
     YACO_AGENT_SEND_TIMEOUT_MS, // It waits for a send of the same session.
     'agent interrupt',
@@ -284,7 +284,7 @@ export async function interruptAgentSession(handle: string): Promise<boolean> {
  *  both. True when this answer had already gone out. */
 export async function answerAgentSession(handle: string, request: { id: unknown; answers?: unknown; decision?: unknown }): Promise<boolean> {
   validateSessionName(handle)
-  const data = await runYacoAgentJson(
+  const data = await runYacoJson(
     ['agent', 'answer', handle, '--stdin', '--json'],
     YACO_AGENT_SEND_TIMEOUT_MS,
     'agent answer',
@@ -300,7 +300,7 @@ export async function answerAgentSession(handle: string, request: { id: unknown;
 export async function captureSession(handle: string, lines: number): Promise<string> {
   validateSessionName(handle)
   // execSync.*'yaco agent capture <handle> --lines <n> --strip-ansi true --json'
-  const data = await runYacoAgentJson(
+  const data = await runYacoJson(
     ['agent', 'capture', handle, '--lines', String(lines), '--strip-ansi', 'true', '--json'],
     YACO_AGENT_COMMAND_TIMEOUT_MS,
     'agent capture',
@@ -434,7 +434,7 @@ async function startWithHandle(
 export async function queryAgentStatus(cwd: string): Promise<AgentSession[]> {
   try {
     // execSync.*'yaco agent list --path <cwd> --json'
-    const data = await runYacoAgentJson(
+    const data = await runYacoJson(
       ['agent', 'list', '--path', cwd, '--json'],
       YACO_AGENT_STATUS_TIMEOUT_MS,
       'agent list',
@@ -453,7 +453,7 @@ export async function closeAgentSession(handle: string): Promise<void> {
   // (polling a now-static log) until the app timeout after the session is gone.
   cancelAgentOutput(handle)
   // execSync.*'yaco agent kill <handle> --json'
-  await runYacoAgentJson(
+  await runYacoJson(
     ['agent', 'kill', handle, '--json'],
     YACO_AGENT_COMMAND_TIMEOUT_MS,
     'agent kill',
@@ -466,7 +466,7 @@ export async function renameAgentSession(oldHandle: string, newHandle: string): 
   validateSessionName(oldHandle)
   validateSessionName(newHandle)
   // execSync.*'yaco agent rename <old> <new> --json'
-  await runYacoAgentJson(
+  await runYacoJson(
     ['agent', 'rename', oldHandle, newHandle, '--json'],
     YACO_AGENT_SEND_TIMEOUT_MS, // It waits for a send of the same session.
     'agent rename',

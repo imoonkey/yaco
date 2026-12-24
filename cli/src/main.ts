@@ -1,7 +1,7 @@
 /** yaco — unified CLI dispatcher.
  *
  *  This file is the bundle entry. It owns argv intake, help text, and routing
- *  to one of the eight top-level areas. Each area module is responsible for
+ *  to one of the top-level areas. Each area module is responsible for
  *  parsing its own subcommands and producing a Result.
  *
  *  It does not decide whether it is being run: `bin/yaco.mjs` is the executable
@@ -18,6 +18,7 @@ import { handlePaths } from "./commands/paths.ts";
 import { handleAgent, runStart } from "./commands/agent/index.ts";
 import { handleHookEvent } from "./commands/agent/hook-event.ts";
 import { handleTask } from "./commands/task/index.ts";
+import { handleSchedule } from "./commands/schedule/index.ts";
 import { handleWorktree } from "./commands/worktree/index.ts";
 import { handleAlign } from "./commands/align/index.ts";
 import { handleInit } from "./commands/init.ts";
@@ -32,6 +33,7 @@ const AREAS = [
   "agent",
   "task",
   "worktree",
+  "schedule",
   "align",
   "init",
   "install",
@@ -47,6 +49,7 @@ const AREA_HELP: Record<Area, string> = {
   agent: "Start / send / capture / kill / status / rename tmux-backed agent sessions",
   task: "Read and mutate the project task graph",
   worktree: "Create, merge, and clean up git worktrees per task slug",
+  schedule: "Start agent sessions at set times: list / add / set / rm / run",
   align: "Drive multi-agent alignment workflows (double-design, align)",
   init: "Initialize a YACO project",
   install: "Install the yaco binary, hooks, wrappers, and global symlinks",
@@ -91,6 +94,7 @@ const HANDLERS: Record<Area, AreaHandler> = {
   agent: handleAgent,
   task: handleTask,
   worktree: handleWorktree,
+  schedule: handleSchedule,
   align: handleAlign,
   init: handleInit,
   install: handleInstall,

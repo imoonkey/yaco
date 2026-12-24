@@ -2,12 +2,12 @@
 
 > What `yaco-cli` may publish for in-process use, and the audit that decides it.
 
-Last updated: 2026-12-24 (a chat page has the state of the session; prior: 2026-12-23 `core/agent/live-text`, the reply that is written now; prior: `core/agent/live`, what runs in a session; prior: `core/agent/prompts`, the open question of a session; prior: `core/agent/composer`, the skills and commands of a provider; prior: `core/agent/input-box`, the input box parser; prior: `core/agent/transcript`, the chat page read; prior: 2026-09-17 yaco-dir-layout: `core/paths` publishes the fixed-layout constants, `core/worktree`'s closure gains `paths/project.ts`; prior history-read-land) · Code: `cli/test/unit/export-audit.test.ts`, `cli/test/helpers/export-closure.ts`, `cli/test/bench/{history,summary}-stall.ts` · Parent: [README.md](README.md)
+Last updated: 2026-12-24 (`core/schedule`; prior: a chat page has the state of the session; prior: 2026-12-23 `core/agent/live-text`, the reply that is written now; prior: `core/agent/live`, what runs in a session; prior: `core/agent/prompts`, the open question of a session; prior: `core/agent/composer`, the skills and commands of a provider; prior: `core/agent/input-box`, the input box parser; prior: `core/agent/transcript`, the chat page read; prior: 2026-09-17 yaco-dir-layout: `core/paths` publishes the fixed-layout constants, `core/worktree`'s closure gains `paths/project.ts`; prior history-read-land) · Code: `cli/test/unit/export-audit.test.ts`, `cli/test/helpers/export-closure.ts`, `cli/test/bench/{history,summary}-stall.ts` · Parent: [README.md](README.md)
 
 `app/server` imports all exported subpaths in process today —
 `core/paths`, `core/task`, `core/agent`, `core/agent/composer`, `core/agent/input-box`, `core/agent/live`, `core/agent/live-text`, `core/agent/messages`,
 `core/agent/prompts`, `core/agent/summaries`, `core/agent/transcript`, `core/agent/tmux-escape`,
-`core/worktree`, and the `core/result` / `core/errors`
+`core/schedule`, `core/worktree`, and the `core/result` / `core/errors`
 failure vocabulary that shared reads answer in. Each import is a piece of the
 CLI running inside the app's event loop, under the app's lifetime — so what an
 export may *contain* is a contract, not a preference. The six rules below come
@@ -89,6 +89,9 @@ to work.
   `result`, `worktree/{convention,index,slug}` with externals `node:fs` +
   `node:path` (`node:fs` is `resolveDocsDir`'s single `statSync` — a bounded
   read under rule 5). -> See: [worktree.md](worktree.md#convention-export)
+- **`core/schedule`** publishes the validation and the reads. The writers, the claim and
+  the start (`store.ts`, `run.ts`, `start.ts`) hold a lock or start a process.
+  -> See: [schedule.md](schedule.md#shared-code)
 - **`core/task`** publishes the model, the pure graph analysis and the read half
   of the store. The writers, the tasks-file lock, `archive.ts` and `link.ts` are
   gone from the barrel: task mutation is one authority — lock, repository gate,

@@ -5,7 +5,7 @@ import { isOk, isErr } from "../../src/lib/core/result.ts";
 describe("helpText", () => {
   const text = helpText();
 
-  it("lists all eight top-level areas", () => {
+  it("lists all top-level areas", () => {
     for (const area of AREAS) {
       expect(text).toContain(area);
     }

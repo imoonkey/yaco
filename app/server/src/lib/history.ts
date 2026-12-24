@@ -33,7 +33,7 @@ export interface HistorySession {
  *  route has no handler of its own, so the HTTP response is the same
  *  `500 "Internal Server Error"` the subprocess route produced — the body is
  *  byte-identical either way. The *logged* message did change: the retired route
- *  reached this line through `runYacoAgentJson`, which built that same string
+ *  reached this line through `runYacoJson`, which built that same string
  *  inside the `try` whose `catch` absorbs a non-JSON stderr tail, so the catch
  *  took the throw as well and what surfaced was the opaque
  *  `exit <code>: <stderr>`. That was fixed alongside this cutover and now holds

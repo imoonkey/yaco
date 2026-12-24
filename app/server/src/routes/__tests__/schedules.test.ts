@@ -1,12 +1,14 @@
+/** The routes over a `yaco` that only records its arguments. The rules of a schedule are
+ *  tested in the CLI, and both together in `cli/test/integration/schedule.integration.ts`. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const fake = vi.hoisted(() => ({ states: [] as object[], start: vi.fn() }))
-vi.mock('../../lib/agent', () => ({ startAgentSession: fake.start, readStateFiles: async () => fake.states }))
-vi.mock('../../lib/session-state', () => ({ readSessionState: async () => fake.states[0] ?? null }))
+const yaco = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/agent', async (original) => ({ ...await original<typeof import('../../lib/agent')>(), runYacoJson: yaco, readStateFiles: async () => [] }))
 
+import { YacoCommandError } from '../../lib/agent'
 import { scheduleRoutes } from '../schedules'
 
 const originalHome = process.env.YACO_HOME
@@ -20,76 +22,62 @@ afterAll(() => {
 beforeEach(() => {
   process.env.YACO_HOME = mkdtempSync(join(home, 'case-'))
   writeFileSync(join(process.env.YACO_HOME, 'projects.json'), JSON.stringify([{ id: 'demo', path: '/demo' }]))
-  fake.states = []
-  fake.start.mockReset().mockImplementation(async (_provider: string, handle: string) => {
-    fake.states = [{ handle, createdAt: 'now', status: 'processing' }]
-    return { handle, sessionId: '' }
-  })
+  yaco.mockReset().mockResolvedValue({ schedule: { id: 'x' } })
 })
 
 const INPUT = { name: 'triage', project: 'demo', provider: 'codex', prompt: 'look', cron: '0 9 * * 1-5', enabled: true }
+const FLAGS = ['--project=demo', '--provider=codex', '--prompt=look', '--cron=0 9 * * 1-5']
 const send = (method: string, path: string, body?: unknown, type = 'application/json') =>
   scheduleRoutes.request(path, { method, headers: { 'content-type': type }, body: body === undefined ? undefined : JSON.stringify(body) })
-const list = async () => await (await scheduleRoutes.request('/')).json() as { timeZone: string; schedules: Array<Record<string, unknown>> }
-const create = async () => (await (await send('POST', '/', INPUT)).json() as { id: string }).id
+const args = () => yaco.mock.calls.map((call) => call[0])
 
 describe('/api/schedules', () => {
-  it('creates, lists, changes and deletes', async () => {
-    const id = await create()
-    const { timeZone, schedules } = await list()
-    expect(timeZone).toBeTruthy()
-    expect(schedules).toEqual([{ id, ...INPUT, nextRun: expect.any(String), lastRun: null }])
-
-    expect((await send('PUT', `/${id}`, { ...INPUT, enabled: false })).status).toBe(200)
-    expect((await list()).schedules[0]).toMatchObject({ enabled: false, nextRun: null })
-
-    expect((await send('DELETE', `/${id}`)).status).toBe(200)
-    expect((await list()).schedules).toEqual([])
+  it('lists what the file has', async () => {
+    const id = '00000000-0000-4000-8000-000000000001'
+    writeFileSync(join(process.env.YACO_HOME!, 'schedules.json'), JSON.stringify([{ id, ...INPUT }]))
+    const list = await (await scheduleRoutes.request('/')).json() as { timeZone: string; schedules: unknown[] }
+    expect(list.timeZone).toBeTruthy()
+    expect(list.schedules).toEqual([{ id, ...INPUT, nextRun: expect.any(String), lastRun: null }])
+    expect(yaco).not.toHaveBeenCalled()
   })
 
-  it('runs now, and refuses a second run while the first one works', async () => {
-    const id = await create()
-    expect((await send('POST', `/${id}/run`)).status).toBe(200)
-    expect((await send('POST', `/${id}/run`)).status).toBe(409)
-    expect(fake.start).toHaveBeenCalledTimes(1)
-    expect((await list()).schedules[0].lastRun).toMatchObject({ session: expect.stringMatching(/^triage-\d{4}-\d{4}$/) })
+  it('makes each change through the CLI', async () => {
+    expect(await (await send('POST', '/', INPUT)).json()).toEqual({ id: 'x' })
+    await send('POST', '/', { ...INPUT, enabled: false })
+    await send('PUT', '/x', INPUT)
+    await send('PUT', '/x', { ...INPUT, enabled: false })
+    await send('DELETE', '/x')
+    await send('POST', '/--due=now/run')
+    expect(args()).toEqual([
+      ['schedule', 'add', ...FLAGS, '--json', '--', 'triage'],
+      ['schedule', 'add', ...FLAGS, '--off', '--json', '--', 'triage'],
+      ['schedule', 'set', '--name=triage', ...FLAGS, '--on', '--json', '--', 'x'],
+      ['schedule', 'set', '--name=triage', ...FLAGS, '--off', '--json', '--', 'x'],
+      ['schedule', 'rm', '--json', '--', 'x'],
+      ['schedule', 'run', '--json', '--', '--due=now'],
+    ])
   })
 
-  it('turns off a schedule whose project is gone, and does not turn it on', async () => {
-    const id = await create()
-    writeFileSync(join(process.env.YACO_HOME!, 'projects.json'), '[]')
-    expect((await send('PUT', `/${id}`, { ...INPUT, enabled: false })).status).toBe(200)
-    expect((await send('PUT', `/${id}`, INPUT)).status).toBe(400)
+  it.each([['INVALID', 400], ['NOT_FOUND', 404], ['CONFLICT', 409], ['IO', 500]])('answers %s of the CLI with %i and the reason', async (code, status) => {
+    yaco.mockRejectedValue(new YacoCommandError('schedule run', { code, message: 'the reason' }))
+    const res = await send('POST', '/x/run')
+    expect(res.status).toBe(status)
+    expect(await res.json()).toEqual({ error: 'the reason' })
   })
 
   it('refuses each write that is not JSON: another origin could send it', async () => {
-    const id = await create()
     expect((await send('POST', '/', INPUT, 'text/plain')).status).toBe(415)
-    expect((await scheduleRoutes.request(`/${id}/run`, { method: 'POST' })).status).toBe(415)
-    expect((await scheduleRoutes.request(`/${id}`, { method: 'DELETE' })).status).toBe(415)
-    expect(fake.start).not.toHaveBeenCalled()
+    expect((await scheduleRoutes.request('/x/run', { method: 'POST' })).status).toBe(415)
+    expect((await scheduleRoutes.request('/x', { method: 'DELETE' })).status).toBe(415)
+    expect(yaco).not.toHaveBeenCalled()
   })
 
-  it.each([
-    ['name', ''], ['name', '-x'], ['name', 'a b'], ['name', '../x'], ['name', 'a'.repeat(41)], ['name', 'a.b'],
-    ['project', 'none'], ['project', 3], ['provider', 'shell'], ['provider', 'none'],
-    ['prompt', '  '], ['prompt', '--dangerous'], ['prompt', 'a\0b'], ['prompt', 'x'.repeat(8193)], ['prompt', "'".repeat(2049)], ['prompt', '中'.repeat(2731)],
-    ['cron', 'x'], ['cron', '0 0 30 2 *'], ['cron', null], ['enabled', 'yes'],
-  ])('refuses %s = %j', async (field, value) => {
-    expect((await send('POST', '/', { ...INPUT, [field]: value })).status).toBe(400)
-    expect((await list()).schedules).toEqual([])
-  })
-
-  it('takes a prompt at the limit', async () => {
-    expect((await send('POST', '/', { ...INPUT, prompt: "'".repeat(2048) })).status).toBe(200)
-  })
-
-  it('answers 400 to a body that is not JSON and 404 to an unknown id', async () => {
+  it('answers 400 to a schedule that is not valid, and to a body that is not JSON', async () => {
     const headers = { 'content-type': 'application/json' }
     expect((await scheduleRoutes.request('/', { method: 'POST', headers, body: '{' })).status).toBe(400)
-    expect((await send('PUT', '/none', INPUT)).status).toBe(404)
-    expect((await send('DELETE', '/none')).status).toBe(404)
-    expect((await send('POST', '/none/run')).status).toBe(404)
+    expect((await send('POST', '/', { ...INPUT, project: 3 })).status).toBe(400)
+    expect((await send('PUT', '/x', { ...INPUT, cron: 'x' })).status).toBe(400)
+    expect(yaco).not.toHaveBeenCalled()
   })
 
   it('says why when the file cannot be read', async () => {

@@ -1,6 +1,6 @@
 # Command Surface Matrix
 
-> Last updated: 2026-12-23 (`agent usage` autosaves the live login)
+> Last updated: 2026-12-24 (`schedule`)
 
 The canonical map of the `yaco` command surface. The CLI is consumed by AI
 agents as much as by humans, so the surface is organized into CRUD-shaped
@@ -16,6 +16,7 @@ read-surface pass (text/contract) · 📜 added in the agent-messages pass · �
 | agent | `status` ✏️ · `wait` ✏️ · `capture` ✅ · `output-follow` ✅ · `messages` 📜 | `list` ✅ · `history` ✅ · `summaries` ✅ | `whoami` ✅ | `start` ✅ | `send` ✅ · `rename` ✅ | `kill` ✅ |
 | task | `get` 🆕 | `list` ✅ (+`--state` 🆕) | — | `set` ✅ (upsert) | `set` ✅ · `attach` ✅ · `detach` ✅ | `rm` ✅ · `archive` ✅ |
 | worktree | — (use `git`) | — (`git worktree list`) | — | `create` ✅ | `merge` ✅ | `cleanup` ✅ |
+| schedule | — | `list` | — | `add` · `run` | `set` | `rm` |
 | project | — | `list` ✅ | `current` 🆕 | `add` ✅ | `move` ✅ | `remove` ✅ |
 
 Outside the grid — the only agent command that isn't CRUD-shaped:
@@ -70,7 +71,7 @@ compact JSON blob — the old behavior the read-surface pass removed.
 
 ## Area inventory (today)
 
-Eleven top-level areas: `agent` · `task` · `worktree` · `project` · `align` ·
+Twelve top-level areas: `agent` · `task` · `worktree` · `schedule` · `project` · `align` ·
 `init` · `install` · `doctor` · `paths` · `plan` · `gate`. `gate` (the thin verb
 over `scripts/gate.sh`; see [gate.md](gate.md)) is a status command outside the
 CRUD grid, shaped like `doctor` — it owns stdout and its exit code is the

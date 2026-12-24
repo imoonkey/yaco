@@ -74,6 +74,8 @@ const INTENTIONAL_DELTAS: Record<
   string,
   { fields?: readonly ExemptField[]; checks?: readonly string[]; why: string }
 > = {
+  help: { fields: ["stdout"], why: "the help lists the `schedule` area" },
+  "version-flag": { fields: ["stdout"], why: "it prints the help" },
   "doctor-json": {
     checks: ["registry", "skills-link", "providers"],
     why:
@@ -136,7 +138,14 @@ function shippedSkills(): string[] {
 /** The exact before → after of every field given up whole. A waiver says "this
  *  may differ"; these say what it was and what it became, so the change that
  *  was claimed is the change that happened. */
+function addsScheduleArea(before: CaseResult, after: CaseResult): void {
+  const lines = after.stdout.split("\n");
+  expect(lines.filter((line) => !line.startsWith("  schedule "))).toEqual(before.stdout.split("\n"));
+}
+
 const ASSERTED_TRANSFORMATIONS: Record<string, (before: CaseResult, after: CaseResult) => void> = {
+  help: addsScheduleArea,
+  "version-flag": addsScheduleArea,
   "doctor-json": (before, after) => {
     const record = (c: CaseResult, name: string) =>
       (JSON.parse(c.stdout) as { data: { checks: CheckRecord[] } }).data.checks

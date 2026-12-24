@@ -77,7 +77,7 @@ The usage routes preserve partial-provider results from the CLI and allow 120 se
 
 ### Schedules
 
-Sessions that start at set times (`routes/schedules.ts`). -> See: [../ui/schedules.md](../ui/schedules.md)
+Sessions that start at set times (`routes/schedules.ts`). The GET reads in process, and each write is a [`yaco schedule`](../../cli/schedule.md) command. -> See: [../ui/schedules.md](../ui/schedules.md)
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -85,7 +85,7 @@ Sessions that start at set times (`routes/schedules.ts`). -> See: [../ui/schedul
 | POST | `/api/schedules` | Create one from `{name, project, provider, prompt, cron, enabled}`. 400 with the reason |
 | PUT | `/api/schedules/:id` | Replace all fields. The project of a schedule that is off can be a removed one |
 | DELETE | `/api/schedules/:id` | Delete it and its last run. Its sessions stay |
-| POST | `/api/schedules/:id/run` | Start it now. 409 while the last run works, or when it started in this minute. A start that fails answers 200, and `lastRun.error` has the reason |
+| POST | `/api/schedules/:id/run` | Start it now. 409 while the last run works, or when it started in this minute. A start that fails answers 500 with the reason, and `lastRun.error` has it too |
 
 Each write needs a JSON content type (415).
 

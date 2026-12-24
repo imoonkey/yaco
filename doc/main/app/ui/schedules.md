@@ -10,16 +10,17 @@ A schedule starts an agent session at set times. The session is a normal one: it
 ## Does Not Own
 
 - How a session starts (see [workspace/sessions-and-terminal.md](workspace/sessions-and-terminal.md))
+- The `yaco schedule` command and the shared code (see [../../cli/schedule.md](../../cli/schedule.md))
 - The endpoints (see [../backend/routes.md](../backend/routes.md#schedules))
 - The files (see [../data-model/persistence.md](../data-model/persistence.md#yaco_homeschedulesjson-and-schedule-runs))
 
 ## Related Code
 
-`server/src/lib/cron.ts`, `server/src/lib/schedules.ts`, `server/src/lib/scheduler.ts`, `server/src/routes/schedules.ts`, `ui/src/components/SchedulesDialog.tsx`, `ui/src/components/ScheduleForm.tsx`, `ui/src/lib/schedulePresets.ts`, `ui/src/hooks/useSchedules.ts`
+`cli/src/lib/core/schedule/`, `server/src/lib/scheduler.ts`, `server/src/routes/schedules.ts`, `ui/src/components/SchedulesDialog.tsx`, `ui/src/components/ScheduleForm.tsx`, `ui/src/lib/schedulePresets.ts`, `ui/src/hooks/useSchedules.ts`
 
 ## The Dialog
 
-The clock icon in the header of the Projects panel opens it, on a desktop and on a phone. The list is for all projects.
+The clock icon in the header of the Projects panel opens it, on a desktop and on a phone. The list is for all projects. Agents make schedules with `yaco schedule`; an open dialog shows such a change at once, and a start of the CLI that failed after 30 seconds at most.
 
 A row has the on/off switch, the name, the project, the agent, the next time, the last run and "Run now". The last run has a link to its session, or its error. The link follows a rename. When the session is closed, there is no link. A click on the name opens the form.
 
@@ -34,10 +35,11 @@ The form has presets (hourly, daily, weekdays, weekly) and a cron text for all o
 ## Rules of a Run
 
 - The session has the name `<schedule>-<MMDD>-<HHMM>` and starts in the root of the project.
-- While the last run is `starting`, `processing` or `blocked`, a new run is skipped, and the row says so. An idle session does not block. "Run now" obeys the same rule.
+- While the last run is `starting`, `processing` or `blocked`, a new run is skipped, and the row says so. An idle session does not block. "Run now" and `yaco schedule run` obey the same rule.
 - One schedule starts at most one session in a minute, also after a restart.
-- Just before a start, the server reads the schedule again: one that is deleted, turned off or moved to another time in the meantime does not start.
-- Run one server for each `YACO_HOME`. A second one starts nothing twice in normal use, because the file of a run is the claim of its minute, but with an unlucky delay it can. When two servers change schedules at the same moment, one change can be lost.
+- Just before a start, the schedule is read again: one that is deleted, turned off or moved to another time in the meantime does not start.
+- Changes and claims hold one lock, so changes of the dialog and of the CLI at the same moment all stay, and two servers or a "Run now" in the same minute start one session.
+- Two schedules with the same name that start in the same second from two processes can both link to one of the two sessions.
 - A run that is due while the server is down, or while the computer sleeps, is lost. A start that fails is not tried again.
 - "Run now" also works for a schedule that is off.
 - A run leaves its session open. The user closes it.

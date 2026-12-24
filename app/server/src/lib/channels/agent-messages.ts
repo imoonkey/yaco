@@ -24,7 +24,7 @@ import { readSessionState } from '../session-state'
 /** The message the channel renders as `messages failed: <message>`.
  *
  *  It still names the command, because that string is the shipped reply body
- *  for every one of these failures — `runYacoAgentJson` built it from the CLI's
+ *  for every one of these failures — `runYacoJson` built it from the CLI's
  *  `--json` error envelope, and the code and message it carried are exactly
  *  what the shared read now returns. Parity here is user-visible text, not an
  *  implementation detail. */

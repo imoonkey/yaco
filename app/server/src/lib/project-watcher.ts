@@ -10,7 +10,7 @@ import { getProjectGitignore, clearGitignoreCache } from './gitignore'
 import { AGENT_SESSIONS_DIR } from './constants'
 import { isPathDescendantOrEqual } from './agent'
 import { notifyAttentionSessionChange, notifyAttentionTaskChange } from './attention-runtime'
-import { ensureYacoHome, projectsFile as yacoProjectsFile, TASKS_DIR, WORKTREES_DIR } from 'yaco-cli/core/paths'
+import { ensureYacoHome, projectsFile as yacoProjectsFile, schedulesFile, TASKS_DIR, WORKTREES_DIR } from 'yaco-cli/core/paths'
 
 const DEBOUNCE_MS = 200
 /** How often to retry arming the sessions-dir watcher when the dir is absent at
@@ -206,23 +206,23 @@ async function handleGlobalSessionChange(filename: string): Promise<void> {
   }
 }
 
-/** Watch the directory, not the file: each change replaces the file by a rename, and a
- *  watcher of the file would stay on the old one. */
-function watchProjectsFile(): void {
+/** Emit `channel` when a file of YACO_HOME changes, also through the CLI. Watch the
+ *  directory, not the file: each change replaces the file by a rename, and a watcher of the
+ *  file would stay on the old one. */
+function watchHomeFile(path: string, channel: string): void {
   try {
     ensureYacoHome()
-    const path = yacoProjectsFile()
-    const projectsFile = existsSync(path) ? realpathSync(path) : path
-    const name = basename(projectsFile)
-    const watcher = watch(dirname(projectsFile), (_event, filename) => {
+    const file = existsSync(path) ? realpathSync(path) : path
+    const name = basename(file)
+    const watcher = watch(dirname(file), (_event, filename) => {
       // macOS can leave the name out.
-      if (!filename || String(filename) === name) debouncedEmit('projects')
+      if (!filename || String(filename) === name) debouncedEmit(channel)
     })
     watcher.on('error', (err) => {
-      console.warn(`[project-watcher] projects.json watcher error:`, err)
+      console.warn(`[project-watcher] watcher error of ${path}:`, err)
     })
     globalWatchers.push(watcher)
-  } catch (e) { console.warn(`[project-watcher] failed to watch projects.json:`, e) }
+  } catch (e) { console.warn(`[project-watcher] failed to watch ${path}:`, e) }
 }
 
 async function watchAgentSessionsDir(): Promise<void> {
@@ -420,7 +420,9 @@ export async function startProjectWatchers(projects: Project[]): Promise<void> {
   stopProjectWatchers()
 
   // Register small, high-value global watchers before per-project watchers.
-  watchProjectsFile()
+  watchHomeFile(yacoProjectsFile(), 'projects')
+  // The list of schedules refreshes with the sessions that they start.
+  watchHomeFile(schedulesFile(), 'sessions')
   await watchAgentSessionsDir()
 
   for (const project of projects) {
