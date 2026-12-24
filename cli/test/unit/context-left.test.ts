@@ -14,7 +14,7 @@ vi.mock("../../src/lib/core/agent/tmux.ts", async (original) => ({
   ...(await original<typeof import("../../src/lib/core/agent/tmux.ts")>()),
   checkSessionAlive: () => true,
   getAgentPid: () => 1,
-  snapshotTmuxProbe: () => ({ alive: () => true, agentPid: () => 1 }),
+  snapshotTmuxProbe: () => ({ alive: () => true, agentPid: () => 1, mayAsk: () => false }),
 }));
 
 const CWD = "/work/demo";

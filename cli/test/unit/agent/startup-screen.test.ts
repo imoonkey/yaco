@@ -45,7 +45,7 @@ const API_KEY = [
 const SIGN_IN = "\n  Welcome to Codex\n\n> 1. Sign in with ChatGPT\n  2. Provide your own API key\n\n  Press enter to continue\n";
 const BOX = screen("box/claude-empty-wide");
 const BUSY = "\n  Booting MCP server: docs (72s · esc to interrupt)\n";
-const probe = { alive: () => true, agentPid: () => 1 };
+const probe = { alive: () => true, agentPid: () => 1, mayAsk: () => false };
 const ENV = { ...process.env };
 let dir: string;
 

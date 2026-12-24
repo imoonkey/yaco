@@ -115,6 +115,8 @@ const CLAUDE_TITLE = /^(Bash command|Create file|Edit file)(?: · from the (.+) 
 const CLAUDE_HINTS = [
   "tab to amend", "ctrl+x r to report unwanted prompt", "ctrl+x ctrl+k twice to stop background agents", "esc to cancel",
 ];
+/** Above the footer, when the pane is too small for the dialog. */
+const CLAUDE_HIDDEN_PART = /^ ↑ \d+ more lines$/;
 const CLAUDE_NO_DESCRIPTION = "Run shell command";
 /** One line of a file, with its number. A line that wraps has a row without one. */
 const CLAUDE_FILE_LINE = /^ +\d+(?: (.*))?$/;
@@ -126,6 +128,25 @@ const isClaudeHint = (hint: string) =>
 
 /** What stands at the right of the title. */
 const isTitleNote = (note: string) => /^\d+ of \d+$/.test(note) || isClaudeHint(note);
+
+function isClaudeFooter(lines: string[]): boolean {
+  const hints = joined(lines).split(" · ");
+  return lines.every((line) => /^ \S/.test(line)) && hints.every(isClaudeHint) && hints.includes("esc to cancel");
+}
+
+/** What is above the last lines of a dialog is not compared, so it can be of any tool. */
+function asksClaude(lines: string[]): boolean {
+  const block = CLAUDE_RULE.test(lines.at(-1) ?? "") ? lines.slice(0, -1) : lines;
+  const start = block.findLastIndex((line) => CLAUDE_ROW.exec(line)?.[2] === "1");
+  const above = block.slice(0, Math.max(start, 0));
+  const below = block.slice(start);
+  const rowsEnd = below.findIndex((line) => !CLAUDE_ROW.test(line) && !/^ {6}\S/.test(line));
+  const footer = trimBlank(below.slice(rowsEnd));
+  if (CLAUDE_HIDDEN_PART.test(footer[0] ?? "")) footer.shift();
+  return start !== -1 && rowsEnd !== -1 && isClaudeFooter(footer)
+    && isKnown(readRows(below.slice(0, rowsEnd), CLAUDE_ROW, 6), "Yes", "No")
+    && /^ \S.*\?$/.test(above.at(-1) ?? "") && above.some((line) => CLAUDE_RULE.test(line) || CLAUDE_FRAME.test(line));
+}
 
 function readClaude(lines: string[]): PermissionDialog | null {
   // The rule below has the name of the session; a session without a name has none.
@@ -139,11 +160,8 @@ function readClaude(lines: string[]): PermissionDialog | null {
   const rowsEnd = below.findIndex((line, i) => i > rowsStart && isBlank(line));
   if (frame === -1 || frame === frameEnd || rowsStart === -1 || rowsEnd === -1) return null;
 
-  const footer = trimBlank(below.slice(rowsEnd));
-  const hints = joined(footer).split(" · ");
   const head = below.slice(0, rowsStart);
-  if (![...footer, ...head.filter((line) => !isBlank(line))].every((line) => /^ \S/.test(line))) return null;
-  if (!hints.every(isClaudeHint) || !hints.includes("esc to cancel")) return null;
+  if (!head.every((line) => isBlank(line) || /^ \S/.test(line)) || !isClaudeFooter(trimBlank(below.slice(rowsEnd)))) return null;
   if (!isKnown(readRows(below.slice(rowsStart, rowsEnd), CLAUDE_ROW, 6), "Yes", "No")) return null;
 
   const title = readClaudeTitle(trimBlank(block.slice(0, frame)));
@@ -213,18 +231,34 @@ const CODEX_TITLE = "Would you like to run the following command?";
 const CODEX_TITLE_START = "  Would you like to run the following";
 const CODEX_ROW = /^([› ]) (\d)\. (.*)$/;
 const CODEX_FOOTER = "Press enter to confirm or esc to cancel";
+const CODEX_THREAD_FOOTER = `${CODEX_FOOTER} or o to open thread`;
 /** A command that does not fit ends with this row. */
 const CODEX_HIDDEN_PART = /^\[… \d+ lines\]/;
 
-function readCodex(lines: string[], rawLines: string[]): PermissionDialog | null {
+/** The rows and the footer at the end of the lines. */
+function readCodexEnd(lines: string[]): { rowsStart: number; footer: string } | null {
   const rowsStart = lines.findLastIndex((line) => CODEX_ROW.exec(line)?.[2] === "1");
-  const start = lines.slice(0, Math.max(rowsStart, 0)).findLastIndex((line) => line.startsWith(CODEX_TITLE_START));
-  // A command can have the words of a dialog in it: then it is not known where this one starts.
-  if (start === -1 || lines.filter((line) => line.startsWith(CODEX_TITLE_START)).length > 1) return null;
-  const below = lines.slice(rowsStart);
+  const below = lines.slice(Math.max(rowsStart, 0));
   const footerStart = below.findIndex((line) => /^ {2}Press /.test(line));
   const rows = readRows(trimBlank(below.slice(0, Math.max(footerStart, 0))), CODEX_ROW, 5);
-  if (!isKnown(rows, "Yes, proceed (y)", "No, and tell Codex what to do differently (esc)")) return null;
+  if (rowsStart === -1 || !isKnown(rows, "Yes, proceed (y)", "No, and tell Codex what to do differently (esc)")) return null;
+  return { rowsStart, footer: joined(below.slice(footerStart)) };
+}
+
+/** As `asksClaude`. */
+function asksCodex(lines: string[]): boolean {
+  const end = readCodexEnd(lines);
+  return end !== null && [CODEX_FOOTER, CODEX_THREAD_FOOTER].includes(end.footer)
+    && lines.slice(0, end.rowsStart).some((line) => /^ {2}Would you like to /.test(line));
+}
+
+function readCodex(lines: string[], rawLines: string[]): PermissionDialog | null {
+  const end = readCodexEnd(lines);
+  if (!end) return null;
+  const { rowsStart, footer } = end;
+  const start = lines.slice(0, rowsStart).findLastIndex((line) => line.startsWith(CODEX_TITLE_START));
+  // A command can have the words of a dialog in it: then it is not known where this one starts.
+  if (start === -1 || lines.filter((line) => line.startsWith(CODEX_TITLE_START)).length > 1) return null;
 
   const block = lines.slice(start, rowsStart);
   const commandStart = block.findIndex((line) => line.startsWith("  $ "));
@@ -240,9 +274,8 @@ function readCodex(lines: string[], rawLines: string[]): PermissionDialog | null
   const thread = take("Thread");
   const environment = take("Environment");
   const reason = take("Reason");
-  const footer = joined(below.slice(footerStart));
   if (parts.length > 0 || joined(environment ?? []) !== "Environment: local") return null;
-  if (footer !== (thread ? `${CODEX_FOOTER} or o to open thread` : CODEX_FOOTER)) return null;
+  if (footer !== (thread ? CODEX_THREAD_FOOTER : CODEX_FOOTER)) return null;
   return {
     compact: compact(block.join("\n")),
     shown: { kind: "command", command, description: reason && text(reason) }, asker: thread && {}, allowKey: "y",
@@ -251,11 +284,22 @@ function readCodex(lines: string[], rawLines: string[]): PermissionDialog | null
 
 // --- Compare ------------------------------------------------------------------
 
+function linesOf(rawScreen: string): { lines: string[]; rawLines: string[] } {
+  const rawLines = rawScreen.trimEnd().split("\n");
+  return { rawLines, lines: rawLines.map((line) => stripAnsi(line).trimEnd()) };
+}
+
+/** True when a permission dialog of any tool has the keys. It says nothing about the
+ *  request, so no key can go out on it. */
+export function asksPermission(rawScreen: string, providerId: string): boolean {
+  const { lines } = linesOf(rawScreen);
+  return providerId === "claude" ? asksClaude(lines) : providerId === "codex" && asksCodex(lines);
+}
+
 /** The permission dialog that has the keys, or null: there is none, or it is not a known
  *  one. Give it the visible screen only, with its escape sequences. */
 export function readPermission(rawScreen: string, providerId: string): PermissionDialog | null {
-  const rawLines = rawScreen.trimEnd().split("\n");
-  const lines = rawLines.map((line) => stripAnsi(line).trimEnd());
+  const { lines, rawLines } = linesOf(rawScreen);
   if (providerId === "claude") return readClaude(lines);
   return providerId === "codex" ? readCodex(lines, rawLines) : null;
 }
