@@ -6,8 +6,14 @@ test('the server has no notice when the app and yaco are of one release', async 
   expect(await (await request.get('/api/version')).json()).toEqual({ notice: null })
 })
 
+test('a server from before this route gives a notice', async ({ page }) => {
+  await page.route('**/api/version', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }))
+  await page.goto('/')
+  await expect(page.getByText('The app is older than this page. Restart yaco-app.')).toBeVisible()
+})
+
 for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
-  test(`a notice stays until it is closed, and does not come back (${viewport.width} px)`, async ({ page }) => {
+  test(`a notice stays until it is closed, and a new one replaces it (${viewport.width} px)`, async ({ page }) => {
     await page.setViewportSize(viewport)
     let asked = 0
     let notice: string | null = NOTICE

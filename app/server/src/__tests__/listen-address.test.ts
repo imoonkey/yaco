@@ -47,8 +47,12 @@ it('listens only on the address of YACO_LISTEN_ADDRESS', async () => {
   await expect(fetch(`http://[::1]:${port}/api/health`)).rejects.toThrow()
 }, 30_000)
 
-it.each(['203.0.113.7', '127.0.0.1:3001'])('ends with a clear error for %s', async (address) => {
+it.each([
+  ['203.0.113.7', 'is not an address of this computer'],
+  ['127.0.0.1:3001', 'is not an IP address'],
+  ['localhost', 'is not an IP address'],
+])('ends with a clear error for %s', async (address, text) => {
   start(address)
   expect(await new Promise((resolveExit) => child.once('exit', resolveExit))).toBe(1)
-  expect(output).toContain(`YACO_LISTEN_ADDRESS=${address} is not an address of this computer`)
+  expect(output).toContain(`YACO_LISTEN_ADDRESS=${address} ${text}`)
 }, 30_000)

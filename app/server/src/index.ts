@@ -4,6 +4,7 @@ import { cors } from 'hono/cors'
 import { serve } from '@hono/node-server'
 import { WebSocketServer, WebSocket } from 'ws'
 import type { IncomingMessage } from 'http'
+import { isIP } from 'node:net'
 import { extname, join, resolve, sep } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { projectRoutes } from './routes/projects.js'
@@ -264,6 +265,11 @@ function deleteOldUploads(): void {
   sweepUploads().catch((err) => console.error('[uploads] cannot delete old images:', err))
 }
 
+if (listenAddress && !isIP(listenAddress)) {
+  console.error(`[startup] YACO_LISTEN_ADDRESS=${listenAddress} is not an IP address. Use one without a port, such as 127.0.0.1.`)
+  process.exit(1)
+}
+
 // Bootstrap the YACO runtime dir before binding the HTTP port.
 // Top-level await is supported (ES2022 + ESNext modules).
 try {
@@ -277,7 +283,7 @@ try {
 
 // Start HTTP server
 const server = serve({ fetch: app.fetch, port, hostname: listenAddress }, () => {
-  console.log(`YACO server running on http://${listenAddress ? urlHost(listenAddress) : 'localhost'}:${port}`)
+  console.log(`YACO server running on http://${listenAddress ? urlHost(listenAddress) : 'localhost'}:${port}${listenAddress ? '' : ' (all interfaces)'}`)
   void startRuntime().catch((err) => {
     console.error('[startup] runtime init failed:', err)
     cleanupTerminalResources()
@@ -287,8 +293,8 @@ const server = serve({ fetch: app.fetch, port, hostname: listenAddress }, () => 
 })
 
 server.on('error', (err: NodeJS.ErrnoException) => {
-  if (listenAddress && ['EADDRNOTAVAIL', 'ENOTFOUND', 'EAI_AGAIN', 'EINVAL'].includes(err.code ?? '')) {
-    console.error(`[startup] YACO_LISTEN_ADDRESS=${listenAddress} is not an address of this computer (${err.code}). Use an IP address without a port, such as 127.0.0.1.`)
+  if (listenAddress && ['EADDRNOTAVAIL', 'EINVAL'].includes(err.code ?? '')) {
+    console.error(`[startup] YACO_LISTEN_ADDRESS=${listenAddress} is not an address of this computer (${err.code})`)
   } else {
     console.error(`[startup] failed to listen on port ${port}:`, err)
   }

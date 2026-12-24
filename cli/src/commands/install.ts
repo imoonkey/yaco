@@ -261,7 +261,7 @@ function installAgentWrapper(actions: string[], dryRun: boolean): void {
  *  doesn't exist (e.g. a stale registry entry pointing at a deleted checkout)
  *  or when realpath can't traverse it. Used only for path-equality checks
  *  where false-equal beats false-different. */
-function realpathOr(p: string): string {
+export function realpathOr(p: string): string {
   try {
     return realpathSync(p);
   } catch {

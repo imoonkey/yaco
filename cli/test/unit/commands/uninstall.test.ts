@@ -1,7 +1,7 @@
 /** `yaco uninstall` after a real `yaco install`, in a HOME of the test. */
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
-  cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync,
+  chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -101,8 +101,9 @@ it("removes the links of an npm package that is gone, and not those of another c
   mkdirSync(skills, { recursive: true });
   symlinkSync("/gone/lib/node_modules/yaco-cli/agent-config/global/skills/tdd", join(skills, "tdd"));
   symlinkSync("/gone/dotfiles/agent-config/global/skills/qa", join(skills, "qa"));
-  runUninstall({ yes: true, state: false });
-  expect(readdirSync(skills)).toEqual(["qa"]);
+  writeFileSync(join(skills, ".DS_Store"), "");
+  expect(runUninstall({ yes: true, state: false }).kept).toEqual([expect.stringContaining("skills/qa")]);
+  expect(readdirSync(skills).sort()).toEqual([".DS_Store", "qa"]);
 });
 
 it("changes nothing when it cannot do all of it", async () => {
@@ -113,15 +114,50 @@ it("changes nothing when it cannot do all of it", async () => {
   expect(snapshot()).toEqual(before);
 });
 
-it("--state deletes only a state folder of yaco", async () => {
+it("--state deletes only ~/.yaco, and a second run has nothing to do", async () => {
   await install();
-  const before = snapshot();
-  process.env["YACO_HOME"] = join(home, ".claude");
-  expect(() => runUninstall({ yes: true, state: true })).toThrow(/not a state folder/);
-  cpSync(join(yacoHome, "agent-wrapper.sh"), join(sandbox, "agent-wrapper.sh"));
-  process.env["YACO_HOME"] = sandbox;
-  expect(() => runUninstall({ yes: true, state: true })).toThrow(/contains your home folder/);
-  expect(snapshot()).toEqual(before);
+  runUninstall({ yes: true, state: true });
+  expect(runUninstall({ yes: true, state: true })).toEqual({ dryRun: false, removed: [], kept: [] });
+
+  const other = process.env["YACO_HOME"] = join(home, "Documents");
+  await install();
+  expect(runUninstall({ yes: true, state: true }).kept).toEqual([expect.stringContaining("delete it yourself")]);
+  process.env["YACO_HOME"] = `${yacoHome}/`;
+  symlinkSync(other, yacoHome);
+  expect(runUninstall({ yes: true, state: true }).kept).toEqual([expect.stringContaining("it is a link")]);
+  expect(existsSync(join(other, "agent-wrapper.sh"))).toBe(true);
+});
+
+it("goes on after a step that fails, and names it", async () => {
+  await install();
+  const skills = join(home, ".claude", "skills");
+  chmodSync(skills, 0o555);
+  try {
+    expect(() => runUninstall({ yes: true, state: true })).toThrow(/removed the yaco hooks in .*settings\.json[^]*removed the state folder[^]*failed: the link .*tdd/);
+  } finally {
+    chmodSync(skills, 0o755);
+  }
+  runUninstall({ yes: true, state: true });
+  expect(existsSync(skills)).toBe(false);
+});
+
+it("writes through a linked config.toml", async () => {
+  write("dot/config.toml", "");
+  mkdirSync(join(home, ".codex"));
+  symlinkSync(join(home, "dot", "config.toml"), join(home, ".codex", "config.toml"));
+  await install();
+  runUninstall({ yes: true, state: false });
+  expect(snapshot()).toMatchObject({ "dot/config.toml": "", ".codex/config.toml": `-> ${join(home, "dot", "config.toml")}` });
+});
+
+it("removes the one link of an old install to the skills of a checkout", () => {
+  write("yaco/cli/package.json", { name: "yaco-cli" });
+  mkdirSync(join(home, "yaco", "agent-config", "global", "skills", "tdd"), { recursive: true });
+  mkdirSync(join(home, ".claude"));
+  symlinkSync(join(home, "yaco", "agent-config", "global", "skills"), join(home, ".claude", "skills"));
+  runUninstall({ yes: true, state: false });
+  expect(readdirSync(join(home, ".claude"))).toEqual([]);
+  expect(existsSync(join(home, "yaco", "agent-config", "global", "skills", "tdd"))).toBe(true);
 });
 
 it("rejects an unknown argument", () => {

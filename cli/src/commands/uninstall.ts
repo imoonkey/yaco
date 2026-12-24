@@ -2,17 +2,17 @@
  *
  *  It finds each thing by the tests that install uses for its own earlier output, so what
  *  the user wrote stays. Without `--yes` it only lists. The package itself belongs to npm. */
-import { existsSync, readdirSync, readlinkSync, realpathSync, rmdirSync, rmSync, unlinkSync } from "node:fs";
-import { basename, dirname, join, sep } from "node:path";
+import { existsSync, readdirSync, readlinkSync, rmdirSync, rmSync, unlinkSync } from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
 
 import { removeCodexWarningSetting, removeYacoHooks } from "../lib/core/agent/lifecycle.ts";
 import { listProviders } from "../lib/core/agent/providers/index.ts";
 import { userHome } from "../lib/core/agent/providers/provider-home.ts";
 import { CliError, ErrCode } from "../lib/core/errors.ts";
-import { agentWrapperPath, getYacoHome } from "../lib/core/paths/index.ts";
+import { getYacoHome } from "../lib/core/paths/index.ts";
 import { dual } from "../lib/core/render.ts";
 import { ok, type Result } from "../lib/core/result.ts";
-import { CLI_PACKAGE_NAME, isYacoSkillsDir, pathKind, resolveLinkTarget, SKILLS_DIR_SHAPE } from "./install.ts";
+import { CLI_PACKAGE_NAME, isYacoSkillsDir, pathKind, realpathOr, resolveLinkTarget, SKILLS_DIR_SHAPE } from "./install.ts";
 
 const HELP = `yaco uninstall — remove what \`yaco install\` put into ~/.claude, ~/.codex and ~/.agents
 
@@ -27,7 +27,7 @@ hooks back. Sessions that run now go on, but yaco no longer sees their state.
 
 Options:
   --yes      Remove what the list shows
-  --state    Also delete \${YACO_HOME} (~/.yaco): projects, schedules, saved logins, logs
+  --state    Also delete ~/.yaco: projects, schedules, saved logins, logs
   --json     Emit the {ok,data}/{ok,error} envelope
   --help     Show this help
 `;
@@ -47,12 +47,17 @@ interface Step {
 /** Links of an npm install in any prefix, also when that package is gone. */
 const NPM_SKILLS_DIR = join(sep, "node_modules", CLI_PACKAGE_NAME, SKILLS_DIR_SHAPE);
 
+const isYacoDir = (dir: string): boolean => dir.endsWith(NPM_SKILLS_DIR) || isYacoSkillsDir(dir);
+
+/** The path that the link `path` names, or null when it is no link. */
+function linkTarget(path: string): string | null {
+  return pathKind(path) === "symlink" ? resolveLinkTarget(path, readlinkSync(path)) : null;
+}
+
 /** Whether install made this link: it has the name of the skill of yaco that it points to. */
 function isYacoSkillLink(link: string): boolean {
-  if (pathKind(link) !== "symlink") return false;
-  const target = resolveLinkTarget(link, readlinkSync(link));
-  const dir = dirname(target);
-  return basename(target) === basename(link) && (dir.endsWith(NPM_SKILLS_DIR) || isYacoSkillsDir(dir));
+  const target = linkTarget(link);
+  return target !== null && basename(target) === basename(link) && isYacoDir(dirname(target));
 }
 
 function hookSteps(): Step[] {
@@ -77,44 +82,69 @@ function hookSteps(): Step[] {
 function skillSteps(kept: string[]): Step[] {
   const skills = join(userHome(), ".claude", "skills");
   const agentsSkills = join(userHome(), ".agents", "skills");
-  const names = existsSync(skills) ? readdirSync(skills) : [];
-  const ours = names.filter((name) => isYacoSkillLink(join(skills, name)));
-  const steps: Step[] = ours.map((name) => {
-    const link = join(skills, name);
-    return { what: `the link ${link}`, run: () => unlinkSync(link) };
-  });
+  const unlink = (link: string): Step => ({ what: `the link ${link}`, run: () => unlinkSync(link) });
+  const agentsTarget = linkTarget(agentsSkills);
+  const agentsLink = agentsTarget && (agentsTarget === skills || realpathOr(agentsTarget) === realpathOr(skills))
+    ? [unlink(agentsSkills)] : [];
 
-  const linked = pathKind(agentsSkills) === "symlink"
-    && resolveLinkTarget(agentsSkills, readlinkSync(agentsSkills)) === skills;
-  if (names.length > ours.length) {
-    if (linked) kept.push(`${agentsSkills}: other agents read your own skills in ${skills} through it`);
+  const skillsTarget = linkTarget(skills);
+  if (skillsTarget && isYacoDir(skillsTarget)) return [unlink(skills), ...agentsLink]; // An old install.
+
+  const names = existsSync(skills) ? readdirSync(skills) : [];
+  const [ours, others] = [true, false].map((mine) => names.filter((name) => isYacoSkillLink(join(skills, name)) === mine)) as [string[], string[]];
+  const steps = ours.map((name) => unlink(join(skills, name)));
+  for (const link of others.map((name) => join(skills, name))) {
+    const target = linkTarget(link);
+    if (target?.endsWith(join(sep, SKILLS_DIR_SHAPE, basename(link)))) kept.push(`${link}: it points to ${target}, which is not a yaco checkout`);
+  }
+  if (others.some((name) => !name.startsWith("."))) {
+    if (agentsLink.length > 0) kept.push(`${agentsSkills}: other agents read your own skills in ${skills} through it`);
     return steps;
   }
-  if (linked) steps.push({ what: `the link ${agentsSkills}`, run: () => unlinkSync(agentsSkills) });
-  if (ours.length > 0 && pathKind(skills) === "other") {
+  steps.push(...agentsLink);
+  if (ours.length > 0 && others.length === 0 && skillsTarget === null) {
     steps.push({ what: `the folder ${skills}, then empty`, run: () => rmdirSync(skills) });
   }
   return steps;
 }
 
-function stateStep(): Step {
+/** The state folder is deleted only at its default place, whose name says that all in it is
+ *  of yaco. `YACO_HOME` can name a folder that also has files of the user. */
+function stateSteps(wanted: boolean, kept: string[]): Step[] {
   const home = getYacoHome();
-  if (pathKind(home) !== "other" || !existsSync(agentWrapperPath())) {
-    throw new CliError(ErrCode.INVALID, `${home} is not a state folder of yaco, nothing was changed`);
+  if (pathKind(home) === "missing") return [];
+  if (!wanted) kept.push(`${home}: your projects, schedules and saved logins (--state deletes it)`);
+  else if (resolve(home) !== join(userHome(), ".yaco")) kept.push(`${home}: --state deletes only ~/.yaco; look at this folder and delete it yourself`);
+  else if (pathKind(resolve(home)) === "symlink") kept.push(`${home}: it is a link; delete it and its target yourself`);
+  else return [{ what: `the state folder ${home} with all in it`, run: () => rmSync(home, { recursive: true }) }];
+  return [];
+}
+
+/** Do each step, also after one that fails: a second run can then do the rest. */
+function runSteps(steps: Step[]): { removed: string[]; failed: string[] } {
+  const removed: string[] = [];
+  const failed: string[] = [];
+  for (const { what, run } of steps) {
+    try {
+      run();
+      removed.push(what);
+    } catch (e) {
+      failed.push(`${what}: ${(e as Error).message}`);
+    }
   }
-  if (`${realpathSync(userHome())}${sep}`.startsWith(`${realpathSync(home)}${sep}`)) {
-    throw new CliError(ErrCode.INVALID, `${home} contains your home folder, nothing was changed`);
-  }
-  return { what: `the state folder ${home} with all in it`, run: () => rmSync(home, { recursive: true }) };
+  return { removed, failed };
 }
 
 export function runUninstall(opts: { yes: boolean; state: boolean }): UninstallReport {
   const kept: string[] = [];
-  const steps = [...hookSteps(), ...skillSteps(kept)];
-  if (opts.state) steps.push(stateStep());
-  else if (existsSync(getYacoHome())) kept.push(`${getYacoHome()}: your projects, schedules and saved logins (--state deletes it)`);
-  if (opts.yes) for (const step of steps) step.run();
-  return { dryRun: !opts.yes, removed: steps.map((step) => step.what), kept };
+  const steps = [...hookSteps(), ...skillSteps(kept), ...stateSteps(opts.state, kept)];
+  if (!opts.yes) return { dryRun: true, removed: steps.map((step) => step.what), kept };
+  const { removed, failed } = runSteps(steps);
+  if (failed.length > 0) {
+    const done = removed.map((what) => `removed ${what}`);
+    throw new CliError(ErrCode.IO, ["cannot remove all; run it again after the repair", ...done, ...failed.map((what) => `failed: ${what}`)].join("\n  "), { removed, failed, kept });
+  }
+  return { dryRun: false, removed, kept };
 }
 
 function renderUninstall({ dryRun, removed, kept }: UninstallReport): string {

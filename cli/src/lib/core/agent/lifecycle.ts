@@ -10,7 +10,7 @@
  *  reads it from disk and writes it to `${YACO_HOME}/agent-wrapper.sh` on
  *  install. No embedded shell strings.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, chmodSync, unlinkSync, rmdirSync } from "fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, chmodSync, unlinkSync, rmdirSync } from "fs";
 import { join } from "path";
 import { randomUUID } from "crypto";
 import { parse as parseToml } from "smol-toml";
@@ -584,7 +584,7 @@ export function removeCodexWarningSetting(path: string, dryRun: boolean): boolea
   const config = existsSync(path) ? readFileSync(path, "utf-8") : "";
   if (!config.startsWith(CODEX_WARNING_SETTING)) return false;
   if (dryRun) return true;
-  if (config === CODEX_WARNING_SETTING) unlinkSync(path);
+  if (config === CODEX_WARNING_SETTING && !lstatSync(path).isSymbolicLink()) unlinkSync(path);
   else writeProviderConfig(path, config.slice(CODEX_WARNING_SETTING.length));
   return true;
 }
