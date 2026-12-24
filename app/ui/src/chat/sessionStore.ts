@@ -3,7 +3,7 @@
 // of view or tab keeps it. Draft, images and sent messages are also in localStorage,
 // so a reload keeps them: a message that waits in the TUI may be in no log.
 import { useCallback, useSyncExternalStore } from 'react'
-import type { HeldInput, SentMessage, Transcript } from './transcript'
+import type { FrozenTail, HeldInput, SentMessage, Transcript } from './transcript'
 
 export interface ChatSession {
   draft: string
@@ -18,6 +18,8 @@ export interface ChatSession {
   sent: SentMessage[]
   /** What was read last of the log; `sent` is checked against it. */
   page: Transcript | null
+  /** Where the user read when the chat closed; null at its end. */
+  place: ReadingPlace | null
   /** The state of the session in which Stop was tapped; null when it can be again. */
   stoppedAt: string | null
   /** A Stop is on its way to the terminal. */
@@ -30,6 +32,16 @@ export interface ChatSession {
   unsureAnswer: string | null
 }
 
+export interface ReadingPlace {
+  /** Of the page that the keys are of. */
+  epoch: number
+  frozen: FrozenTail
+  openRows: ReadonlySet<string>
+  /** The block at the top of the visible area, and where it starts, from the bottom of that area. */
+  key: string
+  offset: number
+}
+
 export interface PromptChoice {
   options: number[]
   /** "Something else" is chosen. */
@@ -40,7 +52,7 @@ export interface PromptChoice {
 export const NO_CHOICE: PromptChoice = { options: [], other: false, text: '' }
 export const isComplete = ({ options, other, text }: PromptChoice) => (other ? text.trim() !== '' : options.length > 0)
 
-const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, imagesUnsaved: false, sent: [], page: null, stoppedAt: null, stopping: false, held: null, choices: {}, unsureAnswer: null }
+const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, imagesUnsaved: false, sent: [], page: null, place: null, stoppedAt: null, stopping: false, held: null, choices: {}, unsureAnswer: null }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()
 
@@ -123,6 +135,9 @@ export function updateChatSession(handle: string, change: (session: ChatSession)
   if (next.uploading !== session.uploading) save(uploadingKey(handle), next.uploading > 0 ? '1' : '')
   for (const listener of listeners) listener()
 }
+
+/** The chat opens at its end the next time. */
+export const forgetReadingPlace = (handle: string): void => updateChatSession(handle, () => ({ place: null }))
 
 export function useChatSession(handle: string): ChatSession {
   return useSyncExternalStore(subscribe, useCallback(() => getChatSession(handle), [handle]))

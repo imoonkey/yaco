@@ -32,6 +32,7 @@ import {
   relayoutToViewport as modelRelayoutToViewport,
 } from './panelLayoutModel'
 import { toast } from 'sonner'
+import { forgetReadingPlace } from '../chat/sessionStore'
 import type { Project } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './visibility'
@@ -470,6 +471,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     // against an unloaded poller would drop the attach request entirely.
     if (!sessionsLoaded) return
     if (liveSessionHandles.has(attachIntent.sessionName)) {
+      forgetReadingPlace(attachIntent.sessionName) // What is new is at the end.
       clickSession(attachIntent.sessionName)
       clearAttachIntent()
       return

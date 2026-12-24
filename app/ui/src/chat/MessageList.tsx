@@ -19,8 +19,9 @@ import { NoticeText } from './NoticeText'
 import { PromptBar } from './PromptBar'
 import { isUserPrompt } from './promptNav'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { isCommand, lastFolder, liveItems, openQuestion, openTurnStart, textAboveChoices, toBlocks, visibleItems, visibleTail, type ChatBlock, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
+import { isCommand, lastFolder, liveItems, openQuestion, openTurnStart, textAboveChoices, toBlocks, visibleItems, visibleTail, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Transcript } from './transcript'
 import { usePromptNav } from './usePromptNav'
+import { useReadingPlace } from './useReadingPlace'
 import { UserText } from './UserText'
 import { WorkingLine, type Work } from './WorkingLine'
 
@@ -37,7 +38,7 @@ export interface MessageListHandle {
 export interface MessageListProps {
   ref?: Ref<MessageListHandle>
   handle: string
-  page: ChatPage
+  page: Transcript
   sent: SentMessage[]
   /** The reply that is written now and is not in `page`. */
   preview: LiveText | null
@@ -67,8 +68,10 @@ export interface MessageListProps {
 export function MessageList({ ref, handle, page, sent, preview, busy, turnOpen, work, running, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
-  const [frozen, setFrozen] = useState<FrozenTail | null>(null)
-  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set())
+  const { place: kept, leaveAt } = useReadingPlace(handle, page.epoch, scrollerRef)
+  const [frozen, setFrozen] = useState<FrozenTail | null>(kept?.frozen ?? null)
+  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(kept?.openRows ?? new Set())
+  useEffect(() => leaveAt(frozen, openRows), [leaveAt, frozen, openRows])
   const items = useMemo(() => visibleItems(page.items, frozen?.end), [page.items, frozen?.end])
   const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
   const blocks = useMemo(() => toBlocks(items), [items])
@@ -216,7 +219,7 @@ const Blocks = memo(function Blocks({ handle, blocks, laidFrom, asked, questionI
   const askedItem = useMemo(() => asked && { ...asked, text: textAboveChoices(asked) }, [asked])
   return blocks.map(block => (
     <div
-      key={block.key} className="chat-block"
+      key={block.key} className="chat-block" data-block={block.key}
       data-prompt={block.kind === 'message' && isUserPrompt(block.item) ? block.key : undefined}
       data-laid={(laidFrom !== undefined && Number.parseInt(block.key, 10) >= laidFrom) || undefined}
       data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}

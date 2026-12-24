@@ -20,7 +20,7 @@ const onOpenFile = vi.fn()
 function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
   const view = (p: Partial<MessageListProps>) => (
     <MessageList
-      handle="a" onAnswer={null} page={{ logId: 'l', start: 0, end: 999, items, context: {} }} sent={[]} preview={null} busy={false} turnOpen={false} work={null} running={new Set()} place={R}
+      handle="a" onAnswer={null} page={{ epoch: 1, logId: 'l', start: 0, end: 999, items, context: {} }} sent={[]} preview={null} busy={false} turnOpen={false} work={null} running={new Set()} place={R}
       onOpenFile={onOpenFile} onNearStart={() => {}} onWantAll={() => {}} onDismiss={() => {}} {...p}
     />
   )
@@ -54,7 +54,7 @@ describe('the preview', () => {
     expect(row.previousElementSibling!.textContent).toContain('Before')
     expect(row.nextElementSibling).toBe(screen.getByTestId('chat-sent'))
     const html = row.innerHTML
-    update({ preview: null, page: { logId: 'l', start: 0, end: 999, items: [item(1, { kind: 'assistant', text: 'So **far**' })], context: {} } })
+    update({ preview: null, page: { epoch: 1, logId: 'l', start: 0, end: 999, items: [item(1, { kind: 'assistant', text: 'So **far**' })], context: {} } })
     expect(screen.queryByTestId('chat-preview')).toBeNull()
     expect(document.querySelector('.chat-block')!.innerHTML).toBe(html)
   })
@@ -64,7 +64,7 @@ describe('the preview', () => {
     const html = screen.getByTestId('chat-preview').innerHTML
     fireEvent.click(screen.getByText('todo.md'))
     expect(onOpenFile).toHaveBeenCalledWith({ name: 'todo.md', folder: `${R.folder}/sub` })
-    update({ preview: null, page: { logId: 'l', start: 0, end: 999, items: [...items, item(4, { kind: 'assistant', text: 'See `todo.md`', folder: 'sub' })], context: {} } })
+    update({ preview: null, page: { epoch: 1, logId: 'l', start: 0, end: 999, items: [...items, item(4, { kind: 'assistant', text: 'See `todo.md`', folder: 'sub' })], context: {} } })
     expect([...document.querySelectorAll('.chat-block')].at(-1)!.innerHTML).toBe(html)
   })
   it('opens them from the folder of the session when the agent went back to it', () => {
@@ -91,7 +91,7 @@ describe('tool calls', () => {
     expect(screen.getByText('No result')).toBeTruthy()
   })
   it('gets its result, and further calls, while the group is on the screen', () => {
-    const page = (...items: ChatItem[]) => ({ page: { logId: 'l', start: 0, end: 999, items, context: {} } })
+    const page = (...items: ChatItem[]) => ({ page: { epoch: 1, logId: 'l', start: 0, end: 999, items, context: {} } })
     const call = bash(1)
     const { update } = mount([call], { turnOpen: true })
     update(page(call, result(2)))
@@ -254,7 +254,7 @@ describe('the prompt bar', () => {
   beforeEach(() => vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} }))
   afterEach(() => vi.unstubAllGlobals())
   const items = [item(1, { kind: 'user', text: 'first' }), item(2, { kind: 'assistant', text: 'reply' }), item(3, { kind: 'agent', from: 'w-login', text: 'Done.' }), item(4, { kind: 'user', text: 'second' })]
-  const page = (start: number) => ({ logId: 'l', start, end: 999, items, context: {} })
+  const page = (start: number) => ({ epoch: 1, logId: 'l', start, end: 999, items, context: {} })
   const list = () => screen.queryByRole('group', { name: 'Your prompts' })
 
   it('is not there without a prompt', () => {
