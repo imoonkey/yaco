@@ -47,7 +47,7 @@ Panels (`workspace/panels/`):
 │   ├── VideoPreview — `<video controls>` on the raw URL (`.mp4/.m4v/.mov/.webm`); seeking uses range requests
 │   ├── diff/ — unified/split views, navigation
 │   ├── MarkdownPreview, HtmlPreview
-│   ├── DelimitedPreview — CSV/TSV table; papaparse + @tanstack/react-virtual windowing + @tanstack/react-table sorting
+│   ├── DelimitedPreview — (lazy) CSV/TSV table; papaparse + @tanstack/react-virtual windowing + @tanstack/react-table sorting
 │   └── Editor
 ├── TerminalPanel → Terminal (TerminalKeyBar on touch) | the chat view
 └── TaskGraphPanel → TaskScreen
