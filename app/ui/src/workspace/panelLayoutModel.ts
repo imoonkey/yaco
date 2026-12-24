@@ -1004,29 +1004,6 @@ function withSidebarHidden(
   return flipped.map((c, i) => (i === center ? { ...c, node: scaleNodeAlongAxis(c.node, 'row', fromW, toW) } : c))
 }
 
-/** Flip `hidden` on the left sidebar (the root child before the center) or the right
- *  sidebar (the root child after it). Anchoring on the center keeps the toggle
- *  targeting the real column after panels move. `rootBasis` (live root width) opts
- *  the center interior into proportional rescaling — see `withSidebarHidden`. */
-function toggleRootEdge(
-  layout: WorkspacePanelLayout, side: 'dock' | 'activity', rootBasis?: number,
-): WorkspacePanelLayout {
-  const root = layout.desktop
-  if (root.kind !== 'split') return layout
-  const center = centerChildIndex(root.children)
-  if (center === -1) return layout
-  const target = side === 'dock' ? center - 1 : center + 1
-  if (target < 0 || target >= root.children.length) return layout
-  const children = withSidebarHidden(root, center, target, root.children[target].hidden !== true, rootBasis)
-  return withDesktop(layout, { ...root, children })
-}
-
-export const toggleDock = (layout: WorkspacePanelLayout, rootBasis?: number): WorkspacePanelLayout =>
-  toggleRootEdge(layout, 'dock', rootBasis)
-
-export const toggleActivity = (layout: WorkspacePanelLayout, rootBasis?: number): WorkspacePanelLayout =>
-  toggleRootEdge(layout, 'activity', rootBasis)
-
 /** Whether each sidebar is currently VISIBLE — present in the root row AND not
  *  hidden. The DnD-aware inverse of the flat `showSidebar`/`showRightPanel` mirror:
  *  an auto-emptied sidebar is absent → false; a toggled one is present+hidden →

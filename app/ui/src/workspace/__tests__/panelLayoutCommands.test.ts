@@ -14,8 +14,6 @@ import {
   DEFAULT_TAB_VIEW,
   collapsePanel,
   resizeSplitChild,
-  toggleDock,
-  toggleActivity,
   setDockVisible,
   setActivityVisible,
   setActiveDock,
@@ -217,53 +215,6 @@ describe('resizeSplitChild', () => {
   })
 })
 
-// --- toggleDock / toggleActivity --------------------------------------------
-
-describe('toggleDock / toggleActivity', () => {
-  it('hides then restores the dock column, preserving its basis', () => {
-    const hidden = toggleDock(base())
-    const dock = asSplit(hidden.desktop).children[0]
-    expect(dock.hidden).toBe(true)
-    expect(dock.basis).toBe(220) // size kept for restore
-
-    const restored = toggleDock(hidden)
-    expect(asSplit(restored.desktop).children[0].hidden).toBeUndefined()
-    expect(restored).toEqual(base())
-  })
-
-  it('hides the activity column (last root child), leaving the dock visible', () => {
-    const hidden = toggleActivity(base())
-    const children = asSplit(hidden.desktop).children
-    expect(children[children.length - 1].hidden).toBe(true)
-    expect(children[0].hidden).toBeUndefined()
-    expect(children[children.length - 1].basis).toBe(280)
-  })
-
-  it('toggles dock and activity independently', () => {
-    const both = toggleActivity(toggleDock(base()))
-    const children = asSplit(both.desktop).children
-    expect(children[0].hidden).toBe(true)
-    expect(children[children.length - 1].hidden).toBe(true)
-    expect(children[1].hidden).toBeUndefined() // main stays visible
-  })
-
-  it('restore preserves inner collapse + a resized basis (hidden subtree intact)', () => {
-    let layout = collapsePanel(base(), 'projects', true)
-    layout = resizeSplitChild(layout, 'root', 'dock', 300)
-    const cycled = toggleDock(toggleDock(layout))
-    expect(cycled).toEqual(layout)
-    expect(asSplit(cycled.desktop).children[0].basis).toBe(300)
-    expect(asLeaf(findChild(cycled.desktop, 'projects').child.node).collapsed).toBe(true)
-  })
-
-  it('is a no-op when there is no left/right sidebar to toggle', () => {
-    // A center-only region row (no sidebars) — nothing for the dock/activity edge.
-    const centerOnly = normalizeLayout({ desktop: { kind: 'tabs', id: 'group:1', tabs: [], activeTab: '' } })
-    expect(toggleDock(centerOnly)).toBe(centerOnly)
-    expect(toggleActivity(centerOnly)).toBe(centerOnly)
-  })
-})
-
 // --- setDockVisible / setActivityVisible ------------------------------------
 
 describe('setDockVisible / setActivityVisible', () => {
@@ -296,6 +247,12 @@ describe('setDockVisible / setActivityVisible', () => {
     expect(cycled).toEqual(layout)
     expect(asSplit(cycled.desktop).children[0].basis).toBe(300)
     expect(asLeaf(findChild(cycled.desktop, 'projects').child.node).collapsed).toBe(true)
+  })
+
+  it('are a no-op when there is no left/right sidebar', () => {
+    const centerOnly = normalizeLayout({ desktop: { kind: 'tabs', id: 'group:1', tabs: [], activeTab: '' } })
+    expect(setDockVisible(centerOnly, false)).toBe(centerOnly)
+    expect(setActivityVisible(centerOnly, false)).toBe(centerOnly)
   })
 })
 
@@ -346,8 +303,8 @@ describe('sidebar toggle — proportional center rescale', () => {
     expect(findSplit(next.desktop, 'center').children[1].basis).toBe(400)
   })
 
-  it('scales for the right sidebar too (toggleActivity with a live width)', () => {
-    const next = toggleActivity(splitCenter(), 1000)
+  it('scales for the right sidebar too (setActivityVisible with a live width)', () => {
+    const next = setActivityVisible(splitCenter(), false, 1000)
     expect(asSplit(next.desktop).children[2].hidden).toBe(true)
     // Hiding sessions (280px) widens the center 514 → 797; interior ratio
     // 794/511 scales group:2 from 400 → ~621.
@@ -420,7 +377,7 @@ describe('leafPanelsInOrder', () => {
   })
 
   it('skips leaves inside a hidden subtree (not a valid move target)', () => {
-    const hidden = toggleDock(base()) // hides the dock column
+    const hidden = setDockVisible(base(), false)
     expect(leafPanelsInOrder(hidden.desktop)).toEqual(['sessions'])
   })
 
@@ -503,7 +460,7 @@ describe('command outputs stay normalized + single-occurrence', () => {
     let layout = base()
     layout = collapsePanel(layout, 'files', true)
     layout = resizeSplitChild(layout, 'root', 'sessions', 500)
-    layout = toggleDock(layout)
+    layout = setDockVisible(layout, false)
     layout = moveLeaf(layout, 'changes', { targetId: 'sessions', side: 'below' })
     layout = moveLeaf(layout, 'projects', { targetId: 'sessions', side: 'above' })
 
