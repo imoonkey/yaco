@@ -1,5 +1,5 @@
 {
-  "casesDigest": "d13143a86a31154f",
+  "casesDigest": "43c7f10f59d06f0f",
   "cases": [
     {
       "id": "help",
@@ -593,7 +593,7 @@
       }
     },
     {
-      "id": "err-internal-json",
+      "id": "err-kill-absent-json",
       "argv": [
         "agent",
         "kill",
@@ -601,9 +601,30 @@
         "--json"
       ],
       "cwd": "root",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Session \\\"absent-x\\\" not found\"},\"ok\":false}\n",
+      "durable": {
+        "projects.json": "984aafeb8dbc9370",
+        "sessions/alpha-1.json": "86d2e30746ac3795",
+        "sessions/beta-4.json": "9d4fb583934e7ec5",
+        "sessions/kappa-5.json": "723d96b12453382d",
+        "sessions/mid-2.json": "64e471acff4507a2",
+        "sessions/zeta-3.json": "146484ca0d7a75ff"
+      }
+    },
+    {
+      "id": "err-internal-json",
+      "argv": [
+        "agent",
+        "kill",
+        "zeta-3",
+        "--json"
+      ],
+      "cwd": "root",
       "exitCode": 5,
       "stdout": "",
-      "stderr": "{\"error\":{\"code\":\"INTERNAL\",\"message\":\"Cannot determine tmux status for \\\"absent-x\\\" — state preserved\"},\"ok\":false}\n",
+      "stderr": "{\"error\":{\"code\":\"INTERNAL\",\"message\":\"Cannot determine tmux status for \\\"zeta-3\\\" — state preserved\"},\"ok\":false}\n",
       "durable": {
         "projects.json": "984aafeb8dbc9370",
         "sessions/alpha-1.json": "86d2e30746ac3795",

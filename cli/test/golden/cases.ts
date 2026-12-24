@@ -53,7 +53,8 @@ export const CASES: readonly GoldenCase[] = [
   { id: "err-unknown-area-json", argv: ["bogus", "--json"], cwd: "root" },
   { id: "err-unknown-flag-json", argv: ["agent", "history", "--nope", "--json"], cwd: "root" },
   { id: "err-not-found-json", argv: ["task", "get", "t-absent", "--json"], cwd: "root" },
-  { id: "err-internal-json", argv: ["agent", "kill", "absent-x", "--json"], cwd: "root" },
+  { id: "err-kill-absent-json", argv: ["agent", "kill", "absent-x", "--json"], cwd: "root" },
+  { id: "err-internal-json", argv: ["agent", "kill", "zeta-3", "--json"], cwd: "root" },
   { id: "err-env-json", argv: ["worktree", "merge", "absent", "--json"], cwd: "root" },
 ];
 

@@ -4,9 +4,14 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { deleteSession, writeState, type SessionState } from "../../src/lib/core/agent/session-state.ts";
 import { sendKeys } from "../../src/lib/core/agent/tmux.ts";
 
 const PATH = process.env["PATH"];
+const STATE: SessionState = {
+  handle: "fake", provider: "claude", sessionPath: "/p", pid: process.pid, sessionId: "s", status: "idle",
+  createdAt: "2026-01-01T00:00:00.000Z",
+};
 let dir: string;
 const calls = () => {
   const log = join(dir, "calls");
@@ -18,9 +23,12 @@ beforeEach(() => {
   writeFileSync(join(dir, "tmux"), `#!/bin/sh\necho "$1" >> "${dir}/calls"\ncat > /dev/null\n`);
   chmodSync(join(dir, "tmux"), 0o755);
   process.env["PATH"] = `${dir}:${PATH}`;
+  process.env["YACO_AGENT_SESSIONS_DIR"] = join(dir, "sessions");
+  writeState(STATE);
 });
 afterEach(() => {
   process.env["PATH"] = PATH;
+  delete process.env["YACO_AGENT_SESSIONS_DIR"];
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -52,4 +60,10 @@ it("looks before each image too, and pastes a path as one", () => {
   sendKeys("fake", "one", (pasted, images) => { looks.push([pasted, images]); }, [path, "/u/b.png"]);
   expect(looks).toEqual([[false, 0], [true, 0], [true, 1], [true, 2]]);
   expect(calls()).toEqual([...Array(3).fill(["load-buffer", "paste-buffer"]).flat(), "delete-buffer", "send-keys"]);
+});
+
+it("sends nothing when the session ended", () => {
+  deleteSession(STATE);
+  expect(() => sendKeys("fake", "one", () => {})).toThrow('the agent of "fake" ended');
+  expect(calls()).toEqual(["load-buffer", "delete-buffer"]);
 });
