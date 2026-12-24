@@ -129,7 +129,7 @@ a terminal OSC reply — which is why the snippet never emits raw control bytes.
 
 ### `${YACO_HOME}/ui-state/pinned-sessions.json`
 
-Per-project ordered list of pinned session names. Shape: `{ [projectName]: string[] }`. Mutex-protected writes via `server/src/lib/ui-state.ts`. Order is preserved across devices.
+Per-project ordered list of pinned session names. Shape: `{ [projectName]: string[] }`. Mutex-protected writes via `server/src/lib/ui-state.ts`, which replaces each file by a rename, so a read during a write sees the old or the new file. Order is preserved across devices.
 
 ### `${YACO_HOME}/ui-state/unread-watermarks.json`
 

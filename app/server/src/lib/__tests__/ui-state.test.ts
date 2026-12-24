@@ -302,3 +302,19 @@ describe('ui-state: dismissed ACT generations (locked add/remove)', () => {
     expect(await getDismissedActGenerations()).toEqual(new Set(['g:a']))
   })
 })
+
+describe('ui-state: a read during a write', () => {
+  it('sees the old or the new watermarks, never none', async () => {
+    const sessionReadAt = Object.fromEntries(Array.from({ length: 5_000 }, (_, i) => [`proj::session-${i}`, 1]))
+    await mergeUnreadWatermarks({ sessionReadAt })
+    let writing = true
+    const write = (async () => {
+      for (let ts = 2; ts < 40; ts++) await mergeUnreadWatermarks({ sessionReadAt: { 'proj::session-0': ts } })
+      writing = false
+    })()
+    const sizes = new Set<number>()
+    while (writing) sizes.add(Object.keys((await getUnreadWatermarks()).sessionReadAt).length)
+    await write
+    expect([...sizes]).toEqual([5_000])
+  })
+})
