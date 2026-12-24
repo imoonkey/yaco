@@ -64,8 +64,8 @@ export class FakeSession {
     this.setStatus('idle')
   }
 
-  /** Claude makes the new log only at the first prompt there (`begin`), with a copy of the
-   *  last `kept` records. */
+  /** Claude makes the new log only after the hook of the first prompt there, with a copy of
+   *  the last `kept` records. The fake agent does the same; `begin` is for a prompt of the spec. */
   moveToDaemon(kept: number): { begin: () => void } {
     const old = { log: this.log, sessionId: this.sessionId }
     this.sessionId = randomUUID()
@@ -81,7 +81,8 @@ export class FakeSession {
     }
     write(join(claude, 'jobs', job, 'state.json'), { sessionId: this.sessionId, resumeSessionId: this.sessionId, createdAt: new Date().toISOString() })
     write(join(claude, 'sessions', `${pid}.json`), { pid, sessionId: old.sessionId, kind: 'interactive', parkedJobId: job })
-    write(`${old.log}.moved`, { path: this.log, head })
+    const { args, payload } = this.hookCall('UserPromptSubmit', { hook_event_name: 'UserPromptSubmit', transcript_path: this.log, prompt_id: 'A', prompt: 'x' })
+    write(`${old.log}.moved`, { path: this.log, head, hook: { args, payload, env: { YACO_HOME: requireEphemeralHome(), HOME: serverHome() } } })
     this.logs.push(this.log)
     const state = join(requireEphemeralHome(), 'sessions', `${this.name}.json`)
     writeFileSync(state, JSON.stringify({ ...JSON.parse(readFileSync(state, 'utf-8')), pid }))

@@ -187,7 +187,38 @@ describe("a wait", () => {
     expect(await wait(origin)).toMatchObject({ outcome: "final", text: "new" });
   });
 
-  it("goes over without a hook", async () => {
+  it("goes over without a hook, and waits for an answer that comes later", async () => {
+    const origin = await resolveSendWaitOrigin("worker");
+    move();
+    writeState(STATE);
+    writeLog(JOB, OLD_ANSWER);
+    expect(await wait(origin, (n) => { if (n === 5) move(); })).toMatchObject({ text: "new" });
+  });
+
+  it("is not ended by one read of a job file that Claude writes", async () => {
+    const origin = await resolveSendWaitOrigin("worker");
+    park(JOB);
+    writeState({ ...STATE, sessionId: JOB });
+    const job = join(home, ".claude", "jobs", "a7d56152", "state.json");
+    expect(await wait(origin, (n) => { if (n === 1) writeFileSync(job, "{"); if (n === 2) park(JOB); if (n === 5) move(); })).toMatchObject({ text: "new" });
+  });
+
+  it("that begins before the new log is there takes no answer that was copied to it", async () => {
+    park(JOB);
+    writeState({ ...STATE, sessionId: JOB });
+    const origin = await resolveSendWaitOrigin("worker");
+    expect(origin).toEqual({ kind: "from-start" });
+    expect(await wait(origin, (n) => { if (n === 2) writeLog(JOB, OLD_ANSWER); if (n === 5) move(); })).toMatchObject({ text: "new" });
+  });
+
+  it("is not satisfied by what another thread still logs", async () => {
+    const origin = await resolveSendWaitOrigin("worker");
+    appendFileSync(logOf(OLD), `${answer("of the old thread", "2026-12-24T02:30:00.000Z").replace("end_turn", "tool_use")}\n`);
+    writeState({ ...STATE, sessionId: CLEARED });
+    await expect(wait(origin)).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("goes over with the state still at the old id", async () => {
     const origin = await resolveSendWaitOrigin("worker");
     move();
     writeState(STATE);

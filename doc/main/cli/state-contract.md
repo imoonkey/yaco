@@ -294,8 +294,8 @@ A command of the TUI (`/compact`, `/rename`) is no turn, so the answer before it
 already as the wait began: a turn or the result of a call came after it, or the session was resumed.
 When Claude [moves the conversation](#a-conversation-in-the-background) during a wait, the wait goes on
 in the new log, after the records that were copied to it. It does not follow the session to another
-conversation (`/new`, `/clear`, `/resume`): when the message went to that one, `send --wait` fails with
-`CONFLICT`.
+conversation (`/new`, `/clear`, `/resume`): when no message came to the log of the wait and the
+session has another conversation, it fails with `CONFLICT`.
 
 ### `yaco agent send`, `rename`, `kill`
 

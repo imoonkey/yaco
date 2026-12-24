@@ -10,7 +10,6 @@
  *  `~/.codex` itself. One provider turn is one `output-follow` subprocess that
  *  polls internally — not one subprocess per poll. */
 
-import { statSync } from "node:fs";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { claudeJobOf, isMovedConversation } from "../../lib/core/agent/claude-job.ts";
 import { getProvider, hasProvider } from "../../lib/core/agent/providers/index.ts";
@@ -21,7 +20,7 @@ import {
   type FollowEndReason,
   type FollowFrame,
 } from "../../lib/core/agent/providers/follow.ts";
-import { wentOn } from "../../lib/core/agent/providers/last-turn.ts";
+import { hasPrompt, wentOn } from "../../lib/core/agent/providers/last-turn.ts";
 import type { AgentOutputEvent, OutputCursor, ProviderOutput } from "../../lib/core/agent/providers/types.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { assertStarted } from "../../lib/core/agent/startup-screen.ts";
@@ -342,6 +341,8 @@ export async function waitForAgentCompletion(
   // poll so a pending→resolved sessionId (Codex first prompt) is picked up.
   /** The size of the log when the wait began to read it. */
   let sizeAtStart = 0;
+  /** A log that goes on with another one starts with a copy of its records. */
+  let copiedUntil = -Infinity;
   while (!sourcePath) {
     const session = current();
     const cursor = await output.resolveCursor(session);
@@ -349,6 +350,8 @@ export async function waitForAgentCompletion(
     if (sourcePath) {
       sizeAtStart = cursor!.offset;
       followedId = session.sessionId;
+      const job = claudeJobOf(session);
+      if (job?.sessionId === followedId && isMovedConversation(job)) copiedUntil = job.movedAt;
       break;
     }
     if (now() - start >= maxLifetimeMs || isGone()) {
@@ -388,19 +391,21 @@ export async function waitForAgentCompletion(
   };
 
   let path = sourcePath;
-  /** A message went to another conversation (`/new`, `/clear`) when the session has that one
-   *  and nothing came to the log since the cursor. */
-  const assertSameConversation = ({ sessionId }: SessionState) => {
-    const size = statSync(path, { throwIfNoEntry: false })?.size ?? 0;
-    if (origin.kind !== "cursor" || sessionId === followedId || size > origin.offset) return;
-    throw new CliError(ErrCode.CONFLICT, `session "${handle}" went on with another conversation. For its last answer: yaco agent wait ${handle} --idle`);
+  let isElsewhere = false;
+  /** Of two polls: Claude can write the files of a job during the first one. */
+  const assertSameConversation = async ({ sessionId }: SessionState) => {
+    const wasElsewhere = isElsewhere;
+    isElsewhere = origin.kind === "cursor" && path === sourcePath && sessionId !== followedId && !(await hasPrompt(state, path, origin.offset));
+    if (isElsewhere && wasElsewhere) {
+      throw new CliError(ErrCode.CONFLICT, `session "${handle}" went on with another conversation. For its last answer: yaco agent wait ${handle} --idle`);
+    }
   };
   /** Another conversation in the same session gives no answer to this wait. */
   const newLog = async () => {
     const session = current();
     const job = claudeJobOf(session);
     if (!job || !isMovedConversation(job) || job.movedFrom !== followedId) {
-      assertSameConversation(session);
+      await assertSameConversation(session);
       return undefined;
     }
     const cursor = await output.resolveCursor({ ...session, sessionId: job.sessionId });
@@ -408,8 +413,6 @@ export async function waitForAgentCompletion(
     return newPath ? { path: newPath, ...job } : undefined;
   };
   let movedTo: Awaited<ReturnType<typeof newLog>>;
-  /** A log that goes on with another one starts with a copy of its records. */
-  let copiedUntil = -Infinity;
   const isCopied = (line: string) => Date.parse((JSON.parse(line) as { timestamp?: string }).timestamp ?? "") <= copiedUntil;
   const followStart = now();
 

@@ -100,7 +100,6 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await chat(page).getByRole('button', { name: 'Send' }).click()
       await expect(said(page, 'Now the docs')).toBeVisible()
       await expect.poll(() => session.hasLog()).toBe(true) // The message is on screen before the agent has it.
-      session.hook('UserPromptSubmit', 'A', { prompt: 'Now the docs' })
       await composer(page).fill('My next draft')
       session.write('assistant', 'The docs are done')
       session.hook('Stop', 'A')

@@ -160,7 +160,8 @@ to work.
 - **`core/agent/transcript`** publishes `readChatPage`, the shape of
   its cursor, page and items, and `readSubagentSteps` (-> See: [providers.md](providers.md#subagents)). The first also reads the Claude settings, for the size of the
   context window, the `HEAD` of the checkout where the agent works, and the list of its
-  background work, with at most 6 MB of the log around and after the time of that list. A poll also
+  background work, with at most 6 MB of the log around and after the time of that list. When the log of a Claude session is missing it reads
+  two small files of Claude, for a [conversation in the background](state-contract.md#a-conversation-in-the-background). A poll also
   looks back for the working folder: 0.7 ms at p50, 22 ms at most over 36 live sessions. The record parsers (`providers/transcript-items.ts`)
   stay module exports. The read pages by byte offset, so its cost follows the page
   and not the log: at most 8 MB scanned (64 MB for a `large` page), or one larger record, for the page and the look
