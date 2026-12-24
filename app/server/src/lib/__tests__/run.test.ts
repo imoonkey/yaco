@@ -14,5 +14,16 @@ it('finds lsof in /usr/sbin, which is not in the PATH of the macOS service', asy
   child.emit('close', 0)
   expect((await result).status).toBe(0)
   expect(spawn.mock.calls[0][2].env.PATH.split(':')).toEqual(['/usr/bin', '/bin', '/usr/sbin'])
+  expect(spawn.mock.calls[0][1]).toEqual(['-b', '-w', '-n', '-P', '-p', '1'])
   vi.unstubAllEnvs()
+})
+
+it('a command that has no pipes, because no file descriptor is free, is an error and no rejection', async () => {
+  const child = new EventEmitter()
+  spawn.mockReturnValue(child)
+  const { run } = await import('../run')
+  const result = run('tmux', [])
+  const error = new Error('spawn EMFILE')
+  child.emit('error', error)
+  expect(await result).toEqual({ status: null, stdout: '', stderr: '', error })
 })
