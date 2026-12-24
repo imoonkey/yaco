@@ -17,7 +17,6 @@ const EMPTY_STALL_MS = 5 * 60_000;
 /** A repaint can hide the input box for a moment. */
 const SECOND_LOOK_MS = 300;
 const TEXT_MAX = 500;
-const EMPTY_TEXT = "The terminal is empty";
 
 const DRAWING = /[\u2500-\u259f\u2800-\u28ff]/g;
 
@@ -51,15 +50,13 @@ function dialogText({ handle, provider }: SessionState): string | null {
 export function startupScreen(state: SessionState): string | null {
   const isBlock = isStartupBlock(state);
   if (!isBlock && state.status !== "starting") return null;
-  const age = Date.now() - Date.parse(state.createdAt);
+  const age = Date.now() - Date.parse(isBlock ? state.statusEnteredAt ?? state.createdAt : state.createdAt);
   if (!isBlock && !(age > STALL_MS)) return null;
-  // The screen is also empty for a moment after the user answered a dialog.
-  const emptyHolds = isBlock ? state.notice === EMPTY_TEXT : age > EMPTY_STALL_MS;
-  const isHeld = (text: string | null) => text !== null && (text !== "" || emptyHolds);
+  const isHeld = (text: string | null) => text !== null && (text !== "" || age > EMPTY_STALL_MS);
   if (!isHeld(dialogText(state))) return null;
   sleepSync(SECOND_LOOK_MS);
   const text = dialogText(state);
-  return isHeld(text) ? text || EMPTY_TEXT : null;
+  return isHeld(text) ? text || "The terminal is empty" : null;
 }
 
 export function asStartupBlock(state: SessionState, text: string): SessionState {
