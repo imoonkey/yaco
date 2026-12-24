@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { ChevronsRight, ChevronsDown } from 'lucide-react'
 import type { TaskState } from './taskGraphModel'
 import type { TaskWorkspaceLayout, Workset } from './useTaskGraphInteraction'
+import { KEYS, withKeys } from '../lib/keys'
 import { useIsMobile, useIsWideViewport } from '../hooks/useIsMobile'
 import { STATE_COLORS } from './taskGraphConstants'
 import { isTaskScreenKey } from './taskKeys'
@@ -108,7 +109,8 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
               onClick={onCollapseAll}
               className="w-6 h-6 rounded flex items-center justify-center cursor-pointer transition-colors hover:bg-sol-hover-bg"
               style={{ color: 'var(--sol-text)' }}
-              title="Collapse all groups"
+              aria-label="Collapse all groups"
+              title={withKeys('Collapse all groups', KEYS.collapseAllTasks)}
             >
               <ChevronsRight size={13} />
             </button>
@@ -118,7 +120,8 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
               onClick={onExpandAll}
               className="w-6 h-6 rounded flex items-center justify-center cursor-pointer transition-colors hover:bg-sol-hover-bg"
               style={{ color: 'var(--sol-text)' }}
-              title="Expand all groups"
+              aria-label="Expand all groups"
+              title={withKeys('Expand all groups', KEYS.expandAllTasks)}
             >
               <ChevronsDown size={13} />
             </button>
@@ -167,6 +170,8 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
           ref={searchRef}
           type="text"
           placeholder="Search tasks..."
+          aria-label="Search tasks"
+          title={withKeys('Search tasks', KEYS.searchTasks)}
           value={searchQuery}
           onChange={e => onSearchChange(e.target.value)}
           onKeyDown={e => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') onSearchSubmit(); if (e.key === 'Escape') searchRef.current?.blur() }}

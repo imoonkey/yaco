@@ -353,10 +353,10 @@ test.describe('Task workspace (Pseudo-Gantt mode)', () => {
     await switchToGantt(page)
     const expanded = await taskNodes(page).count()
 
-    await page.locator('button[title="Collapse all groups"]').click()
+    await page.getByRole('button', { name: 'Collapse all groups' }).click()
     await expect.poll(() => taskNodes(page).count()).toBeLessThan(expanded)
 
-    await page.locator('button[title="Expand all groups"]').click()
+    await page.getByRole('button', { name: 'Expand all groups' }).click()
     await expect.poll(() => taskNodes(page).count()).toBe(expanded)
   })
 
@@ -794,7 +794,7 @@ test.describe('Task workspace (more rows than the view)', () => {
       if (layout === 'Stacked') await expect(page.locator('[data-layer="edges"] > g > path')).toHaveCount(1)
       else expect(await ganttBars(page).count()).toBe(await taskNodes(page).count())
 
-      await page.locator('button[title="Collapse all groups"]').click()
+      await page.getByRole('button', { name: 'Collapse all groups' }).click()
       await expect(taskNodes(page)).toHaveCount(20)
       await expect(nodeById(page, 'g29')).toBeInViewport()
     })

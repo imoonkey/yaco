@@ -1,14 +1,14 @@
 import { FileSearch, ListTree, Search } from 'lucide-react'
 import { useWorkspaceCommands } from './context'
-import { META } from './keyLabels'
+import { KEYS } from '../lib/keys'
 
 /** What to do in a group without a tab. */
 export function EmptyGroup({ groupId }: { groupId: string }) {
   const { actions, setActiveGroup, toggleTasks } = useWorkspaceCommands()
   const starts = [
-    { Icon: Search, label: 'Open a file', keys: `${META} P`, run: () => actions.setShowSearch(true) },
-    { Icon: FileSearch, label: 'Search all files', keys: `${META} ⇧ F`, run: () => actions.updateLayout({ showTextSearch: true, showSidebar: true, showExplorer: true }) },
-    { Icon: ListTree, label: 'Show the tasks', keys: `${META} ⇧ T`, run: toggleTasks },
+    { Icon: Search, label: 'Open a file', keys: KEYS.quickOpen, run: () => actions.setShowSearch(true) },
+    { Icon: FileSearch, label: 'Search all files', keys: KEYS.textSearch, run: () => actions.updateLayout({ showTextSearch: true, showSidebar: true, showExplorer: true }) },
+    { Icon: ListTree, label: 'Show the tasks', keys: KEYS.tasks, run: toggleTasks },
   ]
   return (
     <div className="flex-1 min-h-0 overflow-hidden flex flex-col items-center justify-center" style={{ background: 'var(--sol-editor-bg)' }} onClick={() => setActiveGroup(groupId)}>

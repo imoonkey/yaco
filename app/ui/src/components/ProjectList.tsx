@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { writeTextToClipboard } from '../lib/clipboard'
+import { projectKeys } from '../lib/keys'
 import { Menu, MenuItem, MenuDivider } from './Menu'
 import { useContextMenu } from './useContextMenu'
 import { BadgeCount } from './BadgeCount'
@@ -103,7 +104,7 @@ export function ProjectList({
                     border: '1px solid var(--sol-border)',
                     background: 'var(--sol-subtle-bg)',
                   }}
-                  title={`Cmd+${shortcutIndex}`}
+                  title={projectKeys(shortcutIndex)}
                 >
                   {shortcutIndex}
                 </span>

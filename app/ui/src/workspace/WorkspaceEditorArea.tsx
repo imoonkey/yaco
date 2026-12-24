@@ -5,7 +5,7 @@ import type { ParsedFileDiff } from '../lib/parseDiff'
 import type { CompareContext } from './diff/DiffTab'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { VResizeHandle, HResizeHandle } from './ResizeHandle'
-import { META } from './keyLabels'
+import { KEYS } from '../lib/keys'
 
 // The preview is a derived view rendered by re-parsing + re-laying-out the WHOLE
 // document, so on a large file even a throttled (mid-typing) render blocks input.
@@ -359,7 +359,7 @@ export function WorkspaceEditorArea({
       ) : <div className="flex flex-col items-center justify-center h-full gap-2" style={{ color: 'var(--sol-text)' }}>
           <span className="text-ui-md">No file open</span>
           <span className="text-ui-sm">
-            {isMobile ? 'Choose one in Browse' : <>Press <kbd className="kbd">{META} P</kbd> to open a file</>}
+            {isMobile ? 'Choose one in Browse' : <>Press <kbd className="kbd">{KEYS.quickOpen}</kbd> to open a file</>}
           </span>
         </div>}
       </div>

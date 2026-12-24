@@ -16,6 +16,7 @@ import { X, AlertTriangle, Columns2, Rows2, FileDiff, ListTodo } from 'lucide-re
 import { isDiffTab, isFileTab } from '../hooks/workspaceTypes'
 import { WorkspaceDataContext, WorkspaceEnvContext, WorkspaceLayoutContext, WorkspaceCommandsContext, useWorkspaceEditorTabs, type GroupPlacement, type SplitSide } from './context'
 import type { GroupTab, PreviewMode, SplitDirection, EditorTabView } from '../hooks/workspaceTypes'
+import { KEYS, withKeys } from '../lib/keys'
 import { tabIdToPath } from './panelLayoutModel'
 import { tabName, computeDisambigSuffixes, tabCloseLabel } from './tabLabels'
 import { EditorActions } from './EditorActions'
@@ -319,14 +320,14 @@ export function GroupTabBar(props: GroupTabBarProps) {
                     <span className="w-1.5 h-1.5 rounded-full shrink-0 group-hover:hidden" style={{ backgroundColor: 'var(--sol-text-dark)' }} />
                     <button onClick={(e) => requestClose(tab, e)}
                       className="hidden group-hover:flex w-3 h-3 items-center justify-center rounded cursor-pointer hover:bg-sol-hover-bg absolute inset-0" style={{ color: 'var(--sol-text-dim)', transition: 'background-color 120ms' }}
-                      aria-label={closeLabel}
+                      aria-label={closeLabel} title={isActiveGroup && isActive ? withKeys(closeLabel, KEYS.close) : closeLabel}
                     ><X size={10} /></button>
                   </span>
                 ) : (
                   <button onClick={(e) => requestClose(tab, e)}
                     className={`w-3 h-3 flex items-center justify-center rounded cursor-pointer hover:bg-sol-hover-bg ${isTouch ? '' : 'opacity-0 group-hover:opacity-100'}`}
                     style={{ color: 'var(--sol-text-dim)', transition: 'opacity 120ms, background-color 120ms' }}
-                    aria-label={closeLabel}
+                    aria-label={closeLabel} title={isActiveGroup && isActive ? withKeys(closeLabel, KEYS.close) : closeLabel}
                   ><X size={10} /></button>
                 )}
               </div>
@@ -379,7 +380,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
             only via the right-click menu. The last group is never closable. */}
         {tabs.length === 0 && canCloseGroup && (
           <button type="button" onClick={onCloseGroup}
-            data-testid="close-group" title="Close group" aria-label="Close group"
+            data-testid="close-group" title={withKeys('Close group', KEYS.close)} aria-label="Close group"
             style={SPLIT_BTN_STYLE}>
             <X size={14} aria-hidden="true" />
           </button>

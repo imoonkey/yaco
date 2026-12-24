@@ -1,5 +1,6 @@
 import type { CapabilityState, InteractionState } from '../hooks/useVoice'
 import { LoaderCircle, Mic, Square } from 'lucide-react'
+import { KEYS, withKeys } from '../lib/keys'
 
 type VisualState = 'ready' | 'recording' | 'processing'
 
@@ -88,7 +89,7 @@ export function VoiceControl({
       onMouseDown={e => e.preventDefault()} // The focused input keeps the focus and the keyboard.
       onClick={handleClick}
       aria-label={getAriaLabel(visual)}
-      title={unavailable}
+      title={unavailable ?? withKeys(getAriaLabel(visual), KEYS.voice)}
       aria-busy={visual === 'processing'}
     >
       {visual === 'processing' ? (

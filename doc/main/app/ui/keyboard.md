@@ -13,7 +13,9 @@ Complete keyboard shortcut reference.
 
 ## Related Code
 
-`ui/src/App.tsx`, `ui/src/workspace/useWorkspaceKeyboard.ts`, `ui/src/workspace/ShortcutSheet.tsx`, `ui/src/components/Editor.tsx`, `ui/src/components/Terminal.tsx`
+`ui/src/App.tsx`, `ui/src/workspace/useWorkspaceKeyboard.ts`, `ui/src/lib/keys.ts`, `ui/src/workspace/ShortcutSheet.tsx`, `ui/src/components/Editor.tsx`, `ui/src/components/Terminal.tsx`
+
+The page reads its key names from one list, `KEYS` in `lib/keys.ts`: the shortcut sheet, the hints and the tooltip of a button that has a key (`withKeys`). The key name is not in the accessible name.
 
 ## Global Shortcuts
 

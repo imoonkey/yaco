@@ -176,7 +176,7 @@ describe('links to a task that the graph hides', () => {
 
   it('search opens all the groups above a match', async () => {
     await open()
-    fireEvent.click(screen.getByTitle('Collapse all groups'))
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all groups' }))
     search('needle')()
     expect(selected()).toBe('b-g-1')
   })
@@ -315,8 +315,8 @@ it('an empty graph shows the hint of the server', async () => {
 it('a stored collapse of a group that is gone does not hide a collapse control', async () => {
   localStorage.setItem('yaco-task-workspace:stale', JSON.stringify({ collapsedTaskIds: ['x', 'y', 'z1'] }))
   await open('stale')
-  expect(screen.getByTitle('Collapse all groups')).toBeTruthy()
-  expect(screen.queryByTitle('Expand all groups')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Collapse all groups' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Expand all groups' })).toBeNull()
 })
 
 it('the state of a group is not a menu, because the server refuses to set it', async () => {

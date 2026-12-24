@@ -16,6 +16,7 @@ import { chatOwner } from '../chat/sessionStore'
 import type { CapabilityState, InteractionState, VoiceTargetContext } from '../hooks/useVoice'
 import { isFileTab, type GroupTab, type LayoutNode } from '../hooks/workspaceTypes'
 import { isPreviewableFile } from '../lib/binaryFiles'
+import { KEYS, withKeys } from '../lib/keys'
 import { tabByInstance, editorTabView } from '../workspace/panelLayoutModel'
 
 export type VoiceInstanceKind = 'editor' | 'terminal'
@@ -176,7 +177,7 @@ export function GlobalVoiceControl({
       disabled={micDisabled}
       aria-label={MIC_LABEL[visual]}
       aria-busy={visual === 'processing'}
-      title={unavailable}
+      title={unavailable ?? withKeys(MIC_LABEL[visual], KEYS.voice)}
       style={visual === 'recording'
         ? { color: 'var(--sol-red)', animation: 'recording-scale 1.2s ease-in-out infinite' }
         : undefined}

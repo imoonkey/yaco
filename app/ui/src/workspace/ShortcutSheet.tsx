@@ -1,5 +1,5 @@
 import { DialogShell } from '../components/DialogShell'
-import { CTRL, isMac, META, MOD } from './keyLabels'
+import { KEYS } from '../lib/keys'
 
 type Shortcut = { readonly keys: string; readonly label: string }
 type Group = { readonly title: string; readonly shortcuts: readonly Shortcut[] }
@@ -8,62 +8,62 @@ const GROUPS: readonly Group[] = [
   {
     title: 'Global',
     shortcuts: [
-      { keys: `${META} 1–9`, label: 'Switch project' },
-      { keys: `${META} ${CTRL} 1–9`, label: 'Switch session' },
-      { keys: `${META} ${CTRL} ↑ / ↓`, label: 'Prev / next session' },
-      { keys: `${META} ${CTRL} ← / →`, label: 'Prev / next editor tab' },
-      { keys: '?', label: 'Shortcut cheatsheet' },
+      { keys: KEYS.project, label: 'Switch project' },
+      { keys: KEYS.session, label: 'Switch session' },
+      { keys: KEYS.cycleSession, label: 'Prev / next session' },
+      { keys: KEYS.cycleTab, label: 'Prev / next editor tab' },
+      { keys: KEYS.shortcuts, label: 'Shortcut cheatsheet' },
     ],
   },
   {
     title: 'Workspace',
     shortcuts: [
-      { keys: `${META} P`, label: 'Quick open' },
-      { keys: `${META} ⇧ F`, label: 'Search all files' },
-      { keys: `${META} B`, label: 'Toggle left sidebar' },
-      { keys: `${META} ⇧ B`, label: 'Toggle right panel' },
-      { keys: `${META} ⇧ T`, label: 'Toggle tasks' },
-      { keys: `${META} J`, label: 'Switch chat / terminal' },
-      { keys: `${META} \\`, label: 'Split focused group' },
-      { keys: `${META} K ${META} \\`, label: 'Split on other axis' },
-      { keys: `${META} W`, label: 'Close focused tab / group' },
-      { keys: `${META} ⇧ V`, label: 'Cycle editor view' },
-      { keys: 'F5 / Ctrl ⇧ V', label: 'Record voice' },
+      { keys: KEYS.quickOpen, label: 'Quick open' },
+      { keys: KEYS.textSearch, label: 'Search all files' },
+      { keys: KEYS.leftSidebar, label: 'Toggle left sidebar' },
+      { keys: KEYS.rightPanel, label: 'Toggle right panel' },
+      { keys: KEYS.tasks, label: 'Toggle tasks' },
+      { keys: KEYS.agentView, label: 'Switch chat / terminal' },
+      { keys: KEYS.split, label: 'Split focused group' },
+      { keys: KEYS.splitOther, label: 'Split on other axis' },
+      { keys: KEYS.close, label: 'Close focused tab / group' },
+      { keys: KEYS.editorView, label: 'Cycle editor view' },
+      { keys: KEYS.voice, label: 'Record voice' },
     ],
   },
   {
     title: 'Editor',
     shortcuts: [
-      { keys: `${MOD} S`, label: 'Save' },
-      { keys: `${MOD} F`, label: 'Find' },
+      { keys: KEYS.save, label: 'Save' },
+      { keys: KEYS.find, label: 'Find' },
     ],
   },
   {
     title: 'Explorer',
     shortcuts: [
-      { keys: `${META} ⏎`, label: 'Open selected file to side' },
-      { keys: `${META} C`, label: 'Copy selected path' },
-      { keys: 'F2', label: 'Rename selected file' },
-      { keys: '⏎', label: 'Open selected file' },
+      { keys: KEYS.openToSide, label: 'Open selected file to side' },
+      { keys: KEYS.copyPath, label: 'Copy selected path' },
+      { keys: KEYS.rename, label: 'Rename selected file' },
+      { keys: KEYS.open, label: 'Open selected file' },
     ],
   },
   {
     title: 'Task Graph',
     shortcuts: [
-      { keys: '/', label: 'Search tasks' },
-      { keys: 'c', label: 'Collapse / expand selected' },
-      { keys: '⇧ C', label: 'Collapse all' },
-      { keys: '⇧ E', label: 'Expand all' },
-      { keys: 'Tab / ⇧ Tab', label: 'Next / previous task' },
-      { keys: '← → ↑ ↓', label: 'Navigate' },
-      { keys: 'Home / End', label: 'First / last task' },
-      { keys: 'Escape', label: 'Deselect' },
+      { keys: KEYS.searchTasks, label: 'Search tasks' },
+      { keys: KEYS.collapseTask, label: 'Collapse / expand selected' },
+      { keys: KEYS.collapseAllTasks, label: 'Collapse all' },
+      { keys: KEYS.expandAllTasks, label: 'Expand all' },
+      { keys: KEYS.nextTask, label: 'Next / previous task' },
+      { keys: KEYS.navigateTasks, label: 'Navigate' },
+      { keys: KEYS.endTasks, label: 'First / last task' },
+      { keys: KEYS.escape, label: 'Deselect' },
     ],
   },
   {
     title: 'Terminal',
     shortcuts: [
-      { keys: isMac ? '⌘ C' : 'Ctrl ⇧ C', label: 'Copy selected text' },
+      { keys: KEYS.copyTerminal, label: 'Copy selected text' },
     ],
   },
 ]

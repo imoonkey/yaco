@@ -21,6 +21,7 @@ import {
   ChevronsDownUp, FilePlus, FileSearch as FileSearchIcon, FolderPlus,
   GitBranch, Search, SearchCode, Undo2,
 } from 'lucide-react'
+import { KEYS, withKeys } from '../../lib/keys'
 import { useFileTree } from '../../hooks/useApi'
 import { FileExplorer, type FileExplorerHandle } from '../../components/FileExplorer'
 import { WorktreePicker, currentWorktreeEntry } from '../../components/WorktreePicker'
@@ -307,7 +308,7 @@ function useFilesHeader(): PanelHeaderSlots {
         type="button"
         onClick={commands.showQuickOpen}
         className="section-header-icon-btn"
-        title="Quick file search"
+        title={withKeys('Quick file search', KEYS.quickOpen)}
         aria-label="Quick file search"
       >
         <FileSearchIcon />
@@ -325,7 +326,7 @@ function useFilesHeader(): PanelHeaderSlots {
         type="button"
         onClick={() => commands.setFilesMode('tree')}
         className="section-header-icon-btn"
-        title="Back to explorer"
+        title={withKeys('Back to explorer', KEYS.textSearch)}
         aria-label="Back to explorer"
       >
         <Undo2 />
@@ -338,7 +339,7 @@ function useFilesHeader(): PanelHeaderSlots {
         type="button"
         onClick={() => commands.setFilesMode('search')}
         className="section-header-icon-btn"
-        title="Search in files"
+        title={withKeys('Search in files', KEYS.textSearch)}
         aria-label="Search in files"
       >
         <Search />

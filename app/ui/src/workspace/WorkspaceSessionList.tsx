@@ -7,6 +7,7 @@ import { Menu, MenuDivider, MenuItem } from '../components/Menu'
 import { useContextMenu } from '../components/useContextMenu'
 import { BadgeCount } from '../components/BadgeCount'
 import { StateMark, type StateKind } from '../components/StateMark'
+import { sessionKeys } from '../lib/keys'
 import { shortAge } from '../lib/shortAge'
 import { sanitizeSummary } from './sanitizeSummary'
 import { STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
@@ -271,7 +272,7 @@ export function SessionItem({
                   border: '1px solid var(--sol-border)',
                   background: 'var(--sol-subtle-bg)',
                 }}
-                title={`Cmd+Ctrl+${shortcutIndex}`}
+                title={sessionKeys(shortcutIndex)}
               >
                 {shortcutIndex}
               </span>
