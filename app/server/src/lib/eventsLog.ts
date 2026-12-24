@@ -29,8 +29,8 @@ function validate(event: YacoEvent): void {
 }
 
 /** FIFO retention per project log: once the file passes EVENTS_MAX_BYTES, drop the
- *  oldest lines down to the newest EVENTS_KEEP_BYTES. Every attention pass reads
- *  every log in full, so this bounds that read. Only Recent history loses rows:
+ *  oldest lines down to the newest EVENTS_KEEP_BYTES. An attention pass goes
+ *  through every event, so this bounds it. Only Recent history loses rows:
  *  live ACT/REVIEW are projected from live state, and boot reconciliation
  *  re-appends any still-open generation it cannot find. */
 export const EVENTS_MAX_BYTES = 1024 * 1024

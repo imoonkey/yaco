@@ -89,7 +89,7 @@ Known v0 event kinds (consumers MUST tolerate unknown kinds):
 Each event `id` is a stable **status-edge generation** —
 `<kind>:<proj>::<subjectKey>:<enteredAt>` — derived from the session
 `statusEnteredAt` / task `stateEnteredAt`. `appendEvent` is **idempotent by id**
-(`eventsLog.ts#findEventById`): re-appending a known id is a no-op, so a producer
+(`eventsLog.ts`): re-appending a known id is a no-op, so a producer
 restart, a safety-net re-observation, or boot reconciliation never mints a
 duplicate generation.
 
