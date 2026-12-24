@@ -85,6 +85,7 @@ it('done waits for the checks of the project, and says so', async () => {
 })
 
 it('one done at a time for each project; another state takes back a done that waits', async () => {
+  const loading = vi.spyOn(toast, 'loading')
   const sent: string[] = []
   const ends: Array<(value: unknown) => void> = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -101,6 +102,7 @@ it('one done at a time for each project; another state takes back a done that wa
   })
   await settle()
   expect(sent).toEqual(['q/a done', 'other/a done'])
+  expect(loading.mock.calls.filter(([text]) => String(text).includes('Keep this page open'))).toHaveLength(2)
 
   act(() => { void result.current.q.updateTask('b', { state: 'running' }) })
   await settle()
