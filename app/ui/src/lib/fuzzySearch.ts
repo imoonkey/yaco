@@ -11,8 +11,8 @@ export type FuzzyResult = {
 function byRecency(recentFiles: string[]): Tiebreaker<SearchEntry> {
   const recencyMap = new Map(recentFiles.map((f, i) => [f, i]))
   return (a, b) => {
-    const aIdx = recencyMap.get(a.item.path) ?? Infinity
-    const bIdx = recencyMap.get(b.item.path) ?? Infinity
+    const aIdx = recencyMap.get(a.item.path) ?? recentFiles.length
+    const bIdx = recencyMap.get(b.item.path) ?? recentFiles.length
     return aIdx - bIdx
   }
 }
