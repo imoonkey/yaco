@@ -269,6 +269,14 @@ describe("yaco project remove", () => {
 });
 
 describe("yaco project — argument validation", () => {
+  it("reads what follows `--` as names, not flags", () => {
+    const fix = fixture();
+    for (const name of ["a", "b"]) handleProject(["add", "--json", "--", name, fix.dir(name)], { json: false });
+    expectThrowCode(() => handleProject(["reorder", "--json", "--", "b", "a", "--json"], { json: false }), "INVALID");
+    expectThrowCode(() => handleProject(["remove", "--json", "--", "--help"], { json: false }), "NOT_FOUND");
+    expect(registryRaw(fix).map((p) => p.id)).toEqual(["a", "b"]);
+  });
+
   it("add requires <name> <absolute-path>", () => {
     fixture();
     expect(() => handleProject(["add", "only-name"], { json: false })).toThrow(/yaco project add/);

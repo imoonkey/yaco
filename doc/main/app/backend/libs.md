@@ -74,13 +74,13 @@ Hono middleware for project-scoped routes. Resolves `:project` param via `loadPr
 
 ### projects.ts
 
-Project registry adapter. Reads/writes `${YACO_HOME:-~/.yaco}/projects.json`
-through the shared registry helpers from `yaco-cli/core/paths`, so app POST
-and DELETE use the same validation, canonical path comparison, duplicate
-handling, and `NOT_FOUND` behavior as `yaco project add/remove`. Reorder stays
-app-owned presentation state and persists through the shared writer.
+Project registry adapter. Reads `${YACO_HOME:-~/.yaco}/projects.json` in this
+process through `yaco-cli/core/paths`. It does not write: `routes/projects.ts`
+runs `yaco project add | remove | reorder --json -- <args>`, which locks,
+validates and replaces the file by a rename. `project-watcher.ts` therefore
+watches the directory of the file, not the file.
 
-**Exports**: `loadProjects()`, `saveProjects()`, `addProject()`, `removeProject()`
+**Exports**: `loadProjects()`, `ensureYacoHome()`.
 
 ### Path resolvers (`yaco-cli/core/paths`)
 
@@ -90,7 +90,7 @@ The runtime-root helpers and the fixed project layout live in the workspace pack
 
 - Runtime helpers (`yaco-home.ts`): `getYacoHome()` returns `process.env.YACO_HOME` verbatim when non-empty, else `~/.yaco`. Helpers: `projectsFile()`, `sessionsDir()`, `uiStateDir()`, `shellSessionsDir()`, `uploadsDir()`, `schedulesFile()`, `scheduleRunsDir()`, `channelsDir()`, `channelScopeDir(scope)`, `projectEventsFile(projectId)`, `webPushFile()`, `agentWrapperPath()` (resolves to `${YACO_HOME}/agent-wrapper.sh`).
 - Fixed project layout (`project.ts`): repo-relative constants `PLAN_DIR = ".yaco/plan"`, `TASKS_DIR = ".yaco/plan/tasks"`, `WORKTREES_DIR = ".yaco/worktrees"` (callers `join(repoRoot, CONST)`; no config file), plus `resolveDocsDir(repoRoot)` — the `docs/` folder (an existing `doc/` counts instead). Server consumers: `attention-runtime.ts` + `project-watcher.ts` (`TASKS_DIR`), `project-watcher.ts` + `routes/sessions.ts` (`WORKTREES_DIR`), `colocatedRepos.ts` (`PLAN_DIR`). Project identity lives only in `~/.yaco/projects.json`.
-- Project registry (`project-registry.ts`): `readProjects()`, `writeProjects()`, `addProject()`, `removeProject()`, `projectsRegistryPath()`, `ensureYacoHome()` — sync I/O and validated registry mutation helpers. `addProject()` rejects the home directory (`INVALID`): a project's `.yaco/` there would sit on top of the runtime home.
+- Project registry (`project-registry.ts`): `readProjects()`, `projectsRegistryPath()`, `ensureYacoHome()` — the read. The writers are behind the CLI.
 
 **Constraints:** loader-neutral — uses only `node:os`, `node:path`, and `node:fs` (sync APIs only), and no top-level await, so a loader that merely strips types can take it. `app/server` (`tsx`/`vitest`) and `cli` (Node's own type stripping) consume the same TypeScript source through the exports map at `cli/package.json`.
 

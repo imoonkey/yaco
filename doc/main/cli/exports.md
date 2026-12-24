@@ -100,7 +100,7 @@ to work.
   `cli/src/commands/task/lock-timeout.ts` and passed down as an explicit
   `AcquireOptions.timeoutMs`. -> See: [task.md](task.md#locking)
 - **`core/paths`** publishes the runtime-home helpers (`yaco-home.ts`), the
-  registry (`project-registry.ts`), and the fixed project layout
+  read of the registry (`project-registry.ts`), and the fixed project layout
   (`project.ts`: `PLAN_DIR`, `TASKS_DIR`, `WORKTREES_DIR`, `resolveDocsDir`) —
   no parser and no config reader. -> See: [paths.md](paths.md#files)
 
@@ -205,10 +205,8 @@ the message read reaches `output.ts` for provider log paths. The tailer is now
   eligible *interface* are two different questions.
   -> See: [read-path.md](read-path.md#5--history-tab--readprojecthistory)
 
-`core/paths` still publishes its registry writers (`addProject`,
-`removeProject`, `writeProjects`) on purpose: the app server is the CLI's peer
-on `projects.json`, not a reader of it, and one implementation of that on-disk
-shape beats two.
+`core/paths` publishes the read of `projects.json` and no writer. A change takes a
+lock (`core/project/registry.ts`), so the app server makes it through `yaco project`.
 
 ## The tracked debt, and how it was paid
 

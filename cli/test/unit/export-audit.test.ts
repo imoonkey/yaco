@@ -66,27 +66,19 @@ interface ExpectedExport {
 const EXPECTED: Record<string, ExpectedExport> = {
   "./core/paths": {
     files: [
-      "src/lib/core/errors.ts",
       "src/lib/core/paths/index.ts",
       "src/lib/core/paths/project-registry.ts",
       "src/lib/core/paths/project.ts",
       "src/lib/core/paths/yaco-home.ts",
-      "src/lib/core/result.ts",
     ],
     externals: ["node:fs", "node:os", "node:path"],
-    // The project registry's writers are exported deliberately: the app server
-    // is the CLI's peer on that file, not a reader of it, and the design keeps
-    // one implementation of the on-disk shape rather than two.
     names: {
       "src/lib/core/paths/project-registry.ts": [
         "Project",
         "ProjectRecord",
-        "addProject",
         "ensureYacoHome",
         "projectsRegistryPath",
         "readProjects",
-        "removeProject",
-        "writeProjects",
       ],
       "src/lib/core/paths/project.ts": [
         "PLAN_DIR",
@@ -667,6 +659,7 @@ const FORBIDDEN_SUBSYSTEMS: Record<string, string[]> = {
     "src/lib/core/agent/kill-sentinel.ts",
     "src/lib/core/agent/prompt-store.ts",
     "src/lib/core/project/move.ts",
+    "src/lib/core/project/registry.ts",
   ],
   // Not one of the design's five names, but the module's own header states the
   // same invariant: a blocked thread in an exported read is a stalled server.

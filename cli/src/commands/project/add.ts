@@ -13,7 +13,8 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { ok, type Result } from "../../lib/core/result.ts";
-import { PLAN_DIR, addProject, projectsRegistryPath } from "../../lib/core/paths/index.ts";
+import { PLAN_DIR, projectsRegistryPath } from "../../lib/core/paths/index.ts";
+import { addProject } from "../../lib/core/project/registry.ts";
 import { runGit } from "../../lib/core/worktree/git.ts";
 import { runPlanInit } from "../plan/init.ts";
 

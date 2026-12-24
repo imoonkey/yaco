@@ -42,10 +42,9 @@ import {
   agentWrapperPath,
   getYacoHome,
   projectsRegistryPath,
-  readProjects,
-  writeProjects,
   type Project,
 } from "../lib/core/paths/index.ts";
+import { readProjectsToChange, updateProjects } from "../lib/core/project/registry.ts";
 import { listSkillNames, PACKAGED_SKILLS_DIR } from "../package-root.ts";
 import { ensureAgentWrapperScript, readAgentWrapperScript } from "../lib/core/agent/lifecycle.ts";
 import { listProviders } from "../lib/core/agent/providers/index.ts";
@@ -308,17 +307,16 @@ function isYacoCheckout(repoRoot: string): boolean {
  *  after the registry was first written from the canonical path). */
 function upsertRegistry(repoRoot: string, force: boolean, actions: string[], dryRun: boolean): void {
   const file = projectsRegistryPath();
-  let existing: Project[] = [];
-  if (existsSync(file)) {
-    try {
-      existing = readProjects();
-    } catch (e) {
-      throw new CliError(
-        ErrCode.ENV,
-        `projects.json: ${(e as Error).message} at ${file}; refusing to overwrite (repair the file or remove it and re-run \`yaco install\`)`,
-      );
-    }
+  const change = (existing: Project[]) => withYacoEntry(existing, repoRoot, force);
+  if (dryRun) {
+    if (change(readProjectsToChange())) actions.push(`update registry ${file}`);
+  } else if (updateProjects(change)) {
+    actions.push(`updated registry ${file}`);
   }
+}
+
+/** The list with one "yaco" entry, at `repoRoot`; null when it has that already. */
+function withYacoEntry(existing: Project[], repoRoot: string, force: boolean): Project[] | null {
   // Drop legacy ids; ensure exactly one yaco entry pointing at repoRoot.
   const filtered = existing.filter((p) => !["workflow", "multmux", "agent-config"].includes(p.name));
   const idx = filtered.findIndex((p) => p.name === "yaco");
@@ -327,26 +325,20 @@ function upsertRegistry(repoRoot: string, force: boolean, actions: string[], dry
     const currentPath = filtered[idx]!.path;
     const samePath = realpathOr(currentPath) === realpathOr(repoRoot);
     if (samePath && filtered.length === existing.length) {
-      // No change needed.
-      return;
+      return null;
     }
     if (!samePath && !force) {
       throw new CliError(
         ErrCode.CONFLICT,
-        `projects.json already registers "yaco" at ${currentPath}; refusing to rebind to ${repoRoot} (re-run with --force, or edit ${file})`,
-        { existingPath: currentPath, newPath: repoRoot, registryPath: file },
+        `projects.json already registers "yaco" at ${currentPath}; refusing to rebind to ${repoRoot} (re-run with --force, or edit ${projectsRegistryPath()})`,
+        { existingPath: currentPath, newPath: repoRoot, registryPath: projectsRegistryPath() },
       );
     }
     filtered[idx] = target;
   } else {
     filtered.unshift(target);
   }
-  if (dryRun) {
-    actions.push(`update registry ${file}`);
-    return;
-  }
-  writeProjects(filtered);
-  actions.push(`updated registry ${file}`);
+  return filtered;
 }
 
 /** Install the global skills links: ~/.claude/skills is a REAL directory that

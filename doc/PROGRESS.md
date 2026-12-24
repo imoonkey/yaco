@@ -29,6 +29,10 @@
 - `yaco worktree cleanup --merged` shows delete or keep with the reason for each worktree, and `--yes` deletes. Each one in doubt is kept. `--base` names a milestone branch.
 - The worktree picker shows `merged` and the number of sessions at work.
 - `worktree-provision.sh` is cut from 331 to 105 lines: only the cases that can occur in this repo.
+## 2026-12-24: Projects that are added at the same time all stay
+
+- **Fix:** each `yaco project add` read the whole list and wrote it again, so of several at the same time one could be lost although each one said ok. All changes of `projects.json` now hold a lock: `add`, `remove`, `move`, `yaco install`, and the new `yaco project reorder`.
+- The app server removes and reorders projects through the CLI, as it adds them.
 
 ## 2026-12-24: A choice in the Chat pickers keeps the text behind the caret
 

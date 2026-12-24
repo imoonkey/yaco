@@ -33,9 +33,9 @@ import { join } from "node:path";
 
 import {
   readProjects,
-  writeProjects,
   type Project,
 } from "../paths/index.ts";
+import { updateProjects } from "./registry.ts";
 import { stateDir } from "../agent/session-state.ts";
 import { getProvider, listProviders } from "../agent/providers/index.ts";
 import type {
@@ -221,17 +221,17 @@ export function applyPlan(plan: MovePlan): MoveCounts {
     counts.sessions += 1;
   }
   if (plan.registry.length > 0) {
-    const projects = readProjects();
-    let changed = false;
-    for (const p of projects) {
-      const hit = plan.registry.find((r) => r.id === p.name && r.oldPath === p.path);
-      if (hit) {
-        p.path = hit.newPath;
-        changed = true;
-      }
-    }
-    if (changed) writeProjects(projects);
-    counts.registry = plan.registry.length;
+    updateProjects((projects) => {
+      let moved = 0;
+      const next = projects.map((p) => {
+        const hit = plan.registry.find((r) => r.id === p.name && r.oldPath === p.path);
+        if (!hit) return p;
+        moved += 1;
+        return { ...p, path: hit.newPath };
+      });
+      counts.registry = moved;
+      return moved > 0 ? next : null;
+    });
   }
   for (const providerPlan of plan.providers) {
     const provider = getProvider(providerPlan.provider);

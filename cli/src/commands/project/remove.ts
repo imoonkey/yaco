@@ -6,7 +6,8 @@
  */
 
 import { ok, type Result } from "../../lib/core/result.ts";
-import { removeProject, projectsRegistryPath } from "../../lib/core/paths/index.ts";
+import { projectsRegistryPath } from "../../lib/core/paths/index.ts";
+import { removeProject } from "../../lib/core/project/registry.ts";
 
 export function runRemove(name: string, opts: { json: boolean }): Result<unknown> {
   const project = removeProject(name);
