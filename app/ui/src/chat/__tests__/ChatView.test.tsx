@@ -93,6 +93,23 @@ beforeEach(() => {
 })
 afterEach(() => { vi.resetModules(); localStorage.clear(); cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
+it('typed text and a reply that is written now do not draw the log again', async () => {
+  let drawn = 0
+  const prompt = Object.defineProperty(user(0, 'hello'), 'folder', { get: () => { drawn++ } })
+  log.items = [prompt]
+  mount({ status: 'processing' })
+  await tick()
+  const before = drawn
+  expect(before).toBeGreaterThan(0)
+  type('a')
+  live = { turn: 't', startedAt: '2026-01-01T00:00:00Z', tools: [], text: { id: 'm', startedAt: '2026-01-01T00:00:00Z', text: 'So far', final: false } }
+  signal('a-1')
+  await tick()
+  expect(screen.getByTestId('chat-preview').textContent).toContain('So far')
+  expect(input().value).toBe('a')
+  expect(drawn).toBe(before)
+})
+
 describe('session status', () => {
   it('a blocked session takes no text and points to the terminal', async () => {
     const { update } = mount()

@@ -2,12 +2,11 @@
 // older page that the tap waits for is there.
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { around, landingShift, type PromptPlace } from './promptNav'
-import type { ChatItem } from './transcript'
 
 export interface PromptNavOptions {
   scrollerRef: RefObject<HTMLDivElement | null>
-  /** What the list draws. */
-  items: ChatItem[]
+  /** What the list draws. A new object can be a new layout. */
+  drawn: object
   hasOlder: boolean
   /** Draw the list with all that is loaded, now, and hold its end. All rows from `key` on
    *  must have their real height. */
@@ -22,7 +21,7 @@ function placesIn(scroller: HTMLElement): PromptPlace[] {
     .map(row => ({ key: row.dataset.prompt!, top: row.getBoundingClientRect().top - top }))
 }
 
-export function usePromptNav({ scrollerRef, items, hasOlder, freezeAt, onWantAll }: PromptNavOptions) {
+export function usePromptNav({ scrollerRef, drawn, hasOlder, freezeAt, onWantAll }: PromptNavOptions) {
   const [listOpen, setListOpen] = useState(false)
   /** A tap on "previous" waits for an older prompt. */
   const [waiting, setWaiting] = useState(false)
@@ -48,7 +47,7 @@ export function usePromptNav({ scrollerRef, items, hasOlder, freezeAt, onWantAll
   useEffect(() => {
     track()
     return () => cancelAnimationFrame(frame.current)
-  }, [items, track])
+  }, [drawn, track])
 
   const jumpTo = (key: string) => {
     setListOpen(false)
@@ -78,7 +77,7 @@ export function usePromptNav({ scrollerRef, items, hasOlder, freezeAt, onWantAll
     // In a frame of its own: a jump draws the list, which an effect must not do.
     const next = requestAnimationFrame(() => (hasOlder || look().previous !== undefined ? resume.current() : setWaiting(false)))
     return () => cancelAnimationFrame(next)
-  }, [waiting, items, hasOlder, look])
+  }, [waiting, drawn, hasOlder, look])
 
   const wantAll = hasOlder && (listOpen || waiting)
   useEffect(() => {

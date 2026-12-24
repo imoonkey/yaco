@@ -370,14 +370,18 @@ export interface FrozenTail {
   laidFrom?: number
 }
 
-/** The list to draw, and whether the freeze hides something newer. */
-export function visibleTail(page: ChatPage, sent: SentMessage[], preview: LiveText | null, frozen: FrozenTail | null): {
-  items: ChatItem[]; sent: SentMessage[]; preview: LiveText | null; hasNew: boolean
-} {
-  if (!frozen) return { items: liveItems(page.items), sent, preview, hasNew: false }
+/** The items to draw: all, or those before the `end` of a freeze. */
+export function visibleItems(items: ChatItem[], end: number | undefined): ChatItem[] {
   // Cut first: a branch that is left after the freeze stays in what the user reads.
-  const items = liveItems(page.items.filter(item => offsetOf(item) < frozen.end))
+  return liveItems(end === undefined ? items : items.filter(item => offsetOf(item) < end))
+}
+
+/** What to draw below the items, and whether the freeze hides something newer. */
+export function visibleTail(page: ChatPage, sent: SentMessage[], preview: LiveText | null, frozen: FrozenTail | null): {
+  sent: SentMessage[]; preview: LiveText | null; hasNew: boolean
+} {
+  if (!frozen) return { sent, preview, hasNew: false }
   const logged = page.items.some(item => item.kind !== 'branch' && offsetOf(item) >= frozen.end)
   const written = preview !== null && preview.text !== frozen.preview?.text
-  return { items, sent: frozen.sent, preview: frozen.preview, hasNew: logged || written }
+  return { sent: frozen.sent, preview: frozen.preview, hasNew: logged || written }
 }

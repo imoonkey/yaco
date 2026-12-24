@@ -1,7 +1,7 @@
 // The chat of one live agent session: its provider log as native text, and a
 // composer that types into the same tmux session. Key it by session.
 // -> See: doc/main/app/ui/chat-view.md
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import { ApiError } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
@@ -127,6 +127,9 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
       trimClosedPages()
     }
   }
+  const latestSend = useRef(send)
+  useEffect(() => { latestSend.current = send })
+  const answer = useCallback((text: string) => void latestSend.current(text), [])
   const dismiss = useCallback((id: number) => {
     updateChatSession(name, s => ({ sent: s.sent.filter(m => m.id !== id) }))
   }, [name])
@@ -178,7 +181,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
             key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
             work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
             running={running} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss}
-            onAnswer={disabled || failed || !current || stopping || sent.length > 0 ? null : text => void send(text)}
+            onAnswer={disabled || failed || !current || stopping || sent.length > 0 ? null : answer}
           />
         )
         : (
