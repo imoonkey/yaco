@@ -1,5 +1,6 @@
 import { useRef, useEffect, useLayoutEffect, useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { toast } from 'sonner'
 import { isCloseShortcut, isCopyShortcut } from '../lib/shortcuts'
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -91,6 +92,8 @@ const WS_PRESSURE_INITIAL_MS = 5000
 const WS_PRESSURE_MAX_MS = 60000
 const WS_PRESSURE_CLOSE_CODE = 4002
 const HELD_KEY_MS = 2000
+/** The server refuses a larger text paste (`MAX_TERMINAL_TEXT_PASTE_BYTES`). */
+const MAX_PASTE_BYTES = 1_000_000
 const TERMINAL_SCROLLBACK_ROWS = 0
 const TERMINAL_RIGHT_CLIP_CUSHION_CELLS = 1
 
@@ -161,6 +164,21 @@ function decodeOsc52Payload(payload: string): string | null {
   } catch {
     return null
   }
+}
+
+/** For text that did not get where it had to go. The click is the gesture that a browser
+ *  can demand before it lets a page copy. */
+function offerCopy(message: string, text: string): void {
+  toast(message, {
+    id: 'terminal-copy',
+    duration: 10_000,
+    action: {
+      label: 'Copy',
+      onClick: () => void writeTextToClipboard(text).then(copied => {
+        if (!copied) toast.error('The browser refused the copy')
+      }),
+    },
+  })
 }
 
 function isOscColorReportQuery(data: string): boolean {
@@ -266,6 +284,10 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
 
   const pasteText = useCallback((data: string) => {
     onInteractRef.current?.()
+    if (new Blob([data]).size > MAX_PASTE_BYTES) {
+      offerCopy('Not pasted: the text is larger than 1 MB', data)
+      return
+    }
     transmit('text-paste', data)
   }, [transmit])
 
@@ -435,7 +457,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       const text = decodeOsc52Payload(payload)
       if (text == null) return true
 
-      void writeTextToClipboard(text)
+      void writeTextToClipboard(text).then(copied => {
+        if (!copied) offerCopy('The browser blocked a copy from the terminal', text)
+      })
       return true
     })
 
