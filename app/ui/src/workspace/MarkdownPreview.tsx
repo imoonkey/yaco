@@ -283,7 +283,7 @@ export function MarkdownPreview({
       className="markdown-preview h-full"
       onClick={(event) => {
         // --- Link navigation (single click) ---
-        const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>('a')
+        const anchor = (event.target as HTMLElement).closest('a, math [href]')
         if (!anchor) return
         event.preventDefault()
         const href = anchor.getAttribute('href') ?? anchor.getAttribute('xlink:href') // In an SVG.

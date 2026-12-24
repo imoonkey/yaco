@@ -19,10 +19,12 @@ it('drops what a file could run or send from the page of the app', () => {
     '<iframe srcdoc="<script>parent.run()</script>"></iframe>',
     '<style>body { display: none }</style>',
     '<form action="/api/projects" method="post"><button>Go</button></form>',
+    '<button popovertarget="x">Open</button><div popover id="x">box</div>',
     '[link](javascript:run()) <a href="javascript:run()">html</a>',
   ].join('\n\n'))
   for (const text of ['Title', 'link', 'html', 'Go']) expect(el.textContent).toContain(text)
   expect(el.querySelector('script, iframe, style, form')).toBeNull()
+  expect(el.querySelector('[popover], [popovertarget]')).toBeNull()
   for (const node of el.querySelectorAll('*')) {
     for (const { name, value } of node.attributes) {
       expect(name).not.toMatch(/^on/)

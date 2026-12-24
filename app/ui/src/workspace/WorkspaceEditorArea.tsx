@@ -273,7 +273,7 @@ export function WorkspaceEditorArea({
   ) : isDelimited ? (
     <Suspense fallback={Loading}><LazyDelimitedPreview content={previewContent} filePath={activeTab ?? ''} /></Suspense>
   ) : (
-    <PreviewErrorBoundary fileName={activeTab?.split('/').pop() ?? ''}><Suspense fallback={Loading}>
+    <PreviewErrorBoundary key={activeTab} fileName={activeTab?.split('/').pop() ?? ''}><Suspense fallback={Loading}>
       <LazyMarkdownPreview
         content={previewContent}
         filePath={activeTab ?? undefined}

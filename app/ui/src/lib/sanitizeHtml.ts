@@ -12,7 +12,8 @@ const DOCUMENT: Config = {
   FORBID_TAGS: ['form', 'style'],
   // `name` can hide a member of `document`. That check of DOMPurify also drops the `id` of
   // headings such as "Links" and "Title", so it is off.
-  FORBID_ATTR: ['name', 'style'],
+  // A popover draws above everything, whatever contains it.
+  FORBID_ATTR: ['name', 'style', 'popover', 'popovertarget', 'popovertargetaction'],
   SANITIZE_DOM: false,
   ADD_ATTR: ['target'],
 }
@@ -20,6 +21,7 @@ const DOCUMENT: Config = {
 /** A diagram brings its own styles, and has its labels as HTML. */
 const DIAGRAM: Config = {
   FORBID_TAGS: ['form'],
+  FORBID_ATTR: ['popover', 'popovertarget', 'popovertargetaction'],
   ADD_TAGS: ['foreignobject'],
   ADD_ATTR: ['dominant-baseline'],
   HTML_INTEGRATION_POINTS: { foreignobject: true },

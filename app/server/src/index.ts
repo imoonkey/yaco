@@ -28,7 +28,7 @@ import { wechatRoutes } from './routes/wechat.js'
 import { whatsappRoutes } from './routes/whatsapp.js'
 import { pageHeaders, requireAllowedHost, requireAllowedOrigin } from './middleware/origin.js'
 import { PACKAGE_ROOT } from './package-root.js'
-import { ensureYacoHome } from 'yaco-cli/core/paths'
+import { ensureYacoHome, getYacoHome } from 'yaco-cli/core/paths'
 import { loadProjects } from './lib/projects.js'
 import { pickEncoding, appendVary } from './lib/static-encoding.js'
 import { createRequestGuard } from './lib/origin.js'
@@ -260,7 +260,7 @@ function deleteOldUploads(): void {
 // Bootstrap the YACO runtime dir before binding the HTTP port.
 // Top-level await is supported (ES2022 + ESNext modules).
 try {
-  if (!ensureYacoHome()) console.warn('[startup] other users can open the YACO state folder, and only its owner can close it')
+  if (!ensureYacoHome()) console.warn(`[startup] other users can open ${getYacoHome()}, and only its owner can close it`)
   makeSpawnHelperExecutable()
   await startLiveText() // Before the first chat read makes a file.
 } catch (err) {
