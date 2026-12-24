@@ -27,7 +27,6 @@ const PROVIDERS = [
   { provider: "codex", box: screen("box/codex-busy-wide"), dialog: screen("dialog/codex-perm-two-agents") },
 ];
 
-const ENV = { ...process.env };
 let dir: string;
 const at = (name: string) => join(dir, name);
 /** The keys that reached the pane, and the helpers that were started. */
@@ -57,12 +56,13 @@ exit 0
 `);
   writeFileSync(at("yaco"), `#!/bin/sh\nprintf '%s\\n' "$@" > "${dir}/queued.part"; mv "${dir}/queued.part" "${dir}/queued"\n`);
   for (const name of ["tmux", "yaco"]) chmodSync(at(name), 0o755);
-  Object.assign(process.env, {
-    PATH: `${dir}:${ENV["PATH"]}`, YACO_AGENT_SESSIONS_DIR: dir, YACO_HOME: dir, YACO_PATH: at("yaco"),
-  });
+  vi.stubEnv("PATH", `${dir}:${process.env["PATH"]}`);
+  vi.stubEnv("YACO_AGENT_SESSIONS_DIR", dir);
+  vi.stubEnv("YACO_HOME", dir);
+  vi.stubEnv("YACO_PATH", at("yaco"));
 });
 afterEach(() => {
-  process.env = { ...ENV };
+  vi.unstubAllEnvs(); // A new object in `process.env` would not set the PATH that finds tmux.
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); // A queued helper can still write there.
 });
 
