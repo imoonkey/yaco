@@ -1,8 +1,8 @@
 import { createMiddleware } from 'hono/factory'
 import { fail } from '../lib/response'
 
-/** CORS only hides the answer from such a page: a "simple" POST has its effect without a
- * preflight, and so has a GET for an `<img>`, which has no `Origin`. */
+/** CORS only hides the answer from a page of another origin: a "simple" POST has its effect
+ * without a preflight, and so has a GET for an `<img>`, which has no `Origin`. */
 export const requireAllowedOrigin = (isAllowed: (origin?: string | null, host?: string | null) => boolean) =>
   createMiddleware(async (c, next) => {
     const origin = c.req.header('origin')

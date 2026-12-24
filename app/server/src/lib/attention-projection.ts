@@ -624,7 +624,6 @@ export function openAndReviewGenerations(input: ProjectionInput): {
   for (const it of buildOpenAct(input)) {
     let meta: EdgeMeta
     if (it.subject.kind === 'session') {
-      // With the project: two projects can have a session of the same name.
       const s = live.sessionByKey.get(liveKey(it.subject.project, it.subject.sessionName))
       meta = { exitCode: s?.exitCode, blockReason: s?.blockReason, notice: s?.notice }
     } else {

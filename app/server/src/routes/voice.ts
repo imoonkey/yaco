@@ -251,8 +251,8 @@ app.post('/format', async (c) => {
   return c.json(response)
 })
 
-// Without GROQ_API_KEY it speaks the raw text. For each other status than 200, the page speaks with
-// the voice of the browser.
+// Without GROQ_API_KEY it speaks the raw text. After an error, the page speaks with the voice of the
+// browser.
 app.post('/speak', async (c) => {
   let body: unknown
   try {
@@ -273,7 +273,6 @@ app.post('/speak', async (c) => {
     return c.body(null, 204)
   }
 
-  // rewriteForSpeech gives the raw text on a failure, but the model can also return nothing.
   const rewritten = process.env.GROQ_API_KEY ? await rewriteForSpeech(text) : text
   const spoken = [...rewritten.trim()].slice(0, VOICE_MAX_SPEAK_CHARS).join('') || text
 

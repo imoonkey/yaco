@@ -1,6 +1,6 @@
 import { isIP } from 'node:net'
 
-// A leading dot also allows every name below that domain.
+// A leading dot allows the names below a domain, not the domain itself.
 const DEFAULT_ALLOWED_HOSTNAMES = ['localhost', '::1', '.local']
 
 const parseList = (value: string | undefined): string[] =>
@@ -39,7 +39,7 @@ interface RequestGuard {
 
 /** `WORKFLOW_CORS_ORIGINS` replaces the list of origins, `YACO_ALLOWED_HOSTNAMES` adds to it.
  * Unlike Vite, a leading dot does not allow the bare domain: the default `.local` would allow a
- * host `local`. -> See: doc/main/app/backend/server.md */
+ * host `local`. -> See: doc/main/app/security.md */
 export function createRequestGuard(env: NodeJS.ProcessEnv): RequestGuard {
   const explicitOrigins = parseList(env.WORKFLOW_CORS_ORIGINS)
   const explicitHosts = explicitOrigins.map(origin => hostnameOf(origin))

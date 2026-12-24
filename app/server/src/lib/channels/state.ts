@@ -71,7 +71,6 @@ export function createBindingStore(scope: string) {
       await persist()
     },
 
-    /** False when it is not subscribed. */
     async setActive(conversationId: string, session: string): Promise<boolean> {
       const state = await load()
       const conv = state[conversationId]
@@ -81,7 +80,7 @@ export function createBindingStore(scope: string) {
       return true
     },
 
-    /** The newest of the others becomes active. Undefined when it was not subscribed. */
+    /** When it was active, the newest of the others becomes active. */
     async removeSession(conversationId: string, session: string): Promise<Binding | undefined> {
       const state = await load()
       const conv = state[conversationId]

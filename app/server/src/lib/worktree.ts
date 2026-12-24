@@ -181,7 +181,7 @@ interface DirtyRead {
 }
 const dirtyReads = new Map<string, DirtyRead>()
 /** Times the run time of the batch, so that the reads of one repo keep git busy for about a tenth
- * of the time. */
+ * of the time, or more when DIRTY_MAX_AGE_MS comes first. */
 const DIRTY_REUSE_FACTOR = 9
 /** From the end of the batch. */
 const DIRTY_MAX_AGE_MS = 60_000

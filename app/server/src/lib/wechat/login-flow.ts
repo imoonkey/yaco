@@ -74,7 +74,6 @@ export function startLogin(): LoginState {
       const captured = qrCapture
       setState({ phase: 'awaiting-qr', qrAscii: captured })
       void persistQrText(captured).catch(() => undefined)
-      // A new QR starts here.
       qrCapture = ''
     }
 

@@ -404,7 +404,7 @@ export function createRouter(store: BindingStore) {
   }
 
   /** Waits only for the send, so that the queue goes on; the replies come later through onReply.
-   * Without an output cursor (a new session, a provider with no `output`) it reads the screen. */
+   * Without an output cursor (a new session, a provider with no `output`) it uses the tap. */
   async function passthroughText(
     ctx: CommandContext,
     text: string,
@@ -464,7 +464,8 @@ export function createRouter(store: BindingStore) {
     })
   }
 
-  /** The tap only finds the quiet; the text comes from the screen that tmux rendered. */
+  /** For Codex the tap only finds the quiet, and the text is the screen that tmux rendered. For the
+   * others the text is the output of the tap. */
   async function passthroughViaTap(
     ctx: CommandContext,
     session: AgentSession,

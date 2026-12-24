@@ -78,10 +78,10 @@ export async function acquireTap(handle: string): Promise<void> {
     throw new Error(`mkfifo failed for ${fifoPath}: ${mk.stderr?.toString() ?? ''}`)
   }
 
-  // tmux returns at once; its `cat` waits at the fifo until the reader below opens it.
+  // Stop a pipe that is left on this pane.
   spawnSync('tmux', ['pipe-pane', '-t', target], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' })
-  // tmux gives the last argument to /bin/sh, so quote the path. The tmux server can run the command
-  // after the limit, when the fifo is gone.
+  // tmux returns at once, and its `cat` waits for the reader below. tmux gives the last argument to
+  // /bin/sh, so quote the path. The command can also run after the limit, when the fifo is gone.
   const quotedFifo = `'${fifoPath.replace(/'/g, `'\\''`)}'`
   const pp = spawnSync('tmux', ['pipe-pane', '-O', '-t', target, `[ -p ${quotedFifo} ] && cat > ${quotedFifo}`], SYNC_COMMAND_LIMIT)
   if (pp.status !== 0) {
@@ -162,7 +162,6 @@ export function sliceFromOffset(handle: string, offset: number): SliceResult {
   return { text: stripAnsi(slice.toString('utf-8')), truncated }
 }
 
-/** No new bytes for `quietMs`. */
 export async function waitForQuiet(
   handle: string,
   opts: { quietMs: number, timeoutMs: number, pollMs?: number },

@@ -5,7 +5,8 @@ import { lsof, run } from './run'
 type AgentStatus = 'ready' | 'empty' | 'invalid'
 
 const PROBE_TIMEOUT_MS = 2_000
-/** The load of the keychain can ask the user, and has the same time, so there is one at a time. */
+/** A check of the agent counts this long. The load of the keychain can ask the user: it has the same
+ * limit, so only one runs at a time. */
 const REPAIR_REUSE_MS = 60_000
 
 /** An agent that does not answer is of no use to a child, so it is `invalid` too. */

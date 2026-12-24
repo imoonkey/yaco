@@ -1,7 +1,7 @@
 const MAX_CHARS = 256
 
-/** Undefined when there is none, null when it is not acceptable. `allowed` keeps text out of the
- * prompt that could change it: no control character, no backslash, no colon. */
+/** Undefined when there is none, null when it is not acceptable. `allowed` must match the whole path
+ * (^...$) and take no control character, backslash or colon: they could change the prompt. */
 export function promptFilePath(value: unknown, allowed: RegExp): string | null | undefined {
   if (value === undefined) return undefined
   if (typeof value !== 'string') return null
