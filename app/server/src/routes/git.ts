@@ -127,7 +127,7 @@ function parseShortstat(output: string): { added: number; deleted: number } {
  *  tracked independently. */
 const gitSnapshots = new Map<string, GitChange[]>()
 
-/** Cached refs per project (5s TTL) */
+/** Cached refs per checkout (5s TTL): the recent commits are those of its HEAD. */
 const refsCache = new Map<string, { data: RefsResult; ts: number }>()
 const REFS_CACHE_TTL_MS = 5_000
 
@@ -145,7 +145,7 @@ const app = new Hono<ProjectEnv>()
 // GET /:project/refs — branches, tags, recent commits
 app.get('/:project/refs', withProject, async (c) => {
   const proj = c.var.project
-  const cached = refsCache.get(proj.name)
+  const cached = refsCache.get(proj.path)
   if (cached && Date.now() - cached.ts < REFS_CACHE_TTL_MS) {
     return c.json(cached.data)
   }
@@ -166,7 +166,7 @@ app.get('/:project/refs', withProject, async (c) => {
     : []
 
   const data: RefsResult = { branches, tags, recentCommits }
-  refsCache.set(proj.name, { data, ts: Date.now() })
+  refsCache.set(proj.path, { data, ts: Date.now() })
   return c.json(data)
 })
 

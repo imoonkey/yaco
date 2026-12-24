@@ -37,4 +37,11 @@ describe('git refs of a request', () => {
       expect(existsSync(file)).toBe(false)
     }
   })
+
+  it('lists the commits of the checkout that the request names', async () => {
+    const newest = async (query = '') =>
+      (await (await gitRoutes.request(`/p/refs${query}`)).json()).recentCommits[0].subject
+    expect(await newest()).toBe('on main')
+    expect(await newest(`?worktree=${encodeURIComponent(worktree)}`)).toBe('on topic')
+  })
 })
