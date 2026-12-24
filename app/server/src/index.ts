@@ -26,6 +26,7 @@ import { scheduleRoutes } from './routes/schedules.js'
 import { worktreeRoutes } from './routes/worktrees.js'
 import { wechatRoutes } from './routes/wechat.js'
 import { whatsappRoutes } from './routes/whatsapp.js'
+import { requireAllowedOrigin } from './middleware/origin.js'
 import { PACKAGE_ROOT } from './package-root.js'
 import { ensureYacoHome, loadProjects } from './lib/projects.js'
 import { pickEncoding, appendVary } from './lib/static-encoding.js'
@@ -195,6 +196,7 @@ const app = new Hono()
 app.use('*', cors({
   origin: (origin) => isAllowedOrigin(origin) ? origin : undefined,
 }))
+app.use('/api/*', requireAllowedOrigin(isAllowedOrigin))
 
 app.route('/api/projects', projectRoutes)
 app.route('/api/sessions', sessionRoutes)

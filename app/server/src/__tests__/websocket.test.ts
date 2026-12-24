@@ -123,3 +123,22 @@ describe('server HTTP fallback routing', () => {
     expect(page.status).not.toBe(404) // index.html, or 503 when the UI is unbuilt
   })
 })
+
+describe('server origin guard', () => {
+  const url = () => `http://127.0.0.1:${port}/api/ui-state/pinned-sessions?project=p`
+  const put = (origin?: string) => fetch(url(), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'text/plain', ...(origin && { Origin: origin }) },
+    body: JSON.stringify({ sessions: [origin ?? 'none'] }),
+  })
+
+  it('refuses a write from a page of another origin, before it has an effect', async () => {
+    for (const origin of ['https://evil.example', 'null']) expect((await put(origin)).status).toBe(403)
+    expect(await (await fetch(url())).json()).toEqual([])
+  })
+
+  it('takes a write from an allowed origin and from a client that is no page', async () => {
+    expect((await put(ALLOWED_ORIGIN)).status).toBe(204)
+    expect((await put()).status).toBe(204)
+  })
+})

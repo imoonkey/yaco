@@ -53,7 +53,7 @@ A schedule starts an agent with the rights of the user, so its routes have the o
 
 ## CORS and Origin Validation
 
-The server validates the `Origin` header on both HTTP requests (via Hono CORS middleware) and WebSocket upgrades.
+The server validates the `Origin` header on both HTTP requests and WebSocket upgrades. An `/api` request with a disallowed `Origin` gets 403 before it reaches a route; the CORS middleware adds the headers for an allowed one. A request without `Origin` (a CLI, or a same-origin GET) passes.
 
 When `WORKFLOW_CORS_ORIGINS` is set, only those explicit origins are allowed. When unset, the server allows:
 
@@ -70,7 +70,7 @@ Two deliberate narrowings guard that syntax:
 - A leading-dot entry must name a domain. A bare `.` is dropped with a warning, since it would otherwise match any hostname a browser writes with the DNS root dot (`evil.example.`) and open the allowlist to the public internet.
 - A leading-dot entry does **not** allow the bare domain, only names under it. Vite is wider here and admits the domain itself; this guard cannot be, because the shipped `.local` default would then trust a single-label `local` origin nobody configured. The practical difference is that a UI served by the dev server at a bare domain would still fail the API and WebSocket origin checks.
 
-**Code path**: `server/src/lib/origin.ts` (`createOriginGuard`), wired in `server/src/index.ts`
+**Code path**: `server/src/lib/origin.ts` (`createOriginGuard`), `server/src/middleware/origin.ts`, wired in `server/src/index.ts`
 
 ## Git Command Safety
 
