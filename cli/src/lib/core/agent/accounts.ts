@@ -43,6 +43,7 @@ import { setImmediate as eventLoopTurn, setTimeout as sleep } from "node:timers/
 import { isDeepStrictEqual } from "node:util";
 import { CliError, ErrCode } from "../errors.ts";
 import { getYacoHome } from "../paths/yaco-home.ts";
+import { isPidAlive } from "../task/lock.ts";
 import { userHome } from "./providers/provider-home.ts";
 
 export type Material = Record<string, unknown>;
@@ -385,13 +386,10 @@ export function stopRequested(): boolean {
   return deferredExit !== undefined;
 }
 
-/** Defer SIGTERM/SIGINT/SIGHUP until the returned `done` has run for every hold. */
+/** Defer SIGTERM/SIGINT/SIGHUP until the returned `done` has run, one time, for every hold. */
 function holdSignals(): () => void {
   if (held++ === 0) for (const [signal, handler] of Object.entries(SIGNALS)) process.on(signal, handler);
-  let released = false;
   return () => {
-    if (released) return;
-    released = true;
     if (--held > 0) return;
     for (const [signal, handler] of Object.entries(SIGNALS)) process.off(signal, handler);
     if (deferredExit !== undefined) process.exit(deferredExit);
@@ -412,15 +410,6 @@ function lockOwner(path: string): number | undefined | null {
 function startedAfter(pid: number, ms: number): boolean {
   const ps = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
   return Date.parse(ps.stdout ?? "") > ms + 60_000; // The margin is for a corrected clock.
-}
-
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (thrown) {
-    return (thrown as NodeJS.ErrnoException).code === "EPERM";
-  }
 }
 
 /** Take the lock: the file appears with the owner pid already in it (link of a
@@ -460,7 +449,7 @@ async function acquire(lock: string, deadline: number): Promise<void> {
   while (!tryAcquire(lock)) {
     const owner = lockOwner(lock);
     if (owner === null) continue; // Released between the two calls.
-    const alive = owner !== undefined && isAlive(owner);
+    const alive = owner !== undefined && isPidAlive(owner) === true;
     // The owner can release the lock and end between the two calls.
     if (!alive && lockOwner(lock) !== owner) continue;
     if (!alive || deferredExit !== undefined || Date.now() >= deadline) {
@@ -655,8 +644,12 @@ export async function withProfile<T>(
       return { value, generation: statSync(path).mtimeMs };
     }
     const home = mkdtempSync(join(tmpdir(), `yaco-account-${provider}-`));
-    const finish = () => {
-      const after = adapter(provider).readLive(home);
+    let value: T;
+    try {
+      a.writeLive(home, profile);
+      value = await fn(home, false);
+    } finally {
+      const after = a.readLive(home);
       if (after && a.identity(after) === a.identity(profile) && JSON.stringify(after) !== JSON.stringify(profile)) {
         try {
           writeProfile(provider, name, after);
@@ -668,16 +661,7 @@ export async function withProfile<T>(
         }
       }
       rmSync(home, { recursive: true, force: true });
-    };
-    let value: T;
-    try {
-      a.writeLive(home, profile);
-      value = await fn(home, false);
-    } catch (thrown) {
-      finish();
-      throw thrown;
     }
-    finish();
     return { value, generation: statSync(path).mtimeMs };
   } finally {
     unlock();
