@@ -56,7 +56,7 @@ Sessions display in three tiers with dividers between non-empty tiers:
 2. **Active** — `blocked` then `processing`/`starting` sessions (not pinned). `blocked` sorts above `processing` so sessions waiting on the user surface first.
 3. **Idle** — waiting sessions (not pinned)
 
-`blocked` counts toward the per-project active session count (`computeProjectSessionCounts` in `lib/sessionCounts.ts`, a pure helper consumed by `App.tsx`).
+`blocked` counts toward the per-project active session count (`computeProjectSessionCounts` in `server/src/lib/session-counts.ts`, which the project list reads from `GET /api/sessions/counts`).
 
 Pin state and order are client-side only (not persisted across page reloads).
 The visual tiers are rendered as one keyed row list, so local row state such as

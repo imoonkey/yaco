@@ -47,7 +47,7 @@ Component mounts → usePolling(fetcher, interval, sseChannel)
   → setInterval(fetch, interval) — fallback if SSE drops
 ```
 
-A monotonic sequence counter (`seqRef`) ensures only the most recent fetch updates state. SSE callbacks call `load()` directly (no effect restart), preventing fetch starvation during rapid file changes. Polling is suppressed when `document.hidden` to avoid wasted fetches in background tabs — the SSE `visibilitychange` reconnect triggers a full refresh when the tab becomes visible.
+Each hook has one request in flight: `coalesce` (`lib/refresh.ts`) lets all signals during a request share one more request after it, so signals that come faster than the answers never stop an answer from showing. A request is given up after 30 s, with an error; the last data stays. An answer with the same content keeps the identity of `data`, and nothing renders. No poll or refresh runs while `document.hidden` — the SSE `visibilitychange` reconnect triggers a full refresh when the tab becomes visible.
 
 ## Workspace Data Resources
 
