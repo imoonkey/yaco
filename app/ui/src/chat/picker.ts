@@ -18,7 +18,7 @@ export interface ComposerCatalog {
   skills: NamedEntry[]
 }
 
-/** The word at the caret, from `start` to `end`, and what is typed of its name. */
+/** What is typed of a name, from `start` to the caret at `end`. */
 export interface Trigger {
   lists: 'files' | 'skills' | 'commands and skills'
   query: string
@@ -50,8 +50,8 @@ export function findTrigger(text: string, caret: number, skillPrefix: ComposerCa
   // Right behind the sign of a word there is no telling if the word belongs to it.
   if (query === '' && rest !== '') return null
   const start = caret - word.length
-  // A caret inside a word: the choice replaces all of it.
-  const at = { query, start, end: caret + rest.length }
+  // The text behind the caret stays: a language without spaces has no end of a word there.
+  const at = { query, start, end: caret }
 
   if (word[0] === '@') return { lists: 'files', ...at }
   if (word[0] === '/' && start === 0) return { lists: 'commands and skills', ...at }
@@ -93,7 +93,7 @@ export function pickerItems(trigger: Trigger, catalog: ComposerCatalog, files: S
     .find(trigger.query).map(result => result.item)
 }
 
-/** The draft with the word replaced by the token and one space. The space also tells the
+/** The draft with what was typed replaced by the token and one space. The space also tells the
  *  TUI that the word is complete. */
 export function applyChoice(text: string, trigger: Trigger, item: PickerItem): { draft: string; caret: number } {
   const head = `${text.slice(0, trigger.start)}${item.token} `

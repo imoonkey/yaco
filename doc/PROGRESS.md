@@ -3,6 +3,10 @@
 - **Fix:** each `yaco project add` read the whole list and wrote it again, so of several at the same time one could be lost although each one said ok. All changes of `projects.json` now hold a lock: `add`, `remove`, `move`, `yaco install`, and the new `yaco project reorder`.
 - The app server removes and reorders projects through the CLI, as it adds them.
 
+## 2026-12-24: A choice in the Chat pickers keeps the text behind the caret
+
+- **Fix:** a choice for `/` or `@` in the middle of a draft deleted all text up to the next space. In Chinese that is the rest of the sentence. Now it replaces only what was typed.
+
 ## 2026-12-24: No blank page after a deploy
 
 - **Fix:** a page that was open during a deploy went blank at the first switch from Chat to Terminal: the file of the terminal had a new name, and the error removed the app. The page now loads itself again and opens the terminal; the draft stays.
