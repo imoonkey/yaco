@@ -18,8 +18,25 @@ convention as `scripts/worktree-provision.sh`):
 
 | Script | Purpose |
 |--------|---------|
-| [`scripts/verify.sh`](../../scripts/verify.sh) | Single verify entry: runs the two hermetic shell tests (`tools/claude-usage-keepalive.test.sh`, `scripts/worktree-provision.test.sh`) → `cli` typecheck → build → test → pack smoke → `codex-transcribe` → `app/server` test → `app/ui` lint → root build, in order; names the failing step; non-zero on any failure. The CLI's four steps are separate because `npm run test` passes on code that neither type-checks nor builds. |
+| [`scripts/verify.sh`](../../scripts/verify.sh) | Single verify entry: 11 steps in four stages (below). Names each failing step, stops the steps that still run, and exits non-zero. The CLI's four steps are separate because `npm run test` passes on code that neither type-checks nor builds. |
 | [`scripts/gate.sh <base>`](../../scripts/gate.sh) | Floor-from-diff aggregator. Computes `git diff <base>..HEAD`, maps touched paths to the checks they owe (code→`verify`+`review`, `app/ui`→`qa`, any change→`doc`), runs every owed check, and prints a one-line JSON summary `{verify,doc,review,qa: pass\|fail\|skip}` as the **last stdout line**. Any `fail` → non-zero exit. |
+
+The stages of `verify.sh` run one after another; the steps in a stage run at the
+same time:
+
+1. `cli` build, because the server test reads `cli/dist`.
+2. The two hermetic shell tests (`tools/claude-usage-keepalive.test.sh`,
+   `scripts/worktree-provision.test.sh`), `cli` typecheck and test,
+   `codex-transcribe` typecheck and test, `app/ui` lint, root build.
+3. `app/server` test, alone: `tasks-read-starvation.test.ts` measures time and
+   fails beside other steps. Load from outside `verify.sh` can make it fail too.
+4. `cli` pack smoke, alone: `prepack` deletes `cli/dist` and builds it again.
+
+A new step goes into stage 2, unless it measures time, or reads or writes the
+build output of another step. The output of a step prints as one block when the
+step ends. The script must work with bash 3.2, the version of macOS.
+`scripts/verify.test.sh` is its hermetic test; pass the path of another bash to
+test with it.
 
 ## Worktrees: share the dependencies, never the workspace links
 
