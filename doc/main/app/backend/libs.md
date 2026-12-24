@@ -323,8 +323,8 @@ Best-effort SSH environment repair for spawned child processes.
 
 **Exports**: `buildChildProcessEnv()`
 
-- Validates the current `SSH_AUTH_SOCK` by probing `ssh-add -l`
-- On macOS, if the socket is stale, discovers a live `ssh-agent` socket via `pgrep` + `lsof`
+- On macOS only, validates the current `SSH_AUTH_SOCK` by probing `ssh-add -l`. On Linux it starts no process
+- If the socket is stale, discovers a live `ssh-agent` socket via `pgrep` + `lsof`
 - If the agent is reachable but empty, runs `ssh-add --apple-load-keychain` so new shell/tmux sessions can use SSH-backed Git remotes without a manual warm-up terminal
 - Folds in the result of `discoverClipboardEnv()` (DISPLAY/XAUTHORITY/WAYLAND_DISPLAY on Linux) without overriding existing values, so children spawned by `attachSession`/`startShellSession` can reach the X server for clipboard ops
 
