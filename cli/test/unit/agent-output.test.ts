@@ -767,9 +767,9 @@ describe("agent output-follow cursor validation (security)", () => {
       JSON.stringify(makeState({ handle: "leak" })),
     );
     const env = { ...process.env, NO_COLOR: "1", YACO_AGENT_SESSIONS_DIR: sessionsDir };
-    for (const sub of ["output-cursor", "output-follow"]) {
+    for (const args of [["output-cursor", "../secret/leak"], ["output-follow", "../secret/leak", "--offset", "0"]]) {
       const r = runCli(
-        ["agent", sub, "../secret/leak", "--offset", "0", "--json"],
+        ["agent", ...args, "--json"],
         { env },
       );
       expect(r.status).not.toBe(0);

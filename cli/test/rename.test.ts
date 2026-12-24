@@ -1,9 +1,10 @@
-import { describe, it, expect, afterEach } from "vitest";
-import { existsSync } from "fs";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   writeState,
   readState,
-  deleteState,
   renameState,
   statePath,
   type SessionState,
@@ -25,11 +26,16 @@ function makeState(overrides: Partial<SessionState> = {}): SessionState {
 const testPrefix = `test-rename-${process.pid}-${Date.now()}`;
 
 describe("renameState", () => {
+  let home: string;
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), "yaco-rename-"));
+    vi.stubEnv("YACO_HOME", home);
+  });
+
   afterEach(() => {
-    // Clean up
-    for (const suffix of ["old", "new", "ghost"]) {
-      deleteState(`${testPrefix}-${suffix}`);
-    }
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
   });
 
   it("renames state file and updates contents", () => {

@@ -12,6 +12,7 @@ const accounts: ProviderAccounts[] = [{
   accounts: [
     { name: 'me', active: true },
     { name: 'friend', active: false },
+    { name: 'limited', active: false },
   ],
 }]
 
@@ -28,7 +29,7 @@ vi.mock('../../hooks/useApi', () => ({
   useAccounts: () => ({
     accounts,
     error: null,
-    quotas: { 'claude/me': null, 'claude/friend': friendUsage },
+    quotas: { 'claude/me': null, 'claude/friend': friendUsage, 'claude/limited': { ...friendUsage, error: { code: 'RATE_LIMIT', message: 'wait' } } },
     use: vi.fn(),
     save: vi.fn(),
   }),
@@ -45,6 +46,13 @@ describe('AccountList', () => {
     expect(within(row).getByText('Weekly', { exact: false }).nextSibling?.textContent).toBe('76%')
     expect(within(row).getByText('Fable', { exact: false }).nextSibling?.textContent).toBe('3%')
     expect(row.querySelectorAll('[data-window]')).toHaveLength(2)
+  })
+
+  it('marks the last known numbers, when a newer read failed', () => {
+    const { container } = render(<AccountList nowMs={NOW} onSwitched={() => {}} />)
+    const quota = (name: string) => container.querySelector(`[data-account="${name}"] [data-window]`)!.parentElement!
+    expect(quota('limited').title).toMatch(/^From .*: wait$/)
+    expect(quota('friend').title).toBe('')
   })
 
   it('shows a dash for an account whose quota is unavailable', () => {

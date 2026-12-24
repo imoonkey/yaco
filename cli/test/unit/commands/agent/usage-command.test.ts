@@ -121,6 +121,11 @@ describe("renderUsage", () => {
     expect(text).toContain("error [ENV]: codex CLI not found on PATH");
   });
 
+  it("prints the last numbers of a failed provider below its error", () => {
+    const text = renderUsage([{ ...CLAUDE, error: { code: ErrCode.RATE_LIMIT, message: "wait" } }], NOW);
+    expect(text).toMatch(/checked 2m ago\n  error \[RATE_LIMIT\]: wait\n.*session.*4%/);
+  });
+
   it("fills the meter in proportion to the percentage", () => {
     const meter = (percent: number): string => {
       const entry: ProviderUsage = {

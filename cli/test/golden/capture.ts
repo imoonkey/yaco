@@ -59,6 +59,7 @@ function walk(dir: string, base = dir): string[] {
 function durableState(sandbox: Sandbox, redact: (t: string) => string): Record<string, string> {
   const digests: Record<string, string> = {};
   for (const rel of walk(sandbox.yacoHome)) {
+    if (rel.startsWith("cache/compile/")) continue; // Differs for each Node version and build.
     const content = redact(readFileSync(join(sandbox.yacoHome, rel), "utf-8"));
     digests[rel] = createHash("sha256").update(content).digest("hex").slice(0, 16);
   }

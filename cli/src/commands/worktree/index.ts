@@ -29,7 +29,8 @@ Usage:
 Flags:
   --base <branch>     Base branch (default: main)
   --mode <pr|local>   Merge strategy (default: pr)
-  --force             cleanup: force-remove dirty worktree / unmerged branch
+  --force             cleanup: delete also a dirty worktree, an unmerged branch,
+                      ignored .env files, and the folder of a session
   --merged            cleanup: show delete or keep for each worktree, with the
                       reason. Merged = the base has all commits of the branch
   --yes               cleanup --merged: delete them (default: preview only)

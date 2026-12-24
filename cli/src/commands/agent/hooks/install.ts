@@ -5,6 +5,7 @@
  *  authored by the user (or other tools) are preserved; legacy multmux hooks
  *  are dropped on the way through.
  */
+import { CliError, ErrCode } from "../../../lib/core/errors.ts";
 import { ok, type Result } from "../../../lib/core/result.ts";
 import { dual } from "../../../lib/core/render.ts";
 import { ensureHooks } from "../../../lib/core/agent/lifecycle.ts";
@@ -23,6 +24,10 @@ export async function handleHooksInstall(
 ): Promise<Result<unknown>> {
   if (argv.some((arg) => arg === "--help" || arg === "-h")) {
     return ok({ help: HELP });
+  }
+  const unknown = argv.find((arg) => arg !== "--json");
+  if (unknown !== undefined) {
+    throw new CliError(ErrCode.USAGE, `unknown ${unknown.startsWith("-") ? "flag" : "argument"} for 'agent hooks install': ${unknown}`);
   }
   const installed: string[] = [];
   for (const provider of listProviders()) {

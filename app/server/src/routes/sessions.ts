@@ -1,9 +1,9 @@
 import { Hono, type Context } from 'hono'
-import { compress } from 'hono/compress'
 import { PENDING_SESSION_ID, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
 import { answerAgentSession, closeAgentSession, interruptAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, startAgentSession, YacoCommandError } from '../lib/agent'
 import { loadProjects } from '../lib/projects'
+import { computeProjectSessionCounts } from '../lib/session-counts'
 import { invalidateSummaryCache, resolveSessionSummaries } from '../lib/session-summary'
 import { captureSessionScreen, captureSessionText, closeShellSession, listShellSessions, startShellSession } from '../lib/terminal'
 import { findUpload } from '../lib/uploads'
@@ -159,6 +159,12 @@ app.post('/:handle/continue', requireJson, async (c) => {
   }
 })
 
+/** `{active, total}` for each project: all that the project list shows of the sessions. */
+app.get('/counts', async (c) => {
+  const [shellSessions, projects] = await Promise.all([listShellSessions(), loadProjects()])
+  return c.json(computeProjectSessionCounts([...await readAllSessionsFromStateFiles(projects), ...shellSessions]))
+})
+
 app.get('/history', async (c) => {
   const projectName = c.req.query('project')
   if (!projectName) return c.json({ error: 'project query param required' }, 400)
@@ -200,13 +206,10 @@ function parseChatCursor({ before = [], after = [], large = [] }: Record<string,
   return large.length > 0 ? { before: offset, large: true } : { before: offset }
 }
 
-/** A large page is about a megabyte of JSON, which a phone reads over a slow network. */
-const compressed = compress()
-
 /** One page of an agent session's chat, read from its provider log, and what the agent
  *  does right now. A read also keeps the watches on them alive, which signal what comes
  *  next. */
-app.get('/:handle/chat', (c, next) => (c.req.query('large') ? compressed(c, next) : next()), async (c) => {
+app.get('/:handle/chat', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
   const cursor = parseChatCursor(c.req.queries())
