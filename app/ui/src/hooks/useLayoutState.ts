@@ -390,7 +390,7 @@ function reconcileFocus(
 }
 
 /** Drop every map/MRU entry whose id the tree no longer has, keep the focused pane
- *  valid, and clamp `activeGroupId` to a live group (firstGroup fallback). Run after
+ *  valid, and clamp `activeGroupId` to a live group (that of the focused pane, else the first). Run after
  *  every transition that changes the tree. */
 function gcMaps(state: InstanceState): InstanceState {
   const tree = state.panelLayout.desktop
@@ -400,7 +400,8 @@ function gcMaps(state: InstanceState): InstanceState {
   const editorMru = filterLive(state.editorMru, editorIds)
   const terminalMru = filterLive(state.terminalMru, terminalIds)
   const focusedPane = reconcileFocus(state.focusedPane, state.panelLayout, editorIds, terminalIds, editorMru, terminalMru)
-  const activeGroupId = findGroup(tree, state.activeGroupId) ? state.activeGroupId : (firstCenterGroupId(centerOf(tree)) ?? '')
+  const activeGroupId = findGroup(tree, state.activeGroupId) ? state.activeGroupId
+    : groupOf(tree, focusedPane.instanceId) ?? firstCenterGroupId(centerOf(tree)) ?? ''
   if (
     terminalBindings === state.terminalBindings
     && editorMru === state.editorMru && terminalMru === state.terminalMru

@@ -256,6 +256,20 @@ describe('CLOSE_GROUP_TAB / empty-group invariant', () => {
     expect(s.focusedPane).toEqual({ kind: 'terminal', instanceId: 't2' })
   })
 
+  it('the end of the active group makes the group of the focused pane active, not an empty one before it', () => {
+    let s = makeState({
+      layout: twoGroups([{ instanceId: 't1', kind: 'terminal' }], [{ instanceId: 't2', kind: 'terminal' }]),
+      terminalBindings: { t1: 'a', t2: 'b' },
+    })
+    s = instanceReducer(s, { type: 'SET_ACTIVE_GROUP_TAB', groupId: 'group:1', instanceId: 't1' })
+    s = instanceReducer(s, { type: 'SPLIT_GROUP', fromGroupId: 'group:1', side: 'right', newGroupId: 'group:3', seed: true })
+    s = instanceReducer(s, { type: 'SET_ACTIVE_GROUP_TAB', groupId: 'group:2', instanceId: 't2' })
+    s = instanceReducer(s, { type: 'CLOSE_GROUP_TAB', groupId: 'group:2', instanceId: 't2' })
+    expect(tabsInGroup(s.panelLayout.desktop, 'group:1')).toEqual([])
+    expect(s.focusedPane.instanceId).toBe('t1')
+    expect(s.activeGroupId).toBe('group:3')
+  })
+
   it('an explicit CLOSE_GROUP removes an empty non-last group', () => {
     let s = makeState({ layout: twoGroups([editor('editor', 'a.ts')], []) })
     s = instanceReducer(s, { type: 'CLOSE_GROUP', groupId: 'group:2' })
