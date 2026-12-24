@@ -412,45 +412,67 @@ export interface TmuxProbe {
   /** true = alive, false = confirmed gone, null = uncertain (see checkSessionAlive). */
   alive(handle: string): boolean | null;
   agentPid(handle: string, preferredCommand?: string): number | null;
+  /** False when the agent surely works, so its screen needs no capture. */
+  mayAsk(handle: string): boolean;
 }
 
-/** Map every tmux session to its first pane pid in one call. An empty map means
+interface Pane {
+  pid: number;
+  /** Unix time in seconds. */
+  lastOutput: number;
+  title: string;
+}
+
+/** The first pane of every session, or of one, in one call. An empty map means
  *  no server (exit 1, as has-session reports it); null means uncertain. */
-function readPanePids(): Map<string, number> | null {
+function readPanes(handle?: string): Map<string, Pane> | null {
   try {
-    const output = execFileSync("tmux", ["list-panes", "-a", "-F", "#{session_name} #{pane_pid}"], {
+    const target = handle === undefined ? ["-a"] : ["-t", paneTargetValue(handle)];
+    // A session name has no colon.
+    const format = "#{session_name}:#{pane_pid}:#{window_activity}:#{pane_title}";
+    const output = execFileSync("tmux", ["list-panes", ...target, "-F", format], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
       timeout: EXEC_TIMEOUT_MS,
     });
-    const panePids = new Map<string, number>();
+    const panes = new Map<string, Pane>();
     for (const line of output.split("\n")) {
-      const sep = line.lastIndexOf(" ");
-      const pid = parseInt(line.slice(sep + 1), 10);
-      const name = line.slice(0, sep);
-      if (sep > 0 && !Number.isNaN(pid) && !panePids.has(name)) panePids.set(name, pid);
+      const [, name, pid, lastOutput, title] = /^([^:]+):(\d+):(\d*):(.*)$/.exec(line) ?? [];
+      if (name && !panes.has(name)) panes.set(name, { pid: Number(pid), lastOutput: Number(lastOutput), title: title! });
     }
-    return panePids;
+    return panes;
   } catch (e: unknown) {
     const status = typeof e === "object" && e !== null && "status" in e ? (e as { status: number }).status : null;
     return status === 1 ? new Map() : null;
   }
 }
 
+/** An agent that works draws its time each second. */
+const STILL_S = 5;
+/** Codex blinks its title while a dialog waits. */
+const ASKING_TITLE = "Action Required";
+
+const paneMayAsk = (pane: Pane | undefined): boolean =>
+  pane !== undefined && (Date.now() / 1000 - pane.lastOutput >= STILL_S || pane.title.includes(ASKING_TITLE));
+
+/** False when the agent surely works, so its screen needs no capture. */
+export const mayAsk = (handle: string): boolean => paneMayAsk(readPanes(handle)?.get(handle));
+
 /** Read tmux panes and the process table once, for a command that resolves
  *  many sessions. The cost is at most two spawns, whatever the session count;
  *  the process table is read only when a pane needs it. */
 export function snapshotTmuxProbe(): TmuxProbe {
-  const panePids = readPanePids();
+  const panes = readPanes();
   let processes: ProcessInfo[] | undefined;
   return {
-    alive: (handle) => (panePids ? panePids.has(handle) : null),
+    alive: (handle) => (panes ? panes.has(handle) : null),
     agentPid: (handle, preferredCommand) => {
-      const panePid = panePids?.get(handle);
+      const panePid = panes?.get(handle)?.pid;
       if (panePid === undefined) return null;
       processes ??= listProcesses();
       return agentPidUnderPane(processes, panePid, preferredCommand);
     },
+    mayAsk: (handle) => paneMayAsk(panes?.get(handle)),
   };
 }
 

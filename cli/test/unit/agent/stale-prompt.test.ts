@@ -20,7 +20,7 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => ({
 const screen = (path: string) => readFileSync(new URL(`../../fixtures/screens/${path}.ansi`, import.meta.url), "utf-8");
 const BOX = screen("box/claude-busy-wide");
 const DIALOG = screen("dialog/claude-perm-bash");
-const probe = { alive: () => true, agentPid: () => 1 };
+const probe = { alive: () => true, agentPid: () => 1, mayAsk: () => false };
 const STATE: SessionState = {
   handle: "worker", provider: "claude", sessionPath: "/tmp/stale", pid: 1, sessionId: "s", status: "blocked",
   blockReason: "permission", createdAt: "2026-12-23T00:00:00.000Z",

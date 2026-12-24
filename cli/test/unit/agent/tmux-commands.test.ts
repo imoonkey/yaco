@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleAgent } from "../../../src/commands/agent/index.ts";
-import { capturePane, createSession } from "../../../src/lib/core/agent/tmux.ts";
+import { capturePane, createSession, mayAsk, snapshotTmuxProbe } from "../../../src/lib/core/agent/tmux.ts";
 
 const ORIGINAL_PATH = process.env.PATH;
 let root: string;
@@ -40,6 +40,18 @@ describe("createSession", () => {
     expect(() => createSession("h", `'${"x".repeat(200_000)}'`, root)).toThrow(/^tmux takes a command of at most 16 KB/);
     fakeTmux('if [ "$1" = new-session ]; then echo "duplicate session: h" >&2; exit 1; fi');
     expect(() => createSession("h", "secret-prompt", root)).toThrow(/^tmux could not create the session: duplicate session: h$/);
+  });
+});
+
+describe("mayAsk", () => {
+  it.each([
+    ["a screen that moved now", 0, "h", false],
+    ["a still screen", 60, "h", true],
+    ["a title that blinks", 0, "[ ! ] Action Required | a:b", true],
+  ])("%s", (_, quietS, title, expected) => {
+    fakeTmux(`echo "h:42:${Math.floor(Date.now() / 1000) - quietS}:${title}"`);
+    expect([mayAsk("h"), snapshotTmuxProbe().mayAsk("h"), snapshotTmuxProbe().mayAsk("other")]).toEqual([expected, expected, false]);
+    expect(snapshotTmuxProbe().alive("h")).toBe(true);
   });
 });
 

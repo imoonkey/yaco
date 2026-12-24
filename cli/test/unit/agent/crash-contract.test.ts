@@ -101,7 +101,7 @@ describe("markCrashed", () => {
 });
 
 describe("crashed tombstone is dead-but-retained (resolve/reconcile)", () => {
-  const tmuxGone: TmuxProbe = { alive: () => false, agentPid: () => null };
+  const tmuxGone: TmuxProbe = { alive: () => false, agentPid: () => null, mayAsk: () => false };
 
   it("resolveSession returns a crashed tombstone even with tmux dead + dead pid", async () => {
     writeState(makeState("h", { status: "crashed", exitCode: 7, statusEnteredAt: CREATED_AT }));

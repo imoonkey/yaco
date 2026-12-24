@@ -50,7 +50,7 @@ stateDiagram-v2
         corrections are written:
         • status === crashed → dead-but-retained (never GC'd,
           never reclaimed by start; only kill clears it)
-        • processing + mtime > 15 s → transcript, then capturePane
+        • processing + mtime > 15 s → dialog on a still screen, transcript, then capturePane
         • starting + mtime > 5 min → capturePane
         • pid/sessionId backfilled from live process/provider metadata
         • SessionEnd hook → idle (no file delete,
