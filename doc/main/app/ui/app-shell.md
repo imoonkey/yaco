@@ -97,3 +97,9 @@ The app is installable as an iPhone home-screen web app:
 The bottom area applies `padding-bottom: var(--safe-area-bottom)` to lift content above the iPhone home indicator / system gesture zone. The CSS variable `--safe-area-bottom` is defined in `ui/src/index.css` via `env(safe-area-inset-bottom)`.
 
 For installed/mobile use, `npm run start:app` builds the UI and has the Hono server serve everything from one origin on `:3001`.
+
+## An old page, and an error while drawing
+
+- **A deploy removes the files of the old build.** A page from before it fails when it first needs a file that loads later, for example the terminal. `lib/staleBuild.ts` then loads the page again, one time in 10 s, and the page has the new build. The view and the drafts are in the storage of the browser, so they stay.
+- **Any other error while drawing** shows a message and a Reload button (`AppErrorBoundary`). Without it React removes the whole app and the page is blank.
+- Tests: `ui/tests/e2e/stale-page.spec.ts`.

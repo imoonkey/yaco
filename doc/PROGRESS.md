@@ -1,3 +1,8 @@
+## 2026-12-24: No blank page after a deploy
+
+- **Fix:** a page that was open during a deploy went blank at the first switch from Chat to Terminal: the file of the terminal had a new name, and the error removed the app. The page now loads itself again and opens the terminal; the draft stays.
+- Any other error while drawing shows a message with Reload.
+
 ## 2026-12-24: The status bar of Chat is that of the terminal
 
 - The grey row below the composer is now a bar in the words and colors of the Claude CLI: folder and git branch, model and effort, context left, permission mode, and the shells, monitors and subagents that run in the background. A narrow pane and a phone have two rows, and each row says less when it has no room, in place of a cut word.
