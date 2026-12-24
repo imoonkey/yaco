@@ -102,7 +102,7 @@ describe('GET /:handle/chat', () => {
     expect(older).toMatchObject({ start: 0, end: second, items: [{ text: 'one' }] })
 
     const poll = await (await sessionRoutes.request(`/reader/chat?after=${page.end}`)).json()
-    expect(poll).toEqual({ logId: 'id-reader', items: [], start: page.end, end: page.end, context: { place: null, background: null }, live: null })
+    expect(poll).toEqual({ logId: 'id-reader', items: [], start: page.end, end: page.end, context: { process: new Date(0).toISOString(), place: null, background: null }, live: null })
   })
 
   it('a read makes the next change of the log signal its session', async () => {

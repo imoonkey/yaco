@@ -83,21 +83,23 @@ One small file for each call that runs, written by the same hooks (`live-store.t
 ### Background work
 
 ```
-${YACO_HOME:-~/.yaco}/running/<handle>/background.json    { createdAt, logId, tasks: [{ id, kind, since }] }
+${YACO_HOME:-~/.yaco}/running/<handle>/background.json    { createdAt, logId, isComplete, tasks: [{ id, kind, since: { size, time } }] }
 ```
 
-The shells, monitors and subagents that Claude runs in the background. The hooks tell what starts, and the log tells what ends. So the hooks keep a list (`background-store.ts`), and a reader takes from it what has its end in the log (`readBackground`, `background.ts`). `since` is the size of the log and the time when the task was known to run. The reader looks from 512 KB before that size, because a hook runs a moment after its event; for an agent, which can end more than once, the time says whether an end is the last one.
+The shells, monitors and subagents that Claude runs in the background. The hooks tell what starts, and the log tells what ends. So the hooks keep a list (`background-store.ts`), and a reader takes from it what has its end in the log (`readBackground`, `background.ts`). `since` is the size of the log and the time when the task was known to run. The reader looks from 2 MB before that size, because a hook runs a moment after its event; for an agent, which can end more than once, the time says whether an end is the last one.
 
 | Event | Action |
 |---|---|
 | `SessionStart` (`startup`, `resume`) of a new process | an empty list |
+| `SessionStart` with a new log (`/clear`) | a list that is not complete: it collects what starts, and the next `Stop` completes it |
 | `PostToolUse` | add the task that `tool_response` names: `Bash` (`backgroundTaskId`, also after Ctrl+B), `Monitor` (`taskId`), `Agent` (`agentId`, `isAsync`), `SendMessage` (`resumedAgentId`). This includes the shell of a subagent, which the main log does not have. `TaskStop` removes one: the log has no end for it |
-| `Stop` | `background_tasks` replaces the list. A task that another hook changed during the pause of the `Stop` stays as it is. A late `Stop` changes nothing |
+| `Stop` | `background_tasks` replaces the list. A task that another hook changed during the pause of the `Stop` stays as it is. For an agent its time is 2 s earlier, because the agent can end before the hook runs |
 | `PreToolUse` of a known subagent | it runs again: one that ended to wait for its own shell wakes with no other sign |
+| an event of a turn that is over | nothing: the `Stop` of that turn has told all |
 
-The end is an enqueued `<task-notification>` with the id and a `<status>` (`completed`, `failed`, `killed`, `stopped`), or with the event `[Monitor expired after …`. Claude logs it at once, also during a turn and when the user stops the task.
+The end is an enqueued `<task-notification>` with the id and a `<status>` (`completed`, `failed`, `killed`, `stopped`), or with the event `[Monitor expired after <time> with <n> events delivered`. Claude logs it at once, also during a turn and when the user stops the task.
 
-- **It is not known, and the reader gives null,** when the file is of another process (`createdAt`) or another log (`logId`), when more than 4 MB were logged since, or when the file cannot be read. A `/clear` keeps the tasks and starts a new log, so they are known again after the next `Stop`.
+- **It is not known, and the reader gives null,** when the file is of another process (`createdAt`) or another log (`logId`), when the list is not complete, when more than 4 MB were logged since, or when the file cannot be read.
 - A subagent that ended stays in the list, 50 at most, because it can wake up. The next `Stop` sets its `since` to null. Its first event is the next tool call: until then it is not counted.
 - Not counted: workflows, teammates, cloud sessions, MCP tasks and timers. Codex tells nothing of its background terminals to its hooks, and logs a command only at its end.
 - It is written under the state lock and is no part of the state file, for the same reasons as the running tools. It has no command or output of a task.

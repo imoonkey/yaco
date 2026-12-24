@@ -53,6 +53,8 @@ export interface ChatPage {
 /** The state of the session, as far as a page says something about it. The newest page says
  *  all that is known. */
 export interface SessionContext {
+  /** Names the process of the agent. */
+  process?: string
   model?: string
   effort?: string | null
   /** Null after a compact, until the next answer. */
@@ -132,7 +134,9 @@ export function mergeNewer(held: Transcript | null, page: ChatPage): Transcript 
     return { ...page, epoch: (held?.epoch ?? 0) + 1 }
   }
   // The branch and the background work change without a new record.
-  const merged = { ...held.context, ...page.context }
+  // Another process, after a resume, has a mode of its own.
+  const inherited = page.context.process === held.context.process ? held.context : { ...held.context, mode: null }
+  const merged = { ...inherited, ...page.context }
   const context = JSON.stringify(merged) === JSON.stringify(held.context) ? held.context : merged
   if (page.end === held.end) return context === held.context ? held : { ...held, context }
   return { ...held, items: [...held.items, ...page.items], end: page.end, context }

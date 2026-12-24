@@ -339,8 +339,8 @@ export async function runHookEventForSession(
     if (isStop && call !== null && call !== lastCall) return null;
     const next = nextState(state, eventName, input, sessionAlive);
     trackLive(state, "running tools", () => trackTools(state, eventName as HookEvent, input));
-    // A late Stop tells what ran in its own turn, not what runs now.
-    if (moment && !(isStop && isLate(state, eventName as HookEvent, turnOf(input)))) {
+    // An old Stop does not tell what runs now, and the Stop of a turn has told what began in it.
+    if (moment && !isLate(state, eventName as HookEvent, turnOf(input))) {
       const at = moment;
       trackLive(state, "background work", () => applyBackgroundEvent(state, eventName as HookEvent, input, at));
     }

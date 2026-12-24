@@ -159,7 +159,7 @@ the message read reaches `output.ts` for provider log paths. The tailer is now
 - **`core/agent/transcript`** publishes one verb, `readChatPage`, and the shape of
   its cursor, page and items. It also reads the Claude settings, for the size of the
   context window, the `HEAD` of the checkout where the agent works, and the list of its
-  background work, with at most 4 MB of the log since that list was written. A poll also
+  background work, with at most 6 MB of the log around and after the time of that list. A poll also
   looks back for the working folder: 0.7 ms at p50, 22 ms at most over 36 live sessions. The record parsers (`providers/transcript-items.ts`)
   stay module exports. The read pages by byte offset, so its cost follows the page
   and not the log: at most 8 MB scanned, or one larger record, for the page and the look

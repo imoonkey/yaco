@@ -63,6 +63,8 @@ export interface ChatPage {
 }
 
 export interface PageContext extends Omit<SessionContext, "cwd"> {
+  /** Names the process of the agent: another one has a mode of its own. Absent as `place`. */
+  process?: string;
   /** Where the agent works, as it is at the read. Null when the log does not say it near its
    *  end; absent on an older page. */
   place?: SessionPlace | null;
@@ -290,10 +292,11 @@ async function pageContext(
   // The log goes on after a resume, but that process began in the folder of the session.
   const isResumed = folder !== undefined && Date.parse(folder.ts) < Date.parse(session.createdAt);
   return {
-    ...(isResumed && { mode: null }),
     ...known,
+    process: session.createdAt,
     place: folder ? await readPlace(isResumed ? session.sessionPath : folder.path) : null,
-    background: await readBackground(session, log.id, log.size, (from) => readBytes(log.file, from, log.size)),
+    // It is only shown: no failure of it may hold back the chat.
+    background: await readBackground(session, log.id, log.size, (from) => readBytes(log.file, from, log.size)).catch(() => null),
   };
 }
 

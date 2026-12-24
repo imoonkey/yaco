@@ -151,7 +151,7 @@ describe("pages", () => {
   }
   /** Without the background work: `background.test.ts` has that. */
   const contextOf = async (...args: Parameters<typeof pageOf>) => {
-    const { background, place, ...context } = (await pageOf(...args)).context;
+    const { background, place, process: _process, ...context } = (await pageOf(...args)).context;
     return { ...context, ...(place && { place }) };
   };
 
@@ -305,7 +305,9 @@ describe("pages", () => {
     const log = text([claudeMode("plan"), old]);
     const resumed = { mode: null, place: { path: CWD, branch: null } };
     expect(await contextOf("claude", log)).toEqual(resumed);
-    expect(await contextOf("claude", log, { after: log.length })).toEqual(resumed);
+    // A poll names the process, and the caller drops the mode of another one.
+    const poll = (await pageOf("claude", log, { after: log.length })).context;
+    expect(poll).toEqual({ process: "2026-12-20T00:00:00Z", place: resumed.place, background: null });
     // A record of the new process that names no mode, and a mode that has no time.
     expect((await contextOf("claude", log + text([{ ...compactBoundary, cwd: "/work/a", timestamp }]))).mode).toBeNull();
     expect((await contextOf("claude", text([old, claudeMode("plan"), { ...compactBoundary, timestamp }]))).mode).toBeNull();

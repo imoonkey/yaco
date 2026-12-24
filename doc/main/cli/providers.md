@@ -554,7 +554,7 @@ or interrupted one is not in the transcript.
 
 ### Session state
 
-Each page has `context: { model?, effort?, tokens?, mode?, place?, background? }`: what its
+Each page has `context: { model?, effort?, tokens?, mode?, place?, background?, process? }`: what its
 records change, the newest last. An absent field did not change. The rules are in
 `providers/session-context.ts`.
 
@@ -563,8 +563,9 @@ records change, the newest last. An absent field did not change. The rules are i
 - `mode` is `{ text, tone }` with the words of the TUI. It is null for the default mode, and
   after a resume until the first prompt.
 - `place` is `{ path, branch }`, and `background` is a count for each kind. Each is null when
-  it is not known. Both are as they are at the read, so the newest page and each poll have
-  them, and an older page has not.
+  it is not known. `process` names the process of the agent: a caller that holds a page of
+  another one drops its `mode`. These are as they are at the read, so the newest page and
+  each poll have them, and an older page has not.
 
 | | Claude | Codex |
 |---|---|---|

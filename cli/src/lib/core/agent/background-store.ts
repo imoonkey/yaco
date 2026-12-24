@@ -27,14 +27,16 @@ export interface BackgroundMoment {
   held: BackgroundFile | null;
 }
 
-/** From an event to the start of its hook, in ms. */
-const HOOK_DELAY_MS = 100;
+/** From a `Stop` to the start of its hook, in ms, with a large margin. An agent that its
+ *  payload names can end in between. One that ended just before, and runs again, is missing
+ *  until its next tool call. */
+const STOP_DELAY_MS = 2000;
 
 /** Take it at once. `startedAt` is when the hook began. */
 export function backgroundMoment(state: SessionState, transcriptPath: string, startedAt = performance.timeOrigin): BackgroundMoment {
   return {
     logId: basename(transcriptPath, ".jsonl"),
-    now: { size: statSync(transcriptPath, { throwIfNoEntry: false })?.size ?? 0, time: startedAt - HOOK_DELAY_MS },
+    now: { size: statSync(transcriptPath, { throwIfNoEntry: false })?.size ?? 0, time: startedAt },
     held: readHeld(state),
   };
 }
@@ -80,10 +82,11 @@ const endTask = (task: BackgroundTask): BackgroundTask[] => (task.kind === "agen
 function replaceTasks(before: BackgroundTask[], held: BackgroundTask[], payload: unknown[], now: LogMoment): BackgroundTask[] {
   const text = (tasks: BackgroundTask[], id: string) => JSON.stringify(tasks.find((task) => task.id === id));
   const isNewer = (id: string) => text(before, id) !== text(held, id);
+  const since = { ...now, time: now.time - STOP_DELAY_MS };
   const running = payload.flatMap((entry): BackgroundTask[] => {
     const { id, type } = (entry ?? {}) as { id?: unknown; type?: unknown };
     const kind = KINDS.get(type);
-    return kind && isId(id) && !isNewer(id) ? [{ id, kind, since: now }] : [];
+    return kind && isId(id) && !isNewer(id) ? [{ id, kind, since }] : [];
   });
   const others = held.filter(({ id }) => !running.some((task) => task.id === id));
   return [...others.flatMap((task) => (isNewer(task.id) ? [task] : endTask(task))), ...running];
@@ -104,32 +107,29 @@ function nextTasks(held: BackgroundTask[], event: HookEvent, input: BackgroundEv
   return held.flatMap((task) => (task.id === response.task_id ? endTask(task) : [task]));
 }
 
-/** The agents of the log before a `/clear`: they can still wake up. */
-const agentsOf = (file: BackgroundFile | null): BackgroundTask[] => (file?.tasks ?? []).flatMap(endTask);
-
-function tasksAfter(state: SessionState, event: HookEvent, input: BackgroundEvent, moment: BackgroundMoment): BackgroundTask[] | null {
-  const { logId, now } = moment;
+function nextFile(state: SessionState, event: HookEvent, input: BackgroundEvent, { logId, now, held: before }: BackgroundMoment): Omit<BackgroundFile, "createdAt"> | null {
   const file = readHeld(state);
   if (event === "SessionStart") {
-    const isNewProcess = file === null && (input.source === "startup" || input.source === "resume");
-    return isNewProcess ? [] : null;
+    // A new process has no tasks. A `/clear` keeps them, and its agents can still wake up.
+    if (!file) return input.source === "startup" || input.source === "resume" ? { logId, isComplete: true, tasks: [] } : null;
+    return file.logId === logId ? null : { logId, isComplete: false, tasks: file.tasks.flatMap(endTask) };
   }
-  const ofLog = (held: BackgroundFile | null) => (held?.logId === logId ? held.tasks : null);
+  const tasksOf = (held: BackgroundFile | null) => (held?.logId === logId ? held.tasks : []);
   if (event === "Stop" || event === "StopFailure") {
     if (!Array.isArray(input.background_tasks)) return null;
-    return replaceTasks(ofLog(moment.held) ?? agentsOf(moment.held), ofLog(file) ?? agentsOf(file), input.background_tasks, now);
+    return { logId, isComplete: true, tasks: replaceTasks(tasksOf(before), tasksOf(file), input.background_tasks, now) };
   }
-  const held = ofLog(file);
-  return held && nextTasks(held, event, input, now);
+  if (file?.logId !== logId) return null;
+  const tasks = nextTasks(file.tasks, event, input, now);
+  return tasks && { ...file, tasks };
 }
 
-/** Keep the list in step with the hooks. A new process has no tasks. A `/clear` keeps them
- *  and starts a new log, for which the next `Stop` tells them again. */
+/** Keep the list in step with the hooks. */
 export function applyBackgroundEvent(state: SessionState, event: HookEvent, input: BackgroundEvent, moment: BackgroundMoment): void {
-  const tasks = tasksAfter(state, event, input, moment);
-  if (!tasks) return;
-  const forgotten = new Set(tasks.filter(isEndedAgent).slice(0, -MAX_ENDED));
-  const next: BackgroundFile = { createdAt: state.createdAt, logId: moment.logId, tasks: tasks.filter((task) => !forgotten.has(task)) };
+  const file = nextFile(state, event, input, moment);
+  if (!file) return;
+  const forgotten = new Set(file.tasks.filter(isEndedAgent).slice(0, -MAX_ENDED));
+  const next: BackgroundFile = { ...file, createdAt: state.createdAt, tasks: file.tasks.filter((task) => !forgotten.has(task)) };
   const path = backgroundPath(state.handle);
   mkdirSync(runningToolsDir(state.handle), { recursive: true, mode: 0o700 });
   writeFileSync(`${path}.tmp`, JSON.stringify(next), { mode: 0o600 });

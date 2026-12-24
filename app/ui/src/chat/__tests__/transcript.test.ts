@@ -99,6 +99,14 @@ describe('page merge', () => {
     expect(next).toEqual({ ...known, context: { place: { path: '/a', branch: 'two' } } })
     expect(next.items).toBe(known.items)
   })
+  it('does not take the mode of another process, and keeps the rest', () => {
+    const mode = { text: 'plan mode on', tone: 'plan' as const }
+    const known = { ...now, context: { process: 'one', model: 'm', mode } }
+    const poll = (process: string) => mergeNewer(known, { ...page(200, 200, []), context: { process } })
+    expect(poll('one').context.mode).toEqual(mode)
+    expect(poll('two').context).toEqual({ process: 'two', model: 'm', mode: null })
+    expect(mergeNewer(poll('two'), { ...page(200, 200, []), context: { process: 'two' } }).context.mode).toBeNull()
+  })
   it('puts an older page in front', () => {
     expect(mergeOlder(now, page(20, 100, [user(20)]))).toEqual(held(20, 200, [user(20), user(100)]))
   })

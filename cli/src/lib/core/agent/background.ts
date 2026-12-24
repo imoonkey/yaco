@@ -31,6 +31,8 @@ export interface LogMoment {
 export interface BackgroundFile {
   createdAt: string;
   logId: string;
+  /** False after a `/clear`: the tasks from before it run on, and the next `Stop` names them. */
+  isComplete: boolean;
   tasks: BackgroundTask[];
 }
 
@@ -40,20 +42,21 @@ export type BackgroundCount = Partial<Record<BackgroundKind, number>>;
 export const BACKGROUND_FILE = "background.json";
 export const backgroundPath = (handle: string): string => join(runningToolsDir(handle), BACKGROUND_FILE);
 
-/** A hook runs a moment after its event, so an end can be in the log before `since.size`. */
-const SLACK_BYTES = 512 * 1024;
+/** A hook runs a moment after its event, so an end can be in the log before `since.size`,
+ *  and large records after it. */
+const SLACK_BYTES = 2 * 1024 * 1024;
 
 /** An id is used once, so any end of it is the end. Only an agent runs and ends more than
  *  once under one id: an end from before it was known to run is not its last. */
 const endsTask = ({ kind, since }: RunningTask, endedAt: number): boolean => kind !== "agent" || endedAt >= since.time;
 
-/** One turn, as a rule: each `Stop` gives a new list. */
-const MAX_BYTES = 4 * 1024 * 1024;
+/** The slack and one turn, as a rule: each `Stop` gives a new list. */
+const MAX_BYTES = 6 * 1024 * 1024;
 
 const ENQUEUED = Buffer.from('"type":"queue-operation"');
 const NEWLINE = 0x0a;
 const ENDED = /<status>(completed|failed|killed|stopped)<\/status>/;
-const EXPIRED = /<event>\[Monitor expired after \d/;
+const EXPIRED = /<event>\[Monitor expired after (?:\d+[dhms] )+with (?:no|\d+) events? delivered/;
 /** What a monitor printed: any text. */
 const EVENT = /<event>[\s\S]*<\/event>/;
 
@@ -85,12 +88,19 @@ function endsIn(log: Buffer): Map<string, number> {
   return ends;
 }
 
+const isCount = (n: unknown): boolean => Number.isSafeInteger(n) && (n as number) >= 0;
+
+function isTask(task: BackgroundTask | null): boolean {
+  if (typeof task?.id !== "string" || !["shell", "monitor", "agent"].includes(task.kind)) return false;
+  return task.since === null || (isCount(task.since?.size) && Number.isFinite(task.since.time));
+}
+
 /** The list of this process, or null when there is none that can be read: then the next
  *  `Stop` writes a new one. */
 export function parseBackgroundFile(json: string, createdAt: string): BackgroundFile | null {
   try {
     const file = JSON.parse(json) as BackgroundFile;
-    return file.createdAt === createdAt && Array.isArray(file.tasks) ? file : null;
+    return file.createdAt === createdAt && Array.isArray(file.tasks) && file.tasks.every(isTask) ? file : null;
   } catch {
     return null;
   }
@@ -104,10 +114,9 @@ export async function readBackground(
   size: number,
   readLog: (from: number) => Promise<Buffer>,
 ): Promise<BackgroundCount | null> {
-  // It is only shown: a file that cannot be read must not hold back the chat.
   const json = await readFile(backgroundPath(handle), "utf-8").catch(() => "");
   const file = parseBackgroundFile(json, createdAt);
-  if (file?.logId !== logId) return null;
+  if (file?.logId !== logId || !file.isComplete) return null;
   const tasks = file.tasks.filter((task): task is RunningTask => task.since !== null);
   if (tasks.length === 0) return {};
   const from = Math.max(0, Math.min(...tasks.map(({ since }) => since.size)) - SLACK_BYTES);

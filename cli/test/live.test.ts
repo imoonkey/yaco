@@ -58,6 +58,7 @@ describe("background work", () => {
     await stopWith("A");
     expect(await count()).toEqual({ shell: 3 });
     await stopWith("B");
+    await start("B", "b4");
     expect(await count()).toEqual({});
   });
 

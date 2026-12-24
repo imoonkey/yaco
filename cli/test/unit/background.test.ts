@@ -80,7 +80,9 @@ describe("background work", () => {
     enqueue("m1", "<summary>Monitor event</summary>\n<event>tick</event>");
     enqueue("m1", "<summary>Monitor event</summary>\n<event>the build <status>completed</status></event>");
     expect(await count()).toEqual({ monitor: 1 });
-    enqueue("m1", "<event>[Monitor expired after 6s with no events delivered.]</event>");
+    enqueue("m1", "<event>[Monitor expired after 6 builds] still running</event>");
+    expect(await count()).toEqual({ monitor: 1 });
+    enqueue("m1", "<event>[Monitor expired after 6s with no events delivered. Re-arm it if you still need the watch.]</event>");
     expect(await count()).toEqual({});
   });
 
@@ -120,7 +122,7 @@ describe("background work", () => {
   it("a shell that ends before its hook runs is seen, also behind a large record", async () => {
     start();
     end("b1");
-    noise(300_000);
+    noise(600_000);
     shell("b1");
     expect(await count()).toEqual({});
   });
@@ -131,9 +133,10 @@ describe("background work", () => {
     shell("b1");
     const stopAt = clock + 1000;
     const enqueueAt = (id: string) => { clock = stopAt + 50 - 1000; end(id); };
+    const hookAt = stopAt + 700;
     enqueueAt("a1");
     enqueueAt("b1");
-    hook("Stop", { background_tasks: [{ id: "a1", type: "subagent" }, { id: "b1", type: "shell" }] }, backgroundMoment(session, log, stopAt + 80));
+    hook("Stop", { background_tasks: [{ id: "a1", type: "subagent" }, { id: "b1", type: "shell" }] }, backgroundMoment(session, log, hookAt));
     expect(await count()).toEqual({});
   });
 
@@ -147,7 +150,7 @@ describe("background work", () => {
     expect(await count()).toEqual({ agent: 1 });
   });
 
-  it.each(["{", "null", '{"createdAt":"2026-12-24T00:00:00Z","logId":"log-1"}'])("a file with %s is not known, and the next Stop writes a new one", async (json) => {
+  it.each(["{", "null", '{"createdAt":"2026-12-24T00:00:00Z","logId":"log-1","isComplete":true,"tasks":[null]}', '{"createdAt":"2026-12-24T00:00:00Z","logId":"log-1","isComplete":true,"tasks":[{"id":"b1","kind":"shell","since":{"size":-1,"time":1}}]}', '{"createdAt":"2026-12-24T00:00:00Z","logId":"log-1"}'])("a file with %s is not known, and the next Stop writes a new one", async (json) => {
     mkdirSync(join(dir, "running", "demo"), { recursive: true });
     writeFileSync(backgroundPath("demo"), json);
     expect(await count()).toBeNull();
@@ -206,16 +209,18 @@ describe("background work", () => {
     hook("PostToolUse", { tool_name: "Bash", tool_response: { backgroundTaskId: "b2" } }, moment(next));
     const read = () => readBackground(session, "log-2", 0, async () => Buffer.alloc(0));
     expect(await read()).toBeNull();
-    hook("Stop", { background_tasks: [{ id: "b1", type: "shell" }, { id: "b2", type: "shell" }] }, moment(next));
-    expect(await read()).toEqual({ shell: 2 });
+    const atStop = moment(next);
+    hook("PostToolUse", { tool_name: "Bash", tool_response: { backgroundTaskId: "b3" } }, moment(next));
+    hook("Stop", { background_tasks: [{ id: "b1", type: "shell" }, { id: "b2", type: "shell" }] }, atStop);
+    expect(await read()).toEqual({ shell: 3 });
     hook("PreToolUse", { agent_id: "a1", tool_name: "Bash" }, moment(next));
-    expect(await read()).toEqual({ shell: 2, agent: 1 });
+    expect(await read()).toEqual({ shell: 3, agent: 1 });
   });
 
   it("reads one turn of the log, and is not known when that is too long", async () => {
     start();
     shell("b1");
-    noise(3 * 1024 * 1024);
+    noise(5 * 1024 * 1024);
     expect(await count()).toEqual({ shell: 1 });
     noise(1024 * 1024);
     expect(await count()).toBeNull();
