@@ -510,6 +510,22 @@ describe('entries and bytes that are no text file', () => {
   })
 })
 
+describe('GET /:project/raw SVG', () => {
+  beforeEach(async () => {
+    testProjectPath = await mkdtemp(join(tmpdir(), 'raw-svg-'))
+  })
+  afterEach(async () => {
+    await rm(testProjectPath, { recursive: true, force: true })
+  })
+
+  it('is sandboxed, because an SVG that opens as a page can run scripts', async () => {
+    await writeFile(join(testProjectPath, 'a.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
+    const res = await fileRoutes.request('/test-project/raw?path=a.svg')
+    expect(res.headers.get('content-type')).toBe('image/svg+xml')
+    expect(res.headers.get('content-security-policy')).toBe('sandbox')
+  })
+})
+
 describe('GET /:project/raw video', () => {
   beforeEach(async () => {
     testProjectPath = await mkdtemp(join(tmpdir(), 'workflow-test-'))

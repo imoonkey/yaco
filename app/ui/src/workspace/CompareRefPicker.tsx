@@ -7,9 +7,10 @@ interface CompareRefPickerProps {
   compare: string
   onChange: (base: string, compare: string) => void
   projectName: string
+  worktree: string | null | undefined
 }
 
-export function CompareRefPicker({ base, compare, onChange, projectName }: CompareRefPickerProps) {
+export function CompareRefPicker({ base, compare, onChange, projectName, worktree }: CompareRefPickerProps) {
   const [openRow, setOpenRow] = useState<'base' | 'compare' | null>(null)
   const [swapKey, setSwapKey] = useState(0)
   const baseRef = useRef<HTMLDivElement>(null)
@@ -108,6 +109,7 @@ export function CompareRefPicker({ base, compare, onChange, projectName }: Compa
         open={openRow === 'base'}
         anchorRef={baseRef}
         projectName={projectName}
+        worktree={worktree}
         onSelect={ref => onChange(ref, compare)}
         onClose={() => setOpenRow(null)}
       />
@@ -115,6 +117,7 @@ export function CompareRefPicker({ base, compare, onChange, projectName }: Compa
         open={openRow === 'compare'}
         anchorRef={compareRef}
         projectName={projectName}
+        worktree={worktree}
         onSelect={ref => onChange(base, ref)}
         onClose={() => setOpenRow(null)}
       />

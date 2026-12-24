@@ -27,7 +27,7 @@ function git(cwd: string, args: string[]): Promise<GitOutput> {
       // Always return whatever stdout was captured. Some commands (e.g.
       // `git diff --no-index`) exit with code 1 to signal "differences
       // found" — that is success, not failure, and stdout is the diff.
-      const code = err && 'code' in err ? err.code : undefined
+      const code = err?.code ?? undefined
       resolve({ stdout: (stdout as unknown as string) ?? '', ok: !err, code })
     })
   })

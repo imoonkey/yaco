@@ -458,9 +458,8 @@ export function createRouter(store: BindingStore) {
 
     try {
       await sendToSession(active.session, text)
-    } catch {
-      await store.removeSession(ctx.conversationId, active.session)
-      await onReply(textReply(`session '${active.session}' is no longer running — run /sessions to choose another`))
+    } catch (err) {
+      await onReply(textReply(`send failed: ${err instanceof Error ? err.message : String(err)}`))
       return
     }
 

@@ -49,7 +49,8 @@ export function createBindingStore(scope: string) {
   }
 
   function persist(): Promise<void> {
-    writeChain = writeChain.then(async () => {
+    // The caller of a failed write gets its error; the next write still runs.
+    writeChain = writeChain.catch(() => {}).then(async () => {
       if (!cache) return
       await ensureDir()
       await writeFile(stateFile, JSON.stringify(cache, null, 2), 'utf-8')
