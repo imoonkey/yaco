@@ -18,7 +18,9 @@ import {
   mkdirSync,
   readlinkSync,
   realpathSync,
+  rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
@@ -61,6 +63,7 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
     const resolvedDir = realpathSync(worktreeDir);
     if (isWorktreeRegistered(repoRoot, resolvedDir)) {
       provisionPlanStore(repoRoot, worktreeDir);
+      if (existsSync(provisionMarker(worktreeDir))) runProvisionHook(repoRoot, worktreeDir);
       return { slug, branch, path: worktreeDir, base, reused: true };
     }
     throw new CliError(
@@ -163,8 +166,18 @@ function assertPhysicallyContained(owner: string, candidate: string, label: stri
   }
 }
 
+/** The file that says the provision hook of this worktree did not succeed yet. It is
+ *  in the git folder of the worktree, so git deletes it with the worktree. */
+function provisionMarker(worktreeDir: string): string {
+  const r = runGit(["rev-parse", "--absolute-git-dir"], worktreeDir);
+  if (r.status !== 0) {
+    throw new CliError(ErrCode.IO, `could not find the git folder of ${worktreeDir}: ${r.stderr.trim()}`);
+  }
+  return join(r.stdout.trim(), "yaco-provision-pending");
+}
+
 /** Run `<repoRoot>/scripts/worktree-provision.sh` (if present + executable)
- *  after a fresh `git worktree add`. The script receives the new worktree
+ *  after a fresh `git worktree add`, and again on a reuse until it succeeds. The script receives the new worktree
  *  path as $1 and runs with cwd = worktree path so it can install deps or
  *  seed config relative to the new worktree.
  *
@@ -179,6 +192,8 @@ function runProvisionHook(repoRoot: string, worktreeDir: string): void {
   } catch {
     return;
   }
+  const marker = provisionMarker(worktreeDir);
+  writeFileSync(marker, "");
   const r = spawnSync(provision, [worktreeDir], {
     cwd: worktreeDir,
     encoding: "utf-8",
@@ -190,4 +205,5 @@ function runProvisionHook(repoRoot: string, worktreeDir: string): void {
       `worktree-provision.sh failed (exit ${r.status}): ${(r.stderr ?? "").trim() || (r.stdout ?? "").trim() || "no output"}`,
     );
   }
+  rmSync(marker, { force: true });
 }

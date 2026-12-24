@@ -15,6 +15,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";import { tmpdir } from "node:os";
@@ -393,6 +394,19 @@ describe("yaco worktree cleanup", () => {
     expect(git(repo, "rev-parse", "--verify", "task/rm-me").status).not.toBe(0);
   });
 
+  it("refuses commits on a detached HEAD that no branch has, without --force", () => {
+    expect(runYaco(repo, ["worktree", "create", "detached", "--json"]).status).toBe(0);
+    const wt = join(repo, ".yaco", "worktrees", "detached");
+    expect(git(wt, "checkout", "--detach").status).toBe(0);
+    expect(git(wt, "commit", "--allow-empty", "-m", "only copy").status).toBe(0);
+
+    const r = runYaco(repo, ["worktree", "cleanup", "detached", "--json"]);
+    expect(r.status).toBe(1);
+    expect(parseJson(r.stderr).error!.message).toMatch(/1 commits that are on no branch/);
+    expect(existsSync(wt)).toBe(true);
+    expect(runYaco(repo, ["worktree", "cleanup", "detached", "--force", "--json"]).status).toBe(0);
+  });
+
   it("refuses unmerged branch (CONFLICT exit 1) without --force", () => {
     expect(runYaco(repo, ["worktree", "create", "unmerged", "--json"]).status).toBe(0);
     const wt = join(repo, ".yaco", "worktrees", "unmerged");
@@ -516,6 +530,15 @@ echo "provisioned $1" > "$1/.provisioned"
     const env = parseJson(r.stderr);
     expect(env.error!.code).toBe("IO");
     expect(env.error!.message).toMatch(/provision/);
+
+    // The next create runs the hook again, until it succeeds one time.
+    expect(runYaco(repo, ["worktree", "create", "boom", "--json"]).status).toBe(1);
+    writeFileSync(scriptPath, "#!/usr/bin/env bash\necho run >> .provisioned\n");
+    for (let i = 0; i < 2; i++) {
+      expect(runYaco(repo, ["worktree", "create", "boom", "--json"]).status).toBe(0);
+    }
+    const runs = readFileSync(join(repo, ".yaco", "worktrees", "boom", ".provisioned"), "utf-8");
+    expect(runs).toBe("run\n");
   });
 });
 

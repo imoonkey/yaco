@@ -100,6 +100,9 @@ and `app/ui` are unchanged.
   stdout/stderr are captured so the dispatcher's envelope channel stays
   pristine; a non-zero exit surfaces as `IO` (exit 1) with the captured
   output in the message. Non-executable scripts are silently skipped.
+  The worktree stays after a failure, and the next `create` runs the hook again
+  until it succeeds one time (`yaco-provision-pending` in the git folder of the
+  worktree marks this).
   The CLI owns the hook, never its policy: what this repo's script shares and
   why a non-zero exit is a designed signal rather than a mishap is
   [dev/README.md](../../dev/README.md#worktrees-share-the-dependencies-never-the-workspace-links).
@@ -188,6 +191,9 @@ is the safety net. `--force` switches to `git worktree remove --force` and
 `git branch -D` (deletes unmerged branches and force-removes dirty
 worktrees).
 
+Commits on a detached HEAD that no branch, tag or remote branch has are a
+`CONFLICT` too, because they would go with the worktree.
+
 Tolerant of partially-cleaned state: missing directory is skipped (and
 `git worktree prune` is run to clear any stale entry); missing branch is
 skipped. A missing slug entirely returns `removed: { worktree: false,
@@ -255,6 +261,8 @@ On a failure, the same value is in `error.details`.
 | Dirty worktree (or dirty primary on `local`) | `CONFLICT` | 1 |
 | Rebase conflict in `local` mode (rebase aborted) | `CONFLICT` | 1 |
 | `git branch -d` refused (unmerged) | `CONFLICT` | 1 |
+| `cleanup <slug>`: commits on a detached HEAD that no ref has | `CONFLICT` | 1 |
+| `info/exclude` cannot be written | `IO` | 1 |
 | `git push` / `git checkout` / `git merge` failed (non-conflict) | `IO` | 1 |
 | `git worktree remove` failed | `CONFLICT` | 1 |
 | `cleanup --merged --yes`: a deletion did not complete | `CONFLICT` | 1 |
@@ -305,10 +313,10 @@ On a failure, the same value is in `error.details`.
   - `merge --mode pr`: PR URL surfaces in envelope; gh chatter never leaks
     into caller stdout (asserted with `not.toContain`); gh failure → `IO`.
     A fake `gh` script on PATH (no network).
-  - `cleanup`: removes dir + branch; unmerged branch refused without
+  - `cleanup`: removes dir + branch; commits on a detached HEAD refused; unmerged branch refused without
     `--force`; `--force` succeeds; tolerates already-cleaned state.
   - Cross-repo: same slug succeeds independently in two separate repos.
   - Provision hook: sentinel file created; non-executable script skipped;
-    non-zero exit → `IO`.
+    non-zero exit → `IO`, and the next `create` runs it again.
   - Strict flag validation: `create --mode`, `create --force`,
     `cleanup --base`, `cleanup --mode`, `merge --force` all `USAGE` exit 2.
