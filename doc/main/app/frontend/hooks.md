@@ -71,6 +71,7 @@ type FileState = {
   viewportLine: number        // source line for editor/preview sync
   status: FileStatus
   editedAt: number
+  readOnly?: boolean          // the bytes on disk are not UTF-8 text
 }
 
 // One tab in a working-area group; an editor tab carries its file/diff payload.

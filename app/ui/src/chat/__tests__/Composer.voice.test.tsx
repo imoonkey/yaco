@@ -15,14 +15,14 @@ const VOICE: ChatVoice = { ...DEFAULT_WORKSPACE_VOICE.chat, available: true }
 let handle = ''
 let n = 0
 
-function Harness({ voice, focused, working }: { voice: ChatVoice; focused: boolean; working: boolean }) {
+function Harness({ voice, focused, passive, working }: { voice: ChatVoice; focused: boolean; passive?: boolean; working: boolean }) {
   const { draft, images, uploading } = useChatSession(handle)
   return (
     <Composer
       handle={handle} voice={voice} draft={draft} images={images} uploading={uploading}
       onDraftChange={text => updateChatSession(handle, () => ({ draft: text }))}
       items={[]} onSend={() => {}} onTab={null} onStop={working ? () => {} : null} stopDisabled={false} disabled={false} sending={false}
-      placeholder="" status="Working…" enterSends focused={focused}
+      placeholder="" status="Working…" enterSends focused={focused} passive={passive}
     />
   )
 }
@@ -146,4 +146,13 @@ describe('controls', () => {
     expect(screen.getByRole('alert').textContent).toContain('other: No speech detected.')
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
   })
+})
+
+it.each([true, false])('a pane that comes to the front takes the focus from an input, unless passive (%s)', (passive) => {
+  const field = document.body.appendChild(document.createElement('input'))
+  const view = render(<Harness voice={VOICE} focused={false} working={false} />)
+  field.focus()
+  view.rerender(<Harness voice={VOICE} focused passive={passive} working={false} />)
+  expect(document.activeElement === field).toBe(passive)
+  field.remove()
 })

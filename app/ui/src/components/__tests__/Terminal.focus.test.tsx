@@ -5,6 +5,12 @@ import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/re
 // Shared spy across all fake XTerm instances. Must be declared before the
 // vi.mock factory uses it (vi.mock is hoisted, so reference inside factory
 // is fine as long as the binding exists at call time — vitest allows this).
+const { toastSpy, writeTextToClipboard } = vi.hoisted(() => ({
+  toastSpy: vi.fn<(message: string, options: { action: { onClick: () => void } }) => void>(),
+  writeTextToClipboard: vi.fn(),
+}))
+vi.mock('sonner', () => ({ toast: toastSpy }))
+vi.mock('../../lib/clipboard', () => ({ writeTextToClipboard }))
 const focusSpy = vi.fn()
 const blurSpy = vi.fn()
 const resizeSpy = vi.fn()
@@ -588,6 +594,58 @@ describe('Terminal that becomes visible while the user types elsewhere', () => {
     const { rerender } = render(<Terminal sessionName="session-a" visible={false} takesFocus="unless-typing" />)
     rerender(<Terminal sessionName="session-a" visible takesFocus="unless-typing" />)
     expect(focusSpy).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Text that does not arrive', () => {
+  beforeEach(() => { toastSpy.mockReset(); writeTextToClipboard.mockReset() })
+  const copyFromToast = () => toastSpy.mock.lastCall![1].action.onClick()
+
+  it('a copy of a program that the browser refuses is offered again as a button', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    const osc52 = oscHandlers.get(52)!.at(-1)!
+    writeTextToClipboard.mockResolvedValue(true)
+    await osc52(`c;${btoa('copied')}`)
+    await waitFor(() => expect(writeTextToClipboard).toHaveBeenCalledTimes(1))
+    expect(toastSpy).not.toHaveBeenCalled()
+
+    writeTextToClipboard.mockResolvedValueOnce(false)
+    await osc52(`c;${btoa('refused')}`)
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledTimes(1))
+    copyFromToast()
+    expect(writeTextToClipboard).toHaveBeenLastCalledWith('refused')
+  })
+
+  it('a paste over the limit of the server is not sent, and its text can be copied', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" />)
+    await waitFor(() => expect(wsSends).toHaveLength(1))
+    const pastes = () => wsSends.map(s => JSON.parse(s)).filter(m => m.type === 'text-paste')
+    const fits = 'é'.repeat(500_000)
+    rerender(<Terminal sessionName="session-a" sendText={fits} sendTextKey={1} />)
+    await waitFor(() => expect(pastes()).toHaveLength(1))
+    expect(toastSpy).not.toHaveBeenCalled()
+
+    rerender(<Terminal sessionName="session-a" sendText={`${fits}!`} sendTextKey={2} />)
+    expect(pastes()).toHaveLength(1)
+    writeTextToClipboard.mockResolvedValue(true)
+    copyFromToast()
+    expect(writeTextToClipboard).toHaveBeenLastCalledWith(`${fits}!`)
+  })
+})
+
+describe('Theme change', () => {
+  it('sends the new palette to the server', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    await waitFor(() => expect(wsSends).toHaveLength(1))
+    document.documentElement.style.setProperty('--sol-editor-bg', '#002b36')
+    document.documentElement.dataset.theme = 'dark'
+    await waitFor(() => expect(wsSends.map(s => JSON.parse(s))).toContainEqual(
+      expect.objectContaining({ type: 'terminal-theme', background: '#002b36' })))
+    document.documentElement.removeAttribute('style')
+    delete document.documentElement.dataset.theme
   })
 })
 

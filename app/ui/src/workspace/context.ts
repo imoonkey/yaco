@@ -206,17 +206,18 @@ export type WorkspaceCommands = {
   // Editor file state
   saveFile: (path: string, content: string) => Promise<{ conflict: boolean }>
   forceSave: (path: string, content: string) => Promise<void>
-  acceptDisk: (path: string) => void
+  acceptDisk: (path: string, offerUndo?: boolean) => void
   updateDraft: (path: string, content: string) => void
   updateViewport: (path: string, line: number) => void
-  retargetPaths: (oldPath: string, newPath: string) => void
-  deletePath: (path: string) => void
+  // `worktree` is where the rename or the delete happened (null = the project root).
+  retargetPaths: (oldPath: string, newPath: string, worktree: string | null) => void
+  deletePath: (path: string, worktree: string | null) => void
 
   // Multi-instance structural commands (design: §C table)
   splitEditor: (sourceId: string, side: SplitSide) => void
   openToSide: (path: string, side?: SplitSide) => void
   splitTerminal: (sourceId: string | null, side: SplitSide) => void
-  closePane: (id: string) => void
+  closePane: (id: string, passive?: boolean) => void
   focusPane: (kind: FocusTarget, instanceId: string) => void
   movePane: (id: string, placement: PanePlacement) => void
   // Reveal/extend a sidebar by dropping a dock on the far-left/right edge strip —

@@ -159,6 +159,28 @@ describe('terminal input', () => {
   }, 15_000)
 })
 
+describe('terminal theme', () => {
+  // tmux 3.6 is the first one that listens to a theme report.
+  const [major, minor] = execFileSync('tmux', ['-V'], { encoding: 'utf8' }).match(/\d+/g)!.map(Number)
+  it.skipIf(major * 100 + minor < 306)('gives an agent the new background after a theme change', async () => {
+    const name = `theme-${process.pid}`
+    const ask = String.raw`stty -echo; while :; do printf '\033]11;?\033\\'; IFS= read -r -t 0.3 -d '\' reply; echo "bg $(echo "$reply" | tr -cd 'a-f0-9/')"; done`
+    await mkdir(join(home, 'sessions'), { recursive: true })
+    await writeFile(join(home, 'sessions', `${name}.json`), JSON.stringify({ provider: 'codex' }))
+    tmux('new-session', '-d', '-s', name, 'bash', '-c', ask)
+    const seen = (color: string) => vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', name).trim().split('\n').at(-1)).toContain(color), { timeout: 5_000 })
+    try {
+      const ws = await connect(`/ws/terminal/${name}?bg=%23fdf6e3&fg=%23657b83&cursor=%23657b83`)
+      await seen('fdfd/f6f6/e3e3')
+      ws.send(JSON.stringify({ type: 'terminal-theme', foreground: '#839496', background: '#002b36', cursor: '#839496' }))
+      await seen('0000/2b2b/3636')
+      ws.close()
+    } finally {
+      tmux('kill-session', '-t', name)
+    }
+  }, 15_000)
+})
+
 describe('server HTTP fallback routing', () => {
   it('answers an unknown API path with a JSON 404, not the UI page', async () => {
     for (const method of ['GET', 'POST']) {

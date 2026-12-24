@@ -111,6 +111,7 @@ type FileState = {
   viewportLine: number        // source line for editor/preview sync
   status: FileStatus
   editedAt: number
+  readOnly?: boolean          // the bytes on disk are not UTF-8 text
 }
 ```
 
@@ -142,7 +143,7 @@ type FocusTarget = 'editor' | 'explorer' | 'session' | 'terminal' | 'tasks'
 
 // The single focused pane. `instanceId` is meaningful for editor/terminal,
 // otherwise equals the kind.
-type FocusedPane = { kind: FocusTarget; instanceId: string }
+type FocusedPane = { kind: FocusTarget; instanceId: string; passive?: true } // passive: a session ended, no act of the user since
 
 // Go-to-line carries instanceId so only the matching editor tab consumes it
 // (the same path can be open as two tabs sharing one buffer).

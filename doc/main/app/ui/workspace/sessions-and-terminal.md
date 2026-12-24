@@ -172,9 +172,8 @@ Two rules keep an off-screen terminal harmless, both driven by its `visible` fla
   (mount, effect re-run, wake, or a backoff armed before the hide). The visible edge takes
   focus, sends the size the pane reached while hidden, and re-attaches at once if the socket
   dropped. It does not take the focus from another terminal pane that has it, nor from a
-  dialog. If another panel has the workspace focus, it also leaves the focus in an input that
-  the user types in: a pane also becomes visible when the session of the tab
-  before it ends.
+  dialog. If another panel has the workspace focus, or if the session of the tab before it
+  ended (`focusedPane.passive`), it also leaves the focus in an input that the user types in.
 
 `TerminalPanel` uses the same rules for the terminal behind a chat on desktop. A hidden pane
 mounts its terminal when it is first shown. -> See: [../chat-view.md](../chat-view.md#view-setting)
@@ -225,11 +224,11 @@ Before the server creates a tmux shell or starts a new yaco agent child process,
 
 ### OSC Color Reports
 
-The terminal WebSocket sends the resolved xterm palette (`fg`, `bg`, `cursor`) in the attach URL. For Codex sessions, app/server consumes OSC 10/11/12 pure color report queries (`?` / `?;?`) at the PTY bridge and writes matching OSC RGB replies directly back to the tmux attach client, so Codex's crossterm probe does not depend on browser `onData` timing during focus changes, attach cycles, or redraws. Claude and shell sessions still rely on the browser-side OSC handlers to suppress pure query replays before xterm.js emits automatic responses through `onData`; this preserves the replay guard against old color queries injecting `ESC]10;rgb...ST` / `ESC]11;rgb...ST` text into panes that do not need the probe. Normal color setter sequences are always passed through.
+The terminal WebSocket sends the resolved xterm palette (`fg`, `bg`, `cursor`) in the attach URL. For Codex sessions, app/server consumes OSC 10/11/12 pure color report queries (`?` / `?;?`) at the PTY bridge and writes matching OSC RGB replies directly back to the tmux attach client, so Codex's crossterm probe does not depend on browser `onData` timing during focus changes, attach cycles, or redraws. Claude and shell sessions still rely on the browser-side OSC handlers to suppress pure query replays before xterm.js emits automatic responses through `onData`; this preserves the replay guard against old color queries injecting `ESC]10;rgb...ST` / `ESC]11;rgb...ST` text into panes that do not need the probe. Normal color setter sequences are always passed through. A theme change sends the new palette in a `terminal-theme` message, and tmux 3.6 or later then asks for the colors again.
 
 ### OSC 52 Bridge
 
-Terminal applications (e.g. tmux copy-mode) that write to the clipboard via OSC 52 escape sequences are bridged to the browser clipboard API.
+Terminal applications (e.g. tmux copy-mode) that write to the clipboard via OSC 52 escape sequences are bridged to the browser clipboard API. A browser can refuse a copy that has no user gesture: a toast then has a Copy button. The same toast appears for an inserted text above 1 MB, which is not sent.
 
 ### Copy Shortcuts
 

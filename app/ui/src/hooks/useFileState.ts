@@ -3,6 +3,7 @@ import { useSSERefresh } from './useSSE'
 import { API, appendWorktree } from './useApi'
 import { toast } from 'sonner'
 import { ApiError } from '../lib/apiError'
+import { offerCopy } from '../lib/offerCopy'
 import {
   type FileState,
   type PersistedDraftsByWorktree,
@@ -27,7 +28,7 @@ async function fetchContent(
   path: string,
   worktree?: string | null,
   signal?: AbortSignal,
-): Promise<{ content: string; revision: number } | null> {
+): Promise<{ content: string; revision: number; readOnly?: boolean } | null> {
   const res = await fetch(
     `${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, worktree)}`,
     signal ? { signal } : undefined,
@@ -46,6 +47,8 @@ async function fetchContent(
 function reportSaveError(path: string, err: unknown): void {
   toast.error(`Failed to save ${path}: ${err instanceof Error ? err.message : String(err)}`, { id: `save:${path}` })
 }
+
+const UNDO_ACCEPT_MS = 8000
 
 export function useFileState(
   projectName: string,
@@ -267,7 +270,7 @@ export function useFileState(
         // If user already started editing before fetch returned, gently fill revision
         if (existing?.draft != null) {
           if (!result) return prev
-          const next = fileTransition(existing, { type: 'FILL_REVISION', content: result.content, revision: result.revision })
+          const next = fileTransition(existing, { type: 'FILL_REVISION', content: result.content, revision: result.revision, readOnly: result.readOnly })
           return next === existing ? prev : { ...prev, [path]: next }
         }
         const next = reconcileFile(existing, result)
@@ -300,9 +303,10 @@ export function useFileState(
     })
   }, [setActiveFiles])
 
-  /** Retarget file state from oldPath to newPath (rename/move) */
-  const retargetFile = useCallback((oldPath: string, newPath: string) => {
-    setActiveFiles(prev => {
+  /** Retarget file state from oldPath to newPath (rename/move) in the worktree of the
+   *  rename, which can be in the background when the answer comes. */
+  const retargetFile = useCallback((oldPath: string, newPath: string, wt: string | null) => {
+    setFilesIn(wt ?? projectPath, prev => {
       const next = { ...prev }
       let changed = false
       for (const key of Object.keys(prev)) {
@@ -319,11 +323,11 @@ export function useFileState(
       }
       return changed ? next : prev
     })
-  }, [setActiveFiles])
+  }, [setFilesIn, projectPath])
 
-  /** Remove file state for a path and all children (delete) */
-  const removeFilesUnder = useCallback((path: string) => {
-    setActiveFiles(prev => {
+  /** Remove file state for a path and all children (delete) in the worktree of the delete */
+  const removeFilesUnder = useCallback((path: string, wt: string | null) => {
+    setFilesIn(wt ?? projectPath, prev => {
       const next = { ...prev }
       let changed = false
       for (const key of Object.keys(prev)) {
@@ -334,7 +338,7 @@ export function useFileState(
       }
       return changed ? next : prev
     })
-  }, [setActiveFiles])
+  }, [setFilesIn, projectPath])
 
   const updateDraft = useCallback((path: string, draft: string) => {
     setActiveFiles(prev => {
@@ -391,6 +395,7 @@ export function useFileState(
         if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
         const { revision } = await res.json() as { revision: number }
         dispatch({ type: 'SAVE_SUCCESS', content, revision })
+        if (res.status === 201) toast.success(`${path} was deleted on disk. The save created it again.`)
         return { conflict: false, revision }
       } catch (err) {
         dispatch({ type: 'SAVE_ERROR' })
@@ -411,7 +416,7 @@ export function useFileState(
   const save = useCallback((path: string, content: string) => write(path, content, false), [write])
   const forceSave = useCallback(async (path: string, content: string) => { await write(path, content, true) }, [write])
 
-  const acceptDisk = useCallback((path: string) => {
+  const acceptDisk = useCallback((path: string, offerUndo = false) => {
     const project = projectRef.current
     // Capture the worktree once: accept-disk targets THIS worktree's bytes and lands
     // the ACCEPT_DISK transition in its bucket. It rides the mount-lifetime signal, NOT
@@ -423,6 +428,28 @@ export function useFileState(
     const signal = lifeAbortRef.current?.signal
     const cached = filesByWorktreeRef.current[key]?.[path]
     const acceptEditedAt = cached?.editedAt ?? 0
+    if (offerUndo && cached?.draft != null) {
+      const { draft, baseRevision } = cached
+      const id = `accept:${key}:${path}`
+      toast.message(`Discarded your edits of ${path}`, {
+        id,
+        duration: UNDO_ACCEPT_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            const now = filesByWorktreeRef.current[key]?.[path]
+            if (now?.editedAt !== acceptEditedAt) {
+              offerCopy(now ? `${path} has newer edits` : `${path} is not open any more`, draft)
+              return
+            }
+            setFilesIn(key, prev => prev[path]
+              ? { ...prev, [path]: fileTransition(prev[path], { type: 'UNDO_ACCEPT', draft, baseRevision, editedAt: Date.now() }) }
+              : prev)
+          },
+        },
+      })
+      signal?.addEventListener('abort', () => toast.dismiss(id), { once: true })
+    }
     const cachedContent = cached?.serverContent ?? null
     const cachedRevision = cached?.serverRevision ?? null
     const usedCached = cached?.status === 'conflict'
@@ -452,8 +479,8 @@ export function useFileState(
             : prev
         }
         const event = (usedCached ? stillCachedAccept : existing.editedAt === acceptEditedAt)
-          ? { type: 'ACCEPT_DISK' as const, content: result.content, revision: result.revision }
-          : { type: 'SERVER_SYNC' as const, content: result.content, revision: result.revision }
+          ? { type: 'ACCEPT_DISK' as const, content: result.content, revision: result.revision, readOnly: result.readOnly }
+          : { type: 'SERVER_SYNC' as const, content: result.content, revision: result.revision, readOnly: result.readOnly }
         return { ...prev, [path]: fileTransition(existing, event) }
       })
     }).catch(err => {

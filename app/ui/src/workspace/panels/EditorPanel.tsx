@@ -166,7 +166,7 @@ export function EditorPanel() {
       onSetView={(patch) => commands.setTabView(instanceId, patch)}
       onSaveFile={commands.saveFile}
       onForceSave={commands.forceSave}
-      onAcceptDisk={commands.acceptDisk}
+      onAcceptDisk={(path) => commands.acceptDisk(path, true)}
       onUpdateDraft={commands.updateDraft}
       onUpdateViewport={commands.updateViewport}
       onSetJumpRequest={actions.setJumpRequest}

@@ -18,6 +18,7 @@ import { inlineAutocomplete, autocompleteCompartment } from '../lib/editor/inlin
 import type { CompletionProvider } from '../lib/editor/inlineAutocomplete.js'
 import { recordSuggestionEvent, type SuggestionEvent } from '../lib/editor/suggestionMetrics'
 import { isMarkdownFile } from '../lib/binaryFiles'
+import { offerCopy } from '../lib/offerCopy'
 
 // Inline suggestions are markdown-only and never run in read-only editors.
 function suggestionsEligible(filePath: string, readOnly: boolean, enabled: boolean): boolean {
@@ -185,7 +186,7 @@ export function Editor({
     if (!containerRef.current) return
 
     const saveKeymap = onSaveRef.current ? [
-      { key: 'Mod-s', run: (view: EditorView) => { onSaveRef.current?.(view.state.doc.toString()); return true } },
+      { key: 'Mod-s', run: (view: EditorView) => { if (!view.state.readOnly) onSaveRef.current?.(view.state.doc.toString()); return true } },
     ] : []
 
     const langCompartment = new Compartment()
@@ -368,6 +369,10 @@ export function Editor({
     const view = viewRef.current
     if (!view || insertText == null || insertRequestKeyRef.current === insertRequestKey) return
     insertRequestKeyRef.current = insertRequestKey
+    if (view.state.readOnly) {
+      offerCopy('Not inserted: this file is read-only', insertText)
+      return
+    }
     const { from, to } = view.state.selection.main
     view.dispatch({
       changes: { from, to, insert: insertText },

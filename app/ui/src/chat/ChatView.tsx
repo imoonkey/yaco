@@ -42,11 +42,13 @@ export interface ChatViewProps {
   visible: boolean
   /** This pane has the workspace focus. */
   focused: boolean
+  /** See `Composer`. */
+  passive?: boolean
   voice: ChatVoice
   files: ChatFiles
 }
 
-export function ChatView({ session, isMobile, visible, focused, voice, files }: ChatViewProps) {
+export function ChatView({ session, isMobile, visible, focused, passive, voice, files }: ChatViewProps) {
   const { name, status } = session
   const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, unsureAnswer } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
@@ -229,6 +231,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
             : <StatusLine session={session} reconnecting={failed && page !== null} />}
           enterSends={!isMobile}
           focused={visible && focused && !isMobile && page !== null}
+          passive={passive}
         />
         <StatusBar context={page?.context} />
       </div>
