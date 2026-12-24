@@ -1,3 +1,8 @@
+## 2026-12-24: A repo with hundreds of worktrees does not fill the server
+
+- Many requests for the worktree list of a project share one read, and the server runs at most 12 git processes at a time.
+- -> See: [workflow.md](dev/app/workflow.md) for how to find a crash of the server in the journal.
+
 ## 2026-12-24: The server watches folders, not files
 
 - On Linux the server sets one inotify watch for each folder. For 29 projects: about 12,000 watches (before 77,700), 14 MB of heap (before 237 MB), and a scan of 1 to 2 s at the start (before 8 to 13 s).
