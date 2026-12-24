@@ -531,6 +531,69 @@ describe('engine — pin reclassifies a delegated idle into a handoff (no re-min
   })
 })
 
+describe('engine — an old edge does not interrupt', () => {
+  it('a pin on a session that finished before is no news', async () => {
+    const { state, engine } = harness()
+    await engine.start()
+    const idleAt = state.nowMs + MIN_PROCESSING_MS + 1_000
+    state.sessions = [sess({ name: 's', status: 'processing', statusEnteredAt: ISO(state.nowMs), spawnedBy: 'agent' })]
+    await engine.recompute()
+    state.nowMs = idleAt + EDGE_DEBOUNCE_MS
+    state.sessions = [sess({ name: 's', status: 'idle', statusEnteredAt: ISO(idleAt), spawnedBy: 'agent' })]
+    await engine.recompute() // delegated: history only
+    expect(state.appended).toHaveLength(1)
+
+    state.nowMs += 60 * 60_000
+    state.pins = { proj: new Set(['s']) }
+    await engine.recompute()
+    expect(state.lastSnapshot?.ready).toMatchObject([{ type: 'session_idle', interrupt: false }])
+  })
+
+  it('the old tasks and crashes of a project that is added later are no news, a new one is', async () => {
+    const { state, engine } = harness()
+    await engine.start()
+    state.nowMs += 24 * 60 * 60_000
+    const [old, now] = [ISO(state.nowMs - 60 * 60_000), ISO(state.nowMs)]
+    state.tasks = [task({ id: 'old', state: 'done', stateEnteredAt: old }), task({ id: 'new', state: 'done', stateEnteredAt: now })]
+    state.sessions = [sess({ name: 'old', status: 'crashed', statusEnteredAt: old }), sess({ name: 'new', status: 'crashed', statusEnteredAt: now })]
+    await engine.recompute()
+    const { needsYou, ready } = state.lastSnapshot!
+    expect([...needsYou, ...ready].map((i) => [i.generation, i.interrupt])).toEqual([
+      [`session_crashed:proj::old:${old}`, false], [`session_crashed:proj::new:${now}`, true],
+      [`task_done:proj::old:${old}`, false], [`task_done:proj::new:${now}`, true],
+    ])
+  })
+
+  it('a block that its parent gives up does interrupt', async () => {
+    const { state, engine } = harness()
+    const parent = sess({ name: 'p', status: 'processing', statusEnteredAt: ISO(state.nowMs) })
+    state.sessions = [parent]
+    await engine.start()
+    const child = sess({ name: 'c', status: 'blocked', statusEnteredAt: ISO(state.nowMs), spawnedBy: 'agent', parentSession: 'p' })
+    state.sessions = [parent, child]
+    state.nowMs += EDGE_DEBOUNCE_MS
+    await engine.recompute()
+    expect(state.lastSnapshot?.needsYou).toEqual([])
+    state.nowMs += 11 * 60_000
+    await engine.recompute()
+    expect(state.lastSnapshot?.needsYou).toMatchObject([{ type: 'session_blocked', interrupt: true }])
+  })
+})
+
+describe('engine — boot after a restore of sessions', () => {
+  it('a session that never worked is not "Your turn", one that finished a turn is', async () => {
+    const at = ISO(900_000)
+    const { state, engine } = harness({
+      sessions: [
+        sess({ name: 'restored', status: 'idle', statusEnteredAt: at, spawnedBy: 'user:web' }),
+        sess({ name: 'finished', status: 'idle', statusEnteredAt: at, spawnedBy: 'user:web', notice: 'All tests pass.' }),
+      ],
+    })
+    await engine.start()
+    expect(state.lastSnapshot?.ready.map((i) => i.generation)).toEqual([`session_idle:proj::finished:${at}`])
+  })
+})
+
 describe('engine — start/stop lifecycle', () => {
   it('stop clears timers without throwing', async () => {
     const { engine } = harness()

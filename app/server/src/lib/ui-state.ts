@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir } from 'fs/promises'
+import { readFile, writeFile, mkdir, rename } from 'fs/promises'
 import { join } from 'path'
 import { uiStateDir } from 'yaco-cli/core/paths'
 
@@ -41,12 +41,18 @@ export async function readJson<T>(name: string, defaultValue: T): Promise<T> {
   }
 }
 
+/** Swap a file in by a rename: a read takes no lock, and must not see half a file.
+ *  Call it inside `withLock`, so that one write at a time uses the temporary name. */
+async function replaceFile(name: string, data: unknown): Promise<void> {
+  await mkdir(UI_STATE_DIR, { recursive: true })
+  const file = join(UI_STATE_DIR, name)
+  await writeFile(`${file}.tmp`, JSON.stringify(data, null, 2), 'utf-8')
+  await rename(`${file}.tmp`, file)
+}
+
 export async function writeJson<T>(name: string, data: T): Promise<void> {
   assertSafeName(name)
-  await withLock(async () => {
-    await mkdir(UI_STATE_DIR, { recursive: true })
-    await writeFile(join(UI_STATE_DIR, name), JSON.stringify(data, null, 2), 'utf-8')
-  })
+  await withLock(() => replaceFile(name, data))
 }
 
 const PINNED_FILE = 'pinned-sessions.json'
@@ -62,7 +68,6 @@ export async function getPinnedSessions(project: string): Promise<string[]> {
 
 export async function setPinnedSessions(project: string, sessions: string[]): Promise<void> {
   await withLock(async () => {
-    await mkdir(UI_STATE_DIR, { recursive: true })
     const file = join(UI_STATE_DIR, PINNED_FILE)
     let map: PinnedMap = {}
     try {
@@ -82,7 +87,7 @@ export async function setPinnedSessions(project: string, sessions: string[]): Pr
     } else {
       map[project] = sessions
     }
-    await writeFile(file, JSON.stringify(map, null, 2), 'utf-8')
+    await replaceFile(PINNED_FILE, map)
   })
 }
 
@@ -141,7 +146,6 @@ export async function getUnreadWatermarks(): Promise<UnreadWatermarks> {
  *  watermarks so callers can stamp the persisted values back to the client. */
 export async function mergeUnreadWatermarks(patch: UnreadWatermarksPatch): Promise<UnreadWatermarks> {
   return withLock(async () => {
-    await mkdir(UI_STATE_DIR, { recursive: true })
     const file = join(UI_STATE_DIR, WATERMARKS_FILE)
     let current = emptyWatermarks()
     try {
@@ -168,7 +172,7 @@ export async function mergeUnreadWatermarks(patch: UnreadWatermarksPatch): Promi
       }
     }
 
-    await writeFile(file, JSON.stringify(current, null, 2), 'utf-8')
+    await replaceFile(WATERMARKS_FILE, current)
     return current
   })
 }
@@ -184,8 +188,7 @@ async function readDismissedSet(): Promise<Set<string>> {
 }
 
 async function writeDismissedSet(set: Set<string>): Promise<void> {
-  await mkdir(UI_STATE_DIR, { recursive: true })
-  await writeFile(join(UI_STATE_DIR, DISMISSED_ACT_GEN_FILE), JSON.stringify([...set].sort(), null, 2), 'utf-8')
+  await replaceFile(DISMISSED_ACT_GEN_FILE, [...set].sort())
 }
 
 /** Per-generation ACT dismiss tombstones (design §"ACT dismiss is a generation
