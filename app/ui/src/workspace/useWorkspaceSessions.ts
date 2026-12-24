@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { continueSession, startSession, closeSession as closeRemoteSession, renameSession } from '../hooks/useApi'
 import { usePinnedSessions } from '../hooks/usePinnedSessions'
+import { store } from '../lib/storage'
 import { collectSubtree } from './sessionLineage'
 import type { AgentSession, SessionProvider } from '../types'
 import type { AttentionBadge } from '../hooks/useAttention'
@@ -91,23 +92,36 @@ export function sessionIdsByName(sessions: readonly AgentSession[], before: Read
   return new Map([...ids].filter(([name, id]) => (holders.get(id) ?? name) === name))
 }
 
-/** The bound sessions that have another name in the newest answer (old name → new name).
- *  A new session that took the old name is another one: the id decides. A name that a
- *  terminal shows already gets no second one. */
-export function findRenames(
-  boundSessions: ReadonlySet<string>, before: ReadonlyMap<string, string>, now: ReadonlyMap<string, string>,
-): Map<string, string> {
+/** The sessions that have another name in the newest answer (old name → new name). A new
+ *  session that took the old name is another one: the id decides. */
+export function findRenames(before: ReadonlyMap<string, string>, now: ReadonlyMap<string, string>): Map<string, string> {
   const appeared = new Map([...now].flatMap(([name, id]) => before.get(name) === id ? [] : [[id, name] as const]))
   const renames = new Map<string, string>()
-  for (const session of boundSessions) {
-    const id = before.get(session)
-    if (!id || now.get(session) === id) continue
+  for (const [session, id] of before) {
+    if (now.get(session) === id) continue
     const name = appeared.get(id)
-    if (!name || boundSessions.has(name)) continue
+    if (!name) continue
     renames.set(session, name)
     appeared.delete(id)
   }
   return renames
+}
+
+const sessionIdsKey = (project: string) => `yaco-session-ids:${project}`
+
+/** The ids of the last answer, also of the page before a reload: a rename in between shows. */
+export function loadSessionIds(project: string): Map<string, string> {
+  try {
+    return new Map(Object.entries(JSON.parse(localStorage.getItem(sessionIdsKey(project)) ?? '{}') as Record<string, string>))
+  } catch (e) {
+    console.warn('[sessions] cannot read the session ids:', e)
+    return new Map()
+  }
+}
+
+export function saveSessionIds(project: string, ids: ReadonlyMap<string, string>): void {
+  const text = JSON.stringify(Object.fromEntries(ids))
+  if (localStorage.getItem(sessionIdsKey(project)) !== text) store(sessionIdsKey(project), text)
 }
 
 // --- Hook -------------------------------------------------------------------
@@ -122,9 +136,8 @@ interface UseWorkspaceSessionsOpts {
    *  A new session routes through this so it always lands in a (possibly new) live
    *  terminal pane, never a no-op bind against zero panes. */
   onAttachSession: (name: string) => void
-  /** Rebind every terminal bound to `oldName` → `newName` on rename (the binding
-   *  outlives the old name; reconcile must not mistake the rename for a death). */
-  onRenameBoundTerminals?: (oldName: string, newName: string) => void
+  /** Move what the page holds under `oldName` (terminal bindings, chat draft) to `newName`. */
+  onRenamed?: (oldName: string, newName: string) => void
   // Attention rollup badge per session subtree (`proj::name`) + owned-idle "your
   // turn" set, both from the server-projected snapshot. Separate from status.
   badgesBySession?: Record<string, AttentionBadge>
@@ -138,7 +151,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
   const {
     projectPath, sessions,
     refreshSessions, projectName, onSessionChange,
-    onAttachSession, onRenameBoundTerminals,
+    onAttachSession, onRenamed,
     badgesBySession, readySessionKeys, ackSession,
   } = opts
 
@@ -353,14 +366,14 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     try {
       await renameSession(oldName, newName)
       setPinnedSessions(prev => prev.map(n => n === oldName ? newName : n))
-      onRenameBoundTerminals?.(oldName, newName)
+      onRenamed?.(oldName, newName)
       void refreshSessions()
       onSessionChange?.()
     } catch (err) {
       console.error('Failed to rename session:', err)
       toast.error(err instanceof Error ? err.message : 'Failed to rename session')
     }
-  }, [refreshSessions, setPinnedSessions, onSessionChange, onRenameBoundTerminals])
+  }, [refreshSessions, setPinnedSessions, onSessionChange, onRenamed])
 
   const togglePin = useCallback((name: string) => {
     setPinnedSessions(prev =>

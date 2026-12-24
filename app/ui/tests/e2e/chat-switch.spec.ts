@@ -64,6 +64,41 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await expect(xterm(page)).toContainText('FAKE AGENT READY')
       })
 
+      test('a session that is renamed elsewhere keeps its chat draft and its pin, also over a reload, and a new one with the old name gets none', async ({ page, request }) => {
+        const pins = async () => (await request.get(`/api/ui-state/pinned-sessions?project=${encodeURIComponent(project.name)}`)).json()
+        const tabs = page.locator('[data-testid="group-tab"][data-tab-kind="terminal"]')
+        const open = async () => {
+          await page.goto('/')
+          await waitForAppReady(page)
+          await selectProject(page, project.name)
+        }
+        await open()
+        const before = session.name
+        await row(page, before, false).click()
+        await toggle(page, 'chat').click()
+        await composer(page).fill('not sent yet')
+        await request.put(`/api/ui-state/pinned-sessions?project=${encodeURIComponent(project.name)}`, { data: { sessions: [before] } })
+
+        session.rename(`${before}-new`)
+        await expect(tabs).toHaveAttribute('title', `${before}-new`)
+        await expect.poll(pins).toEqual([`${before}-new`])
+        await expect(composer(page)).toHaveValue('not sent yet')
+        const other = new FakeSession(project, provider)
+        extra.push(other)
+        other.rename(before)
+        await row(page, before, false).click()
+        await expect(tabs).toHaveAttribute('title', before)
+        await expect(composer(page)).toHaveValue('')
+        expect(await pins()).toEqual([`${before}-new`])
+
+        await page.goto('about:blank')
+        session.rename(`${before}-newer`)
+        await expect.poll(pins).toEqual([`${before}-newer`])
+        await open()
+        await row(page, `${before}-newer`, false).click()
+        await expect(composer(page)).toHaveValue('not sent yet')
+      })
+
       test('from the second switch on nothing loads and nothing attaches, and the focus follows', async ({ page }) => {
         const sockets: string[] = []
         page.on('websocket', ws => { if (ws.url().includes('/ws/terminal/')) sockets.push(ws.url()) })

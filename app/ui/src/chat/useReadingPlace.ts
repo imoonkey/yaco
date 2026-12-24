@@ -2,7 +2,7 @@
 // phone does. The place is a block and not a distance from the end: the rows below it can
 // have other heights when they are drawn again.
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { getChatSession, updateChatSession, type ReadingPlace } from './sessionStore'
+import { chatOwner, getChatSession, updateChatSession, type ReadingPlace } from './sessionStore'
 import type { FrozenTail } from './transcript'
 
 /** `height` is that of the list on the screen: when the chat goes, its header can go first,
@@ -32,6 +32,7 @@ export function useReadingPlace(handle: string, epoch: number, scrollerRef: RefO
   const leaveAt = useCallback((frozen: FrozenTail | null, openRows: ReadonlySet<string>) => { shown.current = { frozen, openRows } }, [])
 
   useLayoutEffect(() => {
+    const owner = chatOwner(handle)
     const scroller = scrollerRef.current!
     const block = place && scroller.querySelector(`[data-block="${place.key}"]`)
     if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - place.top
@@ -42,7 +43,7 @@ export function useReadingPlace(handle: string, epoch: number, scrollerRef: RefO
       observer.disconnect()
       const { frozen, openRows } = shown.current
       const at = frozen && blockAtTop(scroller, height)
-      updateChatSession(handle, () => ({ place: at && { epoch, frozen, openRows, ...at } }))
+      updateChatSession(owner.name, () => ({ place: at && { epoch, frozen, openRows, ...at } }))
     }
   }, [handle, epoch, place, scrollerRef])
 

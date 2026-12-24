@@ -79,14 +79,14 @@ describe('useWorkspaceSessions rename', () => {
 
   it('renames the session and rebinds every bound terminal', async () => {
     vi.mocked(renameSession).mockResolvedValue(undefined)
-    const onRenameBoundTerminals = vi.fn()
-    const opts = makeOpts({ sessions: [makeSession('s1', 'processing')], onRenameBoundTerminals })
+    const onRenamed = vi.fn()
+    const opts = makeOpts({ sessions: [makeSession('s1', 'processing')], onRenamed })
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: opts })
 
     await act(async () => { await result.current.handleRenameSession('s1', 's2') })
 
     expect(renameSession).toHaveBeenCalledWith('s1', 's2')
-    expect(onRenameBoundTerminals).toHaveBeenCalledWith('s1', 's2')
+    expect(onRenamed).toHaveBeenCalledWith('s1', 's2')
   })
 })
 

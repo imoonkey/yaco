@@ -138,6 +138,61 @@ export function updateChatSession(handle: string, change: (session: ChatSession)
   for (const listener of listeners) listener()
 }
 
+/** Who a job works for, that can end after a rename. */
+export interface ChatOwner { name: string }
+const owners = new Map<string, ChatOwner>()
+
+/** The session that has the name `handle` now. Its `name` follows a rename. */
+export function chatOwner(handle: string): ChatOwner {
+  let owner = owners.get(handle)
+  if (!owner) owners.set(handle, owner = { name: handle })
+  return owner
+}
+
+/** Something of the user, or a job that runs: more than what a chat only shows. */
+const hasWork = ({ draft, images, uploading, sent, stopping, held, choices, unsureAnswer }: ChatSession): boolean =>
+  draft !== '' || images.length + uploading + sent.length > 0 || stopping || held !== null || unsureAnswer !== null || Object.keys(choices).length > 0
+
+/** Take all that the page holds of `handle`, so that a new session with this name starts empty. */
+function takeOut(handle: string) {
+  const taken = {
+    session: sessions.get(handle),
+    owner: owners.get(handle),
+    stored: [draftKey, sentKey, imagesKey, uploadingKey].map(keyOf => {
+      const value = localStorage.getItem(keyOf(handle))
+      if (value !== null) localStorage.removeItem(keyOf(handle))
+      return { keyOf, value, failed: unsaved.delete(keyOf(handle)) }
+    }),
+  }
+  sessions.delete(handle)
+  owners.delete(handle)
+  return taken
+}
+
+/** Sessions have new names (old name → new name). More than one source can report a rename,
+ *  and another window can have moved what is stored: a name with nothing replaces nothing. */
+export function renameChatSessions(renames: ReadonlyMap<string, string>): void {
+  // All are taken out first: a new name can be the old name of another one.
+  const moves = [...renames].map(([from, to]) => ({ to, ...takeOut(from) }))
+  for (const { to, session, owner, stored } of moves) {
+    const isStored = stored.some(({ value }) => value !== null)
+    for (const { keyOf, value, failed } of stored) {
+      if (isStored) save(keyOf(to), value ?? '')
+      if (failed) unsaved.add(keyOf(to))
+    }
+    if (isStored) sessions.delete(to)
+    if (session) {
+      const present = getChatSession(to)
+      sessions.set(to, hasWork(session) ? session : { ...present, page: present.page ?? session.page, place: present.place ?? session.place })
+    }
+    if (owner) {
+      owner.name = to
+      owners.set(to, owner)
+    }
+  }
+  for (const listener of listeners) listener()
+}
+
 /** Show the end of the chat, now or when it opens. */
 export const showChatEnd = (handle: string): void =>
   updateChatSession(handle, ({ endRequests }) => ({ place: null, endRequests: endRequests + 1 }))
