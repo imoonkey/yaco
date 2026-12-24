@@ -129,10 +129,10 @@ describe('fileStateMachine — SERVER_MISSING keeps unsaved work', () => {
   })
 })
 
-describe('fileStateMachine — ACCEPT_DISK_CACHED clears draft without a save token', () => {
+describe('fileStateMachine — ACCEPT_DISK clears draft without a save token', () => {
   it('uses cached disk content to clear conflict UI but waits for a real revision', () => {
     const conflicted = { ...synced('disk', 100, 'mine'), status: 'conflict' as const }
-    const next = fileTransition(conflicted, { type: 'ACCEPT_DISK_CACHED', content: 'disk', revision: 200 })
+    const next = fileTransition(conflicted, { type: 'ACCEPT_DISK', content: 'disk', revision: 200 })
     expect(next.status).toBe('clean')
     expect(next.draft).toBeNull()
     expect(next.serverContent).toBe('disk')

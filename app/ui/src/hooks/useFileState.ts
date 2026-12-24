@@ -446,7 +446,7 @@ export function useFileState(
     if (usedCached) {
       setFilesIn(key, prev => {
         const existing = prev[path] ?? defaultFileState()
-        return { ...prev, [path]: fileTransition(existing, { type: 'ACCEPT_DISK_CACHED', content: cachedContent!, revision: cachedRevision! }) }
+        return { ...prev, [path]: fileTransition(existing, { type: 'ACCEPT_DISK', content: cachedContent!, revision: cachedRevision!, readOnly: existing.readOnly }) }
       })
     }
     fetchContent(project, path, wt, signal).then(result => {
