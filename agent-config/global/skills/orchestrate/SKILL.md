@@ -21,26 +21,26 @@ flowchart LR
 
 ## Select
 
-In the active workset (`yaco task list --json`), a task is runnable when all hold:
+A task in the active workset (`yaco task list --json`) is runnable when:
 
 - it is a `ready` **leaf** (no task names it as `parent`)
 - every `depends` is terminal (done/cancelled) **and already in the leaf's merge target**. A
-  predecessor merged elsewhere is an authoring error: skip and flag (fix: co-locate the leaves
-  under one integration milestone, or depend on the whole milestone)
+  predecessor merged elsewhere is an authoring error: skip and flag (fix: one shared integration
+  milestone, or depend on the whole milestone)
 - its `resources` are free: not held by running or already-picked tasks, or by processes
   outside the project (`lsof -i :9222`)
 - its slug (the `worktree` field, else the task id) is unique among runnable leaves, else flag it
 
 Dispatch **every** runnable leaf in parallel: overlapping `scope` is settled at merge, and
 ordering comes only from `depends`. When slots or resources are scarce: higher priority,
-then disjoint scopes, fewer depends, smaller estimate.
+then disjoint scopes, fewer depends, smaller estimate, alphabetical.
 
 ## Dispatch
 
 ```bash
-primary="$(git rev-parse --show-toplevel)"   # orchestrate runs in the primary checkout
+primary="$(git rev-parse --show-toplevel)"   # run from the primary checkout
 # Target = the nearest integration-milestone ancestor's branch, else main.
-yaco worktree create <milestone-slug> --base <parent-target> --json   # only when the target is a milestone
+yaco worktree create <milestone-slug> --base <parent-target> --json   # only for a milestone target
 target="task/<milestone-slug>"                                        # else: target="main"
 cwd="$(yaco worktree create <slug> --base "$target" --json | jq -r .data.path)"
 base="$(git -C "$cwd" rev-parse HEAD)"       # the task's work is $base..HEAD
@@ -49,22 +49,22 @@ cd "$cwd" && yaco agent start claude "/implement <task-ref> — <task-context>" 
 yaco task attach <task-id> w-<task-id> --repo "$primary" --json
 ```
 
-- **The prompt** carries the task's title, acceptCriteria, design-doc path, scope, merge target, stated intent (demo, spike), and the worker contract: **finish the recipe, report to `<your handle>` as `/yaco-agent` → Talking between agents says, stop — never mark the task `done`**. A leaf without code (docs, design, planning) gets its task prompt directly, without `/implement`.
-- **The live task graph is the primary's**: `--repo "$primary"` on every `yaco task` call. Where the plan is tracked in the host repo (`/yaco-paths` → Plan privacy), commit each graph change before merging (`git -C "$primary" commit -m "chore(plan): <task-id> state" -- .yaco/plan`): `yaco worktree merge` refuses a dirty primary.
-- **Then end your turn.** A worker's report wakes you to gate; it proves nothing.
+- **The prompt** carries the title, acceptCriteria, design-doc path, scope, merge target, stated intent (demo, spike), and the contract: **finish the recipe, report to `<your handle>` as `/yaco-agent` → Talking between agents says, stop — never mark the task `done`**. A leaf without code (docs, design, planning) gets its task prompt directly, without `/implement`.
+- **The live task graph is the primary's**: `--repo "$primary"` on every `yaco task` call. If the host repo tracks the plan (`/yaco-paths` → Plan privacy), commit each graph change before merging (`git -C "$primary" commit -m "chore(plan): <task-id>" -- .yaco/plan`): the merge refuses a dirty primary.
+- **Then end your turn.** A worker's report wakes you to gate; it is no proof.
 
 ## Gate
 
-A leaf passes when all hold — checked by you in its cwd, never on the worker's word:
+Check in its cwd; never trust the worker's word:
 
-1. **The checks are green** on HEAD, with a clean tree. Target `main` → `yaco gate --base "$base" --json`: no `data.checks` entry (`verify · doc · review · qa`) is `fail`, `data.dirty` is false. Target a milestone → read the saved check output and the doc, review and qa evidence.
-2. **Every acceptCriteria item checks out** — file → `test -f`; command → run it, check the exit; observable → read `git diff $base..HEAD`.
-3. **The review counts** — its artifact header (`/yaco-paths` bundle home) names a reviewer other than the worker, covers this diff, and leaves no critical/high open. The gate checks only that it exists and is fresh.
+1. **The checks are green** on HEAD, with a clean tree. Target `main` → `yaco gate --base "$base" --json`: no `data.checks` entry (`verify · doc · review · qa`) is `fail`, `data.dirty` is false. Target a milestone, or no `scripts/gate.sh` → read the saved check output and the doc, review and qa evidence the diff owes.
+2. **Every acceptCriteria item checks out** — file → `test -f`; command → run it, check the exit; observable → read the files or `git diff $base..HEAD`.
+3. **The review counts**, if one is owed — its artifact header (`/yaco-paths` bundle home) names a reviewer other than the worker, covers this diff, and leaves no critical/high open. The gate checks only existence and freshness.
 
 Then:
 
 - **Pass** → merge up; with `requireHumanReview: true`, wait in `blocked` / `blockReason: "human-review"`.
-- **Fail** → bounce: `yaco agent send w-<task-id> "<what is missing or failing> — finish it" --json`, and gate again at its report.
+- **Fail** → bounce: `yaco agent send w-<task-id> "<what is missing or failing> — finish it" --json`, and gate again at its report. You never fix.
 - **Stuck** — ~3 bounces without progress, or a human's decision → `blocked` / `blockReason: "verification-failed"`.
 
 ## Merge up
@@ -72,14 +72,14 @@ Then:
 `done` means merged **and completely checked**. `/yaco-worktree` owns the mechanics:
 
 1. Merge `task/<leaf>` into its target. Clean → `done` in `main`; in a milestone still `running`, `note: "landed <sha>"`. Clean up its worktree once `done`.
-2. Conflict → a resolver in the target checkout, then the resolver gate. Green → as clean; ~3 rounds without progress → the **triggering leaf** (not the milestone) `blocked` / `blockReason: "merge-conflict"`.
-3. **Milestone gate** — when only landed leaves hold up the rest: a fresh agent renews stale review and qa over the merged diff, then `yaco gate` in the integration worktree (no `scripts/gate.sh` → `/verify` everything), plus the milestone's `acceptCriteria` when no leaf is left. Green → landed leaves are `done`; red → bounce to the leaf at fault. All children terminal → merge it up.
-4. Deploy or push only a commit that passed the complete checks; push last, so CI runs once.
+2. Conflict → a resolver in the target checkout, then the resolver gate. Green → as clean; ~3 rounds stuck → the **triggering leaf** (not the milestone) `blocked` / `blockReason: "merge-conflict"`.
+3. **Milestone gate** — when only landed leaves hold up the rest, and before merging up: a fresh agent renews stale review and qa over the merged diff (read them as in Gate), then `yaco gate` in the integration worktree (no `scripts/gate.sh` → full `/verify`), and at the end its `acceptCriteria`. Green → landed leaves are `done`, set from `$primary`; red → the worker at fault merges the target in and fixes; gate again. All children terminal → merge up.
+4. Deploy or push once, at the end, and only a commit that passed the complete checks.
 
 ## Continue
 
-After each batch, select again, keeping every session, yours included, within its context budget (`/yaco-agent` → Context). Stop only when:
+After each batch, select again; keep every session (yours too) within budget (`/yaco-agent` → Context). Stop only when:
 
-- a `requireHumanReview` leaf is waiting: the human **approves** (→ merge up), **requests changes** (→ `ready` + note) or **abandons** (→ `cancelled`)
+- a `requireHumanReview` leaf is waiting — report it; the human **approves** (→ merge up), **requests changes** (→ `ready` + note) or **abandons** (→ `cancelled`)
 - three tasks in a row failed — report them
-- nothing is runnable or landed — report final status and each `blocked` task with its reason (never unblock them yourself); if a milestone landed, write its `/impl-summary` into the bundle home
+- nothing is runnable or landed — report final status and each `blocked` task with its reason (never unblock them); if a milestone landed, write its `/impl-summary` into the bundle home
