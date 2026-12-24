@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { answer, parseAnswerRequest } from "../../../src/commands/agent/answer.ts";
+import { markCrashed } from "../../../src/commands/agent/mark-crashed.ts";
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
 import { runHookEventForSession } from "../../../src/lib/core/agent/hook-event.ts";
 import { applyPromptEvent, deletePrompts, readOpenPromptsSync, readResultsSync } from "../../../src/lib/core/agent/prompt-store.ts";
@@ -99,6 +100,8 @@ describe("the keys", () => {
     ["one option", "claude", [question("A")], [{ options: [1] }], ["Down", "Enter"], ["Two"]],
     ["one option", "codex", [question("A")], [{ options: [2] }], ["Down", "Down", "Enter"], ["Three"]],
     ["a text", "claude", [question("A")], [{ options: [], text: "my own" }], ["Down", "Down", "Down", "paste", "Enter"], ["my own"]],
+    ["a text with a line that looks like a border", "codex", [question("A")], [{ options: [], text: "First\n───\nLast" }],
+      ["Down", "Down", "Down", "Tab", "paste", "paste", "paste", "Enter"], ["First\n───\nLast"]],
     ["a text of two lines", "codex", [question("A")], [{ options: [], text: "my\nown" }],
       ["Down", "Down", "Down", "Tab", "paste", "paste", "Enter"], ["my\nown"]],
     ["a text that looks like a checkbox", "claude", [question("A")], [{ options: [], text: "[ ] own" }], ["Down", "Down", "Down", "paste", "Enter"], ["[ ] own"]],
@@ -162,6 +165,13 @@ describe.each(LONG)("a change on the way, %s", (provider, questions, answers, to
   beforeEach(() => show(provider, questions));
 
   it("without a change it takes all keys", async () => {
+    await send(answers);
+    expect(tui.keys).toHaveLength(total);
+  });
+
+  it("a terminal that gets narrow on the way changes nothing", async () => {
+    const { press } = m;
+    m.press = (key) => { press(key); tui.width = 46; };
     await send(answers);
     expect(tui.keys).toHaveLength(total);
   });
@@ -231,6 +241,13 @@ describe.each(LONG)("a change on the way, %s", (provider, questions, answers, to
   });
 });
 
+it("an agent that crashes on the way gets no result back", async () => {
+  await show("claude", [question("A")]);
+  m.press = (key) => { tui.press(key); markCrashed("worker", 1, STATE.createdAt); m.screen = () => "the shell"; };
+  await expect(send([{ options: [], text: "a secret" }])).rejects.toThrow("ended");
+  expect(readResultsSync("worker")).toEqual([]);
+});
+
 describe("which prompt", () => {
   const one = [question("A")];
   beforeEach(() => show("claude", one));
@@ -297,6 +314,16 @@ describe("which prompt", () => {
     m.screen = () => { if (++looks === 2) tui.chosen[0]!.text = "draft"; return tui.screen(); };
     await expect(send([{ options: [0] }])).rejects.toThrow("began to answer in Terminal");
     expect(tui.keys).toEqual([]);
+  });
+
+  it("somebody who chooses after both looks, but before the first key, stops it", async () => {
+    await show("claude", [question("A", true)]);
+    let looks = 0;
+    const { screen } = m;
+    m.screen = () => { if (++looks === 3) tui.press("Space"); return screen(); };
+    await expect(send([{ options: [1] }])).rejects.toThrow("began to answer in Terminal");
+    expect(tui.keys).toEqual(["Space"]); // Of that person.
+    expect(readResultsSync("worker")).toEqual([]);
   });
 
   it("a dialog that opens for the second look stops it", async () => {
@@ -463,7 +490,7 @@ describe("the request", () => {
   const parse = (answers: unknown) => parseAnswerRequest(JSON.stringify({ id: "x", answers })).answers;
 
   it("is made clean", () => {
-    expect(parse([{ options: [2, 0], text: "  a  \nb " }])).toEqual([{ options: [0, 2], text: "a\nb" }]);
+    expect(parse([{ options: [2, 0], text: "  a  \nb\u00a0\u3000\nc " }])).toEqual([{ options: [0, 2], text: "a\nb\nc" }]);
     expect(parse([{ options: [], text: "布局 👩‍💻 ✅️" }])).toEqual([{ options: [], text: "布局 👩‍💻 ✅️" }]);
   });
 

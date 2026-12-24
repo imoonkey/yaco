@@ -638,7 +638,7 @@
 .chat-picker-name { color: var(--sol-text-dark); max-width: 60%; flex-shrink: 0; }
 .chat-picker-detail { color: var(--sol-text-faint); }
 @media (pointer: coarse) {
-  .chat-picker-row { min-height: 40px; }
+  .chat-picker-row { min-height: 32px; }
 }
 .chat-suggestion { color: var(--sol-text); }
 .chat-suggestion:hover { color: var(--sol-text-dark); }

@@ -3,6 +3,17 @@
 
 import type { PromptQuestion } from "../../src/lib/core/agent/prompts.ts";
 
+/** Words in rows of at most `width` columns; only the first row has no indent. */
+function wrap(text: string, width: number, indent: number): string[] {
+  const rows: string[] = [];
+  for (const word of text.split(" ")) {
+    const row = rows.at(-1);
+    if (row !== undefined && row.length + 1 + word.length <= width) rows[rows.length - 1] = `${row} ${word}`;
+    else rows.push(word);
+  }
+  return rows.map((row, i) => (i === 0 ? row : " ".repeat(indent) + row));
+}
+
 export class FakeDialog {
   index = 0;
   cursor = 0;
@@ -15,7 +26,8 @@ export class FakeDialog {
   readonly provider: "claude" | "codex";
   readonly questions: PromptQuestion[];
 
-  private readonly width: number;
+  /** A real TUI draws again when its terminal changes its size. */
+  width: number;
 
   constructor(provider: "claude" | "codex", questions: PromptQuestion[], width = 120) {
     this.width = width;
@@ -97,7 +109,8 @@ export class FakeDialog {
     const mark = (row: number) => (row === this.cursor ? "❯" : " ");
     const switching = this.questions.length > 1 ? "←/→ to switch · " : "";
     const frame = (body: string[], hint: string) =>
-      ["old text", this.rule, `  ${title}`, "", ...body, "", `  ↑/↓ to navigate · ${switching}${hint} · esc to cancel`, this.rule].join("\n");
+      ["old text", this.rule, `  ${title}`, "", ...body, "",
+        ...wrap(`↑/↓ to navigate · ${switching}${hint} · esc to cancel`, this.width - 2, 2).map((row, i) => (i === 0 ? `  ${row}` : row)), this.rule].join("\n");
     if (this.index === this.questions.length) {
       const column = Math.max(...this.questions.map((q) => q.header.length)) + 3;
       const answers = this.questions.flatMap((q, i) => {
@@ -121,6 +134,11 @@ export class FakeDialog {
     ], hint);
   }
 
+  private codexHints(...hints: string[]): string[] {
+    const all = `  ${hints.join(" | ")}`;
+    return all.length <= this.width ? [all] : [`  ${hints.slice(0, -1).join(" | ")}`, `  ${hints.at(-1)!}`];
+  }
+
   private codex(): string {
     const rows = [...this.question.options, { label: "None of the above", description: "Optionally, add details in notes (tab)" }];
     const width = Math.max(...rows.map(({ label }) => label.length)) + 2;
@@ -130,9 +148,12 @@ export class FakeDialog {
     return [
       "› an old message", "", `  Question ${this.index + 1}/${this.questions.length} (${this.questions.length - this.index} unanswered)`,
       `  ${this.question.question}`.padEnd(this.width), "",
-      ...rows.map(({ label, description }, i) => `  ${i === this.cursor ? "›" : " "} ${i + 1}. ${label.padEnd(width)}${description}`), "",
-      ...(this.notes ? [`  › ${first}`, ...others.map((line) => `    ${line}`), "", `  tab or esc to clear notes | ${enter}`]
-        : [`  tab to add notes | ${enter} | esc to interrupt`]),
+      ...rows.flatMap(({ label, description }, i) => {
+        const [start, ...more] = wrap(description, this.width - 7 - width, 7 + width);
+        return [`  ${i === this.cursor ? "›" : " "} ${i + 1}. ${label.padEnd(width)}${start}`, ...more];
+      }), "",
+      ...(this.notes ? [`  › ${first}`, ...others.map((line) => `    ${line}`), "", ...this.codexHints("tab or esc to clear notes", enter)]
+        : this.codexHints("tab to add notes", enter, "esc to interrupt")),
     ].join("\n");
   }
 }

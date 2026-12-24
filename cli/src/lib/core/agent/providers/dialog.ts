@@ -260,8 +260,9 @@ const CODEX_ROW = /^ {2}([› ]) (\d)\. \S/;
 export const CODEX_TEXT_ROW = "None of the above";
 const CODEX_TEXT_HELP = "Optionally, add details in notes (tab)";
 const CODEX_EMPTY_NOTE = "Add notes";
-/** It draws rules around an open note when it does not know the background colour. */
-const CODEX_RULE = /^ *─+$/;
+/** It draws rules around an open note when it does not know the background colour.
+ *  The lines of the note start further right. */
+const CODEX_RULE = /^ {0,2}─+$/;
 
 function readCodexDialog(lines: string[], rawLines: string[]): Dialog | null {
   const start = lines.findLastIndex((line) => CODEX_TITLE.test(line));

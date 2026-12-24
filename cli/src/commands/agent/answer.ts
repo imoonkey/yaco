@@ -65,8 +65,8 @@ function parseAnswer(value: unknown): QuestionAnswer {
   const sorted = (options as number[]).toSorted((a, b) => a - b);
   if (text === undefined) return { options: sorted };
   if (typeof text !== "string") throw invalid("text must be a string");
-  // The screen does not show spaces at the end of a line.
-  const typed = text.replace(/ +$/gm, "").trim();
+  // The screen does not show spaces of any kind at the end of a line.
+  const typed = text.replace(/[^\S\n]+$/gm, "").trim();
   if (!typed) throw invalid("text is empty");
   if ([...typed].length > MAX_TEXT_CHARS) throw invalid(`text is longer than ${MAX_TEXT_CHARS} characters`);
   if (HIDDEN_CHARACTER.test(typed)) throw invalid("text has a character that does not show");
@@ -98,6 +98,7 @@ export async function answer(name: string, request: AnswerRequest): Promise<bool
   });
 }
 
+const ended = () => new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
 const partial = () => new CliError(ErrCode.CONFLICT, REASONS.partial, { partial: true });
 const unknown = () => new CliError(ErrCode.INTERNAL, REASONS.unknown, { unknown: true });
 
@@ -149,7 +150,7 @@ class Answering {
     const screen = captureScreen(this.target.handle);
     // After the screen: the hook of a dialog comes before its first paint.
     const { handle, createdAt, provider } = this.target;
-    if (readState(handle)?.createdAt !== createdAt) throw new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
+    if (readState(handle)?.createdAt !== createdAt) throw ended();
     const match = matchPrompt(readOpenPromptsSync(handle, createdAt), screen, provider);
     if (typeof match === "string") throw new CliError(ErrCode.CONFLICT, match);
     if (match.record.id !== this.request.id) throw new CliError(ErrCode.CONFLICT, "the terminal shows another question now");
@@ -163,7 +164,8 @@ class Answering {
   }
 
   private nextStep({ dialog, questions }: Look): DialogStep {
-    if (pageOf(dialog) !== this.page) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
+    const isBegun = pageOf(dialog) !== this.page || (!this.touched && !isUntouched(dialog));
+    if (isBegun) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
     const step = nextKey(dialog, questions, this.request.answers);
     if (!step) throw new CliError(ErrCode.CONFLICT, REASONS.notShown);
     return step;
@@ -248,6 +250,8 @@ class Answering {
     const { handle, createdAt } = this.target;
     return withStateLock(handle, () => {
       if (this.hasProof()) return true;
+      const session = readState(handle);
+      if (session?.createdAt !== createdAt || session.status === "crashed") throw ended(); // Its prompts are deleted.
       saveResult(handle, createdAt, id, state && { id, answers, state });
       return false;
     });
