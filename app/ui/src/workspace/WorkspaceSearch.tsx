@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo, useDeferredValue } from 'react'
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { FileTypeIcon } from '../components/fileExplorerIcons'
 import { DialogShell } from '../components/DialogShell'
 
@@ -59,13 +59,12 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
     () => fuzzySearch(filesOnly, query, recentFiles),
     [filesOnly, query, recentFiles],
   )
-  const visible = useDeferredValue(scored)
 
   const isEmptyQuery = query.trim().length === 0
   const recentSet = useMemo(() => new Set(recentFiles), [recentFiles])
   const displayItems = useMemo(
-    () => isEmptyQuery ? visible.filter(r => recentSet.has(r.entry.path)) : visible,
-    [isEmptyQuery, visible, recentSet],
+    () => isEmptyQuery ? scored.filter(r => recentSet.has(r.entry.path)) : scored,
+    [isEmptyQuery, scored, recentSet],
   )
 
   // The list can become shorter after a row was selected.
