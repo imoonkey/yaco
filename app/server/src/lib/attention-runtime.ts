@@ -174,7 +174,7 @@ export function stopAttentionEngine(): void {
   pushQueue.stop()
 }
 
-/** Triggers from the watchers / ui-state. No-op before the engine boots. */
+/** Triggers from the watchers / ui-state. A session or task trigger before the engine exists does nothing. */
 export function notifyAttentionSessionChange(): void { void engine?.recompute() }
 /** A task file or the list of projects changed. */
 export function notifyAttentionTaskChange(): void {
@@ -193,8 +193,10 @@ function pushUiStateChange(): void {
   else void pushWithoutEngine().catch((err) => console.error('[attention] push failed:', err))
 }
 
+let lastChange = 0
 /** The server answers before the engine starts, whose first pass then pushes too. */
 async function pushWithoutEngine(): Promise<void> {
+  const change = ++lastChange
   const snapshot = await currentAttentionSnapshot()
-  if (!engine) broadcastAttention(snapshot)
+  if (!engine && change === lastChange) broadcastAttention(snapshot)
 }
