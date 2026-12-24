@@ -111,7 +111,8 @@ describe.each(["this git", "a git before 2.38"])("%s", (version) => {
     const git = (cwd: string, ...args: string[]) =>
       execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, stdio: "pipe" });
     const seed = join(root, "seed");
-    git(root, "init", "-q", "--initial-branch=main", seed);
+    git(root, "init", "-q", seed);
+    git(seed, "symbolic-ref", "HEAD", "refs/heads/main");
     git(seed, "commit", "-q", "--allow-empty", "-m", "one");
     const project = join(realpathSync(root), "project");
     git(root, "clone", "-q", "--bare", seed, join(project, ".bare"));
