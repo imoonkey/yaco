@@ -1,263 +1,64 @@
-/** Schedules with a fake clock and a fake start: no provider runs here. */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+/** The timer, with a fake clock and a `yaco` that only records its arguments. */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AgentSessionState } from '../agent'
 
-const fake = vi.hoisted(() => ({
-  states: [] as Partial<AgentSessionState>[],
-  start: vi.fn(),
-}))
-vi.mock('../agent', () => ({ startAgentSession: fake.start, readStateFiles: async () => fake.states }))
-vi.mock('../session-state', () => ({
-  readSessionState: async (handle: string) => fake.states.find((s) => s.handle === handle) ?? null,
-}))
+const yaco = vi.hoisted(() => vi.fn(async () => ({})))
+vi.mock('../agent', () => ({ runYacoJson: yaco }))
 
-import { listSchedules, RunRefused, runDue, runSchedule, startScheduler, stopScheduler } from '../scheduler'
-import { addSchedule, removeSchedule, replaceSchedule, type Schedule, type ScheduleInput } from '../schedules'
+import { startScheduler, stopScheduler } from '../scheduler'
 
 const originalHome = process.env.YACO_HOME
 let home: string
-beforeAll(() => { home = mkdtempSync(join(tmpdir(), 'yaco-scheduler-')) })
-afterAll(() => {
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'yaco-scheduler-'))
+  process.env.YACO_HOME = home
+  yaco.mockClear()
+  vi.useFakeTimers({ now: new Date('2026-12-24T09:00:30'), toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+})
+afterEach(() => {
+  stopScheduler()
+  vi.useRealTimers()
   if (originalHome === undefined) delete process.env.YACO_HOME
   else process.env.YACO_HOME = originalHome
   rmSync(home, { recursive: true, force: true })
 })
 
-beforeEach(() => {
-  process.env.YACO_HOME = mkdtempSync(join(home, 'case-'))
-  writeFileSync(join(process.env.YACO_HOME, 'projects.json'), JSON.stringify([{ id: 'demo', path: '/demo' }]))
-  fake.states = []
-  fake.start.mockReset().mockImplementation(async (_provider: string, handle: string) => {
-    fake.states.push({ handle, createdAt: `created-${handle}`, status: 'processing' })
-    return { handle, sessionId: '' }
-  })
-})
-afterEach(() => { stopScheduler(); vi.useRealTimers() })
+/** As the CLI does: the server is not told. */
+const save = (cron: string, enabled = true) => writeFileSync(join(home, 'schedules.json'), JSON.stringify([
+  { id: '00000000-0000-4000-8000-000000000001', name: 'a', project: 'demo', provider: 'claude', prompt: 'x', cron, enabled },
+]))
+const realTimeout = setTimeout
+const nextMinute = async () => {
+  await vi.advanceTimersByTimeAsync(60_000)
+  await new Promise((resolve) => realTimeout(resolve, 50)) // The read of the file.
+}
 
-const NINE = new Date('2026-12-24T09:00:01')
-const TEN = new Date('2026-12-24T10:00:01')
-const entry = (over: Partial<ScheduleInput> = {}) =>
-  addSchedule({ name: 'triage', project: 'demo', provider: 'claude', prompt: 'look', cron: '0 * * * *', enabled: true, ...over })
-const lastRun = async (now = TEN) => (await listSchedules(now))[0].lastRun
-
-describe('runDue', () => {
-  it('starts a session that is due, in its project', async () => {
-    await entry()
-    await runDue(NINE)
-    expect(fake.start.mock.calls).toEqual([['claude', 'triage-1224-0900', '/demo', 'look']])
-    expect(await lastRun()).toMatchObject({ at: new Date('2026-12-24T09:00').toISOString(), project: 'demo', session: 'triage-1224-0900' })
-  })
-
-  it('starts nothing that is off or not due', async () => {
-    await entry({ enabled: false })
-    await entry({ cron: '30 * * * *' })
-    await runDue(NINE)
-    expect(fake.start).not.toHaveBeenCalled()
-    expect((await listSchedules(NINE)).map((s) => s.nextRun)).toEqual([null, new Date('2026-12-24T09:30').toISOString()])
-  })
-
-  it.each(['starting', 'processing', 'blocked'] as const)('skips while the last run is %s, and says so', async (status) => {
-    await entry()
-    await runDue(NINE)
-    fake.states[0].status = status
-    await runDue(TEN)
-    expect(fake.start).toHaveBeenCalledTimes(1)
-    expect(await lastRun()).toMatchObject({ session: 'triage-1224-0900', skippedAt: TEN.toISOString() })
-  })
-
-  it('starts again when the last run is idle, and keeps only the new run', async () => {
-    const { id } = await entry()
-    await runDue(NINE)
-    fake.states[0].status = 'idle'
-    await runDue(TEN)
-    expect(fake.start).toHaveBeenCalledTimes(2)
-    expect(readdirSync(join(process.env.YACO_HOME!, 'schedule-runs', id))).toHaveLength(1)
-  })
-
-  it('knows the last session by its new name', async () => {
-    await entry()
-    await runDue(NINE)
-    fake.states[0].handle = 'renamed'
-    await runDue(TEN)
-    expect(fake.start).toHaveBeenCalledTimes(1)
-    expect((await lastRun())?.session).toBe('renamed')
-  })
-
-  it('has no link to a session that is closed', async () => {
-    await entry()
-    await runDue(NINE)
-    fake.states = []
-    const run = await lastRun()
-    expect(run?.session).toBeUndefined()
-    expect(run?.error).toBeUndefined()
-  })
-
-  it('keeps the error of a start, does not retry, and goes on with the next schedule', async () => {
-    await entry()
-    await entry({ name: 'other' })
-    fake.start.mockRejectedValueOnce(new Error('claude not found'))
-    await runDue(NINE)
-    await runDue(NINE)
-    expect(fake.start).toHaveBeenCalledTimes(2)
-    const views = await listSchedules(NINE)
-    expect(views[0].lastRun?.error).toBe('claude not found')
-    expect(views[1].lastRun?.session).toBe('other-1224-0900')
-  })
-
-  it('gives an error when the project is gone', async () => {
-    await entry({ project: 'gone' })
-    await runDue(NINE)
-    expect(fake.start).not.toHaveBeenCalled()
-    expect((await lastRun())?.error).toBe('project "gone" not found')
-  })
-
-  it('starts one session when two servers have the same minute', async () => {
-    await entry()
-    vi.resetModules()
-    const second = await import('../scheduler')
-    expect(second.runDue).not.toBe(runDue)
-    await Promise.all([runDue(NINE), second.runDue(NINE), runDue(NINE), second.runDue(NINE)])
-    expect(fake.start).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not repeat a run whose server stopped during the start', async () => {
-    const { id } = await entry()
-    const dir = join(process.env.YACO_HOME!, 'schedule-runs', id)
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, `${Math.floor(NINE.getTime() / 60_000)}.json`), '')
-    await runDue(NINE)
-    expect(fake.start).not.toHaveBeenCalled()
-    expect((await lastRun(NINE))?.error).toBeUndefined()
-    expect((await lastRun(TEN))?.error).toBe('The server stopped during the start')
-  })
+it('asks the CLI to start what is due, sees a change of the file, and does not make up a missed time', async () => {
+  save('0 9 * * *')
+  startScheduler() // After 09:00:01, so the run of today is lost.
+  await nextMinute()
+  expect(yaco).not.toHaveBeenCalled()
+  save('3 9 * * *')
+  await nextMinute()
+  expect(yaco).not.toHaveBeenCalled()
+  await nextMinute()
+  await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(1))
+  const [args] = yaco.mock.calls[0] as unknown as [string[]]
+  expect(args).toEqual(['schedule', 'run', '--due', new Date('2026-12-24T09:03:01').toISOString(), '--json'])
+  save('* * * * *', false)
+  await nextMinute()
+  save('5 9 * * *')
+  await nextMinute()
+  await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(2))
+  expect((yaco.mock.calls[1] as unknown as [string[]])[0][3]).toBe(new Date('2026-12-24T09:05:01').toISOString())
 })
 
-describe('a change while an earlier schedule of the same minute starts', () => {
-  const duringFirstStart = async (change: (second: Schedule) => Promise<unknown>) => {
-    await entry({ name: 'first' })
-    const second = await entry({ name: 'second' })
-    const start = fake.start.getMockImplementation()!
-    fake.start.mockImplementationOnce(async (...args) => {
-      await change(second)
-      return start(...args)
-    })
-    await runDue(NINE)
-    return second
-  }
-  const names = () => fake.start.mock.calls.map((call) => call[1])
-
-  it('does not start a schedule that is deleted, and leaves no run', async () => {
-    const { id } = await duringFirstStart(({ id }) => removeSchedule(id))
-    expect(names()).toEqual(['first-1224-0900'])
-    expect(existsSync(join(process.env.YACO_HOME!, 'schedule-runs', id))).toBe(false)
-  })
-
-  it('does not start a schedule that is off or has another time', async () => {
-    await duringFirstStart((s) => replaceSchedule({ ...s, enabled: false }))
-    expect(names()).toEqual(['first-1224-0900'])
-    fake.start.mockClear()
-    await duringFirstStart((s) => replaceSchedule({ ...s, cron: '5 * * * *' }))
-    expect(names()).not.toContain('second-1224-0900')
-  })
-
-  it('starts the new prompt', async () => {
-    await duringFirstStart((s) => replaceSchedule({ ...s, prompt: 'new' }))
-    expect(fake.start.mock.calls[1][3]).toBe('new')
-  })
-
-  it('leaves no run of a schedule that is deleted during its own start', async () => {
-    const { id } = await entry()
-    const start = fake.start.getMockImplementation()!
-    fake.start.mockImplementationOnce(async (...args) => { await removeSchedule(id); return start(...args) })
-    await runSchedule(id, NINE)
-    expect(existsSync(join(process.env.YACO_HOME!, 'schedule-runs', id))).toBe(false)
-  })
-})
-
-describe('runSchedule', () => {
-  it('runs a schedule that is off, one time in a minute', async () => {
-    const { id } = await entry({ enabled: false })
-    await runSchedule(id, NINE)
-    fake.states[0].status = 'idle'
-    await expect(runSchedule(id, NINE)).rejects.toThrow('already started in this minute')
-    expect(fake.start).toHaveBeenCalledTimes(1)
-  })
-
-  it('refuses a late minute, which leaves the newer run as it is', async () => {
-    const { id } = await entry()
-    await runSchedule(id, TEN)
-    fake.states[0].status = 'idle'
-    await expect(runSchedule(id, NINE)).rejects.toThrow(RunRefused)
-    await expect(runSchedule(id, TEN)).rejects.toThrow(RunRefused)
-    expect(fake.start).toHaveBeenCalledTimes(1)
-  })
-
-  it('starts one session for two minutes that come together', async () => {
-    const { id } = await entry()
-    await runSchedule(id, NINE)
-    fake.states[0].status = 'idle'
-    const minutes = [TEN, new Date(TEN.getTime() + 60_000)]
-    const results = await Promise.allSettled(minutes.map((minute) => runSchedule(id, minute)))
-    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected'])
-    expect(fake.start).toHaveBeenCalledTimes(2)
-  })
-})
-
-describe('the timer', () => {
-  it('runs each minute and does not make up a missed time', async () => {
-    const schedule = await entry({ cron: '0 9 * * *' })
-    vi.useFakeTimers({ now: new Date('2026-12-24T09:00:30'), toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    startScheduler() // After 09:00:01, so the run of today is lost.
-    await vi.advanceTimersByTimeAsync(5 * 60_000)
-    expect(fake.start).not.toHaveBeenCalled()
-    await replaceSchedule({ ...schedule, cron: '7 9 * * *' })
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(fake.start).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(60_000)
-    vi.useRealTimers()
-    await vi.waitFor(() => expect(fake.start).toHaveBeenCalledTimes(1))
-    expect(fake.start.mock.calls[0][1]).toBe('triage-1224-0907')
-  })
-})
-
-describe('the file', () => {
-  it('is private, and one that cannot be read is an error that stays as it is', async () => {
-    await entry()
-    const file = join(process.env.YACO_HOME!, 'schedules.json')
-    expect(statSync(file).mode & 0o777).toBe(0o600)
-    writeFileSync(file, '{broken')
-    await expect(entry()).rejects.toThrow('not a valid schedule file')
-    expect(readFileSync(file, 'utf-8')).toBe('{broken')
-  })
-
-  const good = { id: '00000000-0000-4000-8000-000000000001', name: 'a', project: 'demo', provider: 'claude', prompt: 'x', cron: '0 * * * *', enabled: true }
-  it.each([
-    ['an ID that is a path', { ...good, id: '..' }],
-    ['no cron', { ...good, cron: undefined }],
-    ['a prompt that is an option', { ...good, prompt: '--x' }],
-    ['an ID that is there two times', good],
-    ['no object', null],
-  ])('refuses the whole file for a row with %s, and leaves all files', async (_case, bad) => {
-    const file = join(process.env.YACO_HOME!, 'schedules.json')
-    const text = JSON.stringify([good, bad])
-    writeFileSync(file, text)
-    await expect(removeSchedule('..')).rejects.toThrow('not a valid schedule file: row 2')
-    await expect(runDue(NINE)).rejects.toThrow('row 2')
-    expect(readFileSync(file, 'utf-8')).toBe(text)
-    expect(existsSync(join(process.env.YACO_HOME!, 'projects.json'))).toBe(true)
-    expect(fake.start).not.toHaveBeenCalled()
-  })
-
-  it('reads a schedule of a project that is gone', async () => {
-    writeFileSync(join(process.env.YACO_HOME!, 'schedules.json'), JSON.stringify([{ ...good, project: 'gone' }]))
-    expect(await listSchedules(NINE)).toHaveLength(1)
-  })
-
-  it('keeps all changes that come at the same time', async () => {
-    await Promise.all(['a', 'b', 'c', 'd'].map((name) => entry({ name })))
-    expect((await listSchedules(NINE)).map((s) => s.name)).toEqual(['a', 'b', 'c', 'd'])
-  })
+it('has a tick file while it runs', async () => {
+  startScheduler()
+  const file = join(home, 'schedule-runs', '.tick')
+  await vi.waitFor(() => expect(existsSync(file)).toBe(true))
+  stopScheduler()
+  expect(existsSync(file)).toBe(false)
 })

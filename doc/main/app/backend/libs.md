@@ -191,9 +191,9 @@ Low-frequency background **GC + safety** pass. Idle/blocked/crashed/task edge pr
 - Runs every 60 seconds (first run immediately). Calls `fetchAllSessionsFromCli(projects)` (`yaco agent list --all --json`) — the authoritative reconciled snapshot; the yaco agent runtime owns GC (deletes confirmed-dead state files, **never** a `crashed` tombstone), liveness, staleness, sessionId backfill, and stale-status correction.
 - Emits `refresh:sessions` if drift detected (missed watcher events).
 
-### cron.ts, schedules.ts, scheduler.ts
+### scheduler.ts
 
-Sessions that start at set times: `cron.ts` parses a cron text and finds the next time, `schedules.ts` validates and stores the entries, and `scheduler.ts` has the one-minute timer, the claim of a minute and the last run. -> See: [../ui/schedules.md](../ui/schedules.md)
+The one-minute timer of the schedules. It reads them in process (`yaco-cli/core/schedule`), and when one is due it runs `yaco schedule run --due`. It also touches `schedule-runs/.tick`, which tells the CLI that a server runs. -> See: [../ui/schedules.md](../ui/schedules.md), [schedule.md](../../cli/schedule.md)
 
 ### project-watcher.ts (~340 lines)
 
@@ -210,7 +210,7 @@ Per-project filesystem watcher (chokidar) + global session/projects watchers.
 - Global agent session watcher reads `sessionPath` from changed state files and only emits `sessions` refreshes for registered projects whose paths descendant-match
 - **Wakes the attention engine**: a session state-file write calls `notifyAttentionSessionChange()` and a task-graph file write calls `notifyAttentionTaskChange()`, so the change-driven `attention-engine` recomputes edges promptly (no 60s lag).
 - The sessions-dir watcher **re-arms** if `AGENT_SESSIONS_DIR` does not exist at startup (the agent runtime creates it on the first session): it polls until the dir appears, then arms the real watcher and kicks one refresh + engine recompute (a late-armed dir may already hold sessions written before `fs.watch` attached). Without this the change-driven engine has a cold-start blind spot.
-- Also watches `${YACO_HOME}/projects.json` for project list changes
+- Also watches `${YACO_HOME}/projects.json` (`projects` channel) and `${YACO_HOME}/schedules.json` (`sessions` channel), so a change of the CLI shows at once
 - 200ms debounce on all events to batch rapid changes
 - **Worktree contents are watched on demand.** `ensureWorktreeWatched(absPath)` is called from `withProject` whenever a request resolves a non-primary `?worktree=`; it arms a normal `watchProject()` on that checkout and evicts the least-recently-used one past `MAX_WATCHED_WORKTREES` (3). A checkout is a full copy of the repo, so watching all of them at once is what a project with dozens of worktrees costs in inotify watches and chokidar bookkeeping — capping it keeps that bounded regardless of how many exist on disk. Eviction never unwatches a path that is also a registered project. The middleware does **not** await the arm, so the initial scan never sits in front of a response.
 - Per-project `.gitignore` drives both OS-level watch pruning (above) and a defense-in-depth SSE filter via `gitignore.ts`. A pruned dir that a later `.gitignore` edit unignores is not retroactively watched until the next restart.

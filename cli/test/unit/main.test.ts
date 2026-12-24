@@ -5,7 +5,7 @@ import { isOk, isErr } from "../../src/lib/core/result.ts";
 describe("helpText", () => {
   const text = helpText();
 
-  it("lists all eight top-level areas", () => {
+  it("lists all top-level areas", () => {
     for (const area of AREAS) {
       expect(text).toContain(area);
     }
@@ -18,6 +18,11 @@ describe("helpText", () => {
 });
 
 describe("dispatch", () => {
+  it("is in JSON mode also when a positional follows --json", async () => {
+    expect((await dispatch(["schedule", "--json", "none"])).json).toBe(true);
+    expect((await dispatch(["project", "current", "--", "--json"])).json).toBe(false);
+  });
+
   it("returns help on empty argv", async () => {
     const { result, json } = await dispatch([]);
     expect(json).toBe(false);

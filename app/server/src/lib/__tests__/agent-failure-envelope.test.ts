@@ -1,6 +1,6 @@
 /** What a failing `yaco … --json` spawn surfaces to a route.
  *
- *  Every remaining subprocess call goes through `runYacoAgentJson`, which is
+ *  Every remaining subprocess call goes through `runYacoJson`, which is
  *  written to translate the CLI's `{ok:false,error:{code,message}}` stderr line
  *  into `yaco <what> failed [CODE]: message`. That translation had never run:
  *  the structured `throw` sat inside the same `try` whose `catch` exists to

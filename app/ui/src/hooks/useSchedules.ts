@@ -31,7 +31,7 @@ export interface ScheduleList {
   schedules: Schedule[]
 }
 
-async function write(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: ScheduleInput): Promise<void> {
+async function write(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: Partial<ScheduleInput>): Promise<void> {
   const res = await fetch(`${API}/schedules${path}`, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -41,7 +41,8 @@ async function write(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: Sch
 }
 
 export const createSchedule = (input: ScheduleInput) => write('POST', '', input)
-export const updateSchedule = (id: string, input: ScheduleInput) => write('PUT', `/${id}`, input)
+/** Send only what the user changed: an agent can change the other fields at the same time. */
+export const updateSchedule = (id: string, changes: Partial<ScheduleInput>) => write('PATCH', `/${id}`, changes)
 export const deleteSchedule = (id: string) => write('DELETE', `/${id}`)
 export const runScheduleNow = (id: string) => write('POST', `/${id}/run`)
 

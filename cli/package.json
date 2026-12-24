@@ -101,6 +101,11 @@
       "types": "./dist/lib/core/agent/providers/transcript.d.ts",
       "default": "./dist/lib/core/agent/providers/transcript.js"
     },
+    "./core/schedule": {
+      "development": "./src/lib/core/schedule/index.ts",
+      "types": "./dist/lib/core/schedule/index.d.ts",
+      "default": "./dist/lib/core/schedule/index.js"
+    },
     "./core/worktree": {
       "development": "./src/lib/core/worktree/index.ts",
       "types": "./dist/lib/core/worktree/index.d.ts",

@@ -111,6 +111,8 @@ Pick the form by situation:
 `start --wait` and `send --wait` find the origin in the log themselves; the bare
 `yaco agent wait` needs one (`--from-start` or `--cursor <token> --offset <bytes>`).
 
+To start sessions at set times, use `yaco schedule` (`--help`), only when the user asks for a schedule.
+
 ## Listing and inspecting
 
 ```bash

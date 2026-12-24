@@ -45,7 +45,7 @@ function ScheduleRow({ schedule, timeZone, onEdit, onChanged, onOpenSession }: {
   onOpenSession: (project: string, session: string) => void
 }) {
   const [busy, setBusy] = useState(false)
-  const { id, name, project, provider, prompt, cron, enabled, nextRun, lastRun } = schedule
+  const { id, name, project, provider, enabled, nextRun, lastRun } = schedule
 
   const act = async (action: () => Promise<void>) => {
     setBusy(true)
@@ -63,7 +63,7 @@ function ScheduleRow({ schedule, timeZone, onEdit, onChanged, onOpenSession }: {
     <li className="flex items-start gap-2 px-4 py-2.5 border-b border-[var(--sol-tab-bg)]">
       <button
         type="button" role="switch" aria-checked={enabled} aria-label={`${name} on or off`} disabled={busy}
-        onClick={() => { void act(() => updateSchedule(id, { name, project, provider, prompt, cron, enabled: !enabled })) }}
+        onClick={() => { void act(() => updateSchedule(id, { enabled: !enabled })) }}
         className="shrink-0 w-10 h-8 rounded-md border border-[var(--sol-border)] text-ui-sm font-semibold cursor-pointer disabled:opacity-50"
         style={{ color: enabled ? 'var(--sol-blue)' : 'var(--sol-text)' }}
       >

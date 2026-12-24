@@ -154,9 +154,9 @@ A flat string set of dismissed **ACT** generation ids (`{ generations: string[] 
 
 ### `${YACO_HOME}/schedules.json` and `schedule-runs/`
 
-`schedules.json` is an array of `{id, name, project, provider, prompt, cron, enabled}`. The server reads it for each use and replaces it in one step. When the file cannot be read, or one row is not valid (the `id` must be a UUID), that is an error for the whole file, and the server does not write over it.
+`schedules.json` is an array of `{id, name, project, provider, prompt, cron, enabled}`. The server and the CLI read it for each use. `yaco schedule` is the one writer: it holds the lock `schedules.json.lock.d` and replaces the file in one step. When the file cannot be read, or one row is not valid (the `id` must be a UUID), that is an error for the whole file, and nothing writes over it.
 
-`schedule-runs/<id>/<epoch minute>.json` is the last run. The server creates the file, empty, before the start, with a flag that fails when the file exists: that is the claim of the minute. The result (`project`, `session`, `createdAt`, or `error`) then goes into it, and `skippedAt` later. The files of older runs are deleted at the claim. -> See: [../ui/schedules.md](../ui/schedules.md)
+`schedule-runs/<id>/<epoch minute>.json` is the last run. `yaco schedule run` creates the file, empty, before the start, with a flag that fails when the file exists: that is the claim of the minute. The result (`project`, `session`, `createdAt`, or `error`) then goes into it, and `skippedAt` later. The files of older runs are deleted at the claim. The server touches `schedule-runs/.tick` each minute while its timer runs. -> See: [../ui/schedules.md](../ui/schedules.md)
 
 ## In-Browser State
 

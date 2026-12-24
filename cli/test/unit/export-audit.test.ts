@@ -522,6 +522,41 @@ const EXPECTED: Record<string, ExpectedExport> = {
       ],
     },
   },
+  // The reads and the validation of the schedules. The writers and the start are in
+  // `store.ts` and `run.ts`, behind the subprocess boundary.
+  "./core/schedule": {
+    files: [
+      "src/lib/core/agent/provider-catalog.ts",
+      "src/lib/core/errors.ts",
+      "src/lib/core/paths/index.ts",
+      "src/lib/core/paths/project-registry.ts",
+      "src/lib/core/paths/project.ts",
+      "src/lib/core/paths/yaco-home.ts",
+      "src/lib/core/result.ts",
+      "src/lib/core/schedule/cron.ts",
+      "src/lib/core/schedule/index.ts",
+      "src/lib/core/schedule/model.ts",
+      "src/lib/core/schedule/view.ts",
+    ],
+    externals: ["node:fs", "node:fs/promises", "node:os", "node:path"],
+    names: {
+      "src/lib/core/schedule/model.ts": [
+        "Schedule",
+        "ScheduleInput",
+        "checkScheduleInput",
+        "isDue",
+        "isScheduleId",
+        "readSchedules",
+      ],
+      "src/lib/core/schedule/view.ts": [
+        "RunSession",
+        "ScheduleList",
+        "ScheduleView",
+        "readScheduleList",
+        "schedulerTickFile",
+      ],
+    },
+  },
   "./core/worktree": {
     files: [
       "src/lib/core/errors.ts",
@@ -660,6 +695,9 @@ const FORBIDDEN_SUBSYSTEMS: Record<string, string[]> = {
     "src/lib/core/agent/prompt-store.ts",
     "src/lib/core/project/move.ts",
     "src/lib/core/project/registry.ts",
+    "src/lib/core/schedule/store.ts",
+    "src/lib/core/schedule/run.ts",
+    "src/lib/core/schedule/start.ts",
   ],
   // Not one of the design's five names, but the module's own header states the
   // same invariant: a blocked thread in an exported read is a stalled server.
