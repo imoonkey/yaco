@@ -416,7 +416,7 @@ describe("profile lock", () => {
     expect(readJson(w.claudeConfig).oauthAccount).toEqual(claudeAccount("yemin"));
   });
 
-  it("save writes the login as it is after the wait", async () => {
+  it("save does not write a login that changed during the wait", async () => {
     const w = switchWorld();
     const lock = `${profilePath(w, "claude", "me")}.lock`;
     writeFileSync(lock, String(process.pid));
@@ -429,7 +429,9 @@ describe("profile lock", () => {
     await new Promise((r) => setTimeout(r, 200));
     loginClaude(w, "me", 2);
     rmSync(lock, { force: true });
-    expect(await exited).toBe(0);
+    expect(await exited).toBe(1);
+    expect(readJson(profilePath(w, "claude", "me"))).toEqual(claudeProfile("me", 1));
+    expect(run(w, ["save", "claude"]).status).toBe(0);
     expect(readJson(profilePath(w, "claude", "me"))).toEqual(claudeProfile("me", 2));
   });
 

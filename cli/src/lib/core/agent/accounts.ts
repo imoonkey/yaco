@@ -13,9 +13,9 @@
  *      login and then writes from it (`save`, autosave, `use`);
  *    - `<profile>.lock` makes each profile have one refresher at a time,
  *      because two refreshes of one refresh token can invalidate it.
- *  While a lock is held, SIGTERM/SIGINT are deferred: the operation (bounded by
+ *  While a lock is held, SIGTERM/SIGINT/SIGHUP are deferred: the operation (bounded by
  *  its own child timeouts) finishes, writes back and unlocks, then the process
- *  exits with the signal's code. A signal during a wait stops the operation.
+ *  exits with the signal's code. A signal before it has all its locks stops the operation.
  *
  *  Token values are never logged or returned.
  */
@@ -38,7 +38,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import { setImmediate as eventLoopTurn, setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { CliError, ErrCode } from "../errors.ts";
 import { getYacoHome } from "../paths/yaco-home.ts";
@@ -375,9 +375,9 @@ function resolveName(provider: string, query: string): string {
 
 let held = 0;
 let deferredExit: number | undefined;
-const SIGNALS = { SIGTERM: () => (deferredExit = 143), SIGINT: () => (deferredExit = 130) } as const;
+const SIGNALS = { SIGTERM: () => (deferredExit = 143), SIGINT: () => (deferredExit = 130), SIGHUP: () => (deferredExit = 129) } as const;
 
-/** Defer SIGTERM/SIGINT until the returned `done` has run for every hold. */
+/** Defer SIGTERM/SIGINT/SIGHUP until the returned `done` has run for every hold. */
 function holdSignals(): () => void {
   if (held++ === 0) for (const [signal, handler] of Object.entries(SIGNALS)) process.on(signal, handler);
   let released = false;
@@ -426,7 +426,7 @@ function tryAcquire(lock: string): boolean {
 
 /** Take the lock, or wait for its live owner until `deadline` or a signal. */
 async function acquire(lock: string, deadline: number): Promise<void> {
-  while (deferredExit !== undefined || !tryAcquire(lock)) {
+  while (!tryAcquire(lock)) {
     const owner = lockOwner(lock);
     // No owner: the lock went away between the two calls.
     const wait = owner === undefined ? !existsSync(lock) : isAlive(owner);
@@ -471,6 +471,9 @@ async function lock(provider: string, names: Array<string | undefined>, deadline
       await acquire(path, deadline);
       owned.push(path);
     }
+    // A signal handler runs only in a turn of the event loop.
+    await eventLoopTurn();
+    if (deferredExit !== undefined) throw new CliError(ErrCode.LOCK, "stopped by a signal");
   } catch (thrown) {
     releaseAll();
     throw thrown;
@@ -479,6 +482,15 @@ async function lock(provider: string, names: Array<string | undefined>, deadline
 }
 
 // -- Operations --
+
+/** The live login must still be `before`, which was read before a wait for a lock. A
+ *  different one can also be half of a sign-in, with the tokens of one account and the
+ *  identity of another. */
+function requireSameLive(provider: string, before: Material | undefined): void {
+  if (!isDeepStrictEqual(readLive(provider), before)) {
+    throw new CliError(ErrCode.CONFLICT, `the ${provider} login changed during the operation — retry`);
+  }
+}
 
 export function listAccounts(provider: string): ProviderAccounts {
   const a = adapter(provider);
@@ -516,12 +528,8 @@ export async function saveAccount(
     const name = nameFor(provider, live);
     const unlockProfile = await lock(provider, [name], deadline);
     try {
-      // The provider can write the login during the wait.
-      const latest = readLive(provider);
-      if (!latest || adapter(provider).identity(latest) !== adapter(provider).identity(live)) {
-        throw new CliError(ErrCode.CONFLICT, `the ${provider} login changed during the save — retry`);
-      }
-      writeProfile(provider, name, latest);
+      requireSameLive(provider, live);
+      writeProfile(provider, name, live);
     } finally {
       unlockProfile();
     }
@@ -565,13 +573,10 @@ export async function useAccount(provider: string, query: string): Promise<UseRe
     try {
       // Re-read under the profile locks: a probe may have just written back,
       // and the provider may have signed in or out since the first read.
-      const outgoing = readLive(provider);
+      requireSameLive(provider, live);
       const incoming = readProfile(provider, name);
       if (!incoming) throw new CliError(ErrCode.NOT_FOUND, `${provider} profile '${name}' was removed`);
-      if ((outgoing && a.identity(outgoing)) !== (live && a.identity(live))) {
-        throw new CliError(ErrCode.CONFLICT, `the ${provider} login changed during the switch — retry`);
-      }
-      if (outgoing && previous) writeProfile(provider, previous, outgoing);
+      if (live && previous) writeProfile(provider, previous, live);
       a.writeLive(liveHome(provider), incoming);
       return { ...result, ...(previous ? { previous } : {}), changed: true, notice: NOTICES[provider]! };
     } finally {

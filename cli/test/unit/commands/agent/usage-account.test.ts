@@ -319,6 +319,27 @@ describe("signals", () => {
   });
 });
 
+describe("a signal to the process group", () => {
+  for (const [signal, code] of [["SIGINT", 130], ["SIGHUP", 129]] as const) {
+    it(`${signal} during a token refresh still saves the new token and unlocks`, async () => {
+      const w = makeWorld();
+      put(profile(w, "claude", "friend"), claudeProfile("friend", 1));
+      put(join(w.root, "rotated-claude.json"), { claudeAiOauth: claudeProfile("friend", 2, 1).claudeAiOauth });
+      fake(w, "claude", claudeScript(w).replace(`cp ${w.root}`, `sleep 0.5\ncp ${w.root}`));
+      const child = spawn(process.execPath, [CLI_ENTRY, "agent", "usage", "claude", "--account", "friend", "--json"], {
+        env: w.env, stdio: "ignore", detached: true,
+      });
+      const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
+      while (calls(w).length === 0) await new Promise((r) => setTimeout(r, 20));
+      process.kill(-child.pid!, signal);
+      expect(await exited).toBe(code);
+      expect(readJson(profile(w, "claude", "friend"))).toEqual(claudeProfile("friend", 2, 1));
+      expect(existsSync(`${profile(w, "claude", "friend")}.lock`)).toBe(false);
+      expect(readdirSync(w.tmp)).toEqual([]);
+    });
+  }
+});
+
 describe("active profile", () => {
   it("takes the live path: no temp home is created", () => {
     const w = codexWorld();

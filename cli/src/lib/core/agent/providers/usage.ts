@@ -254,7 +254,11 @@ interface CodexProc {
 function spawnCodexAppServer(home: string = liveHome("codex")): CodexProc {
   // Default stdio is a pipe on all three streams, which is both what the
   // JSON-RPC exchange needs and what narrows the streams to non-null.
-  const child = spawn("codex", ["app-server", "--listen", "stdio://"], { env: { ...process.env, CODEX_HOME: home } });
+  // Its own process group: Ctrl-C must not stop it between the rotation of a token and its write.
+  const child = spawn("codex", ["app-server", "--listen", "stdio://"], {
+    env: { ...process.env, CODEX_HOME: home },
+    detached: true,
+  });
   let spawnFailure: NodeJS.ErrnoException | undefined;
   child.on("error", (error: NodeJS.ErrnoException) => { spawnFailure ??= error; });
   child.stdin.on("error", () => { /* observed so EPIPE cannot crash the command */ });
@@ -783,6 +787,7 @@ function refreshClaude(home: string): Promise<void> {
     const child = spawn("claude", ["auth", "status"], {
       env: { ...process.env, CLAUDE_CONFIG_DIR: home },
       stdio: "ignore",
+      detached: true, // As the Codex app-server above.
     });
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
