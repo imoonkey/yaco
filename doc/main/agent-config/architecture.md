@@ -21,7 +21,7 @@ Everything is distributed via symlinks — never copied. `CLAUDE.md` and `.claud
 
 | Canonical | Symlink |
 |-----------|---------|
-| `agent-config/global/skills/` | `~/.claude/skills/`, `~/.agents/skills/` |
+| `agent-config/global/skills/<name>`, as packaged in `yaco-cli` | `~/.claude/skills/<name>`; `~/.agents/skills` links to `~/.claude/skills` |
 
 The global install is **purely additive**: it plants skill directories and never claims a tool's global instruction file, so whatever global rules a user already wrote stay exactly as they wrote them.
 
@@ -43,7 +43,7 @@ The global install is **purely additive**: it plants skill directories and never
 
 | Tier | Location | Examples |
 |------|----------|----------|
-| Global | `global/skills/` → `~/.claude/skills/` | implement, design, tdd, code-review, orchestrate, agent, ... |
+| Global | `global/skills/` → `~/.claude/skills/` | implement, design, tdd, code-review, orchestrate, yaco-agent, ... |
 | Project | Local `.claude/skills/` | Project-specific skills |
 
 Skills that need stack-specific content (coding-standards, verify, qa) use `references/<stack>.md` and auto-detect the stack from marker files.
@@ -92,15 +92,14 @@ Orthogonal to location, each global skill declares its relationship to the `yaco
 
 | Value | Meaning | Skills |
 |-------|---------|--------|
-| `"true"` | Core mechanism calls `yaco` — cannot function without it | align, double-design, init-all, orchestrate, yaco-agent, yaco-task, yaco-worktree |
-| `"optional"` | Runs in any repo; has an optional "Inside a YACO project" integration | design, update-doc |
-| *(absent)* | Standalone — pure workflow prompt, runs in any repo | everything else |
+| `"true"` | Core mechanism calls `yaco` — cannot function without it | align, double-design, init-all, orchestrate, yaco-agent, yaco-paths, yaco-task, yaco-worktree |
+| *(absent)* | Runs in any repo; it can use a yaco project when there is one | everything else |
 
 The field is inert metadata (no runtime reads it yet). The shipped set is deliberately yaco-shaped: CLI companions plus the `/orchestrate` runtime closure; personal-methodology skills live in a private repo whose per-skill links coexist in `~/.claude/skills`.
 
 ### Design decision: methodology skills are global
 
-Skills like tdd, code-review, orchestrate teach **process**, not tooling. The agent already knows the project's language from CLAUDE.md. Only coding-standards and verify need per-stack reference files.
+Skills like tdd, code-review, orchestrate teach **process**, not tooling. The agent already knows the project's language from CLAUDE.md. Only coding-standards, verify and qa need per-stack reference files.
 
 ## References
 
