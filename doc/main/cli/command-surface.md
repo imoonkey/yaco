@@ -42,7 +42,7 @@ result-bearing command; `--json` is reserved for programmatic consumption and
 the `{ok}` success/failure discriminator. Two text-mode envelopes exist, both
 written verbatim by `render()` in `main.ts`:
 
-- **`{help}`** — usage text only. `--help` as a flag of a command gives it, and the command does nothing. In `project` and `schedule`, a flag error before it and text after `--` have priority; in `agent`, it has priority at any place. For a subcommand of `agent` it is the usage of that subcommand only. `agent send` takes it only as its first argument, and else sends it. `agent start` and the provider shortcuts take it at any place before `--`; `yaco claude -- --help` goes to the provider. `agent history`, `messages` and `output-follow` take it only alone.
+- **`{help}`** — usage text only. `--help` as a flag of a command gives it, and the command does nothing. In `project` and `schedule`, a flag error before it and text after `--` have priority; in `agent`, it has priority at any place. For a subcommand of `agent` it is the usage of that subcommand only. `agent send` takes it only as its first argument, and else sends it. `agent start` and the provider shortcuts take it at any place before `--`; `yaco claude -- --help` goes to the provider. `agent history` and `output-follow` take it only alone.
 - **`{text}`** — the single result-rendering envelope for ordinary commands.
 
 `yaco --version` prints the version of the package; with `--json` it is `{version}`.
