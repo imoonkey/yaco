@@ -108,12 +108,14 @@ content_key() {
   facts="$(
     git rev-parse --verify --quiet HEAD:./ &&
       git hash-object node_modules/.package-lock.json &&
-      printf '%s\n' {,*/,*/*/}node_modules/{,.bin/}* &&
+      printf '%s\n' {,*/,*/*/}node_modules/{,.bin/,@*/}* &&
       # A command link is relative, and can point to a build output that is not there.
+      # Its text is sufficient only when its folder is not a link too.
+      [ -z "$(find {,*/,*/*/}node_modules/.bin -maxdepth 0 -type l)" ] &&
       readlink {,*/,*/*/}node_modules/.bin/* &&
       # Where each package is. A worktree links to the packages of the main
       # checkout, but must have its own workspace packages.
-      realpath {,*/,*/*/}node_modules/* |
+      realpath {,*/,*/*/}node_modules/{,@*/}* |
       sed -e "s|^$main\(.*/node_modules/\)|main\1|" -e "s|^$(pwd -P)/|own/|" &&
       # Some tests look for the agent CLIs on PATH.
       { type -P node npm git tmux claude codex || true; } &&

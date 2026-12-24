@@ -55,8 +55,8 @@ A record does not prove what is not in the key:
 - `tasks-read-starvation` measures time and reads the real plan data, which is not
   in the tree. Force a run to measure it again.
 - Other environment variables, ignored files such as `.env`, a hand edit inside an
-  installed package, and a file that
-  changes and changes back during the run.
+  installed package (its own `node_modules` too), and a file that changes and changes back
+  during the run.
 - A skipped run does not build: `cli/dist` can be old or missing in this worktree.
 
 A new step goes into stage 2, unless it measures time, or reads or writes the

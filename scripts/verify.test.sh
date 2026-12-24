@@ -103,7 +103,8 @@ check "TERM: no child is left" no_child
 # starts with no record; `green` makes one.
 export HANG='^$'
 printf '%s\n' /bin /out /pids node_modules >"$root/.gitignore"
-mkdir -p "$root"/node_modules/{.bin,dep}
+mkdir -p "$root"/node_modules/{.bin,dep,@scope}
+ln -s ../dep "$root/node_modules/@scope/pkg"
 touch "$root"/node_modules/dep/{good,bad}
 ln -s ../dep/good "$root/node_modules/.bin/dep"
 ln -s ../yaco-cli/dist/none "$root/node_modules/.bin/not-built"
@@ -127,8 +128,8 @@ run
 check "skip: another commit with the same tree" skipped
 g worktree add "$root/bin/wt"
 cp -RP "$root/node_modules" "$root/bin/wt/"
-rm -r "$root/bin/wt/node_modules/dep"
-ln -s "$root/node_modules/dep" "$root/bin/wt/node_modules/dep"
+rm -r "$root"/bin/wt/node_modules/{dep,@scope}
+ln -s "$root"/node_modules/{dep,@scope} "$root/bin/wt/node_modules/"
 "$shell" "$root/bin/wt/scripts/verify.sh" >"$root/out" 2>&1; rc=$?
 check "skip: another worktree" skipped
 rm "$root/bin/wt/node_modules/yaco-cli"
@@ -238,6 +239,17 @@ mv "$root/node_modules/.bin/dep3" "$root/node_modules/.bin/dep"
 ln -sfn ../dep/bad "$root/node_modules/.bin/dep"
 run
 check "other target of a link: runs" ran
+ln -sfn ../dep2 "$root/node_modules/@scope/pkg"
+run
+check "other target of a scoped package: runs" ran
+mv "$root/node_modules/.bin" "$root/node_modules/dep/.bin"
+ln -s dep/.bin "$root/node_modules/.bin"
+rm -rf "$records"
+run
+check "the command folder is a link: no record" eval 'ran && ! recorded'
+rm "$root/node_modules/.bin"
+mv "$root/node_modules/dep/.bin" "$root/node_modules/.bin"
+green "command folder back"
 rm -rf "$records" "$root/node_modules/.package-lock.json"
 run
 check "no install: no record" eval 'ran && ! recorded'
