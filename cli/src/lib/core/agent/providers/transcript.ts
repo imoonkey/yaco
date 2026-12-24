@@ -24,10 +24,12 @@ import { CHAT_PROVIDERS, CHUNK_BYTES, openLog, readBytes, SCAN_BYTES, scanBackwa
 import { NEWLINE } from "./output.ts";
 import type { SessionContext, WorkingFolder } from "./session-context.ts";
 import { readPlace, type SessionPlace } from "./session-place.ts";
+import { resolveSubagentLog, type SubagentLog } from "./subagent-log.ts";
 import { contextsOf, type LogRecord, type ReadOlder, type RecordContext } from "./transcript-context.ts";
 import type { ChatContent, LineParser } from "./transcript-items.ts";
 
 export type { ChatContent, ToolAction } from "./transcript-items.ts";
+export { readSubagentSteps } from "./subagent-steps.ts";
 
 /** `key` is `<record byte offset>:<n>`, stable over all reads of one log. */
 export type ChatItem = {
@@ -56,6 +58,8 @@ export interface ChatPage {
   /** What the page changes in the state of the session. The newest page has all that is
    *  known, also from before its start. */
   context: PageContext;
+  /** Whose log it is, when it is not that of the session. */
+  subagent?: Pick<SubagentLog, "name" | "role" | "callId">;
 }
 
 export interface PageContext extends Omit<SessionContext, "cwd"> {
@@ -119,8 +123,11 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
   let mode: SessionContext["mode"];
   /** Where the page starts, once it is full. */
   let pageStart: number | null = null;
+  /** The records before this one are of the parent. */
+  let isFirst = false;
   const { start, end } = await scanBackward(file, limit, (bytes, offset) => {
     for (const record of parse(bytes, offset)) {
+      if (record.isCopied) return (isFirst = true);
       (pageStart === null ? records : older).push(record);
       itemCount += record.contents.length;
       if (pageStart === null && record.contents.length > 0) textSize += JSON.stringify(record.contents).length;
@@ -136,7 +143,7 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
     if (itemCount >= limits.items || textSize >= PAGE_TEXT) pageStart ??= offset;
     return pageStart !== null && (!findContext || isComplete(context));
   }, { budget: limits.bytes });
-  return { records, start: pageStart ?? start, end, context, older: { records: older, start } };
+  return { records, start: pageStart ?? (isFirst ? 0 : start), end, context, older: { records: older, start } };
 }
 
 /** Everything appended since `after`, or null when `after` is not a recent line
@@ -244,25 +251,31 @@ async function pageContext(
  *  `onLog` gets the path of the log before it is read, or null when there is none.
  *  It is awaited, so a watch that it sets misses nothing after the page.
  *
- *  Errors: `INVALID` for a provider with no chat reader, `IO` when the log
- *  cannot be read. */
+ *  With `agent` it is the log of that subagent: its id, or that of the call that started it.
+ *  Its page says nothing of the state of the session.
+ *
+ *  Errors: `INVALID` for a provider with no chat reader, `NOT_FOUND` for an `agent` that is
+ *  no subagent of the session, or has no log yet, `IO` when the log cannot be read. */
 export async function readChatPage(
   session: SessionState,
   cursor?: ChatCursor,
   onLog?: (path: string | null) => Promise<void>,
+  agent?: string,
 ): Promise<Result<ChatPage>> {
   try {
     const provider = CHAT_PROVIDERS.get(session.provider);
     if (!provider) {
       throw new CliError(ErrCode.INVALID, `provider "${session.provider}" has no chat reader`);
     }
-    const path = await provider.resolveLogPath(session);
+    const subagent = agent === undefined ? undefined : await resolveSubagentLog(session, agent);
+    if (subagent === null) throw new CliError(ErrCode.NOT_FOUND, `no log of a subagent "${agent}" of this session`);
+    const path = subagent ? subagent.path : await provider.resolveLogPath(session);
     await onLog?.(path);
     const file = await openLog(path);
     if (!path || !file) return ok({ logId: null, items: [], start: 0, end: 0, context: {} });
     try {
       const { size } = await file.stat();
-      const parse = recordParser(provider.parseLine);
+      const parse = recordParser(subagent?.parseLine ?? provider.parseLine);
       const createdAt = Date.parse(session.createdAt);
       const appended = cursor && "after" in cursor
         ? await readForward(file, cursor.after, size, parse, createdAt, async () => {
@@ -277,8 +290,8 @@ export async function readChatPage(
       const contexts = await contextsOf(records, olderReader(file, range, parse));
       const items = records.map((record, i) => itemsOf(record, contexts[i]!, session.sessionPath)).reverse().flat();
       const logId = basename(path, ".jsonl");
-      const context = await pageContext(session, provider, { file, id: logId, size }, range, appended ? "appended" : before === null ? "newest" : "older");
-      return ok({ logId, items, start, end, context });
+      const context = await pageContext(session, provider, { file, id: logId, size }, range, subagent || before !== null && !appended ? "older" : appended ? "appended" : "newest");
+      return ok({ logId, items, start, end, context, ...(subagent && { subagent: { name: subagent.name, role: subagent.role, callId: subagent.callId } }) });
     } finally {
       await file.close();
     }

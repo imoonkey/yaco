@@ -257,6 +257,15 @@ describe("the files", () => {
     expect((await readOpenPrompts(HANDLE, STATE.createdAt)).complete).toBe(false);
   });
 
+  it("a record of a subagent names it", async () => {
+    for (const agentId of ["a1", undefined, "not/an id"]) {
+      applyPromptEvent(HANDLE, STATE.createdAt, { event: "PreToolUse", tool: "AskUserQuestion", agentId, agentType: "Explore" });
+    }
+    const ids = (await readOpenPrompts(HANDLE, STATE.createdAt)).open.map(({ agentId }) => agentId);
+    expect(ids.filter(Boolean)).toEqual(["a1"]);
+    expect(open().map(({ agentId }) => agentId).filter(Boolean)).toEqual(["a1"]);
+  });
+
   it("they follow a rename, and go with the session", () => {
     renameState(HANDLE, "other", { ...now() });
     expect(readOpenPromptsSync("other", STATE.createdAt).open).toHaveLength(1);

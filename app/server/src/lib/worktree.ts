@@ -151,7 +151,7 @@ function isRegistered(dir: string, registered: Set<string>): boolean {
 }
 
 /** Ahead/behind vs main of every local branch, from one git call. Empty when
- *  the repo has no `main`. */
+ *  the repo has no `main`, or git does not answer in time. */
 async function branchAheadBehind(primaryRoot: string): Promise<Map<string, AheadBehind>> {
   const counts = new Map<string, AheadBehind>()
   try {
@@ -162,8 +162,20 @@ async function branchAheadBehind(primaryRoot: string): Promise<Map<string, Ahead
         counts.set(ref.replace(/^refs\/heads\//, ''), { ahead: parseInt(ahead, 10) || 0, behind: parseInt(behind, 10) || 0 })
       }
     }
-  } catch { /* no main: callers fall back per worktree */ }
+  } catch { /* callers fall back per worktree */ }
   return counts
+}
+
+/** The last counts that git gave for each worktree. */
+const lastCounts = new Map<string, AheadBehind>()
+
+/** Ahead/behind of one worktree. When git does not answer in time: the last counts, or 0. */
+async function readAheadBehind(repo: string, absPath: string): Promise<AheadBehind> {
+  try {
+    return parseAheadBehind(await git(repo, absPath, ['rev-list', '--count', '--left-right', 'main...HEAD']))
+  } catch (e) {
+    return ((e as ExecFileException).killed && lastCounts.get(absPath)) || { ahead: 0, behind: 0 }
+  }
 }
 
 /** The last flag that git gave for each worktree. */
@@ -226,9 +238,8 @@ export async function worktreeStatuses(
   ])
   return Promise.all(worktrees.map(async ({ path, branch }, i) => {
     // A detached HEAD is no local branch: count from the worktree.
-    const aheadBehind = branchCounts.get(branch) ?? await git(primaryRoot, path, ['rev-list', '--count', '--left-right', 'main...HEAD'])
-      .then(parseAheadBehind)
-      .catch(() => ({ ahead: 0, behind: 0 }))
+    const aheadBehind = branchCounts.get(branch) ?? await readAheadBehind(primaryRoot, path)
+    lastCounts.set(path, aheadBehind)
     return { active: true, dirty: dirty[i], branch, ...aheadBehind }
   }))
 }

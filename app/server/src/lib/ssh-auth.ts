@@ -1,86 +1,66 @@
-import { execFileSync, spawnSync } from 'child_process'
 import { platform } from 'os'
 import { discoverClipboardEnv } from './clipboard-env'
+import { lsof, run } from './run'
 
 type AgentStatus = 'ready' | 'empty' | 'invalid'
 
-function inspectAgent(env: NodeJS.ProcessEnv): AgentStatus {
-  const result = spawnSync('ssh-add', ['-l'], {
-    env,
-    stdio: ['ignore', 'ignore', 'ignore'],
-  })
-  if (result.status === 0) return 'ready'
-  if (result.status === 1) return 'empty'
+const PROBE_TIMEOUT_MS = 2_000
+/** How long a check of the agent counts. The load of the keychain can ask the user, and
+ *  has the same time, so there is one at a time. */
+const REPAIR_REUSE_MS = 60_000
+
+/** An agent that does not answer is of no use to a child, so it is `invalid` too. */
+async function inspectAgent(socket: string | undefined): Promise<AgentStatus> {
+  const { status } = await run('ssh-add', ['-l'], { env: { ...process.env, SSH_AUTH_SOCK: socket }, timeoutMs: PROBE_TIMEOUT_MS })
+  if (status === 0) return 'ready'
+  if (status === 1) return 'empty'
   return 'invalid'
 }
 
-function listAgentPids(): number[] {
-  try {
-    const uid = typeof process.getuid === 'function' ? String(process.getuid()) : process.env.UID
-    if (!uid) return []
-    const output = execFileSync('pgrep', ['-u', uid, 'ssh-agent'], { encoding: 'utf-8' })
-    return output
-      .split('\n')
-      .map(line => Number.parseInt(line.trim(), 10))
-      .filter(pid => Number.isInteger(pid) && pid > 0)
-  } catch {
-    return []
-  }
+/** The sockets of the ssh-agents of this user. */
+async function listAgentSockets(): Promise<string[]> {
+  const uid = process.getuid?.()
+  if (uid === undefined) return []
+  const pids = (await run('pgrep', ['-u', String(uid), 'ssh-agent'], { timeoutMs: PROBE_TIMEOUT_MS })).stdout.split('\n').filter(Boolean)
+  if (pids.length === 0) return []
+  const { stdout } = await lsof(['-a', '-U', '-p', pids.join(',')], PROBE_TIMEOUT_MS)
+  const paths = stdout
+    .split('\n')
+    .slice(1)
+    .map(line => line.trim().split(/\s+/).at(-1) ?? '')
+    .filter(path => path.startsWith('/'))
+  return [...new Set(paths)]
 }
 
-function listAgentSockets(pid: number): string[] {
-  try {
-    const output = execFileSync('lsof', ['-a', '-U', '-p', String(pid)], { encoding: 'utf-8' })
-    return output
-      .split('\n')
-      .slice(1)
-      .map(line => line.trim().split(/\s+/).at(-1) ?? '')
-      .filter(path => path.startsWith('/'))
-  } catch {
-    return []
+/** Point this process at a live ssh-agent that holds the keychain identities.
+ *  Only macOS has a way to repair them. */
+async function repairSshAgent(): Promise<void> {
+  let status = await inspectAgent(process.env.SSH_AUTH_SOCK)
+
+  if (status === 'invalid') {
+    const sockets = await listAgentSockets()
+    const statuses = await Promise.all(sockets.map(inspectAgent))
+    const found = statuses.findIndex(s => s !== 'invalid')
+    if (found === -1) return
+    process.env.SSH_AUTH_SOCK = sockets[found]
+    status = statuses[found]
   }
+
+  if (status === 'empty') void run('ssh-add', ['--apple-load-keychain'], { timeoutMs: REPAIR_REUSE_MS })
 }
 
-function discoverWorkingAgentSock(baseEnv: NodeJS.ProcessEnv): string | null {
-  const seen = new Set<string>()
+let repair = Promise.resolve()
+let repairedAt = -Infinity
 
-  for (const pid of listAgentPids()) {
-    for (const socket of listAgentSockets(pid)) {
-      if (seen.has(socket)) continue
-      seen.add(socket)
-      const env = { ...baseEnv, SSH_AUTH_SOCK: socket }
-      const status = inspectAgent(env)
-      if (status === 'ready' || status === 'empty') return socket
+export async function buildChildProcessEnv(): Promise<Record<string, string>> {
+  if (platform() === 'darwin') {
+    if (Date.now() - repairedAt >= REPAIR_REUSE_MS) {
+      repairedAt = Date.now()
+      repair = repairSshAgent()
     }
+    await repair
   }
 
-  return null
-}
-
-function tryLoadAppleKeychain(env: NodeJS.ProcessEnv): void {
-  spawnSync('ssh-add', ['--apple-load-keychain'], {
-    env,
-    stdio: ['ignore', 'ignore', 'ignore'],
-  })
-}
-
-/** Point `env` (and this process) at a live ssh-agent that holds the keychain
- *  identities. Only macOS has a way to repair them. */
-function repairSshAgent(env: Record<string, string>): void {
-  let agentStatus = inspectAgent(env)
-
-  if (agentStatus === 'invalid') {
-    const socket = discoverWorkingAgentSock(env)
-    if (!socket) return
-    env.SSH_AUTH_SOCK = socket
-    process.env.SSH_AUTH_SOCK = socket
-    agentStatus = inspectAgent(env)
-  }
-
-  if (agentStatus === 'empty') tryLoadAppleKeychain(env)
-}
-
-export function buildChildProcessEnv(): Record<string, string> {
   const env = { ...process.env } as Record<string, string>
   // npm leaks `npm_config_*` into child env when launched via `npm run`.
   // nvm refuses to initialize when `npm_config_prefix` is set, so strip them
@@ -90,8 +70,6 @@ export function buildChildProcessEnv(): Record<string, string> {
       delete env[key]
     }
   }
-
-  if (platform() === 'darwin') repairSshAgent(env)
 
   for (const [k, v] of Object.entries(discoverClipboardEnv())) {
     if (v && !env[k]) env[k] = v

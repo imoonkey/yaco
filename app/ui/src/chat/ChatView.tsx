@@ -53,6 +53,8 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
   const [wantAll, setWantAll] = useState(false)
+  /** The subagent whose transcript is open, of the page of that `epoch`. */
+  const [opened, setOpened] = useState<{ epoch: number; id: string } | null>(null)
   const settle = useCallback((page: Transcript) => {
     updateChatSession(name, s => ({
       sent: unsettled(s.sent, page), page, held: s.held && isAnswered(page, s.held) ? null : s.held,
@@ -70,6 +72,10 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     wantAll,
     onRead: settle,
   })
+
+  const epoch = page?.epoch ?? 0
+  const openAgent = opened?.epoch === epoch ? opened.id : null
+  const setOpenAgent = useCallback((id: string | null) => setOpened(id === null ? null : { epoch, id }), [epoch])
 
   const lastItem = page ? lastEvent(page) : undefined
   // The prompt came back unanswered: Claude logs no interrupt, and stays `processing`.
@@ -134,7 +140,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
         sent: open.flatMap(m => (m.id !== id ? m : unsure ? { ...m, state: 'unconfirmed' as const } : [])),
         ...(!delivered && answer === undefined && { draft: joinDraft(text, s.draft), images: [...files, ...s.images] }),
       }))
-      if (!delivered && !unsure) setError(`Not sent: ${errorText(e)}`)
+      if (!delivered && !unsure) setError(`${refused ? 'Not sent' : 'Not confirmed'}: ${errorText(e)}`)
     } finally {
       trimClosedPages()
     }
@@ -183,7 +189,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
   const disabled = !page || !ACCEPTS_TEXT.has(status)
-  const drop = useImageDrop(name, !disabled)
+  const drop = useImageDrop(name, !disabled && openAgent === null)
   const alert = error ?? imageError
 
   return (
@@ -193,7 +199,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           <MessageList
             ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
             work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
-            running={running} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss}
+            running={running} process={page.context.process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss}
             onAnswer={disabled || failed || !current || stopping || sent.length > 0 ? null : answer}
           />
         )
@@ -204,7 +210,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
         )}
       {status === 'idle' && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
-        {status === 'blocked' && <PromptCard session={session} visible={visible} />}
+        {status === 'blocked' && <PromptCard session={session} visible={visible} onOpenAgent={setOpenAgent} />}
         {unsureAnswer !== null && status !== 'blocked' && <UnsureAnswer />}
         {alert && (
           <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>{alert}</p>
@@ -219,6 +225,8 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
             Stopped. The input box in Terminal holds unsent text. Send or delete it there.
           </p>
         )}
+        {/* Text goes only to the main agent. It stays mounted: a dictation can run. */}
+        <div hidden={openAgent !== null} className={openAgent === null ? 'flex flex-col gap-2' : undefined}>
         <Composer
           handle={name}
           voice={voice}
@@ -238,10 +246,11 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
             ? <SuggestedReply text={suggestion} onTake={takeSuggestion} tabKey={!isMobile} />
             : <StatusLine session={session} reconnecting={failed && page !== null} />}
           enterSends={!isMobile}
-          focused={visible && focused && !isMobile && page !== null}
+          focused={visible && focused && !isMobile && page !== null && openAgent === null}
           passive={passive}
         />
         <StatusBar context={page?.context} />
+        </div>
       </div>
     </div>
   )

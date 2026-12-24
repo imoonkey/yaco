@@ -511,7 +511,11 @@ export function createRouter(store: BindingStore) {
     const handle = session.name
     if (!hasTap(handle)) {
       try { await acquireTap(handle) }
-      catch {
+      catch (e) {
+        if ((e as Error).cause) {
+          await onReply(textReply(`${label}(message sent, but tmux does not answer — try /capture later)`))
+          return
+        }
         await store.removeSession(ctx.conversationId, handle)
         await onReply(textReply(`session '${handle}' is no longer running — run /sessions to choose another`))
         return

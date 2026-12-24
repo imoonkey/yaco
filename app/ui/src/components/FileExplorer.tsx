@@ -2,14 +2,13 @@ import { useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo, for
 import { Tree } from 'react-arborist'
 import { moveFile, renameFile, deleteFile, createFile, createDir, revealInFinder } from '../hooks/useApi'
 import { writeTextToClipboard } from '../lib/clipboard'
-import { toast } from 'sonner'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Menu, MenuItem, MenuDivider } from './Menu'
 import { useContextMenu } from './useContextMenu'
 import type { FileNode } from '../types'
 import { FileNodeRenderer } from './fileExplorerNode'
 import { ExplorerContext } from './explorerContext'
-import { errorText } from '../lib/apiError'
+import { NoAnswerError, toastFailure } from '../lib/write'
 
 function insertPendingNode(nodes: FileNode[], pending: FileNode): FileNode[] {
   const i = pending.path.lastIndexOf('/')
@@ -22,6 +21,9 @@ function insertPendingNode(nodes: FileNode[], pending: FileNode): FileNode[] {
     return n.children ? { ...n, children: insertPendingNode(n.children, pending) } : n
   })
 }
+
+/** The failure to tell of: that nothing is known of one matters most. */
+const worst = (failures: unknown[]) => failures.find(e => e instanceof NoAnswerError) ?? failures[0]
 
 /** Rename a node in the tree (update path, name, and children paths recursively) */
 function renameNodeInTree(nodes: FileNode[], oldPath: string, newPath: string): FileNode[] {
@@ -259,17 +261,17 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
       for (const p of paths) next = removeNodeFromTree(next, p)
       return next
     })
-    const failures: string[] = []
+    const failures: unknown[] = []
     await Promise.all(paths.map(async (path) => {
       try {
         await deleteFile(projectName, path, worktree)
         onFileDeleted?.(path, worktree ?? null)
       } catch (err) {
-        failures.push(`${path}: ${errorText(err)}`)
+        failures.push(err)
       }
     }))
     if (failures.length) {
-      toast.error(failures.length === 1 ? `Failed to delete: ${failures[0]}` : `Failed to delete ${failures.length} items`)
+      toastFailure(paths.length === 1 ? `delete ${paths[0]}` : `delete ${failures.length} of ${paths.length} items`, worst(failures))
       void refreshTree?.()
     }
   }, [confirmDelete, projectName, worktree, patchTree, refreshTree, onFileDeleted])
@@ -311,17 +313,17 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
       return next
     })
     // Only a move that worked retargets open tabs: a name that is taken can be open too.
-    const failures: string[] = []
+    const failures: unknown[] = []
     await Promise.all(moves.map(async (m) => {
       try {
         await moveFile(projectName, m.source, destDir, worktree)
         onFileRenamed?.(m.source, m.expectedNew, worktree ?? null)
       } catch (err) {
-        failures.push(errorText(err))
+        failures.push(err)
       }
     }))
     if (failures.length) {
-      toast.error(failures.length === 1 ? `Failed to move: ${failures[0]}` : `Failed to move ${failures.length} items`)
+      toastFailure(moves.length === 1 ? 'move' : `move ${failures.length} of ${moves.length} items`, worst(failures))
       void refreshTree?.()
     }
   }, [projectName, worktree, patchTree, refreshTree, onFileRenamed])
@@ -365,7 +367,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
           if (worktreeRef.current === worktree) onSelectFile(fullPath)
         }
       } catch (err) {
-        toast.error(`Failed to create: ${errorText(err)}`)
+        toastFailure('create', err)
         void refreshTree?.()
       }
       return
@@ -382,7 +384,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
       await renameFile(projectName, oldPath, newPath, worktree)
       onFileRenamed?.(oldPath, newPath, worktree ?? null)
     } catch (err) {
-      toast.error(`Failed to rename: ${errorText(err)}`)
+      toastFailure('rename', err)
       void refreshTree?.()
     }
   }, [projectName, worktree, onSelectFile, patchTree, refreshTree, onFileRenamed])

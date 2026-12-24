@@ -7,9 +7,16 @@ import type { SearchEntry } from '../lib/fuzzySearch'
 import { useSSERefresh, type RefreshScope } from './useSSE'
 import { assertOk, errorText } from '../lib/apiError'
 import { coalesce, keepEqual } from '../lib/refresh'
+import { write, WRITE_LIMIT_MS } from '../lib/write'
 
 export const API = '/api'
 const FILE_TREE_FALLBACK_MS = 60_000
+/** These are longer than what the server allows itself (`lib/constants.ts` there). */
+const USAGE_LIMIT_MS = 150_000
+const SEND_IMAGE_LIMIT_MS = 21_000
+/** An image of 10 MB from a phone. */
+const UPLOAD_LIMIT_MS = 300_000
+const ACCOUNTS_READ_LIMIT_MS = 30_000
 
 /** Append ?worktree=<abspath> (or &worktree=…) to a URL when a worktree is selected.
  *  The value is the worktree's absolute path (git-registered, realpath-validated
@@ -26,15 +33,8 @@ export async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<
   return res.json()
 }
 
-async function postJson<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  await assertOk(res)
-  return res.json()
-}
+const postJson = async <T>(path: string, body?: unknown, limitMs?: number): Promise<T> =>
+  (await write<T>('POST', `${API}${path}`, body, limitMs)).data
 
 /** Run async fn over items in batches to limit concurrency */
 async function batchMap<T, R>(items: T[], fn: (item: T) => Promise<R>, limit = 6): Promise<R[]> {
@@ -153,7 +153,7 @@ export function useUsage(): UsageState {
     refreshInFlightRef.current = true
     setRefreshing(true)
     try {
-      const result = await postJson<ProviderUsage[]>('/usage/refresh')
+      const result = await postJson<ProviderUsage[]>('/usage/refresh', undefined, USAGE_LIMIT_MS)
       if (seq !== refreshSeqRef.current) return
       setData(result)
       setError(null)
@@ -211,7 +211,7 @@ export function useAccounts(): AccountsState {
     const current = () => generation === generationRef.current
     let list: ProviderAccounts[]
     try {
-      list = await fetchJson<ProviderAccounts[]>('/accounts')
+      list = await fetchJson<ProviderAccounts[]>('/accounts', AbortSignal.timeout(ACCOUNTS_READ_LIMIT_MS))
     } catch (e) {
       if (current()) setError(e instanceof Error ? e : new Error(String(e)))
       return
@@ -454,8 +454,7 @@ export async function addProject(name: string, path: string): Promise<void> {
 }
 
 export async function removeProject(name: string): Promise<void> {
-  const res = await fetch(`${API}/projects/${encodeURIComponent(name)}`, { method: 'DELETE' })
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+  await write('DELETE', `${API}/projects/${encodeURIComponent(name)}`)
 }
 
 export async function reorderProjects(order: string[]): Promise<Project[]> {
@@ -477,29 +476,31 @@ export async function continueSession(name: string, provider: SessionProvider): 
   return (await postJson<{ name: string }>(`/sessions/${encodeURIComponent(name)}/continue`, { provider })).name
 }
 
-/** One page of a session's chat, and what its agent does now. The cursor is a byte offset in its log; none asks
+const chatPath = (name: string, agent?: string) =>
+  `/sessions/${encodeURIComponent(name)}${agent === undefined ? '' : `/subagents/${encodeURIComponent(agent)}`}/chat`
+
+/** One page of a session's chat, or of the log of a subagent (`agent`), and what its agent does now. The cursor is a byte offset in its log; none asks
  *  for the newest page. */
 export function fetchChatPage(
-  name: string, cursor: { before: number; large?: 1 } | { after: number } | null, signal: AbortSignal,
+  name: string, cursor: { before: number; large?: 1 } | { after: number } | null, signal: AbortSignal, agent?: string,
 ): Promise<ChatPage & { live: LiveTurn | null }> {
   const query = cursor ? `?${new URLSearchParams(Object.entries(cursor).map(([k, v]) => [k, String(v)]))}` : ''
-  return fetchJson<ChatPage & { live: LiveTurn | null }>(`/sessions/${encodeURIComponent(name)}/chat${query}`, signal)
+  return fetchJson<ChatPage & { live: LiveTurn | null }>(`${chatPath(name, agent)}${query}`, signal)
+}
+
+/** The last step of each subagent that did something, by the id that was asked for. */
+export function fetchSubagentSteps(name: string, agents: string[], signal: AbortSignal): Promise<Record<string, string>> {
+  return fetchJson<Record<string, string>>(`/sessions/${encodeURIComponent(name)}/subagent-steps?${new URLSearchParams(agents.map(agent => ['agent', agent]))}`, signal)
 }
 
 /** `images` are names that `uploadImage` gave. */
 export async function sendToSession(name: string, text: string, images: string[]): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/send`, { text, images })
+  await postJson(`/sessions/${encodeURIComponent(name)}/send`, { text, images }, WRITE_LIMIT_MS + images.length * SEND_IMAGE_LIMIT_MS)
 }
 
 /** Store an image for a message. The answer is its name on the server. */
 export async function uploadImage(image: Blob): Promise<string> {
-  const res = await fetch(`${API}/uploads`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/octet-stream' },
-    body: image,
-  })
-  await assertOk(res)
-  return (await res.json() as { name: string }).name
+  return (await write<{ name: string }>('POST', `${API}/uploads`, image, UPLOAD_LIMIT_MS)).data.name
 }
 
 export const uploadUrl = (name: string): string => `${API}/uploads/${encodeURIComponent(name)}`
@@ -555,13 +556,7 @@ export async function fileExists(projectName: string, filePath: string, worktree
 }
 
 export async function saveFileContent(projectName: string, filePath: string, content: string, baseRevision?: number, worktree?: string | null): Promise<{ revision: number }> {
-  const res = await fetch(`${API}${appendWorktree(`/files/${encodeURIComponent(projectName)}/content?path=${encodeURIComponent(filePath)}`, worktree)}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content, baseRevision }),
-  })
-  await assertOk(res)
-  return res.json()
+  return (await write<{ revision: number }>('PUT', `${API}${appendWorktree(`/files/${encodeURIComponent(projectName)}/content?path=${encodeURIComponent(filePath)}`, worktree)}`, { content, baseRevision })).data
 }
 
 export async function createFile(projectName: string, path: string, worktree?: string | null): Promise<void> {
