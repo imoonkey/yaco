@@ -61,7 +61,7 @@ const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
 const input = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' })
 /** Not the bar above them, which has the text of a prompt too. */
 const messages = () => within(screen.getByTestId('chat-scroller'))
-const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name: accessible => accessible.startsWith(name) && accessible[name.length] !== ',' })
 /** The foot row of the composer. The last row of the messages is a status too. */
 const footRow = () => screen.getAllByRole('status').at(-1)!.textContent
 const type = (text: string) => fireEvent.change(input(), { target: { value: text } })
@@ -1105,7 +1105,7 @@ describe('polling', () => {
     log = { ...log, items: [...call(0, 'a'), ...log.items] }
     act(() => nearStart(true))
     await tick()
-    expect(screen.getByRole('button', { name: 'Ran 2 commands' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Ran 2 commands/ })).toBeTruthy()
     expect(screen.getByText('out b')).toBeTruthy()
   })
 })

@@ -51,6 +51,8 @@ function sameGroup({ steps: a, running: ranBefore, ...before }: ToolGroupProps, 
 export const ToolGroup = memo(function ToolGroup({ steps, running, disclosures, ...detail }: ToolGroupProps) {
   const failed = callsOf(steps).filter(call => call.result?.isError).length
   const only = steps.length === 1 ? steps[0]! : null
+  // The row above the composer has the command that runs.
+  const isRunning = steps.some(step => runs(step, running))
   return (
     <Disclosure
       testId="chat-tool-group"
@@ -60,7 +62,7 @@ export const ToolGroup = memo(function ToolGroup({ steps, running, disclosures, 
       label={(
         <>
           <span className="shrink-0">{toolGroupLabel(steps, running)}</span>
-          {only && 'tool' in only && only.tool.path && <FileFacts call={only} path={only.tool.path} />}
+          {only && 'tool' in only && only.tool.path ? <FileFacts call={only} path={only.tool.path} /> : !isRunning && <GroupFacts steps={steps} />}
           {failed > 0 && <span className="shrink-0" style={{ color: 'var(--sol-status-error)' }}>{failed} failed</span>}
         </>
       )}
@@ -81,6 +83,34 @@ export const ToolGroup = memo(function ToolGroup({ steps, running, disclosures, 
     </Disclosure>
   )
 }, sameGroup)
+
+const FILES_IN_ROW = 2
+
+/** What the user looks for in a closed group: the edited files, else the last command. */
+function GroupFacts({ steps }: { steps: ToolStep[] }) {
+  const calls = callsOf(steps)
+  const files = new Map<string, { added: number; removed: number }>()
+  for (const { tool: { path }, result } of calls) {
+    if (!path || !result?.diff) continue
+    const { added, removed } = files.get(path) ?? { added: 0, removed: 0 }
+    files.set(path, { added: added + result.diff.added, removed: removed + result.diff.removed })
+  }
+  if (files.size === 0) {
+    const last = calls.at(-1)
+    return last ? <Summary text={last.tool.summary} /> : null
+  }
+  return (
+    <>
+      {[...files].slice(0, FILES_IN_ROW).map(([path, counts]) => (
+        <span key={path} title={path} className="flex min-w-0 gap-1.5">
+          <span className="min-w-0 truncate text-ui-sm" style={{ color: 'var(--sol-text)', fontFamily: 'var(--font-mono)' }}>{path.slice(path.lastIndexOf('/') + 1)}</span>
+          <DiffCounts diff={counts} />
+        </span>
+      ))}
+      {files.size > FILES_IN_ROW && <span className="shrink-0">+{files.size - FILES_IN_ROW}</span>}
+    </>
+  )
+}
 
 function StepLabel({ step, running }: { step: ToolStep; running: boolean }) {
   if ('thought' in step) {

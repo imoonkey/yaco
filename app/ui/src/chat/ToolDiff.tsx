@@ -14,7 +14,7 @@ export function ToolDiff({ diff }: { diff: Diff }) {
   )
 }
 
-export function DiffCounts({ diff: { added, removed } }: { diff: Diff }) {
+export function DiffCounts({ diff: { added, removed } }: { diff: Pick<Diff, 'added' | 'removed'> }) {
   return (
     <span className="shrink-0 text-ui-sm" style={{ fontFamily: 'var(--font-mono)' }}>
       <span style={{ color: 'var(--sol-green)' }}>+{added}</span> <span style={{ color: 'var(--sol-red)' }}>−{removed}</span>
