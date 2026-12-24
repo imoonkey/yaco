@@ -109,6 +109,11 @@ export function liveItems(items: ChatItem[]): ChatItem[] {
   return live
 }
 
+/** Where the agent works now, as the `folder` of an item. Only what it wrote says it: a
+ *  result has none. */
+export const lastFolder = (items: ChatItem[]): ChatItem['folder'] =>
+  items.findLast(({ kind }) => kind === 'assistant' || kind === 'tool' || kind === 'thought')?.folder
+
 // --- Blocks -----------------------------------------------------------------
 
 export interface ToolCall {

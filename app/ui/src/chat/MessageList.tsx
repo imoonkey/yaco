@@ -15,7 +15,7 @@ import type { LiveText } from './live'
 import { MarkdownText } from './MarkdownText'
 import { NoticeText } from './NoticeText'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { isCommand, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
+import { isCommand, lastFolder, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
 import { UserText } from './UserText'
 import { WorkingLine, type Work } from './WorkingLine'
 
@@ -118,11 +118,10 @@ export function MessageList({ page, sent, preview, busy, turnOpen, work, running
                 : <Message item={block.item} render={renderIn(block.item.folder)} open={openRows.has(block.key)} onToggle={setRows} />}
             </div>
           ))}
-          {/* As its record will be drawn, so that the change to it moves nothing. The agent
-              works where it was at the last item. */}
+          {/* As its record will be drawn, so that the change to it moves nothing. */}
           {tail.preview && (
             <div key={tail.preview.id} className="chat-block" data-copyable data-testid="chat-preview">
-              <AssistantText text={tail.preview.text} render={renderIn(tail.items.at(-1)?.folder)} />
+              <AssistantText text={tail.preview.text} render={renderIn(lastFolder(tail.items))} />
             </div>
           )}
           {tail.sent.map(message => !message.seen && (

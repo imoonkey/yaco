@@ -13,10 +13,10 @@ const session = (provider = 'claude', sessionId = 'abc') =>
   ({ handle: 'h', provider, sessionPath: '/', pid: 1, sessionId, status: 'processing', createdAt: '' }) as Parameters<typeof leaseLiveText>[0]
 const file = (id = 'abc') => join(home, 'live-text', `${id}.jsonl`)
 
-beforeEach(() => {
+beforeEach(async () => {
   home = mkdtempSync(join(tmpdir(), 'yaco-live-text-'))
   process.env.YACO_HOME = home
-  void startLiveText() // It has nothing to delete here.
+  await startLiveText()
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 })
 afterEach(async () => {

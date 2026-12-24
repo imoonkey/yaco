@@ -47,13 +47,18 @@ describe('the preview', () => {
     expect(document.querySelector('.chat-block')!.innerHTML).toBe(html)
   })
   it('opens its paths from where the agent worked last', () => {
-    const items = [item(1, { kind: 'assistant', text: 'a' }), item(2, { kind: 'assistant', text: 'b', folder: 'sub' })]
+    const items = [item(1, { kind: 'assistant', text: 'a' }), { ...bash(2), folder: 'sub' }, result(3)]
     const { update } = mount(items, { preview: { ...preview, text: 'See `todo.md`' } })
     const html = screen.getByTestId('chat-preview').innerHTML
     fireEvent.click(screen.getByText('todo.md'))
     expect(onOpenFile).toHaveBeenCalledWith({ name: 'todo.md', folder: `${R.folder}/sub` })
-    update({ preview: null, page: { logId: 'l', start: 0, end: 999, items: [...items, item(3, { kind: 'assistant', text: 'See `todo.md`', folder: 'sub' })] } })
+    update({ preview: null, page: { logId: 'l', start: 0, end: 999, items: [...items, item(4, { kind: 'assistant', text: 'See `todo.md`', folder: 'sub' })] } })
     expect([...document.querySelectorAll('.chat-block')].at(-1)!.innerHTML).toBe(html)
+  })
+  it('opens them from the folder of the session when the agent went back to it', () => {
+    mount([{ ...bash(1), folder: 'sub' }, result(2), bash(3, 'd'), result(4, {}, 'd')], { preview: { ...preview, text: 'See `todo.md`' } })
+    fireEvent.click(screen.getByText('todo.md'))
+    expect(onOpenFile).toHaveBeenCalledWith({ name: 'todo.md', folder: R.folder })
   })
   it('is above the working row', () => {
     mount([], { preview, work: { turnStart: null, statusStart: undefined, tools: [] } })

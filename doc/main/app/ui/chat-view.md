@@ -123,7 +123,7 @@ A reply of Claude is on the screen while it is written. It is below the last ite
 - **When it goes** (`previewOf`). No field pairs a message with its record. The preview is hidden when an `assistant` item of the turn has the same text, or starts with it while the message is not final. The test has no memory. Two replies with the same first sentence: the second one is hidden until its text differs, and those words are on the screen then. An item of a branch that was left does not count, because it is not on the screen. The preview also goes with the turn, with an interrupt, and when its record can be on an older page that is not read.
 - **The order of the answer.** The server reads `live` first and the log after it, so the log is never the older one. The record comes about 100 ms after the `Stop` of Claude; the `Stop` hook of yaco waits 120 ms before it ends the turn.
 - **A user who scrolled up** keeps the preview as it was then. More text shows the pill.
-- **Its paths** open from the folder of the last item, which is where the agent works.
+- **Its paths** open from the folder of the last thing that the agent wrote or ran (`lastFolder`). Its record says the folder itself, so after a `cd` the two can differ until the record is there.
 - **The last three rows are always laid out.** With `content-visibility` a new row has a placeholder height first, and the text would move.
 - **No preview** with Codex, with a session from before the hook was installed, and for the message that is under way when the Chat opens. Chat then works as without it.
 
