@@ -74,13 +74,7 @@ async function seedAndSelect(
 ): Promise<FixtureProject> {
   const f = await createFixtureProject(request, opts)
   await waitServed(request, f.name)
-  await page.addInitScript(
-    ({ key, value }) => { if (!localStorage.getItem(key)) localStorage.setItem(key, value) },
-    { key: layoutKey(f.name), value: JSON.stringify(blob) },
-  )
-  await page.goto('/')
-  await waitForAppReady(page)
-  await selectProject(page, f.name)
+  await seedAndSelectExisting(page, f.name, blob)
   return f
 }
 
@@ -126,6 +120,9 @@ test.describe('Multi-instance persistence (migration + round-trip)', () => {
     await page.reload()
     await waitForAppReady(page)
     await expect(editorTab(page, HOME_TAB)).toBeVisible({ timeout: 10_000 })
+    // The terminal that mounts after the reload leaves the editor group active.
+    await expect(page.locator('.xterm-helper-textarea')).toBeAttached({ timeout: 15_000 })
+    await expect(page.locator('[data-group-active]').filter({ has: editorTab(page, HOME_TAB) })).toBeVisible()
 
     const state = await getWorkspaceState(page, fixture.name)
     expect(openEditorTabIds(state)).toEqual([HOME_TAB])
@@ -271,13 +268,17 @@ test.describe('Multi-instance persistence (migration + round-trip)', () => {
   })
 })
 
-/** Seed under an already-created fixture's layout key, then load + select. */
+/** Seed under an already-created fixture's layout key, then load with the project selected
+ *  (a seeded layout can have no Projects panel to click in). */
 async function seedAndSelectExisting(page: Page, project: string, blob: unknown): Promise<void> {
   await page.addInitScript(
-    ({ key, value }) => { if (!localStorage.getItem(key)) localStorage.setItem(key, value) },
-    { key: layoutKey(project), value: JSON.stringify(blob) },
+    ({ key, value, project }) => {
+      if (localStorage.getItem(key)) return
+      localStorage.setItem(key, value)
+      localStorage.setItem('yaco-ui-state', JSON.stringify({ project }))
+    },
+    { key: layoutKey(project), value: JSON.stringify(blob), project },
   )
   await page.goto('/')
   await waitForAppReady(page)
-  await selectProject(page, project)
 }

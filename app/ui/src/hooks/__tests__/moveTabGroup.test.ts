@@ -205,13 +205,13 @@ describe('MOVE_GROUP', () => {
       activeGroupId: 'group:3', editorMru: ['e3'],
     })
     expect(s.activeGroupId).toBe('group:3')
-    expect(s.focusedPane).toEqual({ kind: 'editor', instanceId: 'e3' })
+    expect(s.focusedPane).toEqual({ kind: 'editor', instanceId: 'e3', passive: true })
     // Merge two UNRELATED groups → the active group + focus must not move.
     s = instanceReducer(s, { type: 'MOVE_GROUP', groupId: 'group:1', placement: { kind: 'merge', targetGroupId: 'group:2' } })
     expect(findGroup(s.panelLayout.desktop, 'group:1')).toBeNull()
     expect(ids(findGroup(s.panelLayout.desktop, 'group:2')!.tabs)).toEqual(['e2', 'e1'])
     expect(s.activeGroupId).toBe('group:3')
-    expect(s.focusedPane).toEqual({ kind: 'editor', instanceId: 'e3' })
+    expect(s.focusedPane).toEqual({ kind: 'editor', instanceId: 'e3', passive: true })
   })
 
   it('is a no-op on a self-drop (beside or merge onto itself)', () => {

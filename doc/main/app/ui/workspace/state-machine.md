@@ -105,7 +105,7 @@ The persisted `panelState.separateKinds` flag (off by default, toggled via **Sep
 
 ### Focus / Active-Instance Model
 
-`focusedPane = { kind, instanceId }` names the one focused pane. A persisted `activeGroupId` names the explicit target group (resolver: `activeGroupId` → focused tab's group → first group). For editor/terminal there is also an **active instance** per type = most-recently-focused live instance (MRU head), else first in document order. Type-global commands (open file, voice insert, session cycle) act on the active instance / target group. Markers: focused pane → bright `data-focused`; active-but-unfocused editor/terminal → dim `data-active` (suppressed when only one of that type exists).
+`focusedPane = { kind, instanceId }` names the one focused pane. After a load it is the active tab of the active group. A terminal that mounts or becomes visible takes the keyboard focus only when no other pane is the focused one. A persisted `activeGroupId` names the explicit target group (resolver: `activeGroupId` → focused tab's group → first group). For editor/terminal there is also an **active instance** per type = most-recently-focused live instance (MRU head), else first in document order. Type-global commands (open file, voice insert, session cycle) act on the active instance / target group. Markers: focused pane → bright `data-focused`; active-but-unfocused editor/terminal → dim `data-active` (suppressed when only one of that type exists).
 
 ### Mobile: Files
 
