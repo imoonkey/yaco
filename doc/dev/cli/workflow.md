@@ -149,8 +149,9 @@ links the global agent-config skills, runs one `npm install` at the
 upserts this repo into `${YACO_HOME}/projects.json`, removes legacy
 `$BIN_DIR/{mt,multmux}` symlinks, and runs `yaco doctor`.
 
-Flags: `--cli-only`, `--skip-hooks`, `--no-registry`, `--skip-doctor`,
-`--dry-run`, `--repo <path>`, `--bin-dir <path>`, `--json`.
+Flags: `--cli-only`, `--skip-hooks`, `--no-registry`, `--skip-links`,
+`--skip-doctor`, `--dry-run`, `--repo <path>`, `--bin-dir <path>`, `--force`,
+`--json`.
 
 `yaco doctor [--repo <path>] [--json]` runs eleven required checks; the
 `--json` envelope is always `{ok:true, data:{checks, summary}}` with exit
@@ -177,8 +178,8 @@ binary. (`cli-sqlite-hop` broke that build — see "One runner, two projects".)
 -> See: [install.md](../../main/cli/install.md), [doctor.md](../../main/cli/doctor.md)
 
 The agent runtime skill source of truth is
-`agent-config/global/skills/agent/SKILL.md`; the installer links the whole
-`agent-config/global/skills` directory into the global skills location.
+`agent-config/global/skills/yaco-agent/SKILL.md`; the installer links each packaged
+skill into the global skills location.
 
 ## Testing
 
@@ -247,7 +248,8 @@ retired route — the app also paid a synchronous `ssh-add` probe per spawn:
 Two of the gates are committed tests rather than benches, and run in
 `scripts/verify.sh`: `app/server/src/routes/__tests__/tasks-read-starvation.test.ts`
 (the complete route comparison, which is why it lives in `app/server` — the old
-route's synchronous `ssh-add` discovery is imported, not reconstructed) and
+route's environment builder is imported; the synchronous `ssh-add` probe, which
+the builder now runs only on macOS, is part of the baseline on each platform) and
 `cli/test/integration/task/read-starvation.integration.ts`. Both are skipped
 with a stated reason when `cli/dist` is unbuilt.
 
@@ -479,7 +481,7 @@ shape should re-run those too.
 src/
   main.ts                   # dispatcher; early `agent hook-event` branch (the hook contract, not a code split)
   package-root.ts           # the one package-relative expression: shipped assets + "am I the executable"
-  commands/                 # per-area handlers (paths/, agent/, task/, worktree/, align/, init.ts, install.ts, doctor.ts)
+  commands/                 # per-area handlers (agent/, align/, plan/, project/, schedule/, task/, worktree/, and one file each for the others)
   lib/core/                 # shared core primitives
     result.ts, errors.ts, json.ts, args.ts
     paths/                  # yaco-cli/core/paths (exports)

@@ -13,15 +13,14 @@ read-surface pass (text/contract) · 📜 added in the agent-messages pass · �
 
 | area | get / inspect one | list | resolve current | create / start | update / send | delete / teardown |
 |---|---|---|---|---|---|---|
-| agent | `status` ✏️ · `wait` ✏️ · `capture` ✅ · `output-follow` ✅ · `messages` 📜 | `list` ✅ · `history` ✅ · `summaries` ✅ | `whoami` ✅ | `start` ✅ | `send` ✅ · `rename` ✅ | `kill` ✅ |
+| agent | `status` ✏️ · `wait` ✏️ · `capture` ✅ · `output-cursor` · `output-follow` ✅ · `messages` 📜 | `list` ✅ · `history` ✅ · `summaries` ✅ · `providers` ✅ | `whoami` ✅ | `start` ✅ | `send` ✅ · `answer` · `interrupt` · `rename` ✅ | `kill` ✅ |
 | task | `get` 🆕 | `list` ✅ (+`--state` 🆕) | — | `set` ✅ (upsert) | `set` ✅ · `attach` ✅ · `detach` ✅ | `rm` ✅ · `archive` ✅ |
 | worktree | — (use `git`) | — (`git worktree list`) | — | `create` ✅ | `merge` ✅ | `cleanup` ✅ |
 | schedule | — | `list` | — | `add` · `run` | `set` | `rm` |
-| project | — | `list` ✅ | `current` 🆕 | `add` ✅ | `move` ✅ | `remove` ✅ |
+| project | — | `list` ✅ | `current` 🆕 | `add` ✅ | `move` ✅ · `reorder` | `remove` ✅ |
 
-Outside the grid — the only agent command that isn't CRUD-shaped:
+Outside the grid — the agent commands that are not CRUD-shaped:
 
-- **agent**: `providers` ✅ — the static provider catalog.
 - **agent**: `usage [provider]` 📊 — subscription quota per provider (Codex via the local `codex app-server` JSON-RPC, Claude via its OAuth usage endpoint). Not CRUD-shaped: it reads an external account, not a YACO object. `--account <name>` reads a saved login (see `account`).
 - **agent**: `account list [provider] | save <provider> | use <provider> <name>` — saved subscription logins per provider (claude, codex) in `${YACO_HOME}/accounts/<provider>/<name>.json`. A profile is the provider's own credential material, copied as-is. The name is the login's email (the account id when there is no email), with `~<id prefix>` added when a different account already holds that name. `save` saves the live login to its own profile. `agent usage` without `--account` does the same when the login has changed, except in the first 30 seconds after the change, when a sign-in can still be in progress. `use` does the same first, then makes `<name>` live; it also takes a unique prefix of a name. The switch is always manual.
 - **agent**: `mark-crashed` — internal, called by the wrapper EXIT trap (not a user command): generation/sentinel-guarded rewrite of a session state file to `crashed` + `exitCode`. See [state-contract.md](state-contract.md#crash-contract-fail-closed-crashed-tombstone).
@@ -41,7 +40,7 @@ result-bearing command; `--json` is reserved for programmatic consumption and
 the `{ok}` success/failure discriminator. Two text-mode envelopes exist, both
 written verbatim by `render()` in `main.ts`:
 
-- **`{help}`** — usage text only (`--help`).
+- **`{help}`** — usage text only. `--help` as a flag of a command gives it, and the command does nothing. A flag error before it and text after `--` have priority. `agent send` and `agent start` take it only as their first argument, and else pass it on, as the provider shortcuts do.
 - **`{text}`** — the single result-rendering envelope for ordinary commands.
 
 A handler branches exactly once, through the `dual` helper

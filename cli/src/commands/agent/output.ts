@@ -20,7 +20,7 @@ import {
 } from "../../lib/core/agent/providers/follow.ts";
 import type { AgentOutputEvent, OutputCursor, ProviderOutput } from "../../lib/core/agent/providers/types.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
-import { readState } from "../../lib/core/agent/session-state.ts";
+import { followSession, readState } from "../../lib/core/agent/session-state.ts";
 import { checkSessionAlive } from "../../lib/core/agent/tmux.ts";
 
 /** Resolve a live session's output-capable provider, or throw a typed error. */
@@ -303,6 +303,12 @@ export async function waitForAgentCompletion(
   const pollMs = options.pollMs ?? WAIT_POLL_MS;
   const maxLifetimeMs = options.timeoutMs ?? DEFAULT_MAX_LIFETIME_MS;
   const start = now();
+  // A rename during the wait moves the session, and a new one can take its name.
+  const current = () => followSession(state) ?? state;
+  const isGone = () => {
+    const now = followSession(state);
+    return (now === null && readState(handle) !== null) || !isAlive((now ?? state).handle);
+  };
 
   // A cursor origin must carry a token WE minted for THIS session/provider. A
   // malformed or foreign token is INVALID — we never read its embedded path.
@@ -320,11 +326,10 @@ export async function waitForAgentCompletion(
   // poll so a pending→resolved sessionId (Codex first prompt) is picked up.
   let sourcePath: string | undefined;
   while (!sourcePath) {
-    const fresh = readState(handle) ?? state;
-    const cursor = await output.resolveCursor(fresh);
+    const cursor = await output.resolveCursor(current());
     sourcePath = cursor ? decodeCursorToken(cursor.token)?.path : undefined;
     if (sourcePath) break;
-    if (now() - start >= maxLifetimeMs || !isAlive(handle)) {
+    if (now() - start >= maxLifetimeMs || isGone()) {
       throw new CliError(ErrCode.NOT_FOUND, `no provider output log for "${handle}"`);
     }
     await sleep(pollMs);
@@ -344,7 +349,7 @@ export async function waitForAgentCompletion(
       signal.aborted = true;
       return;
     }
-    if (!isAlive(handle)) {
+    if (isGone()) {
       if (drainLeft-- <= 0) {
         drainedNoFinal = true;
         signal.aborted = true;

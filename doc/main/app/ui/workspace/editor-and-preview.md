@@ -31,7 +31,7 @@ The working area is a grid of **groups**; each group's strip mixes one **editor 
 - **Reorder.** Tabs drag-reorder within their group (`reorderGroupTab`); editor and terminal tabs share one freely-orderable strip.
 - **Editor view controls.** The active editor tab's view toggles — the inline-suggestion sparkle and the md/html icon-only **edit | split | preview** mode toggle — render **right-aligned in the group tab bar** (`EditorActions`), not in the editor body. The middle split icon reflects the current preview split direction; when split mode is active, clicking that same icon toggles direction. On mobile (no tab bar) the controls sit in the projected editor tab row with the mic. The mode toggle writes the active tab's **per-tab** view via `setTabView(instanceId, patch)`; the suggestions sparkle writes the **global** `setAutocomplete`.
 - **Dirty-close confirm.** "Close Without Saving" on the last tab of a dirty file confirms and clears the draft first; it **no-ops when the same path is open in another tab** (closing one tab while another shows it loses nothing).
-- **Close.** Closing a tab via its `×` removes it (`closeGroupTab`); the active tab falls to its neighbour. Closing the last tab in a non-last group removes the now-empty group (`closeGroup`); the final group stays alive, empty (`ensureFirstGroup`). An empty group is closable via its tab-bar **Close Group** item or `Cmd+W` when it is the active group.
+- **Close.** Closing a tab via its `×` removes it (`closeGroupTab`); the active tab falls to its neighbour. Closing the last tab in a non-last group removes the now-empty group (`closeGroup`); the final group stays alive, empty (`ensureCenterGroup`). An empty group is closable via its tab-bar **Close Group** item or `Cmd+W` when it is the active group.
 
 The md/html view (`previewMode` / `splitDirection` / `splitSize`) is **per-tab** — carried on the editor `GroupTab` (omitted when the default `edit`/`horizontal`/`50`), so two tabs hold independent views (preview an HTML while split-editing a Markdown), and the mode travels with the tab on a move + survives reload. `editorTabView(tab)` reads it with defaults. Only **inline-suggestions** (`autocompleteEnabled`) stays global (in `WorkspaceLayout`).
 
@@ -93,7 +93,7 @@ Managed by `useFileState` (keyed by path, shared across editor tabs). Each open 
 3. `Cmd+S` → content + `baseRevision` sent to server. On success the draft is cleared to `clean` **only if the buffer still equals the saved bytes**; keystrokes typed during the in-flight save are kept `dirty` over the new revision (never discarded)
 4. Conflict is **content-based**: an SSE `filetree` refetch raises `conflict` only when disk content genuinely diverges from the buffer's base. The editor's own save (same content, new mtime) is absorbed silently; if disk converges to the live buffer the file returns to `clean`
 5. Conflict resolution: `forceSave()` (overwrite server) or `acceptDisk()` (discard local draft). Accepting disk applies cached disk content immediately only when the conflict state already holds a refreshed disk revision; save-time 409 states wait for the follow-up content fetch before discarding the draft.
-6. Tab closed → buffer kept iff still referenced by some open editor tab **or** holds an unsaved draft (a shared-buffer GC over `allEditorTabPaths`); a clean, unreferenced buffer drops immediately, an unsaved one lingers (recoverable) until explicitly discarded — including a `missing` file deleted on disk while dirty
+6. Tab closed → buffer kept iff still referenced by some open editor tab **or** holds an unsaved draft (a shared-buffer GC over `editorTabPaths`); a clean, unreferenced buffer drops immediately, an unsaved one lingers (recoverable) until explicitly discarded — including a `missing` file deleted on disk while dirty
 7. Switch tabs → draft preserved (survives tab switching)
 
 ### Persistence
@@ -254,7 +254,6 @@ The extension only mounts, and only requests a suggestion, when **all** guards p
 - Cursor is **not inside a fenced code block** (` ``` ` / `~~~`).
 - Cursor is **not mid-word** (skipped when word chars sit on both sides).
 - Selection is empty and the transaction is genuine user typing (not paste, programmatic sync, accept, save, or jump).
-- The current paragraph / list item / table cell has at least `MIN_CONTEXT_CHARS` (8) non-whitespace chars — **except** when the user has just started a list/heading marker (`- `, `* `, `1. `, `## `), which is eligible immediately.
 - File path does not match the secret-glob exclusion (`.env*`, `*.pem`, `*.key`, `*.crt`, `id_rsa*`, `.ssh/**`, `secrets/**`).
 
 Typing is debounced by `SUGGESTION_DEBOUNCE_MS` (1000ms). Any cursor move, edit, blur, paste, mode toggle, or disable cancels pending/in-flight work and clears the ghost.
@@ -268,7 +267,7 @@ When a ghost suggestion is visible:
 | `Tab` | Accept the full suggestion |
 | `Mod-→` (accept next word) | Insert up to the next word boundary, re-anchor the remaining suggestion locally — **no** server call |
 | `Esc` | Dismiss |
-| `Alt-\` | Manual trigger — request a suggestion at the cursor even below the length threshold (still respects file-scope, fenced-code, secret, and availability guards) |
+| `Alt-\` | Manual trigger — request a suggestion at the cursor immediately (still respects file-scope, fenced-code, secret, and availability guards) |
 
 Continuing to type clears the current ghost.
 

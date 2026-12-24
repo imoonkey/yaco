@@ -97,4 +97,3 @@ management). New machine: `git clone <plan-remote> .yaco/plan && yaco plan init`
 - App-side surfaces (status/diff/search-index): [`doc/main/app/backend/routes.md#colocated-repos`](../app/backend/routes.md#colocated-repos)
 - Detection lib: [`doc/main/app/backend/libs.md`](../app/backend/libs.md)
 - Fixed layout: [`paths.md`](paths.md)
-- Design: [`.yaco/plan/all/20260611_plan-colocated-repo/design_claude.md`](../../../.yaco/plan/all/20260611_plan-colocated-repo/design_claude.md), [`.yaco/plan/all/yaco-dir-layout/design.md`](../../../.yaco/plan/all/yaco-dir-layout/design.md)

@@ -14,7 +14,7 @@
  *  callers can branch on the exit code without having to disambiguate two
  *  envelope shapes.
  *
- *  Like `yaco align poll`, the handler reaches process.exit() directly
+ *  Like `yaco align wait`, the handler reaches process.exit() directly
  *  (bypassing the dispatcher's render path) because the standard ErrCode
  *  table cannot express "Ok envelope but non-zero exit" cleanly.
  *
@@ -598,7 +598,7 @@ export async function handleDoctor(
   // doctor is a STATUS command: the --json envelope ALWAYS uses the success
   // shape so the data.checks / data.summary schema is stable even when checks
   // fail. The exit code (0 vs 1) carries the pass/fail signal, mirroring the
-  // align poll convention. Bypass the dispatcher's render path because it
+  // align wait convention. Bypass the dispatcher's render path because it
   // would map any non-zero exit to an error envelope.
   if (json) {
     emit({ ok: true, data: report });

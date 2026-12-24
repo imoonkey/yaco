@@ -62,7 +62,7 @@ ls -la ~/.claude/skills ~/.agents/skills 2>/dev/null
 
 If any are missing, warn:
 
-> Global config not fully linked. Run `tools/install.sh --cli-only` from the YACO monorepo root, or the monorepo-local `agent-config/setup.sh` shim.
+> Global config not fully linked. Run `yaco install`.
 
 ### 5. Summary
 

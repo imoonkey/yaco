@@ -19,6 +19,9 @@ vi.mock('../useSSE', () => ({
   addSSEListener: () => () => {},
 }))
 
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }))
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
+
 import { useFileState } from '../useFileState'
 import type { PersistedDraftsByWorktree } from '../workspaceTypes'
 
@@ -377,5 +380,16 @@ describe('useFileState active-worktree projection', () => {
 
     expect(result.current.files['a.ts'].status).toBe('missing')
     expect(result.current.files['a.ts'].draft).toBeNull()
+  })
+})
+
+describe('useFileState refused save', () => {
+  it.each(['save', 'forceSave'] as const)('%s keeps the draft and gives the reason of the server', async (action) => {
+    const { result } = mount([])
+    act(() => { result.current.updateDraft('a.txt', 'edit') })
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(Response.json({ error: 'the file is not UTF-8 text' }, { status: 415 }))))
+    await act(async () => { await result.current[action]('a.txt', 'edit') })
+    expect(toastError).toHaveBeenLastCalledWith('Failed to save a.txt: the file is not UTF-8 text', { id: 'save:a.txt' })
+    expect(result.current.files['a.txt'].draft).toBe('edit')
   })
 })

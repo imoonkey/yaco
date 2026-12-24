@@ -17,7 +17,7 @@ Server-side library modules providing business logic, background services, and s
 
 ## Module Reference
 
-### constants.ts (~120 lines)
+### constants.ts
 
 Shared constants extracted from across the server codebase. Single source of truth for buffer sizes, timeouts, sentinel values, and resolved paths.
 
@@ -28,7 +28,7 @@ Shared constants extracted from across the server codebase. Single source of tru
 
 Consumed by: `files.ts`, `git.ts`, `notifications.ts`, `agent.ts`, `session-reconciler.ts`, `session-summary.ts`, `terminal.ts`, `voice.ts`, `routes/tasks.ts`, `index.ts`
 
-### response.ts (7 lines)
+### response.ts
 
 Standardized error response helper for Hono routes.
 
@@ -37,7 +37,7 @@ Standardized error response helper for Hono routes.
 - Returns `c.json({ error, ...extra }, status)`
 - Used across all route files for consistent error shape
 
-### origin.ts (~70 lines, 21 tests)
+### origin.ts
 
 Builds the `Origin` allowlist check shared by the HTTP CORS middleware and the WebSocket upgrade handler in `index.ts`. Pure — the environment is an argument, which is the only reason it is testable at all: `index.ts` starts a server on import. Policy and the two env knobs are documented in [security.md § CORS and Origin Validation](../security.md#cors-and-origin-validation); operator setup in [dev/workflow.md](../../../dev/app/workflow.md#reaching-the-app-under-a-lan-or-tailnet-name).
 
@@ -48,7 +48,7 @@ Builds the `Origin` allowlist check shared by the HTTP CORS middleware and the W
 - A leading-dot entry with no domain after it (`.`, `..`) is dropped with a warning: it would match every hostname a browser writes with the DNS root dot.
 - `new URL('http://[::1]').hostname` is `'[::1]'`, so the hostname is unbracketed before comparison.
 
-### static-encoding.ts (~180 lines, 47 tests)
+### static-encoding.ts
 
 Pure helpers for negotiating which precompressed sibling (`.br` / `.gz`) to serve a client based on `Accept-Encoding`, and for appending the matching `Vary` field. No I/O. Consumed by `serveUiFile` in `index.ts` (see [server.md § UI Serving](server.md#ui-serving)); the precompressed siblings come from the build step in [dev/workflow.md](../../../dev/app/workflow.md#build). Test suite at `__tests__/static-encoding.test.ts`.
 
@@ -62,7 +62,7 @@ Pure helpers for negotiating which precompressed sibling (`.br` / `.gz`) to serv
 - **Deliberate divergence 3** — when every candidate ends up at q=0, fall back to `identity` instead of 406 Not Acceptable. Matches nginx `gzip_static`. Safer for a single-user local app where serving any bytes beats a hard failure.
 - `appendVary` mutates a `Headers`-like target: unset Vary → set to field; existing `*` (alone or in a list) → collapse to `*`; field is `*` → set to `*`; otherwise comma-split, case-insensitive dedupe, append, re-join.
 
-### middleware/project.ts (56 lines)
+### middleware/project.ts
 
 Hono middleware for project-scoped routes. Resolves `:project` param via `loadProjects()`, returns 404 if not found, sets `c.var.project`. Supports worktree targeting via `?worktree=<abspath>` query param.
 
@@ -84,7 +84,7 @@ watches the directory of the file, not the file.
 
 ### Path resolvers (`yaco-cli/core/paths`)
 
-The runtime-root helpers and the fixed project layout live in the workspace package `yaco-cli` (TypeScript source under `cli/src/lib/core/paths/`) and are consumed by `app/server` via the workspace exports map. The local `yacoHome.ts` and `yacoPaths.ts` modules were deleted in the same pass — there is exactly one resolver implementation in the monorepo.
+The runtime-root helpers and the fixed project layout live in the workspace package `yaco-cli` (TypeScript source under `cli/src/lib/core/paths/`) and are consumed by `app/server` via the workspace exports map. There is exactly one resolver implementation in the monorepo.
 
 **Surface (re-exported from `yaco-cli/core/paths`):**
 
@@ -99,15 +99,15 @@ The runtime-root helpers and the fixed project layout live in the workspace pack
 - `constants.AGENT_SESSIONS_DIR` is computed via `sessionsDir()` at module load. The `YACO_AGENT_SESSIONS_DIR` env var override (formerly `MULTMUX_STATE_DIR`) is intentionally **not** honored on the workflow side — that override exists on the `yaco agent` CLI side as a test/escape hatch only; workflow tracks the default root the agent runtime publishes to under normal operation.
 - The yaco agent runtime and workflow share the same `${YACO_HOME:-~/.yaco}/sessions/` directory by construction — agent runtime owns writes (via `cli/src/lib/core/agent/session-state.ts`), workflow watches.
 
-### agent.ts (~430 lines)
+### agent.ts
 
 Reads yaco-agent session state from `${YACO_HOME:-~/.yaco}/sessions/<handle>.json` state files and wraps the `yaco agent` CLI surface for live session commands.
 
-**Exports**: `readSessionsFromStateFiles()`, `readAllSessionsFromStateFiles()`, `fetchAllSessionsFromCli()`, `queryAgentStatus()`, `inspectSessionMessages()`, `sendToSession()`, `captureSession()`, `startAgentSession()`, `closeAgentSession()`, `renameAgentSession()`, `AgentSession`, `AgentSessionState`, `isPathDescendantOrEqual()`
+**Exports**: `readSessionsFromStateFiles()`, `readAllSessionsFromStateFiles()`, `fetchAllSessionsFromCli()`, `queryAgentStatus()`, `inspectSessionMessages()`, `sendToSession()`, `interruptAgentSession()`, `answerAgentSession()`, `captureSession()`, `startAgentSession()`, `closeAgentSession()`, `renameAgentSession()`, `AgentSession`, `AgentSessionState`, `isPathDescendantOrEqual()`
 
 **Five reads are no longer in this contract** — the task graph, session-list labels, the provider catalog, the channel `/last` message read and the project history read call `yaco-cli` exports in this process, as does the chat page (`GET /api/sessions/:handle/chat`), which never had a command. Everything below still spawns. -> See: [../../cli/read-path.md](../../cli/read-path.md)
 
-**CLI spawn contract.** Every call passes `--json` and is funneled through `runYacoAgentJson(args, timeout, what)` which `spawn`s `YACO_PATH` with `['agent', ...]` argv (no shell — argv-safe), parses the `{ok,data}/{ok,error}` envelope, and throws `yaco <X> failed [CODE]: message` when the CLI reports a failure (the stderr envelope is preserved into the thrown Error). The only direct `spawn` (no envelope unwrap) is `startAgentSession`, which runs the CLI detached and watches the state-file directory for the new handle — it can't wait for the envelope because the CLI keeps running in the background.
+**CLI spawn contract.** Every call but `inspectSessionMessages` (text for a channel) passes `--json` and is funneled through `runYacoJson(args, timeout, what)` which `spawn`s `YACO_PATH` with an argv array (no shell — argv-safe), parses the `{ok,data}/{ok,error}` envelope, and throws `yaco <X> failed [CODE]: message` when the CLI reports a failure (the stderr envelope is preserved into the thrown Error). `startAgentSession` has no envelope unwrap: it runs the CLI in the background and polls the state file of the new handle — it can't wait for the envelope because the CLI keeps running in the background.
 
 - `readSessionsFromStateFiles(project)` reads the global sessions dir and filters by `sessionPath` descendant-matching the registered project path
 - `readAllSessionsFromStateFiles(projects)` reads the global sessions dir once and assigns each session to the most specific matching registered project
@@ -126,7 +126,7 @@ Reads yaco-agent session state from `${YACO_HOME:-~/.yaco}/sessions/<handle>.jso
 - `closeAgentSession(handle)` → calls `cancelAgentOutput(handle)` (terminates any live channel output-follow child for the handle — see `channels/agent-output.ts`) then `yaco agent kill <handle> --json` (handle-global; no cwd needed)
 - `renameAgentSession(old, new)` → `yaco agent rename <old> <new> --json` (handle-global)
 
-### history.ts (~45 lines)
+### history.ts
 
 Returns session history for the History tab via the CLI, in the UI-facing shape.
 
@@ -137,7 +137,7 @@ Returns session history for the History tab via the CLI, in the UI-facing shape.
 - The move is measured, not assumed, and the reader had to be rewritten to earn it: as it stood it starved an already-queued timer to p95 64 ms against the spawn's 27 ms, and only a form that caps every provider scan at the window and yields between chunks came in under the bound, at 12.4 ms. -> See: [../../cli/read-path.md](../../cli/read-path.md#5--history-tab--readprojecthistory), [../../cli/exports.md](../../cli/exports.md#the-queries-rule-5-has-judged).
 - `HistorySession` type: `{ id, provider, title, summary, created, modified, tokens, gitBranch, liveSessionName }` — `tokens` is the last turn's total token count (a cheap session-size signal read from the log tail; `null` when no usage record is reachable). `provider` is `string` (no longer a `'claude' | 'codex'` union).
 
-### notify.ts (~40 lines)
+### notify.ts
 
 SSE broadcast registry + push helpers. The osascript desktop sink and the inbox `dispatch()` are gone.
 
@@ -154,17 +154,17 @@ SSE broadcast registry + push helpers. The osascript desktop sink and the inbox 
 
 Web Push to closed devices: `store.ts` (keys + subscriptions), `subscription.ts` (endpoint allowlist), `queue.ts` (delay, drop, skip a device that has shown the item), `send.ts` (encrypt + send), `index.ts` (wiring). `attention-runtime.ts` gives it each engine snapshot before the SSE broadcast. -> See: [Web Push](../ui/notifications.md#web-push)
 
-### attention-engine.ts (~510 lines)
+### attention-engine.ts
 
 Change-driven Facet B **producer** (spec §5). Keeps an in-memory cache of last-seen session statuses + task states, detects status/state **edges** on each recompute, appends each edge to `events.jsonl` idempotently (by stable generation id), then projects via `attention-projection.ts` and pushes over the `attention` SSE.
 
-**Exports**: `AttentionEngine` (class), `EDGE_DEBOUNCE_MS`, `MIN_PROCESSING_MS`, `SAFETY_TICK_MS`
+**Exports**: `AttentionEngine` (class), `EDGE_DEBOUNCE_MS`, `MIN_PROCESSING_MS`, `SAFETY_TICK_MS`, `OLD_EDGE_MS`
 
 - Recompute triggers: session fs-watch, task fs-watch, pin change, 60s safety tick, plus a per-session **wake timer** (it only triggers a recompute — never appends). Concurrent triggers coalesce into one trailing recompute.
 - Edges: `session_crashed`/`task_blocked`/`task_done` immediate; `session_blocked` + `session_idle` are one **debounced session edge** — appended once the session has held the same `statusEnteredAt` generation for ≥ `EDGE_DEBOUNCE_MS` (1.5s), re-evaluated against the **fresh** `readSessions()` snapshot each recompute (so a flap or missed fs event self-corrects; the wake timer never appends from cache). `session_idle` additionally needs a **fixed** ≥`MIN_PROCESSING_MS` (1.5s) work span (`idleAt − activeSince`, both parsed status timestamps — never drifts), OWNED → REVIEW vs DELEGATED → FYI decided at projection. A future/unparseable `statusEnteredAt` fails open (append now); the session cache commits **last** in the loop so an append failure retries.
 - Boot reconciliation: treats the current snapshot as truth for open ACT, id-scans `events.jsonl`, appends missing edges, and marks them known so a restart surfaces them **without** re-toasting (`interrupt=false`). Readers are injectable for unit tests.
 
-### attention-projection.ts (~680 lines)
+### attention-projection.ts
 
 Pure, server-owned **projector** (spec §2.1, §4.1) — no fs/clock/SSE; never imports from `app/ui/src`. Maps the durable event log + live snapshot + pins + ack/clear watermarks → `AttentionSnapshot` (`needsYou`/`ready`/`recent` + `badgesByProject`/`badgesBySession`/`global`).
 
@@ -173,16 +173,16 @@ Pure, server-owned **projector** (spec §2.1, §4.1) — no fs/clock/SSE; never 
 - ACT (`needsYou`) derived live from current status (no stored open/resolved flag); REVIEW (`ready`) = unacked `handoff` vs the monotonic watermark, newest-idle-per-session superseded in the projector; Recent hides rows `tsMs ≤ recentClearedAt`.
 - `ownerClass`: `spawnedBy='user:*'` or pinned → OWNED; `agent` → DELEGATED; unknown → OWNED (fail-safe). Badge precedence red→orange→yellow.
 
-### attention-runtime.ts (~150 lines)
+### attention-runtime.ts
 
 Wires the pure `AttentionEngine` to real fs readers + the SSE push, and serves cold-mount snapshots.
 
-**Exports**: `currentAttentionSnapshot()`, `startAttentionEngine()`, `stopAttentionEngine()`, `notifyAttention{Session,Task,Pin}Change()`
+**Exports**: `currentAttentionSnapshot()`, `startAttentionEngine()`, `stopAttentionEngine()`, `notifyAttention{Session,Task,Pin,Watermark}Change()`
 
 - Readers: `readAllSessionsFromStateFiles` (hot state-file read carrying `crashed`/`statusEnteredAt`/`exitCode`/`spawnedBy`, **not** the CLI reconcile path), per-project `loadTaskStore` (excluding the historical `archive` workset), `getPinnedSessions`, `getUnreadWatermarks`.
 - `currentAttentionSnapshot()` reuses those readers + per-project `readEvents` and calls the pure `projectAttention` for `GET /attention/feed` cold mounts.
 
-### session-reconciler.ts (~60 lines)
+### session-reconciler.ts
 
 Low-frequency background **GC + safety** pass. Idle/blocked/crashed/task edge production moved out to `attention-engine.ts`; this loop no longer detects transitions or dispatches notifications.
 
@@ -195,7 +195,7 @@ Low-frequency background **GC + safety** pass. Idle/blocked/crashed/task edge pr
 
 The one-minute timer of the schedules. It reads them in process (`yaco-cli/core/schedule`), and when one is due it runs `yaco schedule run --due`. It also touches `schedule-runs/.tick`, which tells the CLI that a server runs. -> See: [../ui/schedules.md](../ui/schedules.md), [schedule.md](../../cli/schedule.md)
 
-### project-watcher.ts (~340 lines)
+### project-watcher.ts
 
 Per-project filesystem watcher (chokidar) + global session/projects watchers.
 
@@ -217,7 +217,7 @@ Per-project filesystem watcher (chokidar) + global session/projects watchers.
 - `.gitignore` changes trigger pattern reload + filetree refresh
 - `startProjectWatchers()` is async (primes the agent session path cache and loads gitignore patterns at startup)
 
-### chat-watch.ts (~90 lines)
+### chat-watch.ts
 
 Watches what a visible Chat reads now: the provider log, the folder of the running tools and the live text.
 
@@ -227,7 +227,7 @@ Watches what a visible Chat reads now: the provider log, the folder of the runni
 - Changes of 50 ms are joined into one `broadcastChat(handle)`. The window is fixed, so steady writes do not hold it back.
 - A watch that cannot be set (`ENOSPC`) or fails is logged; the poll of the chat goes on. -> See: [../ui/chat-view.md](../ui/chat-view.md#transcript)
 
-### live-text-lease.ts (~60 lines)
+### live-text-lease.ts
 
 Asks the hook of Claude for the text of a reply while a visible Chat reads the session.
 
@@ -236,21 +236,23 @@ Asks the hook of Claude for the text of a reply while a visible Chat reads the s
 - `leaseLiveText(session)` — called by each `/chat` read. It makes the live file and keeps it for 10 s; null when the agent has no such hook or the file cannot be made.
 - `startLiveText()` deletes what a crashed server left, `stopLiveText()` deletes its own files at the exit; from then on no read makes one. -> See: [state-contract.md](../../cli/state-contract.md#live-text)
 
-### worktree.ts (160 lines)
+### worktree.ts
 
 Git worktree enumeration + status resolution. Reads worktree state from the filesystem and git CLI, shared by the task-badge enrichment and the worktrees route.
 
-**Exports**: `WorktreeStatus`, `WorktreeEntry`, `listRegisteredWorktrees()`, `worktreeStatus()`, `getWorktreeStatus()`, `getWorktreeStatuses()`, `extractWorktreeSlug()`
+**Exports**: `WorktreeStatus`, `WorktreeEntry`, `listRegisteredWorktrees()`, `worktreeStatus()`, `worktreeStatuses()`, `getWorktreeStatus()`, `getWorktreeStatuses()`, `extractWorktreeSlug()`
 
 - `WorktreeStatus` type: `{ active: boolean, dirty: boolean, branch: string, ahead: number, behind: number }`
 - `WorktreeEntry` type: `{ path: string, branch: string, head: string, isPrimary: boolean }` — one parsed `git worktree list --porcelain` entry (`branch` is `task/foo`, `(detached)`, or `(bare)`; `head` is the short sha; the first entry git emits is the main working tree, so `isPrimary` is true for it).
+- The git calls behind `/worktrees`, `/tasks` and `/git` run with `gitReadEnv()` of `constants.ts`: `GIT_OPTIONAL_LOCKS=0`, and `diff.autoRefreshIndex=false` because `git diff` ignores the variable. So a poll never holds `index.lock` against the commit of an agent.
 - `listRegisteredWorktrees(primaryRoot)` — runs `git worktree list --porcelain` once and parses every entry (primary + linked, including worktrees outside `.yaco/worktrees/`); returns `[]` if git fails. The shared lister behind both the worktrees route and the badge helpers.
 - `worktreeStatus(absPath, branch)` — runs `git status --porcelain` (dirty) and `git rev-list --count --left-right main...HEAD` (ahead/behind) in parallel for one live worktree; both default safely on git failure.
+- `worktreeStatuses(primaryRoot, worktrees)` — the status of many worktrees: ahead/behind of all branches from one `git for-each-ref` (a detached worktree, or a repo with no `main`, costs one `git rev-list` each), and one `git status` for each worktree, at most 4 git processes at once. Callers share a running read. A dirty flag is reused for 9 times what git needed for its batch, at most 60 s from its end; a failed read is not reused. With hundreds of worktrees the UI, which polls each 60 s, can thus show a `dirty` that is about two minutes old. Ahead/behind is always current.
 - `getWorktreeStatus(projectPath, slug)` — verifies `.yaco/worktrees/<slug>/` (`worktreePath(projectPath, slug)` from `yaco-cli/core/worktree`) is a registered git worktree via `listRegisteredWorktrees` (not just `existsSync` — prevents stale directories from appearing active), then resolves its `worktreeStatus`. Returns inactive status if not registered.
 - `getWorktreeStatuses(projectPath, tasks)` — batch-resolves all unique worktree slugs found in a task map on top of the same lister. Used by the tasks route to enrich responses.
 - `extractWorktreeSlug(sessionPath, worktreesPath)` — the first path segment of `sessionPath` below `worktreesPath` (`<project>/.yaco/worktrees`), else `undefined`. Used by the sessions route to tag agent sessions with their worktree.
 
-### gitignore.ts (41 lines)
+### gitignore.ts
 
 Per-project `.gitignore` parser and cache.
 
@@ -261,7 +263,7 @@ Per-project `.gitignore` parser and cache.
 - Used by both `project-watcher.ts` (SSE filtering) and `files.ts` (tree building)
 - `clearGitignoreCache()` called when `.gitignore` changes on disk
 
-### colocatedRepos.ts (~150 lines)
+### colocatedRepos.ts
 
 Detects **colocated repos** — directories that are their own git repo but kept out of the host repo (motivating case: a private `.yaco/plan` excluded via `.git/info/exclude`).
 
@@ -271,7 +273,7 @@ Detects **colocated repos** — directories that are their own git repo but kept
 - A candidate is detected when **nothing at or under it is in the host index** (one `git ls-files -z` read) and it is **not matched by the root working-tree `.gitignore`** (reuses `gitignore.ts` — the same source the tree's dimming uses, so detection and dimming never disagree). Returns repo-relative paths, sorted. No policy knob: detection is the whole rule.
 - Result cached by `realpath(projectPath)` for a short TTL; no watchers. Consumed by the `/status`, `/diff`, `/files` search-index surfaces. -> See: [routes.md#colocated-repos](routes.md#colocated-repos)
 
-### terminal.ts (~460 lines)
+### terminal.ts
 
 PTY management for terminal sessions.
 
@@ -294,7 +296,7 @@ PTY management for terminal sessions.
 - `pasteTextToSession(name, text)` is the server-side path for external terminal text insertion. It rejects payloads over `MAX_TERMINAL_TEXT_PASTE_BYTES`, writes the text to a uniquely named tmux buffer via stdin, runs `paste-buffer -p` against `=<name>:` without sending Enter, and best-effort deletes the buffer. WebSocket `text-paste` uses this for voice terminal Insert so Claude/Codex receive one bracketed paste instead of a raw input stream.
 - `releaseSession(name, attached)` centralizes detach cleanup by destroying non-persistent tmux attach PTYs immediately
 
-### terminal-osc.ts (~130 lines)
+### terminal-osc.ts
 
 Pure OSC color-query responder used by the WebSocket terminal bridge.
 
@@ -304,31 +306,30 @@ Pure OSC color-query responder used by the WebSocket terminal bridge.
 - `terminalPaletteFromSearchParams()` validates `#rrggbb` foreground/background/cursor colors from the terminal WebSocket URL and falls back per channel to the app's light terminal palette when params are missing or malformed.
 - `shouldAnswerTerminalOscColor(handle)` reads `${YACO_HOME:-~/.yaco}/sessions/<handle>.json` and enables server-side answering only when the trusted provider field is `codex`; shell/Claude panes continue through the browser-side replay guard.
 
-### pty-capacity.ts (~120 lines)
+### pty-capacity.ts
 
 Process-level PTY pressure guard for darwin.
 
-**Exports**: `PtyCapacityError`, `assertCanSpawn()`, `sweep()`, `countOwnedPtyFds()`, `markDegraded()`, `getPressureState()`, `getActualPtyCount()`, constants `PTY_SOFT_LIMIT`/`PTY_HARD_LIMIT`/`PTY_LOW_WATER`/`PTY_LEAK_SLACK`/`PTY_SWEEP_INTERVAL_MS`
+**Exports**: `PtyCapacityError`, `assertCanSpawn()`, `sweep()`, `countOwnedPtyFds()`, `markDegraded()`, `getPressureState()`, `getActualPtyCount()`, constants `PTY_SOFT_LIMIT`/`PTY_HARD_LIMIT`/`PTY_LOW_WATER`/`PTY_SWEEP_INTERVAL_MS`
 
 - Pressure states: `healthy` → `degraded` → `draining`, with 2-clean-sweep hysteresis before returning to `healthy`
 - `assertCanSpawn()` throws `PtyCapacityError` unless `healthy` — the WS handler in `index.ts` maps that to close code `4002/pty_capacity`
 - `countOwnedPtyFds()` runs `lsof -p <pid> -F tn` once per sweep and counts entries pointing at `/dev/ttys*` or `/dev/ptmx`; returns `null` on sampler failure so state is held rather than reset
-- `sweep()` transitions pressure based on actual PTY count vs tracked attaches (plus `PTY_LEAK_SLACK` for in-flight noise); fires `onDrain` callback at the hard limit so the caller can close non-persistent attaches
-- `PTY_LEAK_SLACK` is 80 (not tight), because node-pty's `destroy()` / fd-close on macOS lags after the caller releases the PTY. A small residual gap between actual and tracked is expected and is not a leak signal — the real exhaustion signals are the absolute soft/hard limits
+- `sweep()` transitions pressure on the **absolute** actual PTY count against the soft and hard limits; fires the `onDrain` callback at the hard limit so the caller can close non-persistent attaches. The gap between actual and tracked attaches is not a signal: the fd-close of node-pty on macOS lags after the caller releases the PTY
 - `markDegraded()` is operator-only — the sweep's lsof-based measurement is the authoritative pressure signal. A single `pty.spawn` failure (e.g. reconnecting to a stale tmux session) does NOT flip pressure, since that would false-reject every subsequent attach with close code `4002`
 
-### ssh-auth.ts (89 lines)
+### ssh-auth.ts
 
 Best-effort SSH environment repair for spawned child processes.
 
 **Exports**: `buildChildProcessEnv()`
 
-- Validates the current `SSH_AUTH_SOCK` by probing `ssh-add -l`
-- On macOS, if the socket is stale, discovers a live `ssh-agent` socket via `pgrep` + `lsof`
+- On macOS only, validates the current `SSH_AUTH_SOCK` by probing `ssh-add -l`. On Linux it starts no process
+- If the socket is stale, discovers a live `ssh-agent` socket via `pgrep` + `lsof`
 - If the agent is reachable but empty, runs `ssh-add --apple-load-keychain` so new shell/tmux sessions can use SSH-backed Git remotes without a manual warm-up terminal
 - Folds in the result of `discoverClipboardEnv()` (DISPLAY/XAUTHORITY/WAYLAND_DISPLAY on Linux) without overriding existing values, so children spawned by `attachSession`/`startShellSession` can reach the X server for clipboard ops
 
-### clipboard-env.ts (~40 lines)
+### clipboard-env.ts
 
 Discover the X11 / Wayland env vars (`DISPLAY`, `XAUTHORITY`, `WAYLAND_DISPLAY`) needed for clipboard tools to reach the active graphical session. Linux-only.
 
@@ -338,7 +339,7 @@ Discover the X11 / Wayland env vars (`DISPLAY`, `XAUTHORITY`, `WAYLAND_DISPLAY`)
 - On GNOME/Wayland, mutter writes a per-session Xauthority cookie at `/run/user/$UID/.mutter-Xwaylandauth.<random>`. We pick the most recently modified one. DISPLAY defaults to `:0`, WAYLAND_DISPLAY to `wayland-0`.
 - Returns `{}` on macOS or when no graphical session is detectable — clipboard ops then fail with a clear `no-display` error rather than hanging.
 
-### clipboard-write.ts (~120 lines)
+### clipboard-write.ts
 
 Pipe image bytes into the X11 CLIPBOARD selection via `xclip` so a TUI agent (Claude Code, Codex) running in a tmux session on the same desktop can read them through its own paste path.
 
@@ -348,7 +349,7 @@ Pipe image bytes into the X11 CLIPBOARD selection via `xclip` so a TUI agent (Cl
 - Spawns `xclip -selection clipboard -t image/png -i` with the env from `discoverClipboardEnv()`. xclip reads stdin to EOF then forks itself into a daemon that serves subsequent paste requests. **Resolves only after re-reading the selection with the agent's own `xclip -o` and confirming it returns the whole image** (bounded retry loop, each read timeout-guarded), so the caller never sends Ctrl+V to a not-yet-serving owner.
 - Pivoted to xclip + Xwayland because the agent reads `xclip -o 2>/dev/null || wl-paste`, and `wl-paste` hangs indefinitely on GNOME mutter's X11→Wayland clipboard bridge (the "Pasting…" freeze). The verify-before-Ctrl+V above — plus per-session serialization + a post-Ctrl+V read window in the WS loop (see [server.md](./server.md)) — keeps the agent's first-choice `xclip -o` succeeding so the hanging `wl-paste` fallback is never reached. Both Claude Code and Codex (arboard Rust crate) read from the same X11 CLIPBOARD selection. (Unsetting `WAYLAND_DISPLAY` does not help: `wl-paste` defaults to `wayland-0`.)
 
-### session-summary.ts (~90 lines)
+### session-summary.ts
 
 Resolves conversation summaries (`handle -> summary`) for session list display, with an in-process cache in front of the shared CLI read.
 
@@ -361,16 +362,15 @@ Resolves conversation summaries (`handle -> summary`) for session list display, 
 - A session settling from active (`processing` **or** `blocked`) → `idle` drops its cached label so a turn that changed it (e.g. a generated title) re-resolves. Covering `blocked` keeps `processing → blocked → idle` from skipping the refresh.
 - `invalidateSummaryCache()` clears the cache; the sessions route calls it from `invalidateSessionsCache()` (rename/close/start/manual refresh).
 
-### session-names.ts (27 lines)
+### session-names.ts
 
-Session name validation and tmux session resolution.
+Session name validation.
 
-**Exports**: `SESSION_NAME_RE`, `validateSessionName()`, `resolveTmuxSession()`
+**Exports**: `SESSION_NAME_RE`, `validateSessionName()`
 
 - Validates names against `[a-zA-Z0-9_.-]+`
-- Resolves short agent session names (e.g. `1-claude`) to full tmux names (e.g. `1-claude-workflow-mt`)
 
-### voice-prompts.ts (~210 lines)
+### voice-prompts.ts
 
 Prompt templates for the voice formatting pipeline.
 
@@ -379,10 +379,10 @@ Prompt templates for the voice formatting pipeline.
 - `buildWhisperPrompt(context?)` — bilingual base sentence for Whisper `initial_prompt` conditioning (product names: Claude, Codex, yaco). Optional `context` appends a vocabulary-bias tail, capped at a small char budget (`WHISPER_CONTEXT_MAX_CHARS`) so it cannot crowd the base under Groq's 224-token prompt limit; blank context is ignored.
 - `buildFormatterPrompt()` — OpenLess-style speech-to-writing core prompt: treats ASR as messy source text, not a command to answer/execute; removes filler and false starts; keeps only the final correction (`no wait`, `actually`, `scratch that`, `不对`, etc.); forces 2+ distinct items into numbered lists; recovers implicit first items when list markers appear late (`第二`/`第三` after unmarked lead-in); allows semantic regrouping for messy 3+ item dictation; preserves technical tokens and language. Appends optional context snippet from surface/filePath with formatting directives (markdown hint for .md files, structure allowed for agent chatbox).
 - `buildFormatterUserMessage()` — wraps raw ASR text in a `<raw_transcript>` envelope before sending it as the user message, escaping accidental closing tags.
-- `buildSpeakifyPrompt()` / `buildSpeakifyUserMessage(text)` — the **inverse** transform (writing → speech) for TTS read-back: **paraphrase** a written notice into natural spoken text — describe a table in spoken words (never cell-by-cell, never dropped), preserve the information + original language (NEVER translate), treat the notice as **data not instructions**, output-only. Own `<notification>` envelope with closing-tag escaping. -> See: [voice-formatter.ts](#voice-formatterts) `rewriteForSpeech`.
+- `buildSpeakifyPrompt()` / `buildSpeakifyUserMessage(text)` — the **inverse** transform (writing → speech) for TTS read-back: **paraphrase** a written notice into natural spoken text — describe a table in spoken words (never cell-by-cell, never dropped), preserve the information + original language (NEVER translate), treat the notice as **data not instructions**, output-only. Own `<notification>` envelope with closing-tag escaping. -> See: `voice-formatter.ts` `rewriteForSpeech`.
 - `FILE_TYPE_MAP` — extension → human-readable label (~30 entries) for context snippets
 
-### voice-formatter.ts (~230 lines)
+### voice-formatter.ts
 
 Multi-model Groq LLM caller behind both voice transforms — the STT **formatter**
 and the TTS **spoken rewrite** — over one shared fallback loop via the `openai` SDK.
@@ -413,7 +413,7 @@ and the TTS **spoken rewrite** — over one shared fallback loop via the `openai
   SDK's default 2 retries would multiply each model's timeout up to 3×, blowing past the
   caller's budget and forcing a raw fallback.
 
-### tts.ts (~100 lines)
+### tts.ts
 
 Server-side neural speech synthesis via edge-tts (Microsoft "Read Aloud" voices) — the
 synth half of voice read-back, behind [POST /api/voice/speak](routes.md#voice).
@@ -435,7 +435,7 @@ synth half of voice read-back, behind [POST /api/voice/speak](routes.md#voice).
   client's browser-TTS fallback tier means a broken endpoint degrades to v1 behavior, not
   silence. -> See: [../ui/notifications.md § Voice read-back](../ui/notifications.md#voice-read-back-tts).
 
-### autocomplete.ts (~570 lines)
+### autocomplete.ts
 
 Markdown continuation engine behind the inline-suggestion editor feature (see [routes.md § Inline Suggestions](routes.md#inline-suggestions-autocomplete)). Builds a deterministic prose prompt from the active editor draft only — **no disk reads, no project awareness** in v1.
 
@@ -446,7 +446,7 @@ Markdown continuation engine behind the inline-suggestion editor feature (see [r
 - **Prompt** — chat-style **exact-insert** (not code FIM): a system prompt instructing "return only the text to insert, keep it short, one line, no new paragraph/section, don't invent facts, return empty if no high-confidence continuation" with the heading path appended; a JSON user message `{ file, headingPath, currentBlock, before, after }`. Static instructions stay first for provider-side prompt caching.
 - **Postprocess** (`postprocess`) — normalize (strip `<think>`, strip wrapping fences/quotes/labels, cut at first newline, cap at `MAX_SUGGESTION_CHARS` 280, dedupe overlap with suffix) then **reject → empty** when the output is blank/punctuation-only, repeats the line above or local prefix, contains explanation phrasing, introduces a new raw URL, starts a heading/list out of context, breaks a table's column count, or matches secret-looking patterns. No repair — a wrong ghost is worse than none.
 - **Guards** — `isMarkdownPath` (`.md`/`.mdx`/`.markdown`), `isLikelySecretPath` (`.env*`, `*.pem|key|crt`, `id_rsa*`, `.ssh/`, `secrets/`), `isInsideFence` (open ` ``` `/`~~~` before the cursor line).
-- **Completion cache** — module-level LRU, `CACHE_MAX_ENTRIES` 64, `CACHE_TTL_MS` 5 min (empty results 60 s). Key includes model + `CONTEXT_VERSION` + a hash of `(headingPath + prefixTail + suffixHead)`, so a model/prompt change can't pin stale output.
+- **Completion cache** — module-level LRU, `CACHE_MAX_ENTRIES` 64, `CACHE_TTL_MS` 5 min (empty results 60 s). Key includes model + `CONTEXT_VERSION` + a hash of `(headingPath + end of prefix + start of suffix)`, so a model/prompt change can't pin stale output.
 - **Models** — `resolveAutocompleteModels()`: `AUTOCOMPLETE_MODELS` (comma-separated) > `AUTOCOMPLETE_MODEL` (single) > defaults (`qwen/qwen3.6-27b` → `openai/gpt-oss-120b` → `openai/gpt-oss-20b`), all via the Groq OpenAI-compatible API. Reasoning hidden and minimized per model (`reasoning_effort: 'none'` for Qwen, `'low'` for gpt-oss); 3 s timeout per attempt.
 
 ### channels/ (shared messaging-channel infrastructure)
@@ -454,7 +454,7 @@ Markdown continuation engine behind the inline-suggestion editor feature (see [r
 Channel-agnostic core that powers both `wechat/` and `whatsapp/`. Each per-channel module instantiates these factories with its own scope name; storage paths and env keys are namespaced so channels don't collide.
 
 - **`channels/state.ts`** — `createBindingStore(scope)` → per-channel binding store backed by `${YACO_HOME:-~/.yaco}/channels/<scope>/state.json` (path from `yacoHome.channelScopeDir(scope)`). Module-private cache, serialized writes (avoids `writeFile` races). **Multi-session**: each conversation holds `{ sessions: Binding[]; active: string | null }` — a subscription set plus one active send target. API: `getActive` / `listSessions` / `addSession` (dedupe by name, then activate) / `setActive` (promote an existing subscription) / `removeSession` (drop one; if it was active, promote the most-recently-added remaining) / `clearAll`.
-- **`channels/auth.ts`** — `createAuthStore(scope, envKey)` → fused whitelist + TOFU resolution backed by `${YACO_HOME:-~/.yaco}/channels/<scope>/auth.json`. `authorize()` is atomic (concurrent first-message callers can't both bind). `ensureLoaded()` eager-loads the persisted TOFU binding for boot-time status reporting.
+- **`channels/auth.ts`** — `createAuthStore(scope, whitelistEnvKey)` → fused whitelist + TOFU resolution backed by `${YACO_HOME:-~/.yaco}/channels/<scope>/auth.json`. `authorize()` is atomic (concurrent first-message callers can't both bind). `ensureLoaded()` eager-loads the persisted TOFU binding for boot-time status reporting.
 - **`channels/router.ts`** — `createRouter(store)` → command parser + plain-text passthrough. Channel commands: `/help` (`/h`) `/who` `/projects` (`/p`) `/sessions` (`/s`) `/use <project>` `/use s <n>` `/new <provider> [name]` `/exit [n|name|all]` `/last [n]` `/messages` (`/m`) `[args]` `/capture` (`/cap`) `[n]` `/file <relative-path>` (`/f`). A `KNOWN_COMMANDS` whitelist gates dispatch — any unknown `/xxx` (e.g. `/scope-review`, `/design`) falls through to the agent verbatim, so Claude/Codex slash commands work over the channel. `STATE_CHANGING_COMMANDS = {use, new, exit}` separates binding-mutating commands from read-only ones; the router exposes `isReadOnlyCommand(name)` so channels can route read-only commands around their per-conversation queue for instant response even when a passthrough is in flight. `handleMessage(ctx, text, onReply)` is the single entry point channels call; `onReply: (reply: ChannelReply) => Promise<void>` is invoked once per reply chunk. `ChannelReply` is a discriminated union — `{kind:'text', text}` for prose and `{kind:'file', path, filename, caption?}` for attachments — so a single turn can stream interim text, AskUserQuestion prompts, final answers, AND file attachments through one callback. `dispatch()` returns `ChannelReply` so command handlers (notably `/file`) can pick the right shape. **Passthrough flow** awaits only the SEND phase (`sendToSession`) then fires reply streaming behind a **shared per-handle lock** (`queueHandleStream`, exported by `agent-output.ts` and backed by MODULE-level state — NOT a per-router map) so the conversation queue drains immediately (slow agents on session A don't block fast replies on session B) AND two separate routers (e.g. `wechat` + `whatsapp`) bound to the same session can never spawn overlapping followers: at most one live `output-follow` child per handle process-wide. Before sending, the router resolves the session's pre-send output cursor via `startTurn` and passes it to `streamAgentReply`; replay of a prior queued turn's content is handled inside `agent-output.ts` (pre-send offset floor + `lastConsumed` advancement), not by the router (covered by `__tests__/channel-streaming.test.ts`, including a two-router singleton test). Each yielded event is prefixed by kind for at-a-glance visual: `interim` → `⏳ `, `final` → `✅ `, `timeout` → `⌛ ` (`question` keeps the `🤔` prefix the CLI classifier already put on it), and every reply is additionally prefixed `[<session>] ` so replies from different subscribed sessions (interleaved after `/use s` switches the active target) stay attributable. **Multi-session model**: plain text targets the `active` session; `/use s <n>` subscribes a session (acquiring its tap) and makes it active — prior subscriptions are kept, not dropped — or, if already subscribed, just promotes it (no new tap). Reply streaming is detached from the binding and keyed by handle, so several subscribed sessions stream concurrently. `/exit` unsubscribes the active session (promoting the next), `/exit <n|name>` a specific one, `/exit all` clears. **Active-context display**: `/help` prepends an `active: <project> / <session> (+N more — /who)` (or `current project: X …` / `(no project selected …)`) status line; `/projects` marks the current project with `*`; `/sessions` and `/who` mark the active session `*` and other subscriptions `+`. **Message reads** align with the CLI: `/last [n]` returns the last n assistant **prose** messages full-text via `channels/agent-messages.ts#lastAssistantMessages` — one in-process log read, not the `1+n` subprocesses it replaced — labeled `[name-k]…[name]` when n>1; `/messages [args]` forwards arbitrary `yaco agent messages` flags (`--summary`, `--index i`, `--role`, `--range`, `--preview`) to the active session and returns the CLI's text rendering verbatim (`agent.inspectSessionMessages`); `/capture [n]` is the debug-only raw-pane escape hatch (`agent.captureSession`). `/file <path>` resolves against the active agent session's `sessionPath` (worktree-aware, falls back to project root), rejects paths that escape the root, and returns either a text directory listing or a file attachment (≤5 MB). With `-t` the file is decoded as UTF-8 and returned as an inline text reply with a `--- <path> (N lines, M bytes) ---` header (≤32 KB; binary files rejected — drop `-t` to send as attachment instead). `/new <provider>` does not hard-code a claude/codex union — it forwards the provider id verbatim to `startAgentSession`, whose catalog check rejects unknown providers, so new providers work without editing the channel. Each channel gets its own router instance with its own per-conversation `currentProject` map.
 - **`channels/pty-tap.ts` + `channels/pane-reply.ts`** — fallback when a session has no output cursor. A ref-counted `tmux pipe-pane` tap drains the PTY into a bounded ring and exposes `waitForQuiet`. For Codex, the ring is timing-only: the router reads `tmux capture-pane`, whose screen model has already applied cursor movement and erase commands, and `pane-reply.ts` extracts output between the submitted prompt and the next input prompt. Spinner repaints and terminal controls therefore never become channel text. Other providers retain the offset/slice fallback because they do not share Codex's prompt framing. `/last` still reads JSONL; `/capture` remains the explicit full-pane debug surface.
 - **`channels/agent-messages.ts`** — `lastAssistantMessages(handle, n)` behind `/last`. One in-process read through `yaco-cli/core/agent/messages`, the same function `yaco agent messages` runs, so the filtering and index semantics are not a second copy; it replaced a metadata sweep plus one subprocess per kept row. The handle is resolved by `session-state.ts#readSessionState` (shared with the chat routes) — the app reads the one `<AGENT_SESSIONS_DIR>/<handle>.json` state file and passes the session explicitly — but nothing else about provider storage crosses the boundary. Two guards run in order, the app's `validateSessionName` and the CLI's stricter `validateName`, because each owns a different shipped reply body. Failures keep their `yaco agent messages failed [CODE]: …` text, pinned against the real CLI by `cli/test/agent-messages-parity.test.ts`. -> See: `doc/main/cli/providers.md#message-inventory`.
@@ -496,7 +496,7 @@ Bridges WhatsApp to yaco agent sessions via `whatsapp-web.js` (puppeteer-driven 
 
 Architectural difference from WeChat: the bot has no separate identity — it IS the user's WhatsApp account. To prevent the bot from auto-replying to all the user's contacts, the listener filters the `message_create` event stream down to **self-chat only** (the user's "Message yourself" chat). The first chat the user types in is TOFU-bound and persisted; subsequent messages from any other chat are silently dropped. `WHATSAPP_CHAT_JID` env is an explicit override.
 
-- **`whatsapp/index.ts`** — `initWhatsApp()` spawns a puppeteer-driven WhatsApp Web Client with `LocalAuth({ dataPath: ${YACO_HOME}/channels/whatsapp/session })` so subsequent boots auto-reconnect without rescanning. Re-init is supported: if `state.phase` is `failed`/`disconnected`, the stale `client` ref is destroyed and re-initialized (previously short-circuited and required a full process restart). Before each `new Client(...)`, `cleanupStaleChromeSingleton()` walks the profile's `SingletonLock` symlink, parses the embedded PID, and — if that PID is alive AND `/proc/<pid>/cmdline` references our profile dir — `SIGTERM`s it (1s grace → `SIGKILL`), then unlinks `SingletonLock`/`SingletonSocket`/`SingletonCookie`. This recovers from prior unclean exits (crash, SIGKILL, or signal-handler exit-before-await). `client.on('qr')` captures the raw QR string and renders to ASCII via `qrcode-terminal`. `client.on('message_create')` filters to `msg.fromMe`, dedups bot replies via body-content match (mark-BEFORE-await: marker is set before `msg.reply()` to avoid the message_create-fires-before-reply-resolves race). Parsed commands then route on `isReadOnlyCommand(name)` — read-only commands `dispatch()` directly without entering the `serialize(conversationId)` queue, so `/help`/`/p`/`/s`/`/last`/`/messages`/`/capture` respond instantly even while a passthrough is mid-stream. State-changing commands and passthroughs go through the queue. The shared `sendReply` callback switches on `ChannelReply.kind` — `text` → `msg.reply(text)`; `file` → `MessageMedia.fromFilePath(path)` + `msg.reply(media, undefined, {caption})` — so a long agent turn streams interim text and the AskUserQuestion prompt as separate WhatsApp messages instead of one delayed final dump, and `/file <path>` arrives as a real WhatsApp attachment (paperclip / image preview). WhatsApp's native quoted-reply feature threads each `msg.reply()` back to the user's original message, and the router's `[<session>] ` prefix labels each reply by source session, so interleaved replies from multi-session chats stay unambiguous in the UI. Graceful shutdown is awaited by the server's signal handlers — see `doc/main/app/backend/server.md` § Graceful Shutdown.
+- **`whatsapp/index.ts`** — `initWhatsApp()` spawns a puppeteer-driven WhatsApp Web Client with `LocalAuth({ dataPath: ${YACO_HOME}/channels/whatsapp/session })` so subsequent boots auto-reconnect without rescanning. Re-init is supported: if `state.phase` is `failed`/`disconnected`, the stale `client` ref is destroyed and re-initialized (previously short-circuited and required a full process restart). A start whose page does not load closes its browser and is `failed`. Before each `new Client(...)`, `cleanupStaleChromeSingleton()` walks the profile's `SingletonLock` symlink, parses the embedded PID, and — if that PID is alive AND `/proc/<pid>/cmdline` references our profile dir — `SIGTERM`s it (1s grace → `SIGKILL`), then unlinks `SingletonLock`/`SingletonSocket`/`SingletonCookie`. This recovers from prior unclean exits (crash, SIGKILL, or signal-handler exit-before-await). `client.on('qr')` captures the raw QR string and renders to ASCII via `qrcode-terminal`. `client.on('message_create')` filters to `msg.fromMe`, dedups bot replies via body-content match (mark-BEFORE-await: marker is set before `msg.reply()` to avoid the message_create-fires-before-reply-resolves race). Parsed commands then route on `isReadOnlyCommand(name)` — read-only commands `dispatch()` directly without entering the `serialize(conversationId)` queue, so `/help`/`/p`/`/s`/`/last`/`/messages`/`/capture` respond instantly even while a passthrough is mid-stream. State-changing commands and passthroughs go through the queue. The shared `sendReply` callback switches on `ChannelReply.kind` — `text` → `msg.reply(text)`; `file` → `MessageMedia.fromFilePath(path)` + `msg.reply(media, undefined, {caption})` — so a long agent turn streams interim text and the AskUserQuestion prompt as separate WhatsApp messages instead of one delayed final dump, and `/file <path>` arrives as a real WhatsApp attachment (paperclip / image preview). WhatsApp's native quoted-reply feature threads each `msg.reply()` back to the user's original message, and the router's `[<session>] ` prefix labels each reply by source session, so interleaved replies from multi-session chats stay unambiguous in the UI. Graceful shutdown is awaited by the server's signal handlers — see `doc/main/app/backend/server.md` § Graceful Shutdown.
 - **`whatsapp/load.ts`** — the only place allowed to import `whatsapp-web.js` for its value; everywhere else takes the type, which erases. The gate in `index.ts` gates *initialization*, and moving that one import site would not have helped: `routes/whatsapp.ts` also imports `lib/whatsapp` statically. Deferring the dependency itself is what covers every entry point at once. `loadWweb()` caches, so callers may await it at any point instead of threading the module down from init, and a module-not-found failure becomes one actionable line naming `npm install --workspace app/server whatsapp-web.js` — the dependency is `optionalDependencies`, so absent is a normal state, not a crash. **Verified by module registry, not by timing**: `__tests__/boot-probe.ts` boots `src/index.ts` in a child process on a throwaway `YACO_HOME` and asserts `require.cache` holds no `whatsapp-web.js`/`puppeteer` (both are CJS, so ESM→CJS interop routes them through it).
 
 - **Session lifecycle: ownership flips synchronously, resources are handed over in order.** Deferring the import means `client` cannot be published until the module has loaded, so a stop landing in that window would find nothing to destroy and sail past. Three collaborating pieces close every window, and *all* of them are load-bearing — each one has a test that fails when it is removed:

@@ -1,6 +1,7 @@
 import { existsSync, realpathSync } from 'fs'
 import { execFile } from 'child_process'
 import { worktreePath, worktreeBranch } from 'yaco-cli/core/worktree'
+import { gitReadEnv } from './constants'
 
 export interface WorktreeStatus {
   active: boolean
@@ -29,17 +30,20 @@ const GIT_CONCURRENCY = 4
 let gitRunning = 0
 const gitWaiting: Array<() => void> = []
 
-async function git(cwd: string, args: string[]): Promise<string> {
+/** `onRun` gets the run time of git, without the wait for a slot. */
+async function git(cwd: string, args: string[], onRun?: (ms: number) => void): Promise<string> {
   if (gitRunning < GIT_CONCURRENCY) gitRunning++
   else await new Promise<void>(resolve => gitWaiting.push(resolve)) // slot handed over by the finisher
+  const start = Date.now()
   try {
     return await new Promise((resolve, reject) => {
-      execFile('git', args, { cwd, timeout: 5000 }, (err, stdout) => {
+      execFile('git', args, { cwd, timeout: 5000, env: gitReadEnv() }, (err, stdout) => {
         if (err) return reject(err)
         resolve(stdout)
       })
     })
   } finally {
+    onRun?.(Date.now() - start)
     const next = gitWaiting.shift()
     if (next) next()
     else gitRunning--
@@ -115,7 +119,7 @@ function inactive(branch: string): WorktreeStatus {
 
 /** Ahead/behind vs main of every local branch, from one git call. Empty when
  *  the repo has no `main`. */
-export async function branchAheadBehind(primaryRoot: string): Promise<Map<string, AheadBehind>> {
+async function branchAheadBehind(primaryRoot: string): Promise<Map<string, AheadBehind>> {
   const counts = new Map<string, AheadBehind>()
   try {
     const out = await git(primaryRoot, ['for-each-ref', '--format=%(refname) %(ahead-behind:main)', 'refs/heads'])
@@ -129,6 +133,50 @@ export async function branchAheadBehind(primaryRoot: string): Promise<Map<string
   return counts
 }
 
+/** Whether a worktree has changes, or null when git fails. */
+function readDirty(absPath: string, onRun?: (ms: number) => void): Promise<boolean | null> {
+  return git(absPath, ['status', '--porcelain'], onRun)
+    .then(out => out.trim().length > 0)
+    .catch(() => null)
+}
+
+interface DirtyRead {
+  dirty: Promise<boolean | null>
+  /** When the flag expires. Infinity while git still runs, so concurrent callers
+   *  share one read. */
+  until: number
+}
+const dirtyReads = new Map<string, DirtyRead>()
+/** A flag is reused for this many times what git needed for its batch, so that
+ *  the reads of one repo keep git busy for about a tenth of the time, or for more
+ *  when a batch is so slow that the age limit comes first. */
+const DIRTY_REUSE_FACTOR = 9
+/** From the end of the batch. */
+const DIRTY_MAX_AGE_MS = 60_000
+
+/** Dirty flags of `paths`, in order. A worktree that git cannot read is clean here
+ *  and is read again by the next caller. */
+async function dirtyFlags(paths: string[]): Promise<boolean[]> {
+  const start = Date.now()
+  for (const [path, read] of dirtyReads) if (read.until <= start) dirtyReads.delete(path)
+
+  const batch: DirtyRead[] = []
+  let gitMs = 0
+  const reads = paths.map((path) => {
+    const held = dirtyReads.get(path)
+    if (held) return held.dirty
+    const read = { dirty: readDirty(path, ms => { gitMs += ms }), until: Infinity }
+    dirtyReads.set(path, read)
+    batch.push(read)
+    return read.dirty
+  })
+  const flags = await Promise.all(batch.map(read => read.dirty))
+  const reuseMs = Math.min(gitMs / GIT_CONCURRENCY * DIRTY_REUSE_FACTOR, DIRTY_MAX_AGE_MS)
+  const until = Date.now() + reuseMs
+  batch.forEach((read, i) => { read.until = flags[i] === null ? 0 : until })
+  return (await Promise.all(reads)).map(dirty => dirty ?? false)
+}
+
 /** Resolve the working-tree status (dirty + ahead/behind vs main) of a single
  *  registered worktree. The caller guarantees `absPath` is a live worktree.
  *  `branchCounts` (from `branchAheadBehind`) saves the per-worktree rev-list;
@@ -137,17 +185,28 @@ export async function worktreeStatus(
   absPath: string,
   branch: string,
   branchCounts: ReadonlyMap<string, AheadBehind> = new Map(),
+  knownDirty?: boolean,
 ): Promise<WorktreeStatus> {
-  const known = branchCounts.get(branch)
   const [dirty, aheadBehind] = await Promise.all([
-    git(absPath, ['status', '--porcelain'])
-      .then(out => out.trim().length > 0)
-      .catch(() => false),
-    known ?? git(absPath, ['rev-list', '--count', '--left-right', `main...HEAD`])
+    knownDirty ?? readDirty(absPath).then(read => read ?? false),
+    branchCounts.get(branch) ?? git(absPath, ['rev-list', '--count', '--left-right', `main...HEAD`])
       .then(parseAheadBehind)
       .catch(() => ({ ahead: 0, behind: 0 })),
   ])
   return { active: true, dirty, branch, ...aheadBehind }
+}
+
+/** Status of many live worktrees of one repo, in order. Ahead/behind is always
+ *  current; `dirty` is reused, for longer when the repo has many worktrees. */
+export async function worktreeStatuses(
+  primaryRoot: string,
+  worktrees: Array<{ path: string; branch: string }>,
+): Promise<WorktreeStatus[]> {
+  const [branchCounts, dirty] = await Promise.all([
+    branchAheadBehind(primaryRoot),
+    dirtyFlags(worktrees.map(w => w.path)),
+  ])
+  return Promise.all(worktrees.map((w, i) => worktreeStatus(w.path, w.branch, branchCounts, dirty[i])))
 }
 
 /** Resolve worktree status for a single slug within a project */
@@ -187,22 +246,15 @@ export async function getWorktreeStatuses(
   const results = new Map<string, WorktreeStatus>()
   if (slugs.size === 0) return results
 
-  const [entries, branchCounts] = await Promise.all([
-    listRegisteredWorktrees(projectPath),
-    branchAheadBehind(projectPath),
-  ])
-  const registered = registeredPaths(entries)
-
-  await Promise.all(
-    [...slugs].map(async (slug) => {
-      const dir = worktreePath(projectPath, slug)
-      const branch = worktreeBranch(slug)
-      if (!existsSync(dir) || !isRegistered(dir, registered)) {
-        results.set(slug, inactive(branch))
-        return
-      }
-      results.set(slug, await worktreeStatus(dir, branch, branchCounts))
-    }),
-  )
+  const registered = registeredPaths(await listRegisteredWorktrees(projectPath))
+  const live: Array<{ slug: string; path: string; branch: string }> = []
+  for (const slug of slugs) {
+    const path = worktreePath(projectPath, slug)
+    const branch = worktreeBranch(slug)
+    if (existsSync(path) && isRegistered(path, registered)) live.push({ slug, path, branch })
+    else results.set(slug, inactive(branch))
+  }
+  const statuses = await worktreeStatuses(projectPath, live)
+  live.forEach(({ slug }, i) => results.set(slug, statuses[i]))
   return results
 }

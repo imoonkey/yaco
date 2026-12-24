@@ -4,7 +4,7 @@
 > spawn `yaco … --json`, what each move measured, and how to put any one of them
 > back.
 
-Last updated: 2026-09-17 (yaco-dir-layout — the task store is fixed at `.yaco/plan/tasks`, so the single-file topology is no longer reachable from the app and its gate cases are gone; prior starvation-single-file-limit) · Design: `.yaco/plan/all/cli-node-sdk/final/design.md` (*Read-path adoption*, *Concurrency and event-loop safety*, *Staging and rollback*) · Parent: [README.md](README.md)
+Last updated: 2026-09-17 (yaco-dir-layout — the task store is fixed at `.yaco/plan/tasks`, so the single-file topology is no longer reachable from the app and its gate cases are gone; prior starvation-single-file-limit) · Parent: [README.md](README.md)
 
 `app/server` used to reach every piece of CLI-owned data the same way: spawn the
 `yaco` binary, wait for the child, parse its `--json` envelope. Five read paths
@@ -61,8 +61,9 @@ what shipped is the exception written down, not a softened condition.
    The instrument queues a timer, keeps re-queuing it for as long as the route
    runs, and takes the **worst** gap within one invocation; p95 is taken across
    invocations, with the two routes interleaved. The comparison is against the
-   **complete** subprocess route — including the synchronous `ssh-add`
-   environment discovery the parent pays before every spawn.
+   **complete** subprocess route as it was — including the synchronous `ssh-add`
+   environment discovery that the parent paid before every spawn. Today the
+   parent pays it only on macOS.
 
    **Two landed cutovers do not meet condition 3 everywhere, and were accepted
    with the exception written down rather than with the condition relaxed.**
@@ -158,9 +159,6 @@ built binary and deep-equals its rows *and* its failure bodies for the message
 read; and an unchanged CLI golden matrix throughout, so every command's stdout,
 stderr and exit code are byte-identical to the pre-cutover build.
 
--> Artifacts: `.yaco/plan/all/cli-node-sdk/qa-{task,message,summary}-read-cutover.md`
-and the matching `impl-*-summary.md`.
-
 ### The limits that are on the record
 
 None of these is a bug to be fixed later; each is a measured cost that was
@@ -221,7 +219,6 @@ accepted with its reason.
   needs a gate whose bound is not a millisecond threshold, and the obvious ratio
   does not supply one (a bare parse is 0.7× the route's stall at repository size
   and 1.8× at ten times). Named as a follow-up, not silently absorbed.
-  -> Artifact: `.yaco/plan/all/starvation-single-file-limit/qa-single-file-limit.md`
 - **One 38 MB message log costs 14–23 ms against the subprocess route's ~6 ms.**
   Traced, not waved at: one 1.36 MB record through the provider parser is 2 ms of
   indivisible work, and allocating the 40 MB read buffer accounts for up to

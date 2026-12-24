@@ -21,7 +21,7 @@ export async function handleHooksInstall(
   argv: string[],
   json = false,
 ): Promise<Result<unknown>> {
-  if (argv[0] === "--help" || argv[0] === "-h") {
+  if (argv.some((arg) => arg === "--help" || arg === "-h")) {
     return ok({ help: HELP });
   }
   const installed: string[] = [];

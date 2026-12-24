@@ -1,9 +1,10 @@
 import { createReadStream, existsSync } from 'fs'
 import { Readable } from 'stream'
-import { readdir, stat, readFile, writeFile, mkdir, realpath, rename as fsRename, rm } from 'fs/promises'
+import { readdir, lstat, stat, readFile, writeFile, mkdir, realpath, rename as fsRename, rm } from 'fs/promises'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
-import { join, relative, dirname, normalize, basename, extname } from 'path'
+import { isUtf8 } from 'buffer'
+import { join, relative, resolve, dirname, normalize, basename, extname } from 'path'
 import { Hono } from 'hono'
 import { getProjectGitignore } from '../lib/gitignore'
 import { getColocatedRepos } from '../lib/colocatedRepos'
@@ -80,6 +81,15 @@ async function resolveAndValidate(projectPath: string, filePath: string): Promis
   return { path: resolved }
 }
 
+/** Find a directory entry inside the project without following it: a symlink is the entry,
+ *  not its target. For the operations that change the entry itself. */
+async function resolveEntry(projectPath: string, filePath: string): Promise<ResolveResult> {
+  const root = resolve(projectPath)
+  const absPath = resolve(root, `./${filePath}`)
+  if (!absPath.startsWith(`${root}/`)) return { error: 'forbidden' }
+  return lstat(absPath).then(() => ({ path: absPath }), () => ({ error: 'not_found' }))
+}
+
 /** Validate a relative path for creation (path may not exist yet) */
 function validateNewPath(projectPath: string, filePath: string): string | null {
   if (!filePath || filePath.includes('..') || normalize(filePath) !== filePath.replace(/\\/g, '/')) return null
@@ -88,6 +98,9 @@ function validateNewPath(projectPath: string, filePath: string): string | null {
   if (!absPath.startsWith(normalizedProject + '/')) return null
   return absPath
 }
+
+/** A read of a pipe or a device can wait forever, and it holds one of the few I/O threads. */
+const NOT_A_FILE = 'not a regular file'
 
 const app = new Hono<ProjectEnv>()
 
@@ -134,7 +147,7 @@ app.get('/:project/content', withProject, async (c) => {
   if ('error' in result) return fail(c, result.error === 'not_found' ? 404 : 403, result.error === 'not_found' ? 'File not found' : 'Path traversal denied')
 
   const info = await stat(result.path)
-  if (info.isDirectory()) return c.json({ error: 'is a directory' }, 400)
+  if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
   if (info.size > FILE_SIZE_LIMIT) return c.json({ error: 'file too large' }, 413)
 
   const content = await readFile(result.path, 'utf-8')
@@ -178,7 +191,7 @@ app.get('/:project/raw', withProject, async (c) => {
   if ('error' in result) return fail(c, result.error === 'not_found' ? 404 : 403, result.error === 'not_found' ? 'File not found' : 'Path traversal denied')
 
   const info = await stat(result.path)
-  if (info.isDirectory()) return fail(c, 400, 'is a directory')
+  if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
 
   const ext = extname(result.path).toLowerCase()
   const mime = RAW_MIME[ext] ?? 'application/octet-stream'
@@ -191,18 +204,19 @@ app.get('/:project/raw', withProject, async (c) => {
     'Cache-Control': 'no-cache',
     'Accept-Ranges': 'bytes',
   }
+  // Hono drops the body of a HEAD answer without a cancel, so its file would stay open.
+  const isHead = c.req.raw.method === 'HEAD'
+  const open = (range?: ByteRange) => isHead ? null : Readable.toWeb(createReadStream(result.path, range)) as ReadableStream
   const rangeHeader = c.req.header('range')
   if (!rangeHeader) {
-    const body = Readable.toWeb(createReadStream(result.path)) as ReadableStream
-    return new Response(body, { headers: { ...headers, 'Content-Length': String(info.size) } })
+    return new Response(open(), { headers: { ...headers, 'Content-Length': String(info.size) } })
   }
 
   const range = parseRange(rangeHeader, info.size)
   if (!range) {
     return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${info.size}` } })
   }
-  const body = Readable.toWeb(createReadStream(result.path, range)) as ReadableStream
-  return new Response(body, {
+  return new Response(open(range), {
     status: 206,
     headers: {
       ...headers,
@@ -222,12 +236,14 @@ app.put('/:project/content', withProject, async (c) => {
 
   const { content, baseRevision } = await c.req.json<{ content: string; baseRevision?: number }>()
 
-  if (baseRevision != null) {
-    const info = await stat(result.path)
-    if (info.mtimeMs !== baseRevision) {
-      return c.json({ error: 'revision conflict', currentRevision: info.mtimeMs }, 409)
-    }
+  const info = await stat(result.path)
+  if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
+  if (baseRevision != null && info.mtimeMs !== baseRevision) {
+    return c.json({ error: 'revision conflict', currentRevision: info.mtimeMs }, 409)
   }
+
+  // The editor got U+FFFD for each byte that is not UTF-8, so its text cannot restore them.
+  if (!isUtf8(await readFile(result.path))) return fail(c, 415, 'the file is not UTF-8 text')
 
   await writeFile(result.path, content, 'utf-8')
   const updated = await stat(result.path)
@@ -266,11 +282,15 @@ app.post('/:project/rename', withProject, async (c) => {
   const { oldPath, newPath } = await c.req.json<{ oldPath: string; newPath: string }>()
   if (!oldPath || !newPath) return c.json({ error: 'oldPath and newPath required' }, 400)
 
-  const resolvedOld = await resolveAndValidate(proj.path, oldPath)
+  const resolvedOld = await resolveEntry(proj.path, oldPath)
   if ('error' in resolvedOld) return fail(c, resolvedOld.error === 'not_found' ? 404 : 403, resolvedOld.error === 'not_found' ? 'Source not found' : 'Path traversal denied')
 
   const absNew = validateNewPath(proj.path, newPath)
   if (!absNew) return c.json({ error: 'invalid new path' }, 400)
+  // On a case-insensitive disk, `a` → `A` finds the source itself as the target.
+  const isCaseChange = resolvedOld.path.toLowerCase() === absNew.toLowerCase()
+  const [source, target] = await Promise.all([lstat(resolvedOld.path), lstat(absNew).catch(() => null)])
+  if (target && !(isCaseChange && target.ino === source.ino && target.dev === source.dev)) return fail(c, 409, 'target already exists')
 
   await fsRename(resolvedOld.path, absNew)
   return c.json({})
@@ -281,13 +301,13 @@ app.post('/:project/move', withProject, async (c) => {
   const { sourcePath, destDir } = await c.req.json<{ sourcePath: string; destDir: string }>()
   if (!sourcePath || !destDir) return c.json({ error: 'sourcePath and destDir required' }, 400)
 
-  const resolvedSource = await resolveAndValidate(proj.path, sourcePath)
+  const resolvedSource = await resolveEntry(proj.path, sourcePath)
   if ('error' in resolvedSource) return fail(c, resolvedSource.error === 'not_found' ? 404 : 403, resolvedSource.error === 'not_found' ? 'Source not found' : 'Path traversal denied')
 
   const targetRel = join(destDir, basename(sourcePath))
   const absTarget = validateNewPath(proj.path, targetRel)
   if (!absTarget) return c.json({ error: 'invalid target path' }, 400)
-  if (existsSync(absTarget)) return c.json({ error: 'target already exists' }, 409)
+  if (await lstat(absTarget).catch(() => null)) return c.json({ error: 'target already exists' }, 409)
 
   await fsRename(resolvedSource.path, absTarget)
   return c.json({ newPath: targetRel })
@@ -312,7 +332,7 @@ app.post('/:project/delete', withProject, async (c) => {
   const { path: filePath } = await c.req.json<{ path: string }>()
   if (!filePath) return c.json({ error: 'path required' }, 400)
 
-  const result = await resolveAndValidate(proj.path, filePath)
+  const result = await resolveEntry(proj.path, filePath)
   if ('error' in result) return fail(c, result.error === 'not_found' ? 404 : 403, result.error === 'not_found' ? 'File not found' : 'Path traversal denied')
 
   await rm(result.path, { recursive: true })

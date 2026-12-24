@@ -58,12 +58,26 @@ function discoverWorkingAgentSock(baseEnv: NodeJS.ProcessEnv): string | null {
 }
 
 function tryLoadAppleKeychain(env: NodeJS.ProcessEnv): void {
-  if (platform() !== 'darwin') return
-
   spawnSync('ssh-add', ['--apple-load-keychain'], {
     env,
     stdio: ['ignore', 'ignore', 'ignore'],
   })
+}
+
+/** Point `env` (and this process) at a live ssh-agent that holds the keychain
+ *  identities. Only macOS has a way to repair them. */
+function repairSshAgent(env: Record<string, string>): void {
+  let agentStatus = inspectAgent(env)
+
+  if (agentStatus === 'invalid') {
+    const socket = discoverWorkingAgentSock(env)
+    if (!socket) return
+    env.SSH_AUTH_SOCK = socket
+    process.env.SSH_AUTH_SOCK = socket
+    agentStatus = inspectAgent(env)
+  }
+
+  if (agentStatus === 'empty') tryLoadAppleKeychain(env)
 }
 
 export function buildChildProcessEnv(): Record<string, string> {
@@ -76,25 +90,8 @@ export function buildChildProcessEnv(): Record<string, string> {
       delete env[key]
     }
   }
-  let agentStatus = inspectAgent(env)
 
-  if (agentStatus === 'invalid' && platform() === 'darwin') {
-    const socket = discoverWorkingAgentSock(env)
-    if (socket) {
-      env.SSH_AUTH_SOCK = socket
-      process.env.SSH_AUTH_SOCK = socket
-      agentStatus = inspectAgent(env)
-    }
-  }
-
-  if (agentStatus === 'empty' && platform() === 'darwin') {
-    tryLoadAppleKeychain(env)
-    agentStatus = inspectAgent(env)
-  }
-
-  if ((agentStatus === 'ready' || agentStatus === 'empty') && env.SSH_AUTH_SOCK) {
-    process.env.SSH_AUTH_SOCK = env.SSH_AUTH_SOCK
-  }
+  if (platform() === 'darwin') repairSshAgent(env)
 
   for (const [k, v] of Object.entries(discoverClipboardEnv())) {
     if (v && !env[k]) env[k] = v

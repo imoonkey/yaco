@@ -142,7 +142,8 @@ export function readExitReport(handle: string, createdAt: string): ExitReport | 
   return { exitCode: Number(code), output: rest.join("\n").trim() };
 }
 
-/** Remove any breadcrumb pointing to or from this handle. */
+/** Remove the breadcrumbs to this handle, and the one from it, but not when that leads to a
+ *  live session that had this handle before. */
 function cleanupBreadcrumbs(handle: string): void {
   const dir = sessionsRoot();
   try {
@@ -151,14 +152,9 @@ function cleanupBreadcrumbs(handle: string): void {
   try {
     for (const f of readdirSync(dir)) {
       if (!f.startsWith(".renamed-")) continue;
-      // Breadcrumb FROM this handle
-      if (f === `.renamed-${handle}`) {
-        unlinkSync(join(dir, f));
-        continue;
-      }
-      // Breadcrumb TO this handle
       const target = readFileSync(join(dir, f), "utf-8").trim();
-      if (target === handle) unlinkSync(join(dir, f));
+      const isDeadEnd = f === `.renamed-${handle}` && !existsSync(statePath(target));
+      if (target === handle || isDeadEnd) unlinkSync(join(dir, f));
     }
   } catch { /* best effort */ }
 }

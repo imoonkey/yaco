@@ -3,11 +3,13 @@
  *  order, the merge order, and *which* error a broken tree reports. */
 
 import { describe, it, expect } from "vitest";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync, closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { formatJson, loadTaskStore, loadTasks } from "../../../../src/lib/core/task/index.ts";
+import { formatJson, loadTaskStore, loadTasks, validateGraph } from "../../../../src/lib/core/task/index.ts";
 import { saveTaskStore, saveTasks } from "../../../../src/lib/core/task/store.ts";
 
 function tmp(): string {
@@ -249,6 +251,26 @@ describe("loadTaskStore", () => {
     expect(JSON.parse(readFileSync(file, "utf-8")).ms.state).toBe("done");
   });
 
+  it("defaults the edges of a record that has none", async () => {
+    const root = tmp();
+    writeGraph(join(root, "tasks.json"), { a: { state: "ready", title: "t", acceptCriteria: "ok" } });
+    const { tasks } = await loadTaskStore(root);
+    expect(tasks["a"]).toMatchObject({ parent: null, depends: [] });
+    expect(validateGraph(tasks).ok).toBe(true);
+  });
+
+  it("names the file and the id of a record that is not an object", async () => {
+    const root = tmp();
+    writeGraph(join(root, "tasks.json"), { a: null });
+    await expect(loadTaskStore(root)).rejects.toMatchObject({ code: "INVALID", message: expect.stringContaining("task 'a' in ") });
+  });
+
+  it("names the task whose depends is not a list", async () => {
+    const root = tmp();
+    writeGraph(join(root, "tasks.json"), { a: { state: "ready", depends: 5 } });
+    await expect(loadTaskStore(root)).rejects.toMatchObject({ code: "INVALID", message: expect.stringContaining("'a'") });
+  });
+
   it("does not block the event loop while it walks", async () => {
     // The whole point of rule 5: an unrelated queued callback must get to run
     // during the walk, which a synchronous recursive readdir never allows.
@@ -270,6 +292,44 @@ describe("loadTaskStore", () => {
 });
 
 describe("saveTaskStore", () => {
+  it("keeps a symlink and the mode of its target, whatever the umask", () => {
+    const root = tmp();
+    const real = join(root, "real.json");
+    const link = join(root, "tasks.json");
+    writeFileSync(real, "{}\n");
+    chmodSync(real, 0o664);
+    symlinkSync(real, link);
+    const umask = process.umask(0o077);
+    try {
+      saveTasks(link, { a: { parent: null, depends: [], state: "ready" } });
+    } finally {
+      process.umask(umask);
+    }
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(statSync(real).mode & 0o777).toBe(0o664);
+    expect(readFileSync(real, "utf-8")).toContain('"a"');
+  });
+
+  it("replaces the changed file and does not touch the others", async () => {
+    const root = tmp();
+    const file = (id: string): string => join(root, id, "tasks.json");
+    for (const id of ["a", "b"]) saveTasks(file(id), { [id]: { parent: null, depends: [], state: "ready", workset: "active" } });
+    const inode = (id: string): number => statSync(file(id)).ino;
+    const before = { a: inode("a"), b: inode("b") };
+    const reader = openSync(file("a"), "r");
+
+    const store = await loadTaskStore(root);
+    store.tasks["a"]!.title = "new";
+    saveTaskStore(store);
+
+    expect(inode("a")).not.toBe(before.a);
+    expect(inode("b")).toBe(before.b);
+    // A reader that opened the file before the write still has all of the old one.
+    expect(JSON.parse(readFileSync(reader, "utf-8")).a.title).toBeUndefined();
+    closeSync(reader);
+    expect(readdirSync(join(root, "a"))).toEqual(["tasks.json"]);
+  });
+
   it("writes existing tasks back to their source file and new tasks to their own bundle file", async () => {
     const root = tmp();
     const tasksRoot = join(root, "tasks");

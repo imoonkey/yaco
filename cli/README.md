@@ -19,9 +19,6 @@ Linux or macOS, with:
 - **`claude` or `codex` on your `PATH`** — one is enough. YACO ships no agent,
   and `yaco agent start` refuses a provider whose executable it cannot find.
 - **Node.js ≥ 24.15**, npm, **tmux**, **git**.
-- Linux only: `make`, `python3`, and a C/C++ compiler
-  (`sudo apt install make python3 build-essential`) — `node-pty` compiles from
-  source.
 
 ## Install
 
@@ -74,8 +71,9 @@ command to a single-line `{ok,data}` / `{ok,error}` envelope.
 | `agent` | Start, send to, capture, wait on, rename, and kill tmux-backed agent sessions; read history, messages, and usage. |
 | `task` | Read and mutate the per-repo task graph: `set`, `get`, `list`, `rm`, `archive`, `validate`, `attach`/`detach` a session. |
 | `worktree` | `create`, `merge`, and `cleanup` a `.yaco/worktrees/<slug>` checkout per task slug. |
+| `schedule` | `list`, `add`, `set`, `rm`, `run` — start agent sessions at set times. The YACO server (`yaco-app`) starts them. |
 | `plan` | `plan init` promotes the repo's plan directory into a private, colocated git repo the host repo ignores. |
-| `project` | Register repos with YACO: `list`, `current`, `add`, `remove`, `move`. |
+| `project` | Register repos with YACO: `list`, `current`, `add`, `remove`, `reorder`, `move`. |
 | `align` | `init` / `wait` / `handoff` / `status` — the turn-taking protocol behind the multi-agent design workflows. |
 | `init` | `init links` creates the multi-tool compatibility symlinks (`.agents/`, `.codex/`, `AGENTS.md`, `GEMINI.md`) in a project root. |
 | `install` | Install or refresh YACO on this machine (above). |

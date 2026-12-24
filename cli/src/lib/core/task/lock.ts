@@ -1,16 +1,25 @@
-/** Tasks-file lock — `<tasks-file>.lock.d` directory + owner metadata.
+/** Tasks-file lock — a `<tasks-file>.lock.d` directory that holds one owner file.
  *
- *  Atomic `mkdir` is the primitive. Owner metadata recorded inside the
- *  lock directory lets `yaco task validate` flag stale cross-host locks
- *  and lets local stale locks (same hostname, dead PID) be reclaimed
- *  silently on retry. Cross-host locks are NEVER auto-broken — manual
- *  `rm -rf <tasks-file>.lock.d` is the escape hatch.
+ *  The name of the owner file is unique for each acquisition, and the directory
+ *  arrives by rename with that file in it. Three properties follow:
+ *    - a rename succeeds only over a missing or an empty directory, so one of
+ *      many writers gets the lock, and it never exists without its owner;
+ *    - to reclaim a lock is to delete the owner file that was read. A writer that
+ *      is late finds that name gone, and cannot hurt the lock that replaced it;
+ *    - a release deletes only the file of its own owner.
+ *
+ *  A local stale lock (same hostname, dead PID) is reclaimed silently. Cross-host
+ *  locks are NEVER auto-broken — manual `rm -rf <tasks-file>.lock.d` is the
+ *  escape hatch.
  */
 
+import { randomUUID } from "node:crypto";
 import {
-  existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
+  renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -65,24 +74,16 @@ function* lockAttempts(tasksPath: string, opts: AcquireOptions): Generator<numbe
 
   // First attempt is immediate; subsequent attempts back off by pollMs.
   while (true) {
-    if (tryMkdir(lockPath)) {
-      writeOwner(lockPath, owner);
-      return makeHandle(lockPath, owner);
+    let held = readOwnerFile(lockPath);
+    if (held?.owner && canReclaim(held.owner, owner.hostname)) {
+      rmSync(held.file, { force: true });
+      held = null;
     }
-    // Already locked — inspect owner metadata.
-    const existing = readOwnerSafe(lockPath);
-    if (existing && canReclaim(existing, owner.hostname)) {
-      // Same-host dead-PID lock — best-effort rm and retry immediately.
-      try {
-        rmSync(lockPath, { recursive: true, force: true });
-      } catch {
-        // Lost the race with another reclaimer; just loop and retry.
-      }
-      continue;
-    }
+    const file = held ? null : tryTake(tasksPath, owner);
+    if (file) return makeHandle(lockPath, file, owner);
     if (Date.now() >= deadline) {
       const details: Record<string, unknown> = { lockPath };
-      if (existing) details["owner"] = existing;
+      if (held?.owner) details["owner"] = held.owner;
       throw new CliError(
         ErrCode.LOCK,
         `failed to acquire ${lockPath} within ${timeoutMs}ms`,
@@ -118,8 +119,9 @@ export function withLockSync<T>(tasksPath: string, fn: () => T, opts: AcquireOpt
   }
 }
 
-/** Sync-friendly release: rm -rf the lock dir. Safe to call twice. */
-function makeHandle(lockPath: string, owner: LockOwner): LockHandle {
+/** Sync-friendly release: delete the owner file `file`, then the empty directory.
+ *  Safe to call twice. */
+function makeHandle(lockPath: string, file: string, owner: LockOwner): LockHandle {
   let released = false;
   return {
     path: lockPath,
@@ -128,9 +130,10 @@ function makeHandle(lockPath: string, owner: LockOwner): LockHandle {
       if (released) return;
       released = true;
       try {
-        rmSync(lockPath, { recursive: true, force: true });
+        rmSync(file, { force: true });
+        rmdirSync(lockPath);
       } catch {
-        // Best-effort — manual cleanup remains the escape hatch.
+        // The next owner is there already. A directory that stays empty is free.
       }
     },
   };
@@ -171,10 +174,11 @@ export function describeLock(
   hostOverride?: string,
 ): LockStatus {
   const lockPath = lockPathFor(tasksPath);
-  if (!existsSync(lockPath)) return { held: false };
+  const held = readOwnerFile(lockPath);
+  if (!held) return { held: false };
 
   const host = hostOverride ?? hostname();
-  const owner = readOwnerSafe(lockPath);
+  const owner = held.owner;
   let ageMs: number | undefined;
   try {
     const st = statSync(lockPath);
@@ -207,28 +211,47 @@ export function describeLock(
 
 // ----- internals --------------------------------------------------------
 
-function tryMkdir(path: string): boolean {
+/** Take a free lock: the path of the new owner file, or null when another writer
+ *  was faster. */
+function tryTake(tasksPath: string, owner: LockOwner): string | null {
+  const lockPath = lockPathFor(tasksPath);
+  const id = randomUUID();
+  const staged = lockPathFor(`${tasksPath}.${id}`);
+  const name = `owner-${id}.json`;
   try {
-    mkdirSync(path);
-    return true;
+    mkdirSync(staged);
+    writeFileSync(join(staged, name), JSON.stringify(owner) + "\n", "utf-8");
+    renameSync(staged, lockPath);
+    return join(lockPath, name);
   } catch (err) {
+    rmSync(staged, { recursive: true, force: true });
     const code = (err as NodeJS.ErrnoException).code;
-    if (code === "EEXIST") return false;
+    if (code === "ENOTEMPTY" || code === "EEXIST") return null;
     throw new CliError(
       ErrCode.LOCK,
-      `failed to create lock ${path}: ${(err as Error).message}`,
+      `failed to create lock ${lockPath}: ${(err as Error).message}`,
     );
   }
 }
 
-function writeOwner(lockPath: string, owner: LockOwner): void {
-  writeFileSync(join(lockPath, "owner.json"), JSON.stringify(owner) + "\n", "utf-8");
+/** The owner file in the lock directory, or null when the lock is free: the
+ *  directory is missing or empty. `owner` is null when the file cannot be read. */
+function readOwnerFile(lockPath: string): { file: string; owner: LockOwner | null } | null {
+  let name: string | undefined;
+  try {
+    name = readdirSync(lockPath)[0];
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw new CliError(ErrCode.LOCK, `failed to read lock ${lockPath}: ${(err as Error).message}`);
+  }
+  if (name === undefined) return null;
+  const file = join(lockPath, name);
+  return { file, owner: parseOwner(file) };
 }
 
-function readOwnerSafe(lockPath: string): LockOwner | null {
+function parseOwner(file: string): LockOwner | null {
   try {
-    const raw = readFileSync(join(lockPath, "owner.json"), "utf-8");
-    const parsed = JSON.parse(raw) as Partial<LockOwner>;
+    const parsed = JSON.parse(readFileSync(file, "utf-8")) as Partial<LockOwner>;
     if (
       typeof parsed.pid === "number" &&
       typeof parsed.hostname === "string" &&
@@ -249,7 +272,7 @@ function canReclaim(owner: LockOwner, currentHost: string): boolean {
 }
 
 /** True if pid exists, false if known-dead, null if unknown (permission). */
-function isPidAlive(pid: number): boolean | null {
+export function isPidAlive(pid: number): boolean | null {
   try {
     process.kill(pid, 0);
     return true;
