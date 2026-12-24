@@ -18,6 +18,9 @@ import { MarkdownText } from './MarkdownText'
 import { NoticeText } from './NoticeText'
 import { PromptBar } from './PromptBar'
 import { isUserPrompt } from './promptNav'
+import { SubagentGroup, type SubagentRows } from './SubagentGroup'
+import { findSubagent, foldSubagents } from './subagents'
+import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { isCommand, lastFolder, liveItems, openQuestion, openTurnStart, textAboveChoices, toBlocks, visibleItems, visibleTail, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Transcript } from './transcript'
 import { usePromptNav } from './usePromptNav'
@@ -38,6 +41,8 @@ export interface MessageListHandle {
 export interface MessageListProps {
   ref?: Ref<MessageListHandle>
   handle: string
+  /** Under what the place where the user reads is kept. */
+  placeKey?: string
   page: Transcript
   sent: SentMessage[]
   /** The reply that is written now and is not in `page`. */
@@ -50,6 +55,13 @@ export interface MessageListProps {
   work: Work | null
   /** The ids of the calls that run now. */
   running: ReadonlySet<string>
+  /** When the process of the agent began. */
+  process?: string
+  /** False while the pane is a hidden tab. */
+  visible: boolean
+  /** The subagent whose transcript covers the list; null for none. */
+  openAgent: string | null
+  onOpenAgent: (id: string | null) => void
   /** Where the files of the session are. Absent when they cannot open: a path is then
    *  text. Must be stable. */
   place?: ChatPlace
@@ -65,10 +77,10 @@ export interface MessageListProps {
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of
  *  one content. */
-export function MessageList({ ref, handle, page, sent, preview, busy, turnOpen, work, running, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
+export function MessageList({ ref, handle, placeKey = handle, page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
-  const { place: kept, leaveAt } = useReadingPlace(handle, page.epoch, scrollerRef)
+  const { place: kept, leaveAt } = useReadingPlace(placeKey, page.epoch, scrollerRef)
   const [frozen, setFrozen] = useState<FrozenTail | null>(kept?.frozen ?? null)
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(kept?.openRows ?? new Set())
   useEffect(() => leaveAt(frozen, openRows), [leaveAt, frozen, openRows])
@@ -85,6 +97,12 @@ export function MessageList({ ref, handle, page, sent, preview, busy, turnOpen, 
   const hasOlder = page.start > 0
   const renderIn = useMemo(() => rendererByFolder(place), [place])
   const pendingFrom = turnOpen ? openTurnStart(page.items) : Infinity
+
+  // From all that is loaded: a row changes also while the user reads above.
+  const agents = useMemo(() => foldSubagents(page.items, { process, running, pendingFrom }), [page.items, process, running, pendingFrom])
+  const subagents: SubagentRows = useMemo(
+    () => ({ handle, agents, active: visible && openAgent === null, onOpen: onOpenAgent }), [handle, agents, visible, openAgent, onOpenAgent],
+  )
 
   const setRows = useCallback((ids: string[], open: boolean) => setOpenRows((rows) => {
     const next = new Set(rows)
@@ -143,7 +161,9 @@ export function MessageList({ ref, handle, page, sent, preview, busy, turnOpen, 
   }, [hasOlder, onNearStart])
 
   return (
-    <>
+    <div className="relative flex-1 min-h-0 flex flex-col">
+    {/* It keeps its size and its place below the transcript of a subagent. */}
+    <div inert={openAgent !== null} className="flex-1 min-h-0 flex flex-col">
     {(prompts.length > 0 || hasOlder) && (
       <PromptBar
         prompts={prompts} current={nav.current} hasOlder={hasOlder} open={nav.listOpen} onOpenChange={nav.setListOpen} onChoose={nav.jumpTo}
@@ -170,6 +190,7 @@ export function MessageList({ ref, handle, page, sent, preview, busy, turnOpen, 
           <Blocks
             handle={handle} blocks={blocks} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
             disclosures={disclosures} running={running} pendingFrom={pendingFrom} place={place} renderIn={renderIn}
+            subagents={subagents}
           />
           {/* As its record will be drawn, so that the change to it moves nothing. */}
           {tail.preview && (
@@ -202,7 +223,14 @@ export function MessageList({ ref, handle, page, sent, preview, busy, turnOpen, 
         </button>
       )}
     </div>
-    </>
+    </div>
+    {openAgent !== null && (
+      <SubagentView
+        key={openAgent} handle={handle} id={openAgent} agent={findSubagent(agents, openAgent)} process={process}
+        visible={visible} place={place} onOpenFile={onOpenFile} onClose={() => onOpenAgent(null)}
+      />
+    )}
+    </div>
   )
 }
 
@@ -214,12 +242,13 @@ interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'pla
   asked: ReturnType<typeof openQuestion>
   questionId: string
   disclosures: Disclosures
+  subagents: SubagentRows
   pendingFrom: number
   renderIn: (folder?: string | null) => (text: string) => string
 }
 
 /** All that the log has. Typed text and a reply that is written now do not draw it again. */
-const Blocks = memo(function Blocks({ handle, blocks, laidFrom, asked, questionId, onAnswer, disclosures, running, pendingFrom, place, renderIn }: BlocksProps) {
+const Blocks = memo(function Blocks({ handle, blocks, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, renderIn }: BlocksProps) {
   const askedItem = useMemo(() => asked && { ...asked, text: textAboveChoices(asked) }, [asked])
   return blocks.map(block => (
     <div
@@ -230,6 +259,8 @@ const Blocks = memo(function Blocks({ handle, blocks, laidFrom, asked, questionI
     >
       {block.kind === 'tools'
         ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
+        : block.kind === 'subagents'
+        ? <SubagentGroup items={block.items} rows={subagents} />
         // A form for several questions has all of the text.
         : (asked?.key !== block.key || asked.questions.length === 1)
           && <Message item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} open={disclosures.open.has(block.key)} onToggle={disclosures.set} />}

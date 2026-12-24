@@ -21,6 +21,8 @@ export function useDocumentVisible(): boolean {
 }
 
 export interface TranscriptOptions {
+  /** Read the log of this subagent. No signal tells of it, so it is only polled. */
+  agent?: string
   /** What an earlier mount read last; only the first render looks at it. */
   cached: Transcript | null
   visible: boolean
@@ -37,7 +39,7 @@ export interface TranscriptOptions {
 /** Reads `handle` while `visible`. A change of an option starts the loop again at
  *  once and drops a request in flight. The state is one session's: key the component
  *  that calls this by handle. */
-export function useChatTranscript(handle: string, { cached, visible, busy, wantOlder, wantAll, onRead }: TranscriptOptions): {
+export function useChatTranscript(handle: string, { agent, cached, visible, busy, wantOlder, wantAll, onRead }: TranscriptOptions): {
   /** Null until the first page arrives, if there is no cached one. */
   page: Transcript | null
   /** What the agent did at the last read; null while the page is not current. */
@@ -85,7 +87,7 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
     const readOlder = async (): Promise<boolean> => {
       const current = held.current
       if (!current || current.start === 0 || !(wantOlder || wantAll || needsOlder(turn.current, current)) || Date.now() < olderRetryAt) return false
-      const older = await fetchChatPage(handle, { before: current.start, ...(wantAll && { large: 1 }) }, abort.signal)
+      const older = await fetchChatPage(handle, { before: current.start, ...(wantAll && { large: 1 }) }, abort.signal, agent)
       if (abort.signal.aborted) return false
       const joined = mergeOlder(current, older)
       if (joined) {
@@ -98,7 +100,7 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
     }
     const readNewer = async (): Promise<void> => {
       const current = held.current
-      const { live: now, ...newer } = await fetchChatPage(handle, current && !stale ? { after: current.end } : null, abort.signal)
+      const { live: now, ...newer } = await fetchChatPage(handle, current && !stale ? { after: current.end } : null, abort.signal, agent)
       if (abort.signal.aborted) return
       stale = false
       hold(mergeNewer(current, newer))
@@ -125,7 +127,7 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
       timer = setTimeout(run, signaled && !newerFailed ? 0 : anyFailed ? IDLE_POLL_MS : readMore ? OLDER_PAUSE_MS : pause)
     }
     const unlisten = addSSEListener('chat', ({ data }) => {
-      if (data !== handle) return
+      if (data !== handle || agent !== undefined) return
       signaled = true
       if (holdSignals) return
       clearTimeout(timer)
@@ -137,7 +139,7 @@ export function useChatTranscript(handle: string, { cached, visible, busy, wantO
       abort.abort()
       clearTimeout(timer)
     }
-  }, [handle, polling, busy, wantOlder, wantAll, onRead])
+  }, [handle, agent, polling, busy, wantOlder, wantAll, onRead])
 
   return { page, live, current, failed }
 }

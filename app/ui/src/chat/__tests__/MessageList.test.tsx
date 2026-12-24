@@ -20,7 +20,7 @@ const onOpenFile = vi.fn()
 function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
   const view = (p: Partial<MessageListProps>) => (
     <MessageList
-      handle="a" onAnswer={null} page={{ epoch: 1, logId: 'l', start: 0, end: 999, items, context: {} }} sent={[]} preview={null} busy={false} turnOpen={false} work={null} running={new Set()} place={R}
+      handle="a" onAnswer={null} page={{ epoch: 1, logId: 'l', start: 0, end: 999, items, context: {} }} sent={[]} preview={null} busy={false} turnOpen={false} work={null} running={new Set()} visible openAgent={null} onOpenAgent={() => {}} place={R}
       onOpenFile={onOpenFile} onNearStart={() => {}} onWantAll={() => {}} onDismiss={() => {}} {...p}
     />
   )
@@ -43,6 +43,11 @@ it('a message that is not confirmed goes at a tap, also while the user reads fur
   click('Dismiss message')
   expect(onDismiss).toHaveBeenCalledWith(1)
   expect(screen.queryByTestId('chat-sent')).toBeNull()
+})
+
+it('a kind of item that this page does not know draws nothing', () => {
+  mount([item(1, { kind: 'assistant', text: 'a' }), item(2, { kind: 'hologram', text: 'x' }), item(3, { kind: 'assistant', text: 'b' })])
+  expect([...document.querySelectorAll<HTMLElement>('[data-block]')].map(block => block.dataset.block)).toEqual(['1:0', '3:0'])
 })
 
 describe('the preview', () => {

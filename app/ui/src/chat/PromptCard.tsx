@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import type { AgentSession, BlockReason, PromptAnswer, PromptQuestion } from '../types'
 import { PermissionCard } from './PermissionCard'
-import { OpenTerminal, Reason } from './promptParts'
+import { FromSubagent, OpenTerminal, Reason, type OpenAgent } from './promptParts'
 import { QuestionFields } from './QuestionFields'
 import { isComplete, NO_CHOICE, updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
 import { usePrompt } from './usePrompt'
@@ -26,7 +26,7 @@ export function UnsureAnswer() {
   )
 }
 
-export function PromptCard({ session, visible }: { session: AgentSession; visible: boolean }) {
+export function PromptCard({ session, visible, onOpenAgent }: { session: AgentSession; visible: boolean; onOpenAgent: OpenAgent }) {
   const { prompt, reload } = usePrompt(session.name, visible)
   const [answeredId, setAnsweredId] = useState<string | null>(null)
   const { unsureAnswer } = useChatSession(session.name)
@@ -38,14 +38,14 @@ export function PromptCard({ session, visible }: { session: AgentSession; visibl
         ? (
           <QuestionCard
             key={prompt.id} handle={session.name} id={prompt.id} questions={prompt.questions} prompt={prompt}
-            onAnswered={setAnsweredId} reload={reload}
+            onAnswered={setAnsweredId} reload={reload} onOpenAgent={onOpenAgent}
           />
         )
         : prompt?.id && prompt.permission
         ? (
           <PermissionCard
             key={prompt.id} handle={session.name} id={prompt.id} permission={prompt.permission} prompt={prompt}
-            onAnswered={setAnsweredId} reload={reload}
+            onAnswered={setAnsweredId} reload={reload} onOpenAgent={onOpenAgent}
           />
         )
         : <ReasonCard session={session} reason={prompt?.reason} />}
@@ -73,9 +73,10 @@ const toAnswer = ({ options, other, text }: PromptChoice): PromptAnswer => (othe
 
 interface QuestionCardProps extends ReplyTarget {
   questions: PromptQuestion[]
+  onOpenAgent: OpenAgent
 }
 
-function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: QuestionCardProps) {
+function QuestionCard({ handle, id, questions, prompt, onAnswered, reload, onOpenAgent }: QuestionCardProps) {
   const { choices } = useChatSession(handle)
   const list = choices[id] ?? questions.map(() => NO_CHOICE)
   const reply = useReply({ handle, id, prompt, onAnswered, reload })
@@ -90,7 +91,7 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: Que
   return (
     <div role="group" aria-label="Question of the agent" data-testid="chat-question" className="chat-blocked chat-question flex flex-col">
       <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pt-2.5 flex flex-col gap-3">
-        {agentType && <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>From a subagent ({agentType})</p>}
+        {agentType && <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}><FromSubagent prompt={prompt} onOpen={onOpenAgent} /></p>}
         {questions.map((question, i) => (
           <QuestionFields key={i} question={question} withHeader={questions.length > 1} choice={list[i]!} disabled={!answerable || sending} onChoose={choice => choose(i, choice)} />
         ))}

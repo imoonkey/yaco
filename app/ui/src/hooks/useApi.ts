@@ -477,13 +477,21 @@ export async function continueSession(name: string, provider: SessionProvider): 
   return (await postJson<{ name: string }>(`/sessions/${encodeURIComponent(name)}/continue`, { provider })).name
 }
 
-/** One page of a session's chat, and what its agent does now. The cursor is a byte offset in its log; none asks
+const chatPath = (name: string, agent?: string) =>
+  `/sessions/${encodeURIComponent(name)}${agent === undefined ? '' : `/subagents/${encodeURIComponent(agent)}`}/chat`
+
+/** One page of a session's chat, or of the log of a subagent (`agent`), and what its agent does now. The cursor is a byte offset in its log; none asks
  *  for the newest page. */
 export function fetchChatPage(
-  name: string, cursor: { before: number; large?: 1 } | { after: number } | null, signal: AbortSignal,
+  name: string, cursor: { before: number; large?: 1 } | { after: number } | null, signal: AbortSignal, agent?: string,
 ): Promise<ChatPage & { live: LiveTurn | null }> {
   const query = cursor ? `?${new URLSearchParams(Object.entries(cursor).map(([k, v]) => [k, String(v)]))}` : ''
-  return fetchJson<ChatPage & { live: LiveTurn | null }>(`/sessions/${encodeURIComponent(name)}/chat${query}`, signal)
+  return fetchJson<ChatPage & { live: LiveTurn | null }>(`${chatPath(name, agent)}${query}`, signal)
+}
+
+/** The last step of each subagent that did something, by the id that was asked for. */
+export function fetchSubagentSteps(name: string, agents: string[], signal: AbortSignal): Promise<Record<string, string>> {
+  return fetchJson<Record<string, string>>(`/sessions/${encodeURIComponent(name)}/subagent-steps?${new URLSearchParams(agents.map(agent => ['agent', agent]))}`, signal)
 }
 
 /** `images` are names that `uploadImage` gave. */
