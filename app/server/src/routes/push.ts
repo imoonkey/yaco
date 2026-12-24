@@ -8,15 +8,11 @@ import { createOriginGuard } from '../lib/origin'
 import { fail } from '../lib/response'
 import { pushStore } from '../lib/web-push'
 import { parseSubscription } from '../lib/web-push/subscription'
-
-const isAllowedOrigin = createOriginGuard(process.env)
+import { requireAllowedOrigin } from '../middleware/origin'
 
 const app = new Hono()
 
-app.use('*', async (c, next) => {
-  if (!isAllowedOrigin(c.req.header('origin'))) return fail(c, 403, 'origin not allowed')
-  await next()
-})
+app.use('*', requireAllowedOrigin(createOriginGuard(process.env)))
 
 async function readBody(c: Context): Promise<Record<string, unknown>> {
   const body: unknown = await c.req.json().catch(() => null)
