@@ -34,7 +34,7 @@ const payload = (index: number, delta: string, extra: object = {}) => ({
   session_id: SID, prompt_id: "A", hook_event_name: "MessageDisplay", message_id: "m1", index, final: false, delta, ...extra,
 });
 function runHook(input: object, env: Record<string, string> = {}, shell = "/bin/sh") {
-  const run = spawnSync(shell, ["-c", LIVE_TEXT_COMMAND], {
+  const run = spawnSync(shell, ["-c", `umask 0; ${LIVE_TEXT_COMMAND}`], {
     input: JSON.stringify(input), encoding: "utf-8",
     env: { PATH: process.env["PATH"]!, HOME: "/nonexistent", YACO_HOME: home, CLAUDE_CODE_SESSION_ID: SID, ...env },
   });
@@ -98,6 +98,7 @@ describe("the hook command", () => {
     writeFileSync(join(bin, "date"), `#!/bin/sh\nrm "${file}"\necho 1800000000\n`, { mode: 0o755 });
     runHook(payload(0, "a"), { PATH: `${bin}:${process.env["PATH"]}` });
     expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readFileSync(file, "utf-8")).toMatch(/^1800000000\t.*"delta":"a"/); // The time of that `date`.
   });
 
   it("is silent when it cannot write", async () => {
