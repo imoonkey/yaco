@@ -1,3 +1,7 @@
+## 2026-12-23: Voice input gives the raw transcript by default
+
+- Auto format is off by default, in the compose tray and in Chat. A browser that has a stored choice keeps it. The checkbox and the Format button stay.
+
 ## 2026-12-24: Permission requests are answered in Chat
 
 - When Claude or Codex wants to run a command, Chat shows the complete command with "Allow once" and "Deny". For Claude also a new file and an edit. There is no "always allow".
