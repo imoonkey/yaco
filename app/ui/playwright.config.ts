@@ -27,11 +27,17 @@ const E2E_UI_DIST = fileURLToPath(new URL('./dist-e2e', import.meta.url))
 
 const apiServerEnv: Record<string, string> = {
   WORKFLOW_PORT: String(API_PORT),
+  NODE_OPTIONS: process.env.NODE_OPTIONS ?? '', // Without the change below.
   // Never start the messaging channels in e2e: they launch headless Chromes
   // (puppeteer) that orphan when Playwright kills the server and pile up. Disable
   // Channels are off by default: they read ${YACO_HOME}/channels/enabled.json,
   // and each run gets a throwaway YACO_HOME where that file does not exist.
 }
+
+// The six workers inherit this. With a small young generation each one holds about half
+// the memory, and the run takes the same time.
+process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ''} --max-semi-space-size=2`
+
 // The isolated server runs THIS checkout's CLI, and its provider homes and
 // provider CLIs are hermetic: HOME (session logs) and CLAUDE_CONFIG_DIR /
 // CODEX_HOME (logins) live inside the ephemeral home, and `claude` / `codex` resolve to tests/e2e/provider-bin
@@ -70,9 +76,12 @@ const reuseExistingServer = !isolated
 const buildStep = isolated && !process.env.E2E_SKIP_BUILD
   ? 'npm --prefix ../../cli run build:bundle && VITE_YACO_E2E_FAKE_CAPTURE=1 npx vite build --outDir dist-e2e && '
   : ''
+// `development` resolves the workspace packages to their source, as `npm start` does,
+// so the server needs no build of them and never runs an old one.
+const startServer = 'node --conditions=development --import tsx ../server/src/index.ts'
 const apiCommand = isolated
-  ? `${buildStep}node tests/e2e/preclean.mjs && npx tsx ../server/src/index.ts`
-  : 'npx tsx ../server/src/index.ts'
+  ? `${buildStep}node tests/e2e/preclean.mjs && ${startServer}`
+  : startServer
 
 const apiServer = {
   command: apiCommand,
