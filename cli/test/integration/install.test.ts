@@ -22,6 +22,8 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { LIVE_TEXT_COMMAND } from "../../src/lib/core/agent/live-text.ts";
+
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 const INSTALL_SH = join(REPO_ROOT, "tools", "install.sh");
 
@@ -163,7 +165,8 @@ describe("tools/install.sh — end-to-end bootstrap (AC 8)", () => {
     const commands: string[] = Object.values(settings.hooks ?? {})
       .flatMap((groups) => groups as { hooks?: { command?: string }[] }[])
       .flatMap((group) => group.hooks ?? [])
-      .map((hook) => hook.command ?? "");
+      .map((hook) => hook.command ?? "")
+      .filter((command) => command !== LIVE_TEXT_COMMAND); // It runs no yaco.
     expect(commands.length).toBeGreaterThan(0);
     for (const command of commands) {
       expect(command.split(" ")[0]).toBe(join(env["YACO_BIN_DIR"]!, "yaco"));
