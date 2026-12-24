@@ -283,10 +283,9 @@ export const IMAGE_MARK = /(\[Image #\d+\])/
 /** The text as the user typed it. */
 export const withoutImages = (text: string) => text.replace(new RegExp(IMAGE_MARK, 'g'), '').trim()
 
-/** What a record and its message have in common: the words, and how many images. The reader
- *  takes a backslash from an end tag in an agent message. */
+/** What a record and its message have in common: the words, and how many images. */
 const contentKey = (text: string): string =>
-  `${text.split(IMAGE_MARK).length} ${withoutImages(text).replace(/\s+/g, ' ').replace(/<\\+\/yaco-message>/g, '</yaco-message>')}`
+  `${text.split(IMAGE_MARK).length} ${withoutImages(text).replace(/\s+/g, ' ')}`
 
 /** The records that can be of a sent message, with their text. The user can paste marks of
  *  agents into the composer, and each mark of a record is an item. */
@@ -296,7 +295,9 @@ function typedRecords(items: ChatItem[]): { offset: number; text: string }[] {
     const offset = offsetOf(item)
     if (item.kind === 'user') records.push({ offset, text: item.text })
     if (item.kind !== 'agent') continue
-    const mark = `<yaco-message from="${item.from}">\n${item.text}\n</yaco-message>`
+    // An end tag in the text has one backslash more in the log.
+    const text = item.text.replace(/<(\\*)\/yaco-message>/g, '<\\$1/yaco-message>')
+    const mark = `<yaco-message from="${item.from}">\n${text}\n</yaco-message>`
     const last = records.at(-1)
     if (last?.offset === offset) last.text += `\n${mark}`
     else records.push({ offset, text: mark })
