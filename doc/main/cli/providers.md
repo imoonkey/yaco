@@ -474,8 +474,10 @@ whole lines; its counts are those of the whole change.
 
 **Context.** What a record means can depend on records before it, on an older page.
 `transcript-context.ts` finds that in the log, so each item says it whole and pages join
-in any order. It reads back from the start of the page until it has the answer: one record
-as a rule, 16 MB at most. What it does not find it does not say, so in doubt an item is shown.
+in any order. It reads back from the page until it has the answer: a few records as a rule,
+8 MB before the record at most, plus one record. The limit counts from the record, so each
+read says the same of it. An item whose prompt or folder is farther back is shown, and says
+that its folder is not known.
 
 **Left branches (Claude).** The log is a tree. A prompt that was taken back with Escape
 before any output, or rewound with a double Escape, stays in it, with all that came of it.
@@ -497,7 +499,8 @@ In 2060 logs of 30 days this finds 313 such items and hides no record that a sho
 
 **Folder.** `folder` is where the agent worked, relative to the folder of the session, and
 absent for that one. Claude has it on each assistant record (`cwd`). Codex has it only on a
-command (a `file:` URL), so a Codex text has that of the last command before it.
+command (a `file:` URL), so a Codex text has that of the last command before it. It is null
+when that command is too far back: real logs have up to 46 MB between the two.
 
 **Codex rollouts.** When the user rewinds, Codex continues the session in a new file,
 `rollout-<time>-<sessionId>_<segmentId>.jsonl`, and stops writing to the old one.

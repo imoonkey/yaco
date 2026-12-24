@@ -208,7 +208,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         session.write('workIn', join(project.path, 'b/y'), 'See `far.ts`.')
         await openChat(page, project, session, device)
         await button(page, 'far.ts').click()
-        await expect(page.getByText('Several files match far.ts. Opened b/x/far.ts')).toBeVisible()
+        await expect(page.getByText('Opened b/x/far.ts. The agent can mean another far.ts.')).toBeVisible()
         await expect(page.locator('.cm-content').getByText('"b/x"')).toBeVisible()
       })
 

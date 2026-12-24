@@ -40,6 +40,9 @@ describe('candidates', () => {
     expect(at('/tmp/z', 'x.md', '/r/s')).toEqual(['/r/s/x.md', '/r/x.md'])
     expect(at('/rr', 'x.md')).toEqual(['/r/x.md'])
   })
+  it('uses the folder of the session when nobody knows that of the agent', () => {
+    expect(candidates({ root: '/r', folder: '/r/s' }, { name: 'x.md' })).toEqual(['/r/s/x.md', '/r/x.md'])
+  })
   it('is one file for an absolute name, and none outside of the checkout', () => {
     expect(at('/r/a', '/r/b/Makefile')).toEqual(['/r/b/Makefile'])
     for (const name of ['/etc/x.md', '../../../x.md', '/r', '/r/', 'https://a.test/b.ts']) expect(at('/r/a', name), name).toEqual([])
@@ -60,7 +63,7 @@ describe('matches', () => {
 
 it('folderIn is absolute, and that of the session when the item says none', () => {
   const place = { root: '/r', folder: '/r/s' }
-  expect([undefined, '.', 'a/b', '../t', '/z'].map(f => folderIn(place, f))).toEqual(['/r/s', '/r/s', '/r/s/a/b', '/r/t', '/z'])
+  expect([undefined, '.', 'a/b', '../t', '/z', null].map(f => folderIn(place, f))).toEqual(['/r/s', '/r/s', '/r/s/a/b', '/r/t', '/z', undefined])
 })
 
 it('checkoutOf is the deepest checkout around a folder', () => {

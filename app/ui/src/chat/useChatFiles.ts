@@ -27,12 +27,12 @@ export function useChatFiles(handle: string, sessionPath: string | undefined): C
 
     const exists = (path: string) => fileExists(projectName, inRoot(path), worktree)
 
-    /** The file, and whether another one matches as well. */
+    /** The file, and whether the agent can mean another one. */
     const find = async (): Promise<{ path?: string; unsure?: boolean }> => {
       const paths = candidates(place, file)
       const exist = await Promise.all(paths.map(exists))
       const path = paths.find((_, i) => exist[i])
-      if (path !== undefined || file.name.startsWith('/')) return { path }
+      if (path !== undefined || file.name.startsWith('/')) return { path, unsure: file.folder === undefined && !file.name.startsWith('/') }
       const index = await fetchSessionFiles(handle, new AbortController().signal)
       const found: string[] = []
       for (const match of matches(place, file, index.flatMap(({ type, path }) => (type === 'file' ? [`${place.folder}/${path}`] : [])))) {
@@ -46,7 +46,7 @@ export function useChatFiles(handle: string, sessionPath: string | undefined): C
       // The answer can come after a switch to another checkout.
       if (now.current.place?.root !== place.root) return
       if (path === undefined) return void toast.error(`File not found: ${file.name}`)
-      if (unsure) toast(`Several files match ${file.name}. Opened ${inRoot(path)}`)
+      if (unsure) toast(`Opened ${inRoot(path)}. The agent can mean another ${file.name}.`)
       if (file.line === undefined) now.current.commands.openFile(inRoot(path))
       else now.current.commands.openFileAtLine(inRoot(path), file.line)
     }, (e: unknown) => { toast.error(`Cannot open ${file.name}: ${e instanceof Error ? e.message : String(e)}`) })

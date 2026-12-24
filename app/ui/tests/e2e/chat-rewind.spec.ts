@@ -97,8 +97,11 @@ for (const device of ['phone', 'desktop'] as const) {
       })
       await openChat(page)
       await expect(text(page, 'new reply 19')).toBeVisible()
-      await page.evaluate(() => { document.querySelector('[data-testid=chat-scroller]')!.scrollTop = -1e6 })
-      await expect(text(page, 'old ask 0')).toBeAttached()
+      await expect.poll(async () => {
+        await page.evaluate(() => { document.querySelector('[data-testid=chat-scroller]')!.scrollTop = -1e6 })
+        return text(page, 'old ask 0').count()
+      }).toBe(1)
+      await expect(text(page, 'old reply 29')).toBeAttached()
       await expect(page.locator('html')).not.toHaveAttribute('data-saw-left', 'true')
     })
   })

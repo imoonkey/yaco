@@ -27,7 +27,7 @@ interface DetailProps {
   pendingFrom: number
   place?: ChatPlace
   /** The markdown renderer for a text that was written in `folder`. */
-  renderIn: (folder?: string) => (markdown: string) => string
+  renderIn: (folder?: string | null) => (markdown: string) => string
 }
 
 type ToolGroupProps = {
@@ -174,7 +174,7 @@ function CallDetail({ call, pending, place }: { call: ToolCall; pending: boolean
 }
 
 /** The list opens it, as it does for a path in a text. */
-function FilePath({ path, folder, place }: { path: string; folder?: string; place?: ChatPlace }) {
+function FilePath({ path, folder, place }: { path: string; folder?: string | null; place?: ChatPlace }) {
   const text = <code className="chat-file-path text-ui-sm">{path}</code>
   const file = place && { name: path, folder: folderIn(place, folder) }
   return <div>{file && candidates(place, file).length > 0 ? <a href="#" role="button" className="chat-path" data-path={path} data-folder={file.folder}>{text}</a> : text}</div>

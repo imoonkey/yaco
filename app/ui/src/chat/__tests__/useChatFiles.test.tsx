@@ -95,7 +95,14 @@ describe('a name that is relative to where the agent worked', () => {
     index('b/todo.md', 'docs/z/todo.md')
     await open('/r', { name: 'todo.md', folder: '/r/docs' })
     expect(mocks.openFile).toHaveBeenCalledWith('docs/z/todo.md')
-    expect(mocks.toast).toHaveBeenCalledWith('Several files match todo.md. Opened docs/z/todo.md')
+    expect(mocks.toast).toHaveBeenCalledWith('Opened docs/z/todo.md. The agent can mean another todo.md.')
+  })
+  it('names the file when nobody knows where the agent worked', async () => {
+    await open('/r', { name: 'todo.md' })
+    expect(mocks.openFile).toHaveBeenCalledWith('todo.md')
+    expect(mocks.toast).toHaveBeenCalledWith('Opened todo.md. The agent can mean another todo.md.')
+    await open('/r', { name: '/r/todo.md' })
+    expect(mocks.toast).toHaveBeenCalledTimes(1)
   })
   it('does not search for an absolute name', async () => {
     disk()

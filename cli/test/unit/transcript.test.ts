@@ -277,6 +277,20 @@ describe("log lookup", () => {
     expect((await read({ after: poll.end }, codex)).items.at(-1)!.folder).toBeUndefined();
   });
 
+  it("says that the folder of a Codex text is not known when the last command is too far back", async () => {
+    const codex = session({ provider: "codex" });
+    const line = (item: object) => `${JSON.stringify({ type: "event_msg", payload: { type: "item_completed", item: { id: "i", ...item } } })}\n`;
+    const run = line({ type: "CommandExecution", command: ["ls"], cwd: `${CWD}/doc`, exit_code: 0 });
+    const say = line({ type: "AgentMessage", content: [{ type: "Text", text: "x" }] });
+    const dir = join(home, ".codex", "sessions", "2026", "12", "14");
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, `rollout-2026-12-14T01-00-00-${SESSION_ID}.jsonl`);
+    const folders = async (text: string) => { writeFileSync(file, text); return (await read(undefined, codex)).items.filter((i) => i.kind === "assistant").map((i) => i.folder); };
+    expect(await folders(run + say + noise(MB).repeat(9) + say + say)).toEqual([null, null]);
+    expect(await folders(run + say + noise(MB).repeat(4) + say + noise(MB).repeat(3) + say)).toEqual(["doc", "doc", "doc"]);
+    expect(await folders(noise(MB).repeat(2) + say)).toEqual([undefined]);
+  });
+
   describe("a log that is a tree", () => {
     const record = (uuid: string, parentUuid: string | null, type: string, extra: object): string =>
       `${JSON.stringify({ type, uuid, parentUuid, ...extra })}\n`;
@@ -315,6 +329,7 @@ describe("log lookup", () => {
       ["a prompt after a recap that took the place of one", recap("r", "a0") + recap("s", "a0")],
       ["a prompt after one that is not in the log", ask("p", "gone")],
       ["a compaction in a row", ask("p", "a0") + compaction("c", "p")],
+      ["a record of the first prompt that is not for a person", ask("m", "a0", { ...FIRST, isMeta: true }) + reply("b", "m")],
       ["messages that were queued in the first turn", ask("q", "a0", { turnPosition: { promptIndex: 1, turnIndex: 2 } })],
     ])("says nothing for %s", async (_name, tail) => {
       writeFileSync(log, ask("p0", null, FIRST) + reply("a0", "p0") + tail);
@@ -331,12 +346,18 @@ describe("log lookup", () => {
       expect((await backwardPages()).flatMap((p) => p.items)).toEqual(all);
     });
 
-    it("does not look back past the scan budget", async () => {
-      writeFileSync(log, ask("p", "a0") + noise(MB).repeat(18) + ask("q", "a0"));
-      const { size } = statSync(log);
-      const { items } = await read({ after: size - ask("q", "a0").length });
-      expect(texts(items)).toEqual(["q"]);
-      expect(items[0]!.leaves).toBeUndefined();
+    it("looks 8 MB back from the record, the same in each read", async () => {
+      const q = ask("q", "a0");
+      for (const [between, leaves] of [[7, 0], [9, undefined]] as const) {
+        writeFileSync(log, ask("p", "a0") + noise(MB).repeat(between) + q);
+        const poll = await read({ after: statSync(log).size - q.length });
+        expect(texts(poll.items)).toEqual(["q"]);
+        expect(poll.items[0]!.leaves).toBe(leaves);
+        // The newest page has the records between the two.
+        writeFileSync(log, ask("p", "a0") + noise(MB / 8).repeat(between * 8) + q);
+        expect((await read()).items.at(-1)).toMatchObject({ text: "q" });
+        expect((await read()).items.at(-1)!.leaves).toBe(leaves);
+      }
     });
   });
 

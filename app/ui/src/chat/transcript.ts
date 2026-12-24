@@ -7,8 +7,8 @@ export type ToolAction = 'run' | 'edit' | 'read' | 'other'
 /** `key` is `<byte offset of the log record>:<n>`, the same in every read. All from
  *  `leaves` (an offset) up to the item is a branch of the conversation that was left; a
  *  `branch` says only that. `folder` is where the agent worked, relative to the folder of
- *  the session; absent for that one. */
-export type ChatItem = { key: string; ts: string | null; leaves?: number; folder?: string } & (
+ *  the session; absent for that one, null when nobody knows. */
+export type ChatItem = { key: string; ts: string | null; leaves?: number; folder?: string | null } & (
   | { kind: 'user' | 'assistant' | 'notice' | 'recap' | 'info'; text: string }
   | { kind: 'thought'; text: string }
   | { kind: 'interrupted' | 'branch' }

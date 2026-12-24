@@ -95,7 +95,7 @@ An agent names a file from the folder where it works, and that folder moves. So 
 
 The checkout is lexical, as in the explorer: a link in it can lead to a folder outside.
 
-A file that is nowhere gives "File not found" with the name. An absolute path is only itself. A line number stays.
+A file that is nowhere gives "File not found" with the name. An absolute path is only itself. A line number stays. When the folder of the agent is not known, the search begins at the folder of the session, and a message names the file that opens.
 
 **Markdown.** Agent text can quote fetched web pages, so it is untrusted. `chatMarkdown.ts` uses its own `Marked` instance with the HTML tokenizers off: a tag in the source is text. Links open in a new tab and only for `http`, `https` and `mailto`; one that cannot open shows its label and its target. The copy and path controls in the HTML have no handlers: `MessageList` reads their `data-copy` and `data-path`. Text that nests too deep to parse is shown as it is. An image is shown as a link, because its URL would otherwise load without a click. Standard markdown does not end a bold text between punctuation and a letter, which Chinese writes without a space (`**完成。**下一步`); an inline rule accepts it next to CJK punctuation.
 

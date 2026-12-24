@@ -137,8 +137,8 @@ export function MessageList({ page, sent, busy, turnOpen, running, place, onOpen
 }
 
 /** One renderer for each folder, stable: a new one parses each message again. */
-function rendererByFolder(place: ChatPlace | undefined): (folder?: string) => (text: string) => string {
-  const made = new Map<string, (text: string) => string>()
+function rendererByFolder(place: ChatPlace | undefined): (folder?: string | null) => (text: string) => string {
+  const made = new Map<string | null, (text: string) => string>()
   return (folder = '.') => {
     const render = made.get(folder) ?? chatMarkdown(place, folder)
     made.set(folder, render)
@@ -158,7 +158,7 @@ function runTextControl(e: MouseEvent, onOpenFile: (file: FileRef) => void): voi
   e.preventDefault()
   const { path, folder, line } = control.dataset
   if (path === undefined) void copy(control.parentElement!.querySelector('code')!.textContent)
-  else onOpenFile({ name: path, folder: folder!, ...(line !== undefined && { line: Number(line) }) })
+  else onOpenFile({ name: path, folder, ...(line !== undefined && { line: Number(line) }) })
 }
 
 /** A disclosure opens downward, but the scroller holds the bottom, so everything from

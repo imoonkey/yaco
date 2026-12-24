@@ -41,7 +41,7 @@ function decoded(href: string): string {
 
 /** The renderer of what an agent wrote in `folder`, relative to that of the session. A path
  *  is a control when it can name a file of the checkout; without `place` none does. */
-export function chatMarkdown(place: ChatPlace | undefined, folder?: string): (text: string) => string {
+export function chatMarkdown(place: ChatPlace | undefined, folder?: string | null): (text: string) => string {
   /** Inside the label of a link, where another control cannot be. */
   let inLabel = false
 
@@ -49,8 +49,9 @@ export function chatMarkdown(place: ChatPlace | undefined, folder?: string): (te
   function fileControl(text: string, label: string): string | null {
     const file = place === undefined || inLabel ? null : fileRef(place, folderIn(place, folder), text)
     if (!file) return null
+    const from = file.folder === undefined ? '' : ` data-folder="${escapeHtml(file.folder)}"`
     const line = file.line === undefined ? '' : ` data-line="${file.line}"`
-    return `<a href="#" role="button" class="chat-path" data-path="${escapeHtml(file.name)}" data-folder="${escapeHtml(file.folder)}"${line}>${label}</a>`
+    return `<a href="#" role="button" class="chat-path" data-path="${escapeHtml(file.name)}"${from}${line}>${label}</a>`
   }
 
   /** `label` (HTML) as a link. One that cannot open shows where it goes. */

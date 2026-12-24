@@ -15,45 +15,67 @@ export interface RecordContext {
   /** The conversation goes on here from an earlier record: all from this offset up to the
    *  record is a branch that was left, and not in the context of the agent. */
   leaves?: number;
-  /** Absolute: where the agent worked. */
-  cwd?: string;
+  /** Absolute: where the agent worked. Null when that is too far back to know. */
+  cwd?: string | null;
 }
+
+/** How far before a record its context is looked for, in bytes. It counts from the record,
+ *  not from the page, so that each read says the same of it. */
+const HORIZON = 8 * 1024 * 1024;
 
 const isPrompt = ({ contents }: LogRecord): boolean => contents.some(({ kind }) => kind === "user");
 const isFirstPrompt = (record: LogRecord): boolean => record.startsFirstTurn === true && isPrompt(record);
 
 /** The context of each record of `page`. Records are the newest first, here and from
- *  `readOlder`, which gives those before the last ones, or none when there are no more or
- *  they are too far back. What is not found is not said: in doubt an item is shown. */
+ *  `readOlder`, which gives some of those before the last ones, or none at the start of
+ *  the log. */
 export async function contextsOf(page: LogRecord[], readOlder: () => Promise<LogRecord[]>): Promise<RecordContext[]> {
   const log = [...page];
 
-  /** False when there are no older records. */
+  /** False at the start of the log. */
   async function readMore(): Promise<boolean> {
     const older = await readOlder();
     log.push(...older);
     return older.length > 0;
   }
-  async function findBefore(index: number, test: (record: LogRecord) => boolean): Promise<LogRecord | undefined> {
+  /** The place in `log` of the nearest record before `index` that passes. Undefined when
+   *  there is none, null when the horizon ends the search. */
+  async function findBefore(index: number, test: (record: LogRecord) => boolean): Promise<number | null | undefined> {
+    const end = log[index]!.offset - HORIZON;
     for (let i = index + 1; i < log.length || (await readMore()); i++) {
-      if (test(log[i]!)) return log[i];
+      if (log[i]!.offset < end) return null;
+      if (test(log[i]!)) return i;
     }
     return undefined;
   }
 
-  /** The prompt that starts the branch. It follows the same record. */
-  async function leftPrompt(record: LogRecord, index: number): Promise<LogRecord | undefined> {
-    const first = isFirstPrompt(record) ? await findBefore(index, isFirstPrompt) : undefined;
+  /** The offset of the prompt that starts the branch. It follows the same record. */
+  async function leftFrom(index: number): Promise<number | undefined> {
+    const record = log[index]!;
     const { parentId } = record;
-    if (first || parentId === undefined) return first;
-    const found = await findBefore(index, (other) => other.id === parentId || other.parentId === parentId);
-    return found && found.id !== parentId && isPrompt(found) ? found : undefined;
+    const isFirst = isFirstPrompt(record);
+    if (!isFirst && parentId === undefined) return undefined;
+    const at = await findBefore(index, isFirst ? isFirstPrompt : (other) => other.id === parentId || other.parentId === parentId);
+    const found = typeof at === "number" ? log[at]! : undefined;
+    return found && isPrompt(found) && (isFirst || found.id !== parentId) ? found.offset : undefined;
+  }
+
+  /** Where the last command before the record ran. A command serves all texts after it,
+   *  up to the next one. */
+  let command = -1;
+  async function commandCwd(index: number): Promise<string | null | undefined> {
+    if (command <= index) {
+      const at = await findBefore(index, ({ cwd }) => typeof cwd === "string");
+      if (at === null) return null;
+      command = at ?? Infinity;
+    }
+    const found = log[command];
+    return found && found.offset < log[index]!.offset - HORIZON ? null : found?.cwd;
   }
 
   const contexts: RecordContext[] = [];
-  for (const [index, record] of page.entries()) {
-    const cwd = record.cwd === null ? (await findBefore(index, (other) => typeof other.cwd === "string"))?.cwd : record.cwd;
-    contexts.push({ leaves: (await leftPrompt(record, index))?.offset, cwd: cwd ?? undefined });
+  for (const [index, { cwd }] of page.entries()) {
+    contexts.push({ leaves: await leftFrom(index), cwd: cwd === null ? await commandCwd(index) : cwd });
   }
   return contexts;
 }

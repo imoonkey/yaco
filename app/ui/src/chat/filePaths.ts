@@ -12,8 +12,8 @@ export interface ChatPlace {
 export interface FileRef {
   /** As the agent wrote it. */
   name: string
-  /** Absolute: where the agent worked then. */
-  folder: string
+  /** Absolute: where the agent worked then. Absent when nobody knows. */
+  folder?: string
   line?: number
 }
 
@@ -38,7 +38,8 @@ function resolve(folder: string, path: string): string | null {
 const contains = (folder: string, path: string): boolean => path === folder || path.startsWith(`${folder}/`)
 
 /** `folder` of a chat item, which is relative to that of the session. */
-export const folderIn = (place: ChatPlace, folder = '.'): string => resolve(place.folder, folder) ?? place.folder
+export const folderIn = (place: ChatPlace, folder: string | null = '.'): string | undefined =>
+  (folder === null ? undefined : resolve(place.folder, folder) ?? place.folder)
 
 /** `folder` and its parents, up to `root`; none when it is outside. */
 function upTo(root: string, folder: string): string[] {
@@ -48,7 +49,7 @@ function upTo(root: string, folder: string): string[] {
 
 /** The files that `name` can mean, the best first: from where the agent worked, then from
  *  the parents of that folder, then the same for the folder of the session. */
-export function candidates({ root, folder: session }: ChatPlace, { name, folder }: FileRef): string[] {
+export function candidates({ root, folder: session }: ChatPlace, { name, folder = session }: FileRef): string[] {
   if (/^[a-z][a-z0-9+.-]*:/i.test(name)) return []
   const paths = [...upTo(root, folder), ...upTo(root, session)].map(from => resolve(from, name))
   return [...new Set(paths)].filter((path): path is string => path !== null && path !== root && contains(root, path))
@@ -56,7 +57,7 @@ export function candidates({ root, folder: session }: ChatPlace, { name, folder 
 
 /** Those of `files` (absolute) whose path ends as `name` does, the closest to its folder
  *  first. An absolute name has none: it says where the file is. */
-export function matches({ root }: ChatPlace, { name, folder }: FileRef, files: string[]): string[] {
+export function matches({ root, folder: session }: ChatPlace, { name, folder = session }: FileRef, files: string[]): string[] {
   if (name.startsWith('/')) return []
   const end = resolve('/', name.replace(/^(\.\.?\/)+/, ''))
   /** How many folders up from `folder` until `path` is below. */
@@ -66,7 +67,7 @@ export function matches({ root }: ChatPlace, { name, folder }: FileRef, files: s
 }
 
 /** The file that `text` names, written in `folder`. */
-export function fileRef(place: ChatPlace, folder: string, text: string): FileRef | null {
+export function fileRef(place: ChatPlace, folder: string | undefined, text: string): FileRef | null {
   const match = FILE_TEXT.exec(text)
   if (!match) return null
   const [, name, colonLine, hashLine] = match

@@ -4,7 +4,7 @@ import { chatMarkdown } from '../chatMarkdown'
 
 const PLACE = { root: '/r/app', folder: '/r/app' }
 
-function render(text: string, place: typeof PLACE | null = PLACE, folder?: string): HTMLElement {
+function render(text: string, place: typeof PLACE | null = PLACE, folder?: string | null): HTMLElement {
   const root = document.createElement('div')
   root.innerHTML = chatMarkdown(place ?? undefined, folder)(text)
   return root
@@ -107,10 +107,12 @@ describe('file paths', () => {
     const control = (folder?: string) => render('`../a.ts`', PLACE, folder).querySelector<HTMLElement>('[data-path]')?.dataset.folder
     expect(control('docs/x')).toBe('/r/app/docs/x')
     expect(control()).toBeUndefined() // Outside of the checkout.
+    const unknown = render('`a.ts`', PLACE, null).querySelector<HTMLElement>('[data-path]')!
+    expect(unknown.dataset.folder).toBeUndefined()
   })
   it('escapes a path', () => {
-    const root = render('[x](<src/a&b.ts>) [y](src/"onmouseover=x.ts)')
-    expect(root.querySelector<HTMLElement>('[data-path]')!.dataset.path).toBe('src/a&b.ts')
+    const root = render('[x](<src/a&copy.ts>) [y](src/"onmouseover=x.ts)')
+    expect(root.querySelector<HTMLElement>('[data-path]')!.dataset.path).toBe('src/a&copy.ts')
     expect(root.querySelector('[onmouseover]')).toBeNull()
   })
   it('escapes the folder', () => {

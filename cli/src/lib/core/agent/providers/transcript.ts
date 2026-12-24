@@ -2,7 +2,9 @@
  *
  *  Byte offsets are the cursor. A log reaches hundreds of megabytes, so a page
  *  never costs more than the bytes it covers plus one record: the tail and the
- *  older pages scan backward in chunks, a poll reads only what was appended.
+ *  older pages scan backward in chunks, a poll reads what was appended. Both also
+ *  read the few records before the page that its items depend on, 8 MB at most
+ *  plus one record (`transcript-context.ts`).
  *  Both ends of a page are line boundaries, which makes pages join exactly and
  *  makes an item's `key` (its record's offset) the same in every read.
  *
@@ -34,8 +36,9 @@ export type ChatItem = {
    *  a prompt that was taken back or rewound, and what came of it. Pages contain it, so
    *  that they join; the caller does not show it. */
   leaves?: number;
-  /** Where the agent worked, seen from the folder of the session. Absent for that one. */
-  folder?: string;
+  /** Where the agent worked, seen from the folder of the session. Absent for that one,
+   *  null when it is too far back in the log to know. */
+  folder?: string | null;
 } & (ChatContent | {
   /** Draws nothing: a record without content that `leaves` a branch. */
   kind: "branch";
@@ -59,8 +62,6 @@ const SPACE = 0x20;
 const CHUNK_BYTES = 256 * 1024;
 const PAGE_ITEMS = 60;
 const SCAN_BYTES = 8 * 1024 * 1024;
-/** How many records are read at a time to find what a page depends on. */
-const CONTEXT_RECORDS = 32;
 const FORWARD_MAX_BYTES = 4 * 1024 * 1024;
 
 interface ChatProvider {
@@ -177,28 +178,30 @@ async function readForward(file: FileHandle, after: number, size: number, parse:
   return { records: records.reverse(), start: after, end: from + start };
 }
 
-/** Reads on from `start` toward byte 0, a few records at a time. It ends after the scan
- *  budget, and at the latest one scan later. */
+/** Reads on from `start` toward byte 0. The answer is most often in the first records, so
+ *  it begins with a few and takes more each time. */
 function olderReader(file: FileHandle, start: number, parse: RecordParser): () => Promise<LogRecord[]> {
   let limit = start;
+  let batch = 8;
   return async () => {
     const records: LogRecord[] = [];
-    while (records.length === 0 && limit > 0 && start - limit < SCAN_BYTES) {
+    while (records.length === 0 && limit > 0) {
       const range = await scanBackward(file, limit, (bytes, offset) => {
         records.push(...parse(bytes, offset));
-        return records.length >= CONTEXT_RECORDS;
+        return records.length >= batch;
       });
       limit = range.start;
+      batch *= 4;
     }
     return records;
   };
 }
 
 function itemsOf({ offset, ts, contents }: LogRecord, { leaves, cwd }: RecordContext, sessionPath: string): ChatItem[] {
-  const folder = cwd === undefined ? "" : relative(sessionPath, cwd);
+  const folder = cwd && relative(sessionPath, cwd);
   const drawn = contents.length === 0 && leaves !== undefined ? [{ kind: "branch" as const }] : contents;
   return drawn.map((content, n) => ({
-    key: `${offset}:${n}`, ts, ...(leaves !== undefined && { leaves }), ...(folder && { folder }), ...content,
+    key: `${offset}:${n}`, ts, ...(leaves !== undefined && { leaves }), ...((folder || folder === null) && { folder }), ...content,
   }));
 }
 
