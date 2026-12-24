@@ -19,6 +19,7 @@ vi.mock('../../lib/projects', () => ({
 
 vi.mock('../../lib/session-summary', () => ({
   resolveSessionSummaries: vi.fn(() => new Map()),
+  summaryEpoch: () => 0,
 }))
 
 vi.mock('../../lib/terminal', () => ({

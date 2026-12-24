@@ -369,14 +369,14 @@ Pipe image bytes into the X11 CLIPBOARD selection via `xclip` so a TUI agent (Cl
 
 Resolves conversation summaries (`handle -> summary`) for session list display, with an in-process cache in front of the shared CLI read.
 
-**Exports**: `resolveSessionSummaries()`, `invalidateSummaryCache()`
+**Exports**: `resolveSessionSummaries()`, `invalidateSummaryCache()`, `summaryEpoch()`
 
 - In-process cache keyed by `(provider, sessionId, sessionPath)` (JSON-tuple key). A fully cached session list resolves with no provider I/O at all; only positive labels are cached.
 - Skips sentinel sessionId (`pending:awaiting-first-prompt`) and empty ids — never cached, never read.
 - The misses are **one** call to `readSessionSummaries` (`yaco-cli/core/agent/summaries`), carrying exactly those sessions — from however many projects. Provider-home reads (Claude JSONL, Codex SQLite + rollout scan) live in the CLI provider adapters. -> See: `doc/main/cli/providers.md#session-summaries`.
 - The read answers in `Result`, so a failure is a logged warning and a session list without labels — never an unhandled exception. Nothing is cached from a failed read, so the next resolve retries.
 - A session settling from active (`processing` **or** `blocked`) → `idle` drops its cached label so a turn that changed it (e.g. a generated title) re-resolves. Covering `blocked` keeps `processing → blocked → idle` from skipping the refresh.
-- `invalidateSummaryCache()` clears the cache; the sessions route calls it from `signalSessionsChange()` (rename/close/start/manual refresh).
+- `invalidateSummaryCache()` clears the cache; the sessions route calls it from `signalSessionsChange()` (rename/close/start/manual refresh). A read that started before the clear (`summaryEpoch()`) does not store its labels.
 
 ### session-names.ts
 

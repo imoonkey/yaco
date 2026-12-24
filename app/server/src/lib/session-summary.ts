@@ -20,9 +20,14 @@ function cacheKey(s: Pick<AgentSession, 'provider' | 'sessionId' | 'sessionPath'
   return JSON.stringify([s.provider, s.sessionId, s.sessionPath])
 }
 
+/** Counts the invalidations: a label from before the last one is not stored. */
+let epoch = 0
+export const summaryEpoch = (): number => epoch
+
 /** Drop all cached summaries so the next resolve re-reads the provider logs.
  *  Called on session mutations and manual refresh. */
 export function invalidateSummaryCache(): void {
+  epoch++
   summaryCache.clear()
   lastStatus.clear()
 }
@@ -31,9 +36,11 @@ export function invalidateSummaryCache(): void {
  *  map. Cache hits are served directly; the misses are read in process through
  *  `yaco-cli/core/agent/summaries` — the same function `yaco agent summaries`
  *  runs, given exactly the sessions this server is missing rather than a project
- *  path it would have to re-enumerate. */
+ *  path it would have to re-enumerate. `readEpoch` is the `summaryEpoch()` from the
+ *  start of the read that gave `sessions`. */
 export async function resolveSessionSummaries(
   sessions: AgentSession[],
+  readEpoch = epoch,
 ): Promise<Map<string, string>> {
   const result = new Map<string, string>()
   if (sessions.length === 0) return result
@@ -82,7 +89,7 @@ export async function resolveSessionSummaries(
   for (const s of misses) {
     const label = byHandle.get(s.name)
     if (label === undefined) continue
-    summaryCache.set(cacheKey(s), label)
+    if (readEpoch === epoch) summaryCache.set(cacheKey(s), label)
     result.set(s.name, label)
   }
 

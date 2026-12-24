@@ -6,7 +6,7 @@ import { answerAgentSession, closeAgentSession, interruptAgentSession, queryAgen
 import { YacoCommandError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
-import { invalidateSummaryCache, resolveSessionSummaries } from '../lib/session-summary'
+import { invalidateSummaryCache, resolveSessionSummaries, summaryEpoch } from '../lib/session-summary'
 import { captureSessionScreen, captureSessionText, closeShellSession, listShellSessions, startShellSession } from '../lib/terminal'
 import { findUpload } from '../lib/uploads'
 import { buildSearchIndex } from '../lib/search-index'
@@ -47,6 +47,7 @@ function signalSessionsChange(): void {
 }
 
 async function buildSessionsResponse(projectName: string | null): Promise<unknown[]> {
+  const readEpoch = summaryEpoch()
   const [shellSessions, projects] = await Promise.all([listShellSessions(), loadProjects()])
 
   // Read state files (always fresh — picks up new sessions immediately).
@@ -62,7 +63,7 @@ async function buildSessionsResponse(projectName: string | null): Promise<unknow
     agentSessions = await readAllSessionsFromStateFiles(projects)
   }
 
-  const summaries = await resolveSessionSummaries(agentSessions)
+  const summaries = await resolveSessionSummaries(agentSessions, readEpoch)
   const worktreesByProject = new Map(projects.map(project => [
     project.name,
     join(project.path, WORKTREES_DIR),
