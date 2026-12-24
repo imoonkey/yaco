@@ -191,7 +191,8 @@ the final. A non-empty final skips `/transcribe`. If streaming is unavailable,
 fails, times out, or returns empty, the client uploads the cached Blob once to
 `/transcribe` with `provider=codex`. This is transport fallback within Codex,
 not provider failover. Both providers call `/format` only after raw text exists
-and only when Auto format is enabled and the formatter is available.
+and only when Auto format (off by default) is enabled and the formatter is
+available.
 
 **`WS /ws/voice/codex`** — exact one-take downstream protocol.
 

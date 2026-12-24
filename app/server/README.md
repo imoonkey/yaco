@@ -68,7 +68,7 @@ diff views, terminals — plus the parts a plain IDE doesn't have:
   `task/<slug>` checkout.
 - **The whole workspace on your phone**, over your own network: touch layout, a
   terminal key bar, voice input.
-- **Voice input built for prompting.** Record, transcribe, auto-format the
+- **Voice input built for prompting.** Record, transcribe, optionally format the
   rambling into clean prose, then insert into the editor or paste straight into
   an agent's terminal.
 

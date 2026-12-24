@@ -113,6 +113,7 @@ afterEach(() => {
 
 describe('useVoice single-take flow', () => {
   it('uses a non-empty Codex stream final without calling batch and formats once', async () => {
+    localStorage.setItem('yaco.voiceAutoFormat', '1')
     fakeStream.finish.mockResolvedValue('stream raw')
     let transcribeCalls = 0
     let formatCalls = 0
@@ -181,6 +182,7 @@ describe('useVoice single-take flow', () => {
     ['unavailable stream', null],
     ['empty stream final', '   '],
   ])('falls back from %s to cached-Blob Codex batch exactly once', async (_label, streamText) => {
+    localStorage.setItem('yaco.voiceAutoFormat', '1')
     fakeStream.finish.mockResolvedValue(streamText)
     const forms: FormData[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -232,6 +234,7 @@ describe('useVoice single-take flow', () => {
     ['non-empty', 'stale final'],
     ['unavailable', null],
   ])('drops a stale %s stream final before batch or formatting can run', async (_label, staleFinal) => {
+    localStorage.setItem('yaco.voiceAutoFormat', '1')
     let resolveFinal: (text: string | null) => void = () => {}
     fakeStream.finish.mockImplementation(() => new Promise(resolve => { resolveFinal = resolve }))
     let transcribeCalls = 0
@@ -292,15 +295,16 @@ describe('useVoice single-take flow', () => {
 
     act(() => {
       hook.result.current.setProvider('codex')
-      hook.result.current.setAutoFormat(false)
+      hook.result.current.setAutoFormat(true)
     })
     expect(hook.result.current.provider).toBe('codex')
-    expect(hook.result.current.autoFormat).toBe(false)
+    expect(hook.result.current.autoFormat).toBe(true)
     expect(localStorage.getItem('yaco.voiceProvider')).toBe('codex')
-    expect(localStorage.getItem('yaco.voiceAutoFormat')).toBe('0')
+    expect(localStorage.getItem('yaco.voiceAutoFormat')).toBe('1')
   })
 
   it('locks provider and auto-format while a take is in flight', async () => {
+    localStorage.setItem('yaco.voiceAutoFormat', '1')
     const providers: FormDataEntryValue[] = []
     let formatCalls = 0
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -345,6 +349,7 @@ describe('useVoice single-take flow', () => {
   })
 
   it('records one take, transcribes once, formats, and appends', async () => {
+    localStorage.setItem('yaco.voiceAutoFormat', '1')
     let transcribeCalls = 0
     let formatCalls = 0
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -366,6 +371,7 @@ describe('useVoice single-take flow', () => {
   })
 
   it('keeps the cached take and re-sends it on Retry after a transcribe failure', async () => {
+    localStorage.setItem('yaco.voiceAutoFormat', '1')
     let transcribeCalls = 0
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
@@ -391,6 +397,7 @@ describe('useVoice single-take flow', () => {
   })
 
   it('retries the same cached audio with the provider explicitly selected after error', async () => {
+    localStorage.setItem('yaco.voiceAutoFormat', '1')
     const requests: Array<{ provider: FormDataEntryValue | null; audio: Uint8Array }> = []
     let formatCalls = 0
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -431,8 +438,7 @@ describe('useVoice single-take flow', () => {
     expect(formatCalls).toBe(0)
   })
 
-  it('does not format when auto-format is off', async () => {
-    localStorage.setItem('yaco.voiceAutoFormat', '0')
+  it('does not format by default', async () => {
     let formatCalls = 0
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
@@ -450,6 +456,7 @@ describe('useVoice single-take flow', () => {
   })
 
   it('keeps raw transcription and refuses manual formatting when formatter is unavailable', async () => {
+    localStorage.setItem('yaco.voiceAutoFormat', '1')
     let formatCalls = 0
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
@@ -462,7 +469,7 @@ describe('useVoice single-take flow', () => {
     const hook = await renderReadyVoice()
     expect(hook.result.current.formatterAvailable).toBe(false)
     expect(hook.result.current.autoFormat).toBe(false)
-    expect(localStorage.getItem('yaco.voiceAutoFormat')).toBeNull()
+    expect(localStorage.getItem('yaco.voiceAutoFormat')).toBe('1')
     await recordThenStop(hook)
     await waitFor(() => expect(hook.result.current.state).toBe('composing'))
     expect(hook.result.current.appendText?.text).toBe('raw only')
@@ -471,6 +478,7 @@ describe('useVoice single-take flow', () => {
   })
 
   it('preserves auto-format preference across temporary formatter unavailability', async () => {
+    localStorage.setItem('yaco.voiceAutoFormat', '1')
     let formatterAvailable = false
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).endsWith('/voice/status')) {
@@ -481,7 +489,7 @@ describe('useVoice single-take flow', () => {
 
     const first = await renderReadyVoice()
     expect(first.result.current.autoFormat).toBe(false)
-    expect(localStorage.getItem('yaco.voiceAutoFormat')).toBeNull()
+    expect(localStorage.getItem('yaco.voiceAutoFormat')).toBe('1')
     first.unmount()
 
     formatterAvailable = true
@@ -523,6 +531,7 @@ describe('useVoice single-take flow', () => {
   })
 
   it('falls back to the raw transcript when /format fails', async () => {
+    localStorage.setItem('yaco.voiceAutoFormat', '1')
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.endsWith('/voice/status')) return okStatus()
@@ -583,6 +592,7 @@ describe('chat takes', () => {
 
   beforeEach(() => {
     localStorage.setItem('yaco.voiceProvider', 'groq')
+    localStorage.setItem('yaco.voiceAutoFormat', '1')
     transcribe = vi.fn(async () => jsonResponse({ text: 'raw words' }))
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
