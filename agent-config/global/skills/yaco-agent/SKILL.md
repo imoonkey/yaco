@@ -20,14 +20,14 @@ and task `attach`/`detach`) carry it so you can check success.
 ## Session model
 
 - **Handle = tmux session name**, used directly with no suffix. Default handles
-  are `<index>-<provider>`; an explicit `--name <handle>` is used as-is.
+  are `<provider>-<words>-<hex>`; an explicit `--name <handle>` is used as-is.
 - **State files** live in `${YACO_HOME:-~/.yaco}/sessions/<handle>.json` — a
   global registry. Commands filter by `sessionPath` to scope to a project, so
   run follow-up `yaco agent` commands from the same project root, or store the
   handle returned by `start` and reuse it.
-- **`status`** of a session is one of `starting`, `idle`, `processing`, or
-  `not found`, tracked via agent hooks (primary) with a capture-pane regex
-  fallback.
+- **`status`** is `starting`, `idle`, `processing`, `blocked` (a dialog waits) or
+  `crashed`; `stopped` is no session. Agent hooks track it, with a
+  capture-pane fallback.
 - **`sessionId`** is the agent's conversation UUID, usable with `claude
   --resume` / `codex resume`. A Codex empty-start session reports
   `"pending:awaiting-first-prompt"` for `sessionId` until its first message is

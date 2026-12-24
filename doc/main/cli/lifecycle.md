@@ -87,8 +87,9 @@ stateDiagram-v2
 
     note right of dying
         wrapper on EXIT (ec=$?):
-        1. resolve current name (tmux query / breadcrumb)
-        2. compare createdAt
+        1. find the state file with its own createdAt
+           (pane name / startup handle / breadcrumb)
+        2. none → nothing to do
         3. exit 0 OR matching kill sentinel → delete on match
         4. non-zero, no matching sentinel → mark-crashed
            (inline crash_fallback if YACO_BIN can't run)
@@ -271,7 +272,16 @@ menu (`› 1. Trust and continue`). The last `›` on the screen is the live one
   `SessionStart` hook clears `blocked(trust)` → `idle` (the widened SessionStart
   guard — see [state-contract.md](state-contract.md)).
 
-The **trust-FOLDER** interstitial (`Trust this folder?` with
+Claude's **trust-FOLDER** dialog opens on `No, exit`, and an Enter there ends the
+provider. Thus yaco sends one key for each look at the screen: `Down` while
+`No, exit` is the selected row, `Enter` only when `Yes, I trust this folder` (or
+`repository`) is.
+Claude draws this dialog two times and drops the keys that came before the second
+one. Both keys therefore have a `retryMs`, and yaco sends them again while the
+dialog stays open. In some folders the text is "Yes, I trust this repository and my
+home folder"; yaco accepts that too. An interstitial without `retryMs` gets its keys only once.
+
+Codex's **trust-FOLDER** interstitial (`Trust this folder?` with
 `› 1. Trust and continue` selected) is a
 separate per-path mechanism with no foreign-content notion and stays
 **unguarded** (pure auto-Enter).
@@ -357,27 +367,18 @@ sequenceDiagram
 
     Note over W: Agent process exits → EXIT trap fires
 
-    W->>W: name = $sn (startup handle)
+    W->>W: names = name of own pane in tmux, $sn (startup handle), target of .renamed-$sn
+    W->>S: read createdAt from each state file
+    W->>W: rm -f .renamed-$sn, if it leads to this session
 
-    alt tmux session still alive (rename case)
-        W->>W: name = tmux display-message → current session name
-    else tmux dead + breadcrumb exists
-        W->>W: name = cat .renamed-$sn
-    end
-
-    W->>W: rm -f .renamed-$sn (cleanup breadcrumb)
-
-    alt state file exists
-        W->>S: read createdAt from file
-        alt createdAt == startup createdAt
-            W->>S: rm -f state file (belongs to my session)
-            W->>W: sleep 0.3
-            W->>S: rm -f state file (double-rm to guard against hook race)
-        else createdAt != startup createdAt
-            Note over W: do not delete (new session reused handle)
-        end
-    else state file missing
-        Note over W: already cleaned by kill, nothing to do
+    alt one has createdAt == startup createdAt, and exit 0 or matching kill sentinel
+        W->>S: rm -f state file
+        W->>W: sleep 0.3
+        W->>S: rm -f state file, if a late hook wrote it again (createdAt still matches)
+    else one has it, and any other exit
+        W->>S: exit report + crash tombstone
+    else none has it
+        Note over W: killed already, or a new session has the handle: nothing to do
     end
 ```
 

@@ -404,16 +404,17 @@ export function useAttention(
         if (signal?.aborted) return
         const { nextBefore: nb, ...snap } = feed
         if (before == null) {
-          // Ignore a stale full-snapshot refresh that resolved after a newer one.
-          if (version !== feedReqVersion.current) return
-          ingestRef.current(snap)
-          setNextBefore(nb)
           // The page was opened or came back after the interrupt, and shows the item
           // now: the push that can still wait for this device is not needed.
           if (document.visibilityState === 'visible') {
             const { needsYou, ready } = normalizeSnapshot(snap)
             reportShown([...needsYou, ...ready].map((item) => item.generation))
           }
+          // Ignore a stale full-snapshot refresh that resolved after a newer one, or
+          // after a push.
+          if (version !== feedReqVersion.current) return
+          ingestRef.current(snap)
+          setNextBefore(nb)
         } else {
           // Pagination: append older recent rows, advance the cursor.
           const older = Array.isArray(snap.recent) ? snap.recent : []
@@ -471,6 +472,7 @@ export function useAttention(
     return addSSEListener('attention', (e) => {
       try {
         const { nextBefore: nb, ...snap } = JSON.parse(e.data) as AttentionFeed
+        feedReqVersion.current++
         ingestRef.current(snap)
         setNextBefore(nb ?? null)
       } catch { /* ignore malformed push */ }

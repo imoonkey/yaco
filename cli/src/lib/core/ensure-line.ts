@@ -20,8 +20,12 @@ export function ensureLine(filePath: string, entry: string): boolean {
   }
   if (current.split(/\r?\n/).some((line) => line.trimEnd() === entry)) return false;
 
-  mkdirSync(dirname(filePath), { recursive: true });
   const prefix = current.length > 0 && !current.endsWith("\n") ? "\n" : "";
-  writeFileSync(filePath, current + prefix + entry + "\n");
+  try {
+    mkdirSync(dirname(filePath), { recursive: true });
+    writeFileSync(filePath, current + prefix + entry + "\n");
+  } catch (error: unknown) {
+    throw new CliError(ErrCode.IO, `could not write ${filePath}: ${(error as Error).message}`);
+  }
   return true;
 }

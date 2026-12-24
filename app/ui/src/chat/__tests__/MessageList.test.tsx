@@ -33,6 +33,18 @@ const click = (name: string | RegExp) => fireEvent.click(button(name))
 beforeEach(() => { onOpenFile.mockReset(); clipboard.writeTextToClipboard.mockReset().mockResolvedValue(true) })
 afterEach(cleanup)
 
+it('a message that is not confirmed goes at a tap, also while the user reads further up', () => {
+  const sent = [{ id: 1, text: 'x', state: 'unconfirmed', queued: false, logId: 'l', after: 1 }] as SentMessage[]
+  const onDismiss = vi.fn()
+  mount([item(1, { kind: 'assistant', text: 'a' })], { sent, onDismiss })
+  const scroller = screen.getByTestId('chat-scroller')
+  Object.defineProperty(scroller, 'scrollTop', { value: -100, writable: true })
+  fireEvent.scroll(scroller)
+  click('Dismiss message')
+  expect(onDismiss).toHaveBeenCalledWith(1)
+  expect(screen.queryByTestId('chat-sent')).toBeNull()
+})
+
 describe('the preview', () => {
   const preview = { id: 'm', startedAt: '', text: 'So **far**', final: false }
   it('is the last reply, before what waits, and is drawn as its record', () => {

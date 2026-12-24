@@ -24,7 +24,7 @@ one-line change no less than a new skill.
 
 | Skill | Usage | Description |
 |-------|-------|-------------|
-| `/init-all` | In project root | Initialize project for all AI agents (CLAUDE.md + symlinks + doc/) |
+| `/init-all` | In project root | Initialize project for all AI agents (CLAUDE.md + symlinks + docs/) |
 | `/implement` | `/implement <task>` | Full workflow: plan -> build -> review -> verify -> docs |
 | `/design` | `/design <goal>` | Design doc before implementation |
 | `/code-review` | After changes | Severity-based code review |
@@ -43,12 +43,13 @@ one-line change no less than a new skill.
 
 **Skills call `yaco` subcommands, not shell helpers.** All durable behavior
 (task graph, worktrees, agent sessions, alignment polling, multi-tool
-symlinks) is exposed through `yaco <area> <subcommand> --json`. New skills
+symlinks) is exposed through `yaco <area> <subcommand>`. New skills
 should follow the same pattern — see `global/skills/{orchestrate,
 yaco-task,yaco-agent,align,init-all}/SKILL.md` for the canonical form.
 
-Skills MUST pass `--json` on every `yaco` invocation so output flows
-through the `{ok,data}/{ok,error}` envelope. The top-level provider
+Pass `--json` when the skill parses fields or branches on the
+`{ok,data}/{ok,error}` envelope, and on mutations. A read for the agent itself
+uses the text output. The top-level provider
 shortcuts (`yaco <provider> ...`) are reserved for human typing —
 skill markdown uses the canonical `yaco agent start <provider>` form.
 
@@ -61,9 +62,8 @@ as fallback).
 For project-local skills, `/update-doc` updates `./.claude/skills/` (`./.agents/skills/` is a symlink to it).
 
 **Tag yaco coupling.** When a new global skill's core mechanism calls `yaco`,
-add `metadata.yaco-dependent: "true"` to its frontmatter; if it runs standalone
-but has an optional "Inside a YACO project" integration, use `"optional"`.
-Omit the field for pure standalone skills — absence is the standalone default.
+add `metadata.yaco-dependent: "true"` to its frontmatter. Omit the field for a
+skill that runs in any repo — absence is the standalone default.
 -> See: [architecture.md](../../main/agent-config/architecture.md) (yaco coupling).
 
 ## Adding a New Stack

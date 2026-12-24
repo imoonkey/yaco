@@ -569,6 +569,15 @@ describe('useAttention', () => {
 
   // ── F4: out-of-order full-snapshot refreshes ignore the stale (earlier) request ─
 
+  it('a feed answer that started before a push does not replace it', async () => {
+    const calls = installFetchStub()
+    const { result } = renderHook(() => useAttention(null))
+    const count = (n: number) => makeSnapshot({ global: { count: n, color: null } })
+    act(() => { sseListeners.get('attention')!({ data: JSON.stringify(count(2)) } as MessageEvent) })
+    await act(async () => { calls[0].resolve(count(1)) })
+    expect(result.current.snapshot.global.count).toBe(2)
+  })
+
   it('F4: an earlier full-feed refetch resolving LAST is ignored; the latest request wins', async () => {
     installNotification('granted')
     const calls = installFetchStub()

@@ -1,11 +1,12 @@
 /** Unit tests for the file lock: contention, stale-PID reclaim, and the
  *  cross-host non-reclamation contract surfaced via describeLock. */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -25,14 +26,72 @@ function tmp(): string {
   return mkdtempSync(join(tmpdir(), "task-lock-"));
 }
 
+function ownerOf(lockPath: string): Record<string, unknown> {
+  const files = readdirSync(lockPath);
+  expect(files).toHaveLength(1);
+  return JSON.parse(readFileSync(join(lockPath, files[0]!), "utf-8"));
+}
+
+function seedDeadLock(f: string): void {
+  mkdirSync(lockPathFor(f));
+  writeFileSync(
+    join(lockPathFor(f), "owner-dead.json"),
+    JSON.stringify({ pid: deadPid(), hostname: hostname(), startedAt: "2026-01-01T00:00:00Z", command: "stale" }),
+  );
+}
+
 describe("acquireLock / withLock", () => {
+  it("does not remove the lock of a rival that reclaimed the same dead owner first", async () => {
+    const dir = tmp();
+    const f = join(dir, "tasks.json");
+    seedDeadLock(f);
+    // The liveness check comes after the read of the dead owner. The rival does its
+    // complete acquire there, so both have read the same dead owner.
+    let rival: ReturnType<typeof acquireLock> | undefined;
+    let raced = false;
+    const kill = vi.spyOn(process, "kill").mockImplementation((pid) => {
+      if (pid !== deadPid()) return true;
+      if (!raced) {
+        raced = true;
+        rival = acquireLock(f, { command: "rival", timeoutMs: 500 });
+      }
+      throw Object.assign(new Error("dead"), { code: "ESRCH" });
+    });
+    try {
+      await expect(acquireLock(f, { timeoutMs: 80, pollMs: 20 })).rejects.toMatchObject({ code: "LOCK" });
+      expect(ownerOf(lockPathFor(f))["command"]).toBe("rival");
+    } finally {
+      kill.mockRestore();
+    }
+    (await rival!).release();
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it("takes a lock directory that has no owner file", async () => {
+    const f = join(tmp(), "tasks.json");
+    mkdirSync(lockPathFor(f));
+    expect(describeLock(f).held).toBe(false);
+    (await acquireLock(f, { timeoutMs: 80 })).release();
+    expect(existsSync(lockPathFor(f))).toBe(false);
+  });
+
+  it("a late release does not remove the lock of the next owner", async () => {
+    const f = join(tmp(), "tasks.json");
+    const first = await acquireLock(f);
+    rmSync(lockPathFor(f), { recursive: true }); // the manual escape hatch
+    const second = await acquireLock(f);
+    first.release();
+    expect(ownerOf(lockPathFor(f))).toEqual(second.owner);
+    second.release();
+  });
+
   it("creates the lock directory and writes owner metadata", async () => {
     const dir = tmp();
     const f = join(dir, "tasks.json");
     const h = await acquireLock(f, { command: "test", timeoutMs: 500 });
     try {
       expect(existsSync(h.path)).toBe(true);
-      const owner = JSON.parse(readFileSync(join(h.path, "owner.json"), "utf-8"));
+      const owner = ownerOf(h.path);
       expect(owner.pid).toBe(process.pid);
       expect(owner.hostname).toBe(hostname());
       expect(owner.command).toBe("test");
@@ -97,7 +156,7 @@ describe("acquireLock / withLock", () => {
     const h = await acquireLock(f, { timeoutMs: 500 });
     try {
       expect(existsSync(h.path)).toBe(true);
-      const owner = JSON.parse(readFileSync(join(h.path, "owner.json"), "utf-8"));
+      const owner = ownerOf(h.path);
       expect(owner.pid).toBe(process.pid);
     } finally {
       h.release();

@@ -154,6 +154,14 @@ describe("runPlanInit", () => {
     expect(readFileSync(ignorePath, "utf-8")).toBe("keep-me\n");
   });
 
+  it("reports a read-only .ignore as IO", () => {
+    const root = makeHostRepo();
+    const ignorePath = join(root, ".ignore");
+    writeFileSync(ignorePath, "keep-me\n");
+    chmodSync(ignorePath, 0o400);
+    expect(() => runPlanInit({ cwd: root })).toThrow(expect.objectContaining({ code: ErrCode.IO }));
+  });
+
   it("refuses when the root .gitignore matches the plan root", () => {
     const root = makeHostRepo();
     writeFileSync(join(root, ".gitignore"), ".yaco/\n");

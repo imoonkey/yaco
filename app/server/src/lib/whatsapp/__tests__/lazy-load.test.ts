@@ -109,6 +109,14 @@ describe('a stop wins against the start it races', () => {
     expect(probe.login).toMatchObject({ phase: 'idle', ready: false })
   }, 60_000)
 
+  it.each(['launch', 'failed-launch'])('a stop during a %s closes the browser that comes after it', async (launch) => {
+    const probe = await lifecycle(`shutdown-during-${launch}`)
+
+    expect(probe.log).toContain('launched')
+    expect(probe.log).toContain('browser closed')
+    expect(probe.login).toMatchObject({ phase: 'idle', ready: false })
+  }, 60_000)
+
   it('ignores a torn-down client that keeps emitting', async () => {
     const probe = await lifecycle('ghost-event')
 
@@ -151,5 +159,17 @@ describe('a stop wins against the start it races', () => {
     expect(probe.login).toMatchObject({ phase: 'awaiting-qr', ready: false })
     expect(probe.log).not.toContain('replied')
     expect(probe.tofuBound).toBeNull()
+  }, 60_000)
+})
+
+describe('a start that fails', () => {
+  it('closes its browser, and the next start works', async () => {
+    const probe = await lifecycle('failed-initialize')
+
+    expect(probe.log).toEqual([
+      'construct#1', 'destroy#1:start', 'destroy#1:end', 'phase:failed initialized:false', 'construct#2',
+    ])
+    expect(probe.isInitialized).toBe(true)
+    expect(probe.login.phase).toBe('awaiting-qr')
   }, 60_000)
 })

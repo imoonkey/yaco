@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { basename } from 'path'
 import { withProject, type ProjectEnv } from '../middleware/project'
-import { branchAheadBehind, listRegisteredWorktrees, worktreeStatus } from '../lib/worktree'
+import { listRegisteredWorktrees, worktreeStatuses } from '../lib/worktree'
 
 /** Shape returned to the UI for one worktree (path-identified, status-enriched). */
 export interface WorktreeInfo {
@@ -27,26 +27,18 @@ const app = new Hono<ProjectEnv>()
 // GET /:project — every git-registered worktree (primary + linked), status-enriched.
 app.get('/:project', withProject, async (c) => {
   const proj = c.var.project
-  const [entries, branchCounts] = await Promise.all([
-    listRegisteredWorktrees(proj.path),
-    branchAheadBehind(proj.path),
-  ])
-
-  const worktrees: WorktreeInfo[] = await Promise.all(
-    entries.map(async (e): Promise<WorktreeInfo> => {
-      const status = await worktreeStatus(e.path, e.branch, branchCounts)
-      return {
-        id: e.path,
-        name: worktreeName(e.path, e.isPrimary),
-        branch: e.branch,
-        head: e.head,
-        isPrimary: e.isPrimary,
-        dirty: status.dirty,
-        ahead: status.ahead,
-        behind: status.behind,
-      }
-    }),
-  )
+  const entries = await listRegisteredWorktrees(proj.path)
+  const statuses = await worktreeStatuses(proj.path, entries)
+  const worktrees = entries.map((e, i): WorktreeInfo => ({
+    id: e.path,
+    name: worktreeName(e.path, e.isPrimary),
+    branch: e.branch,
+    head: e.head,
+    isPrimary: e.isPrimary,
+    dirty: statuses[i].dirty,
+    ahead: statuses[i].ahead,
+    behind: statuses[i].behind,
+  }))
   return c.json({ worktrees })
 })
 

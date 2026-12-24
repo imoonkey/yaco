@@ -32,10 +32,11 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/sessions` | All sessions (yaco agent + Workflow-managed shell). Optional `?project=<name>` filter. Agent sessions read `${YACO_HOME:-~/.yaco}/sessions/*.json` (yaco agent state root); shell sessions read `${YACO_HOME:-~/.yaco}/shell-sessions/*.json` and verify tmux liveness. Response includes `worktree` field for agent sessions (slug extracted from `sessionPath`) |
+| GET | `/api/sessions/counts` | `{<project>: {active, total}}` over all sessions; active is `processing`, `starting` or `blocked`. The project list polls this |
 | GET | `/api/sessions/history` | Session history (Claude JSONL + Codex SQLite). Required `?project=<name>`. Returns `HistorySession[]` (app shape — the server unwraps the CLI's windowed envelope) sorted by modified DESC, default 200-row window, with live session tagging |
 | POST | `/api/sessions/start` | Start session (`{ provider, name?, cwd, prompt?, resumeId? }`, `provider` is a catalog id string or `shell`). Project resolved by longest-prefix match (supports worktree cwds). `shell` uses the shell-session path; any other provider is validated against the in-process CLI provider catalog (`yaco-cli/core/agent#providerCatalog`) inside `startAgentSession` and rejected if unknown. When `resumeId` present: idempotency preflight uses same descendant match, passes `--resume` through to `yaco agent start`. Returns resolved handle (not echoed name) |
 | POST | `/api/sessions/:handle/continue` | `{provider}` → `{name}`: start a session that goes on with the work of this one, in its `sessionPath`. `lib/session-continue.ts` makes the first prompt from the chat pages: the transcript path, how to read it in parts, and the last user prompt and answer, each at most 3,000 bytes after shell quoting because tmux takes about 16 KB per command. 404 for an unknown session, 409 when it has no transcript, its folder is gone, or its transcript changes to another file during the read. Needs a JSON content type (415) |
-| GET | `/api/sessions/:handle/chat` | One page of an agent session's chat, and what the agent does now: `{logId, items, start, end, context, live}` (`context`: what the page changes in the state of the session: model, context left, permission mode, folder and branch, background work). No query → the newest page; `?before=<offset>` → the page that ends there, with `&large=1` a compressed one of up to 1000 items; `?after=<offset>` → what was appended since (or the newest page; append only if `logId` is unchanged and `start === after`). In-process `readChatPage` and `readLiveTurn`; `live` is null with no open turn. Each read keeps the live text and the watches on it, on the log and on the running tools for 10 s, which send the SSE event `chat` on a change. 400 for a bad cursor, both, or `large` without `before`, 404 for an unknown session. -> See: [../../cli/providers.md](../../cli/providers.md#chat-transcript) |
+| GET | `/api/sessions/:handle/chat` | One page of an agent session's chat, and what the agent does now: `{logId, items, start, end, context, live}` (`context`: what the page changes in the state of the session: model, context left, permission mode, folder and branch, background work). No query → the newest page; `?before=<offset>` → the page that ends there, with `&large=1` one of up to 1000 items; `?after=<offset>` → what was appended since (or the newest page; append only if `logId` is unchanged and `start === after`). In-process `readChatPage` and `readLiveTurn`; `live` is null with no open turn. Each read keeps the live text and the watches on it, on the log and on the running tools for 10 s, which send the SSE event `chat` on a change. 400 for a bad cursor, both, or `large` without `before`, 404 for an unknown session. -> See: [../../cli/providers.md](../../cli/providers.md#chat-transcript) |
 | POST | `/api/sessions/:handle/send` | `{text, images?}` → `yaco agent send --stdin --if-ready [--image <path>]…`, verbatim. `images` has at most 5 names from `POST /api/uploads`, and `text` can then be blank. 400 when an image is no longer there. **409 unless the session is `idle` or `processing`**: a send ends with Enter, and Enter accepts an open permission or startup dialog. 409 also when the terminal does not show its input box, when that box holds typed text, or when another send is at work. 400 for blank text, 404 for an unknown session |
 | POST | `/api/sessions/:handle/interrupt` | `yaco agent interrupt` (one `Escape`), then one look at the input box 500 ms later → `{inputHeld}`: it holds text now. `{inputHeld: false}` and no key when the session is not `processing`, so also while it is `blocked`. 409 with the reason when it is `processing` but the terminal shows a dialog, 404 for an unknown session |
 | GET | `/api/sessions/:handle/composer` | `{skillPrefix, filePrefix, commands, skills}`: what a message to the agent can name, read from the working directory of the session. In-process `readComposer`. 404 for an unknown session. -> See: [../../cli/providers.md](../../cli/providers.md#composer) |
@@ -45,6 +46,8 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 | POST | `/api/sessions/:handle/answer` | `{id, answers: [{options, text?}]}` for a question, `{id, decision: "allow"|"deny"}` for a permission request → `yaco agent answer --stdin`. `{already: true}` when this answer had gone out. 400 for an answer that does not fit, 409 when the terminal does not show this prompt untouched, 409 with `partial: true` or 500 with `unknown: true` when keys went out: only the terminal can tell. A retry with the same body is safe |
 | POST | `/api/sessions/:handle/pause` | Send `/stop` to a session that is ready; refused as a send is (409) |
 | POST | `/api/sessions/:handle/resume` | Send the optional prompt, else `continue`; refused as a send is (409) |
+| GET | `/api/sessions/:handle/text?lines=` | `{text}`: the pane text of an agent or shell session, scrollback included, to copy on a touch device. `lines` default 1,000, at most 10,000 |
+| POST | `/api/sessions/:handle/rename` | `{name}` → `yaco agent rename <handle> <name>` |
 | POST | `/api/sessions/:handle/close` | Close session (shell or agent — `yaco agent kill <handle>` for the latter) |
 
 ### Uploads
@@ -100,10 +103,10 @@ All file routes support a `?worktree=<abspath>` query param — when present, `w
 | GET | `/api/files/:project/children?dir=...` | One directory's immediate children (lazy expand on demand). Flags colocated-repo dirs the same way at any depth, so `?dir=.yaco` returns `plan` with `colocated: true` |
 | GET | `/api/files/:project/content?path=...` | Read file — returns `{ content, path, revision }` (max 1MB → **413** above; the editor then shows a *too large* notice, HTML still previews via `/raw`) |
 | GET | `/api/files/:project/raw?path=...` | Serve raw file inline, streamed; honours a single `Range: bytes=` (**206**, unsatisfiable → **416**). Max 20MB, except video (uncapped — played by range). MIME map: `.png/.jpg/.jpeg/.gif/.svg/.webp/.ico/.bmp` + `.pdf` + `.mp4/.m4v/.mov/.webm`; everything else → `application/octet-stream`. **`.html` is deliberately not mapped** — octet-stream means `GET /raw?path=…html` can't render attacker HTML on the app origin; the HTML preview fetches it **as text** instead (see [editor-and-preview](../ui/workspace/editor-and-preview.md#large-files-over-the-content-cap)) |
-| PUT | `/api/files/:project/content?path=...` | Write file (`{ content, baseRevision? }`) — returns `{ ok, revision }` or 409 on conflict |
+| PUT | `/api/files/:project/content?path=...` | Write file (`{ content, baseRevision? }`) — returns `{ revision }`, 409 on conflict, or 415 when the file on disk is not UTF-8. This route, `/raw` and the read answer 400 for all that is not a regular file |
 | POST | `/api/files/:project/create-file` | Create empty file (`{ path }`) — mkdir -p parents |
 | POST | `/api/files/:project/create-dir` | Create directory (`{ path }`) |
-| POST | `/api/files/:project/rename` | Rename file/folder (`{ oldPath, newPath }`) |
+| POST | `/api/files/:project/rename` | Rename file/folder (`{ oldPath, newPath }`). 409 when `newPath` exists |
 | POST | `/api/files/:project/move` | Move to directory (`{ sourcePath, destDir }`) |
 | POST | `/api/files/:project/delete` | Delete file/folder recursively (`{ path }`) |
 | POST | `/api/files/:project/reveal` | Reveal file in OS file manager (`{ path }`) — `open -R` on macOS, `xdg-open` on Linux |
@@ -114,7 +117,7 @@ All git routes support the `?worktree=<abspath>` query param via `withProject` m
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/git/:project/refs` | Branches, tags, recent commits (500) — returns `{ branches: string[], tags: string[], recentCommits: { hash, subject, date, author }[] }`. 5s in-memory cache per project. Log format: `%h\t%ci\t%an\t%s` |
+| GET | `/api/git/:project/refs` | Branches, tags, recent commits (500) — returns `{ branches: string[], tags: string[], recentCommits: { hash, subject, date, author }[] }`. 5s in-memory cache per checkout. Log format: `%h\t%ci\t%an\t%s` |
 | GET | `/api/git/:project/status` | Git status — returns `{ changes: [{ path, status }], stale: boolean, stats? }`. Aggregates the host **plus every colocated repo** (`git status` + `git diff --shortstat` per repo), prefixing a colocated repo's paths with `<repo>/`; deterministic order (host first, repos sorted by prefix), one shared `seen` set. Snapshots key by `<effectivePath>\0<repoPrefix>` (so a worktree never inherits the primary's colocated changes). Partial failure: `stale:true` if any repo's git fails (that repo falls back to its last snapshot); `stats` is summed across repos and omitted while stale |
 | GET | `/api/git/:project/diff?path=...` | Unified diff for a file. Optional `&base=REF&compare=REF` for ref-to-ref diff (host-rooted); without them falls back through: `git diff HEAD` → `git diff --cached HEAD` (staged) → `--no-index /dev/null` (untracked), run in the file's **owning repo** via `resolveFileRepo(..., "deny")` — a colocated logical path (`.yaco/plan/foo.md`, path-boundary so `.yaco/plan2/x` ≠ `.yaco/plan`) diffs against that repo's HEAD (works for deleted files); a host symlink is never followed outside the project (git never runs in an external location) |
 | GET | `/api/git/:project/baseline?path=...` | File's HEAD content for editor-buffer diffing (gutter) — returns `{ content, exists }`. Via `resolveFileRepo(..., "preserve")`: an existing file follows its symlink target's HEAD blob (so the gutter diffs real content, not the link text); a deleted colocated file resolves to its own repo's HEAD; `exists:false` when untracked or the target is outside any repo |
@@ -268,7 +271,7 @@ Flow: validate → blank `text` → `204` → paraphrase into spoken text when k
 (`rewriteForSpeech`, raw text otherwise) → re-validate (trim + re-cap, raw on empty) →
 `synthesizeSpeech` (edge-tts) → `200 audio/mpeg` bytes (`Cache-Control: no-store`). The
 client plays the mp3 and degrades to browser TTS on any non-200. -> See:
-[../ui/notifications.md § Voice read-back](../ui/notifications.md#voice-read-back-tts), [libs.md § tts.ts](libs.md#ttsts-100-lines).
+[../ui/notifications.md § Voice read-back](../ui/notifications.md#voice-read-back-tts), [libs.md § tts.ts](libs.md#ttsts).
 
 **Error responses** — stable JSON `{ "error": "<message>" }`:
 
@@ -296,9 +299,7 @@ waits, and retries the upload once.
 
 Audio is never persisted to disk. API keys and Codex OAuth credentials are never exposed to the browser or downstream WebSocket messages. `yaco-codex-transcribe` reads `${CODEX_HOME:-~/.codex}/auth.json` for each operation, accepts only `auth_mode: "chatgpt"`, and never reads a refresh token, refreshes credentials, or writes the Codex-owned file. Its upstream WebSocket uses the App-observed ordered subprotocols plus `User-Agent: codex-desktop`, requests `provider_mode=streaming_sse`, accepts the service-selected `streaming_sse` or `buffered` mode, and requires `transcript_delivery_mode=final_only`. The ChatGPT dictation WebSocket and batch transcription endpoint are hidden interfaces observed from the current Codex app, **not officially supported public APIs**. Either may change or reject a host/account; unknown streaming messages and segment/delta delivery fail closed and the browser receives only `failed`, while batch 403 remains a provider failure rather than starting a browser/Cloudflare challenge flow.
 
--> Current design: `.yaco/plan/all/codex-dictation-streaming/design.md`. History:
-`.yaco/plan/archive/20260605_voice-streaming/` describes the retired multi-request
-batch chunking approach; current streaming keeps one take and one upstream
+Streaming keeps one take and one upstream
 dictation session instead.
 
 ### Tasks
@@ -322,13 +323,13 @@ The read moved because it was the app's most expensive route: **181.6 ms → 28.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/worktrees/:project` | `{ worktrees: WorktreeInfo[] }` — every entry of `git worktree list --porcelain` run in the project root, **including the primary checkout and worktrees created outside `.yaco/worktrees/`** (git is the source of truth, not `tasks.json`). Each `WorktreeInfo` = `{ id, name, branch, head, isPrimary, dirty, ahead, behind }`: `id` is the worktree's absolute path (stable identity); `name` is `"<repo> (primary)"` for the primary, else the directory basename; `branch` is `task/foo`/`(detached)`/`(bare)`; `head` is the short sha; `dirty`/`ahead`/`behind` come from `git status` + `git rev-list --left-right main...HEAD`. Shares `listRegisteredWorktrees()` + `worktreeStatus()` with the task-badge enrichment (see [libs.md § worktree.ts](libs.md#worktreets-160-lines)) |
+| GET | `/api/worktrees/:project` | `{ worktrees: WorktreeInfo[] }` — every entry of `git worktree list --porcelain` run in the project root, **including the primary checkout and worktrees created outside `.yaco/worktrees/`** (git is the source of truth, not `tasks.json`). Each `WorktreeInfo` = `{ id, name, branch, head, isPrimary, dirty, ahead, behind }`: `id` is the worktree's absolute path (stable identity); `name` is `"<repo> (primary)"` for the primary, else the directory basename; `branch` is `task/foo`/`(detached)`/`(bare)`; `head` is the short sha; `ahead`/`behind` count against `main`; `dirty` is reused for up to a minute in a repo with hundreds of worktrees. Shares `listRegisteredWorktrees()` + `worktreeStatuses()` with the task-badge enrichment (see [libs.md § worktree.ts](libs.md#worktreets)) |
 
 ### Search
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/search/:project/text` | Cross-file text search via ripgrep — streams NDJSON |
+| GET | `/api/search/:project/text` | Cross-file text search via ripgrep — streams NDJSON. A line over 500 characters is cut to the part around the match |
 
 **Query params:**
 - `q` (required) — search pattern
@@ -377,6 +378,21 @@ Guards: body capped at 32 KB (413), JSON-validated (400), `prefix`/`suffix` must
 | Upstream failure | 502 | Completion failed. Try again. |
 
 Config: `GROQ_API_KEY` + optional `AUTOCOMPLETE_MODELS` (comma-separated) / `AUTOCOMPLETE_MODEL` in `server/.env`. Business logic: [libs.md § autocomplete.ts](libs.md). Behavior spec: [../ui/workspace/editor-and-preview.md](../ui/workspace/editor-and-preview.md#inline-suggestions).
+
+### UI State
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/ui-state/pinned-sessions?project=` | The pinned session names of a project, `string[]` |
+| PUT | `/api/ui-state/pinned-sessions?project=` | `{ sessions: string[] }` — replace them, recompute the attention snapshot, and signal the other devices. 204 |
+| GET | `/api/ui-state/unread-watermarks` | `{ projectReadAt, sessionReadAt, taskReadAt, recentClearedAt }` |
+| PUT | `/api/ui-state/unread-watermarks` | Any of those maps. Monotonic-max merge: a lower value does not replace a stored one. 204 |
+
+### Browse
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/browse?prefix=` | `{ entries: [{ name, path, isGit }] }`: the visible subdirectories of a directory below `$HOME`. `~` is expanded. An unreadable directory gives no entries; a path outside `$HOME` gives 400 |
 
 ### Health
 

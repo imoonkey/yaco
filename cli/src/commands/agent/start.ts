@@ -108,13 +108,14 @@ export function handleStartupInterstitial(
   handle: string,
   output: string,
   interstitials: readonly StartupInterstitial[],
-  handled: Set<string>,
+  handled: Map<string, number>,
   sessionPath: string,
 ): InterstitialOutcome {
   for (let i = 0; i < interstitials.length; i++) {
     const interstitial = interstitials[i]!;
     const key = interstitialKey(interstitial, i);
-    if (handled.has(key)) continue;
+    const answeredAt = handled.get(key);
+    if (answeredAt !== undefined && Date.now() - answeredAt < (interstitial.retryMs ?? Infinity)) continue;
     const match = findPatternMatch(interstitial.pattern, output);
     if (!match) continue;
     const afterMatch = output.slice(match.index + match[0].length);
@@ -124,7 +125,7 @@ export function handleStartupInterstitial(
     // vouch for must not be auto-dismissed. Mark handled (don't re-write every
     // poll), block the session, send no keys.
     if (interstitial.guard && !interstitial.guard(sessionPath)) {
-      handled.add(key);
+      handled.set(key, Date.now());
       const state = readState(handle);
       if (state) {
         updateState(state, (current) => {
@@ -136,7 +137,7 @@ export function handleStartupInterstitial(
       return "blocked";
     }
 
-    handled.add(key);
+    handled.set(key, Date.now());
     interstitial.keys.forEach((key, i) => {
       if (i > 0 && interstitial.settleMs) sleepSync(interstitial.settleMs);
       sendRawKeys(handle, key);
@@ -151,8 +152,8 @@ interface StartupPane {
   prov: TuiProvider;
   sessionPath: string;
   createdAt: string;
-  /** Interstitials already answered; each is one-shot per start. */
-  handled: Set<string>;
+  /** When each interstitial was last answered. */
+  handled: Map<string, number>;
 }
 
 /** Poll until the status settles, or the screen stays settled for
@@ -237,6 +238,7 @@ function waitForSessionId(
     // Try provider storage correlation (adapter-owned scan/DB lookup)
     const resolved = prov.sessionId.resolve({ pid, sessionCreatedMs, sessionPath });
     if (resolved) return resolved.sessionId;
+    if (checkSessionAlive(handle) === false) break;
     sleepSync(SID_POLL_MS);
   }
   return pending;
@@ -502,14 +504,14 @@ export function start(provider: string, passthroughArgs: string[] | string, name
   const pidDeadline = Date.now() + 3000;
   while (Date.now() < pidDeadline) {
     pid = getAgentPid(resolvedName, prov.executable);
-    if (pid !== null) break;
+    if (pid !== null || checkSessionAlive(resolvedName) === false) break;
     sleepSync(200);
   }
   if (pid !== null) {
     syncStateAfterStart(state, pid, false, resumeId ?? "");
   }
 
-  const pane: StartupPane = { handle: resolvedName, prov, sessionPath: cwd, createdAt, handled: new Set() };
+  const pane: StartupPane = { handle: resolvedName, prov, sessionPath: cwd, createdAt, handled: new Map() };
   const typesOverPrompt = postStartInputs.length > 0 && hasPrompt(stripNameFlag(stripResume(args)), prov.command.valueFlags ?? []);
   const ready = waitForReady(pane, typesOverPrompt ? PROMPT_IDLE_MS : STABLE_IDLE_MS) && submitPostStartInputs(pane, postStartInputs);
 

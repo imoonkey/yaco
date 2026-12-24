@@ -6,7 +6,7 @@
  *
  *  -> See: `doc/main/cli/paths.md`. */
 
-import { existsSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 
@@ -14,6 +14,7 @@ import { CliError, ErrCode } from "../errors.ts";
 import {
   ensureYacoHome, normalizePath, projectsRegistryPath, readProjects, type Project, type ProjectRecord,
 } from "../paths/project-registry.ts";
+import { replaceFile } from "../replace-file.ts";
 import { withLockSync } from "../task/lock.ts";
 
 const LOCK_TIMEOUT_MS = 5000;
@@ -49,20 +50,10 @@ function registryTarget(): string {
   return existsSync(path) ? realpathSync(path) : path;
 }
 
-/** By rename, so a reader, which takes no lock, never sees half a file. A link and the
- *  mode of the file stay. */
 function writeProjects(file: string, projects: Project[]): void {
   ensureYacoHome();
   const onDisk: ProjectRecord[] = projects.map(({ name, path }) => ({ id: name, path: normalizePath(path) }));
-  const mode = existsSync(file) ? statSync(file).mode & 0o777 : 0o666;
-  const tmp = `${file}.${process.pid}.tmp`;
-  try {
-    writeFileSync(tmp, JSON.stringify(onDisk, null, 2), { encoding: "utf-8", mode });
-    renameSync(tmp, file);
-  } catch (e) {
-    rmSync(tmp, { force: true });
-    throw e;
-  }
+  replaceFile(file, JSON.stringify(onDisk, null, 2));
 }
 
 /** Canonical absolute path for duplicate comparison: collapses `.`/`..`

@@ -57,6 +57,10 @@ export const MIN_PROCESSING_MS = 1_500
 /** 60s safety tick — a recompute backstop in case a watcher event is missed. */
 export const SAFETY_TICK_MS = 60_000
 
+/** An edge of a subject that the engine sees for the first time (a project is added, a
+ *  task leaves the archive) is no news when it is older than this: no interrupt. */
+export const OLD_EDGE_MS = 10 * 60_000
+
 /** ACT generation types that can carry a dismiss tombstone (REVIEW idle/done can
  *  not be dismissed). Used to prune the tombstone store to live `rawAct`. */
 const ACT_GENERATION_TYPES = new Set<AttentionType>(['session_blocked', 'session_crashed', 'task_blocked'])
@@ -132,8 +136,9 @@ export class AttentionEngine {
   private taskCache = new Map<string, TaskCacheEntry>()
   /** Generations that already exist durably (event present or acked) → no toast. */
   private knownGenerations = new Set<string>()
-  /** Generations whose edge we appended live in THIS run → interrupt eligible. */
-  private liveEdgeGenerations = new Set<string>()
+  /** Generations whose edge we appended live in THIS run and that did not interrupt
+   *  yet. An ACT can wait here: its parent agent can still give it up to the user. */
+  private liveEdgeGenerations = new Map<string, AttentionType>()
   private booted = false
   private recomputeInFlight = false
   private recomputeQueued = false
@@ -313,7 +318,7 @@ export class AttentionEngine {
 
       // ── Crash edge — immediate, never debounced ─────────────────────────────
       if (s.status === 'crashed' && s.statusEnteredAt && this.statusEntered(prev, s)) {
-        await this.appendSessionEdge('session_crashed', s, now)
+        await this.appendSessionEdge('session_crashed', s, now, !prev)
       }
 
       // ── Debounced session edge — blocked + idle ─────────────────────────────
@@ -346,8 +351,8 @@ export class AttentionEngine {
       const prev = this.taskCache.get(key)
       const changed = !prev || prev.state !== t.state || prev.stateEnteredAt !== t.stateEnteredAt
       if (changed && t.stateEnteredAt) {
-        if (t.state === 'done') await this.appendTaskEdge('task_done', t, now)
-        else if (t.state === 'blocked') await this.appendTaskEdge('task_blocked', t, now)
+        if (t.state === 'done') await this.appendTaskEdge('task_done', t, now, !prev)
+        else if (t.state === 'blocked') await this.appendTaskEdge('task_blocked', t, now, !prev)
       }
       this.taskCache.set(key, { state: t.state, stateEnteredAt: t.stateEnteredAt })
     }
@@ -418,38 +423,47 @@ export class AttentionEngine {
     type: 'session_idle' | 'session_blocked' | 'session_crashed',
     s: LiveSession,
     nowMs: number,
+    firstSeen = false,
   ): Promise<void> {
     if (type === 'session_idle' && !idleNotifiable(s)) return
     const generation = sessionGenerationId(type, s.project, s.name, s.statusEnteredAt!)
     // Record the edge-time owner for FYI history fallback; the projector
     // recomputes owner with LIVE pins, so a later pin still reclassifies.
     const owner = ownerClass(s, false)
+    const tsMs = Date.parse(s.statusEnteredAt!) || nowMs
     await this.appendEdge(
       s.project,
       type,
       generation,
       { kind: 'session', project: s.project, sessionName: s.name },
       { exitCode: s.exitCode, blockReason: s.blockReason, owner, notice: s.notice },
-      Date.parse(s.statusEnteredAt!) || nowMs,
+      tsMs,
     )
-    this.liveEdgeGenerations.add(generation)
+    this.noteEdge(type, generation, firstSeen && nowMs - tsMs > OLD_EDGE_MS)
   }
 
   private async appendTaskEdge(
     type: 'task_done' | 'task_blocked',
     t: LiveTask,
     nowMs: number,
+    firstSeen: boolean,
   ): Promise<void> {
     const generation = taskGenerationId(type, t.project, t.id, t.stateEnteredAt!)
+    const tsMs = Date.parse(t.stateEnteredAt!) || nowMs
     await this.appendEdge(
       t.project,
       type,
       generation,
       { kind: 'task', project: t.project, taskId: t.id, sessionNames: t.agents },
       { agents: t.agents, notice: t.notice },
-      Date.parse(t.stateEnteredAt!) || nowMs,
+      tsMs,
     )
-    this.liveEdgeGenerations.add(generation)
+    this.noteEdge(type, generation, firstSeen && nowMs - tsMs > OLD_EDGE_MS)
+  }
+
+  private noteEdge(type: AttentionType, generation: string, old: boolean): void {
+    if (old) this.knownGenerations.add(generation)
+    if (!this.knownGenerations.has(generation)) this.liveEdgeGenerations.set(generation, type)
   }
 
   private async appendEdge(
@@ -500,12 +514,18 @@ export class AttentionEngine {
 
     const projected = projectAttention({ ...snapshot, events })
 
-    // Interrupt = a genuinely new live edge observed THIS run that the client
-    // has not seen before (not boot-discovered, not pre-acked).
+    // Interrupt = a genuinely new live edge observed THIS run (not boot-discovered, not
+    // old), one time. A REVIEW that this pass does not surface is history: a later pin
+    // shows it, but it is no news.
+    const surfaced = new Set<string>()
     for (const item of [...projected.needsYou, ...projected.ready]) {
-      item.interrupt = this.liveEdgeGenerations.has(item.generation) && !this.knownGenerations.has(item.generation)
-      // Once surfaced, it is known: it must not re-toast on the next push.
-      if (item.interrupt) this.knownGenerations.add(item.generation)
+      item.interrupt = this.liveEdgeGenerations.has(item.generation)
+      surfaced.add(item.generation)
+    }
+    for (const [generation, type] of this.liveEdgeGenerations) {
+      if (!surfaced.has(generation) && ACT_GENERATION_TYPES.has(type)) continue
+      this.liveEdgeGenerations.delete(generation)
+      this.knownGenerations.add(generation)
     }
 
     this.deps.broadcast(projected)

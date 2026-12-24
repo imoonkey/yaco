@@ -30,15 +30,15 @@ function extractCommandName(text: string): string | null {
 
 /** Harness-injected blocks that carry no user intent. */
 const NOISE_BLOCKS =
-  /<system-reminder>[\s\S]*?<\/system-reminder>|<local-command-stdout>[\s\S]*?<\/local-command-stdout>/gi;
+  /<(system-reminder|local-command-caveat|local-command-stdout)>[\s\S]*?<\/\1>/gi;
 /** Slash-command wrapper tags; stripped so only the human-facing args/prose remain. */
 const COMMAND_BLOCKS = /<command-(?:message|name|args)>[\s\S]*?<\/command-(?:message|name|args)>/gi;
 /** Session-management commands that carry no task intent — skipped so the real
  *  prompt surfaces instead. */
-const META_COMMANDS = new Set(["/rename", "/clear", "/compact"]);
+const META_COMMANDS = new Set(["/rename", "/clear", "/compact", "/model", "/effort", "/login"]);
 
 /** Collapse one user message to its display intent, or "" if it is pure noise.
- *  Reminders and command stdout are dropped. Prose typed alongside a command
+ *  Reminders, command stdout and the caveat before it are dropped. Prose typed alongside a command
  *  wins; a slash command is restored to its original `/name args` input; a
  *  session-management command (e.g. `/rename`) collapses to "". */
 export function collapseUserMessage(raw: string): string {

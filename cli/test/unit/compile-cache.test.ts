@@ -1,0 +1,41 @@
+/** The launcher keeps the compiled bundle under `$YACO_HOME`: hooks start the command at
+ *  each event, and most of its start time is the compile. */
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runCli } from "../helpers/cli-process.ts";
+
+let root: string;
+let home: string;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "yaco-compile-cache-"));
+  home = join(root, ".yaco");
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+const run = (args: string[]) => runCli(args, { env: { ...process.env, HOME: root, YACO_HOME: home }, input: "{" });
+const cached = (): string[] =>
+  readdirSync(join(home, "cache", "compile"), { recursive: true, encoding: "utf-8" })
+    .map((name) => join(home, "cache", "compile", name))
+    .filter((path) => statSync(path).isFile());
+
+describe("compile cache of the launcher", () => {
+  it("is written by a hook, and used by the next command", () => {
+    mkdirSync(home);
+    expect(run(["agent", "hook-event", "Stop"]).status).toBe(0);
+    const files = cached();
+    expect(files.length).toBeGreaterThan(0);
+    const written = files.map((path) => statSync(path).mtimeMs);
+
+    expect(run(["--help"]).status).toBe(0);
+    expect(cached()).toEqual(files);
+    expect(files.map((path) => statSync(path).mtimeMs)).toEqual(written);
+  });
+
+  it("does not create a YACO home", () => {
+    expect(run(["--help"]).status).toBe(0);
+    expect(existsSync(home)).toBe(false);
+  });
+});

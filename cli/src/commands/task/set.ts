@@ -2,12 +2,13 @@
  *
  *  Mirrors update-tasks.py cmd_set step-for-step:
  *    1. validate types of incoming JSON
- *    2. acquire the file lock
- *    3. read tasks, capture old state
- *    4. merge (existing) or build (new), respecting created/updated semantics
- *    5. enforce leaf acceptCriteria, then refs / state / cycles / derivation
- *    6. save
- *    7. emit advisory if the worktree slug crosses repos
+ *    2. for a leaf that enters `done`, run the exit gate
+ *    3. acquire the file lock
+ *    4. read tasks, capture old state
+ *    5. merge (existing) or build (new), respecting created/updated semantics
+ *    6. enforce leaf acceptCriteria, then refs / state / cycles / derivation
+ *    7. save
+ *    8. emit advisory if the worktree slug crosses repos
  */
 
 import { readFileSync } from "node:fs";
@@ -30,11 +31,15 @@ import {
   type State,
   type Task,
   type TaskGraph,
+  type TaskStore,
 } from "../../lib/core/task/index.ts";
 import { withLock } from "../../lib/core/task/lock.ts";
 import { saveTaskStore } from "../../lib/core/task/store.ts";
 import { taskLockTimeoutMs } from "./lock-timeout.ts";
 import { resolveTaskPaths } from "./paths.ts";
+
+/** A new top-level task gets a folder with this name, and the id is a URL segment. */
+const TASK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 interface SetOpts {
   json: boolean;
@@ -55,81 +60,30 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
   validateTypes(data);
 
   const paths = resolveTaskPaths(opts.repo);
-  const warnings: string[] = [];
-  let action: "create" | "update" = "update";
-  let resultTask!: Task;
-  let resultTasksFile = "";
 
-  await withLock(
+  // The gate can run for minutes, so it runs before the lock, on a first
+  // application of the payload that nobody saves. The second one, under the lock,
+  // is on a new read.
+  const preview = data["state"] === "done" ? await applySet(paths.tasksPath, id, data) : null;
+  if (preview && needsGate(preview.store.tasks, id, preview.oldState)) assertGateGreen(id, opts.json);
+
+  const { action, task, tasksFile, warnings } = await withLock(
     paths.tasksPath,
     async () => {
-      const store = await loadTaskStore(paths.tasksPath);
+      const { store, oldState, action } = await applySet(paths.tasksPath, id, data);
+      if (preview && preview.oldState !== oldState) {
+        throw new CliError(
+          ErrCode.CONFLICT,
+          `the state of task '${id}' changed from '${preview.oldState}' to '${oldState}' during the write; try again`,
+        );
+      }
       const tasks = store.tasks;
-      const now = nowIso();
-      const existed = id in tasks;
-      const oldState: State | undefined = tasks[id]?.state;
-      // Snapshot every task's state BEFORE the whole mutation so stateEnteredAt
-      // can be stamped on the edited task AND any re-derived milestone (R5).
-      const beforeStates = new Map<string, State | undefined>();
-      for (const [tid, t] of Object.entries(tasks)) beforeStates.set(tid, t.state);
-
-      if (existed) {
-        delete (data as Record<string, unknown>)["created"];
-        Object.assign(tasks[id]!, data);
-      } else {
-        const missing = ["title", "description"].filter((k) => !(k in data));
-        if (missing.length > 0) {
-          throw new CliError(
-            ErrCode.INVALID,
-            `new task requires: ${missing.sort().join(", ")}`,
-          );
-        }
-        const seed: Task = { parent: null, depends: [], state: "ready", workset: "active" };
-        tasks[id] = Object.assign(seed, data) as Task;
-        tasks[id]!.created = now;
-        sourceForNewTask(store, id, tasks[id]!.parent);
-        action = "create";
-      }
-
-      if ("worktree" in data && data["worktree"] === null) {
-        delete tasks[id]!.worktree;
-      }
-      applyBlockReason(tasks[id]!, id, data["blockReason"]);
-      tasks[id]!.updated = now;
-
-      if (!hasChildren(tasks, id) && isAcceptCriteriaBlank(tasks[id]!.acceptCriteria)) {
-        throw new CliError(ErrCode.INVALID, "leaf task requires non-empty acceptCriteria");
-      }
-      validateRefs(tasks, id, tasks[id]!);
-      validateState(tasks, id, oldState, tasks[id]!.state as string);
-      checkCycles(tasks);
-      deriveMilestoneStates(tasks);
-      // Stamp stateEnteredAt for every task whose state changed across the whole
-      // mutation — the edited task and any milestone the derivation moved (R5).
-      for (const [tid, t] of Object.entries(tasks)) {
-        if (t.state !== beforeStates.get(tid)) {
-          t.stateEnteredAt = now;
-          // Same invariant as applyBlockReason, for the state changes that
-          // payload never named: a blocked leaf that just gained a child is a
-          // milestone now, and the derivation above rolled it off `blocked`.
-          if (t.state !== "blocked") delete t.blockReason;
-        }
-      }
-      // Set-done gate guard (T3): a *leaf* may only enter `done` if the repo's
-      // exit gate passes on the session's working tree. Runs after validateState
-      // (so the transition is already legal) and before saveTaskStore (so a red
-      // gate persists nothing). A milestone reaching `done` by derivation is NOT
-      // gated here — see guardLeafSetDone.
-      guardLeafSetDone(tasks, id, oldState, opts.json);
-      resultTasksFile = sourceForTask(store, id);
+      const tasksFile = sourceForTask(store, id);
       saveTaskStore(store);
-      resultTask = tasks[id]!;
 
       const wt = tasks[id]!.worktree;
-      if (wt) {
-        const msg = checkWorktreeScope(tasks, wt);
-        if (msg) warnings.push(msg);
-      }
+      const warning = wt ? checkWorktreeScope(tasks, wt) : null;
+      return { action, task: tasks[id]!, tasksFile, warnings: warning ? [warning] : [] };
     },
     { command: `yaco task set ${id}`, timeoutMs: taskLockTimeoutMs() },
   );
@@ -143,13 +97,80 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
     {
       id,
       action,
-      task: resultTask,
+      task,
       warnings,
-      tasksFile: resultTasksFile,
+      tasksFile,
       tasksPath: paths.tasksPath,
     },
-    () => `${action === "create" ? "created" : "updated"} task '${id}' (${resultTasksFile})\n`,
+    () => `${action === "create" ? "created" : "updated"} task '${id}' (${tasksFile})\n`,
   );
+}
+
+/** Load the graph and apply the payload to it in memory, with every check except
+ *  the gate. It saves nothing. */
+async function applySet(
+  tasksPath: string,
+  id: string,
+  data: Record<string, unknown>,
+): Promise<{ store: TaskStore; oldState: State | undefined; action: "create" | "update" }> {
+  const store = await loadTaskStore(tasksPath);
+  const tasks = store.tasks;
+  const now = nowIso();
+  const existed = id in tasks;
+  const oldState: State | undefined = tasks[id]?.state;
+  // Snapshot every task's state BEFORE the whole mutation so stateEnteredAt
+  // can be stamped on the edited task AND any re-derived milestone (R5).
+  const beforeStates = new Map<string, State | undefined>();
+  for (const [tid, t] of Object.entries(tasks)) beforeStates.set(tid, t.state);
+
+  if (existed) {
+    const { created: _, ...changes } = data;
+    Object.assign(tasks[id]!, changes);
+  } else {
+    if (!TASK_ID_RE.test(id)) {
+      throw new CliError(
+        ErrCode.INVALID,
+        `invalid task id '${id}' — use letters, digits, '.', '_' and '-', with a letter or digit first`,
+      );
+    }
+    const missing = ["title", "description"].filter((k) => !(k in data));
+    if (missing.length > 0) {
+      throw new CliError(
+        ErrCode.INVALID,
+        `new task requires: ${missing.sort().join(", ")}`,
+      );
+    }
+    const seed: Task = { parent: null, depends: [], state: "ready", workset: "active" };
+    tasks[id] = Object.assign(seed, data) as Task;
+    tasks[id]!.created = now;
+    sourceForNewTask(store, id, tasks[id]!.parent);
+  }
+
+  if ("worktree" in data && data["worktree"] === null) {
+    delete tasks[id]!.worktree;
+  }
+  applyBlockReason(tasks[id]!, id, data["blockReason"]);
+  tasks[id]!.updated = now;
+
+  if (!hasChildren(tasks, id) && isAcceptCriteriaBlank(tasks[id]!.acceptCriteria)) {
+    throw new CliError(ErrCode.INVALID, "leaf task requires non-empty acceptCriteria");
+  }
+  validateRefs(tasks, id, tasks[id]!);
+  validateState(tasks, id, oldState, tasks[id]!.state as string);
+  checkCycles(tasks);
+  deriveMilestoneStates(tasks);
+  // Stamp stateEnteredAt for every task whose state changed across the whole
+  // mutation — the edited task and any milestone the derivation moved (R5).
+  for (const [tid, t] of Object.entries(tasks)) {
+    if (t.state !== beforeStates.get(tid)) {
+      t.stateEnteredAt = now;
+      // Same invariant as applyBlockReason, for the state changes that
+      // payload never named: a blocked leaf that just gained a child is a
+      // milestone now, and the derivation above rolled it off `blocked`.
+      if (t.state !== "blocked") delete t.blockReason;
+    }
+  }
+  return { store, oldState, action: existed ? "update" : "create" };
 }
 
 function parsePayload(opts: SetOpts): Record<string, unknown> {
@@ -237,16 +258,18 @@ function nowIso(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
-/** Set-done gate guard (T3): refuse a write that makes a *leaf* enter `done`
- *  when the repo's exit gate is red or the session's worktree is dirty.
- *
- *  Only an explicit leaf→done transition is gated:
- *   - `tasks[id].state === "done"` is always the explicit `Object.assign(data)`
- *     result — the derivation only rewrites tasks that have children, never a
- *     leaf — so a milestone reaching `done` is a different id this never sees
- *     (and validateState already forbids setting a milestone's state directly).
+/** Set-done gate guard (T3): only an explicit leaf→done transition is gated.
+ *   - `tasks[id].state === "done"` is always the explicit result of the payload —
+ *     the derivation only rewrites tasks that have children, never a leaf — so a
+ *     milestone reaching `done` is a different id this never sees (and
+ *     validateState already forbids setting a milestone's state directly).
  *   - `oldState !== "done"` skips an idempotent re-set of an already-done leaf,
- *     so editing a finished task doesn't re-run a multi-minute gate.
+ *     so editing a finished task doesn't re-run a multi-minute gate. */
+function needsGate(tasks: TaskGraph, id: string, oldState: State | undefined): boolean {
+  return tasks[id]?.state === "done" && oldState !== "done" && !hasChildren(tasks, id);
+}
+
+/** Refuse when the repo's exit gate is red or the session's worktree is dirty.
  *
  *  Gates `process.cwd()` (the session's tree, like `yaco gate`). Dormant when
  *  the worktree has no `scripts/gate.sh` — gating is opt-in (see findGateScript),
@@ -256,15 +279,7 @@ function nowIso(): string {
  *  must leave the task-set process's stderr as exactly the one-line
  *  `{ok:false,error}` envelope (app/server reads the whole stderr and JSON.parses
  *  it). In text mode we stream it so a human watches verify progress live. */
-function guardLeafSetDone(
-  tasks: TaskGraph,
-  id: string,
-  oldState: State | undefined,
-  json: boolean,
-): void {
-  if (tasks[id]?.state !== "done" || oldState === "done") return;
-  if (hasChildren(tasks, id)) return;
-
+function assertGateGreen(id: string, json: boolean): void {
   const cwd = process.cwd();
   if (!findGateScript(cwd)) return; // project hasn't adopted the gate → dormant
 

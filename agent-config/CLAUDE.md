@@ -27,6 +27,6 @@ yaco init links
 
 - Keep agent-config SOTA docs in root `doc/main/agent-config/` and workflow docs in root `doc/dev/agent-config/`; do not recreate tracked `agent-config/doc`.
 - Symlinks are canonical; edit the source file, not copied target files.
-- Skills call `yaco <area> <subcommand> --json`; avoid new helper scripts unless the workflow genuinely needs a deterministic executable.
+- Skills call `yaco <area> <subcommand>`, with `--json` when they parse the result or check a mutation; avoid new helper scripts unless the workflow genuinely needs a deterministic executable.
 - Stack-specific content belongs in `global/skills/<skill>/references/<stack>.md`.
 - Project-specific skills stay local to the target project's `.claude/skills/`.

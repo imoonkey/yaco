@@ -136,3 +136,17 @@ export const MAX_TERMINAL_ROWS = 200
 
 /** WebSocket ping interval for dead connection detection (ms) */
 export const WS_PING_INTERVAL_MS = 30_000
+
+/** Environment of each git command that only reads. Without it `git status` and
+ *  `git diff` take `index.lock` to refresh the index, and a commit that runs at
+ *  the same time in that checkout fails. `git diff` obeys only the config. */
+export function gitReadEnv(): NodeJS.ProcessEnv {
+  const n = Number(process.env.GIT_CONFIG_COUNT ?? 0)
+  return {
+    ...process.env,
+    GIT_OPTIONAL_LOCKS: '0',
+    GIT_CONFIG_COUNT: String(n + 1),
+    [`GIT_CONFIG_KEY_${n}`]: 'diff.autoRefreshIndex',
+    [`GIT_CONFIG_VALUE_${n}`]: 'false',
+  }
+}
