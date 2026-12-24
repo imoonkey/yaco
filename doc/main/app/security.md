@@ -37,6 +37,8 @@ Task writes are serialized by the `yaco task` store lock (`saveTaskStore`). Runt
 
 The file content endpoint (`PUT /api/files/:project/content`) validates the target path but does not restrict by file extension. Saves of one file run one after the other (`withKeyedLock`), so two saves with the same `baseRevision` cannot both pass the check.
 
+`GET /api/files/:project/raw` sends an SVG with `Content-Security-Policy: sandbox`. An SVG that opens as a page can run scripts, and the sandbox stops them.
+
 **Code path**: `server/src/lib/keyed-lock.ts`, `server/src/lib/eventsLog.ts`, `server/src/routes/files.ts`
 
 ## Uploads

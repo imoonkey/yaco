@@ -204,6 +204,8 @@ app.get('/:project/raw', withProject, async (c) => {
     'Content-Disposition': 'inline',
     'Cache-Control': 'no-cache',
     'Accept-Ranges': 'bytes',
+    // An SVG that opens as a page can run scripts, and this is the origin of the API.
+    ...(ext === '.svg' && { 'Content-Security-Policy': 'sandbox' }),
   }
   // Hono drops the body of a HEAD answer without a cancel, so its file would stay open.
   const isHead = c.req.raw.method === 'HEAD'
