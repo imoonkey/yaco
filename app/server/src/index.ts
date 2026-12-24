@@ -197,7 +197,7 @@ const app = new Hono()
 app.use('*', pageHeaders)
 app.use('*', requireAllowedHost(isAllowedHost))
 app.use('*', cors({
-  origin: (origin) => isAllowedOrigin(origin) ? origin : undefined,
+  origin: (origin, c) => isAllowedOrigin(origin, c.req.header('host')) ? origin : undefined,
 }))
 app.use('/api/*', requireAllowedOrigin(isAllowedOrigin))
 app.use('/api/*', gzipJson)
@@ -261,7 +261,7 @@ function deleteOldUploads(): void {
 // Bootstrap the YACO runtime dir before binding the HTTP port.
 // Top-level await is supported (ES2022 + ESNext modules).
 try {
-  ensureYacoHome()
+  if (!ensureYacoHome()) console.warn('[startup] other users can open the YACO state folder, and only its owner can close it')
   makeSpawnHelperExecutable()
   await startLiveText() // Before the first chat read makes a file.
 } catch (err) {
@@ -368,7 +368,7 @@ sweepInterval.unref()
 
 server.on('upgrade', (req: IncomingMessage, socket, head) => {
   const url = URL.parse(req.url ?? '', `http://localhost:${port}`)
-  if (!url || !isAllowedHost(req.headers.host) || !isAllowedOrigin(req.headers.origin)) {
+  if (!url || !isAllowedHost(req.headers.host) || !isAllowedOrigin(req.headers.origin, req.headers.host)) {
     socket.destroy()
     return
   }

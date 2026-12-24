@@ -32,8 +32,9 @@ function isPrivateIpv4(hostname: string): boolean {
 }
 
 interface RequestGuard {
-  /** For the `Origin` header. A client that is no page, and a same-origin GET, send none. */
-  isAllowedOrigin: (origin?: string | null) => boolean
+  /** For the `Origin` header. A client that is no page, and a same-origin GET, send none.
+   *  `host` is the `Host` header of the same request. */
+  isAllowedOrigin: (origin?: string | null, host?: string | null) => boolean
   /** For the `Host` header: a page can point a name of its own at this computer, and the
    *  requests to it are then same-origin, without an `Origin` that shows them. */
   isAllowedHost: (host?: string | null) => boolean
@@ -53,7 +54,8 @@ interface RequestGuard {
  *   then trust a single-label `local` origin that nobody configured.
  *
  * A host is allowed when it is an address, one of those hostnames, or the host of an
- * exact origin. A reverse proxy can put its own address there.
+ * exact origin. A reverse proxy can put its own address there. Without exact origins, the
+ * page of an address is allowed when the request goes to that same address.
  */
 export function createRequestGuard(env: NodeJS.ProcessEnv): RequestGuard {
   const explicitOrigins = parseList(env.WORKFLOW_CORS_ORIGINS)
@@ -75,12 +77,14 @@ export function createRequestGuard(env: NodeJS.ProcessEnv): RequestGuard {
       allowed.startsWith('.') ? hostname.endsWith(allowed) : hostname === allowed)
 
   return {
-    isAllowedOrigin: (origin) => {
+    isAllowedOrigin: (origin, host) => {
       if (!origin) return true
       const hostname = hostnameOf(origin)
       if (hostname === null) return false
       if (explicitOrigins.length > 0) return explicitOrigins.includes(origin)
-      return isAllowedHostname(hostname) || isPrivateIpv4(hostname)
+      // The page of an address that this server answered at, for example a tailnet address.
+      const isOwnAddress = isIP(hostname) !== 0 && new URL(origin).host === host
+      return isOwnAddress || isAllowedHostname(hostname) || isPrivateIpv4(hostname)
     },
     isAllowedHost: (host) => {
       if (!host) return true // HTTP/1.0: no browser sends it.

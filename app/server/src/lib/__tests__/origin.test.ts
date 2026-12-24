@@ -145,6 +145,21 @@ describe('isAllowedOrigin — WORKFLOW_CORS_ORIGINS', () => {
   })
 })
 
+describe('isAllowedOrigin — an address that the request goes to', () => {
+  it('allows the page of that address, and no page of another one', () => {
+    const isAllowed = guard()
+    expect(isAllowed('http://100.64.0.7:3001', '100.64.0.7:3001')).toBe(true)
+    expect(isAllowed('http://[fd7a::1]:3001', '[fd7a::1]:3001')).toBe(true)
+    expect(isAllowed('http://203.0.113.5', '127.0.0.1:3001')).toBe(false)
+    expect(isAllowed('http://100.64.0.7:8080', '100.64.0.7:3001')).toBe(false)
+    expect(isAllowed('http://evil.example', 'evil.example')).toBe(false)
+  })
+
+  it('does not widen the exact list', () => {
+    expect(guard({ WORKFLOW_CORS_ORIGINS: 'https://yaco.example' })('http://100.64.0.7', '100.64.0.7')).toBe(false)
+  })
+})
+
 describe('isAllowedHost', () => {
   const hostGuard = (env: NodeJS.ProcessEnv = {}) => createRequestGuard(env).isAllowedHost
 

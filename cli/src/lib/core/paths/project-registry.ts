@@ -28,12 +28,20 @@ export function projectsRegistryPath(): string {
 }
 
 /** Make sure that ${YACO_HOME} is there and private: it holds logins, notices and what
- *  agents wrote. */
-export function ensureYacoHome(): void {
+ *  agents wrote. False when it is open to other users and only its owner, who is not this
+ *  user, can close it, for example a volume of a container. */
+export function ensureYacoHome(): boolean {
   const root = getYacoHome();
   mkdirSync(root, { recursive: true, mode: 0o700 });
   const { mode } = statSync(root);
-  if (mode & 0o077) chmodSync(root, mode & 0o700);
+  if (!(mode & 0o077)) return true;
+  try {
+    chmodSync(root, mode & 0o700);
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EPERM") throw e;
+    return false;
+  }
 }
 
 /** Read projects.json. Missing file ⇒ empty list (and the file is

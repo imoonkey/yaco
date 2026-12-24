@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdirSync, renameSync, rmSync, writeFileSync } from 'fs'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { mkdtemp } from 'fs/promises'
 import { tmpdir } from 'os'
 import { isAbsolute, join, relative, sep } from 'path'
@@ -56,6 +56,10 @@ import {
   hardVerdict,
   __watchedWorktreesForTests,
 } from '../project-watcher'
+
+const yacoHome = mkdtempSync(join(tmpdir(), 'workflow-project-watcher-home-'))
+process.env.YACO_HOME = yacoHome
+afterAll(() => rmSync(yacoHome, { recursive: true, force: true }))
 
 function writeSession(handle: string, sessionPath: string): void {
   writeFileSync(join(mock.sessionsDir, `${handle}.json`), JSON.stringify({
