@@ -34,7 +34,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { listSkillNames, PACKAGED_SKILLS_DIR, packagedAssetPath } from "../package-root.ts";
+import { listSkillNames, PACKAGED_SKILLS_DIR, packagedAssetPath, packageVersion } from "../package-root.ts";
 import { which } from "../lib/core/which.ts";
 import { ok, type Result } from "../lib/core/result.ts";
 import { CliError, ErrCode } from "../lib/core/errors.ts";
@@ -129,17 +129,10 @@ function checkBinary(): CheckResult {
 }
 
 function checkVersion(): CheckResult {
-  // Until cli/package.json publishes a real version, mirror it here as
-  // the source-of-truth for the doctor report.
   try {
-    // The manifest is a package asset, so it is located the same way every
-    // other one is. Fall through to "0.0.0" on any read failure — a compiled
-    // single-file artifact has no readable package root.
-    const pkg = JSON.parse(readFileSync(packagedAssetPath("package.json"), "utf-8"));
-    const v = typeof pkg.version === "string" ? pkg.version : "0.0.0";
-    return pass("version", v);
-  } catch {
-    return pass("version", "0.0.0");
+    return pass("version", packageVersion());
+  } catch (error) {
+    return fail("version", `cannot read package.json: ${(error as Error).message}`);
   }
 }
 

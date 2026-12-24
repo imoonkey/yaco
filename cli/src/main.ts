@@ -14,6 +14,8 @@ import { parseArgs } from "./lib/core/args.ts";
 import { ok, isErr, type Result } from "./lib/core/result.ts";
 import { CliError, ErrCode, exitCodeFor, toErr } from "./lib/core/errors.ts";
 import { emit } from "./lib/core/json.ts";
+import { dual } from "./lib/core/render.ts";
+import { packageVersion } from "./package-root.ts";
 import { handlePaths } from "./commands/paths.ts";
 import { handleAgent, runStart } from "./commands/agent/index.ts";
 import { handleHookEvent } from "./commands/agent/hook-event.ts";
@@ -69,6 +71,7 @@ Usage:
   yaco <area> <command> [args...]
   yaco <area> --help
   yaco --help
+  yaco --version
 
 Areas:
 ${rows}
@@ -82,6 +85,7 @@ Provider shortcuts:
 Global flags:
   --json     Emit machine-readable JSON instead of text
   --help     Show this help (or area-specific help when after an area)
+  --version  Print the version of yaco
 `;
 }
 
@@ -122,6 +126,10 @@ async function dispatch(argv: string[]): Promise<{
   // args) all resolve to top-level help.
   const area = top.positional[0];
   if (area === undefined) {
+    if (top.flags["version"]) {
+      const version = packageVersion();
+      return { result: dual(json, { version }, () => `${version}\n`), json };
+    }
     return { result: ok({ help: helpText() }), json };
   }
 

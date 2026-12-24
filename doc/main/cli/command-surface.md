@@ -25,6 +25,7 @@ Outside the grid — the agent commands that are not CRUD-shaped:
 - **agent**: `account list [provider] | save <provider> | use <provider> <name>` — saved subscription logins per provider (claude, codex) in `${YACO_HOME}/accounts/<provider>/<name>.json`. A profile is the provider's own credential material, copied as-is. The name is the login's email (the account id when there is no email), with `~<id prefix>` added when a different account already holds that name. `save` saves the live login to its own profile. `agent usage` without `--account` does the same when the login has changed, except in the first 30 seconds after the change, when a sign-in can still be in progress. `use` does the same first, then makes `<name>` live; it also takes a unique prefix of a name. The switch is always manual.
 - **agent**: `mark-crashed` — internal, called by the wrapper EXIT trap (not a user command): generation/sentinel-guarded rewrite of a session state file to `crashed` + `exitCode`. See [state-contract.md](state-contract.md#crash-contract-fail-closed-crashed-tombstone).
 
+
 A worktree is a git object, so YACO adds **no** worktree read command: `git
 worktree list` and `git -C .yaco/worktrees/<slug> status` are its canonical readers.
 The only YACO-specific bit (the slug↔path↔branch convention) is shared as a
@@ -42,6 +43,8 @@ written verbatim by `render()` in `main.ts`:
 
 - **`{help}`** — usage text only. `--help` as a flag of a command gives it, and the command does nothing. A flag error before it and text after `--` have priority. `agent send` and `agent start` take it only as their first argument, and else pass it on, as the provider shortcuts do.
 - **`{text}`** — the single result-rendering envelope for ordinary commands.
+
+`yaco --version` prints the version of the package; with `--json` it is `{version}`.
 
 A handler branches exactly once, through the `dual` helper
 (`cli/src/lib/core/render.ts`):
