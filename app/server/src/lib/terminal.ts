@@ -1,4 +1,3 @@
-import * as pty from 'node-pty'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { readFile } from 'fs/promises'
 import { homedir } from 'os'
@@ -9,6 +8,7 @@ import { buildChildProcessEnv } from './ssh-auth'
 import { discoverClipboardEnv } from './clipboard-env'
 import { assertCanSpawn } from './pty-capacity'
 import type { Pty } from './pty-io'
+import { spawnPty } from './pty-spawn'
 import { shellSessionsDir } from 'yaco-cli/core/paths'
 import { cgroupEscapeArgv, cgroupLeaf, needsCgroupEscape } from 'yaco-cli/core/agent/tmux-escape'
 
@@ -441,7 +441,7 @@ export async function attachSession(sessionName: string, cols: number, rows: num
   await pushClipboardEnvToTmux()
   if (readShellState(sessionName)) await configureShellTmuxSession(sessionName)
 
-  const proc = pty.spawn('tmux', ['attach-session', '-t', sessionName], {
+  const proc = spawnPty('tmux', ['attach-session', '-t', sessionName], {
     name: 'xterm-256color',
     cols,
     rows,

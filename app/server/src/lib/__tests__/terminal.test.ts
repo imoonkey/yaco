@@ -60,8 +60,8 @@ vi.mock('yaco-cli/core/agent/tmux-escape', async (importOriginal) => ({
   needsCgroupEscape: () => escapeNeeded,
 }))
 
-vi.mock('node-pty', () => ({
-  spawn: spawnMock,
+vi.mock('../pty-spawn', () => ({
+  spawnPty: spawnMock,
 }))
 
 vi.mock('child_process', async (importOriginal) => {
@@ -225,8 +225,8 @@ describe('attachSession', () => {
   })
 
   it('uses a namespace import for node-pty so tsx/ESM gets a real spawn function', async () => {
-    const source = readFileSync(join(__dirname, '..', 'terminal.ts'), 'utf-8')
-    expect(source).toMatch(/import \* as pty from 'node-pty'/)
+    const source = readFileSync(join(__dirname, '..', 'pty-spawn.ts'), 'utf-8')
+    expect(source).toMatch(/import \* as nodePty from 'node-pty'/)
   })
 
   it('starts shell sessions as YACO-managed tmux sessions', async () => {
