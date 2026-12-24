@@ -7,10 +7,9 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { Menu, MenuItem, MenuDivider } from './Menu'
 import { useContextMenu } from './useContextMenu'
 import type { FileNode } from '../types'
-export { GIT_COLORS } from './fileGitColors'
-export { FileTypeIcon, FolderIcon } from './fileExplorerIcons'
 import { FileNodeRenderer } from './fileExplorerNode'
 import { ExplorerContext } from './explorerContext'
+import { errorText } from '../lib/apiError'
 
 function insertPendingNode(nodes: FileNode[], pending: FileNode): FileNode[] {
   const i = pending.path.lastIndexOf('/')
@@ -266,7 +265,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
         await deleteFile(projectName, path, worktree)
         onFileDeleted?.(path, worktree ?? null)
       } catch (err) {
-        failures.push(`${path}: ${err instanceof Error ? err.message : String(err)}`)
+        failures.push(`${path}: ${errorText(err)}`)
       }
     }))
     if (failures.length) {
@@ -318,7 +317,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
         await moveFile(projectName, m.source, destDir, worktree)
         onFileRenamed?.(m.source, m.expectedNew, worktree ?? null)
       } catch (err) {
-        failures.push(err instanceof Error ? err.message : String(err))
+        failures.push(errorText(err))
       }
     }))
     if (failures.length) {
@@ -366,7 +365,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
           if (worktreeRef.current === worktree) onSelectFile(fullPath)
         }
       } catch (err) {
-        toast.error(`Failed to create: ${err instanceof Error ? err.message : String(err)}`)
+        toast.error(`Failed to create: ${errorText(err)}`)
         void refreshTree?.()
       }
       return
@@ -383,7 +382,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
       await renameFile(projectName, oldPath, newPath, worktree)
       onFileRenamed?.(oldPath, newPath, worktree ?? null)
     } catch (err) {
-      toast.error(`Failed to rename: ${err instanceof Error ? err.message : String(err)}`)
+      toast.error(`Failed to rename: ${errorText(err)}`)
       void refreshTree?.()
     }
   }, [projectName, worktree, onSelectFile, patchTree, refreshTree, onFileRenamed])

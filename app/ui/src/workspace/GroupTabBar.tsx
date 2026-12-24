@@ -13,7 +13,7 @@
 // are read from context here, and `useContextMenu` is instantiated internally.
 import { Fragment, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import { X, AlertTriangle, Columns2, Rows2, FileDiff, ListTodo } from 'lucide-react'
-import { isDiffTab, isFileTab } from '../hooks/useWorkspaceState'
+import { isDiffTab, isFileTab } from '../hooks/workspaceTypes'
 import { WorkspaceDataContext, WorkspaceEnvContext, WorkspaceLayoutContext, WorkspaceCommandsContext, useWorkspaceEditorTabs, type GroupPlacement, type SplitSide } from './context'
 import type { GroupTab, PreviewMode, SplitDirection, EditorTabView } from '../hooks/workspaceTypes'
 import { tabIdToPath } from './panelLayoutModel'

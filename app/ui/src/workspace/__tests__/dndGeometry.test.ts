@@ -5,9 +5,7 @@ import {
   tabInsertIndex,
   sidebarInsertIndex,
   bodyDropZone,
-  edgeZone,
   legalZones,
-  EDGE_BAND_PX,
   type Rect,
   type DragKind,
   type Region,
@@ -91,26 +89,6 @@ describe('bodyDropZone', () => {
   })
   it('a degenerate rect defaults to center', () => {
     expect(bodyDropZone({ x: 0, y: 0, width: 0, height: 0 }, { x: 0, y: 0 })).toBe('center')
-  })
-})
-
-describe('edgeZone', () => {
-  const root: Rect = { x: 0, y: 0, width: 1000, height: 600 }
-  it('within the left strip -> left', () => {
-    expect(edgeZone(root, { x: 0, y: 300 })).toBe('left')
-    expect(edgeZone(root, { x: EDGE_BAND_PX, y: 300 })).toBe('left')
-  })
-  it('within the right strip -> right', () => {
-    expect(edgeZone(root, { x: 1000, y: 300 })).toBe('right')
-    expect(edgeZone(root, { x: 1000 - EDGE_BAND_PX, y: 300 })).toBe('right')
-  })
-  it('the interior -> null', () => {
-    expect(edgeZone(root, { x: 500, y: 300 })).toBeNull()
-    expect(edgeZone(root, { x: EDGE_BAND_PX + 1, y: 300 })).toBeNull()
-  })
-  it('vertically outside the root -> null', () => {
-    expect(edgeZone(root, { x: 0, y: -1 })).toBeNull()
-    expect(edgeZone(root, { x: 0, y: 601 })).toBeNull()
   })
 })
 

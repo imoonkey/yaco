@@ -8,14 +8,13 @@ import { NODE_HEIGHT, type LayoutNode, type TaskGraphTask } from '../taskGraphMo
 afterEach(cleanup)
 
 function node(): LayoutNode {
-  return { id: 'T1', x: 0, y: 0, width: 200, height: NODE_HEIGHT, parentId: null, hasChildren: false, depth: 0 }
+  return { id: 'T1', x: 0, y: 0, width: 200, height: NODE_HEIGHT, depth: 0 }
 }
 
 function task(over: Partial<TaskGraphTask> = {}): TaskGraphTask {
   return {
     id: 'T1', title: 'Build it', description: null, parent: null, depends: [],
-    state: 'ready', scope: [], acceptCriteria: [], note: null, depth: 0,
-    hasChildren: false, worktree: null, estimate: null, workset: 'active',
+    state: 'ready', hasChildren: false, worktree: null, estimate: null, workset: 'active',
     priority: 'normal', agents: [], tags: [],
     ...over,
   }
@@ -35,7 +34,6 @@ function renderNode(props: { isAttentionBlocked?: boolean; isAttentionDone?: boo
         isAttentionDone={props.isAttentionDone ?? false}
         isCollapsed={false}
         depCount={0}
-        scale={1}
         onClick={vi.fn()}
         onOpen={vi.fn()}
         onToggleCollapse={vi.fn()}

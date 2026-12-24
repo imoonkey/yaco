@@ -1,4 +1,4 @@
-// Pseudo-Gantt layout constants (unscaled; zoom is applied in the canvas).
+// Pseudo-Gantt layout constants.
 export const PX_PER_UNIT = 48   // pixels per optimistic schedule unit
 export const LEFT_COL_PAD = 24  // right padding of the frozen left task column / time pane
 export const MIN_BAR = 8        // minimum rendered bar width floor
@@ -11,7 +11,7 @@ export const STATE_COLORS: Record<string, string> = {
   cancelled: 'var(--sol-base1)',
 }
 
-// --- Pseudo-Gantt bar visuals (unscaled; zoom is applied once in the canvas) ---
+// --- Pseudo-Gantt bar visuals ---
 export const BAR_INSET_Y = 6              // leaf bar top/bottom inset within its row
 export const BAR_RADIUS = 3
 export const BAR_BASE_OPACITY = 0.9

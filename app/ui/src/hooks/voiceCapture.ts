@@ -76,9 +76,6 @@ export interface CaptureCallbacks {
   /** Called once when the recording ends without stop(): the microphone went away, or
    *  the recorder failed. stop() still gives the audio up to then. */
   onEnded?: () => void
-  /** Reserved seam for a future silence auto-stop layer (an AnalyserNode RMS
-   *  watcher would call the session's own stop()). Unused in v1. */
-  onAutoStop?: (blob: Blob | null) => void
 }
 
 export interface PcmCaptureSink {

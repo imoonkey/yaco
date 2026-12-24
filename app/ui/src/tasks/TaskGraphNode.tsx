@@ -83,7 +83,7 @@ function getNodeFillOpacity(node: LayoutNode, highlight: HighlightModel, worktre
   return 1
 }
 
-export function TaskGraphNode({ node, task, group, highlight, isSelected, isSearchMatch, isLinkedToActiveSession, isAttentionBlocked, isAttentionDone, isCollapsed, depCount, scale, onClick, onOpen, onToggleCollapse, onPointerEnter, onPointerLeave }: {
+export function TaskGraphNode({ node, task, group, highlight, isSelected, isSearchMatch, isLinkedToActiveSession, isAttentionBlocked, isAttentionDone, isCollapsed, depCount, onClick, onOpen, onToggleCollapse, onPointerEnter, onPointerLeave }: {
   node: LayoutNode
   task: TaskGraphTask
   group?: LayoutGroup
@@ -98,7 +98,6 @@ export function TaskGraphNode({ node, task, group, highlight, isSelected, isSear
   isAttentionDone: boolean
   isCollapsed: boolean
   depCount: number
-  scale: number
   onClick: (id: string) => void
   onOpen: (id: string) => void
   onToggleCollapse: (id: string) => void
@@ -108,7 +107,6 @@ export function TaskGraphNode({ node, task, group, highlight, isSelected, isSear
   // A task linked to the active terminal session stays fully readable even when an
   // unrelated selection would otherwise dim it — the link is an independent signal.
   const opacity = isLinkedToActiveSession ? 1 : getNodeOpacity(node, highlight)
-  const showLabels = scale >= 0.45
 
   const strokeColor = isSearchMatch ? 'var(--sol-violet)' : isSelected ? 'var(--sol-accent)' : 'var(--sol-border)'
   const strokeW = isSearchMatch || isSelected ? 1.5 : 1
@@ -192,8 +190,7 @@ export function TaskGraphNode({ node, task, group, highlight, isSelected, isSear
           height={NODE_HEIGHT - 12}
           rx={1.25}
           fill={getWorktreeColor(task.worktree)}
-          opacity={showLabels ? 0.7 : 0}
-          style={{ transition: 'opacity 150ms ease-out' }}
+          opacity={0.7}
         />
       )}
 
@@ -216,8 +213,6 @@ export function TaskGraphNode({ node, task, group, highlight, isSelected, isSear
         <g
           data-attention={isAttentionBlocked ? 'blocked' : 'done'}
           aria-label={isAttentionBlocked ? 'Task blocked — needs you' : 'Task done'}
-          opacity={showLabels ? 1 : 0}
-          style={{ transition: 'opacity 150ms ease-out' }}
         >
           <circle
             cx={node.x + node.width - 7}
@@ -309,9 +304,9 @@ export function TaskGraphNode({ node, task, group, highlight, isSelected, isSear
           fontSize={ESTIMATE_FONT_SIZE}
           fontWeight={600}
           fill={'var(--sol-muted)'}
-          opacity={showLabels ? 0.7 : 0}
+          opacity={0.7}
           letterSpacing="0.03em"
-          style={{ transition: 'opacity 150ms ease-out', textTransform: 'uppercase' }}
+          style={{ textTransform: 'uppercase' }}
         >
           {task.estimate}
         </text>
@@ -334,9 +329,7 @@ export function TaskGraphNode({ node, task, group, highlight, isSelected, isSear
         fontSize={TITLE_FONT_SIZE}
         fontWeight={400}
         fill={'var(--sol-text-dark)'}
-        opacity={showLabels ? 1 : 0}
         letterSpacing="-0.01em"
-        style={{ transition: 'opacity 150ms ease-out' }}
         clipPath={`url(#clip-${node.id})`}
       >
         {task.title}
@@ -351,8 +344,7 @@ export function TaskGraphNode({ node, task, group, highlight, isSelected, isSear
           fontWeight={400}
           textAnchor="end"
           fill={'var(--sol-muted)'}
-          opacity={showLabels ? 0.85 : 0}
-          style={{ transition: 'opacity 150ms ease-out' }}
+          opacity={0.85}
         >
           {progressText}
         </text>
@@ -366,8 +358,7 @@ export function TaskGraphNode({ node, task, group, highlight, isSelected, isSear
           fontWeight={400}
           textAnchor="end"
           fill={'var(--sol-muted)'}
-          opacity={showLabels ? 0.75 : 0}
-          style={{ transition: 'opacity 150ms ease-out' }}
+          opacity={0.75}
         >
           {depCount}
         </text>
@@ -376,7 +367,7 @@ export function TaskGraphNode({ node, task, group, highlight, isSelected, isSear
       {/* Metadata rail — id / agent / priority / workset badges, width-driven.
           Every badge shares identical geometry and monospace text; only color differs. */}
       {rail.map(item => (
-        <g key={item.key} opacity={showLabels ? 1 : 0} style={{ transition: 'opacity 150ms ease-out' }}>
+        <g key={item.key}>
           <rect
             x={item.x}
             y={node.y + NODE_HEIGHT / 2 - 9}

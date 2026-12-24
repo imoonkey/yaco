@@ -3,7 +3,7 @@
 // -> See: doc/main/app/ui/chat-view.md
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CornerDownLeft } from 'lucide-react'
-import { ApiError } from '../lib/apiError'
+import { ApiError, errorText } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
 import type { AgentSession, SessionStatus } from '../types'
 import { Composer } from './Composer'
@@ -33,7 +33,6 @@ const ACCEPTS_TEXT = new Set<SessionStatus>(['processing', 'idle'])
 /** Unique over reloads too, because sent messages outlive them. */
 let nextId = Date.now()
 
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 export interface ChatViewProps {
   session: AgentSession

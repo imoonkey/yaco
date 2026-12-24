@@ -52,7 +52,7 @@ export function PanelFrame({ chrome, title, useHeader, slot, panelId, children }
 
   const collapsed = slot?.collapsed ?? false
   return (
-    <div className={slot?.containerClassName ?? 'flex flex-col h-full min-h-0'} style={slot?.containerStyle}>
+    <div className={slot?.containerClassName ?? 'flex flex-col h-full min-h-0'}>
       <FramedHeader
         title={title}
         useHeader={useHeader ?? EMPTY_HEADER}
@@ -61,7 +61,7 @@ export function PanelFrame({ chrome, title, useHeader, slot, panelId, children }
         panelId={panelId}
       />
       {!collapsed && (
-        <div className={slot?.bodyClassName ?? 'flex-1 min-h-0 overflow-auto'} style={slot?.bodyStyle}>
+        <div className={slot?.bodyClassName ?? 'flex-1 min-h-0 overflow-auto'}>
           {children}
         </div>
       )}

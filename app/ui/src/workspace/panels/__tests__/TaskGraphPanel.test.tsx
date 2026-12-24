@@ -4,7 +4,7 @@
 // container chrome (unframed — no shared section header), the task-surface focus
 // handler (onMouseDown → setFocusTarget), and the exact prop wiring into the lazy
 // TaskScreen (projectName / activeSession / liveSessionHandles / openFile /
-// openTerminalForSession + onClose + tasks-file open derived from openFile).
+// openTerminalForSession + tasks-file open derived from openFile).
 //
 // Helpers are uniquely prefixed (TaskGraphPanel*) so this file never collides with
 // the other six panels that share panels/__tests__/.
@@ -28,7 +28,6 @@ import {
 // the wiring without loading the real task graph / SSE / network.
 type TaskScreenProps = {
   projectName: string
-  onClose?: () => void
   onOpenTasksFile?: () => void
   onOpenFile?: (path: string) => void
   activeSession?: string | null
@@ -52,7 +51,6 @@ vi.mock('../../../tasks/TaskScreen', () => ({
 const taskGraphPanelOpenFile = vi.fn<(path: string) => void>()
 const taskGraphPanelOpenTerminal = vi.fn<(handle: string) => void>()
 const taskGraphPanelSetFocusTarget = vi.fn<(target: string) => void>()
-const taskGraphPanelCloseTasks = vi.fn<() => void>()
 const taskGraphPanelLiveHandles = new Set(['handle-live'])
 
 const taskGraphPanelAttentionTaskIds = { blocked: new Set(['T2']), done: new Set(['T7']) }
@@ -74,7 +72,6 @@ const taskGraphPanelCommands = {
   openFile: taskGraphPanelOpenFile,
   clickSession: taskGraphPanelOpenTerminal,
   setFocusTarget: taskGraphPanelSetFocusTarget,
-  closeTasks: taskGraphPanelCloseTasks,
 } as unknown as WorkspaceCommands
 
 function renderTaskGraphPanel(ui: ReactNode) {
@@ -97,7 +94,6 @@ afterEach(() => {
   taskGraphPanelOpenFile.mockReset()
   taskGraphPanelOpenTerminal.mockReset()
   taskGraphPanelSetFocusTarget.mockReset()
-  taskGraphPanelCloseTasks.mockReset()
 })
 beforeEach(() => {
   taskGraphPanelCapturedProps = null
@@ -149,15 +145,6 @@ describe('TaskGraphPanel — prop wiring into the lazy TaskScreen', () => {
 
     taskGraphPanelCapturedProps?.onOpenTerminal?.('handle-live')
     expect(taskGraphPanelOpenTerminal).toHaveBeenCalledWith('handle-live')
-  })
-
-  it('passes onClose wired to closeTasks (returns the main region to the editor)', async () => {
-    renderTaskGraphPanel(<TaskGraphPanel />)
-    await screen.findByTestId('task-graph-panel-screen')
-
-    expect(typeof taskGraphPanelCapturedProps?.onClose).toBe('function')
-    taskGraphPanelCapturedProps?.onClose?.()
-    expect(taskGraphPanelCloseTasks).toHaveBeenCalledTimes(1)
   })
 
   it('derives onOpenTasksFile as openFile(TASKS_FILE_PATH)', async () => {

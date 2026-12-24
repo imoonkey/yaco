@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { fetchSessionFiles, fileExists } from '../hooks/useApi'
 import { useWorkspaceCommands, useWorkspaceEnv } from '../workspace/context'
 import { candidates, checkoutOf, matches, type ChatPlace, type FileRef } from './filePaths'
+import { errorText } from '../lib/apiError'
 
 export interface ChatFiles {
   /** Of the session, while its checkout is the open one: the editor shows no other. */
@@ -50,7 +51,7 @@ export function useChatFiles(handle: string, sessionPath: string | undefined): C
       if (unsure) toast(`Opened ${inRoot(path)}. The agent can mean another ${file.name}.`)
       if (file.line === undefined) now.current.commands.openFile(inRoot(path))
       else now.current.commands.openFileAtLine(inRoot(path), file.line)
-    }, (e: unknown) => { toast.error(`Cannot open ${file.name}: ${e instanceof Error ? e.message : String(e)}`) })
+    }, (e: unknown) => { toast.error(`Cannot open ${file.name}: ${errorText(e)}`) })
   }, [handle])
 
   return { place, open }

@@ -15,23 +15,10 @@
 //   - a working group (tabs node) sizes like any split child — uniform, with no
 //     special empty-editor rule.
 import { getPanelMeta } from './panelMeta'
-import { DEFAULT_MIN_SIZE } from './panelLayoutModel'
+import { minForChild } from './panelLayoutModel'
 import type { PanelId } from './context'
 import type { LayoutNode, SplitNode, SplitChild, SplitAxis } from '../hooks/workspaceTypes'
 import type { CSSProperties } from 'react'
-
-// Resize handle thickness, mirroring ResizeHandle.tsx (V/H are both 3px).
-export const HANDLE_PX = 3
-
-/** Min basis (px) of a node along the split axis: the registry min for a leaf,
- *  the DEFAULT_MIN_SIZE fallback for splits/tabs and unregistered panels. */
-export function minBasisPx(node: LayoutNode, axis: SplitAxis): number {
-  const fallback = axis === 'row' ? DEFAULT_MIN_SIZE.width : DEFAULT_MIN_SIZE.height
-  if (node.kind !== 'leaf') return fallback
-  const min = getPanelMeta(node.panel)?.minSize
-  if (!min) return fallback
-  return axis === 'row' ? min.width : min.height
-}
 
 /** A collapsed framed leaf renders header-only, so it drops out of split sizing.
  *  Only framed panels expose the collapse toggle, so the chrome check keeps an
@@ -110,7 +97,7 @@ export function planSplitChildren(canonical: SplitNode): SplitItem[] {
       }
       const basis = typeof child.basis === 'number' && Number.isFinite(child.basis)
         ? child.basis
-        : minBasisPx(child.node, axis)
+        : minForChild(child.node, axis)
       return { child, collapsed: false, sizing: { flexGrow: 0, flexShrink: 0, flexBasis: basis } }
     })
 }

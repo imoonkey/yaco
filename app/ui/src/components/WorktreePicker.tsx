@@ -21,9 +21,9 @@
 //     indicator row stays above the list while open, so its region/chevron is always a
 //     non-select close path — the only one in search mode, where the header has no toggle.
 //
-// Inline rendering needs no `position:fixed` anchor, no `autoFocusRef`/`restoreFocus`: the
-// list lives in the panel flow, and closing it never restores focus to the header button,
-// so the P2d stray-Enter-reopen regression cannot occur.
+// Inline rendering needs no `position:fixed` anchor and no `DialogShell`: the list lives in
+// the panel flow, and closing it never restores focus to the header button, so a stray
+// Enter cannot open it again.
 import { Bot, GitBranch, Check, ChevronDown, X } from 'lucide-react'
 import type { AgentSession } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'

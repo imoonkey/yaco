@@ -32,7 +32,7 @@
 //
 // `normalizeDesktopTree` and `normalizeLayout` are idempotent.
 import { getPanelMeta } from './panelMeta'
-import type { PanelId, SplitSide, PanelPlacement } from './context'
+import type { PanelId, SplitSide } from './context'
 import type { MobileDock } from './panelMeta'
 import type {
   LayoutNode, LeafNode, SplitChild, SplitNode, TabsNode, GroupTab, EditorGroupTab, TerminalGroupTab, EditorView,
@@ -159,7 +159,7 @@ export function defaultWorkspacePanelLayout(): WorkspacePanelLayout {
 // --- Tree walks (group + tab helpers) ---------------------------------------
 
 /** Visit every group (tabs) node in document order. */
-function eachGroup(node: LayoutNode, cb: (group: TabsNode) => void): void {
+export function eachGroup(node: LayoutNode, cb: (group: TabsNode) => void): void {
   if (node.kind === 'tabs') cb(node)
   else if (node.kind === 'split') for (const c of node.children) eachGroup(c.node, cb)
 }
@@ -175,7 +175,7 @@ export function collectIds(node: LayoutNode, out: Set<string> = new Set()): Set<
 }
 
 /** Lowest free `${kind}:${n}` (n >= start) not already used. Deterministic. */
-function freshId(used: ReadonlySet<string>, kind: string, start = 1): string {
+export function freshId(used: ReadonlySet<string>, kind: string, start = 1): string {
   let n = start
   while (used.has(`${kind}:${n}`)) n++
   return `${kind}:${n}`
@@ -369,7 +369,7 @@ type ChildDraft = {
   hidden: boolean
 }
 
-function asRecord(value: unknown): Record<string, unknown> {
+export function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
 }
 
@@ -378,7 +378,8 @@ function idOf(raw: unknown, ctx: NormCtx, kind: string): string {
   return typeof raw === 'string' && raw.length > 0 ? raw : ctx.nextId(kind)
 }
 
-function minForChild(node: LayoutNode, axis: SplitAxis): number {
+/** The min size of a panel along the axis, or DEFAULT_MIN_SIZE for a node without one. */
+export function minForChild(node: LayoutNode, axis: SplitAxis): number {
   const fallback = axis === 'row' ? DEFAULT_MIN_SIZE.width : DEFAULT_MIN_SIZE.height
   if (node.kind !== 'leaf') return fallback
   const min = getPanelMeta(node.panel)?.minSize
@@ -386,7 +387,8 @@ function minForChild(node: LayoutNode, axis: SplitAxis): number {
   return axis === 'row' ? min.width : min.height
 }
 
-const SPLIT_HANDLE_PX = 3
+/** Thickness of a resize handle, as in ResizeHandle.tsx. */
+export const SPLIT_HANDLE_PX = 3
 
 function visibleChildren(children: SplitChild[]): SplitChild[] {
   return children.filter((c) => c.hidden !== true)
@@ -1004,29 +1006,6 @@ function withSidebarHidden(
   return flipped.map((c, i) => (i === center ? { ...c, node: scaleNodeAlongAxis(c.node, 'row', fromW, toW) } : c))
 }
 
-/** Flip `hidden` on the left sidebar (the root child before the center) or the right
- *  sidebar (the root child after it). Anchoring on the center keeps the toggle
- *  targeting the real column after panels move. `rootBasis` (live root width) opts
- *  the center interior into proportional rescaling — see `withSidebarHidden`. */
-function toggleRootEdge(
-  layout: WorkspacePanelLayout, side: 'dock' | 'activity', rootBasis?: number,
-): WorkspacePanelLayout {
-  const root = layout.desktop
-  if (root.kind !== 'split') return layout
-  const center = centerChildIndex(root.children)
-  if (center === -1) return layout
-  const target = side === 'dock' ? center - 1 : center + 1
-  if (target < 0 || target >= root.children.length) return layout
-  const children = withSidebarHidden(root, center, target, root.children[target].hidden !== true, rootBasis)
-  return withDesktop(layout, { ...root, children })
-}
-
-export const toggleDock = (layout: WorkspacePanelLayout, rootBasis?: number): WorkspacePanelLayout =>
-  toggleRootEdge(layout, 'dock', rootBasis)
-
-export const toggleActivity = (layout: WorkspacePanelLayout, rootBasis?: number): WorkspacePanelLayout =>
-  toggleRootEdge(layout, 'activity', rootBasis)
-
 /** Whether each sidebar is currently VISIBLE — present in the root row AND not
  *  hidden. The DnD-aware inverse of the flat `showSidebar`/`showRightPanel` mirror:
  *  an auto-emptied sidebar is absent → false; a toggled one is present+hidden →
@@ -1077,10 +1056,9 @@ export function setActiveDock(layout: WorkspacePanelLayout, dock: MobileDock): W
   return { ...layout, mobile: { activeDock: dock } }
 }
 
-// --- Move / split (dock panels) ---------------------------------------------
+// --- Dock leaves ------------------------------------------------------------
 
-/** Visible standalone leaf panels in left-to-right document order — the dock
- *  panels a `splitPanel`/`movePanel` split can target. */
+/** Visible standalone leaf panels in left-to-right document order. */
 export function leafPanelsInOrder(node: LayoutNode, out: PanelId[] = []): PanelId[] {
   if (node.kind === 'leaf') out.push(node.panel)
   else if (node.kind === 'split') {
@@ -1091,33 +1069,10 @@ export function leafPanelsInOrder(node: LayoutNode, out: PanelId[] = []): PanelI
   return out
 }
 
-function hasLeafPanel(node: LayoutNode, panel: PanelId): boolean {
+export function hasLeafPanel(node: LayoutNode, panel: PanelId): boolean {
   if (node.kind === 'leaf') return node.panel === panel
   if (node.kind === 'split') return node.children.some((c) => hasLeafPanel(c.node, panel))
   return false
-}
-
-function hasSplitNode(node: LayoutNode, splitId: string): boolean {
-  if (node.kind !== 'split') return false
-  return node.id === splitId || node.children.some((c) => hasSplitNode(c.node, splitId))
-}
-
-type DetachResult = { tree: LayoutNode | null; leaf: LeafNode | null }
-
-/** Remove the dock `panel`'s leaf wherever it lives. */
-function detachPanel(node: LayoutNode, panel: PanelId): DetachResult {
-  if (node.kind === 'leaf') {
-    return node.panel === panel ? { tree: null, leaf: node } : { tree: node, leaf: null }
-  }
-  if (node.kind === 'tabs') return { tree: node, leaf: null }
-  const children: SplitChild[] = []
-  let removed: LeafNode | null = null
-  for (const c of node.children) {
-    const res = detachPanel(c.node, panel)
-    if (res.leaf) removed = res.leaf
-    if (res.tree) children.push({ ...c, node: res.tree })
-  }
-  return { tree: children.length > 0 ? { ...node, children } : null, leaf: removed }
 }
 
 function replaceLeaf(
@@ -1131,78 +1086,6 @@ function replaceLeaf(
 }
 
 export const DEFAULT_SPLIT_BASIS: { row: number; col: number } = { row: 240, col: 180 }
-
-/** Place dock `panel` beside `target`'s leaf inside a new split. */
-export function splitPanel(
-  layout: WorkspacePanelLayout, target: PanelId, panel: PanelId, side: SplitSide, splitId?: string,
-): WorkspacePanelLayout {
-  if (panel === target || !hasLeafPanel(layout.desktop, target)) return layout
-  const { tree, leaf: removed } = detachPanel(layout.desktop, panel)
-  const detached = tree ?? layout.desktop
-  const axis: SplitAxis = side === 'left' || side === 'right' ? 'row' : 'col'
-  const before = side === 'left' || side === 'above'
-  const inserted: SplitChild = { basis: DEFAULT_SPLIT_BASIS[axis], node: removed ?? leaf(panel) }
-  const desktop = replaceLeaf(detached, target, (targetLeaf) => {
-    const kept: SplitChild = { grow: true, node: targetLeaf }
-    return {
-      kind: 'split',
-      id: splitId ?? `split:${panel}`,
-      axis,
-      children: before ? [inserted, kept] : [kept, inserted],
-    }
-  })
-  return withDesktop(layout, desktop)
-}
-
-/** A dock panel's home in the default tree, used by `movePanel(_, default)`.
- *  The dock panels split beside a sibling inside their column; `sessions` is the
- *  lone right column, so its home is a standalone grow-free root child grafted
- *  after the working area (the renderer landmarks it "Activity panel"). */
-type DefaultHome =
-  | { kind: 'split'; target: PanelId; side: SplitSide; columnId?: string }
-  | { kind: 'rightColumn'; basis: number }
-
-const DEFAULT_PLACEMENT: Partial<Record<PanelId, DefaultHome>> = {
-  projects: { kind: 'split', target: 'files', side: 'above', columnId: 'dock' },
-  files: { kind: 'split', target: 'changes', side: 'above', columnId: 'dock' },
-  changes: { kind: 'split', target: 'files', side: 'below', columnId: 'dock' },
-  sessions: { kind: 'rightColumn', basis: 280 },
-}
-
-/** Re-attach `panel`'s leaf as the last root child (the right activity column),
- *  detaching it from its current home first. Recreates the canonical right column
- *  when a panel is returned to its default placement. */
-function graftAsRightColumn(
-  layout: WorkspacePanelLayout, panel: PanelId, basis: number,
-): WorkspacePanelLayout {
-  const { tree, leaf: removed } = detachPanel(layout.desktop, panel)
-  const base = tree ?? layout.desktop
-  const inserted: SplitChild = { basis, node: removed ?? leaf(panel) }
-  if (base.kind !== 'split') {
-    return withDesktop(layout, { kind: 'split', id: 'root', axis: 'row', children: [{ node: base }, inserted] })
-  }
-  return withDesktop(layout, { ...base, children: [...base.children, inserted] })
-}
-
-/** Relocate a dock `panel`: split beside a target, or return to its default home.
- *  A `tabs` placement is a no-op (no dock panel lives in a working group). */
-export function movePanel(
-  layout: WorkspacePanelLayout, panel: PanelId, placement: PanelPlacement,
-): WorkspacePanelLayout {
-  switch (placement.kind) {
-    case 'split':
-      return splitPanel(layout, placement.target, panel, placement.side)
-    case 'tabs':
-      return layout
-    case 'default': {
-      const home = DEFAULT_PLACEMENT[panel]
-      if (!home) return layout
-      if (home.kind === 'rightColumn') return graftAsRightColumn(layout, panel, home.basis)
-      const id = home.columnId && !hasSplitNode(layout.desktop, home.columnId) ? home.columnId : undefined
-      return splitPanel(layout, home.target, panel, home.side, id)
-    }
-  }
-}
 
 /** Reset the arrangement to defaults, preserving panel-local state. */
 export function resetLayout(layout?: WorkspacePanelLayout): WorkspacePanelLayout {
@@ -1442,7 +1325,7 @@ export function moveLeafToEdge(
 // intermediate empty/single-child shape is repaired and the region invariants hold.
 
 /** The group (tabs) node `id`, or null. */
-function findGroup(tree: LayoutNode, id: string): TabsNode | null {
+export function findGroup(tree: LayoutNode, id: string): TabsNode | null {
   let hit: TabsNode | null = null
   eachGroup(tree, (g) => { if (!hit && g.id === id) hit = g })
   return hit

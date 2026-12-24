@@ -13,7 +13,7 @@ const TERM: VoiceTargetContext = { surface: 'terminal', sessionName: 's1' }
 function startRecording(target: VoiceTargetContext = TARGET): { state: VoiceReducerState; runId: number } {
   const runId = 1
   let state = voiceReducer(INITIAL_STATE, { type: 'START_RECORD', target, runId })
-  state = voiceReducer(state, { type: 'PERMISSION_GRANTED', startedAt: 1000, runId })
+  state = voiceReducer(state, { type: 'PERMISSION_GRANTED', runId })
   return { state, runId }
 }
 

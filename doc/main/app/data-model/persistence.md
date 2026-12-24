@@ -213,7 +213,7 @@ The flush serializes **every** live worktree bucket (not just the active one), o
 
 ### In-Memory Only (not persisted)
 
-- Diff cache: per-path cached diff content
+- Diff of the open path: one for each editor tab body
 - File tree client cache: per-project `FileNode[]`
 - Clean file states: files with `status: 'clean'` are re-fetched from server on mount
 
@@ -252,6 +252,6 @@ State is split between server files (shared across devices via REST + SSE) and `
 | `attention`        | live part of the `AttentionSnapshot`, no Recent rows | engine projected a new state (push; handled directly so it reaches hidden tabs) |
 | `refresh`          | channel name            | lightweight re-fetch signal (sessions/filetree/git/…) |
 | `refresh:scoped`   | channel and scopes      | the same, for the projects that it names |
-| `ui-state:changed` | none                    | server-side ui-state mutation (ack/clear/pin) — other devices re-fetch |
+| `ui-state:changed` | none                    | server-side ui-state mutation (ack/clear/pin) — all clients re-fetch |
 
 Hooks: `useAttention` (cold `GET /attention/feed?limit=0` + live `attention` SSE; hidden-safe interrupts; ack/clear), `usePinnedSessions` (per-project optimistic writes, version-tracked refetch protects in-flight edits from stale GET clobber).

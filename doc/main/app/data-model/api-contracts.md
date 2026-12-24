@@ -20,16 +20,20 @@ Request/response contracts and refresh semantics for the workflow API.
 
 The server pushes these event types on the `/api/notifications/stream` SSE connection:
 
-### `notification` event
+### `attention` event
 
-Fired when a new progress entry is detected by the file watcher.
+The live part of the projected attention snapshot changed, or the first page of Recent did. The data is the body of `GET /api/attention/feed?limit=0`, thus without Recent rows. The client handles it also in a hidden tab.
 
 ```
-event: notification
-data: {"id":"...","title":"...","message":"..."}
+event: attention
+data: {"needsYou":[...],"ready":[...],"recent":[],"global":{...},...}
 ```
 
-Triggers: browser Notification API (if granted + tab hidden).
+-> See: [../ui/notifications.md](../ui/notifications.md#sse-delivery--notifyts)
+
+### `ui-state:changed` event
+
+A client changed the shared UI state (an ack, a clear, a dismiss or a pin). Each client gets the event, also the one that made the change. There is no data: the client reads the state again.
 
 ### `refresh` event
 
@@ -102,6 +106,7 @@ Each frontend hook has a safety-net polling interval in case SSE disconnects:
 | `useSessions()` / `useSessionCounts()` | 30s | `sessions` |
 | `useFileTree()` | 60s | `filetree` |
 | `useGitStatus()` | 30s | `git` |
+| `useFileState()` (open files) | 60s, not in a hidden document | `filetree` |
 | `useTaskGraph()` / `useTaskData()` | 60s | `tasks` |
 | `useChatTranscript()` | 1s busy, 4s idle | event `chat` |
 
