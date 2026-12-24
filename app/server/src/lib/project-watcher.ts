@@ -311,6 +311,11 @@ async function awaitWatcherReady(watcher: TreeWatcher): Promise<void> {
   clearTimeout(timer)
 }
 
+/** False also for a watcher whose root was replaced or got no watch. */
+function isWatched(path: string): boolean {
+  return projectWatchers.get(path)?.isCurrent() ?? armGeneration.has(path)
+}
+
 /** Start a pruned recursive watcher for a single project (idempotent per path).
  *  Lets a project registered at runtime get live file-tree/git SSE without a
  *  server restart. The project's gitignore is loaded BEFORE the watcher is
@@ -319,8 +324,9 @@ async function awaitWatcherReady(watcher: TreeWatcher): Promise<void> {
  *  after the initial scan completes, so callers can rely on later writes firing. */
 export async function watchProject(project: Project): Promise<void> {
   const path = project.path
-  if (projectWatchers.get(path)?.isCurrent() === false) unwatchProject(path)
-  if (projectWatchers.has(path) || armGeneration.has(path) || !existsSync(path)) return
+  if (isWatched(path)) return
+  closeWatcher(path)
+  if (!existsSync(path)) return
   const gen = ++armSeq
   armGeneration.set(path, gen)
 
@@ -383,12 +389,12 @@ export async function watchProject(project: Project): Promise<void> {
 }
 
 /** Watch a checkout that a page can already show: a change from before the watch gave no
- *  signal, so the page reads once more. */
+ *  signal, so the page reads once more. Not when the watch failed: the read of the page
+ *  tries the watch again, and that would never end. */
 async function watchLate(path: string): Promise<void> {
-  if (projectWatchers.get(path)?.isCurrent() === false) unwatchProject(path)
-  if (projectWatchers.has(path) || armGeneration.has(path)) return
+  if (isWatched(path)) return
   await watchProject({ name: path, path })
-  if (!projectWatchers.has(path)) return
+  if (!isWatched(path)) return
   await emitFrom(path, 'filetree')
   await emitFrom(path, 'git')
 }
@@ -439,8 +445,7 @@ export function __watchedWorktreesForTests(): string[] {
   return [...watchedWorktrees]
 }
 
-/** Stop watching a single project (e.g. when it is removed from the registry). */
-export function unwatchProject(path: string): void {
+function closeWatcher(path: string): void {
   armGeneration.delete(path) // abort an in-flight arm
   const watcher = projectWatchers.get(path)
   if (watcher) {
@@ -449,6 +454,11 @@ export function unwatchProject(path: string): void {
   }
   projectIgnores.delete(path)
   gitHomes.delete(path)
+}
+
+/** Stop watching a single project (e.g. when it is removed from the registry). */
+export function unwatchProject(path: string): void {
+  closeWatcher(path)
   worktreeScopes.delete(path)
 }
 

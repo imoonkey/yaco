@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdirSync, renameSync, rmSync, writeFileSync } from 'fs'
+import { chmodSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { mkdtemp } from 'fs/promises'
 import { tmpdir } from 'os'
 import { isAbsolute, join, relative, sep } from 'path'
@@ -363,6 +363,33 @@ describe('the scope of a signal', () => {
     const path = join(root, 'c')
     mock.signals = []
     await ensureWorktreeWatched(path, { project: 'p', worktree: path })
+    await ensureWorktreeWatched(path, { project: 'p', worktree: path })
+    expect(mock.signals.map(s => s.channel)).toEqual(['filetree', 'git'])
+  })
+
+  it('keeps the worktree of the page when the folder is made again', async () => {
+    const path = join(root, 'c')
+    const scope = { project: 'a', worktree: path }
+    await startProjectWatchers(mock.projects)
+    await ensureWorktreeWatched(path, scope)
+    rmSync(path, { recursive: true })
+    mkdirSync(path)
+    mock.signals = []
+    await ensureWorktreeWatched(path, scope)
+    expect(mock.signals).toContainEqual({ channel: 'filetree', scopes: [{ project: 'c' }, scope] })
+  })
+
+  // Each refresh makes the page send a request, and each request tries the watch again.
+  it.runIf(process.platform === 'linux' && process.getuid?.() !== 0)('sends no refresh for a worktree that gets no watch', async () => {
+    const path = join(root, 'c')
+    chmodSync(path, 0o000)
+    try {
+      mock.signals = []
+      await ensureWorktreeWatched(path, { project: 'p', worktree: path })
+      expect(mock.signals).toEqual([])
+    } finally {
+      chmodSync(path, 0o755)
+    }
     await ensureWorktreeWatched(path, { project: 'p', worktree: path })
     expect(mock.signals.map(s => s.channel)).toEqual(['filetree', 'git'])
   })
