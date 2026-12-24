@@ -15,8 +15,8 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import {
-  appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync,
-  statSync, utimesSync, writeFileSync, writeSync,
+  appendFileSync, chmodSync, closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync,
+  renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -337,6 +337,25 @@ describe("planMove + applyPlan — exact mode", () => {
     expect(body).not.toContain(`[projects."${fix.oldPath}"]`);
     // Unrelated entry preserved
     expect(body).toContain(`[projects."${join(fix.root, "other")}"]`);
+  });
+
+  it("keeps the mode and the symlink of ~/.codex/config.toml", () => {
+    const fix = tmpFixture();
+    process.env["YACO_HOME"] = fix.yacoHome;
+    const cfg = stageCodexConfig(fix, [fix.oldPath]);
+    const target = join(fix.root, "dotfiles-config.toml");
+    renameSync(cfg, target);
+    chmodSync(target, 0o600);
+    symlinkSync(target, cfg);
+
+    applyPlan(planMove({
+      oldPath: fix.oldPath, newPath: fix.newPath, mode: "exact",
+      providerHomeOverrides: homes(fix),
+    }));
+
+    expect(lstatSync(cfg).isSymbolicLink()).toBe(true);
+    expect(readFileSync(target, "utf-8")).toContain(`[projects."${fix.newPath}"]`);
+    expect(statSync(target).mode & 0o777).toBe(0o600);
   });
 });
 
