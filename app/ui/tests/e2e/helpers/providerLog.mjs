@@ -62,6 +62,17 @@ export const RECORDS = {
     },
     compacted: (n) => [{ ...claudeRecord(n, 'user', ''), type: 'system', message: undefined, subtype: 'compact_boundary', content: 'Conversation compacted', isMeta: false }],
     interrupted: (n) => [claudeRecord(n, 'user', [{ type: 'text', text: '[Request interrupted by user]' }])],
+    subagentStart: (n, { id, name }) => [
+      claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Agent', input: { description: name, prompt: `Do ${name}`, subagent_type: 'Explore' } }]),
+      {
+        ...claudeRecord(n, 'user', [{ type: 'tool_result', tool_use_id: `toolu_${n}`, content: [{ type: 'text', text: 'Async agent launched successfully.' }] }]),
+        toolUseResult: { isAsync: true, status: 'async_launched', agentId: id, description: name, prompt: `Do ${name}` },
+      },
+    ],
+    subagentEnd: (n, { id, name, start, failed }) => [claudeRecord(n, 'user', [
+      '<task-notification>', `<task-id>${id}</task-id>`, `<tool-use-id>toolu_${start}</tool-use-id>`, `<status>${failed ? 'failed' : 'completed'}</status>`,
+      `<summary>Agent "${name}" ${failed ? 'failed: limit' : 'finished'}</summary>`, '<result>The result text</result>', '<usage><duration_ms>65000</duration_ms></usage>', '</task-notification>',
+    ].join('\n'))],
   },
   codex: {
     userWithImages: (n, text, paths) => [codexItem(n, { type: 'UserMessage', client_id: `c-${n}`, content: [
@@ -105,6 +116,8 @@ export const RECORDS = {
     ],
     compacted: (n, used, window) => [codexTokens(n, used, window), codexItem(n, { type: 'ContextCompaction' })],
     interrupted: (n) => [codexEvent(n, { type: 'turn_aborted', turn_id: `turn-${n}`, reason: 'interrupted' })],
+    subagentStart: (n, { id, name }) => [codexItem(n, { type: 'SubAgentActivity', kind: 'started', agent_thread_id: id, agent_path: `/root/${name}` })],
+    subagentEnd: (n, { id, name, failed }) => [codexItem(n, { type: 'SubAgentActivity', kind: failed ? 'interrupted' : 'completed', agent_thread_id: id, agent_path: `/root/${name}` })],
   },
 }
 

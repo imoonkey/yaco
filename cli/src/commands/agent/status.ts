@@ -11,7 +11,7 @@ import { readContextLeft } from "../../lib/core/agent/providers/context-left.ts"
 import { getProvider, hasProvider, listProviders } from "../../lib/core/agent/providers/index.ts";
 import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
 import { readState, updateState, isStale, deleteSession, hasEnded, cleanupOrphans, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
-import { isResolvedSessionId, validateName, setStatus, PENDING_SESSION_ID, type SessionState, type RuntimeSessionState } from "../../lib/core/agent/model.ts";
+import { clampNotice, isResolvedSessionId, validateName, setStatus, PENDING_SESSION_ID, type SessionState, type RuntimeSessionState } from "../../lib/core/agent/model.ts";
 import { resolveProjectForPath, toSessionRow, type AgentSessionRow, type ProjectRef } from "../../lib/core/agent/index.ts";
 import { readProjects, shellSessionsDir } from "../../lib/core/paths/index.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
@@ -303,6 +303,12 @@ async function withContext<T extends object>(shown: T, session: RuntimeSessionSt
   return { ...shown, ...(contextLeft !== undefined && { contextLeft }) };
 }
 
+const ASKS_MAX = 200;
+
+/** What a blocked session waits for, on one line; empty for each other session. */
+const asks = ({ status, blockReason, notice }: Pick<RuntimeSessionState, "blockReason" | "notice"> & { status: string }): string =>
+  status !== "blocked" ? "" : clampNotice([blockReason, notice].filter(Boolean).join(": ") || "see `yaco agent capture`", ASKS_MAX);
+
 /** Render the resolved runtime state as a labeled detail block for text mode.
  *  Text-only enrichment: `project` is derived from `sessionPath` + the registry
  *  here, for display, and never enters the `--json` runtime-state record. */
@@ -311,6 +317,7 @@ export function renderStatus(resolved: WithContext<RuntimeSessionState>): string
   const rows: [string, string | number | undefined][] = [
     ["handle", resolved.handle],
     ["status", resolved.status],
+    ["asks", asks(resolved)],
     ["contextLeft", resolved.contextLeft === undefined ? undefined : `${resolved.contextLeft}%`],
     ["provider", resolved.provider],
     ["pid", resolved.pid > 0 ? resolved.pid : undefined],
@@ -334,7 +341,7 @@ export async function status(name: string, { reconcile = false } = {}): Promise<
   validateName(name);
   const resolved = reconcile ? await reconcileSession(name) : await resolveSession(name);
   if (!resolved) {
-    throw new CliError(ErrCode.NOT_FOUND, `no agent session: ${name}`);
+    throw new CliError(ErrCode.NOT_FOUND, `no live session: ${name}. \`yaco agent history\` lists those that have ended.`);
   }
   return withContext(resolved, resolved);
 }
@@ -438,7 +445,11 @@ export function renderList(rows: WithContext<AgentSessionRow>[], unmanaged: Unma
 
   const width = Math.max(...rows.map(r => r.project.length));
   return [
-    ...rows.map(r => `${r.name.padEnd(30)} ${r.status.padEnd(12)} ${r.contextLeft === undefined ? r.project : `${r.project.padEnd(width)} ${r.contextLeft}% left`}`),
+    ...rows.map((r) => {
+      const context = r.contextLeft === undefined ? "" : `${r.contextLeft}% left`;
+      const details = [context, asks(r)].filter(Boolean).join("  ");
+      return `${r.name.padEnd(30)} ${r.status.padEnd(12)} ${details ? `${r.project.padEnd(width)} ${details}` : r.project}`;
+    }),
     ...unmanaged.map(({ name, project }) => `${name.padEnd(30)} ${"not managed".padEnd(12)} ${project}`),
   ].join("\n");
 }

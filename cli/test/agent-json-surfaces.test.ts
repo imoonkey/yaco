@@ -227,7 +227,7 @@ describe("agent history/summaries data envelopes", () => {
   it.each([
     [["agent", "history", "--bogus", "--json"], "unknown flag"],
     [["agent", "history", "extra", "--json"], "unexpected argument"],
-    [["agent", "history", "--since", "30d", "--json"], "--since requires"],
+    [["agent", "history", "--since", "2026-06-15T00:00:00", "--json"], "--since requires"],
     [["agent", "history", "--limit", "--json"], "--limit requires"],
     [["agent", "history", "--limit", "abc", "--json"], "--limit requires"],
     [["agent", "history", "--limit", "-1", "--json"], "--limit requires"],

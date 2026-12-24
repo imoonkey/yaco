@@ -26,7 +26,7 @@ import { hasTypedInput, suggestedReply, suggestsReplies } from 'yaco-cli/core/ag
 import type { LiveText } from 'yaco-cli/core/agent/live-text'
 import { readLiveTurn, runningToolsDir, type LiveTurn } from 'yaco-cli/core/agent/live'
 import { readPromptView } from 'yaco-cli/core/agent/prompts'
-import { readChatPage, type ChatCursor } from 'yaco-cli/core/agent/transcript'
+import { readChatPage, readSubagentSteps, type ChatCursor } from 'yaco-cli/core/agent/transcript'
 import { WORKTREES_DIR } from 'yaco-cli/core/paths'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -197,6 +197,9 @@ app.get('/:handle/text', async (c) => {
   }
 })
 
+const BAD_CURSOR = 'give at most one of before and after, as a byte offset; large=1 only with before'
+const SUBAGENT_STEPS_MAX = 50
+
 /** The page a chat request asks for: none is the newest, null is a bad request. */
 function parseChatCursor({ before = [], after = [], large = [] }: Record<string, string[]>): ChatCursor | undefined | null {
   const [raw, ...others] = [...before, ...after]
@@ -215,7 +218,7 @@ app.get('/:handle/chat', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
   const cursor = parseChatCursor(c.req.queries())
-  if (cursor === null) return fail(c, 400, 'give at most one of before and after, as a byte offset; large=1 only with before')
+  if (cursor === null) return fail(c, 400, BAD_CURSOR)
   const state = await readSessionState(handle)
   if (!state) return fail(c, 404, `no agent session named "${handle}"`)
   let live: (LiveTurn & { text?: LiveText }) | null = null
@@ -230,6 +233,21 @@ app.get('/:handle/chat', async (c) => {
     if (live) live = { ...live, text: await liveTextOf(state, live.turn) }
   })
   return page.ok ? c.json({ ...page.value, live }) : fail(c, 500, page.message)
+})
+
+/** One page of the log of a subagent. No watch: only a chat that has it open polls it. */
+app.get('/:handle/subagents/:agent/chat', withState, async (c) => {
+  const cursor = parseChatCursor(c.req.queries())
+  if (cursor === null) return fail(c, 400, BAD_CURSOR)
+  const page = await readChatPage(c.var.state, cursor, undefined, c.req.param('agent'))
+  return page.ok ? c.json({ ...page.value, live: null }) : fail(c, page.code === 'NOT_FOUND' ? 404 : 500, page.message)
+})
+
+/** The last step of each `agent`. One that is not known is absent. */
+app.get('/:handle/subagent-steps', withState, async (c) => {
+  const agents = c.req.queries('agent') ?? []
+  if (agents.length > SUBAGENT_STEPS_MAX) return fail(c, 400, `at most ${SUBAGENT_STEPS_MAX} agents`)
+  return c.json(await readSubagentSteps(c.var.state, agents))
 })
 
 /** What a message to the agent can name: its skills and commands, and their tokens. */

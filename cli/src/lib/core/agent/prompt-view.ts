@@ -4,20 +4,20 @@
  *  Pure. The app server shows with it what `yaco agent answer` accepts.
  *  -> See: `doc/main/cli/prompts.md#which-prompt`. */
 
-import type { OpenPrompts, PromptPermission, PromptQuestion, PromptRecord, PromptResult } from "./prompts.ts";
+import type { OpenPrompt, OpenPrompts, PromptPermission, PromptQuestion, PromptRecord, PromptResult } from "./prompts.ts";
 import { questionsOf, QUESTION_TOOLS } from "./prompts.ts";
 import { isUntouched, readDialog, showsQuestions, type Dialog } from "./providers/dialog.ts";
 import { couldShow, permissionOf, readPermission, showsPermission, type PermissionDialog } from "./providers/permission.ts";
 import { responseKeys } from "./providers/question-response.ts";
 
 export interface QuestionMatch {
-  record: PromptRecord;
+  record: OpenPrompt;
   questions: PromptQuestion[];
   dialog: Dialog;
 }
 
 export interface PermissionMatch {
-  record: PromptRecord;
+  record: OpenPrompt;
   permission: PromptPermission;
   dialog: PermissionDialog;
 }
@@ -33,6 +33,8 @@ export interface PromptView {
   /** Where the command runs. */
   cwd?: string;
   agentType?: string;
+  /** The subagent that asks; absent when its id is not known. */
+  agentId?: string;
   answerable: boolean;
   /** Why Chat cannot answer. */
   reason?: string;
@@ -122,6 +124,7 @@ export function viewPrompt(prompts: OpenPrompts, results: PromptResult[], rawScr
     ...(questions ? { questions } : {}),
     ...(permission ? { permission, cwd: record.cwd } : {}),
     ...(record?.agentType ? { agentType: record.agentType } : {}),
+    ...(record?.agentId ? { agentId: record.agentId } : {}),
     answerable: reason === undefined,
     ...(reason ? { reason } : {}),
     ...(note ? { note } : {}),

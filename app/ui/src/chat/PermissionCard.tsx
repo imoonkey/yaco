@@ -2,7 +2,7 @@
 // and Deny. No button takes the focus, and no key is bound to one.
 // -> See: doc/main/app/ui/chat-view.md#permissions
 import type { PromptPermission } from '../types'
-import { OpenTerminal, Reason } from './promptParts'
+import { FromSubagent, OpenTerminal, Reason, type OpenAgent } from './promptParts'
 import { showHidden } from './showHidden'
 import { useReply, type ReplyTarget } from './useReply'
 
@@ -14,9 +14,10 @@ const TITLE: Record<PromptPermission['kind'], string> = {
 
 interface PermissionCardProps extends ReplyTarget {
   permission: PromptPermission
+  onOpenAgent: OpenAgent
 }
 
-export function PermissionCard({ permission, ...target }: PermissionCardProps) {
+export function PermissionCard({ permission, onOpenAgent, ...target }: PermissionCardProps) {
   const { answerable, armed, sending, problem, send } = useReply(target)
   const { agentType, cwd, note } = target.prompt
   const disabled = !armed || sending
@@ -25,7 +26,7 @@ export function PermissionCard({ permission, ...target }: PermissionCardProps) {
     <div role="group" aria-label="Permission request" data-testid="chat-permission" className="chat-blocked chat-question overflow-y-auto overscroll-contain px-3 py-2.5 flex flex-col gap-2">
       <p className="text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>{TITLE[permission.kind]}</p>
       <p className="chat-question-text text-ui-md" style={{ color: 'var(--sol-text)' }}>
-        {agentType && <>From a subagent ({agentType}). </>}In {showHidden(cwd ?? '')}
+        <FromSubagent prompt={target.prompt} onOpen={onOpenAgent} />In {showHidden(cwd ?? '')}
       </p>
       {permission.kind === 'command' && permission.description && (
         <p className="chat-question-text text-ui-md" style={{ color: 'var(--sol-text)' }}>{permission.description}</p>

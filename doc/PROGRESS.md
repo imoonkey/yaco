@@ -6,6 +6,12 @@
 - **Fix:** a close of a shell that had already ended, such as `foo`, could end the tmux session `foo-2`.
 - -> See: [state-contract.md](main/cli/state-contract.md#sessions-of-the-user-pane)
 
+## 2026-12-24: Chat shows the subagents of an agent
+
+- Each subagent of Claude Code and Codex has a row where it was started: name, kind, state, time and, while it works, its last step. A row opens the transcript of the subagent, also of a nested one.
+- A permission request of a subagent leads to its transcript.
+- -> See: [chat-view.md](main/app/ui/chat-view.md#subagents)
+
 ## 2026-12-24: A provider hook costs a quarter less
 
 - `yaco agent hook-event`, which runs at each tool call of each agent, takes about 59 ms in place of 82 ms, and 27% less CPU. The installed hook command stays the same.

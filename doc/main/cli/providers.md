@@ -261,12 +261,18 @@ own text rendering, which lives in the command layer.
 -> See: [read-path.md](read-path.md), [exports.md](exports.md), [../app/backend/libs.md](../app/backend/libs.md)
 
 ```text
-yaco agent messages <name> [--meta] [--role r] [--type t] [--range a..b] [--preview[=N]] [--ts] [--json]
+yaco agent messages <name|id> [--role r] [--type t[,t]] [--range a..b] [--last n] [--full|--preview[=N]] [--ts] [--json]
 yaco agent messages <name>  --index <i>          # full message; i may be negative (-1 = last)
 yaco agent messages <name>  --role assistant --type text --index -1   # the last one of these
 yaco agent messages <name>  --summary            # constant-size session shape + prompt landmarks
 ```
 
+- **Which session.** A live handle first. Else a session that has ended: an id, or its
+  first 8 or more characters, of any project, or a name (title) in the project of the
+  cwd. A name or prefix of more than one session is `CONFLICT` with the ids.
+  `providers/session-logs.ts` finds a log by the id in its file name; for an id in two
+  Claude folders it takes the log written last, and of a Codex session that was rewound
+  the newest log only. `app/server` reads live sessions only.
 - **`--summary`** is the orientation entry for a large session: total, role/kind
   histograms, `tool_use`-by-name counts, the empty-row count, total chars, and
   the **prompt landmark indices** (real user messages — `role:user` minus
@@ -274,9 +280,11 @@ yaco agent messages <name>  --summary            # constant-size session shape +
   then `--range`/`--index` into the part you want.
 - **`--meta`** (default) lists lean rows `{index, role, types, chars}` — a
   token-cheap table of contents. `chars` is the budget signal. `--preview[=N]`
-  (default 100) and `--ts` are opt-in. Filters `--role` / `--type` (prefix-matches
-  `tool_use` → `tool_use:Bash`) / `--range a..b` (inclusive, open ends and
-  negative bounds; `-20..` = last 20) select which rows are **shown without
+  (default 100), `--full` (the complete text, also in JSON as `text`) and `--ts` are opt-in.
+  Filters `--role` / `--type` (prefix-matches
+  `tool_use` → `tool_use:Bash`; with commas a list) / `--range a..b` (inclusive, open ends and
+  negative bounds; `-20..` = last 20 of all messages) / `--last n` (of the rows that the
+  other filters keep) select which rows are **shown without
   changing an index**.
 - **`--index <i>`** returns one `MessageFull` `{index, role, types, chars, ts,
   text}`; text mode prints `text` raw. A negative `i` can have `--role` and `--type`: it
@@ -510,7 +518,7 @@ it. A prompt that was stopped before any output stays in the log, and in the Cod
 terminal too. The path is not cached, because a cached one would hide the new segment; the
 directory walk stops at the newest match (0.3–2 ms for a session of the last week).
 
-**Claude records** (`isSidechain` skipped)
+**Claude records** (`isSidechain` skipped, but not in the log of a [subagent](#subagents))
 
 | Record | Items |
 |---|---|
@@ -521,9 +529,10 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `user` starting `<local-command-stdout>` | `notice`, ANSI stripped; none if empty |
 | `user` starting `<bash-input>` | `user` `! <command>`: the user ran it with `!` |
 | `user` starting `<bash-stdout>` | `notice` with its output and errors, ANSI stripped; none if empty |
-| `user` starting `<task-notification>` | `notice` with its `<summary>` |
+| `user` starting `<task-notification>` | `notice` with its `<summary>`; of a subagent also a `subagent_state` |
 | `user` starting `[Request interrupted by user` | `interrupted` |
-| `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file has none: its content is the input of the call. `exitCode` when the first line of an error is "Exit code N" |
+| `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file has none: its content is the input of the call. `exitCode` when the first line of an error is "Exit code N". With `toolUseResult.agentId`, `.resumedAgentId`, or `.task_type` `local_agent` (a `TaskStop`) also a `subagent_state` |
+| `assistant` `tool_use` block of `Agent` (old name `Task`) | `subagent` in place of `tool` |
 | `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else `thought`; none without text, which is most of it. With `isApiErrorMessage`, text is a `notice`. `AskUserQuestion` gives the formatted question as `assistant`, then the `tool` |
 | `attachment` / `queued_command` | as a `user` record with that text; an `origin` of kind `peer` gives `agent`, another one with `isMeta` none. A message taken up mid-turn is logged **only** here; one that waits for the end of the turn is logged only as `user` |
 | `system` / `local_command` | as a `user` record with that text |
@@ -545,7 +554,7 @@ A call is logged when it is complete, so each `tool` has a `tool_result`, if onl
 | `item_completed` / `FileChange` | `tool` (edit; file names) + `tool_result` with one `diff` of all files, each under a heading. An added or deleted file counts all its lines |
 | `item_completed` / `McpToolCall`, `Extension`, `ImageView`, `CollabAgentToolCall` | `tool` + `tool_result`. The data of a generated picture is left out; its path is an argument |
 | `item_completed` / `ContextCompaction` | `notice` "Conversation compacted" |
-| `item_completed` / `SubAgentActivity` | `info` when it starts, completes or is interrupted; none for `interacted`, the talk between agents |
+| `item_completed` / `SubAgentActivity` | `started`: `subagent` and `subagent_state`; `completed`, `interrupted`, `interacted`: `subagent_state` |
 | `item_completed` / another type | `info` "Not shown: <type>" |
 | `task_complete` | `turn_end` when it has `duration_ms` |
 | `turn_aborted` | `interrupted` when that is the reason, else `notice` |
@@ -553,8 +562,33 @@ A call is logged when it is complete, so each `tool` has a `tool_result`, if onl
 | `user_message`, `agent_message`, `context_compacted`, `exec_command_end`, `patch_apply_end`, `web_search_end` | up to the first builds of Codex 0.147, as the item of today. No record is logged in both forms. From 0.129 on, a command of that time is only in a `response_item` and is not shown. A turn that was taken back (`thread_rolled_back`) stays |
 
 A path can be a `file:` URL; items have the plain path. Every other record gives none:
-bookkeeping, settings, file history, `pr-link`, and records of sub-agents. Codex logs a command when it completes, so a running
+bookkeeping, settings, file history, `pr-link`, and old records of subagents in the log of the session. Codex logs a command when it completes, so a running
 or interrupted one is not in the transcript.
+
+### Subagents
+
+`subagent` is the start of one: `callId`, `name`, `role`, and `agentId` when the record has it.
+`subagent_state` is what it does from there on: `running`, `done`, `failed` or `stopped`, with
+`durationMs` when Claude gives it. The caller joins the two by `callId`, then by `agentId`.
+
+| | Claude | Codex |
+|---|---|---|
+| Name, kind | `description`, `subagent_type` | the end of `agent_path`; the kind is in its own log. The task is encrypted |
+| `running` | the result `async_launched`, a `SendMessage` that wakes it up, a notification "is waiting on its own background work" (its status is `completed`) | `started`, `interacted`. After its end a message is most often a follow-up. In rare cases (4 of 646) the thread did no more work, and the log then has no end |
+| End | the result of a call in the foreground, or a notification with another summary, or the result of `TaskStop` | `completed`, `interrupted` |
+| Log | `<session>/subagents/agent-<id>.jsonl`, with `agent-<id>.meta.json` beside it: `toolUseId`, `description`, `agentType`. One folder also for nested ones | a rollout with its thread id. It starts with a copy of the parent, up to the `ordinal` `subagent_history_start_ordinal`. Codex before 0.147 does not name that place, and the copy is then shown too |
+
+`readChatPage` with `agent` reads that log, in the same pages. `agent` is the id of the
+subagent, or for Claude that of the call, because the log of the session has no other id while a
+call in the foreground runs. `resolveSubagentLog` finds the file. An id with other characters
+than letters, digits, `-` and `_`, one that is not in the folder of the session (Claude), and a
+rollout whose first record does not name the session as parent or root (Codex) are `NOT_FOUND`. A page
+starts at 0 after the copy of the parent, so nothing is older. Its `context` says nothing of the session.
+
+`readSubagentSteps` gives the last call or text of each subagent, from the end of its log and at
+most 8 MB back. All readers of a process share one read of a log that did not grow, and a log
+that grew is read back to the last read. With 16 logs of 20 MB that all grow by 50 KB, one look takes 7 ms of CPU,
+and 10 ms for four windows at once.
 
 ### Messages between agents
 

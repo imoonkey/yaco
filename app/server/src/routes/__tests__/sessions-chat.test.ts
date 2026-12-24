@@ -114,6 +114,28 @@ describe('GET /:handle/chat', () => {
     }
   })
 
+  it('reads the log of a subagent, and nothing of another session', async () => {
+    const folder = join(home, '.claude', 'projects', CWD.replace(/[^a-zA-Z0-9-]/g, '-'))
+    const put = (owner: string, id: string) => {
+      mkdirSync(join(folder, owner, 'subagents'), { recursive: true })
+      writeFileSync(join(folder, owner, 'subagents', `agent-${id}.meta.json`), JSON.stringify({ description: 'Look', toolUseId: `call-${id}` }))
+      writeFileSync(join(folder, owner, 'subagents', `agent-${id}.jsonl`), `${JSON.stringify({ type: 'assistant', isSidechain: true, message: { content: [{ type: 'text', text: `I am ${id}` }] } })}\n`)
+    }
+    put('id-reader', 'a1')
+    put('id-other', 'b1')
+    for (const id of ['a1', 'call-a1']) {
+      expect(await (await sessionRoutes.request(`/reader/subagents/${id}/chat`)).json())
+        .toMatchObject({ subagent: { name: 'Look' }, items: [{ kind: 'assistant', text: 'I am a1' }] })
+    }
+    for (const id of ['b1', 'call-b1', '..%2F..%2Fid-other%2Fsubagents%2Fagent-b1']) {
+      expect((await sessionRoutes.request(`/reader/subagents/${id}/chat`)).status).toBe(404)
+    }
+    expect((await sessionRoutes.request('/reader/subagents/a1/chat?after=x')).status).toBe(400)
+    const steps = await sessionRoutes.request('/reader/subagent-steps?agent=a1&agent=b1&agent=..%2Fb1')
+    expect(await steps.json()).toEqual({ a1: 'I am a1' })
+    expect((await sessionRoutes.request(`/reader/subagent-steps?${'agent=a&'.repeat(51)}`)).status).toBe(400)
+  })
+
   it('a read makes the next change of the log signal its session', async () => {
     const signals: string[] = []
     const client = (event: string, data: string) => { if (event === 'chat') signals.push(data) }

@@ -168,7 +168,7 @@ yaco agent messages <handle> --json
 
 # Narrow first (filters never change a row's absolute index), then preview the window
 yaco agent messages <handle> --role assistant --type tool_use --json
-yaco agent messages <handle> --range -20.. --preview --json     # last 20, with snippets
+yaco agent messages <handle> --range -20.. --preview --json     # last 20 of all, with snippets
 
 # Pull one full message by index (negative counts from the end)
 yaco agent messages <handle> --index 47 --json
@@ -182,8 +182,8 @@ length of a snippet; `--ts` adds the times. `chars` is the budget signal: the le
 - `--summary` JSON returns a `MessagesSummary`; `--meta` JSON returns a
   `MessageMeta[]`; `--index` JSON returns one `MessageFull`
   (`{index, role, types, chars, ts, text}`).
-- Errors: invalid handle → `USAGE`; no session / pending (no log yet) / index
-  out of range → `NOT_FOUND`; provider without the capability → `INVALID`.
+- Errors: invalid handle → `USAGE`; no session, live or ended / pending (no log yet) / index
+  out of range → `NOT_FOUND`; the name of several ended sessions → `CONFLICT`; provider without the capability → `INVALID`.
 
 ## Session lineage
 
