@@ -145,8 +145,11 @@ describe("resolveWhoamiMatch", () => {
       expect(call({ CODEX_THREAD_ID: "other-id" }, shell)).toEqual({ handle: "other", createdAt: other.createdAt });
       expect(call({}, shell)).toBeNull();
       // The processes could not be read, so the id can be that of who started a daemon.
-      expect(call({}, [])).toBe("unknown");
-      expect(call({ CLAUDE_CODE_SESSION_ID: "other-id" }, [])).toBe("unknown");
+      const partial = [{ pid: 300, ppid: 200, args: "node /opt/yaco agent send" }];
+      for (const processes of [[], partial]) {
+        expect(call({ CLAUDE_CODE_SESSION_ID: "other-id" }, processes)).toBe("unknown");
+        expect(call({}, processes)).toBe("unknown");
+      }
     });
 
     it("gives a new id to the pane when the session has its own process", () => {

@@ -327,9 +327,9 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
       expect(recorded("keys")).toEqual([]);
     });
 
-    it("reaches no dialog when the processes cannot be read, also with the id of the parent", async () => {
+    it.each([["no list", "exit 1"], ["a missing ancestor", `echo "${process.pid} 999999999 node"`]])("reaches no dialog when the processes cannot be read (%s), also with the id of the parent", async (_what, ps) => {
       vi.stubEnv("CLAUDE_CODE_SESSION_ID", "w-1");
-      writeFileSync(at("ps"), "#!/bin/sh\nexit 1\n");
+      writeFileSync(at("ps"), `#!/bin/sh\n${ps}\n`);
       chmodSync(at("ps"), 0o755);
       blockedChildOf("w-1");
       await expect(sendExclusive("worker", "Done.")).rejects.toEqual(CONFLICT);

@@ -115,6 +115,12 @@ function ancestorDistances(
   return distances;
 }
 
+/** All ancestors are in the list: pid 1 is hidden from other users on some machines. */
+function knowsAncestors(processes: readonly WhoamiProcessInfo[], distances: ReadonlyMap<number, number>): boolean {
+  const listed = new Set(processes.map(({ pid }) => pid));
+  return [...distances.keys()].every((pid) => pid === 1 || listed.has(pid));
+}
+
 /** A Codex app-server runs the threads of many TUIs in one process, so its
  *  environment and its ancestors name the session that started it, not the
  *  session that an event or a tool call belongs to. The subcommand comes before
@@ -157,9 +163,7 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   const inAppServer = ancestors.some(({ args }) => CODEX_APP_SERVER.test(args ?? ""));
 
   if (hookSessionId !== undefined) {
-    const listed = new Set(ancestors.map(({ pid }) => pid));
-    // pid 1 is hidden from other users on some machines
-    const ownProcess = !inAppServer && [...distances.keys()].every((pid) => pid === 1 || listed.has(pid));
+    const ownProcess = !inAppServer && knowsAncestors(processes, distances);
     if (owners.length > 1) {
       const inPane = ownProcess ? paneHandle() : null;
       const owner = owners.find(({ handle }) => handle === inPane) ?? owners[0]!;
@@ -193,15 +197,15 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
 export type CallingAgent = Pick<SessionState, "handle" | "createdAt"> | "unknown";
 
 /** The agent that runs this process, or null for a person. It is `unknown` when no session
- *  of yaco holds it, and when the ancestors cannot be read: then a pane or an id can be
+ *  of yaco holds it, and when an ancestor cannot be read: then a pane or an id can be
  *  those of the agent that started a Codex app-server. */
 export function callingAgent(options: Pick<ResolveWhoamiOptions, "env" | "currentPid" | "states" | "processes"> = {}): CallingAgent | null {
   const { env = process.env, currentPid = process.pid, processes = readProcesses(), states = readStates() } = options;
-  if (!processes.some(({ pid }) => pid === currentPid)) return "unknown";
+  const distances = ancestorDistances(processes, currentPid);
+  if (!knowsAncestors(processes, distances)) return "unknown";
   const match = resolveWhoamiMatch({ env, currentPid, processes, states });
   const session = states.find(({ handle }) => handle === match?.handle);
   if (session) return { handle: session.handle, createdAt: session.createdAt };
-  const distances = ancestorDistances(processes, currentPid);
   const isAgent = sessionIdEnvKeys(false).some((key) => Boolean(env[key]?.trim()))
     || processes.some(({ pid, args }) => distances.has(pid) && CODEX_APP_SERVER.test(args ?? ""));
   return isAgent ? "unknown" : null;
