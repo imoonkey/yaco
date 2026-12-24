@@ -9,11 +9,8 @@
 //   layout    — panel/section visibility + sizes
 //   commands  — the stable command surface (separated from selection)
 //
-// Plus one INTERNAL context (`controllers`) the renderer uses to register the
-// file-tree-owned callbacks (reveal + post-session-change refresh) the provider
-// commands need but cannot own while the file tree lives outside the provider.
-// It is not part of the public five and dissolves when FilesPanel/SessionsPanel
-// take ownership in phase 3.
+// Plus one INTERNAL context (`controllers`) in which FilesPanel registers the
+// reveal callback that the provider commands need.
 import { createContext, useContext, type ReactNode, type MutableRefObject, type Dispatch, type SetStateAction } from 'react'
 import type { Project, GitChange, AgentSession, SessionProvider, FileNode, HistorySession } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
@@ -378,19 +375,11 @@ export type FileRevealIntent =
   | { kind: 'file'; path: string; key: number }
   | { kind: 'folder'; path: string; key: number }
 
-/** The FilesPanel-registered reveal callbacks the provider's reveal buffer drains.
- *  `drainReveal` is the live one (it needs the FileExplorer ref to expand/focus a
- *  node). `revealParents` and `onSessionChange` are now provider-owned (parent
- *  loading uses the always-on file tree's `expandDir`; history refresh is wired in
- *  the provider) — they remain on the registry only as the reveal-controller
- *  registration contract FilesPanel patches without clobbering its neighbours. */
+/** The FilesPanel-registered callback that drains the provider's reveal buffer (it
+ *  needs the FileExplorer ref to expand and focus a node). */
 export type WorkspaceControllers = {
-  /** Load every parent directory of a path so it appears in the tree. */
-  revealParents: (path: string) => Promise<void>
   /** Drain the latest unconsumed reveal intent from the provider buffer. */
   drainReveal: () => void
-  /** Refresh history-derived state after a session is killed/renamed. */
-  onSessionChange: () => void
 }
 
 /** Provider → renderer wiring: the controllers the renderer registers into, and

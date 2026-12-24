@@ -4,10 +4,9 @@
 //
 // It hosts the single-poller composition through `useWorkspaceData` (one git
 // poller, one sessions poller, one sessions manager) and the cross-cutting
-// commands that phase-3 panels consume as pure read-then-command clients. The
-// file tree, diff cache, voice, history, and compare state remain in the
-// renderer; the few commands that need file-tree primitives or a post-session
-// refresh call through the renderer-registered `controllers` ref.
+// commands that the panels consume as pure read-then-command clients. The diff
+// cache, voice, and compare state remain in the renderer; the reveal commands call
+// through the `controllers` ref that FilesPanel registers.
 import {
   useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react'
@@ -87,9 +86,7 @@ export type WorkspaceProviderProps = {
 const ATTACH_INTENT_MS = 10_000
 
 const NOOP_CONTROLLERS: WorkspaceControllers = {
-  revealParents: async () => {},
   drainReveal: () => {},
-  onSessionChange: () => {},
 }
 
 /** Terminal-tab instance ids actually visible in the layout (not under a hidden
@@ -172,7 +169,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     if (isFileTab(activeEditorTabId)) setSelectedFilePath(activeEditorTabId)
   }
 
-  // Renderer-registered callbacks (file reveal + post-session refresh) and the
+  // The FilesPanel-registered reveal callback and the
   // deferred reveal-intent buffer (drained by the Files renderer on registration).
   const controllersRef = useRef<WorkspaceControllers>(NOOP_CONTROLLERS)
   const revealBufferRef = useRef<FileRevealIntent | null>(null)
