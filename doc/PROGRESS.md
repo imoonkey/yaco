@@ -1,3 +1,7 @@
+## 2026-12-23: Closer rows in the Chat pickers on a phone
+
+- A row of the `@`, `/` and `$` lists is 32 px high on a touch device, not 40 px.
+
 ## 2026-12-23: Images in the Chat composer
 
 - Paste, drop or choose up to 5 images of 10 MB (PNG, JPEG, GIF, WebP). They show as thumbnails and go to Claude and Codex as files, so no graphical login is needed.
