@@ -56,7 +56,8 @@ export function sweepStaleTaps(): void {
 }
 
 /** Acquire a tap on an agent session. Lazy-starts the pipe-pane child if
- *  no other binding holds it; otherwise just bumps the refCount. */
+ *  no other binding holds it; otherwise just bumps the refCount. The error has a
+ *  `cause` when tmux did not answer: it says nothing about the session. */
 export async function acquireTap(handle: string): Promise<void> {
   validateSessionName(handle)
   const existing = taps.get(handle)
@@ -81,11 +82,12 @@ export async function acquireTap(handle: string): Promise<void> {
   spawnSync('tmux', ['pipe-pane', '-t', handle], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' })
   // tmux pipe-pane interprets the last arg as a /bin/sh -c command; quote
   // the fifo path so spaces or special chars in tmpdir() can't break it.
+  // The tmux server can run the command after the limit, when the fifo is gone.
   const quotedFifo = `'${fifoPath.replace(/'/g, `'\\''`)}'`
-  const pp = spawnSync('tmux', ['pipe-pane', '-O', '-t', handle, `cat > ${quotedFifo}`], SYNC_COMMAND_LIMIT)
+  const pp = spawnSync('tmux', ['pipe-pane', '-O', '-t', handle, `[ -p ${quotedFifo} ] && cat > ${quotedFifo}`], SYNC_COMMAND_LIMIT)
   if (pp.status !== 0) {
     try { unlinkSync(fifoPath) } catch { /* noop */ }
-    throw new Error(`tmux pipe-pane failed for ${handle}: ${pp.stderr?.toString() ?? ''}`)
+    throw new Error(`tmux pipe-pane failed for ${handle}: ${pp.stderr?.toString() ?? ''}`, { cause: pp.error })
   }
 
   // Spawn a cat reader. Its stdin is the fifo; its stdout streams to us.
