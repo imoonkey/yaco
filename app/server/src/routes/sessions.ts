@@ -93,7 +93,7 @@ app.get('/', async (c) => {
   return c.json(await pending)
 })
 
-app.post('/start', async (c) => {
+app.post('/start', requireJson, async (c) => {
   const { provider, name, cwd, prompt, resumeId } = await c.req.json<{
     provider: string
     name?: string
