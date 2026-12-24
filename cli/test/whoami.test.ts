@@ -203,6 +203,26 @@ describe("resolveWhoamiMatch", () => {
       expect(match).toBeNull();
     });
 
+    it.each([
+      ["still runs", [{ pid: 100, ppid: 1, args: "bash" }, { pid: 110, ppid: 100, args: "claude" }], null],
+      ["has ended", [], "starter"],
+    ])("gives a new id from a second pane to the session only when its own agent has ended: it %s", (_case, own, handle) => {
+      const match = resolveWhoamiMatch({
+        env: { TMUX_PANE: "%2" },
+        currentPid: 300,
+        readPane: () => ({ handle: "starter", pid: 200 }),
+        hookSessionId: "new-id",
+        processes: [
+          ...own,
+          { pid: 200, ppid: 1, args: "bash" },
+          { pid: 210, ppid: 200, args: "claude" },
+          { pid: 300, ppid: 210, args: "node /opt/yaco agent hook-event SessionStart" },
+        ],
+        states: [{ ...starter, pid: 110 }],
+      });
+      expect(match?.handle ?? null).toBe(handle);
+    });
+
     it("skips a crashed tombstone and takes the newest live owner", () => {
       const at = (handle: string, createdAt: string, status: SessionState["status"] = "idle") =>
         makeState({ handle, createdAt, status, sessionId: "resumed-id" });

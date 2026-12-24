@@ -87,7 +87,7 @@ A hook can be lost: `yaco` was missing in an install, or the process was killed.
 - A question is what `readDialog` reads. For a permission, `asksPermission` looks at the end of the dialog only, so it is for any tool: the row that allows once, the row that denies, only "Yes, and" rows between them, and the footer as the last thing on the pane. An open input box says that there is no dialog.
 - A state that a hook wrote in the meantime stays. A `PermissionRequest` that comes later keeps the edge, so there is no second notification. The hooks of a subagent that works do not end the block.
 - The session goes on as after any other block: with the next hook of the main agent, or when two looks show an open input box.
-- Not found: the plan approval, "Submit with unanswered questions?" of Codex, the permission of an MCP server in Codex, a dialog behind which a subagent still draws, and a session that is `idle` while a background agent asks.
+- Not found: the plan approval, "Submit with unanswered questions?" of Codex, the permission of an MCP server in Codex, the question of Claude in auto mode when its safety check cannot run (`No` first, no numbers), a dialog behind which a subagent still draws, and a session that is `idle` while a background agent asks.
 
 ## Which prompt
 

@@ -138,8 +138,8 @@ function isNested(ancestors: readonly WhoamiProcessInfo[]): boolean {
  *  A hook payload names its session, so an owner of that id wins; of two owners
  *  (a thread resumed while it is open) the one in the calling pane, else the
  *  newest. An id that no session holds is a new one in the same pane (`/clear`,
- *  `/new`), and then the ancestors decide: the process of the pane, else the pid of
- *  the state. The id of a nested agent is not that of the session. Under a shared Codex
+ *  `/new`), and then the ancestors decide: the pid of the state, or the process of the
+ *  pane when that pid does not run. The id of a nested agent is not that of the session. Under a shared Codex
  *  app-server only the session id is evidence, and a hook whose ancestors cannot all
  *  be read counts as under one. */
 export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMatch | null {
@@ -174,8 +174,11 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   // A detached agent (`nohup codex exec &`) keeps the environment of the agent that began
   // it, so for a new id only the ancestors are evidence.
   const isHook = hookSessionId !== undefined;
+  // A session can have a second pane, with an agent of its own.
+  const isOfOtherAgent = ({ pid }: SessionState): boolean => !distances.has(pid) && processes.some((process) => process.pid === pid);
   const pane = inAppServer ? null : ownPane();
-  if (pane && byHandle.has(pane.handle) && (!isHook || distances.has(pane.pid))) {
+  const inPane = pane ? byHandle.get(pane.handle) : undefined;
+  if (pane && inPane && (!isHook || (distances.has(pane.pid) && !isOfOtherAgent(inPane)))) {
     return { handle: pane.handle, source: "tmux-pane" };
   }
 
