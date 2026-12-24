@@ -283,7 +283,7 @@ or `~/.codex` sets its own `HOME` or `YACO_HOME`.
 
 `test/real-home-guard.setup.ts` enforces that: a write to one of them through `node:fs`
 throws, and the test fails also when its subject catches the error. It does not see
-the writes of a child process.
+the writes of a child process or of SQLite.
 
 ### One runner, two projects
 

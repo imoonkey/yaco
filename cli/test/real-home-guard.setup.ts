@@ -2,7 +2,7 @@
  *  `~/.claude.json` and `~/.codex`. The unit suites of `cli` and `app/server` both use it.
  *
  *  The write throws before it happens. The test also fails when its subject catches that
- *  error. A child process is not guarded.
+ *  error. Not guarded: a child process, SQLite, and a path through a symlink.
  */
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -13,7 +13,7 @@ import { afterAll, afterEach } from "vitest";
 
 /** The arguments that a function writes to. `open` writes only with some flags. */
 const WRITERS: Record<string, number[]> = {
-  appendFile: [0], chmod: [0], copyFile: [1], cp: [1], link: [1], mkdir: [0], mkdtemp: [0], open: [0],
+  appendFile: [0], chmod: [0], chown: [0], copyFile: [1], cp: [1], link: [1], mkdir: [0], mkdtemp: [0], open: [0],
   rename: [0, 1], rm: [0], rmdir: [0], symlink: [1], truncate: [0], unlink: [0], utimes: [0], writeFile: [0],
 };
 const { O_WRONLY, O_RDWR, O_CREAT } = fs.constants;

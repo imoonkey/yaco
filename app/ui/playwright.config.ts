@@ -18,10 +18,6 @@ import { e2eTmuxDir, resolveDevPorts } from './e2ePorts'
 const { ui: UI_PORT, api: API_PORT, yacoHome } = resolveDevPorts({ e2e: true })
 const isolated = yacoHome !== null
 
-// The six workers inherit this. With a small young generation each one holds about half
-// the memory, and the run takes the same time.
-process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ''} --max-semi-space-size=2`
-
 // Isolated → the API server serves the UI too, so target IT. Reuse → vite.
 const BASE_URL = `http://127.0.0.1:${isolated ? API_PORT : UI_PORT}`
 
@@ -31,11 +27,17 @@ const E2E_UI_DIST = fileURLToPath(new URL('./dist-e2e', import.meta.url))
 
 const apiServerEnv: Record<string, string> = {
   WORKFLOW_PORT: String(API_PORT),
+  NODE_OPTIONS: process.env.NODE_OPTIONS ?? '', // Without the change below.
   // Never start the messaging channels in e2e: they launch headless Chromes
   // (puppeteer) that orphan when Playwright kills the server and pile up. Disable
   // Channels are off by default: they read ${YACO_HOME}/channels/enabled.json,
   // and each run gets a throwaway YACO_HOME where that file does not exist.
 }
+
+// The six workers inherit this. With a small young generation each one holds about half
+// the memory, and the run takes the same time.
+process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ''} --max-semi-space-size=2`
+
 // The isolated server runs THIS checkout's CLI, and its provider homes and
 // provider CLIs are hermetic: HOME (session logs) and CLAUDE_CONFIG_DIR /
 // CODEX_HOME (logins) live inside the ephemeral home, and `claude` / `codex` resolve to tests/e2e/provider-bin
