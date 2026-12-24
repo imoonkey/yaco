@@ -1,6 +1,6 @@
 # Worktree Subcommand
 
-> Last updated: 2026-09-17 (yaco-dir-layout)
+> Last updated: 2026-12-24 (worktree-cleanup)
 
 The `worktree` area provisions, merges, and cleans up git worktrees keyed
 by task slug. It is a pure-TypeScript port of the three legacy shell helpers
@@ -24,6 +24,7 @@ strings, no command-injection surface**.
 | `create.ts` | `createWorktree`, `CreateResult` | Idempotent create + reuse + branch reattach. Writes the `/.yaco/worktrees/` exclude, provisions the plan per its privacy state on create and reuse, then runs `<repoRoot>/scripts/worktree-provision.sh` (if present + executable) on first create. |
 | `merge.ts` | `mergeWorktree`, `MergeMode`, `MergeResult` | Two modes: `pr` (push + `gh pr create`) and `local` (rebase + ff-merge). |
 | `cleanup.ts` | `cleanupWorktree`, `CleanupResult` | `git worktree remove` + `git branch -d` (conservative; `--force` switches to `-D` and `--force`). Tolerant of partially-cleaned state. |
+| `cleanup-merged.ts` | `cleanupMerged`, `CleanupMergedResult`, `MergedRow` | Delete or keep for each linked worktree, with the reason; deletes only on a run. -> See: [cleanup --merged](#cleanup---merged---base-branch---yes) |
 | `index.ts` | Re-exports `validateSlug`, `worktreePath`, `worktreeBranch` — nothing else | The published `yaco-cli/core/worktree`. Everything that *does* something to a worktree spawns git or gh synchronously and reads `process.cwd()`, so it fails export eligibility and is imported from its own module by `cli/src/commands/worktree/*`. -> See: [exports.md](exports.md) |
 
 ## CLI surface
@@ -32,6 +33,7 @@ strings, no command-injection surface**.
 yaco worktree create  <slug> [--base <branch>]                   [--json]
 yaco worktree merge   <slug> [--mode pr|local] [--base <branch>] [--json]
 yaco worktree cleanup <slug> [--force]                           [--json]
+yaco worktree cleanup --merged [--base <branch>] [--yes]         [--json]
 ```
 
 - **Slug**: lowercase alphanumeric + hyphens, no leading/trailing hyphen.
@@ -45,7 +47,8 @@ yaco worktree cleanup <slug> [--force]                           [--json]
   (`--json` / `--help` always allowed) with `USAGE` exit 2. Allowed sets:
   - `create`: `--base`
   - `merge`: `--base`, `--mode`
-  - `cleanup`: `--force`
+  - `cleanup <slug>`: `--force`
+  - `cleanup --merged`: `--base`, `--yes`; no slug
 
 There is **no** `yaco worktree list` / `status` command. A worktree is a git
 object, so `git worktree list` and `git -C <resolved-worktree-path> status` are its
@@ -164,6 +167,47 @@ store: `git worktree remove <dir>` and `rm -rf <dir>` unlink it. The spelling
 and can erase the shared task graph. Never manually clean a plan subpath; use
 `yaco worktree cleanup <slug>`.
 
+### `cleanup --merged [--base <branch>] [--yes]`
+
+Shows one line for each linked worktree: delete or keep, with the reason. It
+deletes nothing without `--yes`.
+
+**Merged** means: the tip of `task/<slug>` is an ancestor of the local branch
+`--base` (default `main`). For the leaves of a milestone, name its branch:
+`--base task/<milestone>`. The command does not accept "contained in some other
+branch", because two branches at one commit would each permit the deletion of the
+other. A squash merge or a rebase merge on GitHub is not an ancestor, so that
+worktree is kept; remove it with `cleanup <slug> --force`.
+
+A worktree is kept when one of these applies. The first one is the reason:
+
+1. It is not `.yaco/worktrees/<slug>` on `task/<slug>` (an external path, a
+   detached HEAD), or it is the base.
+2. Git has a lock on it, or its folder is missing.
+3. The current directory is in it.
+4. A yaco session has its `sessionPath` in it, whatever its status: a crashed
+   session needs the folder to resume.
+5. It has uncommitted or untracked files, also if `status.showUntrackedFiles`
+   hides them.
+6. It has an ignored `.env*` file or an ignored `.yaco/plan` folder. A symlink
+   does not count.
+7. Its branch has no commits of its own: the tip is still the first entry of the
+   reflog. A new worktree is an ancestor of the base too.
+8. It is not merged into the base.
+9. Its state, or one session state file, cannot be read.
+
+Git deletes all other ignored files (`dist`, `test-results`) with the worktree.
+
+With `--yes`, the command applies the rules again to each worktree immediately
+before it deletes that one. Then it runs `git worktree remove` without `--force`,
+and `git update-ref -d` with the tip that it checked, so a branch that moved
+stays. `git branch -d` compares with the HEAD of the primary checkout and would
+refuse a leaf that is merged into a milestone. A failure does not stop the other
+rows; the row shows the error and the exit code is 1.
+
+Result: `{ base, worktrees: [{ slug, branch, path, action, reason, removed?, error? }] }`.
+On a failure, the same value is in `error.details`.
+
 ## Error mapping
 
 | Situation | Code | Exit |
@@ -178,6 +222,8 @@ and can erase the shared task graph. Never manually clean a plan subpath; use
 | `git branch -d` refused (unmerged) | `CONFLICT` | 1 |
 | `git push` / `git checkout` / `git merge` failed (non-conflict) | `IO` | 1 |
 | `git worktree remove` failed | `CONFLICT` | 1 |
+| `cleanup --merged --yes`: a deletion did not complete | `CONFLICT` | 1 |
+| `cleanup --merged`: `--base` is not a local branch | `NOT_FOUND` | 1 |
 | `gh` not on PATH | `ENV` | 3 |
 | `gh pr create` exited non-zero | `IO` | 1 |
 | `gh pr create` succeeded but no PR URL in output | `INVALID` | 1 |
@@ -210,6 +256,9 @@ and can erase the shared task graph. Never manually clean a plan subpath; use
   tracked / absent rows of the privacy table, task-read parity, relative move
   safety, a branch that symlinks `.yaco`, reuse repair, stale link reporting,
   ignore behavior, and guarded destructive-edge fixtures.
+- Unit: `test/unit/core/worktree/cleanup-merged.test.ts` — each keep rule, the
+  preview, a leaf in a milestone, the shared plan after a deletion, and a branch
+  that moves during the deletion, in repos below one `mktemp` root.
 - Integration: `test/integration/worktree/worktree.integration.ts` — full
   lifecycle against a tmpdir-based git repo:
   - `create`: directory + branch parity, idempotent reuse, invalid slug

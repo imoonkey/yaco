@@ -4,6 +4,7 @@
  *    create  <slug> [--base <branch>]
  *    merge   <slug> [--mode pr|local] [--base <branch>]
  *    cleanup <slug> [--force]
+ *    cleanup --merged [--base <branch>] [--yes]
  *
  *  All subcommands accept `--json`. Slug = lowercase alphanumeric + hyphens
  *  (no leading/trailing hyphen). Branch is always `task/<slug>`; worktree
@@ -13,7 +14,7 @@
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
-import { runCleanup } from "./cleanup.ts";
+import { runCleanup, runCleanupMerged } from "./cleanup.ts";
 import { runCreate } from "./create.ts";
 import { runMerge } from "./merge.ts";
 
@@ -23,11 +24,15 @@ Usage:
   yaco worktree create  <slug> [--base <branch>]                 [--json]
   yaco worktree merge   <slug> [--mode pr|local] [--base <branch>] [--json]
   yaco worktree cleanup <slug> [--force]                          [--json]
+  yaco worktree cleanup --merged [--base <branch>] [--yes]        [--json]
 
 Flags:
   --base <branch>     Base branch (default: main)
   --mode <pr|local>   Merge strategy (default: pr)
   --force             cleanup: force-remove dirty worktree / unmerged branch
+  --merged            cleanup: show delete or keep for each worktree, with the
+                      reason. Merged = the base has all commits of the branch
+  --yes               cleanup --merged: delete them (default: preview only)
   --json              Emit the {ok,data}/{ok,error} envelope
 `;
 
@@ -38,6 +43,8 @@ interface ParsedSub {
     base?: string;
     mode?: string;
     force?: boolean;
+    merged?: boolean;
+    yes?: boolean;
     help?: boolean;
   };
 }
@@ -56,6 +63,14 @@ function parseSub(argv: string[]): ParsedSub {
     }
     if (arg === "--force") {
       out.flags.force = true;
+      continue;
+    }
+    if (arg === "--merged") {
+      out.flags.merged = true;
+      continue;
+    }
+    if (arg === "--yes") {
+      out.flags.yes = true;
       continue;
     }
     const eq = arg.startsWith("--") ? arg.indexOf("=") : -1;
@@ -110,7 +125,7 @@ function assignFlag(out: ParsedSub, key: string, val: string | boolean): void {
 const ALLOWED_FLAGS: Record<string, ReadonlyArray<string>> = {
   create: ["base"],
   merge: ["base", "mode"],
-  cleanup: ["force"],
+  cleanup: ["force", "merged", "base", "yes"],
 };
 
 function rejectExtraFlags(parsed: ParsedSub, sub: string): void {
@@ -152,6 +167,20 @@ export function handleWorktree(
   }
 
   rejectExtraFlags(parsed, sub);
+
+  if (sub === "cleanup") {
+    const { merged, base, yes, force } = parsed.flags;
+    if (merged) {
+      if (force) throw new CliError(ErrCode.USAGE, "--merged does not accept --force");
+      if (parsed.positional.length > 0) {
+        throw new CliError(ErrCode.USAGE, `--merged does not accept a slug (got '${parsed.positional[0]}')`);
+      }
+      return runCleanupMerged({ json, base, yes });
+    }
+    if (base !== undefined || yes) {
+      throw new CliError(ErrCode.USAGE, `${yes ? "--yes" : "--base"} needs --merged for 'worktree cleanup'`);
+    }
+  }
 
   const slug = parsed.positional[0];
   if (!slug) {
