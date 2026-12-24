@@ -519,6 +519,8 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `user` starting `<command-name>` or `<command-message>` | `user` `/x <args>` |
 | `user` starting `<local-command-stdout>` | `notice`, ANSI stripped; none if empty |
 | `user` starting `<task-notification>` | `notice` with its `<summary>` |
+| `user` starting `<bash-input>` | `user` `! <command>`: the user ran it with `!` |
+| `user` starting `<bash-stdout>` | `notice` with its output and errors, ANSI stripped; none if empty |
 | `user` starting `[Request interrupted by user` | `interrupted` |
 | `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file has none: its content is the input of the call. `exitCode` when the first line of an error is "Exit code N" |
 | `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else `thought`; none without text, which is most of it. With `isApiErrorMessage`, text is a `notice`. `AskUserQuestion` gives the formatted question as `assistant`, then the `tool` |

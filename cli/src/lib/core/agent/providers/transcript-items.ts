@@ -241,6 +241,10 @@ function claudeUserText(raw: string): ChatContent[] {
   if (text.startsWith("<local-command-stdout>")) {
     return message("notice", stripAnsi(tagText(text, "local-command-stdout")));
   }
+  if (text.startsWith("<bash-input>")) return message("user", `! ${tagText(text, "bash-input")}`);
+  if (text.startsWith("<bash-stdout>")) {
+    return message("notice", stripAnsi([tagText(text, "bash-stdout"), tagText(text, "bash-stderr")].filter(Boolean).join("\n")));
+  }
   if (text.startsWith("<task-notification>")) {
     return message("notice", unescapeXml(tagText(text, "summary")));
   }

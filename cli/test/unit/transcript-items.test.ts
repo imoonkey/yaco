@@ -108,6 +108,13 @@ describe("claude records", () => {
       .toEqual([{ kind: "user", text: "/discuss" }]);
   });
 
+  it("a shell command that the user ran with `!`, and its output", () => {
+    expect(claudeUser("<bash-input>ls -a</bash-input>")).toEqual([{ kind: "user", text: "! ls -a" }]);
+    expect(claudeUser("<bash-stdout>\u001b[1ma.ts\u001b[0m\n</bash-stdout><bash-stderr>no b.ts</bash-stderr>"))
+      .toEqual([{ kind: "notice", text: "a.ts\nno b.ts" }]);
+    expect(claudeUser("<bash-stdout></bash-stdout><bash-stderr></bash-stderr>")).toEqual([]);
+  });
+
   it("slash command output, without ANSI and not when empty", () => {
     expect(claudeUser("<local-command-stdout>\u001b[2mCompacted\u001b[22m</local-command-stdout>"))
       .toEqual([{ kind: "notice", text: "Compacted" }]);
