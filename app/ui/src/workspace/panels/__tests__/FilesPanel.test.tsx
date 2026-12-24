@@ -104,7 +104,7 @@ function renderFilesPanel(opts: RenderOpts = {}) {
 
   const data = {
     git: { changes: [], stale: false, loading: false, error: null, refresh: vi.fn() },
-    sessions: {},
+    sessions: { projectSessions: [] },
     sessionsLoaded: true,
   } as unknown as WorkspaceData
 

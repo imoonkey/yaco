@@ -24,13 +24,16 @@
 // Inline rendering needs no `position:fixed` anchor, no `autoFocusRef`/`restoreFocus`: the
 // list lives in the panel flow, and closing it never restores focus to the header button,
 // so the P2d stray-Enter-reopen regression cannot occur.
-import { GitBranch, Check, ChevronDown, X } from 'lucide-react'
+import { Bot, GitBranch, Check, ChevronDown, X } from 'lucide-react'
+import type { AgentSession } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 
 interface WorktreePickerProps {
   worktrees: WorktreeInfo[]
   /** The selected worktree's absolute-path id, or null for the primary checkout. */
   activeWorktree: string | null
+  /** The sessions of the project; null until the first poll. */
+  sessions: AgentSession[] | null
   /** Bind a worktree by id; null returns to the primary checkout. */
   onSelect: (id: string | null) => void
   /** Whether the inline list is expanded (lives in FilesPanel's module store — the
@@ -62,10 +65,41 @@ export function currentWorktreeEntry(
     ?? worktrees[0]
 }
 
-/** Dirty dot + ahead/behind, shared by the indicator box and the list rows. */
-function WorktreeMeta({ wt }: { wt: WorktreeInfo }) {
+/** The names of the sessions that work in a linked worktree. The primary checkout
+ *  contains the worktree folder, so a path below it says nothing: it has none. */
+function sessionNamesIn(wt: WorktreeInfo, sessions: AgentSession[]): string[] {
+  if (wt.isPrimary) return []
+  return sessions
+    .filter(s => s.sessionPath === wt.id || s.sessionPath?.startsWith(`${wt.id}/`))
+    .map(s => s.name)
+}
+
+/** Sessions, "merged", ahead/behind and the dirty dot, shared by the indicator box and the
+ *  list rows. "merged" waits for the sessions: with an agent at work, a new worktree would
+ *  look finished as soon as main moves. */
+function WorktreeMeta({ wt, sessions }: { wt: WorktreeInfo; sessions: AgentSession[] | null }) {
+  const names = sessionNamesIn(wt, sessions ?? [])
+  const merged = sessions !== null && names.length === 0 && !wt.isPrimary && wt.ahead === 0 && wt.behind > 0
   return (
     <>
+      {names.length > 0 && (
+        <span
+          className="flex items-center gap-0.5 text-ui-2xs tabular-nums shrink-0"
+          style={{ color: 'var(--sol-text-faint)' }}
+          title={`Sessions: ${names.join(', ')}`}
+        >
+          <Bot size={11} />{names.length}
+        </span>
+      )}
+      {merged && (
+        <span
+          className="text-ui-2xs shrink-0"
+          style={{ color: 'var(--sol-text-faint)' }}
+          title="main has all commits of this branch"
+        >
+          merged
+        </span>
+      )}
       {(wt.ahead > 0 || wt.behind > 0) && (
         <span className="text-ui-2xs tabular-nums shrink-0 whitespace-nowrap" style={{ color: 'var(--sol-text-faint)' }}>
           {wt.ahead > 0 && `↑${wt.ahead}`}{wt.ahead > 0 && wt.behind > 0 && ' '}{wt.behind > 0 && `↓${wt.behind}`}
@@ -78,7 +112,7 @@ function WorktreeMeta({ wt }: { wt: WorktreeInfo }) {
   )
 }
 
-export function WorktreePicker({ worktrees, activeWorktree, onSelect, open, onOpenChange }: WorktreePickerProps) {
+export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, open, onOpenChange }: WorktreePickerProps) {
   // Nothing to pick (non-git project, or the list is still loading): render no
   // affordance. The header toggle guards on the same count.
   if (worktrees.length === 0) return null
@@ -121,7 +155,7 @@ export function WorktreePicker({ worktrees, activeWorktree, onSelect, open, onOp
               className="flex-1 text-ui-md truncate font-medium text-left"
               style={{ color: 'var(--sol-text-dark)', fontFamily: 'var(--font-mono)', letterSpacing: '-0.01em' }}
             >{current.branch}</span>
-            <WorktreeMeta wt={current} />
+            <WorktreeMeta wt={current} sessions={sessions} />
             <ChevronDown
               size={10}
               className="shrink-0"
@@ -180,7 +214,7 @@ export function WorktreePicker({ worktrees, activeWorktree, onSelect, open, onOp
                     primary
                   </span>
                 )}
-                <WorktreeMeta wt={wt} />
+                <WorktreeMeta wt={wt} sessions={sessions} />
                 <Check size={12} className="shrink-0" style={{ opacity: isActive ? 1 : 0 }} />
               </button>
             )

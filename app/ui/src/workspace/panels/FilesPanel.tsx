@@ -236,6 +236,7 @@ export function FilesPanel() {
       <WorktreePicker
         worktrees={env.worktrees}
         activeWorktree={env.activeWorktree}
+        sessions={data.sessionsLoaded ? data.sessions.projectSessions : null}
         onSelect={env.selectWorktree}
         open={pickerOpen}
         onOpenChange={(o) => setWorktreePickerOpen(projectName, o)}

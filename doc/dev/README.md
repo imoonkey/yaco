@@ -40,28 +40,23 @@ That is a false-green generator in both directions, and it cost three workers in
 the `cli-node-sdk` milestone real time plus one confidently wrong conclusion.
 
 **Do not go back to sharing the tree whole.** The script mirrors it instead: a real
-`node_modules` directory whose entries are links into main's tree, with `.bin` — and
-any scope directory hosting a workspace package — rebuilt one level down. Each link
-is recreated with its target copied verbatim, so the relative ones re-anchor inside
-the worktree and the rest stay on main — `.bin/vitest` runs main's vitest,
-`.bin/yaco` runs the worktree's CLI. `node_modules/.package-lock.json` is a link to
-main's, which is the tree it describes. Cost: ~550 symlinks, no copied bytes.
-
-Since the packages went unscoped, this repo contributes no such scope directory:
-its self-links sit one level down, beside every third-party package, and only
-symlink-vs-real separates them. The script already accepted both name shapes;
-`scripts/worktree-provision.test.sh` §19 is what runs the one-segment half.
+`node_modules` directory whose entries are links into main's tree, with `.bin` rebuilt
+one level down. A symlink is copied verbatim, so the relative ones re-anchor inside the
+worktree and the rest stay on main — `.bin/vitest` runs main's vitest, `.bin/yaco` runs
+the worktree's CLI. Cost: ~550 symlinks, no copied bytes. The script refuses
+a `@scope/name` workspace package: its scope directory would need the same treatment
+as `.bin`.
 
 | Situation | What to do |
 |---|---|
 | Audit a worktree without changing it | `bash scripts/worktree-provision.sh --check` — exits non-zero naming each package and where it wrongly resolved |
-| A worktree provisioned before this change, or `Cannot find module` after main installed a new dependency | `bash scripts/worktree-provision.sh` from the worktree root — repairs in place and converges on main's current install (links to entries main no longer has are dropped). Every removal it makes is guarded to a symlink; it never runs `rm -r` |
+| A worktree provisioned before this change, or `Cannot find module` after main installed a new dependency | `bash scripts/worktree-provision.sh` from the worktree root — repairs in place and converges on main's current install (links to entries main no longer has are dropped). It deletes symlinks only |
 | `yaco worktree create` still produced the old layout | The hook runs from the **main checkout's** copy of the script, so a change to it only reaches new worktrees once it lands on `main`. Repair the worktree by hand as above |
 
 Two guards keep it honest, both wired into `scripts/verify.sh`: the script's own
-self-check asks the real Node resolver, from every workspace directory, where each
-workspace package lands and fails loudly if it is outside the worktree; and
-`app/server/test/workspace-resolution.test.ts` asserts the same through vite's
+self-check fails if `node_modules/<name>` of a workspace package is not that package's
+directory in the worktree; and
+`app/server/test/workspace-resolution.test.ts` asks vite's
 resolver for every workspace specifier `app/server` imports.
 `scripts/worktree-provision.test.sh` is a hermetic test of the mirror itself.
 

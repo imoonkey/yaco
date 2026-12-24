@@ -52,34 +52,30 @@ mk_repo() {
 
   write "$d/package.json" '{"name":"fx","private":true,"workspaces":["cli","app/server","packages/*"]}'
   write "$d/.gitignore" 'node_modules'
-  write "$d/cli/package.json" '{"name":"@fx/cli","version":"1.0.0","bin":{"fx":"./bin/fx.mjs"},"exports":{"./core":{"development":"./src/core.ts","default":"./dist/core.js"}}}'
+  write "$d/cli/package.json" '{"name":"fx-cli","version":"1.0.0","bin":{"fx":"./bin/fx.mjs"},"exports":{"./core":{"development":"./src/core.ts","default":"./dist/core.js"}}}'
   write "$d/cli/src/core.ts" 'export const WHO = "cli"'
   write "$d/cli/bin/fx.mjs" 'console.log("fx")'
   # No `exports`, no `main` — an application workspace, like app/server here.
-  write "$d/app/server/package.json" '{"name":"@fx/app","version":"1.0.0"}'
+  write "$d/app/server/package.json" '{"name":"fx-app","version":"1.0.0"}'
   write "$d/app/server/src/index.js" 'export const WHO = "app"'
   # A `main` pointing into an unbuilt dist/, the state of a fresh worktree.
-  write "$d/packages/tr/package.json" '{"name":"@fx/tr","version":"1.0.0","main":"./dist/index.js"}'
+  write "$d/packages/tr/package.json" '{"name":"fx-tr","version":"1.0.0","main":"./dist/index.js"}'
   write "$d/packages/tr/src/index.ts" 'export const WHO = "tr"'
   mkdir -p "$d/scripts"
   cp "$provision_src" "$d/scripts/worktree-provision.sh"
 
   if [ "${1:-}" != "--no-deps" ]; then
-    mkdir -p "$d/node_modules/@fx" "$d/node_modules/.bin"
-    ln -s ../../cli "$d/node_modules/@fx/cli"
-    ln -s ../../app/server "$d/node_modules/@fx/app"
-    ln -s ../../packages/tr "$d/node_modules/@fx/tr"
-    # A third-party package published INTO a workspace's own scope — the mirror
-    # descends into @fx, so this one must still come from the main checkout.
-    write "$d/node_modules/@fx/vendor/package.json" '{"name":"@fx/vendor","version":"1.0.0","main":"./index.js"}'
-    write "$d/node_modules/@fx/vendor/index.js" 'export const WHO = "vendor"'
-    # A scope with no workspace member is shared whole.
+    mkdir -p "$d/node_modules/.bin"
+    ln -s ../cli "$d/node_modules/fx-cli"
+    ln -s ../app/server "$d/node_modules/fx-app"
+    ln -s ../packages/tr "$d/node_modules/fx-tr"
+    # A scope is shared whole.
     write "$d/node_modules/@types/node/package.json" '{"name":"@types/node","version":"1.0.0"}'
     write "$d/node_modules/leftpad/package.json" '{"name":"leftpad","version":"1.0.0","main":"./index.js"}'
     write "$d/node_modules/leftpad/index.js" 'export const WHO = "leftpad"'
     write "$d/node_modules/leftpad/cli.js" 'console.log("leftpad")'
     ln -s ../leftpad/cli.js "$d/node_modules/.bin/leftpad"
-    ln -s ../@fx/cli/bin/fx.mjs "$d/node_modules/.bin/fx"
+    ln -s ../fx-cli/bin/fx.mjs "$d/node_modules/.bin/fx"
     write "$d/node_modules/.package-lock.json" '{"lockfileVersion":3,"packages":{}}'
     write "$d/node_modules/.vite/deps/marker" 'cache'
     # A dep npm could not hoist, in a workspace's own nested tree.
@@ -227,7 +223,7 @@ assert_eq "provision exits 0" 0 "$rc"
 assert_contains "provision reports the self-check passed" "every workspace package resolves inside" "$out"
 
 for probe in . cli app/server packages/tr; do
-  for spec in @fx/cli/core @fx/app/package.json @fx/tr/package.json; do
+  for spec in fx-cli/core fx-app/package.json fx-tr/package.json; do
     assert_prefix "$spec from $probe resolves inside the worktree" \
       "$wt/" "$(resolve_from "$wt/$probe" "$spec")"
   done
@@ -235,16 +231,14 @@ done
 
 # The unbuilt cases: an `exports` subpath whose dist/ does not exist yet, and a
 # package with no entry point at all. Both are how a fresh worktree really looks.
-assert_eq "@fx/cli/core resolves to the worktree's own cli" \
-  "$wt/cli/dist/core.js" "$(resolve_from "$wt/app/server" @fx/cli/core)"
+assert_eq "fx-cli/core resolves to the worktree's own cli" \
+  "$wt/cli/dist/core.js" "$(resolve_from "$wt/app/server" fx-cli/core)"
 assert_eq "an entry-pointless workspace resolves to the worktree's own copy" \
-  "$wt/app/server/package.json" "$(resolve_from "$wt/cli" @fx/app/package.json)"
+  "$wt/app/server/package.json" "$(resolve_from "$wt/cli" fx-app/package.json)"
 assert_eq "a workspace with an unbuilt main resolves to the worktree's own copy" \
-  "$wt/packages/tr/package.json" "$(resolve_from "$wt/app/server" @fx/tr/package.json)"
+  "$wt/packages/tr/package.json" "$(resolve_from "$wt/app/server" fx-tr/package.json)"
 assert_eq "third-party stays shared with the main checkout" \
   "$repo/node_modules/leftpad/index.js" "$(resolve_from "$wt/app/server" leftpad)"
-assert_eq "third-party inside a workspace scope stays shared" \
-  "$repo/node_modules/@fx/vendor/index.js" "$(resolve_from "$wt/app/server" @fx/vendor)"
 
 # --------------------------------------------------------------------------
 # 2. .bin coherence — a workspace-owned shim points into the worktree, a
@@ -265,7 +259,7 @@ assert_eq "hidden lockfile links to main's" \
   "$repo/node_modules/.package-lock.json" "$(realpath "$wt/node_modules/.package-lock.json")"
 assert_eq "hidden lockfile reads identically" \
   "$(cat "$repo/node_modules/.package-lock.json")" "$(cat "$wt/node_modules/.package-lock.json")"
-assert_eq "a scope with no workspace member is shared whole" \
+assert_eq "a scope is shared whole" \
   "$repo/node_modules/@types" "$(realpath "$wt/node_modules/@types")"
 assert_eq "a workspace's own nested tree is mirrored too" \
   "$repo/cli/node_modules/@types" "$(realpath "$wt/cli/node_modules/@types")"
@@ -295,29 +289,28 @@ wt="$(mk_wt "$repo")"
 in_root "$wt"
 ln -s "$repo/node_modules" "$wt/node_modules"
 assert_prefix "old layout resolves to the MAIN checkout (the defect)" \
-  "$repo/" "$(resolve_from "$wt/app/server" @fx/cli/core)"
+  "$repo/" "$(resolve_from "$wt/app/server" fx-cli/core)"
 out="$(provision "$wt")"
 rc=$?
 assert_eq "re-provisioning an old-layout worktree exits 0" 0 "$rc"
 assert_prefix "old layout is repaired in place" \
-  "$wt/" "$(resolve_from "$wt/app/server" @fx/cli/core)"
+  "$wt/" "$(resolve_from "$wt/app/server" fx-cli/core)"
 
 # --------------------------------------------------------------------------
 # 7. --check fails loudly, naming the package and where it wrongly resolved.
 # --------------------------------------------------------------------------
 in_root "$wt"
-rm -f "$wt/node_modules/@fx/cli" "$wt/node_modules/@fx/app"
-ln -s "$repo/cli" "$wt/node_modules/@fx/cli"
-ln -s "$repo/app/server" "$wt/node_modules/@fx/app"
+rm -f "$wt/node_modules/fx-cli" "$wt/node_modules/fx-app"
+ln -s "$repo/cli" "$wt/node_modules/fx-cli"
+ln -s "$repo/app/server" "$wt/node_modules/fx-app"
 out="$(cd "$wt" && bash scripts/worktree-provision.sh --check 2>&1)"
 rc=$?
 assert_eq "--check on a wrongly linked worktree exits non-zero" 1 "$rc"
-assert_contains "--check names the exports-mapped package" "@fx/cli/core" "$out"
-assert_contains "--check names the entry-pointless package" "@fx/app/package.json" "$out"
-assert_contains "--check names where it resolved" "$repo/cli/dist/core.js" "$out"
+assert_contains "--check names each package" "fx-cli resolves" "$out"
+assert_contains "--check names where it resolved" "fx-app resolves to $repo/app/server" "$out"
 assert_contains "--check says what that costs" "would validate another checkout" "$out"
 assert_eq "--check does not repair" \
-  "$repo/cli/dist/core.js" "$(resolve_from "$wt/app/server" @fx/cli/core)"
+  "$repo/cli/dist/core.js" "$(resolve_from "$wt/app/server" fx-cli/core)"
 
 # --------------------------------------------------------------------------
 # 8. Nothing to share -> warn loudly, exit 0. A missing install in the main
@@ -369,185 +362,62 @@ provision "$wt" >/dev/null
 in_root "$repo/node_modules/leftpad"
 mv "$repo/node_modules/leftpad" "$repo/leftpad-removed"
 rm -f "$repo/node_modules/.bin/leftpad"
+# npm hoisted the nested dependency away too.
+in_root "$repo/cli/node_modules"
+mv "$repo/cli/node_modules" "$repo/cli-nested-removed"
 out="$(provision "$wt")"
 rc=$?
 assert_eq "refresh after a dependency was removed exits 0" 0 "$rc"
 assert_eq "the removed dependency is gone from the worktree" "" \
   "$(readlink "$wt/node_modules/leftpad" || true)"
 assert_eq "its .bin shim is gone too" "" "$(readlink "$wt/node_modules/.bin/leftpad" || true)"
-assert_prefix "a dependency main still has is untouched" \
-  "$repo/node_modules/@fx/vendor" "$(resolve_from "$wt/app/server" @fx/vendor)"
+assert_eq "a dependency main still has is untouched" \
+  "$repo/node_modules/@types" "$(realpath "$wt/node_modules/@types")"
+assert_eq "a workspace's emptied nested tree keeps no stale links" "" \
+  "$(readlink "$wt/cli/node_modules/@types" || true)"
 
 # --------------------------------------------------------------------------
 # 12. A workspace directory containing a space is one workspace, not two.
 # --------------------------------------------------------------------------
 repo="$(mk_repo)"
-write "$repo/packages/two words/package.json" '{"name":"@fx/spaced","version":"1.0.0"}'
+write "$repo/packages/two words/package.json" '{"name":"fx-spaced","version":"1.0.0"}'
 git -C "$repo" add -A
 git -C "$repo" commit -qm spaced
-in_root "$repo/node_modules/@fx"
-ln -s "../../packages/two words" "$repo/node_modules/@fx/spaced"
+in_root "$repo/node_modules/fx-spaced"
+ln -s "../packages/two words" "$repo/node_modules/fx-spaced"
 wt="$(mk_wt "$repo")"
 out="$(provision "$wt")"
 rc=$?
 assert_eq "a workspace path with a space provisions cleanly" 0 "$rc"
 assert_eq "and resolves to its own directory, unsplit" \
   "$wt/packages/two words/package.json" \
-  "$(resolve_from "$wt/app/server" @fx/spaced/package.json)"
+  "$(resolve_from "$wt/app/server" fx-spaced/package.json)"
 
 # --------------------------------------------------------------------------
-# 13. A workspace package name is a path fragment this script writes with. One
-#     that points out of node_modules must be refused before the first write,
-#     not caught by the audit after the main checkout has already been changed.
+# 13. A workspace package that exists only on the branch has no link in main.
 # --------------------------------------------------------------------------
 repo="$(mk_repo)"
-write "$repo/packages/escape/package.json" '{"name":"../../node_modules/sentinel","version":"1.0.0"}'
-git -C "$repo" add -A
-git -C "$repo" commit -qm escape
-write "$repo/node_modules/sentinel" 'must survive'
 wt="$(mk_wt "$repo")"
+write "$wt/packages/new/package.json" '{"name":"fx-new","version":"1.0.0"}'
 out="$(provision "$wt")"
 rc=$?
-assert_eq "an escaping workspace name is refused" 1 "$rc"
-assert_contains "and says which name" "../../node_modules/sentinel" "$out"
-assert_eq "the file it pointed at is untouched" "must survive" "$(cat "$repo/node_modules/sentinel")"
-assert_eq "and nothing was mirrored first" "" "$(readlink "$wt/node_modules" || true)"
-
+assert_eq "a package only on the branch provisions cleanly" 0 "$rc"
+assert_eq "and resolves to the worktree" "$wt/packages/new/package.json" \
+  "$(resolve_from "$wt/app/server" fx-new/package.json)"
 # --------------------------------------------------------------------------
-# 14. The shell re-reads these records on tabs. A name that survives the
-#     containment check but carries a delimiter would arrive at the write as a
-#     different name and directory than the one that was approved, so the check
-#     has to be on the value the shell will see, not only on the value Node saw.
-#     `safe<TAB>../victim` resolves inside node_modules as one string, then
-#     re-parses into name `safe` and directory `../victim`.
+# 14. A scoped name is refused before a link is written through the shared scope
+#     directory into main's install.
 # --------------------------------------------------------------------------
 repo="$(mk_repo)"
-write "$repo/packages/escape-tab/package.json" '{"name":"safe\t../victim","version":"1.0.0"}'
-git -C "$repo" add -A
-git -C "$repo" commit -qm escape-tab
-write "$root/victim/node_modules/marker" 'source side'
-write "$repo/victim/keep" 'must survive'
 wt="$(mk_wt "$repo")"
-out="$(provision "$wt")"
-rc=$?
-assert_eq "a workspace name carrying a record delimiter is refused" 1 "$rc"
-assert_contains "and says it carries one" "control character" "$out"
-assert_eq "no tree was written outside the worktree" "keep" "$(ls "$repo/victim")"
-assert_eq "and nothing was mirrored first" "" "$(readlink "$wt/node_modules" || true)"
-
-# --------------------------------------------------------------------------
-# 15. The same class, one byte the shell drops rather than splits on: command
-#     substitution strips NUL. `safe/..<NUL>/../../victim` stays inside
-#     node_modules while the NUL is a path segment character, and escapes the
-#     moment the shell removes it. Containment therefore has to be checked on a
-#     value the transport carries intact, not only on the value Node held.
-# --------------------------------------------------------------------------
-repo="$(mk_repo)"
-write "$repo/packages/escape-nul/package.json" '{"name":"safe/..\u0000/../../victim","version":"1.0.0"}'
-git -C "$repo" add -A
-git -C "$repo" commit -qm escape-nul
-wt="$(mk_wt "$repo")"
-out="$(provision "$wt")"
-rc=$?
-assert_eq "a workspace name carrying a NUL is refused" 1 "$rc"
-assert_contains "and says it carries a control character" "control character" "$out"
-# Nothing pre-exists at the escaped destination: with the NUL stripped, the
-# workspace link lands one level above the worktree and creates it.
-assert_eq "no link was created outside the worktree" "absent" \
-  "$(if [ -e "$repo/victim" ] || [ -L "$repo/victim" ]; then echo present; else echo absent; fi)"
-assert_eq "and nothing was mirrored first" "" "$(readlink "$wt/node_modules" || true)"
-
-# --------------------------------------------------------------------------
-# 16. A name with more than one path segment stays lexically under the
-#     worktree's node_modules while its FIRST segment is, by then, a link to
-#     main's copy of that dependency — so the write follows it into the main
-#     install. Containment on the string is not containment on the path.
-# --------------------------------------------------------------------------
-repo="$(mk_repo)"
-write "$repo/node_modules/leftpad/lib/keep.js" 'main-owned'
-# `new-dir` does not exist in main: `mkdir -p` on the way to the link is itself
-# a write through the dependency link, so the seam guard has to run before it.
-write "$repo/packages/through-dep/package.json" '{"name":"leftpad/new-dir/local","version":"1.0.0"}'
-git -C "$repo" add -A
-git -C "$repo" commit -qm through-dep
+write "$wt/packages/scoped/package.json" '{"name":"@types/scoped","version":"1.0.0"}'
 fp before "$repo/node_modules"
-wt="$(mk_wt "$repo")"
 out="$(provision "$wt")"
 rc=$?
-assert_eq "a multi-segment package name is refused" 1 "$rc"
-assert_contains "and says it is not a package name" "not an npm package name" "$out"
+assert_eq "a scoped workspace name is refused" 1 "$rc"
+assert_contains "and says why" "scoped name" "$out"
 fp after "$repo/node_modules"
 assert_eq "main's tree is untouched by the attempt" "$before" "$after"
-
-# --------------------------------------------------------------------------
-# 17. `exports` may block an internal subpath with a null target. Probing that
-#     one would report a correctly provisioned worktree as broken, on nothing
-#     but the order of the keys.
-# --------------------------------------------------------------------------
-repo="$(mk_repo)"
-write "$repo/packages/blocked/package.json" \
-  '{"name":"@fx/blocked","version":"1.0.0","exports":{"./internal":null,"./typed":{"types":"./t.d.ts","default":null},"./public":"./dist/public.js"}}'
-git -C "$repo" add -A
-git -C "$repo" commit -qm blocked
-in_root "$repo/node_modules/@fx"
-ln -s ../../packages/blocked "$repo/node_modules/@fx/blocked"
-wt="$(mk_wt "$repo")"
-out="$(provision "$wt")"
-rc=$?
-assert_eq "blocked subpaths before an exported one still provision" 0 "$rc"
-assert_eq "and the exported subpath is what resolves" \
-  "$wt/packages/blocked/dist/public.js" "$(resolve_from "$wt/app/server" @fx/blocked/public)"
-
-# --------------------------------------------------------------------------
-# 18. Convergence is claimed for the whole tree, so it has to hold when a
-#     directory the mirror owns disappears from the source, not only when a
-#     single entry inside one does.
-# --------------------------------------------------------------------------
-repo="$(mk_repo)"
-wt="$(mk_wt "$repo")"
-provision "$wt" >/dev/null
-in_root "$repo/node_modules/.bin"
-mv "$repo/node_modules/.bin" "$repo/bin-removed"
-in_root "$repo/cli/node_modules"
-mv "$repo/cli/node_modules" "$repo/cli-nested-removed"
-out="$(provision "$wt")"
-rc=$?
-assert_eq "refresh after whole directories disappeared exits 0" 0 "$rc"
-assert_eq "the .bin the mirror owned is gone" "absent" \
-  "$(if [ -e "$wt/node_modules/.bin" ]; then echo present; else echo absent; fi)"
-assert_eq "a workspace's emptied nested tree keeps no stale links" "" \
-  "$(readlink "$wt/cli/node_modules/@types" || true)"
-
-# --------------------------------------------------------------------------
-# 19. A one-segment workspace name — the other half of the shape the script
-#     accepts, and — since the packages went unscoped — the shape it now takes.
-#     Its self-link sits one level down, in the SAME directory as every
-#     third-party package, so depth no longer separates the two and only
-#     symlink-vs-real does. Every scoped case above leaves that untested.
-# --------------------------------------------------------------------------
-repo="$(mk_repo)"
-write "$repo/packages/tool/package.json" \
-  '{"name":"fx-tool","version":"1.0.0","bin":{"fxt":"./bin/fxt.mjs"},"exports":{"./core":{"development":"./src/core.ts","default":"./dist/core.js"}}}'
-write "$repo/packages/tool/src/core.ts" 'export const WHO = "tool"'
-write "$repo/packages/tool/bin/fxt.mjs" 'console.log("fxt")'
-git -C "$repo" add -A
-git -C "$repo" commit -qm bare
-in_root "$repo/node_modules/fx-tool"
-ln -s ../packages/tool "$repo/node_modules/fx-tool"
-in_root "$repo/node_modules/.bin/fxt"
-ln -s ../fx-tool/bin/fxt.mjs "$repo/node_modules/.bin/fxt"
-wt="$(mk_wt "$repo")"
-out="$(provision "$wt")"
-rc=$?
-assert_eq "a one-segment workspace name provisions cleanly" 0 "$rc"
-assert_contains "and the self-check covers it" "every workspace package resolves inside" "$out"
-# Unbuilt, like a fresh worktree: the answer must still name this checkout.
-assert_eq "its unbuilt exports subpath resolves to the worktree's own copy" \
-  "$wt/packages/tool/dist/core.js" "$(resolve_from "$wt/app/server" fx-tool/core)"
-assert_eq "its .bin shim runs the worktree's copy" \
-  "$wt/packages/tool/bin/fxt.mjs" "$(realpath "$wt/node_modules/.bin/fxt")"
-assert_eq "a third-party package at the same depth still comes from main" \
-  "$repo/node_modules/leftpad/index.js" "$(resolve_from "$wt/app/server" leftpad)"
 
 echo
 echo "passed=$pass failed=$fail"

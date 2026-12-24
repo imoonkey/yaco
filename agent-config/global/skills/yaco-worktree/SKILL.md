@@ -118,19 +118,19 @@ default strategy **keep both intents, make both work**:
 ## Cleanup
 
 ```bash
-yaco worktree cleanup <slug> --json           # safe: refuses an unmerged branch (git branch -d)
-yaco worktree cleanup <slug> --force --json   # force: git worktree remove --force + git branch -D
+yaco worktree cleanup --merged [--base <target>] --json         # preview: delete or keep, with the reason
+yaco worktree cleanup --merged [--base <target>] --yes --json   # delete the merged ones
+yaco worktree cleanup <slug> [--force] --json                   # one worktree
 ```
 
-Cleanup removes the worktree directory **first**, then deletes the branch (`git branch -d`, which
-refuses an unmerged branch). The safe path only succeeds when the leaf is merged into the **primary's
-HEAD** — i.e. a →main leaf after `--mode local`. A leaf merged into an **integration target** (not
-main) isn't an ancestor of main yet, so `git branch -d` refuses: confirm integration with `git
-merge-base --is-ancestor task/<leaf> <target-branch>`, then `cleanup --force` (the worktree is clean
-post-merge, so force only force-deletes the already-integrated branch) — or simply defer leaf-branch
-cleanup until the integration milestone lands in main, when the safe path works again. After `--mode
-pr` the branch is unmerged, so leave the worktree on disk until the PR merges, then cleanup.
-`--force` discards local state regardless — use it only deliberately.
+`--merged` compares with `main`; for leaves merged into an **integration target**, name it:
+`--base task/<milestone>`. It keeps every worktree that is unmerged, changed, locked or new, that has a
+session (also a crashed one) or a local `.env*` file. Read the preview before `--yes`.
+
+`cleanup <slug>` removes the worktree directory **first**, then deletes the branch with `git branch
+-d`, which refuses a branch that is not merged into the primary's HEAD. After `--mode pr`, leave the
+worktree on disk until the PR merges. `--force` discards local state and unmerged commits — use it only
+deliberately.
 
 ## Completion
 
