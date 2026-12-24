@@ -31,7 +31,7 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/sessions` | All sessions (yaco agent + Workflow-managed shell). Optional `?project=<name>` filter. Agent sessions read `${YACO_HOME:-~/.yaco}/sessions/*.json` (yaco agent state root); shell sessions read `${YACO_HOME:-~/.yaco}/shell-sessions/*.json` and verify tmux liveness. Response includes `worktree` field for agent sessions (slug extracted from `sessionPath`). One read at a time for each filter: requests during a read share one more read after it, so an answer has each session change from before its request; `summary` comes from a cache that a session change through the app resets |
+| GET | `/api/sessions` | All sessions (yaco agent + Workflow-managed shell). Optional `?project=<name>` filter. Agent sessions read `${YACO_HOME:-~/.yaco}/sessions/*.json` (yaco agent state root); shell sessions read `${YACO_HOME:-~/.yaco}/shell-sessions/*.json` and verify tmux liveness. A tmux session that yaco did not start has `provider: "shell"` and `unmanaged: true`. Response includes `worktree` field for agent sessions (slug extracted from `sessionPath`). One read at a time for each filter: requests during a read share one more read after it, so an answer has each session change from before its request; `summary` comes from a cache that a session change through the app resets |
 | GET | `/api/sessions/counts` | `{<project>: {active, total}}` over all sessions; active is `processing`, `starting` or `blocked`. The project list polls this |
 | GET | `/api/sessions/history` | Session history (Claude JSONL + Codex SQLite). Required `?project=<name>`. Returns `HistorySession[]` (app shape — the server unwraps the CLI's windowed envelope) sorted by modified DESC, default 200-row window, with live session tagging |
 | POST | `/api/sessions/start` | Start session (`{ provider, name?, cwd, prompt?, resumeId? }`, `provider` is a catalog id string or `shell`). Project resolved by longest-prefix match (supports worktree cwds). `shell` uses the shell-session path; any other provider is validated against the in-process CLI provider catalog (`yaco-cli/core/agent#providerCatalog`) inside `startAgentSession` and rejected if unknown. When `resumeId` present: idempotency preflight uses same descendant match, passes `--resume` through to `yaco agent start`. Returns resolved handle (not echoed name) |
@@ -48,7 +48,7 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 | POST | `/api/sessions/:handle/resume` | Send the optional prompt, else `continue`; refused as a send is (409) |
 | GET | `/api/sessions/:handle/text?lines=` | `{text}`: the pane text of an agent or shell session, scrollback included, to copy on a touch device. `lines` default 1,000, at most 10,000 |
 | POST | `/api/sessions/:handle/rename` | `{name}` → `yaco agent rename <handle> <name>` |
-| POST | `/api/sessions/:handle/close` | Close session (shell or agent — `yaco agent kill <handle>` for the latter) |
+| POST | `/api/sessions/:handle/close` | Close session. With an agent state, or for a tmux session that yaco did not start: `yaco agent kill <handle>`. Else the shell |
 
 ### Uploads
 

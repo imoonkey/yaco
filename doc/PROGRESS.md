@@ -1,3 +1,11 @@
+## 2026-12-24: tmux sessions that were opened anywhere
+
+- A tmux session that yaco did not start is in the session list as "not managed", in the project of its folder. It opens as a terminal, and its close button asks first. `yaco agent list --all` shows it too.
+- `claude`, or `codex --no-daemon`, started by hand in such a session becomes a normal agent session: status, chat, notices, `send`, `capture`. A plain `codex` stays "not managed", because its hooks run in the shared Codex server.
+- `tmux set @yaco off` keeps a session out of both; `set -g @yaco off` in `~/.tmux.conf` does it for all.
+- **Fix:** a close of a shell that had already ended, such as `foo`, could end the tmux session `foo-2`.
+- -> See: [state-contract.md](main/cli/state-contract.md#sessions-of-the-user-pane)
+
 ## 2026-12-24: A provider hook costs a quarter less
 
 - `yaco agent hook-event`, which runs at each tool call of each agent, takes about 59 ms in place of 82 ms, and 27% less CPU. The installed hook command stays the same.
