@@ -1,4 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import {
   PtyCapacityError,
   assertCanSpawn,
@@ -69,5 +72,27 @@ describe('pty-capacity', () => {
 
     const state = await sweep({ sampler: async () => null })
     expect(state).toBe('degraded')
+  })
+
+  it('sweep keeps previous state when lsof does not answer', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pty-capacity-'))
+    writeFileSync(join(dir, 'lsof'), '#!/bin/sh\nexec sleep 9\n')
+    chmodSync(join(dir, 'lsof'), 0o755)
+    vi.stubEnv('PATH', `${dir}:${process.env.PATH}`)
+    try {
+      await sweep({ sampler: async () => PTY_SOFT_LIMIT })
+      expect(await sweep({})).toBe('degraded')
+    } finally {
+      vi.unstubAllEnvs()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 8_000)
+
+  it('a sampler that fails again and again is one line in the log', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const samples = [null, null, 100, null]
+    for (const sample of samples) await sweep({ sampler: async () => sample })
+    expect(warn).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
   })
 })

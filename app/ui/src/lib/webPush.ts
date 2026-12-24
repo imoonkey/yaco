@@ -2,6 +2,7 @@
  *  from sending a push for something that a page here has already shown. */
 
 import { assertOk } from './apiError'
+import { write } from './write'
 
 export type PushState =
   | 'on'
@@ -34,12 +35,7 @@ async function currentSubscription(): Promise<PushSubscription | null> {
 }
 
 async function post(path: string, body: unknown): Promise<void> {
-  const res = await fetch(`/api/push/${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  await assertOk(res)
+  await write('POST', `/api/push/${path}`, body)
 }
 
 async function serverKey(): Promise<string> {

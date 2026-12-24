@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { addSSEListener, useSSERefresh } from './useSSE'
 import { assertOk } from '../lib/apiError'
+import { write } from '../lib/write'
 
 const SAVE_DEBOUNCE_MS = 400
 
@@ -12,12 +13,7 @@ async function fetchPinned(project: string, signal: AbortSignal): Promise<string
 }
 
 async function putPinned(project: string, sessions: string[]): Promise<void> {
-  const res = await fetch(`/api/ui-state/pinned-sessions?project=${encodeURIComponent(project)}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessions }),
-  })
-  await assertOk(res)
+  await write('PUT', `/api/ui-state/pinned-sessions?project=${encodeURIComponent(project)}`, { sessions })
 }
 
 export function usePinnedSessions(project: string): {

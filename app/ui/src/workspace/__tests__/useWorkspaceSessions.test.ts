@@ -183,7 +183,7 @@ describe('useWorkspaceSessions optimistic start', () => {
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts() })
     await act(async () => { await result.current.handleContinueSession('claude-old', 'codex') })
 
-    expect(error).toHaveBeenCalledWith('the session has no transcript yet')
+    expect(error.mock.calls.map(([message]) => message)).toEqual(['Failed to start the session: the session has no transcript yet'])
     expect(result.current.orderedSessions.some(s => s.name.startsWith(STARTING_SESSION_PREFIX))).toBe(false)
   })
 
@@ -271,6 +271,6 @@ describe('useWorkspaceSessions — a failed kill or rename', () => {
     const { result } = renderHook(() => useWorkspaceSessions(makeOpts({ sessions: [makeSession('s1')] })))
     await act(() => result.current.killSession('s1'))
     await act(() => result.current.handleRenameSession('s1', 's2'))
-    expect(error.mock.calls.map(([message]) => message)).toEqual(['kill failed', 'name is in use'])
+    expect(error.mock.calls.map(([message]) => message)).toEqual(['Failed to close s1: kill failed', 'Failed to rename s1: name is in use'])
   })
 })

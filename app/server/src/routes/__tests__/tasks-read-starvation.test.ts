@@ -107,10 +107,10 @@ function seedProject(bodies: string[], factor: number): { root: string; tasks: n
 
 /** The route as it was: the ssh-agent probe, the app's own child environment
  *  builder, then the spawned CLI, then the envelope parse. */
-function subprocessRoute(cwd: string): Promise<void> {
+async function subprocessRoute(cwd: string): Promise<void> {
   // The builder itself probes only on macOS.
   if (platform() !== 'darwin') spawnSync('ssh-add', ['-l'], { stdio: 'ignore' })
-  const env = buildChildProcessEnv()
+  const env = await buildChildProcessEnv()
   return new Promise((resolve, reject) => {
     execFile(
       CLI_BIN,

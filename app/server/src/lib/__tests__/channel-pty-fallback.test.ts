@@ -57,6 +57,7 @@ await writeFile(join(yacoHome, 'sessions', 'flight.json'), JSON.stringify({
 }))
 
 const { createRouter } = await import('../channels/router')
+const { acquireTap, hasTap } = await import('../channels/pty-tap')
 const { createBindingStore } = await import('../channels/state')
 
 afterAll(async () => {
@@ -93,5 +94,22 @@ describe('channel PTY fallback', () => {
     await expect(reply).resolves.toBe('[flight] • Hi! What would you like to work on?')
     expect(sendToSession).toHaveBeenCalledWith('flight', 'hhi')
     expect(captureSession).toHaveBeenCalledWith('flight', 2000)
+  })
+
+  it.each([
+    ['keeps the session when tmux does not answer', { cause: new Error('ETIMEDOUT') }, 1],
+    ['drops a session that is gone', undefined, 0],
+  ])('%s', async (_, options, kept) => {
+    vi.mocked(hasTap).mockReturnValueOnce(false)
+    vi.mocked(acquireTap).mockRejectedValueOnce(new Error('tmux pipe-pane failed', options))
+    const store = createBindingStore(`pty-fallback-tap-${kept}`)
+    await store.addSession('chat', { project: 'quant', session: 'flight', boundAt: '2026-08-13T20:39:47.221Z' })
+    const reply = await new Promise<string>((resolve) => {
+      void createRouter(store).handleMessage({ conversationId: 'chat' }, 'hhi', async (message) => {
+        if (message.kind === 'text') resolve(message.text)
+      })
+    })
+    expect(reply).toMatch(kept ? /tmux does not answer/ : /no longer running/)
+    expect(await store.listSessions('chat')).toHaveLength(kept)
   })
 })

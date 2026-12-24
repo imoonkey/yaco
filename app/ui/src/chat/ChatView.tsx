@@ -140,7 +140,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
         sent: open.flatMap(m => (m.id !== id ? m : unsure ? { ...m, state: 'unconfirmed' as const } : [])),
         ...(!delivered && answer === undefined && { draft: joinDraft(text, s.draft), images: [...files, ...s.images] }),
       }))
-      if (!delivered && !unsure) setError(`Not sent: ${errorText(e)}`)
+      if (!delivered && !unsure) setError(`${refused ? 'Not sent' : 'Not confirmed'}: ${errorText(e)}`)
     } finally {
       trimClosedPages()
     }
