@@ -191,9 +191,9 @@ A worktree is kept when one of these applies. The first one is the reason:
    hides them, or it has a `skip-worktree` or `assume-unchanged` file.
 6. It has an ignored `.env*` file or an ignored `.yaco/plan` folder (a symlink
    does not count), or a git repository in an ignored folder.
-7. Its branch has no commits of its own: the tip is still the first entry of the
+7. It is not merged into the base.
+8. Its branch has no commits of its own: the tip is still the first entry of the
    reflog, or there is no reflog. A new worktree is an ancestor of the base too.
-8. It is not merged into the base.
 9. Its state, or one session state file, cannot be read.
 
 Git deletes all other ignored files (`dist`, `test-results`) with the worktree.

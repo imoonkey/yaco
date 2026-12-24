@@ -10,7 +10,7 @@
  */
 
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { isPathDescendantOrEqual } from "../agent/projection.ts";
 import { readState, stateDir, statePath } from "../agent/session-state.ts";
@@ -118,10 +118,11 @@ function evaluate(repoRoot: string, base: string, cwd: string, entry: Entry): Ve
   if (entry.shared) return keep("its branch has another checkout");
   if (entry.locked) return keep("locked in git");
   if (!existsSync(entry.path)) return keep("its folder is missing");
-  if (realpathSync(entry.path) !== entry.path) return keep("its path goes through a symlink");
   if (isPathDescendantOrEqual(cwd, entry.path)) return keep("the current directory is in it");
 
   try {
+    if (realpathSync(entry.path) !== entry.path) return keep("its path goes through a symlink");
+
     const sessions = sessionsIn(entry.path);
     if (sessions.length > 0) return keep(`session ${sessions.join(", ")} works there`);
 
@@ -136,13 +137,13 @@ function evaluate(repoRoot: string, base: string, cwd: string, entry: Entry): Ve
     if (local) return keep(local);
 
     const tip = inspect(["rev-parse", "--verify", `refs/heads/${branch}`], repoRoot).trim();
+    const ahead = Number(inspect(["rev-list", "--count", `refs/heads/${base}..${tip}`], repoRoot));
+    if (ahead !== 0) return keep(`not merged into ${base} (${ahead} commits)`);
+
     // A new worktree is an ancestor of its base too, and its agent possibly did not start.
     const reflog = inspect(["reflog", "show", "--format=%H", `refs/heads/${branch}`], repoRoot).trim();
     if (!reflog) return keep("no reflog, so it can be a new worktree");
     if (reflog.split("\n").at(-1) === tip) return keep("no commits of its own");
-
-    const ahead = Number(inspect(["rev-list", "--count", `refs/heads/${base}..${tip}`], repoRoot));
-    if (ahead !== 0) return keep(`not merged into ${base} (${ahead} commits)`);
     return verdict("delete", `merged into ${base}`, tip);
   } catch (error: unknown) {
     return keep(`cannot read its state: ${error instanceof Error ? error.message : String(error)}`);
@@ -153,14 +154,20 @@ function evaluate(repoRoot: string, base: string, cwd: string, entry: Entry): Ve
  *  crashed session needs its folder to resume. A state file that cannot be read
  *  could belong to any worktree, thus it throws, and all are kept. */
 function sessionsIn(dir: string): string[] {
-  if (!existsSync(stateDir())) return [];
-  return readdirSync(stateDir())
+  let files: string[];
+  try {
+    files = readdirSync(stateDir());
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  return files
     .filter((file) => file.endsWith(".json"))
     .map((file) => file.slice(0, -".json".length))
     .filter((handle) => {
       const path = readState(handle)?.sessionPath;
       if (typeof path === "string" && path) {
-        return isPathDescendantOrEqual(path, dir) || isPathDescendantOrEqual(physical(resolve(path)), dir);
+        return isPathDescendantOrEqual(path, dir) || isPathDescendantOrEqual(physical(path), dir);
       }
       if (!lstatSync(statePath(handle), { throwIfNoEntry: false })) return false; // it ended during the read
       throw new CliError(ErrCode.INVALID, `cannot read the session state: ${statePath(handle)}`);
@@ -170,10 +177,11 @@ function sessionsIn(dir: string): string[] {
 
 /** Git deletes ignored files together with the worktree. These are worth a keep:
  *  a `.env*` file, a plan folder that is not the link to the shared one, and a
- *  repository of its own, which git lists as one entry with a slash at the end. */
+ *  repository of its own. Git lists that one as an entry with a slash at the end,
+ *  and a bare one shows by its `HEAD` file. */
 function localFilesReason(dir: string): string | null {
   const ignored = inspect(
-    ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", ":(glob)**/.env*", PLAN_DIR],
+    ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", ":(glob)**/.env*", ":(glob)**/HEAD", PLAN_DIR],
     dir,
   ).split("\0").filter(Boolean);
 
@@ -181,7 +189,7 @@ function localFilesReason(dir: string): string | null {
   if (planIsFolder && (
     ignored.some((file) => file.startsWith(`${PLAN_DIR}/`)) || !inspect(["ls-files", "--", PLAN_DIR], dir)
   )) return "has a local plan folder";
-  if (ignored.some((file) => file.endsWith("/"))) return "has a git repository in an ignored folder";
+  if (ignored.some((file) => file.endsWith("/") || basename(file) === "HEAD")) return "has a git repository in an ignored folder";
   if (ignored.some((file) => file !== PLAN_DIR && !lstatSync(join(dir, file)).isSymbolicLink())) {
     return "has a local .env file";
   }
@@ -203,10 +211,11 @@ function remove(repoRoot: string, row: MergedRow, tip: string): MergedRow {
   }
 }
 
-/** The physical path. For a folder that is gone, that of its nearest parent that exists. */
+/** The physical path. For a folder that is gone, that of its nearest parent that exists.
+ *  `native` follows a link before the `..` after it; the default does not. */
 function physical(path: string): string {
   const parent = dirname(path);
-  if (existsSync(path) || parent === path) return realpathSync(path);
+  if (existsSync(path) || parent === path) return realpathSync.native(path);
   return join(physical(parent), basename(path));
 }
 

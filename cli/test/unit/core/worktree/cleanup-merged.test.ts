@@ -145,7 +145,7 @@ describe("worktree cleanup --merged", () => {
     worktree("one");
     git(repo, "worktree", "add", "-q", "-b", "task/two", join(repo, ".yaco/worktrees/two"), "task/one");
     expectKept("one", /^not merged/);
-    expectKept("two", "no commits of its own");
+    expectKept("two", /^not merged/);
   });
 
   it("keeps a new worktree, also after main moved", () => {
@@ -197,10 +197,10 @@ describe("worktree cleanup --merged", () => {
     expectKept("moved-away", "its path goes through a symlink", { cwd: dir });
   });
 
-  it("keeps an ignored folder that is a git repository", () => {
+  it.each([[[]], [["--bare"]]])("keeps an ignored folder that is a git repository %j", (flags) => {
     const dist = join(mergedWorktree("nested"), "dist");
     mkdirSync(inRoot(dist));
-    git(dist, "init", "-q");
+    git(dist, "init", "-q", ...flags);
     expectKept("nested", "has a git repository in an ignored folder");
   });
 
@@ -240,6 +240,25 @@ describe("worktree cleanup --merged", () => {
     symlinkSync(dir, inRoot(join(root, "alias")));
     session("w-gone", JSON.stringify({ handle: "w-gone", sessionPath: join(root, "alias/gone"), status: "crashed" }));
     expectKept("aliased", "session w-gone works there");
+  });
+
+  it("follows a link in a session path before the '..' after it", () => {
+    const dir = mergedWorktree("dotted");
+    mkdirSync(inRoot(join(dir, "dist")));
+    symlinkSync(join(dir, "dist"), inRoot(join(root, "alias")));
+    session("w-dots", JSON.stringify({ handle: "w-dots", sessionPath: `${join(root, "alias")}/..`, status: "idle" }));
+    expectKept("dotted", "session w-dots works there");
+  });
+
+  it("keeps all worktrees when the sessions folder cannot be read", () => {
+    mergedWorktree("done");
+    session("w-x", "{}");
+    chmodSync(inRoot(join(root, "home")), 0o000);
+    try {
+      expectKept("done", /^cannot read its state: EACCES/);
+    } finally {
+      chmodSync(inRoot(join(root, "home")), 0o700);
+    }
   });
 
   it("keeps all worktrees when a session state cannot be read: a dangling link", () => {
