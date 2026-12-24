@@ -98,11 +98,6 @@ export const VOICE_MAX_UPLOAD_BYTES = 20_000_000
  *  formatter's 2048-token output budget. */
 export const VOICE_MAX_TRANSCRIPT_CHARS = 8_000
 
-/** Max filePath length (chars) accepted by POST /api/voice/format.
- *  Bounds the only caller-controlled value embedded in the formatter prompt;
- *  real repo-relative paths are far shorter. */
-export const VOICE_MAX_FILEPATH_CHARS = 256
-
 /** Max text (chars) accepted by POST /api/voice/speak, and the cap re-applied to
  *  the spoken paraphrase before synthesis. Must exceed the carried notice
  *  (NOTICE_MAX, ~2000) plus the state label, since the read-back now paraphrases
