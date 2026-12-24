@@ -22,6 +22,7 @@
  *  Readers are injectable so unit tests drive the engine without fs.
  */
 
+import { PENDING_SESSION_ID } from './constants'
 import type { YacoEvent, EventInput } from './eventsLog'
 import {
   ACT_TYPES,
@@ -70,6 +71,8 @@ export interface AttentionEngineDeps {
   readTasks: () => Promise<LiveTask[]>
   /** project → pinned session names. */
   readPins: () => Promise<Record<string, Set<string>>>
+  /** Pinned sessions of `project` have new names (old name → new name). */
+  renamePins: (project: string, renames: ReadonlyMap<string, string>) => Promise<void>
   readWatermarks: () => Promise<Watermarks>
   /** `key` is `<project>::<session name>`. */
   markSessionRead: (key: string, readAt: number) => Promise<void>
@@ -250,7 +253,7 @@ export class AttentionEngine {
     // pure projector reads no wall clock. Prune the tombstone store
     // to the conditions still live in rawAct each recompute (keeps it bounded).
     const input = await this.followRenames({
-      sessions, tasks, pins, watermarks, events: [], nowMs: this.deps.now(), dismissedActGen: storedDismissed,
+      sessions, tasks, pins: await this.movePins(sessions, pins), watermarks, events: [], nowMs: this.deps.now(), dismissedActGen: storedDismissed,
     })
     const dismissedActGen = await this.pruneDismissedToLive(input, input.dismissedActGen)
     return { ...input, dismissedActGen }
@@ -279,6 +282,27 @@ export class AttentionEngine {
     }
     if (dead.size > 0) await this.deps.removeDismissedActGen(dead)
     return pruned
+  }
+
+  /** A pinned session under a new name keeps its pin, once its old state file is gone. The
+   *  id decides, so a new session with the old name gets no pin. */
+  private async movePins(sessions: LiveSession[], pins: Record<string, Set<string>>): Promise<Record<string, Set<string>>> {
+    const moved = { ...pins }
+    for (const [project, names] of Object.entries(pins)) {
+      const live = sessions.filter(s => s.project === project)
+      const renames = new Map<string, string>()
+      for (const name of names) {
+        const before = this.sessionCache.get(sKey(project, name))
+        if (!before?.sessionId) continue
+        const same = live.filter(s => s.sessionId === before.sessionId
+          && (s.sessionId !== PENDING_SESSION_ID || s.statusEnteredAt === before.statusEnteredAt))
+        if (same.length > 0 && !same.some(s => s.name === name)) renames.set(name, same[0]!.name)
+      }
+      if (renames.size === 0) continue
+      await this.deps.renamePins(project, renames)
+      moved[project] = new Set([...names].map(name => renames.get(name) ?? name))
+    }
+    return moved
   }
 
   /** A session under a new name keeps its edge, which is no news, its read mark and its

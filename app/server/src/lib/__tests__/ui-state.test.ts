@@ -16,6 +16,7 @@ await mkdir(join(homeDir.value, '.yaco'), { recursive: true })
 const {
   getPinnedSessions,
   setPinnedSessions,
+  renamePinnedSessions,
   getUnreadWatermarks,
   mergeUnreadWatermarks,
   getDismissedActGenerations,
@@ -51,6 +52,15 @@ describe('ui-state: pinned sessions', () => {
 
     await setPinnedSessions('proj-a', [])
     expect(await getPinnedSessions('proj-a')).toEqual([])
+  })
+
+  it('a renamed session keeps its place, once', async () => {
+    await setPinnedSessions('proj-a', ['a', 'b', 'c'])
+    expect(await renamePinnedSessions('proj-a', new Map([['b', 'x']]))).toBe(true)
+    expect(await getPinnedSessions('proj-a')).toEqual(['a', 'x', 'c'])
+    expect(await renamePinnedSessions('proj-a', new Map([['b', 'x']])), 'nothing to do').toBe(false)
+    await renamePinnedSessions('proj-a', new Map([['a', 'x']]))
+    expect(await getPinnedSessions('proj-a')).toEqual(['x', 'c'])
   })
 
   it('two projects are independent', async () => {
