@@ -429,6 +429,44 @@ function routeOpen(
   return { layout, groupId }
 }
 
+/** Open `tabId` in the group with `open` and focus it: the tab of the group that shows
+ *  it already, else a new tab `newId`. Dedup is by exact tab id, so `a.ts` and
+ *  `diff:a.ts` coexist. */
+function showEditorTab(
+  state: InstanceState, layout: WorkspacePanelLayout, groupId: string, tabId: string, newId: string,
+  open: (group: TabsNode, tabId: string, newId: string) => TabsNode,
+): InstanceState {
+  const existing = tabsInGroup(layout.desktop, groupId).find((t) => t.kind === 'editor' && t.tabId === tabId)
+  const activeId = existing?.instanceId ?? newId
+  return gcMaps({
+    ...state,
+    panelLayout: mapGroup(layout, groupId, (g) => open(g, tabId, newId)),
+    editorMru: pushMru(state.editorMru, activeId),
+    focusedPane: { kind: 'editor', instanceId: activeId },
+    activeGroupId: groupId,
+  })
+}
+
+/** Add a terminal tab `newId` that is bound to the session, and focus it. */
+function showNewTerminalTab(
+  state: InstanceState, layout: WorkspacePanelLayout, groupId: string, newId: string,
+  { session, preview, protectedPaths }: { session: string; preview: boolean; protectedPaths: ReadonlySet<string> },
+): InstanceState {
+  const tab: GroupTab = { instanceId: newId, kind: 'terminal', ...(preview && { preview }) }
+  return gcMaps({
+    ...state,
+    panelLayout: mapGroup(layout, groupId, (g) => ({
+      ...g,
+      tabs: [...(preview ? dropOldPreview(g.tabs, newId, protectedPaths) : g.tabs), tab],
+      activeTab: newId,
+    })),
+    terminalBindings: { ...state.terminalBindings, [newId]: session },
+    terminalMru: pushMru(state.terminalMru, newId),
+    focusedPane: { kind: 'terminal', instanceId: newId },
+    activeGroupId: groupId,
+  })
+}
+
 export function instanceReducer(state: InstanceState, action: Action): InstanceState {
   switch (action.type) {
     case 'SET_PANEL_LAYOUT': {
@@ -438,19 +476,9 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
       return gcMaps({ ...state, panelLayout })
     }
     case 'OPEN_TAB': {
-      const tab = action.tab
+      const { groupId, tab } = action
       if (tab.kind !== 'editor') return state
-      const tabId = tab.tabId
-      const existing = tabsInGroup(state.panelLayout.desktop, action.groupId)
-        .find((t) => t.kind === 'editor' && t.tabId === tabId)
-      const activeId = existing?.instanceId ?? tab.instanceId
-      const panelLayout = mapGroup(state.panelLayout, action.groupId, (g) => openEditorTab(g, tabId, tab.instanceId))
-      return gcMaps({
-        ...state, panelLayout,
-        editorMru: pushMru(state.editorMru, activeId),
-        focusedPane: { kind: 'editor', instanceId: activeId },
-        activeGroupId: action.groupId,
-      })
+      return showEditorTab(state, state.panelLayout, groupId, tab.tabId, tab.instanceId, openEditorTab)
     }
     case 'OPEN_TASKS_TAB': {
       // The tasks tab is a SINGLETON — no-op if one already exists anywhere. Else
@@ -467,83 +495,23 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
         activeGroupId: action.groupId,
       })
     }
-    case 'OPEN_PREVIEW_TAB': {
-      const existing = tabsInGroup(state.panelLayout.desktop, action.groupId)
-        .find((t) => t.kind === 'editor' && t.tabId === action.tabId)
-      const activeId = existing?.instanceId ?? action.newId
-      const panelLayout = mapGroup(state.panelLayout, action.groupId,
-        (g) => previewEditorTab(g, action.tabId, action.newId, action.protectedPaths))
-      return gcMaps({
-        ...state, panelLayout,
-        editorMru: pushMru(state.editorMru, activeId),
-        focusedPane: { kind: 'editor', instanceId: activeId },
-        activeGroupId: action.groupId,
-      })
-    }
-    case 'OPEN_BOUND_TERMINAL_TAB': {
-      const panelLayout = mapGroup(state.panelLayout, action.groupId, (g) => {
-        const tabs = action.preview ? dropOldPreview(g.tabs, action.newId, action.protectedPaths) : g.tabs
-        const tab: GroupTab = action.preview
-          ? { instanceId: action.newId, kind: 'terminal', preview: true }
-          : { instanceId: action.newId, kind: 'terminal' }
-        return { ...g, tabs: [...tabs, tab], activeTab: action.newId }
-      })
-      return gcMaps({
-        ...state, panelLayout,
-        terminalBindings: { ...state.terminalBindings, [action.newId]: action.session },
-        terminalMru: pushMru(state.terminalMru, action.newId),
-        focusedPane: { kind: 'terminal', instanceId: action.newId },
-        activeGroupId: action.groupId,
-      })
-    }
+    case 'OPEN_PREVIEW_TAB':
+      return showEditorTab(state, state.panelLayout, action.groupId, action.tabId, action.newId,
+        (g, tabId, newId) => previewEditorTab(g, tabId, newId, action.protectedPaths))
+    case 'OPEN_BOUND_TERMINAL_TAB':
+      return showNewTerminalTab(state, state.panelLayout, action.groupId, action.newId, action)
     case 'OPEN_ROUTED_PREVIEW_TAB': {
       const { layout, groupId } = routeOpen(state, 'editor', action.newGroupBasis)
-      const newId = newInstanceId(layout.desktop, 'editor')
-      const existing = tabsInGroup(layout.desktop, groupId)
-        .find((t) => t.kind === 'editor' && t.tabId === action.tabId)
-      const activeId = existing?.instanceId ?? newId
-      const panelLayout = mapGroup(layout, groupId,
-        (g) => previewEditorTab(g, action.tabId, newId, action.protectedPaths))
-      return gcMaps({
-        ...state, panelLayout,
-        editorMru: pushMru(state.editorMru, activeId),
-        focusedPane: { kind: 'editor', instanceId: activeId },
-        activeGroupId: groupId,
-      })
+      return showEditorTab(state, layout, groupId, action.tabId, newInstanceId(layout.desktop, 'editor'),
+        (g, tabId, newId) => previewEditorTab(g, tabId, newId, action.protectedPaths))
     }
     case 'OPEN_ROUTED_TAB': {
-      // Open/activate a PINNED editor tab (a diff tab opens the same way; dedup by
-      // exact tabId so `a.ts` and `diff:a.ts` coexist).
       const { layout, groupId } = routeOpen(state, 'editor', action.newGroupBasis)
-      const newId = newInstanceId(layout.desktop, 'editor')
-      const existing = tabsInGroup(layout.desktop, groupId)
-        .find((t) => t.kind === 'editor' && t.tabId === action.tabId)
-      const activeId = existing?.instanceId ?? newId
-      const panelLayout = mapGroup(layout, groupId, (g) => openEditorTab(g, action.tabId, newId))
-      return gcMaps({
-        ...state, panelLayout,
-        editorMru: pushMru(state.editorMru, activeId),
-        focusedPane: { kind: 'editor', instanceId: activeId },
-        activeGroupId: groupId,
-      })
+      return showEditorTab(state, layout, groupId, action.tabId, newInstanceId(layout.desktop, 'editor'), openEditorTab)
     }
     case 'OPEN_ROUTED_BOUND_TERMINAL_TAB': {
       const { layout, groupId } = routeOpen(state, 'terminal', action.newGroupBasis)
-      const newId = newInstanceId(layout.desktop, 'terminal')
-      const panelLayout = mapGroup(layout, groupId, (g) => {
-        const tabs = action.preview ? dropOldPreview(g.tabs, newId, action.protectedPaths) : g.tabs
-        const tab: GroupTab = action.preview
-          ? { instanceId: newId, kind: 'terminal', preview: true }
-          : { instanceId: newId, kind: 'terminal' }
-        return { ...g, tabs: [...tabs, tab], activeTab: newId }
-      })
-      return gcMaps({
-        ...state, panelLayout,
-        terminalBindings: { ...state.terminalBindings, [newId]: action.session },
-        terminalMru: pushMru(state.terminalMru, newId),
-        focusedPane: { kind: 'terminal', instanceId: newId },
-        activeGroupId: groupId,
-      })
+      return showNewTerminalTab(state, layout, groupId, newInstanceId(layout.desktop, 'terminal'), action)
     }
     case 'PIN_TAB': {
       const panelLayout = mapGroup(state.panelLayout, action.groupId, (g) => ({
