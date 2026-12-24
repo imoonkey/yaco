@@ -19,6 +19,7 @@ vi.mock('../../lib/projects', () => ({
 
 vi.mock('../../lib/session-summary', () => ({
   resolveSessionSummaries: vi.fn(() => new Map()),
+  summaryEpoch: () => 7,
 }))
 
 vi.mock('../../lib/terminal', () => ({
@@ -34,6 +35,7 @@ vi.mock('../../lib/history', () => ({
 // Use real extractWorktreeSlug — that's what we're testing
 const { readAllSessionsFromStateFiles } = await import('../../lib/agent')
 const { startShellSession } = await import('../../lib/terminal')
+const { resolveSessionSummaries } = await import('../../lib/session-summary')
 const { sessionRoutes } = await import('../sessions')
 
 const mockReadAll = readAllSessionsFromStateFiles as ReturnType<typeof vi.fn>
@@ -159,4 +161,23 @@ describe('GET / — worktree extraction', () => {
 
     expect(json[0].provider).toBe('gemini')
   })
+})
+
+it('GET / shows requests during a read the change that came before them, with one more read', async () => {
+  const session = { name: 'a', provider: 'claude', project: 'my-project', sessionPath: '/home/user/my-project', sessionId: 's', pid: 1 }
+  let release = () => {}
+  vi.mocked(resolveSessionSummaries).mockReturnValueOnce(new Promise(resolve => { release = () => resolve(new Map()) }))
+  const statusOf = async () => (await (await sessionRoutes.request('/')).json())[0].status
+
+  mockReadAll.mockReturnValue([{ ...session, status: 'processing' }])
+  const early = statusOf()
+  await vi.waitFor(() => expect(resolveSessionSummaries).toHaveBeenCalled())
+  expect(resolveSessionSummaries).toHaveBeenCalledWith(expect.anything(), 7)
+  mockReadAll.mockReturnValue([{ ...session, status: 'idle' }])
+  const later = [statusOf(), statusOf(), statusOf()]
+  await new Promise(resolve => setTimeout(resolve, 20)) // The requests reach the route.
+  release()
+  expect(await early).toBe('processing')
+  expect(await Promise.all(later)).toEqual(['idle', 'idle', 'idle'])
+  expect(mockReadAll).toHaveBeenCalledTimes(2)
 })

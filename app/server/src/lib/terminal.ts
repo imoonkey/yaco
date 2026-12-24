@@ -3,6 +3,7 @@ import { readFile } from 'fs/promises'
 import { homedir } from 'os'
 import { join } from 'path'
 import { spawn } from 'child_process'
+import { TMUX_CHECK_TIMEOUT_MS } from './constants'
 import { validateSessionName } from './session-names'
 import { buildChildProcessEnv } from './ssh-auth'
 import { discoverClipboardEnv } from './clipboard-env'
@@ -167,9 +168,17 @@ function tmux(args: string[], env: NodeJS.ProcessEnv = process.env, input?: stri
   return run('tmux', args, env, input)
 }
 
-function run(cmd: string, args: string[], env: NodeJS.ProcessEnv, input?: string): Promise<TmuxResult> {
-  return new Promise((resolve) => {
+function run(cmd: string, args: string[], env: NodeJS.ProcessEnv, input?: string, timeoutMs?: number): Promise<TmuxResult> {
+  return new Promise((settle) => {
     const child = spawn(cmd, args, { env })
+    const timer = timeoutMs === undefined ? undefined : setTimeout(() => {
+      child.kill('SIGKILL')
+      // A child of a wrapper script can hold the pipes open, and then there is no `close`.
+      child.stdout.destroy()
+      child.stderr.destroy()
+      settle({ status: null, stdout, stderr, error: new Error(`no answer in ${timeoutMs} ms`) })
+    }, timeoutMs)
+    const resolve = (result: TmuxResult) => { clearTimeout(timer); settle(result) }
     let stdout = ''
     let stderr = ''
     child.stdout.setEncoding('utf-8')
@@ -210,7 +219,7 @@ async function pushClipboardEnvToTmux(): Promise<void> {
 
 async function checkTmuxSession(name: string): Promise<TmuxSessionState> {
   validateSessionName(name)
-  const result = await tmux(['has-session', '-t', name])
+  const result = await run('tmux', ['has-session', '-t', name], process.env, undefined, TMUX_CHECK_TIMEOUT_MS)
   if (result.error) {
     console.warn(`[terminal] tmux has-session failed for ${name}: ${result.error.message}`)
     return 'unknown'

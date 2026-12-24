@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const { readSessionSummaries } = vi.hoisted(() => ({ readSessionSummaries: vi.fn() }))
 vi.mock('yaco-cli/core/agent/summaries', () => ({ readSessionSummaries }))
 
-import { resolveSessionSummaries, invalidateSummaryCache } from '../session-summary'
+import { resolveSessionSummaries, invalidateSummaryCache, summaryEpoch } from '../session-summary'
 import type { AgentSession } from '../agent'
 
 interface SessionSummary {
@@ -188,6 +188,27 @@ describe('resolveSessionSummaries', () => {
     invalidateSummaryCache()
     await resolveSessionSummaries([session])
 
+    expect(readSessionSummaries).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not cache the label of a read from before the last invalidation', async () => {
+    let answer = (_: unknown) => {}
+    readSessionSummaries.mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
+    const early = resolveSessionSummaries([makeSession()])
+    invalidateSummaryCache()
+    answer(rows([summary({ label: 'old label' })]))
+    expect((await early).get('test-session')).toBe('old label')
+
+    readSessionSummaries.mockResolvedValue(rows([summary({ label: 'new label' })]))
+    expect((await resolveSessionSummaries([makeSession()])).get('test-session')).toBe('new label')
+  })
+
+  it('counts a read from the epoch that its caller gives', async () => {
+    const epoch = summaryEpoch()
+    invalidateSummaryCache()
+    readSessionSummaries.mockResolvedValue(rows([summary()]))
+    await resolveSessionSummaries([makeSession()], epoch)
+    await resolveSessionSummaries([makeSession()])
     expect(readSessionSummaries).toHaveBeenCalledTimes(2)
   })
 

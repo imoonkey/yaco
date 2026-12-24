@@ -96,6 +96,9 @@ export const YACO_TASK_DONE_TIMEOUT_MS = 290_000
 /** Timeout for git status/diff commands (ms) */
 export const GIT_COMMAND_TIMEOUT_MS = 5_000
 
+/** Timeout for the check that a tmux session is there (ms) */
+export const TMUX_CHECK_TIMEOUT_MS = 5_000
+
 /** SSE heartbeat interval (ms) */
 export const SSE_HEARTBEAT_MS = 30_000
 

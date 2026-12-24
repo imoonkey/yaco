@@ -284,7 +284,7 @@ PTY management for terminal sessions.
 - Shell state schema: `{ name, project, cwd, createdAt }`; the state file is the ownership marker that lets Workflow list and close only shells it created
 - `startShellSession(cwd, project, name?)` runs `tmux new-session -d -s <name> -c <cwd> '<shell-cmd>'`, then writes the ownership state atomically, because a session list removes a state that has no session. The shell command is wrapped to `unset` the leaked `npm_*` vars before `exec`'ing the user's login + interactive shell (`$SHELL -li`; `bash` when `SHELL` is not set), because tmux server caches its initial env — passing a clean env to `tmux new-session` is not enough when `npm run` leaked vars (e.g. `npm_config_prefix`, which makes nvm refuse to initialize) into the tmux server's cached env. `-li` matches macOS Terminal.app's default and ensures `/etc/profile`, `~/.profile`, and `~/.bashrc` all run, so SSH_AUTH_SOCK (via keychain), PATH extensions, and other interactive-shell env are available.
 - Workflow-managed shell tmux sessions enable `mouse on`, `status off`, and `window-size latest` at start and again before attach: mouse wheel goes to tmux copy-mode/history (instead of being translated into shell readline Up/Down), the bottom status bar is hidden so the in-app terminal looks like a plain shell, and the window size always tracks the most-recently-active client (so each device sees content fit to its own screen).
-- `listShellSessions()` reads shell state files and checks each with `tmux has-session`. Confirmed-missing tmux sessions are pruned; tmux command failures preserve state so transient socket/PATH issues do not orphan live shells from Workflow.
+- `listShellSessions()` reads shell state files and checks each with `tmux has-session`. Confirmed-missing tmux sessions are pruned; tmux command failures, and no answer in 5 s, preserve state so transient socket/PATH issues do not orphan live shells from Workflow.
 - `closeShellSession(name)` only closes sessions with Workflow shell state. It kills the tmux session when live, removes state when confirmed missing, and throws rather than deleting state when tmux state is unknown.
 - `reconcileShellSessionExit(name)` runs when a terminal attach PTY exits. If the name belongs to a Workflow-owned shell and `tmux has-session` confirms the tmux session is gone, it removes the shell state and emits a session refresh. If the tmux session still exists (normal detach) or tmux state is unknown, it preserves state.
 - Lifecycle callback: fires on start, close, and process exit for `refresh:sessions` integration
@@ -370,14 +370,14 @@ Pipe image bytes into the X11 CLIPBOARD selection via `xclip` so a TUI agent (Cl
 
 Resolves conversation summaries (`handle -> summary`) for session list display, with an in-process cache in front of the shared CLI read.
 
-**Exports**: `resolveSessionSummaries()`, `invalidateSummaryCache()`
+**Exports**: `resolveSessionSummaries()`, `invalidateSummaryCache()`, `summaryEpoch()`
 
 - In-process cache keyed by `(provider, sessionId, sessionPath)` (JSON-tuple key). A fully cached session list resolves with no provider I/O at all; only positive labels are cached.
 - Skips sentinel sessionId (`pending:awaiting-first-prompt`) and empty ids — never cached, never read.
 - The misses are **one** call to `readSessionSummaries` (`yaco-cli/core/agent/summaries`), carrying exactly those sessions — from however many projects. Provider-home reads (Claude JSONL, Codex SQLite + rollout scan) live in the CLI provider adapters. -> See: `doc/main/cli/providers.md#session-summaries`.
 - The read answers in `Result`, so a failure is a logged warning and a session list without labels — never an unhandled exception. Nothing is cached from a failed read, so the next resolve retries.
 - A session settling from active (`processing` **or** `blocked`) → `idle` drops its cached label so a turn that changed it (e.g. a generated title) re-resolves. Covering `blocked` keeps `processing → blocked → idle` from skipping the refresh.
-- `invalidateSummaryCache()` clears the cache; the sessions route calls it from `invalidateSessionsCache()` (rename/close/start/manual refresh).
+- `invalidateSummaryCache()` clears the cache; the sessions route calls it from `signalSessionsChange()` (rename/close/start/manual refresh). A read that started before the clear (`summaryEpoch()`) does not store its labels.
 
 ### session-names.ts
 

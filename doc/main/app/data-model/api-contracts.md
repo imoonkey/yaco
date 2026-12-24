@@ -91,10 +91,10 @@ On reconnect (`open` event of the WebSocket), all registered refresh callbacks f
 | Trigger | Channel(s) | Source |
 |---------|------------|--------|
 | Any file change in a project | `filetree` and `git` | project-watcher.ts |
-| `.yaco/plan/tasks/**/*.json` write (task-graph edit, primary or inside a worktree) | `tasks` | project-watcher.ts (on the file write; one matcher on `TASKS_DIR`), tasks.ts (`invalidateTasksCache`, on app-initiated mutation) |
+| `.yaco/plan/tasks/**/*.json` write (task-graph edit, primary or inside a worktree) | `tasks` | project-watcher.ts (on the file write; one matcher on `TASKS_DIR`), tasks.ts (`signalTasksChange`, on app-initiated mutation) |
 | `.yaco/worktrees/<slug>` top-level change | `worktrees` | project-watcher.ts |
 | `.git/` change | `git` | project-watcher.ts |
-| Session status change | `sessions` | project-watcher.ts (`${YACO_HOME:-~/.yaco}/sessions/*.json`, filtered by `sessionPath`), terminal.ts (Workflow shell lifecycle in `${YACO_HOME:-~/.yaco}/shell-sessions` + tmux), session-reconciler.ts (drift), sessions.ts (`invalidateSessionsCache`, on every mutation) |
+| Session status change | `sessions` | project-watcher.ts (`${YACO_HOME:-~/.yaco}/sessions/*.json`, filtered by `sessionPath`), terminal.ts (Workflow shell lifecycle in `${YACO_HOME:-~/.yaco}/shell-sessions` + tmux), session-reconciler.ts (drift), sessions.ts (`signalSessionsChange`, on every mutation) |
 | `projects.json` change | `projects` | project-watcher.ts |
 | `schedules.json` change | `sessions` | project-watcher.ts |
 | Provider log append, a tool call that starts or ends, or a piece of a reply, while a Chat reads the session | event `chat` | chat-watch.ts |

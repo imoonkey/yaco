@@ -12,7 +12,7 @@ import { Hono, type Context } from 'hono'
 import { readTaskList } from 'yaco-cli/core/task'
 import { isErr } from 'yaco-cli/core/result'
 import { fail } from '../lib/response'
-import { shareRunning } from '../lib/share-running'
+import { shareNext, type Runs } from '../lib/share-running'
 import { withProject, type ProjectEnv } from '../middleware/project'
 import type { Project } from '../lib/projects'
 import { emitRefresh } from '../lib/notify'
@@ -45,12 +45,11 @@ app.onError((err, c) => {
 
 interface TasksResponse { tasks: Record<string, Record<string, unknown>>; hint?: string }
 
-/** Coalesce concurrent identical GET /:project requests by effective project path
- *  (so worktree variants don't share the main repo's promise). */
-const tasksInflight = new Map<string, Promise<TasksResponse>>()
+/** GET /:project by effective project path. A change can be the reason of a request, so
+ *  the answer comes from a read that started after it. */
+const taskRuns: Runs<TasksResponse> = new Map()
 
-function invalidateTasksCache(project: Project): void {
-  tasksInflight.delete(project.path)
+function signalTasksChange(project: Project): void {
   // Push the dedicated 'tasks' channel so the Task Graph / Gantt / detail views
   // (which subscribe to 'tasks', not 'filetree') repaint immediately on an
   // app-initiated mutation, without waiting on the file watcher or 60s poll.
@@ -81,13 +80,13 @@ async function buildTasksResponse(projectPath: string): Promise<TasksResponse> {
 // GET /:project — Read tasks
 app.get('/:project', withProject, async (c) => {
   const proj = c.var.project
-  return c.json(await shareRunning(tasksInflight, proj.path, () => buildTasksResponse(proj.path)))
+  return c.json(await shareNext(taskRuns, proj.path, () => buildTasksResponse(proj.path)))
 })
 
 async function setTask(c: Context<ProjectEnv>, body: Record<string, unknown>): Promise<Response> {
   const proj = c.var.project
   const data = await runTaskSet(c.req.param('taskId')!, body, proj.path)
-  invalidateTasksCache(proj)
+  signalTasksChange(proj)
   return c.json((data as { task?: object }).task ?? {})
 }
 
@@ -111,7 +110,7 @@ app.put('/:project/:taskId', withProject, async (c) => {
 app.delete('/:project/:taskId', withProject, async (c) => {
   const proj = c.var.project
   await runYacoTask(['rm', c.req.param('taskId')], proj.path)
-  invalidateTasksCache(proj)
+  signalTasksChange(proj)
   return c.json({ deleted: true })
 })
 
@@ -119,7 +118,7 @@ app.delete('/:project/:taskId', withProject, async (c) => {
 app.post('/:project/:taskId/archive', withProject, async (c) => {
   const proj = c.var.project
   await runYacoTask(['archive', c.req.param('taskId')], proj.path)
-  invalidateTasksCache(proj)
+  signalTasksChange(proj)
   return c.json({ archived: true })
 })
 
@@ -147,7 +146,7 @@ app.post('/:project/bulk', withProject, async (c) => {
     updated.push(id)
   }
 
-  invalidateTasksCache(proj)
+  signalTasksChange(proj)
   return c.json({ updated })
 })
 
