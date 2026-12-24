@@ -25,6 +25,7 @@ import { handleWorktree } from "./commands/worktree/index.ts";
 import { handleAlign } from "./commands/align/index.ts";
 import { handleInit } from "./commands/init.ts";
 import { handleInstall } from "./commands/install.ts";
+import { handleUninstall } from "./commands/uninstall.ts";
 import { handleDoctor } from "./commands/doctor.ts";
 import { handleGate } from "./commands/gate.ts";
 import { handleProject } from "./commands/project/index.ts";
@@ -39,6 +40,7 @@ const AREAS = [
   "align",
   "init",
   "install",
+  "uninstall",
   "doctor",
   "paths",
   "project",
@@ -55,6 +57,7 @@ const AREA_HELP: Record<Area, string> = {
   align: "Drive multi-agent alignment workflows (double-design, align)",
   init: "Initialize a YACO project",
   install: "Set up the provider hooks, the agent wrapper and the skill links",
+  uninstall: "List, and with --yes remove, what install put into ~/.claude, ~/.codex and ~/.agents",
   doctor: "Run YACO health checks against ~/.yaco and the current repo",
   paths: "Resolve canonical YACO paths (YACO_HOME, sessions, events, ...)",
   project: "Operate on registered YACO projects (move metadata, ...)",
@@ -101,6 +104,7 @@ const HANDLERS: Record<Area, AreaHandler> = {
   align: handleAlign,
   init: handleInit,
   install: handleInstall,
+  uninstall: handleUninstall,
   doctor: handleDoctor,
   paths: handlePaths,
   project: handleProject,

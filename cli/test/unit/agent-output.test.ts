@@ -29,7 +29,7 @@ import {
   waitForAgentCompletion,
 } from "../../src/commands/agent/output.ts";
 import { parseWaitArgs } from "../../src/commands/agent/wait.ts";
-import { renameState, writeState } from "../../src/lib/core/agent/session-state.ts";
+import { readState, renameState, writeState } from "../../src/lib/core/agent/session-state.ts";
 import { CliError } from "../../src/lib/core/errors.ts";
 import { encodeClaudeCwd } from "../../src/lib/core/project/encode.ts";
 import { PENDING_SESSION_ID, type SessionState } from "../../src/lib/core/agent/model.ts";
@@ -1134,6 +1134,77 @@ describe("waitForAgentCompletion", () => {
     try {
       const err = await expectWaitError(handle, { kind: "from-start" });
       expect(err.code).toBe("INVALID");
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+describe("wait --from-start on a session that went on", () => {
+  const userLine = (content: unknown) => JSON.stringify({ type: "user", message: { content } });
+  const questionLine = JSON.stringify({
+    type: "assistant",
+    message: { stop_reason: "tool_use", content: [{ type: "tool_use", id: "q", name: "AskUserQuestion", input: { questions: [{ question: "Proceed?" }] } }] },
+  });
+  const codexUser = JSON.stringify({ type: "event_msg", payload: { type: "item_completed", item: { type: "UserMessage", content: [{ type: "Text", text: "more" }] } } });
+
+  async function waitOnce(provider: "claude" | "codex", logLines: string[], onSleep?: (logPath: string) => void) {
+    const { handle, logPath, cleanup } = waitSandbox({ provider, logLines });
+    try {
+      return await waitForAgentCompletion(handle, { kind: "from-start" }, {
+        refuseOld: true, isAlive: () => true, timeoutMs: 1000, ...fakeTimer(10, () => onSleep?.(logPath)),
+      }).catch((e: CliError) => e);
+    } finally {
+      cleanup();
+    }
+  }
+
+  it.each([
+    ["a second prompt", "claude", [userLine("go"), claudeLine("one", true), userLine("more")]],
+    ["a second answer", "claude", [userLine("go"), claudeLine("one", true), userLine("more"), claudeLine("two", true)]],
+    ["a turn that a task started", "claude", [userLine("go"), claudeLine("one", true), userLine("<task-notification><summary>done</summary></task-notification>"), claudeLine("two", true)]],
+    ["an answered question", "claude", [userLine("go"), questionLine, userLine([{ type: "tool_result", tool_use_id: "q", content: "Yes" }])]],
+    ["a second prompt of codex", "codex", [codexLine("one", "final_answer"), codexUser]],
+  ] as const)("refuses after %s, and names the command to use", async (_name, provider, lines) => {
+    expect(await waitOnce(provider, [...lines])).toMatchObject({ code: "CONFLICT", message: expect.stringContaining("yaco agent wait wait-h --idle") });
+  });
+
+  it.each([
+    ["one turn", [userLine("go"), claudeLine("one", true)]],
+    ["a command of the TUI after it", [userLine("go"), claudeLine("one", true), userLine("<command-name>/rename</command-name>")]],
+    ["a message during the first turn", [userLine("go"), claudeLine("step", false), userLine("also this"), claudeLine("one", true)]],
+  ])("gives the answer after %s", async (_name, lines) => {
+    expect(await waitOnce("claude", lines)).toMatchObject({ outcome: "final", text: "one" });
+  });
+
+  it("gives an answer that came during the wait, also when the next turn began at once", async () => {
+    let written = false;
+    const result = await waitOnce("claude", [userLine("go")], (logPath) => {
+      if (!written) appendFileSync(logPath, [claudeLine("one", true), userLine("more"), ""].join("\n"));
+      written = true;
+    });
+    expect(result).toMatchObject({ outcome: "final", text: "one" });
+  });
+
+  it("gives an answer that came during the wait in a resumed session", async () => {
+    const { handle, logPath, cleanup } = waitSandbox({ logLines: [userLine("go")] });
+    try {
+      writeState({ ...readState(handle)!, resumedFrom: "sess-wait" });
+      const result = await waitForAgentCompletion(handle, { kind: "from-start" }, {
+        refuseOld: true, isAlive: () => true, timeoutMs: 1000, ...fakeTimer(10, () => appendFileSync(logPath, `${claudeLine("new", true)}\n`)),
+      });
+      expect(result).toMatchObject({ outcome: "final", text: "new" });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("refuses the answer from before a resume", async () => {
+    const { handle, cleanup } = waitSandbox({ logLines: [claudeLine("old", true)] });
+    try {
+      writeState({ ...readState(handle)!, resumedFrom: "sess-wait" });
+      const error = await waitForAgentCompletion(handle, { kind: "from-start" }, { refuseOld: true, isAlive: () => true }).catch((e: CliError) => e);
+      expect(error).toMatchObject({ code: "CONFLICT" });
     } finally {
       cleanup();
     }

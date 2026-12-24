@@ -4,6 +4,7 @@ import { cors } from 'hono/cors'
 import { serve } from '@hono/node-server'
 import { WebSocketServer, WebSocket } from 'ws'
 import type { IncomingMessage } from 'http'
+import { isIP } from 'node:net'
 import { extname, join, resolve, sep } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { projectRoutes } from './routes/projects.js'
@@ -59,6 +60,7 @@ import { writeImageToClipboard, ClipboardWriteError } from './lib/clipboard-writ
 import { makeSpawnHelperExecutable } from './lib/spawn-helper.js'
 import { sweepUploads } from './lib/uploads.js'
 import { PtyCapacityError, sweep, PTY_SWEEP_INTERVAL_MS } from './lib/pty-capacity.js'
+import { versionNotice } from './lib/version-notice.js'
 import { SESSION_NAME_RE } from './lib/session-names.js'
 import { DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS, UPLOAD_SWEEP_INTERVAL_MS, WS_PING_INTERVAL_MS } from './lib/constants.js'
 import {
@@ -223,10 +225,16 @@ app.route('/api/wechat', wechatRoutes)
 app.route('/api/whatsapp', whatsappRoutes)
 
 app.get('/api/health', (c) => c.json({ ok: true }))
+app.get('/api/version', async (c) => c.json({ notice: await versionNotice() }))
 app.all('/api/*', (c) => fail(c, 404, `no API route ${c.req.method} ${c.req.path}`))
 app.get('*', async (c) => serveUiApp(c.req.path, c.req.header('accept-encoding')))
 
 const port = Number(process.env.WORKFLOW_PORT ?? 3001)
+const listenAddress = process.env.YACO_LISTEN_ADDRESS || undefined // All interfaces.
+
+function urlHost(address: string): string {
+  return address.includes(':') ? `[${address}]` : address
+}
 
 async function startRuntime(): Promise<void> {
   const projects = await loadProjects()
@@ -257,6 +265,11 @@ function deleteOldUploads(): void {
   sweepUploads().catch((err) => console.error('[uploads] cannot delete old images:', err))
 }
 
+if (listenAddress && !isIP(listenAddress)) {
+  console.error(`[startup] YACO_LISTEN_ADDRESS=${listenAddress} is not an IP address. Use one without a port, such as 127.0.0.1.`)
+  process.exit(1)
+}
+
 // Bootstrap the YACO runtime dir before binding the HTTP port.
 // Top-level await is supported (ES2022 + ESNext modules).
 try {
@@ -269,8 +282,8 @@ try {
 }
 
 // Start HTTP server
-const server = serve({ fetch: app.fetch, port }, () => {
-  console.log(`YACO server running on http://localhost:${port}`)
+const server = serve({ fetch: app.fetch, port, hostname: listenAddress }, () => {
+  console.log(`YACO server running on http://${listenAddress ? urlHost(listenAddress) : 'localhost'}:${port}${listenAddress ? '' : ' (all interfaces)'}`)
   void startRuntime().catch((err) => {
     console.error('[startup] runtime init failed:', err)
     cleanupTerminalResources()
@@ -280,7 +293,11 @@ const server = serve({ fetch: app.fetch, port }, () => {
 })
 
 server.on('error', (err: NodeJS.ErrnoException) => {
-  console.error(`[startup] failed to listen on port ${port}:`, err)
+  if (listenAddress && ['EADDRNOTAVAIL', 'EINVAL'].includes(err.code ?? '')) {
+    console.error(`[startup] YACO_LISTEN_ADDRESS=${listenAddress} is not an address of this computer (${err.code})`)
+  } else {
+    console.error(`[startup] failed to listen on port ${port}:`, err)
+  }
   process.exit(1)
 })
 

@@ -82,7 +82,7 @@ export type LineParser = (line: string) => LineContent;
 const SUMMARY_MAX = 160;
 /** More of a text is not looked at for its summary: an argument can be an image of megabytes. */
 const SUMMARY_SCAN = 10_000;
-const COMPACTED: ChatContent = { kind: "notice", text: "Conversation compacted" };
+export const COMPACTED: ChatContent = { kind: "notice", text: "Conversation compacted" };
 
 /** Provider JSON is external input with no schema: optional fields are read as
  *  possibly absent, and a record without a field that an item needs throws

@@ -80,6 +80,9 @@ A clone installs `yaco` into `~/.local/bin`, which must be on your `PATH`. Re-ru
 the install step after upgrading, pulling, or editing a skill, and restart the
 app after an upgrade.
 
+To remove YACO, stop the app, run `yaco uninstall` (it lists the hooks and skill
+links to remove; `--yes` removes them), then `npm uninstall -g yaco-cli yaco-app`.
+
 ### First session
 
 ```bash

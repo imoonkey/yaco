@@ -1,4 +1,5 @@
-import { defineConfig, type Connect, type PluginOption } from 'vite'
+import { fileURLToPath } from 'node:url'
+import { defineConfig, loadEnv, type Connect, type PluginOption } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import compression from 'compression'
@@ -25,6 +26,16 @@ const ALLOWED_HOSTS = (process.env.YACO_ALLOWED_HOSTNAMES ?? '')
   .split(',')
   .map(s => s.trim().toLowerCase())
   .filter(s => s && (!s.startsWith('.') || (s.length > 1 && !s.includes('..'))))
+
+// The dev server proxies the API, so it listens where the API server listens: the
+// variable of the environment, else that of the `.env` of the server.
+const LISTEN_ADDRESS = loadEnv('development', fileURLToPath(new URL('../server', import.meta.url)), 'YACO_LISTEN_ADDRESS').YACO_LISTEN_ADDRESS || '0.0.0.0'
+// Not a URL: the proxy cannot resolve an IPv6 address in brackets.
+const API_TARGET = {
+  protocol: 'http:',
+  host: ['0.0.0.0', '::'].includes(LISTEN_ADDRESS) ? 'localhost' : LISTEN_ADDRESS,
+  port: PROXY_API_PORT,
+}
 
 // Self-hosted VAD assets removed: the voice path now records with the native
 // MediaRecorder (src/hooks/voiceCapture.ts) and no longer ships a neural VAD.
@@ -89,7 +100,7 @@ export default defineConfig({
     buildCompress(),
   ],
   server: {
-    host: '0.0.0.0',
+    host: LISTEN_ADDRESS,
     port: UI_PORT,
     allowedHosts: ALLOWED_HOSTS,
     headers: { 'X-Frame-Options': 'SAMEORIGIN' },
@@ -101,9 +112,9 @@ export default defineConfig({
       ],
     },
     proxy: {
-      '/api': `http://localhost:${PROXY_API_PORT}`,
+      '/api': { target: API_TARGET, headers: { host: 'localhost' } },
       '/ws': {
-        target: `ws://localhost:${PROXY_API_PORT}`,
+        target: API_TARGET,
         ws: true,
       },
     },

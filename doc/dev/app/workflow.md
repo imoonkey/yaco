@@ -222,6 +222,7 @@ npm run restart    # app/scripts/services.sh restart
 | Env Var | Default | Description |
 |---------|---------|-------------|
 | `WORKFLOW_PORT` | `3001` | Server port |
+| `YACO_LISTEN_ADDRESS` | unset (all interfaces) | IP address to listen on. The Vite dev server uses the same one, from its environment or from `app/server/.env`. Recommended with Tailscale serve: `127.0.0.1` |
 | `WORKFLOW_CORS_ORIGINS` | unset | Comma-separated allowed origins. When unset, allows localhost, `.local`, private-LAN origins, and `YACO_ALLOWED_HOSTNAMES` |
 | `YACO_ALLOWED_HOSTNAMES` | unset | Comma-separated hostnames to trust beyond the above. A leading dot allows the subdomains of a domain (`.example.ts.net`), not the domain itself |
 
@@ -269,8 +270,8 @@ syntax, but each has its own source for it:
   This is the backend's only source; nothing puts it in the service environment, where
   it would outrank `.env` permanently (`dotenv` leaves a key alone once it is present).
   Without it each request gets 403 with a text that names the variable.
-- **Vite dev server** (`yaco-ui`) — `vite.config.ts` reads `process.env` and does not
-  load `.env`, so this one has to come from the service environment. Export it and
+- **Vite dev server** (`yaco-ui`) — `vite.config.ts` reads this variable only
+  from `process.env`, so this one has to come from the service environment. Export it and
   regenerate the definitions rather than hand-editing them; the generated unit and plist
   are overwritten on every `services.sh install`, which bakes the value into the `ui`
   service alone:

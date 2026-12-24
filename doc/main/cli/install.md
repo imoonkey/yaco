@@ -189,10 +189,34 @@ no cache.
 | Running at the upgrade | Effect |
 |---|---|
 | an agent session | none: it keeps its wrapper (see [Agent-wrapper write](#agent-wrapper-write)). A hook that fires while npm replaces the package, about 0.2 s, fails once; the next event repairs the state |
-| the app server | it keeps its old code until a restart, but calls the installed `yaco` for each write of tasks, projects, schedules and sessions. Restart it after the install |
+| the app server | it keeps its old code until a restart, but calls the installed `yaco` for each write of tasks, projects, schedules and sessions. Restart it after the install; the page says so when the versions differ |
 | a `yaco` command | it ends with the code that it started with. When a release changes the lock protocol, let each `yaco task`, `project` and `schedule` command end first |
 
 An install that is stopped at any point is repaired by a second run of the same command.
+
+## Uninstall
+
+```
+yaco uninstall [--yes] [--state] [--json]
+```
+
+Without `--yes` it changes nothing and lists what it would remove. It finds each thing by the
+tests that install uses for its own earlier output:
+
+| Thing | Removed when | Stays |
+|---|---|---|
+| hooks in `~/.claude/settings.json`, `~/.codex/hooks.json` | the command runs `agent hook-event`, the same test as in [Hook merge](#hook-merge) | each other hook, also one in a group of yaco; the file, as `{}` when nothing else is in it |
+| `suppress_unstable_features_warning` in `~/.codex/config.toml` | it is the first line, as install writes it; a file with only this line is deleted, but not a link to one | the same setting at another place |
+| links in `~/.claude/skills` | the link has the name of the skill that it points to, in the `yaco-cli` package of any npm prefix (also a deleted one) or in a yaco checkout. The folder itself, when it is a link to such skills | each other link, file and folder |
+| `~/.agents/skills` | nothing else is in `~/.claude/skills`, which is then removed too | when the user has skills of their own there: the output names it |
+| `~/.yaco` | only with `--state` | without `--state`; a link; a folder that `YACO_HOME` names, because it can have files of the user |
+
+A hook config that it cannot read is an error, and nothing is removed. When a step fails, the
+others still run, the error names what was removed and what was not, and a second run does the rest. Install and each `yaco agent start` put the hooks back, so stop the app
+first. The package is removed after it, with `npm uninstall -g yaco-cli yaco-app` (for a
+clone, `npm uninstall -g --prefix ~/.local yaco-cli`).
+
+**Code path**: `cli/src/commands/uninstall.ts`, `removeYacoHooks` in `lib/core/agent/lifecycle.ts`
 
 ## CLI surface
 
