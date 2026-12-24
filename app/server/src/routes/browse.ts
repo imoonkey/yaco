@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { readdir, stat } from 'fs/promises'
 import { homedir } from 'os'
 import { join, resolve } from 'path'
+import { expandHome } from '../lib/constants'
 
 const HOME = resolve(homedir())
 
@@ -13,9 +14,7 @@ app.get('/', async (c) => {
     return c.json({ error: 'prefix query parameter required' }, 400)
   }
 
-  // Expand ~ to $HOME
-  const expanded = raw.startsWith('~') ? HOME + raw.slice(1) : raw
-  const prefix = resolve(expanded)
+  const prefix = resolve(expandHome(raw))
 
   // Security: only allow paths under $HOME
   if (prefix !== HOME && !prefix.startsWith(`${HOME}/`)) {

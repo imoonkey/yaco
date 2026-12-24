@@ -4,7 +4,7 @@ import { promisify } from 'util'
 import { fail } from '../lib/response'
 import { loadProjects, type Project } from '../lib/projects'
 import { watchProject, unwatchProject } from '../lib/project-watcher'
-import { YACO_PATH } from '../lib/constants'
+import { expandHome, YACO_PATH } from '../lib/constants'
 
 const app = new Hono()
 const exec = promisify(execFile)
@@ -63,7 +63,7 @@ app.post('/', async (c) => {
     return fail(c, 400, 'name and path required')
   }
   try {
-    const { project: added } = await project<{ project: Project }>('add', body.name, body.path)
+    const { project: added } = await project<{ project: Project }>('add', body.name, expandHome(body.path))
     // Start watching immediately so a project registered at runtime gets live
     // file-tree / git SSE without a server restart.
     await watchProject(added)
