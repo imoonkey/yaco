@@ -52,6 +52,8 @@ export interface AgentSession {
   pid: number
   spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
   parentSession?: string
+  /** What the agent asked while it goes on with its work. */
+  question?: { text: string; at: string }
   /** Transient line-2 content for the current attention state (CLI-captured). */
   notice?: string
 }

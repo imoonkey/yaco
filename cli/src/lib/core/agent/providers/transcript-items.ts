@@ -18,8 +18,18 @@ export type ToolAction = "run" | "edit" | "read" | "other";
  *  conversation: it starts, ends and answers nothing. */
 type TextKind = "user" | "assistant" | "notice" | "recap" | "thought" | "info";
 
+/** A question that does not stop the agent: any message of the user answers it. */
+export interface AsyncQuestion {
+  title: string;
+  options: string[];
+}
+
 export type ChatContent =
-  | { kind: TextKind; text: string }
+  | { kind: Exclude<TextKind, "assistant" | "info">; text: string }
+  /** `questions` are also in the text. */
+  | { kind: "assistant"; text: string; questions?: AsyncQuestion[] }
+  /** `answers`: it is what the user chose in the terminal for such questions. */
+  | { kind: "info"; text: string; answers?: true }
   | { kind: "interrupted" }
   /** The turn before it is over, after `durationMs` of work. */
   | { kind: "turn_end"; durationMs: number }
@@ -409,8 +419,19 @@ function codexAnswers(text: string): string[] {
 function codexUserText(text: string): ChatContent[] {
   const answers = codexAnswers(text);
   return answers.length > 0
-    ? message("info", answers.map((answer) => `Answered: ${answer}`).join("\n"))
+    ? [{ kind: "info", text: answers.map((answer) => `Answered: ${answer}`).join("\n"), answers: true }]
     : message("user", text);
+}
+
+/** The questions of `request_user_input_async`. Null options: only free text. */
+function codexAgentText({ content, questions }: Json): ChatContent[] {
+  const text = blockText(content).trim();
+  if (!text || !Array.isArray(questions) || questions.length === 0) return message("assistant", text);
+  return [{
+    kind: "assistant",
+    text,
+    questions: questions.map(({ title, options }) => ({ title: required(title), options: (options ?? []).map(required) })),
+  }];
 }
 
 function codexMcpCall(item: Json): ChatContent[] {
@@ -443,7 +464,7 @@ function codexItem(item: Json): ChatContent[] {
     case "UserMessage":
       return codexUserText(userText(item.content));
     case "AgentMessage":
-      return message("assistant", blockText(item.content));
+      return codexAgentText(item);
     case "Plan":
       return message("assistant", item.text);
     case "Reasoning":

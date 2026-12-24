@@ -99,6 +99,14 @@ export class FakeSession {
     this.press('Enter')
   }
 
+  /** Codex asks and goes on with its work: a hook and a record, but no dialog. */
+  askAside(turn: string, questions: { title: string; options: string[] | null }[]): void {
+    const payload = { tool_name: 'request_user_input_async', tool_input: { questions }, tool_use_id: `call-${this.n}` }
+    this.hook('PreToolUse', turn, payload)
+    appendFileSync(this.log, toLines(RECORDS.codex.askAside(this.n++, questions)))
+    this.hook('PostToolUse', turn, payload)
+  }
+
   /** Open a permission dialog in the terminal, with the hooks before and after it. One that
    *  `replaces` another comes while the session is still blocked on that. */
   request(permission: PromptPermission, { replaces = false } = {}): void {

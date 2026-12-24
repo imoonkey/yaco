@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
+import { openQuestion,
   callsOf, isAnswered, lastEvent, liveItems, mergeNewer, openTurnStart, mergeOlder, toBlocks, toolGroupLabel, unsettled, visibleTail,
   type ChatItem, type ChatPage, type SentMessage, type ToolAction, type ToolCall, type Transcript,
 } from '../transcript'
@@ -283,5 +283,24 @@ describe('frozen tail', () => {
   })
   it('has nothing new while the log does not grow', () => {
     expect(visibleTail(now, [], { end: 300, sent }).hasNew).toBe(false)
+  })
+})
+
+describe('openQuestion', () => {
+  const at = (offset: number, content: object) => ({ key: `${offset}:0`, ts: null, ...content }) as ChatItem
+  const ask = (offset: number, title = 'Which?') => at(offset, { kind: 'assistant', text: title, questions: [{ title, options: ['A'] }] })
+
+  it('is the newest one, also after more work and the end of the turn', () => {
+    const later = [at(3, { kind: 'assistant', text: 'I go on' }), at(4, { kind: 'info', text: 'x' }), at(5, { kind: 'turn_end', durationMs: 1 })]
+    expect(openQuestion([ask(1, 'Old?'), ask(2), ...later])?.key).toBe('2:0')
+    expect(openQuestion(later)).toBeNull()
+  })
+
+  it.each([
+    ['a message of the user', { kind: 'user', text: 'A' }],
+    ['a reply in the terminal', { kind: 'info', text: 'Answered: A', answers: true }],
+    ['a Stop', { kind: 'interrupted' }],
+  ])('is over after %s', (_, content) => {
+    expect(openQuestion([ask(1), at(2, content)])).toBeNull()
   })
 })

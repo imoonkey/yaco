@@ -6,7 +6,7 @@
  */
 import { isResolvedSessionId, recordOriginIfResolved } from "./origin.ts";
 import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
-import { QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
+import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
 import { followSession, updateState } from "./session-state.ts";
 import { hasSession } from "./tmux.ts";
 import { applyToolEvent } from "./live-store.ts";
@@ -63,14 +63,15 @@ export interface HookInput {
 }
 
 /** Extract the line-2 notice for a `blocked(question)` edge: the first question's
- *  text. Shared by Claude `AskUserQuestion` and Codex `request_user_input` —
- *  identical `tool_input.questions[]` shape, so one extractor, no provider branch. */
+ *  text. Claude `AskUserQuestion` and Codex `request_user_input` have it in `question`,
+ *  Codex `request_user_input_async` in `title`. */
 function questionNotice(toolInput: unknown): string | undefined {
   if (!toolInput || typeof toolInput !== "object") return undefined;
   const questions = (toolInput as { questions?: unknown }).questions;
   if (!Array.isArray(questions) || questions.length === 0) return undefined;
-  const first = questions[0] as { question?: unknown } | undefined;
-  return typeof first?.question === "string" && first.question.trim() ? first.question : undefined;
+  const first = questions[0] as { question?: unknown; title?: unknown } | undefined;
+  const text = first?.question ?? first?.title;
+  return typeof text === "string" && text.trim() ? text : undefined;
 }
 
 /** Extract the line-2 detail for a `blocked(permission)` edge: `${tool}: ${arg}`.
@@ -185,6 +186,8 @@ export function applyHookEvent(
     case "UserPromptSubmit":
       setStatus(next, "processing");
       if (turn) openTurn(next, turn);
+      // Also a message during the turn: that answers what the agent asked.
+      if (turn) next.turn = { id: next.turn!.id, startedAt: next.turn!.startedAt };
       if ((!next.sessionId || next.sessionId === PENDING_SESSION_ID) && sessionId) {
         next.sessionId = sessionId;
       }
@@ -198,6 +201,10 @@ export function applyHookEvent(
       // A question tool pauses the agent on the user; any other tool means work
       // is in progress. A turn that a background task starts has no prompt event.
       if (turn) openTurn(next, turn);
+      if (turn && toolName === ASYNC_QUESTION_TOOL) {
+        const text = clampNotice(questionNotice(toolInput) ?? "");
+        next.turn = { ...next.turn!, question: { text, at: new Date().toISOString() } };
+      }
       if (isQuestionTool) setBlocked(next, toolName, toolInput);
       else setStatus(next, "processing");
       return next;

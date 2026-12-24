@@ -11,6 +11,10 @@ import { promptsDir } from "../paths/yaco-home.ts";
 /** Tools that pause the agent on a user question: Claude, then Codex. */
 export const QUESTION_TOOLS = new Set(["AskUserQuestion", "request_user_input"]);
 
+/** The question tool of Codex that does not pause it: no dialog opens, and any message of
+ *  the user is the answer. */
+export const ASYNC_QUESTION_TOOL = "request_user_input_async";
+
 export interface PromptRecord {
   /** Random; names this one dialog. */
   id: string;

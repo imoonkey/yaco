@@ -85,12 +85,14 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
   // current: they note the log and its end, and what is older must not settle them.
   const sending = sent.some(m => m.state === 'sending')
 
-  const send = async () => {
+  /** Send the draft, or the `answer` to a question: its button stays when that fails. */
+  const send = async (answer?: string) => {
     if (!page || sending || stopping) return
+    const [text, files] = answer === undefined ? [draft, images] : [answer, []]
     const id = nextId++
     setError(null)
     updateChatSession(name, s => ({
-      held: null, unsureAnswer: null, draft: '', images: [], imageError: null, sent: [...s.sent, { id, text: draft, images, state: 'sending', queued: working, logId: page.logId, after: page.end }],
+      held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
     /** What is open when the message itself has its answer. */
     const answered = (s: ChatSession) => {
@@ -98,7 +100,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
       return s.page ? unsettled(open, s.page) : open
     }
     try {
-      await sendToSession(name, draft, images)
+      await sendToSession(name, text, files)
       updateChatSession(name, s => ({ sent: answered(s) }))
     } catch (e) {
       // A request can fail after its text arrived, but a refusal comes before it. A new
@@ -111,7 +113,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
       const delivered = !open.some(m => m.id === id)
       updateChatSession(name, s => ({
         sent: open.filter(m => m.id !== id),
-        ...(!delivered && { draft: joinDraft(draft, s.draft), images: [...images, ...s.images] }),
+        ...(!delivered && answer === undefined && { draft: joinDraft(text, s.draft), images: [...files, ...s.images] }),
       }))
       if (!delivered) setError(`Not sent: ${errorText(e)}`)
     } finally {
@@ -166,8 +168,9 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
       {page
         ? (
           <MessageList
-            key={page.epoch} page={page} sent={sent} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
+            key={page.epoch} handle={name} page={page} sent={sent} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
             running={running} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onDismiss={dismiss}
+            onAnswer={disabled || !current || stopping || sent.some(m => m.state !== 'unconfirmed') ? null : text => void send(text)}
           />
         )
         : (

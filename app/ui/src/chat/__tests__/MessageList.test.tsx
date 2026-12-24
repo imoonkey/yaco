@@ -20,7 +20,7 @@ const onOpenFile = vi.fn()
 function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
   const view = (p: Partial<MessageListProps>) => (
     <MessageList
-      page={{ logId: 'l', start: 0, end: 999, items }} sent={[]} busy={false} turnOpen={false} running={new Set()} place={R}
+      handle="a" onAnswer={null} page={{ logId: 'l', start: 0, end: 999, items }} sent={[]} busy={false} turnOpen={false} running={new Set()} place={R}
       onOpenFile={onOpenFile} onNearStart={() => {}} onDismiss={() => {}} {...p}
     />
   )

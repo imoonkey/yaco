@@ -2,17 +2,14 @@
 // terminal, and one Send for all. A permission request has its own card, and what Chat
 // cannot check is answered in Terminal.
 // -> See: doc/main/app/ui/chat-view.md#questions
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import type { AgentSession, BlockReason, PromptAnswer, PromptQuestion } from '../types'
 import { PermissionCard } from './PermissionCard'
 import { OpenTerminal, Reason } from './promptParts'
-import { showHidden } from './showHidden'
-import { updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
+import { QuestionFields } from './QuestionFields'
+import { isComplete, NO_CHOICE, updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
 import { usePrompt } from './usePrompt'
 import { useReply, type ReplyTarget } from './useReply'
-
-/** The limit of `yaco agent answer`. */
-const MAX_TEXT = 500
 
 const BLOCK_TITLE: Record<BlockReason, string> = {
   permission: 'Needs approval',
@@ -72,10 +69,7 @@ function ReasonCard({ session, reason }: { session: AgentSession; reason?: strin
   )
 }
 
-const NO_CHOICE: PromptChoice = { options: [], other: false, text: '' }
-
 const toAnswer = ({ options, other, text }: PromptChoice): PromptAnswer => (other ? { options, text: text.trim() } : { options })
-const isComplete = ({ options, other, text }: PromptChoice) => (other ? text.trim() !== '' : options.length > 0)
 
 interface QuestionCardProps extends ReplyTarget {
   questions: PromptQuestion[]
@@ -98,7 +92,7 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: Que
       <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pt-2.5 flex flex-col gap-3">
         {agentType && <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>From a subagent ({agentType})</p>}
         {questions.map((question, i) => (
-          <Question key={i} question={question} withHeader={questions.length > 1} choice={list[i]!} disabled={!answerable || sending} onChoose={choice => choose(i, choice)} />
+          <QuestionFields key={i} question={question} withHeader={questions.length > 1} choice={list[i]!} disabled={!answerable || sending} onChoose={choice => choose(i, choice)} />
         ))}
       </div>
       <div className="shrink-0 px-3 py-2 flex flex-wrap items-center justify-end gap-2">
@@ -123,58 +117,5 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload }: Que
         )}
       </div>
     </div>
-  )
-}
-
-interface QuestionProps {
-  question: PromptQuestion
-  /** With several questions the terminal shows it as the name of a tab. */
-  withHeader: boolean
-  choice: PromptChoice
-  disabled: boolean
-  onChoose(choice: PromptChoice): void
-}
-
-function Question({ question: { header, question, options, multiSelect }, withHeader, choice, disabled, onChoose }: QuestionProps) {
-  const name = useId()
-  const type = multiSelect ? 'checkbox' : 'radio'
-  const toggle = (index: number) => {
-    if (!multiSelect) return onChoose({ ...choice, options: [index], other: false })
-    const { options: held } = choice
-    onChoose({ ...choice, options: held.includes(index) ? held.filter(i => i !== index) : [...held, index] })
-  }
-  const setOther = (other: boolean, text = choice.text) =>
-    onChoose({ options: multiSelect || !other ? choice.options : [], other, text })
-  return (
-    <fieldset disabled={disabled} className="min-w-0">
-      <legend className="chat-question-text text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>
-        {withHeader && header && <span className="block text-ui-md font-medium" style={{ color: 'var(--sol-text)' }}>{showHidden(header)}</span>}
-        {showHidden(question)}
-      </legend>
-      {options.map(({ label, description }, i) => (
-        <label key={i} className="chat-question-row flex items-start gap-2.5">
-          <input type={type} name={name} checked={choice.options.includes(i)} onChange={() => toggle(i)} />
-          <span className="min-w-0">
-            <span className="chat-question-text block text-ui-lg" style={{ color: 'var(--sol-text-dark)' }}>{showHidden(label)}</span>
-            {description && <span className="chat-question-text block text-ui-md" style={{ color: 'var(--sol-text)' }}>{showHidden(description)}</span>}
-          </span>
-        </label>
-      ))}
-      <div className="chat-question-row flex items-start gap-2.5">
-        <input
-          type={type} name={name} checked={choice.other} aria-label="Something else"
-          onChange={() => setOther(multiSelect ? !choice.other : true)}
-        />
-        <textarea
-          rows={1}
-          value={choice.text}
-          maxLength={MAX_TEXT}
-          placeholder="Something else"
-          aria-label={`Your own answer: ${withHeader && header ? `${header}, ` : ''}${question}`}
-          onChange={e => setOther(e.target.value !== '', e.target.value)}
-          className="chat-question-input flex-1 min-w-0 resize-none bg-transparent text-ui-xl outline-none"
-        />
-      </div>
-    </fieldset>
   )
 }

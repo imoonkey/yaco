@@ -8,7 +8,7 @@
  */
 import { isAbsolute, normalize, relative, sep } from "node:path";
 import { clampNotice } from "./model.ts";
-import type { BlockReason, IdleReason, SessionStatus, SpawnedBy } from "./model.ts";
+import type { BlockReason, IdleReason, SessionQuestion, SessionStatus, SpawnedBy } from "./model.ts";
 
 /** A minimal project reference (name + absolute path). */
 export interface ProjectRef {
@@ -36,6 +36,8 @@ export interface AgentSessionRow {
   pid: number;
   spawnedBy?: SpawnedBy;
   parentSession?: string;
+  /** What the agent asked while it goes on. Present only when status === "processing". */
+  question?: SessionQuestion;
   /** Transient line-2 content for the current attention state (sanitized + clamped). */
   notice?: string;
 }
@@ -56,6 +58,7 @@ export interface ProjectableSessionState {
   spawnedBy?: string;
   parentSession?: string;
   notice?: string;
+  turn?: { question?: { text?: unknown; at?: unknown } };
 }
 
 const VALID_STATUSES = new Set<string>(["starting", "idle", "processing", "blocked", "crashed"]);
@@ -134,6 +137,10 @@ export function toSessionRow(
   }
   if (state.status === "idle" && state.idleReason === "interrupted") {
     row.idleReason = state.idleReason;
+  }
+  const { text, at } = state.turn?.question ?? {};
+  if (state.status === "processing" && typeof text === "string" && typeof at === "string") {
+    row.question = { text: clampNotice(text), at };
   }
   if (typeof state.parentSession === "string" && state.parentSession) {
     row.parentSession = state.parentSession;

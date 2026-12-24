@@ -789,6 +789,34 @@ describe("late events of a turn that is over", () => {
     expect(play(["UserPromptSubmit", "", codex("A")], ["UserPromptSubmit", "", codex("B")], ["Stop", "", codex("A")]).status).toBe("processing");
   });
 
+  describe("a question that does not stop the agent", () => {
+    const ask = { tool_name: "request_user_input_async", tool_input: { questions: [{ title: "Which\nfruit?", options: ["A"] }, { title: "Name?" }] } };
+
+    it("is held by its turn while the agent goes on", () => {
+      const state = play(["UserPromptSubmit", "A"], ["PreToolUse", "A", ask], ["PostToolUse", "A", ask], ["PreToolUse", "A"]);
+      expect(state).toMatchObject({ status: "processing", turn: { id: "A", question: { text: "Which fruit?" } } });
+      expect(Date.parse(state.turn!.question!.at)).not.toBeNaN();
+      expect(state.notice).toBeUndefined();
+    });
+
+    it("is answered by a message during the turn, which keeps the start of the turn", () => {
+      const asked = play(["UserPromptSubmit", "A"], ["PreToolUse", "A", ask]);
+      const before = structuredClone(asked);
+      const answered = processHookEvent(asked, "UserPromptSubmit", { prompt_id: "A" })!;
+      expect(answered.turn).toEqual({ id: "A", startedAt: asked.turn!.startedAt });
+      expect(asked).toEqual(before);
+    });
+
+    it("goes with its turn, and stays over a permission", () => {
+      expect(play(["UserPromptSubmit", "A"], ["PreToolUse", "A", ask], ["Stop", "A"]).turn).toBeUndefined();
+      expect(play(["UserPromptSubmit", "A"], ["PreToolUse", "A", ask], ["PermissionRequest", "A"], ["PostToolUse", "A"]).turn!.question).toBeDefined();
+    });
+
+    it("of a subagent is not one of the session", () => {
+      expect(play(["UserPromptSubmit", "A"], ["PreToolUse", "A", { ...ask, agent_id: "s1" }]).turn!.question).toBeUndefined();
+    });
+  });
+
   it("goes on when the same turn calls a tool after its Stop, as a Stop hook can demand", () => {
     const state = play(["UserPromptSubmit", "A"], ["Stop", "A"], ["PreToolUse", "A"], ["PermissionRequest", "A"], ["PostToolUse", "A"]);
     expect(state).toMatchObject({ status: "processing", turn: { id: "A" } });
