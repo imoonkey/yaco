@@ -313,6 +313,7 @@ describe('the scope of a signal', () => {
     for (const dir of ['a/.git/worktrees/b', 'b', 'c']) mkdirSync(join(root, dir), { recursive: true })
     writeFileSync(join(root, 'b/.git'), `gitdir: ${join(root, 'a/.git/worktrees/b')}\n`)
     mock.projects = ['a', 'b', 'c'].map(name => ({ name, path: join(root, name) }))
+    if (process.platform === 'darwin') await sleep(400) // FSEvents reports changes from just before the start
   })
   afterEach(() => {
     stopProjectWatchers()
