@@ -1,8 +1,8 @@
-import { useState, useCallback, useEffect, useImperativeHandle, useRef, useMemo, type Ref } from 'react'
+import { useState, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useMemo, type Ref } from 'react'
 import { createFile, saveFileContent } from '../hooks/useApi'
 import { TASKS_FILE_PATH, useTaskGraph } from '../hooks/useTaskGraph'
 import { useIsMobile, useIsWideViewport } from '../hooks/useIsMobile'
-import { computeDisplayLayout, computeGanttLayout, type GanttLayout } from './taskGraphModel'
+import { computeDisplayLayout, computeGanttLayout, type GanttLayout, type GraphLayout, type TaskGraphModel } from './taskGraphModel'
 import { TaskGraphTooltip } from './TaskGraphTooltip'
 import { TaskGraphCanvas } from './TaskGraphCanvas'
 import { TaskGanttCanvas } from './TaskGanttCanvas'
@@ -10,7 +10,8 @@ import { TaskGraphToolbar } from './TaskGraphToolbar'
 import { TaskGraphStatusPane } from './TaskGraphStatusPane'
 import { useTaskGraphInteraction } from './useTaskGraphInteraction'
 import { useTaskGraphKeyboard } from './useTaskGraphKeyboard'
-import { computeLinkedTaskIds, type Selection } from './taskGraphSelection'
+import { viewShift } from './viewShift'
+import { computeLinkedTaskIds, EMPTY_HIGHLIGHT, type Selection } from './taskGraphSelection'
 import type { AttentionTaskIds } from '../hooks/useAttention'
 
 const EMPTY_ATTENTION_TASK_IDS: AttentionTaskIds = { blocked: new Set(), done: new Set() }
@@ -86,12 +87,28 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     [graph, activeSession],
   )
 
-  // Clear selection when the selected task is no longer in the rendered layout —
-  // hidden by any filter (workset, state, or a filtered-out ancestor). Robust to all
-  // cases; the detail panel closes too.
+  // An update of the tasks keeps the rows on screen where they are. At the top the view
+  // stays at the top.
+  const shownRef = useRef<{ graph: TaskGraphModel | null; layout: GraphLayout | null }>({ graph: null, layout: null })
+  useLayoutEffect(() => {
+    const shown = shownRef.current
+    shownRef.current = { graph, layout: displayLayout }
+    const el = scrollRef.current
+    if (!el || !shown.layout || !displayLayout || shown.graph === graph || el.scrollTop === 0) return
+    el.scrollTop += viewShift(shown.layout.nodes, displayLayout.nodes, el.scrollTop, el.scrollTop + el.clientHeight)
+  }, [graph, displayLayout])
+
+  // A filter or a collapse that hides the selected task clears the selection, and with it
+  // the detail panel. An update of the tasks does not: the reader keeps the task that an
+  // agent moved out of the filter. A task that is gone clears it always.
+  const { filters, collapsedTaskIds } = ix
   useEffect(() => {
-    if (selection && displayLayout && !displayLayout.nodes.has(selection)) onSelectTask(null)
-  }, [displayLayout, selection, onSelectTask])
+    const { layout } = shownRef.current
+    if (selection && layout && !layout.nodes.has(selection)) onSelectTask(null)
+  }, [filters, collapsedTaskIds, selection, onSelectTask])
+  const isSelectionGone = !!selection && !!graph && !graph.tasks.has(selection)
+  useEffect(() => { if (isSelectionGone) onSelectTask(null) }, [isSelectionGone, onSelectTask])
+  const highlight = selection && displayLayout?.nodes.has(selection) ? ix.highlight : EMPTY_HIGHLIGHT
 
   // Scroll the pending navigate target to the vertical center. This runs after each
   // render: a target that was visible already does not change the layout.
@@ -222,7 +239,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
                 searchMatchIds={ix.searchMatchIds}
                 linkedTaskIds={linkedTaskIds}
                 attentionTaskIds={attentionTaskIds}
-                highlight={ix.highlight}
+                highlight={highlight}
                 selection={selection}
                 collapsedTaskIds={ix.collapsedTaskIds}
                 onSelectTask={handleTaskClick}
@@ -240,7 +257,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
                 searchMatchIds={ix.searchMatchIds}
                 linkedTaskIds={linkedTaskIds}
                 attentionTaskIds={attentionTaskIds}
-                highlight={ix.highlight}
+                highlight={highlight}
                 selection={selection}
                 collapsedTaskIds={ix.collapsedTaskIds}
                 onSelectTask={handleTaskClick}

@@ -164,3 +164,40 @@ describe('links to a task that the graph hides', () => {
     expect(row('z')).toBeNull()
   })
 })
+
+describe('an update while the user reads or writes', () => {
+  it('keeps the typed text, and shows the new text of the other writer', async () => {
+    await open()
+    fireEvent.doubleClick(row('a-2')!)
+    fireEvent.click(inPanel().getByText('first note'))
+    const input = () => panel()!.querySelector('textarea')!
+    await change({ ...TASKS, 'a-2': { ...TASKS['a-2'], note: 'note of the agent' } })
+    expect(input().value).toBe('first note')
+    fireEvent.blur(input())
+    expect(patches).toEqual([])
+
+    fireEvent.click(inPanel().getByText('note of the agent'))
+    fireEvent.change(input(), { target: { value: 'my text' } })
+    await change({ ...TASKS, 'a-2': { ...TASKS['a-2'], note: 'one more' } })
+    expect(input().value).toBe('my text')
+    expect(inPanel().getByRole('status').textContent).toContain('one more')
+    fireEvent.blur(input())
+    expect(patches.map(p => p.body)).toEqual([{ note: 'my text' }])
+  })
+
+  it('keeps the open task when it leaves the filter, but not when a filter is changed or it is gone', async () => {
+    await open()
+    fireEvent.click(screen.getByLabelText('Filter: done'))
+    fireEvent.doubleClick(row('a-2')!)
+    await change({ ...TASKS, 'a-2': { ...TASKS['a-2'], state: 'done' } })
+    expect(row('a-2')).toBeNull()
+    expect(inPanel().getByText('Done')).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('Filter: blocked'))
+    expect(panel()).toBeNull()
+
+    fireEvent.doubleClick(row('a-1')!)
+    const { 'a-1': _gone, ...rest } = TASKS
+    await change(rest)
+    expect(panel()).toBeNull()
+  })
+})
