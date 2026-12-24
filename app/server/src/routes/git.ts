@@ -15,7 +15,7 @@ export interface GitChange {
   status: 'M' | 'A' | 'D' | 'U'
 }
 
-interface GitOutput { stdout: string; ok: boolean; code?: number | string }
+interface GitOutput { stdout: string; ok: boolean; code?: number | string; timedOut?: boolean }
 
 function git(cwd: string, args: string[]): Promise<GitOutput> {
   let options: ReturnType<typeof gitReadOptions>
@@ -35,7 +35,7 @@ function git(cwd: string, args: string[]): Promise<GitOutput> {
       // `git diff --no-index`) exit with code 1 to signal "differences
       // found" — that is success, not failure, and stdout is the diff.
       const code = err?.code ?? undefined
-      resolve({ stdout: (stdout as unknown as string) ?? '', ok: !err, code })
+      resolve({ stdout: (stdout as unknown as string) ?? '', ok: !err, code, timedOut: err?.killed })
     })
   })
 }
@@ -142,6 +142,10 @@ app.get('/:project/refs', withProject, async (c) => {
     git(proj.path, ['tag', '--sort=-creatordate']),
     git(proj.path, ['log', '-500', '--format=%h\t%ci\t%an\t%s']),
   ])
+
+  if (branchOut.timedOut || tagOut.timedOut || logOut.timedOut) {
+    return cached ? c.json(cached.data) : fail(c, 500, 'git did not answer in time')
+  }
 
   const branches = branchOut.ok ? branchOut.stdout.split('\n').filter(Boolean) : []
   const tags = tagOut.ok ? tagOut.stdout.split('\n').filter(Boolean).slice(0, 50) : []

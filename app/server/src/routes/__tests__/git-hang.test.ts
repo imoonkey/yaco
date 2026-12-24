@@ -9,11 +9,13 @@ vi.mock('../../lib/projects', () => ({ loadProjects: async () => [{ name: 'p', p
 vi.mock('../../lib/constants', async (orig) => ({
   ...await orig<typeof import('../../lib/constants')>(),
   GIT_COMMAND_TIMEOUT_MS: 1_000,
+  SEARCH_INDEX_GIT_TIMEOUT_MS: 1_000,
 }))
 
 const { gitRoutes } = await import('../git')
 const { taskRoutes } = await import('../tasks')
 const { worktreeRoutes } = await import('../worktrees')
+const { buildSearchIndex } = await import('../../lib/search-index')
 const { clearColocatedReposCache, getColocatedRepos } = await import('../../lib/colocatedRepos')
 
 let dir: string
@@ -102,4 +104,34 @@ it('without a known list the worktrees are an error, and the tasks have no statu
   const { a } = await tasks()
   expect(a).toMatchObject({ title: 'A' })
   expect(a).not.toHaveProperty('worktreeStatus')
+}, 8_000)
+
+it('the refs stay when git does not answer, and without known refs there is an error', async () => {
+  const refs = () => gitRoutes.request('/p/refs')
+  hang('branch')
+  expect((await refs()).status).toBe(500)
+  rmSync(join(dir, 'hang-branch'))
+  const known = await (await refs()).json()
+  expect(known.branches).toEqual(['main'])
+  hang('branch')
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 10_000 })
+  expect(await (await refs()).json()).toEqual(known)
+}, 8_000)
+
+it('ahead and behind stay when git does not answer', async () => {
+  addTask()
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'more'], { cwd: join(project, '.yaco', 'worktrees', 'a') })
+  const ahead = async () => (await (await worktrees()).json()).worktrees.map((w: { ahead: number }) => w.ahead)
+  expect(await ahead()).toEqual([0, 1])
+  hang('for-each-ref')
+  hang('rev-list')
+  expect(await ahead()).toEqual([0, 1])
+}, 8_000)
+
+it.each([[false, '--cached'], [true, '--ignored']])('a search index (ignored: %s) is an error when git does not answer', async (ignored, option) => {
+  writeFileSync(join(project, 'a.txt'), '')
+  expect((await buildSearchIndex(project, ignored)).map(f => f.path)).toContain('a.txt')
+  const git = readFileSync(join(dir, 'bin', 'git'), 'utf-8')
+  writeFileSync(join(dir, 'bin', 'git'), git.replace('\n', () => `\ncase "$*" in *${option}*) echo $$ >> '${dir}/pids'; exec sleep 20;; esac\n`))
+  await expect(buildSearchIndex(project, ignored)).rejects.toThrow()
 }, 8_000)
