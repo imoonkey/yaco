@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import type { GanttLayout, TaskGraphModel } from './taskGraphModel'
 import type { HighlightModel, Selection } from './taskGraphSelection'
 import type { TooltipTarget } from './TaskGraphTooltip'
@@ -20,7 +20,7 @@ const DIVIDER_GUTTER = 19
 // the stacked canvas, so cards, indent guides, and workset section dividers render
 // identically; a draggable divider (the app's VResizeHandle style) between the
 // panes resizes that column.
-export function TaskGanttCanvas({ graph, layout, searchMatchIds, linkedTaskIds, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onClearSelection, onToggleCollapse, onPointerEnter, onPointerLeave, onResizeLeftWidth }: {
+export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, layout, searchMatchIds, linkedTaskIds, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onClearSelection, onToggleCollapse, onPointerEnter, onPointerLeave, onResizeLeftWidth }: {
   graph: TaskGraphModel
   layout: GanttLayout
   searchMatchIds: Set<string>
@@ -148,4 +148,4 @@ export function TaskGanttCanvas({ graph, layout, searchMatchIds, linkedTaskIds, 
       </div>
     </div>
   )
-}
+})

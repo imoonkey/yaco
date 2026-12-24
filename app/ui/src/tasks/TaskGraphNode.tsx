@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { LayoutNode, TaskGraphTask, LayoutGroup } from './taskGraphModel'
 import { NODE_HEIGHT } from './taskGraphModel'
 import type { HighlightModel } from './taskGraphSelection'
@@ -83,7 +84,7 @@ function getNodeFillOpacity(node: LayoutNode, highlight: HighlightModel, worktre
   return 1
 }
 
-export function TaskGraphNode({ node, task, group, highlight, isSelected, isSearchMatch, isLinkedToActiveSession, isAttentionBlocked, isAttentionDone, isCollapsed, depCount, onClick, onOpen, onToggleCollapse, onPointerEnter, onPointerLeave }: {
+export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, highlight, isSelected, isSearchMatch, isLinkedToActiveSession, isAttentionBlocked, isAttentionDone, isCollapsed, depCount, onClick, onOpen, onToggleCollapse, onPointerEnter, onPointerLeave }: {
   node: LayoutNode
   task: TaskGraphTask
   group?: LayoutGroup
@@ -386,4 +387,4 @@ export function TaskGraphNode({ node, task, group, highlight, isSelected, isSear
       ))}
     </g>
   )
-}
+})
