@@ -249,7 +249,7 @@ Git worktree enumeration + status resolution. Reads worktree state from the file
 - `WorktreeEntry` type: `{ path: string, branch: string, head: string, isPrimary: boolean }` — one parsed `git worktree list --porcelain` entry (`branch` is `task/foo`, `(detached)`, or `(bare)`; `head` is the short sha; the first entry git emits is the main working tree, so `isPrimary` is true for it).
 - The git calls behind `/worktrees`, `/tasks` and `/git` run with `gitReadOptions(cwd)` of `gitReadOptions.ts`: it refuses a folder that only looks like a git directory ([security.md](../security.md#git-command-safety)), and sets `GIT_OPTIONAL_LOCKS=0`, and `diff.autoRefreshIndex=false` because `git diff` ignores the variable. So a poll never holds `index.lock` against the commit of an agent.
 - `listRegisteredWorktrees(primaryRoot)` — runs `git worktree list --porcelain` once and parses every entry (primary + linked, including worktrees outside `.yaco/worktrees/`); returns `[]` if git fails. When git does not answer in 5 s (`GIT_COMMAND_TIMEOUT_MS`), it returns the last list, or throws when there is none. The shared lister behind both the worktrees route and the badge helpers.
-- `worktreeStatuses(primaryRoot, worktrees)` — the status of many worktrees: ahead/behind of all branches from one `git for-each-ref` (a detached worktree, or a repo with no `main`, costs one `git rev-list` each), and one `git status` for each worktree, at most 4 git processes at once in this file. The repos take turns for them; `git worktree list` (callers share a running one) and `git for-each-ref` have a turn of their own. Callers share a running read. A dirty flag is reused for 9 times what git needed for its batch, at most 60 s from its end; a failed read gives the last known flag (clean when there is none) and is reused for the same time. With hundreds of worktrees the UI, which polls each 60 s, can thus show a `dirty` that is about two minutes old. Ahead/behind is always current, but when git does not answer in 5 s it is the last known count, or 0.
+- `worktreeStatuses(primaryRoot, worktrees)` — the status of many worktrees: ahead/behind of all branches from one `git for-each-ref` (a detached worktree, or a repo with no `main`, costs one `git rev-list` each), and one `git status` for each worktree, at most 4 git processes at once in this file. The repos take turns for them; `git worktree list` (callers share a running one) and `git for-each-ref` have a turn of their own. Callers share a running read. A dirty flag is reused for 9 times what git needed for its batch, at most 60 s from its end; a failed read gives the last known flag (clean when there is none) and is reused for the same time. With hundreds of worktrees the UI, which polls each 60 s, can thus show a `dirty` that is about two minutes old. Ahead/behind is always current, except when git does not answer in 5 s: then it is the last known count, or 0.
 - `getWorktreeStatuses(projectPath, tasks)` — batch-resolves all unique worktree slugs found in a task map. A slug is active when `.yaco/worktrees/<slug>/` (`worktreePath(projectPath, slug)` from `yaco-cli/core/worktree`) is a registered git worktree, not when the directory only exists. Without a worktree list (see above) the map is empty, so the tasks have no status. Used by the tasks route to enrich responses.
 - `extractWorktreeSlug(sessionPath, worktreesPath)` — the first path segment of `sessionPath` below `worktreesPath` (`<project>/.yaco/worktrees`), else `undefined`. Used by the sessions route to tag agent sessions with their worktree.
 
@@ -341,7 +341,7 @@ Process-level PTY pressure guard for darwin.
 **Exports**: `run()`, `lsof()`, `RunResult`
 
 - `run(cmd, args, { env?, input?, timeoutMs? })` runs a short command off the event loop and never rejects. After the limit (`COMMAND_TIMEOUT_MS`, 5 s) it kills the command and returns `timedOut`, which a caller must not read as an empty answer.
-- `lsof(args)` also looks in `/usr/sbin`, where macOS has it and which the PATH of the launchd service does not contain.
+- `lsof(args)` also looks in `/usr/sbin`, where macOS has it and which the PATH of the launchd service does not contain, and does not wait for a dead network mount or a name lookup.
 - The channel libraries (`keys.ts`, `pty-tap.ts`) call tmux synchronously, so there the limit is 2 s (`SYNC_COMMAND_LIMIT`).
 
 ### ssh-auth.ts
@@ -350,7 +350,7 @@ Best-effort SSH environment repair for spawned child processes.
 
 **Exports**: `buildChildProcessEnv()`
 
-- On macOS only, validates the current `SSH_AUTH_SOCK` by probing `ssh-add -l`, at most once in 60 s; callers share a running check. On Linux it starts no process
+- On macOS only, validates the current `SSH_AUTH_SOCK` by probing `ssh-add -l`, at most once in 60 s, also when it found no agent; callers share a running check. On Linux it starts no process
 - Each probe has a limit of 2 s. An agent that does not answer counts as a stale socket. When no live agent is found, the child gets the socket that was there
 - If the socket is stale, discovers a live `ssh-agent` socket via `pgrep` + `lsof`
 - If the agent is reachable but empty, runs `ssh-add --apple-load-keychain`, without a wait for its end (it can ask the user), so new shell/tmux sessions can use SSH-backed Git remotes without a manual warm-up terminal

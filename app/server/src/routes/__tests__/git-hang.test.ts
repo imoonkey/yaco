@@ -124,8 +124,10 @@ it('ahead and behind stay when git does not answer', async () => {
   const ahead = async () => (await (await worktrees()).json()).worktrees.map((w: { ahead: number }) => w.ahead)
   expect(await ahead()).toEqual([0, 1])
   hang('for-each-ref')
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'more'], { cwd: join(project, '.yaco', 'worktrees', 'a') })
+  expect(await ahead()).toEqual([0, 2])
   hang('rev-list')
-  expect(await ahead()).toEqual([0, 1])
+  expect(await ahead()).toEqual([0, 2])
 }, 8_000)
 
 it.each([[false, '--cached'], [true, '--ignored']])('a search index (ignored: %s) is an error when git does not answer', async (ignored, option) => {
