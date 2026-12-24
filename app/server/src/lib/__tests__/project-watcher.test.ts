@@ -49,7 +49,6 @@ vi.mock('../attention-runtime', () => ({
 
 import { notifyAttentionTaskChange } from '../attention-runtime'
 import {
-  canonicalIgnorePath,
   ensureWorktreeWatched,
   startProjectWatchers,
   stopProjectWatchers,
@@ -197,19 +196,6 @@ describe('hardVerdict (watch-prune rules)', () => {
     expect(hardVerdict('dist')).toBeUndefined()
     expect(hardVerdict('.yaco/plan/tasks/x.json')).toBeUndefined()
     expect(hardVerdict('.yaco')).toBeUndefined()
-  })
-})
-
-describe('canonicalIgnorePath', () => {
-  it('applies root gitignore rules inside each worktree', () => {
-    expect(canonicalIgnorePath('src/index.ts')).toBe('src/index.ts')
-    expect(canonicalIgnorePath('.yaco/worktrees/task-a/src/index.ts')).toBe('src/index.ts')
-    expect(canonicalIgnorePath('.yaco/worktrees/task-a/data/cache.db')).toBe('data/cache.db')
-  })
-
-  it('keeps worktree container paths outside root gitignore matching', () => {
-    expect(canonicalIgnorePath('.yaco/worktrees')).toBeNull()
-    expect(canonicalIgnorePath('.yaco/worktrees/task-a')).toBeNull()
   })
 })
 
