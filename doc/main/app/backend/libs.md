@@ -139,15 +139,16 @@ Returns session history for the History tab via the CLI, in the UI-facing shape.
 
 ### notify.ts
 
-SSE broadcast registry + push helpers.
+Broadcast registry of the server events + push helpers.
 
-**Exports**: `broadcastAttention()`, `broadcastChange()`, `broadcastChat()`, `emitRefresh()`, `addSSEClient()`, `removeSSEClient()`
+**Exports**: `broadcastAttention()`, `broadcastChange()`, `broadcastChat()`, `emitRefresh()`, `addSSEClient()`, `removeSSEClient()`, `boundedWriter()`
 
 - `broadcastAttention(snapshot)` — pushes the live part of the projected `AttentionSnapshot` (no Recent rows) as an `attention` SSE event (handled client-side directly, so hidden tabs still get it). Sent only when the live part or the first Recent page changed, or a client joined since
 - `broadcastChange('ui-state:changed')` — typed re-fetch signal for all clients, also the one that made the change (ack/clear/dismiss/pin mutations)
 - `broadcastChat(handle)` — there is something new to read in the chat of `handle`; no content
-- `emitRefresh(channel, scopes?)` — lightweight refresh signal without content. With `scopes`, a client that opened the stream with `?scoped=1` gets `refresh:scoped`; all others get `refresh`
-- `addSSEClient` / `removeSSEClient` — registry for `/api/notifications/stream`
+- `emitRefresh(channel, scopes?)` — lightweight refresh signal without content. With `scopes`, a client on the WebSocket, or on the stream with `?scoped=1`, gets `refresh:scoped`; all others get `refresh`
+- `addSSEClient` / `removeSSEClient` — registry of the clients on `/ws/notifications` (`notify-socket.ts#sendNotifications`) and on `/api/notifications/stream`
+- `boundedWriter(write, end)` — the writer of both: it ends a stream with more than 1 MB of unsent data
 
 ### web-push/
 

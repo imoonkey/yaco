@@ -5,6 +5,23 @@ export type ChangeChannel = 'ui-state:changed'
 
 export type SSEWriter = (event: string, data: string) => void
 
+/** A client that stops to read, as on a machine that sleeps, can stay connected. Above this
+ *  much unsent data its stream ends, and it connects again when it reads again. */
+export const MAX_UNSENT_BYTES = 1_000_000
+/** What an event that waits takes in memory without its data. */
+export const EVENT_BYTES = 2_000
+
+/** `write` settles when the event is sent; `end` ends the stream. */
+export function boundedWriter(write: (event: string, data: string) => Promise<void>, end: () => void): SSEWriter {
+  let unsent = 0
+  return (event, data) => {
+    if (unsent > MAX_UNSENT_BYTES) return end()
+    const size = EVENT_BYTES + data.length
+    unsent += size
+    void write(event, data).finally(() => { unsent -= size })
+  }
+}
+
 /** What a refresh signal is about: one checkout of a project, or all of the project
  *  when there is no `worktree`. */
 export interface RefreshScope { project: string; worktree?: string }

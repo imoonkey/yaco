@@ -131,7 +131,7 @@ A **colocated repo** is a directory that is its own git repo but is deliberately
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/notifications/stream` | SSE transport — events: `attention` (live part of the projected `AttentionSnapshot`), `refresh`, `ui-state:changed`, `chat` (30s heartbeat). The stream of a client that does not read ends above 1 MB of unsent data. No per-item notification event |
+| GET | `/api/notifications/stream` | The events of `/ws/notifications` as SSE, for a page from an older version — events: `attention` (live part of the projected `AttentionSnapshot`), `refresh`, `ui-state:changed`, `chat` (30s heartbeat). The stream of a client that does not read ends above 1 MB of unsent data. No per-item notification event |
 | GET | `/api/attention/feed?limit=&before=` | Live attention snapshot + bounded/paginated Recent history. `limit` default 50, max 200, 0 for the live part alone; `recentDone` lists the tasks with a `task_done` on the first Recent page; `before` is the opaque composite cursor; response carries `nextBefore` |
 | POST | `/api/attention/ack` | `{ scope: 'project'\|'session'\|'task', project, key? }` — server-stamped, monotonic-max ack (rejects/clamps a future or lower value). 204 |
 | POST | `/api/attention/clear` | `{ project }` — set the project's monotonic `recentClearedAt`. 204 |
@@ -153,6 +153,7 @@ All routes refuse a disallowed `Origin` with 403. -> See: [Web Push](../ui/notif
 | Protocol | Path | Description |
 |----------|------|-------------|
 | WS | `/ws/terminal/:name?cols=N&rows=N&fg=%23rrggbb&bg=%23rrggbb&cursor=%23rrggbb&project=P` | Terminal PTY attached to tmux; palette params let app/server answer Codex OSC color probes at the PTY bridge; `project` scopes session selection in the UI |
+| WS | `/ws/notifications` | The server events of a page: `attention`, `refresh`, `refresh:scoped`, `ui-state:changed`, `chat`, and a `heartbeat` each 30 s. The socket of a client that does not read ends above 1 MB of unsent data. -> See: [../data-model/api-contracts.md](../data-model/api-contracts.md#sse-protocol) |
 | WS | `/ws/voice/codex` | Same-origin, one-take PCM16 bridge to the server-owned Codex dictation session; no credential or upstream schema crosses to the browser |
 
 ### Voice

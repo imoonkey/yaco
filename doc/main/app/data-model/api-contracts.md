@@ -14,11 +14,16 @@ Request/response contracts and refresh semantics for the workflow API.
 
 ## Related Code
 
-`ui/src/hooks/useSSE.ts`, `ui/src/hooks/useApi.ts`, `server/src/lib/notify.ts`, `server/src/lib/project-watcher.ts`, `server/src/routes/notifications.ts`
+`ui/src/hooks/useSSE.ts`, `ui/src/hooks/useApi.ts`, `server/src/lib/notify.ts`, `server/src/lib/project-watcher.ts`, `server/src/lib/notify-socket.ts`, `server/src/routes/notifications.ts`
 
 ## SSE Protocol
 
-The server pushes these event types on the `/api/notifications/stream` SSE connection:
+The server pushes these event types on two transports:
+
+- `WS /ws/notifications` — what the UI uses. Each message is JSON, `{"event":"<type>","data":"<data>"}`, and `data` is the same string as below. Always scoped. The client sends nothing.
+- `GET /api/notifications/stream` — the same events as SSE, for a page that was loaded from an older version.
+
+The examples below show the SSE form.
 
 ### `attention` event
 
@@ -48,7 +53,7 @@ Channels: `projects`, `worktrees`, `sessions`, `filetree`, `git`, `tasks`
 
 ### `refresh:scoped` event
 
-A page that opens the stream with `?scoped=1` gets this event in place of `refresh` when the server knows which project changed (`worktrees`, `filetree`, `git`, `tasks`). A page without the parameter always gets `refresh`. A `refresh` event is for all projects.
+A page on the WebSocket, or on the stream with `?scoped=1`, gets this event in place of `refresh` when the server knows which project changed (`worktrees`, `filetree`, `git`, `tasks`). A stream without the parameter always gets `refresh`. A `refresh` event is for all projects.
 
 ```
 event: refresh:scoped
@@ -70,7 +75,7 @@ data: <handle>
 
 ### `heartbeat` event
 
-The server sends an explicit `heartbeat` SSE event (not a comment) every 30 seconds to keep the connection alive through proxies.
+The server sends an explicit `heartbeat` event every 30 seconds to keep the connection alive through proxies.
 
 ```
 event: heartbeat
@@ -79,7 +84,7 @@ data:
 
 ### Reconnect Behavior
 
-On EventSource reconnect (`open` event), all registered refresh callbacks fire to catch up on missed state.
+On reconnect (`open` event of the WebSocket), all registered refresh callbacks fire to catch up on missed state.
 
 ## Refresh Semantics
 

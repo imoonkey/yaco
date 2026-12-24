@@ -177,15 +177,15 @@ Standalone async functions (not hooks):
 
 ## useSSE.ts
 
-Shared EventSource singleton managing SSE connections and event dispatch.
+Shared WebSocket singleton that receives the server events and dispatches them.
 
 **Exports**:
-- `addSSEListener(event, fn)` — register listener for a specific SSE event type, returns cleanup function
+- `addSSEListener(event, fn)` — register listener for a specific event type, returns cleanup function
 - `useSSERefresh(channel, callback, scope?)` — hook that fires callback when a refresh signal arrives for the named channel. With `scope` (`{ project, worktree? }`), a signal that names only other projects or worktrees is skipped; `worktree: null` is the primary, no `worktree` is all of the project
 
 Behavior:
-- Single EventSource to `/api/notifications/stream?scoped=1`; `refresh:scoped` names the projects that changed, and `refresh` (all signals of an older server) fires each callback of its channel
-- Manual reconnect with exponential backoff (1s → 4s, plus a random part of the same size) on error — disables browser's built-in auto-reconnect to prevent listener accumulation and refresh storms
+- One WebSocket to `/ws/notifications` for each page. It is not an `EventSource`: a browser opens at most 6 HTTP/1.1 connections to one server for all its pages, so 6 pages would block each other request. `refresh:scoped` names the projects that changed, and `refresh` fires each callback of its channel
+- Manual reconnect with exponential backoff (1s → 4s, plus a random part of the same size) when the socket closes
 - On reconnect: fires all registered refresh callbacks immediately (catch-up)
 - Trailing-edge debounce (150ms) on refresh events, for each channel and scope — prevents fetch cascades during rapid file changes (server already debounces at 200ms)
 - Routes the `attention` event (live part of the server-projected `AttentionSnapshot`, Facet B) **directly** to listeners — not via the document-hidden-gated polling path — so a backgrounded tab still receives it and can fire OS interrupts

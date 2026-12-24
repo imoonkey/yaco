@@ -34,14 +34,15 @@ vi.mock('../../WorkspaceTextSearch', () => ({
 }))
 
 // --- jsdom shims for the real FileExplorer / useFileTree / useSSE stack ---
-class FilesPanelFakeEventSource {
-  static readonly CLOSED = 2
+class FilesPanelFakeWebSocket {
+  static readonly CLOSING = 2
+  static readonly CLOSED = 3
   readonly url: string
   readyState = 0
   constructor(url: string) { this.url = url }
   addEventListener(): void {}
   removeEventListener(): void {}
-  close(): void { this.readyState = FilesPanelFakeEventSource.CLOSED }
+  close(): void { this.readyState = FilesPanelFakeWebSocket.CLOSED }
 }
 
 class FilesPanelFakeResizeObserver {
@@ -59,7 +60,7 @@ beforeEach(() => {
     { ok: true, status: 200, json: async () => [] } as unknown as Response
   ))
   vi.stubGlobal('fetch', filesPanelFetch)
-  vi.stubGlobal('EventSource', FilesPanelFakeEventSource)
+  vi.stubGlobal('WebSocket', FilesPanelFakeWebSocket)
   vi.stubGlobal('ResizeObserver', FilesPanelFakeResizeObserver)
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false, media: query, onchange: null,

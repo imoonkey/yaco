@@ -106,6 +106,16 @@ describe('server WebSocket upgrade routing', () => {
     await expectRejected('/ws/not-a-route')
   })
 
+  it('sends the signals to a page, and not to a page of another origin', async () => {
+    await expectRejected('/ws/notifications', 'https://evil.example')
+    const ws = await connect('/ws/notifications')
+    const messages: unknown[] = []
+    ws.on('message', data => messages.push(JSON.parse(String(data))))
+    await writeFile(join(home, 'schedules.json'), '{}')
+    await vi.waitFor(() => expect(messages).toContainEqual({ event: 'refresh', data: 'sessions' }), { timeout: 5000 })
+    ws.close()
+  })
+
   it('closes the socket of a malformed upgrade path', async () => {
     for (const path of ['/ws/terminal/%zz', '//']) {
       const socket = createConnection(port, '127.0.0.1')

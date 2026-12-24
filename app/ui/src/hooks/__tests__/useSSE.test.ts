@@ -4,11 +4,12 @@ import { renderHook } from '@testing-library/react'
 
 const sources: FakeSource[] = []
 class FakeSource extends EventTarget {
-  static CLOSED = 2
+  static CLOSING = 2
   readyState = 1
-  onerror: (() => void) | null = null
   constructor() { super(); sources.push(this) }
   close() { this.readyState = 2 }
+  fail() { this.dispatchEvent(new Event('close')) }
+  send(event: string, data = '') { this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ event, data }) })) }
 }
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
@@ -16,7 +17,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 describe('useSSE', () => {
   it('reconnects at once when the page wakes or the network is back, also while it waits after an error', async () => {
     vi.useFakeTimers()
-    vi.stubGlobal('EventSource', FakeSource)
+    vi.stubGlobal('WebSocket', FakeSource)
     const { addSSEListener } = await import('../useSSE')
     addSSEListener('attention', () => {})
     const wakes = [
@@ -25,7 +26,7 @@ describe('useSSE', () => {
     ]
     for (const wake of wakes) {
       const before = sources.length
-      sources.at(-1)!.onerror!()
+      sources.at(-1)!.fail()
       expect(sources).toHaveLength(before)
       wake()
       expect(sources).toHaveLength(before + 1)
@@ -38,7 +39,7 @@ describe('useSSE', () => {
   it('replaces a stream that hangs with no error', async () => {
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(1)
-    vi.stubGlobal('EventSource', FakeSource)
+    vi.stubGlobal('WebSocket', FakeSource)
     const { addSSEListener } = await import('../useSSE')
     addSSEListener('attention', () => {})
     window.dispatchEvent(new Event('online'))
@@ -49,7 +50,7 @@ describe('useSSE', () => {
     sources.at(-1)!.dispatchEvent(new Event('open'))
     for (let n = 0; n < 4; n++) {
       vi.advanceTimersByTime(30_000)
-      sources.at(-1)!.dispatchEvent(new Event('heartbeat'))
+      sources.at(-1)!.send('heartbeat')
     }
     expect(sources).toHaveLength(before + 1)
     vi.advanceTimersByTime(78_000) // The heartbeats stop.
@@ -59,20 +60,34 @@ describe('useSSE', () => {
   it('finds a server that was away for a minute within 8 s', async () => {
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(1)
-    vi.stubGlobal('EventSource', FakeSource)
+    vi.stubGlobal('WebSocket', FakeSource)
     const { addSSEListener } = await import('../useSSE')
     addSSEListener('attention', () => {})
     for (let n = 0; n < 8; n++) {
       const before = sources.length
-      sources.at(-1)!.onerror!()
+      sources.at(-1)!.fail()
       vi.advanceTimersByTime(8000)
       expect(sources).toHaveLength(before + 1)
     }
   })
 
+  it('gives an event to its listeners at once, also in a hidden document', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', FakeSource)
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    const { addSSEListener } = await import('../useSSE')
+    const got: unknown[] = []
+    const remove = addSSEListener('attention', e => got.push(e.data))
+    addSSEListener('chat', () => got.push('chat'))
+    sources.at(-1)!.send('attention', '{"n":1}')
+    expect(got).toEqual(['{"n":1}'])
+    remove()
+    vi.restoreAllMocks()
+  })
+
   it('a refresh signal reaches the hooks of its project and worktree, and one with no scope all', async () => {
     vi.useFakeTimers()
-    vi.stubGlobal('EventSource', FakeSource)
+    vi.stubGlobal('WebSocket', FakeSource)
     const { useSSERefresh } = await import('../useSSE')
     const fired: string[] = []
     const scopes = {
@@ -85,7 +100,7 @@ describe('useSSE', () => {
     for (const [name, scope] of Object.entries(scopes)) renderHook(() => useSSERefresh('git', () => { fired.push(name) }, scope))
     const after = (type: string, ...data: unknown[]) => {
       fired.length = 0
-      for (const d of data) sources.at(-1)!.dispatchEvent(new MessageEvent(type, { data: typeof d === 'string' ? d : JSON.stringify(d) }))
+      for (const d of data) sources.at(-1)!.send(type, typeof d === 'string' ? d : JSON.stringify(d))
       vi.advanceTimersByTime(150)
       return [...fired]
     }
