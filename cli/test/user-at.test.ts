@@ -77,6 +77,44 @@ it("a prompt of Codex needs no log", async () => {
   expect(isUser()).toBe(true);
 });
 
+it("a message of the user counts while a prompt of a subagent is open", async () => {
+  await hook("UserPromptSubmit", { prompt: agent });
+  await hook("PermissionRequest", { tool_name: "Bash", tool_use_id: "p", tool_input: { command: "ls" }, agent_id: "sub" });
+  expect(readState(H)!.status).toBe("blocked");
+  await hook("UserPromptSubmit", { prompt: "go on" });
+  expect(readState(H)!.status).toBe("blocked");
+  expect(isUser()).toBe(true);
+});
+
+it("a timer does not take back a newer message of the user", async () => {
+  writeFileSync(log, "");
+  const timer = hook("UserPromptSubmit", { prompt: "check the run" });
+  const newer = "2099-01-01T00:00:00.000Z";
+  // The state is written at the first await, and the search for the record waits.
+  await new Promise((resolve) => setImmediate(resolve));
+  writeState({ ...readState(H)!, userAt: newer });
+  appendFileSync(log, record("system"));
+  await timer;
+  expect(readState(H)!.userAt).toBe(newer);
+});
+
+it("a message of the user in the pause of a Stop does not drop the Stop", async () => {
+  await hook("UserPromptSubmit", { prompt: "go on" });
+  const stop = hook("Stop", {});
+  writeState({ ...readState(H)!, userAt: "2099-01-01T00:00:00.000Z" });
+  await stop;
+  expect(readState(H)!.status).toBe("idle");
+});
+
+it("a long closing message keeps its end", async () => {
+  const text = `${"x".repeat(5000)} 要继续吗？`;
+  writeFileSync(log, `${JSON.stringify({ type: "assistant", message: { stop_reason: "end_turn", content: [{ type: "text", text }] } })}\n`);
+  await hook("Stop", {});
+  const { notice } = readState(H)!;
+  expect([...notice!]).toHaveLength(2000);
+  expect(notice).toMatch(/^x+…x+ 要继续吗？$/);
+});
+
 it("the answer to a question counts, a prompt of a subagent does not", async () => {
   await hook("UserPromptSubmit", { prompt: "go on", agent_id: "sub" });
   expect(isUser()).toBe(false);

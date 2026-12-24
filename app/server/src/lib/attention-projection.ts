@@ -240,8 +240,9 @@ function worseColor(a: BadgeColor, b: BadgeColor): BadgeColor {
   return TIER_RANK[a] >= TIER_RANK[b] ? a : b
 }
 
-/** What an edge event keeps of its subject. */
-export interface EdgeMeta { exitCode?: number; blockReason?: string; agents?: string[]; owner?: OwnerClass; notice?: string; userAt?: string }
+/** What an edge event keeps of its subject. `finished`: the session was idle before, and its
+ *  last agent ended then. */
+export interface EdgeMeta { exitCode?: number; blockReason?: string; agents?: string[]; owner?: OwnerClass; notice?: string; userAt?: string; finished?: true }
 
 /** events.jsonl carries a single `id` per generation; `payload` may carry the
  *  fields we need for a history-only row. The engine writes a known payload
@@ -259,6 +260,7 @@ function metaOf(event: YacoEvent): EventMeta {
     owner: p.owner === 'OWNED' || p.owner === 'DELEGATED' ? p.owner : undefined,
     notice: typeof p.notice === 'string' && p.notice ? p.notice : undefined,
     userAt: typeof p.userAt === 'string' ? p.userAt : undefined,
+    finished: p.finished === true ? true : undefined,
   }
 }
 
@@ -447,7 +449,7 @@ const READY_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
 const asks = (notice: string | undefined): boolean => /[?？]/.test(notice?.trimEnd().slice(-200) ?? '')
 
 /** The idle edges of each session, oldest first, by `liveKey`. */
-function idleEdges(events: YacoEvent[]): Map<string, YacoEvent[]> {
+function idleEdges(events: readonly YacoEvent[]): Map<string, YacoEvent[]> {
   const byKey = new Map<string, YacoEvent[]>()
   for (const ev of events) {
     if (ev.kind !== 'session_idle') continue
@@ -463,19 +465,25 @@ function idleEdges(events: YacoEvent[]): Map<string, YacoEvent[]> {
 }
 
 /** The edges that tell the user something: the first one after each message of the user, which
- *  is the answer, and one that ends with a question. */
+ *  is the answer, one that ends with a question, and the end of the last agent. */
 function newsOf(edges: YacoEvent[]): YacoEvent[] {
   const answered = new Set<string>()
   return edges.filter((ev) => {
-    const { userAt, notice } = metaOf(ev)
+    const { userAt, notice, finished } = metaOf(ev)
     const isAnswer = userAt !== undefined && !answered.has(userAt)
     if (userAt !== undefined) answered.add(userAt)
-    return isAnswer || asks(notice)
+    return isAnswer || finished || asks(notice)
   })
 }
 
 export const newsGenerations = (events: YacoEvent[]): Set<string> =>
   new Set([...idleEdges(events).values()].flatMap(newsOf).map((ev) => ev.id))
+
+/** What a session keeps under a new name: its first and its last news since `userAt`. */
+export function newsToKeep(events: readonly YacoEvent[], { project, name, userAt }: Pick<LiveSession, 'project' | 'name' | 'userAt'>): YacoEvent[] {
+  const news = newsOf(idleEdges(events).get(liveKey(project, name)) ?? []).filter((ev) => userAt !== undefined && metaOf(ev).userAt === userAt)
+  return news.filter((_, i) => i === 0 || i === news.length - 1)
+}
 
 /** When the last session below `name` ended its work: 0 when there is none, `null` while one
  *  works or waits for an answer. A handle is unique over all projects. */
@@ -509,7 +517,8 @@ function buildReview(input: ProjectionInput): AttentionItem[] {
       ? edges.find((ev) => ev.id === sessionGenerationId('session_idle', s.project, s.name, s.statusEnteredAt!))
       : undefined
     const isOver = current !== undefined && workBelowEndedAt(s.name, input.sessions) !== null
-    const ev = isOver ? current : newsOf(edges).findLast((news) =>
+    const finished = current && edges.findLast((edge) => metaOf(edge).finished && tsMsOf(edge) > tsMsOf(current))
+    const ev = isOver ? finished ?? current : newsOf(edges).findLast((news) =>
       news === current || (s.userAt !== undefined && news.ts >= s.userAt && news.id !== interruptedIdleGeneration(s)))
     if (!ev) continue
     const tsMs = tsMsOf(ev)
@@ -521,7 +530,7 @@ function buildReview(input: ProjectionInput): AttentionItem[] {
       tier: 'handoff',
       group: 'ready',
       subject: { kind: 'session', project: s.project, sessionName: s.name },
-      title: ev === current ? 'Your turn' : 'Replied',
+      title: ev === finished ? 'Agents finished' : ev === current ? 'Your turn' : 'Replied',
       message: noticeText(metaOf(ev).notice),
       tsMs,
       count: 1,

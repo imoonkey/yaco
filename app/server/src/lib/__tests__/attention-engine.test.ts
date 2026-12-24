@@ -781,16 +781,73 @@ describe('engine — which idles interrupt', () => {
     engine.stop()
   })
 
-  it('the work ends without a last report: the wake timer tells it after the hold', async () => {
+  it('the last agent ends and does not wake the session: the wake timer tells it after the hold', async () => {
     const { engine, state, news, set, turn, works, rests } = await orchestrator()
+    await engine.start()
+    const started = await turn('started w', ISO(state.nowMs), works())
+    state.nowMs += MIN
+    // The user looks at the session, which marks all that is there as read.
+    state.watermarks = { projectReadAt: {}, sessionReadAt: { 'proj::o': state.nowMs } }
+    state.nowMs += MIN
+    await set(started, rests())
+    state.nowMs += EDGE_DEBOUNCE_MS
+    await vi.advanceTimersByTimeAsync(EDGE_DEBOUNCE_MS)
+    expect(news).toEqual(['started w'])
+    state.nowMs += FINISHED_HOLD_MS
+    await vi.advanceTimersByTimeAsync(FINISHED_HOLD_MS)
+    expect(news).toEqual(['started w', 'started w'])
+    expect(state.lastSnapshot!.ready).toMatchObject([{ title: 'Agents finished' }])
+    state.nowMs += SAFETY_TICK_MS
+    await engine.recompute()
+    expect(news).toHaveLength(2)
+    engine.stop()
+  })
+
+  it('a report within the hold is the end, and the wake timer tells it', async () => {
+    const { engine, state, news, turn, works, rests } = await orchestrator()
     await engine.start()
     const userAt = ISO(state.nowMs)
     await turn('started', userAt, works())
-    const waits = await turn('I wait for w', userAt, works())
-    await set(waits, rests())
+    const done = { ...rests(), statusEnteredAt: ISO(state.nowMs + MIN - 1_000) }
+    await turn('all is over', userAt, done)
+    expect(news).toEqual(['started'])
     state.nowMs += FINISHED_HOLD_MS
     await vi.advanceTimersByTimeAsync(FINISHED_HOLD_MS)
-    expect(news).toEqual(['started', 'I wait for w'])
+    expect(news).toEqual(['started', 'all is over'])
+    engine.stop()
+  })
+
+  it('a restart while the session waits for its agent does not lose the end', async () => {
+    const before = await orchestrator()
+    await before.engine.start()
+    const started = await before.turn('started w', ISO(before.state.nowMs), before.works())
+    before.engine.stop()
+    const { engine, state, news, set } = await orchestrator({ sessions: before.state.sessions, events: [...before.state.events.values()].flat() })
+    state.nowMs = before.state.nowMs + MIN
+    await engine.start()
+    expect(news).toEqual([])
+    await set(started, sess({ name: 'w', status: 'idle', spawnedBy: 'agent', parentSession: 'o', statusEnteredAt: ISO(state.nowMs) }))
+    state.nowMs += FINISHED_HOLD_MS
+    await engine.recompute()
+    expect(news).toEqual(['started w'])
+    engine.stop()
+  })
+
+  it('a rename of a session at work keeps the unread answer, and a report after it is no news', async () => {
+    const { engine, state, news, set, turn, works } = await orchestrator()
+    await engine.start()
+    const userAt = ISO(state.nowMs)
+    await turn('the answer', userAt, works())
+    const work = { status: 'processing' as const, statusEnteredAt: ISO(state.nowMs), userAt, sessionId: 's1', spawnedBy: 'user:web' as const }
+    await set(sess({ name: 'o', ...work }), works())
+    const child = { ...works(), parentSession: 'new' }
+    await set(sess({ name: 'new', ...work }), child)
+    expect(state.lastSnapshot!.ready).toMatchObject([{ title: 'Replied', message: 'the answer', subject: { sessionName: 'new' } }])
+    state.nowMs += MIN
+    const report = sess({ name: 'new', ...work, status: 'idle', statusEnteredAt: ISO(state.nowMs), notice: 'a report' })
+    state.nowMs += EDGE_DEBOUNCE_MS
+    await set(report, child)
+    expect(news).toEqual(['the answer'])
     engine.stop()
   })
 

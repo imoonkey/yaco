@@ -236,6 +236,16 @@ export function clampNotice(text: string, max = NOTICE_MAX): string {
   return `${cps.slice(0, max).join("")}…`;
 }
 
+/** The end of a closing message is where it asks the user something. */
+const CLOSING_TAIL = 300;
+
+/** The notice of a closing message: a long one loses its middle and not its end. */
+export function clampClosing(text: string): string {
+  const cps = [...clampNotice(text, Infinity)];
+  if (cps.length <= NOTICE_MAX) return cps.join("");
+  return `${cps.slice(0, NOTICE_MAX - CLOSING_TAIL - 1).join("")}…${cps.slice(-CLOSING_TAIL).join("")}`;
+}
+
 const randomHex = (bytes: number): string =>
   Math.floor(Math.random() * 256 ** bytes).toString(16).padStart(bytes * 2, "0");
 

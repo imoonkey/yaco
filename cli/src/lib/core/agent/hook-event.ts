@@ -4,7 +4,7 @@
  *  provider fires hook event X". The CLI entry point (commands/agent/hook-event.ts)
  *  wires stdin / live tmux into this function — everything testable lives here.
  */
-import { closeSync, openSync, readSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { isUserPrompt } from "./agent-message.ts";
 import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
 import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
@@ -13,7 +13,7 @@ import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent, type Back
 import { applyToolEvent } from "./live-store.ts";
 import { keyArgument } from "./tool-input.ts";
 import { sleepSync } from "../sleep.ts";
-import { clampNotice, endTurn, isResolvedSessionId, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
+import { clampClosing, clampNotice, endTurn, isResolvedSessionId, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
 
 /** Re-check window for Stop/StopFailure debounce. The provider event loop
  *  can re-emit Stop for turn N concurrently with UserPromptSubmit for
@@ -296,8 +296,8 @@ function nextState(state: SessionState, eventName: string, input: HookInput, ses
   // A block without a record is of the screen: a subagent that works does not end it.
   const isOnScreen = oldest === undefined && state.status === "blocked" && isMidSessionActive(state);
   const unchanged = oldest ? oldest.id === open[0]?.id : isOnScreen && Boolean(input.agent_id);
-  const { sessionId, turn, pastTurns } = accepted ?? state;
-  const base = unchanged ? { ...state, sessionId, turn, pastTurns } : accepted ?? state;
+  const { sessionId, turn, pastTurns, userAt } = accepted ?? state;
+  const base = unchanged ? { ...state, sessionId, turn, pastTurns, userAt } : accepted ?? state;
   const next = withOpenPrompts(base, open);
   // The stale check of a `blocked` state counts from its last write.
   const isRepeat = next.status === "blocked" && JSON.stringify(next) === JSON.stringify(state);
@@ -345,7 +345,7 @@ export async function runHookEventForSession(
       const at = moment;
       trackLive(state, "background work", () => applyBackgroundEvent(state, eventName as HookEvent, input, at));
     }
-    if (next?.status === "idle") fillNotice(next, closing ?? undefined);
+    if (next?.status === "idle" && closing) fillNotice(next, clampClosing(closing));
     return next;
   };
   let written = updateState(before, change);
@@ -367,7 +367,9 @@ const PROMPT_RECORD_POLL_MS = 25;
 async function forgetTimer(before: SessionState, written: SessionState, input: HookInput): Promise<void> {
   const turn = turnOf(input);
   // A timer waits for the end of a turn, so a prompt during one is of the user.
-  if (written.provider !== "claude" || !turn || turn === before.turn?.id || !input.transcript_path) return;
+  if (written.provider !== "claude" || !turn || turn === before.turn?.id) return;
+  // The first hook of a session comes before its log.
+  if (!input.transcript_path || !existsSync(input.transcript_path)) return;
   const { promptSourceOf } = await import("./providers/output.ts");
   let source: string | null = null;
   for (const end = Date.now() + PROMPT_RECORD_WAIT_MS; source === null && Date.now() < end;) {

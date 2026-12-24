@@ -31,6 +31,7 @@ import {
   openAndReviewGenerations,
   idleNotifiable,
   newsGenerations,
+  newsToKeep,
   ownerClass,
   sessionGenerationId,
   taskGenerationId,
@@ -124,6 +125,9 @@ interface TaskCacheEntry {
 function sKey(project: string, name: string): string {
   return `${project}::${name}`
 }
+
+/** Stays when the session gets another name. */
+const sessionKeyOf = (s: LiveSession): string => s.sessionId ?? sKey(s.project, s.name)
 
 /** In a turn. A block with the reason `trust`, or with none, is a startup screen. */
 function isActive({ status, blockReason }: LiveSession): boolean {
@@ -240,6 +244,7 @@ export class AttentionEngine {
         try {
           const snapshot = await this.readSnapshot()
           await this.detectEdges(snapshot)
+          await this.detectFinished(snapshot)
           await this.project(snapshot)
         } catch (err) {
           if (!this.recomputeQueued) throw err
@@ -332,9 +337,15 @@ export class AttentionEngine {
         await this.deps.markSessionRead(key, readAt)
         sessionReadAt[key] = Math.max(readAt, sessionReadAt[key] ?? 0)
       }
+      const oldName = oldKey.slice(s.project.length + 2)
+      for (const { id, ts, kind, payload } of newsToKeep(await this.deps.readEvents(s.project), { ...s, name: oldName })) {
+        const generation = id.replace(`::${oldName}:`, `::${s.name}:`)
+        await this.deps.appendEvent(s.project, { id: generation, ts, kind, sessionId: s.name, payload: { ...payload, sessionName: s.name } })
+        this.knownGenerations.add(generation)
+      }
       const type = EDGE_OF_STATUS[s.status]
       if (type) {
-        const from = sessionGenerationId(type, s.project, oldKey.slice(s.project.length + 2), s.statusEnteredAt)
+        const from = sessionGenerationId(type, s.project, oldName, s.statusEnteredAt)
         const to = sessionGenerationId(type, s.project, s.name, s.statusEnteredAt)
         if (dismissedActGen.has(from)) {
           await this.deps.dismissActGen(to)
@@ -465,6 +476,7 @@ export class AttentionEngine {
     s: LiveSession,
     nowMs: number,
     firstSeen = false,
+    finished?: true,
   ): Promise<void> {
     const generation = sessionGenerationId(type, s.project, s.name, s.statusEnteredAt!)
     // Record the edge-time owner for FYI history fallback; the projector
@@ -476,7 +488,7 @@ export class AttentionEngine {
       type,
       generation,
       { kind: 'session', project: s.project, sessionName: s.name },
-      { exitCode: s.exitCode, blockReason: s.blockReason, owner, notice: s.notice, userAt: s.userAt },
+      { exitCode: s.exitCode, blockReason: s.blockReason, owner, notice: s.notice, userAt: s.userAt, finished },
       tsMs,
     )
     this.noteEdge(type, generation, firstSeen && nowMs - tsMs > OLD_EDGE_MS)
@@ -554,29 +566,50 @@ export class AttentionEngine {
    *  generations that can still become that. */
   private markNews(snapshot: ProjectionInput, ready: AttentionItem[], news: Set<string>): Set<string> {
     const waiting = new Set<string>()
+    for (const row of ready) {
+      row.interrupt = news.has(row.generation) && this.liveEdgeGenerations.has(row.generation)
+    }
     const rows = new Map(ready.map((item) => [item.generation, item]))
     for (const s of snapshot.sessions) {
-      if (s.status !== 'idle' || !s.statusEnteredAt) continue
+      if (s.status !== 'idle' || !s.statusEnteredAt || !s.userAt) continue
       if (ownerClass(s, snapshot.pins[s.project]?.has(s.name) ?? false) !== 'OWNED') continue
       const generation = sessionGenerationId('session_idle', s.project, s.name, s.statusEnteredAt)
-      const row = rows.get(generation)
       const isLive = this.liveEdgeGenerations.has(generation)
-      const isNews = news.has(generation)
-      if (row && isLive && isNews) row.interrupt = true
-      if (!s.userAt || !(isLive || !this.booted)) continue
-
-      const id = s.sessionId ?? sKey(s.project, s.name)
+      if (!isLive && this.booted) continue
       const endedAt = workBelowEndedAt(s.name, snapshot.sessions)
-      const holdMs = endedAt === null ? Infinity : endedAt + FINISHED_HOLD_MS - snapshot.nowMs
+      if (endedAt === null) continue // `detectFinished` tells it later.
+      const id = sessionKeyOf(s)
+      const holdMs = endedAt + FINISHED_HOLD_MS - snapshot.nowMs
       if (holdMs > 0) {
-        if (!isLive || isNews || this.finishedFor.get(id) === s.userAt) continue
+        if (!isLive || news.has(generation) || this.finishedFor.get(id) === s.userAt) continue
         waiting.add(generation)
-        if (holdMs < Infinity) this.ensureWakeTimer(`finished:${id}`, holdMs)
+        this.ensureWakeTimer(`finished:${id}`, holdMs)
         continue
       }
+      const row = rows.get(generation)
       if (row && isLive && this.finishedFor.get(id) !== s.userAt) row.interrupt = true
       this.finishedFor.set(id, s.userAt)
     }
     return waiting
+  }
+
+  /** The last agent below an idle session ended and did not wake it: that is an edge of its
+   *  own, because the user can have read the text of the session before. */
+  private async detectFinished(snapshot: ProjectionInput): Promise<void> {
+    for (const s of snapshot.sessions) {
+      if (s.status !== 'idle' || !idleNotifiable(s) || !s.statusEnteredAt || !s.userAt) continue
+      const id = sessionKeyOf(s)
+      if (this.finishedFor.get(id) === s.userAt) continue
+      if (ownerClass(s, snapshot.pins[s.project]?.has(s.name) ?? false) !== 'OWNED') continue
+      const endedAt = workBelowEndedAt(s.name, snapshot.sessions)
+      if (endedAt === null || endedAt <= Date.parse(s.statusEnteredAt)) continue
+      const age = snapshot.nowMs - endedAt
+      if (age < FINISHED_HOLD_MS) {
+        this.ensureWakeTimer(`finished:${id}`, FINISHED_HOLD_MS - age)
+        continue
+      }
+      if (age < OLD_EDGE_MS) await this.appendSessionEdge('session_idle', { ...s, statusEnteredAt: new Date(endedAt).toISOString() }, snapshot.nowMs, false, true)
+      this.finishedFor.set(id, s.userAt)
+    }
   }
 }

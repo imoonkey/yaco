@@ -27,7 +27,7 @@ tab still gets interrupted. There is no capped notification inbox.
 | Class | What | Ends |
 |---|---|---|
 | **Interrupt** and a row in "Needs you" | a question, a permission, a trust screen, a crash, a blocked task | when it is over, or the user dismisses it |
-| **Interrupt** and a row in "Ready" | the **answer**: the first turn that ends after a message of the user. **Finished**: the first time after that message that the session is idle and no session below it works. A **question in the text**: `?` or `？` in the last 200 characters of the closing message | read, a new message of the user, or 3 days |
+| **Interrupt** and a row in "Ready" | the **answer**: the first turn that ends after a message of the user. **Finished**: the first time after that message that the session is idle and no session below it works; when the last agent ends and does not wake the session, the row says "Agents finished". A **question in the text**: `?` or `？` in the last 200 characters of the closing message | read, a new message of the user, or 3 days |
 | **Quiet row** in "Ready" | another idle of the session, with no work below it | the same |
 | **History** in "Recent" | all other ends of turns, those of sessions that an agent started, and each `task_done` | `Clear` |
 
@@ -113,12 +113,14 @@ acked / boot-discovered condition, so a restart never re-toasts.
 
 **Renamed session.** A generation id holds the session name. A session that appears with the
 `sessionId`, status and entry time of a known one is that one under a new name: the engine
-appends the edge under the new name with no interrupt, copies its `sessionReadAt` and its
+appends the edge under the new name with no interrupt, copies its first and last news since `userAt`, its `sessionReadAt` and its
 dismissal, and a push that waits goes on under the new name. A push whose delivery runs is not sent again. The old name stays in Recent. Its pin moves by the id alone, when the old name is gone.
 
 **One interrupt.** An answer and a question in the text interrupt in the pass that finds the
-edge. "Finished" can come later, while the session stays in that idle (`markNews`); the engine
-keeps in memory for which message of the user it told that. A later pin shows an old idle in Ready with no toast and no push. An ACT that its
+edge. "Finished" can come later, while the session stays in that idle (`markNews`). If the last
+agent ends after the session went idle, that is a `session_idle` edge of its own, with the
+time of that end and `finished: true` (`detectFinished`): the user can have read the text
+before it. The engine keeps in memory for which message of the user it told that. A later pin shows an old idle in Ready with no toast and no push. An ACT that its
 parent agent owns can still interrupt later, when it escalates. A task or a crash that
 the engine sees for the first time (a project is added, a task leaves the archive)
 does not interrupt when its edge is older than `OLD_EDGE_MS` (10 min).
@@ -208,7 +210,7 @@ Stop, as the status does.
   clears `notice` on every status/blocked-reason **edge** (the same predicate that
   re-stamps `statusEnteredAt`), so stale question/permission text never leaks into
   trust/idle/crash; a payload-bearing event then refills it (payload-less
-  re-affirmations never clear). Sanitized + clamped to ≤2000 chars by `clampNotice`
+  re-affirmations never clear). A closing message that is too long loses its middle and keeps its last 300 characters (`clampClosing`). Sanitized + clamped to ≤2000 chars by `clampNotice`
   (`yaco-cli/core/agent`) at capture — it carries the (near-)full final message (the
   read-back paraphrases it; the toast shows a teaser) and lands in the durable
   `events.jsonl` payload, so it is bounded on-disk retention, not purely transient.
