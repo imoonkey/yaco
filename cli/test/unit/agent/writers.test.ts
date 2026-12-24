@@ -2,7 +2,8 @@
  *  took the name, or over a newer status. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { kill } from "../../../src/commands/agent/kill.ts";
@@ -14,7 +15,7 @@ import { deleteSession, readState, renameState, updateState, withStateLock, writ
 import { readStates } from "../../../src/lib/core/agent/whoami.ts";
 import { acquireLock } from "../../../src/lib/core/task/lock.ts";
 
-const m = vi.hoisted(() => ({ alive: true as boolean | null, killed: [] as string[], onSend: () => {}, afterLook: () => {}, afterUnlock: () => {} }));
+const m = vi.hoisted(() => ({ alive: true as boolean | null, killed: [] as string[], onSend: () => {}, afterLook: () => {}, afterUnlock: () => {}, panePid: () => null as number | null }));
 vi.mock("../../../src/lib/core/task/lock.ts", async (original) => {
   const real = await original<typeof import("../../../src/lib/core/task/lock.ts")>();
   return { ...real, withLockSync: (...args: Parameters<typeof real.withLockSync>) => { const value = real.withLockSync(...args); m.afterUnlock(); return value; } };
@@ -30,6 +31,7 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => ({
   checkSessionAlive: () => m.alive,
   hasSession: () => m.alive === true,
   killSession: (handle: string) => { m.killed.push(handle); },
+  getPanePid: () => m.panePid(),
   renameSession: () => {},
   captureScreen: () => "",
   sendKeys: () => m.onSend(),
@@ -47,7 +49,7 @@ beforeEach(() => {
   // The last two: the tests can run in the terminal of an agent.
   for (const key of ["YACO_AGENT_SESSIONS_DIR", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]) delete process.env[key];
   process.env["YACO_HOME"] = dir;
-  Object.assign(m, { alive: true, killed: [], onSend: () => {}, afterLook: () => {}, afterUnlock: () => {} });
+  Object.assign(m, { alive: true, killed: [], onSend: () => {}, afterLook: () => {}, afterUnlock: () => {}, panePid: () => null });
   writeState(STATE);
 });
 afterEach(() => {
@@ -231,5 +233,34 @@ describe("a session that changes while a command waits for the send lock", () =>
     await expect(rename("worker", "other")).rejects.toThrow("nothing was renamed");
     expect(readState("worker")).toEqual(STATE);
     expect(readState("other")).toBeNull();
+  });
+});
+
+describe("kill of a session whose wrapper is older than the installed one", () => {
+  const wrapper = () => join(dir, "agent-wrapper.sh");
+  const installWrapper = (at: string) => {
+    writeFileSync(wrapper(), "");
+    utimesSync(wrapper(), new Date(at), new Date(at));
+  };
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+  it("ends after the wrapper, which deletes the state of the name until then", () => {
+    installWrapper(LATER.createdAt);
+    const file = join(dir, "sessions", "worker.json");
+    expect(existsSync(file)).toBe(true);
+    // An orphan, so that no zombie of this process looks alive.
+    const pid = Number(execFileSync("sh", ["-c", '(sleep 0.4; rm -f "$1") >/dev/null 2>&1 & echo $!', "sh", file], { encoding: "utf-8" }));
+    m.panePid = () => pid;
+    kill("worker");
+    writeState(LATER);
+    while (alive(pid)) execFileSync("sleep", ["0.02"]);
+    expect(readState("worker")?.createdAt).toBe(LATER.createdAt);
+  });
+
+  it("does not look for the process of a wrapper that knows its own state", () => {
+    installWrapper("2026-12-22T00:00:00.000Z");
+    m.panePid = () => { throw new Error("looked"); };
+    kill("worker");
+    expect(m.killed).toEqual(["worker"]);
   });
 });

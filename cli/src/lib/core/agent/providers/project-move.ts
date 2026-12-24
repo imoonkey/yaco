@@ -44,6 +44,7 @@ import { StringDecoder } from "node:string_decoder";
 
 import { encodeClaudeCwd } from "../../project/encode.ts";
 import { normalizePath, translatePath } from "../../project/match.ts";
+import { replaceFile } from "../../replace-file.ts";
 import type {
   ProjectMoveInputs,
   ProviderMoveCounts,
@@ -549,9 +550,7 @@ function rewriteCodexConfig(file: string, items: CodexConfigPlanItem[]): void {
   for (const item of items) {
     raw = raw.split(item.oldHeader).join(item.newHeader);
   }
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, raw);
-  renameSync(tmp, file);
+  replaceFile(file, raw);
 }
 
 /** Apply codex threads-table rewrites. Each plan item carries a bucket of row
