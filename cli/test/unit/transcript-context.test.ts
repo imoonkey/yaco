@@ -216,7 +216,7 @@ describe("pages", () => {
     const many = text([turnContext(), ...Array.from({ length: 30_000 }, () => notice), tokenCount(87_223)]);
     expect(await bytesRead(many)).toBe(many.length);
     const large = text([turnContext(), noise(13 * MB), tokenCount(87_223)]);
-    expect(await bytesRead(large)).toBeLessThanOrEqual(9 * MB);
+    expect(await bytesRead(large)).toBeLessThanOrEqual(8 * MB);
   });
 
   it("a page of what was appended has only what changed, and an older page does not look further back", async () => {
