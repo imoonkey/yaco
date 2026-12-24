@@ -21,7 +21,7 @@ function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
   const view = (p: Partial<MessageListProps>) => (
     <MessageList
       handle="a" onAnswer={null} page={{ logId: 'l', start: 0, end: 999, items, context: {} }} sent={[]} preview={null} busy={false} turnOpen={false} work={null} running={new Set()} place={R}
-      onOpenFile={onOpenFile} onNearStart={() => {}} onDismiss={() => {}} {...p}
+      onOpenFile={onOpenFile} onNearStart={() => {}} onWantAll={() => {}} onDismiss={() => {}} {...p}
     />
   )
   const utils = render(view(props))
@@ -199,7 +199,7 @@ describe('messages', () => {
   })
   it.each(['x'.repeat(600), '1\n2\n3\n4\n5\n6\n7\n8'])('does not fold a shorter one', (text) => {
     mount([item(1, { kind: 'user', text })])
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(within(screen.getByTestId('chat-scroller')).queryByRole('button')).toBeNull()
   })
   it('folds a message that is on its way too', () => {
     const sent: SentMessage = { id: 1, text: LONG, state: 'pending', queued: false, logId: 'l', after: 0 }
@@ -235,6 +235,40 @@ describe('messages', () => {
     mount([item(1, { kind: 'assistant', text: 'See `src/a.ts:12`.' })])
     click('src/a.ts:12')
     expect(onOpenFile).toHaveBeenCalledWith({ name: 'src/a.ts', folder: '/r', line: 12 })
+  })
+})
+
+describe('the prompt bar', () => {
+  beforeEach(() => vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} }))
+  afterEach(() => vi.unstubAllGlobals())
+  const items = [item(1, { kind: 'user', text: 'first' }), item(2, { kind: 'assistant', text: 'reply' }), item(3, { kind: 'agent', from: 'w-login', text: 'Done.' }), item(4, { kind: 'user', text: 'second' })]
+  const page = (start: number) => ({ logId: 'l', start, end: 999, items, context: {} })
+  const list = () => screen.queryByRole('group', { name: 'Your prompts' })
+
+  it('is not there without a prompt', () => {
+    mount([item(1, { kind: 'assistant', text: 'reply' })])
+    expect(screen.queryByRole('button', { name: /^Your prompts/ })).toBeNull()
+  })
+  it('lists the prompts, and wants older ones only while the list is open', () => {
+    const onWantAll = vi.fn()
+    mount(items, { page: page(500), onWantAll })
+    expect(onWantAll).not.toHaveBeenCalled()
+    click(/^Your prompts/)
+    expect(within(list()!).getAllByRole('button').map(row => row.textContent)).toEqual(['first', 'second'])
+    expect(within(list()!).getByRole('status').textContent).toBe('Loading earlier prompts…')
+    expect(onWantAll.mock.calls).toEqual([[true]])
+    fireEvent.keyDown(list()!, { key: 'Escape' })
+    expect(list()).toBeNull()
+    expect(onWantAll).toHaveBeenLastCalledWith(false)
+  })
+  it('wants nothing when all is loaded, and closes on a tap elsewhere', () => {
+    const onWantAll = vi.fn()
+    mount(items, { onWantAll })
+    click(/^Your prompts/)
+    expect(within(list()!).queryByRole('status')).toBeNull()
+    fireEvent.pointerDown(screen.getByTestId('chat-scroller'))
+    expect(list()).toBeNull()
+    expect(onWantAll).not.toHaveBeenCalled()
   })
 })
 

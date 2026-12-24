@@ -80,6 +80,8 @@ export interface LineContent extends LineLink {
 export type LineParser = (line: string) => LineContent;
 
 const SUMMARY_MAX = 160;
+/** More of a text is not looked at for its summary: an argument can be an image of megabytes. */
+const SUMMARY_SCAN = 10_000;
 const COMPACTED: ChatContent = { kind: "notice", text: "Conversation compacted" };
 
 /** Provider JSON is external input with no schema: optional fields are read as
@@ -117,7 +119,7 @@ function clip(text: string, max: number): string {
 }
 
 function oneLine(raw: string): string {
-  const text = stripAnsi(raw).replace(/\s+/g, " ").trim();
+  const text = stripAnsi(raw.slice(0, SUMMARY_SCAN)).replace(/\s+/g, " ").trim();
   return text.length <= SUMMARY_MAX ? text : `${clip(text, SUMMARY_MAX - 1)}…`;
 }
 

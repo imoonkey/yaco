@@ -162,7 +162,7 @@ the message read reaches `output.ts` for provider log paths. The tailer is now
   background work, with at most 6 MB of the log around and after the time of that list. A poll also
   looks back for the working folder: 0.7 ms at p50, 22 ms at most over 36 live sessions. The record parsers (`providers/transcript-items.ts`)
   stay module exports. The read pages by byte offset, so its cost follows the page
-  and not the log: at most 8 MB scanned, or one larger record, for the page and the look
+  and not the log: at most 8 MB scanned (64 MB for a `large` page), or one larger record, for the page and the look
   for the state of the session together. What an item depends on is looked for up to 8 MB
   before that item. A record that the first scan left unfinished at its limit is read
   again there, so up to 8 MB can be read twice (13 ms more, measured with a record of

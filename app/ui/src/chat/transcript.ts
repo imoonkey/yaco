@@ -365,6 +365,9 @@ export interface FrozenTail {
   end: number
   sent: SentMessage[]
   preview: LiveText | null
+  /** After a jump: from this offset on all rows have their real height. One that the jump
+   *  passed would get it only when the user comes near, and move the text that they read. */
+  laidFrom?: number
 }
 
 /** The list to draw, and whether the freeze hides something newer. */

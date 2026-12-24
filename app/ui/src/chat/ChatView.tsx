@@ -51,6 +51,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
   const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, unsureAnswer } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
+  const [wantAll, setWantAll] = useState(false)
   const settle = useCallback((page: Transcript) => {
     updateChatSession(name, s => ({
       sent: unsettled(s.sent, page), page, held: s.held && isAnswered(page, s.held) ? null : s.held,
@@ -65,6 +66,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
     // away, further back than the newest page.
     wantOlder: nearStart || (lastRead !== null
       && (sent.some(m => !isCovered(m, lastRead)) || (held !== null && lastRead.start > held.end))),
+    wantAll,
     onRead: settle,
   })
 
@@ -175,7 +177,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
           <MessageList
             key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
             work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
-            running={running} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onDismiss={dismiss}
+            running={running} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss}
             onAnswer={disabled || failed || !current || stopping || sent.length > 0 ? null : text => void send(text)}
           />
         )

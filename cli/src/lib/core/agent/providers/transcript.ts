@@ -72,16 +72,20 @@ export interface PageContext extends Omit<SessionContext, "cwd"> {
   background?: BackgroundCount | null;
 }
 
-/** `before` asks for the page that ends there, `after` for what was appended
- *  since. Neither asks for the newest page. */
-export type ChatCursor = { before: number } | { after: number };
+/** `before` asks for the page that ends there, a `large` one for a caller that
+ *  wants much of the log; `after` for what was appended since. Neither asks for the newest page. */
+export type ChatCursor = { before: number; large?: true } | { after: number };
 
 const SPACE = 0x20;
 const CHUNK_BYTES = 256 * 1024;
-const PAGE_ITEMS = 60;
+/** Where a backward scan stops. */
+interface ScanLimits { items: number; bytes: number }
 /** Records read at first to find what a page depends on. */
 const FIRST_LOOK = 8;
 const SCAN_BYTES = 8 * 1024 * 1024;
+const ONE_PAGE: ScanLimits = { items: 60, bytes: SCAN_BYTES };
+/** Bounded too: what is done with a page in one go holds the event loop of the caller. */
+const LARGE_PAGE: ScanLimits = { items: 1000, bytes: 64 * 1024 * 1024 };
 const FORWARD_MAX_BYTES = 4 * 1024 * 1024;
 
 interface ChatProvider {
@@ -120,7 +124,7 @@ async function scanBackward(
   file: FileHandle,
   limit: number,
   take: (record: Buffer, offset: number) => boolean,
-  oneAtLeast = true,
+  { oneAtLeast = true, budget = SCAN_BYTES } = {},
 ): Promise<{ start: number; end: number }> {
   /** Start of the oldest record read so far; null until the first boundary. */
   let start: number | null = null;
@@ -152,7 +156,7 @@ async function scanBackward(
       else rest.unshift(head);
       // At least one record per page, or a record larger than the budget would
       // stop every page at the same offset.
-      if (limit - lo >= SCAN_BYTES && (start < end || !oneAtLeast)) break;
+      if (limit - lo >= budget && (start < end || !oneAtLeast)) break;
     }
     hi = lo;
   }
@@ -183,7 +187,7 @@ const isComplete = ({ model, tokens, mode }: SessionContext): boolean =>
 
 /** With `findContext` the scan goes on behind the full page until the context is complete:
  *  a long turn names the model only at its start. Both have one budget. */
-async function readBackward(file: FileHandle, limit: number, parse: RecordParser, findContext: boolean, createdAt: number): Promise<RecordRange> {
+async function readBackward(file: FileHandle, limit: number, parse: RecordParser, findContext: boolean, createdAt: number, limits: ScanLimits): Promise<RecordRange> {
   const records: LogRecord[] = [];
   const older: LogRecord[] = [];
   let itemCount = 0;
@@ -205,9 +209,9 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
         else if (mode !== undefined) context.mode = mode;
       }
     }
-    if (itemCount >= PAGE_ITEMS) pageStart ??= offset;
+    if (itemCount >= limits.items) pageStart ??= offset;
     return pageStart !== null && (!findContext || isComplete(context));
-  });
+  }, { budget: limits.bytes });
   return { records, start: pageStart ?? start, end, context, older: { records: older, start } };
 }
 
@@ -279,7 +283,7 @@ async function lastCwd(file: FileHandle, limit: number, { parseLine, cwdMark }: 
   await scanBackward(file, limit, (record) => {
     if (record.includes(cwdMark)) cwd = parseLine(record.toString("utf-8")).context.cwd;
     return cwd !== undefined;
-  }, false);
+  }, { oneAtLeast: false });
   return cwd;
 }
 
@@ -353,7 +357,8 @@ export async function readChatPage(
         })
         : null;
       const before = cursor && "before" in cursor ? cursor.before : null;
-      const range = appended ?? await readBackward(file, Math.min(before ?? size, size), parse, before === null, createdAt);
+      const limits = cursor && "before" in cursor && cursor.large ? LARGE_PAGE : ONE_PAGE;
+      const range = appended ?? await readBackward(file, Math.min(before ?? size, size), parse, before === null, createdAt, limits);
       const { records, start, end } = range;
       const contexts = await contextsOf(records, olderReader(file, range, parse));
       const items = records.map((record, i) => itemsOf(record, contexts[i]!, session.sessionPath)).reverse().flat();

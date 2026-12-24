@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono'
+import { compress } from 'hono/compress'
 import { PENDING_SESSION_ID, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
 import { answerAgentSession, closeAgentSession, interruptAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, startAgentSession, YacoCommandError } from '../lib/agent'
@@ -188,22 +189,27 @@ app.get('/:handle/text', async (c) => {
 })
 
 /** The page a chat request asks for: none is the newest, null is a bad request. */
-function parseChatCursor(before: string[] = [], after: string[] = []): ChatCursor | undefined | null {
+function parseChatCursor({ before = [], after = [], large = [] }: Record<string, string[]>): ChatCursor | undefined | null {
   const [raw, ...others] = [...before, ...after]
+  if (large.length > 0 && (large.join() !== '1' || before.length === 0)) return null
   if (raw === undefined) return undefined
   const offset = Number(raw)
   if (others.length > 0 || !/^\d+$/.test(raw) || !Number.isSafeInteger(offset)) return null
-  return before.length > 0 ? { before: offset } : { after: offset }
+  if (before.length === 0) return { after: offset }
+  return large.length > 0 ? { before: offset, large: true } : { before: offset }
 }
+
+/** A large page is about a megabyte of JSON, which a phone reads over a slow network. */
+const compressed = compress()
 
 /** One page of an agent session's chat, read from its provider log, and what the agent
  *  does right now. A read also keeps the watches on them alive, which signal what comes
  *  next. */
-app.get('/:handle/chat', async (c) => {
+app.get('/:handle/chat', (c, next) => (c.req.query('large') ? compressed(c, next) : next()), async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
-  const cursor = parseChatCursor(c.req.queries('before'), c.req.queries('after'))
-  if (cursor === null) return fail(c, 400, 'give at most one of before and after, as a byte offset')
+  const cursor = parseChatCursor(c.req.queries())
+  if (cursor === null) return fail(c, 400, 'give at most one of before and after, as a byte offset; large=1 only with before')
   const state = await readSessionState(handle)
   if (!state) return fail(c, 404, `no agent session named "${handle}"`)
   let live: (LiveTurn & { text?: LiveText }) | null = null
