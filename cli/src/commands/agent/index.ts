@@ -58,10 +58,7 @@ import { parseWaitArgs, WAIT_USAGE } from "./wait.ts";
 import { handleHookEvent } from "./hook-event.ts";
 import { handleHooksInstall } from "./hooks/install.ts";
 
-const HELP = `yaco agent — tmux-backed agent sessions
-
-Usage:
-  yaco agent start <provider> [-n|--name <handle>] [--wait [--timeout-ms <ms>]] [--json] [-- ...passthrough]
+const USAGE = `  yaco agent start <provider> [-n|--name <handle>] [--wait [--timeout-ms <ms>]] [--json] [-- ...passthrough]
   yaco agent send <name> "message" [--wait [--timeout-ms <ms>]]
   yaco agent send <name> --stdin                (read message from stdin)
                           [--if-ready]         (refuse unless idle or processing)
@@ -80,16 +77,16 @@ Usage:
   yaco agent usage [provider] [--account <name>] [--fresh] [--json]
   yaco agent account list [provider] | save <provider> | use <provider> <name> [--json]
   yaco agent output-cursor <name> [--json]
-                                                (--role r --type t --index -1: the last one of these)
   yaco agent output-follow <name> [--cursor <token>] [--offset <bytes>] [--json]
   yaco agent messages <name> [--meta|--index <i>|--summary] [--role r] [--type t] [--range a..b] [--preview[=N]] [--ts] [--json]
+                                                (--role r --type t --index -1: the last one of these)
   yaco agent kill <name> | --all                (--all: each session at or below the current folder)
   yaco agent rename <old> <new>
   yaco agent mark-crashed <name> --exit <code> --created-at <ts>   (called by the wrapper EXIT trap)
   yaco agent hooks install
-  yaco agent hook-event <EventName>   (called by provider hook runner)
+  yaco agent hook-event <EventName>   (called by provider hook runner)`;
 
-Providers (start): ${listProviderIds().join(", ")}
+const START_NOTE = `Providers (start): ${listProviderIds().join(", ")}
 
 \`start\` binds exactly four yaco flags: \`-n\`/\`--name <handle>\` (also
 \`--name=<handle>\`), \`--json\`, \`--wait\` and \`--timeout-ms\`. EVERY other token,
@@ -100,28 +97,46 @@ followed by what the provider itself printed, salvaged from the pane.
 
 A provider whose executable is not on \$PATH is refused before any session is
 created, naming it (\`yaco doctor\` reports which providers are available).
+For the flags of a provider, run \`<provider> --help\` without yaco.`;
+
+const READ_NOTE = `\`list\` and \`status\` are pure reads. \`--reconcile\` opts into the mutating
+pass: GC confirmed-dead tombstones and persist stale-status corrections (the
+app server's 60s loop is the intended reconcile caller).`;
+
+const HELP = `yaco agent — tmux-backed agent sessions
+
+Usage:
+${USAGE}
+
+${START_NOTE}
 
 Use top-level shortcuts \`yaco claude ...\` / \`yaco codex ...\` to start a
 session in one step. \`yaco agent <provider>\` (without 'start') is rejected.
 
-\`list\` and \`status\` are pure reads. \`--reconcile\` opts into the mutating
-pass: GC confirmed-dead tombstones and persist stale-status corrections (the
-app server's 60s loop is the intended reconcile caller).
+${READ_NOTE}
 `;
+
+const NOTES: Record<string, string> = { start: START_NOTE, list: READ_NOTE, status: READ_NOTE };
+
+/** The usage of one subcommand: its lines of `USAGE`, with their indented second lines. */
+function helpOf(sub: string): string {
+  const lines = USAGE.match(new RegExp(`^  yaco agent ${sub} .*(\\n {4,}.*)*`, "gm")) ?? [];
+  return ["Usage:", ...lines, ...(NOTES[sub] ? ["", NOTES[sub]] : []), ""].join("\n");
+}
 
 /** Subcommands without a help text of their own, where `--help` is a flag at any place. */
 const HELP_ANYWHERE = new Set([
   "answer", "capture", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
 ]);
 
-/** Subcommands that pass text on: after the first argument, `--help` is a part of
- *  the message or a flag of the provider. */
-const HELP_FIRST = new Set(["send", "start"]);
-
+/** `send` passes text on: after its first argument, `--help` is a part of the message.
+ *  `start` looks for it itself. */
 function asksForHelp(sub: string, rest: string[]): boolean {
-  const own = HELP_ANYWHERE.has(sub) ? rest : HELP_FIRST.has(sub) ? rest.slice(0, 1) : [];
-  return own.some((arg) => arg === "--help" || arg === "-h");
+  const own = HELP_ANYWHERE.has(sub) ? rest : sub === "send" ? rest.slice(0, 1) : [];
+  return own.some(isHelp);
 }
+
+const isHelp = (arg: string): boolean => arg === "--help" || arg === "-h";
 
 interface ParsedSubArgs {
   positional: string[];
@@ -298,6 +313,8 @@ export async function runStart(
   argv: string[],
   opts: { json: boolean },
 ): Promise<Result<unknown>> {
+  const separator = argv.indexOf("--");
+  if (argv.slice(0, separator < 0 ? argv.length : separator).some(isHelp)) return ok({ help: helpOf("start") });
   const { provider, passthrough, json, wait, timeoutMs } = parseStartArgs(argv);
   if (!provider) {
     throw new CliError(
@@ -369,7 +386,7 @@ export async function handleAgent(
 
   const sub = argv[0]!;
   const rest = argv.slice(1);
-  if (asksForHelp(sub, rest)) return ok({ help: HELP });
+  if (asksForHelp(sub, rest)) return ok({ help: helpOf(sub) });
 
   // Provider shortcut policy — mid-layer `yaco agent claude ...` is REJECTED.
   // Top-level `yaco claude ...` is handled by the dispatcher and never lands here.
@@ -615,10 +632,7 @@ export async function handleAgent(
     }
 
     case "messages": {
-      // Standalone help only (the global --json aside); a --help appearing as a
-      // flag value falls through to strict parsing → USAGE, like output-follow.
-      const nonGlobal = rest.filter((a) => a !== "--json");
-      if (nonGlobal.length === 1 && (nonGlobal[0] === "--help" || nonGlobal[0] === "-h")) {
+      if (rest.some(isHelp)) {
         return ok({ help: `${MESSAGES_USAGE}\n` });
       }
       const parsed = parseMessagesArgs(rest);

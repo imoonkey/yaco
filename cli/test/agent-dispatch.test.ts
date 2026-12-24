@@ -124,10 +124,40 @@ describe("yaco agent <subcommand> --help", () => {
     ["status", "--help"],
     ["send", "--help"],
     ["start", "--help"],
-  ])("agent %s %s prints the help and does nothing else", (...args) => {
+    ["start", "claude", "--help"],
+    ["start", "codex", "--name", "worker", "-h"],
+  ])("agent %s %s prints the usage of that subcommand and does nothing else", (...args) => {
     const r = run(args.filter(Boolean));
     expect(r.status).toBe(0);
-    expect(r.stdout).toContain("yaco agent start <provider>");
+    const usage = r.stdout.split("\n").filter((line) => line.startsWith("  yaco agent "));
+    expect(usage.length).toBeGreaterThan(0);
+    expect(usage.every((line) => line.startsWith(`  yaco agent ${args[0]} `))).toBe(true);
+  });
+
+  it("send names its flags, and start says what goes to the provider", () => {
+    expect(run(["send", "--help"]).stdout).toMatch(/--stdin[^]*--if-ready[^]*--image/);
+    expect(run(["start", "--help"]).stdout).toMatch(/forwarded verbatim to the provider CLI/);
+  });
+
+  it("messages prints its usage also after a name", () => {
+    const r = run(["messages", "worker", "--help"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("--summary");
+  });
+
+  it("an unknown subcommand names the known ones", () => {
+    const r = run(["inspect", "worker"]);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/unknown subcommand: agent inspect\. Use one of: start, send, .*status/);
+    expect(r.stderr).not.toContain("hook-event");
+    expect(runCli(["task", "show", "x"]).stderr).toMatch(/Use one of: set, attach, .*get, list/);
+    expect(runCli(["worktree", "list"]).stderr).toContain("git worktree list");
+  });
+
+  it.each(["capture", "send"])("%s of a missing session is NOT_FOUND", (sub) => {
+    const r = run([sub, "nobody", ...(sub === "send" ? ["hi"] : []), "--json"]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"code":"NOT_FOUND"');
   });
 
   it("keeps the help text that a subcommand has of its own", () => {
