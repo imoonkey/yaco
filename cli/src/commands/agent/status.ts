@@ -20,15 +20,6 @@ import { statSync } from "node:fs";
 
 const SECOND_LOOK_MS = 300;
 
-/** Outcome of a pure metadata backfill: the (in-place mutated) state plus a
- *  flag telling the mutating caller whether a field changed and is worth
- *  persisting. The backfill itself never writes — persistence is the job of the
- *  `reconcileSession` wrapper, not the read-only `resolveSession` path. */
-interface BackfillResult {
-  state: SessionState;
-  changed: boolean;
-}
-
 interface StateStamp {
   mtimeMs: number;
   ino: number;
@@ -54,9 +45,9 @@ function sameStamp(a: StateStamp | null, b: StateStamp | null): boolean {
 }
 
 /** Backfill PID/sessionId from the live process tree and local provider files.
- *  PURE: mutates the passed-in `state` object in memory only and reports whether
+ *  PURE: mutates the passed-in `state` object in memory only and returns whether
  *  anything changed. It never touches disk. */
-function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxProbe): BackfillResult {
+function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxProbe): boolean {
   let changed = false;
   // Preferred process command is the provider executable, which the contract
   // separates from the provider id. Synthetic "unknown" sessions have no
@@ -69,13 +60,7 @@ function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxP
     changed = true;
   }
 
-  if (isResolvedSessionId(state.sessionId)) {
-    return { state, changed };
-  }
-
-  if (state.pid <= 0) {
-    return { state, changed };
-  }
+  if (isResolvedSessionId(state.sessionId) || state.pid <= 0) return changed;
 
   const createdMs = state.createdAt ? new Date(state.createdAt).getTime() : undefined;
   // Backfill from provider storage via the adapter. Unregistered providers
@@ -96,7 +81,7 @@ function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxP
     changed = true;
   }
 
-  return { state, changed };
+  return changed;
 }
 
 /** Synthesize a minimal state for sessions with no state file */
@@ -137,7 +122,7 @@ interface ResolveDetail {
   answered?: OpenPrompts;
 }
 
-function applyTranscriptState(state: SessionState, ts: TranscriptTurnState): SessionState {
+function applyTurnState(state: SessionState, ts: TranscriptTurnState): SessionState {
   const corrected: SessionState = { ...state };
   setStatus(corrected, ts.status);
   if (ts.idleReason) corrected.idleReason = ts.idleReason;
@@ -177,92 +162,55 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
   }
   // tmuxAlive === null, or process still alive on another socket → continue.
 
-  if (state) {
-    const startup = state.status === "starting" ? startupScreen(state) : null;
-    if (startup !== null) {
-      const blocked = asStartupBlock(backfillStateMetadata(state, handle, probe).state, startup);
-      return { dead: false, state: blocked, persist: blocked, stamp };
-    }
-    const stale = isStale(handle);
-    const invalidStatus = (state.status as string) === "stopped";
-    if (!stale && !invalidStatus) {
-      // Valid non-stale state — backfill metadata in memory and return.
-      const { state: backfilled, changed } = backfillStateMetadata(state, handle, probe);
-      return { dead: false, state: backfilled, persist: changed ? backfilled : null, stamp };
-    }
-
-    const { state: backfilled, changed } = backfillStateMetadata(state, handle, probe);
-
-    if (stale && state.status === "blocked") {
-      // No hook comes when the user denies a request in the terminal, and the log can
-      // call a session idle while a subagent asks. Only the screen shows a closed dialog.
-      const asks = state.blockReason === "permission" || state.blockReason === "question" || isStartupBlock(state);
-      const before = asks ? readOpenPromptsSync(handle, state.createdAt) : null;
-      if (before && isInputOpenTwice(state)) {
-        // Before the first prompt the log is of the run before, and work is the start itself.
-        const isStartup = isStartupBlock(state);
-        if (isStartup && isPaneBusy(handle)) return { dead: false, state: backfilled, persist: changed ? backfilled : null, stamp };
-        const ts = isStartup ? { status: "idle" as const } : await turnStateFromTranscript(backfilled);
-        const current = readState(handle);
-        // A prompt behind the oldest one changes no state.
-        const isChanged = !sameStamp(stamp, readStateStamp(handle)) || !sameOpen(before, readOpenPromptsSync(handle, state.createdAt));
-        if (current && isChanged) return { dead: false, state: current, persist: null, stamp };
-        const corrected = applyTranscriptState(backfilled, ts ?? { status: isPaneBusy(handle) ? "processing" : "idle" });
-        return { dead: false, state: corrected, persist: corrected, stamp, answered: before };
-      }
-      return { dead: false, state: backfilled, persist: changed ? backfilled : null, stamp };
-    }
-
-    if (stale && state.status === "processing") {
-      const ts = await turnStateFromTranscript(backfilled);
-      // Claude logs a `/compact` only when it is done: until then the log ends with the
-      // turn before it, and only the screen shows the work.
-      if (ts?.status === "idle" && isPaneBusy(handle)) {
-        return { dead: false, state: backfilled, persist: changed ? backfilled : null, stamp };
-      }
-      if (ts) {
-        const corrected = applyTranscriptState(backfilled, ts);
-        return {
-          dead: false,
-          state: corrected,
-          persist: stateDrifted(backfilled, corrected, changed) ? corrected : null,
-          stamp,
-        };
-      }
-    }
+  if (!state) {
+    return { dead: false, state: { ...synthesizeState(handle, probe), ...turnOnScreen(handle) }, persist: null, stamp };
   }
 
-  // Capture-based fallback (state is stale or missing). Capture refines the
-  // display status without persisting — the mutating path decides whether the
-  // drift is worth writing back.
+  const startup = state.status === "starting" ? startupScreen(state) : null;
+  const changed = backfillStateMetadata(state, handle, probe);
+  if (startup !== null) {
+    const blocked = asStartupBlock(state, startup);
+    return { dead: false, state: blocked, persist: blocked, stamp };
+  }
+  const asRecorded: ResolveDetail = { dead: false, state, persist: changed ? state : null, stamp };
+  const invalidStatus = (state.status as string) === "stopped";
+  if (!isStale(handle) && !invalidStatus) return asRecorded;
+
+  if (state.status === "blocked") {
+    // No hook comes when the user denies a request in the terminal, and the log can
+    // call a session idle while a subagent asks. Only the screen shows a closed dialog.
+    const isStartup = isStartupBlock(state);
+    if (!isStartup && state.blockReason !== "permission" && state.blockReason !== "question") return asRecorded;
+    const before = readOpenPromptsSync(handle, state.createdAt);
+    if (!isInputOpenTwice(state)) return asRecorded;
+    // Before the first prompt the log is of the run before, and work is the start itself.
+    if (isStartup && isPaneBusy(handle)) return asRecorded;
+    const ts = isStartup ? { status: "idle" as const } : await turnStateFromTranscript(state);
+    const current = readState(handle);
+    // A prompt behind the oldest one changes no state.
+    const isChanged = !sameStamp(stamp, readStateStamp(handle)) || !sameOpen(before, readOpenPromptsSync(handle, state.createdAt));
+    if (current && isChanged) return { dead: false, state: current, persist: null, stamp };
+    const corrected = applyTurnState(state, ts ?? { status: isPaneBusy(handle) ? "processing" : "idle" });
+    return { dead: false, state: corrected, persist: corrected, stamp, answered: before };
+  }
+
+  const ts = state.status === "processing" ? await turnStateFromTranscript(state) : null;
+  // Claude logs a `/compact` only when it is done: until then the log ends with the
+  // turn before it, and only the screen shows the work.
+  if (ts?.status === "idle" && isPaneBusy(handle)) return asRecorded;
+  // Without an answer of the log, the screen decides.
+  const turn = ts ?? turnOnScreen(handle);
+  if (!turn) return asRecorded;
+  const corrected = applyTurnState(state, turn);
+  return { ...asRecorded, state: corrected, persist: stateDrifted(state, corrected, changed) ? corrected : null };
+}
+
+/** Null when the screen cannot be read. It never tells of a block. */
+function turnOnScreen(handle: string): TranscriptTurnState | null {
   try {
-    const output = capturePane(handle, 15);
-    const capturedStatus = isIdle(output) ? "idle" : "processing";
-    if (state) {
-      const { state: backfilled, changed } = backfillStateMetadata(state, handle, probe);
-      // Capture can only derive idle|processing (never blocked), so any stale
-      // blockReason must not survive the correction — setStatus drops it when
-      // writing a non-blocked status.
-      const corrected: SessionState = { ...backfilled };
-      setStatus(corrected, capturedStatus);
-      // State file is stale — hooks stopped updating. A mutating caller persists
-      // the capture-derived status (and any backfill) so all readers converge.
-      // A stale blockReason that setStatus just dropped is its own drift, even
-      // when the status value itself is unchanged.
-      const drift = changed
-        || backfilled.status !== capturedStatus
-        || backfilled.blockReason !== corrected.blockReason
-        || backfilled.idleReason !== corrected.idleReason;
-      return { dead: false, state: corrected, persist: drift ? corrected : null, stamp };
-    }
-    return { dead: false, state: { ...synthesizeState(handle, probe), status: capturedStatus }, persist: null, stamp };
+    return { status: isIdle(capturePane(handle, 15)) ? "idle" : "processing" };
   } catch {
-    // Can't capture — return whatever state we have.
-    if (state) {
-      const { state: backfilled, changed } = backfillStateMetadata(state, handle, probe);
-      return { dead: false, state: backfilled, persist: changed ? backfilled : null, stamp };
-    }
-    return { dead: false, state: synthesizeState(handle, probe), persist: null, stamp };
+    return null;
   }
 }
 

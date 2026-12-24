@@ -153,7 +153,7 @@ const TASK_KINDS = new Set(['task_done', 'task_blocked'])
  *  construction (`liveOutOfRecent` holds out every live NEEDS_YOU/SUPPRESSED
  *  generation) — acked-while-live or resolved, so `buildHistory` mutes it to
  *  `fyi` + past tense rather than the open-question present tense. */
-const ACT_TYPES = new Set<AttentionType>(['session_crashed', 'session_blocked', 'task_blocked'])
+export const ACT_TYPES: ReadonlySet<AttentionType> = new Set<AttentionType>(['session_crashed', 'session_blocked', 'task_blocked'])
 
 export function sessionGenerationId(
   type: 'session_idle' | 'session_blocked' | 'session_crashed',

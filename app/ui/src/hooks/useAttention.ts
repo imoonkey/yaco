@@ -182,10 +182,8 @@ export function useAttention(
   // removes it from Ready.
   const engagedAcks = useRef<Set<string>>(new Set())
 
-  // Keep the active target + click handler in refs so the SSE listener effect
+  // Keep the handlers in refs so the SSE listener effect
   // (registered once) always reads the latest without re-subscribing.
-  const activeTargetRef = useRef(activeTarget)
-  useEffect(() => { activeTargetRef.current = activeTarget }, [activeTarget])
   const onClickRef = useRef(onItemClick)
   useEffect(() => { onClickRef.current = onItemClick }, [onItemClick])
   const onSpeakRef = useRef(onSpeak)
@@ -199,17 +197,6 @@ export function useAttention(
   }, [])
   const clear = useCallback((project: string) => {
     post('clear', { project }).catch(() => { /* server resyncs via SSE */ })
-  }, [])
-
-  /** visible && window-focused && this is the attached session (spec §5.5, M10). */
-  const isActivelyViewing = useCallback((item: AttentionItem): boolean => {
-    const target = activeTargetRef.current
-    if (!target) return false
-    if (document.visibilityState !== 'visible') return false
-    if (typeof document.hasFocus === 'function' && !document.hasFocus()) return false
-    const s = item.subject
-    if (s.kind === 'session') return s.project === target.project && s.sessionName === target.sessionName
-    return s.project === target.project && s.sessionNames.includes(target.sessionName)
   }, [])
 
   /** Fire a toast (visible) or one OS notification (hidden) for a batch of newly
@@ -316,25 +303,10 @@ export function useAttention(
       if (!item.interrupt) continue
       if (seenInterrupts.current.has(item.generation)) continue
       seenInterrupts.current.add(item.generation)
-      // Viewing a REVIEW row reads it: ack the subject's own scope so a task
-      // interrupt clears the TASK watermark, not a session one; record the
-      // generation so the F3 engage-ack effect doesn't re-POST the same ack. An
-      // ACT row (crashed/blocked Needs-you) is never auto-acked — dismiss is a
-      // generation tombstone the user owns (design §"Active-viewing must not
-      // auto-dismiss ACT"). Either way the item still surfaces (toast + foreground
-      // read-back) like any other interrupt.
-      if (isActivelyViewing(item) && item.group === 'ready') {
-        engagedAcks.current.add(item.generation)
-        if (item.subject.kind === 'session') ackSession(item.subject.project, item.subject.sessionName)
-        else ackTask(item.subject.project, item.subject.taskId)
-      }
       fresh.push(item)
     }
     surfaceInterrupts(fresh)
-  }, [isActivelyViewing, ackSession, ackTask, surfaceInterrupts])
-
-  const ingestRef = useRef(ingest)
-  useEffect(() => { ingestRef.current = ingest }, [ingest])
+  }, [surfaceInterrupts])
 
   // F4: version the feed requests so an out-of-order stale answer never overwrites a
   // newer one, or a push.
@@ -352,13 +324,13 @@ export function useAttention(
           reportShown([...needsYou, ...ready].map((item) => item.generation))
         }
         if (version !== feedReqVersion.current) return
-        ingestRef.current(feed)
+        ingest(feed)
       })
       .catch((err) => {
         if (err instanceof DOMException && err.name === 'AbortError') return
         console.warn('[useAttention] feed fetch failed:', err)
       })
-  }, [])
+  }, [ingest])
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -399,16 +371,17 @@ export function useAttention(
       try {
         const snap = JSON.parse(e.data) as AttentionSnapshot
         feedReqVersion.current++
-        ingestRef.current(snap)
+        ingest(snap)
       } catch { /* ignore malformed push */ }
     })
-  }, [])
+  }, [ingest])
 
   // F3 — Engaging a session clears its pending "your turn". When the user is
   // actively viewing a target (attached + visible + window-focused), ack any
   // pending Ready item whose subject is that target: a session_idle for the
   // target → ackSession; a task_* bound to the target → ackTask. Acks each
-  // generation once (it disappears with the next push anyway).
+  // generation once (it disappears with the next push anyway). An ACT row
+  // (Needs-you) is never auto-acked: only the user dismisses it.
   //
   // `engagementTick` re-fires this effect on window focus / visibility regain,
   // so gaining focus on an already-attached session clears its pending "your

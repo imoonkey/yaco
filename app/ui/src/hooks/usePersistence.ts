@@ -113,12 +113,11 @@ function parseMru(raw: unknown, liveIds: ReadonlySet<string>): string[] {
  *  (keep the first in document order) — the 1-per-session invariant on load. */
 function parseTerminalBindings(raw: unknown, orderedTerminalIds: string[]): Record<string, string> {
   const r = asRecord(raw)
-  const liveIds = new Set(orderedTerminalIds)
   const seenSessions = new Set<string>()
   const out: Record<string, string> = {}
   for (const id of orderedTerminalIds) {
     const session = r[id]
-    if (typeof session === 'string' && session && liveIds.has(id) && !seenSessions.has(session)) {
+    if (typeof session === 'string' && session && !seenSessions.has(session)) {
       seenSessions.add(session)
       out[id] = session
     }
@@ -291,6 +290,11 @@ function isLegacyPrimaryBlob(parsed: unknown): parsed is { files: unknown } {
   return !!parsed && typeof parsed === 'object' && typeof (parsed as Record<string, unknown>).files === 'object'
 }
 
+const legacyDraftPrefix = (project: string) => `${draftsKey(project)}:wt:`
+
+const legacyDraftKeys = (project: string): string[] =>
+  Object.keys(localStorage).filter(key => key.startsWith(legacyDraftPrefix(project)))
+
 /** Merge a legacy bucket into an existing one, newer `updatedAt` winning per path —
  *  so a worktree carrying BOTH a pre-P1 slug key and a post-P1 abspath key (which
  *  canonicalize to the same bucket) keeps every path's freshest draft, order-
@@ -347,11 +351,8 @@ export function loadDraftsByWorktree(project: string, projectPath: string): Pers
     }
   } catch { /* corrupt blob — fall through to legacy fold */ }
 
-  const legacyWtPrefix = `${draftsKey(project)}:wt:`
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i)
-    if (!key || !key.startsWith(legacyWtPrefix)) continue
-    const suffix = key.slice(legacyWtPrefix.length)
+  for (const key of legacyDraftKeys(project)) {
+    const suffix = key.slice(legacyDraftPrefix(project).length)
     // Post-P1 the worktree id IS an abspath → use it verbatim; a pre-P1 slug resolves
     // under `.yaco/worktrees/`. (A raw abspath suffixed under it would
     // never restore — the live worktree key is the abspath itself.)
@@ -482,12 +483,7 @@ function draftChanges(
  *  write overwrites it in place — no separate key to retire, no resurrection path.)
  */
 export function commitDraftMigration(project: string, base: PersistedDraftsByWorktree): StoredDraft[] {
-  const prefix = `${draftsKey(project)}:wt:`
-  const legacyKeys: string[] = []
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i)
-    if (key && key.startsWith(prefix)) legacyKeys.push(key)
-  }
+  const legacyKeys = legacyDraftKeys(project)
   if (legacyKeys.length === 0) return []
   for (const key of legacyKeys) localStorage.removeItem(key)
   return saveDrafts(project, base)
@@ -539,12 +535,6 @@ export function usePersistence(projectName: string, projectPath: string) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const projectRef = useRef(projectName)
-  // Mirror latest project for flush callbacks that read without re-subscribing.
-  useEffect(() => {
-    projectRef.current = projectName
-  })
-
   const layoutSnapshotRef = useRef<(() => PersistedState) | null>(null)
   const draftsSnapshotRef = useRef<(() => PersistedDraftsByWorktree) | null>(null)
 
@@ -554,16 +544,16 @@ export function usePersistence(projectName: string, projectPath: string) {
     if (!layoutSnapshotRef.current) return
     const layout = JSON.stringify(layoutSnapshotRef.current())
     if (layout === savedLayoutRef.current) return
-    if (store(layoutKey(projectRef.current), layout)) savedLayoutRef.current = layout
-  }, [])
+    if (store(layoutKey(projectName), layout)) savedLayoutRef.current = layout
+  }, [projectName])
 
   const flushDrafts = useCallback(() => {
     if (!draftsSnapshotRef.current) return
     const drafts = draftsSnapshotRef.current()
-    const stored = loadDraftsByWorktree(projectRef.current, projectPath)
+    const stored = loadDraftsByWorktree(projectName, projectPath)
     const changes = draftChanges(savedDraftsRef.current, drafts, stored)
-    if (changes.length > 0) noteSaved(drafts, saveDrafts(projectRef.current, withChanges(stored, changes)))
-  }, [projectPath, noteSaved])
+    if (changes.length > 0) noteSaved(drafts, saveDrafts(projectName, withChanges(stored, changes)))
+  }, [projectName, projectPath, noteSaved])
 
   // Debounce timers
   const layoutTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -609,8 +599,8 @@ export function usePersistence(projectName: string, projectPath: string) {
   }) => {
     layoutSnapshotRef.current = snapshots.layoutRef
     draftsSnapshotRef.current = snapshots.draftsRef
-    savedLayoutRef.current ??= localStorage.getItem(layoutKey(projectRef.current)) ?? JSON.stringify(snapshots.layoutRef())
-  }, [])
+    savedLayoutRef.current ??= localStorage.getItem(layoutKey(projectName)) ?? JSON.stringify(snapshots.layoutRef())
+  }, [projectName])
 
   return { initialLayout, initialDraftsByWorktree, bindSnapshots, scheduleLayoutSave, scheduleDraftsSave }
 }
