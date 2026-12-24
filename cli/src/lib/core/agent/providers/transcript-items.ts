@@ -281,9 +281,11 @@ function claudeSubagentEnd(notification: string): ChatContent[] {
   }];
 }
 
-/** The result of the call that starts a subagent, or of a message that wakes one up. */
+/** The result of the call that starts a subagent, wakes one up or stops one. Claude writes no
+ *  notification for a stop of one that waits. */
 function claudeSubagentState(callId: Json, result: Json): ChatContent[] {
   if (typeof result?.resumedAgentId === "string") return [{ kind: "subagent_state", agentId: result.resumedAgentId, state: "running" }];
+  if (result?.task_type === "local_agent" && typeof result.task_id === "string") return [{ kind: "subagent_state", agentId: result.task_id, state: "stopped" }];
   if (typeof result?.agentId !== "string") return [];
   const state = result.status === "async_launched" ? "running" : "done";
   const { totalDurationMs: durationMs } = result;

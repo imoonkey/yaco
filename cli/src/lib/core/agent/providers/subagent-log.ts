@@ -14,6 +14,8 @@ export interface SubagentLog {
   parseLine: LineParser;
   name: string;
   role?: string;
+  /** The call that started it: Claude only. */
+  callId?: string;
 }
 
 /** A path has other characters. */
@@ -43,6 +45,7 @@ async function claudeSubagentLog(session: SessionState, id: string): Promise<Sub
       parseLine: parseClaudeSubagentLine,
       name: String(meta.description ?? "Subagent"),
       ...(typeof meta.agentType === "string" && { role: meta.agentType }),
+      ...(typeof meta.toolUseId === "string" && { callId: meta.toolUseId }),
     };
   }
   return null;

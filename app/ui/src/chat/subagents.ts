@@ -49,6 +49,7 @@ export function foldSubagents(items: ChatItem[], { process, running, pendingFrom
   const byAgentId = new Map<string, string>()
   /** Whose state the log tells. */
   const told = new Set<string>()
+  const isOfOldProcess = (ts: string | null) => process !== undefined && ts !== null && Date.parse(ts) < Date.parse(process)
   const set = (agent: Subagent, change: Partial<Subagent>) => agents.set(agent.callId, { ...agent, ...change })
 
   for (const item of items) {
@@ -62,7 +63,8 @@ export function foldSubagents(items: ChatItem[], { process, running, pendingFrom
       if (!agent) continue // It started before what is loaded.
       byAgentId.set(item.agentId, agent.callId)
       const { agentId, state, ts, durationMs } = item
-      const isRestart = state === 'running' && told.has(agent.callId) && agent.state !== 'running'
+      const isRestart = state === 'running' && told.has(agent.callId)
+        && (agent.state !== 'running' || (isOfOldProcess(agent.startedAt) && !isOfOldProcess(ts)))
       told.add(agent.callId)
       if (state === 'running') set(agent, { agentId, state, durationMs: undefined, ...(isRestart && { startedAt: ts }) })
       else set(agent, { agentId, state, ...(durationMs === undefined ? runTime(agent.startedAt, ts) : { durationMs }) })
@@ -72,8 +74,7 @@ export function foldSubagents(items: ChatItem[], { process, running, pendingFrom
     }
   }
   for (const agent of agents.values()) {
-    const isGone = process && agent.startedAt && Date.parse(agent.startedAt) < Date.parse(process)
-    if (agent.state === 'running' && isGone) set(agent, { state: 'unknown' })
+    if (agent.state === 'running' && isOfOldProcess(agent.startedAt)) set(agent, { state: 'unknown' })
   }
   return agents
 }

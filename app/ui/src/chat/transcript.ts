@@ -56,7 +56,7 @@ export interface ChatPage {
   end: number
   context: SessionContext
   /** Whose log it is, when it is not that of the session. */
-  subagent?: { name: string; role?: string }
+  subagent?: { name: string; role?: string; callId?: string }
 }
 
 /** The state of the session, as far as a page says something about it. The newest page says

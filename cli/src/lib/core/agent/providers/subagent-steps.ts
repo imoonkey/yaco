@@ -65,11 +65,13 @@ async function readStep({ path, parseLine }: SubagentLog): Promise<string | null
   return (await step).text;
 }
 
-/** By the id that was asked for. One that is not known, has no log, or did nothing is absent. */
+/** By the id that was asked for. One that is not known, has no log that can be read now, or
+ *  did nothing is absent: a step is only shown, and the next look reads it again. */
 export async function readSubagentSteps(session: SessionState, ids: string[]): Promise<Record<string, string>> {
-  const steps = await Promise.all(ids.map(async (id) => {
+  const readOne = async (id: string): Promise<string | null> => {
     const log = await resolveSubagentLog(session, id);
-    return [id, log && await readStep(log)] as const;
-  }));
+    return log && readStep(log);
+  };
+  const steps = await Promise.all(ids.map(async (id) => [id, await readOne(id).catch(() => null)] as const));
   return Object.fromEntries(steps.filter((entry): entry is [string, string] => entry[1] !== null));
 }

@@ -59,7 +59,7 @@ export interface ChatPage {
    *  known, also from before its start. */
   context: PageContext;
   /** Whose log it is, when it is not that of the session. */
-  subagent?: Pick<SubagentLog, "name" | "role">;
+  subagent?: Pick<SubagentLog, "name" | "role" | "callId">;
 }
 
 export interface PageContext extends Omit<SessionContext, "cwd"> {
@@ -291,7 +291,7 @@ export async function readChatPage(
       const items = records.map((record, i) => itemsOf(record, contexts[i]!, session.sessionPath)).reverse().flat();
       const logId = basename(path, ".jsonl");
       const context = await pageContext(session, provider, { file, id: logId, size }, range, subagent || before !== null && !appended ? "older" : appended ? "appended" : "newest");
-      return ok({ logId, items, start, end, context, ...(subagent && { subagent: { name: subagent.name, role: subagent.role } }) });
+      return ok({ logId, items, start, end, context, ...(subagent && { subagent: { name: subagent.name, role: subagent.role, callId: subagent.callId } }) });
     } finally {
       await file.close();
     }

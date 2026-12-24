@@ -523,7 +523,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `user` starting `<bash-stdout>` | `notice` with its output and errors, ANSI stripped; none if empty |
 | `user` starting `<task-notification>` | `notice` with its `<summary>`; of a subagent also a `subagent_state` |
 | `user` starting `[Request interrupted by user` | `interrupted` |
-| `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file has none: its content is the input of the call. `exitCode` when the first line of an error is "Exit code N". With `toolUseResult.agentId` or `.resumedAgentId` also a `subagent_state` |
+| `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file has none: its content is the input of the call. `exitCode` when the first line of an error is "Exit code N". With `toolUseResult.agentId`, `.resumedAgentId`, or `.task_type` `local_agent` (a `TaskStop`) also a `subagent_state` |
 | `assistant` `tool_use` block of `Agent` (old name `Task`) | `subagent` in place of `tool` |
 | `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else `thought`; none without text, which is most of it. With `isApiErrorMessage`, text is a `notice`. `AskUserQuestion` gives the formatted question as `assistant`, then the `tool` |
 | `attachment` / `queued_command` | as a `user` record with that text; an `origin` of kind `peer` gives `agent`, another one with `isMeta` none. A message taken up mid-turn is logged **only** here; one that waits for the end of the turn is logged only as `user` |
@@ -566,9 +566,9 @@ or interrupted one is not in the transcript.
 | | Claude | Codex |
 |---|---|---|
 | Name, kind | `description`, `subagent_type` | the end of `agent_path`; the kind is in its own log. The task is encrypted |
-| `running` | the result `async_launched`, a `SendMessage` that wakes it up, a notification "is waiting on its own background work" (its status is `completed`) | `started`, `interacted` |
-| End | the result of a call in the foreground, or a notification with another summary | `completed`, `interrupted` |
-| Log | `<session>/subagents/agent-<id>.jsonl`, with `agent-<id>.meta.json` beside it: `toolUseId`, `description`, `agentType`. One folder also for nested ones | a rollout with its thread id. It starts with a copy of the parent, up to the `ordinal` `subagent_history_start_ordinal` |
+| `running` | the result `async_launched`, a `SendMessage` that wakes it up, a notification "is waiting on its own background work" (its status is `completed`) | `started`, `interacted`. After its end a message is most often a follow-up. In rare cases (4 of 646) the thread did no more work, and the log then has no end |
+| End | the result of a call in the foreground, or a notification with another summary, or the result of `TaskStop` | `completed`, `interrupted` |
+| Log | `<session>/subagents/agent-<id>.jsonl`, with `agent-<id>.meta.json` beside it: `toolUseId`, `description`, `agentType`. One folder also for nested ones | a rollout with its thread id. It starts with a copy of the parent, up to the `ordinal` `subagent_history_start_ordinal`. Codex before 0.147 does not name that place, and the copy is then shown too |
 
 `readChatPage` with `agent` reads that log, in the same pages. `agent` is the id of the
 subagent, or for Claude that of the call, because the log of the session has no other id while a

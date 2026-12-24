@@ -79,7 +79,7 @@ describe("the transcript of a subagent", () => {
     for (const id of ["a1", "toolu_1"]) {
       const { items, subagent, start } = await page(session("claude"), id);
       expect(texts(items)).toEqual(["Go.", "Done."]);
-      expect(subagent).toEqual({ name: "Look at it", role: "Explore" });
+      expect(subagent).toEqual({ name: "Look at it", role: "Explore", callId: "toolu_1" });
       expect(start).toBe(0);
     }
   });
@@ -87,7 +87,7 @@ describe("the transcript of a subagent", () => {
   it("codex: without the copy of its parent, in each kind of page", async () => {
     codexAgent(child, [codexText(1, "of the parent"), ...Array.from({ length: 100 }, (_, i) => codexText(i + 2, `own ${i}`))], { start: 2 });
     const newest = await page(session("codex"), child);
-    expect(newest.subagent).toEqual({ name: "walls", role: undefined });
+    expect(newest.subagent).toEqual({ name: "walls" });
     expect(newest.items).toHaveLength(60);
     const older = await page(session("codex"), child, { before: newest.start });
     expect(older.start).toBe(0);
@@ -131,6 +131,13 @@ describe("the last step", () => {
     expect(await steps()).toEqual({ toolu_1: "Bash ls" });
     appendFileSync(log, next.slice(40));
     expect(await steps()).toEqual({ toolu_1: "Bash make" });
+  });
+
+  it("a log that cannot be read does not hide the others", async () => {
+    codexAgent(child, [codexText(1, "I look.")]);
+    const broken = child.replace(/^9/, "8");
+    writeFileSync(codexPath(broken), '{"ordinal":0,"type":"sess');
+    expect(await readSubagentSteps(session("codex"), [broken, child])).toEqual({ [child]: "I look." });
   });
 
   it("codex: nothing of the parent", async () => {

@@ -163,6 +163,9 @@ describe("claude records", () => {
       expect(result({ status: "async_launched", isAsync: true, agentId: "a1" }))
         .toEqual([{ ...text, isError: false }, { ...state, state: "running" }]);
       expect(result("Error: no such agent", true)).toEqual([{ ...text, isError: true }]);
+      const stopped = { message: "Stopped", task_id: "a1", command: "Look at it" };
+      expect(result({ ...stopped, task_type: "local_agent" })[1]).toEqual({ kind: "subagent_state", agentId: "a1", state: "stopped" });
+      expect(result({ ...stopped, task_type: "local_bash" })).toHaveLength(1);
       expect(result({ success: true, resumedAgentId: "a1" })[1]).toEqual({ kind: "subagent_state", agentId: "a1", state: "running" });
     });
 

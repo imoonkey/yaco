@@ -53,6 +53,7 @@ export function SubagentGroup({ items, rows: { handle, agents, active, onOpen } 
           <button
             key={agent.callId} type="button" onClick={() => onOpen(refOf(agent))}
             aria-label={`Subagent ${agent.name}, ${SUBAGENT_STATE_TEXT[agent.state]}`}
+            aria-description={[agent.role, step, agent.durationMs !== undefined && formatDuration(agent.durationMs)].filter(Boolean).join(', ')}
             className="chat-subagent flex items-center gap-2 w-full px-2.5 text-left text-ui-md cursor-pointer"
           >
             <SubagentIcon state={agent.state} />

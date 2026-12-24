@@ -25,8 +25,8 @@ const end = (offset: number, id: string) => item(offset, { kind: 'subagent_state
 let logs: Record<string, ChatItem[]>
 let onScreen: (seen: boolean) => void
 const session: AgentSession = { name: 'a-1', provider: 'claude', status: 'processing', statusEnteredAt: 't0', project: 'p', summary: '' }
-const view = (visible = true) =>
-  <ChatView session={session} isMobile={false} visible={visible} focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {} }} />
+const view = (visible = true, status: AgentSession['status'] = 'processing') =>
+  <ChatView session={{ ...session, status }} isMobile={false} visible={visible} focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {} }} />
 const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
 const row = (name: string | RegExp) => screen.getByRole('button', { name })
 const agentPolls = () => api.fetchChatPage.mock.calls.filter(call => call[3] !== undefined).length
@@ -51,7 +51,7 @@ beforeEach(() => {
   api.fetchChatPage.mockReset().mockImplementation(async (_name: string, cursor: { after: number } | null, _signal: AbortSignal, agent = 'main') => {
     if (!logs[agent]) throw new Error('404')
     const from = cursor?.after ?? 0
-    return { live: null, context: {}, logId: agent, start: from, end: 100, items: from === 0 ? logs[agent] : [] }
+    return { live: null, context: {}, logId: agent, start: from, end: 100, items: from === 0 ? logs[agent] : [], ...(agent !== 'main' && { subagent: { name: `log ${agent}`, callId: `c-${agent}` } }) }
   })
   api.fetchSubagentSteps.mockReset().mockResolvedValue({ one: 'Bash make' })
   api.fetchPrompt.mockReset().mockResolvedValue(null)
@@ -104,15 +104,32 @@ it('a row opens the transcript, also of a nested one, and Escape goes back one l
   const deep = screen.getByRole('region', { name: 'Subagent job deep' })
   expect(within(deep).getByText('the text of deep')).toBeTruthy()
 
-  fireEvent.keyDown(within(deep).getByText('the text of deep'), { key: 'Escape' })
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
   expect(screen.queryByRole('region', { name: 'Subagent job deep' })).toBeNull()
   expect(screen.getByRole('region', { name: 'Subagent job one' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
   expect(screen.queryByTestId('chat-subagent-view')).toBeNull()
   expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' }).value).toBe('my draft')
   const polls = agentPolls()
   await tick(5000)
   expect(agentPolls()).toBe(polls)
+})
+
+it.each([
+  ['a call in the foreground, whose id only the hooks know', 'one', 'job one', true],
+  ['a nested one, of which the session has no row', 'deep', 'log deep', false],
+])('a permission request opens %s, and its call still waits', async (_case, agentId, name, hasState) => {
+  const call = item(5, { kind: 'tool', callId: 'x', action: 'run', name: 'Bash', summary: 'rm', input: 'rm' })
+  logs = { main: [item(1, { kind: 'user', text: 'go' }), start(2, 'one')[0]!], [agentId]: [call] }
+  api.fetchPrompt.mockResolvedValue({ id: 'p', permission: { kind: 'command', command: 'rm' }, cwd: '/', agentType: 'Explore', agentId, answerable: true })
+  render(view(true, 'blocked'))
+  await tick()
+  fireEvent.click(row('From a subagent (Explore)'))
+  await tick()
+  const opened = screen.getByRole('region', { name: `Subagent ${name}` })
+  expect(within(opened).queryByRole('img', { name: 'working' }) !== null).toBe(hasState)
+  fireEvent.click(within(opened).getByRole('button', { name: /Requested 1 command/ }))
+  expect(within(opened).getByText('No result yet')).toBeTruthy()
 })
 
 it('says when there is no transcript, and closes with the log of the session', async () => {

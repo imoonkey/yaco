@@ -44,6 +44,11 @@ it('ends with the process of the agent', () => {
   expect(fold([...launched, state(5, 'done')], { process: at(10) })).toMatchObject({ state: 'done' })
 })
 
+it('one that worked in the old process and wakes up in the new one works', () => {
+  const launched = [start(1), result(2), state(2, 'running', { callId: 'c1' })]
+  expect(fold([...launched, state(40, 'running')], { process: at(10) })).toMatchObject({ state: 'running', startedAt: at(40) })
+})
+
 it('a state whose start is not loaded is no row', () => {
   expect(foldSubagents([state(5, 'done')], { running: new Set(), pendingFrom: Infinity }).size).toBe(0)
 })

@@ -19,7 +19,7 @@ import { NoticeText } from './NoticeText'
 import { PromptBar } from './PromptBar'
 import { isUserPrompt } from './promptNav'
 import { SubagentGroup, type SubagentRows } from './SubagentGroup'
-import { findSubagent, foldSubagents } from './subagents'
+import { foldSubagents } from './subagents'
 import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { isCommand, lastFolder, liveItems, openQuestion, openTurnStart, textAboveChoices, toBlocks, visibleItems, visibleTail, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Transcript } from './transcript'
@@ -226,7 +226,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
     </div>
     {openAgent !== null && (
       <SubagentView
-        key={openAgent} handle={handle} id={openAgent} agent={findSubagent(agents, openAgent)} process={process}
+        key={openAgent} handle={handle} id={openAgent} agents={agents} process={process}
         visible={visible} place={place} onOpenFile={onOpenFile} onClose={() => onOpenAgent(null)}
       />
     )}
