@@ -19,7 +19,7 @@ vi.mock('../../lib/projects', () => ({
 
 vi.mock('../../lib/session-summary', () => ({
   resolveSessionSummaries: vi.fn(() => new Map()),
-  summaryEpoch: () => 0,
+  summaryEpoch: () => 7,
 }))
 
 vi.mock('../../lib/terminal', () => ({
@@ -172,6 +172,7 @@ it('GET / shows requests during a read the change that came before them, with on
   mockReadAll.mockReturnValue([{ ...session, status: 'processing' }])
   const early = statusOf()
   await vi.waitFor(() => expect(resolveSessionSummaries).toHaveBeenCalled())
+  expect(resolveSessionSummaries).toHaveBeenCalledWith(expect.anything(), 7)
   mockReadAll.mockReturnValue([{ ...session, status: 'idle' }])
   const later = [statusOf(), statusOf(), statusOf()]
   await new Promise(resolve => setTimeout(resolve, 20)) // The requests reach the route.

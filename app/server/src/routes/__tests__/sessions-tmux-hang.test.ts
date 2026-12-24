@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -15,7 +15,7 @@ let dir: string
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'sessions-tmux-hang-'))
   // The child of the script holds the pipes open after a kill of the script.
-  writeFileSync(join(dir, 'tmux'), '#!/bin/sh\nsleep 4\nexit 1\n')
+  writeFileSync(join(dir, 'tmux'), `#!/bin/sh\necho $$ >> '${dir}/pids'\nsleep 4\nexit 1\n`)
   chmodSync(join(dir, 'tmux'), 0o755)
   writeFileSync(join(dir, 'shell-1.json'), JSON.stringify({ name: 'shell-1', project: 'p', cwd: '/p', createdAt: '2026-05-10T00:00:00.000Z' }))
   vi.stubEnv('PATH', `${dir}:${process.env.PATH}`)
@@ -28,7 +28,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-it('GET / answers when tmux does not, and keeps the shell session', async () => {
+it('GET / answers when tmux does not, and keeps the shell session but no tmux process', async () => {
   const list = async () => (await sessionRoutes.request('/')).json()
   const start = Date.now()
   for (const sessions of await Promise.all([list(), list()])) {
@@ -36,4 +36,7 @@ it('GET / answers when tmux does not, and keeps the shell session', async () => 
   }
   expect(Date.now() - start).toBeLessThan(3_000)
   expect(existsSync(join(dir, 'shell-1.json'))).toBe(true)
+  const pids = readFileSync(join(dir, 'pids'), 'utf-8').trim().split('\n').map(Number)
+  expect(pids).toHaveLength(2)
+  for (const pid of pids) await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow('ESRCH'))
 })
