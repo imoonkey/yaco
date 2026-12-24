@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -24,6 +25,16 @@ it.each(["plan/tasks/tasks.json", "plan/tasks/a/tasks.json"])("names the move wh
   expect(await list()).toContain(command);
   expect(JSON.parse(await list("--json")).data).toMatchObject({ tasks: {}, hint: expect.stringContaining(command) });
   expect(await doctor()).toMatchObject({ status: "skip", detail: expect.stringContaining(command) });
+});
+
+it("project add leaves an old plan for the move and names it", async () => {
+  execFileSync("git", ["init", "-q"], { cwd: repo });
+  write("plan/tasks/tasks.json", TASKS);
+  const env = { ...process.env, YACO_HOME: join(repo, "yaco-home") };
+  const command = "mkdir -p .yaco && mv plan .yaco/plan";
+  expect(runCli(["project", "add", "old", repo], { env }).stdout).toContain(command);
+  expect(existsSync(join(repo, ".yaco"))).toBe(false);
+  expect(await list()).toContain(command);
 });
 
 it("keeps a plan with its own repository out of the git of the project", async () => {
