@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, waitFor } from '@testing-library/react'
-import { MarkdownPreview } from '../WorkspaceEditorArea'
+import { MarkdownPreview } from '../MarkdownPreview'
 
 // Fake mermaid that mimics the real v11 side effect: on a parse failure,
 // render() appends its error diagram (id `d<id>`) to document.body and throws,

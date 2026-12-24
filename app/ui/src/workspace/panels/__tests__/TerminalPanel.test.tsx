@@ -276,9 +276,9 @@ describe('TerminalPanel — agent view', () => {
   beforeEach(() => localStorage.setItem('yaco-agent-view', 'chat'))
   afterEach(() => localStorage.clear())
 
-  it.each(['claude', 'codex'])('shows the chat of a %s session and mounts no terminal', (provider) => {
+  it.each(['claude', 'codex'])('shows the chat of a %s session and mounts no terminal', async (provider) => {
     renderTerminalPanel({ sessions: [{ name: 'claude-1', provider }] })
-    expect(screen.getByTestId('mock-chat')).toBeTruthy()
+    expect(await screen.findByTestId('mock-chat')).toBeTruthy()
     expect(screen.queryByTestId('mock-terminal')).toBeNull()
   })
 
@@ -322,7 +322,7 @@ describe('TerminalPanel — the terminal behind the chat', () => {
     const first = await screen.findByTestId('mock-terminal')
     expect(first.closest('[inert]')).toBeNull()
     show('chat')
-    expect(screen.getByTestId('mock-chat')).toBeTruthy()
+    expect(await screen.findByTestId('mock-chat')).toBeTruthy()
     expect(terminal()).toBe(first)
     expect(first.dataset.visible).toBe('false')
     expect(first.closest('[inert]')?.classList.contains('invisible')).toBe(true)
@@ -370,7 +370,7 @@ describe('TerminalPanel — the terminal behind the chat', () => {
     fireEvent.click(screen.getByText('disconnect'))
     expect(closePane).not.toHaveBeenCalled()
     expect(terminal()).toBeNull()
-    expect(screen.getByTestId('mock-chat')).toBeTruthy()
+    expect(await screen.findByTestId('mock-chat')).toBeTruthy()
   })
   it('takes no focus while an empty group is the active one', async () => {
     const { update, instanceId } = renderTerminalPanel({
