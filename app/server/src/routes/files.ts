@@ -98,6 +98,9 @@ function validateNewPath(projectPath: string, filePath: string): string | null {
   return absPath
 }
 
+/** A read of a pipe or a device can wait forever, and it holds one of the few I/O threads. */
+const NOT_A_FILE = 'not a regular file'
+
 const app = new Hono<ProjectEnv>()
 
 // GET /:project — root-level entries (lazy: dirs have children: [])
@@ -143,7 +146,7 @@ app.get('/:project/content', withProject, async (c) => {
   if ('error' in result) return fail(c, result.error === 'not_found' ? 404 : 403, result.error === 'not_found' ? 'File not found' : 'Path traversal denied')
 
   const info = await stat(result.path)
-  if (info.isDirectory()) return c.json({ error: 'is a directory' }, 400)
+  if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
   if (info.size > FILE_SIZE_LIMIT) return c.json({ error: 'file too large' }, 413)
 
   const content = await readFile(result.path, 'utf-8')
@@ -187,7 +190,7 @@ app.get('/:project/raw', withProject, async (c) => {
   if ('error' in result) return fail(c, result.error === 'not_found' ? 404 : 403, result.error === 'not_found' ? 'File not found' : 'Path traversal denied')
 
   const info = await stat(result.path)
-  if (info.isDirectory()) return fail(c, 400, 'is a directory')
+  if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
 
   const ext = extname(result.path).toLowerCase()
   const mime = RAW_MIME[ext] ?? 'application/octet-stream'
@@ -232,11 +235,10 @@ app.put('/:project/content', withProject, async (c) => {
 
   const { content, baseRevision } = await c.req.json<{ content: string; baseRevision?: number }>()
 
-  if (baseRevision != null) {
-    const info = await stat(result.path)
-    if (info.mtimeMs !== baseRevision) {
-      return c.json({ error: 'revision conflict', currentRevision: info.mtimeMs }, 409)
-    }
+  const info = await stat(result.path)
+  if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
+  if (baseRevision != null && info.mtimeMs !== baseRevision) {
+    return c.json({ error: 'revision conflict', currentRevision: info.mtimeMs }, 409)
   }
 
   await writeFile(result.path, content, 'utf-8')

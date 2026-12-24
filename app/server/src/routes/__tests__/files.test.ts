@@ -482,6 +482,26 @@ describe('content vs raw size limits', () => {
   })
 })
 
+describe('entries and bytes that are no text file', () => {
+  beforeEach(async () => {
+    testProjectPath = await mkdtemp(join(tmpdir(), 'workflow-test-'))
+  })
+  afterEach(async () => {
+    await rm(testProjectPath, { recursive: true, force: true })
+  })
+
+  const save = (path: string, content: string) =>
+    fileRoutes.request(`/test-project/content?path=${path}`, { method: 'PUT', body: JSON.stringify({ content }) })
+
+  it.each(['pipe', 'dir'])('answers 400 for a read or a save of a %s', async (path) => {
+    execFileSync('mkfifo', [join(testProjectPath, 'pipe')])
+    await mkdir(join(testProjectPath, 'dir'))
+    expect((await fileRoutes.request(`/test-project/raw?path=${path}`)).status).toBe(400)
+    expect((await fileRoutes.request(`/test-project/content?path=${path}`)).status).toBe(400)
+    expect((await save(path, 'x')).status).toBe(400)
+  })
+})
+
 describe('GET /:project/raw video', () => {
   beforeEach(async () => {
     testProjectPath = await mkdtemp(join(tmpdir(), 'workflow-test-'))
