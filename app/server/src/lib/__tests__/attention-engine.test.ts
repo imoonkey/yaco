@@ -625,6 +625,7 @@ describe('engine — blocked edge appends once (no re-append loop)', () => {
   it('(F2) a persistently-blocked session does not re-append/rebroadcast every debounce', async () => {
     const { state, engine } = harness()
     await engine.start()
+    const idleTimers = vi.getTimerCount()
     const t0 = state.nowMs
     state.sessions = [sess({ name: 's', status: 'blocked', statusEnteredAt: ISO(t0), blockReason: 'permission', notice: 'Bash: x' })]
     await engine.recompute()
@@ -636,6 +637,9 @@ describe('engine — blocked edge appends once (no re-append loop)', () => {
     // external trigger. The settled edge must not re-arm a wake timer.
     await vi.advanceTimersByTimeAsync(EDGE_DEBOUNCE_MS * 2 + 100)
     expect(state.broadcasts).toBe(broadcastsAfterAppend)
+    // Also not when another change starts a recompute.
+    await engine.recompute()
+    expect(vi.getTimerCount()).toBe(idleTimers)
     expect((state.events.get('proj') ?? []).filter((e) => e.kind === 'session_blocked')).toHaveLength(1)
   })
 })
