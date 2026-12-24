@@ -106,10 +106,10 @@ All UI font sizes flow from one named scale, declared as `@theme static` in `ind
 
 | Token | px | Role |
 |-------|----|------|
-| `--text-ui-2xs` | 9 | badges, counts, micro-labels, kbd hints |
-| `--text-ui-xs` | 10 | dense meta, secondary counts |
-| `--text-ui-sm` | 11 | secondary chrome, section headers |
-| `--text-ui-md` | 12 | default UI text, list rows |
+| `--text-ui-2xs` | 10 | badges, counts, micro-labels, kbd hints |
+| `--text-ui-xs` | 11 | dense meta, secondary counts |
+| `--text-ui-sm` | 11 | secondary chrome |
+| `--text-ui-md` | 12 | default UI text, list rows, section headers |
 | `--text-ui-lg` | 13 | body, editor-adjacent, compose |
 | `--text-ui-xl` | 14 | emphasis, dialog titles |
 | `--text-ui-2xl` | 16 | screen / section titles |

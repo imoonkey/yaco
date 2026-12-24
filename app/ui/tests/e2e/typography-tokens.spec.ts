@@ -2,8 +2,8 @@ import { test, expect, type Page } from '@playwright/test'
 
 // Token → expected px (must match @theme static block in src/index.css).
 const EXPECTED: Record<string, number> = {
-  '2xs': 9,
-  'xs': 10,
+  '2xs': 10,
+  'xs': 11,
   'sm': 11,
   'md': 12,
   'lg': 13,
