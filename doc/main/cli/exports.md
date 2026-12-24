@@ -128,7 +128,7 @@ the message read reaches `output.ts` for provider log paths. The tailer is now
   `summarizerForProvider` registry, on the same terms and for the same reason.
   Its closure is the shared provider-log path resolver, the label-collapsing
   rules (`providers/prompt-label.ts`, extracted so the history list and the
-  summary read cannot drift), and `providers/provider-home.ts` — one definition
+  summary read cannot drift, with `agent-message.ts` for the mark of a sender), and `providers/provider-home.ts` — one definition
   of `$HOME`-at-call-time, which retired three copies. It reaches neither
   `history.ts`, whose provider scans are unbounded, nor `session-state.ts`,
   which is a mutation module: the sessions are explicit inputs.
@@ -191,8 +191,8 @@ the message read reaches `output.ts` for provider log paths. The tailer is now
   `readProjectHistory` is what put a filesystem and a database into this barrel,
   and its closure is the cost: `providers/history.ts` for the merge and the two
   bounded provider scans, `codex-thread-window.ts` for the judged query,
-  `origin-read.ts` for the window's origin lookup, plus `prompt-label.ts` and
-  `provider-home.ts` already shared with the summary read. It reaches neither
+  `origin-read.ts` for the window's origin lookup, plus `prompt-label.ts`,
+  `agent-message.ts` and `provider-home.ts` already shared with the summary read. It reaches neither
   `session-state.ts` — the live sessions are an explicit input — nor
   `providers/index.ts`, the TUI registry; the history readers keep their own
   two-entry lookup and a test fails closed when a registered provider is missing

@@ -15,6 +15,7 @@ import {
   summarizerForProvider,
   type SummaryTarget,
 } from "../src/lib/core/agent/providers/summary-read.ts";
+import { markAgentMessage } from "../src/lib/core/agent/agent-message.ts";
 import { listProviderIds } from "../src/lib/core/agent/providers/index.ts";
 import { encodeClaudeCwd } from "../src/lib/core/project/encode.ts";
 import { runSummaries } from "../src/commands/agent/summaries.ts";
@@ -135,6 +136,14 @@ describe("claude summarize", () => {
       "<command-args></command-args>";
     writeClaudeSession("c-bare", [{ type: "user", message: { content } }]);
     expect(await labelOf(session({ sessionId: "c-bare" }))).toBe("/retro");
+  });
+
+  it("shows the text of a first message that another agent sent, without its mark", async () => {
+    const sent = (text: string) => markAgentMessage({ from: "boss", text });
+    writeClaudeSession("sess", [{ type: "user", message: { content: sent("Fix the login.\nReport when done.") } }]);
+    expect(await labelOf(session({}))).toBe("Fix the login. Report when done.");
+    createCodexThread("thread", { first: sent("Fix the logout.") });
+    expect(await labelOf(session({ provider: "codex", sessionId: "thread" }))).toBe("Fix the logout.");
   });
 
   it("ignores a /rename whose args echo the handle and returns the next message", async () => {
