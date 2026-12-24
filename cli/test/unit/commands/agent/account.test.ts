@@ -364,6 +364,7 @@ describe("profile lock", () => {
       writeFileSync(`${profilePath(w, "claude", held)}.lock`, String(process.pid));
       const r = run(w, ["use", "claude", "yemin"]);
       expect(r.error.code).toBe("LOCK");
+      expect(r.error.message).not.toContain("remove");
       expect(readJson(w.claudeConfig).oauthAccount).toEqual(claudeAccount("me"));
       expect(existsSync(`${profilePath(w, "claude", held)}.lock`)).toBe(true);
     });

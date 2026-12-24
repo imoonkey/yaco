@@ -75,10 +75,9 @@ export const UPLOAD_MAX_PER_MESSAGE = 5
 export const UPLOAD_TTL_MS = 24 * 60 * 60_000
 export const UPLOAD_SWEEP_INTERVAL_MS = 60 * 60_000
 
-/** Usage probes may legitimately consume the providers' 15–20s timeouts, and
- *  a saved account's probe first lets `claude auth status` refresh its token
- *  (the CLI bounds a refresh at 90s). */
-export const YACO_AGENT_USAGE_TIMEOUT_MS = 120_000
+/** The longest read is that of a saved Claude account: 20 s for its lock, 90 s for the
+ *  token refresh and 15 s for the quota. */
+export const YACO_AGENT_USAGE_TIMEOUT_MS = 135_000
 
 /** Timeout for `yaco agent status --json` backfill (ms) */
 export const YACO_AGENT_STATUS_TIMEOUT_MS = 10_000

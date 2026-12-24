@@ -229,7 +229,7 @@ async function cgroupEscapeNeeded(): Promise<boolean> {
   if (process.platform !== 'linux') return false
   try {
     if (!needsCgroupEscape(cgroupLeaf(await readFile('/proc/self/cgroup', 'utf-8')))) return false
-    return (await run('which', ['systemd-run'], process.env)).status === 0
+    return (await run('systemd-run', ['--version'], process.env)).status === 0
   } catch {
     return false
   }

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { X, GitBranch } from 'lucide-react'
 import { browseDirs, addProject } from '../hooks/useApi'
 import { DialogShell } from './DialogShell'
+import { errorText } from '../lib/apiError'
 import type { BrowseEntry } from '../hooks/useApi'
 
 const STORAGE_KEY = 'yaco-last-browse-dir'
@@ -116,7 +117,7 @@ export function AddProjectDialog({
       saveLastDir(path)
       onAdded(name)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     } finally {
       setSubmitting(false)
     }

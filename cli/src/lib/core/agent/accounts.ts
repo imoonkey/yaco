@@ -8,7 +8,8 @@
  *
  *  Locks (O_EXCL files). `save`, `use` and a probe wait for live owners, 20 s at
  *  most in total, then fail with LOCK; autosave does not wait. A lock left by a killed
- *  process is not reclaimed: LOCK at once, and the error names it.
+ *  process is not reclaimed: LOCK at once, and the error names it. Only that error tells
+ *  the user to remove the lock file.
  *    - `<provider>/.live.lock` serializes every decision that reads the live
  *      login and then writes from it (`save`, autosave, `use`);
  *    - `<profile>.lock` makes each profile have one refresher at a time,
@@ -23,7 +24,6 @@
 import {
   chmodSync,
   closeSync,
-  existsSync,
   fsyncSync,
   linkSync,
   mkdirSync,
@@ -36,6 +36,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate as eventLoopTurn, setTimeout as sleep } from "node:timers/promises";
@@ -84,6 +85,8 @@ const SETTLE_MS = 30_000;
 
 const LOCK_WAIT_MS = 20_000;
 const LOCK_POLL_MS = 50;
+/** No operation holds a lock for longer. */
+const LOCK_HOLD_MAX_MS = 3 * 60_000;
 
 /** The end of all lock waits of an operation that starts now.
  *  `YACO_ACCOUNT_LOCK_TIMEOUT_MS` replaces the default wait. */
@@ -377,6 +380,11 @@ let held = 0;
 let deferredExit: number | undefined;
 const SIGNALS = { SIGTERM: () => (deferredExit = 143), SIGINT: () => (deferredExit = 130), SIGHUP: () => (deferredExit = 129) } as const;
 
+/** True after a deferred signal: the operation ends as soon as its login is stored. */
+export function stopRequested(): boolean {
+  return deferredExit !== undefined;
+}
+
 /** Defer SIGTERM/SIGINT/SIGHUP until the returned `done` has run for every hold. */
 function holdSignals(): () => void {
   if (held++ === 0) for (const [signal, handler] of Object.entries(SIGNALS)) process.on(signal, handler);
@@ -390,13 +398,20 @@ function holdSignals(): () => void {
   };
 }
 
-function lockOwner(path: string): number | undefined {
+/** The pid in the lock file: undefined when it has none, null when there is no file. */
+function lockOwner(path: string): number | undefined | null {
   try {
     const pid = Number.parseInt(readFileSync(path, "utf8"), 10);
     return Number.isInteger(pid) && pid > 0 ? pid : undefined;
-  } catch {
-    return undefined;
+  } catch (thrown) {
+    return (thrown as NodeJS.ErrnoException).code === "ENOENT" ? null : undefined;
   }
+}
+
+/** True when `pid` is a process that started after `ms`: its number was used again. */
+function startedAfter(pid: number, ms: number): boolean {
+  const ps = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+  return Date.parse(ps.stdout ?? "") > ms + 60_000; // The margin is for a corrected clock.
 }
 
 function isAlive(pid: number): boolean {
@@ -424,18 +439,32 @@ function tryAcquire(lock: string): boolean {
   }
 }
 
+/** Another operation that runs now has the lock. */
+class BusyError extends CliError {}
+
+function lockError(lock: string, owner: number | undefined, alive: boolean): CliError {
+  const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
+  const old = Date.now() - since >= LOCK_HOLD_MAX_MS;
+  if (!alive || (old && startedAfter(owner!, since))) {
+    return new CliError(
+      ErrCode.LOCK,
+      `account profile is locked by process ${owner ?? "?"}, which does not run: remove the lock file ${lock}`,
+    );
+  }
+  const message = `account profile is in use by process ${owner} since ${new Date(since).toISOString()}: ${lock} — retry later`;
+  return old ? new CliError(ErrCode.LOCK, message) : new BusyError(ErrCode.LOCK, message);
+}
+
 /** Take the lock, or wait for its live owner until `deadline` or a signal. */
 async function acquire(lock: string, deadline: number): Promise<void> {
   while (!tryAcquire(lock)) {
     const owner = lockOwner(lock);
-    // No owner: the lock went away between the two calls.
-    const wait = owner === undefined ? !existsSync(lock) : isAlive(owner);
-    if (!wait || deferredExit !== undefined || Date.now() >= deadline) {
-      throw new CliError(
-        ErrCode.LOCK,
-        `account profile is in use by process ${owner ?? "?"}: ${lock} ` +
-          "(if that process is gone, remove the lock file)",
-      );
+    if (owner === null) continue; // Released between the two calls.
+    const alive = owner !== undefined && isAlive(owner);
+    // The owner can release the lock and end between the two calls.
+    if (!alive && lockOwner(lock) !== owner) continue;
+    if (!alive || deferredExit !== undefined || Date.now() >= deadline) {
+      throw lockError(lock, owner, alive);
     }
     await sleep(LOCK_POLL_MS);
   }
@@ -541,8 +570,8 @@ export async function saveAccount(
 }
 
 /** Save the live login when its profile is missing or out of date. A login
- *  that changed in the last SETTLE_MS is left for a later call. It does not wait
- *  for a lock. */
+ *  that changed in the last SETTLE_MS, or that another operation has locked, is left
+ *  for a later call. */
 export async function autosaveAccount(provider: string): Promise<void> {
   const file = statSync(credentialFile(provider, liveHome(provider)), { throwIfNoEntry: false });
   if (file && Date.now() - file.mtimeMs < SETTLE_MS) return;
@@ -550,7 +579,11 @@ export async function autosaveAccount(provider: string): Promise<void> {
   if (!live) return;
   const name = profileOf(provider, live);
   if (name !== undefined && isDeepStrictEqual(readProfile(provider, name), live)) return;
-  await saveAccount(provider, 0);
+  try {
+    await saveAccount(provider, 0);
+  } catch (thrown) {
+    if (!(thrown instanceof BusyError)) throw thrown;
+  }
 }
 
 /** Save the live login to its own profile (created when it has none), then
