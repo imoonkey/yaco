@@ -75,7 +75,7 @@ export function SessionsPanel() {
     projectSessions: data.sessions.projectSessions,
     pinnedSet: data.sessions.pinnedSet,
     getSessionBadge: data.sessions.getSessionBadge,
-    isSessionReady: data.sessions.isSessionReady,
+    getSessionWait: data.sessions.getSessionWait,
     killSession: data.sessions.killSession,
     handleNewSession: data.sessions.startSession,
     handleContinueSession: data.sessions.continueSession,

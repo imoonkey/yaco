@@ -44,7 +44,7 @@ function makeData(sessions: AgentSession[]): WorkspaceData {
     pinnedSet: new Set<string>(),
     liveSessionHandles: new Set(sessions.map((s) => s.name)),
     getSessionBadge: () => null,
-    isSessionReady: () => false,
+    getSessionWait: () => undefined,
     startSession: vi.fn(async () => {}),
     continueSession: vi.fn(async () => {}),
     killSession: vi.fn(async () => {}),

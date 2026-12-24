@@ -1517,3 +1517,33 @@ body {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Session row (WorkspaceSessionList). The list gives the number of lines, so a new state
+   changes no height. */
+.session-row { min-height: 24px; }
+.session-row[data-lines] { height: 24px; overflow: hidden; }
+.session-row[data-lines="2"] { height: 39px; }
+.session-row[data-lines="3"] { height: 53px; }
+.session-end { position: relative; }
+/* Pin and kill are over the meta data. They are transparent and not absent, so the Tab key reaches them. */
+.session-actions { position: absolute; inset-block: 0; right: 0; display: flex; align-items: center; gap: 2px; opacity: 0; }
+.session-action { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px; border-radius: 4px; cursor: pointer; }
+.session-row:has(.session-action:focus-visible) .session-actions { opacity: 1; }
+.session-row:has(.session-action:focus-visible) .session-meta { opacity: 0; }
+@media (hover: hover) {
+  .session-row:hover .session-actions { opacity: 1; }
+  .session-row:hover .session-meta { opacity: 0; }
+}
+/* A tap must not hit what it cannot see: a touch has pin and kill in the menu of a long press. */
+@media (hover: none) { .session-actions { pointer-events: none; } }
+@media (pointer: coarse) {
+  .session-row { padding-block: 8px; }
+  .session-row[data-lines] { height: 38px; }
+  .session-row[data-lines="2"] { height: 50px; }
+  .session-row[data-lines="3"] { height: 64px; }
+  .session-toggle { position: relative; }
+  .session-toggle::after { content: ''; position: absolute; inset: -10px -8px -14px -6px; }
+}
+.session-group { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px 1px 24px; font-size: var(--text-ui-sm); line-height: 16px; font-weight: 600; color: var(--sol-text-faint); }
+button.session-group { padding-left: 6px; }
+.session-group:first-child { padding-top: 2px; }

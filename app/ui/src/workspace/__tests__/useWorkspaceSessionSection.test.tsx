@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWorkspaceSessionSection } from '../useWorkspaceSessionSection'
+import type { SessionWait } from '../sessionGroups'
 import type { AgentSession, HistorySession } from '../../types'
 
 function makeSession(name: string, status: AgentSession['status'], parentSession?: string): AgentSession {
@@ -22,7 +23,7 @@ function makeSessionsMgr(sessions: AgentSession[], loaded = true) {
     projectSessions: sessions,
     pinnedSet: new Set<string>(),
     getSessionBadge: () => null,
-    isSessionReady: () => false,
+    getSessionWait: () => undefined,
     killSession: vi.fn<() => Promise<void>>(),
     handleNewSession: vi.fn<() => Promise<void>>(),
     handleContinueSession: vi.fn<() => Promise<void>>(),
@@ -34,9 +35,9 @@ function makeSessionsMgr(sessions: AgentSession[], loaded = true) {
   }
 }
 
-function Harness({ sessions, loaded, killSession = vi.fn<() => Promise<void>>() }: { sessions: AgentSession[]; loaded?: boolean; killSession?: (session: Pick<AgentSession, 'name' | 'provider'>) => Promise<void> }) {
+function Harness({ sessions, loaded, waits = {}, pins = [], killSession = vi.fn<() => Promise<void>>() }: { sessions: AgentSession[]; loaded?: boolean; waits?: Record<string, SessionWait>; pins?: string[]; killSession?: (session: Pick<AgentSession, 'name' | 'provider'>) => Promise<void> }) {
   const { sessionsActions, sessionsSearch, sessionsBody } = useWorkspaceSessionSection({
-    sessionsMgr: { ...makeSessionsMgr(sessions, loaded), killSession },
+    sessionsMgr: { ...makeSessionsMgr(sessions, loaded), getSessionWait: (name: string) => waits[name], pinnedSet: new Set(pins), killSession },
     shownSessions: new Set<string>(),
     focusedSession: '',
     isMobile: false,
@@ -125,5 +126,124 @@ describe('useWorkspaceSessionSection', () => {
     expect(killSession).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Kill' }))
     expect(killSession).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'mine', provider: 'shell' }))
+  })
+
+  it('moves no row below the pointer until the pointer leaves the list', () => {
+    const names = () => screen.getAllByTitle(/^(a|b)$/).map(row => row.textContent)
+    const { rerender } = render(<Harness sessions={[makeSession('a', 'idle'), makeSession('b', 'idle')]} />)
+    const list = screen.getByText('a').closest('.session-row')!.parentElement!
+    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    rerender(<Harness sessions={[makeSession('b', 'blocked'), makeSession('a', 'idle')]} waits={{ b: { kind: 'needs-you', since: 1 } }} />)
+    expect(names()).toEqual(['a', 'b'])
+    expect(screen.queryByText('Needs you', { selector: '.session-group' })).toBeNull()
+    fireEvent.pointerLeave(list, { pointerType: 'mouse' })
+    expect(names()).toEqual(['b', 'a'])
+    expect(screen.getByLabelText('1 waiting')).toBeTruthy()
+  })
+
+  it('folds the quiet sessions, also after a reload', () => {
+    const sessions = [makeSession('works', 'processing'), makeSession('rests', 'idle')]
+    const { unmount } = render(<Harness sessions={sessions} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Quiet sessions' }))
+    expect(screen.queryByText('rests')).toBeNull()
+    expect(screen.getByText('works')).toBeTruthy()
+    unmount()
+    render(<Harness sessions={sessions} />)
+    expect(screen.queryByText('rests')).toBeNull()
+  })
+
+  it('names the hidden child that asks, on its folded parent', () => {
+    render(<Harness sessions={[makeSession('lead', 'idle'), { ...makeSession('worker', 'blocked', 'lead'), blockReason: 'permission' }]} waits={{ worker: { kind: 'needs-you', since: 1 } }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse lead' }))
+    expect(screen.getByText('worker: Needs approval')).toBeTruthy()
+  })
+
+  it('holds the rows for a touch until its click has come', () => {
+    vi.useFakeTimers()
+    try {
+      const names = () => screen.getAllByTitle(/^(a|b)$/).map(row => row.textContent)
+      const [a, b] = [makeSession('a', 'idle'), makeSession('b', 'idle')]
+      const { rerender } = render(<Harness sessions={[a, b]} />)
+      const list = screen.getByText('a').closest('.session-row')!.parentElement!
+      fireEvent.touchStart(list)
+      rerender(<Harness sessions={[a, { ...b, status: 'processing' }]} />)
+      fireEvent.pointerLeave(list, { pointerType: 'touch' })
+      act(() => { vi.advanceTimersByTime(1000) })
+      expect(names()).toEqual(['a', 'b'])
+      fireEvent.touchEnd(list, { touches: [{}] })
+      act(() => { vi.advanceTimersByTime(1000) })
+      expect(names()).toEqual(['a', 'b'])
+      fireEvent.touchStart(list)
+      fireEvent.touchEnd(list, { touches: [] })
+      act(() => { vi.advanceTimersByTime(300) })
+      expect(names()).toEqual(['a', 'b'])
+      act(() => { vi.advanceTimersByTime(100) })
+      expect(names()).toEqual(['b', 'a'])
+    } finally { vi.useRealTimers() }
+  })
+
+  it('waits with a pin of another device, and shows a pin of its own at once', () => {
+    const names = () => screen.getAllByTitle(/^(a|b)$/).map(row => row.textContent)
+    const sessions = [makeSession('a', 'idle'), makeSession('b', 'idle')]
+    const { rerender } = render(<Harness sessions={sessions} />)
+    fireEvent.pointerEnter(screen.getByText('a').closest('.session-row')!.parentElement!, { pointerType: 'mouse' })
+    rerender(<Harness sessions={sessions} pins={['b']} />)
+    expect(names()).toEqual(['a', 'b'])
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin b' }))
+    expect(names()).toEqual(['b', 'a'])
+  })
+
+  it('shows a new session also when Quiet is folded and the pointer is on the list', () => {
+    const quiet = makeSession('rests', 'idle')
+    const { rerender } = render(<Harness sessions={[quiet]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Quiet sessions' }))
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Quiet sessions' }).parentElement!, { pointerType: 'mouse' })
+    rerender(<Harness sessions={[makeSession('new', 'processing'), quiet]} />)
+    expect(screen.getByText('new')).toBeTruthy()
+  })
+
+  it('keeps a renamed parent folded', () => {
+    const child = { ...makeSession('kid', 'idle', 'lead'), sessionId: 'k' }
+    const { rerender } = render(<Harness sessions={[{ ...makeSession('lead', 'idle'), sessionId: 'l' }, child]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse lead' }))
+    rerender(<Harness sessions={[{ ...makeSession('lead2', 'idle'), sessionId: 'l' }, { ...child, parentSession: 'lead2' }]} />)
+    expect(screen.getByText('lead2')).toBeTruthy()
+    expect(screen.queryByText('kid')).toBeNull()
+  })
+
+  it('names the child that is in the bell before one that was dismissed', () => {
+    const child = (name: string, at: string) => ({ ...makeSession(name, 'blocked', 'lead'), blockReason: 'question' as const, statusEnteredAt: at })
+    render(<Harness sessions={[makeSession('lead', 'idle'), child('old', '2026-12-01T00:00:00Z'), child('live', '2026-12-20T00:00:00Z')]} waits={{ live: { kind: 'needs-you', since: Date.parse('2026-12-20T00:00:00Z') } }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse lead' }))
+    expect(screen.getByText('live: Has a question')).toBeTruthy()
+  })
+
+  it('keeps the place of a new session that took the place of another new one', () => {
+    const names = () => screen.getAllByTitle(/^(a|w\d)$/).map(row => row.textContent)
+    const a = makeSession('a', 'idle')
+    const { rerender } = render(<Harness sessions={[a]} />)
+    fireEvent.pointerEnter(screen.getByText('a').closest('.session-row')!.parentElement!, { pointerType: 'mouse' })
+    rerender(<Harness sessions={[a, makeSession('w0', 'processing')]} />)
+    rerender(<Harness sessions={[a, makeSession('w1', 'processing')]} />)
+    const lines = () => screen.getByTitle('w1').closest('.session-row')!.getAttribute('data-lines')
+    const before = lines()
+    const blocked = [makeSession('w1', 'blocked'), makeSession('w2', 'blocked')]
+    rerender(<Harness sessions={[a, ...blocked]} waits={{ w1: { kind: 'needs-you', since: 2 }, w2: { kind: 'needs-you', since: 1 } }} />)
+    expect(names()).toEqual(['a', 'w1', 'w2'])
+    expect(lines()).toBe(before)
+  })
+
+  it('ends the hold of a touch also when the touched row is gone', () => {
+    vi.useFakeTimers()
+    try {
+      const { rerender, container } = render(<Harness sessions={[makeSession('a', 'idle'), makeSession('b', 'idle')]} />)
+      const touched = screen.getByText('a')
+      fireEvent.touchStart(touched, { touches: [{ clientX: 1, clientY: 1 }] })
+      rerender(<Harness sessions={[makeSession('b', 'idle')]} />)
+      expect(container.querySelectorAll('.session-row')).toHaveLength(2)
+      fireEvent.touchEnd(touched, { touches: [] })
+      act(() => { vi.advanceTimersByTime(400) })
+      expect(container.querySelectorAll('.session-row')).toHaveLength(1)
+    } finally { vi.useRealTimers() }
   })
 })

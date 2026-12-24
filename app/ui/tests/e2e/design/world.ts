@@ -165,6 +165,13 @@ export async function buildWorld(request: APIRequestContext): Promise<World> {
   session('infra', 'renew-certs', 'Renew the certificates before January', { status: 'blocked', blockReason: 'permission', notice: 'Bash: terraform apply -target=module.certs' }, 6)
   session('payments-ledger-migration-2026', 'ledger-backfill', 'Fill the new ledger from the old tables', { status: 'processing' }, 80)
 
+  // SHOTS_MANY: 25 sessions in the project.
+  if (process.env.SHOTS_MANY) {
+    for (let i = 0; i < 12; i++) {
+      session(L, `${['catalog-facets', 'order-mails', 'ledger-export'][i % 3]}-${i + 1}`, 'Find out why the numbers of the weekly report differ from the shop, then fix the cause', { status: i < 4 ? 'processing' : 'idle', spawnedBy: 'agent' }, 30 + i * 70)
+    }
+  }
+
   // The session with the terminal picture.
   const screen = join(home, 'screen.txt')
   writeFileSync(screen, SCREEN)

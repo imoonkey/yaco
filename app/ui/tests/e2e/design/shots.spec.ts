@@ -103,6 +103,11 @@ async function desktop(browser: Browser, baseURL: string, size: Size, theme: The
   await page.addStyleTag({ content: '[data-sonner-toaster] { display: none }' })
   await shot('chat', () => row('w-cart-totals').click())
   await contrast(page, `chat-${size}-${theme}`)
+  console.log(`HEIGHT sessions-${size}-${theme} ${await activityPanel(page).locator('[aria-live="polite"]').evaluate((list) => {
+    const range = document.createRange()
+    range.selectNodeContents(list)
+    return Math.round(range.getBoundingClientRect().height)
+  })}`)
   await shot('permission', async () => { await row('migrate-node-24').click(); await page.waitForTimeout(1200) })
   if (size === 'wide') {
     // Chat beside terminal beside editor: the working day of this user.
