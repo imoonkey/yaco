@@ -13,7 +13,7 @@ import { VResizeHandle, HResizeHandle } from './ResizeHandle'
 // preview work during a burst. The live `draft` still feeds the CodeMirror editor and
 // every correctness path unchanged. (Tuned so it feels immediate on a pause.)
 const PREVIEW_DEBOUNCE_MS = 180
-import type { PreviewMode, SplitDirection } from '../hooks/useWorkspaceState'
+import type { PreviewMode, SplitDirection } from '../hooks/workspaceTypes'
 import { isImageFile, isPdfFile, isVideoFile, rawFileUrl } from '../lib/binaryFiles'
 import { ImagePreview } from './ImagePreview'
 import { PdfPreview } from './PdfPreview'

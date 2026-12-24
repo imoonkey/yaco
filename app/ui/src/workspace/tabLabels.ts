@@ -1,10 +1,10 @@
 // Pure tab-label helpers for the working-area group strip (GroupTabBar) and the
 // mobile editor tab strip: a tab's display name and same-basename
 // disambiguation. Kept out of the component files so fast-refresh stays happy.
-import { isDiffTab, parseDiffTab } from '../hooks/useWorkspaceState'
+import { isDiffTab, parseDiffTab } from '../hooks/workspaceTypes'
 
-function truncateRef(ref: string, max = 12): string {
-  return ref.length > max ? ref.slice(0, max - 1) + '…' : ref
+function truncateRef(ref: string): string {
+  return ref.length > 12 ? ref.slice(0, 11) + '…' : ref
 }
 
 export function tabName(tab: string): string {

@@ -5,6 +5,7 @@ import { ProviderIcon } from './SessionIcons'
 import { compactGroups, remainingTime, staleNote, tone } from './usageModel'
 import { useAccounts } from '../hooks/useApi'
 import type { ProviderAccounts, ProviderUsage, SavedAccount } from '../types'
+import { errorText } from '../lib/apiError'
 
 /** The same windows, labels and order as the quota rail; one reset time (the earliest). */
 function QuotaCell({ usage, nowMs }: { usage: ProviderUsage | null | undefined, nowMs: number }) {
@@ -78,7 +79,7 @@ export function AccountList({ nowMs, onSwitched }: AccountListProps) {
       setMessage(text ? { text, failed: false } : null)
       return true
     } catch (e) {
-      setMessage({ text: e instanceof Error ? e.message : String(e), failed: true })
+      setMessage({ text: errorText(e), failed: true })
       return false
     } finally {
       setBusy(null)

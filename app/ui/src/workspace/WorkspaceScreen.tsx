@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { isDiffTab, isFileTab } from '../hooks/useWorkspaceState'
+import { isDiffTab, isFileTab } from '../hooks/workspaceTypes'
 import type { UseVoiceReturn } from '../hooks/useVoice'
 import { isPreviewableFile } from '../lib/binaryFiles'
 import { showsChat, useAgentView } from '../chat/agentView'

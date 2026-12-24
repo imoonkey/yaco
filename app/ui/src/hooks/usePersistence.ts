@@ -5,7 +5,6 @@ import {
   type PersistedDraftEntry,
   type WorkspaceLayout,
   type WorkspacePanelLayout,
-  type LayoutNode,
   type EditorView,
   DEFAULT_LAYOUT,
   isFileTab,
@@ -18,14 +17,10 @@ import {
   defaultWorkspacePanelLayout, normalizeLayout,
   migrateTreeToGroups, mapEditorMru,
   editorInstancesInOrder, terminalInstancesInOrder,
-  centerOf, firstCenterGroupId, groupOf, sidebarVisibility,
+  asRecord, centerOf, findGroup, firstCenterGroupId, groupOf, sidebarVisibility,
 } from '../workspace/panelLayoutModel'
 
 // --- Load helpers ---
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
-}
 
 function defaultPersistedState(): PersistedState {
   const panelLayout = defaultWorkspacePanelLayout()
@@ -130,12 +125,6 @@ function parseTerminalBindings(raw: unknown, orderedTerminalIds: string[]): Reco
 }
 
 /** Does the tree have a group (tabs) node with this id? */
-function hasGroupNode(node: LayoutNode, id: string): boolean {
-  if (node.kind === 'tabs') return node.id === id
-  if (node.kind === 'split') return node.children.some((c) => hasGroupNode(c.node, id))
-  return false
-}
-
 /** A synthetic OLD-shape default tree (dock + main editor tabs node + optional
  *  terminal leaf + a sessions activity column) used to migrate a flat blob that
  *  never persisted a tree, so it lands the same dock as a stored old tree would.
@@ -170,7 +159,7 @@ function loadGroupBlob(parsed: Record<string, unknown>, stored: Record<string, u
   const editorIds = new Set(editorInstancesInOrder(tree))
   const terminalOrder = terminalInstancesInOrder(tree)
   const storedActive = typeof parsed.activeGroupId === 'string' ? parsed.activeGroupId : ''
-  const activeGroupId = storedActive && hasGroupNode(tree, storedActive) ? storedActive : (firstCenterGroupId(centerOf(tree)) ?? '')
+  const activeGroupId = findGroup(tree, storedActive) ? storedActive : (firstCenterGroupId(centerOf(tree)) ?? '')
   return {
     panelLayout,
     terminalBindings: parseTerminalBindings(parsed.terminalBindings, terminalOrder),

@@ -28,3 +28,6 @@ export class ApiError extends Error {
 export async function assertOk(res: Response): Promise<void> {
   if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
 }
+
+/** What to show for a caught value. */
+export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))

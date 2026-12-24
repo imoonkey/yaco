@@ -4,6 +4,7 @@ import { createSchedule, deleteSchedule, updateSchedule, type Schedule } from '.
 import { getProviderUi, startableProviders } from '../lib/providerUi'
 import { choosePreset, DEFAULT_CRON, fromCron, PRESET_LABELS, PRESETS, toCron, WEEKDAYS, type Preset } from '../lib/schedulePresets'
 import type { Project } from '../types'
+import { errorText } from '../lib/apiError'
 
 const CONTROL = 'w-full min-w-0 h-9 px-2 rounded-md text-ui-md border border-[var(--sol-border)] bg-[var(--sol-bg)] text-[var(--sol-text-dark)] outline-none focus:border-[var(--sol-focus-border)]'
 const AGENTS = startableProviders.filter((id) => id !== 'shell')
@@ -44,7 +45,7 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
       await write()
       onDone()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
       setBusy(false)
     }
   }

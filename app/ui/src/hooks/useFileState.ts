@@ -2,7 +2,7 @@ import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } fr
 import { useSSERefresh } from './useSSE'
 import { API, appendWorktree } from './useApi'
 import { toast } from 'sonner'
-import { ApiError, assertOk } from '../lib/apiError'
+import { ApiError, assertOk, errorText } from '../lib/apiError'
 import { offerCopy } from '../lib/offerCopy'
 import {
   type FileState,
@@ -45,7 +45,7 @@ async function fetchContent(
 
 /** One toast for each file, so a repeated save does not pile them up. */
 function reportSaveError(path: string, err: unknown): void {
-  toast.error(`Failed to save ${path}: ${err instanceof Error ? err.message : String(err)}`, { id: `save:${path}` })
+  toast.error(`Failed to save ${path}: ${errorText(err)}`, { id: `save:${path}` })
 }
 
 const UNDO_ACCEPT_MS = 8000

@@ -10,8 +10,8 @@
 import {
   useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react'
-import { useWorkspaceState, isFileTab } from '../hooks/useWorkspaceState'
-import { diffTabId, mobilePaneToDock, TASKS_INSTANCE_ID, type LayoutNode } from '../hooks/workspaceTypes'
+import { useWorkspaceState } from '../hooks/useWorkspaceState'
+import { diffTabId, isFileTab, mobilePaneToDock, TASKS_INSTANCE_ID, type LayoutNode } from '../hooks/workspaceTypes'
 import { useIsMobile, useIsLandscape, useIsTouch } from '../hooks/useIsMobile'
 import { useFileTree, useHistory } from '../hooks/useApi'
 import { useWorkspaceData } from './resources'

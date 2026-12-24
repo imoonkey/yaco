@@ -369,7 +369,7 @@ type ChildDraft = {
   hidden: boolean
 }
 
-function asRecord(value: unknown): Record<string, unknown> {
+export function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
 }
 
@@ -378,7 +378,8 @@ function idOf(raw: unknown, ctx: NormCtx, kind: string): string {
   return typeof raw === 'string' && raw.length > 0 ? raw : ctx.nextId(kind)
 }
 
-function minForChild(node: LayoutNode, axis: SplitAxis): number {
+/** The min size of a panel along the axis, or DEFAULT_MIN_SIZE for a node without one. */
+export function minForChild(node: LayoutNode, axis: SplitAxis): number {
   const fallback = axis === 'row' ? DEFAULT_MIN_SIZE.width : DEFAULT_MIN_SIZE.height
   if (node.kind !== 'leaf') return fallback
   const min = getPanelMeta(node.panel)?.minSize
@@ -386,7 +387,8 @@ function minForChild(node: LayoutNode, axis: SplitAxis): number {
   return axis === 'row' ? min.width : min.height
 }
 
-const SPLIT_HANDLE_PX = 3
+/** Thickness of a resize handle, as in ResizeHandle.tsx. */
+export const SPLIT_HANDLE_PX = 3
 
 function visibleChildren(children: SplitChild[]): SplitChild[] {
   return children.filter((c) => c.hidden !== true)

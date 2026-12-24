@@ -11,6 +11,7 @@ import { toast } from 'sonner'
 import { DialogShell } from './DialogShell'
 import { fetchSessionText } from '../hooks/useApi'
 import { writeTextToClipboard } from '../lib/clipboard'
+import { errorText } from '../lib/apiError'
 
 type Load = { status: 'loading' } | { status: 'ready'; text: string } | { status: 'error'; message: string }
 
@@ -23,7 +24,7 @@ export function TerminalTextDialog({ sessionName, onClose }: { sessionName: stri
     fetchSessionText(sessionName, controller.signal)
       .then(text => setLoad({ status: 'ready', text }))
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setLoad({ status: 'error', message: e instanceof Error ? e.message : String(e) })
+        if (!controller.signal.aborted) setLoad({ status: 'error', message: errorText(e) })
       })
     return () => controller.abort()
   }, [sessionName])

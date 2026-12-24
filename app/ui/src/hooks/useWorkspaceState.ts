@@ -9,9 +9,6 @@ import { useFileState } from './useFileState'
 import { useLayoutState, editorTabByInstance } from './useLayoutState'
 import { editorTabPaths, editorInstancesInOrder, groupOf, tabIdToPath } from '../workspace/panelLayoutModel'
 
-// Re-export shared types and guards so existing consumers don't break
-export { type FileStatus, type FileState, type PreviewMode, type SplitDirection, type WorkspaceLayout, DEFAULT_LAYOUT, isDiffTab, isFileTab, parseDiffTab } from './workspaceTypes'
-
 /** A stable, collision-free signature for the shared-buffer keep-set. JSON (not a
  *  space-join) so a filename-legal character — a space in "src/my file.ts" — never
  *  splits one path into two, which would drop a still-referenced clean buffer and
