@@ -13,15 +13,15 @@ import { buildContinuePrompt, TranscriptChanged } from '../session-continue'
 
 const dir = mkdtempSync(join(tmpdir(), 'yaco-continue-pages-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
-beforeEach(() => readChatPage.mockReset())
+beforeEach(() => { readChatPage.mockReset() })
 
 const state = { handle: 'old', provider: 'codex', sessionPath: '/repo', status: 'idle' } as AgentSessionState
-function page(logId: string, kind: 'user' | 'assistant', start: number, end: number) {
+function page(logId: string, kind: 'user' | 'assistant' | 'agent', start: number, end: number) {
   const log = join(dir, `${logId}.jsonl`)
   writeFileSync(log, '')
   readChatPage.mockImplementationOnce(async (_state, _cursor, onLog) => {
     await onLog(log)
-    return { ok: true, value: { logId, start, end, context: { place: { path: `/${logId}` } }, items: [{ key: `${start}`, kind, text: `${kind} of ${logId}` }] } }
+    return { ok: true, value: { logId, start, end, context: { place: { path: `/${logId}` } }, items: [{ key: `${start}`, kind, text: `${kind} of ${logId}`, ...(kind === 'agent' && { from: 'boss' }) }] } }
   })
 }
 
@@ -49,4 +49,13 @@ it('begins again when the page does not end where the last one started', async (
 it('gives up when the log changes again', async () => {
   for (const id of ['one', 'two', 'three', 'four']) page(id, 'assistant', 500, 900)
   await expect(buildContinuePrompt(state)).rejects.toThrow(TranscriptChanged)
+})
+
+it('quotes the last prompt when another agent sent it', async () => {
+  page('one', 'assistant', 600, 900)
+  page('one', 'agent', 300, 600)
+  page('one', 'user', 0, 300)
+  const prompt = await buildContinuePrompt(state)
+  expect(prompt).toContain('Last prompt, from the agent "boss" (it can be cut):\n> agent of one')
+  expect(prompt).not.toContain('user of one')
 })
