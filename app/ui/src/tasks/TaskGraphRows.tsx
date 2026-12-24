@@ -5,6 +5,7 @@ import type { TooltipTarget } from './TaskGraphTooltip'
 import type { AttentionTaskIds } from '../hooks/useAttention'
 import { TaskGraphGroup } from './TaskGraphGroup'
 import { TaskGraphNode } from './TaskGraphNode'
+import { groupsInWindow, nodesInWindow, type RowWindow } from './rowWindow'
 import { SECTION_FONT_SIZE } from './graphType'
 
 // Workset divider (e.g. "Backlog", "Archive") shown above the first root of a
@@ -44,8 +45,9 @@ export function TaskGraphSectionHeader({ section }: { section: LayoutSection }) 
 // by one code path in both modes. `edges` is an optional slot painted between
 // the guides and the cards (stacked draws dependency arcs here; Gantt routes its
 // finish-to-start links in the separate time pane instead).
-export function TaskGraphRows({ graph, layout, searchMatchIds, linkedTaskIds, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onToggleCollapse, onPointerEnter, onPointerLeave, edges }: {
+export function TaskGraphRows({ graph, rows, layout, searchMatchIds, linkedTaskIds, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onToggleCollapse, onPointerEnter, onPointerLeave, edges }: {
   graph: TaskGraphModel
+  rows: RowWindow
   layout: GraphLayout
   searchMatchIds: Set<string>
   linkedTaskIds: Set<string>
@@ -73,7 +75,7 @@ export function TaskGraphRows({ graph, layout, searchMatchIds, linkedTaskIds, at
       </g>
 
       <g data-layer="guides">
-        {layout.groups.map(group => (
+        {groupsInWindow(layout, rows).map(group => (
           <TaskGraphGroup
             key={group.id}
             group={group}
@@ -86,7 +88,7 @@ export function TaskGraphRows({ graph, layout, searchMatchIds, linkedTaskIds, at
       {edges}
 
       <g data-layer="nodes">
-        {Array.from(layout.nodes.values()).map(node => {
+        {nodesInWindow(layout, rows, selection).map(node => {
           const task = graph.tasks.get(node.id)
           if (!task) return null
           return (

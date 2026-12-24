@@ -753,3 +753,102 @@ test.describe('Task workspace (V1 stacked graph)', () => {
     await expect(activeNode).toHaveCount(1)
   })
 })
+
+test.describe('Task workspace (more rows than the view)', () => {
+  const many = () => {
+    const tasks: Record<string, ReturnType<typeof t>> = {}
+    for (let g = 0; g < 20; g++) {
+      const group = `g${g + 10}`
+      tasks[group] = t(null, 'active', `Group ${g + 10}`)
+      for (let i = 10; i < 21; i++) tasks[`${group}-${i}`] = t(group, 'active', `Step ${g + 10}.${i}`)
+    }
+    // An edge from one end to the other: in the middle, both of its rows are outside the view.
+    tasks['g29-20']!.depends = ['g10-10']
+    return tasks
+  }
+  const writeTasks = (tasks: object) =>
+    writeFileSync(join(fixture.path, '.yaco/plan/tasks/tasks.json'), JSON.stringify(tasks))
+
+  /** Scroll, and count the rows on screen in the same frame. */
+  const rowsAfterScroll = (page: Page, top: number) => ganttScroll(page).evaluate(async (el, to) => {
+    el.scrollTop = to
+    await new Promise(requestAnimationFrame)
+    const view = el.getBoundingClientRect()
+    return [...el.querySelectorAll('[data-layer="nodes"] > g')].filter((row) => {
+      const box = row.getBoundingClientRect()
+      return box.bottom > view.top && box.top < view.bottom
+    }).length
+  }, top)
+
+  test.beforeEach(() => writeTasks(many()))
+
+  for (const layout of ['Stacked', 'Gantt'] as const) {
+    test(`${layout}: only the rows near the view are in the DOM, and each place shows its rows at once`, async ({ page }) => {
+      await openTaskGraph(page)
+      if (layout === 'Gantt') await switchToGantt(page)
+      await expect.poll(() => rowsAfterScroll(page, 0)).toBeGreaterThan(8)
+      for (const top of [4000, 1e6, 0, 5000]) {
+        expect(await rowsAfterScroll(page, top)).toBeGreaterThan(8)
+        expect(await taskNodes(page).count()).toBeLessThan(80)
+      }
+      if (layout === 'Stacked') await expect(page.locator('[data-layer="edges"] > g > path')).toHaveCount(1)
+      else expect(await ganttBars(page).count()).toBe(await taskNodes(page).count())
+
+      await page.locator('button[title="Collapse all groups"]').click()
+      await expect(taskNodes(page)).toHaveCount(20)
+      await expect(nodeById(page, 'g29')).toBeInViewport()
+    })
+  }
+
+  test('the keys and the search go to rows that were not in the DOM', async ({ page }) => {
+    await openTaskGraph(page)
+    await nodeById(page, 'g10-10').click({ position: { x: 60, y: 18 } })
+    await page.keyboard.press('End')
+    await expect(nodeById(page, 'g29-20')).toBeInViewport()
+    await expect(nodeById(page, 'g29-20')).toHaveAttribute('data-selected', 'true')
+    await page.keyboard.press('Tab')
+    await expect(nodeById(page, 'g10')).toBeInViewport()
+    for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowDown')
+    await expect(nodeById(page, 'g13-13')).toHaveAttribute('data-selected', 'true')
+    await expect(nodeById(page, 'g13-13')).toBeInViewport()
+
+    const search = page.locator('input[placeholder="Search tasks..."]')
+    await search.fill('Step 25.14')
+    await search.press('Enter')
+    await expect(nodeById(page, 'g25-14')).toBeInViewport()
+  })
+
+  test('an update above the view keeps the rows in place', async ({ page }) => {
+    await openTaskGraph(page)
+    await rowsAfterScroll(page, 5000)
+    const y = async () => (await nodeById(page, 'g20-15').boundingBox())!.y
+    const before = await y()
+    const heightBefore = await ganttScroll(page).evaluate(el => el.scrollHeight)
+    const added = Array.from({ length: 30 }, (_, i) => [`g10-new-${i}`, t('g10', 'active', `New ${i}`)])
+    writeTasks({ ...many(), ...Object.fromEntries(added) })
+    await expect.poll(() => ganttScroll(page).evaluate(el => el.scrollHeight), { timeout: 10_000 }).toBeGreaterThan(heightBefore + 1000)
+    expect(Math.abs(await y() - before)).toBeLessThan(2)
+  })
+
+  test('a finger scrolls past the rows that were in the DOM', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+    const page = await context.newPage()
+    try {
+      await page.goto('/')
+      await page.locator('button', { hasText: fixture.name }).first().tap()
+      await page.keyboard.press('Meta+Shift+t')
+      await expect(taskNodes(page).first()).toBeVisible({ timeout: 15_000 })
+      const cdp = await context.newCDPSession(page)
+      const touch = (type: string, y?: number) =>
+        cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: y === undefined ? [] : [{ x: 200, y }] })
+      for (let swipe = 0; swipe < 8; swipe++) {
+        await touch('touchStart', 700)
+        for (let y = 650; y >= 200; y -= 50) await touch('touchMove', y)
+        await touch('touchEnd')
+      }
+      await expect.poll(() => ganttScroll(page).evaluate(el => el.scrollTop)).toBeGreaterThan(2000)
+      await expect(nodeById(page, 'g10-10')).toHaveCount(0)
+      expect(await rowsAfterScroll(page, 3000)).toBeGreaterThan(8)
+    } finally { await context.close() }
+  })
+})
