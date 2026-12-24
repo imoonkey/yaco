@@ -111,7 +111,7 @@ content_key() {
       printf '%s\n' {,*/,*/*/}node_modules/{,.bin/,@*/}* &&
       # A command link is relative, and can point to a build output that is not there.
       # Its text is sufficient only when its folder is not a link too.
-      [ -z "$(find {,*/,*/*/}node_modules/.bin -maxdepth 0 -type l)" ] &&
+      linked="$(find {,*/,*/*/}node_modules/.bin -maxdepth 0 -type l)" && [ -z "$linked" ] &&
       readlink {,*/,*/*/}node_modules/.bin/* &&
       # Where each package is. A worktree links to the packages of the main
       # checkout, but must have its own workspace packages.

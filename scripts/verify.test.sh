@@ -250,6 +250,12 @@ check "the command folder is a link: no record" eval 'ran && ! recorded'
 rm "$root/node_modules/.bin"
 mv "$root/node_modules/dep/.bin" "$root/node_modules/.bin"
 green "command folder back"
+printf '#!/bin/sh\nexit 1\n' >"$root/bin/find"
+chmod +x "$root/bin/find"
+rm -rf "$records"
+run
+check "find fails: no record" eval 'ran && ! recorded'
+rm "$root/bin/find"
 rm -rf "$records" "$root/node_modules/.package-lock.json"
 run
 check "no install: no record" eval 'ran && ! recorded'
