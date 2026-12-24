@@ -39,7 +39,7 @@ export async function sendExclusive(name: string, message: string, opts: SendOpt
 export function send(target: InputTarget, message: string, { ifReady = false, images = [], from = null }: SendOptions = {}): void {
   const name = target.handle;
   if (!hasSession(name)) {
-    throw new Error(`Session "${name}" not found`);
+    throw new CliError(ErrCode.NOT_FOUND, `Session "${name}" not found`);
   }
 
   // Only a plain send to a `blocked` session goes to a dialog: that is its purpose. An

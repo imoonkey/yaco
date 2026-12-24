@@ -97,7 +97,7 @@ reviewer sessions first (`yaco agent kill <handle>`): a session, also a crashed 
 ```bash
 yaco worktree cleanup --merged [--base <target>] --json         # preview: delete or keep, with the reason
 yaco worktree cleanup --merged [--base <target>] --yes --json   # delete the merged ones
-yaco worktree cleanup <slug> [--force] --json                   # one worktree
+yaco worktree cleanup <slug> [--base <target> | --force] --json # one worktree; --base: the branch that it merged into
 ```
 
 - `--merged` compares with `main`; for leaves merged into a milestone, pass `--base task/<milestone>`.

@@ -92,7 +92,7 @@ describe("kill", () => {
     const handle = `${testPrefix}-dead`;
     tmux.aliveResult = () => false;
 
-    expect(() => kill(handle)).toThrow(`Session "${handle}" not found`);
+    expect(() => kill(handle)).toThrow(expect.objectContaining({ code: "NOT_FOUND", message: `Session "${handle}" not found` }));
   });
 
   it("kill --all skips uncertain sessions", () => {

@@ -15,6 +15,7 @@
  *  physically moved the project. It does NOT touch the project's files.
  */
 
+import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
 import { runList } from "./list.ts";
@@ -161,9 +162,6 @@ export function handleProject(
       });
 
     default:
-      throw new CliError(
-        ErrCode.USAGE,
-        `unknown subcommand: project ${sub}. Run \`yaco project --help\`.`,
-      );
+      throw unknownSubcommand("project", sub, HELP);
   }
 }
