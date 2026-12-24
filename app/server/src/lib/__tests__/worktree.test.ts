@@ -8,6 +8,8 @@ const realpathSyncMock = vi.hoisted(() => vi.fn())
 vi.mock('child_process', () => ({ execFile: execFileMock }))
 vi.mock('fs', () => ({
   existsSync: existsSyncMock,
+  lstatSync: () => undefined,
+  statSync: () => undefined,
   readFileSync: readFileSyncMock,
   realpathSync: realpathSyncMock,
 }))

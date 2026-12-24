@@ -493,6 +493,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/background.ts",
       "src/lib/core/agent/live.ts",
       "src/lib/core/agent/model.ts",
+      "src/lib/core/agent/providers/chat-log.ts",
       "src/lib/core/agent/providers/output.ts",
       "src/lib/core/agent/providers/provider-home.ts",
       "src/lib/core/agent/providers/session-context.ts",
@@ -564,6 +565,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/result.ts",
       "src/lib/core/worktree/convention.ts",
       "src/lib/core/worktree/index.ts",
+      "src/lib/core/worktree/planted-repository.ts",
       "src/lib/core/worktree/slug.ts",
     ],
     externals: ["node:fs", "node:path"],
@@ -571,6 +573,9 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/worktree/convention.ts": [
         "worktreeBranch",
         "worktreePath",
+      ],
+      "src/lib/core/worktree/planted-repository.ts": [
+        "plantedRepositoryError",
       ],
       "src/lib/core/worktree/slug.ts": [
         "validateSlug",

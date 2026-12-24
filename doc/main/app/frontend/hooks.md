@@ -56,7 +56,7 @@ Per-project workspace state management. Thin wiring layer that composes the focu
 | `focusedPane` | `{ kind, instanceId }` | derived/in-memory |
 | `mobilePane` | `'files' \| 'editor' \| 'tasks' \| 'terminal'` | localStorage |
 | `layout` | `WorkspaceLayout` (visibility + sizes) | localStorage |
-| `files` | `Record<path, FileState>` — the **active worktree's bucket** of the per-worktree store | localStorage (`yaco-drafts:<project>`, bucketed by worktree abspath) — dirty drafts only |
+| `files` | `Record<path, FileState>` — the **active worktree's bucket** of the per-worktree store | localStorage (`yaco-drafts:<project>`, bucketed by worktree abspath) — dirty drafts, and the viewport line of files that are not at the top |
 
 ### File State Model
 
@@ -71,13 +71,16 @@ type FileState = {
   viewportLine: number        // source line for editor/preview sync
   status: FileStatus
   editedAt: number
+  loadError: { status: number; message: string } | null
   readOnly?: boolean          // the bytes on disk are not UTF-8 text
 }
 
 // One tab in a working-area group; an editor tab carries its file/diff payload.
 type GroupTab =
-  | { instanceId: string; kind: 'editor'; tabId: string; preview?: boolean; pinned?: boolean }
-  | { instanceId: string; kind: 'terminal' }
+  | { instanceId: string; kind: 'editor'; tabId: string; preview?: boolean; pinned?: boolean;
+      previewMode?: PreviewMode; splitDirection?: SplitDirection; splitSize?: number }
+  | { instanceId: string; kind: 'terminal'; preview?: boolean }
+  | { instanceId: string; kind: 'tasks' }
 ```
 
 ### Key Behaviors
@@ -111,7 +114,7 @@ Generic data fetching layer. All hooks follow the same pattern: immediate fetch,
 | `useSessionCounts()` | `{ [project]: { active, total } }` | `sessions` | 30s |
 | `useSessions(project?)` | `AgentSession[]` | `sessions` | 30s |
 | `useFileTree(project, worktree?)` | `FileNode[]` | `filetree` | 60s |
-| `useGitStatus(project, worktree?)` | `{ changes: GitChange[], stale: boolean }` | `git` | 30s |
+| `useGitStatus(project, worktree?)` | `{ changes: GitChange[], stale: boolean, noRepo?, stats? }` | `git` | 30s |
 | `useHistory(project)` | `HistorySession[]` | — | — |
 
 Most data hooks return `{ data, error, refresh }`.
@@ -159,7 +162,7 @@ Standalone async functions (not hooks):
 - `reorderProjects(order)`
 - `startSession(provider, projectPath, resumeId?, name?)` — when `resumeId` present, sends to server for resume. Returns resolved handle.
 - `closeSession(name)`
-- `renameSession(name, newName, cwd)`
+- `renameSession(name, newName)`
 - `saveFileContent(project, path, content, baseRevision?, worktree?)`
 - `createFile(project, path, worktree?)`
 - `createDir(project, path, worktree?)`
@@ -168,7 +171,7 @@ Standalone async functions (not hooks):
 - `deleteFile(project, path, worktree?)`
 - `revealInFinder(project, path, worktree?)`
 - `fetchGitDiff(project, path, base?, compare?, worktree?)` — optional ref params for compare diffs
-- `fetchGitRefs(project)` — branches, tags, recent commits (with author)
+- `fetchGitRefs(project, worktree?)` — branches, tags, recent commits (with author)
 - `fetchGitCompare(project, base, compare, worktree?)` — file list between two refs
 
 ## useSSE.ts
@@ -194,7 +197,7 @@ Hidden-tab-safe Facet B consumer — the single client entry point for the bell,
 badges, and interrupts. Mirrors the server `AttentionSnapshot` shape (does not
 import across packages).
 
-**Export**: `useAttention(activeTarget, onItemClick?, onSpeak?)` → `{ snapshot, ackSession, ackTask, dismissNeedsYou, clear, requestPermission }`. `onSpeak(items)` (optional) is invoked with the toasted batch in the visible branch only — drives voice read-back, -> See: [useSpeech.ts](#usespeechts) and [notifications.md](../ui/notifications.md#voice-read-back-tts).
+**Export**: `useAttention(activeTarget, onItemClick?, onSpeak?)` → `{ snapshot, ackSession, ackTask, dismissNeedsYou, clear, requestPermission }`. `onSpeak(items)` (optional) gets each new batch, also in a hidden tab — drives voice read-back, -> See: [useSpeech.ts](#usespeechts) and [notifications.md](../ui/notifications.md#voice-read-back-tts).
 
 Behavior:
 - Cold mount: `GET /api/attention/feed?limit=0` for the initial snapshot. Recent is not in it: `NotificationPanel` reads it with `fetchRecent` while the bell is open.
@@ -204,7 +207,7 @@ Behavior:
 - `dismissNeedsYou(row)`: POST `/attention/dismiss` with the row's `{project,kind,key,generation}`; 204 → optimistic drop + badge−1, 409 → silent refetch (row resolved/re-entered).
 - OS permission requested **only on a user gesture** (`requestPermission`, fired by the first bell open), never on mount.
 
-Replaces the deleted `useNotifications` (inbox + per-tab dedup + on-mount permission) and `useSessionUnreadState` (capped unread counts + visibility auto-advance). The ack watermark store moved server-side as the REVIEW ack. The multi-instance workspace still reports an active-viewing target (the focused terminal's session + whether that terminal is on screen) via `WorkspaceProvider`'s visibility report, which `App.tsx` feeds into this guard — see [app-shell.md](../ui/app-shell.md).
+The ack watermark store is on the server (the REVIEW ack). The workspace reports an active-viewing target (the focused terminal's session + whether that terminal is on screen) via `WorkspaceProvider`'s visibility report, which `App.tsx` feeds into this guard — see [app-shell.md](../ui/app-shell.md).
 
 ## useVoice.ts
 
@@ -239,8 +242,8 @@ fallback.
 
 ### Flow
 
-There is no mid-recording segmentation: a take is one continuous recording the
-user ends manually, transcribed once, then **appended** to the compose draft
+There is no mid-recording segmentation: a take is one continuous recording that the
+user ends, or that ends by itself after 5 minutes. It is transcribed once, then **appended** to the compose draft
 (the tray owns the editable text and consumes `appendText: {text, key}` on key
 change). Multiple takes append in sequence; the tray also opens empty for
 type/paste with no recording at all.
@@ -365,14 +368,14 @@ collapse, tooltip; `TaskScreen` has the selection) and is the home of the worksp
 `{ layout, filters, searchQuery, collapsedTaskIds, highlight, ... handlers }`
 
 State model:
-- `layout: 'stacked' | 'gantt'` — both ship. Stacked is the daily-scan view; Gantt is the execution-flow / critical-path Pseudo-Gantt (desktop only). DAG was dropped.
+- `layout: 'stacked' | 'gantt'` — both ship. Stacked is the daily-scan view; Gantt is the execution-flow / critical-path Pseudo-Gantt (only in a viewport of 768 px or more).
 - `filters: { states: Set<TaskState>; worksets: Set<Workset> }` — defaults: all states, worksets `{active, backlog}` (archive hidden until enabled).
 - `searchQuery`, `collapsedTaskIds`.
 
 Persistence:
-- Persisted under `yaco-task-workspace:${project}` as `{ layout, worksets, states, collapsedTaskIds }`.
-- On load, an unknown/stale layout falls back to `stacked`; invalid/empty worksets/states fall back to defaults. `TaskGraphScreen` additionally forces `stacked` on mobile (Gantt is desktop-only).
+- Persisted under `yaco-task-workspace:${project}` as `{ layout, worksets, states, collapsedTaskIds, ganttLeftWidth }`.
+- On load, an unknown/stale layout falls back to `stacked`; invalid/empty worksets/states fall back to defaults. `TaskGraphScreen` additionally uses `stacked` below 768 px.
 
 Notes:
 - The workset filter is applied to the rendered set in `TaskGraphScreen` (tasks whose workset is disabled are dropped before `computeDisplayLayout`).
-- Selection clearing for hidden tasks lives in `TaskGraphScreen`: when a filter or a collapse removes the selection from `displayLayout.nodes`, or the task is gone from the graph, it calls `onSelectTask(null)`. An update of the tasks that hides the task keeps the selection only while its panel is open.
+- Selection clearing for hidden tasks lives in `TaskGraphScreen`: when a filter removes the selection from `displayLayout.nodes`, or the task is gone from the graph, it calls `onSelectTask(null)`. A collapse of a group selects that group; "Collapse all" selects the parent, and clears the selection when the parent is hidden too. An update of the tasks that hides the task keeps the selection only while its panel is open.

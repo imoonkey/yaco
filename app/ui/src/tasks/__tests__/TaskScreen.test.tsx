@@ -33,6 +33,7 @@ const TASKS: Record<string, Task> = {
 let tasks: Record<string, Task>
 let project = 0
 let listError: string | null = null
+let hint: string | undefined
 const patches: { url: string; body: Task }[] = []
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(5) })
 
@@ -41,6 +42,7 @@ beforeEach(() => {
   tasks = structuredClone(TASKS)
   patches.length = 0
   listError = null
+  hint = undefined
   localStorage.clear()
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   Element.prototype.scrollTo = vi.fn() as never
@@ -48,7 +50,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (!init?.method && listError) return { ok: false, status: 500, json: async () => ({ error: listError }) }
     if (init?.method) patches.push({ url, body: JSON.parse(init.body as string) })
-    return { ok: true, json: async () => (init?.method ? {} : { tasks: structuredClone(tasks) }) }
+    return { ok: true, json: async () => (init?.method ? {} : { tasks: structuredClone(tasks), hint }) }
   }))
 })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); signals.clear() })
@@ -298,6 +300,16 @@ it('says that the filters hide all tasks', async () => {
   await open()
   for (const workset of ['active', 'backlog']) fireEvent.click(screen.getByLabelText(`Workset: ${workset}`))
   expect(screen.getByText('No tasks match the filters')).toBeTruthy()
+})
+
+it('an empty graph shows the hint of the server', async () => {
+  tasks = {}
+  const { unmount } = await open()
+  expect(screen.getByText('No tasks defined')).toBeTruthy()
+  unmount()
+  hint = 'Move them: mv plan .yaco/plan'
+  await open()
+  expect(screen.getByText(hint)).toBeTruthy()
 })
 
 it('a stored collapse of a group that is gone does not hide a collapse control', async () => {

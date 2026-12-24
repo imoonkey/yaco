@@ -4,7 +4,7 @@
 > spawn `yaco … --json`, what each move measured, and how to put any one of them
 > back.
 
-Last updated: 2026-09-17 (yaco-dir-layout — the task store is fixed at `.yaco/plan/tasks`, so the single-file topology is no longer reachable from the app and its gate cases are gone; prior starvation-single-file-limit) · Parent: [README.md](README.md)
+Parent: [README.md](README.md)
 
 `app/server` used to reach every piece of CLI-owned data the same way: spawn the
 `yaco` binary, wait for the child, parse its `--json` envelope. Five read paths
@@ -13,8 +13,11 @@ no longer do — they call the CLI's own function through
 argv-and-render adapter over that same function, so each read has one
 implementation rather than two.
 
-**Nothing that mutates, owns a lifecycle, or streams has moved, and none is
-planned to.** The split is not "hot paths move" — it is a rule with three
+Newer reads never had a command: the chat page, the prompt view, running tools, live
+text, the composer, the input box and schedules.
+
+**No session or task state changes in process.** The one write there is the live-text
+file, by which the app asks for text. The split is not "hot paths move" — it is a rule with three
 independent conditions, each carrying its own evidence.
 
 ```mermaid

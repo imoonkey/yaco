@@ -54,6 +54,7 @@ if (yacoHome) {
   delete process.env.TMUX_PANE
   mkdirSync(process.env.TMUX_TMPDIR, { recursive: true, mode: 0o700 })
   apiServerEnv.YACO_HOME = yacoHome
+  apiServerEnv.YACO_LISTEN_ADDRESS = '127.0.0.1'
   apiServerEnv.HOME = `${yacoHome}/home`
   apiServerEnv.YACO_UI_DIST = E2E_UI_DIST
   apiServerEnv.YACO_PATH = CLI_LAUNCHER

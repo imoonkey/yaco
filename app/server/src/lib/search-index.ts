@@ -6,7 +6,8 @@ import { promisify } from 'util'
 import { join, relative, basename } from 'path'
 import { getProjectGitignore } from './gitignore'
 import { getColocatedRepos } from './colocatedRepos'
-import { GIT_MAX_BUFFER, SEARCH_INDEX_BUDGET, gitReadEnv } from './constants'
+import { GIT_MAX_BUFFER, SEARCH_INDEX_BUDGET } from './constants'
+import { gitReadOptions } from './gitReadOptions'
 
 const execFileAsync = promisify(execFile)
 
@@ -111,7 +112,7 @@ export async function buildSearchIndex(root: string, includeIgnored: boolean): P
 
   // `-z`: without it git quotes a name that is not plain ASCII.
   const lsFiles = async (cwd: string, args: string[]) =>
-    (await execFileAsync('git', ['ls-files', '-z', ...args], { cwd, env: gitReadEnv(), maxBuffer: GIT_MAX_BUFFER })).stdout.split('\0').filter(Boolean)
+    (await execFileAsync('git', ['ls-files', '-z', ...args], { ...gitReadOptions(cwd), maxBuffer: GIT_MAX_BUFFER })).stdout.split('\0').filter(Boolean)
 
   try {
     const files = (await lsFiles(root, ['--cached', '--others', '--exclude-standard'])).map(toFile)

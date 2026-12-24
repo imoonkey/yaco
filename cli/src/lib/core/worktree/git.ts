@@ -12,6 +12,7 @@ import { resolve as resolvePath } from "node:path";
 
 import { ensureLine } from "../ensure-line.ts";
 import { CliError, ErrCode } from "../errors.ts";
+import { plantedRepositoryError } from "./planted-repository.ts";
 
 export interface GitResult {
   stdout: string;
@@ -19,8 +20,7 @@ export interface GitResult {
   status: number;
 }
 
-/** A folder of files in the layout of a git directory is no repository: git would obey the
- *  config in it, which can name a program, and a clone can bring such a folder. */
+/** `safe.bareRepository` is the check of git itself for what `plantedRepositoryError` finds. */
 function gitEnv(): NodeJS.ProcessEnv {
   const n = Number(process.env.GIT_CONFIG_COUNT ?? 0);
   return {
@@ -32,6 +32,8 @@ function gitEnv(): NodeJS.ProcessEnv {
 }
 
 export function runGit(args: string[], cwd: string = process.cwd()): GitResult {
+  const planted = plantedRepositoryError(cwd);
+  if (planted) return { stdout: "", stderr: planted, status: 128 };
   const r: SpawnSyncReturns<string> = spawnSync("git", args, {
     encoding: "utf-8",
     cwd,

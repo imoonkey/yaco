@@ -15,6 +15,7 @@
  *  physically moved the project. It does NOT touch the project's files.
  */
 
+import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
 import { runList } from "./list.ts";
@@ -100,10 +101,10 @@ function parseSub(argv: string[], sub: string): ParsedSub {
   return out;
 }
 
-export function handleProject(
+export async function handleProject(
   argv: string[],
   opts: { json: boolean },
-): Result<unknown> {
+): Promise<Result<unknown>> {
   if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") {
     return ok({ help: HELP });
   }
@@ -161,9 +162,6 @@ export function handleProject(
       });
 
     default:
-      throw new CliError(
-        ErrCode.USAGE,
-        `unknown subcommand: project ${sub}. Run \`yaco project --help\`.`,
-      );
+      throw unknownSubcommand("project", sub, HELP);
   }
 }

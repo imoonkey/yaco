@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from 'fs'
 import { execFile } from 'child_process'
 import { worktreePath, worktreeBranch } from 'yaco-cli/core/worktree'
-import { gitReadEnv } from './constants'
+import { gitReadOptions } from './gitReadOptions'
 
 export interface WorktreeStatus {
   active: boolean
@@ -48,7 +48,7 @@ async function git(queue: string, cwd: string, args: string[], onRun?: (ms: numb
   const start = Date.now()
   try {
     return await new Promise((resolve, reject) => {
-      execFile('git', args, { cwd, timeout: 5000, env: gitReadEnv() }, (err, stdout) => {
+      execFile('git', args, { ...gitReadOptions(cwd), timeout: 5000 }, (err, stdout) => {
         if (err) return reject(err)
         resolve(stdout)
       })

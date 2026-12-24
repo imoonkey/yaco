@@ -4,6 +4,7 @@ Cross-cutting security controls for the workflow system.
 
 ## Owns
 
+- Listen address
 - Input validation rules for session names and file paths
 - Origin and host validation for HTTP and WebSocket requests
 - Sanitizing of HTML in the page
@@ -45,7 +46,7 @@ The file content endpoint (`PUT /api/files/:project/content`) validates the targ
 
 ## HTML in the Page
 
-Text of a file, an agent or a diagram that becomes HTML goes through `sanitizeHtml` directly before it enters the page: the Markdown preview, the chat and the Mermaid diagrams. It drops scripts, event handlers, `javascript:` and `data:` links, frames, forms, `name`, and in documents also styles. A `target` always gets `rel="noopener noreferrer"`, and the preview opens each link itself, in a new tab. The HTML file preview does not use it: it runs in a sandboxed frame with an origin of its own. All other text goes through React or CodeMirror, which escape it. The only other HTML is the set of file icons that ships with the app.
+Text of a file, an agent or a diagram that becomes HTML goes through `sanitizeHtml` directly before it enters the page: the Markdown preview, the chat and the Mermaid diagrams. It drops scripts, event handlers, `javascript:` and `data:` links, frames, forms, and popover and command attributes, and in documents also styles and `name`. A `target` always gets `rel="noopener noreferrer"`, and the preview opens each link itself, in a new tab. The HTML file preview does not use it: it runs in a sandboxed frame with an origin of its own. All other text goes through React or CodeMirror, which escape it. The only other HTML is the set of file icons that ships with the app.
 
 **Code path**: `ui/src/lib/sanitizeHtml.ts`
 
@@ -66,6 +67,20 @@ Images for chat messages are private files: folder `${YACO_HOME}/uploads` 0700, 
 A schedule starts an agent with the rights of the user, so its routes have the origin rules of the other routes, and each write must have the JSON content type. A page of another origin then needs a preflight, which fails. The name, project, provider, prompt and cron text are validated, and the project again at each run. The file is private (0600).
 
 **Code path**: `cli/src/lib/core/schedule/model.ts`, `server/src/routes/schedules.ts`
+
+## Listen Address
+
+There is no login: whoever reaches the port has a shell with the rights of the user. The server listens on all interfaces by default. `YACO_LISTEN_ADDRESS` limits it to one IP address.
+
+The recommended setup behind a proxy on the same computer (`tailscale serve`, nginx, Caddy) is `YACO_LISTEN_ADDRESS=127.0.0.1` in the environment of the server or in the `.env` of the folder in which it starts (`app/server/.env` for a clone), and the name of the proxy in `YACO_ALLOWED_HOSTNAMES`. Then other computers reach the app only through the proxy. Other users of this computer still reach the port.
+
+- `127.0.0.1` is always there. The address of a VPN is not there before the VPN runs, and a server that starts first ends with an error.
+- The first line of the log says `(all interfaces)` when the variable is not set.
+- A name, an address with a port, or an address that this computer does not have is an error with the name of the variable. The server never listens on another address instead.
+- The Vite dev server proxies the API, so it listens on the same address.
+- The CLI and the hooks do not use the port: they work through files and tmux.
+
+**Code path**: `server/src/index.ts`, `ui/vite.config.ts`
 
 ## CORS and Origin Validation
 
@@ -94,6 +109,6 @@ An `/api` request with `Sec-Fetch-Site: cross-site` and no `Origin` also gets 40
 
 ## Git Command Safety
 
-Git operations use `execFile` with argument arrays (no shell interpolation). Command injection via file paths or branch names is not possible. A ref that starts with `-` gets 400, because git would read it as an option. Each git command that the server or `yaco` runs in a project has `safe.bareRepository=explicit` (`gitReadEnv`, `runGit`): git then does not take a folder that only looks like a git directory for a repository, and does not obey the config in it. A bare repository is thus no project; a linked worktree of one is.
+Git operations use `execFile` with argument arrays (no shell interpolation). Command injection via file paths or branch names is not possible. A ref that starts with `-` gets 400, because git would read it as an option. Before each git command in a project, the server (`gitReadOptions`) and `yaco` (`runGit`) look where git looks: from the folder up to the first `.git`. A folder on the way that only has the layout of a git directory stops the command (`plantedRepositoryError`), because git would obey the config in it. The command also has `safe.bareRepository=explicit`, the same check in git 2.38 and newer. A bare repository is thus no project; a linked worktree of one is.
 
-**Code path**: `server/src/routes/git.ts`
+**Code path**: `cli/src/lib/core/worktree/planted-repository.ts`, `server/src/lib/gitReadOptions.ts`, `server/src/routes/git.ts`

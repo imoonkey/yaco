@@ -49,6 +49,7 @@ export function TaskGraphStatusPane({
   onOpenTasksFile,
   onCreateTasksFile,
   onRetry,
+  hint,
 }: {
   status: 'loading' | 'missing' | 'error' | 'empty'
   error?: Error | null
@@ -57,6 +58,7 @@ export function TaskGraphStatusPane({
   onOpenTasksFile?: () => void
   onCreateTasksFile?: () => void
   onRetry?: () => void
+  hint?: string
 }) {
   if (status === 'loading') {
     return (
@@ -101,6 +103,8 @@ export function TaskGraphStatusPane({
       />
     )
   }
+
+  if (hint) return <StatePane title="No tasks defined" message={hint} tone={'var(--sol-base01)'} />
 
   // empty
   return (

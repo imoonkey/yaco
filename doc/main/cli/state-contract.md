@@ -214,10 +214,10 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 
 ### `yaco agent start <provider> [yaco-flags] [-- ...passthrough] --json`
 
-- Blocks until session is live (idle or processing) or throws on failure
-- Returns a single session JSON object with `pid > 0` and non-empty `sessionId` (resolved id, requested resume id, or the pending sentinel)
+- Waits until the session is ready, 30 s at most (Codex: then again for the `/rename`), and throws when the session died
+- Returns a single session JSON object. Its status is `idle` or `processing` as a rule, `blocked` when a dialog waits for the user, and `starting` when the time ran out. `pid` is 0 when no agent process was found; `sessionId` is never empty (resolved id, requested resume id, or the pending sentinel)
 - On bootstrap death, exits non-zero (no phantom state)
-- `--json` and other yaco-side flags bind only before `--`; tokens after `--` are forwarded verbatim to the provider CLI
+- `--json` binds only before `--`. `--name`, `--wait` and `--timeout-ms` bind at any place. All other tokens go to the provider CLI as they are
 
 ### `yaco agent list [--all] [--path <path>] [--reconcile] --json`
 
@@ -225,7 +225,8 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 - **Default is a PURE READ.** It resolves each session read-only (`resolveSession`): liveness check (for the dead/visible verdict only), state read, capture-based status refinement **for display**, and in-memory metadata backfill. It **never** deletes a state file and **never** persists a status/backfill correction. Confirmed-dead sessions are filtered out of the returned rows, but their files are left untouched.
 - **`--reconcile` is the single mutation point.** Only this path performs side effects: it GCs confirmed-dead tombstones (`deleteState`), cleans orphan breadcrumbs and running tools, and persists stale-status / metadata corrections (`writeState`) via `reconcileSession`. A `crashed` tombstone is **never** GC'd here — `resolveDetail` short-circuits it as dead-but-retained so the app can observe the crash. The app server's 60s session-reconciler loop is the intended caller; everything else (UI display reads, polling) uses the pure default.
 - **GC is socket-safe.** `tmux has-session` is scoped to one tmux socket and yaco pins none, so a `list` whose `$TMUX` points at the wrong tmux server would see every live session as "dead". Even under `--reconcile`, deletion is gated on `confirmedDead()` = tmux reports gone **AND** the recorded PID is not running (`isProcessAlive`, a socket-independent `process.kill(pid, 0)` probe). A live process is never GC'd, regardless of which socket the caller can see. The pure default never deletes at all.
-- Returns an array of `AgentSessionRow` (not raw state): each row adds the resolved `project`/`projectPath` (longest-prefix match against the project registry; basename fallback for unregistered paths) to the session fields, and passes through valid `spawnedBy`/`parentSession`. Text mode renders a `name  status  project` table.
+- Returns an array of `AgentSessionRow` (not raw state): each row adds the resolved `project`/`projectPath` (longest-prefix match against the project registry; basename fallback for unregistered paths) to the session fields, and passes through valid `spawnedBy`/`parentSession`. Text mode renders a `name  status  project  NN% left` table.
+- **`contextLeft`** is the percent of the context that is left, the same number as `tokens.left` of the chat ([providers.md](providers.md#session-state)). It is absent when the log does not say it: before the first answer, after a compact until the next one, and for Claude without a window in the settings. `list --reconcile` does not read it.
 - **Row order is ascending by `name`** and is part of the contract, not an accident of the directory read. -> See: [architecture.md#read-ordering](architecture.md#read-ordering).
 - Projection is the pure `toSessionRow` helper exported from `yaco-cli/core/agent` and shared with the app server's hot state-file reads. The resolvers (`resolveSession`/`reconcileSession`) are **not** exported from the core package — they stay CLI-only so the app never pulls liveness/GC into its hot read path.
 
@@ -233,11 +234,36 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 
 - Single-session view. **Default is a PURE READ** (`resolveSession`): same read-only resolution as `list`, no writes, no deletes. The handle is **required**: `yaco agent status` with no handle exits non-zero (`USAGE`). There is no no-arg collection mode — use `yaco agent list`. An absent or confirmed-dead session exits non-zero (`NOT_FOUND`) **without deleting** — the `--json` failure envelope is `{ok:false,error:{code:"NOT_FOUND"}}`, never `{ok:true,data:{error:"not found"}}`.
 - `--reconcile` mirrors `list --reconcile`: it persists a stale-status / backfill correction and GCs a confirmed-dead tombstone. Default `status` is pure; reach for `--reconcile` only when a single-session correction must be written.
+- `contextLeft` is as in `list`, also with `--reconcile`.
 
 ### `yaco agent capture <handle>`
 
 - **Dual-mode** — text mode writes the raw pane buffer to stdout (no JSON wrap); `--json` mode wraps as `{ ok:true, data:{ text:"..." } }`
-- `capture` is a diagnostic snapshot only — `--wait` is rejected (`USAGE`). Use `yaco agent wait` for turn completion; it tracks provider-log cursors and never reconciles or mutates state.
+- `capture` is a diagnostic snapshot only — `--wait` is rejected (`USAGE`). Use `yaco agent wait` for turn completion.
+
+### Wait for an idle session
+
+`yaco agent wait <handle> --idle` returns when the session does not work any more, at once when that is
+so already. The result is `{ handle, provider, outcome, text, background? }`; text mode prints `text`.
+It reads the state file each 0.5 s, and tmux when the state is not `processing` or is stale.
+
+| The session | The wait |
+|---|---|
+| is `idle` | `final` with the answer of the last turn. `none` with an empty `text` when that turn has none: an interrupt, an error, no prompt yet. An older answer is never given for it |
+| is `idle` for a moment, before a message that waited | goes on: `idle` counts after 2 s, and after 10 s without an answer since `createdAt`, because a new or resumed session is idle before its first prompt. The time counts from `statusEnteredAt` |
+| asks a question | `question` with the text and the options |
+| waits for a permission or a trust review | `CONFLICT` with what it asks |
+| is at a startup screen | goes on while it starts; `CONFLICT` with the text of an unknown screen ([lifecycle.md](lifecycle.md#unknown-startup-screens)) |
+| runs a subagent in the background (Claude) | goes on: the end of it starts a turn. When it is not known what runs, as after a `/clear`, the wait returns |
+| runs a shell or a monitor in the background (Claude) | returns, with the count in `background`: a server never ends. The end of a shell can start a turn |
+| crashed or ended | `NOT_FOUND`, `details.reason` is `CRASHED` or `ENDED` |
+| is renamed | goes on with it |
+| works longer than `--timeout-ms` (30 min) | `TIMEOUT` |
+
+A command of the TUI (`/compact`, `/rename`) is no turn, so the answer before it stays the last one.
+`--from-start` and `--cursor` follow the log to the next final answer or question, and see no permission.
+`--from-start` gives the first answer of a new session. It refuses with `CONFLICT` when that answer was old
+already as the wait began: a turn or the result of a call came after it, or the session was resumed.
 
 ### `yaco agent send`, `rename`, `kill`
 
@@ -295,7 +321,7 @@ A dialog that opens between the last look and the key (about 10-25 ms) still get
 State files are kept in sync with runtime status through two mechanisms:
 
 1. **Hooks (real-time)** — provider hooks fire on `UserPromptSubmit` (→processing), `Stop`/`StopFailure` (→idle), `SessionStart` (→idle, guarded). The hook handler (`applyHookEvent`) also drives the `blocked` status via `setStatus`: a `PreToolUse` on a question tool (`QUESTION_TOOLS = {AskUserQuestion, request_user_input}`) → `blocked(question)`, its `PostToolUse`/`PostToolUseFailure` → processing (answer received, cancelled, or failed); `PermissionRequest` → `blocked(question)` when its `tool_name` is a question tool, else `blocked(permission)`; `Notification(permission_prompt)` → `blocked(permission)` **unless already `blocked(question)`**. The last two guards exist because Claude fires `PermissionRequest`+`Notification(permission_prompt)` for `AskUserQuestion` too (the notification has no `tool_name`); both must classify as a question, never downgrade it to permission. `blocked` is cleared by the next processing/idle event, but not while an agent of the session has an open [prompt record](prompts.md#records). A `crashed` state takes no event. The `SessionStart` guard is widened: it clears `starting`/`idle`/`blocked(trust)` → idle but never clobbers the status of a mid-session-active state (`processing` or `blocked(permission|question)`). In such a state it can still change `sessionId`, when the agent process of the session ran the hook itself (`process.ppid` is the `pid` of the state): a Codex thread opened by `/new` names itself at its first prompt, after `agent send` has set `processing`. An agent that runs inside the pane (`codex exec`) has a process of its own and changes nothing. Updates are near-instant.
-2. **Reconcile correction (background)** — the app server runs `yaco agent list --reconcile --all --json` on an adaptive loop: 60s while idle, ~8s while any session is `processing`. When the reconcile pass detects a stale active state file, it writes the correction to disk and GCs confirmed-dead tombstones. This is the **only** place corrections and GC happen — read commands never write.
+2. **Reconcile correction (background)** — the app server runs `yaco agent list --reconcile --all --json` on an adaptive loop: 60s while idle, ~8s while a session is `processing`, `starting`, or `blocked` at an unknown startup screen. When the reconcile pass detects a stale active state file, it writes the correction to disk and GCs confirmed-dead tombstones. Apart from this loop, only `--reconcile`, the waits (an unknown startup screen) and `start` (a dead session with the name that it needs) do this. Default `list` and `status` never write.
 
 Resolution splits into a pure read and a mutating wrapper:
 

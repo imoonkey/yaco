@@ -247,7 +247,7 @@ async function statTasksPath(path: string): Promise<Stats | null> {
   }
 }
 
-async function discoverTaskFiles(tasksPath: string): Promise<string[]> {
+export async function discoverTaskFiles(tasksPath: string): Promise<string[]> {
   const st = await statTasksPath(tasksPath);
   if (!st) return [];
   if (st.isFile()) return [tasksPath];

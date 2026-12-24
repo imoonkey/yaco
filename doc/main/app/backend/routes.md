@@ -99,7 +99,7 @@ All file routes support a `?worktree=<abspath>` query param — when present, `w
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/files/:project` | Root-level file listing (lazy — dirs have `children: []`, gitignored entries marked, colocated-repo dirs flagged `colocated: true`) |
-| GET | `/api/files/:project/search-index` | Flat list of all file paths for Cmd+P search. Uses `git ls-files --cached --others --exclude-standard` (fast, honors `.gitignore`); falls back to recursive walk for non-git projects (10k budget). Also recovers files inside **top-level** symlinked directories — nested symlinked dirs are not indexed (avoids full-tree walk on large monorepos). Symlink walker is loop-safe via per-recursion-path realpath ancestor tracking. **Colocated-repo aware:** also runs `git ls-files` per detected colocated repo (`cwd=<repo>`) and merges with a `<repo>/` prefix (host first, then repos sorted by prefix), one shared `seen` set — so a plan repo kept out of host git via `info/exclude` is still searchable, while the repo's own `.gitignore` still hides its logs/locks. -> See: [colocated repos](#colocated-repos) |
+| GET | `/api/files/:project/search-index` | Flat list of all file paths for Cmd+P search. Uses `git ls-files --cached --others --exclude-standard` (fast, honors `.gitignore`); falls back to recursive walk for non-git projects (at most 100,000 files). Also recovers files inside **top-level** symlinked directories — nested symlinked dirs are not indexed (avoids full-tree walk on large monorepos). Symlink walker is loop-safe via per-recursion-path realpath ancestor tracking. **Colocated-repo aware:** also runs `git ls-files` per detected colocated repo (`cwd=<repo>`) and merges with a `<repo>/` prefix (host first, then repos sorted by prefix), one shared `seen` set — so a plan repo kept out of host git via `info/exclude` is still searchable, while the repo's own `.gitignore` still hides its logs/locks. -> See: [colocated repos](#colocated-repos) |
 | GET | `/api/files/:project/children?dir=...` | One directory's immediate children (lazy expand on demand). Flags colocated-repo dirs the same way at any depth, so `?dir=.yaco` returns `plan` with `colocated: true` |
 | GET | `/api/files/:project/content?path=...` | Read file — returns `{ content, path, revision }`, plus `readOnly: true` when the bytes are not UTF-8 (max 1MB → **413** above; the editor then shows a *too large* notice, HTML still previews via `/raw`) |
 | GET | `/api/files/:project/raw?path=...` | Serve raw file inline, streamed; honours a single `Range: bytes=` (**206**, unsatisfiable → **416**). Max 20MB, except video (uncapped — played by range). MIME map: `.png/.jpg/.jpeg/.gif/.svg/.webp/.ico/.bmp` + `.pdf` + `.mp4/.m4v/.mov/.webm`; everything else → `application/octet-stream`. **`.html` is deliberately not mapped** — octet-stream means `GET /raw?path=…html` can't render attacker HTML on the app origin; the HTML preview fetches it **as text** instead (see [editor-and-preview](../ui/workspace/editor-and-preview.md#large-files-over-the-content-cap)) |
@@ -121,7 +121,7 @@ All git routes support the `?worktree=<abspath>` query param via `withProject` m
 | GET | `/api/git/:project/status` | Git status — returns `{ changes: [{ path, status }], stale: boolean, noRepo?: true, stats? }`; `noRepo` is a project folder that is in no git repository and has none in it. Aggregates the host **plus every colocated repo** (`git status` + `git diff --shortstat` per repo), prefixing a colocated repo's paths with `<repo>/`; deterministic order (host first, repos sorted by prefix), one shared `seen` set. Snapshots key by `<effectivePath>\0<repoPrefix>` (so a worktree never inherits the primary's colocated changes). Partial failure: `stale:true` if any repo's git fails (that repo falls back to its last snapshot); `stats` is summed across repos and omitted while stale |
 | GET | `/api/git/:project/diff?path=...` | Unified diff for a file. Optional `&base=REF&compare=REF` for ref-to-ref diff (host-rooted); without them falls back through: `git diff HEAD` → `git diff --cached HEAD` (staged) → `--no-index /dev/null` (untracked), run in the file's **owning repo** via `colocatedFileRepo` — a colocated logical path (`.yaco/plan/foo.md`, path-boundary so `.yaco/plan2/x` ≠ `.yaco/plan`) diffs against that repo's HEAD (works for deleted files); a host symlink is never followed outside the project (git never runs in an external location) |
 | GET | `/api/git/:project/baseline?path=...` | File's HEAD content for editor-buffer diffing (gutter) — returns `{ content, exists }`. Via `resolveBaseline`: an existing file follows its symlink target's HEAD blob (so the gutter diffs real content, not the link text); a deleted colocated file resolves to its own repo's HEAD; `exists:false` when untracked or the target is outside any repo |
-| GET | `/api/git/:project/compare?base=REF&compare=REF` | File list changed between two refs — returns `{ files: GitChange[] }`. Status letters: M/A/D (renames mapped to M). 400 if base/compare missing, 500 on git error. Host-rooted (cross-ref colocated diff is out of scope) |
+| GET | `/api/git/:project/compare?base=REF&compare=REF` | File list changed between two refs — returns `{ files: GitChange[], stats: { added, deleted } }`. Status letters: M/A/D (renames mapped to M). 400 if base/compare missing, 500 on git error. Host-rooted (cross-ref colocated diff is out of scope) |
 
 #### Colocated repos
 
@@ -131,7 +131,7 @@ A **colocated repo** is a directory that is its own git repo but is deliberately
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/notifications/stream` | SSE transport — events: `attention` (live part of the projected `AttentionSnapshot`), `refresh`, `ui-state:changed`, `chat` (30s heartbeat). No per-item notification event |
+| GET | `/api/notifications/stream` | SSE transport — events: `attention` (live part of the projected `AttentionSnapshot`), `refresh`, `ui-state:changed`, `chat` (30s heartbeat). The stream of a client that does not read ends above 1 MB of unsent data. No per-item notification event |
 | GET | `/api/attention/feed?limit=&before=` | Live attention snapshot + bounded/paginated Recent history. `limit` default 50, max 200, 0 for the live part alone; `recentDone` lists the tasks with a `task_done` on the first Recent page; `before` is the opaque composite cursor; response carries `nextBefore` |
 | POST | `/api/attention/ack` | `{ scope: 'project'\|'session'\|'task', project, key? }` — server-stamped, monotonic-max ack (rejects/clamps a future or lower value). 204 |
 | POST | `/api/attention/clear` | `{ project }` — set the project's monotonic `recentClearedAt`. 204 |
@@ -308,11 +308,9 @@ The **GET reads in process** — `yaco-cli/core/task#readTaskList({repoRoot, wor
 
 Both halves share one error table. A spawned failure arrives as the `{ok:false,error}` envelope and the in-process read returns a `Result` `Err`; either way `code` → HTTP status is `USAGE`/`INVALID` → 400 (with `details` preserved), `NOT_FOUND` → 404, `CONFLICT`/`LOCK` → 409, others → 500, and the message reaches the client verbatim. The spawn timeout is `DEFAULT_TASK_LOCK_TIMEOUT_MS + 5_000` (imported from `yaco-cli/core/task`) so a held lock surfaces as a structured 409 instead of an opaque 500; a `set` with `state: done` gets `YACO_TASK_DONE_TIMEOUT_MS`, because it runs the exit gate. Path resolution (the fixed `.yaco/plan/tasks`) stays owned by the CLI on both paths.
 
-The read moved because it was the app's most expensive route: **181.6 ms → 28.5 ms** median on a 485-task graph, measured end to end against a server running the previous code. -> See: [../../cli/task.md](../../cli/task.md#reading)
-
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/tasks/:project` | In process: `readTaskList({repoRoot: project.path, workset: 'all'})` — **no spawn**. Returns **all worksets** (active, backlog, archive); the workspace filters client-side. Response enriched with `worktreeStatus` for each task that has a `worktree` field (resolved via `getWorktreeStatuses`). Concurrent identical GETs coalesce on `tasksInflight`, keyed by effective project path |
+| GET | `/api/tasks/:project` | In process: `readTaskList({repoRoot: project.path, workset: 'all'})` — **no spawn**. Returns **all worksets** (active, backlog, archive); the workspace filters client-side. Response enriched with `worktreeStatus` for each task that has a `worktree` field (resolved via `getWorktreeStatuses`). `hint` tells how to move the plan of a project with an old layout; the empty task graph shows it. Concurrent identical GETs coalesce on `tasksInflight`, keyed by effective project path |
 | PATCH | `/api/tasks/:project/:taskId` | Partial task update (`yaco task set <id> --data <json> --json`); returns the updated task body |
 | PUT | `/api/tasks/:project/:taskId` | Create task — requires `title`, `description`, `acceptCriteria`. Same `yaco task set` envelope as PATCH |
 | DELETE | `/api/tasks/:project/:taskId` | `yaco task rm <id> --json`; returns `{deleted: true}` |
@@ -341,7 +339,7 @@ The read moved because it was the app's most expensive route: **181.6 ms → 28.
 
 **NDJSON message types:**
 ```
-{"type":"match","file":"src/foo.ts","line":42,"column":8,"matchLength":5,"text":"..."}
+{"type":"match","file":"src/foo.ts","line":42,"matchedText":"foo","text":"..."}
 {"type":"context","file":"src/foo.ts","line":41,"text":"..."}
 {"type":"done","matchCount":127,"fileCount":23,"durationMs":45,"capped":false}
 {"type":"error","message":"..."}
@@ -356,7 +354,7 @@ Backs the markdown-only inline-suggestion editor feature. Non-project-aware in v
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/autocomplete/status` | Feature availability — returns `{ enabled, model }`. `enabled` is false when `GROQ_API_KEY` is unset; the client gates requests on it (60s backoff). |
-| POST | `/api/autocomplete/complete` | Markdown continuation. Body `{ prefix, suffix, filePath? }` → returns `{ prediction }` (single-line insert string, possibly empty). |
+| POST | `/api/autocomplete/complete` | Markdown continuation. Body `{ prefix, suffix, filePath? }` → returns `{ prediction }` (at most two lines to insert, possibly empty). |
 
 **`POST /api/autocomplete/complete`**
 
@@ -374,8 +372,8 @@ Guards: body capped at 32 KB (413), JSON-validated (400), `prefix`/`suffix` must
 | Invalid JSON | 400 | Invalid JSON. |
 | `prefix`/`suffix` not strings | 400 | prefix and suffix must be strings. |
 | Invalid `filePath` | 400 | filePath must be a safe relative path. |
-| Upstream rate limit | 429 | Rate limit reached. Try again shortly. |
-| Upstream failure | 502 | Completion failed. Try again. |
+
+When all models fail, the answer is 200 with an empty `prediction`.
 
 Config: `GROQ_API_KEY` + optional `AUTOCOMPLETE_MODELS` (comma-separated) / `AUTOCOMPLETE_MODEL` in `server/.env`. Business logic: [libs.md § autocomplete.ts](libs.md). Behavior spec: [../ui/workspace/editor-and-preview.md](../ui/workspace/editor-and-preview.md#inline-suggestions).
 
@@ -399,6 +397,7 @@ Config: `GROQ_API_KEY` + optional `AUTOCOMPLETE_MODELS` (comma-separated) / `AUT
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/health` | Returns `{ ok: true }` |
+| GET | `/api/version` | `{ notice }`: a sentence when the running app is not of the same release as the installed `yaco-app` or `yaco`, else `null`. It compares the `package.json` files on this computer, without a process or a network request. The page shows it as a toast (`ui/src/hooks/useVersionNotice.ts`) |
 
 ### WeChat
 
@@ -409,8 +408,8 @@ Gated by the `wechat` switch in `${YACO_HOME:-~/.yaco}/channels/enabled.json` (s
 | GET | `/api/wechat/status` | Returns `{ enabled, initialized, loggedIn, auth: { mode, whitelist, tofuBound }, login: { phase, qrAscii?, accountId?, error? } }`. Phase ∈ `idle`, `awaiting-qr`, `awaiting-scan`, `logged-in`, `failed`. |
 | POST | `/api/wechat/enabled` | Body `{enabled}`. Persists the switch, then boots or shuts down the SDK connection. Off keeps credentials, so switching back on needs no QR; dropping the account is `/logout`. Off also **cancels any in-flight login** rather than refusing — see below. |
 | POST | `/api/wechat/login` | Starts SDK QR-code login in the background (idempotent — concurrent calls reuse the in-flight flow). Returns the current `LoginState`. 400 when the channel is off. |
-| POST | `/api/wechat/login/reset` | Resets the login state to `idle` (no-op if a login is in flight). |
-| POST | `/api/wechat/logout` | Shuts the bot down + calls SDK logout(). 409 if a login flow is active. |
+| POST | `/api/wechat/login/reset` | Drops a login that runs and sets the state to `idle`. Does not log out. |
+| POST | `/api/wechat/logout` | Drops a login that runs, stops the bot and deletes the account credentials. |
 
 ### WhatsApp
 

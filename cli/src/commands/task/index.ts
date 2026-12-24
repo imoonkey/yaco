@@ -14,6 +14,7 @@
  *  (`<repo>/.yaco/plan/tasks`).
  */
 
+import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
 import { isState, STATES, type State, type TaskWorksetFilter } from "../../lib/core/task/index.ts";
@@ -236,9 +237,6 @@ export async function handleTask(
       return runList({ json, repo, workset, state });
     }
     default:
-      throw new CliError(
-        ErrCode.USAGE,
-        `unknown subcommand: task ${sub}. Run \`yaco task --help\`.`,
-      );
+      throw unknownSubcommand("task", sub, HELP);
   }
 }

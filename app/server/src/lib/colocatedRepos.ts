@@ -28,7 +28,8 @@ import { readdir, realpath, stat } from 'fs/promises'
 import { join } from 'path'
 import { PLAN_DIR } from 'yaco-cli/core/paths'
 import { getProjectGitignore } from './gitignore'
-import { GIT_MAX_BUFFER, gitReadEnv } from './constants'
+import { GIT_MAX_BUFFER } from './constants'
+import { gitReadOptions } from './gitReadOptions'
 
 const exec = promisify(execFile)
 
@@ -109,8 +110,7 @@ async function isRepoDir(projectPath: string, projectReal: string | null, rel: s
 async function trackedPaths(projectPath: string): Promise<string[]> {
   try {
     const { stdout } = await exec('git', ['ls-files', '-z'], {
-      cwd: projectPath,
-      env: gitReadEnv(),
+      ...gitReadOptions(projectPath),
       maxBuffer: GIT_MAX_BUFFER,
     })
     return stdout.split('\0').filter(Boolean)

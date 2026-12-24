@@ -10,6 +10,7 @@
  *    status   read coordination state (non-blocking, for the orchestrator)
  */
 
+import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
 import { runHandoff, runInit, runStatus, tokenize } from "./verbs.ts";
@@ -56,9 +57,6 @@ export async function handleAlign(
       await runWait(args);
       throw new CliError(ErrCode.INTERNAL, "runWait returned unexpectedly");
     default:
-      throw new CliError(
-        ErrCode.USAGE,
-        `unknown subcommand: align ${sub}. Run \`yaco align --help\`.`,
-      );
+      throw unknownSubcommand("align", sub, HELP);
   }
 }

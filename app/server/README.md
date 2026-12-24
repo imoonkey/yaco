@@ -48,7 +48,8 @@ yaco-app
 
 Open <http://localhost:3001> and add your repo as a project. The server listens
 on all interfaces, so the same URL works from another machine on your LAN or
-tailnet. A name other than `localhost` or `*.local` gets 403 until it is in
+tailnet. There is no login: whoever reaches the port has a shell on this computer.
+Behind a proxy, set `YACO_LISTEN_ADDRESS=127.0.0.1` (below). A name other than `localhost` or `*.local` gets 403 until it is in
 `YACO_ALLOWED_HOSTNAMES` (below).
 
 ## What you get
@@ -74,12 +75,13 @@ diff views, terminals — plus the parts a plain IDE doesn't have:
 
 ## Configuration
 
-Everything above runs with zero configuration except the AI text helpers.
+At `localhost`, all of this runs with no configuration except the AI text helpers.
 
 | Variable | What it gates |
 |---|---|
 | `GROQ_API_KEY` | Groq voice transcription, transcript auto-formatting, and markdown inline suggestions. Absent, each of those reports itself unavailable. |
 | `WORKFLOW_PORT` | HTTP + WebSocket port. Default `3001`. |
+| `YACO_LISTEN_ADDRESS` | The one IP address to listen on. Default: all interfaces. Set `127.0.0.1` when only this computer or a proxy on it (`tailscale serve`, nginx, Caddy) opens the app. |
 | `YACO_HOME` | Runtime state root — projects, sessions, UI state. Default `~/.yaco`. |
 | `YACO_ALLOWED_HOSTNAMES` | Extra hostnames that the server answers to and whose pages it trusts, comma-separated. A leading dot covers subdomains (`.example.ts.net`). Loopback, `.local`, and private IPv4 are already trusted. |
 | `WORKFLOW_CORS_ORIGINS` | Comma-separated exact origins. When set it replaces the allowlist of origins entirely. |
@@ -88,7 +90,8 @@ Everything above runs with zero configuration except the AI text helpers.
 Voice transcription needs either a signed-in Codex CLI or `GROQ_API_KEY`;
 formatting and inline suggestions need `GROQ_API_KEY`. Model selection has its
 own overrides — `GROQ_TRANSCRIPTION_MODEL`, `VOICE_FORMATTER_MODELS`,
-`AUTOCOMPLETE_MODELS`, `VOICE_TTS_VOICE` — all optional.
+`AUTOCOMPLETE_MODELS`, `VOICE_TTS_VOICE` — all optional. `YACO_PATH` names the `yaco`
+that the app runs, in place of the first one on `PATH`.
 
 Set these in the server's environment, or in a `.env` file in the directory you
 start `yaco-app` from.

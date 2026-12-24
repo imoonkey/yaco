@@ -55,17 +55,16 @@ An editor tab's body is always in exactly one of these states:
 
 ### FilePreview
 
-- Markdown file displayed in read-only rendered preview
-- Only available for `.md` files
+- Read-only rendered preview of a Markdown, HTML, CSV or TSV file
 - Renders from in-memory draft (same content as editor)
-- Triggered by: `Cmd+Shift+V` or Preview button while in FileEdit on a `.md` file
+- Triggered by: the Preview button, or `Cmd+Shift+V`, which goes from edit to split, then preview, then edit
 
 ### Diff
 
 - Unified diff view for a git-changed file (read-only)
 - Green additions, red deletions, blue hunk headers
 - Triggered by: clicking a file in the Changes panel; double-click pins the diff tab
-- Per-path cache: switching between diff tabs does not re-fetch
+- Each diff tab fetches its diff when it is shown. A git refresh keeps the shown diff until the answer comes
 
 ## Layout Surface States
 
@@ -101,7 +100,7 @@ Pointer drags edit the tree through two reducer actions, each a pure transform r
 
 ### Kind-Affinity Open Routing
 
-The persisted `panelState.separateKinds` flag (off by default, toggled via **Separate editors and terminals** in the group tab-bar menu) routes type-global opens. `resolveOpenTarget(kind, state)`: with the flag off, every open lands in the resolved target group; with it on, an open lands in the focused group when its active-tab kind matches (or it is empty), else seeks the most-recent OTHER group of that kind (via the kind's MRU), else asks for a NEW center split. New splits use the center edge nearest the `sessions` dock for terminal groups and the opposite edge for editor groups; if `sessions` is not on either side, the fallback edge is right. Routing runs in the reducer (`OPEN_ROUTED_*`); kind is derived from the live active tab, never stored.
+The persisted `panelState.separateKinds` flag (off by default, toggled via **Separate editors and terminals** in the group tab-bar menu) routes type-global opens. `resolveOpenTarget(kind, state)`: with the flag off, every open lands in the resolved target group; with it on, an open lands in the focused group when its active-tab kind matches (or it is empty), else seeks the most-recent OTHER group of that kind (via the kind's MRU), else the first center group if it is empty, else asks for a NEW center split. A group that shows Tasks takes both kinds. New splits use the center edge nearest the `sessions` dock for terminal groups and the opposite edge for editor groups; if `sessions` is not on either side, the fallback edge is right. Routing runs in the reducer (`OPEN_ROUTED_*`); kind is derived from the live active tab, never stored.
 
 ### Focus / Active-Instance Model
 
@@ -127,13 +126,12 @@ Single-pane showing the terminal for the active terminal instance, even when tha
 | Empty | Open file from search | FileEdit |
 | Empty | Click change row | Diff |
 | FileEdit | Click different file in explorer | FileEdit (new tab) |
-| FileEdit | `Cmd+Shift+V` on .md file | FilePreview |
+| FileEdit | `Cmd+Shift+V` on a previewable file | Split, then FilePreview |
 | FileEdit | Click change row | Diff |
 | FileEdit | Close last tab (`Cmd+W`) | Empty |
 | FilePreview | `Cmd+Shift+V` | FileEdit |
-| FilePreview | Click in preview | FileEdit (at clicked line) |
+| FilePreview | Double-click in a Markdown preview | FileEdit (at that line) |
 | FilePreview | Close tab | Empty (if last) or FileEdit (if other tabs) |
-| Diff | Click same change row again | FileEdit (raw file) |
 | Diff | Click different change row | Diff (new tab) |
 | Diff | Close tab | Empty (if last) or previous state |
 | Mobile: Files | Select file | Mobile: Editor |

@@ -76,13 +76,11 @@ dependencies. **The third-party tree is shared; the workspace links must not be.
 npm writes the workspace self-links inside `node_modules` **relative**
 (`yaco-cli -> ../cli`), and a relative symlink resolves against its *physical*
 location. So `ln -s <main>/node_modules <worktree>/node_modules` — the obvious
-share, and what this repo did until 2026-08-11 — makes every workspace import in
+share — makes every workspace import in
 that worktree resolve to the **main checkout's source, on a different branch**.
 Nothing in a test run reveals it. The suite goes green against code the branch does
 not contain, a CLI change made on the branch is invisible to the branch's own
 `app/server` tests, and an `app/server` change is validated against a stale CLI.
-That is a false-green generator in both directions, and it cost three workers in
-the `cli-node-sdk` milestone real time plus one confidently wrong conclusion.
 
 **Do not go back to sharing the tree whole.** The script mirrors it instead: a real
 `node_modules` directory whose entries are links into main's tree, with `.bin` rebuilt
@@ -168,7 +166,7 @@ and `~/.yaco`.
 `gate.sh` derives the check set from the diff, not from which task is in flight —
 the work can't dodge a gate by misclassifying itself. v1 is stateless; `review`/`qa`
 are existence + **freshness** checks — a `.yaco/plan/` artifact whose own `reviewed_sha`
-is an ancestor of HEAD with no code (`review`: `^(src|cli|app)/`) / no `app/ui`
+is an ancestor of HEAD with no code (`review`: `^(src|cli|app|tools)/`) / no `app/ui`
 (`qa`) touched since, so a docs/plan-only tail keeps a review valid while a later
 code commit correctly stales it. A diff that touches only `doc/` and `.yaco/plan/`
 is doc-only (`^(doc|\.yaco/plan)/`). The thin `yaco gate` verb wraps these scripts

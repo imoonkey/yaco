@@ -11,10 +11,10 @@ exports map).
 
 | File | Surface | Notes |
 |------|---------|-------|
-| `yaco-home.ts` | `getYacoHome`, `projectsFile`, `sessionsDir`, `runningDir`, `liveTextDir`, `promptsDir`, `originsDir`, `usageCacheFile`, `uiStateDir`, `shellSessionsDir`, `uploadsDir`, `schedulesFile`, `scheduleRunsDir`, `channelsDir`, `channelScopeDir`, `projectEventsFile`, `webPushFile`, `agentWrapperPath` | Runtime root + canonical helpers |
+| `yaco-home.ts` | `getYacoHome`, `projectsFile`, `sessionsDir`, `runningDir`, `liveTextDir`, `promptsDir`, `originsDir`, `usageCacheFile`, `uiStateDir`, `shellSessionsDir`, `uploadsDir`, `schedulesFile`, `scheduleRunsDir`, `channelsDir`, `channelScopeDir`, `projectEventsFile`, `webPushFile`, `agentWrapperPath` | Runtime root + canonical helpers. `liveTextDir`, `promptsDir` and `usageCacheFile` are not in the barrel; CLI modules import them from this file |
 | `project.ts` | `PLAN_DIR`, `TASKS_DIR`, `WORKTREES_DIR`, `resolveDocsDir(repoRoot)` | The fixed project layout (repo-relative constants) + the doc-folder probe |
 | `project-registry.ts` | `readProjects`, `projectsRegistryPath`, `ensureYacoHome` | The read of `${YACO_HOME}/projects.json`. The writers are in `core/project/registry.ts` |
-| `index.ts` | Re-exports the public surface | Always import through this barrel. Published as `yaco-cli/core/paths`. It has no writer. -> See: [exports.md](exports.md) |
+| `index.ts` | Re-exports the public surface | Import through this barrel. Published as `yaco-cli/core/paths`. It has no writer. -> See: [exports.md](exports.md) |
 
 ## Resolution rules
 
@@ -30,7 +30,7 @@ exports map).
   `plan` and `worktrees` are siblings, so a worktree never sits inside a plan repo. `active`/`archive`/`backlog` are `<plan>/<name>` by convention and have no constant.
 - `resolveDocsDir(repoRoot)` returns the project's `docs/` folder, absolute (created by whichever skill first writes into it). A repo that already keeps a `doc/` **directory** resolves to that instead; a directory symlink counts, a regular file does not.
 - Project identity lives only in `~/.yaco/projects.json`.
-- `agentWrapperPath()` returns `${YACO_HOME}/agent-wrapper.sh`. `yaco install` writes the managed wrapper there. `yaco agent hooks install` / `ensureHooks` refreshes it from `cli/scripts/agent-wrapper.sh` when a source checkout is discoverable, but a compiled `yaco` launched from another project cwd can reuse the installed wrapper without source access.
+- `agentWrapperPath()` returns `${YACO_HOME}/agent-wrapper.sh`. `yaco install` and each `yaco agent start` write it from `scripts/agent-wrapper.sh` of the installed package. A package without that file is an `INTERNAL` error.
 - `readProjects()` returns `[]` for a missing registry and normalizes on-disk
   `{id, path}` records to `{name, path}`.
 - **Each change of the registry holds a lock** (`core/project/registry.ts`,
@@ -48,15 +48,13 @@ exports map).
 
 ## Loader neutrality
 
-This module is loaded three ways from the same `.ts` source: by the CLI under
-Node's type stripping, and by `app/server` under `tsx` and `vitest`. To keep
-parity:
+The CLI has this module in its bundle. `app/server` loads the `.ts` source from a
+checkout (`development` condition) and the emitted `dist` files from an installed
+package. To keep parity:
 
 - Use only `node:os`, `node:path`, `node:fs` (sync APIs are fine).
 - No top-level await, no async I/O for path resolution — a loader that only
   strips types cannot rewrite either away.
-- The exports map in `cli/package.json` points at the `.ts` source; nothing here
-  goes through a build step.
 
 ## CLI surface (`yaco paths`)
 
@@ -73,7 +71,7 @@ yaco project current [--json]                     # cwd → owning registered pr
   - `--repo` with no value → `USAGE` (exit 2).
   - It follows the dispatcher's `--json` envelope: `{ok:false, error:{code, message}}` on stderr, stdout empty.
 - `yaco project list --json` returns `{projects, projectsFile}`. `add` returns
-  `{project, projectsFile}` and `remove` returns `{removed:true, project,
+  `{project, projectsFile, plan}` (`plan` is null when it made no plan repo), `remove` returns `{removed:true, project,
   projectsFile}` on success, `reorder <name>...` returns `{projects}`, and all use the shared registry validation
   above for `INVALID`, `CONFLICT`, and `NOT_FOUND` failures.
 - `yaco project current` resolves the cwd back to its owning registered project

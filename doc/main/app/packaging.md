@@ -2,7 +2,7 @@
 
 > How `app/` becomes `yaco-app` on npm: one bundle, the built UI inside it, native dependencies left outside.
 
-Last updated: 2026-08-11 · Code: `app/server/scripts/build.mjs`, `app/server/package.json`, `app/ui/vite.config.ts` · Parent: [README.md](README.md)
+Code: `app/server/scripts/build.mjs`, `app/server/package.json`, `app/ui/vite.config.ts` · Parent: [README.md](README.md)
 
 | Package | Contents | Artifact |
 |---|---|---|
@@ -87,14 +87,35 @@ cleans, builds the UI into `<package-root>/ui`, and bundles the server, so a
 successful `npm pack` has also proved the build. `files` ships `dist`, `ui` and
 `LICENSE` — no sources.
 
-Until `yaco-cli` is on the registry, the two tarballs install together in one
-command; npm satisfies the app's dependency edge from the co-installed CLI.
+1. Set the version in `cli/package.json` and `app/server/package.json`, and the range
+   `"yaco-cli": "^<v>"` in the app (`^0.1.0` does not accept `0.2.0`;
+   `test/manifest.test.ts` checks it). Run `npm install --package-lock-only`, commit, and
+   wait for green CI.
+2. Run `bash scripts/verify.sh`, and the integration test below.
+3. Pack one time from the clean release commit, and publish these files. A publish from the
+   folder builds first, which can take longer than a one-time code is valid.
+   ```bash
+   npm pack --pack-destination <dir> --workspace yaco-cli --workspace yaco-app
+   ```
+4. Try them: install both in one command, so that npm takes the CLI beside the app.
+   ```bash
+   npm install --global --prefix <empty dir> <dir>/yaco-cli-<v>.tgz <dir>/yaco-app-<v>.tgz
+   ```
+5. Publish the CLI first, because the app depends on it.
+   ```bash
+   npm publish <dir>/yaco-cli-<v>.tgz --otp <code>
+   npm publish <dir>/yaco-app-<v>.tgz --otp <code>
+   ```
+6. Compare `npm view <package>@<v> dist.shasum` with `sha1sum` of each file.
+7. Install both from the registry with an empty prefix and `HOME`. `yaco install` must end
+   with exit 0, and `/api/health` of `yaco-app` with `{"ok":true}`. Only this shows that the
+   app finds its CLI in the registry.
+8. Tag the release commit (`git tag -a v<v>`), push the tag, and make the GitHub release.
+9. For a security fix, publish the advisory on GitHub (Security, Advisories) after the
+   packages, and run `npm deprecate <package>@"<<v>" "<reason>"` for the old versions.
 
-```bash
-npm pack --workspace yaco-cli --workspace yaco-app
-npm install --global yaco-cli-<v>.tgz yaco-app-<v>.tgz
-yaco-app                       # serves the UI + API on WORKFLOW_PORT (default 3001)
-```
+A version number cannot be used again: a bad release gets `npm deprecate` and a new patch
+version.
 
 `cd app/server && npm run test:integration` is that whole sequence as a test: it
 packs, installs into a clean prefix under an isolated HOME, and fetches the UI

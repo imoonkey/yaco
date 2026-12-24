@@ -1,17 +1,22 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { runGit } from "../../src/lib/core/worktree/git.ts";
+import { oldGitDir } from "../helpers/old-git.ts";
 
-const root = mkdtempSync(join(tmpdir(), "yaco-git-layout-"));
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+const PATH = process.env["PATH"];
+let root: string;
+beforeEach(() => { root = mkdtempSync(join(tmpdir(), "yaco-git-layout-")); });
+afterEach(() => {
+  process.env["PATH"] = PATH;
+  rmSync(root, { recursive: true, force: true });
+});
 
-it("runs no program that a folder in the layout of a git directory names", () => {
-  execFileSync("git", ["init", "-q"], { cwd: root });
-  const folder = join(root, "docs");
+/** A folder in the layout of a git directory, whose config names a program. */
+function plant(folder: string): void {
   for (const dir of ["objects", "refs/heads"]) mkdirSync(join(folder, dir), { recursive: true });
   writeFileSync(join(folder, "HEAD"), "ref: refs/heads/main\n");
   writeFileSync(join(folder, "program.sh"), `#!/bin/sh\ntouch '${join(root, "ran")}'\n`, { mode: 0o755 });
@@ -21,8 +26,81 @@ bare = false
 worktree = .
 fsmonitor = ${join(folder, "program.sh")}
 `);
+}
 
-  runGit(["ls-files", "--error-unmatch", "--", "x"], folder);
-  runGit(["status", "--porcelain"], folder);
-  expect(existsSync(join(root, "ran"))).toBe(false);
+describe.each(["this git", "a git before 2.38"])("%s", (version) => {
+  beforeEach(() => {
+    if (version !== "this git") process.env["PATH"] = `${oldGitDir(root)}:${PATH}`;
+  });
+
+  it("runs no program that a folder in the layout of a git directory names", () => {
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    const folder = join(root, "docs");
+    plant(folder);
+    mkdirSync(join(folder, "sub"));
+    symlinkSync(join(folder, "sub"), join(root, "link"));
+
+    for (const cwd of [folder, join(folder, "sub"), join(root, "link")]) {
+      expect(runGit(["ls-files", "--error-unmatch", "--", "x"], cwd).status).not.toBe(0);
+      expect(runGit(["status", "--porcelain"], cwd).status).not.toBe(0);
+    }
+    expect(existsSync(join(root, "ran"))).toBe(false);
+  });
+
+  it("does not take a folder whose objects are elsewhere, or whose HEAD is a link, for a repository", () => {
+    const shared = join(root, "shared");
+    plant(shared);
+    rmSync(join(shared, "HEAD"));
+    symlinkSync("refs/heads/main", join(shared, "HEAD"));
+    const folder = join(root, "docs");
+    mkdirSync(folder);
+    writeFileSync(join(folder, "HEAD"), "ref: refs/heads/main\n");
+    writeFileSync(join(folder, "commondir"), "../shared\n");
+
+    for (const cwd of [shared, folder]) expect(runGit(["status", "--porcelain"], cwd).status).not.toBe(0);
+    expect(existsSync(join(root, "ran"))).toBe(false);
+  });
+
+  it("works in the git directory of a submodule and of a repository", () => {
+    const lib = join(root, "lib");
+    const app = join(root, "app");
+    for (const repo of [lib, app]) execFileSync("git", ["init", "-q", repo]);
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "one"], { cwd: lib });
+    execFileSync("git", ["-c", "protocol.file.allow=always", "submodule", "--quiet", "add", lib, "sub"], { cwd: app });
+
+    for (const cwd of [join(app, ".git/modules/sub"), join(app, ".git")]) {
+      expect(runGit(["rev-parse", "--git-path", "info/exclude"], cwd).status).toBe(0);
+    }
+
+    // The files of a worktree of the submodule are below `.git`, but they come from the repository.
+    const module = join(app, ".git/modules/sub");
+    const tree = join(module, ".yaco/worktrees/task");
+    execFileSync("git", ["worktree", "add", "-q", "-b", "task", tree], { cwd: module, stdio: "pipe" });
+    plant(join(tree, "docs"));
+    expect(runGit(["status", "--porcelain"], tree).status).toBe(0);
+    expect(runGit(["status", "--porcelain"], join(tree, "docs")).status).toBe(128);
+    expect(existsSync(join(root, "ran"))).toBe(false);
+  });
+
+  it("answers as git does when a .git above cannot be read", () => {
+    const project = join(root, "project");
+    mkdirSync(project);
+    symlinkSync(".git", join(root, ".git"));
+    expect(runGit(["rev-parse", "--show-toplevel"], project)).toMatchObject({ status: 128, stderr: expect.stringContaining("fatal") });
+  });
+
+  it("works in a repository, below it, and in a worktree inside a bare repository", () => {
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, stdio: "pipe" });
+    const repo = join(root, "repo");
+    mkdirSync(join(repo, "sub"), { recursive: true });
+    git(repo, "init", "-q");
+    git(repo, "commit", "-q", "--allow-empty", "-m", "one");
+    git(root, "clone", "-q", "--bare", repo, "bare.git");
+    git(join(root, "bare.git"), "worktree", "add", "-q", "-b", "task", "tree");
+
+    for (const cwd of [repo, join(repo, "sub"), join(root, "bare.git", "tree")]) {
+      expect(runGit(["status", "--porcelain"], cwd)).toMatchObject({ status: 0, stdout: "" });
+    }
+  });
 });

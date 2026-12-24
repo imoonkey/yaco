@@ -50,7 +50,7 @@ src/
     model.ts                           # SessionState, RuntimeSessionState, HookEvent, PENDING_SESSION_ID, name helpers, ANSI strip
     projection.ts                      # pure state→AgentSessionRow projection (project/projectPath resolve, lineage passthrough)
     index.ts                           # yaco-cli/core/agent barrel — projection, provider catalog, project history (reconcile stays CLI-only)
-    providers/                         # typed TuiProvider registry (index, types, claude, codex; idle/hooks/history/output/project-move capabilities)
+    providers/                         # typed TuiProvider registry (index, types, claude, codex; idle/hooks/output/project-move capabilities; the read registries)
     session-state.ts                   # state file CRUD; YACO_AGENT_SESSIONS_DIR / sessionsDir() resolver
     session-id.ts                      # Claude PID scan; Codex rollout (primary) + DB (fallback)
     whoami.ts                          # current-agent identity resolver (tmux pane, session env, ancestor pid)
@@ -62,8 +62,7 @@ scripts/
   agent-wrapper.sh                     # sole shell artifact — installed verbatim to ${YACO_HOME}/agent-wrapper.sh
 ```
 
-The `multmux` standalone entry (old `src/index.ts`) was retired — `yaco agent`
-is now the canonical surface. Top-level provider shortcuts
+`yaco agent` is the canonical surface. Top-level provider shortcuts
 (`yaco claude/codex [args...]`) delegate to `yaco agent start <provider>`;
 mid-layer `yaco agent claude ...` is rejected with USAGE (canonical is
 `yaco agent start <provider>`).
@@ -73,10 +72,10 @@ mid-layer `yaco agent claude ...` is rejected with USAGE (canonical is
 ### Session Lifecycle
 
 1. `start` creates a tmux session named:
-   - handle = tmux session name directly (default `<provider>-<adj>-<adj>-<noun>-<6hex>`, or explicit `--name`)
+   - handle = tmux session name directly (default `<provider>-<adj>-<adj>-<noun>-<6hex>`, or `--name`, with `-2`, `-3`, … when a session has that name)
 2. Provider CLI launches immediately inside the detached tmux session (`claude`, `codex`)
-3. Managed sessions apply tmux runtime options (`status off`, `focus-events on`, `allow-passthrough on`) and append RGB terminal features
-4. `waitForReady()` is **hook-first**: it polls the state file and returns immediately when status reaches `idle` or `processing` (whichever the hook writes first). The pane is only inspected as a fallback — to auto-accept the trust dialog, to handle Codex's "Hooks need review" re-trust prompt when the hook command changes, and to detect a stable idle prompt for hook-less or hook-broken sessions. Startup interstitials are one-shot per start, but for those with a `retryMs` ([lifecycle.md](lifecycle.md#startup-trust-gating-codex-hooks-review)), and adapters can suppress a matched dialog when a later provider prompt appears after it in the captured pane, preventing stale scrollback from sending review/trust keys into a live composer. On success, `start()` syncs the latest state file: only `starting→idle` transitions are applied; a hook-written `processing` is never downgraded. PID and sessionId are persisted (`resolved` > `pending` > `empty`) so status does not depend on hook timing. If the session dies during bootstrap, `start()` throws instead of returning phantom state.
+3. Managed sessions apply tmux runtime options (`status off`, `focus-events on`, `allow-passthrough on`, `window-size latest`, `mouse on`) and append RGB terminal features
+4. `waitForReady()` is **hook-first**: it polls the state file and returns immediately when the status is no longer `starting`. The pane is only inspected as a fallback — to auto-accept the trust dialog, to handle Codex's "Hooks need review" re-trust prompt when the hook command changes, and to detect a stable idle prompt for hook-less or hook-broken sessions. Startup interstitials are one-shot per start, but for those with a `retryMs` ([lifecycle.md](lifecycle.md#startup-trust-gating-codex-hooks-review)), and adapters can suppress a matched dialog when a later provider prompt appears after it in the captured pane, preventing stale scrollback from sending review/trust keys into a live composer. On success, `start()` syncs the latest state file: only `starting→idle` transitions are applied; a hook-written `processing` is never downgraded. PID and sessionId are persisted (`resolved` > `pending` > `empty`) so status does not depend on hook timing. If the session dies during bootstrap, `start()` throws instead of returning phantom state.
 5. For Codex starts, the agent runtime syncs the provider title by enqueueing `/rename <handle>` after bootstrap readiness. Readiness still handles trust/hooks-review prompts and may be `processing`; title sync is best-effort and does not wait for the turn to end. `start` then waits until the composer stays empty for 1 s and answers a startup dialog that opens meanwhile: Codex draws its composer before it can run input, holds an early Enter ("Waiting for startup"), and appends later text to the held line. So a `send` directly after `start` is its own turn. Slash commands are still sent only when the rendered input prompt is empty; busy composer states queue a detached helper that waits for the prompt to clear before submitting. Both fresh starts and resume+name follow the same `/rename` path.
 6. `yaco agent wait` (and the `start --wait` / `send --wait` wrappers) follows the provider JSONL log to the final-answer line to know when the agent is done
 7. `kill` uses three-state liveness (`checkSessionAlive`): kills live sessions, cleans up dead state, and refuses on uncertainty (preserves state file). `kill --all` kills the sessions at or below the current folder. It goes on after one that it cannot kill (uncertain, busy or replaced), then fails with `CONFLICT`; `error.details` is `{killed, notKilled: [{handle, error}]}`.
@@ -87,7 +86,7 @@ mid-layer `yaco agent claude ...` is rejected with USAGE (canonical is
 
 **Send optimistic hint:** `send()` writes `status=processing` to the state file before `sendKeys`, so `agent list` / `status` don't show a stale pre-send idle buffer. The hook remains authority and will overwrite. On sendKeys failure, the hint is reverted only if the session is still alive and the state file hasn't been replaced.
 
-**Input delivery:** `sendKeys()` loads message text into a tmux buffer, pastes it with bracketed paste (`paste-buffer -p`), then immediately sends a real `Enter` key. Text newlines stay part of the message; submission is always the final `Enter`. This avoids Codex slash-command autocomplete consuming partial input before the submit key arrives.
+**Input delivery:** `sendKeys()` pastes the text in parts of at most one line and 500 characters (bracketed paste, `paste-buffer -p`), because Claude folds a larger paste into a block. Then it sends a real `Enter`. The caller can check the screen before each paste and before the Enter. Text newlines stay part of the message; submission is always the final `Enter`. This avoids Codex slash-command autocomplete consuming partial input before the submit key arrives.
 
 **Internal slash commands:** provider-title sync (`/rename <handle>`) uses
 `sendKeysWhenInputEmpty()` in `guarded-input.ts`. If the input box is open and empty,
@@ -99,7 +98,7 @@ helper, so the caller can return while the command waits for a safe prompt.
 
 ### Status Detection
 
-Three-layer approach, in priority order. All read paths (`status` text/JSON, `agent list`) use the shared `reconcile(handle)` function in `commands/agent/status.ts` as the single source of truth:
+Three-layer approach, in priority order. All read paths (`status`, `agent list`) use the pure `resolveSession(handle)` in `commands/agent/status.ts`; only `--reconcile` uses `reconcileSession`, which writes.
 
 1. **Hook-based (primary)**: Claude Code (12 events, and `MessageDisplay` for the [live text](state-contract.md#live-text)) and Codex (8 events) fire lifecycle hooks (SessionStart, UserPromptSubmit, Stop/StopFailure, PreToolUse/PostToolUse/PostToolUseFailure, PermissionRequest, Notification, PreCompact/PostCompact, SessionEnd — provider availability varies, see [providers.md](providers.md#hook-availability)). Provider configs point at `<absolute-yaco-executable> agent hook-event <EventName>`. The handler reads the event JSON from stdin, identifies the session via `resolveWhoamiMatch` (owner of the payload `session_id` → own pane `$TMUX_PANE` → provider session-id env → ancestor PIDs, and only ever a handle that owns a live state file; no match → the event is dropped; under a shared Codex app-server only the payload id counts), then runs `runHookEventForSession`, which applies `applyHookEvent` to compute the next state and writes via the same atomic temp-file-rename writer. Identity must come from the payload or the calling process rather than from ambient tmux state: those configs are installed **globally**, so this entry point runs for every provider process on the machine, and an untargeted `tmux display-message -p '#{session_name}'` answers even outside tmux — with the server's most-recently-active session, which applies a foreign process's event to an unrelated live agent. -> See: [state-contract.md](state-contract.md#yaco-agent-hook-event-eventname) **Note:** Codex lacks `SessionEnd` and `StopFailure` hooks — see exit-trap wrapper below. **Context reset safety:** `SessionEnd` sets status to `idle` (not delete), because Claude fires `SessionEnd` → `SessionStart` on context window resets while the process is still alive. Actual file deletion happens only via the wrapper EXIT trap.
 
@@ -107,9 +106,9 @@ Three-layer approach, in priority order. All read paths (`status` text/JSON, `ag
 
 2. **Screen-scrape fallback**: Regex pattern matching on the live tail of terminal output (`isIdle`, `BUSY_PATTERNS` in `providers/idle.ts`). Used when hooks aren't installed (third-party providers, broken hook script) or to auto-accept trust/review startup dialogs. Interstitial matching is guarded against historical scrollback: a provider prompt that appears after the matched dialog text means the dialog has already cleared. The busy-pattern check uses a tighter ~12-line window so transient MCP-boot messages (`esc to interrupt`) that scroll into history do not mask a settled idle prompt. Each adapter's `detection` declares `idlePatterns` (prompt regexes); the busy patterns are common to all providers. The Claude prompt regex `/^❯\s/m` accepts both U+0020 and U+00A0 (NBSP) after `❯`.
 
-3. **Staleness fallback**: If the state file says `processing` but its mtime is > 30 minutes old, distrust it and fall through to capture-based detection.
+3. **Staleness fallback**: A `processing` or `blocked` state whose file is older than 15 s, or a `starting` one older than 5 min, is checked again: `processing` in the transcript, then on the screen; `blocked` on the screen.
 
-4. **Orphan GC**: `status` (list mode) reconciles state files against live tmux sessions using `checkSessionAlive()`, which returns three-state results: `true` (alive), `false` (confirmed dead), `null` (uncertain — timeout, signal, tmux server busy). GC only deletes on confirmed death (`false`); uncertain results are skipped to prevent false deletion when tmux is under load (e.g., 40+ sessions). Handles post-reboot cleanup.
+4. **Orphan GC**: only `list --reconcile` and `status --reconcile` delete state files. A session is dead when `checkSessionAlive()` gives `false` and its recorded PID does not run. `null` (a timeout, a busy tmux server) deletes nothing, and a `crashed` state stays.
 
 -> See: [src/lib/core/agent/session-state.ts](../../../cli/src/lib/core/agent/session-state.ts), [src/lib/core/agent/hook-event.ts](../../../cli/src/lib/core/agent/hook-event.ts), [src/lib/core/agent/lifecycle.ts](../../../cli/src/lib/core/agent/lifecycle.ts), [src/lib/core/agent/tmux.ts](../../../cli/src/lib/core/agent/tmux.ts)
 
@@ -125,12 +124,12 @@ Transitions:
   [yaco agent start]   → starting
   [waitForReady: hook says idle/processing] → adopt hook status (primary path)
   [waitForReady: screen idle, hook silent]  → idle (fallback)
-  SessionStart         → idle        (guard: skip if already processing)
+  SessionStart         → idle        (not from processing or blocked(permission|question); there it can only change `sessionId`)
   UserPromptSubmit     → processing  (from starting or idle)
-  PreToolUse / PostToolUse → processing
+  PreToolUse / PostToolUse → processing  (PreToolUse of a question tool → blocked(question))
   PreCompact / PostCompact → no change (a compaction between turns has no Stop after it)
-  Notification (idle_prompt | permission_prompt) → idle
-  PermissionRequest    → idle        (waiting for user approval)
+  Notification         → idle (idle_prompt), or blocked(permission) (permission_prompt, unless blocked(question))
+  PermissionRequest    → blocked(permission), or blocked(question) for a question tool
   [yaco agent send]    → processing  (optimistic hint; hook overwrites)
   Stop / StopFailure   → idle        (after 120ms debounce; dropped if state mutated during the pause)
   SessionEnd           → idle        (context reset safe — process may still be alive)
@@ -195,28 +194,26 @@ remains as the focused command for re-installing hooks only.
 | Claude | `~/.claude/sessions/<pid>.json` | Direct PID filename match, then fallback scan |
 | Codex | `~/.codex/sessions/` rollout files (primary), `~/.codex/state_5.sqlite` threads table (fallback) | Rollout birthtime ms-match → DB `SELECT id FROM threads WHERE cwd = ? AND created_at > ? AND created_at < ? ORDER BY created_at ASC, id ASC LIMIT 1` |
 
-**Claude resolution:** PID-based. The state file `pid` field stores the agent CLI PID (not the tmux pane PID). `getAgentPid()` in `tmux.ts` searches the live descendant tree under `#{pane_pid}` and prefers the expected provider command (`claude` / `codex`) instead of assuming a fixed 1-2 level shape. `status --json` repairs stale PIDs on read.
+**Claude resolution:** PID-based. The state file `pid` field stores the agent CLI PID (not the tmux pane PID). `getAgentPid()` in `tmux.ts` searches the live descendant tree under `#{pane_pid}` and prefers the expected provider command (`claude` / `codex`) instead of assuming a fixed 1-2 level shape. `status` corrects a stale PID in its answer; only `--reconcile` writes it.
 
 **Codex resolution:** Two-tier, no PID. Codex decoupled thread identity from OS processes — the `threads` table has no PID column. Primary: rollout file scan (`~/.codex/sessions/YYYY/MM/DD/`) matches by birthtime (ms precision, ±1s skew / 60s delay window). Fallback: SQLite `threads` table query by CWD + bounded time window (`[sessionStart - 1s, sessionStart + 60s]`, `ASC` to pick earliest match). Rollout scan is preferred because ms-precision birthtimes reliably distinguish concurrent same-CWD sessions; the DB's epoch-second `created_at` cannot. Both selections are total: equal-delay rollouts resolve to the smallest rollout path, equal-`created_at` threads to the smallest `id`. -> See: [Read Ordering](#read-ordering).
 
 **Timing:** Claude session files exist at CLI boot. Unnamed empty Codex starts can legitimately stay `"pending:awaiting-first-prompt"` until a real prompt creates a thread. Named empty Codex starts may resolve earlier because `/rename` itself submits input, but that timing is not guaranteed. Resume sessions skip polling entirely — the sessionId is known upfront from the `--resume` flag.
 
-**Race avoidance:** `session-state.ts` writes state atomically via temp-file + rename. `start()` syncs the latest state file after readiness instead of trusting hook order, and `status --json` repairs PID/sessionId drift on read without persisting undocumented fields. The wrapper EXIT trap compares `createdAt` before deleting so older exits cannot wipe a newer recycled handle. Codex rollout scan only accepts files created within [sessionStart - 1s, sessionStart + 60s], preventing stale thread reuse. Codex DB fallback uses the same bounded window with `ASC` ordering to pick the earliest match — concurrent same-CWD sessions each claim their own thread as long as they start >1s apart.
+**Race avoidance:** `session-state.ts` writes state atomically via temp-file + rename. `start()` syncs the latest state file after readiness instead of trusting hook order, and `status` corrects PID/sessionId drift in its answer; only `--reconcile` writes it. The wrapper EXIT trap compares `createdAt` before deleting so older exits cannot wipe a newer recycled handle. Codex rollout scan only accepts files created within [sessionStart - 1s, sessionStart + 60s], preventing stale thread reuse. Codex DB fallback uses the same bounded window with `ASC` ordering to pick the earliest match — concurrent same-CWD sessions each claim their own thread as long as they start >1s apart.
 
 ### Read Ordering
 
 Every read path that enumerates a directory or resolves a tie returns a **total,
-name-derived order**. A raw directory read has none: Bun and Node return different
-stable orders for the same directory, so `agent list` row order was undefined by
-construction until this was made explicit.
+name-derived order**. A raw directory read has none.
 
 | Rule | Where |
 |------|-------|
 | Session handles are enumerated ascending — the order behind `agent list`, `agent summaries`, and every `listByPath` caller | `session-state.ts#listStateHandles` |
-| Claude project logs and Codex rollout day directories are read sorted, so "the first file naming this session" is a defined choice | `providers/history.ts`, `providers/output.ts`, `session-id.ts` |
+| Codex rollout day directories and `~/.claude/sessions` are read sorted, so "the first file naming this session" is a defined choice | `providers/output.ts`, `session-id.ts` |
 | History rows sort by recency, then ascending `sessionId`; an unparseable `updatedAt` ranks after every real timestamp | `providers/history.ts#finalizeHistory` |
 | A session id reachable twice — the Claude scan spans every directory of the project's subtree, and a thread resumed under a second cwd is logged under both — resolves to its newest tail, ties broken by the ascending log path, so no directory-read order reaches the output | `providers/history.ts#newestPerSession` |
-| Every `threads` query orders by its timestamp **and** `id` — `created_at` is second-precision, so concurrent threads tie routinely and SQLite leaves tied rows to the query plan | `providers/history.ts`, `session-id.ts` |
+| Each `threads` query that selects by time orders by its timestamp **and** `id` — `created_at` is second-precision, so concurrent threads tie routinely and SQLite leaves tied rows to the query plan | `providers/codex-thread-window.ts`, `session-id.ts` |
 | Equal-delay rollout selection resolves to the smallest rollout path, not to whichever the directory read reached first | `session-id.ts#scanCodexRollouts` |
 | The packaged skill names are listed once, ascending, for both readers of the manifest — `install` plants a link per name, `doctor` reports the names that have none and shows only the first three | `package-root.ts#listSkillNames` |
 | Every `project move` plan array is ordered: session and `~/.claude/projects` rows by name, a claude item's `.jsonl` list by name (which also decides *which* file the item's `cwd` is read from), rollout rows by ascending path, and `threads` buckets by `oldCwd` with ascending `ids` | `core/project/move.ts`, `providers/project-move.ts` |
@@ -314,7 +311,7 @@ stream):
 |---|---|---|
 | `yaco agent usage [provider] [--fresh] --json` | per-provider `{provider, plan?, windows[], checkedAt, error?, saveError?}`; each window is `{window, scope?, percent, resetsAt?}` where `window` is the provider's own identity (Codex a duration — `"5h"`, `"7d"` — Claude a group — `"session"`, `"weekly"`) and `scope` names a model-scoped limit. A failed provider comes back as an entry with `error`. After a rate limit, a network error or a timeout (`RATE_LIMIT`, `IO`, `TIMEOUT`) that entry has the last numbers, with their own `checkedAt`, when they are less than 24 h old and, for a live login, its credential file did not change; a window that has reset since then is left out. Else it has no windows. The exit is non-zero only when no provider reported a window. Cached 120s per provider, bound to the credential file's mtime. After a rate limit, no read but `--fresh` asks the provider again before its `Retry-After` (5 min without one, 1 h at most). Each read, cached or not, also saves a changed live login to its account profile; `saveError` tells why that failed; a lock that another operation has at that moment is not reported, because the next read saves the login | app `/api/usage` proxy + desktop quota rail |
 | `yaco agent usage <provider> --account <name> --json` | the same entry plus `account`. A saved, inactive login is copied into a temporary provider home (mode 700), the provider CLI refreshes it there, and the rotated credential is written back to the profile. The live login is never copied: its numbers come from the cache or the probe of `agent usage` without `--account`. Each profile has one O_EXCL lock. A read, `save` and `use` wait 20 s at most in total for a live owner (`YACO_ACCOUNT_LOCK_TIMEOUT_MS=<ms>` replaces this), then fail with `LOCK`; the lock of a dead process fails at once, and only that error tells the user to remove the lock file. A signal to `yaco`, or a stop of the service that it runs in, does not reach the refresh: the new token is stored, then `yaco` ends without the numbers. This takes 90 s at most for Claude and about 50 s for Codex, when the provider does not answer. Cached 120s per (provider, account), bound to the profile file's mtime | app `/api/usage?provider=&account=` + usage popover Accounts section |
-| `yaco agent account list\|save\|use ... --json` | `list`: per provider `{provider, live?{email, profile?}, accounts[{name, email, active}]}`; `save`/`use` mutate the profile store and the live credential files (atomic write, mode 600) | app `/api/accounts` routes |
+| `yaco agent account list\|save\|use ... --json` | `list`: per provider `{provider, live?: {email?, profile?} or null, accounts[{name, active}], error?}` (`live` is null when logged out); `save`/`use` mutate the profile store and the live credential files (atomic write, mode 600) | app `/api/accounts` routes |
 | `yaco agent output-cursor <h> --json` | opaque `{token,offset,sourceMtimeMs}` | pre-send reply cursor |
 | `yaco agent output-follow <h> --cursor <t> --offset <b> --json` | persistent NDJSON `event`/`end` stream | channel reply streaming (one subprocess per turn) |
 
@@ -325,14 +322,15 @@ rollback path:
 
 | Export | Shape | Replaces | Server consumer |
 |---|---|---|---|
-| `yaco-cli/core/task#readTaskList` | `Result<{tasks, tasksPath, tasksFile}>` | `yaco task list --workset all --json` | `GET /api/tasks/:project` |
+| `yaco-cli/core/task#readTaskList` | `Result<{tasks, tasksPath, tasksFile, hint?}>` | `yaco task list --workset all --json` | `GET /api/tasks/:project` |
 | `yaco-cli/core/agent/summaries#readSessionSummaries` | per-session `{handle,sessionId,provider,label}` | `yaco agent summaries --path <p> --json` | session-list labels (app-side cache; misses only) |
-| `yaco-cli/core/agent#providerCatalog` | provider catalog `{id,label,executable}` | `yaco agent providers --json` | provider-start validation; drops the old closed `'claude'\|'codex'` union and `inferAgentProvider` heuristic |
+| `yaco-cli/core/agent#providerCatalog` | provider catalog `{id,label,executable}` | `yaco agent providers --json` | provider-start validation |
 | `yaco-cli/core/agent/messages#readMessageRows` | indexed message rows, `role`/`type`/`range` filtered | a metadata sweep plus one child per kept row | channel `/last` |
 | `yaco-cli/core/agent#readProjectHistory` | windowed `Result<HistoryWindow>` `{rows, returned, truncated, oldestUpdatedAt}` (always an object, not a bare array); rows tagged live by YACO `sessionId` — an explicit input — and enriched with `spawnedBy`/`parentSession` origin + `tokens`. Every provider scan is capped at `limit + 1`, which is exact under `--since` because the cutoff and the merge key on the same `updatedAt` | `yaco agent history --path <p> --json`, whose strict parser (unknown flag / bad value / stray positional → `USAGE`) and ISO-8601-only `--since` are unchanged and still shipped | History tab |
 
-A sixth in-process read, `yaco-cli/core/agent/transcript#readChatPage`, replaced
-nothing: it has no command, and `GET /api/sessions/:handle/chat` is its consumer.
+Other in-process reads have no command: `readChatPage`
+(`GET /api/sessions/:handle/chat`), the prompt view, running tools, live text, the
+composer, the input box and schedules.
 -> See: [providers.md](providers.md#chat-transcript)
 
 -> See: [read-path.md](read-path.md) for the rule that admits a read, what each
@@ -393,16 +391,14 @@ The shell wrapper (`agent-wrapper.sh`) targets its own pane through `$TMUX_PANE`
 
 When the runtime is invoked from a process inside a nested systemd `.service` cgroup (e.g. spawned by a `workflow-server.service`), naïvely calling `tmux new-session` puts the spawned tmux server in the same cgroup. `systemctl restart` of the parent service then SIGTERMs the entire cgroup — including every agent session.
 
-`cgroupEscapePrefix()` in `src/lib/core/agent/tmux.ts` detects this case (Linux + `systemd-run` available + leaf cgroup ends in `.service` and isn't `user@<uid>.service`) and prefixes `tmux new-session` with `systemd-run --user --scope --unit=yaco-tmux-server`. tmux ends up in a transient `.scope` outside the parent's control-group; the parent restart leaves it alone.
+`cgroupEscapeNeeded()` in `src/lib/core/agent/tmux.ts` detects this case (Linux + `systemd-run` available + leaf cgroup ends in `.service` and isn't `user@<uid>.service`), and `tmux-escape.ts` prefixes `tmux new-session` with `systemd-run --user --scope --unit=yaco-tmux-server-<8 hex>`. The scope has `ManagedOOMPreference=avoid` (systemd-oomd takes it last) and `OOMPolicy=continue` (an OOM kill of one process does not stop the scope). tmux ends up in a transient `.scope` outside the parent's control-group; the parent restart leaves it alone.
 
-**The escape has one destination, because tmux has one server.** Only the invocation that finds no server actually starts one; every later `new-session` is handled by that existing server, which forks the pane into *its* cgroup whatever scope the requesting client ran in. So the escape is applied to the server-starting invocation alone (`isTmuxServerRunning()` gates it) and names a fixed unit. Wrapping each `new-session` in an anonymous `run-p<pid>-i<id>.scope` bought no per-session isolation — it only decided which session's scope the whole fleet would live in, and billed that scope's entire footprint to that session's command line in `systemctl` and in the journal's `Consumed … CPU time` line. `--description` is set for the same reason: systemd otherwise defaults it to the first session's command line.
+**The escape has one destination, because tmux has one server.** Only the invocation that finds no server actually starts one; every later `new-session` is handled by that existing server, which forks the pane into *its* cgroup whatever scope the requesting client ran in. So the escape is applied to the server-starting invocation alone (`isTmuxServerRunning()` gates it) and gives the scope a name of its own. `--description` is set because systemd otherwise takes the command line of the first session.
 
-The unit is a singleton, so concurrent starts race for it. The loser retries, but only on evidence that the retry is the right move: the session is **confirmed** absent (`checkSessionAlive`'s tri-state — a probe that could not answer is not an absence) and a server is running. That server is the winner's, already escaped, and joining it is correct. If no server appeared, the failure was the escape's own (no user bus, an unsupported option) and the error is raised rather than silently founding the server inside the restartable service. The retry itself carries `tmux -N`, which forbids starting a server: should the winner's last session end in the window between the check and the retry, the retry fails instead of founding an unescaped replacement.
-
-One fixed unit name per user account is sound because yaco always talks to one tmux server: it never passes `-L`/`-S`, and when `$TMUX` selects another socket a server is by definition already running there, so no escape is attempted. Adding a socket-selection flag would make the unit name need the socket in it.
+The name is new for each founding: a daemon that a session forked (`ssh-agent`) can keep the old scope loaded, and a fixed name would then refuse the next founding. Concurrent founders each get a scope. tmux elects one server, and the other scopes end with their clients. There is no retry: when the session cannot be created, `start` fails with the reason of tmux.
 
 The refresh of a saved login (`agent usage --account`) has the same problem: a stop of the service would end the provider CLI between the rotation of the token and its write. `providers/refresh-command.ts` starts it in an anonymous `systemd-run --user --scope` when the same check says so and the user manager can start a scope.
 
-Detection result is cached per process. macOS and non-systemd Linux return `""` and behave exactly as before — no wrapping, no overhead, and `newSessionCommand()` pins that command line byte-for-byte. launchd doesn't have cgroup-style group-kill semantics, so macOS doesn't need this.
+Detection result is cached per process. macOS and non-systemd Linux return `""`: no wrapping. launchd doesn't have cgroup-style group-kill semantics, so macOS doesn't need this.
 
-> A session dying has never been able to end that scope, and the fix does not change that: the scope goes away when the **server** exits, which is what happened on 2026-08-11.
+> The scope ends when the **server** exits, not when a session does.

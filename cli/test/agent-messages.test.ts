@@ -189,6 +189,13 @@ describe("agent messages — summary", () => {
 });
 
 describe("agent messages — index mode", () => {
+  it("a negative --index counts the rows that --role and --type keep", () => {
+    const last = (...args: string[]) => runJson(["agent", "messages", "msg", ...args, "--json"]).envelope;
+    expect(last("--role", "user", "--index", "-1").data).toMatchObject({ index: 3, text: "file.txt" });
+    expect(last("--role", "user", "--type", "text", "--index", "-1").data).toMatchObject({ index: 0, text: "hello there" });
+    expect(last("--role", "user", "--index", "-3").error.code).toBe("NOT_FOUND");
+  });
+
   it("--index returns one full message with text + ts", () => {
     const { envelope } = runJson(["agent", "messages", "msg", "--index", "4", "--json"]);
     expect(envelope.data).toEqual({

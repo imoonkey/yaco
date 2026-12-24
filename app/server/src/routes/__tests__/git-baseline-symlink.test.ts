@@ -3,6 +3,7 @@ import { execFileSync } from 'child_process'
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { oldGitDir } from '../../../../../cli/test/helpers/old-git'
 
 // Real git + real fs (no child_process mock) — proves the baseline endpoint
 // reads a symlink target's HEAD blob, not the link text. Only the project
@@ -16,15 +17,17 @@ vi.mock('../../lib/projects', () => ({
 const { gitRoutes } = await import('../git')
 const { getColocatedRepos } = await import('../../lib/colocatedRepos')
 const { buildSearchIndex } = await import('../../lib/search-index')
+const { listRegisteredWorktrees } = await import('../../lib/worktree')
 
 function baseline(path: string) {
   return gitRoutes.request(`/p/baseline?path=${encodeURIComponent(path)}`)
 }
 
-it('runs no program that a folder of the repository names', async () => {
+it.each(['this git', 'a git before 2.38'])('runs no program that a folder of the repository names: %s', async (version) => {
   // Plain files in the layout of a git directory: git takes the folder for a repository.
   const root = mkdtempSync(join(tmpdir(), 'baseline-layout-'))
   repo = root
+  if (version !== 'this git') vi.stubEnv('PATH', `${oldGitDir(root)}:${process.env.PATH}`)
   const folder = join(root, 'docs')
   for (const dir of ['objects', 'refs/heads']) mkdirSync(join(folder, dir), { recursive: true })
   writeFileSync(join(folder, 'HEAD'), 'ref: refs/heads/main\n')
@@ -57,7 +60,9 @@ fsmonitor = ${join(folder, 'program.sh')}
   await gitRoutes.request('/p/status')
   await getColocatedRepos(folder)
   await buildSearchIndex(folder, true)
+  expect(await listRegisteredWorktrees(folder)).toEqual([])
   expect(existsSync(join(root, 'ran'))).toBe(false)
+  vi.unstubAllEnvs()
 })
 
 describe('GET /:project/baseline — real git, symlinks', () => {

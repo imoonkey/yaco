@@ -43,10 +43,29 @@ Complete keyboard shortcut reference.
 | `Cmd+W` | Workspace (terminal focused) | Close the focused terminal tab (`closePane`) — the session keeps running |
 | `Cmd+W` | Workspace (tasks focused) | Close the tasks tab (`closeTasks`) |
 | `Cmd+W` | Workspace (empty non-last group active) | Close the empty group (`closeGroup`) |
-| `Cmd+W` | Workspace (no focus) | No-op (does not close browser tab) |
+| `Cmd+W` | Workspace (another focus, such as the explorer) | Close the active editor tab; with none, no-op (does not close browser tab) |
 | `Cmd+Shift+V` | Workspace (previewable tab active) | Cycle the **active tab's own** view: edit → split → preview → edit (per-tab, via `setTabView`) |
 | `Cmd+C` | Workspace (explorer focused) | Copy selected file path |
 | `Cmd+S` | Editor | Save file |
+| `Cmd+F` | Editor | Find in the file |
+
+## Diff Shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| `j` / `k` | Next / previous change |
+| `[` / `]` | Previous / next file of a compare |
+
+## Task Graph Shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| `/` | Search |
+| `c` | Collapse or expand the selected task |
+| `Shift+C` / `Shift+E` | Collapse / expand all |
+| Tab / `Shift+Tab`, arrows, Home, End | Move the selection |
+| Enter | Open the task |
+| Escape | Deselect |
 
 ## File Explorer Shortcuts
 
@@ -69,5 +88,5 @@ Workspace uses a best-effort `Cmd+W` interception strategy:
 
 1. **Keydown capture**: event listener on the capture phase intercepts `Cmd+W` before the browser processes it
 2. **Keyboard Lock**: on supporting browsers in secure contexts, requests `Keyboard Lock` for `KeyW` so the browser yields the key entirely
-3. **Priority**: empty non-last group close (`closeGroup`) > focused editor-tab close > terminal-tab close (`closePane`) > no-op
+3. **Priority**: quick open > empty group that is not the last (`closeGroup`) > focused terminal, tasks or editor tab > active editor tab > no-op
 4. **Empty surface**: when no tab is focused and the active group is the last (empty) group, `Cmd+W` is consumed as a no-op to prevent browser tab close

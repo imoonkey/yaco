@@ -17,14 +17,15 @@ strings, no command-injection surface**.
 |------|---------|-------|
 | `convention.ts` | `worktreePath(repoRoot, slug)`, `worktreeBranch(slug)` | `<repoRoot>/.yaco/worktrees/<slug>` (`WORKTREES_DIR` from `paths/project.ts`); branch is `task/<slug>`. Exported via `yaco-cli/core/worktree` and imported by `app/server`. See [convention export](#convention-export). |
 | `slug.ts` | `validateSlug` | Lowercase alphanumeric + hyphens, no leading/trailing hyphen. Throws `CliError(USAGE)`. |
-| `git.ts` | `runGit`, `resolveRepoRoot`, `branchExists`, `isDirty`, `isWorktreeRegistered`, `ensureExcluded`, `GitResult` | Thin spawn wrapper. Repo root resolved via `git rev-parse --path-format=absolute --git-common-dir` so linked worktrees still target the primary checkout. `ensureExcluded(repoRoot, entry)` appends a line to the host's shared `info/exclude` (resolved via `git rev-parse --git-path`); shared with `yaco plan init`. |
+| `git.ts` | `runGit`, `resolveRepoRoot`, `branchExists`, `isDirty`, `isWorktreeRegistered`, `ensureExcluded`, `GitResult` | Thin spawn wrapper. `runGit` answers with status 128 when `plantedRepositoryError` finds a fault, and sets `safe.bareRepository=explicit`. The repo root comes from `git rev-parse --git-common-dir`, made absolute in the code because git 2.30 and older have no `--path-format`, so linked worktrees still target the primary checkout. `ensureExcluded(repoRoot, entry)` appends a line to the host's shared `info/exclude` (resolved via `git rev-parse --git-path`); shared with `yaco plan init`. |
+| `planted-repository.ts` | `plantedRepositoryError(cwd)` | The error when git would take a folder that only has the layout of a git directory for the repository, else null. Holds with each version of git. Exported, and used by `app/server`. -> See: [security.md](../app/security.md#git-command-safety) |
 | `pr.ts` | `createPullRequest` | `gh pr create --fill` with captured stdio. URL extracted by regex from gh's stdout (or stderr fallback). |
 | `create.ts` | `createWorktree`, `CreateResult` | Idempotent create + reuse + branch reattach. Writes the `/.yaco/worktrees/` exclude, provisions the plan per its privacy state on create and reuse, then runs `<repoRoot>/scripts/worktree-provision.sh` (if present + executable) on first create, and on reuse until it succeeded one time. |
 | `merge.ts` | `mergeWorktree`, `MergeMode`, `MergeResult` | Two modes: `pr` (push + `gh pr create`) and `local` (rebase + ff-merge). |
 | `cleanup.ts` | `cleanupWorktree`, `CleanupResult` | `git worktree remove` + `git branch -d` (conservative; `--force` switches to `-D` and `--force`). Tolerant of partially-cleaned state. |
 | `cleanup-merged.ts` | `cleanupMerged`, `CleanupMergedResult`, `MergedRow` | Delete or keep for each linked worktree, with the reason; deletes only on a run. -> See: [cleanup --merged](#cleanup---merged---base-branch---yes) |
 | `keep-reasons.ts` | `sessionReason`, `changesReason`, `localFilesReason` | What both forms of cleanup keep a worktree for. |
-| `index.ts` | Re-exports `validateSlug`, `worktreePath`, `worktreeBranch` — nothing else | The published `yaco-cli/core/worktree`. Everything that *does* something to a worktree spawns git or gh synchronously and reads `process.cwd()`, so it fails export eligibility and is imported from its own module by `cli/src/commands/worktree/*`. -> See: [exports.md](exports.md) |
+| `index.ts` | Re-exports `validateSlug`, `worktreePath`, `worktreeBranch`, `plantedRepositoryError` — nothing else | The published `yaco-cli/core/worktree`. Everything that *does* something to a worktree spawns git or gh synchronously and reads `process.cwd()`, so it fails export eligibility and is imported from its own module by `cli/src/commands/worktree/*`. -> See: [exports.md](exports.md) |
 
 ## CLI surface
 
@@ -46,7 +47,7 @@ yaco worktree cleanup --merged [--base <branch>] [--yes]         [--json]
   (`--json` / `--help` always allowed) with `USAGE` exit 2. Allowed sets:
   - `create`: `--base`
   - `merge`: `--base`, `--mode`
-  - `cleanup <slug>`: `--force`
+  - `cleanup <slug>`: `--base` or `--force`
   - `cleanup --merged`: `--base`, `--yes`; no slug
 
 There is **no** `yaco worktree list` / `status` command. A worktree is a git
@@ -76,12 +77,9 @@ imports `WORKTREES_DIR` from `paths/project.ts`, so that file (and its
 
 `app/server/src/lib/worktree.ts` imports `worktreePath` / `worktreeBranch` from
 `yaco-cli/core/worktree` instead of hardcoding `.yaco/worktrees/<slug>` and
-`task/<slug>`. Previously the app re-spelled both templates, so a YACO scheme
-change would have broken the app's worktree-status reader silently. The app's
-git-status aggregation (dirty / ahead-behind, async + batched, safe-defaulting
-on git failure) is generic git and stays in the app — only the convention is
-shared; `getWorktreeStatuses`'s `{active, dirty, branch, ahead, behind}` shape
-and `app/ui` are unchanged.
+`task/<slug>`. The app's git-status aggregation (dirty / ahead-behind, async +
+batched, safe-defaulting on git failure) stays in the app; only the convention is
+shared.
 
 ### `create <slug>`
 
@@ -183,13 +181,18 @@ refuses a dirty primary checkout.
 Result (pr): `{ mode: "pr", slug, branch, base, url }`.
 Result (local): `{ mode: "local", slug, branch, base, merged: true }`.
 
-### `cleanup <slug> [--force]`
+### `cleanup <slug> [--base <branch> | --force]`
 
 Conservative two-step: `git worktree remove <dir>` then `git branch -d
 task/<slug>`. `git branch -d` refuses unmerged branches by default — this
 is the safety net. `--force` switches to `git worktree remove --force` and
 `git branch -D` (deletes unmerged branches and force-removes dirty
 worktrees).
+
+`git branch -d` compares with the upstream of the branch, or without one with HEAD of the
+primary checkout. For a leaf that is merged into a milestone, name the milestone: `--base task/<milestone>`. If that local
+branch does not have all commits of the leaf, the command stops with `CONFLICT` before it
+removes something. All other checks stay.
 
 Without `--force` it also keeps, with `CONFLICT`, a worktree that `cleanup --merged`
 keeps by its rules 4, 5, 6 and 9 below: a session, changes, local ignored files, or a
@@ -265,38 +268,27 @@ On a failure, the same value is in `error.details`.
 | Worktree dir absent on `merge` | `NOT_FOUND` | 1 |
 | Dirty worktree (or dirty primary on `local`) | `CONFLICT` | 1 |
 | Rebase conflict in `local` mode (rebase aborted) | `CONFLICT` | 1 |
-| `git branch -d` refused (unmerged) | `CONFLICT` | 1 |
+| `git branch -d` refused (unmerged), or the branch is not merged into `--base` | `CONFLICT` | 1 |
 | `cleanup <slug>`: a session, changes or local ignored files in the worktree, or its state cannot be read | `CONFLICT` | 1 |
 | `cleanup <slug>`: commits on a detached HEAD that no ref has | `CONFLICT` | 1 |
 | `info/exclude` cannot be written | `IO` | 1 |
-| `git push` / `git checkout` / `git merge` failed (non-conflict) | `IO` | 1 |
+| `git worktree add`, `git push` or `git checkout` failed | `IO` | 1 |
+| `git merge --ff-only` failed | `CONFLICT` | 1 |
 | `git worktree remove` failed | `CONFLICT` | 1 |
 | `cleanup --merged --yes`: a deletion did not complete | `CONFLICT` | 1 |
-| `cleanup --merged`: `--base` is not a local branch | `NOT_FOUND` | 1 |
+| `cleanup`: `--base` is not a local branch | `NOT_FOUND` | 1 |
 | `gh` not on PATH | `ENV` | 3 |
 | `gh pr create` exited non-zero | `IO` | 1 |
 | `gh pr create` succeeded but no PR URL in output | `INVALID` | 1 |
 | `worktree-provision.sh` exited non-zero | `IO` | 1 |
 
-## Differences vs the shell scripts
+## Behavior notes
 
-- **Strict flag validation.** The shell helpers accepted unknown long flags
-  silently. The TS handler enumerates each subcommand's allowed flags and
-  fails `USAGE` on anything else.
-- **Envelope.** Output is a single JSON envelope line on stdout (or stderr
-  for errors); the shell helpers wrote ad-hoc progress to stderr and a path
-  to stdout. In text mode the envelope falls through to pretty-printed
-  JSON.
-- **gh stdout containment.** `--mode pr` parses the URL out of captured gh
-  output instead of letting gh print it directly to the caller's stdout.
-- **No `git pull --ff-only` after checkout in `local` mode.** The shell
-  helper called `git pull` when the base branch tracked an upstream. The
-  TS port intentionally drops this — the rebase step inside the worktree
-  is what guarantees the subsequent merge can fast-forward, and skipping
-  the pull avoids touching the network from a merge command.
-- **gh repo flag.** The shell helper derived `-R <owner>/<repo>` from
-  `origin`'s URL. The TS port lets `gh` pick the repo from the cwd's git
-  config (its default behavior), which is correct for the in-worktree cwd.
+- An unknown flag of a subcommand is `USAGE`.
+- `--mode pr` parses the URL out of the output of `gh`.
+- `--mode local` does not run `git pull`: the rebase in the worktree makes the
+  fast-forward possible, and a merge command does not touch the network.
+- `gh` takes the repo from the git config of the worktree.
 
 ## Testing
 

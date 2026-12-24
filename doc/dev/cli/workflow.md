@@ -141,12 +141,12 @@ workspace's dependencies first when the clone has none (see
 itself (`cli/src/commands/install.ts`) — it merges yaco hooks into
 `~/.claude/settings.json` + `~/.codex/hooks.json` (canonical command
 `<BIN>/yaco agent hook-event <Event>`), writes `${YACO_HOME}/agent-wrapper.sh`,
-links the global agent-config skills, runs one `npm install` at the
+links the global agent-config skills, removes legacy `$BIN_DIR/{mt,multmux}`
+symlinks, runs one `npm install` at the
 **workspace root** (the only place that links `packages/*`; skipped for
 `--cli-only`, for a non-checkout, and in a linked worktree — see
 [install.md](../../main/cli/install.md#the-app-install-runs-at-the-workspace-root)),
-upserts this repo into `${YACO_HOME}/projects.json`, removes legacy
-`$BIN_DIR/{mt,multmux}` symlinks, and runs `yaco doctor`.
+upserts this repo into `${YACO_HOME}/projects.json`, and runs `yaco doctor`.
 
 Flags: `--cli-only`, `--skip-hooks`, `--no-registry`, `--skip-links`,
 `--skip-doctor`, `--dry-run`, `--repo <path>`, `--bin-dir <path>`, `--force`,
@@ -172,7 +172,7 @@ tools/install.sh --cli-only
 before starting a live Claude/Codex session or interpreting an integration-test
 failure. Hooks in `~/.claude/settings.json` and `~/.codex/hooks.json` call the
 installed `yaco agent hook-event ...`; a source run leaves those hooks on the old
-binary. (`cli-sqlite-hop` broke that build — see "One runner, two projects".)
+binary.
 
 -> See: [install.md](../../main/cli/install.md), [doctor.md](../../main/cli/doctor.md)
 
@@ -244,13 +244,14 @@ retired route — the app also paid a synchronous `ssh-add` probe per spawn:
 // after one warm-up, against 21 in-process providerCatalog() calls.
 ```
 
-Two of the gates are committed tests rather than benches, and run in
-`scripts/verify.sh`: `app/server/src/routes/__tests__/tasks-read-starvation.test.ts`
+Two of the gates are committed tests rather than benches.
+`app/server/src/routes/__tests__/tasks-read-starvation.test.ts` runs in
+`scripts/verify.sh`, and skips itself when `cli/dist` is not built
 (the complete route comparison, which is why it lives in `app/server` — the old
 route's environment builder is imported; the synchronous `ssh-add` probe, which
-the builder now runs only on macOS, is part of the baseline on each platform) and
-`cli/test/integration/task/read-starvation.integration.ts`. Both are skipped
-with a stated reason when `cli/dist` is unbuilt.
+the builder now runs only on macOS, is part of the baseline on each platform).
+`cli/test/integration/task/read-starvation.integration.ts` runs only with
+`npm run test:integration`.
 
 `tasks-read-starvation.test.ts` seeds its fixtures from this repository's
 own `.yaco/plan/tasks` when it is there, and from a generated tree of the same
@@ -287,9 +288,7 @@ the writes of a child process or of SQLite.
 
 ### One runner, two projects
 
-Everything runs under Vitest. `cli-sqlite-hop` moved the last six files —
-database fixtures that opened `bun:sqlite` — onto `node:sqlite`, which deleted
-the temporary `test/cohorts.mjs` dual runner along with its stub and guard.
+Everything runs under Vitest.
 
 `vitest.config.ts` declares the two suites as projects, and the split is one
 directory: `integration` is `test/integration/**`, `unit` is everything else.
@@ -310,16 +309,9 @@ subprocess assertion is an assertion about the shipped thing. Never spell the
 runtime at a call site: `runCli` uses `process.execPath` because the golden
 sandbox hands its child an empty `PATH`.
 
-**Bun no longer runs this CLI at all.** `src/lib/core/agent/session-id.ts` and
-`providers/{history,project-move}.ts` import `node:sqlite`, which Bun 1.3
-cannot resolve. The one place Bun still appears is the startup table above,
-where a binary rebuilt from `375baaf4` supplies the parity baseline.
-
-The `node:sqlite` mapping, for reading the three files: `Database` →
-`DatabaseSync`, `{readonly}` → `{readOnly}`, `db.query(sql)` → `db.prepare(sql)`,
-and raw SQL through `db.exec` — `DatabaseSync` has no `run`. One behavior
-difference, not a rename: a `.get()` that matches nothing is `undefined`, where
-`bun:sqlite` gave `null`.
+**Bun cannot run this CLI.** `src/lib/core/agent/session-id.ts` and
+`providers/{codex-thread,codex-thread-window,project-move}.ts` import `node:sqlite`,
+which Bun 1.3 cannot resolve. A `.get()` that matches nothing gives `undefined`.
 
 Test split:
 - `npm run test` / `npm run test:unit`: pure unit tests (model, state, providers, lifecycle, hook-event, hooks-install, agent-wrapper.sh content+exec, agent-dispatch parseStartArgs / send --stdin / capture envelope, dispatcher + envelope, task validation / graph / store / archive / lock, worktree slug validation), no tmux required.
@@ -478,10 +470,14 @@ src/
     result.ts, errors.ts, json.ts, args.ts
     paths/                  # yaco-cli/core/paths (exports)
     task/                   # yaco-cli/core/task (exports)
-    worktree/               # slug-keyed git worktree lifecycle (spawn-based, no shell)
-    agent/                  # agent runtime (model, providers, state, hooks, lifecycle, tmux, ...)
+    schedule/               # yaco-cli/core/schedule (exports)
+    project/                # registry writers, project move
+    gate/                   # runs scripts/gate.sh
+    worktree/               # yaco-cli/core/worktree (exports): slug-keyed git worktree lifecycle (spawn-based, no shell)
+    agent/                  # yaco-cli/core/agent (exports): agent runtime (model, providers, state, hooks, lifecycle, tmux, ...)
 scripts/
   agent-wrapper.sh          # sole shell artifact (installed verbatim by yaco install / yaco agent hooks install)
+  sync-agent-config.mjs     # the skills mirror
 test/                       # unit + integration tests
   unit/                     # envelope + commands/{align,init,install,doctor} + core/{paths,task,worktree}
   integration/              # tmux-backed + task CLI/parity + worktree lifecycle + install bootstrap

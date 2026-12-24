@@ -97,13 +97,14 @@ reviewer sessions first (`yaco agent kill <handle>`): a session, also a crashed 
 ```bash
 yaco worktree cleanup --merged [--base <target>] --json         # preview: delete or keep, with the reason
 yaco worktree cleanup --merged [--base <target>] --yes --json   # delete the merged ones
-yaco worktree cleanup <slug> [--force] --json                   # one worktree
+yaco worktree cleanup <slug> [--base <target> | --force] --json # one worktree; --base: the branch that it merged into
 ```
 
 - `--merged` compares with `main`; for leaves merged into a milestone, pass `--base task/<milestone>`.
   It keeps every worktree that is unmerged, changed, locked or new, or that has a local `.env*` file.
   **Read the preview before `--yes`.**
-- `cleanup <slug>` keeps changes and a local `.env*` file. Else it removes the directory
+- `cleanup <slug>` refuses a worktree with a session, changes, local ignored files (`.env*`,
+  a plan folder, a git repository) or commits that no ref has, and says why. Else it removes the directory
   **first**, then runs `git branch -d`, which refuses a branch not merged into its upstream or, without
   one, the primary's HEAD.
 - **`--force` discards local state, unmerged commits and the folder of a session.** Use it only deliberately.

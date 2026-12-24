@@ -14,8 +14,8 @@ scripts/verify.sh      build+lint+test for THIS repo
   ← yaco gate          compute base · run gate.sh · parse · {ok,data} envelope
 ```
 
-`runGate` is the contract, not the command: the set-done guard and the Stop hook
-(later `codify-process-gate` tasks) call `runGate(cwd)` directly — `yaco gate` is
+`runGate` is the contract, not the command: `yaco task set <id>` calls `runGate(cwd)`
+directly when a leaf enters `done` — `yaco gate` is
 just its CLI face for agents self-checking (`yaco gate --json` → "what do I still
 owe?") and humans debugging.
 
@@ -62,11 +62,11 @@ emits the result on stdout, exit code carrying the verdict:
 | some check `fail` | `{"ok":false,"data":{…}}` | (gate.sh progress, streamed) | `1` |
 | no `scripts/gate.sh` | `{"ok":true,"data":{…all skip}}` | empty | `0` |
 | couldn't run (not a repo / unborn HEAD with a script) | empty | `{"ok":false,"error":{code:"ENV"…}}` | `3` |
+| no merge base with `main`, or `gate.sh` gave no valid JSON | empty | `{"ok":false,"error":{code:"IO" or "INTERNAL"…}}` | not `0` |
 
 `ok` mirrors the verdict in BOTH the green and red cases so a caller reads `ok`
 and `checks` together — unlike `doctor`'s always-`ok:true`. **`dirty` does not
-flip `ok`**: it is a separate signal so a later set-done guard can refuse "done"
-on a dirty tree while `gate` itself still reports the checks honestly.
+flip `ok`**: it is a separate signal, and the set-done guard refuses "done" on it.
 
 ## stderr is streamed, never buffered
 
@@ -85,7 +85,7 @@ same sha makes it earn its keep.
 
 ## Tests
 
-`cli/test/gate.test.ts` (in the `test:unit` allowlist): `getMergeBase` parity;
+`cli/test/gate.test.ts` (in the `unit` project): `getMergeBase` parity;
 `runGate` skip/fail/dirty/default-base, last-stdout-line parse, missing-script
 all-skip, unborn-HEAD throw, multi-MB-stderr regression, linked-worktree-gates-its-own-tree; and the
 `yaco gate` CLI envelope (clean/red/usage/hard-error/exit-codes).

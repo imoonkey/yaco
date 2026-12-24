@@ -27,8 +27,8 @@ No global state library (no Redux, Zustand). State lives in components and hooks
 |----------|----------|-------------|
 | View/project selection | `App.tsx` useState | localStorage |
 | Server data (projects, sessions, etc.) | `usePolling` hooks | In-memory (re-fetched) |
-| Workspace hot state (group tree + per-instance maps) | `useLayoutState` reducer | localStorage per (project, worktree) |
-| File buffers + drafts | `useFileState` hook | localStorage (dirty drafts only) |
+| Workspace hot state (group tree + per-instance maps) | `useLayoutState` reducer | localStorage per project |
+| File buffers + drafts | `useFileState` hook | localStorage (dirty drafts, and the viewport line of files that are not at the top) |
 | Active diff | `useWorkspaceDiff` (panel-private) | In-memory only |
 | SSE connection | `useSSE.ts` module-level singleton | In-memory only |
 
@@ -83,7 +83,7 @@ type InstanceState = {
 
 Orthogonal state (`mobilePane`, the flat `layout` visibility/sizes, `recentFiles`) stays in plain `useState` cells beside the reducer. Dock/activity visibility lives in **two** representations kept in sync by the provider's `useLayoutEffect`s: the flat `layout.showSidebar`/`showRightPanel` flags and the tree's per-region `hidden` flags. A **forward** mirror pushes flag→tree (`setDockVisible`/`setActivityVisible`) when a flag changes (Cmd+B); a **reverse** mirror pushes tree→flag (`sidebarVisibility`) when DnD mutates the tree. The forward mirror passes a live root width (`measureRootWidth`, the committed root split's `clientWidth`) so the toggle **rescales the center interior proportionally** across the show/hide — the freed/consumed width is shared across the center's panes via `scaleNodeAlongAxis` (the same redistribution a divider drag applies through `resizeSplitChild`'s `containerBasis`), not absorbed by a single neighbour. The two are bidirectional, so the reverse mirror **only reconciles a side whose flag held steady since its last run** — a side whose flag just changed is owned by the forward mirror for that commit. Without that guard, a single commit that both flips a flag and mutates the tree (e.g. `clickSession`: open a terminal tab + `revealTerminalColumn()`) makes the two effects fight one render out of phase forever → React "Maximum update depth" → white screen. The mobile pane mirrors onto `mobile.activeDock` the same way.
 
-**Proportional viewport relayout.** Split children store fixed **pixel** `basis`, but the layout keeps every region's *share* of the viewport constant when the window/display changes size (e.g. unplugging an external monitor) — not its absolute px. A provider `useLayoutEffect` runs a rAF-coalesced `ResizeObserver` on the root split that calls `relayoutToViewport(layout, w, h)`: it records the viewport those bases were sized for in a persisted `refSize:{w,h}` and, on a change, multiplies every fixed `basis` by the per-axis size ratio (`scaleFixedBases` — a uniform per-axis scale that **includes hidden** children, so a hidden sidebar is proportional when revealed; distinct from the toggle's `scaleNodeAlongAxis` *redistribution*). It applies synchronously **pre-paint** so a project switch (`Workspace` remounts per `project` — no longer per worktree, since P3 drop-remount) never flashes stale fixed px; `isMobile` is a dep so it re-attaches across the mobile/desktop breakpoint (which swaps the desktop root in place) and skips on mobile. This **replaced** the old per-handle window-resize re-clamp in `usePanelResize` (`maxBasis` now bounds only an active drag). First load of a pre-`refSize` blob adopts its current size as the reference (no historical viewport to scale from), so an old layout saved on a different screen self-corrects only on the next resize, not retroactively.
+**Proportional viewport relayout.** Split children store fixed **pixel** `basis`, but the layout keeps every region's *share* of the viewport constant when the window/display changes size (e.g. unplugging an external monitor) — not its absolute px. A provider `useLayoutEffect` runs a rAF-coalesced `ResizeObserver` on the root split that calls `relayoutToViewport(layout, w, h)`: it records the viewport those bases were sized for in a persisted `refSize:{w,h}` and, on a change, multiplies every fixed `basis` by the per-axis size ratio (`scaleFixedBases` — a uniform per-axis scale that **includes hidden** children, so a hidden sidebar is proportional when revealed; distinct from the toggle's `scaleNodeAlongAxis` *redistribution*). It applies synchronously **pre-paint** so a project switch (`Workspace` remounts per `project`, not per worktree) never flashes stale fixed px; `isMobile` is a dep so it re-attaches across the mobile/desktop breakpoint (which swaps the desktop root in place) and skips on mobile. `maxBasis` bounds only an active drag. First load of a pre-`refSize` blob adopts its current size as the reference (no historical viewport to scale from), so an old layout saved on a different screen self-corrects only on the next resize, not retroactively.
 
 -> See: `WorkspaceProvider.tsx` (the three visibility `useLayoutEffect`s) and the `persistedVisibilityConsistency`/`runtimeVisibilityStorm` regression tests.
 
@@ -114,9 +114,7 @@ Each open file path has a `FileState`:
 
 ### App-Level State
 
-Key: `workflow-ui-state`
-
-Persisted on every view/project/order change. Restored on mount with fallback defaults.
+Key: `yaco-ui-state`. Stores `{ project }`, written when the active project changes.
 
 ### Workspace Layout
 
@@ -130,7 +128,7 @@ Key: `yaco-workspace:<project>` — **project-global** (a worktree has no layout
 
 Key: `yaco-drafts:<project>` — one per-project record, an outer map keyed by `worktreeKey` (worktree abspath; primary = project root path), each bucket holding that worktree's path-keyed drafts. The flush serializes every live bucket; legacy `:wt:<slug>` / primary blobs migrate in on first load. See [persistence.md](../data-model/persistence.md#localstorage-yaco-draftsprojectname).
 
-Only dirty drafts are persisted (with `baseRevision` as the save token for reconciliation on reload). Each flush writes only the drafts that changed in this window into the stored record. When the storage is full, unsaved text stays before scroll positions, and the newest entries that fit stay; a toast names the unsaved files that did not fit. Clean files are re-fetched from server on mount.
+Unsaved drafts (with `baseRevision` as the save token for reconciliation on reload) and the viewport line of files that are not at the top are persisted. Each flush writes only what changed in this window into the stored record. When the storage is full, unsaved text stays before scroll positions, and the newest entries that fit stay; a toast names the unsaved files that did not fit. Clean files are re-fetched from server on mount.
 
 ## In-Memory State
 
@@ -141,7 +139,7 @@ Only dirty drafts are persisted (with `baseRevision` as the save token for recon
 ## SSE Singleton
 
 `useSSE.ts` maintains one `EventSource` connection shared across all hooks. Module-level maps track:
-- `listeners`: event type → callback set (for `notification` events)
+- `listeners`: event type → callback set (for `attention`, `chat` and `ui-state:changed`)
 - `refreshCallbacks`: channel → callback set (for `refresh` events)
 
 The singleton auto-reconnects and fires all callbacks on reconnect to catch up on missed state.
@@ -150,10 +148,8 @@ The singleton auto-reconnects and fires all callbacks on reconnect to catch up o
 
 ### File Tree
 
-Two-level cache:
-1. **Server**: in-process `Map<projectName, FileNode[]>`, invalidated on structural fs changes
-2. **Client**: module-level `Map<projectName, FileNode[]>`, shown immediately on project switch
+The file tree has no cache. A project or worktree switch shows a skeleton until the root is read.
 
 ### Session List
 
-Server-side poller caches yaco agent session list. API route uses cache after poller warms up, falls back to live query otherwise.
+The server reads the session state files for each request. It caches only the summaries.

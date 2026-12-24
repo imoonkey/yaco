@@ -18,6 +18,7 @@ import {
   DEFAULT_MAX_LIFETIME_MS,
   type FollowEndReason,
 } from "../../lib/core/agent/providers/follow.ts";
+import { wentOn } from "../../lib/core/agent/providers/last-turn.ts";
 import type { AgentOutputEvent, OutputCursor, ProviderOutput } from "../../lib/core/agent/providers/types.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { assertStarted } from "../../lib/core/agent/startup-screen.ts";
@@ -209,6 +210,8 @@ export type WaitOrigin =
 export interface WaitOptions {
   /** Max lifetime before a TIMEOUT error (ms). */
   timeoutMs?: number;
+  /** Refuse an answer that was old already when the wait began. */
+  refuseOld?: boolean;
   /** Poll cadence while the log is quiet (ms). */
   pollMs?: number;
   /** Injectable clock for deterministic tests. */
@@ -324,10 +327,15 @@ export async function waitForAgentCompletion(
   // the lifetime cap) for a not-yet-written log to appear. Re-read state each
   // poll so a pending→resolved sessionId (Codex first prompt) is picked up.
   let sourcePath: string | undefined;
+  /** The size of the log when the wait began to read it. */
+  let sizeAtStart = 0;
   while (!sourcePath) {
     const cursor = await output.resolveCursor(current());
     sourcePath = cursor ? decodeCursorToken(cursor.token)?.path : undefined;
-    if (sourcePath) break;
+    if (sourcePath) {
+      sizeAtStart = cursor!.offset;
+      break;
+    }
     if (now() - start >= maxLifetimeMs || isGone()) {
       throw new CliError(ErrCode.NOT_FOUND, `no provider output log for "${handle}"`);
     }
@@ -336,6 +344,7 @@ export async function waitForAgentCompletion(
   }
 
   let firstEvent: AgentOutputEvent | undefined;
+  let eventEnd = 0;
   let endReason: FollowEndReason | undefined;
   let drainedNoFinal = false;
   let drainLeft = DRAIN_POLLS;
@@ -370,6 +379,7 @@ export async function waitForAgentCompletion(
       if (frame.type === "event") {
         if ((frame.event.kind === "final" || frame.event.kind === "question") && !firstEvent) {
           firstEvent = frame.event;
+          eventEnd = frame.nextOffset;
         }
       } else {
         endReason = frame.reason;
@@ -386,6 +396,13 @@ export async function waitForAgentCompletion(
   });
 
   if (firstEvent) {
+    const isOld = async () => eventEnd <= sizeAtStart && (state.resumedFrom !== undefined || await wentOn(state, sourcePath, eventEnd, sizeAtStart));
+    if (options.refuseOld && await isOld()) {
+      throw new CliError(
+        ErrCode.CONFLICT,
+        `the first answer of "${handle}" is an old one: the session went on after it, or was resumed. For the last answer: yaco agent wait ${handle} --idle`,
+      );
+    }
     return {
       handle,
       provider: state.provider,
