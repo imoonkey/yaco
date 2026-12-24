@@ -369,16 +369,16 @@ describe('getWorktreeStatuses', () => {
 // --- git spawn concurrency ---
 
 describe('git concurrency', () => {
-  it('never runs git for more than 4 worktrees at once', async () => {
+  it('never runs more than 4 git processes at once across many worktrees', async () => {
     const slugs = Array.from({ length: 12 }, (_, i) => `wt${i}`)
     existsSyncMock.mockReturnValue(true)
     let running = 0
     let peak = 0
     execFileMock.mockImplementation((_cmd: string, args: string[], _opts: unknown, cb: Function) => {
-      if (args[0] === 'status') running++
+      running++
       peak = Math.max(peak, running)
       setTimeout(() => {
-        if (args[0] === 'status') running--
+        running--
         if (args[0] === 'worktree') {
           cb(null, ['worktree /p', '', ...slugs.flatMap(s => [`worktree /p/.yaco/worktrees/${s}`, ''])].join('\n'), '')
         } else cb(null, '', '')
@@ -490,12 +490,20 @@ describe('worktreeStatuses', () => {
     void listRegisteredWorktrees('/busy').then(() => done.push('own list'))
     void listRegisteredWorktrees('/quiet').then(() => done.push('list'))
     void worktreeStatuses('/quiet', many('/quiet', 3)).then(() => done.push('statuses'))
-    await vi.advanceTimersByTimeAsync(SPAWN_MS)
+    await vi.advanceTimersByTimeAsync(3 * SPAWN_MS)
     expect(done).toEqual(['own list', 'list'])
     await vi.advanceTimersByTimeAsync(5 * SPAWN_MS)
     expect(done).toContain('statuses')
     await settle(batch)
     expect(statusReads).toHaveLength(403)
+  })
+
+  it('keeps the last flag when git fails', async () => {
+    dirty = true
+    const worktrees = many('/kept', 1)
+    await settle(worktreeStatuses('/kept', worktrees))
+    execFileMock.mockImplementation((_cmd: string, _args: string[], _opts: unknown, cb: Function) => { cb(new Error('timeout')) })
+    expect((await worktreeStatuses('/kept', worktrees))[0].dirty).toBe(true)
   })
 
   it('reads a worktree again some seconds after one failure', async () => {
