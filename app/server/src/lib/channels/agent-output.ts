@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { buildChildProcessEnv } from '../ssh-auth'
 import { YACO_PATH, YACO_AGENT_COMMAND_TIMEOUT_MS } from '../constants'
+import { withKeyedLock } from '../keyed-lock'
 import { runYacoJson } from '../yaco-cli'
 import type { AgentSession } from '../agent'
 
@@ -90,10 +91,6 @@ export function cancelAgentOutput(handle: string): void {
   activeFollowers.delete(handle)
 }
 
-/** Per-handle serializer tails — MODULE-level, so the lock is shared across every
- *  channel router in the process. */
-const handleStreamTails = new Map<string, Promise<void>>()
-
 /** Serialize reply-stream work per session handle across ALL channel routers.
  *  Production runs a separate router per channel (wechat, whatsapp); a session
  *  bound in two of them must not stream concurrently, or each router would spawn
@@ -102,14 +99,8 @@ const handleStreamTails = new Map<string, Promise<void>>()
  *  preserves turn ordering. `fn` runs after any in-flight stream for the handle
  *  finishes; its errors are logged and never wedge the chain. Fire-and-forget. */
 export function queueHandleStream(handle: string, fn: () => Promise<void>): void {
-  const prev = handleStreamTails.get(handle) ?? Promise.resolve()
-  const next = prev.then(fn, fn)
-  const tail = next.catch(err => {
+  withKeyedLock(`reply stream ${handle}`, fn).catch(err => {
     console.error('[agent-output] reply stream error:', err)
-  })
-  handleStreamTails.set(handle, tail)
-  void tail.then(() => {
-    if (handleStreamTails.get(handle) === tail) handleStreamTails.delete(handle)
   })
 }
 

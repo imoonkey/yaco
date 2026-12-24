@@ -14,9 +14,6 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
   const scopeDir = channelScopeDir(scope)
   const authFile = join(scopeDir, 'auth.json')
 
-  async function ensureDir(): Promise<void> {
-    if (!existsSync(scopeDir)) await mkdir(scopeDir, { recursive: true })
-  }
   const whitelist = (process.env[whitelistEnvKey] ?? '')
     .split(',')
     .map(s => s.trim())
@@ -41,7 +38,7 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
   }
 
   async function persistTofu(conversationId: string): Promise<void> {
-    await ensureDir()
+    await mkdir(scopeDir, { recursive: true })
     const payload: AuthFile = { boundConversationId: conversationId, boundAt: new Date().toISOString() }
     await writeFile(authFile, JSON.stringify(payload, null, 2), 'utf-8')
   }
