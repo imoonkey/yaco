@@ -7,7 +7,7 @@
  *     reconcile path.
  *   - tasks: per loaded project, `loadTaskStore(join(path, TASKS_DIR))`, reused for a
  *     few seconds.
- *   - pins: `getPinnedSessions(project)`.
+ *   - pins: `getAllPinnedSessions()`.
  *   - watermarks: `getUnreadWatermarks()`.
  */
 
@@ -17,7 +17,7 @@ import { loadTaskStore } from 'yaco-cli/core/task'
 import { clampNotice } from 'yaco-cli/core/agent'
 import { loadProjects } from './projects'
 import { readAllSessionsFromStateFiles } from './agent'
-import { getPinnedSessions, renamePinnedSessions, getUnreadWatermarks, mergeUnreadWatermarks, addDismissedActGeneration, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
+import { getAllPinnedSessions, renamePinnedSessions, getUnreadWatermarks, mergeUnreadWatermarks, addDismissedActGeneration, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
 import { broadcastAttention, broadcastChange } from './notify'
 import { deliverPush } from './web-push'
 import { PushQueue } from './web-push/queue'
@@ -113,13 +113,7 @@ async function readSessions(): Promise<LiveSession[]> {
 }
 
 async function readPins(): Promise<Record<string, Set<string>>> {
-  const projects = await loadProjects()
-  const out: Record<string, Set<string>> = {}
-  for (const project of projects) {
-    const pinned = await getPinnedSessions(project.name)
-    if (pinned.length > 0) out[project.name] = new Set(pinned)
-  }
-  return out
+  return Object.fromEntries([...await getAllPinnedSessions()].map(([project, names]) => [project, new Set(names)]))
 }
 
 /** Gather the global projection inputs straight from the filesystem and project

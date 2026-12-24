@@ -35,18 +35,18 @@ const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((s) => typeof s === 'string')
 
 /** The pinned sessions by project, without the entries that are not valid. */
-async function readPinned(): Promise<Map<string, string[]>> {
+export async function getAllPinnedSessions(): Promise<Map<string, string[]>> {
   const entries = Object.entries(asRecord(await readJson(PINNED_FILE)))
   return new Map(entries.filter((entry): entry is [string, string[]] => isStringArray(entry[1])))
 }
 
 export async function getPinnedSessions(project: string): Promise<string[]> {
-  return (await readPinned()).get(project) ?? []
+  return (await getAllPinnedSessions()).get(project) ?? []
 }
 
 export async function setPinnedSessions(project: string, sessions: string[]): Promise<void> {
   await withLock(async () => {
-    const pinned = await readPinned()
+    const pinned = await getAllPinnedSessions()
     if (sessions.length === 0) pinned.delete(project)
     else pinned.set(project, sessions)
     await replaceFile(PINNED_FILE, Object.fromEntries(pinned))
@@ -56,7 +56,7 @@ export async function setPinnedSessions(project: string, sessions: string[]): Pr
 /** Put the new names of sessions in the place of the old ones. False when none is pinned. */
 export async function renamePinnedSessions(project: string, renames: ReadonlyMap<string, string>): Promise<boolean> {
   return withLock(async () => {
-    const pinned = await readPinned()
+    const pinned = await getAllPinnedSessions()
     const sessions = pinned.get(project) ?? []
     if (!sessions.some(name => renames.has(name))) return false
     pinned.set(project, [...new Set(sessions.map(name => renames.get(name) ?? name))])
