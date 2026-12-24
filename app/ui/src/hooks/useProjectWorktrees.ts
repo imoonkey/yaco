@@ -26,15 +26,12 @@ const NONE: WorktreeInfo[] = []
  * list of this project is loaded.
  */
 export function useProjectWorktrees(projectName: string | null): WorktreeInfo[] {
-  const fetcher = useCallback(async (signal: AbortSignal) => ({
-    projectName,
-    worktrees: projectName
-      ? (await fetchJson<{ worktrees?: WorktreeInfo[] }>(`/worktrees/${encodeURIComponent(projectName)}`, signal)).worktrees ?? NONE
-      : NONE,
-  }), [projectName])
+  const fetcher = useCallback(async (signal: AbortSignal) => (projectName
+    ? (await fetchJson<{ worktrees?: WorktreeInfo[] }>(`/worktrees/${encodeURIComponent(projectName)}`, signal)).worktrees ?? NONE
+    : NONE), [projectName])
   const scope = { project: projectName }
   const { data, refresh } = usePolling(fetcher, 60_000, 'worktrees', { scope })
   useSSERefresh('filetree', () => { void refresh() }, scope)
 
-  return data?.projectName === projectName ? data.worktrees : NONE
+  return data ?? NONE
 }

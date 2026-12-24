@@ -34,3 +34,16 @@ mkdirSync(join(serverHome, '.claude'))
 writeFileSync(join(serverHome, '.claude', 'settings.json'), JSON.stringify({ autoCompactWindow: 1_000_000 }))
 const userTools = join(userInfo().homedir, '.local')
 if (existsSync(userTools)) symlinkSync(userTools, join(serverHome, '.local'))
+
+// Sessions inherit the environment of the tmux server, not of the client that makes them.
+// Start it here, with the environment of the app: a spec that came first would give its own,
+// and a session that the app starts would run the real provider with the login of the user.
+const tmuxDir = `${home}-tmux`
+mkdirSync(tmuxDir, { recursive: true, mode: 0o700 })
+const started = spawnSync('tmux', ['start-server', ';', 'set-option', '-g', 'exit-empty', 'off'], {
+  env: { ...process.env, TMUX_TMPDIR: tmuxDir }, stdio: 'inherit',
+})
+if (started.status !== 0) {
+  console.error('[e2e preclean] could not start the isolated tmux server')
+  process.exit(1)
+}

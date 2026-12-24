@@ -99,7 +99,7 @@ type GroupTab =
 
 ## useApi.ts
 
-Generic data fetching layer. All hooks follow the same pattern: immediate fetch, SSE-triggered refresh, fallback polling interval. Exports `appendWorktree(url, worktree?)` helper that appends `?worktree=<abspath>` (url-encoded) to any API URL when a worktree is selected — the value is the worktree's absolute path, validated server-side against `git worktree list`. Used by all file/git hooks. `usePolling` catch block sets `loading=false` on error (retains previous `data`) — prevents stuck loading state after transient network failures (e.g., sleep/wake).
+Generic data fetching layer. All hooks follow the same pattern: immediate fetch, SSE-triggered refresh, fallback polling interval. Exports `appendWorktree(url, worktree?)` helper that appends `?worktree=<abspath>` (url-encoded) to any API URL when a worktree is selected — the value is the worktree's absolute path, validated server-side against `git worktree list`. Used by all file/git hooks. `usePolling` catch block sets `loading=false` on error (retains previous `data`) — prevents stuck loading state after transient network failures (e.g., sleep/wake). When its fetcher changes (another worktree), `data` is null and `loading` true until the new answer.
 
 ### Data Hooks
 
@@ -183,12 +183,12 @@ Shared EventSource singleton managing SSE connections and event dispatch.
 
 Behavior:
 - Single EventSource to `/api/notifications/stream?scoped=1`; `refresh:scoped` names the projects that changed, and `refresh` (all signals of an older server) fires each callback of its channel
-- Manual reconnect with exponential backoff (1s → 30s) on error — disables browser's built-in auto-reconnect to prevent listener accumulation and refresh storms
+- Manual reconnect with exponential backoff (1s → 4s, plus a random part of the same size) on error — disables browser's built-in auto-reconnect to prevent listener accumulation and refresh storms
 - On reconnect: fires all registered refresh callbacks immediately (catch-up)
 - Trailing-edge debounce (150ms) on refresh events, for each channel and scope — prevents fetch cascades during rapid file changes (server already debounces at 200ms)
 - Routes the `attention` event (server-projected `AttentionSnapshot`, Facet B) **directly** to listeners — not via the document-hidden-gated polling path — so a backgrounded tab still receives it and can fire OS interrupts
 - Routes `ui-state:changed` and `chat` events to their listeners at once too; `refresh` events go to the callbacks of their channel, debounced
-- **Sleep/wake recovery**: module-level `visibilitychange` listener forces `closeSource()` + `getSource()` when page becomes visible — kills zombie EventSource connections that survive sleep without firing `onerror`, then cascades refresh to all polling hooks via the `open` handler
+- **Wake and network recovery**: when the page becomes visible or the network returns (`online`), the stream is replaced at once, also one that looks open or waits for its next try. A stream that does not open in 10 s, or gets no heartbeat for 70 s, is replaced too. The `open` handler then refreshes all polling hooks
 
 ## useAttention.ts
 

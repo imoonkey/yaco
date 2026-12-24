@@ -5,7 +5,12 @@ type SSEListener = (event: MessageEvent) => void
 let source: EventSource | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let backoffMs = 1000
-const MAX_BACKOFF_MS = 30000
+const MAX_BACKOFF_MS = 4000
+/** A stream that is silent for this long is dead, also without an error, as when the
+ *  machine of the server sleeps. The server sends a heartbeat each 30 s. */
+const OPEN_LIMIT_MS = 10_000
+const SILENT_LIMIT_MS = 70_000
+let watchdog: ReturnType<typeof setTimeout> | undefined
 
 const listeners = new Map<string, Set<SSEListener>>()
 /** What a refresh signal is about: one worktree of a project, or all of the project when
@@ -44,6 +49,7 @@ function debouncedFireChannel(channel: string, scopes?: SignalScope[]): void {
 }
 
 function closeSource() {
+  clearTimeout(watchdog)
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
   for (const timer of refreshTimers.values()) clearTimeout(timer)
   refreshTimers.clear()
@@ -69,7 +75,21 @@ function getSource(): EventSource {
   const es = new EventSource('/api/notifications/stream?scoped=1')
   source = es
 
+  const fail = () => {
+    // Only act if this is still the active source
+    if (source !== es) return
+    closeSource()
+    scheduleReconnect()
+  }
+  const watch = (limitMs: number) => {
+    clearTimeout(watchdog)
+    watchdog = setTimeout(fail, limitMs)
+  }
+  watch(OPEN_LIMIT_MS)
+  es.addEventListener('heartbeat', () => watch(SILENT_LIMIT_MS))
+
   es.addEventListener('open', () => {
+    watch(SILENT_LIMIT_MS)
     // Successful connection — reset backoff
     backoffMs = 1000
     // Fire all refresh callbacks (state may have changed while disconnected)
@@ -100,29 +120,25 @@ function getSource(): EventSource {
   // Disable EventSource auto-reconnect: close on error, reconnect manually with backoff.
   // This prevents the built-in reconnect from re-firing 'open' handlers on an
   // existing EventSource, which would cause duplicate refresh storms.
-  es.onerror = () => {
-    // Only act if this is still the active source
-    if (source !== es) return
-    closeSource()
-    scheduleReconnect()
-  }
+  es.onerror = fail
 
   return es
 }
 
-// Force SSE reconnect on wake from sleep/screen lock.
-// Zombie EventSource (readyState not CLOSED but no data) is killed and replaced.
-// The 'open' handler on the new source fires all refresh callbacks automatically.
-// Guarded so importing this module is safe in non-DOM environments (node-env unit
-// tests pull it in transitively through the panel registry).
+/** Replace the stream, also one that looks open or waits for its next try. The `open` of
+ *  the new one fires all refresh callbacks. */
+function reconnectNow(): void {
+  if (!(source || reconnectTimer)) return
+  closeSource()
+  getSource()
+}
+
+// After sleep, a screen lock or a change of the network, a stream can be dead with no
+// error. Guarded so that importing this module is safe in node-env unit tests, which
+// pull it in through the panel registry.
 if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => {
-    // A stream that waits for its next try after an error reconnects now, too.
-    if (!document.hidden && (source || reconnectTimer)) {
-      closeSource()
-      getSource()
-    }
-  })
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) reconnectNow() })
+  window.addEventListener('online', reconnectNow)
 }
 
 /** Listen for a specific SSE event type */
