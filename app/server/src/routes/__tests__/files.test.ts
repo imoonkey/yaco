@@ -553,9 +553,9 @@ describe('GET /:project/raw video', () => {
   it.skipIf(process.platform !== 'linux')('answers HEAD with the size and leaves no file open', async () => {
     const path = join(testProjectPath, 'clip.mp4')
     await writeFile(path, Buffer.alloc(1_000_000))
-    for (const headers of [{}, { Range: 'bytes=0-499999' }]) {
+    for (const [headers, size] of [[undefined, '1000000'], [{ Range: 'bytes=0-499999' }, '500000']] as const) {
       const res = await fileRoutes.request('/test-project/raw?path=clip.mp4', { method: 'HEAD', headers })
-      expect(res.headers.get('content-length')).toBe('Range' in headers ? '500000' : '1000000')
+      expect(res.headers.get('content-length')).toBe(size)
     }
     await new Promise(resolve => setTimeout(resolve, 100))
     const open = readdirSync('/proc/self/fd').filter((fd) => {

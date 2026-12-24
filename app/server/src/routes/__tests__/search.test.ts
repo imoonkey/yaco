@@ -45,6 +45,17 @@ describe.skipIf(!hasRg)('GET /:project/text', () => {
     ])
   })
 
+  it('does not use the ripgrep config of the user', async () => {
+    const config = join(project, '.ripgreprc')
+    await writeFile(config, '--glob=!short.txt\n')
+    vi.stubEnv('RIPGREP_CONFIG_PATH', config)
+    try {
+      expect((await search('before target')).matches).toHaveLength(1)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('sends the part of a long line around each match', async () => {
     const { body, matches } = await search('marker')
     expect(matches).toHaveLength(300)

@@ -38,7 +38,7 @@ app.get('/:project/text', withProject, async (c) => {
   const glob = c.req.query('glob')
   const contextLines = Math.max(0, Math.min(5, Number(c.req.query('context') ?? 1)))
 
-  const args = ['--json', '--line-number', '--column', '--hidden']
+  const args = ['--no-config', '--json', '--line-number', '--column', '--hidden']
 
   // Case sensitivity: smart-case by default, override if explicit
   if (caseSensitive === 'true') {
