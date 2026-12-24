@@ -74,7 +74,7 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 
 **Long notices.** A `notice` or `info` of several lines or above 160 characters is one closed row (`NoticeText`): its first line, and what it says after the command that it quotes. It opens in place.
 
-**Text size.** On a desktop, messages and the input have the size of the terminal, 12 px on a line of 18 px. A touch device has the UI scale, 14 px on 22 px.
+**Text size.** On a desktop, messages and the input are 13 px on a line of 19 px: this looks as large as the 12 px mono text of the terminal. A touch device has the UI scale, 14 px on 22 px.
 
 **Copy.** One button for each assistant message (its markdown source) and one for each code block. They are always visible on touch, and on hover or focus elsewhere. The button of a message is in the gap below it and adds no height.
 
