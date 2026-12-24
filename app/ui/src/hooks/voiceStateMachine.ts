@@ -9,8 +9,7 @@ export type VoiceSurface = 'editor' | 'terminal' | 'chat'
 export interface VoiceTargetContext {
   surface: VoiceSurface
   filePath?: string
-  sessionName?: string
-  /** The session of a `chat` take. */
+  /** The session of a `terminal` or a `chat` take. */
   owner?: ChatOwner
   // Which editor/terminal instance the take is bound to. Set at record/open and
   // re-pointed only by RETARGET (the tray's target selector), so a confirmed
