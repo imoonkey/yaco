@@ -42,12 +42,13 @@ function relativeTime(dateStr: string): string {
   return `${Math.floor(months / 12)}y`
 }
 
-export function RefSearchDropdown({ open, anchorRef, onSelect, onClose, projectName }: {
+export function RefSearchDropdown({ open, anchorRef, onSelect, onClose, projectName, worktree }: {
   open: boolean
   anchorRef: React.RefObject<HTMLElement | null>
   onSelect: (ref: string) => void
   onClose: () => void
   projectName: string
+  worktree: string | null | undefined
 }) {
   // Compute position from anchor in an effect (avoid ref access during render)
   const [posStyle, setPosStyle] = useState<React.CSSProperties>({ position: 'fixed', left: 0, top: 0, width: 200 })
@@ -67,17 +68,19 @@ export function RefSearchDropdown({ open, anchorRef, onSelect, onClose, projectN
       onSelect={onSelect}
       onClose={onClose}
       projectName={projectName}
+      worktree={worktree}
       posStyle={posStyle}
     />
   )
 }
 
 /** Inner component — mounts fresh each open so state resets naturally */
-function RefSearchDropdownInner({ onSelect, onClose, projectName, posStyle }: {
+function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posStyle }: {
   anchorRef: React.RefObject<HTMLElement | null>
   onSelect: (ref: string) => void
   onClose: () => void
   projectName: string
+  worktree: string | null | undefined
   posStyle: React.CSSProperties
 }) {
   const [query, setQuery] = useState('')
@@ -90,11 +93,11 @@ function RefSearchDropdownInner({ onSelect, onClose, projectName, posStyle }: {
   // Fetch refs on mount
   useEffect(() => {
     const controller = new AbortController()
-    fetchGitRefs(projectName)
+    fetchGitRefs(projectName, worktree)
       .then(data => { if (!controller.signal.aborted) setRefs(data) })
       .catch(() => {})
     return () => controller.abort()
-  }, [projectName])
+  }, [projectName, worktree])
 
   // Build flat item list
   const allItems = useMemo((): RefItem[] => {

@@ -307,7 +307,7 @@ describe('dispatch', () => {
     expect(who.text).toMatch(/\+ alpha\/claude-1/)
 
     // Re-activating an already-subscribed session promotes it without a new tap.
-    acquireTap.mockClear()
+    vi.mocked(acquireTap).mockClear()
     const r3 = await d({ conversationId: conv }, { name: 'use', args: ['s', 'claude-1'] })
     expect(r3.kind === 'text' && r3.text).toMatch(/^active: alpha\/claude-1/)
     expect(acquireTap).not.toHaveBeenCalled()
@@ -322,6 +322,30 @@ describe('dispatch', () => {
     expect(await wechatStore.getActive(conv)).toBeUndefined()
 
     await rm(join(agentDir.value, 'codex-2.json'), { force: true })
+    vi.doUnmock('../channels/pty-tap')
+  })
+
+  it('a failed send tells the reason and keeps the subscription', async () => {
+    vi.resetModules()
+    vi.doMock('../channels/pty-tap', async (orig) => {
+      const actual = await orig<typeof import('../channels/pty-tap')>()
+      return { ...actual, acquireTap: vi.fn(async () => undefined), hasTap: vi.fn(() => true) }
+    })
+    vi.doMock('../agent', async (orig) => {
+      const actual = await orig<typeof import('../agent')>()
+      return { ...actual, sendToSession: vi.fn(async () => { throw new Error('yaco agent send timed out') }) }
+    })
+    const { dispatch: d, passthroughText: send, _resetRouterState: reset } = await import('../wechat/router')
+    const { wechatStore } = await import('../wechat/state')
+    reset()
+    const conv = 'wx-send-fails'
+    await d({ conversationId: conv }, { name: 'use', args: ['alpha'] })
+    await d({ conversationId: conv }, { name: 'use', args: ['s', 'claude-1'] })
+
+    expect(await send({ conversationId: conv }, 'hello')).toBe('send failed: yaco agent send timed out')
+    expect((await wechatStore.getActive(conv))?.session).toBe('claude-1')
+
+    vi.doUnmock('../agent')
     vi.doUnmock('../channels/pty-tap')
   })
 

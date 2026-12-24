@@ -1,0 +1,52 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { WorkspaceTextSearch } from '../WorkspaceTextSearch'
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+function stubSearch() {
+  const urls: string[] = []
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
+    urls.push(url)
+    const file = url.includes('worktree=') ? 'in-worktree.ts' : 'in-primary.ts'
+    const lines = [
+      { type: 'match', file, line: 1, matchedText: 'needle', text: 'needle' },
+      { type: 'done', matchCount: 1, fileCount: 1, durationMs: 1 },
+    ]
+    return Promise.resolve(new Response(lines.map(l => JSON.stringify(l) + '\n').join('')))
+  }))
+  return urls
+}
+
+const search = (worktree: string | null) => (
+  <WorkspaceTextSearch projectName="p" worktree={worktree} onOpenFileAtLine={() => {}} />
+)
+
+describe('WorkspaceTextSearch', () => {
+  it('shows the results of the selected worktree after a switch', async () => {
+    stubSearch()
+    const { rerender } = render(search(null))
+    const input = screen.getByPlaceholderText('Search in files...')
+    fireEvent.change(input, { target: { value: 'needle' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await screen.findByText('in-primary.ts')
+
+    rerender(search('/p/wt'))
+    await screen.findByText('in-worktree.ts')
+    expect(screen.queryByText('in-primary.ts')).toBeNull()
+  })
+
+  it('clears the results when the query is deleted', async () => {
+    const urls = stubSearch()
+    render(search(null))
+    const input = screen.getByPlaceholderText('Search in files...')
+    fireEvent.change(input, { target: { value: 'needle' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await screen.findByText('in-primary.ts')
+
+    fireEvent.change(input, { target: { value: '' } })
+    await waitFor(() => expect(screen.queryByText('in-primary.ts')).toBeNull())
+    expect(urls).toHaveLength(1)
+  })
+})

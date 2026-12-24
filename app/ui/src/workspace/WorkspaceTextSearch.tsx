@@ -56,6 +56,8 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
 
   const abortRef = useRef<AbortController | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // The search that the results show or that is about to run.
+  const requestRef = useRef({ q: '', opts: options })
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -64,6 +66,9 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
 
   const executeSearch = useCallback((q: string, opts: SearchOptions) => {
     abortRef.current?.abort()
+    clearTimeout(debounceRef.current)
+    requestRef.current = { q, opts }
+    setFocusIndex(-1)
     if (!q.trim()) {
       setResults([])
       setStatus({ state: 'idle' })
@@ -74,7 +79,6 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
     abortRef.current = controller
 
     setStatus({ state: 'searching' })
-    setFocusIndex(-1)
 
     const params = new URLSearchParams({ q })
     if (opts.caseSensitive) params.set('caseSensitive', 'true')
@@ -184,8 +188,18 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
   // Debounced search on query/options change
   const scheduleSearch = useCallback((q: string, opts: SearchOptions) => {
     clearTimeout(debounceRef.current)
+    if (!q) { executeSearch(q, opts); return }
     if (q.length < MIN_QUERY_LEN) return
+    requestRef.current = { q, opts }
     debounceRef.current = setTimeout(() => executeSearch(q, opts), DEBOUNCE_MS)
+  }, [executeSearch])
+
+  // Another worktree (or project): its files answer the same search.
+  useEffect(() => {
+    const { q, opts } = requestRef.current
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setResults([])
+    executeSearch(q, opts)
   }, [executeSearch])
 
   const handleQueryChange = useCallback((value: string) => {
@@ -194,7 +208,6 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
   }, [options, scheduleSearch])
 
   const handleSubmit = useCallback(() => {
-    clearTimeout(debounceRef.current)
     if (query.trim()) executeSearch(query, options)
   }, [query, options, executeSearch])
 
@@ -225,14 +238,10 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
   }, [])
 
   const handleClear = useCallback(() => {
-    abortRef.current?.abort()
-    clearTimeout(debounceRef.current)
     setQuery('')
-    setResults([])
-    setStatus({ state: 'idle' })
-    setFocusIndex(-1)
+    executeSearch('', options)
     inputRef.current?.focus()
-  }, [])
+  }, [executeSearch, options])
 
   // Keyboard navigation
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {

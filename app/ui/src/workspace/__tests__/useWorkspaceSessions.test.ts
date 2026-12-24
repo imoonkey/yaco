@@ -8,7 +8,7 @@ import {
   STARTING_SESSION_PREFIX,
 } from '../useWorkspaceSessions'
 import { toast } from 'sonner'
-import { continueSession, renameSession, startSession } from '../../hooks/useApi'
+import { closeSession, continueSession, renameSession, startSession } from '../../hooks/useApi'
 import type { AgentSession } from '../../types'
 
 vi.mock('../../hooks/useApi', () => ({
@@ -244,5 +244,18 @@ describe('useWorkspaceSessions markSubtreeRead', () => {
     expect(new Set(acked)).toEqual(new Set(['parent', 'childA', 'childB', 'grandchild']))
     expect(acked).not.toContain('sibling')
     for (const [project] of ackSession.mock.calls) expect(project).toBe('test')
+  })
+})
+
+describe('useWorkspaceSessions — a failed kill or rename', () => {
+  it('tells the user', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('id')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(closeSession).mockRejectedValueOnce(new Error('kill failed'))
+    vi.mocked(renameSession).mockRejectedValueOnce(new Error('name is in use'))
+    const { result } = renderHook(() => useWorkspaceSessions(makeOpts({ sessions: [makeSession('s1')] })))
+    await act(() => result.current.killSession('s1'))
+    await act(() => result.current.handleRenameSession('s1', 's2'))
+    expect(error.mock.calls.map(([message]) => message)).toEqual(['kill failed', 'name is in use'])
   })
 })

@@ -1,7 +1,6 @@
-import { execSync } from 'child_process'
 import { statSync } from 'fs'
 import { homedir } from 'os'
-import { join } from 'path'
+import { delimiter, isAbsolute, join } from 'path'
 import { sessionsDir } from 'yaco-cli/core/paths'
 import { DEFAULT_TASK_LOCK_TIMEOUT_MS } from 'yaco-cli/core/task'
 
@@ -18,25 +17,18 @@ function isExecutableFile(path: string): boolean {
   }
 }
 
-function installedYacoPath(): string | null {
-  const binDir = process.env.YACO_BIN_DIR || join(userHome(), '.local', 'bin')
-  const candidate = join(binDir, 'yaco')
-  return isExecutableFile(candidate) ? candidate : null
-}
-
-/** Resolved path to the yaco binary (startup-time resolution).
- *  YACO_PATH env var wins (test/escape hatch); otherwise prefer the installed
- *  compiled binary. npm prepends workspace node_modules/.bin to PATH for dev
- *  scripts, and that shim needs bun, which launchd services do not expose. */
+/** Resolved path to the yaco binary (startup-time resolution): the YACO_PATH env
+ *  var, then the yaco that a shell runs, then the default directory of
+ *  tools/install.sh, which the PATH of a service does not always have. npm puts the
+ *  node_modules/.bin of each workspace on PATH; the yaco there is a checkout. */
 export const YACO_PATH = (() => {
   if (process.env.YACO_PATH) return process.env.YACO_PATH
-  const installed = installedYacoPath()
-  if (installed) return installed
-  try {
-    return execSync('which yaco', { encoding: 'utf-8' }).trim() || 'yaco'
-  } catch {
-    return 'yaco'
-  }
+  const dirs = [
+    process.env.YACO_BIN_DIR ?? '',
+    ...(process.env.PATH ?? '').split(delimiter).filter((dir) => !dir.endsWith(join('node_modules', '.bin'))),
+    join(userHome(), '.local', 'bin'),
+  ]
+  return dirs.filter(isAbsolute).map((dir) => join(dir, 'yaco')).find(isExecutableFile) ?? 'yaco'
 })()
 
 /** Global yaco agent session state directory.

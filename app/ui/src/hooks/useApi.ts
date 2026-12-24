@@ -688,8 +688,8 @@ export interface GitRefsResult {
   recentCommits: { hash: string; subject: string; date: string; author: string }[]
 }
 
-export async function fetchGitRefs(projectName: string): Promise<GitRefsResult> {
-  return fetchJson<GitRefsResult>(`/git/${encodeURIComponent(projectName)}/refs`)
+export async function fetchGitRefs(projectName: string, worktree?: string | null): Promise<GitRefsResult> {
+  return fetchJson<GitRefsResult>(appendWorktree(`/git/${encodeURIComponent(projectName)}/refs`, worktree))
 }
 
 export async function fetchGitCompare(projectName: string, base: string, compare: string, worktree?: string | null): Promise<{ files: GitChange[]; stats: { added: number; deleted: number } }> {

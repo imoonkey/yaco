@@ -32,9 +32,9 @@ import {
   statSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
-import { listSkillNames, PACKAGED_SKILLS_DIR, packagedAssetPath, packageVersion } from "../package-root.ts";
+import { listSkillNames, PACKAGE_ROOT, PACKAGED_SKILLS_DIR, packagedAssetPath, packageVersion } from "../package-root.ts";
 import { which } from "../lib/core/which.ts";
 import { ok, type Result } from "../lib/core/result.ts";
 import { CliError, ErrCode } from "../lib/core/errors.ts";
@@ -121,11 +121,19 @@ function isExecutable(path: string): boolean {
   }
 }
 
+/** `binary` (stable check name): the `yaco` that a user and the skills run. The
+ *  detail names this package when that is another yaco, for example an older one
+ *  earlier on $PATH: all other checks are about this package. */
 function checkBinary(): CheckResult {
   const path = which("yaco");
-  if (!path) return fail("binary", "`yaco` not on $PATH — run tools/install.sh");
+  if (!path) {
+    const self = process.argv[1] ?? "";
+    const dir = basename(self) === "yaco" ? dirname(self) : "the bin directory of its npm prefix";
+    return fail("binary", `\`yaco\` not on $PATH — add ${dir} to it`);
+  }
   if (!isExecutable(path)) return fail("binary", `${path} is not executable`);
-  return pass("binary", path);
+  const note = resolvesInside(path, packagedAssetPath("bin", "yaco.mjs")) ? "" : ` (another yaco than this one, ${PACKAGE_ROOT})`;
+  return pass("binary", `${path}${note}`);
 }
 
 function checkVersion(): CheckResult {
@@ -227,8 +235,8 @@ function checkSkillsLink(): CheckResult {
   return pass(name, `${claudeSkills} (${skills.length} skills from ${skillsDir}${note})`);
 }
 
-/** Whether `entry` is this package's copy of `target` rather than something the
- *  user put at that name. Compared by realpath, so a symlinked home or an alias
+/** Whether `entry` is this package's copy of `target` rather than something else
+ *  at that name. Compared by realpath, so a symlinked home or an alias
  *  of the same file is not mistaken for an override. */
 function resolvesInside(entry: string, target: string): boolean {
   try {
@@ -239,18 +247,22 @@ function resolvesInside(entry: string, target: string): boolean {
 }
 
 /** `agent-hook-config` (stable check name): pass when at least one provider has
- *  its yaco-owned hook entries installed. Detail is registry-driven — each
- *  provider with a hooks adapter is probed via `hasInstalledHook`. */
+ *  its yaco-owned hook entries installed and none has a broken config. Detail is
+ *  registry-driven — each provider with a hooks adapter reports its `state()`. */
 function checkAgentHookConfig(): CheckResult {
   const installed: string[] = [];
   const missing: string[] = [];
+  const broken: string[] = [];
   for (const provider of listProviders()) {
     if (!provider.hooks) continue;
-    if (provider.hooks.hasInstalledHook()) installed.push(provider.id);
-    else missing.push(provider.id);
+    const state = provider.hooks.state();
+    if (state.kind === "installed") installed.push(provider.id);
+    else if (state.kind === "missing") missing.push(provider.id);
+    else broken.push(state.reason);
   }
+  if (broken.length > 0) return fail("agent-hook-config", broken.join("; "));
   if (installed.length === 0) {
-    return fail("agent-hook-config", "no yaco-agent-hook entries in provider configs");
+    return fail("agent-hook-config", "no yaco hooks in the provider configs — run `yaco install`");
   }
   const detail = missing.length > 0
     ? `${installed.join(" + ")} hooks installed (${missing.join(", ")} missing)`

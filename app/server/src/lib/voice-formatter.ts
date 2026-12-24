@@ -192,7 +192,7 @@ export async function completeWithFallback(
       applyModelReasoningParams(model, params)
 
       const completion = await client.chat.completions.create(
-        params as Parameters<typeof client.chat.completions.create>[0],
+        params as unknown as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming,
         { timeout: opts.timeoutMs },
       )
 

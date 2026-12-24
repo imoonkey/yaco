@@ -3,7 +3,7 @@ import { readdir, stat } from 'fs/promises'
 import { homedir } from 'os'
 import { join, resolve } from 'path'
 
-const HOME = homedir()
+const HOME = resolve(homedir())
 
 const app = new Hono()
 
@@ -18,7 +18,7 @@ app.get('/', async (c) => {
   const prefix = resolve(expanded)
 
   // Security: only allow paths under $HOME
-  if (!prefix.startsWith(HOME)) {
+  if (prefix !== HOME && !prefix.startsWith(`${HOME}/`)) {
     return c.json({ error: 'path must be under $HOME' }, 400)
   }
 

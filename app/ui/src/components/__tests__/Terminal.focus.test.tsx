@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, cleanup, waitFor } from '@testing-library/react'
+import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 
 // Shared spy across all fake XTerm instances. Must be declared before the
 // vi.mock factory uses it (vi.mock is hoisted, so reference inside factory
 // is fine as long as the binding exists at call time — vitest allows this).
 const focusSpy = vi.fn()
+const blurSpy = vi.fn()
 const resizeSpy = vi.fn()
 const clearSpy = vi.fn()
 type OscHandler = (data: string) => boolean | Promise<boolean>
@@ -13,7 +14,7 @@ const oscHandlers = new Map<number, OscHandler[]>()
 const wsSends: string[] = []
 const wsUrls: string[] = []
 /** Every fake socket built, so a test can drive a drop the way the network would. */
-const wsInstances: { readyState: number; onclose: ((e: CloseEvent) => void) | null }[] = []
+const wsInstances: { readyState: number; onopen: ((e: Event) => void) | null; onmessage: ((e: MessageEvent) => void) | null; onclose: ((e: CloseEvent) => void) | null }[] = []
 /** xterm resize listeners, so a test can fire one the way a refit would. */
 const resizeHandlers: ((size: { cols: number; rows: number }) => void)[] = []
 
@@ -51,6 +52,8 @@ vi.mock('@xterm/xterm', () => {
     }
     options: Record<string, unknown>
     focus = focusSpy
+    blur = blurSpy
+    modes = { applicationCursorKeysMode: true }
     constructor(options: Record<string, unknown> = {}) {
       this.options = { ...options }
       this.element = document.createElement('div')
@@ -137,7 +140,10 @@ beforeEach(() => {
     constructor(url?: string) {
       wsUrls.push(String(url ?? ''))
       wsInstances.push(this)
-      setTimeout(() => this.onopen?.(new Event('open')), 0)
+      setTimeout(() => {
+        this.onopen?.(new Event('open'))
+        this.onmessage?.({ data: '' } as MessageEvent) // The repaint of tmux.
+      }, 0)
     }
     send(data: string) { wsSends.push(data) }
     close() { this.readyState = 3 }
@@ -162,6 +168,7 @@ beforeEach(() => {
   }))
 
   focusSpy.mockClear()
+  blurSpy.mockClear()
   resizeSpy.mockClear()
   clearSpy.mockClear()
   wsSends.length = 0
@@ -407,6 +414,14 @@ describe('Terminal visibility', () => {
     expect(focusSpy).toHaveBeenCalledTimes(1)
   })
 
+  it('gives up the focus when it is hidden', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" visible />)
+    expect(blurSpy).not.toHaveBeenCalled()
+    rerender(<Terminal sessionName="session-a" visible={false} />)
+    expect(blurSpy).toHaveBeenCalledTimes(1)
+  })
+
   it('a socket that is stable gets all its retries back, also after such a late close', async () => {
     const Terminal = await loadTerminal()
     const onDisconnect = vi.fn()
@@ -466,5 +481,220 @@ describe('Terminal visibility', () => {
     rerender(<Terminal sessionName="session-a" visible={false} takesFocus={false} />)
     rerender(<Terminal sessionName="session-a" visible takesFocus={false} />)
     expect(focusSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('Terminal in a page that was in the background', () => {
+  let hidden = false
+  const setHidden = (value: boolean) => {
+    hidden = value
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  const drop = () => {
+    const ws = wsInstances.at(-1)!
+    ws.readyState = 3
+    ws.onclose?.({ code: 1006 } as CloseEvent)
+  }
+  beforeEach(() => {
+    hidden = false
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('does not spend its retries, and attaches at once when the page is shown', async () => {
+    const Terminal = await loadTerminal()
+    const onDisconnect = vi.fn()
+    render(<Terminal sessionName="session-a" onDisconnect={onDisconnect} />)
+    setHidden(true)
+    drop()
+    for (let i = 0; i < 10; i++) {
+      const count = wsInstances.length
+      vi.advanceTimersByTime(30_000)
+      if (wsInstances.length > count) drop()
+    }
+    expect(onDisconnect).not.toHaveBeenCalled()
+    expect(wsInstances).toHaveLength(1)
+
+    setHidden(false)
+    expect(wsInstances).toHaveLength(2)
+  })
+
+  it('gets all its retries back and skips the backoff on each return', async () => {
+    const Terminal = await loadTerminal()
+    const onDisconnect = vi.fn()
+    render(<Terminal sessionName="session-a" onDisconnect={onDisconnect} />)
+    for (let i = 1; i <= 7; i++) {
+      drop()
+      setHidden(true)
+      setHidden(false)
+      expect(wsInstances).toHaveLength(i + 1)
+    }
+    expect(onDisconnect).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(30_000)
+    expect(wsInstances, 'the canceled backoff makes no second socket').toHaveLength(8)
+  })
+
+  it('writes to a socket that looks open, so that a dead one closes', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    setHidden(true)
+    wsSends.length = 0
+    setHidden(false)
+    expect(wsSends.map(s => JSON.parse(s).type)).toEqual(['resize'])
+    expect(wsInstances).toHaveLength(1)
+  })
+})
+
+describe('Terminal that becomes visible while the user types elsewhere', () => {
+  const field = (html: string) => {
+    document.body.insertAdjacentHTML('beforeend', html)
+    const el = document.body.lastElementChild as HTMLElement
+    el.focus()
+    expect(document.activeElement).toBe(el)
+    return el
+  }
+
+  it.each(['<textarea></textarea>', '<input>', '<div contenteditable="true" tabindex="0"></div>'])('%s keeps the focus', async (html) => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" visible={false} takesFocus="unless-typing" />)
+    const el = field(html)
+    rerender(<Terminal sessionName="session-a" visible takesFocus="unless-typing" />)
+    expect(focusSpy).not.toHaveBeenCalled()
+
+    rerender(<Terminal sessionName="session-a" visible={false} takesFocus />)
+    rerender(<Terminal sessionName="session-a" visible takesFocus />)
+    expect(focusSpy, 'a switch to this pane does take it').toHaveBeenCalledTimes(1)
+    el.remove()
+  })
+
+  it('a dialog keeps the focus, also when the pane has the workspace focus', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" visible={false} />)
+    const dialog = document.body.appendChild(document.createElement('div'))
+    dialog.setAttribute('role', 'dialog')
+    dialog.innerHTML = '<textarea></textarea>'
+    dialog.querySelector('textarea')!.focus()
+    rerender(<Terminal sessionName="session-a" visible />)
+    expect(focusSpy).not.toHaveBeenCalled()
+    dialog.remove()
+  })
+
+  it('takes the focus when no input has it', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" visible={false} takesFocus="unless-typing" />)
+    rerender(<Terminal sessionName="session-a" visible takesFocus="unless-typing" />)
+    expect(focusSpy).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Key bar arrows with a modifier', () => {
+  it.each([
+    ['Shift modifier', '\x1b[1;2D'],
+    ['Meta modifier', '\x1b[1;3D'],
+    ['Control modifier', '\x1b[1;5D'],
+  ])('%s', async (modifier, sequence) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    fireEvent.pointerDown(screen.getByLabelText('Show more terminal keys'))
+    fireEvent.pointerDown(screen.getByLabelText(modifier))
+    fireEvent.click(screen.getByLabelText('Left arrow'))
+    const inputs = () => wsSends.map(s => JSON.parse(s)).filter(m => m.type === 'input')
+    await waitFor(() => expect(inputs()).toEqual([{ type: 'input', data: sequence }]))
+  })
+})
+
+describe('Input while the socket is not open', () => {
+  const sent = () => wsSends.map(s => JSON.parse(s)).filter(m => m.type !== 'resize').map(m => `${m.type}:${m.data}`)
+  const open = () => {
+    const ws = wsInstances.at(-1)!
+    ws.readyState = 1
+    ws.onopen?.(new Event('open'))
+  }
+  const repaint = () => wsInstances.at(-1)!.onmessage?.({ data: '' } as MessageEvent)
+  const close = () => {
+    const ws = wsInstances.at(-1)!
+    ws.readyState = 3
+    ws.onclose?.({ code: 1006 } as CloseEvent)
+  }
+  const pressLeft = () => fireEvent.click(screen.getByLabelText('Left arrow'))
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+    vi.useFakeTimers()
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('keys and a paste wait while it connects, in their order', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" />)
+    wsInstances[0].readyState = 0
+    pressLeft()
+    rerender(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={1} />)
+    pressLeft()
+    open()
+    pressLeft()
+    expect(sent(), 'an open socket is not yet an attached terminal').toEqual([])
+    repaint()
+    expect(sent()).toEqual(['input:\x1bOD', 'text-paste:dictated', 'input:\x1bOD', 'input:\x1bOD'])
+  })
+
+  it('a paste survives an attach that the server refuses', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" />)
+    wsInstances[0].readyState = 0
+    rerender(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={1} />)
+    open()
+    expect(sent(), 'nothing goes to a socket that can still be refused').toEqual([])
+    close()
+    while (wsInstances.length === 1) vi.advanceTimersToNextTimer()
+    open()
+    repaint()
+    expect(sent()).toEqual(['text-paste:dictated'])
+  })
+
+  it('keys that waited too long are dropped', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    wsInstances[0].onopen = null
+    wsInstances[0].readyState = 0
+    const late = wsInstances[0].onmessage
+    wsInstances[0].onmessage = null
+    pressLeft()
+    vi.advanceTimersByTime(3_000)
+    pressLeft()
+    wsInstances[0].readyState = 1
+    late?.({ data: '' } as MessageEvent)
+    expect(sent()).toHaveLength(1)
+  })
+
+  it('after a drop only the paste waits for the next socket', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" />)
+    close()
+    pressLeft()
+    rerender(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={1} />)
+    while (wsInstances.length === 1) vi.advanceTimersToNextTimer()
+    wsInstances[1].readyState = 0
+    pressLeft()
+    close()
+    while (wsInstances.length === 2) vi.advanceTimersToNextTimer()
+    open()
+    repaint()
+    expect(sent()).toEqual(['text-paste:dictated'])
+  })
+
+  it('a paste for one session does not reach the next one', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" />)
+    close()
+    rerender(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={1} />)
+    rerender(<Terminal sessionName="session-b" sendText="dictated" sendTextKey={1} />)
+    open()
+    repaint()
+    expect(sent()).toEqual([])
   })
 })

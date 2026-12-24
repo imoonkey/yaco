@@ -45,6 +45,10 @@ jobs:
         working-directory: cli
         run: npm run test:pack
 
+      - name: app/server typecheck
+        working-directory: app/server
+        run: npm run typecheck
+
       - name: app/server tests
         working-directory: app/server
         run: npm test

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ComposeTray } from '../ComposeTray'
 import type { InteractionState, VoiceProvider } from '../../hooks/useVoice'
 
@@ -70,5 +70,51 @@ describe('ComposeTray voice preferences', () => {
     expect(autoFormat.disabled).toBe(true)
     expect(format.disabled).toBe(true)
     expect(format.title).toBe('Formatter unavailable')
+  })
+})
+
+describe('ComposeTray format', () => {
+  const input = () => screen.getByRole('textbox', { name: 'Compose input' }) as HTMLTextAreaElement
+  const startFormat = () => {
+    let finish = (_text: string) => {}
+    const onFormat = vi.fn(() => new Promise<{ text: string; ok: boolean }>((resolve) => {
+      finish = (text) => resolve({ text, ok: true })
+    }))
+    const view = renderTray({ onFormat })
+    fireEvent.change(input(), { target: { value: 'first' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Format' }))
+    return { ...view, finish: (text: string) => act(async () => finish(text)) }
+  }
+
+  it('replaces the draft that it was asked for', async () => {
+    const { finish } = startFormat()
+    await finish('First.')
+    expect(input().value).toBe('First.')
+  })
+
+  it('keeps what the user typed while it ran', async () => {
+    const { finish } = startFormat()
+    fireEvent.change(input(), { target: { value: 'first and second' } })
+    await finish('First.')
+    expect(input().value).toBe('first and second')
+    expect(screen.getByRole('status').textContent).toContain('draft changed')
+  })
+
+  it('does not write into the draft of the next tray', async () => {
+    const { finish, rerender, props } = startFormat()
+    rerender(<ComposeTray {...props} state="idle" />)
+    await finish('First.')
+    rerender(<ComposeTray {...props} state="composing" />)
+    expect(input().value).toBe('')
+  })
+
+  it('says nothing in the next tray', async () => {
+    const { finish, rerender, props } = startFormat()
+    rerender(<ComposeTray {...props} state="idle" />)
+    rerender(<ComposeTray {...props} state="composing" />)
+    fireEvent.change(input(), { target: { value: 'x' } })
+    await finish('First.')
+    expect(input().value).toBe('x')
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })

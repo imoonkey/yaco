@@ -44,7 +44,7 @@ vi.mock('../../../components/Terminal', () => ({
     onInteract?: () => void
     onFocus?: () => void
     visible?: boolean
-    takesFocus?: boolean
+    takesFocus?: boolean | 'unless-typing'
     onCloseRequest?: () => void
     onDisconnect?: () => void
     sendText?: string | null
@@ -365,6 +365,8 @@ describe('TerminalPanel — the terminal behind the chat', () => {
     const { update, instanceId } = renderTerminalPanel()
     const takes = () => terminal()!.dataset.takesFocus
     await screen.findByTestId('mock-terminal')
+    expect(takes()).toBe('unless-typing')
+    update({ focusedPane: { kind: 'session', instanceId: 'session' } })
     expect(takes()).toBe('true')
     update({ focusedPane: { kind: 'terminal', instanceId: 'terminal' } })
     expect(takes()).toBe('false')

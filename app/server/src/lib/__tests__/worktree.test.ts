@@ -322,7 +322,7 @@ describe('worktreeStatus', () => {
 
 describe('getWorktreeStatuses', () => {
   it('returns empty map when no tasks have worktree field', async () => {
-    const tasks = {
+    const tasks: Record<string, { title?: string; worktree?: string }> = {
       'T1': { title: 'task 1' },
       'T2': { title: 'task 2' },
     }
@@ -336,7 +336,7 @@ describe('getWorktreeStatuses', () => {
   it('resolves statuses for tasks with worktree field', async () => {
     existsSyncMock.mockReturnValue(false) // all inactive
 
-    const tasks = {
+    const tasks: Record<string, { title?: string; worktree?: string }> = {
       'T1': { worktree: 'feat-a' },
       'T2': { title: 'no worktree' },
       'T3': { worktree: 'feat-b' },

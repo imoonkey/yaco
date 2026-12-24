@@ -35,9 +35,11 @@ Delete, rename and move act on the directory entry: for a symlink that is the li
 
 Task writes are serialized by the `yaco task` store lock (`saveTaskStore`). Runtime event writes use append-only NDJSON (`eventsLog.appendEvent`) with per-file in-process serialization, and the FIFO trim rewrites a log only under that same lock, by rename; there is no read-modify-write cycle against repo-local progress files.
 
-The file content endpoint (`PUT /api/files/:project/content`) validates the target path but does not restrict by file extension.
+The file content endpoint (`PUT /api/files/:project/content`) validates the target path but does not restrict by file extension. Saves of one file run one after the other (`withKeyedLock`), so two saves with the same `baseRevision` cannot both pass the check.
 
-**Code path**: `server/src/lib/eventsLog.ts`, `server/src/routes/files.ts`
+`GET /api/files/:project/raw` sends an SVG with `Content-Security-Policy: sandbox`. An SVG that opens as a page can run scripts, and the sandbox stops them.
+
+**Code path**: `server/src/lib/keyed-lock.ts`, `server/src/lib/eventsLog.ts`, `server/src/routes/files.ts`
 
 ## Uploads
 

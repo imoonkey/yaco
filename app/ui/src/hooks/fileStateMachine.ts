@@ -38,6 +38,14 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
       // mtime. Comparing the file's mtime (our revision token) alone flags our
       // own save echoed back through the file watcher as a phantom disk change.
       if (state.draft != null && state.status !== 'clean') {
+        // The first read under a restored draft, which has no server content yet: the
+        // disk is still at the revision that the draft started from.
+        if (state.serverContent == null && state.baseRevision === event.revision) {
+          return {
+            ...state, serverContent: event.content, serverRevision: event.revision,
+            status: state.status === 'saving' ? 'saving' : 'dirty', loadError: null,
+          }
+        }
         // Disk content unchanged vs our base — only the mtime moved (typically
         // our own write coming back via the watcher). Absorb the new revision so
         // the next save doesn't spuriously 409. Never while in conflict: there

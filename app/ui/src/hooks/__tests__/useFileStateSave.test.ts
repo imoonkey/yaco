@@ -1,0 +1,128 @@
+// @vitest-environment jsdom
+//
+// A save names the revision that the edit started from, so the server can refuse
+// to overwrite a file that changed on disk since then.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+
+let refetch: () => void
+vi.mock('../useSSE', () => ({ useSSERefresh: (_channel: string, cb: () => void) => { refetch = cb }, addSSEListener: () => () => {} }))
+
+import { toast } from 'sonner'
+import { useFileState } from '../useFileState'
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+describe('useFileState save', () => {
+  it('sends the base revision with each save after an edit', async () => {
+    const saves: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') saves.push(JSON.parse(String(init.body)))
+      const body = init?.method === 'PUT' ? { revision: 10 + saves.length } : { content: 'disk', revision: 10 }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
+    }))
+    const openTabs = { current: ['a.ts'] }
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+    await waitFor(() => expect(result.current.files['a.ts']?.serverRevision).toBe(10))
+
+    act(() => { result.current.updateDraft('a.ts', 'one') })
+    await act(async () => { await result.current.save('a.ts', 'one') })
+    act(() => { result.current.updateDraft('a.ts', 'two') })
+    await act(async () => { await result.current.save('a.ts', 'two') })
+
+    expect(saves).toEqual([
+      { content: 'one', baseRevision: 10 },
+      { content: 'two', baseRevision: 11 },
+    ])
+  })
+
+  it('continues from the revision of a save that is still in flight', async () => {
+    const bodies: unknown[] = []
+    const answers: (() => void)[] = []
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      const ok = (body: unknown) => ({ ok: true, status: 200, json: () => Promise.resolve(body) })
+      if (init?.method !== 'PUT') return Promise.resolve(ok({ content: 'disk', revision: 10 }))
+      bodies.push(JSON.parse(String(init.body)))
+      const revision = 10 + bodies.length
+      return new Promise(resolve => { answers.push(() => resolve(ok({ revision }))) })
+    }))
+    const openTabs = { current: ['a.ts'] }
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+    await waitFor(() => expect(result.current.files['a.ts']?.serverRevision).toBe(10))
+
+    act(() => { result.current.updateDraft('a.ts', 'one') })
+    let saves: Promise<unknown>[] = []
+    act(() => { saves = [result.current.save('a.ts', 'one'), result.current.save('a.ts', 'one')] })
+    await waitFor(() => expect(answers).toHaveLength(1))
+    answers[0]()
+    await waitFor(() => expect(answers).toHaveLength(2))
+    await act(async () => { answers[1](); await Promise.all(saves) })
+
+    expect(bodies).toEqual([
+      { content: 'one', baseRevision: 10 },
+      { content: 'one', baseRevision: 11 },
+    ])
+    expect(result.current.files['a.ts'].status).toBe('clean')
+  })
+
+  it('keeps the draft and tells the user when a save fails', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('id')
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => Promise.resolve(init?.method === 'PUT'
+      ? { ok: false, status: 404, json: () => Promise.resolve({ error: 'File not found' }) }
+      : { ok: true, status: 200, json: () => Promise.resolve({ content: 'disk', revision: 10 }) })))
+    const openTabs = { current: ['src/a.ts'] }
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+    await waitFor(() => expect(result.current.files['src/a.ts']?.serverRevision).toBe(10))
+
+    act(() => { result.current.updateDraft('src/a.ts', 'one') })
+    await act(async () => { await result.current.save('src/a.ts', 'one') })
+
+    expect(error.mock.calls).toEqual([['Failed to save src/a.ts: File not found', { id: 'save:src/a.ts' }]])
+    expect(result.current.files['src/a.ts']).toMatchObject({ status: 'dirty', draft: 'one' })
+  })
+
+  it('writes over a known conflict only with a forced save', async () => {
+    const bodies: unknown[] = []
+    let disk = { content: 'disk', revision: 10 }
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(disk) })
+      bodies.push(JSON.parse(String(init.body)))
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ revision: 13 }) })
+    }))
+    const openTabs = { current: ['a.ts'] }
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+    await waitFor(() => expect(result.current.files['a.ts']?.serverRevision).toBe(10))
+    act(() => { result.current.updateDraft('a.ts', 'mine') })
+    disk = { content: 'theirs', revision: 12 }
+    act(() => refetch())
+    await waitFor(() => expect(result.current.files['a.ts'].status).toBe('conflict'))
+
+    await act(async () => { expect(await result.current.save('a.ts', 'mine')).toEqual({ conflict: true }) })
+    expect(bodies).toEqual([])
+    expect(result.current.files['a.ts']).toMatchObject({ status: 'conflict', draft: 'mine' })
+
+    await act(async () => { await result.current.forceSave('a.ts', 'mine') })
+    expect(bodies).toEqual([{ content: 'mine' }])
+    expect(result.current.files['a.ts'].status).toBe('clean')
+  })
+
+  it.each([
+    { name: 'unchanged', revision: 10, status: 'dirty', sent: [{ content: 'mine', baseRevision: 10 }] },
+    { name: 'changed', revision: 12, status: 'conflict', sent: [] },
+  ])('restores a draft over a file that is $name on disk', async ({ revision, status, sent }) => {
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') bodies.push(JSON.parse(String(init.body)))
+      const body = init?.method === 'PUT' ? { revision: 13 } : { content: 'disk', revision }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
+    }))
+    const drafts = { '/repo/proj': { 'a.ts': { draft: 'mine', baseRevision: 10, viewportLine: 1, updatedAt: 1 } } }
+    const openTabs = { current: ['a.ts'] }
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, drafts, openTabs.current, openTabs))
+    await waitFor(() => expect(result.current.files['a.ts'].serverRevision).toBe(revision))
+    expect(result.current.files['a.ts']).toMatchObject({ status, draft: 'mine', baseRevision: 10 })
+
+    await act(async () => { await result.current.save('a.ts', 'mine') })
+    expect(bodies).toEqual(sent)
+  })
+})

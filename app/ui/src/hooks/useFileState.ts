@@ -10,7 +10,7 @@ import {
   defaultFileState,
 } from './workspaceTypes'
 import { isBinaryPreviewFile } from '../lib/binaryFiles'
-import { fileTransition, reconcileFile } from './fileStateMachine'
+import { fileTransition, reconcileFile, type FileEvent } from './fileStateMachine'
 
 // The per-relpath file map for ONE worktree. The hook stores one of these per
 // worktree key; the active one is projected as the public `files`.
@@ -353,84 +353,63 @@ export function useFileState(
     })
   }, [setActiveFiles])
 
-  const save = useCallback(async (path: string, content: string): Promise<{ conflict: boolean }> => {
+  // The last write of each path that is still in flight, resolving to the revision it
+  // wrote, or to the one before it when it wrote nothing (null when there is none). The
+  // next write of that path waits for it and continues from that revision.
+  const writesRef = useRef(new Map<string, Promise<number | null>>())
+
+  const write = useCallback(async (path: string, content: string, force: boolean): Promise<{ conflict: boolean }> => {
     const project = projectRef.current
     // Capture the worktree once: the save targets THIS worktree's bytes, and every
     // transition (start → success/conflict/error) lands in its bucket, so a switch
     // mid-save never strands 'saving' state nor leaks the result into another view.
     const wt = worktreeRef.current
     const key = wt ?? projectPath
-    let baseRevision: number | undefined
-    setFilesIn(key, prev => {
+    const dispatch = (event: FileEvent) => setFilesIn(key, prev => {
       const s = prev[path]
-      if (!s) return prev
-      baseRevision = s.baseRevision ?? undefined
-      return { ...prev, [path]: fileTransition(s, { type: 'SAVE_START' }) }
+      return s ? { ...prev, [path]: fileTransition(s, event) } : prev
     })
+    const loaded = filesByWorktreeRef.current[key]?.[path]
+    // The user must choose first: Keep Mine (a forced save) or Accept Disk.
+    if (loaded?.status === 'conflict' && !force) return { conflict: true }
+    const slot = JSON.stringify([key, path])
+    const previous = writesRef.current.get(slot)
 
-    try {
-      const res = await fetch(`${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, wt)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content, baseRevision }),
-      })
-
-      if (res.status === 409) {
-        setFilesIn(key, prev => {
-          const s = prev[path]
-          return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_CONFLICT' }) } : prev
+    const put = async (): Promise<{ conflict: boolean; revision: number | null }> => {
+      const written = previous ? await previous : null
+      try {
+        const baseRevision = force ? undefined : written ?? loaded?.baseRevision ?? undefined
+        const res = await fetch(`${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, wt)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content, baseRevision }),
         })
-        return { conflict: true }
+        if (res.status === 409) {
+          dispatch({ type: 'SAVE_CONFLICT' })
+          return { conflict: true, revision: written }
+        }
+        if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
+        const { revision } = await res.json() as { revision: number }
+        dispatch({ type: 'SAVE_SUCCESS', content, revision })
+        return { conflict: false, revision }
+      } catch (err) {
+        dispatch({ type: 'SAVE_ERROR' })
+        reportSaveError(path, err)
+        return { conflict: false, revision: written }
       }
-
-      if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
-
-      const body = await res.json() as { revision: number }
-      setFilesIn(key, prev => {
-        const s = prev[path]
-        return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_SUCCESS', content, revision: body.revision }) } : prev
-      })
-      return { conflict: false }
-    } catch (err) {
-      reportSaveError(path, err)
-      setFilesIn(key, prev => {
-        const s = prev[path]
-        return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_ERROR' }) } : prev
-      })
-      return { conflict: false }
     }
+
+    dispatch({ type: 'SAVE_START' })
+    const result = put()
+    const written = result.then(r => r.revision)
+    writesRef.current.set(slot, written)
+    const { conflict } = await result
+    if (writesRef.current.get(slot) === written) writesRef.current.delete(slot)
+    return { conflict }
   }, [setFilesIn, projectPath])
 
-  const forceSave = useCallback(async (path: string, content: string) => {
-    const project = projectRef.current
-    const wt = worktreeRef.current
-    const key = wt ?? projectPath
-    setFilesIn(key, prev => {
-      const s = prev[path]
-      return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_START' }) } : prev
-    })
-
-    try {
-      const res = await fetch(`${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, wt)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content }),
-      })
-      if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
-
-      const body = await res.json() as { revision: number }
-      setFilesIn(key, prev => {
-        const s = prev[path]
-        return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_SUCCESS', content, revision: body.revision }) } : prev
-      })
-    } catch (err) {
-      reportSaveError(path, err)
-      setFilesIn(key, prev => {
-        const s = prev[path]
-        return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_ERROR' }) } : prev
-      })
-    }
-  }, [setFilesIn, projectPath])
+  const save = useCallback((path: string, content: string) => write(path, content, false), [write])
+  const forceSave = useCallback(async (path: string, content: string) => { await write(path, content, true) }, [write])
 
   const acceptDisk = useCallback((path: string) => {
     const project = projectRef.current

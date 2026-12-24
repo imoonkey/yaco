@@ -320,7 +320,7 @@ app.post('/speak', async (c) => {
   const rewritten = process.env.GROQ_API_KEY ? await rewriteForSpeech(text) : text
   const spoken = [...rewritten.trim()].slice(0, VOICE_MAX_SPEAK_CHARS).join('') || text
 
-  let audio: Buffer
+  let audio: Buffer<ArrayBuffer>
   try {
     audio = await synthesizeSpeech(spoken, resolveTtsVoice())
   } catch (err) {
