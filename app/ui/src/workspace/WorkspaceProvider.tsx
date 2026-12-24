@@ -252,11 +252,13 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     const stored = loadSessionIds(projectName)
     const before = sessionIdsRef.current ?? stored
     const ids = sessionIdsByName(sessions, before)
-    const renames = findRenames(before, ids)
+    // What is stored can show a rename of a session that only another window saw.
+    const storedRenames = findRenames(stored, sessionIdsByName(sessions, stored))
+    const renames = new Map([...storedRenames, ...findRenames(before, ids)])
     sessionIdsRef.current = ids
     saveSessionIds(projectName, ids)
     const shown = Object.values(bindingsRef.current)
-    if (renames.size > 0) followRenames(renames, findRenames(stored, sessionIdsByName(sessions, stored)))
+    if (renames.size > 0) followRenames(renames, storedRenames)
     const live = new Set(sessions.map(s => s.name))
     const isFollowed = (session: string) => renames.has(session) && !shown.includes(renames.get(session)!)
     const bindings = Object.fromEntries(Object.entries(bindingsRef.current).filter(([, session]) => !isFollowed(session)))
