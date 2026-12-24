@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { SYNC_COMMAND_LIMIT } from '../constants'
 import { agentTarget } from '../session-state'
 
 /** Send a single Escape keystroke to an agent tmux session. Used to cancel
@@ -6,5 +7,5 @@ import { agentTarget } from '../session-state'
  *  to a normal next-turn message. Single Esc only — double-Esc opens
  *  Claude's message-backtrack dialog. */
 export async function sendEscape(handle: string): Promise<void> {
-  spawnSync('tmux', ['send-keys', '-t', await agentTarget(handle), 'Escape'], { stdio: 'ignore' })
+  spawnSync('tmux', ['send-keys', '-t', await agentTarget(handle), 'Escape'], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' })
 }

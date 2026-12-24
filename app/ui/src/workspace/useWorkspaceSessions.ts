@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { continueSession, startSession, closeSession as closeRemoteSession, renameSession } from '../hooks/useApi'
 import { usePinnedSessions } from '../hooks/usePinnedSessions'
 import { store } from '../lib/storage'
+import { toastFailure } from '../lib/write'
 import { collectSubtree } from './sessionLineage'
 import type { AgentSession, SessionProvider } from '../types'
 import type { AttentionBadge } from '../hooks/useAttention'
@@ -325,7 +325,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     } catch (err) {
       setPendingStarts(prev => prev.filter(p => p.id !== id))
       console.error('Failed to start session:', err)
-      toast.error(err instanceof Error ? err.message : 'Failed to start session')
+      toastFailure('start the session', err)
     }
   }, [onAttachSession, refreshSessions])
 
@@ -365,7 +365,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
         return next
       })
       console.error('Failed to close session:', err)
-      toast.error(err instanceof Error ? err.message : 'Failed to close session')
+      toastFailure(`close ${sessionName}`, err)
     }
   }, [projectSessions, refreshSessions, onSessionChange])
 
@@ -379,7 +379,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
       onSessionChange?.()
     } catch (err) {
       console.error('Failed to rename session:', err)
-      toast.error(err instanceof Error ? err.message : 'Failed to rename session')
+      toastFailure(`rename ${oldName}`, err)
     }
   }, [refreshSessions, setPinnedSessions, onSessionChange, onRenamed])
 

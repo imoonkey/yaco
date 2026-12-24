@@ -6,6 +6,7 @@ import { assertOk } from '../lib/apiError'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { identityKey, stateLabel, noticeDisplay } from '../lib/attentionContent'
 import { reportShown } from '../lib/webPush'
+import { write } from '../lib/write'
 
 // ── Client-local mirror of the server's AttentionSnapshot shape ────────────────
 // Facet B is server-projected and pushed over the `attention` SSE event / served
@@ -108,12 +109,7 @@ export async function fetchRecent(signal: AbortSignal): Promise<AttentionItem[]>
 }
 
 async function post(path: 'ack' | 'clear' | 'dismiss', body: Record<string, string>): Promise<void> {
-  const res = await fetch(`/api/attention/${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  await assertOk(res)
+  await write('POST', `/api/attention/${path}`, body)
 }
 
 // ── Interrupt presentation ─────────────────────────────────────────────────────

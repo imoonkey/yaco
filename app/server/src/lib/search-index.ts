@@ -1,12 +1,12 @@
 /** The flat list of the files and folders below a folder: what quick-open and the file
  *  picker of the chat search in. Paths are relative to that folder. */
 import { readdir, stat, realpath } from 'fs/promises'
-import { execFile } from 'child_process'
+import { execFile, type ExecFileException } from 'child_process'
 import { promisify } from 'util'
 import { join, relative, basename } from 'path'
 import { getProjectGitignore } from './gitignore'
 import { getColocatedRepos } from './colocatedRepos'
-import { GIT_MAX_BUFFER, SEARCH_INDEX_BUDGET } from './constants'
+import { GIT_MAX_BUFFER, SEARCH_INDEX_BUDGET, SEARCH_INDEX_GIT_TIMEOUT_MS } from './constants'
 import { gitReadOptions } from './gitReadOptions'
 
 const execFileAsync = promisify(execFile)
@@ -92,7 +92,10 @@ async function collectSymlinkedFiles(
   }
 }
 
-/** With `includeIgnored` also the files that git ignores. */
+/** True when git did not end in time: the files are then not known. */
+const timedOut = (e: unknown) => (e as ExecFileException).killed === true
+
+/** With `includeIgnored` also the files that git ignores. Rejects when git does not end in time. */
 export async function buildSearchIndex(root: string, includeIgnored: boolean): Promise<SearchEntry[]> {
   const toFile = (p: string) => ({ name: basename(p), path: p, type: 'file' as const })
 
@@ -112,7 +115,7 @@ export async function buildSearchIndex(root: string, includeIgnored: boolean): P
 
   // `-z`: without it git quotes a name that is not plain ASCII.
   const lsFiles = async (cwd: string, args: string[]) =>
-    (await execFileAsync('git', ['ls-files', '-z', ...args], { ...gitReadOptions(cwd), maxBuffer: GIT_MAX_BUFFER })).stdout.split('\0').filter(Boolean)
+    (await execFileAsync('git', ['ls-files', '-z', ...args], { ...gitReadOptions(cwd), maxBuffer: GIT_MAX_BUFFER, timeout: SEARCH_INDEX_GIT_TIMEOUT_MS })).stdout.split('\0').filter(Boolean)
 
   try {
     const files = (await lsFiles(root, ['--cached', '--others', '--exclude-standard'])).map(toFile)
@@ -130,7 +133,10 @@ export async function buildSearchIndex(root: string, includeIgnored: boolean): P
           seen.add(p)
           files.push(toFile(p))
         }
-      } catch (e) { console.warn('[files] git ls-files --ignored failed (may be shallow clone):', e) }
+      } catch (e) {
+        if (timedOut(e)) throw e
+        console.warn('[files] git ls-files --ignored failed (may be shallow clone):', e)
+      }
     }
 
     // Colocated repos: git ls-files never descends into a nested repo, so run it
@@ -145,7 +151,10 @@ export async function buildSearchIndex(root: string, includeIgnored: boolean): P
           seen.add(full)
           files.push(toFile(full))
         }
-      } catch (e) { console.warn(`[files] git ls-files in colocated repo ${repo} failed:`, e) }
+      } catch (e) {
+        if (timedOut(e)) throw e
+        console.warn(`[files] git ls-files in colocated repo ${repo} failed:`, e)
+      }
     }
 
     // git ls-files doesn't follow symlinked directories — walk top-level symlinks
@@ -154,7 +163,8 @@ export async function buildSearchIndex(root: string, includeIgnored: boolean): P
 
     addDirs(files)
     return files
-  } catch {
+  } catch (e) {
+    if (timedOut(e)) throw e
     // Non-git project: fall back to recursive walk (colocated repos, if any, are
     // plain dirs on disk and get walked here — no separate ls-files merge).
     const ig = includeIgnored ? null : await getProjectGitignore(root)

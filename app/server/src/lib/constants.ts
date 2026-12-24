@@ -96,8 +96,15 @@ export const YACO_TASK_DONE_TIMEOUT_MS = 290_000
 /** Timeout for git status/diff commands (ms) */
 export const GIT_COMMAND_TIMEOUT_MS = 5_000
 
-/** Timeout for the check that a tmux session is there (ms) */
-export const TMUX_CHECK_TIMEOUT_MS = 5_000
+/** Timeout for each `git ls-files` of a search index (ms). With the ignored files it can
+ *  read a very large tree. */
+export const SEARCH_INDEX_GIT_TIMEOUT_MS = 60_000
+
+/** Timeout for a short command, such as one of tmux (ms) */
+export const COMMAND_TIMEOUT_MS = 5_000
+
+/** Options of a synchronous command: it stops the server until it ends. */
+export const SYNC_COMMAND_LIMIT = { timeout: 2_000, killSignal: 'SIGKILL' } as const
 
 /** SSE heartbeat interval (ms) */
 export const SSE_HEARTBEAT_MS = 30_000

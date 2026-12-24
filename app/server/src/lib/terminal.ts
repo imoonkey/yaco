@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSyn
 import { readFile } from 'fs/promises'
 import { homedir } from 'os'
 import { join } from 'path'
-import { spawn } from 'child_process'
-import { AGENT_SESSIONS_DIR, TMUX_CHECK_TIMEOUT_MS } from './constants'
+import { AGENT_SESSIONS_DIR } from './constants'
+import { run, type RunResult } from './run'
 import { SESSION_NAME_RE, validateSessionName } from './session-names'
 import { agentTarget, readSessionState } from './session-state'
 import { buildChildProcessEnv } from './ssh-auth'
@@ -158,42 +158,11 @@ function writeShellState(state: ShellSession): void {
   renameSync(tmpPath, path)
 }
 
-interface TmuxResult {
-  status: number | null
-  stdout: string
-  stderr: string
-  error?: Error
-}
-
 /** Run tmux off the event loop. Every tmux call here sits on a request or
  *  WebSocket path, so a synchronous spawn would stall the whole server — including
  *  every other terminal's output — for the duration of the subprocess. */
-function tmux(args: string[], env: NodeJS.ProcessEnv = process.env, input?: string): Promise<TmuxResult> {
-  return run('tmux', args, env, input)
-}
-
-function run(cmd: string, args: string[], env: NodeJS.ProcessEnv, input?: string, timeoutMs?: number): Promise<TmuxResult> {
-  return new Promise((settle) => {
-    const child = spawn(cmd, args, { env })
-    const timer = timeoutMs === undefined ? undefined : setTimeout(() => {
-      child.kill('SIGKILL')
-      // A child of a wrapper script can hold the pipes open, and then there is no `close`.
-      child.stdout.destroy()
-      child.stderr.destroy()
-      settle({ status: null, stdout, stderr, error: new Error(`no answer in ${timeoutMs} ms`) })
-    }, timeoutMs)
-    const resolve = (result: TmuxResult) => { clearTimeout(timer); settle(result) }
-    let stdout = ''
-    let stderr = ''
-    child.stdout.setEncoding('utf-8')
-    child.stdout.on('data', (chunk: string) => { stdout += chunk })
-    child.stderr.setEncoding('utf-8')
-    child.stderr.on('data', (chunk: string) => { stderr += chunk })
-    child.on('error', (error: Error) => resolve({ status: null, stdout, stderr, error }))
-    child.on('close', (status) => resolve({ status, stdout, stderr }))
-    child.stdin.on('error', () => { /* closed before we could write */ })
-    child.stdin.end(input ?? '')
-  })
+function tmux(args: string[], env?: NodeJS.ProcessEnv, input?: string): Promise<RunResult> {
+  return run('tmux', args, { env, input })
 }
 
 // Push the discovered Linux graphical-session env (DISPLAY, XAUTHORITY,
@@ -209,7 +178,7 @@ async function pushClipboardEnvToTmux(): Promise<void> {
   if (pushedClipboardEnvToTmux) return
   const clip = discoverClipboardEnv()
   if (!clip.DISPLAY || !clip.XAUTHORITY) return
-  const env = buildChildProcessEnv()
+  const env = await buildChildProcessEnv()
   for (const [k, v] of Object.entries(clip)) {
     if (!v) continue
     const result = await tmux(['set-environment', '-g', k, v], env)
@@ -222,7 +191,7 @@ async function pushClipboardEnvToTmux(): Promise<void> {
 }
 
 async function checkTmuxSession(name: string): Promise<TmuxSessionState> {
-  const result = await run('tmux', ['has-session', '-t', tmuxPaneTarget(name)], process.env, undefined, TMUX_CHECK_TIMEOUT_MS)
+  const result = await tmux(['has-session', '-t', tmuxPaneTarget(name)])
   if (result.error) {
     console.warn(`[terminal] tmux has-session failed for ${name}: ${result.error.message}`)
     return 'unknown'
@@ -241,7 +210,8 @@ async function cgroupEscapeNeeded(): Promise<boolean> {
   if (process.platform !== 'linux') return false
   try {
     if (!needsCgroupEscape(cgroupLeaf(await readFile('/proc/self/cgroup', 'utf-8')))) return false
-    return (await run('systemd-run', ['--version'], process.env)).status === 0
+    const { status, timedOut } = await run('systemd-run', ['--version'])
+    return status === 0 || timedOut === true
   } catch {
     return false
   }
@@ -254,14 +224,15 @@ async function cgroupEscapeNeeded(): Promise<boolean> {
  *  The escape belongs only to the starting call: later sessions are forked by
  *  the running server into its cgroup whatever scope their client ran in. */
 async function newTmuxSession(args: string[], env: NodeJS.ProcessEnv): Promise<void> {
-  const serverRunning = (await tmux(['list-sessions'], env)).status === 0
-  if (serverRunning || !(await cgroupEscapeNeeded())) {
+  const sessions = await tmux(['list-sessions'], env)
+  if (sessions.error) throw sessions.error
+  if (sessions.status === 0 || !(await cgroupEscapeNeeded())) {
     await runTmux(args, env)
     return
   }
 
   const [escapeCmd, ...escapeArgs] = cgroupEscapeArgv()
-  const result = await run(escapeCmd, [...escapeArgs, 'tmux', ...args], env)
+  const result = await run(escapeCmd, [...escapeArgs, 'tmux', ...args], { env })
   if (result.error) throw result.error
   if (result.status !== 0) {
     throw new Error(`escaped tmux new-session failed: ${result.stderr.trim() || `exit ${result.status}`}`)
@@ -269,7 +240,7 @@ async function newTmuxSession(args: string[], env: NodeJS.ProcessEnv): Promise<v
 }
 
 /** The stdout of a tmux command that must succeed. */
-async function runTmux(args: string[], env: NodeJS.ProcessEnv = process.env, input?: string): Promise<string> {
+async function runTmux(args: string[], env?: NodeJS.ProcessEnv, input?: string): Promise<string> {
   const result = await tmux(args, env, input)
   if (result.error) throw result.error
   if (result.status !== 0) {
@@ -292,7 +263,7 @@ export async function pasteTextToSession(sessionName: string, text: string): Pro
 
   const bufferName = `yaco-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`
   try {
-    await runTmux(['load-buffer', '-b', bufferName, '-'], process.env, text)
+    await runTmux(['load-buffer', '-b', bufferName, '-'], undefined, text)
     try {
       await runTmux(['paste-buffer', '-p', '-t', tmuxPaneTarget(sessionName), '-b', bufferName])
     } finally {
@@ -345,7 +316,7 @@ async function nextShellSessionName(): Promise<string> {
 
 /** The sessions of the tmux server, or null when it does not tell. */
 async function listTmuxSessions(): Promise<TmuxSession[] | null> {
-  const result = await run('tmux', LIST_SESSIONS, process.env, undefined, TMUX_CHECK_TIMEOUT_MS)
+  const result = await tmux(LIST_SESSIONS)
   if (result.status === 0) return parseSessions(result.stdout)
   if (result.status === 1) return [] // No server.
   console.warn(`[terminal] tmux list-sessions failed: ${result.error?.message ?? result.stderr.trim()}`)
@@ -416,7 +387,7 @@ export async function startShellSession(cwd: string, project: string, requestedN
     '-c',
     tmuxFolder(cwd),
     shellCmd,
-  ], buildChildProcessEnv())
+  ], await buildChildProcessEnv())
   // After tmux has the session: a session list removes a state without one.
   writeShellState({
     name,
@@ -465,11 +436,13 @@ export async function attachSession(sessionName: string, cols: number, rows: num
   await pushClipboardEnvToTmux()
   if (readShellState(sessionName)) await configureShellTmuxSession(sessionName)
 
+  const env = await buildChildProcessEnv()
+
   const proc = spawnPty('tmux', ['attach-session', '-t', `=${sessionName}`], {
     name: 'xterm-256color',
     cols,
     rows,
-    env: buildChildProcessEnv(),
+    env,
   })
 
   // NOTHING may be awaited between the spawn above and the return below. node-pty
