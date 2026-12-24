@@ -37,8 +37,11 @@ function caret(at: number) {
   fireEvent.keyUp(input())
 }
 
-beforeEach(() => { handle = `s-${n++}` })
-afterEach(cleanup)
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  handle = `s-${n++}`
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('dictated text', () => {
   it('goes in at the caret, and the caret follows it', () => {

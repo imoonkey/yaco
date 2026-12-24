@@ -24,7 +24,14 @@ src/
       index.ts                         # yaco agent area handler + parseStartArgs (-- passthrough split)
       start.ts                         # start an agent session (returns SessionState)
       send.ts                          # send a message (or stdin) to a running session
-      capture.ts                       # capture terminal output (with idle wait)
+      answer.ts                        # answer the question or permission request on the screen
+      interrupt.ts                     # stop the current turn
+      wait.ts                          # block until a turn completes (reads the provider log)
+      capture.ts                       # capture terminal output
+      messages.ts, output.ts           # message history; cursor + NDJSON follow of the replies
+      history.ts, summaries.ts, providers.ts   # argv adapters over the shared reads
+      usage.ts, account.ts             # subscription quota; saved provider logins
+      mark-crashed.ts                  # called by the EXIT trap of the wrapper
       rename.ts                        # rename a session handle (input-gated provider title sync)
       kill.ts                          # kill one session or all current-project sessions
       status.ts                        # list sessions and their idle/busy state (supports --json)
@@ -32,15 +39,17 @@ src/
       hook-event.ts                    # CLI handler for `yaco agent hook-event <EventName>`
       hooks/install.ts                 # yaco agent hooks install
     project/
-      index.ts                         # yaco project area handler (list/add/remove/move dispatch; move-only flag scoping)
+      index.ts                         # yaco project area handler (list/current/add/remove/reorder/move dispatch; move-only flag scoping)
       list.ts                          # yaco project list — {projects, projectsFile} envelope
       add.ts                           # yaco project add <name> <abs-path> — validated registry insert + plan init
       remove.ts                        # yaco project remove <name> — by-name delete, NOT_FOUND when missing
+      current.ts                       # yaco project current — cwd → owning project
+      reorder.ts                       # yaco project reorder <name>...
       move.ts                          # yaco project move — cwd-metadata rekey after an on-disk path move
   lib/core/agent/
     model.ts                           # SessionState, RuntimeSessionState, HookEvent, PENDING_SESSION_ID, name helpers, ANSI strip
     projection.ts                      # pure state→AgentSessionRow projection (project/projectPath resolve, lineage passthrough)
-    index.ts                           # yaco-cli/core/agent barrel — exports projection only (reconcile stays CLI-only)
+    index.ts                           # yaco-cli/core/agent barrel — projection, provider catalog, project history (reconcile stays CLI-only)
     providers/                         # typed TuiProvider registry (index, types, claude, codex; idle/hooks/history/output/project-move capabilities)
     providers.ts                       # legacy shim over providers/ for not-yet-migrated call sites (Provider, getProvider, isIdle)
     session-state.ts                   # state file CRUD; YACO_AGENT_SESSIONS_DIR / sessionsDir() resolver
@@ -68,7 +77,7 @@ mid-layer `yaco agent claude ...` is rejected with USAGE (canonical is
    - handle = tmux session name directly (default `<provider>-<adj>-<adj>-<noun>-<6hex>`, or explicit `--name`)
 2. Provider CLI launches immediately inside the detached tmux session (`claude`, `codex`)
 3. Managed sessions apply tmux runtime options (`status off`, `focus-events on`, `allow-passthrough on`) and append RGB terminal features
-4. `waitForReady()` is **hook-first**: it polls the state file and returns immediately when status reaches `idle` or `processing` (whichever the hook writes first). The pane is only inspected as a fallback — to auto-accept the trust dialog, to handle Codex's "Hooks need review" re-trust prompt when the hook command changes, and to detect a stable idle prompt for hook-less or hook-broken sessions. Startup interstitials are one-shot per start, and adapters can suppress a matched dialog when a later provider prompt appears after it in the captured pane, preventing stale scrollback from sending review/trust keys into a live composer. On success, `start()` syncs the latest state file: only `starting→idle` transitions are applied; a hook-written `processing` is never downgraded. PID and sessionId are persisted (`resolved` > `pending` > `empty`) so status does not depend on hook timing. If the session dies during bootstrap, `start()` throws instead of returning phantom state.
+4. `waitForReady()` is **hook-first**: it polls the state file and returns immediately when status reaches `idle` or `processing` (whichever the hook writes first). The pane is only inspected as a fallback — to auto-accept the trust dialog, to handle Codex's "Hooks need review" re-trust prompt when the hook command changes, and to detect a stable idle prompt for hook-less or hook-broken sessions. Startup interstitials are one-shot per start, but for those with a `retryMs` ([lifecycle.md](lifecycle.md#startup-trust-gating-codex-hooks-review)), and adapters can suppress a matched dialog when a later provider prompt appears after it in the captured pane, preventing stale scrollback from sending review/trust keys into a live composer. On success, `start()` syncs the latest state file: only `starting→idle` transitions are applied; a hook-written `processing` is never downgraded. PID and sessionId are persisted (`resolved` > `pending` > `empty`) so status does not depend on hook timing. If the session dies during bootstrap, `start()` throws instead of returning phantom state.
 5. For Codex starts, the agent runtime syncs the provider title by enqueueing `/rename <handle>` after bootstrap readiness. Readiness still handles trust/hooks-review prompts and may be `processing`; title sync is best-effort and does not wait for the turn to end. `start` then waits until the composer stays empty for 1 s and answers a startup dialog that opens meanwhile: Codex draws its composer before it can run input, holds an early Enter ("Waiting for startup"), and appends later text to the held line. So a `send` directly after `start` is its own turn. Slash commands are still sent only when the rendered input prompt is empty; busy composer states queue a detached helper that waits for the prompt to clear before submitting. Both fresh starts and resume+name follow the same `/rename` path.
 6. `yaco agent wait` (and the `start --wait` / `send --wait` wrappers) follows the provider JSONL log to the final-answer line to know when the agent is done
 7. `kill` uses three-state liveness (`checkSessionAlive`): kills live sessions, cleans up dead state, and refuses on uncertainty (preserves state file). `kill --all` skips uncertain sessions.
@@ -146,9 +155,9 @@ from `src/lib/core/paths/yaco-home.ts#agentWrapperPath()`), which sets a bash
 the state file directly.
 
 - **Sole shell artifact.** The wrapper body is shipped as a real file at `cli/scripts/agent-wrapper.sh` and installed to `${YACO_HOME}/agent-wrapper.sh`. Shell is the only stack where the EXIT trap reliably fires when the tmux pane dies abruptly, so this stays out of TypeScript by design (Shell Boundary). At runtime, `ensureHooks` refreshes the managed wrapper from the packaged copy — `<package-root>/scripts/agent-wrapper.sh`, resolved by `package-root.ts` and never by a checkout, cwd, or `$YACO_REPO_ROOT`. A missing packaged copy is a broken install and raises `INTERNAL`.
-- **Session name re-read at exit** — the EXIT trap calls `tmux display-message -p '#{session_name}'` to get the current name (which reflects any renames that occurred during the session's lifetime). Falls back to the startup-cached name when the tmux session is already gone (e.g., `tmux kill-session`).
-- **Rename breadcrumb** — `renameState()` writes `.renamed-<oldHandle>` in the sessions dir pointing to the new name. Write-before-delete: new state file is written before old is removed, preventing a race where GC deletes the old file between tmux rename and state rename (leaving no file). Callers pass pre-read state to avoid a re-read race with GC. Chain-safe: A→B→C updates A's breadcrumb to point to C. Cleanup: EXIT trap removes breadcrumb on exit; `deleteState()` removes breadcrumbs to/from the deleted handle; `status` GC sweeps orphans whose target file is gone.
-- **Handle-reuse guard** — the wrapper receives the session's `createdAt` and only deletes the state file if the on-disk file still belongs to the same launch. This prevents an older exiting process from deleting a newer session that quickly reused the same default handle.
+- **Own state found at exit** — the EXIT trap looks at three names: the one that `tmux display-message -t $TMUX_PANE` gives its own pane, the startup handle, and the target of its rename breadcrumb. It uses the first whose state file has its own `createdAt`. After a kill tmux has no pane, and after a rename a new session can have the startup handle.
+- **Rename breadcrumb** — `renameState()` writes `.renamed-<oldHandle>` in the sessions dir pointing to the new name. Write-before-delete: new state file is written before old is removed, preventing a race where GC deletes the old file between tmux rename and state rename (leaving no file). Callers pass pre-read state to avoid a re-read race with GC. Chain-safe: A→B→C updates A's breadcrumb to point to C. Cleanup: the EXIT trap removes the breadcrumb that leads to its own session; `deleteState()` removes those to the deleted handle, and the one from it when its target has no state; `status` GC sweeps orphans whose target file is gone.
+- **Handle-reuse guard** — the wrapper receives the session's `createdAt` and deletes or tombstones only a state file that has it, also at the second look 0.3 s after a delete. A new session can take the handle at any moment.
 - **Exit-code branch (fail-closed crash contract)** — the trap captures `ec=$?` first. exit 0 (or a generation-matching `.killing` sentinel → intentional kill) deletes the state file; a non-zero agent exit instead tombstones it as `crashed`+`exitCode` via `"$YACO_BIN" agent mark-crashed` (absolute path exported at start), with an inline `crash_fallback` shell rewrite when the binary can't run. -> See: [state-contract.md](state-contract.md#crash-contract-fail-closed-crashed-tombstone).
 - **Primary cleanup mechanism** — the only code path that deletes (or crash-tombstones) state files on session end.
 - **Essential for Codex** (which lacks `SessionEnd` hook) and Claude crash scenarios.
@@ -304,7 +313,7 @@ stream):
 
 | Surface | Shape | Server consumer |
 |---|---|---|
-| `yaco agent usage [provider] [--fresh] --json` | per-provider `{provider, plan?, windows[], checkedAt, error?, saveError?}`; each window is `{window, scope?, percent, resetsAt?}` where `window` is the provider's own identity (Codex a duration — `"5h"`, `"7d"` — Claude a group — `"session"`, `"weekly"`) and `scope` names a model-scoped limit. A failed provider comes back as an entry with `error` and no windows; exit is non-zero only when no provider reported a window. Cached 120s per provider, bound to the credential file's mtime. Each read, cached or not, also saves a changed live login to its account profile; `saveError` tells why that failed | app `/api/usage` proxy + desktop quota rail |
+| `yaco agent usage [provider] [--fresh] --json` | per-provider `{provider, plan?, windows[], checkedAt, error?, saveError?}`; each window is `{window, scope?, percent, resetsAt?}` where `window` is the provider's own identity (Codex a duration — `"5h"`, `"7d"` — Claude a group — `"session"`, `"weekly"`) and `scope` names a model-scoped limit. A failed provider comes back as an entry with `error` and no windows; exit is non-zero only when no provider reported a window. Cached 120s per provider, bound to the credential file's mtime. After a rate limit, no read but `--fresh` asks the provider again before its `Retry-After` (5 min without one, 1 h at most). Each read, cached or not, also saves a changed live login to its account profile; `saveError` tells why that failed | app `/api/usage` proxy + desktop quota rail |
 | `yaco agent usage <provider> --account <name> --json` | the same entry plus `account`. A saved, inactive login is copied into a temporary provider home (mode 700), the provider CLI refreshes it there, and the rotated credential is written back to the profile. The live login is never copied. Each profile has one O_EXCL lock; a held lock fails with `LOCK`. Cached 120s per (provider, account), bound to the profile file's mtime | app `/api/usage?provider=&account=` + usage popover Accounts section |
 | `yaco agent account list\|save\|use ... --json` | `list`: per provider `{provider, live?{email, profile?}, accounts[{name, email, active}]}`; `save`/`use` mutate the profile store and the live credential files (atomic write, mode 600) | app `/api/accounts` routes |
 | `yaco agent output-cursor <h> --json` | opaque `{token,offset,sourceMtimeMs}` | pre-send reply cursor |
@@ -377,7 +386,7 @@ All tmux `-t` targets use the `=` prefix for exact name lookup, preventing cross
 - **`sessionTarget(handle)`** = `"=${handle}"` — for commands that accept `target-session` (`has-session`, `kill-session`, `rename-session`, `list-panes`)
 - **`paneTarget(handle)`** = `"=${handle}:"` — for commands that accept `target-pane` (`set-option`, `set`, `send-keys`, `capture-pane`). The trailing colon is required because tmux parses bare `"=name"` differently in pane-target context (it fails to resolve the session).
 
-The shell wrapper (`agent-wrapper.sh`) only uses `has-session` and `display-message` with `"=$sn"` which are session-target commands. Enforced by source-scan tests in `test/tmux.test.ts` and `test/agent-wrapper.test.ts`.
+The shell wrapper (`agent-wrapper.sh`) targets its own pane through `$TMUX_PANE`. Enforced for `tmux.ts` by source-scan tests in `test/tmux.test.ts`.
 
 -> See: [src/lib/core/agent/tmux.ts](../../../cli/src/lib/core/agent/tmux.ts)
 
@@ -395,4 +404,4 @@ One fixed unit name per user account is sound because yaco always talks to one t
 
 Detection result is cached per process. macOS and non-systemd Linux return `""` and behave exactly as before — no wrapping, no overhead, and `newSessionCommand()` pins that command line byte-for-byte. launchd doesn't have cgroup-style group-kill semantics, so macOS doesn't need this.
 
-> A session dying has never been able to end that scope, and the fix does not change that: the scope goes away when the **server** exits, which is what happened on 2026-08-11. See `.yaco/plan/all/tmux-server-shared-scope/qa-cgroup-escape.md` for how that was established and what remains unexplained.
+> A session dying has never been able to end that scope, and the fix does not change that: the scope goes away when the **server** exits, which is what happened on 2026-08-11.

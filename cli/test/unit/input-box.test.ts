@@ -44,6 +44,8 @@ describe("an empty box", () => {
     ["claude", claude('\x1b[39m❯\u00a0\x1b[2mTry "fix lint errors"\x1b[0m')],
     ["claude", claude(GHOST)],
     ["claude", claude("\x1b[38;5;240m❯\u00a0Press up to edit queued messages\x1b[39m")],
+    ["claude", claude("\x1b[38;5;248m❯\u00a0\x1b[7m\x1b[39mP\x1b[0;2mress up to edit queued messages\x1b[0m")],
+    ["claude", claude("\x1b[2m❯\u00a0\x1b[0;7mP\x1b[0;2mress up to edit queued messages\x1b[0m")],
     ["claude", claude("\x1b[39m❯\u00a0\x1b[38;2;102;102;102mRun it\x1b[39m")],
     ["claude", claude("\x1b[39m❯\u00a0\x1b[90mRun it\x1b[39m")],
     ["codex", codex(CODEX_GLYPH)],
@@ -66,6 +68,11 @@ describe("typed text", () => {
     ["claude", claude("\x1b[39m❯\u00a0typed in terminal"), "typed in terminal"],
     ["claude", claude("\x1b[38;5;240m❯\u00a0\x1b[39mtyped while it works"), "typed while it works"],
     ["claude", claude("\x1b[39m❯\u00a0/comp"), "/comp"],
+    // The cursor that Claude draws is on the first character.
+    ["claude", claude("\x1b[39m❯\u00a0\x1b[7mt\x1b[0myped"), "typed"],
+    ["claude", claude("\x1b[39m❯\u00a0\x1b[7mt\x1b[0m"), "t"],
+    // Colour 7 is no cursor.
+    ["claude", claude("\x1b[39m❯\u00a0\x1b[38;5;7mt\x1b[2myped\x1b[0m"), "typed"],
     ["claude", claude("\x1b[39m❯\u00a0\x1b[38;5;210mu\x1b[38;5;216ml\x1b[38;5;222mtrathink\x1b[39m"), "ultrathink"],
     ["claude", claude("\x1b[39m❯\u00a0line one\n  line two"), "line one\nline two"],
     ["claude", claude("\x1b[39m❯\u00a0\n  line two"), "line two"],

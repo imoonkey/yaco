@@ -63,7 +63,7 @@ global `~/.claude/CLAUDE.md`.
 | `/ultra-think` | Push past the first solution that merely works |
 | `/yaco-paths` | Where docs, task graphs, and archives belong in a YACO project |
 | **Onboarding** | |
-| `/init-all` | Set a repo up for multi-agent work: `CLAUDE.md`, symlinks, `doc/` |
+| `/init-all` | Set a repo up for multi-agent work: `CLAUDE.md`, symlinks, `docs/` |
 
 ## Layout
 

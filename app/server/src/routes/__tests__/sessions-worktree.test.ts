@@ -40,6 +40,16 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
+it('GET /counts gives the active and total sessions of each project', async () => {
+  mockReadAll.mockReturnValue([
+    { name: 'a', project: 'x', status: 'blocked' },
+    { name: 'b', project: 'x', status: 'idle' },
+    { name: 'c', project: 'y', status: 'idle' },
+  ])
+  const res = await sessionRoutes.request('/counts')
+  expect(await res.json()).toEqual({ x: { active: 1, total: 2 }, y: { active: 0, total: 1 } })
+})
+
 describe('GET / — worktree extraction', () => {
   it('adds worktree field for sessions inside the resolved worktree container', async () => {
     mockReadAll.mockReturnValue([

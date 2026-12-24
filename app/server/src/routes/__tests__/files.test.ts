@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, rm, readFile, stat, mkdir, writeFile, symlink } from 'fs/promises'
-import { existsSync } from 'fs'
+import { existsSync, readdirSync, readlinkSync } from 'fs'
 import { execFileSync } from 'child_process'
 import { join } from 'path'
 import { tmpdir } from 'os'
@@ -482,6 +482,34 @@ describe('content vs raw size limits', () => {
   })
 })
 
+describe('entries and bytes that are no text file', () => {
+  beforeEach(async () => {
+    testProjectPath = await mkdtemp(join(tmpdir(), 'workflow-test-'))
+  })
+  afterEach(async () => {
+    await rm(testProjectPath, { recursive: true, force: true })
+  })
+
+  const save = (path: string, content: string) =>
+    fileRoutes.request(`/test-project/content?path=${path}`, { method: 'PUT', body: JSON.stringify({ content }) })
+
+  it.each(['pipe', 'dir'])('answers 400 for a read or a save of a %s', async (path) => {
+    execFileSync('mkfifo', [join(testProjectPath, 'pipe')])
+    await mkdir(join(testProjectPath, 'dir'))
+    expect((await fileRoutes.request(`/test-project/raw?path=${path}`)).status).toBe(400)
+    expect((await fileRoutes.request(`/test-project/content?path=${path}`)).status).toBe(400)
+    expect((await save(path, 'x')).status).toBe(400)
+  })
+
+  it('keeps the bytes of a file that is not UTF-8', async () => {
+    const path = join(testProjectPath, 'latin1.txt')
+    const bytes = Buffer.from('caf\xe9', 'latin1')
+    await writeFile(path, bytes)
+    expect((await save('latin1.txt', 'caf\ufffd!')).status).toBe(415)
+    expect(await readFile(path)).toEqual(bytes)
+  })
+})
+
 describe('GET /:project/raw video', () => {
   beforeEach(async () => {
     testProjectPath = await mkdtemp(join(tmpdir(), 'workflow-test-'))
@@ -520,6 +548,20 @@ describe('GET /:project/raw video', () => {
     const res = await get(range)
     expect(res.status).toBe(416)
     expect(res.headers.get('content-range')).toBe('bytes */10')
+  })
+
+  it.skipIf(process.platform !== 'linux')('answers HEAD with the size and leaves no file open', async () => {
+    const path = join(testProjectPath, 'clip.mp4')
+    await writeFile(path, Buffer.alloc(1_000_000))
+    for (const [headers, size] of [[undefined, '1000000'], [{ Range: 'bytes=0-499999' }, '500000']] as const) {
+      const res = await fileRoutes.request('/test-project/raw?path=clip.mp4', { method: 'HEAD', headers })
+      expect(res.headers.get('content-length')).toBe(size)
+    }
+    await new Promise(resolve => setTimeout(resolve, 100))
+    const open = readdirSync('/proc/self/fd').filter((fd) => {
+      try { return readlinkSync(`/proc/self/fd/${fd}`) === path } catch { return false }
+    })
+    expect(open).toEqual([])
   })
 
   it('serves video past the raw size cap that still bounds other files', async () => {

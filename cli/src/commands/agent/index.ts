@@ -77,7 +77,7 @@ Usage:
   yaco agent summaries --path <project-path> [--json]
   yaco agent providers [--json]
   yaco agent usage [provider] [--account <name>] [--fresh] [--json]
-  yaco agent account list [provider] | save <provider> <name> | use <provider> <name> [--json]
+  yaco agent account list [provider] | save <provider> | use <provider> <name> [--json]
   yaco agent output-cursor <name> [--json]
   yaco agent output-follow <name> [--cursor <token>] [--offset <bytes>] [--json]
   yaco agent messages <name> [--meta|--index <i>|--summary] [--role r] [--type t] [--range a..b] [--preview[=N]] [--ts] [--json]
@@ -106,6 +106,20 @@ session in one step. \`yaco agent <provider>\` (without 'start') is rejected.
 pass: GC confirmed-dead tombstones and persist stale-status corrections (the
 app server's 60s loop is the intended reconcile caller).
 `;
+
+/** Subcommands without a help text of their own, where `--help` is a flag at any place. */
+const HELP_ANYWHERE = new Set([
+  "answer", "capture", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
+]);
+
+/** Subcommands that pass text on: after the first argument, `--help` is a part of
+ *  the message or a flag of the provider. */
+const HELP_FIRST = new Set(["send", "start"]);
+
+function asksForHelp(sub: string, rest: string[]): boolean {
+  const own = HELP_ANYWHERE.has(sub) ? rest : HELP_FIRST.has(sub) ? rest.slice(0, 1) : [];
+  return own.some((arg) => arg === "--help" || arg === "-h");
+}
 
 interface ParsedSubArgs {
   positional: string[];
@@ -146,6 +160,13 @@ function imagePath(arg: string | undefined): string {
   return resolve(arg);
 }
 
+function lineCount(arg: string | undefined): number {
+  if (!/^[1-9]\d{0,8}$/.test(arg ?? "")) {
+    throw new CliError(ErrCode.USAGE, `--lines requires a positive integer, got: ${arg ?? "nothing"}`);
+  }
+  return Number(arg);
+}
+
 /** Parse the args for a generic agent subcommand (not start, which uses
  *  passthrough semantics handled separately). */
 function parseSubArgs(argv: string[]): ParsedSubArgs {
@@ -177,7 +198,7 @@ function parseSubArgs(argv: string[]): ParsedSubArgs {
     } else if (arg === "--reconcile") {
       parsed.options.reconcile = true;
     } else if (arg === "--lines") {
-      parsed.options.lines = parseInt(argv[++i]!, 10);
+      parsed.options.lines = lineCount(argv[++i]);
     } else if (arg === "--strip-ansi") {
       const val = argv[++i];
       parsed.options.stripAnsi = val !== "false";
@@ -327,6 +348,7 @@ export async function handleAgent(
 
   const sub = argv[0]!;
   const rest = argv.slice(1);
+  if (asksForHelp(sub, rest)) return ok({ help: HELP });
 
   // Provider shortcut policy — mid-layer `yaco agent claude ...` is REJECTED.
   // Top-level `yaco claude ...` is handled by the dispatcher and never lands here.

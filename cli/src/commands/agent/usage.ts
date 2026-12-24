@@ -21,7 +21,8 @@ Flags:
   --json    Emit the {ok:true,data} envelope
 
 Numbers are cached for 120s because the Claude usage endpoint rate-limits
-repeated polling. Exits non-zero only when no provider reported any window.`;
+repeated polling. After a rate limit, only --fresh asks again before the time that
+the provider named. Exits non-zero only when no provider reported any window.`;
 
 export interface UsageArgs {
   providers: string[];

@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { resolveRenamedHandle, renameState } from "../../../../src/lib/core/agent/session-state.ts";
+import { deleteState, resolveRenamedHandle, renameState } from "../../../../src/lib/core/agent/session-state.ts";
 
 let dir: string;
 let prevDir: string | undefined;
@@ -52,6 +52,16 @@ describe("resolveRenamedHandle", () => {
     // over a lingering .renamed-old breadcrumb from the prior occupant.
     stateFile("old");
     breadcrumb("old", "new");
+    expect(resolveRenamedHandle("old")).toBe("old");
+  });
+
+  it("still finds a renamed session when a later one of its old name is deleted", () => {
+    stateFile("new");
+    breadcrumb("old", "new");
+    stateFile("old");
+    deleteState("old");
+    expect(resolveRenamedHandle("old")).toBe("new");
+    deleteState("new");
     expect(resolveRenamedHandle("old")).toBe("old");
   });
 

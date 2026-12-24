@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { createServer } from 'node:net'
+import { createConnection, createServer } from 'node:net'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -102,6 +102,15 @@ describe('server WebSocket upgrade routing', () => {
     await expectRejected('/ws/not-a-route')
   })
 
+  it('closes the socket of a malformed upgrade path', async () => {
+    for (const path of ['/ws/terminal/%zz', '//']) {
+      const socket = createConnection(port, '127.0.0.1')
+      socket.write(`GET ${path} HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`)
+      await new Promise((resolveClosed) => socket.once('close', resolveClosed).on('error', () => {}).resume())
+    }
+    expect(stderr).not.toContain('uncaughtException')
+  })
+
   it('continues to route terminal sockets through the terminal attach path', async () => {
     const name = `missing-terminal-${process.pid}`
     const ws = await connect(`/ws/terminal/${name}`)
@@ -164,5 +173,24 @@ describe('server HTTP fallback routing', () => {
     expect((await fetch(`http://127.0.0.1:${port}/api/attention/feed`)).status).toBe(200)
     const page = await fetch(`http://127.0.0.1:${port}/some/client/route`)
     expect(page.status).not.toBe(404) // index.html, or 503 when the UI is unbuilt
+  })
+})
+
+describe('server origin guard', () => {
+  const url = () => `http://127.0.0.1:${port}/api/ui-state/pinned-sessions?project=p`
+  const put = (origin?: string) => fetch(url(), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'text/plain', ...(origin && { Origin: origin }) },
+    body: JSON.stringify({ sessions: [origin ?? 'none'] }),
+  })
+
+  it('refuses a write from a page of another origin, before it has an effect', async () => {
+    for (const origin of ['https://evil.example', 'null']) expect((await put(origin)).status).toBe(403)
+    expect(await (await fetch(url())).json()).toEqual([])
+  })
+
+  it('takes a write from an allowed origin and from a client that is no page', async () => {
+    expect((await put(ALLOWED_ORIGIN)).status).toBe(204)
+    expect((await put()).status).toBe(204)
   })
 })

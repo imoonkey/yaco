@@ -26,6 +26,7 @@ import { scheduleRoutes } from './routes/schedules.js'
 import { worktreeRoutes } from './routes/worktrees.js'
 import { wechatRoutes } from './routes/wechat.js'
 import { whatsappRoutes } from './routes/whatsapp.js'
+import { requireAllowedOrigin } from './middleware/origin.js'
 import { PACKAGE_ROOT } from './package-root.js'
 import { ensureYacoHome, loadProjects } from './lib/projects.js'
 import { pickEncoding, appendVary } from './lib/static-encoding.js'
@@ -42,6 +43,7 @@ import { startLiveText, stopLiveText } from './lib/live-text-lease.js'
 import { startAttentionEngine, stopAttentionEngine } from './lib/attention-runtime.js'
 import { emitRefresh } from './lib/notify.js'
 import { fail } from './lib/response.js'
+import { gzipJson } from './middleware/gzip-json.js'
 import { initWeChat, shutdownWeChat } from './lib/wechat/index.js'
 import { initWhatsApp, shutdownWhatsApp } from './lib/whatsapp/index.js'
 import { readChannelEnabled } from './lib/channels/enabled.js'
@@ -195,6 +197,8 @@ const app = new Hono()
 app.use('*', cors({
   origin: (origin) => isAllowedOrigin(origin) ? origin : undefined,
 }))
+app.use('/api/*', requireAllowedOrigin(isAllowedOrigin))
+app.use('/api/*', gzipJson)
 
 app.route('/api/projects', projectRoutes)
 app.route('/api/sessions', sessionRoutes)
@@ -370,7 +374,11 @@ sweepInterval = setInterval(() => {
 sweepInterval.unref()
 
 server.on('upgrade', (req: IncomingMessage, socket, head) => {
-  const url = new URL(req.url ?? '', `http://localhost:${port}`)
+  const url = URL.parse(req.url ?? '', `http://localhost:${port}`)
+  if (!url) {
+    socket.destroy()
+    return
+  }
 
   if (url.pathname === '/ws/voice/codex') {
     if (!isAllowedOrigin(req.headers.origin)) {
@@ -395,7 +403,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
     return
   }
 
-  const sessionName = decodeURIComponent(url.pathname.slice('/ws/terminal/'.length))
+  const sessionName = url.pathname.slice('/ws/terminal/'.length)
   if (!SESSION_NAME_RE.test(sessionName)) {
     socket.destroy()
     return

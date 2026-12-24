@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import { useSSERefresh } from './useSSE'
 import { API, appendWorktree } from './useApi'
+import { toast } from 'sonner'
 import { ApiError } from '../lib/apiError'
 import {
   type FileState,
@@ -40,6 +41,11 @@ async function fetchContent(
 }
 
 // --- Hook ---
+
+/** One toast for each file, so a repeated save does not pile them up. */
+function reportSaveError(path: string, err: unknown): void {
+  toast.error(`Failed to save ${path}: ${err instanceof Error ? err.message : String(err)}`, { id: `save:${path}` })
+}
 
 export function useFileState(
   projectName: string,
@@ -377,7 +383,7 @@ export function useFileState(
         return { conflict: true }
       }
 
-      if (!res.ok) throw new Error(`${res.status}`)
+      if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
 
       const body = await res.json() as { revision: number }
       setFilesIn(key, prev => {
@@ -385,7 +391,8 @@ export function useFileState(
         return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_SUCCESS', content, revision: body.revision }) } : prev
       })
       return { conflict: false }
-    } catch {
+    } catch (err) {
+      reportSaveError(path, err)
       setFilesIn(key, prev => {
         const s = prev[path]
         return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_ERROR' }) } : prev
@@ -409,14 +416,15 @@ export function useFileState(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content }),
       })
-      if (!res.ok) throw new Error(`${res.status}`)
+      if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
 
       const body = await res.json() as { revision: number }
       setFilesIn(key, prev => {
         const s = prev[path]
         return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_SUCCESS', content, revision: body.revision }) } : prev
       })
-    } catch {
+    } catch (err) {
+      reportSaveError(path, err)
       setFilesIn(key, prev => {
         const s = prev[path]
         return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_ERROR' }) } : prev

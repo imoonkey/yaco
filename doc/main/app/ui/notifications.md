@@ -92,9 +92,16 @@ generation. Older normal idle history for the same session remains visible.
 crash/block while the server was down must surface. On startup the engine treats
 the current snapshot as truth for open ACT + current REVIEW, derives each
 generation id, and id-scans `events.jsonl`; missing events are appended
-idempotently. `interrupt` is set `true` only for a genuinely new live edge
-observed after boot (`liveEdgeGenerations` ∧ ¬`knownGenerations`) — never for a
-pre-existing / acked / boot-discovered condition, so a restart never re-toasts.
+idempotently. An idle session with no `notice` has no finished turn (it was only
+started or restored), so boot makes no "Your turn" for it. `interrupt` is set `true`
+only for a genuinely new live edge observed after boot — never for a pre-existing /
+acked / boot-discovered condition, so a restart never re-toasts.
+
+**One interrupt, at the edge.** A REVIEW interrupts in the pass that finds its edge or
+never: a later pin shows an old idle in Ready with no toast and no push. An ACT that its
+parent agent owns can still interrupt later, when it escalates. A task or a crash that
+the engine sees for the first time (a project is added, a task leaves the archive)
+does not interrupt when its edge is older than `OLD_EDGE_MS` (10 min).
 
 `attention-runtime.ts` wires the engine to the concrete fs readers
 (`readAllSessionsFromStateFiles` — a **hot** state-file read carrying
@@ -172,7 +179,8 @@ when it asked. The bell, the toast and the push follow from that. A message of t
 or the end of the turn ends it; an unanswered one is then "Your turn". The status dot
 stays that of a session at work, and as a parent it still owns the blocks of its agents
 (`workingSince`). While a permission hides the question, the snapshot has it in `hidden`: the
-question keeps its dismissal, and its push waits until it is back. An interrupt has no hook, so the item can stay for some seconds after a
+question keeps its dismissal, and its push waits until it is back. A block that the parent
+agent owns is in `hidden` too: a push that waits for it goes out if the block escalates. An interrupt has no hook, so the item can stay for some seconds after a
 Stop, as the status does.
 
 - **Capture (CLI).** Written in `applyHookEvent` (question/permission — pure) and
@@ -208,6 +216,8 @@ exports:
 - `broadcastAttention(snapshot)` — pushes the projected `AttentionSnapshot` as an
   `attention` SSE event. Handled by the client **directly** (not via the
   document-hidden-gated polling path), so a hidden tab still fires interrupts.
+  A snapshot equal to the last one is not sent, unless a client joined since. A push
+  outranks the answer of each feed request that started before it.
 - `broadcastChange('ui-state:changed')` — typed re-fetch signal (ack/clear/pin
   mutations) for other devices.
 - `emitRefresh(channel)` — lightweight channel-only refresh signal.
@@ -309,8 +319,10 @@ panel opens, a device with push on gives its subscription to the server again.
   redirect.
 - `send.ts` — encrypts (RFC 8291), signs (RFC 8292) and sends one message. An offline
   device gets only the newest message of a session, for up to 4 hours.
-- 404 or 410 from the push service removes the subscription. There is no retry. Without
-  outbound internet the send fails with a warning, and the app works as before.
+- 404 or 410 from the push service removes the subscription. A 429, a 5xx or
+  no answer gets one more try after 2 s, if no newer message of the session was sent and the
+  device did not show the item. Without outbound internet the send fails with a
+  warning, and the app works as before.
 - `/api/push/*` refuses a foreign `Origin`. Without that, any web site could subscribe
   its own browser with a plain cross-site POST and read the notices. The trusted origins
   are those of the terminal WebSocket: loopback, `.local`, private-LAN addresses and
@@ -356,7 +368,7 @@ Escape to dismiss.
 ## Voice read-back (TTS)
 
 Speaks the surfaced notification aloud when the app is foreground — the output
-half of voice (STT input is `useVoice`; -> See: [../frontend/hooks.md](../frontend/hooks.md#usevoicets-290-lines)).
+half of voice (STT input is `useVoice`; -> See: [../frontend/hooks.md](../frontend/hooks.md#usevoicets)).
 **Server-first neural** with a browser fallback: the notice is paraphrased into
 natural spoken text (Groq) and synthesized with a neural voice (edge-tts), played
 through a reused `<audio>`; the browser **Web Speech API** (`speechSynthesis`) is

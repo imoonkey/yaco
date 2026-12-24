@@ -3,7 +3,7 @@ import { execFile } from 'child_process'
 import { existsSync } from 'fs'
 import { realpath } from 'fs/promises'
 import { join, dirname, basename, sep } from 'path'
-import { GIT_COMMAND_TIMEOUT_MS } from '../lib/constants'
+import { GIT_COMMAND_TIMEOUT_MS, gitReadEnv } from '../lib/constants'
 import { fail } from '../lib/response'
 import { getColocatedRepos } from '../lib/colocatedRepos'
 import { withProject, type ProjectEnv } from '../middleware/project'
@@ -21,6 +21,7 @@ function git(cwd: string, args: string[]): Promise<GitOutput> {
       cwd,
       encoding: 'utf-8',
       timeout: GIT_COMMAND_TIMEOUT_MS,
+      env: gitReadEnv(),
       maxBuffer: 32 * 1024 * 1024,
     }, (err, stdout) => {
       // Always return whatever stdout was captured. Some commands (e.g.
@@ -41,6 +42,12 @@ function parseStatus(xy: string): GitChange['status'] {
 
 function unsafeFilePath(filePath: string): boolean {
   return filePath.includes('..') || filePath.startsWith('/')
+}
+
+/** Git reads an argument with a leading dash as an option (`--output=<file>` writes a file).
+ *  No ref name can start with one. */
+function unsafeRef(ref: string): boolean {
+  return ref.startsWith('-')
 }
 
 /** Resolve the git working directory + repo-relative path for a file, choosing
@@ -121,7 +128,7 @@ function parseShortstat(output: string): { added: number; deleted: number } {
  *  tracked independently. */
 const gitSnapshots = new Map<string, GitChange[]>()
 
-/** Cached refs per project (5s TTL) */
+/** Cached refs per checkout (5s TTL): the recent commits are those of its HEAD. */
 const refsCache = new Map<string, { data: RefsResult; ts: number }>()
 const REFS_CACHE_TTL_MS = 5_000
 
@@ -139,7 +146,7 @@ const app = new Hono<ProjectEnv>()
 // GET /:project/refs — branches, tags, recent commits
 app.get('/:project/refs', withProject, async (c) => {
   const proj = c.var.project
-  const cached = refsCache.get(proj.name)
+  const cached = refsCache.get(proj.path)
   if (cached && Date.now() - cached.ts < REFS_CACHE_TTL_MS) {
     return c.json(cached.data)
   }
@@ -160,7 +167,7 @@ app.get('/:project/refs', withProject, async (c) => {
     : []
 
   const data: RefsResult = { branches, tags, recentCommits }
-  refsCache.set(proj.name, { data, ts: Date.now() })
+  refsCache.set(proj.path, { data, ts: Date.now() })
   return c.json(data)
 })
 
@@ -282,6 +289,7 @@ app.get('/:project/diff', withProject, async (c) => {
   }
 
   if (base && compare) {
+    if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
     // Diff between two refs
     const result = await git(proj.path, ['diff', base, compare, '--', filePath])
     return c.json({ diff: result.stdout })
@@ -317,6 +325,7 @@ app.get('/:project/compare', withProject, async (c) => {
   if (!base || !compare) {
     return fail(c, 400, 'base and compare query params are required')
   }
+  if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
 
   const result = await git(proj.path, ['diff', '--name-status', base, compare])
   if (!result.ok) return fail(c, 500, 'git diff failed')

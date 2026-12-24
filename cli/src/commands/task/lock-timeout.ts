@@ -9,7 +9,7 @@
  *
  *  Every command that takes the tasks-file lock calls this and passes the
  *  result down, so the documented override still covers the whole surface it
- *  used to: `task set`, `task rm`, `task archive`, `task link/unlink`, and
+ *  used to: `task set`, `task rm`, `task archive`, `task attach/detach`, and
  *  `agent rename`.
  */
 
