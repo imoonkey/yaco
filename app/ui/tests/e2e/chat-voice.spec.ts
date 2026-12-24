@@ -277,6 +277,33 @@ for (const device of Object.keys(DEVICES) as Device[]) {
   }
 }
 
+test.describe('tray', () => {
+  test.use(DEVICES.desktop)
+  test('a take for a terminal follows a rename of the session', async ({ page, request }) => {
+    const project = await createFixtureProject(request)
+    const session = new FakeSession(project, 'claude')
+    try {
+      const voice = await stubVoice(page)
+      voice.answers = ['for the renamed']
+      await openChat(page, project, session.name, 'desktop')
+      await page.getByRole('button', { name: 'Show terminal', exact: true }).click()
+      await pageMic(page).click()
+      await expect(tray(page)).toBeVisible()
+
+      const name = `${session.name}-new`
+      session.rename(name)
+      await expect(page.getByRole('button', { name: `Insert target: ${name}` })).toBeVisible({ timeout: 15_000 })
+      await page.getByRole('button', { name: 'Stop', exact: true }).click()
+      await expect(tray(page)).toHaveValue('for the renamed')
+      await page.getByRole('button', { name: 'Insert', exact: true }).click()
+      await expect(tray(page)).toHaveCount(0)
+    } finally {
+      session.dispose()
+      await project.dispose()
+    }
+  })
+})
+
 test.describe('editor', () => {
   test.use(DEVICES.desktop)
   test('keeps the tray, and the text of a chat take is not in it', async ({ page, request }) => {
