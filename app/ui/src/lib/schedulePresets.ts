@@ -21,6 +21,7 @@ export interface When {
 }
 
 export const DEFAULT_CRON = '0 9 * * *'
+const DEFAULT_TIME = '09:00'
 
 export function toCron({ preset, time, weekday, cron }: When): string {
   const [hour, minute] = time.split(':').map(Number)
@@ -31,6 +32,14 @@ export function toCron({ preset, time, weekday, cron }: When): string {
     case 'weekly': return `${minute} ${hour} * * ${weekday}`
     case 'custom': return cron.trim()
   }
+}
+
+/** `when` with another preset. A custom text starts from the times of the last preset. The
+ *  time can be empty, or have one digit for the minute, while the user edits it. */
+export function choosePreset(when: When, preset: Preset): When {
+  const [hour, minute] = (when.time || DEFAULT_TIME).split(':')
+  const next = { ...when, time: `${hour}:${minute.padStart(2, '0')}` }
+  return { ...next, preset, cron: toCron(next) }
 }
 
 const SIMPLE_CRON = /^(\d{1,2}) (\d{1,2}|\*) \* \* (\*|1-5|[0-6])$/

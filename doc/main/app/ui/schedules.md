@@ -36,6 +36,8 @@ The form has presets (hourly, daily, weekdays, weekly) and a cron text for all o
 - The session has the name `<schedule>-<MMDD>-<HHMM>` and starts in the root of the project.
 - While the last run is `starting`, `processing` or `blocked`, a new run is skipped, and the row says so. An idle session does not block. "Run now" obeys the same rule.
 - One schedule starts at most one session in a minute, also with two servers on one `YACO_HOME` or after a restart.
+- Just before a start, the server reads the schedule again: one that is deleted, turned off or moved to another time in the meantime does not start.
+- Only one server for each `YACO_HOME` can change schedules safely. When two servers change them at the same moment, one change can be lost.
 - A run that is due while the server is down, or while the computer sleeps, is lost. A start that fails is not tried again.
 - "Run now" also works for a schedule that is off.
 - A run leaves its session open. The user closes it.

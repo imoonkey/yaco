@@ -11,7 +11,7 @@ import { readStateFiles, startAgentSession, type AgentSessionState } from './age
 import { matchesCron, nextCronTime, parseCron } from './cron'
 import { emitRefresh } from './notify'
 import { loadProjects } from './projects'
-import { readSchedules, writePrivateJson, type Schedule } from './schedules'
+import { exclusive, readSchedules, writePrivateJson, type Schedule } from './schedules'
 import { readSessionState } from './session-state'
 
 const MINUTE_MS = 60_000
@@ -92,8 +92,8 @@ async function claim(id: string, minute: number): Promise<void> {
     if ((err as NodeJS.ErrnoException).code === 'EEXIST') throw new RunRefused('it already started in this minute', false)
     throw err
   }
-  const others = (await runMinutes(id)).filter((other) => other !== minute)
-  await Promise.all(others.map((other) => rm(runFile(id, other), { force: true })))
+  const older = (await runMinutes(id)).filter((other) => other < minute)
+  await Promise.all(older.map((other) => rm(runFile(id, other), { force: true })))
 }
 
 async function startSession(schedule: Schedule, now: Date): Promise<RunResult> {
@@ -109,50 +109,70 @@ async function startSession(schedule: Schedule, now: Date): Promise<RunResult> {
   }
 }
 
-/** Start `schedule` now. Throws `RunRefused` when its last run still works, or when it
- *  started in this minute. A start that fails is a run with an error. */
-export async function runSchedule(schedule: Schedule, now: Date): Promise<void> {
-  const { id } = schedule
-  const last = await readLastRun(id)
-  if (last?.minute === minuteOf(now)) throw new RunRefused('it already started in this minute', false)
-  if (last) {
-    const session = sessionOf(last, await readStateFiles())
-    if (isStarting(last, now) || (session && AT_WORK.has(session.status))) {
-      throw new RunRefused('the last run still works', true)
+/** Claim the minute of `now` for a run. The schedule is read again, because it can change
+ *  or go away while an earlier one starts. */
+function claimRun(id: string, now: Date, isWanted: (schedule: Schedule) => boolean): Promise<Schedule> {
+  return exclusive(async () => {
+    const schedule = (await readSchedules()).find((s) => s.id === id)
+    if (!schedule || !isWanted(schedule)) throw new RunRefused('the schedule changed', false)
+    const last = await readLastRun(id)
+    if (last && last.minute >= minuteOf(now)) throw new RunRefused('it already started in this minute', false)
+    if (last) {
+      const session = sessionOf(last, await readStateFiles())
+      if (isStarting(last, now) || (session && AT_WORK.has(session.status))) {
+        throw new RunRefused('the last run still works', true)
+      }
     }
-  }
-  await claim(id, minuteOf(now))
-  await writePrivateJson(runFile(id, minuteOf(now)), await startSession(schedule, now))
+    await claim(id, minuteOf(now))
+    return schedule
+  })
+}
+
+/** Start a schedule now. Throws `RunRefused` when its last run still works, when it
+ *  started in this minute, or when it is gone or `isWanted` is false for it. A start that
+ *  fails is a run with an error. */
+export async function runSchedule(id: string, now: Date, isWanted: (schedule: Schedule) => boolean = () => true): Promise<void> {
+  const result = await startSession(await claimRun(id, now, isWanted), now)
+  await exclusive(async () => {
+    // The schedule can be deleted during the start, and its runs go with it.
+    if ((await runMinutes(id)).includes(minuteOf(now))) await writePrivateJson(runFile(id, minuteOf(now)), result)
+  })
   emitRefresh('sessions')
 }
 
 async function noteSkip(id: string, now: Date): Promise<void> {
-  const last = await readLastRun(id)
-  if (!last || !hasResult(last)) return
-  const { minute, ...result } = last
-  await writePrivateJson(runFile(id, minute), { ...result, skippedAt: now.toISOString() })
+  await exclusive(async () => {
+    const last = await readLastRun(id)
+    if (!last || !hasResult(last)) return
+    const { minute, ...result } = last
+    await writePrivateJson(runFile(id, minute), { ...result, skippedAt: now.toISOString() })
+  })
   emitRefresh('sessions')
+}
+
+function isDue({ enabled, cron }: Schedule, now: Date): boolean {
+  const parsed = parseCron(cron)
+  return enabled && parsed !== null && matchesCron(parsed, now)
 }
 
 /** Start each schedule that is on and has the minute of `now` as a time. */
 export async function runDue(now: Date): Promise<void> {
-  for (const schedule of await readSchedules()) {
-    const cron = parseCron(schedule.cron)
-    if (!schedule.enabled || !cron || !matchesCron(cron, now)) continue
+  const due = (schedule: Schedule) => isDue(schedule, now)
+  for (const { id, name } of (await readSchedules()).filter(due)) {
     try {
-      await runSchedule(schedule, now)
+      await runSchedule(id, now, due)
     } catch (err) {
-      if (!(err instanceof RunRefused)) console.error(`[scheduler] ${schedule.name}:`, err)
-      else if (err.isBusy) await noteSkip(schedule.id, now)
+      if (!(err instanceof RunRefused)) console.error(`[scheduler] ${name}:`, err)
+      else if (err.isBusy) await noteSkip(id, now)
     }
   }
 }
 
-export function forgetRuns(id: string): Promise<void> {
-  return rm(runsDir(id), { recursive: true, force: true })
+export function listSchedules(now: Date): Promise<ScheduleView[]> {
+  return exclusive(() => readViews(now))
 }
 
-export async function listSchedules(now: Date): Promise<ScheduleView[]> {
+async function readViews(now: Date): Promise<ScheduleView[]> {
   const [schedules, sessions] = await Promise.all([readSchedules(), readStateFiles()])
   return Promise.all(schedules.map(async (schedule) => {
     const cron = schedule.enabled ? parseCron(schedule.cron) : null
