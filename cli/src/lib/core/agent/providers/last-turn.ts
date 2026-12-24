@@ -19,12 +19,16 @@ export interface LastTurn {
   background: BackgroundCount | null;
 }
 
+/** Claude logs the end of a background task as text of the user. A task that was stopped
+ *  most often starts no turn. */
+const STOPPED_TASK = /<task-notification>.*<status>(stopped|killed)<\/status>/;
+
 /** The record starts a turn, or says that one ended without an answer: a prompt, the end of
  *  a background task, an error. */
 function isTurnMark(line: string, contents: ChatContent[]): boolean {
   const isMark = contents.some((content) => content.kind === "user" || content.kind === "agent" || content.kind === "interrupted"
     || (content.kind === "notice" && content !== COMPACTED));
-  return isMark && !isLocalRecord(JSON.parse(line));
+  return isMark && !STOPPED_TASK.test(line) && !isLocalRecord(JSON.parse(line));
 }
 
 export async function readLastTurn(session: SessionState): Promise<LastTurn> {

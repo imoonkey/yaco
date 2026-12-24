@@ -90,6 +90,7 @@ describe("an idle session", () => {
   it.each([
     ["an interrupt", [prompt(), final("old"), prompt(), step, prompt("[Request interrupted by user]")]],
     ["an interrupt of a turn that a task started", [prompt(), final("old"), step, prompt("[Request interrupted by user]")]],
+    ["a command of the shell, which the agent sees", [final("old"), prompt("<bash-input>ls</bash-input>"), prompt("<bash-stdout>a</bash-stdout>")]],
     ["an error in a turn that a task started", [prompt(), final("old"), prompt("<task-notification><summary>done</summary></task-notification>"), step]],
     ["a prompt that names a tag", [final("old"), prompt('explain "<command-name>" please')]],
     ["an error", [prompt(), final("old"), prompt()]],
@@ -101,9 +102,12 @@ describe("an idle session", () => {
     expect(await wait()).toMatchObject({ outcome: "none", text: "", seconds: 0 });
   });
 
-  it("keeps its answer after a command of the shell, and a compact", async () => {
+  it.each([
+    ["a compact", { type: "system", subtype: "compact_boundary" }],
+    ["the stop of a background task", prompt("<task-notification>\n<task-id>b</task-id>\n<status>killed</status>\n<summary>stopped</summary>\n</task-notification>")],
+  ])("keeps its answer after %s", async (_name, record) => {
     put("idle", -60);
-    log([prompt(), final("one"), prompt("<bash-input>ls</bash-input>"), prompt("<bash-stdout>a</bash-stdout><bash-stderr></bash-stderr>"), { type: "system", subtype: "compact_boundary" }]);
+    log([prompt(), final("one"), record]);
     expect(await wait()).toMatchObject({ outcome: "final", text: "one" });
   });
 

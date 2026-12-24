@@ -252,10 +252,10 @@ function claudeUserInterrupt(content: unknown): boolean {
   });
 }
 
-const LOCAL_RECORD = /^\s*<(command-name|local-command-stdout|bash-input|bash-stdout|bash-stderr)>/;
+const LOCAL_RECORD = /^\s*<(command-name|local-command-stdout|local-command-stderr)>/;
 
-/** What Claude logs for `/compact`, `/rename` or `!ls`: text in the place of the user that
- *  starts no turn. A skill, which starts one, has `<command-message>` first. */
+/** What Claude logs for `/compact` or `/rename`: text in the place of the user that starts
+ *  no turn. A skill, which starts one, has `<command-message>` first, and `!ls` starts one too. */
 export function isLocalRecord(entry: { type?: unknown; content?: unknown; message?: { content?: unknown } }): boolean {
   const content = entry.type === "system" ? entry.content : entry.message?.content;
   const text = Array.isArray(content) ? (content[0] as { text?: unknown } | undefined)?.text : content;
