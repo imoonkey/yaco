@@ -33,6 +33,7 @@ function ProjectsPanelBody() {
       onReorder={env.reorderProjects}
       onRemove={env.removeProject}
       onMarkAllRead={env.markAllRead}
+      isMobile={env.viewport.isMobile}
     />
   )
 }

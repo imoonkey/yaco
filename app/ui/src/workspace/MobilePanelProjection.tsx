@@ -58,15 +58,15 @@ const PANE_OPTIONS: { id: MobilePane; label: string }[] = [
 ]
 
 // Per-browse-panel mobile section chrome: an expanded section shares the free height
-// (projects stays content-sized), but keeps its header and about five rows, and the
-// pane scrolls when they do not all fit. A collapsed section is header-only (`shrink-0`). The collapse flag itself comes from the tree leaf, so
+// (projects stays content-sized), but keeps its header and about five rows (more for the sessions),
+// and the pane scrolls when they do not all fit. A collapsed section is header-only (`shrink-0`). The collapse flag itself comes from the tree leaf, so
 // browse-dock collapse shares one source with the desktop tree.
 const SHARED_SECTION = 'flex-[1_0_160px] min-h-0 flex flex-col'
 const BROWSE_CHROME: Record<string, { expanded: string; body: string }> = {
   projects: { expanded: 'shrink-0 flex flex-col', body: 'shrink-0' },
   files: { expanded: SHARED_SECTION, body: 'flex-1 min-h-0 flex flex-col' },
   changes: { expanded: SHARED_SECTION, body: 'flex-1 min-h-0 overflow-y-auto py-1' },
-  sessions: { expanded: SHARED_SECTION, body: 'flex-1 min-h-0 overflow-hidden' },
+  sessions: { expanded: 'flex-[3_0_400px] min-h-0 flex flex-col', body: 'flex-1 min-h-0 overflow-hidden' },
 }
 
 const COLLAPSED_CONTAINER = 'shrink-0 flex flex-col'

@@ -1311,6 +1311,12 @@ body {
   background: var(--sol-subtle-bg);
 }
 
+/* Projects on a phone: one row to swipe, so that the sessions come first. */
+.project-strip { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; scrollbar-width: none; }
+.project-strip > * { flex-shrink: 0; }
+.project-strip button { width: auto; height: 34px; padding-inline: 11px !important; border: 1px solid var(--sol-border) !important; border-radius: 8px; gap: 7px; font-size: var(--text-ui-lg); }
+.project-strip button[data-active] { border-color: var(--sol-accent) !important; }
+
 .panel-search-box {
   border: 1px solid var(--sol-border);
   background-color: var(--sol-subtle-bg);
