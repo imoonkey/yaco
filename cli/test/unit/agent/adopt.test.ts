@@ -79,6 +79,8 @@ beforeEach(() => {
   execFileSync("tmux", ["-f", "/dev/null", "new-session", "-d", "-s", "keep", "-x", "200", "-y", "50", "sleep 600"], { env });
   tmux("set-environment", "-g", "HOME", env["HOME"]!);
   tmux("set-option", "-g", "default-size", "200x50");
+  // Not a login shell: on macOS that puts a real `claude` before the one of the test.
+  tmux("set-option", "-g", "default-command", "/bin/sh");
 });
 
 afterEach(() => {
