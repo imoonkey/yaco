@@ -26,12 +26,12 @@ import { scheduleRoutes } from './routes/schedules.js'
 import { worktreeRoutes } from './routes/worktrees.js'
 import { wechatRoutes } from './routes/wechat.js'
 import { whatsappRoutes } from './routes/whatsapp.js'
-import { requireAllowedOrigin } from './middleware/origin.js'
+import { pageHeaders, requireAllowedHost, requireAllowedOrigin } from './middleware/origin.js'
 import { PACKAGE_ROOT } from './package-root.js'
 import { ensureYacoHome } from 'yaco-cli/core/paths'
 import { loadProjects } from './lib/projects.js'
 import { pickEncoding, appendVary } from './lib/static-encoding.js'
-import { createOriginGuard } from './lib/origin.js'
+import { createRequestGuard } from './lib/origin.js'
 import {
   CODEX_VOICE_MAX_PENDING_BYTES,
   createCodexVoiceStreamBridge,
@@ -71,7 +71,7 @@ import {
 } from './lib/terminal-osc.js'
 import type { IPty } from 'node-pty'
 
-const isAllowedOrigin = createOriginGuard(process.env)
+const { isAllowedOrigin, isAllowedHost } = createRequestGuard(process.env)
 
 // Built UI to serve. It ships inside this package at `<package-root>/ui`, which
 // is also where `app/ui`'s vite build writes from a checkout, so one path is
@@ -194,6 +194,8 @@ async function serveUiApp(
 
 const app = new Hono()
 
+app.use('*', pageHeaders)
+app.use('*', requireAllowedHost(isAllowedHost))
 app.use('*', cors({
   origin: (origin) => isAllowedOrigin(origin) ? origin : undefined,
 }))
@@ -366,7 +368,7 @@ sweepInterval.unref()
 
 server.on('upgrade', (req: IncomingMessage, socket, head) => {
   const url = URL.parse(req.url ?? '', `http://localhost:${port}`)
-  if (!url || !isAllowedOrigin(req.headers.origin)) {
+  if (!url || !isAllowedHost(req.headers.host) || !isAllowedOrigin(req.headers.origin)) {
     socket.destroy()
     return
   }

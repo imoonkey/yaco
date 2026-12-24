@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { createOriginGuard } from '../origin'
+import { createRequestGuard } from '../origin'
 
-const guard = (env: NodeJS.ProcessEnv = {}) => createOriginGuard(env)
+const guard = (env: NodeJS.ProcessEnv = {}) => createRequestGuard(env).isAllowedOrigin
 
-describe('createOriginGuard — shipped defaults', () => {
+describe('isAllowedOrigin — shipped defaults', () => {
   const isAllowed = guard()
 
   it('allows a missing Origin header (same-origin / non-browser client)', () => {
@@ -55,7 +55,7 @@ describe('createOriginGuard — shipped defaults', () => {
   })
 })
 
-describe('createOriginGuard — YACO_ALLOWED_HOSTNAMES', () => {
+describe('isAllowedOrigin — YACO_ALLOWED_HOSTNAMES', () => {
   it('adds exact hostnames', () => {
     const isAllowed = guard({ YACO_ALLOWED_HOSTNAMES: 'desktop, laptop' })
     expect(isAllowed('http://desktop:5173')).toBe(true)
@@ -84,7 +84,7 @@ describe('createOriginGuard — YACO_ALLOWED_HOSTNAMES', () => {
   })
 })
 
-describe('createOriginGuard — adversarial origins', () => {
+describe('isAllowedOrigin — adversarial origins', () => {
   // A leading-dot entry with no domain after it would match every hostname a
   // browser writes with the DNS root dot, so it must be dropped, not honored.
   it.each(['.', '..', '..example.ts.net'])('ignores the unusable entry %j', entry => {
@@ -122,7 +122,7 @@ describe('createOriginGuard — adversarial origins', () => {
   })
 })
 
-describe('createOriginGuard — WORKFLOW_CORS_ORIGINS', () => {
+describe('isAllowedOrigin — WORKFLOW_CORS_ORIGINS', () => {
   it('replaces the whole allowlist when set', () => {
     const isAllowed = guard({ WORKFLOW_CORS_ORIGINS: 'https://desktop.example.ts.net' })
     expect(isAllowed('https://desktop.example.ts.net')).toBe(true)
@@ -142,5 +142,29 @@ describe('createOriginGuard — WORKFLOW_CORS_ORIGINS', () => {
       YACO_ALLOWED_HOSTNAMES: 'desktop',
     })
     expect(isAllowed('http://desktop')).toBe(false)
+  })
+})
+
+describe('isAllowedHost', () => {
+  const hostGuard = (env: NodeJS.ProcessEnv = {}) => createRequestGuard(env).isAllowedHost
+
+  it('allows each address and local name, with and without a port', () => {
+    const isAllowed = hostGuard()
+    for (const host of ['localhost', 'localhost:3001', '127.0.0.1:3001', '100.64.0.7', '[::1]:3001', '[fd7a::1]', 'desktop.local', undefined]) {
+      expect(isAllowed(host)).toBe(true)
+    }
+  })
+
+  it('refuses every other name', () => {
+    const isAllowed = hostGuard()
+    for (const host of ['evil.example', 'evil.example:3001', '127.0.0.1.evil.example', 'localhost.evil.example', 'desktop', 'localhost.', 'a b']) {
+      expect(isAllowed(host)).toBe(false)
+    }
+  })
+
+  it('allows the configured names and the hosts of the exact origins', () => {
+    const isAllowed = hostGuard({ YACO_ALLOWED_HOSTNAMES: 'desktop,.example.ts.net', WORKFLOW_CORS_ORIGINS: 'https://yaco.example' })
+    for (const host of ['Desktop:3001', 'desktop.example.ts.net', 'yaco.example', '127.0.0.1:3001']) expect(isAllowed(host)).toBe(true)
+    expect(isAllowed('other.example')).toBe(false)
   })
 })
