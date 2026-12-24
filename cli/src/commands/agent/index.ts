@@ -504,7 +504,7 @@ export async function handleAgent(
       const { handle, origin, timeoutMs } = parseWaitArgs(rest);
       const result = origin.kind === "idle"
         ? await waitForIdle(handle, { timeoutMs })
-        : await waitForAgentCompletion(handle, origin, { timeoutMs });
+        : await waitForAgentCompletion(handle, origin, { timeoutMs, refuseOld: origin.kind === "from-start" });
       return dual(opts.json, result, () => result.text);
     }
 

@@ -1,6 +1,8 @@
 /** How the last turn of a session ended, read from the end of its log. */
 
+import { createReadStream } from "node:fs";
 import { basename } from "node:path";
+import { createInterface } from "node:readline";
 import { readBackground, type BackgroundCount } from "../background.ts";
 import type { SessionState } from "../model.ts";
 import { CHAT_PROVIDERS, openLog, readBytes, scanBackward } from "./chat-log.ts";
@@ -42,5 +44,22 @@ export async function readLastTurn(session: SessionState): Promise<LastTurn> {
     return { answer, background };
   } finally {
     await file.close();
+  }
+}
+
+/** The agent went on in the bytes `[from, to)` of its log: it got a prompt, or the result of
+ *  a call, which can be the answer to its question. */
+export async function wentOn(session: SessionState, path: string, from: number, to: number): Promise<boolean> {
+  const provider = CHAT_PROVIDERS.get(session.provider);
+  if (!provider || from >= to) return false;
+  const input = createReadStream(path, { start: from, end: to - 1 });
+  try {
+    for await (const line of createInterface({ input })) {
+      const { contents } = provider.parseLine(line);
+      if (isPrompt(line, contents) || contents.some(({ kind }) => kind === "tool_result")) return true;
+    }
+    return false;
+  } finally {
+    input.destroy();
   }
 }

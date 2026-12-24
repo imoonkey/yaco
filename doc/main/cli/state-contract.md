@@ -262,6 +262,8 @@ It reads the state file each 0.5 s, and tmux when the state is not `processing` 
 
 A command of the TUI (`/compact`, `/rename`) is no turn, so the answer before it stays the last one.
 `--from-start` and `--cursor` follow the log to the next final answer or question, and see no permission.
+`--from-start` gives the first answer of a new session. It refuses with `CONFLICT` when that answer was old
+already as the wait began: a prompt or the result of a call came after it, or the session was resumed.
 
 ### `yaco agent send`, `rename`, `kill`
 
