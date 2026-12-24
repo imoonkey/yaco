@@ -8,26 +8,40 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the old run. Each push to main keeps its own result.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # whatsapp-web.js pulls puppeteer, which downloads Chromium on postinstall.
+  # No step here drives a browser.
+  PUPPETEER_SKIP_DOWNLOAD: "1"
+  # The tests wait for child processes most of the time, so more workers than the
+  # 4 CPUs of the runner are faster.
+  VITEST_MAX_WORKERS: "6"
+
 # Narrow by design: Linux only, and the Playwright e2e suite (app/ui/tests) is not
-# run here. Every step below is a command the README tells contributors to run.
+# run here. Every check below is a command the README tells contributors to run.
+# Each job installs only the workspaces that it checks, with no cache: the download is
+# as fast. The audit of npm is off: it fails no build, and can take a minute.
 jobs:
-  ci:
-    name: cli + server + ui
+  cli:
     runs-on: ubuntu-latest
-    env:
-      # whatsapp-web.js pulls puppeteer, which downloads Chromium on postinstall.
-      # No step in this job drives a browser.
-      PUPPETEER_SKIP_DOWNLOAD: "1"
-
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - &checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v5
+      - &node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: "24"
-          cache: npm
+          package-manager-cache: false
 
-      - run: npm ci
+      - run: npm ci --no-audit --workspace yaco-cli
 
       - name: cli typecheck
         working-directory: cli
@@ -45,6 +59,20 @@ jobs:
         working-directory: cli
         run: npm run test:pack
 
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *node
+
+      - run: npm ci --no-audit --workspace yaco-app --workspace yaco-codex-transcribe
+
+      # tasks-read-starvation.test.ts reads the bundle, and skips a test without it.
+      - name: cli bundle
+        working-directory: cli
+        run: npm run build:bundle
+
       - name: app/server typecheck
         working-directory: app/server
         run: npm run typecheck
@@ -53,14 +81,40 @@ jobs:
         working-directory: app/server
         run: npm test
 
-      - name: app/ui typecheck
-        working-directory: app/ui
-        run: npx tsc -b
+      - name: codex-transcribe typecheck
+        working-directory: packages/codex-transcribe
+        run: npm run typecheck
+
+      - name: codex-transcribe tests
+        working-directory: packages/codex-transcribe
+        run: npm test
+
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *node
+
+      - run: npm ci --no-audit --workspace yaco-ui
 
       - name: app/ui lint
         working-directory: app/ui
         run: npm run lint
 
-      - name: app/ui build
+      - name: app/ui typecheck and build
         working-directory: app/ui
         run: npm run build
+
+  ui-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *node
+
+      - run: npm ci --no-audit --workspace yaco-ui
+
+      - name: app/ui tests
+        working-directory: app/ui
+        run: npm test

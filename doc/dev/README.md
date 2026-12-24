@@ -129,22 +129,35 @@ server through `--conditions=development`. Without that condition plain Node tak
 ## Continuous integration
 
 [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on pushes to `main`
-and on every pull request. One `ubuntu-latest` job, Linux only:
+and on every pull request, also for a change of docs only: a cli test checks the links
+of the tracked docs, without the progress history. Four `ubuntu-latest` jobs run at the
+same time, Linux only:
 
-| Step | Command |
-|------|---------|
-| cli typecheck | `cd cli && npm run typecheck` |
-| cli build | `cd cli && npm run build` |
-| cli tests | `cd cli && npm run test` |
-| cli pack smoke | `cd cli && npm run test:pack` |
-| app/server typecheck | `cd app/server && npm run typecheck` |
-| app/server tests | `cd app/server && npm test` |
-| app/ui typecheck | `cd app/ui && npx tsc -b` |
-| app/ui lint | `cd app/ui && npm run lint` |
-| app/ui build | `cd app/ui && npm run build` |
+| Job | Step | Command |
+|-----|------|---------|
+| `cli` | cli typecheck | `cd cli && npm run typecheck` |
+| | cli build | `cd cli && npm run build` |
+| | cli tests | `cd cli && npm run test` |
+| | cli pack smoke | `cd cli && npm run test:pack` |
+| `server` | cli bundle | `cd cli && npm run build:bundle` (`tasks-read-starvation.test.ts` needs it) |
+| | app/server typecheck | `cd app/server && npm run typecheck` |
+| | app/server tests | `cd app/server && npm test` |
+| | codex-transcribe typecheck | `cd packages/codex-transcribe && npm run typecheck` |
+| | codex-transcribe tests | `cd packages/codex-transcribe && npm test` |
+| `ui` | app/ui lint | `cd app/ui && npm run lint` |
+| | app/ui typecheck and build | `cd app/ui && npm run build` (`tsc -b && vite build`) |
+| `ui-tests` | app/ui tests | `cd app/ui && npm test` |
 
-These are the same commands the README gives contributors — CI runs no CI-only
-variant, so a local pass and a CI pass mean the same thing.
+These are the same commands the README gives contributors, so a local pass and a CI pass
+mean the same thing. Only the number of Vitest workers is different
+(`VITEST_MAX_WORKERS`). `scripts/verify.sh` leaves the unit tests of the UI
+(`cd app/ui && npm test`) to CI.
+
+Each job installs only the workspaces that it checks. A job whose code imports one more
+workspace names it in its `npm ci` line. A lockfile that does not match any
+`package.json` of the repository fails all jobs.
+
+A new push to a pull request cancels the run before it. Pushes to `main` cancel nothing.
 
 **The Playwright e2e suite is deliberately not run.** Four specs are red on `main`
 (session-search ×2, task-graph detail panel, workspace draft persistence). Run it
