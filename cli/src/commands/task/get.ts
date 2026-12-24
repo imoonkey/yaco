@@ -1,10 +1,3 @@
-/** `yaco task get <id>` — emit a single task record.
- *
- *  --json returns `{id, task, tasksPath, tasksFile}`; `id` is included because
- *  the stored record is keyed by id in the graph and carries no id of its own.
- *  Text mode renders a labeled detail block. `NOT_FOUND` on a miss.
- */
-
 import { type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
@@ -32,8 +25,7 @@ export async function runGet(id: string, opts: GetOpts): Promise<Result<unknown>
   return dual(opts.json, data, () => renderTask(id, task));
 }
 
-/** Labeled detail block. Only present fields are emitted; array/multi-line
- *  values align their continuation lines under the value column. */
+/** The next lines of a value start below its first one. */
 function renderTask(id: string, task: Task): string {
   const rows: [string, string | undefined][] = [
     ["id", id],
@@ -64,7 +56,6 @@ function joinList(items: string[] | undefined): string | undefined {
   return items && items.length > 0 ? items.join(", ") : undefined;
 }
 
-/** Render a `string | string[]` field as newline-separated lines. */
 function multiline(value: string | string[] | undefined): string | undefined {
   if (value === undefined) return undefined;
   const text = Array.isArray(value) ? value.join("\n") : value;

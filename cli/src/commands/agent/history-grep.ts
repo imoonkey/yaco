@@ -1,7 +1,5 @@
-/** `yaco agent history --grep <text>`: the sessions that have a text in a message.
- *
- *  A log can hold the text outside of a message, so the scan of its bytes only selects
- *  the logs, and the messages decide. */
+/** A log can hold the text outside of a message, so the scan of its bytes only selects the logs,
+ * and the messages decide. */
 
 import { closeSync, openSync, readSync } from "node:fs";
 import { callingAgent } from "../../lib/core/agent/whoami.ts";
@@ -15,8 +13,7 @@ export interface GrepMatch extends Pick<MessageFull, "index" | "role" | "types">
   messages: number;
   /** The words around it, on one line. */
   text: string;
-  /** The log that `index` is of, when it is an earlier one of the session, which
-   *  `agent messages` does not read. */
+  /** Only for an earlier log of the session, which `agent messages` does not read. */
   log?: string;
 }
 
@@ -32,8 +29,8 @@ const AFTER = 160;
 /** White space as it was said or as JSON writes it. */
 const SPACE = "(?:\\s|\\\\+[nrtf])+";
 
-/** `text` in any case, as it was said and as JSON writes it, also JSON in JSON: a message
- *  shows the input of a tool that way. Each white space fits any other. */
+/** In any case, as it was said and as JSON writes it, also JSON in JSON: a message shows the
+ * input of a tool that way. Each white space fits any other. */
 function patternSource(text: string): string {
   return text.trim().replace(/\s+|\\+|"|[$.*+?()[\]{}|^/]/g, (part) => {
     if (part.startsWith("\\")) return "\\\\+";
@@ -42,8 +39,7 @@ function patternSource(text: string): string {
   });
 }
 
-/** The first `limit` of `rows` that have `text` in a message, in their order. The session
- *  that asks is left out: its own command has the text. */
+/** In the order of `rows`. The session that asks is left out: its own command has the text. */
 export async function grepSessions<T extends HistorySession>(rows: readonly T[], text: string, limit: number): Promise<GrepResult<T>> {
   const caller = callingAgent();
   const self = caller && caller !== "unknown" ? caller.handle : undefined;
@@ -64,7 +60,7 @@ export async function grepSessions<T extends HistorySession>(rows: readonly T[],
   return { found, unread };
 }
 
-/** The match in the newest log of the session that has one. */
+/** In the newest log of the session that has one. */
 async function grepLogs({ provider, paths }: SessionLogs, isCandidate: (path: string) => boolean, pattern: RegExp) {
   let isUnread = false;
   for (const path of paths.toReversed()) {
@@ -108,14 +104,14 @@ const CHUNK = 1 << 20;
 /** The most that white space and escapes add to the text. */
 const SLACK = 4096;
 
-/** The same in UTF-8 bytes. It must fit no other byte: a wider one makes the search of
- *  words with spaces between them polynomial. */
+/** The same in UTF-8 bytes. It must fit no other byte: a wider one makes the search of words with
+ * spaces between them polynomial. */
 const SPACE_BYTES = String.raw`(?:[\t-\r ]|\xc2\xa0|\xe1\x9a\x80|\xe2\x80[\x80-\x8a\xa8\xa9\xaf]|\xe2\x81\x9f|\xe3\x80\x80|\xef\xbb\xbf|\\+[nrtf])+`;
 
 const bytesOf = (text: string): string => Buffer.from(text).toString("latin1");
 
-/** The source for bytes read as Latin-1, which are three times faster to search than decoded
- *  text. Outside of ASCII, a letter is the bytes of either case. */
+/** For bytes read as Latin-1, which are three times faster to search than decoded text. Outside
+ * of ASCII, a letter is the bytes of either case. */
 function byteSource(source: string): string {
   return source.replaceAll(SPACE, SPACE_BYTES).replace(/[^\x00-\x7f]/gu, (char) => {
     const forms = new Set([char, char.toLowerCase(), char.toUpperCase()].map(bytesOf));
@@ -123,7 +119,6 @@ function byteSource(source: string): string {
   });
 }
 
-/** Tells whether a log can hold the pattern. */
 function byteScan(source: string): (path: string) => boolean {
   const pattern = new RegExp(byteSource(source), "i");
   const overlap = Buffer.byteLength(source) + SLACK;

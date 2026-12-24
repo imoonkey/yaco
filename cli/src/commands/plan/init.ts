@@ -1,28 +1,5 @@
-/** Core logic for `yaco plan init` — promote `.yaco/plan` into a private,
- *  colocated git repo that the host repo never tracks.
- *
- *  Reproducible per machine and idempotent:
- *    preflight  resolve the host repo root (git rev-parse --show-toplevel);
- *               refuse if cwd resolved into the plan repo itself, or if the
- *               root working-tree .gitignore matches the plan (it would be
- *               dimmed in the app and dropped from colocated-repo detection).
- *    1  git init .yaco/plan in place if it is not already its own repo; ensure
- *       its .gitignore exists with sane runtime-noise patterns (never
- *       overwrite an existing one).
- *    2  ensure "/.yaco/plan" is in the host's exclude file — resolved via
- *       `git rev-parse --git-path info/exclude` so a linked worktree (where
- *       .git is a file) is handled correctly — so the host repo never tracks
- *       it. No trailing slash: the line also matches a worktree's plan symlink.
- *    3  ensure "!.yaco/" and "!.yaco/plan/" are in the root .ignore — the
- *       exclude entry and the hidden parent both make ignore-stack tools
- *       (rg/fd, agent file search) blind to the plan; the .ignore negations
- *       re-include both at higher precedence, while `.yaco/worktrees/` stays
- *       excluded. A .ignore this step creates is itself excluded, so the host
- *       stays clean.
- *    4  --remote: add origin; a different existing origin is a CONFLICT unless
- *       --force. Never pushes — publishing the plan repo is a separate, personal
- *       step the tool does not assume.
- */
+/** The plan becomes a git repo of its own, which the host repo never tracks. Never pushes. ->
+ * See: `doc/main/cli/plan.md` */
 
 import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -34,11 +11,10 @@ import { dual } from "../../lib/core/render.ts";
 import { PLAN_DIR } from "../../lib/core/paths/index.ts";
 import { ensureExcluded, runGit } from "../../lib/core/worktree/git.ts";
 
-/** Root `.ignore` lines that let plain rg/fd search the plan: the hidden
- *  parent first, then the excluded plan itself. */
+/** So that rg and fd search the plan: first the hidden parent, then the plan, which is excluded. */
 const IGNORE_WHITELIST = ["!.yaco/", `!${PLAN_DIR}/`];
 
-/** Runtime-noise patterns the plan repo should ignore by default. */
+/** Files that a run makes. */
 const DEFAULT_PLAN_GITIGNORE = ["poll.log", "poll.err", "_monitor.log", "*.lock"];
 
 export interface PlanInitOptions {
@@ -61,7 +37,6 @@ export interface PlanInitResult {
 export function runPlanInit(opts: PlanInitOptions = {}): PlanInitResult {
   const cwd = resolve(opts.cwd ?? process.cwd());
 
-  // ── preflight ──────────────────────────────────────────────────────────
   const topLevel = runGit(["rev-parse", "--show-toplevel"], cwd);
   if (topLevel.status !== 0) {
     throw new CliError(
@@ -71,8 +46,7 @@ export function runPlanInit(opts: PlanInitOptions = {}): PlanInitResult {
   }
   const repoRoot = resolve(cwd, topLevel.stdout.trim());
 
-  // Guard: if cwd is inside an already-initialized plan repo, --show-toplevel
-  // resolves to that plan repo, not the host.
+  // In a plan repo, `--show-toplevel` gives that one and not the host.
   if (repoRoot.endsWith(`/${PLAN_DIR}`)) {
     throw new CliError(
       ErrCode.USAGE,
@@ -90,7 +64,6 @@ export function runPlanInit(opts: PlanInitOptions = {}): PlanInitResult {
     );
   }
 
-  // ── 1. in-place git init + plan .gitignore ────────────────────────────────
   const initialized = !existsSync(join(planDir, ".git"));
   if (initialized) {
     const r = runGit(["init", "--initial-branch=main", "--", plan], repoRoot);
@@ -105,16 +78,13 @@ export function runPlanInit(opts: PlanInitOptions = {}): PlanInitResult {
     writeFileSync(planGitignore, DEFAULT_PLAN_GITIGNORE.join("\n") + "\n");
   }
 
-  // ── 2. host info/exclude ─────────────────────────────────────────────────
   const excludeUpdated = ensureExcluded(repoRoot, `/${plan}`);
 
-  // ── 3. root .ignore whitelist ────────────────────────────────────────────
   const ignorePath = join(repoRoot, ".ignore");
   const ignoreCreated = !existsSync(ignorePath);
   const ignoreUpdated = IGNORE_WHITELIST.map((line) => ensureLine(ignorePath, line)).some(Boolean);
   if (ignoreCreated) ensureExcluded(repoRoot, "/.ignore");
 
-  // ── 4. remote (never pushes) ─────────────────────────────────────────────
   const remote = opts.remote
     ? ensureRemote(planDir, opts.remote, opts.force ?? false)
     : "none";
@@ -131,21 +101,18 @@ export function runPlanInit(opts: PlanInitOptions = {}): PlanInitResult {
   };
 }
 
-/** True iff the host's root working-tree .gitignore matches the plan root.
- *  Disables the global excludes file and inspects check-ignore's reported source
- *  so a /<plan>/ entry already in info/exclude (idempotent re-run) does not
- *  count — only a real .gitignore match refuses. */
+/** Only a real `.gitignore` counts: the entry in `info/exclude` is from an earlier run. */
 function rootGitignoreMatches(repoRoot: string, plan: string): boolean {
   const r = runGit(
     ["-c", "core.excludesFile=/dev/null", "check-ignore", "-v", "--", plan],
     repoRoot,
   );
-  if (r.status !== 0) return false; // status 1 = not ignored (errors: don't block)
+  if (r.status !== 0) return false; // 1 is "not ignored". An error must not block.
   const source = r.stdout.split(":")[0] ?? "";
   return source.endsWith(".gitignore");
 }
 
-/** Add or reconcile the plan repo's origin. Never pushes. */
+/** Another origin is a CONFLICT without `force`. Never pushes. */
 function ensureRemote(planDir: string, url: string, force: boolean): PlanInitResult["remote"] {
   const existing = runGit(["remote", "get-url", "origin"], planDir);
   if (existing.status !== 0) {
@@ -169,7 +136,6 @@ function ensureRemote(planDir: string, url: string, force: boolean): PlanInitRes
   return "updated";
 }
 
-/** Parse argv for `plan init` and run it. */
 export function handlePlanInit(argv: string[], json: boolean, help: string): Result<unknown> {
   const opts: PlanInitOptions = {};
   for (let i = 0; i < argv.length; i++) {

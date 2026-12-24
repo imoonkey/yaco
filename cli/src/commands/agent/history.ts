@@ -1,11 +1,3 @@
-/** `yaco agent history` — the argv-and-render adapter over the shared project-history
- *  read, for one project or for each registered one. `--grep` is in `history-grep.ts`.
- *
- *  Merging, windowing and live tagging are `core/agent`'s `readProjectHistory`,
- *  which `app/server` calls in process; this module resolves the flags, supplies
- *  the live sessions from YACO's own state files, and renders. One
- *  implementation behind both call mechanisms. */
-
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { isErr } from "../../lib/core/result.ts";
 import { DEFAULT_HISTORY_LIMIT, readProjectHistory } from "../../lib/core/agent/providers/history.ts";
@@ -73,9 +65,7 @@ function parseSinceValue(value: string | undefined): Date {
   return since;
 }
 
-/** Strict allowlist parser. Only documented flags are accepted; any unknown
- *  flag or leftover positional is USAGE so machine callers cannot silently scan
- *  the wrong history window. */
+/** An unknown flag is an error, so that a script does not search the wrong window. */
 export function parseHistoryArgs(args: string[]): HistoryArgs {
   let path: string | undefined;
   let all = false;
@@ -111,8 +101,7 @@ type HistoryResult = Omit<HistoryWindow, "rows"> & { rows: HistoryRow[];
   unread?: number;
 };
 
-/** The rows of each registered project. A session of a project in another one belongs to
- *  the inner one, which has the longer path. */
+/** A session of a project in another one belongs to the inner one, which has the longer path. */
 async function readAllProjects(options: { limit?: number; since?: Date }): Promise<HistoryResult> {
   const rows = new Map<string, HistoryRow>();
   let truncated = false;
@@ -128,7 +117,7 @@ async function readAllProjects(options: { limit?: number; since?: Date }): Promi
 const windowOf = (rows: HistoryRow[], truncated: boolean): HistoryResult =>
   ({ rows, returned: rows.length, truncated, oldestUpdatedAt: rows.at(-1)?.updatedAt ?? null });
 
-/** What the command gives. With `grep`, `limit` counts the sessions found, not those searched. */
+/** With `grep`, `limit` counts the sessions found, not those searched. */
 export async function queryHistory({ projectPath, limit, since, grep }: Omit<HistoryArgs, "json">): Promise<HistoryResult> {
   const options = { since, limit: grep === undefined ? limit : Number.MAX_SAFE_INTEGER - 1 };
   const window: HistoryResult = projectPath === undefined ? await readAllProjects(options) : await runHistory(projectPath, options);
@@ -148,8 +137,6 @@ export async function runHistory(
 
 const LABEL_MAX = 120;
 
-/** Concise text rendering: one line per session, newest-first as returned, and below it
- *  the message that `--grep` found. */
 export function renderHistory({ rows, truncated, unread }: HistoryResult, projectPath: string | undefined): string {
   const lines = rows.map((s) => {
     // A live Claude session has its handle as its title.

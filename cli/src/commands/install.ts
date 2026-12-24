@@ -1,25 +1,5 @@
-/** `yaco install` — canonical, idempotent installer.
- *
- *  Two-stage bootstrap per design:
- *    1. the package lands on the machine — `npm install -g yaco-cli`, or
- *       `tools/install.sh`, which packs that same tarball, installs it into
- *       $BIN_DIR's prefix and `exec`s `"$BIN_DIR/yaco" install "$@"`. Landing is
- *       inert: it writes files and the `yaco` executable, nothing else.
- *    2. `yaco install` (this module) configures the machine: hook merge, wrapper
- *       write, skill symlinks, legacy bin cleanup, and a trailing `yaco doctor`
- *       run. Everything it plants comes out of the installed package, so none of
- *       it needs a checkout. The two steps that do — `npm install` in the app
- *       workspaces, and registering the yaco repo itself in projects.json — are
- *       skipped when there is no checkout to run them against.
- *
- *  Re-running `yaco install` MUST be a no-op (idempotent). `--dry-run`
- *  prints the planned action list to stderr without touching the
- *  filesystem.
- *
- *  Hook merge is delegated to ensureHooks() from lib/core/agent/lifecycle,
- *  which preserves all unrelated entries in ~/.claude/settings.json and
- *  ~/.codex/hooks.json (the canonical merge implementation lives there).
- */
+/** Everything comes from the installed package, so no checkout is necessary; a second run changes
+ * nothing. -> See: `doc/main/cli/install.md` */
 import {
   existsSync,
   lstatSync,
@@ -169,18 +149,8 @@ export function pathKind(p: string): "missing" | "symlink" | "other" {
   }
 }
 
-/** Idempotent symlink upsert: missing → create; symlink whose realpath matches
- *  target → no-op; symlink whose realpath differs → CONFLICT (refuse) unless
- *  `force=true`; regular file/dir → refuse with IO error.
- *
- *  The realpath comparison closes the same shape of footgun the registry
- *  rebind fix closed: running `yaco install` from a `.yaco/worktrees/<slug>/`
- *  checkout (or from any non-canonical alias of the same repo) would
- *  otherwise silently retarget the user's global `~/.claude/skills` to the
- *  transient install location, breaking the live setup the moment that
- *  location goes away. The default is to refuse;
- *  `--force` is the operator escape hatch for legitimate checkout moves.
- *  `--skip-links` skips all global-link writes entirely. */
+/** A link to another place is a CONFLICT without `force`: an install from a worktree would move
+ * the global links of the user there, and they would break when it goes. */
 function upsertSymlink(
   linkPath: string,
   target: string,
@@ -196,7 +166,6 @@ function upsertSymlink(
     );
   }
   if (kind === "symlink") {
-    // Read current target; if realpaths match, no-op for idempotency.
     let current: string | null = null;
     try { current = readlinkSync(linkPath); } catch { /* fall through */ }
     if (current !== null) {
@@ -224,7 +193,6 @@ function upsertSymlink(
   actions.push(`symlink ${linkPath} -> ${target}`);
 }
 
-/** Remove a path iff it is a symlink (never touches regular files). */
 function removeLegacySymlink(p: string, actions: string[], dryRun: boolean): void {
   if (pathKind(p) !== "symlink") return;
   if (dryRun) {
@@ -235,20 +203,12 @@ function removeLegacySymlink(p: string, actions: string[], dryRun: boolean): voi
   actions.push(`removed legacy symlink ${p}`);
 }
 
-/** Plant the agent-wrapper.sh script under ${YACO_HOME} if missing or stale.
- *
- *  The write itself belongs to {@link ensureAgentWrapperScript} — the one writer
- *  of that file, shared with the `yaco agent start` path, which replaces it by
- *  rename because live sessions are executing it. What this adds is the
- *  reporting `yaco install` owes: which action it took, and what it *would* take
- *  under --dry-run. */
+/** The write is in `ensureAgentWrapperScript`, because live sessions run this file. This adds the
+ * report, also for `--dry-run`. */
 function installAgentWrapper(actions: string[], dryRun: boolean): void {
   const path = agentWrapperPath();
   if (dryRun) {
-    // Read the packaged wrapper even though only the update branch compares
-    // against it: a plan is a promise about the real run, and a package that
-    // cannot produce this file fails there. Reporting `write` for it would be
-    // planning an action install cannot carry out.
+    // Read it also for a plan: a package without the file fails here, as the real run does.
     const content = readAgentWrapperScript();
     if (!existsSync(path)) actions.push(`write ${path}`);
     else if (readFileSync(path, "utf-8") !== content) actions.push(`update ${path}`);
@@ -257,10 +217,7 @@ function installAgentWrapper(actions: string[], dryRun: boolean): void {
   if (ensureAgentWrapperScript()) actions.push(`wrote ${path}`);
 }
 
-/** Best-effort realpath that gracefully degrades to the input when the path
- *  doesn't exist (e.g. a stale registry entry pointing at a deleted checkout)
- *  or when realpath can't traverse it. Used only for path-equality checks
- *  where false-equal beats false-different. */
+/** The path itself when it does not exist. Only to compare paths. */
 export function realpathOr(p: string): string {
   try {
     return realpathSync(p);
@@ -269,14 +226,8 @@ export function realpathOr(p: string): string {
   }
 }
 
-/** Whether `repoRoot` is the yaco source repo — the only repo with a "yaco"
- *  registry entry to upsert (see {@link upsertRegistry}).
- *
- *  This asks for repository *identity*, not a directory layout: the marker is
- *  the manifest of the package this command was installed from. A layout marker
- *  would answer yes for any repo that happens to carry an `agent-config/` tree —
- *  someone's dotfiles, another agent-configuration project — and register it
- *  under a reserved name it does not own. */
+/** By the name in the manifest, and not by the folders: another repo can have an `agent-config/`
+ * too. */
 export const CLI_PACKAGE_NAME = "yaco-cli";
 function isYacoCheckout(repoRoot: string): boolean {
   try {
@@ -287,20 +238,8 @@ function isYacoCheckout(repoRoot: string): boolean {
   }
 }
 
-/** Upsert {id: "yaco", path: repoRoot} into ${YACO_HOME}/projects.json.
- *  Refuses to overwrite a malformed registry — operator must repair the file
- *  manually rather than silently lose other project entries.
- *
- *  Also refuses to silently rebind the "yaco" entry when an existing entry
- *  points at a different path. This blocks the worktree footgun where running
- *  `yaco install` from inside a `.yaco/worktrees/<slug>/` checkout would otherwise
- *  silently re-register the project at the worktree path and the web app
- *  would then filter every session/task/worktree view through the wrong root.
- *  Pass `--force` to override (e.g. when you actually moved the checkout).
- *
- *  Path equality uses realpath on both sides so symlink aliases of the same
- *  checkout don't false-CONFLICT (e.g. `cd /symlink/to/repo && yaco install`
- *  after the registry was first written from the canonical path). */
+/** Refuses a malformed registry, because a write would lose the other projects. Another path of
+ * "yaco" is a CONFLICT without `force`: an install from a worktree would move the project there. */
 function upsertRegistry(repoRoot: string, force: boolean, actions: string[], dryRun: boolean): void {
   const file = projectsRegistryPath();
   const change = (existing: Project[]) => withYacoEntry(existing, repoRoot, force);
@@ -311,9 +250,9 @@ function upsertRegistry(repoRoot: string, force: boolean, actions: string[], dry
   }
 }
 
-/** The list with one "yaco" entry, at `repoRoot`; null when it has that already. */
+/** Null when the list has one "yaco" entry at `repoRoot` already. */
 function withYacoEntry(existing: Project[], repoRoot: string, force: boolean): Project[] | null {
-  // Drop legacy ids; ensure exactly one yaco entry pointing at repoRoot.
+  // Names of old versions.
   const filtered = existing.filter((p) => !["workflow", "multmux", "agent-config"].includes(p.name));
   const idx = filtered.findIndex((p) => p.name === "yaco");
   const target: Project = { name: "yaco", path: repoRoot };
@@ -337,27 +276,13 @@ function withYacoEntry(existing: Project[], repoRoot: string, force: boolean): P
   return filtered;
 }
 
-/** Install the global skills links: ~/.claude/skills is a REAL directory that
- *  yaco and the user's other skill sources share; yaco plants one symlink per
- *  shipped skill (the packaged agent-config/global/skills/ listing IS the
- *  manifest). ~/.agents/skills stays a whole-directory symlink to it.
- *
- *  The manifest is a package asset, located the same way every other one is, so
- *  `npm i -g yaco-cli` installs the skills too and no checkout is involved.
- *  Resolving it from `repoRoot` instead is what made the CLI alone deliver a
- *  third of the product: the skills are what the commands exist to drive.
- *
- *  Purely additive: skills the user put in ~/.claude/skills under other names
- *  coexist untouched, a same-name non-symlink is kept (yaco's link is skipped
- *  with a note, never clobbered — not even with --force), and install never
- *  claims a global instruction file, so a pre-existing ~/.claude/CLAUDE.md is
- *  left exactly as the user wrote it. */
+/** ~/.claude/skills is a real folder with one link for each skill, so that the skills of the user
+ * can be in it too. A file or folder of the same name stays, also with `--force`. -> See:
+ * `doc/main/cli/install.md` */
 function installGlobalLinks(force: boolean, actions: string[], dryRun: boolean): void {
   const home = userHome();
   const skillsDir = PACKAGED_SKILLS_DIR;
-  // Hard precondition: a package that cannot show its own skills is broken, not
-  // merely bare — silently linking to a non-existent target would mask that and
-  // only surface as a confusing error from doctor later.
+  // Links to a folder that is not there would hide a broken package.
   if (!isDirectory(skillsDir)) {
     throw new CliError(
       ErrCode.ENV,
@@ -373,7 +298,7 @@ function installGlobalLinks(force: boolean, actions: string[], dryRun: boolean):
   upsertSymlink(join(home, ".agents", "skills"), claudeSkills, force, actions, dryRun);
 }
 
-/** Remove the links of an earlier install to skills that the package has no more. */
+/** The package has these skills no more. */
 function removeDeadSkillLinks(claudeSkills: string, actions: string[], dryRun: boolean): void {
   if (!isDirectory(claudeSkills)) return; // --dry-run on a new machine
   for (const name of readdirSync(claudeSkills)) {
@@ -385,22 +310,8 @@ function removeDeadSkillLinks(claudeSkills: string, actions: string[], dryRun: b
   }
 }
 
-/** Whether a path is a yaco skills directory — the packaged one, or the
- *  `agent-config/global/skills` of a yaco checkout an older install linked to.
- *
- *  Every link this installer ever planted names one, so this is how an upgrade
- *  tells its own past output apart from a link the user chose. Without it, the
- *  move to a packaged manifest would land as 22 links reported "user-managed"
- *  and left pointing into a clone the user is free to delete — a silent no-op
- *  upgrade that only fails much later, when the clone goes.
- *
- *  Shape locates the candidate; identity decides. The layout is not ours alone —
- *  a dotfiles repo or a forked skill source can carry the same three
- *  directories — so the checkout it belongs to has to be a yaco checkout by the
- *  same test {@link isYacoCheckout} applies. Taking the layout as proof would
- *  disconnect that user's own skills, which is precisely what the additive
- *  install promises never to do. Not knowing which clone planted the link is
- *  what makes this a property of the target rather than of this run. */
+/** Tells a link of an older install from one of the user. The folder names are no proof, because
+ * a dotfiles repo can have the same ones: the checkout must be that of yaco. */
 export const SKILLS_DIR_SHAPE = join("agent-config", "global", "skills");
 export function isYacoSkillsDir(path: string): boolean {
   if (path === PACKAGED_SKILLS_DIR) return true;
@@ -408,20 +319,13 @@ export function isYacoSkillsDir(path: string): boolean {
   return isYacoCheckout(path.slice(0, -(SKILLS_DIR_SHAPE.length + 1)));
 }
 
-/** A readlink() result may be relative — resolve it against the link's own
- *  directory, never the process cwd. */
+/** A relative target starts at the folder of the link, not at the current one. */
 export function resolveLinkTarget(linkPath: string, current: string): string {
   return current.startsWith("/") ? current : join(dirname(linkPath), current);
 }
 
-/** Make ~/.claude/skills a real directory to merge into.
- *
- *  A pre-existing whole-directory symlink to a yaco skills directory is the
- *  pre-v0.1 layout — migrate it in place (unlink, mkdir; per-skill links
- *  follow), whether it names the packaged manifest or the checkout an older
- *  install pointed it at. A symlink anywhere else keeps the same protection
- *  upsertSymlink gave the old layout: refuse without --force, so an install run
- *  from a transient checkout can't silently capture the user's global skills. */
+/** A link of the whole folder to skills of yaco is an old install, and becomes a real folder. A
+ * link to another place is a CONFLICT without `force`. */
 function ensureSkillsContainer(
   path: string,
   force: boolean,
@@ -442,8 +346,7 @@ function ensureSkillsContainer(
   }
   if (st.isSymbolicLink()) {
     const current = readlinkSync(path);
-    // A dangling link serves nobody, whoever made it — the same rule
-    // plantSkillLink applies per skill.
+    // A dangling link is of no use to anybody.
     const dangling = !existsSync(path);
     if (!dangling && !isYacoSkillsDir(resolveLinkTarget(path, current)) && !force) {
       throw new CliError(
@@ -469,13 +372,8 @@ function ensureSkillsContainer(
   }
 }
 
-/** Plant one per-skill symlink, additively: never clobber a user's real
- *  file/dir of the same name; retarget a foreign live symlink only with
- *  --force; always replace a dangling one (it serves nobody).
- *
- *  A live link into some *other* yaco skills directory is not foreign — it is
- *  this installer's own earlier output, from when the manifest was a checkout —
- *  so it is migrated without --force. See {@link isYacoSkillsDir}. */
+/** A file or folder of the user stays. A live link to another place changes only with `force`,
+ * but one to skills of yaco is from an older install and always changes. */
 function plantSkillLink(
   name: string,
   linkPath: string,
@@ -511,32 +409,9 @@ function plantSkillLink(
   actions.push(`relink skill ${name}`);
 }
 
-/** Who owns this checkout's `node_modules` — and `"unknown"` is a real answer,
- *  because the consequence of guessing wrong runs one way.
- *
- *  A linked worktree does not own its own. `scripts/worktree-provision.sh`
- *  builds it as a *mirror*: every third-party package, and `.package-lock.json`
- *  itself, is a symlink into the main checkout's tree. `npm install` there is a
- *  reconciler pointed at somebody else's data — it would write through those
- *  symlinks and rewrite the main checkout's node_modules from the worktree's
- *  branch. The caller skips anything but a confirmed owner.
- *
- *  Two steps, because git can only answer the second one. Whether a repository
- *  is here at all is a filesystem fact and needs no subprocess: no `.git` entry,
- *  no repository, and an export owns whatever it has. Once there IS one, only
- *  git's topology can classify it — `--git-dir` is a linked worktree's own
- *  `…/.git/worktrees/<name>` and `--git-common-dir` is the repository they all
- *  share, and nothing else makes those two differ.
- *
- *  `.git` being a *file* looks like the same question and is not: a submodule
- *  and a repository created with `--separate-git-dir` both carry a `gitdir:`
- *  file while owning their `node_modules` outright, and skipping their install
- *  would break the very thing this step exists to fix.
- *
- *  So a repository git cannot read — no `git` on PATH, dubious-ownership
- *  refusal, damaged metadata, output that will not parse — is `"unknown"`, not
- *  "owner". Reading a failed probe as ownership is how a real worktree with a
- *  broken git would walk straight into the write-through it is protected from. */
+/** Only `self` can run npm. The packages of a linked worktree are links into the main checkout,
+ * so `npm install` there would change that one. A `.git` file is no proof (a submodule has one
+ * too), and a git that fails gives `unknown`. */
 type NodeModulesOwner = "self" | "linked-worktree" | "unknown";
 function nodeModulesOwner(repoRoot: string): NodeModulesOwner {
   if (!existsSync(join(repoRoot, ".git"))) return "self";
@@ -546,9 +421,7 @@ function nodeModulesOwner(repoRoot: string): NodeModulesOwner {
     stdio: ["ignore", "pipe", "ignore"],
   });
   if (r.status !== 0) return "unknown";
-  // Exactly two lines, both non-empty. Destructuring the head of the output
-  // would read a third line as absent and call an unrecognizable answer `self` —
-  // the one classification that reaches npm.
+  // Any other output must not count as `self`, which runs npm.
   const lines = r.stdout.trim().split("\n");
   if (lines.length !== 2 || !lines[0] || !lines[1]) return "unknown";
   return realpathOr(resolve(repoRoot, lines[0])) === realpathOr(resolve(repoRoot, lines[1]))
@@ -556,29 +429,9 @@ function nodeModulesOwner(repoRoot: string): NodeModulesOwner {
     : "linked-worktree";
 }
 
-/** One `npm install` at the workspace ROOT — never inside a member (no-op when
- *  --cli-only, skipped when there is no checkout).
- *
- *  The root is the only place that links `packages/*` into `node_modules`.
- *  Installing in `app/server` and `app/ui` alone left `yaco-codex-transcribe` —
- *  imported bare by `app/server/src/routes/voice.ts`, declared by nobody —
- *  unresolvable, so `npm run start:app` and `scripts/verify.sh` both died on a
- *  clean clone. Invisible on every developer box, each of which has had a root
- *  install run in it at least once. Running at the root loses nothing: both app
- *  packages are workspace members, so the one install covers them too.
- *
- *  DO NOT "fix" that package by declaring it as an app dependency instead:
- *  `app/server/scripts/build.mjs` externalises exactly the *declared*
- *  dependencies and inlines this one precisely because it is not declared.
- *  Declaring it makes the published bundle require a package that is never
- *  published. The linking belongs here, in the install.
- *
- *  A root has to clear two questions, and every skip is reported rather than
- *  performed silently. Repository identity is the first, the same one
- *  {@link upsertRegistry} asks — `npm install` at whatever directory a package
- *  user happened to be standing in is not a step, it is an accident. Who owns
- *  the `node_modules` is the second: see {@link nodeModulesOwner}, which only
- *  clears a confirmed owner. */
+/** At the root, because only that links `packages/*`, such as `yaco-codex-transcribe`. Do not
+ * declare that one in the app: `app/server/scripts/build.mjs` puts only what is not declared
+ * into the bundle, and the package is never published. */
 function installWorkspaceDeps(repoRoot: string, actions: string[], dryRun: boolean): void {
   if (!isYacoCheckout(repoRoot)) {
     actions.push(`skipped npm install: ${repoRoot} is not a yaco checkout`);
@@ -615,14 +468,7 @@ function installWorkspaceDeps(repoRoot: string, actions: string[], dryRun: boole
   actions.push(`npm install in ${repoRoot}`);
 }
 
-/** Run the doctor checks in-process and bail if any are failing.
- *
- *  `repoRoot` is threaded through so `yaco install --repo X` runs doctor
- *  against X's task graph (not whatever cwd happens to be). When `quiet` is
- *  true, the per-check chatter is suppressed (e.g. when install is running in
- *  --json mode and the stderr stream must stay empty per the CLI contract).
- *  The returned report is always populated; callers fold it into their
- *  envelope when needed. */
+/** Fails when a check fails. `quiet` is for `--json`, where stderr must stay empty. */
 async function runDoctor(
   repoRoot: string,
   actions: string[],
@@ -650,33 +496,20 @@ async function runDoctor(
   return report;
 }
 
-/** Pure side-effect driver. Tests call this directly with an opts object. */
 export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
   const repoRoot = resolveRepoRoot(opts.repoRoot);
   const binDir = resolveBinDir(opts.binDir);
   const yacoHome = getYacoHome();
   const actions: string[] = [];
 
-  // Export the bin dir so `yacoExecutable()` writes `<binDir>/yaco` into
-  // provider hooks — but ONLY when the caller actually named one, via --bin-dir
-  // or $YACO_BIN_DIR. `tools/install.sh` always does, so the bootstrap still
-  // names the prefix it just installed into.
-  //
-  // The default (`~/.local/bin`) is a guess, and exporting a guess here made it
-  // outrank a real installation: `npm i -g yaco-cli` into an nvm prefix,
-  // followed by `yaco install`, wrote every hook command back to a stale
-  // `~/.local/bin/yaco` left over from an older bootstrap. Left unset, the
-  // resolver falls through to the executable actually on PATH — the one the
-  // user just ran.
+  // Only a folder that the caller named. The default is a guess, and the hooks would get an old
+  // `~/.local/bin/yaco` in place of the one on `PATH`.
   if (opts.binDir || process.env["YACO_BIN_DIR"]) process.env["YACO_BIN_DIR"] = binDir;
 
-  // Always: wrapper script + global links + legacy bin cleanup.
   installAgentWrapper(actions, opts.dryRun);
 
   if (!opts.skipHooks) {
-    // Merge yaco-owned hook entries into each provider config. We call the
-    // adapter's hooks.install (NOT ensureHooks) — it only touches the JSON
-    // config; the wrapper was already written above and must not be re-read.
+    // Not `ensureHooks`, which would write the wrapper again.
     for (const provider of listProviders()) {
       const hooks = provider.hooks;
       if (!hooks) continue;
@@ -695,7 +528,7 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
     installGlobalLinks(opts.force, actions, opts.dryRun);
   }
 
-  // Legacy bin symlinks left over from multmux's prior install footprint.
+  // Of a very old install.
   removeLegacySymlink(join(binDir, "mt"), actions, opts.dryRun);
   removeLegacySymlink(join(binDir, "multmux"), actions, opts.dryRun);
 
@@ -703,11 +536,7 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
     installWorkspaceDeps(repoRoot, actions, opts.dryRun);
   }
 
-  // The registry entry names the yaco source repo as a project. An `npm i -g`
-  // user has no such repo, so there is nothing to register and the step is
-  // skipped rather than pointed at whatever directory they were standing in.
-  // It is not a capability gap: they register their own repos with
-  // `yaco project add`.
+  // Only the source repo of yaco has this entry; a user adds the own repos with `yaco project add`.
   if (!opts.noRegistry) {
     if (isYacoCheckout(repoRoot)) {
       upsertRegistry(repoRoot, opts.force, actions, opts.dryRun);
@@ -717,16 +546,13 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
   }
 
   if (opts.dryRun && !opts.json) {
-    // Mirror the action list to stderr so a human running --dry-run sees the
-    // plan. Suppressed in --json mode where the structured envelope on stdout
-    // is the canonical channel and the CLI contract bans stderr chatter.
+    // Not with `--json`: stderr must then stay empty.
     for (const a of actions) process.stderr.write(`plan: ${a}\n`);
   }
 
   let doctor: DoctorReport | undefined;
   if (!opts.skipDoctor) {
-    // Quiet doctor in --json mode so stderr stays empty per the CLI contract;
-    // the report is folded into the install envelope under `data.doctor`.
+    // With `--json` the report is only in `data.doctor`.
     doctor = await runDoctor(repoRoot, actions, opts.dryRun, opts.json);
   }
 
@@ -746,8 +572,6 @@ export async function handleInstall(
   return dual(opts.json, report, () => renderInstall(report));
 }
 
-/** Concise text confirmation: the (dry-run) plan header plus one line per
- *  action, then the doctor summary when doctor ran. */
 function renderInstall(report: InstallReport): string {
   const verb = report.dryRun ? "would install" : "installed";
   const lines = [`${verb} yaco (repo: ${report.repoRoot})`];

@@ -1,5 +1,3 @@
-/** `yaco worktree cleanup` — handlers for one worktree and for all merged ones. */
-
 import { err, type Result } from "../../lib/core/result.ts";
 import { ErrCode } from "../../lib/core/errors.ts";
 import { dual } from "../../lib/core/render.ts";

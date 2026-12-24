@@ -1,10 +1,3 @@
-/** `yaco agent hooks install` — install provider hook configs and the wrapper.
- *
- *  Writes ${YACO_HOME}/agent-wrapper.sh, then merges yaco-owned entries into
- *  ~/.claude/settings.json and ~/.codex/hooks.json. All pre-existing entries
- *  authored by the user (or other tools) are preserved; legacy multmux hooks
- *  are dropped on the way through.
- */
 import { CliError, ErrCode } from "../../../lib/core/errors.ts";
 import { ok, type Result } from "../../../lib/core/result.ts";
 import { dual } from "../../../lib/core/render.ts";

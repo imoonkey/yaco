@@ -1,9 +1,3 @@
-/** `yaco agent usage [provider]` — subscription quota across CLI providers.
- *
- *  One command rather than one per provider: the point is a single normalized
- *  answer to "how much have I got left", so the default probes every provider
- *  concurrently and prints them side by side. */
-
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { readUsage, usageProviderIds, type ProviderUsage, type UsageWindow } from "../../lib/core/agent/providers/usage.ts";
 
@@ -65,11 +59,8 @@ export function parseUsageArgs(argv: string[]): UsageArgs {
   return args;
 }
 
-/** The report's one failure rule: a report is a failure only when nothing at
- *  all came back. Losing one provider out of two is a partial report (the
- *  failure prints inline and the exit code stays 0), while losing the only one
- *  asked for fails carrying that provider's own error code — so a caller can
- *  still tell "re-authenticate" from "back off" from "codex isn't installed". */
+/** An error only when nothing at all came back, with the code of the provider: a caller can then
+ * tell a new sign-in from a rate limit. A part of the providers is a report with exit code 0. */
 export function requireReported(entries: ProviderUsage[]): ProviderUsage[] {
   if (entries.some((entry) => entry.windows.length > 0)) return entries;
 
@@ -90,8 +81,6 @@ export async function runUsage(args: UsageArgs): Promise<ProviderUsage[]> {
   );
 }
 
-// -- Rendering --
-
 const BAR_CELLS = 10;
 
 function bar(percent: number): string {
@@ -103,8 +92,6 @@ function windowLabel(window: UsageWindow): string {
   return window.scope ? `${window.window} · ${window.scope}` : window.window;
 }
 
-/** Coarse "3d 4h" / "14h" / "22m" gap, floored — a quota monitor wants to know
- *  roughly how long until relief, not the exact second. */
 function relative(fromMs: number, toMs: number): string {
   const totalMins = Math.round((toMs - fromMs) / 60_000);
   if (totalMins <= 0) return "now";

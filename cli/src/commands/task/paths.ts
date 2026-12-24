@@ -1,8 +1,3 @@
-/** Path + repo resolution shared by every `yaco task` subcommand.
- *
- *  Emits absolute filesystem paths under the fixed `.yaco/plan/` layout.
- */
-
 import { join, resolve } from "node:path";
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
@@ -12,10 +7,7 @@ export function resolveTaskPaths(repoFlag: string | boolean | undefined): { task
   return { tasksPath: join(resolveRepoRoot(repoFlag), TASKS_DIR) };
 }
 
-/** The `--repo` flag as an absolute root, defaulting to the working directory.
- *
- *  This is the command edge, and the only place the working directory is
- *  consulted: the shared reads below take the resolved root as an argument. */
+/** Only here the current folder counts: the shared reads get the root as an argument. */
 export function resolveRepoRoot(value: string | boolean | undefined): string {
   if (value === undefined) return resolve(process.cwd());
   if (typeof value !== "string" || value.length === 0) {

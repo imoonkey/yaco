@@ -1,17 +1,3 @@
-/** `yaco worktree <subcommand>` — area dispatcher.
- *
- *  Subcommands:
- *    create  <slug> [--base <branch>]
- *    merge   <slug> [--mode pr|local] [--base <branch>]
- *    cleanup <slug> [--base <branch> | --force]
- *    cleanup --merged [--base <branch>] [--yes]
- *
- *  All subcommands accept `--json`. Slug = lowercase alphanumeric + hyphens
- *  (no leading/trailing hyphen). Branch is always `task/<slug>`; worktree
- *  always lands at `<repoRoot>/.yaco/worktrees/<slug>` where `<repoRoot>` is
- *  resolved per-invocation from cwd via `git rev-parse --git-common-dir`.
- */
-
 import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
@@ -124,9 +110,7 @@ function assignFlag(out: ParsedSub, key: string, val: string | boolean): void {
   }
 }
 
-/** Per-subcommand allowed-flag set. --json and --help are always allowed.
- *  Anything outside the set fails USAGE so callers don't silently lose
- *  intent (`create --force`, `cleanup --base dev`, etc.). */
+/** `--json` and `--help` are always allowed. Another flag is an error, and not ignored. */
 const ALLOWED_FLAGS: Record<string, ReadonlyArray<string>> = {
   create: ["base"],
   merge: ["base", "mode"],
@@ -138,8 +122,7 @@ function rejectExtraFlags(parsed: ParsedSub, sub: string): void {
   if (!allowed) return;
   const ok = new Set<string>([...allowed, "json", "help"]);
   for (const [key, val] of Object.entries(parsed.flags)) {
-    // json defaults to false; help / mode / base / force start undefined.
-    // Skip both so we only reject flags the caller actually passed.
+    // What the caller did not pass.
     if (val === undefined || val === false) continue;
     if (!ok.has(key)) {
       throw new CliError(

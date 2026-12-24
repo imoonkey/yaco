@@ -1,16 +1,5 @@
-/** `yaco align wait` — block until it's your turn or alignment is DONE.
- *
- *  Process-owning, like the `poll` verb it replaces: it reaches `process.exit`
- *  directly so it can honor exit codes the shared `ErrCode` table doesn't model.
- *
- *    0   YOUR_TURN | DONE
- *    1   TIMEOUT   (envelope code `align.timeout`)
- *    2   ERROR     (envelope code `align.error` — uninitialized/corrupt bundle)
- *
- *  On YOUR_TURN it opens the turn (snapshots `final/`, reserves the discussion
- *  turn file) and returns the path the agent must write next. The poll interval
- *  is fixed internally; `--timeout` (default 3600s) is the only knob.
- */
+/** It ends the process itself, because `ErrCode` does not have its exit codes: 0 is YOUR_TURN or
+ * DONE, 1 TIMEOUT, 2 ERROR. -> See: `doc/main/cli/align.md` */
 
 import { emit } from "../../lib/core/json.ts";
 import { type AlignArgs, roleAndDir } from "./verbs.ts";

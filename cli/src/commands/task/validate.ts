@@ -1,13 +1,5 @@
-/** `yaco task validate [--id <id>]` — read-only graph integrity report.
- *
- *  Whole-graph by default; `--id` narrows to the task plus its parent
- *  chain (so a single ID still gets cycles + dangling refs in its scope).
- *
- *  Cross-host stale locks are part of the error payload (per the design
- *  contract — they MUST be reported, never auto-broken). Same-host
- *  stale locks (dead PID) and live locks are surfaced as advisories
- *  only — they don't fail validate.
- */
+/** A dead lock of another machine is an error and is never removed. One of this machine, or a
+ * live one, is only a note. -> See: `doc/main/cli/task.md` */
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { err, type Result } from "../../lib/core/result.ts";

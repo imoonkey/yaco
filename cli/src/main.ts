@@ -1,14 +1,4 @@
-/** yaco — unified CLI dispatcher.
- *
- *  This file is the bundle entry. It owns argv intake, help text, and routing
- *  to one of the top-level areas. Each area module is responsible for
- *  parsing its own subcommands and producing a Result.
- *
- *  It does not decide whether it is being run: `bin/yaco.mjs` is the executable
- *  and calls {@link main}. Importing this module — which the export audit and a
- *  handful of tests do — must never execute a command, so there is no
- *  self-invocation branch here.
- */
+/** An import must never run a command: `bin/yaco.mjs` is the executable, and calls `main`. */
 
 import { parseArgs } from "./lib/core/args.ts";
 import { ok, isErr, type Result } from "./lib/core/result.ts";
@@ -124,8 +114,6 @@ async function dispatch(argv: string[]): Promise<{
   // Also when a positional follows it, which the parser then takes as its value.
   const json = "json" in top.flags;
 
-  // First positional is the area. With no area, bare --help/--json (or no
-  // args) all resolve to top-level help.
   const area = top.positional[0];
   if (area === undefined) {
     if (top.flags["version"]) {
@@ -135,8 +123,7 @@ async function dispatch(argv: string[]): Promise<{
     return { result: ok({ help: helpText() }), json };
   }
 
-  // Top-level provider shortcut: `yaco claude ...` / `yaco codex ...`.
-  // Routes to `agent start <provider>` with everything else passed through.
+  // `yaco claude ...` is `yaco agent start claude ...`.
   if (hasProvider(area)) {
     const idx = argv.indexOf(area);
     const rest = idx >= 0 ? argv.slice(idx + 1) : [];
@@ -158,8 +145,7 @@ async function dispatch(argv: string[]): Promise<{
     };
   }
 
-  // Strip the area token from argv before handing to the area handler;
-  // area-local --help is the area handler's responsibility.
+  // `--help` after the area belongs to the area.
   const idx = argv.indexOf(area);
   const sub = idx >= 0 ? argv.slice(idx + 1) : [];
 
@@ -171,16 +157,8 @@ async function dispatch(argv: string[]): Promise<{
   }
 }
 
-/** The two text-mode envelopes render() prints verbatim. Every ordinary
- *  result-bearing command must produce one of these (via `dual` for results,
- *  or `{help}` for usage). Returns the raw string to print, or undefined when
- *  the value is neither — which render() treats as an internal bug.
- *
- *  Streaming / process-owning commands are NOT covered here because they never
- *  reach render(): `agent output-follow` writes its NDJSON stream and exits,
- *  `align wait`, `doctor` and `gate` own stdout and `process.exit()` directly. That
- *  allowlist is exact — anything else returning a bare object in text mode is a
- *  bug, surfaced as INTERNAL rather than a silent JSON dump. */
+/** Each command gives one of these in text mode, except those that own stdout (`output-follow`,
+ * `align wait`, `doctor`, `gate`) and never come here. Any other value is a bug. */
 function textEnvelope(value: unknown): string | undefined {
   if (value && typeof value === "object") {
     const v = value as Record<string, unknown>;
@@ -193,8 +171,7 @@ function textEnvelope(value: unknown): string | undefined {
 function render(result: Result<unknown>, json: boolean): void {
   if (isErr(result)) {
     if (json) {
-      // Failure envelope: stderr only, stdout stays empty so machine
-      // consumers can rely on success → stdout, failure → stderr.
+      // Stdout stays empty: a caller can rely on it.
       const error: Record<string, unknown> = {
         code: result.code,
         message: result.message,
@@ -210,28 +187,21 @@ function render(result: Result<unknown>, json: boolean): void {
     emit({ ok: true, data: result.value });
     return;
   }
-  // Text mode: the value must be a `{help}` or `{text}` envelope. Both are
-  // written verbatim; no trailing newline is appended when one is already
-  // present, preserving captured buffers / tables byte-for-byte.
+  // As it is, with a newline only when there is none.
   const text = textEnvelope(result.value);
   if (text !== undefined) {
     process.stdout.write(text);
     if (!text.endsWith("\n")) process.stdout.write("\n");
     return;
   }
-  // Guarded fallback: reaching here means an ordinary command returned a bare
-  // object in text mode instead of `{text}`/`{help}`. That is a bug — every
-  // result-bearing handler must branch through `dual`. The exit code is set to
-  // INTERNAL by main() (see renderExitCode).
+  // The command has a bug: it gave a bare object and did not use `dual`.
   process.stderr.write(
     "error [INTERNAL]: command returned an unrendered result in text mode " +
       "(expected a {text} or {help} envelope)\n",
   );
 }
 
-/** Exit code for a rendered result: error code on failure, INTERNAL when an ok
- *  text-mode result lacked a `{text}`/`{help}` envelope (the guarded fallback),
- *  0 otherwise. */
+/** INTERNAL also for a value that `textEnvelope` does not know. */
 function renderExitCode(result: Result<unknown>, json: boolean): number {
   if (isErr(result)) return exitCodeFor(result.code);
   if (!json && textEnvelope(result.value) === undefined) {
@@ -240,8 +210,8 @@ function renderExitCode(result: Result<unknown>, json: boolean): number {
   return 0;
 }
 
-/** A reader that closes the pipe ends the command without a stack trace. A closed stderr
- *  loses messages only, so the command goes on and keeps its exit code. */
+/** A reader that closes the pipe ends the command without a stack trace. A closed stderr loses
+ * messages only, so the command goes on and keeps its exit code. */
 function endOnClosedPipe(): void {
   const onError = (closed: () => void) => (e: NodeJS.ErrnoException) => {
     if (e.code !== "EPIPE") throw e;
@@ -256,8 +226,7 @@ async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const { result, json } = await dispatch(argv);
   render(result, json);
-  // Let stdout/stderr drain naturally. Calling process.exit() immediately after
-  // rendering can truncate large JSON envelopes when stdout is a pipe.
+  // No `process.exit()`: it can cut a large output when stdout is a pipe.
   process.exitCode = renderExitCode(result, json);
 }
 

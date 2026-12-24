@@ -1,6 +1,5 @@
-/** `yaco agent wait <handle> --idle` — block until the session does not work any more, and
- *  give the answer of its last turn. It follows the status, not the log.
- *  -> See: `doc/main/cli/state-contract.md#wait-for-an-idle-session`. */
+/** It follows the status, not the log. -> See:
+ * `doc/main/cli/state-contract.md#wait-for-an-idle-session` */
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import type { BackgroundCount } from "../../lib/core/agent/background.ts";
@@ -24,7 +23,7 @@ export interface IdleResult extends Omit<AgentCompletionResult, "outcome"> {
 
 export interface IdleOptions {
   timeoutMs?: number;
-  /** Injectable for tests. */
+  /** For tests. */
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   resolve?: (handle: string) => Promise<RuntimeSessionState | null>;
@@ -36,8 +35,8 @@ const POLL_MS = 500;
 const RESOLVE_POLL_MS = 1000;
 /** A message that waited starts its turn within this time after the end of the one before. */
 const SETTLE_MS = 2000;
-/** The same without an answer of this process: a session that starts, also with `--resume`,
- *  can be idle before its first prompt. */
+/** The same without an answer of this process: a session that starts, also with `--resume`, can
+ * be idle before its first prompt. */
 const START_SETTLE_MS = 10_000;
 
 export async function waitForIdle(handle: string, options: IdleOptions = {}): Promise<IdleResult> {
@@ -92,7 +91,7 @@ async function idleResult(session: SessionState, restedMs: number): Promise<Outc
   };
 }
 
-/** The question, or an error for what only the user can answer. */
+/** An error for what only the user can answer. */
 function blockedResult(held: SessionState, { blockReason, notice = "" }: RuntimeSessionState): Outcome | null {
   if (blockReason === "question") return { outcome: "question", text: questionText(held) ?? notice };
   if (blockReason === undefined) {

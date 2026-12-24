@@ -1,13 +1,3 @@
-/** `yaco project current` — resolve the cwd to its owning registered project.
- *
- *  Reads the registry and returns the project whose registered path is the
- *  longest prefix of (or equal to) the canonicalized cwd. NOT_FOUND when the
- *  cwd lies outside every registered project.
- *
- *  JSON mode returns `{ project, projectsFile }`; text mode renders the same
- *  `name -> path` line.
- */
-
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";

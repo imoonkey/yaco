@@ -1,15 +1,5 @@
-/** `yaco project move` — rekey project metadata after a path move.
- *
- *  Default match mode: exact. Pass `--prefix` to also rewrite any path
- *  rooted under `<old-path>` (sub-cwd sessions, nested worktrees).
- *
- *  Pre-flight refusals (override with `--force`):
- *    - `<new-path>` must exist on disk (caller has moved the files).
- *    - `<old-path>` must NOT exist on disk (caller has finished the move).
- *
- *  Dry-run (default `--dry-run=false`) prints the plan to stderr in text
- *  mode and returns it under `data.plan` in `--json` mode.
- */
+/** The user must have moved the files before: `<new-path>` must exist and `<old-path>` not,
+ * unless `--force`. */
 
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
@@ -116,8 +106,7 @@ function renderText(report: MoveReport): string {
   lines.push(`    -> ${report.newPath}`);
   lines.push("");
   lines.push(`${verb}:`);
-  // Count table: generic YACO rows + provider-owned legacy rows (rendered even
-  // at zero), so the historical count surface and labels stay stable.
+  // Also rows with zero, so that the table is always the same.
   for (const row of moveCountRows(report.rewrote)) {
     lines.push(`  ${row.label.padEnd(20)}${row.count}`);
   }
@@ -136,7 +125,6 @@ function renderText(report: MoveReport): string {
     }
     lines.push("");
   }
-  // Provider-owned detail sections are rendered by each adapter.
   lines.push(...renderProviderSections(report.plan));
   if (report.dryRun) {
     lines.push("Re-run without --dry-run to apply.");

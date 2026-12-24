@@ -1,5 +1,3 @@
-/** The text output of `yaco schedule`. */
-
 import type { ScheduleList, ScheduleView } from "../../lib/core/schedule/view.ts";
 
 type ListContext = Omit<ScheduleList, "schedules"> & { isServerRunning: boolean };

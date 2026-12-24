@@ -1,20 +1,5 @@
-/** `yaco init <subcommand>` — initialize a YACO project.
- *
- *  The only subcommand is `links`:
- *
- *      .agents/  -> .claude/      (Codex project-skills path)
- *      .codex/   -> .claude/      (Codex alt path)
- *      AGENTS.md -> CLAUDE.md     (Codex)
- *      GEMINI.md -> CLAUDE.md     (Gemini)
- *
- *    • Missing CLAUDE.md is a hard precondition failure (ENV → exit 3),
- *      so callers can't silently end up with broken AGENTS.md / GEMINI.md
- *      symlinks pointing at nothing.
- *    • A regular file or directory at a target path refuses to clobber
- *      (IO → exit 1), so we never destroy user data.
- *    • An existing symlink at a target path is removed and re-created so
- *      the command stays idempotent even if the target moved.
- */
+/** An existing link is made again, but a file or folder stays and is an error. -> See:
+ * `doc/main/cli/init.md` */
 
 import {
   lstatSync,
@@ -45,9 +30,8 @@ Flags:
 `;
 
 interface LinkPlan {
-  /** Path to create, relative to the project root. */
   name: string;
-  /** Symlink target (also relative to the project root). */
+  /** Also relative to the project root. */
   target: string;
 }
 
@@ -59,9 +43,8 @@ const LINKS: ReadonlyArray<LinkPlan> = [
 ];
 
 export interface LinkAction {
-  /** Absolute path of the symlink that was created or replaced. */
   path: string;
-  /** Symlink target as recorded on disk (still repo-relative). */
+  /** As it is on the disk: relative to the project root. */
   target: string;
   action: "created" | "replaced";
 }
@@ -71,8 +54,7 @@ export interface InitLinksResult {
   links: LinkAction[];
 }
 
-/** Inspect `path` without following symlinks. Used to discriminate
- *  "missing" / "existing symlink" / "existing real file or dir". */
+/** Does not follow a link. */
 type PathKind = "missing" | "symlink" | "other";
 
 function inspectPath(path: string): PathKind {
@@ -84,13 +66,10 @@ function inspectPath(path: string): PathKind {
   }
 }
 
-/** Pure side-effect helper: create the four standard symlinks under
- *  `cwd`. Tests call this directly with a tmpdir. */
 export function runInitLinks(cwd: string): InitLinksResult {
   const root = resolve(cwd);
 
-  // Precondition: CLAUDE.md must already exist (regular file or symlink).
-  // Use lstat so a symlink to a not-yet-resolvable target still counts.
+  // Not followed, so a link that does not resolve yet counts too.
   if (inspectPath(join(root, "CLAUDE.md")) === "missing") {
     throw new CliError(
       ErrCode.ENV,
@@ -98,7 +77,7 @@ export function runInitLinks(cwd: string): InitLinksResult {
     );
   }
 
-  // The .agents/.codex symlinks must resolve.
+  // The links to `.claude` must resolve.
   try {
     mkdirSync(join(root, ".claude"), { recursive: true });
   } catch (e) {
@@ -142,8 +121,6 @@ export function runInitLinks(cwd: string): InitLinksResult {
   }
   return { cwd: root, links: actions };
 }
-
-// ─── Dispatcher ─────────────────────────────────────────────────────────
 
 export async function handleInit(
   argv: string[],
