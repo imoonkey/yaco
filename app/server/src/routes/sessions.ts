@@ -9,6 +9,7 @@ import { findUpload } from '../lib/uploads'
 import { buildSearchIndex } from '../lib/search-index'
 import { SESSION_NAME_RE } from '../lib/session-names'
 import { readSessionState } from '../lib/session-state'
+import { buildContinuePrompt } from '../lib/session-continue'
 import { fail } from '../lib/response'
 import { extractWorktreeSlug } from '../lib/worktree'
 import { isPathDescendantOrEqual } from '../lib/agent'
@@ -22,6 +23,7 @@ import { readLiveTurn, runningToolsDir, type LiveTurn } from 'yaco-cli/core/agen
 import { readPromptView } from 'yaco-cli/core/agent/prompts'
 import { readChatPage, type ChatCursor } from 'yaco-cli/core/agent/transcript'
 import { WORKTREES_DIR } from 'yaco-cli/core/paths'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
@@ -130,6 +132,28 @@ app.post('/start', async (c) => {
     return c.json({ name: handle })
   } catch (e) {
     return c.json({ error: String(e) }, 500)
+  }
+})
+
+/** Start a session that goes on with the work of this one, in the same folder. This one is
+ *  only read. */
+app.post('/:handle/continue', async (c) => {
+  const handle = c.req.param('handle')
+  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
+  const body = await c.req.json<{ provider?: unknown } | null>().catch(() => null)
+  if (typeof body?.provider !== 'string') return fail(c, 400, 'provider required')
+  const state = await readSessionState(handle)
+  if (!state) return fail(c, 404, `no agent session named "${handle}"`)
+  const folder = await stat(state.sessionPath).catch(() => null)
+  if (!folder?.isDirectory()) return fail(c, 409, `the folder of the session is gone: ${state.sessionPath}`)
+  try {
+    const prompt = await buildContinuePrompt(state)
+    if (!prompt) return fail(c, 409, 'the session has no transcript yet')
+    const started = await startAgentSession(body.provider, undefined, state.sessionPath, prompt)
+    invalidateSessionsCache()
+    return c.json({ name: started.handle })
+  } catch (e) {
+    return fail(c, 500, e instanceof Error ? e.message : String(e))
   }
 })
 
