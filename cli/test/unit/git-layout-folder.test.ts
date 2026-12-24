@@ -75,8 +75,10 @@ describe.each(["this git", "a git before 2.38"])("%s", (version) => {
       expect(runGit(["rev-parse", "--git-path", "info/exclude"], cwd).status).toBe(0);
     }
 
-    // The files of a worktree of the submodule are below `.git`, but they come from the repository.
     const module = join(app, ".git/modules/sub");
+    expect(resolveRepoRoot(join(app, "sub"))).toBe(realpathSync(module));
+
+    // The files of a worktree of the submodule are below `.git`, but they come from the repository.
     const tree = join(module, ".yaco/worktrees/task");
     execFileSync("git", ["worktree", "add", "-q", "-b", "task", tree], { cwd: module, stdio: "pipe" });
     plant(join(tree, "docs"));
@@ -132,5 +134,23 @@ describe.each(["this git", "a git before 2.38"])("%s", (version) => {
     plant(join(main, "docs"));
     expect(() => resolveRepoRoot(join(main, "docs"))).toThrow("has the layout of a git directory");
     expect(existsSync(join(root, "ran"))).toBe(false);
+  });
+
+  it("does not take the folder around a bare repository for its project", () => {
+    const bare = join(realpathSync(root), "plain.git");
+    execFileSync("git", ["init", "-q", "--bare", bare]);
+    // As git does for a hook.
+    process.env["GIT_DIR"] = bare;
+    try {
+      expect(resolveRepoRoot(root)).toBe(bare);
+    } finally {
+      delete process.env["GIT_DIR"];
+    }
+
+    execFileSync("git", ["init", "-q", root]);
+    const tree = join(root, "tree");
+    mkdirSync(tree);
+    writeFileSync(join(tree, ".git"), `gitdir: ${bare}\n`);
+    expect(resolveRepoRoot(tree)).toBe(bare);
   });
 });

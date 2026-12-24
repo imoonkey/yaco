@@ -8,7 +8,8 @@
  */
 
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { basename, dirname, resolve as resolvePath } from "node:path";
+import { existsSync } from "node:fs";
+import { basename, dirname, join, resolve as resolvePath } from "node:path";
 
 import { ensureLine } from "../ensure-line.ts";
 import { CliError, ErrCode } from "../errors.ts";
@@ -75,6 +76,7 @@ export function resolveRepoRoot(cwd: string = process.cwd()): string {
   }
   const parent = dirname(r.stdout);
   if (basename(r.stdout) === ".git") return parent;
+  if (!existsSync(join(parent, ".git"))) return r.stdout;
   const fromParent = commonDir(parent);
   return fromParent.status === 0 && fromParent.stdout === r.stdout ? parent : r.stdout;
 }
