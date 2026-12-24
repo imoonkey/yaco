@@ -4,6 +4,7 @@ const state = vi.hoisted(() => ({
   sessions: [] as object[],
   received: [] as string[],
   appendedTaskIds: [] as string[],
+  taskReads: 0,
   tasks: {
     'active-done': {
       parent: null,
@@ -29,7 +30,10 @@ vi.mock('yaco-cli/core/paths', () => ({
 }))
 
 vi.mock('yaco-cli/core/task', () => ({
-  loadTaskStore: async () => ({ tasks: state.tasks }),
+  loadTaskStore: async () => {
+    state.taskReads++
+    return { tasks: state.tasks }
+  },
 }))
 
 vi.mock('../projects', () => ({
@@ -59,7 +63,7 @@ vi.mock('../eventsLog', () => ({
   },
 }))
 
-const { startAttentionEngine, stopAttentionEngine, currentAttentionSnapshot } = await import('../attention-runtime')
+const { startAttentionEngine, stopAttentionEngine, currentAttentionSnapshot, notifyAttentionTaskChange } = await import('../attention-runtime')
 
 describe('attention runtime task loading', () => {
   afterEach(() => {
@@ -87,6 +91,25 @@ describe('attention runtime task loading', () => {
         hidden: [`session_blocked:yaco::a:${at}`],
       })
     } finally { state.sessions = [] }
+  })
+  it('reads the tasks once for passes in a row, and again after a signal or 5 s', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const reads = async () => {
+        state.taskReads = 0
+        await Promise.all([currentAttentionSnapshot(), currentAttentionSnapshot()])
+        await currentAttentionSnapshot()
+        return state.taskReads
+      }
+      expect(await reads()).toBe(1)
+      expect(await reads()).toBe(0)
+      notifyAttentionTaskChange()
+      expect(await reads()).toBe(1)
+      vi.advanceTimersByTime(4_999)
+      expect(await reads()).toBe(0)
+      vi.advanceTimersByTime(1)
+      expect(await reads()).toBe(1)
+    } finally { vi.useRealTimers() }
   })
   it('gives a snapshot to the push queue before the pages, so that their reports find the item', async () => {
     await startAttentionEngine()
