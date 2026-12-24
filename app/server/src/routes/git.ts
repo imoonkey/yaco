@@ -6,6 +6,7 @@ import { join, dirname, basename, sep } from 'path'
 import { GIT_COMMAND_TIMEOUT_MS } from '../lib/constants'
 import { gitReadOptions } from '../lib/gitReadOptions'
 import { fail } from '../lib/response'
+import { shareRunning } from '../lib/share-running'
 import { getColocatedRepos } from '../lib/colocatedRepos'
 import { withProject, type ProjectEnv } from '../middleware/project'
 
@@ -240,15 +241,7 @@ async function resolveStatus(projectPath: string) {
 // GET /:project/status — aggregated git status (host + colocated repos)
 app.get('/:project/status', withProject, async (c) => {
   const proj = c.var.project
-  // Key by effective path so worktree variants don't share the main repo's promise
-  const key = proj.path
-  let pending = statusInflight.get(key)
-  if (!pending) {
-    pending = resolveStatus(proj.path)
-      .finally(() => statusInflight.delete(key))
-    statusInflight.set(key, pending)
-  }
-  return c.json(await pending)
+  return c.json(await shareRunning(statusInflight, proj.path, () => resolveStatus(proj.path)))
 })
 
 // GET /:project/baseline?path=... — file content from HEAD for editor-buffer diffing

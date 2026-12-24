@@ -12,6 +12,7 @@ import { Hono, type Context } from 'hono'
 import { readTaskList } from 'yaco-cli/core/task'
 import { isErr } from 'yaco-cli/core/result'
 import { fail } from '../lib/response'
+import { shareRunning } from '../lib/share-running'
 import { withProject, type ProjectEnv } from '../middleware/project'
 import type { Project } from '../lib/projects'
 import { emitRefresh } from '../lib/notify'
@@ -80,14 +81,7 @@ async function buildTasksResponse(projectPath: string): Promise<TasksResponse> {
 // GET /:project — Read tasks
 app.get('/:project', withProject, async (c) => {
   const proj = c.var.project
-  const key = proj.path
-  let pending = tasksInflight.get(key)
-  if (!pending) {
-    pending = buildTasksResponse(proj.path)
-      .finally(() => tasksInflight.delete(key))
-    tasksInflight.set(key, pending)
-  }
-  return c.json(await pending)
+  return c.json(await shareRunning(tasksInflight, proj.path, () => buildTasksResponse(proj.path)))
 })
 
 async function setTask(c: Context<ProjectEnv>, body: Record<string, unknown>): Promise<Response> {

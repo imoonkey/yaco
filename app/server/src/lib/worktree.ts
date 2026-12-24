@@ -2,6 +2,7 @@ import { existsSync, realpathSync } from 'fs'
 import { execFile } from 'child_process'
 import { worktreePath, worktreeBranch } from 'yaco-cli/core/worktree'
 import { gitReadOptions } from './gitReadOptions'
+import { shareRunning } from './share-running'
 
 export interface WorktreeStatus {
   active: boolean
@@ -117,13 +118,8 @@ const runningLists = new Map<string, Promise<WorktreeEntry[]>>()
 /** List every worktree registered with the repo at `primaryRoot`, including the
  *  primary checkout. Returns [] if git fails (not a repo, etc.). */
 export function listRegisteredWorktrees(primaryRoot: string): Promise<WorktreeEntry[]> {
-  const running = runningLists.get(primaryRoot)
-  if (running) return running
-  const list = git(ONCE, primaryRoot, ['worktree', 'list', '--porcelain'])
-    .then(parseWorktreeList, () => [])
-    .finally(() => { runningLists.delete(primaryRoot) })
-  runningLists.set(primaryRoot, list)
-  return list
+  return shareRunning(runningLists, primaryRoot, () =>
+    git(ONCE, primaryRoot, ['worktree', 'list', '--porcelain']).then(parseWorktreeList, () => []))
 }
 
 function isRegistered(dir: string, registered: Set<string>): boolean {
