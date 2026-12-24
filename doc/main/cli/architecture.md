@@ -378,10 +378,12 @@ single shared OSC flag would be wrong.
 
 ### tmux Exact-Match Safety
 
-All tmux `-t` targets use the `=` prefix for exact name lookup, preventing cross-session operations (without `=`, tmux treats `-t "foo"` as a prefix match that can resolve to `foo-2` or `foo-bar`). Two helpers in `src/lib/core/agent/tmux.ts` handle the tmux target-type distinction:
+All tmux `-t` targets use the `=` prefix for exact name lookup, preventing cross-session operations (without `=`, tmux treats `-t "foo"` as a prefix match that can resolve to `foo-2` or `foo-bar`). `paneTarget(handle, pane?)` in `src/lib/core/agent/tmux-escape.ts` makes the target, for the CLI and the app server:
 
-- **`sessionTarget(handle)`** = `"=${handle}"` — for commands that accept `target-session` (`has-session`, `kill-session`, `rename-session`, `list-panes`)
-- **`paneTarget(handle)`** = `"=${handle}:"` — for commands that accept `target-pane` (`set-option`, `set`, `send-keys`, `capture-pane`). The trailing colon is required because tmux parses bare `"=name"` differently in pane-target context (it fails to resolve the session).
+- `=<handle>:` is the active pane. The colon is necessary: a command that takes a pane does not find a bare `=name`. Commands that take a session accept it too.
+- `=<handle>:.%12` is one pane, for an agent in a [tmux session of the user](state-contract.md#sessions-of-the-user-pane). tmux refuses a pane that is not in that session, so an old id cannot hit another one.
+
+`agentTarget(handle)` (`tmux.ts`; `session-state.ts` in the app server) reads the pane from the state file.
 
 The shell wrapper (`agent-wrapper.sh`) targets its own pane through `$TMUX_PANE`. Enforced for `tmux.ts` by source-scan tests in `test/tmux.test.ts`.
 

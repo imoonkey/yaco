@@ -2,7 +2,8 @@ import { execFileSync } from "child_process";
 import { basename } from "path";
 import { readStates, sessionOwners } from "./session-state.ts";
 import { listProviders } from "./providers/index.ts";
-import { PENDING_SESSION_ID, type SessionState } from "./model.ts";
+import { OPT_OUT_FORMAT } from "./tmux-escape.ts";
+import { isValidSessionHandle, PENDING_SESSION_ID, type SessionState } from "./model.ts";
 
 export type WhoamiSource = "tmux-pane" | "session-id" | "ancestor-pid";
 
@@ -178,7 +179,8 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   const isOfOtherAgent = ({ pid }: SessionState): boolean => !distances.has(pid) && processes.some((process) => process.pid === pid);
   const pane = inAppServer ? null : ownPane();
   const inPane = pane ? byHandle.get(pane.handle) : undefined;
-  if (pane && inPane && (!isHook || (distances.has(pane.pid) && !isOfOtherAgent(inPane)))) {
+  const isOfUser = inPane?.pane !== undefined && inPane.pane !== env["TMUX_PANE"];
+  if (pane && inPane && !isOfUser && (!isHook || (distances.has(pane.pid) && !isOfOtherAgent(inPane)))) {
     return { handle: pane.handle, source: "tmux-pane" };
   }
 
@@ -198,6 +200,51 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   }
 
   return null;
+}
+
+/** `codex exec` and its short name, also after options with or without a value. A prompt whose
+ *  first words read the same counts too: such an agent is then only not managed. */
+const CODEX_EXEC = /^(?:(?! -).)*\bcodex(?:\.js)?(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+(?:exec|e|review)(?:\s|$)/;
+
+/** An agent of the user, in a tmux session that yaco did not start. */
+export interface UnmanagedAgent {
+  handle: string;
+  pane: string;
+  pid: number;
+  provider: string;
+}
+
+/** The agent that runs this hook, when it is one of the user: in a terminal UI, with its
+ *  pane on the default tmux server, where yaco has its sessions, and no `@yaco off`. */
+export function unmanagedAgent(env: NodeJS.ProcessEnv = process.env): UnmanagedAgent | null {
+  const pane = env["TMUX_PANE"];
+  if (!pane || env["CLAUDE_CODE_ENTRYPOINT"]?.startsWith("sdk")) return null;
+  const processes = readProcesses();
+  const distances = ancestorDistances(processes, process.pid);
+  const ancestors = processes.filter(({ pid }) => distances.has(pid));
+  if (!knowsAncestors(processes, distances) || isNested(ancestors)) return null;
+  if (ancestors.some(({ args = "" }) => CODEX_APP_SERVER.test(args) || CODEX_EXEC.test(args))) return null;
+
+  const providers = new Map(listProviders().map(({ executable, id }) => [executable as string, id]));
+  const [agent] = ancestors
+    .map(({ pid, args = "" }) => ({ pid, provider: providers.get(basename(args.split(" ")[0]!)) }))
+    .filter(({ provider }) => provider !== undefined)
+    .sort((a, b) => distances.get(a.pid)! - distances.get(b.pid)!);
+  if (!agent) return null;
+  const [, handle, panePid, isOut] = /^([^:]+):(\d+):(\d)$/.exec(askDefaultServer(pane)) ?? [];
+  // A pane of another server can have the same id, but not a process above this one.
+  if (!handle || !isValidSessionHandle(handle) || !distances.has(Number(panePid)) || isOut === "1") return null;
+  return { handle, pane, pid: agent.pid, provider: agent.provider! };
+}
+
+function askDefaultServer(pane: string): string {
+  try {
+    return execFileSync("tmux", ["-L", "default", "display-message", "-p", "-t", pane, `#{session_name}:#{pane_pid}:${OPT_OUT_FORMAT}`], {
+      encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"], timeout: 5000,
+    }).trim();
+  } catch {
+    return "";
+  }
 }
 
 /** The session that runs a command, at one moment: another one can take its handle later. */

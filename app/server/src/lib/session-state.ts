@@ -2,6 +2,7 @@
 
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { paneTarget } from 'yaco-cli/core/agent/tmux-escape'
 import type { AgentSessionState } from './agent'
 import { AGENT_SESSIONS_DIR } from './constants'
 import { validateSessionName } from './session-names'
@@ -16,4 +17,9 @@ export async function readSessionState(handle: string): Promise<AgentSessionStat
   } catch {
     return null
   }
+}
+
+/** The exact tmux target of the agent. In a tmux session of the user it is one of many panes. */
+export async function agentTarget(handle: string): Promise<string> {
+  return paneTarget(handle, (await readSessionState(handle))?.pane)
 }

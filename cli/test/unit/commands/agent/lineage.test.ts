@@ -65,6 +65,11 @@ describe("deriveSessionLineage", () => {
     expect(deriveSessionLineage({ YACO_AGENT_HANDLE: "parent" })).toEqual({ spawnedBy: "agent", parentSession: "parent" });
   });
 
+  it("is of the user in a session of yaco without its environment", () => {
+    session("worker", "2026-12-23T00:00:00.000Z");
+    expect(deriveSessionLineage({ CLAUDE_CODE_SESSION_ID: "id-worker" })).toEqual({ spawnedBy: "user:terminal" });
+  });
+
   it("YACO_AGENT_HANDLE wins over the web marker", () => {
     expect(
       deriveSessionLineage({ YACO_AGENT_HANDLE: "parent", YACO_AGENT_SPAWNED_BY: "user:web" }),

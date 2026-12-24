@@ -2,8 +2,9 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { existsSync, readdirSync, statSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { paneTarget } from 'yaco-cli/core/agent/tmux-escape'
 import { SYNC_COMMAND_LIMIT } from '../constants'
-import { validateSessionName } from '../session-names'
+import { agentTarget } from '../session-state'
 
 /** Strip ANSI escape sequences (CSI, OSC, charset, C0 controls) from terminal output. */
 export function stripAnsi(input: string): string {
@@ -24,6 +25,8 @@ const FIFO_PREFIX = 'wf-wechat-tap-'
 
 interface TapState {
   handle: string
+  /** The tmux target. */
+  target: string
   fifoPath: string
   reader: ChildProcess
   buffer: Buffer
@@ -50,7 +53,7 @@ export function sweepStaleTaps(): void {
       if (!stat.isFIFO()) continue
     } catch { continue }
     const handle = name.slice(FIFO_PREFIX.length, -'.fifo'.length)
-    try { spawnSync('tmux', ['pipe-pane', '-t', handle], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' }) } catch { /* noop */ }
+    try { spawnSync('tmux', ['pipe-pane', '-t', paneTarget(handle)], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' }) } catch { /* noop */ }
     try { unlinkSync(path) } catch { /* noop */ }
   }
 }
@@ -59,7 +62,8 @@ export function sweepStaleTaps(): void {
  *  no other binding holds it; otherwise just bumps the refCount. The error has a
  *  `cause` when tmux did not answer: it says nothing about the session. */
 export async function acquireTap(handle: string): Promise<void> {
-  validateSessionName(handle)
+  // The only await: from here to `taps.set`, a second acquire must not come in between.
+  const target = await agentTarget(handle)
   const existing = taps.get(handle)
   if (existing) {
     existing.refCount += 1
@@ -79,12 +83,12 @@ export async function acquireTap(handle: string): Promise<void> {
   // Stop any leftover pipe on this pane, then queue ours. tmux returns
   // immediately; the cat>fifo child blocks opening the fifo for write
   // until our reader (spawned next) connects.
-  spawnSync('tmux', ['pipe-pane', '-t', handle], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' })
+  spawnSync('tmux', ['pipe-pane', '-t', target], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' })
   // tmux pipe-pane interprets the last arg as a /bin/sh -c command; quote
   // the fifo path so spaces or special chars in tmpdir() can't break it.
   // The tmux server can run the command after the limit, when the fifo is gone.
   const quotedFifo = `'${fifoPath.replace(/'/g, `'\\''`)}'`
-  const pp = spawnSync('tmux', ['pipe-pane', '-O', '-t', handle, `[ -p ${quotedFifo} ] && cat > ${quotedFifo}`], SYNC_COMMAND_LIMIT)
+  const pp = spawnSync('tmux', ['pipe-pane', '-O', '-t', target, `[ -p ${quotedFifo} ] && cat > ${quotedFifo}`], SYNC_COMMAND_LIMIT)
   if (pp.status !== 0) {
     try { unlinkSync(fifoPath) } catch { /* noop */ }
     throw new Error(`tmux pipe-pane failed for ${handle}: ${pp.stderr?.toString() ?? ''}`, { cause: pp.error })
@@ -97,6 +101,7 @@ export async function acquireTap(handle: string): Promise<void> {
 
   const state: TapState = {
     handle,
+    target,
     fifoPath,
     reader,
     buffer: Buffer.alloc(0),
@@ -132,7 +137,7 @@ export async function releaseTap(handle: string): Promise<void> {
 
 async function teardown(state: TapState): Promise<void> {
   taps.delete(state.handle)
-  spawnSync('tmux', ['pipe-pane', '-t', state.handle], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' })
+  spawnSync('tmux', ['pipe-pane', '-t', state.target], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' })
   if (!state.reader.killed) {
     state.reader.kill()
     // Give the kernel a tick to mark the process exited; not strictly required.

@@ -35,6 +35,8 @@ interface StateFile {
   resumedFrom?: string                        // provider session id given to --resume
   notice?: string                             // what the current state is about: the question, the permission request, or the last message
   pastTurns?: string[]                        // ids of the last 8 turns that ended or were replaced, newest last
+  pane?: string                               // tmux pane id of the agent; only in a tmux session that yaco did not start
+  processStart?: string                       // start time of `pid`; only with `pane`, on Linux
 }
 ```
 
@@ -45,6 +47,28 @@ generation id from, so re-seeing the same edge never re-notifies. `setStatus`
 also clears transient edge fields (`notice`, `blockReason` when leaving blocked,
 and `idleReason` when leaving idle / entering a new edge) so an interrupt-derived
 silent idle can never bleed into a later normal idle.
+
+### Sessions of the user (`pane`)
+
+The user can open a tmux session in any terminal and start `claude` or `codex --no-daemon` in it. The hook configs are global, so its events arrive. The first `SessionStart` or `UserPromptSubmit` whose session id nobody holds makes the state file (`adopt.ts`, `whoami.ts#unmanagedAgent`) when all of this holds:
+
+- The hook runs below an interactive provider process. Not `claude -p`, `codex [options] exec`, an agent in an agent, or the shared Codex app-server.
+- `$TMUX_PANE` on the **default** tmux server has a process that is an ancestor of the hook. So a session on another socket (`tmux -L`) stays out.
+- The name of the tmux session is a valid handle, and it has no state: one agent for each tmux session, the first one.
+- The session does not say no: `tmux set @yaco off`, or `set -g @yaco off` in `~/.tmux.conf` for all. An agent that has a state already keeps it until it ends.
+
+The event then takes the normal path. `pane` is the only mark of such a session:
+
+| What | With `pane` |
+|---|---|
+| tmux target | that pane (`=<handle>:.%12`), whatever the user looks at |
+| End | the process `pid` is gone, or on Linux another one has its number (`processStart`; `session-state.ts#hasEnded`); the pane is a shell of the user and tells nothing. A `SessionEnd` that comes from this process deletes the state at once, but not after `/clear` or `/resume`; else `list --reconcile` |
+| Keys and text of the CLI | only while the agent runs (`tmux.ts#keyTarget`): the shell would run them |
+| `kill` | ends the pane, not the other windows. When the agent has ended, it ends nothing: it deletes a state that is there, and without one it is a `CONFLICT` that names the tmux command for the complete session |
+| `whoami` | another pane of the same tmux session is the user, not the agent |
+| Crash | none: there is no wrapper, so no `crashed` status and no exit report |
+
+A plain `codex` of 0.180 or later runs its hooks in the app-server, with the environment of another session, so it cannot be recognized.
 
 ### Turns (`turn` / `pastTurns`)
 
@@ -128,6 +152,7 @@ environment (`src/commands/agent/start.ts#deriveSessionLineage`):
 
 - `YACO_AGENT_HANDLE` present → `spawnedBy="agent"`, `parentSession=<resolved handle>`, or the session that calls when `whoami` finds it; only then `parentCreatedAt` is set. The agent wrapper exports `YACO_AGENT_HANDLE=<this session>` for the provider process, so a child `yaco agent start` launched from inside an agent inherits it. A stale parent handle (parent renamed after launch — process env can't be mutated) is normalized through the `.renamed-*` breadcrumb chain via `resolveRenamedHandle()`.
 - `YACO_AGENT_SPAWNED_BY=user:web` (set by the app server in the spawned child env) → `spawnedBy="user:web"`. The wrapper clears this marker before launching the provider so it never leaks into child sessions.
+- the caller is [an agent that the user started](#sessions-of-the-user-pane), which has no `YACO_AGENT_HANDLE` → `spawnedBy="agent"`, `parentSession=<it>`;
 - otherwise → `spawnedBy="user:terminal"`.
 
 Lineage is captured-once and never mutated after start; legacy state files
@@ -225,7 +250,7 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 - **Default is a PURE READ.** It resolves each session read-only (`resolveSession`): liveness check (for the dead/visible verdict only), state read, capture-based status refinement **for display**, and in-memory metadata backfill. It **never** deletes a state file and **never** persists a status/backfill correction. Confirmed-dead sessions are filtered out of the returned rows, but their files are left untouched.
 - **`--reconcile` is the single mutation point.** Only this path performs side effects: it GCs confirmed-dead tombstones (`deleteState`), cleans orphan breadcrumbs and running tools, and persists stale-status / metadata corrections (`writeState`) via `reconcileSession`. A `crashed` tombstone is **never** GC'd here — `resolveDetail` short-circuits it as dead-but-retained so the app can observe the crash. The app server's 60s session-reconciler loop is the intended caller; everything else (UI display reads, polling) uses the pure default.
 - **GC is socket-safe.** `tmux has-session` is scoped to one tmux socket and yaco pins none, so a `list` whose `$TMUX` points at the wrong tmux server would see every live session as "dead". Even under `--reconcile`, deletion is gated on `confirmedDead()` = tmux reports gone **AND** the recorded PID is not running (`isProcessAlive`, a socket-independent `process.kill(pid, 0)` probe). A live process is never GC'd, regardless of which socket the caller can see. The pure default never deletes at all.
-- Returns an array of `AgentSessionRow` (not raw state): each row adds the resolved `project`/`projectPath` (longest-prefix match against the project registry; basename fallback for unregistered paths) to the session fields, and passes through valid `spawnedBy`/`parentSession`. Text mode renders a `name  status  project  NN% left` table; a `blocked` row ends with what it asks (`blockReason` and `notice`), and `status` has it in the line `asks:`.
+- Returns an array of `AgentSessionRow` (not raw state): each row adds the resolved `project`/`projectPath` (longest-prefix match against the project registry; basename fallback for unregistered paths) to the session fields, and passes through valid `spawnedBy`/`parentSession`. Text mode renders a `name  status  project  NN% left` table; a `blocked` row ends with what it asks (`blockReason` and `notice`), and `status` has it in the line `asks:`. With `--all` the text also has each tmux session that is neither an agent nor a shell of the app, as `not managed`; `--json` does not, so each of its rows is an agent.
 - **`contextLeft`** is the percent of the context that is left, the same number as `tokens.left` of the chat ([providers.md](providers.md#session-state)). It is absent when the log does not say it: before the first answer, after a compact until the next one, and for Claude without a window in the settings. `list --reconcile` does not read it.
 - **Row order is ascending by `name`** and is part of the contract, not an accident of the directory read. -> See: [architecture.md#read-ordering](architecture.md#read-ordering).
 - Projection is the pure `toSessionRow` helper exported from `yaco-cli/core/agent` and shared with the app server's hot state-file reads. The resolvers (`resolveSession`/`reconcileSession`) are **not** exported from the core package — they stay CLI-only so the app never pulls liveness/GC into its hot read path.
@@ -314,7 +339,7 @@ A dialog that opens between the last look and the key (about 10-25 ms) still get
 ### `yaco agent hook-event <EventName>`
 
 - Provider hook entry point (not for direct user invocation). Reads JSON from stdin, applies `applyHookEvent` to the live session's state file. `Stop`/`StopFailure` events go through a 120 ms debounce window.
-- **Which session the event belongs to** is resolved by `resolveWhoamiMatch` — the same resolver `agent whoami` uses: the session that holds the payload `session_id` (not a `crashed` tombstone; of two holders the one in the pane of its own process, else the newest), then the calling process: its own pane (`$TMUX_PANE`), its provider session-id env, its ancestor PIDs. For a hook with an id that no session holds, the environment is no evidence: the `pid` of the state must be an ancestor, or, when that process does not run, the process of the pane. It is only ever a handle that owns a live state file. No match → the event is dropped. The process steps serve an id that no session holds yet; [which of them a session follows](#another-thread) is below. They do not apply to a hook that runs under a Codex app-server (the shared daemon): its environment and its ancestors name the session that started the daemon, so an unowned id changes nothing there, and nothing when its ancestors cannot all be read. The hook configs are installed **globally** (`~/.claude/settings.json`, `~/.codex/hooks.json`), so this entry point runs for every provider process on the machine, including ones yaco never started and ones outside tmux; the identity must come from the payload or the calling process, never from ambient tmux state. Asking tmux for "the current session" with no target does not have that property — outside tmux it answers with the server's most-recently-active session, which applies a foreign process's `Stop` notice and `SessionStart` session id to an unrelated live agent. -> See: [lifecycle.md](lifecycle.md), [providers.md](providers.md#hook-availability)
+- **Which session the event belongs to** is resolved by `resolveWhoamiMatch` — the same resolver `agent whoami` uses: the session that holds the payload `session_id` (not a `crashed` tombstone; of two holders the one in the pane of its own process, else the newest), then the calling process: its own pane (`$TMUX_PANE`), its provider session-id env, its ancestor PIDs. For a hook with an id that no session holds, the environment is no evidence: the `pid` of the state must be an ancestor, or, when that process does not run, the process of the pane. It is only ever a handle that owns a live state file. No match → the event is dropped, or it [makes the state](#sessions-of-the-user-pane) of an agent that the user started. The process steps serve an id that no session holds yet; [which of them a session follows](#another-thread) is below. They do not apply to a hook that runs under a Codex app-server (the shared daemon): its environment and its ancestors name the session that started the daemon, so an unowned id changes nothing there, and nothing when its ancestors cannot all be read. The hook configs are installed **globally** (`~/.claude/settings.json`, `~/.codex/hooks.json`), so this entry point runs for every provider process on the machine, including ones yaco never started and ones outside tmux; the identity must come from the payload or the calling process, never from ambient tmux state. Asking tmux for "the current session" with no target does not have that property — outside tmux it answers with the server's most-recently-active session, which applies a foreign process's `Stop` notice and `SessionStart` session id to an unrelated live agent. -> See: [lifecycle.md](lifecycle.md), [providers.md](providers.md#hook-availability)
 
 #### Another thread
 

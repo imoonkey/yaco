@@ -273,7 +273,7 @@ function canReclaim(owner: LockOwner, currentHost: string): boolean {
 
 /** A PID that is alive can belong to a newer process: then its start time is different.
  *  Without both start times, the PID alone decides. */
-function isOwnerAlive({ pid, processStart: started }: LockOwner): boolean | null {
+export function isOwnerAlive({ pid, processStart: started }: Pick<LockOwner, "pid" | "processStart">): boolean | null {
   const alive = isPidAlive(pid);
   const current = alive && started ? processStart(pid) : undefined;
   return current !== undefined && current !== started ? false : alive;
@@ -281,7 +281,7 @@ function isOwnerAlive({ pid, processStart: started }: LockOwner): boolean | null
 
 /** The start time of a process, in clock ticks after boot. Linux only: elsewhere it
  *  costs a child process, and the session state takes a lock at each hook. */
-function processStart(pid: number): string | undefined {
+export function processStart(pid: number): string | undefined {
   try {
     const stat = readFileSync(`/proc/${pid}/stat`, "utf-8");
     // Field 22. The name of the command, field 2, can contain spaces and parentheses.

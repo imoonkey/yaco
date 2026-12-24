@@ -38,7 +38,7 @@ import { capture } from "./capture.ts";
 import { kill, killAll } from "./kill.ts";
 import { markCrashed } from "./mark-crashed.ts";
 import { rename } from "./rename.ts";
-import { status, renderStatus, list, renderList } from "./status.ts";
+import { status, renderStatus, list, renderList, listUnmanaged } from "./status.ts";
 import { whoami } from "./whoami.ts";
 import { HISTORY_USAGE, parseHistoryArgs, queryHistory, renderHistory } from "./history.ts";
 import { runSummaries } from "./summaries.ts";
@@ -585,7 +585,7 @@ export async function handleAgent(
       }
       const { json, all, path, reconcile } = parsed.options;
       const rows = await list({ all, path, reconcile });
-      return dual(json || opts.json, rows, () => renderList(rows));
+      return dual(json || opts.json, rows, () => renderList(rows, all ? listUnmanaged(rows) : []));
     }
 
     case "status": {

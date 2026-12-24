@@ -1,4 +1,4 @@
-import { capturePane, captureScreen, isTmuxAvailable, checkSessionAlive, getAgentPid, isProcessAlive, mayAsk, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
+import { capturePane, captureScreen, isTmuxAvailable, checkSessionAlive, getAgentPid, isProcessAlive, mayAsk, listTmuxSessions, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
 import { isIdle, showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
 import { deleteOpenRecords, readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
@@ -10,14 +10,14 @@ import { turnStateFromTranscript, type TranscriptTurnState } from "../../lib/cor
 import { readContextLeft } from "../../lib/core/agent/providers/context-left.ts";
 import { getProvider, hasProvider, listProviders } from "../../lib/core/agent/providers/index.ts";
 import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
-import { readState, updateState, isStale, deleteSession, cleanupOrphans, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
+import { readState, updateState, isStale, deleteSession, hasEnded, cleanupOrphans, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
 import { clampNotice, isResolvedSessionId, validateName, setStatus, PENDING_SESSION_ID, type SessionState, type RuntimeSessionState } from "../../lib/core/agent/model.ts";
 import { resolveProjectForPath, toSessionRow, type AgentSessionRow, type ProjectRef } from "../../lib/core/agent/index.ts";
-import { readProjects } from "../../lib/core/paths/index.ts";
+import { readProjects, shellSessionsDir } from "../../lib/core/paths/index.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { which } from "../../lib/core/which.ts";
-import { basename } from "node:path";
-import { statSync } from "node:fs";
+import { basename, join } from "node:path";
+import { existsSync, statSync } from "node:fs";
 
 const SECOND_LOOK_MS = 300;
 
@@ -104,10 +104,12 @@ function synthesizeState(handle: string, probe: TmuxProbe): RuntimeSessionState 
  *  process is no longer running. `tmux has-session` is socket-scoped: a caller
  *  whose $TMUX points at the wrong tmux server sees every live session as dead
  *  and would otherwise wipe all their state files. The PID check is global and
- *  authoritative — a live process means the session is alive on some socket. */
-export function confirmedDead(tmuxAlive: boolean | null, pid: number | undefined): boolean {
+ *  authoritative — a live process means the session is alive on some socket. In a tmux
+ *  session that yaco did not start, only the process counts. */
+export function confirmedDead(tmuxAlive: boolean | null, state: Pick<SessionState, "pid" | "pane"> | null): boolean {
+  if (state && hasEnded(state)) return true;
   if (tmuxAlive !== false) return false; // alive or uncertain → never delete
-  return !isProcessAlive(pid);
+  return !isProcessAlive(state?.pid);
 }
 
 /** A resolved runtime view plus the persistence intents a mutating caller would
@@ -159,7 +161,7 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
   if (state?.status === "crashed") {
     return { dead: false, state, persist: null, stamp };
   }
-  if (confirmedDead(tmuxAlive, state?.pid)) {
+  if (confirmedDead(tmuxAlive, state)) {
     return { dead: true, state: null, persist: null, stamp };
   }
   // tmuxAlive === null, or process still alive on another socket → continue.
@@ -387,7 +389,7 @@ export async function list(options: ListOptions = {}): Promise<WithContext<Agent
   if (options.reconcile) {
     for (const session of sessions) {
       // Never GC a crashed tombstone — it is dead-but-retained until observed.
-      if (session.status !== "crashed" && confirmedDead(probe.alive(session.handle), session.pid)) {
+      if (session.status !== "crashed" && confirmedDead(probe.alive(session.handle), session)) {
         deleteSession(session, { cleanup: true });
       }
     }
@@ -398,7 +400,7 @@ export async function list(options: ListOptions = {}): Promise<WithContext<Agent
   // dead). A crashed tombstone is dead-but-retained, so it always survives the
   // filter. The pure path does this WITHOUT deleting their files.
   const liveSessions = sessions.filter(
-    s => s.status === "crashed" || !confirmedDead(probe.alive(s.handle), s.pid),
+    s => s.status === "crashed" || !confirmedDead(probe.alive(s.handle), s),
   );
 
   const projects = readProjects();
@@ -415,8 +417,23 @@ export async function list(options: ListOptions = {}): Promise<WithContext<Agent
   return Promise.all(rows);
 }
 
-export function renderList(rows: WithContext<AgentSessionRow>[]): string {
-  if (rows.length === 0) {
+/** The tmux sessions that are neither an agent nor a shell of the app. Only for a person:
+ *  the rows of `--json` are all agents. */
+export function listUnmanaged(rows: AgentSessionRow[]): UnmanagedRow[] {
+  const agents = new Set(rows.map(({ name }) => name));
+  const projects = readProjects();
+  return listTmuxSessions()
+    .filter(({ name, hidden }) => !hidden && !agents.has(name) && !existsSync(join(shellSessionsDir(), `${name}.json`)))
+    .map(({ name, path }) => ({ name, project: deriveProject(path, projects).name }));
+}
+
+interface UnmanagedRow {
+  name: string;
+  project: string;
+}
+
+export function renderList(rows: WithContext<AgentSessionRow>[], unmanaged: UnmanagedRow[] = []): string {
+  if (rows.length === 0 && unmanaged.length === 0) {
     // Health check mode
     const lines: string[] = ["No active sessions.", "", "Health:"];
     lines.push(`  tmux: ${isTmuxAvailable() ? "ok" : "not found"}`);
@@ -427,9 +444,12 @@ export function renderList(rows: WithContext<AgentSessionRow>[]): string {
   }
 
   const width = Math.max(...rows.map(r => r.project.length));
-  return rows.map((r) => {
-    const context = r.contextLeft === undefined ? "" : `${r.contextLeft}% left`;
-    const details = [context, asks(r)].filter(Boolean).join("  ");
-    return `${r.name.padEnd(30)} ${r.status.padEnd(12)} ${details ? `${r.project.padEnd(width)} ${details}` : r.project}`;
-  }).join("\n");
+  return [
+    ...rows.map((r) => {
+      const context = r.contextLeft === undefined ? "" : `${r.contextLeft}% left`;
+      const details = [context, asks(r)].filter(Boolean).join("  ");
+      return `${r.name.padEnd(30)} ${r.status.padEnd(12)} ${details ? `${r.project.padEnd(width)} ${details}` : r.project}`;
+    }),
+    ...unmanaged.map(({ name, project }) => `${name.padEnd(30)} ${"not managed".padEnd(12)} ${project}`),
+  ].join("\n");
 }
