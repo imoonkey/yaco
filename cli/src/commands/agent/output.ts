@@ -208,13 +208,12 @@ export interface AgentCompletionResult {
   text: string;
 }
 
-/** Where the wait begins. `from-start` reads the provider log from byte 0, and skips what was
- *  logged before `after` (ms); `cursor` resumes from a previously captured, session-bound cursor. */
+/** `cursor` begins at the offset in its log, `from-start` at byte 0. With `after` (ms), the time
+ *  before a send or a start of this process, older records are no answer, and the session can
+ *  have a new id since the cursor was taken. */
 export type WaitOrigin =
   | { kind: "from-start"; after?: number }
-  | { kind: "cursor"; token: string; offset: number;
-    /** This process took it before a send, and the session can have a new id since then. */
-    isOwn?: true };
+  | { kind: "cursor"; token: string; offset: number; after?: number };
 
 export interface WaitOptions {
   /** Max lifetime before a TIMEOUT error (ms). */
@@ -247,15 +246,16 @@ const DRAIN_POLLS = 4;
  *  wait reads from the start and takes only an answer from now on. */
 export async function resolveSendWaitOrigin(handle: string): Promise<WaitOrigin> {
   const { state, output } = resolveOutput(handle);
+  const after = Date.now();
   const cursor = await output.resolveCursor(state);
-  if (cursor) return { kind: "cursor", token: cursor.token, offset: cursor.offset, isOwn: true };
+  if (cursor) return { kind: "cursor", token: cursor.token, offset: cursor.offset, after };
   if (await output.logExists(state)) {
     throw new CliError(
       ErrCode.NOT_FOUND,
       `provider log exists but its cursor is unresolved for "${handle}"`,
     );
   }
-  return { kind: "from-start", after: Date.now() };
+  return { kind: "from-start", after };
 }
 
 /** Resolve a resume session's provider-log cursor from its resume id, before a
@@ -326,7 +326,7 @@ export async function waitForAgentCompletion(
   let followedId = state.sessionId;
   if (origin.kind === "cursor") {
     const decoded = decodeCursorToken(origin.token);
-    if (!decoded || decoded.provider !== state.provider || (!origin.isOwn && decoded.sessionId !== state.sessionId)) {
+    if (!decoded || decoded.provider !== state.provider || (origin.after === undefined && decoded.sessionId !== state.sessionId)) {
       throw new CliError(ErrCode.INVALID, `cursor token does not match session "${handle}"`);
     }
     startOffset = origin.offset;
@@ -408,7 +408,7 @@ export async function waitForAgentCompletion(
   };
   let movedTo: Awaited<ReturnType<typeof newLog>>;
   /** In ms. Raised at a move: the new log starts with a copy of older records. */
-  let skipUntil = (origin.kind === "from-start" ? origin.after : undefined) ?? -Infinity;
+  let skipUntil = origin.after ?? -Infinity;
   const isOldRecord = (line: string) => Date.parse((JSON.parse(line) as { timestamp?: string }).timestamp ?? "") <= skipUntil;
   const followStart = now();
 
