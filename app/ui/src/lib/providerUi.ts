@@ -3,10 +3,9 @@
 // fallback, neither of which is a CLI agent provider. It governs only what xterm
 // renders to a human — icons, contrast floors, and OSC suppression — never
 // detached-runtime behaviour, which the CLI provider config owns.
-export type ProviderIconKey = 'claude' | 'codex' | 'terminal' | 'gemini' | 'cursor'
+export type ProviderIconKey = 'claude' | 'codex' | 'terminal'
 
 export interface ProviderUiConfig {
-  id: string
   label: string
   icon: ProviderIconKey
   terminal: {
@@ -25,14 +24,12 @@ export interface ProviderUiConfig {
 // only edit needed for icons, terminal policy, and the startable controls below.
 const PROVIDER_UI = {
   claude: {
-    id: 'claude',
     label: 'Claude',
     icon: 'claude',
     terminal: { minimumContrastRatio: 1, suppressOscColorReportQuery: true },
     canStart: true,
   },
   codex: {
-    id: 'codex',
     label: 'Codex',
     icon: 'codex',
     terminal: {
@@ -42,7 +39,6 @@ const PROVIDER_UI = {
     canStart: true,
   },
   shell: {
-    id: 'shell',
     label: 'Shell',
     icon: 'terminal',
     terminal: { minimumContrastRatio: 1, suppressOscColorReportQuery: true },
@@ -53,7 +49,6 @@ const PROVIDER_UI = {
 type ProviderId = keyof typeof PROVIDER_UI
 
 const FALLBACK_PROVIDER_UI: ProviderUiConfig = {
-  id: 'terminal',
   label: 'Terminal',
   icon: 'terminal',
   terminal: { minimumContrastRatio: 1, suppressOscColorReportQuery: false },

@@ -33,7 +33,7 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, activeSes
   const detailPane = useResize(380, 300, () => {
     const containerWidth = rootRef.current?.clientWidth ?? (typeof window === 'undefined' ? 1200 : window.innerWidth)
     return Math.max(300, containerWidth - 48)
-  }, 'right')
+  })
 
   const openTask = openTaskId ? tasks.get(openTaskId) ?? null : null
 
