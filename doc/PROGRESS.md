@@ -1,3 +1,11 @@
+## 2026-12-24: A session follows Claude to its background daemon
+
+- **Fix:** Left at an empty prompt of Claude moves the conversation to a background job with a new session id. Chat, status, `messages`, `wait` and a later resume follow it, also after a `/clear` there. Before, they stayed at the old log.
+- **Fix:** a message that is sent while the agents view of Claude is open is refused. Before, it started another agent.
+- **Fix:** `yaco agent kill` also ends the background job.
+- Chat starts at the last compaction after such a move; the messages before it are in the history, in the session with the old id.
+- -> See: [state-contract.md](main/cli/state-contract.md#a-conversation-in-the-background)
+
 ## 2026-12-24: tmux sessions that were opened anywhere
 
 - A tmux session that yaco did not start is in the session list as "not managed", in the project of its folder. It opens as a terminal, and its close button asks first. `yaco agent list --all` shows it too.
