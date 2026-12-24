@@ -2,6 +2,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { existsSync, readdirSync, statSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { SYNC_COMMAND_LIMIT } from '../constants'
 import { validateSessionName } from '../session-names'
 
 /** Strip ANSI escape sequences (CSI, OSC, charset, C0 controls) from terminal output. */
@@ -49,7 +50,7 @@ export function sweepStaleTaps(): void {
       if (!stat.isFIFO()) continue
     } catch { continue }
     const handle = name.slice(FIFO_PREFIX.length, -'.fifo'.length)
-    try { spawnSync('tmux', ['pipe-pane', '-t', handle], { stdio: 'ignore' }) } catch { /* noop */ }
+    try { spawnSync('tmux', ['pipe-pane', '-t', handle], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' }) } catch { /* noop */ }
     try { unlinkSync(path) } catch { /* noop */ }
   }
 }
@@ -69,7 +70,7 @@ export async function acquireTap(handle: string): Promise<void> {
     try { unlinkSync(fifoPath) } catch { /* noop */ }
   }
 
-  const mk = spawnSync('mkfifo', ['-m', '600', fifoPath])
+  const mk = spawnSync('mkfifo', ['-m', '600', fifoPath], SYNC_COMMAND_LIMIT)
   if (mk.status !== 0) {
     throw new Error(`mkfifo failed for ${fifoPath}: ${mk.stderr?.toString() ?? ''}`)
   }
@@ -77,11 +78,11 @@ export async function acquireTap(handle: string): Promise<void> {
   // Stop any leftover pipe on this pane, then queue ours. tmux returns
   // immediately; the cat>fifo child blocks opening the fifo for write
   // until our reader (spawned next) connects.
-  spawnSync('tmux', ['pipe-pane', '-t', handle], { stdio: 'ignore' })
+  spawnSync('tmux', ['pipe-pane', '-t', handle], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' })
   // tmux pipe-pane interprets the last arg as a /bin/sh -c command; quote
   // the fifo path so spaces or special chars in tmpdir() can't break it.
   const quotedFifo = `'${fifoPath.replace(/'/g, `'\\''`)}'`
-  const pp = spawnSync('tmux', ['pipe-pane', '-O', '-t', handle, `cat > ${quotedFifo}`])
+  const pp = spawnSync('tmux', ['pipe-pane', '-O', '-t', handle, `cat > ${quotedFifo}`], SYNC_COMMAND_LIMIT)
   if (pp.status !== 0) {
     try { unlinkSync(fifoPath) } catch { /* noop */ }
     throw new Error(`tmux pipe-pane failed for ${handle}: ${pp.stderr?.toString() ?? ''}`)
@@ -129,7 +130,7 @@ export async function releaseTap(handle: string): Promise<void> {
 
 async function teardown(state: TapState): Promise<void> {
   taps.delete(state.handle)
-  spawnSync('tmux', ['pipe-pane', '-t', state.handle], { stdio: 'ignore' })
+  spawnSync('tmux', ['pipe-pane', '-t', state.handle], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' })
   if (!state.reader.killed) {
     state.reader.kill()
     // Give the kernel a tick to mark the process exited; not strictly required.
