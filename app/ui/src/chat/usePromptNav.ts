@@ -87,8 +87,15 @@ export function usePromptNav({ scrollerRef, items, hasOlder, freezeAt, onWantAll
     return () => onWantAll(false)
   }, [wantAll, onWantAll])
 
+  /** The view is at the live end again. When it was there already, no scroll event says so. */
+  const reset = () => {
+    landed.current = null
+    setWaiting(false)
+    track()
+  }
+
   return {
-    listOpen, setListOpen, waiting, current, jumpTo, goPrevious,
+    reset, listOpen, setListOpen, waiting, current, jumpTo, goPrevious,
     canGoPrevious: hasPrevious || hasOlder,
     /** The next prompt that is drawn, if there is one. */
     findNext: () => look().next,

@@ -196,6 +196,20 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(scroller(page).getByText('more line 29', { exact: true })).toBeInViewport()
       })
 
+      test('back at the live end, the way back is that of the visible text again', async ({ page }) => {
+        for (let n = 0; n < 3; n++) turn(n, 1)
+        session.write('user', 'and now?')
+        await open(page, project, session, device)
+        await toggle(page).click()
+        await list(page).getByRole('button', { name: 'and now?' }).click()
+        await next(page).click() // The view is at the end already: nothing scrolls.
+        await expect(next(page)).toBeDisabled()
+        session.write('assistant', long('the answer', 60))
+        await expect(scroller(page).getByText('the answer line 59', { exact: true })).toBeInViewport()
+        await previous(page).click()
+        await expectAtTop(page, 'and now?')
+      })
+
       test('one tap writes the scroll position one time, a scroll never', async ({ page }) => {
         for (let n = 0; n < 6; n++) turn(n)
         await open(page, project, session, device)
