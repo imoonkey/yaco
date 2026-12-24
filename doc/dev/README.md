@@ -130,7 +130,7 @@ server through `--conditions=development`. Without that condition plain Node tak
 
 [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on pushes to `main`
 and on every pull request, also for a change of docs only: a cli test checks the links
-of all tracked docs. Three `ubuntu-latest` jobs run at the same time, Linux only:
+of all tracked docs. Four `ubuntu-latest` jobs run at the same time, Linux only:
 
 | Job | Step | Command |
 |-----|------|---------|
@@ -141,8 +141,11 @@ of all tracked docs. Three `ubuntu-latest` jobs run at the same time, Linux only
 | `server` | cli bundle | `cd cli && npm run build:bundle` (`tasks-read-starvation.test.ts` needs it) |
 | | app/server typecheck | `cd app/server && npm run typecheck` |
 | | app/server tests | `cd app/server && npm test` |
+| | codex-transcribe typecheck | `cd packages/codex-transcribe && npm run typecheck` |
+| | codex-transcribe tests | `cd packages/codex-transcribe && npm test` |
 | `ui` | app/ui lint | `cd app/ui && npm run lint` |
 | | app/ui typecheck and build | `cd app/ui && npm run build` (`tsc -b && vite build`) |
+| `ui-tests` | app/ui tests | `cd app/ui && npm test` |
 
 These are the same commands the README gives contributors, so a local pass and a CI pass
 mean the same thing. Only the number of Vitest workers is different
@@ -150,7 +153,7 @@ mean the same thing. Only the number of Vitest workers is different
 
 Each job installs only the workspaces that it checks. A job whose code imports one more
 workspace names it in its `npm ci` line. A lockfile that does not match any
-`package.json` of the repository fails all three jobs.
+`package.json` of the repository fails all jobs.
 
 A new push to a pull request cancels the run before it. Pushes to `main` cancel nothing.
 
