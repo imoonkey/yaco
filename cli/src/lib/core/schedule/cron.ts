@@ -10,10 +10,14 @@ export interface Cron {
   weekdays: Set<number>;
   /** True when both day fields are set. As in cron, one that matches is then enough. */
   eitherDay: boolean;
+  /** True when the hour field names hours. Each time is then a local time that comes one time
+   *  in a day, also over a clock change. With `*`, it is an interval of real minutes. */
+  fixedHours: boolean;
 }
 
 const FIELD_COUNT = 5;
 const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
 /** 29 February can be this far away: 2100 is not a leap year. */
 const SEARCH_DAYS = 8 * 366 + 1;
 
@@ -46,8 +50,14 @@ export function parseCron(text: string): Cron | null {
   const weekdays = parseField(weekday, 0, 7);
   if (!minutes || !hours || !days || !months || !weekdays) return null;
   if (weekdays.has(7)) weekdays.add(0);
-  return { minutes, hours, days, months, weekdays, eitherDay: !day.startsWith("*") && !weekday.startsWith("*") };
+  return {
+    minutes, hours, days, months, weekdays,
+    eitherDay: !day.startsWith("*") && !weekday.startsWith("*"),
+    fixedHours: !hour.startsWith("*"),
+  };
 }
+
+const floorToMinute = (date: Date): number => Math.floor(date.getTime() / MINUTE_MS) * MINUTE_MS;
 
 function matchesDay(cron: Cron, date: Date): boolean {
   if (!cron.months.has(date.getMonth() + 1)) return false;
@@ -56,14 +66,26 @@ function matchesDay(cron: Cron, date: Date): boolean {
   return cron.eitherDay ? day || weekday : day && weekday;
 }
 
+/** The minutes that the clock went forward in the 24 hours before `date`. */
+function skippedMinutes(date: Date): number {
+  return Math.max(0, new Date(date.getTime() - DAY_MS).getTimezoneOffset() - date.getTimezoneOffset());
+}
+
 export function matchesCron(cron: Cron, date: Date): boolean {
-  return cron.minutes.has(date.getMinutes()) && cron.hours.has(date.getHours()) && matchesDay(cron, date);
+  if (!matchesDay(cron, date)) return false;
+  const now = date.getHours() * 60 + date.getMinutes();
+  const matchesTime = (time: number) => cron.hours.has(Math.floor(time / 60)) && cron.minutes.has(time % 60);
+  if (!cron.fixedHours) return matchesTime(now);
+  // `Date` moves a local time that does not exist forward, and takes the first of two.
+  const comesNow = (time: number) =>
+    new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, time).getTime() === floorToMinute(date);
+  return [now, now - skippedMinutes(date)].some((time) => matchesTime(time) && comesNow(time));
 }
 
 /** The first matching minute after `after`, or null when there is none. It goes through
- *  the real minutes of a day, so a clock change needs no rule of its own. */
+ *  the real minutes of a day, so it agrees with `matchesCron` over a clock change. */
 export function nextCronTime(cron: Cron, after: Date): Date | null {
-  const first = (Math.floor(after.getTime() / MINUTE_MS) + 1) * MINUTE_MS;
+  const first = floorToMinute(after) + MINUTE_MS;
   for (let offset = 0; offset < SEARCH_DAYS; offset++) {
     const day = new Date(after.getFullYear(), after.getMonth(), after.getDate() + offset);
     if (!matchesDay(cron, day)) continue;
