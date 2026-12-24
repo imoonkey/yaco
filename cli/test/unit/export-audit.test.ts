@@ -494,6 +494,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
   // exports, because a published one would be a second way into a log.
   "./core/agent/transcript": {
     files: [
+      "src/lib/core/agent/agent-message.ts",
       "src/lib/core/agent/background.ts",
       "src/lib/core/agent/live.ts",
       "src/lib/core/agent/model.ts",

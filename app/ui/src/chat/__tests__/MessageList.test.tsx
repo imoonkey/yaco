@@ -237,3 +237,19 @@ describe('messages', () => {
     expect(onOpenFile).toHaveBeenCalledWith({ name: 'src/a.ts', folder: '/r', line: 12 })
   })
 })
+
+describe('a message of another agent', () => {
+  const agent = (text: string) => item(1, { kind: 'agent', from: 'w-login', text })
+  it('is a row with its sender, and no bubble', () => {
+    mount([agent('Done.')])
+    expect(document.querySelector('[data-chat-kind="agent"]')!.textContent).toContain('w-login Done.')
+    expect(screen.getByRole('img', { name: 'Message from' })).toBeTruthy()
+    expect(document.querySelector('.chat-bubble')).toBeNull()
+  })
+  it('shows its first line, and all of it after a click', () => {
+    mount([agent('Done.\nThe report is in report.md')])
+    expect(screen.queryByText(/report\.md/)).toBeNull()
+    click(/w-login Done\./)
+    expect(screen.getByText(/report\.md/)).toBeTruthy()
+  })
+})

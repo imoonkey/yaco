@@ -24,6 +24,11 @@ export const RECORDS = {
       { type: 'text', text }, ...paths.map(() => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } })),
     ])],
     user: (n, text) => [claudeRecord(n, 'user', text)],
+    /** A message of the `SendMessage` tool of another session. */
+    peer: (n, name, body) => [{
+      ...claudeRecord(n, 'user', `Another Claude session sent a message:\n<cross-session-message from="uds:/s" from-name="${name}">\n${body}\n</cross-session-message>`),
+      isMeta: true, origin: { kind: 'peer', from: 'uds:/s', name, body },
+    }],
     assistant: (n, text) => [claudeRecord(n, 'assistant', [{ type: 'text', text }])],
     run: (n, command, output, failed = false) => [
       claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command, description: 'Run it' } }]),

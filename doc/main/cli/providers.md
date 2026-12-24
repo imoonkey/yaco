@@ -516,14 +516,15 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | Record | Items |
 |---|---|
 | `user` string / text blocks | `user`; image blocks → `[image]`, or nothing when the text has a mark `[Image #n]`; `<pasted_content>` tags removed |
-| `user` with `isMeta` or `isCompactSummary` | none |
+| `user` with `origin.kind` `peer` | `agent`: a message of the `SendMessage` tool of another Claude session. `from` is `origin.name` and the text is `origin.body` |
+| another `user` with `isMeta`, or with `isCompactSummary` | none |
 | `user` starting `<command-name>` or `<command-message>` | `user` `/x <args>` |
 | `user` starting `<local-command-stdout>` | `notice`, ANSI stripped; none if empty |
 | `user` starting `<task-notification>` | `notice` with its `<summary>` |
 | `user` starting `[Request interrupted by user` | `interrupted` |
 | `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file has none: its content is the input of the call. `exitCode` when the first line of an error is "Exit code N" |
 | `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else `thought`; none without text, which is most of it. With `isApiErrorMessage`, text is a `notice`. `AskUserQuestion` gives the formatted question as `assistant`, then the `tool` |
-| `attachment` / `queued_command` | as a `user` record with that text; none with `isMeta` (a peer's message). A message taken up mid-turn is logged **only** here; one that waits for the end of the turn is logged only as `user` |
+| `attachment` / `queued_command` | as a `user` record with that text; an `origin` of kind `peer` gives `agent`, another one with `isMeta` none. A message taken up mid-turn is logged **only** here; one that waits for the end of the turn is logged only as `user` |
 | `system` / `local_command` | as a `user` record with that text |
 | `system` / `compact_boundary` | `notice` "Conversation compacted" |
 | `system` / `away_summary` | `recap` |
@@ -551,6 +552,22 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 A path can be a `file:` URL; items have the plain path. Every other record gives none:
 bookkeeping, settings, file history, `pr-link`, and records of sub-agents. Codex logs a command when it completes, so a running
 or interrupted one is not in the transcript.
+
+### Messages between agents
+
+`yaco agent send` from inside an agent session puts a mark around the text
+(`agent-message.ts`), which both providers log as they log text of the user:
+
+```
+<yaco-message from="w-login">
+Done. Report: /repo/report-login.md
+</yaco-message>
+```
+
+The reader gives `{kind: "agent", from, text}` for it, and for the native Claude form.
+Only a record that is marks from start to end counts, and each mark is one item: Codex
+joins the messages that waited during a compaction. A mark that is quoted in other text
+stays text of the user. A forged one changes only how the row looks; it gives no rights.
 
 ### Session state
 

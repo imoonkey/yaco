@@ -23,7 +23,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `server/src/lib/live-text-lease.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-async-question.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-status-bar.spec.ts`, `ui/tests/e2e/chat-live-text.spec.ts`, `ui/tests/e2e/chat-rewind.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `server/src/lib/live-text-lease.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-async-question.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-status-bar.spec.ts`, `ui/tests/e2e/chat-live-text.spec.ts`, `ui/tests/e2e/chat-rewind.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`, `ui/tests/e2e/chat-agent-message.spec.ts`
 
 ## View Setting
 
@@ -79,6 +79,8 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 **Events.** `info` (a line beside the conversation), `turn_end` and `branch` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. `turn_end` is drawn as "Worked for 2m 14s · 14:05" from 10 s on.
 
 **Long prompts.** A user message above 600 characters or 8 lines is clipped to 8 drawn lines, with "Show all". The rule reads only the text, so the first layout is final. A sent bubble has the same rule.
+
+**Messages of agents.** An `agent` item is one row with the name of the session that sent it and its first line (`AgentText`), and not a bubble. A long one opens in place, as a long notice does. It starts a turn, as a `user` item does (`isPrompt`), but it is no prompt of the user: the prompt history does not have it, and it settles no sent message. -> See: [providers.md](../../cli/providers.md#messages-between-agents)
 
 **Long notices.** A `notice` or `info` of several lines or above 160 characters is one closed row (`NoticeText`): its first line, and what it says after the command that it quotes. It opens in place.
 

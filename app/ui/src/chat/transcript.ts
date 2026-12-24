@@ -12,6 +12,8 @@ export type ToolAction = 'run' | 'edit' | 'read' | 'other'
  *  the session; absent for that one, null when nobody knows. */
 export type ChatItem = { key: string; ts: string | null; leaves?: number; folder?: string | null } & (
   | { kind: 'user' | 'notice' | 'recap'; text: string }
+  /** What another agent sent, with the name of its session. */
+  | { kind: 'agent'; from: string; text: string }
   | { kind: 'assistant'; text: string; questions?: AskedQuestion[]; callId?: string }
   /** `answers`: the `callId` of the questions that this reply in the terminal ends. */
   | { kind: 'info'; text: string; answers?: string[] }
@@ -78,6 +80,9 @@ export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10
  *  nothing, and what was the last event before it still is. */
 const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end' && item.kind !== 'branch'
 
+/** The agent gets to work on it, whoever sent it. */
+export const isPrompt = (item: ChatItem | undefined): boolean => item?.kind === 'user' || item?.kind === 'agent'
+
 export const lastEvent = (page: ChatPage): ChatItem | undefined => page.items.findLast(isEvent)
 
 /** The newest message with questions that nothing answers yet: neither a message of the user
@@ -115,7 +120,7 @@ export interface HeldInput {
  *  stopped turn still logs is no such work: no message comes before it. */
 export function isAnswered(page: ChatPage, held: HeldInput): boolean {
   if (page.logId !== held.logId) return true
-  const asked = page.items.findIndex(item => item.kind === 'user' && offsetOf(item) >= held.end)
+  const asked = page.items.findIndex(item => isPrompt(item) && offsetOf(item) >= held.end)
   return asked !== -1 && page.items.slice(asked + 1).some(item => item.kind === 'assistant' || item.kind === 'tool')
 }
 
