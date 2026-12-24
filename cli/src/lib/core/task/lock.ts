@@ -125,15 +125,12 @@ export function withLockSync<T>(tasksPath: string, fn: () => T, opts: AcquireOpt
 }
 
 /** Sync-friendly release: delete the owner file `file`, then the empty directory.
- *  Safe to call twice. */
+ *  Safe to call twice, because no other owner has a file of that name. */
 function makeHandle(lockPath: string, file: string, owner: LockOwner): LockHandle {
-  let released = false;
   return {
     path: lockPath,
     owner,
     release: () => {
-      if (released) return;
-      released = true;
       try {
         rmSync(file, { force: true });
         rmdirSync(lockPath);
@@ -199,10 +196,8 @@ export function describeLock(
     };
   }
   const sameHost = owner.hostname === host;
-  const aliveResult = sameHost ? isOwnerAlive(owner) : undefined;
-  const pidAlive: boolean | undefined =
-    aliveResult === null ? undefined : aliveResult;
-  const reclaimable = sameHost && pidAlive === false;
+  const pidAlive = sameHost ? isOwnerAlive(owner) ?? undefined : undefined;
+  const reclaimable = pidAlive === false;
   const notes: string[] = [];
   if (!sameHost) {
     notes.push(
