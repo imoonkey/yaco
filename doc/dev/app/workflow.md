@@ -378,9 +378,10 @@ holds for the **main checkout too**, not just worktrees.
   `<yacoHome>-tmux` and removes `TMUX`, for the specs and the server. The suite
   creates and kills many sessions; on the default server a tmux crash would end
   every session of the user. The teardown kills this server by its socket path.
-  `preclean.mjs` starts it with the environment of the app server, because each session
-  inherits the environment of the tmux server: `HOME` and the provider stubs hold in all
-  sessions. `globalSetup` refuses to run without that.
+  `preclean.mjs` starts it with the environment of the app server, because a session
+  inherits `HOME` and the provider homes from the tmux server; `globalSetup` refuses to
+  run without that. `PATH` comes from the process that makes the session, so only the
+  sessions that the app starts find the provider stubs.
 - **Self-provisioned fixtures.** `tests/e2e/helpers/workspace.ts`:
   `provisionWorkspace(page, request, { files?, tasks? })` (`tasks` is written to
   `.yaco/plan/tasks/tasks.json`) / `createFixtureProject`
