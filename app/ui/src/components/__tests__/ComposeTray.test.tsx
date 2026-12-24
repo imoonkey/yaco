@@ -106,6 +106,15 @@ describe('ComposeTray format', () => {
     await finish('First.')
     rerender(<ComposeTray {...props} state="composing" />)
     expect(input().value).toBe('')
+  })
+
+  it('says nothing in the next tray', async () => {
+    const { finish, rerender, props } = startFormat()
+    rerender(<ComposeTray {...props} state="idle" />)
+    rerender(<ComposeTray {...props} state="composing" />)
+    fireEvent.change(input(), { target: { value: 'x' } })
+    await finish('First.')
+    expect(input().value).toBe('x')
     expect(screen.queryByRole('status')).toBeNull()
   })
 })
