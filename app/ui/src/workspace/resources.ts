@@ -34,6 +34,7 @@ export interface WorkspaceSessionsResource {
   /** True when the session has an unacked owned REVIEW (the "↩ your turn" chip). */
   isSessionReady: (name: string) => boolean
   startSession: (provider: SessionProvider) => Promise<void>
+  continueSession: (name: string, provider: SessionProvider) => Promise<void>
   killSession: (name: string) => Promise<void>
   renameSession: (oldName: string, newName: string) => Promise<void>
   togglePin: (name: string) => void
@@ -96,7 +97,7 @@ export function useWorkspaceSessionsResource(
   const { data: rawSessions, refresh: refreshSessions } = useSessions(projectName)
   const {
     projectSessions, orderedSessions, pinnedSet, getSessionBadge, isSessionReady,
-    handleNewSession, killSession, handleRenameSession, togglePin,
+    handleNewSession, handleContinueSession, killSession, handleRenameSession, togglePin,
     handlePinnedReorder, markSubtreeRead, refreshSessions: refresh,
   } = useWorkspaceSessions({
     projectPath: opts.projectPath,
@@ -124,6 +125,7 @@ export function useWorkspaceSessionsResource(
     getSessionBadge,
     isSessionReady,
     startSession: handleNewSession,
+    continueSession: handleContinueSession,
     killSession,
     renameSession: handleRenameSession,
     togglePin,
@@ -132,7 +134,7 @@ export function useWorkspaceSessionsResource(
     refresh,
   }), [
     projectSessions, orderedSessions, pinnedSet, liveSessionHandles,
-    getSessionBadge, isSessionReady, handleNewSession, killSession, handleRenameSession,
+    getSessionBadge, isSessionReady, handleNewSession, handleContinueSession, killSession, handleRenameSession,
     togglePin, handlePinnedReorder, markSubtreeRead, refresh,
   ])
 

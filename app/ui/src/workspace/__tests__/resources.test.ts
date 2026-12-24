@@ -47,6 +47,7 @@ export type _SessionsResourceIsExplicit = Expect<Equal<WorkspaceSessionsResource
   getSessionBadge: (name: string) => AttentionBadge | null
   isSessionReady: (name: string) => boolean
   startSession: (provider: SessionProvider) => Promise<void>
+  continueSession: (name: string, provider: SessionProvider) => Promise<void>
   killSession: (name: string) => Promise<void>
   renameSession: (oldName: string, newName: string) => Promise<void>
   togglePin: (name: string) => void

@@ -7,11 +7,13 @@ import {
   resolveOpenBeside,
   STARTING_SESSION_PREFIX,
 } from '../useWorkspaceSessions'
-import { renameSession, startSession } from '../../hooks/useApi'
+import { toast } from 'sonner'
+import { continueSession, renameSession, startSession } from '../../hooks/useApi'
 import type { AgentSession } from '../../types'
 
 vi.mock('../../hooks/useApi', () => ({
   startSession: vi.fn(),
+  continueSession: vi.fn(),
   closeSession: vi.fn(),
   renameSession: vi.fn(),
 }))
@@ -144,6 +146,29 @@ describe('useWorkspaceSessions optimistic start', () => {
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts() })
     await act(async () => { await result.current.handleNewSession('codex') })
 
+    expect(result.current.orderedSessions.some(s => s.name.startsWith(STARTING_SESSION_PREFIX))).toBe(false)
+  })
+
+  it('continues a session in a new one, which opens as a new session does', async () => {
+    vi.mocked(startSession).mockClear()
+    vi.mocked(continueSession).mockResolvedValue('codex-next')
+    const onAttachSession = vi.fn()
+    const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ onAttachSession }) })
+    await act(async () => { await result.current.handleContinueSession('claude-old', 'codex') })
+
+    expect(continueSession).toHaveBeenCalledWith('claude-old', 'codex')
+    expect(startSession).not.toHaveBeenCalled()
+    expect(onAttachSession).toHaveBeenCalledWith('codex-next')
+  })
+
+  it('says why a session cannot be continued', async () => {
+    vi.mocked(continueSession).mockRejectedValue(new Error('the session has no transcript yet'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const error = vi.spyOn(toast, 'error')
+    const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts() })
+    await act(async () => { await result.current.handleContinueSession('claude-old', 'codex') })
+
+    expect(error).toHaveBeenCalledWith('the session has no transcript yet')
     expect(result.current.orderedSessions.some(s => s.name.startsWith(STARTING_SESSION_PREFIX))).toBe(false)
   })
 

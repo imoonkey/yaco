@@ -85,3 +85,20 @@ describe('SessionItem — mark subtree read', () => {
     expect(screen.queryByRole('menuitem', { name: 'Mark subtree read' })).toBeNull()
   })
 })
+
+describe('SessionItem — continue', () => {
+  it('offers each agent provider, and says which one is the same with a fresh context', () => {
+    const onContinue = vi.fn()
+    const { container } = render(<SessionItem {...baseProps()} session={makeSession({ provider: 'codex' })} onContinue={onContinue} />)
+    fireEvent.contextMenu(container.firstChild as Element)
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Continue in Claude', 'Continue in Codex (fresh context)'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Continue in Claude' }))
+    expect(onContinue).toHaveBeenCalledWith('claude')
+  })
+
+  it('has no such item without a handler, as for a shell', () => {
+    const { container } = render(<SessionItem {...baseProps()} session={makeSession({ provider: 'shell' })} onOpenBeside={vi.fn()} />)
+    fireEvent.contextMenu(container.firstChild as Element)
+    expect(screen.queryByRole('menuitem', { name: /^Continue in/ })).toBeNull()
+  })
+})

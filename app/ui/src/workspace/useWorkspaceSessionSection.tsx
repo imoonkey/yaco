@@ -19,6 +19,7 @@ interface SessionsMgr {
   isSessionReady: (name: string) => boolean
   killSession: (name: string) => Promise<void>
   handleNewSession: (provider: string) => Promise<void>
+  handleContinueSession: (name: string, provider: string) => Promise<void>
   handleRenameSession: (old: string, next: string) => Promise<void>
   togglePin: (name: string) => void
   handlePinnedReorder: (from: string, to: string) => void
@@ -253,6 +254,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         onOpenBeside={isMobile ? undefined : () => openBeside(s.name)}
         onPin={() => sessionsMgr.togglePin(s.name)}
         onRename={s.provider !== 'shell' ? (newName) => { void sessionsMgr.handleRenameSession(s.name, newName) } : undefined}
+        onContinue={s.provider !== 'shell' ? (provider) => { void sessionsMgr.handleContinueSession(s.name, provider) } : undefined}
         // Parent-only: mark this session + its whole subtree read (acks each member's
         // REVIEW). Leaves get no handler so the MenuItem never renders for them.
         onMarkSubtreeRead={hasChildren ? () => sessionsMgr.markSubtreeRead(s.name) : undefined}

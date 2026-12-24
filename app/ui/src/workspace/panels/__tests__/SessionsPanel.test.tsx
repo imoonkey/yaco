@@ -46,6 +46,7 @@ function makeData(sessions: AgentSession[]): WorkspaceData {
     getSessionBadge: () => null,
     isSessionReady: () => false,
     startSession: vi.fn(async () => {}),
+    continueSession: vi.fn(async () => {}),
     killSession: vi.fn(async () => {}),
     renameSession: vi.fn(async () => {}),
     togglePin: vi.fn(),

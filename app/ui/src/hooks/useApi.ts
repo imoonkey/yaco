@@ -481,6 +481,11 @@ export async function startSession(provider: SessionProvider, projectPath: strin
   return result.name
 }
 
+/** Start a session of `provider` that goes on with the work of `name`. */
+export async function continueSession(name: string, provider: SessionProvider): Promise<string> {
+  return (await postJson<{ name: string }>(`/sessions/${encodeURIComponent(name)}/continue`, { provider })).name
+}
+
 /** One page of a session's chat, and what its agent does now. The cursor is a byte offset in its log; none asks
  *  for the newest page. */
 export function fetchChatPage(

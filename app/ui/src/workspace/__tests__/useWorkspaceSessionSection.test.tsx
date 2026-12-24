@@ -24,6 +24,7 @@ function makeSessionsMgr(sessions: AgentSession[]) {
     isSessionReady: () => false,
     killSession: vi.fn<() => Promise<void>>(),
     handleNewSession: vi.fn<() => Promise<void>>(),
+    handleContinueSession: vi.fn<() => Promise<void>>(),
     handleRenameSession: vi.fn<() => Promise<void>>(),
     togglePin: vi.fn<(name: string) => void>(),
     handlePinnedReorder: vi.fn<(from: string, to: string) => void>(),

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { startSession, closeSession as closeRemoteSession, renameSession } from '../hooks/useApi'
+import { toast } from 'sonner'
+import { continueSession, startSession, closeSession as closeRemoteSession, renameSession } from '../hooks/useApi'
 import { usePinnedSessions } from '../hooks/usePinnedSessions'
 import { collectSubtree } from './sessionLineage'
 import type { AgentSession, SessionProvider } from '../types'
@@ -258,14 +259,11 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     return [...pinned, ...crashed, ...blocked, ...processing, ...idle]
   }, [projectSessions, pendingRows, pinnedSessions, pinnedSet, getSessionBadge, closingNames])
 
-  const handleNewSession = useCallback(async (provider: SessionProvider) => {
+  const startWithPlaceholder = useCallback(async (provider: SessionProvider, start: () => Promise<string>) => {
     const id = `${STARTING_SESSION_PREFIX}${provider}:${pendingSeq.current++}`
     setPendingStarts(prev => [...prev, { id, provider, name: null, startedAt: Date.now() }])
     try {
-      // cwd = base project root (design §2/§6): a new interactive session spawns
-      // at the project root, never the selected worktree — worktree-bound runs go
-      // through the task/orchestration layer with an explicit cwd.
-      const name = await startSession(provider, projectPath)
+      const name = await start()
       setPendingStarts(prev => prev.map(p => (p.id === id ? { ...p, name } : p)))
       // Show the new session through the create-or-focus-or-bind path so it always
       // lands in a live terminal pane (creating one if none exist), never a no-op
@@ -275,8 +273,22 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     } catch (err) {
       setPendingStarts(prev => prev.filter(p => p.id !== id))
       console.error('Failed to start session:', err)
+      toast.error(err instanceof Error ? err.message : 'Failed to start session')
     }
-  }, [projectPath, onAttachSession, refreshSessions])
+  }, [onAttachSession, refreshSessions])
+
+  // cwd = base project root (design §2/§6): a new interactive session spawns
+  // at the project root, never the selected worktree — worktree-bound runs go
+  // through the task/orchestration layer with an explicit cwd.
+  const handleNewSession = useCallback(
+    (provider: SessionProvider) => startWithPlaceholder(provider, () => startSession(provider, projectPath)),
+    [startWithPlaceholder, projectPath],
+  )
+
+  const handleContinueSession = useCallback(
+    (name: string, provider: SessionProvider) => startWithPlaceholder(provider, () => continueSession(name, provider)),
+    [startWithPlaceholder],
+  )
 
   // Killing a session ends it remotely; its terminal pane(s) close via the
   // provider's reconcile when the session leaves the live set (design: §3.7) — no
@@ -353,6 +365,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     getSessionBadge,
     isSessionReady,
     handleNewSession,
+    handleContinueSession,
     killSession,
     handleRenameSession,
     refreshSessions,

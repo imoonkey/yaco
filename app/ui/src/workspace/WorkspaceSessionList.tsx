@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Pin, FolderGit2, CornerDownLeft, CircleX } from 'lucide-react'
 import { ProviderIcon } from '../components/SessionIcons'
+import { getProviderUi, startableProviders } from '../lib/providerUi'
 
 import { Menu, MenuItem } from '../components/Menu'
 import { useContextMenu } from '../components/useContextMenu'
@@ -30,6 +31,8 @@ const FOCUS_ACCENT: React.CSSProperties = { boxShadow: 'inset 2px 0 0 0 var(--so
 const SESSION_TRANSITION: React.CSSProperties = { transition: 'background-color 120ms cubic-bezier(0.2, 0, 0, 1), box-shadow 120ms cubic-bezier(0.2, 0, 0, 1)' }
 const RENAME_INPUT_STYLE: React.CSSProperties = { borderColor: 'var(--sol-accent)', color: 'inherit' }
 const PIN_ICON_STYLE: React.CSSProperties = { transform: 'rotate(45deg)', transformOrigin: 'center' }
+
+const continueProviders = startableProviders.filter(provider => provider !== 'shell')
 
 const STATUS_DOT_CLASS: Record<SessionStatus, string> = {
   processing: 'bg-[var(--sol-cyan)] status-pulse',
@@ -68,6 +71,7 @@ export function SessionItem({
   onToggleCollapse,
   onRename,
   onOpenBeside,
+  onContinue,
   onMarkSubtreeRead,
   onDragStart,
   onDragEnd,
@@ -99,6 +103,8 @@ export function SessionItem({
   /** Open this session in a NEW terminal beside the active one (1-per-session
    *  guarded in the command). Undefined → no affordance (e.g. mobile). */
   onOpenBeside?: () => void
+  /** Start a session of `provider` that goes on with the work of this one. */
+  onContinue?: (provider: string) => void
   // Parent-only: ack this session + its whole subtree (clears Ready/REVIEW for
   // every descendant). Supplied only for sessions with children; the MenuItem
   // renders only when present.
@@ -339,10 +345,17 @@ export function SessionItem({
           </button>
         )}
       </span>
-      {!isPlaceholder && menu.position && (onRename || onOpenBeside || (hasChildren && onMarkSubtreeRead)) && (
+      {!isPlaceholder && menu.position && (onRename || onOpenBeside || onContinue || (hasChildren && onMarkSubtreeRead)) && (
         <Menu position={menu.position} exiting={menu.exiting} armed={menu.armed} focusOnOpen={menu.focusOnOpen} onExitDone={menu.onExitDone}>
           {onRename && <MenuItem label="Rename" onClick={startRename} />}
           {onOpenBeside && <MenuItem label="Open beside" onClick={() => { menu.close(); onOpenBeside() }} />}
+          {onContinue && continueProviders.map(provider => (
+            <MenuItem
+              key={provider}
+              label={`Continue in ${getProviderUi(provider).label}${provider === session.provider ? ' (fresh context)' : ''}`}
+              onClick={() => { menu.close(); onContinue(provider) }}
+            />
+          ))}
           {hasChildren && onMarkSubtreeRead && (
             <MenuItem label="Mark subtree read" onClick={() => { onMarkSubtreeRead(); menu.close() }} />
           )}

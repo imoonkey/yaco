@@ -77,6 +77,7 @@ export function SessionsPanel() {
     isSessionReady: data.sessions.isSessionReady,
     killSession: data.sessions.killSession,
     handleNewSession: data.sessions.startSession,
+    handleContinueSession: data.sessions.continueSession,
     handleRenameSession: data.sessions.renameSession,
     togglePin: data.sessions.togglePin,
     handlePinnedReorder: data.sessions.reorderPinned,
