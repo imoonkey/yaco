@@ -1,3 +1,8 @@
+## 2026-12-24: Chat shows the model and the context left
+
+- A row below the composer says `Opus 5.6 medium · 59% left (1M)`, for Claude and Codex, with the percent of the terminal. From 20% down it is a warning.
+- The window is the setting of the user (Claude: `autoCompactWindow`; Codex: the log). Without one the row gives the tokens used and no percent.
+
 ## 2026-12-23: Chat shows the running command and the time of the turn
 
 - The foot row of Chat says `Working 1:23 · npm test`, and a tool group says "Running 1 command" until the call ends. The clock goes on over a permission and a queued prompt.

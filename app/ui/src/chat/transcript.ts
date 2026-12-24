@@ -34,6 +34,21 @@ export interface ChatPage {
   items: ChatItem[]
   start: number
   end: number
+  context: SessionContext
+}
+
+/** The model and the context window, as far as a page says something about them. The
+ *  newest page says all that is known. */
+export interface SessionContext {
+  model?: string
+  effort?: string | null
+  /** Null after a compact, until the next answer. */
+  tokens?: {
+    used: number
+    window: number | null
+    /** Percent, as the terminal shows it. */
+    left: number | null
+  } | null
 }
 
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)
@@ -81,7 +96,7 @@ export function mergeNewer(held: Transcript | null, page: ChatPage): Transcript 
     return { ...page, epoch: (held?.epoch ?? 0) + 1 }
   }
   if (page.end === held.end) return held
-  return { ...held, items: [...held.items, ...page.items], end: page.end }
+  return { ...held, items: [...held.items, ...page.items], end: page.end, context: { ...held.context, ...page.context } }
 }
 
 /** Put the page before `held` in front of it, or null when they do not join: the

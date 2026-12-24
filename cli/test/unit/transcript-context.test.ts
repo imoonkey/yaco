@@ -1,0 +1,195 @@
+/** The model and context of a session: what each record says, and what a page carries. */
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { SessionState } from "../../src/lib/core/agent/model.ts";
+import { readChatPage, type ChatCursor } from "../../src/lib/core/agent/providers/transcript.ts";
+import { parseClaudeLine, parseCodexLine } from "../../src/lib/core/agent/providers/transcript-items.ts";
+import { encodeClaudeCwd } from "../../src/lib/core/project/encode.ts";
+
+const M = 1_000_000;
+const MB = 1024 * 1024;
+
+const claudeAnswer = (used: number, model = "claude-opus-5-6", extra: object = {}): object => ({
+  type: "assistant", effort: "medium", ...extra,
+  message: {
+    model, content: [],
+    usage: { input_tokens: 2, cache_creation_input_tokens: 98, cache_read_input_tokens: used - 100, output_tokens: 70_000 },
+  },
+});
+const compactBoundary = { type: "system", subtype: "compact_boundary", compactMetadata: { postTokens: 17_700 } };
+const turnContext = (model = "gpt-6.3-astra", effort: string | null = "medium"): object => ({ type: "turn_context", payload: { model, effort } });
+const tokenCount = (used: number, window: number | null = 258_400): object => ({
+  type: "event_msg",
+  payload: { type: "token_count", info: { total_token_usage: { total_tokens: 9 * M }, last_token_usage: { total_tokens: used }, model_context_window: window } },
+});
+
+describe("Claude records", () => {
+  const contextOf = (record: object) => parseClaudeLine(JSON.stringify(record)).context;
+
+  it("an answer has the model, the effort and the input that it was given", () => {
+    expect(contextOf(claudeAnswer(410_000, "claude-haiku-4-5-20251001"))).toEqual({
+      model: "claude-haiku-4-5", effort: "medium", tokens: { used: 410_000, window: null, left: null },
+    });
+  });
+  it("an answer without an effort says that there is none", () => {
+    expect(contextOf(claudeAnswer(1000, "claude-haiku-4-5", { effort: undefined })).effort).toBeNull();
+  });
+  it("a compact makes the number unknown", () => {
+    expect(contextOf(compactBoundary)).toEqual({ tokens: null });
+  });
+  it.each([
+    ["a subagent", claudeAnswer(1000, "claude-haiku-4-5", { isSidechain: true })],
+    ["an error of the API", claudeAnswer(1000, "<synthetic>")],
+    ["an answer with no usage", { type: "assistant", message: { model: "claude-opus-5-6", content: [] } }],
+    ["a user", { type: "user", message: { content: "hi" } }],
+  ])("%s says nothing", (_name, record) => {
+    expect(contextOf(record)).toEqual({});
+  });
+});
+
+describe("Codex records", () => {
+  const contextOf = (record: object) => parseCodexLine(JSON.stringify(record)).context;
+
+  it("a turn has the model and the effort", () => {
+    expect(contextOf(turnContext())).toEqual({ model: "gpt-6.3-astra", effort: "medium" });
+    expect(contextOf(turnContext("gpt-7", null))).toEqual({ model: "gpt-7", effort: null });
+  });
+  // Pairs read from the status line of Codex 0.180.0.
+  it.each([
+    [36_597, 258_400, 90],
+    [87_223, 258_400, 69],
+    [148_177, 258_400, 45],
+    [194_934, 258_400, 26],
+    [81_196, 380_000, 81],
+    [5_000, 258_400, 100],
+    [300_000, 258_400, 0],
+  ])("%i of %i tokens is %i%% left, as the TUI counts it", (used, window, left) => {
+    expect(contextOf(tokenCount(used, window))).toEqual({ tokens: { used, window, left } });
+  });
+  it("gives no percent without a window", () => {
+    expect(contextOf(tokenCount(50_000, null))).toEqual({ tokens: { used: 50_000, window: null, left: null } });
+  });
+  it("a count of the rate limits only says nothing", () => {
+    expect(contextOf({ type: "event_msg", payload: { type: "token_count", info: null } })).toEqual({});
+  });
+});
+
+describe("pages", () => {
+  const CWD = "/work/demo";
+  let home: string;
+  let previousHome: string | undefined;
+
+  beforeEach(() => {
+    previousHome = process.env.HOME;
+    home = mkdtempSync(join(tmpdir(), "yaco-context-"));
+    process.env.HOME = home;
+    settings({ modelSettings: { "claude-opus-5-6": { autoCompactWindow: M } } });
+  });
+  afterEach(() => {
+    if (previousHome === undefined) delete process.env.HOME;
+    else process.env.HOME = previousHome;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  function settings(value: object | string): void {
+    mkdirSync(join(home, ".claude"), { recursive: true });
+    writeFileSync(join(home, ".claude", "settings.json"), typeof value === "string" ? value : JSON.stringify(value));
+  }
+  const text = (records: object[]): string => records.map((record) => `${JSON.stringify(record)}\n`).join("");
+  const user = { type: "user", message: { content: "hi" } };
+  const noise = (bytes: number): object => ({ type: "noise", blob: "n".repeat(bytes) });
+
+  async function contextOf(provider: "claude" | "codex", log: string, cursor?: ChatCursor) {
+    const dir = provider === "claude"
+      ? join(home, ".claude", "projects", encodeClaudeCwd(CWD))
+      : join(home, ".codex", "sessions", "2026", "12", "20");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, provider === "claude" ? "id-1.jsonl" : "rollout-2026-12-20T00-00-00-id-1.jsonl"), log);
+    const session = { handle: "demo", provider, sessionPath: CWD, pid: 1, sessionId: "id-1", status: "idle", createdAt: "2026-12-20T00:00:00Z" };
+    const result = await readChatPage(session as SessionState, cursor);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.value.logId).not.toBeNull();
+    return result.value.context;
+  }
+
+  it.each([
+    ["claude-fable-5-2", "Fable 5.2"],
+    ["claude-opus-5", "Opus 5"],
+    ["claude-haiku-4-5-20251001", "Haiku 4.5"],
+    ["some/gateway-model", "some/gateway-model"],
+  ])("%s is shown as %s", async (id, model) => {
+    expect((await contextOf("claude", text([claudeAnswer(1000, id)]))).model).toBe(model);
+  });
+
+  it.each([
+    ["for the model", { autoCompactWindow: 200_000, modelSettings: { "claude-opus-5-6": { autoCompactWindow: 500_000 } } }, 500_000, 80],
+    ["for all models", { autoCompactWindow: 200_000, modelSettings: { "claude-opus-5-5": { autoCompactWindow: M } } }, 200_000, 50],
+    ["that is smaller than the tokens", { autoCompactWindow: 100_000 }, 100_000, 0],
+    ["of another model only", { modelSettings: { "claude-opus-5-5": { autoCompactWindow: M } } }, null, null],
+    ["auto, over one for all models", { autoCompactWindow: M, modelSettings: { "claude-opus-5-6": { autoCompactWindow: "auto" } } }, null, null],
+    ["too small to be one", { autoCompactWindow: 200 }, null, null],
+    ["in a file that does not parse", "{", null, null],
+  ])("the window of Claude is the setting: one %s", async (_name, value, window, left) => {
+    settings(value);
+    expect((await contextOf("claude", text([claudeAnswer(100_000)]))).tokens).toEqual({ used: 100_000, window, left });
+  });
+
+  it("without settings the window is not known", async () => {
+    rmSync(join(home, ".claude", "settings.json"));
+    expect((await contextOf("claude", text([claudeAnswer(100_000)]))).tokens).toEqual({ used: 100_000, window: null, left: null });
+  });
+
+  it("the newest record wins, read backward and forward", async () => {
+    const log = text([claudeAnswer(100_000, "claude-fable-5-2"), user, claudeAnswer(200_000), user]);
+    const newest = { model: "Opus 5.6", effort: "medium", tokens: { used: 200_000, window: M, left: 80 } };
+    expect(await contextOf("claude", log)).toEqual(newest);
+    expect(await contextOf("claude", log, { after: 0 })).toEqual(newest);
+  });
+
+  it("after a compact the old number is gone and the model stays, until the next answer", async () => {
+    const before = [claudeAnswer(900_000), compactBoundary, user];
+    expect(await contextOf("claude", text(before))).toEqual({ model: "Opus 5.6", effort: "medium", tokens: null });
+    expect((await contextOf("claude", text([...before, claudeAnswer(30_000)]))).tokens).toEqual({ used: 30_000, window: M, left: 97 });
+    const compact = [
+      turnContext(), tokenCount(200_000), { type: "compacted", payload: {} }, turnContext(), tokenCount(21_881),
+      { type: "event_msg", payload: { type: "item_completed", item: { type: "ContextCompaction", id: "c" } } },
+    ];
+    expect((await contextOf("codex", text(compact))).tokens).toEqual({ used: 21_881, window: 258_400, left: 96 });
+  });
+
+  it("the newest page finds a model and a number from before its start", async () => {
+    const turns = Array.from({ length: 200 }, () => user);
+    expect((await contextOf("claude", text([claudeAnswer(410_000), ...turns]))).tokens?.left).toBe(59);
+    const long = text([turnContext(), noise(3 * MB), tokenCount(87_223), noise(MB)]);
+    expect(await contextOf("codex", long)).toEqual({
+      model: "gpt-6.3-astra", effort: "medium", tokens: { used: 87_223, window: 258_400, left: 69 },
+    });
+  });
+
+  it("a number from before the page does not take the place of a newer one", async () => {
+    const notice = { type: "event_msg", payload: { type: "error", message: "again" } };
+    const log = text([turnContext(), tokenCount(36_597), ...Array.from({ length: 100 }, () => notice), tokenCount(87_223)]);
+    expect(await contextOf("codex", log)).toMatchObject({ model: "gpt-6.3-astra", tokens: { used: 87_223 } });
+  });
+
+  it("but reads no more than 8 MB for them", async () => {
+    const far = [turnContext(), ...Array.from({ length: 10 }, () => noise(MB)), tokenCount(87_223)];
+    expect(await contextOf("codex", text(far))).toEqual({ tokens: { used: 87_223, window: 258_400, left: 69 } });
+  });
+
+  it("a page of what was appended has only what changed, and an older page does not look further back", async () => {
+    const head = text([claudeAnswer(410_000)]);
+    const log = head + text([user]);
+    expect(await contextOf("claude", log, { after: head.length })).toEqual({});
+    const many = text([claudeAnswer(410_000), ...Array.from({ length: 200 }, () => user)]);
+    expect(await contextOf("claude", many, { before: many.length })).toEqual({});
+  });
+
+  it("a session with no answer yet has none", async () => {
+    expect(await contextOf("claude", text([user]))).toEqual({});
+    expect(await contextOf("codex", "")).toEqual({});
+  });
+});

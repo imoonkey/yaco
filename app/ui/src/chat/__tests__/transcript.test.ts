@@ -12,7 +12,7 @@ const result = (offset: number, callId: string, isError = false): ChatItem =>
 const interrupted = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'interrupted' })
 const info = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'info', text: 'i' })
 const turnEnd = (offset: number, durationMs = 60_000): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'turn_end', durationMs })
-const page = (start: number, end: number, items: ChatItem[], logId: string | null = 'log'): ChatPage => ({ logId, start, end, items })
+const page = (start: number, end: number, items: ChatItem[], logId: string | null = 'log'): ChatPage => ({ logId, start, end, items, context: {} })
 
 const held = (...args: Parameters<typeof page>): Transcript => ({ ...page(...args), epoch: 7 })
 
@@ -36,6 +36,16 @@ describe('page merge', () => {
   })
   it('replaces the empty page of a session whose log now exists', () => {
     expect(mergeNewer(held(0, 0, [], null), page(0, 50, [user(0)]))).toEqual({ ...page(0, 50, [user(0)]), epoch: 8 })
+  })
+  it('puts what a page changes in the context over what is known', () => {
+    const tokens = { used: 100_000, window: 1_000_000, left: 90 }
+    const known = { ...now, context: { model: 'Opus 5.6', effort: 'medium', tokens } }
+    const next = (context: ChatPage['context']) => mergeNewer(known, { ...page(200, 300, []), context }).context
+    expect(next({})).toEqual(known.context)
+    expect(next({ tokens: null })).toEqual({ model: 'Opus 5.6', effort: 'medium', tokens: null })
+    expect(next({ model: 'Fable 5.2', effort: null })).toEqual({ model: 'Fable 5.2', effort: null, tokens })
+    expect(mergeNewer(known, page(900, 950, [])).context).toEqual({})
+    expect(mergeOlder(known, { ...page(20, 100, []), context: { model: 'old', tokens: null } })!.context).toEqual(known.context)
   })
   it('puts an older page in front', () => {
     expect(mergeOlder(now, page(20, 100, [user(20)]))).toEqual(held(20, 200, [user(20), user(100)]))

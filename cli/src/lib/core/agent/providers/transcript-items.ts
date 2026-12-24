@@ -1,4 +1,4 @@
-/** One provider log line → the chat items it shows.
+/** One provider log line → the chat items it shows, and what it changes in the context.
  *
  *  All provider differences of the chat transcript end here: `transcript.ts`
  *  and everything above it see one `ChatContent` union. A line that is
@@ -8,6 +8,7 @@
 
 import { stripAnsi } from "../model.ts";
 import { formatQuestion, type ClaudeQuestion } from "./output.ts";
+import { claudeContext, codexContext, type SessionContext } from "./transcript-context.ts";
 import { diffOf, signedLines, toolText, type Diff } from "./transcript-diff.ts";
 
 export type { Diff } from "./transcript-diff.ts";
@@ -46,6 +47,7 @@ interface ResultFacts {
 export interface LineContent {
   ts: string | null;
   contents: ChatContent[];
+  context: SessionContext;
 }
 
 export type LineParser = (line: string) => LineContent;
@@ -58,14 +60,17 @@ const COMPACTED: ChatContent = { kind: "notice", text: "Conversation compacted" 
  *  inside `lineParser`, which turns it into "no items". */
 type Json = any;
 
-function lineParser(contentsOf: (entry: Json) => ChatContent[]): LineParser {
+function lineParser(
+  contentsOf: (entry: Json) => ChatContent[],
+  contextOf: (entry: Json) => SessionContext,
+): LineParser {
   return (line) => {
     try {
       const entry = JSON.parse(line);
       const ts = typeof entry.timestamp === "string" ? entry.timestamp : null;
-      return { ts, contents: contentsOf(entry) };
+      return { ts, contents: contentsOf(entry), context: contextOf(entry) };
     } catch {
-      return { ts: null, contents: [] };
+      return { ts: null, contents: [], context: {} };
     }
   };
 }
@@ -460,5 +465,5 @@ function codexContents(e: Json): ChatContent[] {
   }
 }
 
-export const parseClaudeLine: LineParser = lineParser(claudeContents);
-export const parseCodexLine: LineParser = lineParser(codexContents);
+export const parseClaudeLine: LineParser = lineParser(claudeContents, claudeContext);
+export const parseCodexLine: LineParser = lineParser(codexContents, codexContext);

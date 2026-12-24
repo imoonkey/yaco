@@ -19,7 +19,7 @@ const onOpenFile = vi.fn()
 function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
   const view = (p: Partial<MessageListProps>) => (
     <MessageList
-      page={{ logId: 'l', start: 0, end: 999, items }} sent={[]} busy={false} turnOpen={false} running={new Set()} folder="/r"
+      page={{ logId: 'l', start: 0, end: 999, items, context: {} }} sent={[]} busy={false} turnOpen={false} running={new Set()} folder="/r"
       onOpenFile={onOpenFile} onNearStart={() => {}} onDismiss={() => {}} {...p}
     />
   )
@@ -41,7 +41,7 @@ describe('tool calls', () => {
     expect(screen.getByText('No result')).toBeTruthy()
   })
   it('gets its result, and further calls, while the group is on the screen', () => {
-    const page = (...items: ChatItem[]) => ({ page: { logId: 'l', start: 0, end: 999, items } })
+    const page = (...items: ChatItem[]) => ({ page: { logId: 'l', start: 0, end: 999, items, context: {} } })
     const call = bash(1)
     const { update } = mount([call], { turnOpen: true })
     update(page(call, result(2)))

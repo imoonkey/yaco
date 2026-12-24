@@ -16,6 +16,7 @@ import { CliError, ErrCode, toErr } from "../../errors.ts";
 import { ok, type Result } from "../../result.ts";
 import type { SessionState } from "../model.ts";
 import { NEWLINE, resolveClaudeLogPath, resolveCodexLogPath } from "./output.ts";
+import { resolveClaudeContext, type SessionContext } from "./transcript-context.ts";
 import {
   parseClaudeLine,
   parseCodexLine,
@@ -36,6 +37,9 @@ export interface ChatPage {
   /** The byte range the page covers. `start === 0` means nothing is older. */
   start: number;
   end: number;
+  /** What the page changes in the model and the context of the session. The newest page
+   *  has all that is known, also from before its start. */
+  context: SessionContext;
 }
 
 /** `before` asks for the page that ends there, `after` for what was appended
@@ -51,12 +55,14 @@ const FORWARD_MAX_BYTES = 4 * 1024 * 1024;
 interface ChatProvider {
   resolveLogPath(session: SessionState): string | null | Promise<string | null>;
   parseLine: LineParser;
+  /** Add what the log does not say. */
+  resolveContext?(context: SessionContext): Promise<SessionContext>;
 }
 
 /** A Map keeps membership to listed ids only. `test/unit/transcript.test.ts`
  *  fails closed when a registered provider is missing here. */
 const CHAT_PROVIDERS = new Map<string, ChatProvider>([
-  ["claude", { resolveLogPath: resolveClaudeLogPath, parseLine: parseClaudeLine }],
+  ["claude", { resolveLogPath: resolveClaudeLogPath, parseLine: parseClaudeLine, resolveContext: resolveClaudeContext }],
   ["codex", { resolveLogPath: resolveCodexLogPath, parseLine: parseCodexLine }],
 ]);
 
@@ -75,17 +81,29 @@ async function readBytes(file: FileHandle, from: number, to: number): Promise<Bu
   return buffer;
 }
 
-function itemsOf(record: Buffer, offset: number, parseLine: LineParser): ChatItem[] {
+type RecordContent = Pick<ChatPage, "items" | "context">;
+
+/** One object for all: a log can hold millions of blank lines in a row. */
+const BLANK: RecordContent = { items: [], context: {} };
+
+function readRecord(record: Buffer, offset: number, parseLine: LineParser): RecordContent {
   // A failed JSON parse per blank line would add up to seconds in a run of them.
-  if (!record.some((byte) => byte > SPACE)) return [];
-  const { ts, contents } = parseLine(record.toString("utf-8"));
-  return contents.map((content, n) => ({ key: `${offset}:${n}`, ts, ...content }));
+  if (!record.some((byte) => byte > SPACE)) return BLANK;
+  const { ts, contents, context } = parseLine(record.toString("utf-8"));
+  return { items: contents.map((content, n) => ({ key: `${offset}:${n}`, ts, ...content })), context };
 }
 
-/** The page that ends at the last line boundary at or before `limit`. */
-async function readBackward(file: FileHandle, limit: number, parseLine: LineParser): Promise<PageRange> {
+/** The page that ends at the last line boundary at or before `limit`. It stops after
+ *  `budget` bytes. */
+async function readBackward(
+  file: FileHandle,
+  limit: number,
+  parseLine: LineParser,
+  budget = PAGE_SCAN_BYTES,
+): Promise<PageRange> {
   const newestFirst: ChatItem[][] = [];
   let itemCount = 0;
+  let context: SessionContext = {};
   /** Start of the oldest record read so far; null until the first boundary. */
   let start: number | null = null;
   let end = 0;
@@ -93,13 +111,14 @@ async function readBackward(file: FileHandle, limit: number, parseLine: LinePars
   let rest: Buffer[] = [];
 
   const takeRecord = (offset: number, head: Buffer): void => {
-    const items = itemsOf(rest.length === 0 ? head : Buffer.concat([head, ...rest]), offset, parseLine);
+    const read = readRecord(rest.length === 0 ? head : Buffer.concat([head, ...rest]), offset, parseLine);
     rest = [];
     start = offset;
-    itemCount += items.length;
-    if (items.length > 0) newestFirst.push(items);
+    itemCount += read.items.length;
+    if (read.items.length > 0) newestFirst.push(read.items);
+    if (read !== BLANK) context = { ...read.context, ...context };
   };
-  const page = (): PageRange => ({ items: newestFirst.reverse().flat(), start: start ?? 0, end });
+  const page = (): PageRange => ({ items: newestFirst.reverse().flat(), start: start ?? 0, end, context });
 
   for (let hi = limit; hi > 0; ) {
     const lo = Math.max(0, hi - CHUNK_BYTES);
@@ -119,11 +138,27 @@ async function readBackward(file: FileHandle, limit: number, parseLine: LinePars
       else rest.unshift(head);
       // At least one record per page, or a record larger than the budget would
       // stop every page at the same offset.
-      if (limit - lo >= PAGE_SCAN_BYTES && start < end) return page();
+      if (limit - lo >= budget && start < end) return page();
     }
     hi = lo;
   }
   return page();
+}
+
+/** The newest page. Its context can be older than its items: a long turn names the model
+ *  only at its start. */
+async function readNewest(file: FileHandle, size: number, parseLine: LineParser): Promise<PageRange> {
+  const page = await readBackward(file, size, parseLine);
+  let { start, context } = page;
+  /** One budget for the page and what is before it. */
+  let budget = PAGE_SCAN_BYTES - (size - start);
+  while (start > 0 && budget > 0 && (context.model === undefined || context.tokens === undefined)) {
+    const older = await readBackward(file, start, parseLine, budget);
+    budget -= start - older.start;
+    start = older.start;
+    context = { ...older.context, ...context };
+  }
+  return { ...page, context };
 }
 
 /** Everything appended since `after`, or null when `after` is not a recent line
@@ -141,12 +176,15 @@ async function readForward(
   if (after > 0 && bytes[0] !== NEWLINE) return null;
 
   const items: ChatItem[] = [];
+  let context: SessionContext = {};
   let start = after - from;
   for (let nl = bytes.indexOf(NEWLINE, start); nl !== -1; nl = bytes.indexOf(NEWLINE, start)) {
-    for (const item of itemsOf(bytes.subarray(start, nl), from + start, parseLine)) items.push(item);
+    const read = readRecord(bytes.subarray(start, nl), from + start, parseLine);
+    for (const item of read.items) items.push(item);
+    if (read !== BLANK) context = { ...context, ...read.context };
     start = nl + 1;
   }
-  return { items, start: after, end: from + start };
+  return { items, start: after, end: from + start, context };
 }
 
 async function openLog(path: string | null): Promise<FileHandle | null> {
@@ -184,16 +222,18 @@ export async function readChatPage(
     const path = await provider.resolveLogPath(session);
     await onLog?.(path);
     const file = await openLog(path);
-    if (!path || !file) return ok({ logId: null, items: [], start: 0, end: 0 });
+    if (!path || !file) return ok({ logId: null, items: [], start: 0, end: 0, context: {} });
     try {
       const { size } = await file.stat();
       const { parseLine } = provider;
       const appended = cursor && "after" in cursor
         ? await readForward(file, cursor.after, size, parseLine)
         : null;
-      const limit = cursor && "before" in cursor ? Math.min(cursor.before, size) : size;
-      const range = appended ?? await readBackward(file, limit, parseLine);
-      return ok({ logId: basename(path, ".jsonl"), ...range });
+      const range = appended ?? (cursor && "before" in cursor
+        ? await readBackward(file, Math.min(cursor.before, size), parseLine)
+        : await readNewest(file, size, parseLine));
+      const context = await provider.resolveContext?.(range.context) ?? range.context;
+      return ok({ logId: basename(path, ".jsonl"), ...range, context });
     } finally {
       await file.close();
     }

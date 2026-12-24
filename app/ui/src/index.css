@@ -593,9 +593,20 @@
   backdrop-filter: var(--backdrop-blur);
   -webkit-backdrop-filter: var(--backdrop-blur);
 }
-.chat-foot { padding-bottom: 20px; }
+.chat-foot { padding-bottom: 6px; }
+/* Always there, also when empty: the composer must not move. */
+.chat-context {
+  flex-shrink: 0;
+  height: 16px;
+  margin-top: -4px;
+  padding: 0 13px;
+  color: var(--sol-text-faint);
+  font-size: var(--text-ui-sm);
+  line-height: 16px;
+}
+.chat-context [data-low] { color: var(--sol-status-warning); }
 @media (pointer: coarse) {
-  .chat-foot { padding-bottom: calc(8px + var(--kb-safe-bottom, env(safe-area-inset-bottom)) / 2); }
+  .chat-foot { padding-bottom: calc(2px + var(--kb-safe-bottom, env(safe-area-inset-bottom)) / 2); }
 }
 .chat-composer {
   border: 1px solid color-mix(in srgb, var(--sol-text-dim) 35%, transparent);

@@ -174,7 +174,7 @@ describe("partial last line", () => {
 
   it("alone in the log is an empty page at 0", async () => {
     writeFileSync(log, '{"type":"user"');
-    expect(await read()).toEqual({ logId: SESSION_ID, items: [], start: 0, end: 0 });
+    expect(await read()).toEqual({ logId: SESSION_ID, items: [], start: 0, end: 0, context: {} });
   });
 });
 
@@ -229,7 +229,7 @@ describe("before", () => {
 });
 
 describe("log lookup", () => {
-  const NO_LOG = { logId: null, items: [], start: 0, end: 0 };
+  const NO_LOG = { logId: null, items: [], start: 0, end: 0, context: {} };
 
   function writeRollout(day: string, name: string, ...messages: string[]): void {
     const dir = join(home, ".codex", "sessions", ...day.split("-"));

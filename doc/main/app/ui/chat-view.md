@@ -7,6 +7,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 - The chat/terminal setting of a device and its toggle
 - Transcript reads (signal and poll), page merge, tool groups, diffs, folds, copy, file paths, scroll behaviour
 - The clock and the running command
+- The row with the model and the context left
 - The composer, the life of a sent message, Stop, the blocked card, the suggested reply
 - The `@`, `/` and `$` pickers and the prompt history
 - The images of a draft and of a sent message
@@ -22,7 +23,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-context.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`
 
 ## View Setting
 
@@ -96,6 +97,15 @@ The data is `live` in the answer to each `/chat` read: `{ turn, startedAt, tools
 - While a permission is open, the row is empty. No hook tells that the user approved, so the status stays `blocked` until the call ends.
 
 Hook to screen, live, three samples each: 137 to 151 ms (Claude, desktop size) and 34 to 180 ms (Codex, phone size).
+
+## Model and context
+
+One row below the composer (`ContextLine`) says `Opus 5.6 medium · 59% left (1M)`: the model, the effort, the percent that the terminal shows as left, and the size of the window. The CLI makes the values from the log and the settings. -> See: [../../cli/providers.md](../../cli/providers.md#model-and-context)
+
+- Without a known window there is no percent: `Opus 5.6 medium · 420k used`. After a compact of Claude, only the model is there until the next answer.
+- From 20% left down, the number has the warning color.
+- Each page has in `context` what it changes, and `mergeNewer` puts that over what is known. So a page without numbers blanks nothing, and a poll reads nothing more. A page that replaces the transcript replaces the context too. It is part of the page cache, so a switch shows it at once.
+- The row is 16 px high, also when it is empty, so the composer does not move. It is one line and is cut at its end. It takes the margin that was below the composer: the box is 6 px higher on a desktop.
 
 ## Scroll
 

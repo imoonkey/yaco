@@ -12,6 +12,10 @@ const codexItem = (n, item) => codexEvent(n, {
   type: 'item_completed', thread_id: 'thread-1', turn_id: `turn-${n}`, item: { id: `item_${n}`, ...item }, completed_at_ms: 1,
 })
 
+const codexTokens = (n, used, window) => codexEvent(n, {
+  type: 'token_count', info: { total_token_usage: { total_tokens: used * 3 }, last_token_usage: { total_tokens: used }, model_context_window: window }, rate_limits: null,
+})
+
 /** Each function takes a record number and gives the records of one event. */
 export const RECORDS = {
   claude: {
@@ -39,6 +43,12 @@ export const RECORDS = {
     ],
     turnEnd: (n, durationMs) => [{ ...claudeRecord(n, 'user', ''), type: 'system', message: undefined, subtype: 'turn_duration', durationMs, isMeta: false }],
     recap: (n, text) => [{ ...claudeRecord(n, 'user', ''), type: 'system', message: undefined, subtype: 'away_summary', content: text, isMeta: false }],
+    /** An answer with what the log says about the model and its context. */
+    answer: (n, text, { model, effort, used }) => {
+      const record = claudeRecord(n, 'assistant', [{ type: 'text', text }])
+      return [{ ...record, effort, message: { ...record.message, model, usage: { input_tokens: 2, cache_creation_input_tokens: 998, cache_read_input_tokens: used - 1000, output_tokens: 5 } } }]
+    },
+    compacted: (n) => [{ ...claudeRecord(n, 'user', ''), type: 'system', message: undefined, subtype: 'compact_boundary', content: 'Conversation compacted', isMeta: false }],
     interrupted: (n) => [claudeRecord(n, 'user', [{ type: 'text', text: '[Request interrupted by user]' }])],
   },
   codex: {
@@ -58,6 +68,12 @@ export const RECORDS = {
       changes: { [path]: { type: 'update', unified_diff: `@@ -1 +1 @@\n-${before}\n+${after}\n`, move_path: null } },
     })],
     turnEnd: (n, durationMs) => [codexEvent(n, { type: 'task_complete', turn_id: `turn-${n}`, last_agent_message: null, duration_ms: durationMs })],
+    answer: (n, text, { model, effort, used, window }) => [
+      { ...codexEvent(n, { turn_id: `turn-${n}`, cwd: '/repo', model, effort }), type: 'turn_context' },
+      codexItem(n, { type: 'AgentMessage', content: [{ type: 'Text', text }], phase: 'final_answer' }),
+      codexTokens(n, used, window),
+    ],
+    compacted: (n, used, window) => [codexTokens(n, used, window), codexItem(n, { type: 'ContextCompaction' })],
     interrupted: (n) => [codexEvent(n, { type: 'turn_aborted', turn_id: `turn-${n}`, reason: 'interrupted' })],
   },
 }

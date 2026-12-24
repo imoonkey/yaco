@@ -38,11 +38,11 @@ let log: { items: ChatItem[]; start: number; end: number; logId: string | null }
 type Cursor = { after: number } | { before: number } | null
 async function servePage(_name: string, cursor: Cursor): Promise<ChatPage & { live: LiveTurn | null }> {
   if (cursor && 'before' in cursor) {
-    return { live, logId: log.logId, start: 0, end: cursor.before, items: log.items.filter(i => parseInt(i.key) < cursor.before) }
+    return { live, context: {}, logId: log.logId, start: 0, end: cursor.before, items: log.items.filter(i => parseInt(i.key) < cursor.before) }
   }
   const after = cursor && cursor.after <= log.end ? cursor.after : log.start
   return {
-    live, logId: log.logId, start: after, end: log.end,
+    live, context: {}, logId: log.logId, start: after, end: log.end,
     items: log.items.filter(i => parseInt(i.key) >= after),
   }
 }

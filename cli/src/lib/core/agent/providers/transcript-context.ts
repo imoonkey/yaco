@@ -1,0 +1,106 @@
+/** One provider log record → what it changes in the model and the context of the session.
+ *
+ *  All provider differences of that state end here: the name of a model, the size of its
+ *  window, and how the TUI counts what is left.
+ *
+ *  -> See: `doc/main/cli/providers.md#model-and-context`. */
+
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { userHome } from "./provider-home.ts";
+
+export interface ContextTokens {
+  used: number;
+  /** What the agent can fill before it compacts, a setting of the user. Null when it is
+   *  not known. */
+  window: number | null;
+  /** The percent that the TUI shows as left; null without a window. */
+  left: number | null;
+}
+
+/** A field that is absent did not change. */
+export interface SessionContext {
+  model?: string;
+  /** Null when the model has none. */
+  effort?: string | null;
+  /** Null after a compact, until the next answer tells the new number. */
+  tokens?: ContextTokens | null;
+}
+
+/** Provider JSON is external input with no schema. */
+type Json = any;
+
+function contextTokens(used: number, window: number | null, base = 0): ContextTokens {
+  if (window === null || window <= base) return { used, window: null, left: null };
+  const left = Math.round((100 * (window - Math.max(used, base))) / (window - base));
+  return { used, window, left: Math.max(0, left) };
+}
+
+function modelOf(model: Json, effort: Json): Pick<SessionContext, "model" | "effort"> {
+  return typeof model === "string" ? { model, effort: typeof effort === "string" ? effort : null } : {};
+}
+
+// -- Claude --
+
+/** Claude Code refuses a smaller setting. */
+const CLAUDE_MIN_WINDOW = 100_000;
+
+/** The auto-compact window that the user set for `model`, from which the TUI counts.
+ *  A value for the model wins over the one for all models, and "auto" names no size.
+ *  Source: https://code.claude.com/docs/en/settings-reference (2026-12-24). */
+async function claudeWindow(model: string): Promise<number | null> {
+  try {
+    const settings: Json = JSON.parse(await readFile(join(userHome(), ".claude", "settings.json"), "utf-8"));
+    const window = settings.modelSettings?.[model]?.autoCompactWindow ?? settings.autoCompactWindow;
+    return Number.isInteger(window) && window >= CLAUDE_MIN_WINDOW ? window : null;
+  } catch {
+    return null; // No settings, or none that can be read: the window is not known.
+  }
+}
+
+/** `claude-opus-5-6` → "Opus 5.6". An id of another form stays as it is. */
+function claudeModelName(id: string): string {
+  const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(id) ?? [];
+  if (!family) return id;
+  return `${family[0]!.toUpperCase()}${family.slice(1)} ${minor ? `${major}.${minor}` : major}`;
+}
+
+/** `model` is the id without its date here, and `tokens` has no window: the log does not
+ *  say it. `resolveClaudeContext` completes both. */
+export function claudeContext(e: Json): SessionContext {
+  if (e.isSidechain) return {};
+  if (e.type === "system" && e.subtype === "compact_boundary") return { tokens: null };
+  const { model, usage } = e.message ?? {};
+  if (e.type !== "assistant" || typeof model !== "string" || model === "<synthetic>") return {};
+  const used = [usage?.input_tokens, usage?.cache_creation_input_tokens, usage?.cache_read_input_tokens]
+    .reduce((sum: number, n: Json) => sum + (typeof n === "number" ? n : 0), 0);
+  if (used === 0) return {};
+  return { ...modelOf(model.replace(/-\d{8}$/, ""), e.effort), tokens: contextTokens(used, null) };
+}
+
+/** The model and the tokens of a page come from the same records, so tokens have a model. */
+export async function resolveClaudeContext(context: SessionContext): Promise<SessionContext> {
+  const { model, tokens } = context;
+  if (model === undefined) return context;
+  return {
+    ...context,
+    model: claudeModelName(model),
+    ...(tokens && { tokens: contextTokens(tokens.used, await claudeWindow(model)) }),
+  };
+}
+
+// -- Codex --
+
+/** What each Codex request holds before the user types. The TUI counts from there, so
+ *  that a new session has 100% left (`BASELINE_TOKENS` in codex-rs). */
+const CODEX_BASE_TOKENS = 12_000;
+
+/** After a compact, Codex logs a `token_count` with the new number at once. */
+export function codexContext(e: Json): SessionContext {
+  const { payload } = e;
+  if (e.type === "turn_context") return modelOf(payload?.model, payload?.effort);
+  if (e.type !== "event_msg" || payload?.type !== "token_count") return {};
+  const used = payload.info?.last_token_usage?.total_tokens;
+  if (typeof used !== "number") return {};
+  return { tokens: contextTokens(used, payload.info.model_context_window ?? null, CODEX_BASE_TOKENS) };
+}
