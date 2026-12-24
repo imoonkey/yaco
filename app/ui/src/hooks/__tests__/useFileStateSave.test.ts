@@ -126,3 +126,52 @@ describe('useFileState save', () => {
     expect(bodies).toEqual(sent)
   })
 })
+
+describe('Undo of Accept Disk', () => {
+  type Undo = { duration: number; action: { onClick: () => void } }
+
+  async function acceptTheirs() {
+    const message = vi.spyOn(toast, 'message').mockReset().mockReturnValue('id')
+    let disk = { content: 'disk', revision: 10 }
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(disk) })))
+    const openTabs = { current: ['a.ts'] }
+    const view = renderHook(({ wt }: { wt: string | null }) => useFileState('proj', '/repo/proj', wt, {}, openTabs.current, openTabs),
+      { initialProps: { wt: null as string | null } })
+    const file = () => view.result.current.files['a.ts']
+    await waitFor(() => expect(file()?.serverRevision).toBe(10))
+    act(() => { view.result.current.updateDraft('a.ts', 'mine') })
+    disk = { content: 'theirs', revision: 12 }
+    act(() => refetch())
+    await waitFor(() => expect(file().status).toBe('conflict'))
+    await act(async () => { view.result.current.acceptDisk('a.ts', true) })
+    expect(file()).toMatchObject({ status: 'clean', draft: null, serverContent: 'theirs' })
+    const options = message.mock.lastCall![1] as unknown as Undo
+    expect(options.duration).toBe(8000)
+    return { ...view, file, undo: () => act(() => options.action.onClick()) }
+  }
+
+  it('gives the draft and the conflict back, also after a worktree switch', async () => {
+    const { rerender, undo, file } = await acceptTheirs()
+    rerender({ wt: '/wt/b' })
+    await undo()
+    rerender({ wt: null })
+    expect(file()).toMatchObject({ status: 'conflict', draft: 'mine', serverContent: 'theirs', baseRevision: 10 })
+  })
+
+  it('does not replace newer edits', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('id')
+    const { result, undo, file } = await acceptTheirs()
+    act(() => { result.current.updateDraft('a.ts', 'newer') })
+    await undo()
+    expect(file()).toMatchObject({ status: 'dirty', draft: 'newer' })
+    expect(error).toHaveBeenCalled()
+  })
+
+  it('is not offered when a tab closes without a save', async () => {
+    const { result } = await acceptTheirs()
+    vi.mocked(toast.message).mockClear()
+    act(() => { result.current.updateDraft('a.ts', 'x') })
+    await act(async () => { result.current.acceptDisk('a.ts') })
+    expect(toast.message).not.toHaveBeenCalled()
+  })
+})

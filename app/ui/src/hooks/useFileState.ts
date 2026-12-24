@@ -47,6 +47,8 @@ function reportSaveError(path: string, err: unknown): void {
   toast.error(`Failed to save ${path}: ${err instanceof Error ? err.message : String(err)}`, { id: `save:${path}` })
 }
 
+const UNDO_ACCEPT_MS = 8000
+
 export function useFileState(
   projectName: string,
   projectPath: string,
@@ -412,7 +414,7 @@ export function useFileState(
   const save = useCallback((path: string, content: string) => write(path, content, false), [write])
   const forceSave = useCallback(async (path: string, content: string) => { await write(path, content, true) }, [write])
 
-  const acceptDisk = useCallback((path: string) => {
+  const acceptDisk = useCallback((path: string, offerUndo = false) => {
     const project = projectRef.current
     // Capture the worktree once: accept-disk targets THIS worktree's bytes and lands
     // the ACCEPT_DISK transition in its bucket. It rides the mount-lifetime signal, NOT
@@ -424,6 +426,29 @@ export function useFileState(
     const signal = lifeAbortRef.current?.signal
     const cached = filesByWorktreeRef.current[key]?.[path]
     const acceptEditedAt = cached?.editedAt ?? 0
+    if (offerUndo && cached?.draft != null) {
+      const { draft, baseRevision } = cached
+      const id = `accept:${key}:${path}`
+      toast.message(`Discarded your edits of ${path}`, {
+        id,
+        duration: UNDO_ACCEPT_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            const now = filesByWorktreeRef.current[key]?.[path]
+            if (now?.draft != null && now.draft !== draft) {
+              toast.error(`${path} has newer edits, so the old ones were not restored`)
+              return
+            }
+            setFilesIn(key, prev => ({
+              ...prev,
+              [path]: fileTransition(prev[path] ?? defaultFileState(), { type: 'UNDO_ACCEPT', draft, baseRevision, editedAt: Date.now() }),
+            }))
+          },
+        },
+      })
+      signal?.addEventListener('abort', () => toast.dismiss(id), { once: true })
+    }
     const cachedContent = cached?.serverContent ?? null
     const cachedRevision = cached?.serverRevision ?? null
     const usedCached = cached?.status === 'conflict'

@@ -267,9 +267,9 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     return forceSave(path, content)
   }, [forceSave])
 
-  const wrappedAcceptDisk = useCallback((path: string) => {
+  const wrappedAcceptDisk = useCallback((path: string, offerUndo?: boolean) => {
     if (!isFileTab(path)) return
-    acceptDisk(path)
+    acceptDisk(path, offerUndo)
   }, [acceptDisk])
 
   // The worktree on screen, for an answer of the server that comes after a switch. The

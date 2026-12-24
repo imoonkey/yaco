@@ -206,7 +206,7 @@ export type WorkspaceCommands = {
   // Editor file state
   saveFile: (path: string, content: string) => Promise<{ conflict: boolean }>
   forceSave: (path: string, content: string) => Promise<void>
-  acceptDisk: (path: string) => void
+  acceptDisk: (path: string, offerUndo?: boolean) => void
   updateDraft: (path: string, content: string) => void
   updateViewport: (path: string, line: number) => void
   // `worktree` is where the rename or the delete happened (null = the project root).

@@ -14,6 +14,7 @@ export type FileEvent =
   | { type: 'SAVE_ERROR' }
   | { type: 'ACCEPT_DISK'; content: string; revision: number }
   | { type: 'ACCEPT_DISK_CACHED'; content: string; revision: number }
+  | { type: 'UNDO_ACCEPT'; draft: string; baseRevision: number | null; editedAt: number }
   | { type: 'LOAD_ERROR'; status: number; message: string }
 
 // --- Transition ---
@@ -148,6 +149,10 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
         editedAt: state.editedAt,
         loadError: null,
       }
+
+    // Back in the conflict: the user chooses again.
+    case 'UNDO_ACCEPT':
+      return { ...state, draft: event.draft, baseRevision: event.baseRevision, status: 'conflict', editedAt: event.editedAt }
 
     case 'LOAD_ERROR': {
       // A 413 on a clean file means the bytes on disk now exceed the editor cap —
