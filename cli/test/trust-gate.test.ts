@@ -291,8 +291,8 @@ const CLAUDE_TRUST_SCREEN = [
   "Accessing workspace:",
   "/home/user/new-project",
   "Quick safety check: Is this a project you created or one you trust?",
-  "❯ No, exit",
-  "  Yes, I trust this folder",
+  " ❯ No, exit",
+  "   Yes, I trust this folder",
   "Enter to confirm · Esc to cancel",
 ].join("\n");
 

@@ -1245,7 +1245,7 @@ describe("start --json contract guarantees", () => {
     expect(m.resolveSessionIdCalls).toBe(0);
   });
 
-  it("trusts the folder also when Claude draws its dialog again and drops the first key", () => {
+  it("trusts the folder also when Claude drops the first key and the first Enter", () => {
     const handle = `${TEST_PREFIX}-claude-trust-redraw`;
     trackHandle(handle);
     const dialog = (row: number) => ["No, exit", "Yes, I trust this folder"]
@@ -1254,14 +1254,14 @@ describe("start --json contract guarantees", () => {
     m.config.captureOutput = dialog(0);
     let row = 0;
     m.onRawKey = (key) => {
-      if (m.rawKeyCaptures.length === 1) return;
+      if (m.rawKeyCaptures.filter((sent) => sent.key === key).length === 1) return;
       if (key === "Enter") m.config.captureOutput = row === 1 ? claudeBox() : "exited";
       else m.config.captureOutput = dialog(row = 1);
     };
 
     const state = start("claude", ["--name", handle]);
 
-    expect(m.rawKeyCaptures.map(({ key }) => key)).toEqual(["Down", "Down", "Enter"]);
+    expect(m.rawKeyCaptures.map(({ key }) => key)).toEqual(["Down", "Down", "Enter", "Enter"]);
     expect(state.status).toBe("idle");
   });
 

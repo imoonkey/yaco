@@ -278,7 +278,8 @@ provider. Thus yaco sends one key for each look at the screen: `Down` while
 `repository`) is.
 Claude draws this dialog two times and drops the keys that came before the second
 one. Both keys therefore have a `retryMs`, and yaco sends them again while the
-dialog stays open. An interstitial without `retryMs` gets its keys only once.
+dialog stays open. In some folders the text is "Yes, I trust this repository and my
+home folder"; yaco accepts that too. An interstitial without `retryMs` gets its keys only once.
 
 Codex's **trust-FOLDER** interstitial (`Trust this folder?` with
 `› 1. Trust and continue` selected) is a
@@ -368,7 +369,7 @@ sequenceDiagram
 
     W->>W: names = name of own pane in tmux, $sn (startup handle), target of .renamed-$sn
     W->>S: read createdAt from each state file
-    W->>W: rm -f .renamed-$sn (cleanup breadcrumb)
+    W->>W: rm -f .renamed-$sn, if it leads to this session
 
     alt one has createdAt == startup createdAt, and exit 0 or matching kill sentinel
         W->>S: rm -f state file

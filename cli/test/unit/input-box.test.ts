@@ -45,6 +45,7 @@ describe("an empty box", () => {
     ["claude", claude(GHOST)],
     ["claude", claude("\x1b[38;5;240m❯\u00a0Press up to edit queued messages\x1b[39m")],
     ["claude", claude("\x1b[38;5;248m❯\u00a0\x1b[7m\x1b[39mP\x1b[0;2mress up to edit queued messages\x1b[0m")],
+    ["claude", claude("\x1b[2m❯\u00a0\x1b[0;7mP\x1b[0;2mress up to edit queued messages\x1b[0m")],
     ["claude", claude("\x1b[39m❯\u00a0\x1b[38;2;102;102;102mRun it\x1b[39m")],
     ["claude", claude("\x1b[39m❯\u00a0\x1b[90mRun it\x1b[39m")],
     ["codex", codex(CODEX_GLYPH)],
