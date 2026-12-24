@@ -74,6 +74,6 @@ Two deliberate narrowings guard that syntax:
 
 ## Git Command Safety
 
-Git operations use `execFileSync` / `spawnSync` with argument arrays (no shell interpolation). Command injection via file paths or branch names is not possible.
+Git operations use `execFileSync` / `spawnSync` with argument arrays (no shell interpolation). Command injection via file paths or branch names is not possible. A ref that starts with `-` gets 400, because git would read it as an option.
 
 **Code path**: `server/src/routes/git.ts`

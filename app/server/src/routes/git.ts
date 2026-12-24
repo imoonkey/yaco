@@ -43,6 +43,12 @@ function unsafeFilePath(filePath: string): boolean {
   return filePath.includes('..') || filePath.startsWith('/')
 }
 
+/** Git reads an argument with a leading dash as an option (`--output=<file>` writes a file).
+ *  No ref name can start with one. */
+function unsafeRef(ref: string): boolean {
+  return ref.startsWith('-')
+}
+
 /** Resolve the git working directory + repo-relative path for a file, choosing
  *  the right repo when it lives in a colocated repo.
  *
@@ -282,6 +288,7 @@ app.get('/:project/diff', withProject, async (c) => {
   }
 
   if (base && compare) {
+    if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
     // Diff between two refs
     const result = await git(proj.path, ['diff', base, compare, '--', filePath])
     return c.json({ diff: result.stdout })
@@ -317,6 +324,7 @@ app.get('/:project/compare', withProject, async (c) => {
   if (!base || !compare) {
     return fail(c, 400, 'base and compare query params are required')
   }
+  if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
 
   const result = await git(proj.path, ['diff', '--name-status', base, compare])
   if (!result.ok) return fail(c, 500, 'git diff failed')
