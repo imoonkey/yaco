@@ -197,8 +197,8 @@ The terminal component splits into two effects:
 7. Server sends ping every 30s; dead connections (no pong) are terminated to release PTY FDs
 8. On PTY exit (session ended, `/exit`): server sends close code **4001** → client detaches immediately, no reconnect
 9. On server PTY pressure: close code **4002** → client uses a slower 5s→60s backoff and shows `[Server overloaded — retrying...]`
-10. On connection loss (sleep/wake, network blip): close code 1006 → auto-reconnect with exponential backoff (1s → 15s, up to 5 attempts, with jitter). Shows `[Reconnecting...]` in terminal. Fail counter resets after 5s of stable connection. While the page is hidden there is no retry. When it is shown again (tab switch, wake from sleep), a closed socket is replaced at once with all retries available, and an open one gets a `resize`: if the server dropped it during the sleep, this write makes it close, and the terminal reconnects.
-11. After all retries exhausted: shows `[Disconnected]`, calls `onDisconnect` → parent detaches session
+10. On connection loss (sleep/wake, network blip): close code 1006 → auto-reconnect with exponential backoff (1s → 15s, with jitter). At most 5 attempts in a row can open and drop again; attempts that no server answers have no limit, so a server that is down closes no tab. Shows `[Reconnecting...]` in terminal. Fail counter resets after 5s of stable connection. While the page is hidden there is no retry. When it is shown again (tab switch, wake from sleep), a closed socket is replaced at once with all retries available, and an open one gets a `resize`: if the server dropped it during the sleep, this write makes it close, and the terminal reconnects.
+11. After these 5 attempts: shows `[Disconnected]`, calls `onDisconnect` → parent detaches session
 
 ### Two Backend Types
 

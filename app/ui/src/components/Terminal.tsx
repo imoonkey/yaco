@@ -621,6 +621,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null
     let stableTimer: ReturnType<typeof setTimeout> | null = null
     let failCount = 0
+    // Tries that no server answered. They end no session, so they have no limit.
+    let outageCount = 0
     let pressureMode = false
     // Set when a socket dropped while this pane was hidden; the visible edge picks
     // it up through `resumeConnectionRef`.
@@ -645,8 +647,11 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       ws.binaryType = 'arraybuffer'
       wsRef.current = ws
       attachedRef.current = false
+      let opened = false
 
       ws.onopen = () => {
+        opened = true
+        outageCount = 0
         if (disposed) { ws.close(); return }
         // Hidden while this socket was still CONNECTING: the attach has already
         // sized the tmux window, so detach again immediately rather than hold an
@@ -693,23 +698,23 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
           return
         }
         pressureMode = event.code === WS_PRESSURE_CLOSE_CODE
-        scheduleReconnect()
+        scheduleReconnect(opened)
       }
     }
 
-    function scheduleReconnect() {
+    function scheduleReconnect(answered: boolean) {
       // `createWs` would refuse anyway; stopping here keeps a hidden pane from
-      // spending its retry budget (5 failures detach the tab) and from writing
+      // spending its retry budget (more than 5 drops detach the tab) and from writing
       // "[Reconnecting...]" into a buffer nobody is looking at. The same goes for a
       // page in the background: an outage there must not close its terminals.
       if (!visibleRef.current || document.hidden) { reconnectWhenVisible = true; return }
-      failCount++
+      const attempt = answered ? ++failCount : ++outageCount
       if (failCount > WS_RECONNECT_MAX_RETRIES) {
         term!.writeln('\r\n\x1b[31m[Disconnected]\x1b[0m')
         onDisconnectRef.current?.()
         return
       }
-      if (failCount === 1) {
+      if (attempt === 1) {
         const msg = pressureMode
           ? '\r\n\x1b[33m[Server overloaded — retrying...]\x1b[0m'
           : '\r\n\x1b[33m[Reconnecting...]\x1b[0m'
@@ -717,7 +722,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       }
       const base = pressureMode ? WS_PRESSURE_INITIAL_MS : WS_RECONNECT_INITIAL_MS
       const cap = pressureMode ? WS_PRESSURE_MAX_MS : WS_RECONNECT_MAX_MS
-      const delay = Math.min(base * Math.pow(2, failCount - 1), cap)
+      const delay = Math.min(base * Math.pow(2, attempt - 1), cap)
       const jitter = delay * (0.5 + Math.random())
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null
