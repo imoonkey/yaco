@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 //
-// The rows for a new query render later than the query (useDeferredValue), so for a
-// moment the rows of the old query can come below a pointer that does not move. The
-// events are native and outside of act(), which would hide that moment.
+// Native events outside of act(): act() would also flush a render that React puts off,
+// and hide what a key press or the pointer meets directly after a typed letter.
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { FileSearch } from '../WorkspaceSearch'
@@ -19,8 +18,13 @@ const onSelect = vi.fn()
 const rows = () => document.querySelectorAll('[data-search-result-idx]')
 const pointer = (type: string) =>
   rows()[3].dispatchEvent(new MouseEvent(type, { bubbles: true, relatedTarget: document.body }))
-const pressEnter = () =>
-  screen.getByPlaceholderText('Search files...').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+const input = () => screen.getByPlaceholderText<HTMLInputElement>('Search files...')
+const pressEnter = () => input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+async function type(query: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), query)
+  input().dispatchEvent(new Event('input', { bubbles: true }))
+  await Promise.resolve()
+}
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
@@ -30,16 +34,18 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-it('Enter opens the match when an old row comes below a resting pointer', async () => {
-  const input = screen.getByPlaceholderText<HTMLInputElement>('Search files...')
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'b')
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  await Promise.resolve()
-  expect(rows()).toHaveLength(4)
-  pointer('mouseover')
-  await waitFor(() => expect(rows()).toHaveLength(1))
+it('Enter directly after a letter opens the match of the new query', async () => {
+  await type('b')
   pressEnter()
   expect(onSelect).toHaveBeenCalledWith(FILES[1])
+})
+
+it('a row that comes below a resting pointer does not take the selection', async () => {
+  await type('ts')
+  pointer('mouseover')
+  await new Promise(resolve => setTimeout(resolve, 20))
+  pressEnter()
+  expect(onSelect).toHaveBeenCalledWith(FILES[0])
 })
 
 it('Enter opens the row that the pointer moved to', async () => {
