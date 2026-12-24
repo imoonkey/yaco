@@ -20,6 +20,7 @@ import { speechTextFor } from './lib/attentionContent'
 import { useKeyboardViewport } from './hooks/useKeyboardViewport'
 import { useIsMobile } from './hooks/useIsMobile'
 import { store } from './lib/storage'
+import { SkinPicker } from './components/SkinPicker'
 import { toggleTheme } from './lib/theme'
 import { toastFailure } from './lib/write'
 import { Sun, Moon } from 'lucide-react'
@@ -374,6 +375,7 @@ function App() {
             <span ref={setVoiceSlot} className="flex items-center" />
             <NotificationBell {...notificationBellProps} />
             <ChannelsHeaderButton />
+            <SkinPicker />
             <span className="theme-toggle inline-flex rounded border border-[var(--sol-border)] p-0.5 cursor-pointer" onClick={toggleTheme} title="Toggle theme" role="button" aria-label="Toggle theme">
               <span className="icon-sun rounded px-1.5 py-0.5 leading-none transition-colors flex items-center justify-center"><Sun size={14} strokeWidth={2.5} /></span>
               <span className="icon-moon rounded px-1.5 py-0.5 leading-none transition-colors flex items-center justify-center"><Moon size={14} strokeWidth={2.5} /></span>

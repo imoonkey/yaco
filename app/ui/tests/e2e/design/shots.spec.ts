@@ -133,15 +133,21 @@ async function desktop(browser: Browser, baseURL: string, size: Size, theme: The
   await escape()
   await shot('usage', () => page.getByRole('button', { name: /Show usage details/ }).click())
   await escape()
+  await shot('themes', () => page.getByRole('button', { name: 'Theme colors' }).click())
+  await escape()
   await shot('schedules', () => page.getByRole('button', { name: 'Schedules', exact: true }).click())
   await shot('schedule-form', () => page.getByRole('button', { name: 'New schedule' }).click())
   await escape(); await escape()
   await shot('search', async () => { await page.keyboard.press('Meta+p'); await page.getByPlaceholder('Search files...').fill('cart') })
   await escape()
+  await shot('confirm', async () => {
+    await page.locator('[role="treeitem"]').getByText('package.json').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Delete' }).click()
+  })
+  await escape()
   await shot('text-search', async () => { await page.keyboard.press('Meta+Shift+f'); await page.keyboard.type('shipping'); await page.waitForTimeout(700) })
   await escape()
   await shot('row-menu', () => row('docs-refresh').click({ button: 'right' }))
-  await escape()
   await page.context().close()
 }
 
@@ -150,12 +156,14 @@ async function terminal(browser: Browser, baseURL: string, theme: Theme): Promis
   const page = await open(browser, baseURL, 'desk', theme, 'terminal')
   const shot = shooter(page, 'desk', theme)
   await page.addStyleTag({ content: '[data-sonner-toaster] { display: none }' })
-  await shot('terminal', async () => {
-    await activityPanel(page).getByText('w-search-index', { exact: true }).first().click()
-    await page.waitForTimeout(900)
-    await page.keyboard.press('Enter')
-    await page.waitForTimeout(500)
-  })
+  for (const [name, session] of [['terminal', 'w-search-index'], ['terminal-claude', 'release-notes']]) {
+    await shot(name, async () => {
+      await activityPanel(page).getByText(session, { exact: true }).first().click()
+      await page.waitForTimeout(900)
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(500)
+    })
+  }
   // The first load without an answer, and with an error.
   await page.route(/\/api\/(sessions|files|git|attention)/, () => undefined)
   await shot('loading', async () => { await page.reload(); await page.waitForTimeout(1500) })
@@ -181,6 +189,8 @@ async function phone(browser: Browser, baseURL: string, theme: Theme): Promise<v
   await shot('tasks', async () => { await pane('Tasks'); await page.waitForTimeout(900) })
   await shot('editor', () => pane('Editor'))
   await shot('notifications', () => page.getByRole('button', { name: 'Notifications', exact: true }).first().click())
+  await escape()
+  await shot('themes', () => page.getByRole('button', { name: 'Theme colors' }).click())
   await page.context().close()
 }
 

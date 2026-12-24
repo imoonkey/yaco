@@ -31,7 +31,7 @@ export function Menu({ position, exiting, onExitDone, armed, focusOnOpen, childr
 
   const getItems = () =>
     menuRef.current
-      ? Array.from(menuRef.current.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]'))
+      ? Array.from(menuRef.current.querySelectorAll<HTMLElement>('[role^="menuitem"]'))
       : []
 
   const handleAnimationEnd = useCallback(() => {
@@ -128,18 +128,20 @@ export function Menu({ position, exiting, onExitDone, armed, focusOnOpen, childr
   )
 }
 
-export function MenuItem({ label, danger, checked, onClick }: {
-  label: string
+export function MenuItem({ label, danger, checked, radio, onClick }: {
+  label: React.ReactNode
   danger?: boolean
   /** When defined, the item is a checkbox: role=menuitemcheckbox, aria-checked, and a
    *  leading Check icon (its slot is reserved when unchecked so labels stay aligned). */
   checked?: boolean
+  /** The item is one choice of a group. */
+  radio?: boolean
   onClick: () => void
 }) {
   const checkable = checked !== undefined
   return (
     <div
-      role={checkable ? 'menuitemcheckbox' : 'menuitem'}
+      role={!checkable ? 'menuitem' : radio ? 'menuitemradio' : 'menuitemcheckbox'}
       aria-checked={checkable ? checked : undefined}
       tabIndex={-1}
       className={`px-2 py-0.5 text-ui-md font-normal normal-case tracking-normal cursor-pointer outline-none hover:bg-sol-hover-bg focus:bg-sol-hover-bg${checkable ? ' flex items-center gap-1' : ''}`}
