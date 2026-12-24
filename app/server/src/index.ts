@@ -54,7 +54,6 @@ import {
   releaseSession,
   setShellSessionChangeCallback,
   TerminalTextPasteError,
-  type AttachedSession,
 } from './lib/terminal.js'
 import { writeImageToClipboard, ClipboardWriteError } from './lib/clipboard-write.js'
 import { UPLOAD_SWEEP_INTERVAL_MS } from './lib/constants.js'
@@ -227,12 +226,8 @@ app.all('/api/*', (c) => fail(c, 404, `no API route ${c.req.method} ${c.req.path
 app.get('*', async (c) => serveUiApp(c.req.path, c.req.header('accept-encoding')))
 
 const port = Number(process.env.WORKFLOW_PORT ?? 3001)
-let runtimeStarted = false
 
 async function startRuntime(): Promise<void> {
-  if (runtimeStarted) return
-  runtimeStarted = true
-
   const projects = await loadProjects()
   startSessionReconciler()
   await startProjectWatchers(projects)
@@ -299,11 +294,10 @@ type PtySubscription = ReturnType<IPty['onData']>
 
 type TerminalConnection = {
   sessionName: string
-  attached: AttachedSession
+  proc: IPty
   dataSub: PtySubscription
   exitSub: PtySubscription
   alive: boolean
-  cleaned: boolean
 }
 
 const connections = new Map<WebSocket, TerminalConnection>()
@@ -330,23 +324,20 @@ function queuePaste(sessionName: string, run: () => Promise<void>): void {
 // the agent's `xclip -o` read is well under this in practice (tens of ms), but
 // a paste arriving after the agent stalls past the window could still race.
 const IMAGE_PASTE_READ_WINDOW_MS = 500
-let pingInterval: ReturnType<typeof setInterval> | null = null
-let sweepInterval: ReturnType<typeof setInterval> | null = null
 
 function cleanupConnection(ws: WebSocket): void {
   const conn = connections.get(ws)
-  if (!conn || conn.cleaned) return
-  conn.cleaned = true
+  if (!conn) return
+  connections.delete(ws)
   conn.dataSub.dispose()
   conn.exitSub.dispose()
-  releaseSession(conn.sessionName, conn.attached)
-  connections.delete(ws)
+  releaseSession(conn.proc)
   console.log(`[ws] terminal detached: ${conn.sessionName}`)
 }
 
 // Ping all connected WebSocket clients periodically to detect dead connections.
 // Without this, dead connections linger for ~2h (TCP keepalive) leaking PTY FDs.
-pingInterval = setInterval(() => {
+const pingInterval = setInterval(() => {
   for (const [ws, conn] of connections) {
     if (!conn.alive) {
       ws.terminate()
@@ -358,20 +349,18 @@ pingInterval = setInterval(() => {
 }, WS_PING_INTERVAL_MS)
 pingInterval.unref()
 
-/** Close + clean up every non-persistent tmux attach. Never touches shell sessions. */
-function drainNonPersistentAttaches(): void {
-  let drained = 0
-  for (const [ws, conn] of connections) {
-    if (conn.attached.persistent) continue
+/** Close + clean up every tmux attach. The tmux sessions keep running. */
+function drainAttaches(): void {
+  const drained = connections.size
+  for (const ws of connections.keys()) {
     try { ws.close(4002, 'pty_capacity') } catch { /* noop */ }
     cleanupConnection(ws)
-    drained += 1
   }
-  if (drained > 0) console.warn(`[pty] drained ${drained} non-persistent attach(es)`)
+  if (drained > 0) console.warn(`[pty] drained ${drained} attach(es)`)
 }
 
-sweepInterval = setInterval(() => {
-  void sweep({ onDrain: drainNonPersistentAttaches })
+const sweepInterval = setInterval(() => {
+  void sweep({ onDrain: drainAttaches })
 }, PTY_SWEEP_INTERVAL_MS)
 sweepInterval.unref()
 
@@ -423,9 +412,9 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
   // The client can send from the moment the socket opens. Nothing is read until the
   // handlers below are there, else that input is lost.
   ws.pause()
-  let attached: AttachedSession
+  let proc: IPty
   try {
-    attached = await attachSession(sessionName, cols, rows)
+    proc = await attachSession(sessionName, cols, rows)
   } catch (err) {
     ws.resume()
     if (err instanceof PtyCapacityError) {
@@ -441,11 +430,10 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
   // The client can disconnect while the attach is in flight; without this the
   // PTY would be orphaned, since no 'close' handler is registered yet.
   if (ws.readyState !== WebSocket.OPEN) {
-    releaseSession(sessionName, attached)
+    releaseSession(proc)
     return
   }
 
-  const { proc } = attached
   const oscResponder = new TerminalOscColorResponder(
     shouldAnswerTerminalOscColor(sessionName),
     initialPalette,
@@ -471,29 +459,17 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
 
   const conn: TerminalConnection = {
     sessionName,
-    attached,
+    proc,
     dataSub,
     exitSub,
     alive: true,
-    cleaned: false,
   }
   connections.set(ws, conn)
   ws.on('pong', () => { conn.alive = true })
   console.log(`[ws] terminal attached: ${sessionName} (pid=${proc.pid})`)
 
-  // Reset terminal modes that buffer replay may have restored from a prior
-  // TUI session (e.g. mouse tracking, hidden cursor from Claude Code).
-  // Sent unconditionally — even empty buffers may follow a session where
-  // the PTY state still has cursor hidden.
-  if (attached.persistent && ws.readyState === WebSocket.OPEN) {
-    ws.send('\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?25h')
-  }
-
   ws.on('message', (raw) => {
-    const entry = connections.get(ws)
-    if (!entry) return
-    const { proc } = entry.attached
-
+    if (!connections.has(ws)) return
     const str = raw.toString()
     if (str[0] === '{') {
       try {
@@ -509,7 +485,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
         }
         if (msg.type === 'input') {
           // A paste goes through tmux and is slower than a key: keys behind it wait.
-          if (pasteChains.has(sessionName)) queuePaste(sessionName, async () => { if (!entry.cleaned) proc.write(msg.data) })
+          if (pasteChains.has(sessionName)) queuePaste(sessionName, async () => { if (connections.has(ws)) proc.write(msg.data) })
           else proc.write(msg.data)
           return
         }
@@ -575,8 +551,8 @@ function cleanupTerminalResources(): void {
   cleanedUp = true
   voiceBridge.close()
   voiceWss.close()
-  if (pingInterval) clearInterval(pingInterval)
-  if (sweepInterval) clearInterval(sweepInterval)
+  clearInterval(pingInterval)
+  clearInterval(sweepInterval)
   stopSessionReconciler()
   stopAttentionEngine()
   stopProjectWatchers()

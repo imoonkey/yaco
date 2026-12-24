@@ -47,11 +47,6 @@ interface ShellSession {
 
 type TmuxSessionState = 'live' | 'missing' | 'unknown'
 
-export interface AttachedSession {
-  persistent: boolean
-  proc: IPty
-}
-
 let onSessionChange: (() => void) | null = null
 
 /** Register a callback invoked on shell session start, close, or process exit */
@@ -371,10 +366,6 @@ export async function listShellSessions(): Promise<ShellSessionSummary[]> {
   }))
 }
 
-export async function getShellSessionCount(): Promise<number> {
-  return (await listShellSessions()).length
-}
-
 export async function startShellSession(cwd: string, project: string, requestedName?: string): Promise<string> {
   const name = requestedName?.trim() || await nextShellSessionName()
   validateSessionName(name)
@@ -457,7 +448,7 @@ export async function reconcileShellSessionExit(name: string): Promise<boolean> 
 }
 
 /** Spawn a PTY attached to a tmux session. */
-export async function attachSession(sessionName: string, cols: number, rows: number): Promise<AttachedSession> {
+export async function attachSession(sessionName: string, cols: number, rows: number): Promise<IPty> {
   validateSessionName(sessionName)
   assertCanSpawn()
   await pushClipboardEnvToTmux()
@@ -503,22 +494,13 @@ export async function attachSession(sessionName: string, cols: number, rows: num
     console.warn(`[terminal] failed to resize window / restore sizing policy for ${sessionName}:`, e)
   })
 
-  return {
-    persistent: false,
-    proc,
-  }
+  return proc
 }
 
-export function releaseSession(sessionName: string, attached: AttachedSession): void {
-  validateSessionName(sessionName)
-
-  if (attached.persistent) {
-    return
-  }
-
+export function releaseSession(proc: IPty): void {
   // SIGHUP before destroy — faster child termination. node-pty's destroy()
   // queues SIGHUP behind its socket-close event, which on macOS occasionally
   // lags. Sending it directly shortens the window.
-  try { attached.proc.kill('SIGHUP') } catch { /* already dead */ }
-  ;(attached.proc as IPty & { destroy(): void }).destroy() // node-pty has it, its types do not.
+  try { proc.kill('SIGHUP') } catch { /* already dead */ }
+  ;(proc as IPty & { destroy(): void }).destroy() // node-pty has it, its types do not.
 }

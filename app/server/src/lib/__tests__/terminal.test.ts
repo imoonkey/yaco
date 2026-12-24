@@ -195,10 +195,7 @@ describe('attachSession', () => {
       rows: 40,
       name: 'xterm-256color',
     }))
-    expect(attached).toEqual({
-      persistent: false,
-      proc,
-    })
+    expect(attached).toBe(proc)
   })
 
   it('returns without waiting for the post-spawn resize round trip', async () => {
@@ -213,7 +210,7 @@ describe('attachSession', () => {
     // Would time out if attachSession awaited the resize: the browser is waiting
     // for tmux's attach repaint, which must not queue behind a subprocess.
     const attached = await attachSession('worker', 120, 40)
-    expect(attached.proc).toBe(proc)
+    expect(attached).toBe(proc)
 
     // Resize + the window-size policy restore ride ONE tmux client: a second
     // invocation would put another ~30ms subprocess (and another ordering surface)
@@ -296,12 +293,9 @@ describe('attachSession', () => {
       rows: 24,
       name: 'xterm-256color',
     }))
-    expect(attached).toEqual({
-      persistent: false,
-      proc,
-    })
+    expect(attached).toBe(proc)
 
-    releaseSession(shellName, attached)
+    releaseSession(attached)
 
     expect(proc.destroy).toHaveBeenCalled()
     expect(aliveTmuxSessions.has(shellName)).toBe(true)
@@ -460,11 +454,11 @@ describe('attachSession', () => {
     expect(await startShellSession('/tmp/project', 'workflow')).toBe('shell-2')
   })
 
-  it('destroys non-persistent tmux attach processes on release', async () => {
+  it('destroys tmux attach processes on release', async () => {
     const proc = createPty()
     spawnMock.mockReturnValue(proc)
     const attached = await attachSession('worker', 80, 24)
-    releaseSession('worker', attached)
+    releaseSession(attached)
 
     expect(proc.destroy).toHaveBeenCalled()
   })
