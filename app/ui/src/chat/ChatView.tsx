@@ -49,7 +49,7 @@ export interface ChatViewProps {
 
 export function ChatView({ session, isMobile, visible, focused, passive, voice, files }: ChatViewProps) {
   const { name, status } = session
-  const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, unsureAnswer } = useChatSession(name)
+  const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, unsureAnswer, endRequests } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
   const [wantAll, setWantAll] = useState(false)
@@ -92,6 +92,13 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const sending = sent.some(m => m.state === 'sending')
 
   const listRef = useRef<MessageListHandle>(null)
+  const seenEndRequests = useRef(endRequests)
+  useEffect(() => {
+    if (seenEndRequests.current === endRequests) return
+    seenEndRequests.current = endRequests
+    // After the effect: the jump draws the list at once.
+    queueMicrotask(() => listRef.current?.jumpToEnd())
+  }, [endRequests])
   /** Send the draft, or the `answer` to a question: its button stays when that fails. */
   const send = async (answer?: string) => {
     if (!page || sending || stopping) return

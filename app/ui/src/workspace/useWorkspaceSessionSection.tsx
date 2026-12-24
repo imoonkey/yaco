@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, useEffect, useMemo, type ReactNode } from 'react'
 import { History, Radio, Search } from 'lucide-react'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProviderIcon } from '../components/SessionIcons'
 import { getProviderUi, startableProviders } from '../lib/providerUi'
 import { SessionItem } from './WorkspaceSessionList'
@@ -37,6 +38,7 @@ interface UseWorkspaceSessionSectionOpts {
   /** Session bound to the FOCUSED terminal → that row gets the focused tier. */
   focusedSession: string
   isMobile: boolean
+  isTouch: boolean
   history: { data: HistorySession[] | null; loading: boolean; refresh: () => Promise<void> }
   projectPath: string
   projectName: string
@@ -65,12 +67,14 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
   sessionsBody: ReactNode
 } {
   const {
-    sessionsMgr, shownSessions, focusedSession, isMobile, history,
+    sessionsMgr, shownSessions, focusedSession, isMobile, isTouch, history,
     clickSession, openBeside, refreshSessions,
   } = opts
 
   const [sessionTab, setSessionTab] = useState<'live' | 'history'>('live')
   const [resumingId, setResumingId] = useState<string | null>(null)
+  /** The session of the open confirmation. A touch hits the small button by accident. */
+  const [killing, setKilling] = useState<string | null>(null)
   const [draggedSession, setDraggedSession] = useState<string | null>(null)
   const [cmdCtrlHeld, setCmdCtrlHeld] = useState(false)
   const [sessionSearchOpen, setSessionSearchOpen] = useState(false)
@@ -252,7 +256,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         yourTurn={sessionsMgr.isSessionReady(s.name)}
         shortcutIndex={shortcutIndex}
         searchMatch={liveSearchMatches.get(s.name)}
-        onKill={() => { void sessionsMgr.killSession(s.name) }}
+        onKill={() => { if (isTouch) setKilling(s.name); else void sessionsMgr.killSession(s.name) }}
         onClick={() => clickSession(s.name)}
         onOpenBeside={isMobile ? undefined : () => openBeside(s.name)}
         onPin={() => sessionsMgr.togglePin(s.name)}
@@ -301,6 +305,16 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
   const liveSessionsBody = (
     <>
       {liveSessionChildren}
+      {killing !== null && (
+        <ConfirmDialog
+          title="Kill the session?"
+          description={killing}
+          confirmLabel="Kill"
+          danger
+          onConfirm={() => { void sessionsMgr.killSession(killing) }}
+          onClose={() => setKilling(null)}
+        />
+      )}
     </>
   )
 

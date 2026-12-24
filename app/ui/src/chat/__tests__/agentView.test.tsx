@@ -6,7 +6,7 @@ import { hasChat, setAgentView, useAgentView } from '../agentView'
 
 function stubViewport(width: number): void {
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query === '(max-width: 768px)' && width <= 768,
+    matches: query.startsWith('(max-width: 768px)') && width <= 768,
     addEventListener: () => {}, removeEventListener: () => {},
   }))
 }

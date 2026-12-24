@@ -56,7 +56,7 @@ export function SessionsPanel() {
   // (design §P3: sessions decouple from the worktree; effectivePath scopes only
   // the file/git views). `path` is the project root; `effectivePath` is unused here.
   const { name: projectName, path: projectPath } = env.project
-  const { isMobile } = env.viewport
+  const { isMobile, isTouch } = env.viewport
 
   // Consume the provider-owned, ALWAYS-ON history (it survives section collapse +
   // dock hide, and the provider refreshes it after a session kill/rename via the
@@ -102,6 +102,7 @@ export function SessionsPanel() {
     shownSessions,
     focusedSession: selection.activeSession,
     isMobile,
+    isTouch,
     history,
     projectPath,
     projectName,

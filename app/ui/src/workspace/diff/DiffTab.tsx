@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import { GitCompare, ChevronLeft, ChevronRight, ChevronsUpDown, GitBranch } from 'lucide-react'
 
 import type { ParsedFileDiff, DiffRow, DiffSegment } from '../../lib/parseDiff'
@@ -667,22 +667,52 @@ function DiffToolbar({
 
 // --- Main DiffTab component ---
 
+interface DiffPlace { raw: string | null; scrollTop: number; hunk: number; contexts: Set<string> }
+/** Where the user left each diff. The pane of a phone, and a tab behind another, are not
+ *  mounted. */
+const places = new Map<string, DiffPlace>()
+const KEPT_PLACES = 20
+
+function setPlace(key: string, place: DiffPlace): void {
+  places.delete(key)
+  places.set(key, place) // The newest is the last.
+  if (places.size > KEPT_PLACES) places.delete(places.keys().next().value!)
+}
+
 export function DiffTab({
+  placeKey,
+  raw,
   parsed,
   isMobile,
   compareContext,
 }: {
+  /** Names the diff, over all projects and worktrees. Key the component by it. */
+  placeKey: string
+  /** The text of the diff: the place in another text says nothing. */
+  raw: string | null
   parsed: ParsedFileDiff
   isMobile: boolean
   compareContext?: CompareContext
 }) {
   const [viewMode, setViewMode] = useState<ViewMode>(loadViewMode)
-  const [activeHunkIndex, setActiveHunkIndex] = useState(0)
-  const [expandedContexts, setExpandedContexts] = useState<Set<string>>(new Set())
+  const [kept] = useState(() => {
+    const place = places.get(placeKey)
+    return place?.raw === raw ? place : undefined
+  })
+  const [activeHunkIndex, setActiveHunkIndex] = useState(kept?.hunk ?? 0)
+  const [expandedContexts, setExpandedContexts] = useState<Set<string>>(kept?.contexts ?? new Set())
   const [tokenize, setTokenize] = useState<LineTokenizer | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const hunkRefs = useRef<Map<number, HTMLDivElement>>(new Map())
+
+  useLayoutEffect(() => {
+    if (kept && scrollRef.current) scrollRef.current.scrollTop = kept.scrollTop
+  }, [kept])
+  const keepPlace = useCallback(() => {
+    if (scrollRef.current) setPlace(placeKey, { raw, scrollTop: scrollRef.current.scrollTop, hunk: activeHunkIndex, contexts: expandedContexts })
+  }, [placeKey, raw, activeHunkIndex, expandedContexts])
+  useEffect(keepPlace, [keepPlace])
 
   // Resolve a syntax-highlight tokenizer for this file; null until loaded or for
   // unsupported languages, in which case rows render as plain text. The reset to
@@ -830,6 +860,8 @@ export function DiffTab({
       />
       <div
         ref={scrollRef}
+        data-testid="diff-scroller"
+        onScroll={keepPlace}
         style={{
           flex: 1,
           overflow: 'auto',
