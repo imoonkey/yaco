@@ -1,13 +1,11 @@
 // Unit tests for the panel layout commands (T4b) — the layout-mutation surface
-// on the model: collapse, resize, dock/activity toggle, activate-tab, move,
-// split, reset. Each command is a pure layout → layout transform that ends in a
+// on the model: collapse, resize, dock/activity toggle, move, reset. Each command is a pure layout → layout transform that ends in a
 // re-normalized desktop tree, so tests assert both the intended edit and that
 // the tree invariants (single-occurrence, one grow child, min clamp, idempotency)
 // survive the edit.
 import { describe, it, expect, vi } from 'vitest'
 import {
   DEFAULT_MIN_SIZE,
-  DEFAULT_SPLIT_BASIS,
   defaultWorkspacePanelLayout,
   defaultPanelState,
   normalizeLayout,
@@ -21,8 +19,7 @@ import {
   setDockVisible,
   setActivityVisible,
   setActiveDock,
-  movePanel,
-  splitPanel,
+  moveLeaf,
   resetLayout,
   leafPanelsInOrder,
 } from '../panelLayoutModel'
@@ -378,133 +375,6 @@ describe('setActiveDock', () => {
   })
 })
 
-// --- splitPanel -------------------------------------------------------------
-
-describe('splitPanel', () => {
-  it('places a panel beside a leaf target on the given side, target keeps growing', () => {
-    // Split projects beside sessions, on its left → new row split [projects, sessions].
-    const next = splitPanel(base(), 'sessions', 'projects', 'left')
-    const split = findSplit(next.desktop, 'split:projects')
-    expect(split.axis).toBe('row')
-    expect(split.children.map((c) => panelsOf(c.node)[0])).toEqual(['projects', 'sessions'])
-    expect(split.children[0].basis).toBe(DEFAULT_SPLIT_BASIS.row) // inserted panel fixed
-    expect(split.children[0].grow).toBeUndefined()
-    expect(split.children[1].grow).toBe(true) // target absorbs slack
-    expectAllPanelsOnce(next.desktop)
-  })
-
-  it('orders the inserted panel after the target for right/below sides', () => {
-    const right = splitPanel(base(), 'sessions', 'projects', 'right')
-    expect(findSplit(right.desktop, 'split:projects').children.map((c) => panelsOf(c.node)[0]))
-      .toEqual(['sessions', 'projects'])
-
-    const below = splitPanel(base(), 'sessions', 'projects', 'below')
-    const split = findSplit(below.desktop, 'split:projects')
-    expect(split.axis).toBe('col')
-    expect(split.children.map((c) => panelsOf(c.node)[0])).toEqual(['sessions', 'projects'])
-  })
-
-  it('detaches the panel from its old home (no duplicate; empty parent collapses)', () => {
-    // projects leaves the dock; the dock split keeps files + changes.
-    const next = splitPanel(base(), 'sessions', 'projects', 'left')
-    expectAllPanelsOnce(next.desktop)
-    const dock = findSplit(next.desktop, 'dock')
-    expect(dock.children.map((c) => panelsOf(c.node)[0])).toEqual(['files', 'changes'])
-  })
-
-  it('collapses a two-child split to a leaf when one child is detached away', () => {
-    // Build a two-child split (projects beside sessions in the right column), then
-    // detach sessions away → the single-child split collapses and projects carries
-    // the slot as a bare leaf.
-    const twoChild = splitPanel(base(), 'sessions', 'projects', 'left')
-    expect(findSplit(twoChild.desktop, 'split:projects').children).toHaveLength(2)
-    const next = splitPanel(twoChild, 'files', 'sessions', 'above')
-    expect(() => findSplit(next.desktop, 'split:projects')).toThrow()
-    const activitySlot = asSplit(next.desktop).children[asSplit(next.desktop).children.length - 1]
-    expect(panelsOf(activitySlot.node)).toEqual(['projects'])
-    expect(activitySlot.basis).toBe(280) // outer slot size preserved
-    expectAllPanelsOnce(next.desktop)
-  })
-
-  it('is a no-op when target is not a standalone leaf (it lives in a tabs node)', () => {
-    expect(splitPanel(base(), 'editor', 'sessions', 'left')).toEqual(base())
-  })
-
-  it('is a no-op when panel === target', () => {
-    expect(splitPanel(base(), 'files', 'files', 'left')).toEqual(base())
-  })
-
-  it('produces an already-normalized (idempotent) result', () => {
-    const next = splitPanel(base(), 'sessions', 'projects', 'left')
-    expect(normalizeLayout(next)).toEqual(next)
-  })
-
-  it('carries the moved leaf collapsed flag to its new slot', () => {
-    const collapsed = collapsePanel(base(), 'sessions', true)
-    const moved = splitPanel(collapsed, 'projects', 'sessions', 'left')
-    const leafNode = asLeaf(findChild(moved.desktop, 'sessions').child.node)
-    expect(leafNode.collapsed).toBe(true) // state travels, not reset
-    expect(leafNode.id).toBe('sessions')
-    expectAllPanelsOnce(moved.desktop)
-  })
-
-  it('preserves a custom stable leaf id across the move', () => {
-    const custom = normalizeLayout({
-      desktop: {
-        kind: 'split', id: 'root', axis: 'row',
-        children: [
-          { node: { kind: 'leaf', id: 'files', panel: 'files' } },
-          { grow: true, node: { kind: 'tabs', id: 'group:1', tabs: [], activeTab: '' } },
-          { basis: 420, node: { kind: 'leaf', id: 'sess-custom', panel: 'sessions', collapsed: true } },
-        ],
-      },
-    })
-    const moved = splitPanel(custom, 'files', 'sessions', 'left')
-    const leafNode = asLeaf(findChild(moved.desktop, 'sessions').child.node)
-    expect(leafNode.id).toBe('sess-custom') // stable id, not regenerated to "sessions"
-    expect(leafNode.collapsed).toBe(true)
-  })
-})
-
-// --- movePanel --------------------------------------------------------------
-
-describe('movePanel', () => {
-  it('delegates a split placement to splitPanel', () => {
-    expect(movePanel(base(), 'projects', { kind: 'split', target: 'sessions', side: 'left' }))
-      .toEqual(splitPanel(base(), 'sessions', 'projects', 'left'))
-  })
-
-  it('is a no-op for a tabs placement (dock panels never live in a working group)', () => {
-    expect(movePanel(base(), 'changes', { kind: 'tabs', tabsId: 'group:1' })).toEqual(base())
-    expect(movePanel(base(), 'changes', { kind: 'tabs', tabsId: 'ghost' })).toEqual(base())
-  })
-
-  it('returns sessions to its default home, regrafting the right activity column', () => {
-    // Move sessions into the dock (beside projects), then reset to default → it
-    // regrafts as the standalone last root child (the renderer landmarks that
-    // position "Activity panel"), restoring the canonical default tree.
-    const moved = movePanel(base(), 'sessions', { kind: 'split', target: 'projects', side: 'above' })
-    const movedRoot = asSplit(moved.desktop)
-    expect(panelsOf(movedRoot.children[movedRoot.children.length - 1].node)).not.toContain('sessions')
-
-    const restored = movePanel(moved, 'sessions', { kind: 'default' })
-    expect(restored.desktop).toEqual(defaultWorkspacePanelLayout().desktop)
-    expectAllPanelsOnce(restored.desktop)
-    expect(normalizeLayout(restored)).toEqual(restored)
-  })
-
-  it('uses a generic split id (not the canonical column id) when that column still exists', () => {
-    // dock still holds files+changes, so returning projects to default must NOT
-    // mint a second 'dock' node (id collision) — it falls back to a generic split.
-    const moved = movePanel(base(), 'projects', { kind: 'split', target: 'sessions', side: 'below' })
-    expect(tryFindSplit(moved.desktop, 'dock')).not.toBeNull() // dock survives (files+changes)
-    const restored = movePanel(moved, 'projects', { kind: 'default' })
-    expect(tryFindChild(restored.desktop, 'projects')?.parent.id).not.toBe('activity')
-    expectAllPanelsOnce(restored.desktop)
-    expect(normalizeLayout(restored)).toEqual(restored)
-  })
-})
-
 // --- resetLayout ------------------------------------------------------------
 
 describe('resetLayout', () => {
@@ -522,7 +392,7 @@ describe('resetLayout', () => {
       },
     })
     // also mutate the tree so reset is observable
-    const messy = splitPanel(dirty, 'sessions', 'projects', 'left')
+    const messy = moveLeaf(dirty, 'projects', { targetId: 'sessions', side: 'left' })
 
     const reset = resetLayout(messy)
     expect(reset.desktop).toEqual(defaultWorkspacePanelLayout().desktop)
@@ -556,7 +426,7 @@ describe('leafPanelsInOrder', () => {
 
   it('reflects a relocation: a moved panel lists in its new position', () => {
     // Move sessions above projects (into the dock) → it leads the order.
-    const moved = splitPanel(base(), 'projects', 'sessions', 'above')
+    const moved = moveLeaf(base(), 'sessions', { targetId: 'projects', side: 'above' })
     expect(leafPanelsInOrder(moved.desktop)).toEqual(
       ['sessions', 'projects', 'files', 'changes'],
     )
@@ -634,15 +504,15 @@ describe('command outputs stay normalized + single-occurrence', () => {
     layout = collapsePanel(layout, 'files', true)
     layout = resizeSplitChild(layout, 'root', 'sessions', 500)
     layout = toggleDock(layout)
-    layout = splitPanel(layout, 'sessions', 'changes', 'below')
-    layout = movePanel(layout, 'projects', { kind: 'split', target: 'sessions', side: 'above' })
+    layout = moveLeaf(layout, 'changes', { targetId: 'sessions', side: 'below' })
+    layout = moveLeaf(layout, 'projects', { targetId: 'sessions', side: 'above' })
 
     expectAllPanelsOnce(layout.desktop)
     expect(normalizeLayout(layout)).toEqual(layout)
   })
 
   it('defaultPanelState is untouched by structural commands', () => {
-    const next = splitPanel(base(), 'sessions', 'projects', 'left')
+    const next = moveLeaf(base(), 'projects', { targetId: 'sessions', side: 'left' })
     expect(next.panelState).toEqual(defaultPanelState())
   })
 })

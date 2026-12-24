@@ -155,11 +155,6 @@ export type PanelId =
 
 export type SplitSide = 'left' | 'right' | 'above' | 'below'
 
-export type PanelPlacement =
-  | { kind: 'split'; target: PanelId; side: SplitSide }
-  | { kind: 'tabs'; tabsId: string; index?: number }
-  | { kind: 'default' }
-
 /** Raw layout/tab/session mutators from `useWorkspaceState`, threaded so the
  *  phase-1 renderer (and the keyboard/nav consumers) drive the unchanged
  *  `WorkspaceLayout` + child components with identical semantics. Phase-3 panels
@@ -211,9 +206,7 @@ export type WorkspaceCommands = {
   deletePath: (path: string, worktree: string | null) => void
 
   // Multi-instance structural commands (design: §C table)
-  splitEditor: (sourceId: string, side: SplitSide) => void
   openToSide: (path: string, side?: SplitSide) => void
-  splitTerminal: (sourceId: string | null, side: SplitSide) => void
   closePane: (id: string, passive?: boolean) => void
   focusPane: (kind: FocusTarget, instanceId: string) => void
   movePane: (id: string, placement: PanePlacement) => void
@@ -270,9 +263,6 @@ export type WorkspaceCommands = {
   resizeSplitChild: (splitId: string, childId: string, basis: number, options?: ResizeSplitOptions) => void
   toggleDock: () => void
   toggleActivity: () => void
-  activateTabsPanel: (tabsId: string, panel: PanelId) => void
-  movePanel: (panel: PanelId, placement: PanelPlacement) => void
-  splitPanel: (target: PanelId, panel: PanelId, side: SplitSide) => void
   resetLayout: () => void
   /** Patch the PER-TAB md/html view (previewMode/splitDirection/splitSize) of the
    *  editor tab `instanceId`. A default value clears its field (normalized away). */

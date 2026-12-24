@@ -28,8 +28,6 @@ import {
   groupOf,
   regionsOf,
   setActiveDock as modelSetActiveDock,
-  movePanel as modelMovePanel,
-  splitPanel as modelSplitPanel,
   resetLayout as modelResetLayout,
   relayoutToViewport as modelRelayoutToViewport,
 } from './panelLayoutModel'
@@ -47,7 +45,7 @@ import {
   type WorkspaceCommands, type WorkspaceControllers, type WorkspaceRawActions,
   type WorkspaceControllerRegistry, type FileRevealIntent, type WorkspacePanelResources,
   type FocusTarget, type JumpRequest, type PanelId,
-  type PanelPlacement, type SplitSide,
+  type SplitSide,
 } from './context'
 import type { ResizeSplitOptions } from './panelLayoutModel'
 
@@ -319,14 +317,6 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     if (latestRef.current.isMobile) setMobilePane('terminal')
     else updateLayout({ showRightPanel: true })
   }, [setMobilePane, updateLayout])
-
-  const splitEditor = useCallback((sourceId: string, side: SplitSide) => {
-    splitGroup(groupForInstance(sourceId), side)
-  }, [splitGroup, groupForInstance])
-
-  const splitTerminal = useCallback((sourceId: string | null, side: SplitSide) => {
-    splitGroup(sourceId ? groupForInstance(sourceId) : resolveTarget(), side)
-  }, [splitGroup, groupForInstance, resolveTarget])
 
   // clickSession: focus the terminal tab already showing the session — and PROMOTE
   // it to pinned if it was the group's preview (a session tab behaves like a file
@@ -746,14 +736,6 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const resizeSplitChild = useCallback((splitId: string, childId: string, basis: number, options?: ResizeSplitOptions) => {
     setPanelLayout((prev) => modelResizeSplitChild(prev, splitId, childId, basis, options))
   }, [setPanelLayout])
-  // Tasks is a dock leaf (no main-tabs panel switch) — the legacy command is inert.
-  const activateTabsPanel = useCallback((_tabsId: string, _panel: PanelId) => {}, [])
-  const movePanel = useCallback((panel: PanelId, placement: PanelPlacement) => {
-    setPanelLayout((prev) => modelMovePanel(prev, panel, placement))
-  }, [setPanelLayout])
-  const splitPanel = useCallback((target: PanelId, panel: PanelId, side: SplitSide) => {
-    setPanelLayout((prev) => modelSplitPanel(prev, target, panel, side))
-  }, [setPanelLayout])
   const resetLayout = useCallback(() => {
     setPanelLayout((prev) => modelResetLayout(prev))
   }, [setPanelLayout])
@@ -766,27 +748,27 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     saveFile, forceSave, acceptDisk,
     updateDraft: updateFileDraft, updateViewport: updateFileViewport,
     retargetPaths, deletePath,
-    splitEditor, openToSide, splitTerminal, closePane, focusPane, movePane, moveLeafToEdge,
+    openToSide, closePane, focusPane, movePane, moveLeafToEdge,
     splitGroup, reorderGroupTab, closeGroup, setActiveGroup, pinTab: pinFocusedTab,
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openBeside, detachSession,
     setSelectedFilePath, setExplorerFocusedPath, setFocusTarget,
     revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,
     toggleTasks, closeTasks,
-    collapsePanel, resizeSplitChild, toggleDock, toggleActivity, activateTabsPanel,
-    movePanel, splitPanel, resetLayout, setTabView, setAutocomplete, toggleSeparateKinds,
+    collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
+    resetLayout, setTabView, setAutocomplete, toggleSeparateKinds,
     actions: rawActions,
   }), [
     openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, closeTab, selectTab,
     saveFile, forceSave, acceptDisk, updateFileDraft, updateFileViewport, retargetPaths, deletePath,
-    splitEditor, openToSide, splitTerminal, closePane, focusPane, movePane, moveLeafToEdge,
+    openToSide, closePane, focusPane, movePane, moveLeafToEdge,
     splitGroup, reorderGroupTab, closeGroup, setActiveGroup, pinFocusedTab,
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openBeside, detachSession, setFocusTarget,
     revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,
     toggleTasks, closeTasks,
-    collapsePanel, resizeSplitChild, toggleDock, toggleActivity, activateTabsPanel,
-    movePanel, splitPanel, resetLayout, setTabView, setAutocomplete, toggleSeparateKinds, rawActions,
+    collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
+    resetLayout, setTabView, setAutocomplete, toggleSeparateKinds, rawActions,
   ])
 
   // --- Context values ---

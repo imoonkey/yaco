@@ -57,7 +57,7 @@ function renderTree(focusedPane: FocusedPane = { kind: 'editor', instanceId: 'ed
   } as unknown as WorkspaceLayoutContextValue
   const commands = {
     collapsePanel: vi.fn(), resizeSplitChild: vi.fn(),
-    selectTab: vi.fn(), closePane: vi.fn(), splitEditor: vi.fn(),
+    selectTab: vi.fn(), closePane: vi.fn(),
     actions: { filesRef: EMPTY_FILES_REF },
   } as unknown as WorkspaceCommands
   const selection = {
@@ -167,7 +167,7 @@ function renderColumned(withTasks = false): void {
   } as unknown as WorkspaceLayoutContextValue
   const commands = {
     collapsePanel: vi.fn(), resizeSplitChild: vi.fn(),
-    selectTab: vi.fn(), closePane: vi.fn(), splitEditor: vi.fn(),
+    selectTab: vi.fn(), closePane: vi.fn(),
     actions: { filesRef: EMPTY_FILES_REF },
   } as unknown as WorkspaceCommands
   const selection = {

@@ -415,7 +415,7 @@ Devs interact with three surfaces, all spec'd under [doc/main/app/ui/](../../mai
 
 - **Commands** (`workspace/context.ts` → `WorkspaceCommands`): target-resolving
   (`openFile`, `openDiff`, …, routed to the active group) and group ops
-  (`splitGroup`, `closeGroup`, `reorderGroupTab`, `splitEditor`/`splitTerminal`,
+  (`splitGroup`, `closeGroup`, `reorderGroupTab`,
   `closePane`, `focusPane`, `clickSession`, `openBeside`).
 - **Keyboard** (`workspace/useWorkspaceKeyboard.ts`): `Cmd+\` split the active group,
   `Cmd+K Cmd+\` orthogonal, `Cmd+Enter` open-to-side, `Cmd+W` closes the focused tab
