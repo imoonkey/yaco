@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveSendWaitOrigin, waitForAgentCompletion, type WaitOrigin } from "../../../src/commands/agent/output.ts";
 import { reconcileSession, resolveSession } from "../../../src/commands/agent/status.ts";
 import { runHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
+import { encodeCursorToken } from "../../../src/lib/core/agent/providers/output.ts";
 import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 import { encodeClaudeCwd } from "../../../src/lib/core/project/encode.ts";
 
@@ -128,5 +130,34 @@ describe("reconcile", () => {
     park(JOB);
     await reconcileSession("worker", probe);
     expect(readState("worker")?.sessionId).toBe(OLD);
+  });
+});
+
+describe("a wait", () => {
+  const OLD_ANSWER = answer("old", "2026-12-24T01:00:00.000Z");
+  const move = () => {
+    writeLog(JOB, OLD_ANSWER, answer("new", new Date(Date.now() + 1000).toISOString()));
+    writeState({ ...STATE, sessionId: JOB });
+  };
+  const wait = (origin: WaitOrigin, onPoll: (n: number) => void = () => {}) => {
+    let polls = 0;
+    return waitForAgentCompletion("worker", origin, { isAlive: () => true, timeoutMs: 1000, pollMs: 1, sleep: async () => onPoll(++polls) });
+  };
+
+  it("goes over to the new log, and takes no answer that was copied to it", async () => {
+    const { isOwn: _, ...origin } = await resolveSendWaitOrigin("worker") as Extract<WaitOrigin, { kind: "cursor" }>;
+    expect(await wait(origin, (n) => { if (n === 2) move(); })).toMatchObject({ outcome: "final", text: "new" });
+  });
+
+  it("of a send does the same when the prompt of that send moved the session", async () => {
+    const origin = await resolveSendWaitOrigin("worker");
+    move();
+    expect(await wait(origin)).toMatchObject({ outcome: "final", text: "new" });
+  });
+
+  it("of a user refuses the cursor of the old log", async () => {
+    const token = encodeCursorToken({ provider: "claude", sessionId: OLD, path: logOf(OLD) });
+    move();
+    await expect(wait({ kind: "cursor", token, offset: 0 })).rejects.toMatchObject({ code: "INVALID" });
   });
 });
