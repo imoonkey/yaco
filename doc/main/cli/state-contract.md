@@ -312,7 +312,7 @@ old log is known only at its first prompt. With a name in place of an id, `start
 
 ### `yaco agent answer`
 
-- `yaco agent answer <name> --stdin [--json]` answers the question or permission request that the terminal shows, by the id of its [prompt record](prompts.md). -> See: [prompts.md](prompts.md#answer)
+- `yaco agent answer <name> --stdin [--json]` answers the question or permission request that the terminal shows, by the id of its [prompt record](prompts.md). An agent answers only for its own child, by the rule of `send` above; the user answers each session, in a terminal and in the app. -> See: [prompts.md](prompts.md#answer)
 
 ### `yaco agent interrupt`
 

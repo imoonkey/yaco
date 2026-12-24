@@ -53,7 +53,7 @@ const question = (header: string, multiSelect = false): PromptQuestion => ({
 });
 
 const STATE: SessionState = {
-  handle: "worker", provider: "claude", sessionPath: "/tmp/answer", pid: 1, sessionId: "s",
+  handle: "worker", provider: "claude", sessionPath: "/tmp/answer", pid: 0, sessionId: "s",
   status: "processing", createdAt: "2026-12-23T00:00:00.000Z",
 };
 const TOOL = { claude: "AskUserQuestion", codex: "request_user_input" };
@@ -89,6 +89,8 @@ beforeEach(() => {
   delete process.env["YACO_AGENT_SESSIONS_DIR"];
   process.env["YACO_HOME"] = dir;
   m.loadMs = 0;
+  // The tests can run in the terminal of an agent.
+  for (const key of ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]) delete process.env[key];
 });
 afterEach(() => {
   process.env = { ...ENV };

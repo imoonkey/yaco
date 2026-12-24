@@ -30,7 +30,7 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => ({
 }));
 
 const STATE: SessionState = {
-  handle: "worker", provider: "claude", sessionPath: "/tmp/answer", pid: 1, sessionId: "s",
+  handle: "worker", provider: "claude", sessionPath: "/tmp/answer", pid: 0, sessionId: "s",
   status: "processing", createdAt: "2026-12-23T00:00:00.000Z",
 };
 const command = (text: string): PromptPermission => ({ kind: "command", command: text, description: `Run ${text}` });
@@ -66,6 +66,8 @@ beforeEach(() => {
   delete process.env["YACO_AGENT_SESSIONS_DIR"];
   process.env["YACO_HOME"] = dir;
   m.onSleep = () => {};
+  // The tests can run in the terminal of an agent.
+  for (const key of ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]) delete process.env[key];
 });
 afterEach(() => {
   process.env = { ...ENV };
@@ -372,4 +374,46 @@ it("a kind that Chat does not know is for Terminal", async () => {
 
 it.each([{ decision: "always" }, { decision: "allow", answers: [{ options: [0] }] }, { decision: true }, { decision: null }])("the request %j is refused", (request) => {
   expect(() => parseAnswerRequest(JSON.stringify({ id: "x", ...request }))).toThrow(expect.objectContaining({ code: "USAGE" }));
+});
+
+describe("who may answer", () => {
+  const PARENT_CREATED = "2026-12-22T00:00:00.000Z";
+  /** This process is in the agent `w-1` now. */
+  const callFrom = (createdAt = PARENT_CREATED) => writeState({ ...STATE, handle: "w-1", pid: process.pid, sessionId: "w-1", createdAt });
+  const childOf = (parentSession: string) => writeState({ ...readState("worker")!, parentSession, parentCreatedAt: PARENT_CREATED });
+  beforeEach(() => start("claude"));
+
+  it("its parent", async () => {
+    childOf("w-1");
+    callFrom();
+    await decide("allow");
+    expect(tui.keys).toEqual(["1"]);
+  });
+
+  it.each([
+    ["an agent that is not its parent", () => { childOf("w-2"); callFrom(); }],
+    ["an agent, when the user started the session", () => callFrom()],
+    ["a later agent with the name of its parent", () => { childOf("w-1"); callFrom("2026-12-24T00:00:00.000Z"); }],
+    ["an agent that no session holds", () => { process.env["CODEX_THREAD_ID"] = "not-a-session"; }],
+  ])("not %s", async (_who, arrange) => {
+    arrange();
+    for (const decision of ["allow", "deny"] as const) {
+      await expect(decide(decision)).rejects.toThrow("only its user or its parent can give one");
+    }
+    expect(tui.keys).toEqual([]);
+    expect(open()).toHaveLength(1);
+  });
+
+  it("the user in a terminal, also a child of an agent", async () => {
+    childOf("w-1");
+    await decide("allow");
+    expect(tui.keys).toEqual(["1"]);
+  });
+
+  it("the user in the app, also when an agent started the server", async () => {
+    callFrom();
+    Object.assign(process.env, { YACO_AGENT_SPAWNED_BY: "user:web", YACO_AGENT_HANDLE: "w-1", CLAUDE_CODE_SESSION_ID: "w-1" });
+    await decide("allow");
+    expect(tui.keys).toEqual(["1"]);
+  });
 });

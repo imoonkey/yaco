@@ -19,6 +19,7 @@ import { showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
 import { readState, withStateLock, writeState } from "../../lib/core/agent/session-state.ts";
 import { captureScreen, pasteText, sendRawKeys } from "../../lib/core/agent/tmux.ts";
+import { assertMayAnswer, sender } from "./send.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 
 export type AnswerRequest = PromptReply & { id: string };
@@ -95,7 +96,10 @@ function checkAnswers(questions: PromptQuestion[], answers: QuestionAnswer[]): v
 export async function answer(name: string, request: AnswerRequest): Promise<boolean> {
   validateName(name);
   const target = inputTarget(name);
+  const from = sender();
   return withSendLock(name, "yaco agent answer", () => {
+    const now = readState(name);
+    if (now) assertMayAnswer(from, now);
     const held = readResultsSync(name).find((result) => result.id === request.id);
     if (held) return repeat(held, request);
     new Answering(target, request).run();
