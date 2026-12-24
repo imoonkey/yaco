@@ -375,4 +375,4 @@ Persistence:
 
 Notes:
 - The workset filter is applied to the rendered set in `TaskGraphScreen` (tasks whose workset is disabled are dropped before `computeDisplayLayout`).
-- Selection clearing for hidden tasks lives in `TaskGraphScreen`: when a filter or a collapse removes the selection from `displayLayout.nodes`, or the task is gone from the graph, it calls `onSelectTask(null)`. An update of the tasks that hides the task keeps the selection.
+- Selection clearing for hidden tasks lives in `TaskGraphScreen`: when a filter or a collapse removes the selection from `displayLayout.nodes`, or the task is gone from the graph, it calls `onSelectTask(null)`. An update of the tasks that hides the task keeps the selection only while its panel is open.

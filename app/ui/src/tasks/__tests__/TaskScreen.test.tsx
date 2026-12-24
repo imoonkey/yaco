@@ -99,6 +99,16 @@ describe('keys', () => {
     expect(patches.map(p => [p.url.split('/').at(-1), p.body])).toEqual([['a-1', { priority: 'high' }]])
   })
 
+  it('an open menu leaves the keys to a dialog that opens above it', async () => {
+    await open()
+    fireEvent.doubleClick(row('a-1')!)
+    fireEvent.click(inPanel().getByText('Normal'))
+    screen.getByText('elsewhere').focus()
+    expect(press('ArrowDown')).toBe(true)
+    expect(press('Enter')).toBe(true)
+    expect(patches).toEqual([])
+  })
+
   it('Escape closes the panel also after a click on a check box', async () => {
     tasks['a-1']!.acceptCriteria = ['ships']
     await open()

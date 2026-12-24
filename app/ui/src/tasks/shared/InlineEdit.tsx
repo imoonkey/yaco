@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { isTaskScreenKey } from '../taskKeys'
 
 type InlineEditProps = {
   value: string
@@ -32,10 +33,11 @@ function DropdownPopover({ options, value, onSelect, onClose }: {
     return () => document.removeEventListener('mousedown', handler)
   }, [onClose])
 
-  // Keyboard. The open menu takes all keys but shortcuts, in the capture phase: none is for the graph below it.
+  // Keyboard. The open menu takes the keys of the task screen, in the capture phase: none is for
+  // the graph below it. A shortcut, or a key for a dialog that is above it, closes the menu.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (!isTaskScreenKey(e)) return onClose()
       e.stopPropagation()
       if (e.key === 'Escape' || e.key === 'Tab') onClose()
       else if (e.key === 'ArrowDown') setFocusedIdx(i => Math.min(i + 1, options.length - 1))
