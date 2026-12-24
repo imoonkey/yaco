@@ -214,8 +214,10 @@ describe("a fallback page that covers the whole gap", () => {
   it("starts at `after`, so the caller may append it", async () => {
     writeFileSync(log, user("a"));
     const { end } = await read();
-    appendFileSync(log, user("x".repeat(5 * MB)));
+    appendFileSync(log, noise(5 * MB));
     expect(await read({ after: end })).toMatchObject({ start: 0 });
+    writeFileSync(log, user("a") + user("x".repeat(5 * MB)));
+    expect(await read({ after: end })).toMatchObject({ start: end, items: [{ kind: "user" }] });
     writeFileSync(log, user("x".repeat(5 * MB)));
     expect(await read({ after: 0 })).toMatchObject({ start: 0, items: [{ kind: "user" }] });
   });
@@ -246,6 +248,22 @@ describe("large pages", () => {
     expect(large.items).toHaveLength(1000);
     expect([large.end, rest.end, rest.start]).toEqual([start, large.start, 0]);
     expect(texts([...rest.items, ...large.items])).toEqual(Array.from({ length: 1440 }, (_, n) => `m${n}`));
+  });
+
+  it.each([true, undefined] as const)("end at 4 MB of text, between two records, also with one that is larger (large: %s)", async (large) => {
+    // Six bytes of JSON for each character: what counts is what is sent.
+    const lines = Array.from({ length: 50 }, (_, n) => user(`${n} ${n === 30 ? "x".repeat(5 * MB) : "\u0001".repeat(50_000)}`));
+    writeFileSync(log, lines.join(""));
+    const pages: ChatPage[] = [];
+    for (let before = statSync(log).size; before > 0; before = pages[0]!.start) {
+      pages.unshift(await read({ before, large }));
+      expect(pages[0]!.items.length).toBeGreaterThan(0);
+      expect(pages[0]!.end).toBe(before);
+    }
+    const records = pages.map(({ items }) => items.map((item) => JSON.stringify(item).length));
+    // Without its oldest record, no page has reached the limit.
+    for (const [, ...rest] of records) expect(rest.reduce((sum, size) => sum + size, 0)).toBeLessThan(4 * MB);
+    expect(texts(pages.flatMap(({ items }) => items)).map((text) => Number.parseInt(text, 10))).toEqual(lines.map((_, n) => n));
   });
 
   it("go on over 8 MB without items", async () => {

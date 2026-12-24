@@ -101,6 +101,7 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
   const jumpToEnd = () => {
     flushSync(() => setFrozen(null))
     scrollerRef.current!.scrollTop = 0
+    nav.reset()
   }
 
   const goNext = () => {

@@ -80,6 +80,9 @@ const SPACE = 0x20;
 const CHUNK_BYTES = 256 * 1024;
 /** Where a backward scan stops. */
 interface ScanLimits { items: number; bytes: number }
+/** A page ends with the record that brings its items to this many characters of JSON: the
+ *  caller writes them in one go. */
+const PAGE_TEXT = 4 * 1024 * 1024;
 /** Records read at first to find what a page depends on. */
 const FIRST_LOOK = 8;
 const SCAN_BYTES = 8 * 1024 * 1024;
@@ -191,6 +194,7 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
   const records: LogRecord[] = [];
   const older: LogRecord[] = [];
   let itemCount = 0;
+  let textSize = 0;
   let context: SessionContext = {};
   /** A mode whose record has no time: it came after the next older record that has one. */
   let mode: SessionContext["mode"];
@@ -200,6 +204,7 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
     for (const record of parse(bytes, offset)) {
       (pageStart === null ? records : older).push(record);
       itemCount += record.contents.length;
+      if (pageStart === null && record.contents.length > 0) textSize += JSON.stringify(record.contents).length;
       const { mode: named, ...rest } = record.context;
       context = { ...rest, ...context };
       if (mode === undefined) mode = named; // Null is a mode too.
@@ -209,7 +214,7 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
         else if (mode !== undefined) context.mode = mode;
       }
     }
-    if (itemCount >= limits.items) pageStart ??= offset;
+    if (itemCount >= limits.items || textSize >= PAGE_TEXT) pageStart ??= offset;
     return pageStart !== null && (!findContext || isComplete(context));
   }, { budget: limits.bytes });
   return { records, start: pageStart ?? start, end, context, older: { records: older, start } };
