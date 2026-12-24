@@ -155,7 +155,11 @@ the message read reaches `output.ts` for provider log paths. The tailer is now
   its cursor, page and items. It also reads the Claude settings, for the size of the
   context window. The record parsers (`providers/transcript-items.ts`)
   stay module exports. The read pages by byte offset, so its cost follows the page
-  and not the log: at most 8 MB scanned, or one larger record. It has no subprocess
+  and not the log: at most 8 MB scanned, or one larger record, for the page and the look
+  for the model and the tokens together. What an item depends on is looked for up to 8 MB
+  before that item. A record that the first scan left unfinished at its limit is read
+  again there, so up to 8 MB can be read twice (13 ms more, measured with a record of
+  13 MB). It has no subprocess
   route to compare with, so its bound is stated directly. `test/bench/transcript-bench.ts`,
   worst of 20 warm samples unless noted:
 

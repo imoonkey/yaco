@@ -4,7 +4,8 @@
  *  never costs more than the bytes it covers plus one record: the tail and the
  *  older pages scan backward in chunks, a poll reads what was appended. Both also
  *  read the few records before the page that its items depend on, about 8 MB at most
- *  (`transcript-context.ts`).
+ *  (`transcript-context.ts`). The newest page looks behind its items for the model and the
+ *  tokens too, in the same scan and its budget (`session-context.ts`).
  *  Both ends of a page are line boundaries, which makes pages join exactly and
  *  makes an item's `key` (its record's offset) the same in every read.
  *
