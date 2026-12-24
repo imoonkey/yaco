@@ -36,6 +36,8 @@ function contextTokens(used: number, window: number | null, base = 0): ContextTo
   return { used, window, left: Math.max(0, left) };
 }
 
+const isCount = (n: Json): n is number => Number.isSafeInteger(n) && n >= 0;
+
 function modelOf(model: Json, effort: Json): Pick<SessionContext, "model" | "effort"> {
   return typeof model === "string" ? { model, effort: typeof effort === "string" ? effort : null } : {};
 }
@@ -52,7 +54,7 @@ async function claudeWindow(model: string): Promise<number | null> {
   try {
     const settings: Json = JSON.parse(await readFile(join(userHome(), ".claude", "settings.json"), "utf-8"));
     const window = settings.modelSettings?.[model]?.autoCompactWindow ?? settings.autoCompactWindow;
-    return Number.isInteger(window) && window >= CLAUDE_MIN_WINDOW ? window : null;
+    return isCount(window) && window >= CLAUDE_MIN_WINDOW ? window : null;
   } catch {
     return null; // No settings, or none that can be read: the window is not known.
   }
@@ -73,7 +75,7 @@ export function claudeContext(e: Json): SessionContext {
   const { model, usage } = e.message ?? {};
   if (e.type !== "assistant" || typeof model !== "string" || model === "<synthetic>") return {};
   const used = [usage?.input_tokens, usage?.cache_creation_input_tokens, usage?.cache_read_input_tokens]
-    .reduce((sum: number, n: Json) => sum + (typeof n === "number" ? n : 0), 0);
+    .reduce((sum: number, n: Json) => sum + (isCount(n) ? n : 0), 0);
   if (used === 0) return {};
   return { ...modelOf(model.replace(/-\d{8}$/, ""), e.effort), tokens: contextTokens(used, null) };
 }
@@ -95,12 +97,14 @@ export async function resolveClaudeContext(context: SessionContext): Promise<Ses
  *  that a new session has 100% left (`BASELINE_TOKENS` in codex-rs). */
 const CODEX_BASE_TOKENS = 12_000;
 
-/** After a compact, Codex logs a `token_count` with the new number at once. */
+/** A `token_count` with the new number follows a `compacted` record. The item
+ *  `ContextCompaction` comes after both, so it says nothing here. */
 export function codexContext(e: Json): SessionContext {
   const { payload } = e;
   if (e.type === "turn_context") return modelOf(payload?.model, payload?.effort);
+  if (e.type === "compacted") return { tokens: null };
   if (e.type !== "event_msg" || payload?.type !== "token_count") return {};
   const used = payload.info?.last_token_usage?.total_tokens;
-  if (typeof used !== "number") return {};
-  return { tokens: contextTokens(used, payload.info.model_context_window ?? null, CODEX_BASE_TOKENS) };
+  const window = payload.info?.model_context_window;
+  return isCount(used) ? { tokens: contextTokens(used, isCount(window) ? window : null, CODEX_BASE_TOKENS) } : {};
 }

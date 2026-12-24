@@ -25,6 +25,7 @@ describe('ContextLine', () => {
   it('says only what is known, and stays when that is nothing', () => {
     expect(textOf({ model: 'Opus 5.6', effort: 'medium', tokens: null })).toBe('Opus 5.6 medium')
     expect(textOf({ tokens: { used: 90_000, window: 380_000, left: 80 } })).toBe('80% left (380k)')
+    expect(textOf({ model: 'gpt-6.3-astra', effort: 'medium' })).toBe('')
     expect(textOf({})).toBe('')
     expect(textOf(undefined)).toBe('')
   })

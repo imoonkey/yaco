@@ -102,7 +102,7 @@ Hook to screen, live, three samples each: 137 to 151 ms (Claude, desktop size) a
 
 One row below the composer (`ContextLine`) says `Opus 5.6 medium · 59% left (1M)`: the model, the effort, the percent that the terminal shows as left, and the size of the window. The CLI makes the values from the log and the settings. -> See: [../../cli/providers.md](../../cli/providers.md#model-and-context)
 
-- Without a known window there is no percent: `Opus 5.6 medium · 420k used`. After a compact of Claude, only the model is there until the next answer.
+- Without a known window there is no percent: `Opus 5.6 medium · 420k used`. After a compact of Claude, only the model is there until the next answer. A session with no answer yet has no text.
 - From 20% left down, the number has the warning color.
 - Each page has in `context` what it changes, and `mergeNewer` puts that over what is known. So a page without numbers blanks nothing, and a poll reads nothing more. A page that replaces the transcript replaces the context too. It is part of the page cache, so a switch shows it at once.
 - The row is 16 px high, also when it is empty, so the composer does not move. It is one line and is cut at its end. It takes the margin that was below the composer: the box is 6 px higher on a desktop.

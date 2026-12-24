@@ -72,9 +72,18 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         expect(line.height).toBe(16)
         expect(line.y).toBeGreaterThanOrEqual(composer.y + composer.height)
         const view = (await chat(page).boundingBox())!
-        const foot = view.y + view.height - (composer.y + composer.height)
-        expect(line.y + line.height).toBeLessThanOrEqual(view.y + view.height)
-        expect(foot).toBeLessThanOrEqual(phone ? 24 : 28)
+        const bottom = view.y + view.height
+        expect(line.y + line.height).toBeLessThanOrEqual(bottom)
+        expect(bottom - (composer.y + composer.height)).toBeLessThanOrEqual(phone ? 24 : 28)
+        if (phone) {
+          // Above is a phone with its keyboard open: no inset. This is one with a home
+          // indicator, which takes the last 13 px.
+          const inset = (px: string | null) => page.evaluate(value => document.documentElement.style.setProperty('--kb-safe-bottom', value), px)
+          await inset('34px')
+          const above = (await row(page).boundingBox())!
+          expect(bottom - (above.y + above.height)).toBeGreaterThan(13)
+          await inset(null)
+        }
 
         session.write('answer', 'Second answer', next)
         await expect(row(page)).toHaveText(nextShown)
@@ -91,9 +100,13 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         for (let n = 0; n < 80; n++) session.write('user', `Prompt ${n}`)
         session.write('user', 'Hello agent')
         await open(page)
-        await expect(row(page)).toContainText('a-model-with-')
+        await expect(row(page)).toHaveText(`${model} medium · ${MODEL[provider].shown.split(' · ')[1]}`)
         const line = (await row(page).boundingBox())!
         expect(line.height).toBe(16)
+        expect(await row(page).evaluate(el => {
+          const { whiteSpace, overflowX, textOverflow } = getComputedStyle(el)
+          return { cut: el.scrollWidth > el.clientWidth, whiteSpace, overflowX, textOverflow }
+        })).toEqual({ cut: true, whiteSpace: 'nowrap', overflowX: 'hidden', textOverflow: 'ellipsis' })
         expect(line.x + line.width).toBeLessThanOrEqual(page.viewportSize()!.width)
       })
     })

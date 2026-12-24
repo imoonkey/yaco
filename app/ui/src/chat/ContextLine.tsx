@@ -12,7 +12,8 @@ function formatTokens(n: number): string {
 
 export function ContextLine({ context }: { context: SessionContext | undefined }) {
   const { model, effort, tokens } = context ?? {}
-  const name = [model, effort].filter(Boolean).join(' ')
+  // Codex logs the model before its first answer: a session with no number yet says nothing.
+  const name = tokens === undefined ? '' : [model, effort].filter(Boolean).join(' ')
   const usage = !tokens ? ''
     : tokens.left === null || tokens.window === null ? `${formatTokens(tokens.used)} used`
       : `${tokens.left}% left (${formatTokens(tokens.window)})`

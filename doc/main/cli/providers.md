@@ -533,7 +533,7 @@ the window is not known. The rules are in `providers/transcript-context.ts`.
 | used | input + cache creation + cache read tokens of `message.usage` | `total_tokens` of `last_token_usage` in `token_count` |
 | window | the auto-compact window in `~/.claude/settings.json`: `modelSettings.<model id>.autoCompactWindow`, else `autoCompactWindow`. The log does not have it | `model_context_window` in `token_count`, the effective value of the session |
 | left | `1 - used / window` | the same after 12,000 tokens are taken from both: the TUI counts a new session as 100% |
-| compact | `compact_boundary` makes the number null | a `token_count` with the new number follows |
+| compact | `compact_boundary` makes the number null | `compacted` makes the number null; a `token_count` with the new one follows |
 
 Subagent records and `<synthetic>` answers change nothing.
 
@@ -542,9 +542,9 @@ there is no `left`. A window from `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `--autocomp
 project or managed settings is not seen. Claude Code caps a setting at the limit of the
 model; the reader does not know that limit.
 
-**The newest page** reads further back than its items when it has no model or number yet,
-because a long Codex turn names the model only at its start. The page and this look have
-one budget of 8 MB. When it ends, the page has what was found.
+**The newest page** scans on behind its items when it has no model or number yet, because
+a long Codex turn names the model only at its start. It is one scan with one budget of
+8 MB. When that ends, the page has what was found.
 
 -> See: [src/lib/core/agent/providers/transcript.ts](../../../cli/src/lib/core/agent/providers/transcript.ts), [src/lib/core/agent/providers/transcript-items.ts](../../../cli/src/lib/core/agent/providers/transcript-items.ts), [exports.md](exports.md)
 

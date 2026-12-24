@@ -1,6 +1,7 @@
 /** The model and context of a session: what each record says, and what a page carries. */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { open } from "node:fs/promises";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,6 +73,12 @@ describe("Codex records", () => {
   it("gives no percent without a window", () => {
     expect(contextOf(tokenCount(50_000, null))).toEqual({ tokens: { used: 50_000, window: null, left: null } });
   });
+  it.each(["unknown", [380_000], -1, 1.5])("a window of %j is not known", (window) => {
+    expect(contextOf(tokenCount(50_000, window as number))).toEqual({ tokens: { used: 50_000, window: null, left: null } });
+  });
+  it.each(["9", -5, null])("a count of %j says nothing", (used) => {
+    expect(contextOf(tokenCount(used as number))).toEqual({});
+  });
   it("a count of the rate limits only says nothing", () => {
     expect(contextOf({ type: "event_msg", payload: { type: "token_count", info: null } })).toEqual({});
   });
@@ -102,7 +109,7 @@ describe("pages", () => {
   const user = { type: "user", message: { content: "hi" } };
   const noise = (bytes: number): object => ({ type: "noise", blob: "n".repeat(bytes) });
 
-  async function contextOf(provider: "claude" | "codex", log: string, cursor?: ChatCursor) {
+  async function pageOf(provider: "claude" | "codex", log: string, cursor?: ChatCursor) {
     const dir = provider === "claude"
       ? join(home, ".claude", "projects", encodeClaudeCwd(CWD))
       : join(home, ".codex", "sessions", "2026", "12", "20");
@@ -112,8 +119,9 @@ describe("pages", () => {
     const result = await readChatPage(session as SessionState, cursor);
     if (!result.ok) throw new Error(result.message);
     expect(result.value.logId).not.toBeNull();
-    return result.value.context;
+    return result.value;
   }
+  const contextOf = async (...args: Parameters<typeof pageOf>) => (await pageOf(...args)).context;
 
   it.each([
     ["claude-fable-5-2", "Fable 5.2"],
@@ -153,8 +161,12 @@ describe("pages", () => {
     const before = [claudeAnswer(900_000), compactBoundary, user];
     expect(await contextOf("claude", text(before))).toEqual({ model: "Opus 5.6", effort: "medium", tokens: null });
     expect((await contextOf("claude", text([...before, claudeAnswer(30_000)]))).tokens).toEqual({ used: 30_000, window: M, left: 97 });
+    const compacting = [turnContext(), tokenCount(200_000), { type: "compacted", payload: {} }];
+    expect((await contextOf("codex", text(compacting))).tokens).toBeNull();
+    const old = text(compacting.slice(0, 2)).length;
+    expect(await contextOf("codex", text(compacting), { after: old })).toEqual({ tokens: null });
     const compact = [
-      turnContext(), tokenCount(200_000), { type: "compacted", payload: {} }, turnContext(), tokenCount(21_881),
+      ...compacting, turnContext(), tokenCount(21_881),
       { type: "event_msg", payload: { type: "item_completed", item: { type: "ContextCompaction", id: "c" } } },
     ];
     expect((await contextOf("codex", text(compact))).tokens).toEqual({ used: 21_881, window: 258_400, left: 96 });
@@ -169,6 +181,14 @@ describe("pages", () => {
     });
   });
 
+  it("and that look adds nothing to the page", async () => {
+    const line = text([user]).length;
+    const log = text([claudeAnswer(410_000), ...Array.from({ length: 200 }, () => user)]);
+    const page = await pageOf("claude", log);
+    expect(page.items).toHaveLength(60);
+    expect(page).toMatchObject({ start: log.length - 60 * line, end: log.length });
+  });
+
   it("a number from before the page does not take the place of a newer one", async () => {
     const notice = { type: "event_msg", payload: { type: "error", message: "again" } };
     const log = text([turnContext(), tokenCount(36_597), ...Array.from({ length: 100 }, () => notice), tokenCount(87_223)]);
@@ -178,6 +198,25 @@ describe("pages", () => {
   it("but reads no more than 8 MB for them", async () => {
     const far = [turnContext(), ...Array.from({ length: 10 }, () => noise(MB)), tokenCount(87_223)];
     expect(await contextOf("codex", text(far))).toEqual({ tokens: { used: 87_223, window: 258_400, left: 69 } });
+  });
+
+  /** Bytes that one read of the newest page takes from the disk. */
+  async function bytesRead(log: string): Promise<number> {
+    const probe = await open(process.execPath, "r");
+    const read = vi.spyOn(Object.getPrototypeOf(probe) as typeof probe, "read");
+    await probe.close();
+    await contextOf("codex", log);
+    const bytes = await Promise.all(read.mock.results.map(async ({ value }) => (await value).bytesRead as number));
+    read.mockRestore();
+    return bytes.reduce((sum, n) => sum + n, 0);
+  }
+
+  it("reads each byte once, also behind a full page or before a large record", async () => {
+    const notice = { type: "event_msg", payload: { type: "error", message: "again" } };
+    const many = text([turnContext(), ...Array.from({ length: 30_000 }, () => notice), tokenCount(87_223)]);
+    expect(await bytesRead(many)).toBe(many.length);
+    const large = text([turnContext(), noise(13 * MB), tokenCount(87_223)]);
+    expect(await bytesRead(large)).toBeLessThanOrEqual(9 * MB);
   });
 
   it("a page of what was appended has only what changed, and an older page does not look further back", async () => {
