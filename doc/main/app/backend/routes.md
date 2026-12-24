@@ -74,6 +74,20 @@ Images for chat messages (`routes/uploads.ts`, `lib/uploads.ts`). -> See: [../ui
 
 The usage routes preserve partial-provider results from the CLI and allow 120 seconds, so a saved login has time for a provider token refresh. A total CLI failure maps `USAGE`/`INVALID` → 400, `NOT_FOUND` → 404, `CONFLICT`/`LOCK` → 409, `RATE_LIMIT` → 429, and unknown failures → 500.
 
+### Schedules
+
+Sessions that start at set times (`routes/schedules.ts`). -> See: [../ui/schedules.md](../ui/schedules.md)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/schedules` | `{timeZone, schedules}`. A schedule is `{id, name, project, provider, prompt, cron, enabled, nextRun, lastRun}`; `lastRun` is null or `{at, project?, session?, error?, skippedAt?}` |
+| POST | `/api/schedules` | Create one from `{name, project, provider, prompt, cron, enabled}`. 400 with the reason |
+| PUT | `/api/schedules/:id` | Replace all fields. The project of a schedule that is off can be a removed one |
+| DELETE | `/api/schedules/:id` | Delete it and its last run. Its sessions stay |
+| POST | `/api/schedules/:id/run` | Start it now. 409 while the last run works, or when it started in this minute. A start that fails answers 200, and `lastRun.error` has the reason |
+
+Each write needs a JSON content type (415).
+
 ### Files
 
 All file routes support a `?worktree=<abspath>` query param — when present, `withProject` resolves operations to that worktree's checkout. The value is an absolute path that must `realpath`-match a `git worktree list` entry of the project root (else 404); see [middleware/project.ts](libs.md).

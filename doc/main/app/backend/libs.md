@@ -88,7 +88,7 @@ The runtime-root helpers and the fixed project layout live in the workspace pack
 
 **Surface (re-exported from `yaco-cli/core/paths`):**
 
-- Runtime helpers (`yaco-home.ts`): `getYacoHome()` returns `process.env.YACO_HOME` verbatim when non-empty, else `~/.yaco`. Helpers: `projectsFile()`, `sessionsDir()`, `uiStateDir()`, `shellSessionsDir()`, `uploadsDir()`, `channelsDir()`, `channelScopeDir(scope)`, `projectEventsFile(projectId)`, `webPushFile()`, `agentWrapperPath()` (resolves to `${YACO_HOME}/agent-wrapper.sh`).
+- Runtime helpers (`yaco-home.ts`): `getYacoHome()` returns `process.env.YACO_HOME` verbatim when non-empty, else `~/.yaco`. Helpers: `projectsFile()`, `sessionsDir()`, `uiStateDir()`, `shellSessionsDir()`, `uploadsDir()`, `schedulesFile()`, `scheduleRunsDir()`, `channelsDir()`, `channelScopeDir(scope)`, `projectEventsFile(projectId)`, `webPushFile()`, `agentWrapperPath()` (resolves to `${YACO_HOME}/agent-wrapper.sh`).
 - Fixed project layout (`project.ts`): repo-relative constants `PLAN_DIR = ".yaco/plan"`, `TASKS_DIR = ".yaco/plan/tasks"`, `WORKTREES_DIR = ".yaco/worktrees"` (callers `join(repoRoot, CONST)`; no config file), plus `resolveDocsDir(repoRoot)` — the `docs/` folder (an existing `doc/` counts instead). Server consumers: `attention-runtime.ts` + `project-watcher.ts` (`TASKS_DIR`), `project-watcher.ts` + `routes/sessions.ts` (`WORKTREES_DIR`), `colocatedRepos.ts` (`PLAN_DIR`). Project identity lives only in `~/.yaco/projects.json`.
 - Project registry (`project-registry.ts`): `readProjects()`, `writeProjects()`, `addProject()`, `removeProject()`, `projectsRegistryPath()`, `ensureYacoHome()` — sync I/O and validated registry mutation helpers. `addProject()` rejects the home directory (`INVALID`): a project's `.yaco/` there would sit on top of the runtime home.
 
@@ -190,6 +190,10 @@ Low-frequency background **GC + safety** pass. Idle/blocked/crashed/task edge pr
 
 - Runs every 60 seconds (first run immediately). Calls `fetchAllSessionsFromCli(projects)` (`yaco agent list --all --json`) — the authoritative reconciled snapshot; the yaco agent runtime owns GC (deletes confirmed-dead state files, **never** a `crashed` tombstone), liveness, staleness, sessionId backfill, and stale-status correction.
 - Emits `refresh:sessions` if drift detected (missed watcher events).
+
+### cron.ts, schedules.ts, scheduler.ts
+
+Sessions that start at set times: `cron.ts` parses a cron text and finds the next time, `schedules.ts` validates and stores the entries, and `scheduler.ts` has the one-minute timer, the claim of a minute and the last run. -> See: [../ui/schedules.md](../ui/schedules.md)
 
 ### project-watcher.ts (~340 lines)
 

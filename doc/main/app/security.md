@@ -43,6 +43,12 @@ Images for chat messages are private files: folder `${YACO_HOME}/uploads` 0700, 
 
 **Code path**: `server/src/lib/uploads.ts`, `server/src/routes/uploads.ts`
 
+## Schedules
+
+A schedule starts an agent with the rights of the user, so its routes have the origin rules of the other routes, and each write must have the JSON content type. A page of another origin then needs a preflight, which fails. The name, project, provider, prompt and cron text are validated, and the project again at each run. The file is private (0600).
+
+**Code path**: `server/src/lib/schedules.ts`, `server/src/routes/schedules.ts`
+
 ## CORS and Origin Validation
 
 The server validates the `Origin` header on both HTTP requests (via Hono CORS middleware) and WebSocket upgrades.
