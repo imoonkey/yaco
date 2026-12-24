@@ -22,7 +22,8 @@ Flags:
 
 Numbers are cached for 120s because the Claude usage endpoint rate-limits
 repeated polling. After a rate limit, only --fresh asks again before the time that
-the provider named. Exits non-zero only when no provider reported any window.`;
+the provider named. After a rate limit, a network error or a timeout, the last
+numbers (24 h at most) come with the error. Exits non-zero only when no provider reported any window.`;
 
 export interface UsageArgs {
   providers: string[];
@@ -133,8 +134,9 @@ export function renderUsage(entries: ProviderUsage[], nowMs: number = Date.now()
           ? `${title}\n  login not saved [${entry.saveError.code}]: ${entry.saveError.message}`
           : title;
 
-        if (entry.error) return `${head}\n  error [${entry.error.code}]: ${entry.error.message}\n`;
-        if (entry.windows.length === 0) return `${head}\n  (no quota windows reported)\n`;
+        const notes = entry.error
+          ? [`  error [${entry.error.code}]: ${entry.error.message}`]
+          : entry.windows.length === 0 ? ["  (no quota windows reported)"] : [];
 
         const rows = entry.windows.map((window) => {
           const resets =
@@ -146,7 +148,7 @@ export function renderUsage(entries: ProviderUsage[], nowMs: number = Date.now()
             `  ${String(Math.round(window.percent)).padStart(3)}%   ${resets}`
           );
         });
-        return `${head}\n${rows.join("\n")}\n`;
+        return `${[head, ...notes, ...rows].join("\n")}\n`;
       })
       .join("\n")
   );

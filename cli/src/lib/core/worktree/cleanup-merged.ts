@@ -9,15 +9,14 @@
  *  worktree without `--force`, and deletes the branch only at the checked tip.
  */
 
-import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { basename } from "node:path";
 
 import { isPathDescendantOrEqual } from "../agent/projection.ts";
-import { readState, stateDir, statePath } from "../agent/session-state.ts";
 import { CliError, ErrCode } from "../errors.ts";
-import { PLAN_DIR } from "../paths/index.ts";
 import { worktreeBranch, worktreePath } from "./convention.ts";
 import { resolveRepoRoot, runGit } from "./git.ts";
+import { changesReason, inspect, localFilesReason, sessionReason } from "./keep-reasons.ts";
 
 export interface MergedRow {
   slug: string;
@@ -123,15 +122,11 @@ function evaluate(repoRoot: string, base: string, cwd: string, entry: Entry): Ve
   try {
     if (realpathSync(entry.path) !== entry.path) return keep("its path goes through a symlink");
 
-    const sessions = sessionsIn(entry.path);
-    if (sessions.length > 0) return keep(`session ${sessions.join(", ")} works there`);
+    const session = sessionReason(entry.path);
+    if (session) return keep(session);
 
-    // Explicit: `status.showUntrackedFiles=no` would hide the files of the user.
-    const status = inspect(["status", "--porcelain", "--untracked-files=all"], entry.path);
-    if (status) return keep("uncommitted or untracked files");
-    // `git status` does not show edits in these files, and `git worktree remove` neither.
-    const index = inspect(["ls-files", "-v", "-z"], entry.path).split("\0");
-    if (index.some((file) => /^[a-zS]/.test(file))) return keep("skip-worktree or assume-unchanged files");
+    const changes = changesReason(entry.path);
+    if (changes) return keep(changes);
 
     const local = localFilesReason(entry.path);
     if (local) return keep(local);
@@ -150,52 +145,6 @@ function evaluate(repoRoot: string, base: string, cwd: string, entry: Entry): Ve
   }
 }
 
-/** The yaco sessions with their folder in `dir`, whatever their status: a
- *  crashed session needs its folder to resume. A state file that cannot be read
- *  could belong to any worktree, thus it throws, and all are kept. */
-function sessionsIn(dir: string): string[] {
-  let files: string[];
-  try {
-    files = readdirSync(stateDir());
-  } catch (error: unknown) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
-  return files
-    .filter((file) => file.endsWith(".json"))
-    .map((file) => file.slice(0, -".json".length))
-    .filter((handle) => {
-      const path = readState(handle)?.sessionPath;
-      if (typeof path === "string" && path) {
-        return isPathDescendantOrEqual(path, dir) || isPathDescendantOrEqual(physical(path), dir);
-      }
-      if (!lstatSync(statePath(handle), { throwIfNoEntry: false })) return false; // it ended during the read
-      throw new CliError(ErrCode.INVALID, `cannot read the session state: ${statePath(handle)}`);
-    })
-    .sort();
-}
-
-/** Git deletes ignored files together with the worktree. These are worth a keep:
- *  a `.env*` file, a plan folder that is not the link to the shared one, and a
- *  repository of its own. Git lists that one as an entry with a slash at the end,
- *  and a bare one shows by its `HEAD` file. */
-function localFilesReason(dir: string): string | null {
-  const ignored = inspect(
-    ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", ":(glob)**/.env*", ":(glob)**/HEAD", PLAN_DIR],
-    dir,
-  ).split("\0").filter(Boolean);
-
-  const planIsFolder = lstatSync(join(dir, PLAN_DIR), { throwIfNoEntry: false })?.isDirectory() === true;
-  if (planIsFolder && (
-    ignored.some((file) => file.startsWith(`${PLAN_DIR}/`)) || !inspect(["ls-files", "--", PLAN_DIR], dir)
-  )) return "has a local plan folder";
-  if (ignored.some((file) => file.endsWith("/") || basename(file) === "HEAD")) return "an ignored folder can be a git repository";
-  if (ignored.some((file) => file !== PLAN_DIR && !lstatSync(join(dir, file)).isSymbolicLink())) {
-    return "has a local .env file";
-  }
-  return null;
-}
-
 function remove(repoRoot: string, row: MergedRow, tip: string): MergedRow {
   const removed = { worktree: false, branch: false };
   try {
@@ -209,24 +158,6 @@ function remove(repoRoot: string, row: MergedRow, tip: string): MergedRow {
   } catch (error: unknown) {
     return { ...row, removed, error: error instanceof Error ? error.message : String(error) };
   }
-}
-
-/** The physical path. For a folder that is gone, that of its nearest parent that exists.
- *  `native` follows a link before the `..` after it; the default does not. */
-function physical(path: string): string {
-  const parent = dirname(path);
-  if (existsSync(path) || parent === path) return realpathSync.native(path);
-  return join(physical(parent), basename(path));
-}
-
-/** A read that a decision depends on. Git can warn that it could not look into a
- *  folder and still exit 0, thus a warning is a failure here. */
-function inspect(args: string[], cwd: string): string {
-  const r = runGit(args, cwd);
-  if (r.status !== 0 || r.stderr.trim()) {
-    throw new CliError(ErrCode.IO, r.stderr.trim() || `git ${args.join(" ")} failed (exit ${r.status})`);
-  }
-  return r.stdout;
 }
 
 function gitOut(args: string[], cwd: string): string {

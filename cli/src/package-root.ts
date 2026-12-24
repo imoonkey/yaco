@@ -19,7 +19,7 @@
  *  `dist/yaco.mjs` from the bundle. So `../` is the package root in all three,
  *  and callers name assets instead of counting directories.
  */
-import { accessSync, constants, existsSync, readdirSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { delimiter, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,6 +28,10 @@ export const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
 /** Absolute path of a file shipped inside this package. */
 export function packagedAssetPath(...segments: string[]): string {
   return join(PACKAGE_ROOT, ...segments);
+}
+
+export function packageVersion(): string {
+  return (JSON.parse(readFileSync(packagedAssetPath("package.json"), "utf-8")) as { version: string }).version;
 }
 
 /** The skills `yaco install` plants `~/.claude/skills` links to, and the listing

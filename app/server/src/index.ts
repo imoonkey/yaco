@@ -58,6 +58,7 @@ import {
 } from './lib/terminal.js'
 import { writeImageToClipboard, ClipboardWriteError } from './lib/clipboard-write.js'
 import { UPLOAD_SWEEP_INTERVAL_MS } from './lib/constants.js'
+import { makeSpawnHelperExecutable } from './lib/spawn-helper.js'
 import { sweepUploads } from './lib/uploads.js'
 import { PtyCapacityError, sweep, PTY_SWEEP_INTERVAL_MS } from './lib/pty-capacity.js'
 import { SESSION_NAME_RE } from './lib/session-names.js'
@@ -134,7 +135,7 @@ async function serveUiFile(
   const sourcePath =
     picked === 'br' ? `${filePath}.br` : picked === 'gzip' ? `${filePath}.gz` : filePath
 
-  let body: Buffer
+  let body: Buffer<ArrayBuffer>
   try {
     body = await readFile(sourcePath)
   } catch (error) {
@@ -264,6 +265,7 @@ function deleteOldUploads(): void {
 // Top-level await is supported (ES2022 + ESNext modules).
 try {
   await ensureYacoHome()
+  makeSpawnHelperExecutable()
   await startLiveText() // Before the first chat read makes a file.
 } catch (err) {
   console.error('[startup] bootstrap failed:', err)
@@ -418,10 +420,14 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
 })
 
 wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: string, cols: number, rows: number, initialPalette: TerminalPalette) => {
+  // The client can send from the moment the socket opens. Nothing is read until the
+  // handlers below are there, else that input is lost.
+  ws.pause()
   let attached: AttachedSession
   try {
     attached = await attachSession(sessionName, cols, rows)
   } catch (err) {
+    ws.resume()
     if (err instanceof PtyCapacityError) {
       console.warn(`[ws] pty capacity reject: ${sessionName}`)
       try { ws.close(4002, 'pty_capacity') } catch { /* noop */ }
@@ -502,7 +508,9 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
           return
         }
         if (msg.type === 'input') {
-          proc.write(msg.data)
+          // A paste goes through tmux and is slower than a key: keys behind it wait.
+          if (pasteChains.has(sessionName)) queuePaste(sessionName, async () => { if (!entry.cleaned) proc.write(msg.data) })
+          else proc.write(msg.data)
           return
         }
         if (msg.type === 'text-paste' && typeof msg.data === 'string') {
@@ -555,6 +563,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
     cleanupConnection(ws)
     try { ws.close() } catch { /* noop */ }
   })
+  ws.resume()
 })
 
 // On server shutdown, destroy all PTY attach processes to avoid orphaned

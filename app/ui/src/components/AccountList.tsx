@@ -2,7 +2,7 @@
 // quota windows of each, and a Use button that switches the machine-wide login.
 import { useState } from 'react'
 import { ProviderIcon } from './SessionIcons'
-import { compactGroups, remainingTime, tone } from './usageModel'
+import { compactGroups, remainingTime, staleNote, tone } from './usageModel'
 import { useAccounts } from '../hooks/useApi'
 import type { ProviderAccounts, ProviderUsage, SavedAccount } from '../types'
 
@@ -14,8 +14,13 @@ function QuotaCell({ usage, nowMs }: { usage: ProviderUsage | null | undefined, 
     return <span title={usage?.error?.message ?? 'Quota unavailable'} style={{ color: 'var(--sol-text-faint)' }}>—</span>
   }
   const resetsAt = metrics.map((item) => item.resetsAt).filter((value): value is string => value !== undefined).sort()[0]
+  const stale = usage ? staleNote(usage) : undefined
   return (
-    <span className="flex items-center gap-2 whitespace-nowrap tabular-nums" style={{ fontFamily: 'var(--font-mono)' }}>
+    <span
+      className={`flex items-center gap-2 whitespace-nowrap tabular-nums ${stale ? 'opacity-60' : ''}`}
+      title={stale}
+      style={{ fontFamily: 'var(--font-mono)' }}
+    >
       {metrics.map((item) => (
         <span key={item.key} data-window={item.key}>
           <span style={{ color: 'var(--sol-text)' }}>{item.label} </span>

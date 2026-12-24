@@ -60,7 +60,10 @@ what shipped is the exception written down, not a softened condition.
    design's condition, and the one that is measured rather than reasoned about.
    The instrument queues a timer, keeps re-queuing it for as long as the route
    runs, and takes the **worst** gap within one invocation; p95 is taken across
-   invocations, with the two routes interleaved. The comparison is against the
+   invocations, with the two routes interleaved. The gate in `app/server`
+   (`tasks-read-starvation.test.ts`) takes the median across invocations: a stall
+   of the host in one of them decides nothing, and a block that comes in few of
+   them (a GC tail) has no gate. The comparison is against the
    **complete** subprocess route as it was — including the synchronous `ssh-add`
    environment discovery that the parent paid before every spawn. Today the
    parent pays it only on macOS.
@@ -194,8 +197,8 @@ accepted with its reason.
   a constant in the retired route, not about whether the new one yields. It
   already yields everything it can; the remaining 34–42 % is the async read.
 
-  **And the gap is in the tail, not the typical case.** At 10 and 4 rounds the
-  harness's `p95` selects the maximum sample. At repository size on one file the
+  **And the gap is in the tail, not the typical case.** At the 10 and 4 rounds
+  of this measurement `p95` selects the maximum sample. At repository size on one file the
   in-process route's *typical* worst chunk is the smaller of the two (11.7–12.5
   vs 15.7–16.6 ms median) and its *maximum* is the larger (20.5–39.9 vs
   17.4–24.5 ms): a GC tail on a 0.84 MB parse, which the subprocess route pays

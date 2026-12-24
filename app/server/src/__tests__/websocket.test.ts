@@ -1,6 +1,6 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { createConnection, createServer } from 'node:net'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,10 @@ import WebSocket from 'ws'
 
 const SERVER_ROOT = resolve(import.meta.dirname, '../..')
 const ALLOWED_ORIGIN = 'http://allowed.test'
+
+/** A tmux server of its own, never that of the user. */
+const tmuxEnv = () => ({ ...process.env, TMUX: undefined, TMUX_TMPDIR: home })
+const tmux = (...args: string[]) => execFileSync('tmux', args, { env: tmuxEnv(), encoding: 'utf8' })
 
 let child: ChildProcess
 let home: string
@@ -62,7 +66,7 @@ beforeAll(async () => {
   child = spawn(process.execPath, ['--conditions=development', '--import', 'tsx', 'src/index.ts'], {
     cwd: SERVER_ROOT,
     env: {
-      ...process.env,
+      ...tmuxEnv(),
       YACO_HOME: home,
       YACO_REPO_ROOT: undefined,
       WORKFLOW_PORT: String(port),
@@ -114,6 +118,45 @@ describe('server WebSocket upgrade routing', () => {
     expect(stderr).not.toContain('uncaughtException')
     ws.close()
   })
+
+  it('keeps the input that arrives while a shell session attaches', async () => {
+    const name = `early-input-${process.pid}`
+    tmux('new-session', '-d', '-s', name, 'cat')
+    const states = join(home, 'shell-sessions')
+    await mkdir(states, { recursive: true })
+    await writeFile(join(states, `${name}.json`), JSON.stringify({ name, project: 'p', cwd: home, createdAt: new Date().toISOString() }))
+    try {
+      const ws = await connect(`/ws/terminal/${name}`)
+      ws.send(JSON.stringify({ type: 'input', data: 'EARLY\r' }))
+      await vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', name)).toContain('EARLY'), { timeout: 4_000 })
+
+      ws.close()
+      await vi.waitFor(() => expect(tmux('list-clients', '-t', name)).toBe(''), { timeout: 4_000 })
+
+      const gone = await connect(`/ws/terminal/${name}`)
+      gone.terminate()
+      await new Promise(resolve => setTimeout(resolve, 1_000))
+      expect(tmux('list-clients', '-t', name), 'a client that left holds no attach').toBe('')
+    } finally {
+      tmux('kill-session', '-t', name)
+    }
+  }, 15_000)
+})
+
+describe('terminal input', () => {
+  it('types keys after the paste that came before them', async () => {
+    const name = `paste-order-${process.pid}`
+    tmux('new-session', '-d', '-s', name, 'cat -v')
+    try {
+      const ws = await connect(`/ws/terminal/${name}`)
+      ws.send(JSON.stringify({ type: 'text-paste', data: 'PASTE' }))
+      ws.send(JSON.stringify({ type: 'input', data: 'KEY\r' }))
+      await vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', name)).toContain('PASTEKEY'), { timeout: 4_000 })
+      ws.close()
+    } finally {
+      tmux('kill-session', '-t', name)
+    }
+  }, 15_000)
 })
 
 describe('server HTTP fallback routing', () => {

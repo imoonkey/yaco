@@ -64,7 +64,7 @@ export interface UseVoiceReturn {
   retarget: (ctx: VoiceTargetContext) => void
   /** End the current take → transcribe. */
   stop: () => void
-  /** Re-send the cached take after a transcription failure. */
+  /** Re-send the cached take after a transcription failure; without one, record again. */
   retry: () => void
   /** Run the LLM formatter over arbitrary draft text (the Format button).
    *  Resolves the polished text + whether formatting actually succeeded. */
@@ -523,7 +523,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     const target = phase.phase === 'error' ? phase.target : selectFailure(phase)?.target
     if (!target) return
     const blob = audioRef.current
-    if (!blob) { dispatch({ type: 'DISCARD' }); return }
+    if (!blob) { record(target); return } // Nothing to send again, so take it again.
     const selectedProvider = providerRef.current
     if (!selectedProvider || !availableProviders.includes(selectedProvider)) return
     const runId = ++runCounterRef.current
@@ -535,7 +535,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
       selectedProvider,
       autoFormatRef.current,
     )
-  }, [availableProviders, processTake])
+  }, [availableProviders, processTake, record])
 
   // Enforce the session cap by ending the take (the only finalizing path).
   useEffect(() => {

@@ -22,7 +22,7 @@
  */
 import { readFileSync, statSync } from "fs";
 import { resolve } from "path";
-import { ok, type Result } from "../../lib/core/result.ts";
+import { err, ok, type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { PROVIDERS } from "../../lib/core/agent/providers.ts";
@@ -34,7 +34,7 @@ import { sendExclusive } from "./send.ts";
 import { answer, parseAnswerRequest } from "./answer.ts";
 import { interrupt } from "./interrupt.ts";
 import { capture } from "./capture.ts";
-import { kill } from "./kill.ts";
+import { kill, killAll } from "./kill.ts";
 import { markCrashed } from "./mark-crashed.ts";
 import { rename } from "./rename.ts";
 import { status, list } from "./status.ts";
@@ -81,7 +81,7 @@ Usage:
   yaco agent output-cursor <name> [--json]
   yaco agent output-follow <name> [--cursor <token>] [--offset <bytes>] [--json]
   yaco agent messages <name> [--meta|--index <i>|--summary] [--role r] [--type t] [--range a..b] [--preview[=N]] [--ts] [--json]
-  yaco agent kill <name> | --all
+  yaco agent kill <name> | --all                (--all: each session at or below the current folder)
   yaco agent rename <old> <new>
   yaco agent mark-crashed <name> --exit <code> --created-at <ts>   (called by the wrapper EXIT trap)
   yaco agent hooks install
@@ -123,9 +123,7 @@ function asksForHelp(sub: string, rest: string[]): boolean {
 
 interface ParsedSubArgs {
   positional: string[];
-  passthrough: string[];
   options: {
-    name?: string;
     all: boolean;
     wait: boolean;
     timeoutMs?: number;
@@ -160,6 +158,11 @@ function imagePath(arg: string | undefined): string {
   return resolve(arg);
 }
 
+function pathValue(arg: string | undefined): string {
+  if (!arg) throw new CliError(ErrCode.USAGE, "--path needs a folder");
+  return arg;
+}
+
 function lineCount(arg: string | undefined): number {
   if (!/^[1-9]\d{0,8}$/.test(arg ?? "")) {
     throw new CliError(ErrCode.USAGE, `--lines requires a positive integer, got: ${arg ?? "nothing"}`);
@@ -167,47 +170,60 @@ function lineCount(arg: string | undefined): number {
   return Number(arg);
 }
 
+/** The flags of each subcommand that `parseSubArgs` reads; each one takes `--json` too. */
+const SUB_FLAGS = {
+  "_send-when-input-empty": ["--timeout-ms"],
+  send: ["--stdin", "--if-ready", "--image", "--wait", "--timeout-ms"],
+  answer: ["--stdin"],
+  interrupt: [],
+  capture: ["--lines", "--strip-ansi", "--wait"],
+  kill: ["--all"],
+  list: ["--all", "--path", "--reconcile"],
+  status: ["--reconcile"],
+  whoami: [],
+  summaries: ["--path"],
+  providers: [],
+  "output-cursor": [],
+  rename: [],
+} satisfies Record<string, string[]>;
+
+const VALUE_FLAGS = new Set(["--timeout-ms", "--image", "--lines", "--strip-ansi", "--path"]);
+
+/** Subcommands that pass text on: after the first argument, a flag that is not
+ *  theirs is a part of the text. */
+const TEXT_SUBS = new Set(["_send-when-input-empty", "send"]);
+
 /** Parse the args for a generic agent subcommand (not start, which uses
  *  passthrough semantics handled separately). */
-function parseSubArgs(argv: string[]): ParsedSubArgs {
-  const parsed: ParsedSubArgs = {
-    positional: [],
-    passthrough: [],
-    options: emptyOpts(),
-  };
+function parseSubArgs(sub: keyof typeof SUB_FLAGS, argv: string[]): ParsedSubArgs {
+  const flags = new Set<string>(["--json", ...SUB_FLAGS[sub]]);
+  const parsed: ParsedSubArgs = { positional: [], options: emptyOpts() };
+  const { positional, options } = parsed;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
-    if (arg === "-n" || arg === "--name") {
-      parsed.options.name = argv[++i];
-    } else if (arg === "--all") {
-      parsed.options.all = true;
-    } else if (arg === "--wait") {
-      parsed.options.wait = true;
-    } else if (arg === "--timeout-ms") {
-      parsed.options.timeoutMs = parseTimeoutMs(argv[++i]);
-    } else if (arg.startsWith("--timeout-ms=")) {
-      parsed.options.timeoutMs = parseTimeoutMs(arg.slice("--timeout-ms=".length));
-    } else if (arg === "--json") {
-      parsed.options.json = true;
-    } else if (arg === "--stdin") {
-      parsed.options.stdin = true;
-    } else if (arg === "--if-ready") {
-      parsed.options.ifReady = true;
-    } else if (arg === "--image") {
-      parsed.options.images.push(imagePath(argv[++i]));
-    } else if (arg === "--reconcile") {
-      parsed.options.reconcile = true;
-    } else if (arg === "--lines") {
-      parsed.options.lines = lineCount(argv[++i]);
-    } else if (arg === "--strip-ansi") {
-      const val = argv[++i];
-      parsed.options.stripAnsi = val !== "false";
-    } else if (arg === "--path") {
-      parsed.options.path = argv[++i];
-    } else if (arg.startsWith("--name=")) {
-      parsed.options.name = arg.slice("--name=".length);
-    } else {
-      parsed.positional.push(arg);
+    const eq = arg.startsWith("--") ? arg.indexOf("=") : -1;
+    const flag = eq > 0 ? arg.slice(0, eq) : arg;
+    if (!flags.has(flag) || (eq > 0 && !VALUE_FLAGS.has(flag))) {
+      const isText = positional.length > 0 && TEXT_SUBS.has(sub);
+      if (arg.startsWith("-") && !isText) {
+        throw new CliError(ErrCode.USAGE, `unknown flag for 'agent ${sub}': ${arg}. Run \`yaco agent --help\`.`);
+      }
+      positional.push(arg);
+      continue;
+    }
+    const value = (): string | undefined => (eq > 0 ? arg.slice(eq + 1) : argv[++i]);
+    switch (flag) {
+      case "--json": options.json = true; break;
+      case "--all": options.all = true; break;
+      case "--wait": options.wait = true; break;
+      case "--stdin": options.stdin = true; break;
+      case "--if-ready": options.ifReady = true; break;
+      case "--reconcile": options.reconcile = true; break;
+      case "--timeout-ms": options.timeoutMs = parseTimeoutMs(value()); break;
+      case "--image": options.images.push(imagePath(value())); break;
+      case "--lines": options.lines = lineCount(value()); break;
+      case "--strip-ansi": options.stripAnsi = value() !== "false"; break;
+      case "--path": options.path = pathValue(value()); break;
     }
   }
   return parsed;
@@ -362,7 +378,7 @@ export async function handleAgent(
 
   switch (sub) {
     case "_send-when-input-empty": {
-      const parsed = parseSubArgs(rest);
+      const parsed = parseSubArgs("_send-when-input-empty", rest);
       const name = parsed.positional[0];
       const provider = parsed.positional[1];
       const createdAt = parsed.positional[2];
@@ -389,7 +405,7 @@ export async function handleAgent(
       return runStart(rest, opts);
 
     case "send": {
-      const parsed = parseSubArgs(rest);
+      const parsed = parseSubArgs("send", rest);
       const name = parsed.positional[0];
       if (!name) {
         throw new CliError(ErrCode.USAGE, 'yaco agent send <name> "message" | --stdin');
@@ -430,7 +446,7 @@ export async function handleAgent(
     }
 
     case "answer": {
-      const parsed = parseSubArgs(rest);
+      const parsed = parseSubArgs("answer", rest);
       const name = parsed.positional[0];
       if (!name || parsed.positional.length !== 1 || !parsed.options.stdin) {
         throw new CliError(ErrCode.USAGE, "yaco agent answer <name> --stdin");
@@ -444,7 +460,7 @@ export async function handleAgent(
     }
 
     case "interrupt": {
-      const parsed = parseSubArgs(rest);
+      const parsed = parseSubArgs("interrupt", rest);
       const name = parsed.positional[0];
       if (!name || parsed.positional.length !== 1) {
         throw new CliError(ErrCode.USAGE, "yaco agent interrupt <name>");
@@ -467,7 +483,7 @@ export async function handleAgent(
     }
 
     case "capture": {
-      const parsed = parseSubArgs(rest);
+      const parsed = parseSubArgs("capture", rest);
       const name = parsed.positional[0];
       if (!name) {
         throw new CliError(ErrCode.USAGE, "yaco agent capture <name> [--lines <n>]");
@@ -488,14 +504,19 @@ export async function handleAgent(
     }
 
     case "kill": {
-      const parsed = parseSubArgs(rest);
+      const parsed = parseSubArgs("kill", rest);
       const json = parsed.options.json || opts.json;
       if (parsed.options.all) {
         if (parsed.positional.length > 0) {
           throw new CliError(ErrCode.USAGE, "yaco agent kill --all takes no positional");
         }
-        kill(undefined, { all: true });
-        return dual(json, { killed: "all" }, () => `killed all sessions\n`);
+        const { killed, notKilled } = killAll();
+        if (notKilled.length > 0) {
+          const rows = notKilled.map(({ handle, error }) => `  ${handle}: ${error}`).join("\n");
+          return err(ErrCode.CONFLICT, `${notKilled.length} not killed (${killed.length} killed)\n${rows}`, { killed, notKilled });
+        }
+        const count = `${killed.length} session${killed.length === 1 ? "" : "s"}`;
+        return dual(json, { killed: "all" }, () => `killed ${count}${killed.map((h, i) => (i ? ", " : ": ") + h).join("")}\n`);
       }
       const name = parsed.positional[0];
       if (!name || parsed.positional.length !== 1) {
@@ -527,7 +548,7 @@ export async function handleAgent(
     }
 
     case "list": {
-      const parsed = parseSubArgs(rest);
+      const parsed = parseSubArgs("list", rest);
       if (parsed.options.all && parsed.options.path !== undefined) {
         throw new CliError(
           ErrCode.USAGE,
@@ -550,7 +571,7 @@ export async function handleAgent(
     }
 
     case "status": {
-      const parsed = parseSubArgs(rest);
+      const parsed = parseSubArgs("status", rest);
       const name = parsed.positional[0];
       if (!name) {
         throw new CliError(
@@ -569,7 +590,7 @@ export async function handleAgent(
     }
 
     case "whoami": {
-      const parsed = parseSubArgs(rest);
+      const parsed = parseSubArgs("whoami", rest);
       if (parsed.positional.length > 0) {
         throw new CliError(ErrCode.USAGE, "yaco agent whoami [--json]");
       }
@@ -600,7 +621,7 @@ export async function handleAgent(
       if (rest.includes("--help") || rest.includes("-h")) {
         return ok({ help: "yaco agent summaries --path <project-path> [--json]\n" });
       }
-      const parsed = parseSubArgs(rest);
+      const parsed = parseSubArgs("summaries", rest);
       const projectPath = parsed.options.path ?? process.cwd();
       return runSummaries(projectPath, parsed.options.json || opts.json);
     }
@@ -622,8 +643,9 @@ export async function handleAgent(
       if (rest.includes("--help") || rest.includes("-h")) {
         return ok({ help: "yaco agent providers [--json]\n" });
       }
+      const { options } = parseSubArgs("providers", rest);
       const catalog = runProviders();
-      return dual(opts.json, catalog, () => renderProviders(catalog));
+      return dual(options.json || opts.json, catalog, () => renderProviders(catalog));
     }
 
     case "usage": {
@@ -647,7 +669,7 @@ export async function handleAgent(
       if (rest.includes("--help") || rest.includes("-h")) {
         return ok({ help: "yaco agent output-cursor <name> [--json]\n" });
       }
-      const parsed = parseSubArgs(rest);
+      const parsed = parseSubArgs("output-cursor", rest);
       const name = parsed.positional[0];
       if (!name) {
         throw new CliError(ErrCode.USAGE, "yaco agent output-cursor <name> [--json]");
@@ -692,7 +714,7 @@ export async function handleAgent(
     }
 
     case "rename": {
-      const parsed = parseSubArgs(rest);
+      const parsed = parseSubArgs("rename", rest);
       const oldName = parsed.positional[0];
       const newName = parsed.positional[1];
       if (!oldName || !newName || parsed.positional.length !== 2) {

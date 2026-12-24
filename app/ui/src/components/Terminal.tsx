@@ -79,7 +79,10 @@ const ARROW_KEY_SUFFIX: Partial<Record<TerminalKeyBarKey, 'A' | 'B' | 'C' | 'D'>
   'arrow-up': 'A',
   'arrow-right': 'C',
 }
-const ARROW_KEY_SUFFIXES = new Set(['A', 'B', 'C', 'D'])
+/** The final letter of an arrow, in normal (`ESC [`) or application (`ESC O`) cursor mode. */
+function arrowSuffix(data: string): string | null {
+  return data[0] === '\x1b' && /^[[O][ABCD]$/.test(data.slice(1)) ? data[2] : null
+}
 
 const WS_RECONNECT_MAX_RETRIES = 5
 const WS_RECONNECT_INITIAL_MS = 1000
@@ -87,6 +90,7 @@ const WS_RECONNECT_MAX_MS = 15000
 const WS_PRESSURE_INITIAL_MS = 5000
 const WS_PRESSURE_MAX_MS = 60000
 const WS_PRESSURE_CLOSE_CODE = 4002
+const HELD_KEY_MS = 2000
 const TERMINAL_SCROLLBACK_ROWS = 0
 const TERMINAL_RIGHT_CLIP_CUSHION_CELLS = 1
 
@@ -138,8 +142,9 @@ interface TerminalProps {
   /** False while the pane is mounted but hidden (a group's keep-alive tab, or the
    *  terminal behind a chat). */
   visible?: boolean
-  /** False while another terminal pane has the focus: becoming visible must not take it. */
-  takesFocus?: boolean
+  /** Whether becoming visible takes the keyboard focus. `unless-typing` leaves it in an
+   *  input outside this terminal. A dialog always keeps it. */
+  takesFocus?: boolean | 'unless-typing'
   onInteract?: () => void
   onFocus?: () => void
   onCloseRequest?: () => void
@@ -169,6 +174,8 @@ function suppressOscColorReportQuery(data: string, provider?: string): boolean {
 }
 
 function applyModifiers(data: string, mods: Modifiers): string | null {
+  const arrow = arrowSuffix(data)
+  if (arrow) return `\x1b[1;${1 + Number(mods.shift) + 2 * Number(mods.meta) + 4 * Number(mods.ctrl)}${arrow}`
   if (mods.meta && data.length === 1) {
     const key = data.toLowerCase()
     if (key === 'p' || key === 'b') {
@@ -181,12 +188,15 @@ function applyModifiers(data: string, mods: Modifiers): string | null {
     const code = data.toUpperCase().charCodeAt(0)
     if (code >= 65 && code <= 90) return String.fromCharCode(code - 64) // Ctrl+A-Z
   }
-  if (mods.shift) {
-    const arrowSuffix = data.length === 3 && data.startsWith('\x1b[') ? data[2] : ''
-    if (ARROW_KEY_SUFFIXES.has(arrowSuffix)) return `\x1b[1;2${arrowSuffix}` // Shift+arrow
-    if (data === '\t') return '\x1b[Z' // Shift+Tab
-  }
+  if (mods.shift && data === '\t') return '\x1b[Z' // Shift+Tab
   return data
+}
+
+function claimFocus(term: XTerm, takesFocus: boolean | 'unless-typing'): void {
+  const active = document.activeElement
+  if (active?.closest('[role="dialog"]')) return
+  const typing = active?.matches('input, textarea, [contenteditable="true"]')
+  if (takesFocus === true || (takesFocus && !typing)) term.focus()
 }
 
 function buildWsUrl(sessionName: string, cols: number, rows: number, palette: TerminalPalettePayload, projectName?: string): string {
@@ -236,19 +246,28 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     providerRef.current = resolvedProvider
   }, [resolvedProvider])
 
+  // Input that waits until the terminal is attached. A paste waits for as long as the
+  // session is shown. Keys wait only for a short time, while a socket connects: after a
+  // longer outage the screen is not the one that they were meant for.
+  const heldInputRef = useRef<{ type: 'input' | 'text-paste'; data: string; at: number }[]>([])
+  // The server can still refuse an open socket. Its first output proves the attach.
+  const attachedRef = useRef(false)
+  const transmit = useCallback((type: 'input' | 'text-paste', data: string) => {
+    const ws = wsRef.current
+    const alive = ws !== null && ws.readyState <= WebSocket.OPEN
+    if (alive && attachedRef.current) ws.send(JSON.stringify({ type, data }))
+    else if (alive || type === 'text-paste') heldInputRef.current.push({ type, data, at: Date.now() })
+  }, [])
+
   const sendInput = useCallback((data: string) => {
     onInteractRef.current?.()
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: 'input', data }))
-    }
-  }, [])
+    transmit('input', data)
+  }, [transmit])
 
   const pasteText = useCallback((data: string) => {
     onInteractRef.current?.()
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: 'text-paste', data }))
-    }
-  }, [])
+    transmit('text-paste', data)
+  }, [transmit])
 
   const resolveKeyBarInput = useCallback((key: TerminalKeyBarKey, fallback: string) => {
     const mods = modifiersRef.current
@@ -353,7 +372,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     }
     fitAddon.fit()
     fitTerminal(term)
-    if (takesFocusRef.current) term.focus()
+    if (visibleRef.current) claimFocus(term, takesFocusRef.current)
 
     const fitAnimationFrame = requestAnimationFrame(() => {
       fitTerminal(term)
@@ -456,12 +475,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       if (mods.ctrl || mods.shift || mods.meta) {
         const out = applyModifiers(data, mods)
         setModifiers({ ctrl: false, shift: false, meta: false })
-        if (out === null) return
-        if (wsRef.current?.readyState === WebSocket.OPEN) {
-          wsRef.current.send(JSON.stringify({ type: 'input', data: out }))
-        }
-      } else if (wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify({ type: 'input', data }))
+        if (out !== null) transmit('input', out)
+      } else {
+        transmit('input', data)
       }
     })
 
@@ -479,16 +495,15 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       }
       imeInputHandled = false
       setTimeout(() => {
-        if (!imeInputHandled && visibleRef.current && ie.data && wsRef.current?.readyState === WebSocket.OPEN) {
+        if (!imeInputHandled && visibleRef.current && ie.data) {
           onInteractRef.current?.() // CJK/IME input → pin a previewed terminal
           const mods = modifiersRef.current
           if (mods.ctrl || mods.shift || mods.meta) {
             const out = applyModifiers(ie.data, mods)
             setModifiers({ ctrl: false, shift: false, meta: false })
-            if (out === null) return
-            wsRef.current!.send(JSON.stringify({ type: 'input', data: out }))
+            if (out !== null) transmit('input', out)
           } else {
-            wsRef.current!.send(JSON.stringify({ type: 'input', data: ie.data }))
+            transmit('input', ie.data)
           }
         }
       }, 0)
@@ -581,7 +596,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       term.dispose()
       termRef.current = null
     }
-  }, [containerReady])
+  }, [containerReady, transmit])
 
   // --- Effect 2: WebSocket lifecycle with reconnection ---
   useEffect(() => {
@@ -615,6 +630,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       const ws = new WebSocket(url)
       ws.binaryType = 'arraybuffer'
       wsRef.current = ws
+      attachedRef.current = false
 
       ws.onopen = () => {
         if (disposed) { ws.close(); return }
@@ -637,6 +653,12 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
 
       ws.onmessage = (event) => {
         if (disposed) return
+        if (!attachedRef.current && wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
+          attachedRef.current = true
+          for (const { type, data, at } of heldInputRef.current.splice(0)) {
+            if (type === 'text-paste' || Date.now() - at < HELD_KEY_MS) ws.send(JSON.stringify({ type, data }))
+          }
+        }
         term!.write(typeof event.data === 'string' ? event.data : new Uint8Array(event.data))
       }
 
@@ -648,6 +670,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         // A pane that was hidden and shown again can have its next socket already.
         if (disposed || wsRef.current !== ws) return
         if (stableTimer) { clearTimeout(stableTimer); stableTimer = null }
+        heldInputRef.current = heldInputRef.current.filter(input => input.type === 'text-paste')
         // 4001 = PTY exited (session ended) — detach immediately, no reconnect
         if (event.code === 4001) {
           onDisconnectRef.current?.()
@@ -661,8 +684,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     function scheduleReconnect() {
       // `createWs` would refuse anyway; stopping here keeps a hidden pane from
       // spending its retry budget (5 failures detach the tab) and from writing
-      // "[Reconnecting...]" into a buffer nobody is looking at.
-      if (!visibleRef.current) { reconnectWhenVisible = true; return }
+      // "[Reconnecting...]" into a buffer nobody is looking at. The same goes for a
+      // page in the background: an outage there must not close its terminals.
+      if (!visibleRef.current || document.hidden) { reconnectWhenVisible = true; return }
       failCount++
       if (failCount > WS_RECONNECT_MAX_RETRIES) {
         term!.writeln('\r\n\x1b[31m[Disconnected]\x1b[0m')
@@ -686,14 +710,22 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       }, jitter)
     }
 
-    // Force reconnect on wake from sleep — tab becomes visible, WS may be dead
+    // The page is on screen again, maybe after a sleep.
     const handleVisibility = () => {
-      if (document.hidden || disposed) return
+      if (document.hidden || disposed || !visibleRef.current) return
       const ws = wsRef.current
-      if (ws && ws.readyState <= WebSocket.OPEN) return // still connected
-      // Cancel pending backoff and reconnect immediately
+      if (ws?.readyState === WebSocket.CONNECTING) return
+      if (ws?.readyState === WebSocket.OPEN) {
+        // The server drops a client that sleeps, and the close can be lost on the way:
+        // this socket is then dead but looks open. A write makes the network answer,
+        // and `onclose` reconnects.
+        ws.send(JSON.stringify({ type: 'resize', cols: term!.cols, rows: term!.rows }))
+        return
+      }
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
-      scheduleReconnect()
+      reconnectWhenVisible = false
+      failCount = 0
+      createWs()
     }
     document.addEventListener('visibilitychange', handleVisibility)
 
@@ -722,6 +754,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         ws.close()
       }
       wsRef.current = null
+      heldInputRef.current = []
     }
   }, [sessionName, containerReady, projectName])
 
@@ -737,8 +770,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   useLayoutEffect(() => {
     visibleRef.current = visible
     const term = termRef.current
+    if (!visible) term?.blur()
     if (!sessionName || !visible || !term) return
-    if (takesFocusRef.current) term.focus()
+    claimFocus(term, takesFocusRef.current)
     const ws = wsRef.current
     if (ws?.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))

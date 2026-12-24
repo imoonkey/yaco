@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo, useDeferredValue } from 'react'
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { FileTypeIcon } from '../components/fileExplorerIcons'
 import { DialogShell } from '../components/DialogShell'
 
@@ -18,7 +18,7 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const [selectedIdx, setSelectedIdx] = useState(0)
+  const [requestedIdx, setSelectedIdx] = useState(0)
   const [files, setFiles] = useState(() => getCached(projectName, false, worktree) ?? [])
   const [loading, setLoading] = useState(() => !getCached(projectName, false, worktree))
   const [includeIgnored, setIncludeIgnored] = useState(false)
@@ -59,22 +59,24 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
     () => fuzzySearch(filesOnly, query, recentFiles),
     [filesOnly, query, recentFiles],
   )
-  const visible = useDeferredValue(scored)
 
   const isEmptyQuery = query.trim().length === 0
   const recentSet = useMemo(() => new Set(recentFiles), [recentFiles])
   const displayItems = useMemo(
-    () => isEmptyQuery ? visible.filter(r => recentSet.has(r.entry.path)) : visible,
-    [isEmptyQuery, visible, recentSet],
+    () => isEmptyQuery ? scored.filter(r => recentSet.has(r.entry.path)) : scored,
+    [isEmptyQuery, scored, recentSet],
   )
+
+  // The list can become shorter after a row was selected.
+  const selectedIdx = Math.max(0, Math.min(requestedIdx, displayItems.length - 1))
 
   const handleKey = (e: React.KeyboardEvent) => {
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && displayItems.length === 0) {
       e.preventDefault()
       return
     }
-    if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedIdx(i => Math.min(i + 1, displayItems.length - 1)); return }
-    if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIdx(i => Math.max(i - 1, 0)); return }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedIdx(Math.min(selectedIdx + 1, displayItems.length - 1)); return }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIdx(Math.max(selectedIdx - 1, 0)); return }
     const isInput = e.target === inputRef.current
     if (e.key === 'Enter' && isInput && displayItems[selectedIdx]) {
       // Closing the dialog restores focus to the editor mid-keydown, so without
@@ -107,7 +109,7 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
   }
 
   useEffect(() => {
-    if (selectedIdx < 0 || !listRef.current) return
+    if (!listRef.current) return
     const row = listRef.current.querySelector(`[data-search-result-idx="${selectedIdx}"]`)
     row?.scrollIntoView({ block: 'nearest' })
   }, [selectedIdx, displayItems.length])
@@ -207,7 +209,8 @@ function SearchResultRow({ result, selected, index, hasQuery, onClick, onHover }
       data-search-result-idx={index}
       className={`flex items-center gap-1.5 px-3 py-0.5 text-ui-md cursor-pointer ${selected ? 'bg-[var(--sol-blue)]/15 text-[var(--sol-blue)]' : 'hover:bg-sol-hover-bg'}`}
       style={!selected ? { color: 'var(--sol-text)' } : undefined}
-      onMouseEnter={onHover}>
+      // Not mouseenter: that also fires when a row appears under a pointer at rest.
+      onMouseMove={onHover}>
       <FileTypeIcon name={entry.name} />
       {hasQuery ? (
         <>

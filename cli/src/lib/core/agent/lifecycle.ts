@@ -20,6 +20,7 @@ import { getYacoHome, agentWrapperPath } from "../paths/yaco-home.ts";
 import { isLiveTextCommand, LIVE_TEXT_COMMAND } from "./live-text.ts";
 import { getProvider } from "./providers/index.ts";
 import { shellEscape } from "./providers/shell-escape.ts";
+import { replaceFile } from "../replace-file.ts";
 import { CliError, ErrCode } from "../errors.ts";
 
 /** Honor $HOME at call time. Bun's os.homedir() caches at process start,
@@ -425,23 +426,49 @@ function hookGroupEqual(a: any, b: any): boolean {
   return true;
 }
 
-/** Idempotent merge: add the target yaco group when absent; if a yaco-owned
- *  group is already present but differs (stale command after upgrade), replace
- *  it in place. Returns true when the array changed. */
-function upsertYacoGroup(
-  groups: any[],
-  targetGroup: Record<string, unknown>,
-): boolean {
-  const existingIdx = groups.findIndex((g) => isYacoOwnedGroup(g));
-  if (existingIdx === -1) {
-    groups.push(targetGroup);
-    return true;
+/** The groups of one event with exactly one yaco group, `target`, at the place of the
+ *  first one, or with none for an event that yaco does not install. A hook of the user
+ *  in a yaco group stays, in a group of its own. */
+function withYacoGroup(groups: any[], target?: Record<string, unknown>): any[] {
+  const next: any[] = [];
+  let missing = target;
+  for (const group of groups) {
+    if (!isYacoOwnedGroup(group)) {
+      next.push(group);
+      continue;
+    }
+    if (missing) next.push(hookGroupEqual(group, missing) ? group : missing);
+    missing = undefined;
+    if (group.matcher === HOOK_MARKER) continue;
+    const others = group.hooks.filter((h: any) => !isYacoHookCommand(h?.command));
+    if (others.length > 0) next.push({ ...group, hooks: others });
   }
-  if (!hookGroupEqual(groups[existingIdx], targetGroup)) {
-    groups[existingIdx] = targetGroup;
-    return true;
+  return missing ? [...next, missing] : next;
+}
+
+/** Give each event its yaco group and no other one. Returns true when `hooks` changed. */
+function mergeYacoGroups(hooks: Record<string, any[]>, targets: Record<string, Record<string, unknown>>): boolean {
+  let changed = false;
+  for (const event of new Set([...Object.keys(hooks), ...Object.keys(targets)])) {
+    const groups = hooks[event] ?? [];
+    const next = withYacoGroup(groups, targets[event]);
+    if (next.length === groups.length && next.every((group, i) => group === groups[i])) continue;
+    if (next.length > 0) hooks[event] = next;
+    else delete hooks[event];
+    changed = true;
   }
-  return false;
+  return changed;
+}
+
+/** Replace a provider config by rename, because a running provider reads it. Write in
+ *  place where a rename cannot work: a file that is a mount point, or a read-only folder. */
+function writeProviderConfig(path: string, body: string): void {
+  try {
+    replaceFile(path, body);
+  } catch (e) {
+    if (!["EBUSY", "EACCES", "EPERM", "EROFS"].includes((e as NodeJS.ErrnoException).code ?? "")) throw e;
+    writeFileSync(path, body);
+  }
 }
 
 /** Remove deprecated on-stop.sh entries from a settings object and delete the hook file.
@@ -512,98 +539,101 @@ export function dropLegacyMultmuxHooks(hooks: Record<string, any>): boolean {
   return changed;
 }
 
-/** Merge yaco hooks into ~/.claude/settings.json. Preserves all unrelated entries. */
-export function ensureClaudeHooks(): void {
+/** The provider config at `path`, `{}` when there is none or it is blank. Null when it is not JSON
+ *  of the shape `{ hooks: { <Event>: group[] } }`: only its owner can repair it. */
+export function readHookConfig(path: string): Record<string, any> | null {
+  if (!existsSync(path)) return {};
+  let config: any;
+  try {
+    config = JSON.parse(readFileSync(path, "utf-8").trim() || "{}");
+  } catch {
+    return null;
+  }
+  if (config === null || typeof config !== "object" || Array.isArray(config)) return null;
+  const isGroup = (group: unknown) => group !== null && typeof group === "object";
+  const isEvent = (groups: unknown) => Array.isArray(groups) && groups.every(isGroup);
+  return Object.values(config.hooks ?? {}).every(isEvent) ? config : null;
+}
+
+/** Merge yaco hooks into ~/.claude/settings.json. Preserves all unrelated entries.
+ *  False when that file cannot be read as a config; it then stays as it is. */
+export function ensureClaudeHooks(): boolean {
   const claudeDir = join(userHome(), ".claude");
   const settingsPath = join(claudeDir, "settings.json");
 
   if (!existsSync(claudeDir)) mkdirSync(claudeDir, { recursive: true });
 
-  let settings: Record<string, any> = {};
-  if (existsSync(settingsPath)) {
-    try {
-      settings = JSON.parse(readFileSync(settingsPath, "utf-8"));
-    } catch {
-      console.error("Warning: could not parse ~/.claude/settings.json — hooks not installed");
-      return;
-    }
-  }
+  const settings = readHookConfig(settingsPath);
+  if (!settings) return false;
 
   if (!settings.hooks || typeof settings.hooks !== "object" || Array.isArray(settings.hooks)) {
     settings.hooks = {};
   }
-  let changed = false;
-
-  for (const event of CLAUDE_HOOK_EVENTS) {
-    settings.hooks[event] = settings.hooks[event] || [];
-    const targetGroup = event === "SessionEnd" ? yacoSessionEndHookGroup(event)
+  let changed = mergeYacoGroups(settings.hooks, Object.fromEntries(CLAUDE_HOOK_EVENTS.map((event) => [
+    event,
+    event === "SessionEnd" ? yacoSessionEndHookGroup(event)
       : event === "MessageDisplay" ? liveTextHookGroup()
       : TOOL_SCOPED_EVENTS.has(event) ? yacoToolHookGroup(event)
-      : yacoHookGroup(event);
-    if (upsertYacoGroup(settings.hooks[event], targetGroup)) changed = true;
-  }
+      : yacoHookGroup(event),
+  ])));
 
   if (cleanupDeprecatedHooks(settings, claudeDir)) changed = true;
   if (dropLegacyMultmuxHooks(settings.hooks)) changed = true;
 
   if (changed) {
-    writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + "\n");
+    writeProviderConfig(settingsPath, JSON.stringify(settings, null, 2) + "\n");
   }
+  return true;
 }
 
-/** Merge yaco hooks into ~/.codex/hooks.json (best-effort, experimental). */
-export function ensureCodexHooks(): void {
+/** Merge yaco hooks into ~/.codex/hooks.json, with the same answer as
+ *  {@link ensureClaudeHooks}. */
+export function ensureCodexHooks(): boolean {
   const hooksDir = join(userHome(), ".codex");
   const hooksPath = join(hooksDir, "hooks.json");
   const configPath = join(hooksDir, "config.toml");
 
-  let hooks: Record<string, any> = {};
-  if (existsSync(hooksPath)) {
-    try {
-      hooks = JSON.parse(readFileSync(hooksPath, "utf-8"));
-    } catch {
-      return;
-    }
-  }
+  const hooks = readHookConfig(hooksPath);
+  if (!hooks) return false;
 
   if (!hooks.hooks || typeof hooks.hooks !== "object" || Array.isArray(hooks.hooks)) {
     hooks.hooks = {};
   }
-  let changed = false;
-
-  for (const event of CODEX_HOOK_EVENTS) {
-    hooks.hooks[event] = hooks.hooks[event] || [];
-    // Codex doesn't support async hooks — use sync
-    const targetGroup = TOOL_SCOPED_EVENTS.has(event)
-      ? yacoToolHookGroup(event, false)
-      : yacoHookGroup(event, false);
-    if (upsertYacoGroup(hooks.hooks[event], targetGroup)) changed = true;
-  }
+  // Codex doesn't support async hooks — use sync
+  let changed = mergeYacoGroups(hooks.hooks, Object.fromEntries(CODEX_HOOK_EVENTS.map((event) => [
+    event,
+    TOOL_SCOPED_EVENTS.has(event) ? yacoToolHookGroup(event, false) : yacoHookGroup(event, false),
+  ])));
   if (dropLegacyMultmuxHooks(hooks.hooks)) changed = true;
 
   if (changed) {
     if (!existsSync(hooksDir)) mkdirSync(hooksDir, { recursive: true });
-    writeFileSync(hooksPath, JSON.stringify(hooks, null, 2) + "\n");
+    writeProviderConfig(hooksPath, JSON.stringify(hooks, null, 2) + "\n");
   }
 
   // Keep old Codex versions quiet when hooks are still treated as unstable.
   if (existsSync(configPath)) {
     const config = readFileSync(configPath, "utf-8");
     if (!config.includes("suppress_unstable_features_warning")) {
-      writeFileSync(configPath, "suppress_unstable_features_warning = true\n" + config);
+      writeProviderConfig(configPath, "suppress_unstable_features_warning = true\n" + config);
     }
   } else {
     if (!existsSync(hooksDir)) mkdirSync(hooksDir, { recursive: true });
     writeFileSync(configPath, "suppress_unstable_features_warning = true\n");
   }
+  return true;
 }
 
 /** Ensure the wrapper script and the provider hook configs are in place.
  *  Provider config mutation is delegated to the adapter (`hooks.install`); the
- *  shared runtime only owns the wrapper. */
-export function ensureHooks(provider: string): void {
+ *  shared runtime only owns the wrapper. False when the provider config cannot
+ *  take the hooks. */
+export function ensureHooks(provider: string): boolean {
   ensureAgentWrapperScript();
-  getProvider(provider).hooks?.install();
+  const hooks = getProvider(provider).hooks;
+  if (!hooks || hooks.install()) return true;
+  console.error(`Warning: ${hooks.configPath()} is not a valid hook config — yaco hooks not installed`);
+  return false;
 }
 
 /** Wrap a command string so it runs inside the exit-trap wrapper. The absolute

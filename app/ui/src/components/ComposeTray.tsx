@@ -71,6 +71,10 @@ export function ComposeTray({
   // from the tray). { error:true } for failure, false for a benign "no change".
   const [formatNote, setFormatNote] = useState<{ text: string; error: boolean } | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const draftRef = useRef(editText)
+  useEffect(() => { draftRef.current = editText }, [editText])
+  const trayRef = useRef(0) // Counts the trays, so that a late format knows its own.
+  useEffect(() => { if (!isOpen) trayRef.current++ }, [isOpen])
   // Last known caret/selection in the draft — recorded text is spliced here.
   const caretRef = useRef<TextSelection | null>(null)
   // Caret to apply after the next value change lands in the DOM (post-append).
@@ -150,12 +154,16 @@ export function ComposeTray({
   // Outcome is reported inline (formatNote), never via a toast.
   const handleFormat = useCallback(async () => {
     const before = editText
+    const tray = trayRef.current
     if (!before.trim() || formatting) return
     setFormatting(true)
     setFormatNote(null)
     try {
       const { text, ok } = await onFormat(before)
-      if (!ok) {
+      if (trayRef.current !== tray) return
+      if (draftRef.current !== before) {
+        setFormatNote({ text: 'The draft changed — format it again.', error: false })
+      } else if (!ok) {
         setFormatNote({ text: 'Formatting failed — try again.', error: true })
       } else if (text === before) {
         setFormatNote({ text: 'Already clean — no changes.', error: false })

@@ -16,8 +16,8 @@
  *  A case whose observable was later changed on purpose stays in the comparison,
  *  and {@link INTENTIONAL_DELTAS} gives up as little of it as the change costs.
  *  `stdout` is a composite, so waiving the whole string is nearly as blunt as
- *  waiving the case: `doctor-json` carries eleven check records, of which three
- *  moved, and the other eight go on being compared here. Only where the two
+ *  waiving the case: `doctor-json` carries eleven check records, of which five
+ *  moved, and the other six go on being compared here. Only where the two
  *  matrices have no corresponding value left — `install-dry-run-json` turned an
  *  error envelope into a success one — is a field given up whole, and then the
  *  transformation itself is pinned by {@link ASSERTED_TRANSFORMATIONS} rather
@@ -27,7 +27,7 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PACKAGED_SKILLS_DIR } from "../../src/package-root.ts";
+import { PACKAGED_SKILLS_DIR, packageVersion } from "../../src/package-root.ts";
 import { CASES } from "./cases.ts";
 import type { CaseResult, GoldenMatrix } from "./capture.ts";
 
@@ -74,11 +74,13 @@ const INTENTIONAL_DELTAS: Record<
   string,
   { fields?: readonly ExemptField[]; checks?: readonly string[]; why: string }
 > = {
-  help: { fields: ["stdout"], why: "the help lists the `schedule` area" },
-  "version-flag": { fields: ["stdout"], why: "it prints the help" },
+  help: { fields: ["stdout"], why: "the help lists the `schedule` area and `--version`" },
+  "version-flag": { fields: ["stdout"], why: "it prints the version, not the help" },
   "doctor-json": {
-    checks: ["registry", "skills-link", "providers"],
+    checks: ["binary", "registry", "skills-link", "agent-hook-config", "providers"],
     why:
+      "`binary` names the directory that $PATH does not have, in place of a command to run; " +
+      "`agent-hook-config` names the command that writes the missing hooks; " +
       "`registry` stopped asserting a 'yaco' entry — nothing reads one now that " +
       "`skills-link` resolves the manifest from the package rather than through it; " +
       "`providers` skips instead of failing when no agent CLI is on $PATH, because " +
@@ -138,14 +140,16 @@ function shippedSkills(): string[] {
 /** The exact before → after of every field given up whole. A waiver says "this
  *  may differ"; these say what it was and what it became, so the change that
  *  was claimed is the change that happened. */
-function addsScheduleArea(before: CaseResult, after: CaseResult): void {
-  const lines = after.stdout.split("\n");
-  expect(lines.filter((line) => !line.startsWith("  schedule "))).toEqual(before.stdout.split("\n"));
-}
-
 const ASSERTED_TRANSFORMATIONS: Record<string, (before: CaseResult, after: CaseResult) => void> = {
-  help: addsScheduleArea,
-  "version-flag": addsScheduleArea,
+  help: (before, after) => {
+    const added = /^  (schedule |yaco --version$|--version )/;
+    const lines = after.stdout.split("\n");
+    expect(lines.filter((line) => added.test(line))).toHaveLength(3);
+    expect(lines.filter((line) => !added.test(line))).toEqual(before.stdout.split("\n"));
+  },
+  "version-flag": (_before, after) => {
+    expect(after.stdout).toBe(`${packageVersion()}\n`);
+  },
   "doctor-json": (before, after) => {
     const record = (c: CaseResult, name: string) =>
       (JSON.parse(c.stdout) as { data: { checks: CheckRecord[] } }).data.checks

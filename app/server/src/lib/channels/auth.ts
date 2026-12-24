@@ -24,7 +24,6 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
 
   let tofuBound: string | null = null
   let loadedOnce: Promise<void> | null = null
-  let writeChain: Promise<void> = Promise.resolve()
 
   async function loadTofuOnce(): Promise<void> {
     if (loadedOnce) return loadedOnce
@@ -41,14 +40,10 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
     return loadedOnce
   }
 
-  function persistTofu(): Promise<void> {
-    writeChain = writeChain.then(async () => {
-      if (!tofuBound) return
-      await ensureDir()
-      const payload: AuthFile = { boundConversationId: tofuBound, boundAt: new Date().toISOString() }
-      await writeFile(authFile, JSON.stringify(payload, null, 2), 'utf-8')
-    })
-    return writeChain
+  async function persistTofu(conversationId: string): Promise<void> {
+    await ensureDir()
+    const payload: AuthFile = { boundConversationId: conversationId, boundAt: new Date().toISOString() }
+    await writeFile(authFile, JSON.stringify(payload, null, 2), 'utf-8')
   }
 
   return {
@@ -68,7 +63,12 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
         // Synchronous assignment beats the await — concurrent first-message
         // calls can't both pass the check.
         tofuBound = conversationId
-        await persistTofu()
+        try {
+          await persistTofu(conversationId)
+        } catch (e) {
+          tofuBound = null // Only a binding on disk is a binding: the next message tries again.
+          throw e
+        }
         console.log(`[${scope}-auth] TOFU-bound to conversationId ${conversationId}`)
         return 'allow'
       }

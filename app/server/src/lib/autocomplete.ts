@@ -579,7 +579,7 @@ export async function complete(
       applyReasoningParams(model, params)
 
       const completion = await client.chat.completions.create(
-        params as Parameters<typeof client.chat.completions.create>[0],
+        params as unknown as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming,
         { timeout: TIMEOUT_MS, signal },
       )
 

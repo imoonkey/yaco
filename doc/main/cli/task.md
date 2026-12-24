@@ -325,8 +325,12 @@ The lock is the directory `<tasks-path>.lock.d` with one owner file in it,
 { "pid": 12345,
   "hostname": "desktop",
   "startedAt": "2026-06-04T03:21:00Z",
-  "command": "yaco task set <id>" }
+  "command": "yaco task set <id>",
+  "processStart": "66012345" }
 ```
+
+`processStart` is the start time of the process in clock ticks after boot. Only Linux
+has it (`/proc/<pid>/stat`).
 
 A writer prepares the directory under a temporary name (`<tasks-path>.<uuid>.lock.d`)
 and renames it to the lock path. The rename succeeds only over a missing or an
@@ -352,7 +356,8 @@ Stale-lock handling:
 
 - **Same host, dead PID** — `acquireLock` deletes the owner file that it read
   and proceeds silently. PID liveness is checked via
-  `process.kill(pid, 0)` (`ESRCH` → dead).
+  `process.kill(pid, 0)` (`ESRCH` → dead). A live PID whose start time is not
+  `processStart` belongs to a newer process, so its owner is dead too.
 - **No owner file** — the lock is free.
 - **Same host, live PID** — wait the rest of the retry budget; `LOCK`
   exit 4 on timeout.

@@ -163,6 +163,30 @@ describe("acquireLock / withLock", () => {
     }
   });
 
+  // Only Linux gives the start time of a process without a child process.
+  it.runIf(process.platform === "linux")("reclaims a lock whose PID a newer process has", async () => {
+    const f = join(tmp(), "tasks.json");
+    const first = await acquireLock(f);
+    await expect(acquireLock(f, { timeoutMs: 40, pollMs: 20 })).rejects.toMatchObject({ code: "LOCK" });
+
+    const [name] = readdirSync(lockPathFor(f));
+    writeFileSync(join(lockPathFor(f), name!), JSON.stringify({ ...first.owner, processStart: "1" }));
+    expect(describeLock(f)).toMatchObject({ pidAlive: false, reclaimable: true });
+    const second = await acquireLock(f, { timeoutMs: 40, pollMs: 20 });
+    expect(ownerOf(lockPathFor(f))).toEqual(second.owner);
+    second.release();
+  });
+
+  it("keeps a lock without a start time while its PID is alive", async () => {
+    const f = join(tmp(), "tasks.json");
+    mkdirSync(lockPathFor(f));
+    writeFileSync(
+      join(lockPathFor(f), "owner.json"),
+      JSON.stringify({ pid: process.pid, hostname: hostname(), startedAt: "2026-01-01T00:00:00Z", command: "older" }),
+    );
+    await expect(acquireLock(f, { timeoutMs: 40, pollMs: 20 })).rejects.toMatchObject({ code: "LOCK" });
+  });
+
   it("refuses to reclaim a cross-host lock and surfaces it via describeLock", async () => {
     const f = join(tmp(), "tasks.json");
     mkdirSync(lockPathFor(f));

@@ -22,7 +22,8 @@ const NONE: WorktreeInfo[] = []
  * Enumerate every git-registered worktree of a project (primary + linked) from
  * `GET /api/worktrees/:project`. The source of truth is `git worktree list`, so
  * manually-created and task-less worktrees appear — unlike the old task-derived
- * list, which only surfaced worktrees referenced by an active task.
+ * list, which only surfaced worktrees referenced by an active task. Empty until the
+ * list of this project is loaded.
  */
 export function useProjectWorktrees(projectName: string | null): WorktreeInfo[] {
   const fetcher = useCallback(async (signal: AbortSignal) => ({

@@ -548,14 +548,13 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     setMobilePane('editor')
   }, [openFileRouted, setMobilePane])
 
-  // previewFile is the quick-open select path: reveal the file's parents in the
-  // explorer, then open it as a routed preview tab.
+  // previewFile is the quick-open select path: open it as a routed preview tab;
+  // the explorer loads the file's parents in the background.
   const previewFile = useCallback((path: string) => {
-    void revealParents(path).then(() => {
-      previewFileRouted(path)
-      setSelectedFilePath(path)
-      setMobilePane('editor')
-    })
+    previewFileRouted(path)
+    setSelectedFilePath(path)
+    setMobilePane('editor')
+    void revealParents(path)
   }, [previewFileRouted, revealParents, setMobilePane])
 
   // openFileAtLine stays command-resolved (design: Synchronous results): the routed
@@ -613,12 +612,11 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   // `path` there.
   const openToSide = useCallback((path: string, side: SplitSide = 'right') => {
     if (!isFileTab(path)) return
-    void revealParents(path).then(() => {
-      const newGroupId = splitGroup(resolveTarget(), side, false)
-      openFileInGroup(newGroupId, path)
-      setSelectedFilePath(path)
-      setMobilePane('editor')
-    })
+    const newGroupId = splitGroup(resolveTarget(), side, false)
+    openFileInGroup(newGroupId, path)
+    setSelectedFilePath(path)
+    setMobilePane('editor')
+    void revealParents(path)
   }, [splitGroup, openFileInGroup, revealParents, resolveTarget, setMobilePane])
 
   const retargetPaths = useCallback((oldPath: string, newPath: string) => {

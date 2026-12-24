@@ -42,7 +42,8 @@
     "prepack": "npm run clean && npm run build",
     "dev": "tsx watch --conditions=development src/index.ts",
     "start": "node --max-old-space-size=1536 --conditions=development --import tsx src/index.ts",
-    "test": "vitest run --project unit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --project unit --project timing",
     "test:watch": "vitest --project unit",
     "test:integration": "vitest run --project integration",
     "test:all": "vitest run"

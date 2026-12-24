@@ -137,6 +137,7 @@ and on every pull request. One `ubuntu-latest` job, Linux only:
 | cli build | `cd cli && npm run build` |
 | cli tests | `cd cli && npm run test` |
 | cli pack smoke | `cd cli && npm run test:pack` |
+| app/server typecheck | `cd app/server && npm run typecheck` |
 | app/server tests | `cd app/server && npm test` |
 | app/ui typecheck | `cd app/ui && npx tsc -b` |
 | app/ui lint | `cd app/ui && npm run lint` |

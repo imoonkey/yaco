@@ -396,6 +396,19 @@ describe('useVoice single-take flow', () => {
     expect(transcribeCalls).toBe(2)
   })
 
+  it('retry after a denied microphone records again and keeps the tray open', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => okStatus()))
+    const hook = await renderReadyVoice()
+    act(() => hook.result.current.open({ surface: 'editor', filePath: 'src/app.ts' }))
+    startCaptureSessionMock.mockRejectedValueOnce(new Error('denied'))
+    act(() => hook.result.current.record())
+    await waitFor(() => expect(hook.result.current.state).toBe('error'))
+
+    act(() => hook.result.current.retry())
+    await waitFor(() => expect(hook.result.current.state).toBe('recording'))
+    expect(hook.result.current.target).toEqual({ surface: 'editor', filePath: 'src/app.ts' })
+  })
+
   it('retries the same cached audio with the provider explicitly selected after error', async () => {
     localStorage.setItem('yaco.voiceAutoFormat', '1')
     const requests: Array<{ provider: FormDataEntryValue | null; audio: Uint8Array }> = []
