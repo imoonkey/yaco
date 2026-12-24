@@ -45,6 +45,7 @@ import { bundleOptions } from '../scripts/build.mjs'
 const SERVER_DIR = join(import.meta.dirname, '..')
 const REPO_ROOT = join(SERVER_DIR, '../..')
 const MANIFEST = JSON.parse(readFileSync(join(SERVER_DIR, 'package.json'), 'utf-8'))
+const CLI_MANIFEST = JSON.parse(readFileSync(join(REPO_ROOT, 'cli/package.json'), 'utf-8'))
 
 /** The one package the bundle inlines on purpose: an unpublished workspace with
  *  a single consumer (`routes/voice.ts`) and no dependencies of its own, so
@@ -120,6 +121,11 @@ const normalizedInputs = new Map<string, string | null>(
     }),
   ),
 )
+
+it('has the version of the CLI beside it, and accepts that version', () => {
+  expect(MANIFEST.version).toBe(CLI_MANIFEST.version)
+  expect(MANIFEST.dependencies['yaco-cli']).toBe(`^${CLI_MANIFEST.version}`)
+})
 
 describe('the manifest decides what the bundle externalises', () => {
   it('declares every package the bundle leaves external', () => {
