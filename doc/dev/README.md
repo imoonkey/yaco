@@ -38,7 +38,7 @@ same content prints one line with the time of that pass, and exits 0. `gate.sh`
 and `yaco task set … done` get this too.
 
 - The key holds the git tree (not the commit; `verify.sh` is in the tree), the
-  lockfile of the installed `node_modules` and the target of each link in it, the
+  lockfile of the installed `node_modules` and the name and target of each link in it, the
   operating system, the versions of Node, npm, git and tmux, and the paths of these tools and of
   `claude` and `codex`.
 - A changed file, an untracked file that is not ignored, a file that git skips

@@ -104,10 +104,11 @@ content_key() {
   shopt -s nullglob
   changes="$(git status --porcelain --untracked-files=normal)" && [ -z "$changes" ] || return
   skipped="$(git ls-files -v | sed '/^H /d')" && [ -z "$skipped" ] || return
-  main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)" || return
+  main="$(cd "$git_dir/.." && pwd -P)" || return
   facts="$(
     git rev-parse --verify --quiet HEAD:./ &&
       git hash-object node_modules/.package-lock.json &&
+      printf '%s\n' {,*/,*/*/}node_modules/{,.bin/}* &&
       # A command link is relative, and can point to a build output that is not there.
       readlink {,*/,*/*/}node_modules/.bin/* &&
       # Where each package is. A worktree links to the packages of the main
@@ -123,10 +124,10 @@ content_key() {
 
 # A green run leaves a file with its time, in the git folder that all worktrees
 # share. A run removes the file first, so a red run also takes back an old pass.
-key="$(content_key)" || key=""
 record=""
+git_dir="$(git rev-parse --git-common-dir 2>/dev/null)" && key="$(content_key)" || key=""
 if [ -n "$key" ] && [ -z "${CI:-}" ]; then
-  record="$(git rev-parse --git-common-dir)/verify-passed/$key"
+  record="$git_dir/verify-passed/$key"
   if [ -z "${VERIFY_FORCE:-}" ] && [ -s "$record" ]; then
     echo "verify: ✓ this content passed at $(cat "$record"); VERIFY_FORCE=1 runs it again"
     exit 0
@@ -164,7 +165,7 @@ finish
 start "cli pack smoke" cli npm run test:pack
 finish
 
-if [ -n "$record" ] && [ "$(content_key)" = "$key" ]; then
+if [ -n "$record" ] && end_key="$(content_key)" && [ "$end_key" = "$key" ]; then
   mkdir -p "${record%/*}" && date '+%Y-%m-%d %H:%M:%S %z' >"$record"
 fi
 echo "verify: ✓ all steps passed"

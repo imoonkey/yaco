@@ -211,6 +211,19 @@ run
 check "a tool that fails: no record" eval 'ran && ! recorded'
 rm "$root/bin/node"
 
+# A git that prints the right answer and then fails for what `git-bad` matches.
+printf '#!/usr/bin/env bash\n%q "$@" || exit\n[[ ! "$*" =~ $(cat %q) ]]\n' "$(type -P git)" "$root/bin/git-bad" >"$root/bin/git"
+chmod +x "$root/bin/git"
+echo '^$' >"$root/bin/git-bad"
+green "git that works"
+rm -rf "$records"
+DURING='echo "hash-object --stdin" >../../bin/git-bad' run
+check "git fails at the end: no record" eval 'ran && ! recorded'
+echo git-common-dir >"$root/bin/git-bad"
+run
+check "git cannot name its folder: no record" eval 'ran && ! recorded'
+rm "$root/bin/git"
+
 green "other install"
 echo lock2 >"$root/node_modules/.package-lock.json"
 run
@@ -218,6 +231,10 @@ check "other install: runs" ran
 mkdir "$root/node_modules/dep2"
 run
 check "other packages: runs" ran
+mv "$root/node_modules/.bin/dep" "$root/node_modules/.bin/dep3"
+run
+check "other name of a link: runs" ran
+mv "$root/node_modules/.bin/dep3" "$root/node_modules/.bin/dep"
 ln -sfn ../dep/bad "$root/node_modules/.bin/dep"
 run
 check "other target of a link: runs" ran
