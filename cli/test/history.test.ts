@@ -343,7 +343,6 @@ describe("codex history list", () => {
     expect(rows[0]!.gitBranch).toBe("main");
   });
 
-  /** The same subtree rule the Claude reader applies by directory, in SQL. */
   it("leaves out the threads of subagents, so that they take no place of a session", async () => {
     const at = epochSec("2026-06-04T10:00:00.000Z");
     createCodexDb([
@@ -354,6 +353,7 @@ describe("codex history list", () => {
     expect((await readCodex(PROJECT, 1)).map((row) => row.sessionId)).toEqual(["session"]);
   });
 
+  /** The same subtree rule the Claude reader applies by directory, in SQL. */
   it("reads threads from the project subtree but not from a sibling", async () => {
     createCodexDb([
       { id: "cx-root", first: "root", created: epochSec("2026-06-01T00:00:00Z"), updated: epochSec("2026-06-01T00:00:00Z"), cwd: PROJECT },

@@ -878,7 +878,7 @@ async function readLiveUsage(provider: string, fresh: boolean): Promise<Provider
  *
  *  A provider that fails comes back as an entry with `error` set and no
  *  windows rather than rejecting the whole read, so one broken login still
- *  leaves the other provider's numbers visible. Only successes are cached.
+ *  leaves the other provider's numbers visible. Only successes and rate limits are cached.
  *  A read of the live logins also autosaves them. */
 export async function readUsage(
   providerIds: string[],

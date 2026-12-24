@@ -634,8 +634,8 @@ implemented in `src/lib/core/agent/providers/project-move.ts`). Each adapter own
 its own private rewrites:
 
 - **Claude:** `~/.claude/projects/<encoded-cwd>/` directory rename + per-file
-  JSONL `cwd` rewrite. In a log that moves, the records from subfolders of its folder
-  change in each mode. The rewrite preserves each file's mtime (the web app
+  JSONL `cwd` rewrite. In a log that moves, the records from the moved folder and from
+  all folders below it change, in each mode. The rewrite preserves each file's mtime (the web app
   sorts history by mtime), and handles encoded-name collisions by merging
   file-by-file without clobbering.
 - **Codex:** `~/.codex/sessions/.../rollout-*.jsonl` `cwd`, `~/.codex/config.toml`

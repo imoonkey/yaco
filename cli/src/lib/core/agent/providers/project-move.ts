@@ -33,6 +33,7 @@ import {
   readSync,
   readdirSync,
   renameSync,
+  rmSync,
   statSync,
   utimesSync,
   writeFileSync,
@@ -90,11 +91,17 @@ export interface CodexThreadsPlanItem {
   newCwd: string;
 }
 
-export interface ClaudeMovePayload {
+/** The folder that moved, as the user named it. */
+interface MovedPath {
+  oldPath: string;
+  newPath: string;
+}
+
+export interface ClaudeMovePayload extends MovedPath {
   items: ClaudeProjectPlanItem[];
 }
 
-export interface CodexMovePayload {
+export interface CodexMovePayload extends MovedPath {
   sessions: CodexSessionPlanItem[];
   config: CodexConfigPlanItem[];
   threads: CodexThreadsPlanItem[];
@@ -155,6 +162,10 @@ function readFirstCwd(file: string): string | null {
   return null;
 }
 
+function movedPath({ oldPath, newPath }: ProjectMoveInputs): MovedPath {
+  return { oldPath: normalizePath(oldPath), newPath: normalizePath(newPath) };
+}
+
 function jsonEscape(s: string): string {
   return s
     .replace(/\\/g, "\\\\")
@@ -164,45 +175,65 @@ function jsonEscape(s: string): string {
     .replace(/\t/g, "\\t");
 }
 
-/** Rekey the log of a session that started in `oldCwd`. The agent can work in subfolders,
- *  which moved with it in each mode, so their records change too: history finds a log by
- *  the last folder that it names. */
-function rewriteCwdInJsonl(file: string, oldCwd: string, newCwd: string): void {
-  const raw = readFileSync(file, "utf-8");
-  const oldKey = CWD_KEY + jsonEscape(oldCwd);
-  const newKey = CWD_KEY + jsonEscape(newCwd);
-  // Split on the literal (no regex DoS surface). One pass: each path can contain the other.
-  const [head, ...tails] = raw.split(oldKey);
-  const next = head + tails.map((tail) => (/^["/]/.test(tail) ? newKey : oldKey) + tail).join("");
-  if (next === raw) return;
-  // preserve mtime — web app sorts by it
-  const targetMtime = chooseJsonlMtime(file, raw);
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, next);
-  renameSync(tmp, file);
-  if (targetMtime !== null) {
-    try { utimesSync(file, targetMtime, targetMtime); } catch { /* best-effort */ }
+const BLOCK_BYTES = 16 * 1024 * 1024;
+
+/** The text of a log in blocks of whole lines: a log can be larger than the longest string. */
+function* lineBlocks(file: string): Generator<string> {
+  const fd = openSync(file, "r");
+  try {
+    let line: Buffer[] = [];
+    for (;;) {
+      const buffer = Buffer.allocUnsafe(BLOCK_BYTES);
+      const block = buffer.subarray(0, readSync(fd, buffer, 0, BLOCK_BYTES, null));
+      if (block.length === 0) break;
+      const end = block.lastIndexOf("\n") + 1;
+      if (end > 0) {
+        yield Buffer.concat([...line, block.subarray(0, end)]).toString("utf-8");
+        line = [];
+      }
+      line.push(block.subarray(end));
+    }
+    yield Buffer.concat(line).toString("utf-8");
+  } finally {
+    closeSync(fd);
   }
 }
 
-/** Pick the mtime to restore on a rewritten JSONL.
- *  1. The pre-rewrite file mtime is the natural choice — it's the actual
- *     wall-clock when the session was last touched on disk.
- *  2. As a fallback (and a sanity floor), scan the JSONL for the latest
- *     `"timestamp"` field on a message line and use that instead if it's
- *     fresher than the file mtime. This covers the case where the file mtime
- *     was already incorrect going in (e.g. the file went through a `cp`/
- *     `rsync` that landed today, while the messages inside it are days old).
- *  Returns null if neither source yields a usable time. */
-function chooseJsonlMtime(file: string, raw: string): Date | null {
-  let mtime: Date | null = null;
-  try { mtime = statSync(file).mtime; } catch { /* no fs mtime */ }
-  const internal = maxJsonlTimestamp(raw);
-  if (internal !== null && (mtime === null || internal < mtime)) {
-    // Internal timestamp is older — trust it (file mtime is suspect).
-    return internal;
+/** Rekey a log: each record of the moved folder, and of a folder below it. The agent can
+ *  work in more than one, and history finds a log by the last folder that it names.
+ *
+ *  The file keeps its mode and its mtime, because the web app sorts by the mtime. A
+ *  latest `"timestamp"` before the mtime is used instead of it: such a file went through a
+ *  `cp` or `rsync` after its last message. */
+function rewriteCwdInJsonl(file: string, { oldPath, newPath }: MovedPath): void {
+  const { mode, mtime } = statSync(file);
+  const oldKey = CWD_KEY + jsonEscape(oldPath);
+  const newKey = CWD_KEY + jsonEscape(newPath);
+  const tmp = `${file}.${process.pid}.tmp`;
+  let changed = false;
+  let latest: Date | null = null;
+  try {
+    const out = openSync(tmp, "w", mode);
+    try {
+      for (const text of lineBlocks(file)) {
+        // Split on the literal (no regex DoS surface). One pass: each path can contain the other.
+        const [head, ...tails] = text.split(oldKey);
+        const next = head + tails.map((tail) => (/^["/]/.test(tail) ? newKey : oldKey) + tail).join("");
+        writeFileSync(out, next);
+        changed ||= next !== text;
+        const last = maxJsonlTimestamp(text);
+        if (last !== null && (latest === null || last > latest)) latest = last;
+      }
+    } finally {
+      closeSync(out);
+    }
+    if (changed) renameSync(tmp, file);
+  } finally {
+    rmSync(tmp, { force: true });
   }
-  return mtime;
+  if (!changed) return;
+  const time = latest !== null && latest < mtime ? latest : mtime;
+  try { utimesSync(file, time, time); } catch { /* best-effort */ }
 }
 
 /** Walk a JSONL buffer line by line, return the max top-level `timestamp`
@@ -310,7 +341,7 @@ function planClaudeProjects(inputs: ProjectMoveInputs): ClaudeProjectPlanItem[] 
   return items;
 }
 
-function moveClaudeProjectDir(item: ClaudeProjectPlanItem): void {
+function moveClaudeProjectDir(item: ClaudeProjectPlanItem, moved: MovedPath): void {
   if (!item.merge) {
     // Simple case: rename the directory wholesale, then rewrite `cwd` inside
     // each JSONL. The rename is atomic; the rewrite is per-file best-effort.
@@ -320,7 +351,7 @@ function moveClaudeProjectDir(item: ClaudeProjectPlanItem): void {
     renameSync(item.oldDir, item.newDir);
     for (const f of item.files) {
       const abs = join(item.newDir, f);
-      rewriteCwdInJsonl(abs, item.oldCwd, item.newCwd);
+      rewriteCwdInJsonl(abs, moved);
     }
     return;
   }
@@ -332,7 +363,7 @@ function moveClaudeProjectDir(item: ClaudeProjectPlanItem): void {
     const dst = join(item.newDir, f);
     if (existsSync(dst)) continue; // refuse to clobber
     renameSync(src, dst);
-    rewriteCwdInJsonl(dst, item.oldCwd, item.newCwd);
+    rewriteCwdInJsonl(dst, moved);
   }
 }
 
@@ -347,13 +378,13 @@ export function claudeProjectMove(): ProviderProjectMove {
         provider: "claude",
         label: "Claude",
         counts: { claudeProjects: items.length },
-        payload: { items } satisfies ClaudeMovePayload,
+        payload: { ...movedPath(inputs), items } satisfies ClaudeMovePayload,
       };
     },
 
     apply(plan: ProviderMovePlan): ProviderMoveCounts {
-      const { items } = plan.payload as ClaudeMovePayload;
-      for (const item of items) moveClaudeProjectDir(item);
+      const { items, ...moved } = plan.payload as ClaudeMovePayload;
+      for (const item of items) moveClaudeProjectDir(item, moved);
       return { claudeProjects: items.length };
     },
 
@@ -595,15 +626,15 @@ export function codexProjectMove(): ProviderProjectMove {
           codexConfig: config.length,
           codexThreads: threads.reduce((n, t) => n + t.ids.length, 0),
         },
-        payload: { sessions, config, threads } satisfies CodexMovePayload,
+        payload: { ...movedPath(inputs), sessions, config, threads } satisfies CodexMovePayload,
       };
     },
 
     apply(plan: ProviderMovePlan): ProviderMoveCounts {
-      const { sessions, config, threads } = plan.payload as CodexMovePayload;
+      const { sessions, config, threads, ...moved } = plan.payload as CodexMovePayload;
 
       for (const item of sessions) {
-        rewriteCwdInJsonl(item.file, item.oldCwd, item.newCwd);
+        rewriteCwdInJsonl(item.file, moved);
       }
 
       // Group codex config items by file so we read+write each file once.

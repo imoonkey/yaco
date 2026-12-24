@@ -252,7 +252,7 @@ waiver wearing its clothes:
 | site | query | bound |
 |---|---|---|
 | `providers/codex-thread.ts` | `SELECT title, first_user_message FROM threads WHERE id = ?` — the summary read's per-session lookup, which it cannot drop (on the reference home `first_user_message` is empty for most recent threads, and `title` is the last-resort label) | 0.3 ms p50 **and** max, 40 warm samples, 11.1 MB / 2 297 rows |
-| `providers/codex-thread-window.ts` | the history window's `… FROM threads WHERE (cwd = ? OR substr(cwd, 1, length(?)) = ?) AND archived = 0 AND source NOT LIKE '{"subagent"%' ORDER BY updated_at DESC, id ASC LIMIT ?` | 20.3–21.2 ms p50, worst of three runs 26.5 p95 / 38.7 max, 40 warm samples, 20.8 MB / 4 257 rows, all matching |
+| `providers/codex-thread-window.ts` | the history window's `… FROM threads WHERE (cwd = ? OR substr(cwd, 1, length(?)) = ?) AND archived = 0 AND source NOT LIKE '{"subagent"%' ORDER BY updated_at DESC, id ASC LIMIT ?` | 20.3–21.2 ms p50, worst of three runs 26.5 p95 / 38.7 max, 40 warm samples, 20.8 MB / 4 257 rows, 3 281 matching |
 
 **The second one's `LIMIT` bounds what crosses into JavaScript, not what SQLite
 examines**, and the probe is what settled that: Codex's composite `cwd` indexes
@@ -262,7 +262,7 @@ second-resolution `updated_at`, whose own index carries neither `archived` nor
 than the equality those composite indexes are keyed on. So the plan is a
 `SEARCH … USING INDEX idx_threads_archived` followed by `USE TEMP B-TREE FOR
 ORDER BY`. What the cap buys is the fan-out it feeds — one rollout tail-read per
-returned row, 867 down to 201 — and the bound above is on the whole statement
+returned row, 201 at most — and the bound above is on the whole statement
 either way. The synthetic fixture had the opposite belief compiled into it, an
 index named `…_updated_at_ms` that indexed `updated_at`, and so measured a plan
 production does not run; it now carries Codex's real columns and index set.

@@ -654,7 +654,7 @@ const RULE_5_SQLITE: Record<string, SqliteAdmission> = {
     bound:
       "the newest 201 non-archived threads of the busiest cwd *subtree* (SEARCH " +
       "threads USING INDEX idx_threads_archived (archived=?) / USE TEMP B-TREE " +
-      "FOR ORDER BY, all rows matched) on a 20.8 MB, 4 257-row database: " +
+      "FOR ORDER BY, 3 281 rows matched) on a 20.8 MB, 4 257-row database: " +
       "20.3-21.2 ms p50 over 40 warm samples, open and close included. Three runs " +
       "of the same probe put the tail at 23.8/27.7, 25.2/26.7 and 26.5/38.7 ms " +
       "(p95/max) — the p50 is the stable figure and the tail tracks what else " +

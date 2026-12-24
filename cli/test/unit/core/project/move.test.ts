@@ -15,7 +15,8 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import {
-  appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync,
+  appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync,
+  statSync, utimesSync, writeFileSync, writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -440,7 +441,7 @@ describe("a log that worked in more than one folder", () => {
     expect(claudeItems(plan).map((item) => item.files.length)).toEqual([2]);
   });
 
-  it("finds the folder at any place of a long log, and reads no further", () => {
+  it("finds the folder over the end of a read", () => {
     const fix = tmpFixture();
     process.env["YACO_HOME"] = fix.yacoHome;
     const file = stageCodexRollout(fix, fix.oldPath, ID);
@@ -448,13 +449,52 @@ describe("a log that worked in more than one folder", () => {
     // The field itself lies over the end of a read of 64 KB, with a two-byte letter before it.
     const at = Buffer.byteLength(record.slice(0, record.indexOf('"cwd"'))) + 10;
     writeFileSync(file, `"é${"x".repeat(64 * 1024 - at - 4)}"\n${record}`);
-    // Sparse: too large for one string, so a read of all of it finds nothing.
-    truncateSync(file, 600 * 1024 * 1024);
-
     const plan = planMove({
       oldPath: fix.oldPath, newPath: fix.newPath, mode: "exact", providerHomeOverrides: homes(fix),
     });
     expect(codexSessionItems(plan).map((item) => item.oldCwd)).toEqual([fix.oldPath]);
+  });
+
+  it("moves a log that is too large for one string, and what comes after it", () => {
+    const fix = tmpFixture();
+    process.env["YACO_HOME"] = fix.yacoHome;
+    const large = stageCodexRollout(fix, fix.oldPath, ID);
+    const next = stageCodexRollout(fix, fix.oldPath, "bbbbbbbb-0000-0000-0000-000000000002");
+    chmodSync(large, 0o600);
+    // Sparse, in lines of 90 MB.
+    const size = 540 * 1024 * 1024;
+    const fd = openSync(large, "r+");
+    for (let at = size / 6; at < size; at += size / 6) writeSync(fd, "\n", at);
+    const last = `\n${JSON.stringify({ payload: { cwd: join(fix.oldPath, "cli") } })}\n`;
+    writeSync(fd, last, size);
+    closeSync(fd);
+
+    applyPlan(planMove({
+      oldPath: fix.oldPath, newPath: fix.newPath, mode: "exact", providerHomeOverrides: homes(fix),
+    }));
+
+    const added = 2 * (fix.newPath.length - fix.oldPath.length);
+    expect(statSync(large).size).toBe(size + last.length + added);
+    expect(statSync(large).mode & 0o777).toBe(0o600);
+    const end = Buffer.alloc(last.length + added / 2);
+    const moved = openSync(large, "r");
+    readSync(moved, end, 0, end.length, statSync(large).size - end.length);
+    closeSync(moved);
+    expect(end.toString()).toContain(`"cwd":"${join(fix.newPath, "cli")}"`);
+    expect(cwdsOf(next)).toEqual([fix.newPath]);
+  }, 60_000);
+
+  it("moves the records above the start folder of a log in prefix mode", () => {
+    const fix = tmpFixture();
+    process.env["YACO_HOME"] = fix.yacoHome;
+    const dir = stageClaudeProject(fix, join(fix.oldPath, "cli"), [ID]);
+    appendFileSync(join(dir, `${ID}.jsonl`), JSON.stringify({ cwd: fix.oldPath }) + "\n");
+    applyPlan(planMove({
+      oldPath: fix.oldPath, newPath: fix.newPath, mode: "prefix", providerHomeOverrides: homes(fix),
+    }));
+    const start = join(fix.newPath, "cli");
+    expect(cwdsOf(join(fix.claudeHome, "projects", encodeClaudePath(start), `${ID}.jsonl`)))
+      .toEqual([start, start, fix.newPath]);
   });
 });
 
