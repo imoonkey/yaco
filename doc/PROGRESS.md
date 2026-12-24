@@ -1,9 +1,9 @@
 ## 2026-12-24: Permission requests are answered in Chat
 
 - When Claude or Codex wants to run a command, Chat shows the complete command with "Allow once" and "Deny". For Claude also a new file and an edit. There is no "always allow".
-- `yaco agent answer` takes `{"id","decision"}`. It presses one key, and only when the whole dialog is equal to what the hook said. What the terminal hides, does not show or shows in a form that is not known stays in Terminal, and so do all file edits of Codex.
+- `yaco agent answer` takes `{"id","decision"}`. It presses one key, and only when the whole dialog is equal to what the hook said. What the terminal hides, does not show or shows in a form that is not known stays in Terminal, and so do all file edits of Codex. With several requests open, a key goes out only when no other one could be the shown one.
 - **Fix:** Claude does not wait for its hooks, and in 2 of 10 permissions the `PermissionRequest` came before its `PreToolUse`. That made this prompt and all later ones of the turn Terminal only. The two are now paired.
-- **Verification:** live Claude 2.1.357 and Codex 0.180.0 at 120x40 and 46x34: Allow ran the command once, Deny did not run it, the next request asked again, and the id of a replaced request got no key. 14 of 14 requests in a row could be answered in Claude. 54 mutants of the rules.
+- **Verification:** live Claude 2.1.357 and Codex 0.180.0 at 120x40 and 46x34: Allow ran the command once, Deny did not run it, the next request asked again, and the id of a replaced request got no key. A real dialog matched at each width from 40 to 100 columns. 14 of 14 requests in a row could be answered in Claude. About 80 mutants of the rules.
 
 ## 2026-12-23: Chat shows the running command and the time of the turn
 
