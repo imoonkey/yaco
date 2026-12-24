@@ -32,7 +32,9 @@ import {
   sessionGenerationId,
   taskGenerationId,
   type AttentionSnapshot,
+  type AttentionSubject,
   type AttentionType,
+  type EdgeMeta,
   type LiveSession,
   type LiveTask,
   type ProjectionInput,
@@ -446,25 +448,17 @@ export class AttentionEngine {
     projectId: string,
     type: AttentionType,
     generation: string,
-    subject: { kind: 'session'; project: string; sessionName: string } | { kind: 'task'; project: string; taskId: string; sessionNames: string[] },
-    meta: { exitCode?: number; blockReason?: string; agents?: string[]; owner?: 'OWNED' | 'DELEGATED'; notice?: string },
+    subject: AttentionSubject,
+    meta: EdgeMeta,
     tsMs: number,
   ): Promise<void> {
-    const payload: Record<string, unknown> = {}
-    if (subject.kind === 'session') payload.sessionName = subject.sessionName
-    else { payload.taskId = subject.taskId; payload.agents = subject.sessionNames }
-    if (meta.exitCode !== undefined) payload.exitCode = meta.exitCode
-    if (meta.blockReason !== undefined) payload.blockReason = meta.blockReason
-    if (meta.agents !== undefined) payload.agents = meta.agents
-    if (meta.owner !== undefined) payload.owner = meta.owner
-    if (meta.notice !== undefined) payload.notice = meta.notice
-
     await this.deps.appendEvent(projectId, {
       id: generation,
       ts: new Date(tsMs).toISOString(),
       kind: type,
-      ...(subject.kind === 'session' ? { sessionId: subject.sessionName } : { taskId: subject.taskId }),
-      payload,
+      ...(subject.kind === 'session'
+        ? { sessionId: subject.sessionName, payload: { sessionName: subject.sessionName, ...meta } }
+        : { taskId: subject.taskId, payload: { taskId: subject.taskId, agents: subject.sessionNames, ...meta } }),
     })
   }
 

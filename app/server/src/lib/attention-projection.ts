@@ -230,20 +230,13 @@ function worseColor(a: BadgeColor, b: BadgeColor): BadgeColor {
   return TIER_RANK[a] >= TIER_RANK[b] ? a : b
 }
 
+/** What an edge event keeps of its subject. */
+export interface EdgeMeta { exitCode?: number; blockReason?: string; agents?: string[]; owner?: OwnerClass; notice?: string }
+
 /** events.jsonl carries a single `id` per generation; `payload` may carry the
  *  fields we need for a history-only row. The engine writes a known payload
  *  shape (see attention-engine), but the projector tolerates missing fields. */
-interface EventMeta {
-  sessionName?: string
-  taskId?: string
-  agents?: string[]
-  exitCode?: number
-  blockReason?: string
-  /** The owner class observed when the edge was produced (used for FYI history). */
-  owner?: OwnerClass
-  /** Line-2 content captured at edge-append (the question/permission/idle/title). */
-  notice?: string
-}
+interface EventMeta extends EdgeMeta { sessionName?: string; taskId?: string }
 
 function metaOf(event: YacoEvent): EventMeta {
   const p = (event.payload ?? {}) as Record<string, unknown>
@@ -439,10 +432,8 @@ function classifyAct(
 /** Latest idle generation per session, plus task_done generations, from the
  *  durable event log. Older idle generations stay in history (supersede, §M12).
  *  Returns only the unacked (Ready) items; acked + FYI rows come from history. */
-function buildReview(input: ProjectionInput, live: LiveIndex): { ready: AttentionItem[] } {
-  const projectReadAt = input.watermarks.projectReadAt ?? {}
-  const sessionReadAt = input.watermarks.sessionReadAt ?? {}
-  const taskReadAt = input.watermarks.taskReadAt ?? {}
+function buildReview(input: ProjectionInput, live: LiveIndex): AttentionItem[] {
+  const { projectReadAt, sessionReadAt, taskReadAt = {} } = input.watermarks
 
   // Newest idle generation per (project, session).
   const latestIdleByKey = new Map<string, YacoEvent>()
@@ -545,7 +536,7 @@ function buildReview(input: ProjectionInput, live: LiveIndex): { ready: Attentio
     pushReview(item, taskReadAt[`${ev.projectId}::${taskId}`] ?? 0)
   }
 
-  return { ready }
+  return ready
 }
 
 // ── History (Recent) projection (spec §10.1, §5.3 clear) ────────────────────
@@ -673,23 +664,20 @@ function buildBadges(
   needsYou: AttentionItem[],
   ready: AttentionItem[],
   parentByProject: Map<string, Map<string, string>>,
-): {
-  badgesByProject: Record<string, AttentionBadge>
-  badgesBySession: Record<string, AttentionBadge>
-  global: AttentionBadge
-} {
-  const byProject = new Map<string, { count: number; color: BadgeColor }>()
-  const bySession = new Map<string, { count: number; color: BadgeColor }>()
-  let globalCount = 0
-  let globalColor: BadgeColor = null
+): Pick<AttentionSnapshot, 'badgesByProject' | 'badgesBySession' | 'global'> {
+  const byProject = new Map<string, AttentionBadge>()
+  const bySession = new Map<string, AttentionBadge>()
+  const global: AttentionBadge = { count: 0, color: null }
+  const add = (badge: AttentionBadge, color: BadgeColor): AttentionBadge => {
+    badge.count += 1
+    badge.color = worseColor(badge.color, color)
+    return badge
+  }
 
   const account = (item: AttentionItem) => {
     const color = badgeColorForTier(item.tier)
     const proj = item.subject.project
-    const p = byProject.get(proj) ?? { count: 0, color: null }
-    p.count += 1
-    p.color = worseColor(p.color, color)
-    byProject.set(proj, p)
+    byProject.set(proj, add(byProject.get(proj) ?? { count: 0, color: null }, color))
 
     // Session badge: increment the subject session(s) AND every ancestor up the
     // parentSession chain so a collapsed parent shows its subtree's actionable
@@ -699,25 +687,16 @@ function buildBadges(
       item.subject.kind === 'session' ? [item.subject.sessionName] : item.subject.sessionNames
     for (const name of sessionRollupNames(names, parentByProject.get(proj))) {
       const key = liveKey(proj, name)
-      const s = bySession.get(key) ?? { count: 0, color: null }
-      s.count += 1
-      s.color = worseColor(s.color, color)
-      bySession.set(key, s)
+      bySession.set(key, add(bySession.get(key) ?? { count: 0, color: null }, color))
     }
 
-    globalCount += 1
-    globalColor = worseColor(globalColor, color)
+    add(global, color)
   }
 
   for (const it of needsYou) account(it)
   for (const it of ready) account(it)
 
-  const badgesByProject: Record<string, AttentionBadge> = {}
-  for (const [k, v] of byProject) badgesByProject[k] = { count: v.count, color: v.color }
-  const badgesBySession: Record<string, AttentionBadge> = {}
-  for (const [k, v] of bySession) badgesBySession[k] = { count: v.count, color: v.color }
-
-  return { badgesByProject, badgesBySession, global: { count: globalCount, color: globalColor } }
+  return { badgesByProject: Object.fromEntries(byProject), badgesBySession: Object.fromEntries(bySession), global }
 }
 
 // ── Top-level projection ─────────────────────────────────────────────────────
@@ -735,20 +714,16 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
     classified.filter((c) => c.disposition !== 'ACKED').map((c) => c.item.generation),
   )
 
-  const { ready } = buildReview(input, live)
+  const ready = buildReview(input, live)
   const readyGenerations = new Set(ready.map((i) => i.generation))
 
   const recent = buildHistory(input, live, liveOutOfRecent, readyGenerations)
 
   const suppressed = classified.filter((c) => c.disposition === 'SUPPRESSED').map((c) => c.item.generation)
 
-  const { badgesByProject, badgesBySession, global } = buildBadges(
-    needsYou,
-    ready,
-    buildParentMap(input.sessions),
-  )
+  const badges = buildBadges(needsYou, ready, buildParentMap(input.sessions))
 
-  return { needsYou, ready, recent, badgesByProject, badgesBySession, global, hidden: [...hiddenQuestions(input.sessions), ...suppressed] }
+  return { needsYou, ready, recent, ...badges, hidden: [...hiddenQuestions(input.sessions), ...suppressed] }
 }
 
 /** Convenience for the engine's boot reconciliation: the set of currently-open
@@ -758,14 +733,14 @@ export function openAndReviewGenerations(input: ProjectionInput): {
   type: AttentionType
   generation: string
   subject: AttentionSubject
-  meta: { exitCode?: number; blockReason?: string; agents?: string[]; owner?: OwnerClass; notice?: string }
+  meta: EdgeMeta
   tsMs: number
 }[] {
   const live = buildLiveIndex(input)
   const out: ReturnType<typeof openAndReviewGenerations> = []
 
   for (const it of buildOpenAct(input)) {
-    let meta: { exitCode?: number; blockReason?: string; agents?: string[]; owner?: OwnerClass; notice?: string }
+    let meta: EdgeMeta
     if (it.subject.kind === 'session') {
       // Key by project::name (not a name-only `find`), so two projects sharing a
       // session name never cross-contaminate each other's edge meta.
