@@ -1,5 +1,3 @@
-/** Claude TUI provider adapter. */
-
 import { resolveSessionId } from "../session-id.ts";
 import { shellEscape } from "./shell-escape.ts";
 import { hasNameFlag, hasPermissionFlag, extractResume, stripResume } from "./args.ts";
@@ -9,14 +7,13 @@ import { claudeProjectMove } from "./project-move.ts";
 import { CLAUDE_IDENTITY } from "../provider-catalog.ts";
 import type { TuiProvider } from "./types.ts";
 
-// If any of these flags is present, don't add the default permission flag.
 const PERMISSION_FLAGS = [
   "--dangerously-skip-permissions",
   "--allow-dangerously-skip-permissions",
   "--permission-mode",
 ] as const;
 
-// Trust-folder dialog shown on first launch in an untrusted directory, by its selected row.
+// By its selected row.
 const TRUST_ON_NO_PATTERN = /^[ \t]*❯[ \t]*No, exit[ \t]*\n[ \t]*Yes, I trust\b/m;
 const TRUST_ON_YES_PATTERN = /^[ \t]*❯[ \t]*Yes, I trust\b/m;
 /** A second Enter must not reach what comes after a dialog that is slow to close. */
@@ -43,7 +40,6 @@ export const claudeProvider: TuiProvider = {
     },
 
     normalizeStartArgs(ctx): string[] {
-      // Claude accepts --name natively; inject it when the caller has not.
       if (ctx.handle && !hasNameFlag(ctx.args)) {
         return [...ctx.args, "--name", ctx.handle];
       }
@@ -59,9 +55,9 @@ export const claudeProvider: TuiProvider = {
     },
 
     startupInterstitials: [
-      // An Enter on "No, exit" ends the provider, so it needs a look at the selected row.
-      // Claude draws the dialog a second time about 0.15 s after the first, with "No, exit"
-      // selected again, and drops the keys that came before.
+      // An Enter on "No, exit" ends the provider, so it needs a look at the selected row. Claude
+      // draws the dialog a second time about 0.15 s after the first, with "No, exit" selected
+      // again, and drops the keys that came before.
       { pattern: TRUST_ON_NO_PATTERN, keys: ["Down"], retryMs: 0, skipWhenPattern: INPUT_PROMPT_AFTER_INTERSTITIAL_PATTERN },
       { pattern: TRUST_ON_YES_PATTERN, keys: ["Enter"], retryMs: TRUST_ENTER_RETRY_MS, skipWhenPattern: INPUT_PROMPT_AFTER_INTERSTITIAL_PATTERN },
     ],
@@ -69,7 +65,7 @@ export const claudeProvider: TuiProvider = {
 
   detection: {
     idlePatterns: [
-      /^❯\s/m, // Claude Code idle prompt (\s matches U+00A0 NBSP that follows ❯)
+      /^❯\s/m, // \s, because a no-break space follows ❯
     ],
   },
 

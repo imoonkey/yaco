@@ -1,11 +1,6 @@
-/** The permission dialog that an agent TUI shows, read from a capture of the visible pane,
- *  and its comparison with what the hook said.
- *
- *  Strict, as `dialog.ts`: a key here lets a command run. All that is not known, not
- *  complete or not equal gives no match, and then the user answers in Terminal.
- *
- *  Pure and exported: the app server reads one capture through it.
- *  -> See: `doc/main/cli/prompts.md#permissions`. */
+/** Strict: a key here lets a command run. All that is not known, not complete or not equal gives
+ * no match, and then the user answers in Terminal. No I/O: the server also reads a capture
+ * through it. -> See: `doc/main/cli/prompts.md#permissions` */
 
 import { basename, resolve } from "node:path";
 import { stripAnsi } from "../model.ts";
@@ -34,10 +29,8 @@ export interface PermissionDialog {
   allowKey: "1" | "y";
 }
 
-// --- What the hook said -------------------------------------------------------
-
-/** All but the line break that does not show, or that looks like a plain space, and a space
- *  at the end of a line. */
+/** All but the line break that does not show, or that looks like a plain space, and a space at
+ * the end of a line. */
 const HIDDEN = /(?!\n)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}| (?=\n|$)/u;
 
 /** The fields of each tool that Chat knows. Another one could change what the call does. */
@@ -45,7 +38,7 @@ const COMMAND_FIELDS = ["command", "description", "timeout", "run_in_background"
 const WRITE_FIELDS = ["file_path", "content"];
 const EDIT_FIELDS = ["file_path", "old_string", "new_string", "replace_all"];
 
-/** The request of a tool call. Null: Chat cannot show all of it, so it needs Terminal. */
+/** Null: Chat cannot show all of it, so it needs Terminal. */
 export function permissionOf(tool: string, input: unknown): PromptPermission | null {
   const fields = (input ?? {}) as Record<string, unknown>;
   const has = (known: string[], texts: string[]) =>
@@ -70,8 +63,6 @@ export function permissionOf(tool: string, input: unknown): PromptPermission | n
   return null;
 }
 
-// --- Both ---------------------------------------------------------------------
-
 /** The lines between blank lines, as blocks. */
 function blocksOf(lines: string[]): string[][] {
   const blocks: string[][] = [[]];
@@ -82,13 +73,12 @@ function blocksOf(lines: string[]): string[][] {
   return blocks.filter((block) => block.length > 0);
 }
 
-/** Text without what a TUI adds or drops at the end of a row. */
+/** Without what a TUI adds or drops at the end of a row. */
 const compact = (text: string) => text.replace(/[\s│]/g, "");
 
 const joined = (lines: string[]) => lines.map((line) => line.trim()).join(" ");
 
-/** The texts of the numbered rows. Null when a line or a number does not fit, or when not
- *  exactly one row is the current one. */
+/** Null when a line or a number does not fit, or when not exactly one row is the current one. */
 function readRows(lines: string[], start: RegExp, indent: number): string[] | null {
   const rows = items(lines, start)?.map(([first, ...others]) => {
     const [, mark, number, text] = start.exec(first!)!;
@@ -100,13 +90,11 @@ function readRows(lines: string[], start: RegExp, indent: number): string[] | nu
   return isNumbered && rows.filter((row) => row.current).length === 1 ? rows.map((row) => row.text) : null;
 }
 
-/** The first row allows once, the last one denies, and those between allow more. Codex names
- *  a key for each: no other row can have the key of the first or the last. */
+/** The first row allows once, the last one denies, and those between allow more. Codex names a
+ * key for each: no other row can have the key of the first or the last. */
 const isKnown = (rows: string[] | null, yes: string, no: string) =>
   rows !== null && rows.length >= 2 && rows[0] === yes && rows.at(-1) === no
   && rows.slice(1, -1).every((row) => row.startsWith("Yes, and ") && !/\((y|esc)\)/.test(row));
-
-// --- Claude -------------------------------------------------------------------
 
 const CLAUDE_RULE = /^───.*─$/;
 const CLAUDE_FRAME = /^╌+$/;
@@ -118,7 +106,7 @@ const CLAUDE_HINTS = [
 /** Above the footer, when the pane is too small for the dialog. */
 const CLAUDE_HIDDEN_PART = /^ ↑ \d+ more lines$/;
 const CLAUDE_NO_DESCRIPTION = "Run shell command";
-/** One line of a file, with its number. A line that wraps has a row without one. */
+/** A line that wraps has a row without a number. */
 const CLAUDE_FILE_LINE = /^ +\d+(?: (.*))?$/;
 const CLAUDE_DIFF_LINE = /^ +\d+(?: ([ +-])(.*))?$/;
 
@@ -194,7 +182,7 @@ function readClaudeTitle(lines: string[]): ClaudeTitle | null {
   return { name: match[1]!, ...(match[2] ? { agent: match[2] } : {}), below: rest.slice(more) };
 }
 
-/** Text in the dialog. A bar marks what had several rows when the dialog opened. */
+/** A bar marks what had several rows when the dialog opened. */
 function claudeText(lines: string[], width: number): ShownText | null {
   const isBarred = lines[0]?.startsWith(" │") ?? false;
   const indent = isBarred ? 3 : 1;
@@ -225,8 +213,6 @@ function claudeQuestion(shown: Shown): string {
   return shown.kind === "write" ? `Do you want to create ${name}?` : `Do you want to make this edit to ${name}?`;
 }
 
-// --- Codex --------------------------------------------------------------------
-
 const CODEX_TITLE = "Would you like to run the following command?";
 const CODEX_TITLE_START = "  Would you like to run the following";
 const CODEX_ROW = /^([› ]) (\d)\. (.*)$/;
@@ -235,7 +221,6 @@ const CODEX_THREAD_FOOTER = `${CODEX_FOOTER} or o to open thread`;
 /** A command that does not fit ends with this row. */
 const CODEX_HIDDEN_PART = /^\[… \d+ lines\]/;
 
-/** The rows and the footer at the end of the lines. */
 function readCodexEnd(lines: string[]): { rowsStart: number; footer: string } | null {
   const rowsStart = lines.findLastIndex((line) => CODEX_ROW.exec(line)?.[2] === "1");
   const below = lines.slice(Math.max(rowsStart, 0));
@@ -282,29 +267,26 @@ function readCodex(lines: string[], rawLines: string[]): PermissionDialog | null
   };
 }
 
-// --- Compare ------------------------------------------------------------------
-
 function linesOf(rawScreen: string): { lines: string[]; rawLines: string[] } {
   const rawLines = rawScreen.trimEnd().split("\n");
   return { rawLines, lines: rawLines.map((line) => stripAnsi(line).trimEnd()) };
 }
 
-/** True when a permission dialog of any tool has the keys. It says nothing about the
- *  request, so no key can go out on it. */
+/** True for any tool. It says nothing about the request, so no key can go out on it. */
 export function asksPermission(rawScreen: string, providerId: string): boolean {
   const { lines } = linesOf(rawScreen);
   return providerId === "claude" ? asksClaude(lines) : providerId === "codex" && asksCodex(lines);
 }
 
-/** The permission dialog that has the keys, or null: there is none, or it is not a known
- *  one. Give it the visible screen only, with its escape sequences. */
+/** Null: there is none, or it is not a known one. Give it the visible screen only, with its
+ * escape sequences. */
 export function readPermission(rawScreen: string, providerId: string): PermissionDialog | null {
   const { lines, rawLines } = linesOf(rawScreen);
   if (providerId === "claude") return readClaude(lines);
   return providerId === "codex" ? readCodex(lines, rawLines) : null;
 }
 
-/** True when the dialog shows all of this request, of this agent, word for word. */
+/** All of this request, of this agent, word for word. */
 export function showsPermission(
   { shown, asker, allowKey }: PermissionDialog, permission: PromptPermission, { cwd, agentType }: Pick<PromptRecord, "cwd" | "agentType">,
 ): boolean {
@@ -327,10 +309,9 @@ export function showsPermission(
     && before.slice(0, at) + permission.after + before.slice(at + permission.before.length) === after;
 }
 
-/** False when the dialog is surely not for this request. It ignores all spaces and where a
- *  text stands, so it is true for each request that the dialog can be for, also when a text
- *  has the words of a dialog in it. Two changes of one file can look the same, so there
- *  only the name counts. */
+/** False only when the dialog is surely not for this request: spaces and the place of a text do
+ * not count, and a text can have the words of a dialog in it. Two changes of one file can look
+ * the same, so there only the name counts. */
 export function couldShow(dialog: PermissionDialog, permission: PromptPermission): boolean {
   const texts = permission.kind === "command" ? [permission.command, permission.description ?? ""] : [basename(permission.path)];
   return texts.every((text) => dialog.compact.includes(compact(text)));

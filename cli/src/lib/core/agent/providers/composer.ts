@@ -1,10 +1,5 @@
-/** What a message to a provider's TUI can name: its skills, a few safe commands, and
- *  the prefix of a skill and of a file. A client draws its pickers from this data and
- *  knows no provider.
- *
- *  The roots are those that the installed versions load. Everything is read at call
- *  time, from the working directory of the session.
- *  -> See: `doc/main/cli/providers.md#composer`. */
+/** What a message to a TUI can name. A client knows no provider: all differences are in this
+ * data. -> See: `doc/main/cli/providers.md#composer` */
 
 import type { Dirent } from "node:fs";
 import { access, open, readdir, realpath, stat } from "node:fs/promises";
@@ -28,7 +23,6 @@ export interface Composer {
   skills: readonly ComposerEntry[];
 }
 
-/** One folder of skills. */
 interface SkillRoot {
   path: string;
   /** How many folders deep a `SKILL.md` can be. */
@@ -42,10 +36,9 @@ interface SkillRoot {
 interface ComposerRules extends Omit<Composer, "skills"> {
   /** In the order of precedence: of two skills with one name, the first is kept. */
   roots(cwd: string): Promise<SkillRoot[]>;
-  /** The name that the provider takes, or null when the user cannot call it.
-   *  `place` is the name from its place in the root. */
+  /** Null when the user cannot call it. `place` is the name from its place in the root. */
   nameOf(front: Map<string, string>, place: string): string | null;
-  /** Tells what the user turned off, by name or by the real path of the file. */
+  /** What the user turned off, by name or by the real path of the file. */
   hidden(cwd: string): Promise<(name: string, file: string) => boolean>;
 }
 
@@ -60,8 +53,6 @@ const MAX_DIRS = 2000;
 const MAX_SKILLS = 2000;
 const OPEN_FILES = 32;
 
-// -- Files --
-
 /** A few at a time: each one can hold a file open. */
 async function inBatches<T, R>(items: readonly T[], run: (item: T) => Promise<R[]>): Promise<R[]> {
   const results: R[] = [];
@@ -71,8 +62,8 @@ async function inBatches<T, R>(items: readonly T[], run: (item: T) => Promise<R[
   return results;
 }
 
-/** The start of a regular file; a pipe would never end. Null when there is none or it
- *  cannot be read: the provider then loads nothing too. */
+/** Only a regular file: a pipe would never end. Null when it cannot be read: the provider then
+ * loads nothing too. */
 async function readStart(path: string, maxBytes: number): Promise<string | null> {
   try {
     const info = await stat(path);
@@ -112,7 +103,7 @@ async function isDirectory(path: string, entry: Dirent): Promise<boolean> {
 
 const ancestors = (dir: string): string[] => (dirname(dir) === dir ? [dir] : [dir, ...ancestors(dirname(dir))]);
 
-/** The folders from `cwd` up to the nearest one that holds a marker, or only `cwd`. */
+/** Up to the nearest one that holds a marker, or only `cwd`. */
 async function projectDirs(cwd: string, markers: readonly string[] = [".git"]): Promise<string[]> {
   const dirs = ancestors(cwd);
   const has = (path: string) => access(path).then(() => true, () => false);
@@ -121,9 +112,7 @@ async function projectDirs(cwd: string, markers: readonly string[] = [".git"]): 
   return dirs.slice(0, Math.max(isRoot.indexOf(true), 0) + 1);
 }
 
-// -- Entries --
-
-/** The top-level keys of the front matter. A value can go on over indented lines. */
+/** Only the top-level keys. A value can go on over indented lines. */
 export function readFrontMatter(text: string): Map<string, string> {
   const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? "";
   const values = new Map<string, string>();
@@ -144,7 +133,7 @@ export function readFrontMatter(text: string): Map<string, string> {
   return values;
 }
 
-/** A quoted or plain value, without the comment after it. */
+/** Without the comment after it. */
 function scalar(value: string): string {
   const double = /^"((?:[^"\\]|\\.)*)"/.exec(value);
   if (double) return double[1]!.replace(/\\(["\\])/g, "$1");
@@ -196,8 +185,6 @@ async function readEntry({ file, name, namespace }: Found, nameOf: ComposerRules
   }];
 }
 
-// -- Claude --
-
 const NESTED_DEPTH = 6;
 
 function claudeRoots(dir: string, namespace?: string): SkillRoot[] {
@@ -207,7 +194,7 @@ function claudeRoots(dir: string, namespace?: string): SkillRoot[] {
   ];
 }
 
-/** One key of the settings, a later file over an earlier one. */
+/** A later file over an earlier one. */
 async function claudeSetting(cwd: string, key: string): Promise<Record<string, unknown>> {
   const project = (await projectDirs(cwd)).at(-1)!;
   const files = await Promise.all([
@@ -231,8 +218,6 @@ async function claudePluginRoots(cwd: string): Promise<SkillRoot[]> {
   });
 }
 
-// -- Codex --
-
 const CODEX_REMOTE_MARKETPLACE = "openai-curated-remote";
 
 const codexConfig = (): Promise<Json> => readConfig(join(userHome(), ".codex", "config.toml"), parseToml);
@@ -242,8 +227,8 @@ const strings = (value: Json): string[] => [value].flat().filter((one) => typeof
 async function codexPluginRoots(config: Json): Promise<SkillRoot[]> {
   const cache = join(userHome(), ".codex", "plugins", "cache");
   const marketplaces = (await listDir(cache)).map((entry) => entry.name);
-  // Codex installs the remote ones without a word in the config, and drops the local
-  // copies of the same catalog when it has them.
+  // Codex installs the remote ones without a word in the config, and drops the local copies of the
+  // same catalog when it has them.
   const loaded = marketplaces.includes(CODEX_REMOTE_MARKETPLACE)
     ? marketplaces.filter((name) => name !== "openai-curated")
     : marketplaces;
@@ -261,10 +246,7 @@ async function codexPluginRoots(config: Json): Promise<SkillRoot[]> {
   });
 }
 
-// -- Providers --
-
-/** A Map keeps membership to listed ids only. `test/unit/composer.test.ts` fails
- *  closed when a registered provider is missing here. */
+/** A Map, because an object also has the keys `toString` and `constructor`. */
 const COMPOSER_RULES = new Map<string, ComposerRules>([
   ["claude", {
     skillPrefix: "/",

@@ -1,9 +1,6 @@
-/** The next key that brings a dialog to an answer, decided from a fresh screen.
- *  Pure: the loop around it is in `commands/agent/answer.ts`.
- *
- *  Digits are never used for a question: in a permission dialog, 2 or 3 is "always allow".
- *  A key goes out only when the screen names it, so a TUI that changes its keys gets none.
- *  -> See: `doc/main/cli/prompts.md#keys`. */
+/** A question never gets a digit: in a permission dialog, 2 or 3 is "always allow". A key goes
+ * out only when the screen names it, so a TUI that changes its keys gets none. -> See:
+ * `doc/main/cli/prompts.md#keys` */
 
 import type { PromptQuestion, QuestionAnswer } from "../prompts.ts";
 import type { Dialog, QuestionDialog, ReviewDialog } from "./dialog.ts";
@@ -19,8 +16,7 @@ export type DialogStep = ({ key: DialogKey } | { paste: string }) & {
   isDone(next: Dialog): boolean;
 };
 
-/** The one key that answers a permission request. It does not depend on the current row:
- *  Enter would, and that row can be "always allow". */
+/** It does not depend on the current row: Enter would, and that row can be "always allow". */
 export const permissionKey = ({ allowKey }: PermissionDialog, decision: "allow" | "deny"): DialogKey =>
   (decision === "allow" ? allowKey : "Escape");
 
@@ -65,7 +61,7 @@ function questionKey(dialog: QuestionDialog, goal: QuestionAnswer): DialogStep |
   return dialog.cursor === row ? enterKey(dialog, row) : moveTo(dialog, row);
 }
 
-/** Paste the text line by line: Claude folds a paste of several lines into a block. */
+/** Line by line: Claude folds a paste of several lines into a block. */
 function textKey(dialog: QuestionDialog, text: string): DialogStep | null {
   const { index, cursor } = dialog;
   const textRow = dialog.options.length;
