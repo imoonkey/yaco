@@ -76,14 +76,14 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
 
   const openTerminalCompose = useCallback(() => {
     if (!attachedSession || !activeTerminalId) return
-    voice.open({ surface: 'terminal', sessionName: attachedSession, instanceId: activeTerminalId })
+    voice.open({ surface: 'terminal', owner: chatOwner(attachedSession), instanceId: activeTerminalId })
   }, [voice, attachedSession, activeTerminalId])
 
   // Every mic starts here. A terminal pane in Chat has a composer of its own, so its
   // take goes there and not through the tray.
   const record = useCallback((ctx: VoiceTargetContext) => {
-    const { sessionName } = ctx
-    voice.record(ctx.surface === 'terminal' && sessionName && inChat(sessionName) ? { surface: 'chat', owner: chatOwner(sessionName) } : ctx)
+    const { owner } = ctx
+    voice.record(ctx.surface === 'terminal' && owner && inChat(owner.name) ? { surface: 'chat', owner } : ctx)
   }, [voice, inChat])
 
   // Start a take directly into the active instance (the F5 / Ctrl+Shift+V quick-
@@ -95,7 +95,7 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
 
   const recordTerminal = useCallback(() => {
     if (!attachedSession || !activeTerminalId) return
-    record({ surface: 'terminal', sessionName: attachedSession, instanceId: activeTerminalId })
+    record({ surface: 'terminal', owner: chatOwner(attachedSession), instanceId: activeTerminalId })
   }, [record, attachedSession, activeTerminalId])
 
   // Route Insert by the run's FROZEN target instance, not the active pane, and
@@ -109,8 +109,9 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
       if (!editorTargetValid(tree, id, target.filePath, showingTasks)) return
       setEditorInsert({ text, key: Date.now(), instanceId: id, filePath: target.filePath })
     } else {
-      if ((terminalBindings[id] ?? '') !== target.sessionName) return
-      if (target.sessionName && inChat(target.sessionName)) dictate(target.sessionName, text)
+      const session = target.owner?.name
+      if (!session || terminalBindings[id] !== session) return
+      if (inChat(session)) dictate(session, text)
       else setTerminalSend({ text, key: Date.now(), instanceId: id })
       focusPane('terminal', id)
     }
@@ -127,7 +128,7 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
     if (!id) { voice.markTargetLost(); return }
     if (t.surface === 'editor') {
       if (!editorTargetValid(tree, id, t.filePath, showingTasks)) voice.markTargetLost()
-    } else if ((terminalBindings[id] ?? '') !== t.sessionName) {
+    } else if (!t.owner || terminalBindings[id] !== t.owner.name) {
       voice.markTargetLost()
     }
   }, [voice, tree, terminalBindings, showingTasks])

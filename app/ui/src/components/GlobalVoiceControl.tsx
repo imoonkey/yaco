@@ -12,6 +12,7 @@
 // focus (recently-focused kind's active instance, else the other kind's, else
 // the first eligible in order).
 import { LoaderCircle, Mic, Square } from 'lucide-react'
+import { chatOwner } from '../chat/sessionStore'
 import type { CapabilityState, InteractionState, VoiceTargetContext } from '../hooks/useVoice'
 import { isFileTab, type GroupTab, type LayoutNode } from '../hooks/workspaceTypes'
 import { isPreviewableFile } from '../lib/binaryFiles'
@@ -26,7 +27,7 @@ export function editorVoiceTab(tree: LayoutNode, instanceId: string): GroupTab |
 }
 
 /** One eligible voice target: an editor pane showing an editable file, or a bound
- *  terminal pane. `filePath`/`sessionName` are the record-context payload. */
+ *  terminal pane. `filePath`/`sessionName` make the record context. */
 export type VoiceInstance = {
   kind: VoiceInstanceKind
   instanceId: string
@@ -110,7 +111,7 @@ export function instanceFromTarget(target: VoiceTargetContext | null): VoiceInst
     const filePath = target.filePath ?? ''
     return { kind: 'editor', instanceId: target.instanceId, label: basename(filePath), filePath }
   }
-  const sessionName = target.sessionName ?? ''
+  const sessionName = target.owner?.name ?? ''
   return { kind: 'terminal', instanceId: target.instanceId, label: sessionName, sessionName }
 }
 
@@ -119,7 +120,7 @@ export function instanceFromTarget(target: VoiceTargetContext | null): VoiceInst
 export function targetContextOf(inst: VoiceInstance): VoiceTargetContext {
   return inst.kind === 'editor'
     ? { surface: 'editor', filePath: inst.filePath, instanceId: inst.instanceId }
-    : { surface: 'terminal', sessionName: inst.sessionName, instanceId: inst.instanceId }
+    : { surface: 'terminal', owner: chatOwner(inst.sessionName!), instanceId: inst.instanceId }
 }
 
 // --- Component ------------------------------------------------------------

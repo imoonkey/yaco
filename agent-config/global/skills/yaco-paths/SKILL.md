@@ -7,8 +7,6 @@ metadata:
 
 # yaco-paths — Project Path Layout & Handoffs
 
-Where a project's plan, task graph, worktrees and `docs/` live, and how stages hand off to yaco machinery. Companion to the `yaco paths` CLI.
-
 ## Resolve, don't hardcode
 
 Ask the CLI — it returns every path **absolute**; use the values directly:
@@ -52,7 +50,7 @@ Write the project's docs into the bundle home — one per stage, plus the implem
 <plan>/all/<project>/            # bundle home — holds the project's per-stage docs
   <stage>.md                     # scope-review, ux-design, design, eng-plan-review, code-review, notes, …
   initial/ discussion/ final/    # /double-design: initial/design[_review]_{claude,codex}.md → /align turns → final/
-  implementation_summary.md      # maintained by /update-doc: what was implemented, key decisions, current state
+  implementation-summary.md      # written by /impl-summary: what was implemented, key decisions, current state
 <plan>/active/<project>       -> ../all/<project>   # symlink view while active
 <plan>/backlog/<project>      -> ../all/<project>   # symlink view while queued
 <plan>/archive/YYYYMMDD_<project> -> ../all/<project>   # symlink view once archived
@@ -62,11 +60,11 @@ Write the project's docs into the bundle home — one per stage, plus the implem
 ## Task-graph handoff
 
 - A design doc's **Tasks** section is consumed by `/yaco-task`, which writes the task store at `<tasks>`.
-- Execution is driven by `/orchestrate`, which dispatches `yaco agent` workers (session state under `yaco paths runtime` → `sessionsDir`).
+- `/orchestrate` executes it with `yaco agent` workers (session state under `yaco paths runtime` → `sessionsDir`).
 
 ## Archive procedure
 
-- If the task store at `<tasks>` has the matching terminal project task, archive it via `yaco task archive <id> --json` (or `/yaco-task`). The command marks the terminal subtree `workset=archive`.
+- If the task store has the matching terminal project task, archive it and its subtree: `yaco task archive <id> --json` (`/yaco-task`).
 - Move the project symlink view from `<plan>/active/<project>` or `<plan>/backlog/<project>` to `<plan>/archive/YYYYMMDD_<project>`, using the archive date.
 
 ## Project detection

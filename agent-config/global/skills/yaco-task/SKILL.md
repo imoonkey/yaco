@@ -45,18 +45,18 @@ ID (JSON key) is a stable slug — used in `depends`/`parent` references, never 
 |-------|----------|-------------|
 | `title` | yes | Human-readable name, renamable |
 | `description` | yes | What the task does and how — approach, context, key decisions. Extracted from design doc Tasks section for subtasks.|
-| `parent` | yes | Parent task ID or null. Parent with children = milestone (state derived by rollup). Leaf task = executable (state managed directly) |
-| `depends` | yes | Task IDs that must be terminal (done/cancelled) before this can start |
-| `state` | yes | `ready \| running \| done \| blocked \| cancelled` |
+| `parent` | no | Parent task ID or null (default). Parent with children = milestone (state derived by rollup). Leaf task = executable (state managed directly) |
+| `depends` | no | Task IDs that must be terminal (done/cancelled) before this can start. Default: `[]` |
+| `state` | no | `ready \| running \| done \| blocked \| cancelled`. Default: `ready` |
 | `workset` | no | `active \| backlog \| archive` — visibility/workset. Missing defaults to `active`; orchestrate only dispatches active tasks. |
 | `design` | no | Path to design doc |
-| `scope` | no | File globs this task touches. Parallel tasks must not overlap |
-| `acceptCriteria` | yes | Acceptance criteria — what "done" looks like. String or string[]. See "Writing acceptCriteria" below |
+| `scope` | no | File globs this task touches. Overlap does not stop a parallel dispatch: the merge settles it |
+| `acceptCriteria` | until it has children | What "done" looks like. See "Writing acceptCriteria" below |
 | `resources` | no | Freeform preconditions/resources needed (e.g., "CDP port available", "≥2GB free RAM"). Orchestrate checks availability via agent judgment before dispatch |
 | `requireHumanReview` | no | If true, orchestrate stops after this task completes and waits for human input. Default: false |
 | `note` | no | Free-text annotation — block reason, review comment, human notes |
-| `priority` | no | `critical \| high \| normal \| low` — orchestrate uses as tiebreak on scope conflict |
-| `agents` | no | `string[]` of session handles (e.g. `["w-auth-fix"]`) linked to this task. Never set through `task set` — written only via `yaco task attach`/`detach`. Retained after done as audit trail |
+| `priority` | no | `critical \| high \| normal \| low` — orchestrate dispatches the higher one first when slots or resources are scarce |
+| `agents` | no | `string[]` of session handles (e.g. `["w-auth-fix"]`) linked to this task. `task set` rejects it (and `agent`): only `yaco task attach`/`detach` write it. Retained after done as audit trail |
 | `tags` | no | Free-form string[] for semantic grouping (e.g. `["backend", "refactor"]`) |
 | `estimate` | no | `xs \| s \| m \| l \| xl` — helps scheduling and workload assessment |
 | `blockReason` | no | `verification-failed \| human-review \| external \| dependency \| merge-conflict` — why a task is blocked. Valid only with `state: "blocked"`: set both in one write, and any write that leaves the task in another state drops it (so unblocking needs no second call). Sending a reason with a non-blocked state is an error; send `null` to clear it while staying blocked |
@@ -66,16 +66,17 @@ ID (JSON key) is a stable slug — used in `depends`/`parent` references, never 
 
 ## State Transitions
 
-Any state can transition to any state, with only two hard constraints:
+Any state can transition to any state, with three hard constraints:
 
 1. **→ running** requires all `depends` to be terminal (done/cancelled)
 2. **Milestone state** is derived by rollup (cannot be set directly)
+3. **A leaf → done**, in a repo with `scripts/gate.sh`, runs `yaco gate` on the current folder and requires it green, with a clean tree: run it in the worktree that holds the work
 
 This means `blocked → done` (human approve), `done → ready` (reopen), and `cancelled → ready` (restore) are all valid.
 
 ## Writing acceptCriteria
 
-acceptCriteria defines what "done" looks like — design it as carefully as the task itself.
+Design it as carefully as the task itself.
 
 **Rules:**
 - Required and non-empty on every leaf task. `yaco task set` rejects blank values.
@@ -98,7 +99,7 @@ Before writing any task, analyze and decide:
 
 - **parent**: Where does this task belong? Parent tasks are milestones (derived state). Leaf tasks are executable (managed state).
 - **depends**: What must finish first? Check existing tasks for ordering constraints. Can cross parent boundaries.
-- **scope**: What files will this task touch? Check for overlap with running tasks to enable safe parallelism.
+- **scope**: What files will this task touch? Two tasks that edit the same region need a `depends`, or they conflict at the merge.
 - **worktree**: Every leaf runs in its own worktree. Set the field only when the slug must differ from the task id.
 - **acceptCriteria**: What does done look like? Include both observable outcomes and runnable verification commands.
 - **state**: Is it ready to start, or blocked on something?
@@ -122,14 +123,10 @@ yaco task set <id> --file <path>        --json    # JSON from file
 yaco task rm      <id>                  --json
 yaco task archive <id>                  --json
 
-# Task-agent links — the ONLY writers of `agents`
+# Task-agent links
 yaco task attach <id> <session-handle> [--repo <path>] --json   # add a handle to agents
 yaco task detach <id> <session-handle> [--repo <path>] --json   # remove a handle from agents
 ```
-
-`yaco task set` mutates ordinary task fields only; it **rejects** `agent` and
-`agents`. To dispatch a task to a worker, run two commands: move its state with
-`task set` and link the handle with `task attach`.
 
 `archive` sets `workset=archive` on a terminal task and all its descendants,
 which must themselves be terminal. Non-terminal work that should leave the
@@ -152,7 +149,7 @@ yaco task set workspace-state --data '{
   "acceptCriteria": ["npm test passes", "no console errors on reload"]
 }' --json
 
-# Move a task to running and link its worker handle (two commands)
+# Dispatch a task to a worker: two commands, move the state and link the handle
 yaco task set workspace-state --data '{"state":"running"}' --json
 yaco task attach workspace-state w-workspace-state --json
 

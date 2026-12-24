@@ -2,7 +2,6 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { request } from 'node:http'
 import { createConnection, createServer } from 'node:net'
 import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
@@ -62,7 +61,8 @@ async function expectRejected(path: string, origin = ALLOWED_ORIGIN): Promise<vo
 }
 
 beforeAll(async () => {
-  home = await mkdtemp(join(tmpdir(), 'yaco-websocket-test-'))
+  // The path of the tmux socket has about 100 characters at most, so not the long folder of macOS.
+  home = await mkdtemp('/tmp/yaco-ws-')
   await chmod(home, 0o775)
   port = await freePort()
   child = spawn(process.execPath, ['--conditions=development', '--import', 'tsx', 'src/index.ts'], {
