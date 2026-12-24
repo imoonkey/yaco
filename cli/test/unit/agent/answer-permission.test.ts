@@ -326,15 +326,29 @@ it.each<[string, [command: string, reason: string], [command: string, reason: st
   }
 });
 
-it("Claude: two edits with the same look give no key", async () => {
+it("Claude: two changes of one file by two agents get no key, whichever is on the screen", async () => {
   await start("claude", { kind: "edit", path: "/tmp/w.txt", before: "one\ntwo", after: "one\nTWO" });
   await fire("PostToolUse", tui, "call-1");
   const edits = [["one\ntwo", "one\nTWO"], ["two", "TWO"]].map(([before, after]) =>
     new FakePermission("claude", { kind: "edit", path: "/tmp/w.txt", before: before!, after: after! }, { agentType: "general-purpose" }));
   await ask(edits[0]!, "a");
   await ask(edits[1]!, "b");
-  show(edits[0]!);
-  expect(view()).toMatchObject({ answerable: false });
+  for (const shown of edits) {
+    show(shown);
+    for (const { id } of open()) await expect(decide("allow", id)).rejects.toEqual(CONFLICT);
+    expect(shown.keys).toEqual([]);
+  }
+});
+
+it.each(["claude", "codex"] as const)("%s: two agents with one reason and different commands: the one on the screen", async (provider) => {
+  await start(provider);
+  await fire("PostToolUse", tui, "call-1");
+  const agents = ["touch a", "touch b"].map((text) => new FakePermission(provider, { kind: "command", command: text, description: "why" }, { agentType: "default" }));
+  await ask(agents[0]!, "a");
+  await ask(agents[1]!, "b");
+  show(agents[1]!);
+  await decide("allow", open()[1]!.id);
+  expect(agents[1]!.taken).toBe("once");
 });
 
 it.each<[string, PromptPermission]>([

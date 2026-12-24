@@ -23,9 +23,9 @@ flowchart LR
 |---|---|
 | `PreToolUse` | a new record; `open` only for a question tool |
 | `PermissionRequest` of a question tool | none: its `PreToolUse` opened the record |
-| `PermissionRequest` of the same call (tool and `command`, `file_path` or input) | `open`, with the input of this event |
+| `PermissionRequest` of the same call (tool, and `command` or the whole input) | `open`, with the input of this event |
 | `PreToolUse` or `PermissionRequest` of another call while one is open | a **marker**: open, for Terminal only, and no hook of a call removes it |
-| `PermissionRequest` with no record of its call | a marker that is `early`: the `PreToolUse` of the same call makes a normal record of it, and the hook of another call, or the end of any, an ordinary marker |
+| `PermissionRequest` with no record of its call | a marker that is `early`: a `PreToolUse` with exactly the same input makes a normal record of it, and the hook of another call, or the end of any, an ordinary marker |
 | `PostToolUse`, `PostToolUseFailure` | removed when the `tool_use_id` is equal |
 | `UserPromptSubmit`, `Stop`, `StopFailure` of the main agent | its record is removed; a `Stop` that waited while a new call came does nothing |
 | `SessionStart` that the session accepts | all are removed |
@@ -71,7 +71,7 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 
 ## Which prompt
 
-`matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. With several open records it also gives none when one of them cannot be compared (`permissionOf` or `questionsOf` has nothing): its dialog can look like that of another. A permission also needs that no other open request `couldShow` in this dialog: that check ignores all spaces and where a text stands, so two requests that a wrap, or a command with the words of a dialog in it, makes look alike get no key. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. So do several questions with the same key: Claude reports the answers by the text of the question, Codex by its id. So does a Codex question with less than 3 s left, or with a countdown that a narrow pane cuts off: Codex would close it itself, and the last key would go to what comes next.
+`matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. With several open records it also gives none when one of them cannot be compared (`permissionOf` or `questionsOf` has nothing): its dialog can look like that of another. A permission also needs that no other open request `couldShow` in this dialog: that check ignores all spaces and where a text stands, and of a file it takes only the name. So two requests that a wrap, or a command with the words of a dialog in it, makes look alike get no key. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. So do several questions with the same key: Claude reports the answers by the text of the question, Codex by its id. So does a Codex question with less than 3 s left, or with a countdown that a narrow pane cuts off: Codex would close it itself, and the last key would go to what comes next.
 
 `readPromptView` is the exported read for `GET /api/sessions/:handle/prompt`. It uses the same function, so Chat offers only what the command accepts.
 

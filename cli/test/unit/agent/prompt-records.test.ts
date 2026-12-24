@@ -124,11 +124,13 @@ describe("the event table", () => {
     expect(now().status).toBe("idle");
   });
 
+  const askFirst = (command: string) => ({ ...ask(command), tool_input: { command } });
+
   it("a PermissionRequest that comes before its PreToolUse waits for it", async () => {
-    await fire(ask("echo a"));
+    await fire(askFirst("echo a"));
     expect(open()).toEqual([expect.objectContaining({ terminalOnly: true })]);
     await fire(pre("echo a", "1"));
-    expect(open()).toEqual([expect.objectContaining({ input: { command: "echo a", description: "why" }, toolUseId: "1" })]);
+    expect(open()).toEqual([expect.objectContaining({ input: { command: "echo a" }, toolUseId: "1" })]);
     expect(open()[0]).not.toHaveProperty("terminalOnly");
     expect(now().status).toBe("blocked");
     await fire(post("1"));
@@ -137,11 +139,12 @@ describe("the event table", () => {
 
   it.each([
     ["the PreToolUse of another call", [pre("ls", "2")]],
+    ["the PreToolUse of a call with another input", [{ ...pre("echo a", "2"), tool_input: { command: "echo a", description: "x" } }]],
     ["another request before its own PreToolUse", [ask("echo a"), pre("echo a", "1")]],
     ["the end of its call", [post("1")]],
     ["its failure", [{ ...post("1"), hook_event_name: "PostToolUseFailure" }]],
   ])("a PermissionRequest that comes first and then %s leaves a marker", async (_, events) => {
-    await fire(ask("echo a"));
+    await fire(askFirst("echo a"));
     for (const event of events) await fire(event);
     expect(open()).toEqual([expect.objectContaining({ terminalOnly: true })]);
     await fire(pre("echo a", "3"));
@@ -151,9 +154,22 @@ describe("the event table", () => {
 
   it("a request that comes first and is too large to keep stays for Terminal", async () => {
     const large = "x".repeat(70_000);
-    await fire(ask(large));
+    await fire(askFirst(large));
     await fire(pre(large, "1"));
-    expect(open()).toEqual([expect.objectContaining({ terminalOnly: true, toolUseId: "1" })]);
+    expect(open()).toEqual([expect.objectContaining({ terminalOnly: true })]);
+  });
+
+  it("a request to edit a file is not the one of an earlier edit of that file", async () => {
+    const edit = (event: string, text: string, id?: string) =>
+      ({ hook_event_name: event, tool_name: "Edit", tool_input: { file_path: "/a", old_string: "x", new_string: text }, tool_use_id: id });
+    for (const events of [
+      [edit("PermissionRequest", "b"), edit("PreToolUse", "a", "1"), edit("PostToolUseFailure", "a", "1"), edit("PreToolUse", "b", "2")],
+      [edit("PreToolUse", "a", "1"), edit("PermissionRequest", "b"), edit("PostToolUseFailure", "a", "1"), edit("PreToolUse", "b", "2")],
+    ]) {
+      await fire({ hook_event_name: "UserPromptSubmit" });
+      for (const event of events) await fire(event);
+      expect(open()).toEqual([expect.objectContaining({ terminalOnly: true })]);
+    }
   });
 
   it("the end of the turn of the main agent keeps the record of a subagent", async () => {

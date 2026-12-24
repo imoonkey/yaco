@@ -37,10 +37,10 @@ export interface PromptEvent {
 const agentKey = (agentId: string | undefined) =>
   !agentId ? MAIN : AGENT_ID.test(agentId) ? agentId : UNKNOWN;
 
-/** `command` and `file_path` name a call: Codex adds a reason to the input when it asks. */
+/** `command` names a call: Codex adds a reason to the input when it asks. */
 function callHash(tool: string, input: unknown): string {
-  const { command, file_path } = (input ?? {}) as Record<string, unknown>;
-  return createHash("sha256").update(JSON.stringify([tool, command ?? file_path ?? input])).digest("hex");
+  const { command } = (input ?? {}) as Record<string, unknown>;
+  return createHash("sha256").update(JSON.stringify([tool, command ?? input])).digest("hex");
 }
 
 const keptInput = (input: unknown): Pick<PromptRecord, "input" | "terminalOnly"> =>
@@ -73,9 +73,10 @@ function afterOtherCall(current: PromptRecord, event: PromptEvent, session: stri
   return current.early ? rest : current;
 }
 
-/** Claude does not wait for its hooks, so the two of one call can change places. */
-function pairEarly({ early: _, terminalOnly: __, input, ...rest }: PromptRecord, toolUseId: string): PromptRecord {
-  return { ...rest, ...(input === undefined ? { terminalOnly: true } : { input }), toolUseId };
+/** Claude does not wait for its hooks, so the two of one call can change places. Both have
+ *  the same input. */
+function pairEarly({ early, terminalOnly: _, ...rest }: PromptRecord, { input, toolUseId }: PromptEvent): PromptRecord | null {
+  return early && toolUseId && JSON.stringify(rest.input) === JSON.stringify(input) ? { ...rest, toolUseId } : null;
 }
 
 /** The record of one agent after an event of that agent; null when it has none. */
@@ -84,8 +85,7 @@ export function nextRecord(current: PromptRecord | null, event: PromptEvent, ses
   const isUnknownAgent = agentKey(event.agentId) === UNKNOWN;
   switch (event.event) {
     case "PreToolUse":
-      if (current?.early && event.toolUseId && current.call === callHash(event.tool ?? "", event.input)) return pairEarly(current, event.toolUseId);
-      if (current?.open) return afterOtherCall(current, event, session);
+      if (current?.open) return pairEarly(current, event) ?? afterOtherCall(current, event, session);
       if (isUnknownAgent) return isQuestion ? marker(event, session) : null;
       return newRecord(event, session, isQuestion);
     case "PermissionRequest": {

@@ -28,7 +28,7 @@ export interface PermissionDialog {
   asker: { type?: string } | null;
   /** What the TUI itself says about the request. */
   warning?: string;
-  /** All of it above the rows, without spaces. */
+  /** The title and what is asked, without spaces. */
   compact: string;
   /** Yes, once, with any current row. Enter would take the current row. */
   allowKey: "1" | "y";
@@ -153,7 +153,7 @@ function readClaude(lines: string[]): PermissionDialog | null {
   const shown = title && readClaudeShown(title, block.slice(frame + 1, frameEnd), width);
   if (!shown || question !== claudeQuestion(shown)) return null;
   return {
-    compact: compact([...block.slice(0, frameEnd), ...head].join("\n")),
+    compact: compact(block.slice(0, frameEnd).join("\n")),
     shown, asker: title.agent === undefined ? null : { type: title.agent }, allowKey: "1",
     ...(warnings.length > 0 ? { warning: warnings.join("\n") } : {}),
   };
@@ -285,9 +285,9 @@ export function showsPermission(
 
 /** False when the dialog is surely not for this request. It ignores all spaces and where a
  *  text stands, so it is true for each request that the dialog can be for, also when a text
- *  has the words of a dialog in it. */
+ *  has the words of a dialog in it. Two changes of one file can look the same, so there
+ *  only the name counts. */
 export function couldShow(dialog: PermissionDialog, permission: PromptPermission): boolean {
-  const texts = permission.kind === "command" ? [permission.command, permission.description ?? ""]
-    : [basename(permission.path), ...(permission.kind === "write" ? [permission.content] : [permission.before, permission.after]).flatMap((text) => text.split("\n"))];
+  const texts = permission.kind === "command" ? [permission.command, permission.description ?? ""] : [basename(permission.path)];
   return texts.every((text) => dialog.compact.includes(compact(text)));
 }
