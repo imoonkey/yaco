@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   received: [] as string[],
   appendedTaskIds: [] as string[],
   taskReads: 0,
+  registryFails: false,
   tasks: {
     'active-done': {
       parent: null,
@@ -37,7 +38,10 @@ vi.mock('yaco-cli/core/task', () => ({
 }))
 
 vi.mock('../projects', () => ({
-  loadProjects: async () => [{ name: 'yaco', path: '/repo/yaco' }],
+  loadProjects: async () => {
+    if (state.registryFails) throw new Error('broken registry')
+    return [{ name: 'yaco', path: '/repo/yaco' }]
+  },
 }))
 
 vi.mock('../agent', () => ({ readAllSessionsFromStateFiles: async () => state.sessions }))
@@ -110,6 +114,43 @@ describe('attention runtime task loading', () => {
       vi.advanceTimersByTime(1)
       expect(await reads()).toBe(1)
     } finally { vi.useRealTimers() }
+  })
+  it('records a task that changes right after a signal, when the watcher drops its own', async () => {
+    const task = state.tasks['active-done']
+    task.state = 'ready'
+    await startAttentionEngine()
+    vi.useFakeTimers()
+    try {
+      await currentAttentionSnapshot()
+      notifyAttentionTaskChange()
+      await vi.advanceTimersByTimeAsync(40)
+      expect(state.appendedTaskIds).toEqual([])
+      task.state = 'done'
+      await vi.advanceTimersByTimeAsync(100)
+      expect(state.appendedTaskIds).toEqual(['active-done'])
+    } finally {
+      task.state = 'done'
+      vi.useRealTimers()
+    }
+  })
+  it('gives the changed tasks to the pass of the signal', async () => {
+    const task = state.tasks['active-done']
+    task.state = 'ready'
+    await startAttentionEngine()
+    vi.useFakeTimers()
+    try {
+      task.state = 'done'
+      notifyAttentionTaskChange()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(state.appendedTaskIds).toEqual(['active-done'])
+    } finally { vi.useRealTimers() }
+  })
+  it('reads again at once after a read that failed', async () => {
+    notifyAttentionTaskChange()
+    state.registryFails = true
+    await expect(currentAttentionSnapshot()).rejects.toThrow('broken registry')
+    state.registryFails = false
+    await expect(currentAttentionSnapshot()).resolves.toBeDefined()
   })
   it('gives a snapshot to the push queue before the pages, so that their reports find the item', async () => {
     await startAttentionEngine()

@@ -67,15 +67,27 @@ async function loadLiveTasks(): Promise<LiveTask[]> {
   return out
 }
 
-/** For this long one read of the task files serves each pass. A change that the watcher
- *  signals drops it at once; the limit is for a change that it cannot see, as behind a link. */
+/** For this long one read of the task files serves each pass. A signal of the watcher drops
+ *  it at once. A change without a signal, as behind a link, shows at the first pass after
+ *  this time, which can be the safety tick. */
 const TASKS_REUSE_MS = 5_000
+/** The watcher drops a change of a file within 50 ms of the one before. */
+const TASKS_REREAD_MS = 100
 let tasksRead: { tasks: Promise<LiveTask[]>; until: number } | null = null
+let tasksReread: ReturnType<typeof setTimeout> | undefined
 
 /** The live tasks of all projects, shared between the passes: do not change them. */
 function readTasks(): Promise<LiveTask[]> {
-  if (!tasksRead || Date.now() >= tasksRead.until) tasksRead = { tasks: loadLiveTasks(), until: Date.now() + TASKS_REUSE_MS }
-  return tasksRead.tasks
+  if (tasksRead && Date.now() < tasksRead.until) return tasksRead.tasks
+  const read = { tasks: loadLiveTasks(), until: Date.now() + TASKS_REUSE_MS }
+  tasksRead = read
+  read.tasks.catch(() => { if (tasksRead === read) tasksRead = null })
+  return read.tasks
+}
+
+function rereadTasks(): void {
+  tasksRead = null
+  void engine?.recompute()
 }
 
 async function readSessions(): Promise<LiveSession[]> {
@@ -157,15 +169,18 @@ export async function startAttentionEngine(): Promise<void> {
 export function stopAttentionEngine(): void {
   engine?.stop()
   engine = null
+  clearTimeout(tasksReread)
   tasksRead = null
   pushQueue.stop()
 }
 
 /** Triggers from the watchers / ui-state. No-op before the engine boots. */
 export function notifyAttentionSessionChange(): void { void engine?.recompute() }
+/** A task file or the list of projects changed. */
 export function notifyAttentionTaskChange(): void {
-  tasksRead = null
-  void engine?.recompute()
+  rereadTasks()
+  clearTimeout(tasksReread)
+  tasksReread = setTimeout(rereadTasks, TASKS_REREAD_MS)
 }
 export function notifyAttentionPinChange(): void { void engine?.recompute() }
 /** Ack/clear advanced an unread watermark — recompute + push a fresh snapshot so
