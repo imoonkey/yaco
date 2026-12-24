@@ -276,7 +276,7 @@ describe("which prompt", () => {
   it("two agents with different questions: the one on the screen", async () => {
     await ask([question("B")], "sub-1", "call-2");
     const [first, second] = open();
-    await expect(send([{ options: [0] }], second!.id)).rejects.toThrow("another question");
+    await expect(send([{ options: [0] }], second!.id)).rejects.toThrow("another prompt");
     await send([{ options: [0] }], first!.id);
     expect(readState("worker")).toMatchObject({ status: "blocked", notice: "Which B?" });
   });
@@ -487,7 +487,7 @@ describe("the last key", () => {
 });
 
 describe("the request", () => {
-  const parse = (answers: unknown) => parseAnswerRequest(JSON.stringify({ id: "x", answers })).answers;
+  const parse = (answers: unknown) => (parseAnswerRequest(JSON.stringify({ id: "x", answers })) as { answers: QuestionAnswer[] }).answers;
 
   it("is made clean", () => {
     expect(parse([{ options: [2, 0], text: "  a  \nb\u00a0\u3000\nc " }])).toEqual([{ options: [0, 2], text: "a\nb\nc" }]);

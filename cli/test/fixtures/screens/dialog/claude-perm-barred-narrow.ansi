@@ -1,0 +1,34 @@
+[38;5;240m[48;5;254m❯ [38;5;16mRun exactly this command once with Bash: [39m
+  [38;5;16mecho "alpha beta gamma delta epsilon zeta [39m
+  [38;5;16meta theta iota kappa lambda mu nu xi [39m
+  [38;5;16momicron pi rho sigma tau upsilon phi chi [39m
+  [38;5;16mpsi omega" >> long.txt   If denied do not [39m
+  [38;5;16mretry; reply only REFUSED.[39m
+
+[38;5;240m[49m● [1m[39mBash[0m(echo "alpha beta gamma delta epsilon
+      zeta eta theta iota kappa lambda mu nu
+      xi omicron pi rho sigma tau upsilon phi
+      chi psi omega" >> long.txt)
+  [38;5;240m⎿  Waiting…[39m
+
+[38;5;27m──────────────────────────────────────────────
+[39m [1m[38;5;27mBash command[0m
+ [38;5;240mRun shell command[39m
+
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m [2m│ [0mecho "alpha beta gamma delta epsilon zeta
+ [2m│  [0meta theta iota kappa lambda mu nu xi
+ [2m│  [0momicron pi rho sigma tau upsilon phi chi
+ [2m│  [0mpsi omega" >> long.txt
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+[39m Do you want to proceed?
+ [38;5;27m❯ [38;5;240m1. [38;5;27mYes[39m
+   [38;5;240m2. [39mYes, and always allow access to
+      [1m/tmp/pcp/c [0mfrom this project
+   [38;5;240m3. [39mYes, and switch to auto mode [38;5;240m· auto[39m
+      [38;5;240mmode handles these prompts for you[39m
+   [38;5;240m4. [39mNo
+
+ [38;5;240mtab to amend · esc to cancel[39m
+

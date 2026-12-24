@@ -1,19 +1,11 @@
 import { test, expect, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
-import { FakeSession, type Provider } from './helpers/chat'
-import {
-  activityPanel, createFixtureProject, sectionHeader, selectProject, waitForAppReady, type FixtureProject,
-} from './helpers/workspace'
+import { DEVICES, FakeSession, openChat, type Device, type Provider } from './helpers/chat'
+import { createFixtureProject, type FixtureProject } from './helpers/workspace'
 
 // A question of an agent, answered in Chat: the real hook writes the record, the real
 // server compares it with the screen, and `yaco agent answer` presses the keys in a tmux
 // pane where a fake agent takes them as the TUI of its provider does.
-
-const DEVICES = {
-  phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
-  desktop: { viewport: { width: 1280, height: 800 } },
-} as const
-type Device = keyof typeof DEVICES
 
 const chat = (page: Page) => page.getByTestId('chat-view')
 const card = (page: Page) => page.getByTestId('chat-question')
@@ -23,16 +15,6 @@ const question = (header: string, multiSelect: boolean, labels: string[]) => ({
   header, question: `Which ${header.toLowerCase()} do you want?`, multiSelect,
   options: labels.map(label => ({ label, description: `The ${label.toLowerCase()} one` })),
 })
-
-async function openChat(page: Page, project: FixtureProject, session: FakeSession, device: Device): Promise<void> {
-  await page.goto('/')
-  await waitForAppReady(page)
-  await selectProject(page, project.name)
-  await expect(sectionHeader(page, 'Sessions')).toBeVisible()
-  await (device === 'phone' ? page : activityPanel(page)).getByText(session.name, { exact: true }).first().click()
-  if (device === 'desktop') await page.getByRole('button', { name: 'Show chat', exact: true }).click()
-  await expect(chat(page)).toBeVisible()
-}
 
 test.describe.configure({ mode: 'parallel' })
 test.skip(!ephemeralYacoHome(), 'needs the isolated server: it writes provider logs')

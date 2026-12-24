@@ -4,22 +4,34 @@
  *  Pure. The app server shows with it what `yaco agent answer` accepts.
  *  -> See: `doc/main/cli/prompts.md#which-prompt`. */
 
-import type { OpenPrompts, PromptQuestion, PromptRecord, PromptResult } from "./prompts.ts";
+import type { OpenPrompts, PromptPermission, PromptQuestion, PromptRecord, PromptResult } from "./prompts.ts";
 import { questionsOf, QUESTION_TOOLS } from "./prompts.ts";
 import { isUntouched, readDialog, showsQuestions, type Dialog } from "./providers/dialog.ts";
+import { couldShow, permissionOf, readPermission, showsPermission, type PermissionDialog } from "./providers/permission.ts";
 import { responseKeys } from "./providers/question-response.ts";
 
-export interface PromptMatch {
+export interface QuestionMatch {
   record: PromptRecord;
   questions: PromptQuestion[];
   dialog: Dialog;
 }
+
+export interface PermissionMatch {
+  record: PromptRecord;
+  permission: PromptPermission;
+  dialog: PermissionDialog;
+}
+
+export type PromptMatch = QuestionMatch | PermissionMatch;
 
 /** What Chat shows. */
 export interface PromptView {
   /** The prompt; absent when it is not known which one the screen shows. */
   id?: string;
   questions?: PromptQuestion[];
+  permission?: PromptPermission;
+  /** Where the command runs. */
+  cwd?: string;
   agentType?: string;
   answerable: boolean;
   /** Why Chat cannot answer. */
@@ -31,10 +43,10 @@ export interface PromptView {
 /** At its end Codex closes the dialog itself, and a key would go to what comes next. */
 const MIN_SECONDS_LEFT = 3;
 
-const secondsLeft = (dialog: Dialog) => (dialog.kind === "question" ? dialog.secondsLeft : null);
+const secondsLeft = (dialog: Dialog | PermissionDialog) => ("kind" in dialog && dialog.kind === "question" ? dialog.secondsLeft : null);
 
 /** Also when a narrow terminal cuts the time off. */
-function isExpiring(dialog: Dialog): boolean {
+function isExpiring(dialog: Dialog | PermissionDialog): boolean {
   const left = secondsLeft(dialog);
   return left !== null && !(left >= MIN_SECONDS_LEFT);
 }
@@ -45,9 +57,10 @@ export const REASONS = {
   confirmed: "Already answered.",
   begun: "Somebody began to answer in Terminal. Finish it there.",
   notShown: "The terminal does not show this question in a form that Chat can check.",
-  uncertain: "It is not certain which question the terminal shows.",
+  notComplete: "Chat cannot check this request: the terminal hides a part of it, or shows it in another form.",
+  uncertain: "It is not certain which request the terminal shows.",
   notRecorded: "Chat does not know what the terminal asks.",
-  notAQuestion: "Chat cannot answer a permission request.",
+  otherKind: "Chat cannot check this request. Answer it in Terminal.",
   sameKey: "Two of the questions have the same name. Answer them in Terminal.",
   subagent: "A subagent asks. Answer it in Terminal.",
   expiring: "The agent soon goes on without an answer. Answer it in Terminal.",
@@ -56,24 +69,40 @@ export const REASONS = {
 const recordQuestions = (record: PromptRecord): PromptQuestion[] | null =>
   QUESTION_TOOLS.has(record.tool) ? questionsOf(record.input) : null;
 
+const recordPermission = ({ tool, input }: PromptRecord): PromptPermission | null =>
+  (QUESTION_TOOLS.has(tool) ? null : permissionOf(tool, input));
+
 /** The one open prompt that the screen shows, or why there is none. */
 export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, providerId: string): PromptMatch | string {
   if (open.length === 0 && complete) return REASONS.notRecorded;
   // Each other prompt could be the one on the screen.
   if (!complete || open.some((record) => record.terminalOnly)) return REASONS.uncertain;
-  const dialog = readDialog(rawScreen, providerId);
-  const matches = open.flatMap((record) => {
+  // Its dialog can look like that of another record.
+  const isUnknown = (record: PromptRecord) => !recordQuestions(record) && !recordPermission(record);
+  if (open.length > 1 && open.some(isUnknown)) return REASONS.uncertain;
+  const asked = readDialog(rawScreen, providerId);
+  const requested = readPermission(rawScreen, providerId);
+  const matches = open.flatMap((record): PromptMatch[] => {
     const questions = recordQuestions(record);
-    return dialog && questions && showsQuestions(dialog, questions) ? [{ record, questions, dialog }] : [];
+    if (asked && questions && showsQuestions(asked, questions)) return [{ record, questions, dialog: asked }];
+    const permission = recordPermission(record);
+    return requested && permission && showsPermission(requested, permission, record) ? [{ record, permission, dialog: requested }] : [];
   });
-  // How a TUI names the subagent of a question was never seen, so it cannot be compared.
-  if (matches.length === 1) {
-    if (!responseKeys(matches[0]!.record.input)) return REASONS.sameKey;
-    if (matches[0]!.record.agentType !== undefined) return REASONS.subagent;
-    return isExpiring(matches[0]!.dialog) ? REASONS.expiring : matches[0]!;
-  }
   if (matches.length > 1) return REASONS.uncertain;
-  return open.length === 1 && !recordQuestions(open[0]!) ? REASONS.notAQuestion : REASONS.notShown;
+  const [match] = matches;
+  if (!match) {
+    if (open.length > 1) return REASONS.uncertain;
+    if (QUESTION_TOOLS.has(open[0]!.tool)) return REASONS.notShown;
+    return recordPermission(open[0]!) ? REASONS.notComplete : REASONS.otherKind;
+  }
+  if ("permission" in match) {
+    const others = open.filter((record) => record !== match.record).map(recordPermission);
+    return others.some((other) => other && couldShow(match.dialog, other)) ? REASONS.uncertain : match;
+  }
+  if (!responseKeys(match.record.input)) return REASONS.sameKey;
+  // How a TUI names the subagent of a question was never seen, so it cannot be compared.
+  if (match.record.agentType !== undefined) return REASONS.subagent;
+  return isExpiring(match.dialog) ? REASONS.expiring : match;
 }
 
 export function viewPrompt(prompts: OpenPrompts, results: PromptResult[], rawScreen: string, providerId: string): PromptView {
@@ -82,15 +111,19 @@ export function viewPrompt(prompts: OpenPrompts, results: PromptResult[], rawScr
   const result = results.find((held) => held.id === record?.id);
   const reason = result ? REASONS[result.state]
     : typeof match === "string" ? match
-    : isUntouched(match.dialog) ? undefined : REASONS.begun;
+    : "permission" in match || isUntouched(match.dialog) ? undefined : REASONS.begun;
   const questions = record && recordQuestions(record);
+  const permission = record && recordPermission(record);
   const left = typeof match === "string" ? null : secondsLeft(match.dialog);
+  const note = left !== null ? `The agent goes on without an answer in ${left} s.`
+    : typeof match !== "string" && "permission" in match ? match.dialog.warning : undefined;
   return {
     ...(record ? { id: record.id } : {}),
     ...(questions ? { questions } : {}),
+    ...(permission ? { permission, cwd: record.cwd } : {}),
     ...(record?.agentType ? { agentType: record.agentType } : {}),
     answerable: reason === undefined,
     ...(reason ? { reason } : {}),
-    ...(left === null ? {} : { note: `The agent goes on without an answer in ${left} s.` }),
+    ...(note ? { note } : {}),
   };
 }

@@ -693,6 +693,12 @@
 .chat-question-row:is(label) { cursor: pointer; }
 .chat-question-input { field-sizing: content; max-height: 8lh; color: var(--sol-text-dark); border-bottom: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); }
 .chat-question-input:focus-visible { border-color: var(--sol-blue); box-shadow: none; outline: none; }
+.chat-permission-text {
+  font-family: var(--font-mono); font-size: var(--text-ui-md); line-height: var(--lh-normal); color: var(--sol-text-dark);
+  white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 8px; border-left: 2px solid var(--sol-text-dim);
+}
+.chat-permission-old { border-color: var(--sol-red); }
+.chat-permission-new { border-color: var(--sol-diff-add); }
 .chat-question-button { height: 32px; }
 @media (pointer: coarse) { .chat-question-button { height: 44px; } }
 .chat-plain-button { border-radius: 8px; border: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); color: var(--sol-text-dark); }

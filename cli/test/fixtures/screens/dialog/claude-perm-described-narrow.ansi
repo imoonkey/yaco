@@ -1,0 +1,34 @@
+[48;5;254m  [38;5;16m"a\n" > d1.txt && echo made-the-file-d1 [39m
+  [38;5;16mwith a text that is long enough to wrap on [39m
+  [38;5;16ma narrow phone screen. If it is denied do [39m
+  [38;5;16mnot retry; reply only DONE or REFUSED.[39m
+
+[49m  Creating the small test file d1.txt
+  containing a single letter a and then
+  printing a confirmation message saying the
+  file was made
+  [38;5;240m⎿  $ printf "a\n" > d1.txt && echo[39m
+     [38;5;240mmade-the-file-d1[39m
+
+[38;5;27m──────────────────────────────────────────────
+ [1mBash command[0m
+[1m[38;5;27m [0;2m│ [0m[38;5;240mCreate the small test file d1.txt[39m
+[38;5;240m [2m[39m│ [0m[38;5;240mcontaining a single letter a and then[39m
+[38;5;240m [2m[39m│ [0m[38;5;240mprint a confirmation message saying the[39m
+[38;5;240m [2m[39m│ [0m[38;5;240mfile was made[39m
+
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ [39mprintf "a\n" > d1.txt && echo
+  made-the-file-d1
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ [39mDo you want to proceed?
+ [38;5;27m❯ [38;5;240m1. [38;5;27mYes[39m
+[38;5;27m   [38;5;240m2. [39mYes, and always allow access to
+      [1m/tmp/pcp/c [0mfrom this project
+   [38;5;240m3. [39mYes, and switch to auto mode [38;5;240m· auto[39m
+      [38;5;240mmode handles these prompts for you[39m
+[38;5;240m   4. [39mNo
+
+ [38;5;240mtab to amend · esc to cancel[39m
+[38;5;245m────────────────────────────────────── pcp-c ─

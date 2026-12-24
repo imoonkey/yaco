@@ -9,7 +9,7 @@ import { activityPanel, createFixtureProject, requireEphemeralHome, selectProjec
 // agent to the screen. Each flow runs for both providers and both sizes.
 
 const chat = (page: Page) => page.getByTestId('chat-view')
-const row = (page: Page) => chat(page).getByRole('status')
+const row = (page: Page) => chat(page).getByRole('status').last()
 const running = (page: Page) => page.getByTestId('chat-running')
 const group = (page: Page) => page.getByTestId('chat-tool-group')
 const seconds = async (page: Page): Promise<number> => {
@@ -88,7 +88,7 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         const call = session.run('A', 'npm test')
         await expect.poll(() => seconds(page)).toBeGreaterThanOrEqual(3)
         session.hook('PermissionRequest', 'A', call.payload)
-        await expect(chat(page).getByText('Needs approval')).toBeVisible()
+        await expect(chat(page).getByText('Run this command?')).toBeVisible()
         await expect(row(page)).toHaveText('')
         call.end()
         await expect(row(page)).toHaveText(/^Working/)

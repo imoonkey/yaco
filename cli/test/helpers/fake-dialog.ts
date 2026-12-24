@@ -4,7 +4,7 @@
 import type { PromptQuestion } from "../../src/lib/core/agent/prompts.ts";
 
 /** Words in rows of at most `width` columns; only the first row has no indent. */
-function wrap(text: string, width: number, indent: number): string[] {
+export function wrap(text: string, width: number, indent: number): string[] {
   const rows: string[] = [];
   for (const word of text.split(" ")) {
     const row = rows.at(-1);

@@ -44,7 +44,7 @@ it('sends the chosen option for this prompt, then waits without a card', async (
   choose('Large')
   fireEvent.click(send())
   await tick()
-  expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p1', [{ options: [1] }])
+  expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p1', { answers: [{ options: [1] }] })
   expect(screen.queryByTestId('chat-question')).toBeNull()
 })
 
@@ -62,7 +62,7 @@ it('takes no tap for 600 ms after another prompt appears', async () => {
   expect(api.answerPrompt).not.toHaveBeenCalled()
   await tick(100)
   fireEvent.click(send())
-  expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p2', [{ options: [1] }])
+  expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p2', { answers: [{ options: [1] }] })
 })
 
 it('own words take the place of an option in a single select, and join them in a multi select', async () => {
@@ -80,7 +80,7 @@ it('own words take the place of an option in a single select, and join them in a
   choose('Bag')
   fireEvent.change(second!, { target: { value: 'box' } })
   fireEvent.click(send())
-  expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p1', [{ options: [], text: 'tiny' }, { options: [0], text: 'box' }])
+  expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p1', { answers: [{ options: [], text: 'tiny' }, { options: [0], text: 'box' }] })
 })
 
 it('says why it was not sent, and keeps the choice', async () => {
@@ -166,7 +166,7 @@ it('with several questions it names each one and counts the answers', async () =
   fireEvent.click(within(screen.getByRole('group', { name: /Front/ })).getByRole('radio', { name: /Small/ }))
   await tick(600)
   fireEvent.click(send())
-  expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p1', [{ options: [0] }, { options: [1] }])
+  expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p1', { answers: [{ options: [0] }, { options: [1] }] })
 })
 
 it('writes the characters that do not show', async () => {
