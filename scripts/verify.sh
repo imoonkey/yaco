@@ -97,31 +97,33 @@ trap 'exit 143' TERM
 trap 'exit 129' HUP
 
 # content_key : print one hash of all that a result depends on: the git tree, the
-# installed dependencies and the tools. Prints nothing when git cannot name the
-# content (a change or an untracked file) or no install is there.
+# installed dependencies and the tools. Fails when a part is not known, or when the
+# files are not the tree: a change, an untracked file, a file that git skips.
 content_key() {
-  local changes tree lock
+  local LC_ALL=C changes skipped main facts
+  shopt -s nullglob
   changes="$(git status --porcelain --untracked-files=normal)" && [ -z "$changes" ] || return
-  tree="$(git rev-parse --verify --quiet HEAD:./)" || return
-  lock="$(git hash-object node_modules/.package-lock.json 2>/dev/null)" || return
-  {
-    echo "$tree $lock"
-    # A worktree has its own links to the dependencies, which can be old or wrong.
-    LC_ALL=C ls node_modules */node_modules */*/node_modules
-    [ node_modules/yaco-cli -ef cli ] && echo "own cli"
-    # Some tests look for the agent CLIs on PATH.
-    type -P node npm git tmux claude codex
-    uname -sm
-    node -v
-    npm -v
-    git --version
-    tmux -V
-  } 2>/dev/null | git hash-object --stdin
+  skipped="$(git ls-files -v | sed '/^H /d')" && [ -z "$skipped" ] || return
+  main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)" || return
+  facts="$(
+    git rev-parse --verify --quiet HEAD:./ &&
+      git hash-object node_modules/.package-lock.json &&
+      # A command link is relative, and can point to a build output that is not there.
+      readlink {,*/,*/*/}node_modules/.bin/* &&
+      # Where each package is. A worktree links to the packages of the main
+      # checkout, but must have its own workspace packages.
+      realpath {,*/,*/*/}node_modules/* |
+      sed -e "s|^$main\(.*/node_modules/\)|main\1|" -e "s|^$(pwd -P)/|own/|" &&
+      # Some tests look for the agent CLIs on PATH.
+      { type -P node npm git tmux claude codex || true; } &&
+      uname -sm && node -v && npm -v && git --version && tmux -V
+  )" 2>/dev/null || return
+  git hash-object --stdin <<<"$facts"
 }
 
 # A green run leaves a file with its time, in the git folder that all worktrees
 # share. A run removes the file first, so a red run also takes back an old pass.
-key="$(content_key)"
+key="$(content_key)" || key=""
 record=""
 if [ -n "$key" ] && [ -z "${CI:-}" ]; then
   record="$(git rev-parse --git-common-dir)/verify-passed/$key"
@@ -129,7 +131,7 @@ if [ -n "$key" ] && [ -z "${CI:-}" ]; then
     echo "verify: ✓ this content passed at $(cat "$record"); VERIFY_FORCE=1 runs it again"
     exit 0
   fi
-  rm -f "$record"
+  rm -f "$record" || exit 1
 fi
 
 # The CLI's gates are separate steps on purpose. `npm run test` passes on code

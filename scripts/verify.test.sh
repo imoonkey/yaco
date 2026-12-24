@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Hermetic test for scripts/verify.sh — runs a copy of it in a throwaway root,
 # where a stub `npm` stands in for every slow step. The stub reads what to do
-# from FAIL (it fails), HANG (it starts a child and does not end) and TOUCH (it
-# writes that file).
+# from FAIL (it fails), HANG (it starts a child and does not end) and DURING (a
+# command that the server test runs).
 #
 # Run: bash scripts/verify.test.sh [bash-to-test]   # e.g. a bash 3.2 binary
 set -uo pipefail
@@ -30,7 +30,7 @@ if [[ "$id" =~ ${HANG:-^$} ]]; then
   wait
   sleep 300
 fi
-[ -z "${TOUCH:-}" ] || echo change >"$TOUCH"
+[ "$id" != server:test ] || eval "${DURING:-}"
 sleep 0.1
 echo "end $id"
 [[ ! "$id" =~ ${FAIL:-^$} ]]
@@ -103,7 +103,10 @@ check "TERM: no child is left" no_child
 # starts with no record; `green` makes one.
 export HANG='^$'
 printf '%s\n' /bin /out /pids node_modules >"$root/.gitignore"
-mkdir -p "$root/node_modules"
+mkdir -p "$root"/node_modules/{.bin,dep}
+touch "$root"/node_modules/dep/{good,bad}
+ln -s ../dep/good "$root/node_modules/.bin/dep"
+ln -s ../yaco-cli/dist/none "$root/node_modules/.bin/not-built"
 echo lock >"$root/node_modules/.package-lock.json"
 ln -s ../cli "$root/node_modules/yaco-cli"
 touch "$root/cli/a" "$root/app/ui/a" "$root/app/server/a"
@@ -112,7 +115,7 @@ g init && g add -A && g commit -m one || { echo "cannot make the fixture repo" >
 
 records="$root/.git/verify-passed"
 ran() { [ "$rc" = 0 ] && has "all steps passed"; }
-skipped() { [ "$rc" = 0 ] && has "this content passed at 2" && ! has "start:" && [ "$(wc -l <"$root/out")" = 1 ]; }
+skipped() { [ "$rc" = 0 ] && has "this content passed at 2" && ! has "start:" && [ "$(wc -l <"$root/out")" -eq 1 ]; }
 recorded() { [ -n "$(ls "$records" 2>/dev/null)" ]; }
 green() { rm -rf "$records"; run; check "$1: the first run runs and records" eval 'ran && recorded'; }
 
@@ -124,6 +127,8 @@ run
 check "skip: another commit with the same tree" skipped
 g worktree add "$root/bin/wt"
 cp -RP "$root/node_modules" "$root/bin/wt/"
+rm -r "$root/bin/wt/node_modules/dep"
+ln -s "$root/node_modules/dep" "$root/bin/wt/node_modules/dep"
 "$shell" "$root/bin/wt/scripts/verify.sh" >"$root/out" 2>&1; rc=$?
 check "skip: another worktree" skipped
 rm "$root/bin/wt/node_modules/yaco-cli"
@@ -165,8 +170,18 @@ run
 check "new content: runs" ran
 
 rm -rf "$records"
-TOUCH="$root/cli/a" run
+DURING='echo y >../../cli/a' run
 check "changed during the run: no record" eval 'ran && ! recorded'
+g checkout cli/a
+DURING='echo y >../../cli/a; git -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qam four' run
+check "committed during the run: no record" eval 'ran && ! recorded'
+
+green "sparse"
+g update-index --skip-worktree cli/a
+rm "$root/cli/a"
+run
+check "a file that git skips: runs" ran
+g update-index --no-skip-worktree cli/a
 g checkout cli/a
 
 rm -rf "$records"
@@ -175,6 +190,11 @@ check "red: no record" eval '[ "$rc" = 1 ] && ! recorded'
 green "red after green"
 FAIL='^ui:run lint' VERIFY_FORCE=1 run
 check "red after green: takes the record back" eval '[ "$rc" = 1 ] && ! recorded'
+green "locked record"
+chmod a-w "$records"
+FAIL='^ui:run lint' VERIFY_FORCE=1 run
+check "a record that cannot go: exit 1 before the steps" eval '[ "$rc" = 1 ] && ! has "start:"'
+chmod u+w "$records"
 
 green "other node"
 printf '#!/bin/sh\necho v0.0.1\n' >"$root/bin/node"
@@ -185,15 +205,22 @@ check "other node: runs" ran
 printf '#!/bin/sh\necho v0.0.2\n' >"$root/bin/node"
 run
 check "other node version: runs" ran
+printf '#!/bin/sh\necho v0.0.3\nexit 1\n' >"$root/bin/node"
+rm -rf "$records"
+run
+check "a tool that fails: no record" eval 'ran && ! recorded'
 rm "$root/bin/node"
 
 green "other install"
 echo lock2 >"$root/node_modules/.package-lock.json"
 run
 check "other install: runs" ran
-mkdir "$root/node_modules/dep"
+mkdir "$root/node_modules/dep2"
 run
-check "other dependency links: runs" ran
+check "other packages: runs" ran
+ln -sfn ../dep/bad "$root/node_modules/.bin/dep"
+run
+check "other target of a link: runs" ran
 rm -rf "$records" "$root/node_modules/.package-lock.json"
 run
 check "no install: no record" eval 'ran && ! recorded'

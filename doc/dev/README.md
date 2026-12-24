@@ -38,10 +38,11 @@ same content prints one line with the time of that pass, and exits 0. `gate.sh`
 and `yaco task set … done` get this too.
 
 - The key holds the git tree (not the commit; `verify.sh` is in the tree), the
-  lockfile and the package links of the installed `node_modules`, the operating
-  system, the versions of Node, npm, git and tmux, and the paths of these tools and of
+  lockfile of the installed `node_modules` and the target of each link in it, the
+  operating system, the versions of Node, npm, git and tmux, and the paths of these tools and of
   `claude` and `codex`.
-- A changed file, or an untracked file that is not ignored, turns the record off:
+- A changed file, an untracked file that is not ignored, a file that git skips
+  (sparse checkout), or a part of the key that is not known turns the record off:
   such a run reads none and writes none. A run writes none when the content is
   different at its end, or when it is red. A red run also removes an old record.
 - `VERIFY_FORCE=1 bash scripts/verify.sh` runs all steps. It works through
@@ -53,7 +54,8 @@ A record does not prove what is not in the key:
 
 - `tasks-read-starvation` measures time and reads the real plan data, which is not
   in the tree. Force a run to measure it again.
-- Other environment variables, ignored files such as `.env`, and a file that
+- Other environment variables, ignored files such as `.env`, a hand edit inside an
+  installed package, and a file that
   changes and changes back during the run.
 - A skipped run does not build: `cli/dist` can be old or missing in this worktree.
 
