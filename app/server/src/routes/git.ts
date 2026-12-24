@@ -220,12 +220,16 @@ function isInRepo(dir: string): boolean {
  *  deterministic — host first, then colocated repos sorted by prefix
  *  (getColocatedRepos returns them sorted) — and a single seen-set prevents any
  *  path from being listed twice. If any repo is stale the response is stale and
- *  stats are suppressed; otherwise stats are summed across all repos. A project that is
- *  in no repo, and has none, is `noRepo`. */
+ *  stats are suppressed; otherwise stats are summed across all repos. A host folder
+ *  that is in no repo is left out; without a colocated repo the answer is then `noRepo`. */
 async function resolveStatus(projectPath: string) {
   const repos = await getColocatedRepos(projectPath)
   const prefixes = ['', ...repos.map((r) => `${r}/`)]
-  const results = await Promise.all(prefixes.map((p) => resolveRepoStatus(projectPath, p)))
+  const [host, ...colocated] = await Promise.all(prefixes.map((p) => resolveRepoStatus(projectPath, p)))
+  // A folder that is gone, for example not mounted, says nothing about its repository.
+  const isPlainFolder = !host.fresh && existsSync(projectPath) && !isInRepo(projectPath)
+  const results = isPlainFolder ? colocated : [host, ...colocated]
+  if (results.length === 0) return { changes: [], stale: false, noRepo: true }
 
   const seen = new Set<string>()
   const changes: GitChange[] = []
@@ -237,7 +241,6 @@ async function resolveStatus(projectPath: string) {
     }
   }
 
-  if (repos.length === 0 && !results[0].fresh && !isInRepo(projectPath)) return { changes, stale: false, noRepo: true }
   if (results.some((r) => !r.fresh)) {
     return { changes, stale: true }
   }
