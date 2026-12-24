@@ -79,8 +79,7 @@ ${rows}
 Provider shortcuts:
   yaco <provider> [args...]   Equivalent to \`yaco agent start <provider> [args...]\`
                               Providers: ${providerList}
-                              (everything after a standalone \`--\` is forwarded
-                              verbatim to the provider CLI)
+                              (flags that yaco does not know go to the provider CLI)
 
 Global flags:
   --json     Emit machine-readable JSON instead of text

@@ -214,10 +214,10 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 
 ### `yaco agent start <provider> [yaco-flags] [-- ...passthrough] --json`
 
-- Blocks until session is live (idle or processing) or throws on failure
-- Returns a single session JSON object with `pid > 0` and non-empty `sessionId` (resolved id, requested resume id, or the pending sentinel)
+- Waits up to 30 s until the session is ready, and throws when the session died
+- Returns a single session JSON object. Its status is `idle` or `processing` as a rule, `blocked` when a dialog waits for the user, and `starting` when the time ran out. `pid` is 0 when no agent process was found; `sessionId` is never empty (resolved id, requested resume id, or the pending sentinel)
 - On bootstrap death, exits non-zero (no phantom state)
-- `--json` and other yaco-side flags bind only before `--`; tokens after `--` are forwarded verbatim to the provider CLI
+- `--json` binds only before `--`. `--name`, `--wait` and `--timeout-ms` bind at any place. All other tokens go to the provider CLI as they are
 
 ### `yaco agent list [--all] [--path <path>] [--reconcile] --json`
 
@@ -295,7 +295,7 @@ A dialog that opens between the last look and the key (about 10-25 ms) still get
 State files are kept in sync with runtime status through two mechanisms:
 
 1. **Hooks (real-time)** — provider hooks fire on `UserPromptSubmit` (→processing), `Stop`/`StopFailure` (→idle), `SessionStart` (→idle, guarded). The hook handler (`applyHookEvent`) also drives the `blocked` status via `setStatus`: a `PreToolUse` on a question tool (`QUESTION_TOOLS = {AskUserQuestion, request_user_input}`) → `blocked(question)`, its `PostToolUse`/`PostToolUseFailure` → processing (answer received, cancelled, or failed); `PermissionRequest` → `blocked(question)` when its `tool_name` is a question tool, else `blocked(permission)`; `Notification(permission_prompt)` → `blocked(permission)` **unless already `blocked(question)`**. The last two guards exist because Claude fires `PermissionRequest`+`Notification(permission_prompt)` for `AskUserQuestion` too (the notification has no `tool_name`); both must classify as a question, never downgrade it to permission. `blocked` is cleared by the next processing/idle event, but not while an agent of the session has an open [prompt record](prompts.md#records). A `crashed` state takes no event. The `SessionStart` guard is widened: it clears `starting`/`idle`/`blocked(trust)` → idle but never clobbers the status of a mid-session-active state (`processing` or `blocked(permission|question)`). In such a state it can still change `sessionId`, when the agent process of the session ran the hook itself (`process.ppid` is the `pid` of the state): a Codex thread opened by `/new` names itself at its first prompt, after `agent send` has set `processing`. An agent that runs inside the pane (`codex exec`) has a process of its own and changes nothing. Updates are near-instant.
-2. **Reconcile correction (background)** — the app server runs `yaco agent list --reconcile --all --json` on an adaptive loop: 60s while idle, ~8s while any session is `processing`. When the reconcile pass detects a stale active state file, it writes the correction to disk and GCs confirmed-dead tombstones. This is the **only** place corrections and GC happen — read commands never write.
+2. **Reconcile correction (background)** — the app server runs `yaco agent list --reconcile --all --json` on an adaptive loop: 60s while idle, ~8s while a session is `processing`, `starting`, or `blocked` at an unknown startup screen. When the reconcile pass detects a stale active state file, it writes the correction to disk and GCs confirmed-dead tombstones. Apart from this loop, only `--reconcile`, the waits (an unknown startup screen) and `start` (a dead session with the name that it needs) do this. Default `list` and `status` never write.
 
 Resolution splits into a pure read and a mutating wrapper:
 
