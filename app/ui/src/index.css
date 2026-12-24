@@ -617,10 +617,11 @@
 }
 .chat-status-group { display: flex; gap: 2ch; height: 16px; min-width: 0; }
 .chat-status-group:last-child, .chat-status-group > :not(.chat-status-place) { flex-shrink: 0; }
-/* The branch gives way first, then the folder. */
-.chat-status-place { display: flex; gap: 1ch; min-width: 0; }
-.chat-status-place [data-part='folder'] { color: var(--sol-green); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.chat-status-place [data-part='branch'] { display: flex; flex-shrink: 9999; color: var(--sol-yellow); min-width: 5ch; }
+/* The branch gives way first, then the folder. A branch with no room for its last letters
+   wraps to a line that is not on the screen, and the folder has its place. */
+.chat-status-place { display: flex; flex-wrap: wrap; column-gap: 1ch; min-width: 0; overflow: hidden; }
+.chat-status-place [data-part='folder'] { color: var(--sol-green); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.chat-status-place [data-part='branch'] { display: flex; flex-grow: 1; min-width: 0; max-width: max-content; color: var(--sol-yellow); }
 .chat-status-place [data-part='branch'] > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; }
 .chat-status-bar [data-part='model'] { color: var(--sol-cyan); }
 .chat-status-bar [data-part='context'] { color: var(--sol-magenta); }
@@ -631,15 +632,18 @@
 .chat-status-bar [data-tone='edits'] { color: var(--sol-violet); }
 .chat-status-bar [data-tone='auto'] { color: var(--sol-orange); }
 .chat-status-bar [data-tone='plan'] { color: var(--sol-cyan); }
+/* Two rows, each from edge to edge. */
 @container (max-width: 680px) {
   .chat-status-bar { flex-direction: column; gap: 0; }
+  .chat-status-group:last-child { justify-content: space-between; }
+  .chat-status-place { flex-grow: 1; }
 }
 /* The keyboard of a phone is open: only the first row. */
 @container (max-width: 680px) and (max-height: 430px) {
   .chat-status-group:last-child { display: none; }
 }
 @media (pointer: coarse) {
-  .chat-foot { padding-bottom: calc(2px + var(--kb-safe-bottom, env(safe-area-inset-bottom)) / 2); }
+  .chat-foot { padding-bottom: calc(4px + var(--kb-safe-bottom, env(safe-area-inset-bottom)) / 2); }
 }
 .chat-composer {
   border: 1px solid color-mix(in srgb, var(--sol-text-dim) 35%, transparent);

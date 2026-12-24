@@ -6,6 +6,9 @@ import type { SessionContext } from './transcript'
 const LOW_PERCENT = 20
 const URGENT_PERCENT = 10
 
+/** A branch that is cut to less than this says nothing. */
+const MIN_BRANCH_CHARS = 9
+
 /** 420000 → "420k", 1000000 → "1M". */
 function formatTokens(n: number): string {
   const k = Math.round(n / 1000)
@@ -45,7 +48,7 @@ export function StatusBar({ context = {} }: { context: SessionContext | undefine
           <span className="chat-status-place" title={[place.path, place.branch].filter(Boolean).join('\n')}>
             <span data-part="folder">{place.path.split('/').at(-1) || place.path}</span>
             {/* Cut at its start: the end of a branch names the task. */}
-            {place.branch && <span data-part="branch">(<span><bdi>{place.branch}</bdi></span>)</span>}
+            {place.branch && <span data-part="branch" style={{ flexBasis: `${Math.min(place.branch.length + 2, MIN_BRANCH_CHARS)}ch` }}>(<span><bdi>{place.branch}</bdi></span>)</span>}
           </span>
         )}
         {name && <span data-part="model">{name}</span>}

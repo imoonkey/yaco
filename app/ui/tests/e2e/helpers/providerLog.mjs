@@ -50,8 +50,8 @@ export const RECORDS = {
     turnEnd: (n, durationMs) => [{ ...claudeRecord(n, 'user', ''), type: 'system', message: undefined, subtype: 'turn_duration', durationMs, isMeta: false }],
     recap: (n, text) => [{ ...claudeRecord(n, 'user', ''), type: 'system', message: undefined, subtype: 'away_summary', content: text, isMeta: false }],
     /** An answer with what the log says about the state of the session. */
-    answer: (n, text, { model, effort, used, cwd = '/repo', bypass }) => {
-      const record = { ...claudeRecord(n, 'assistant', [{ type: 'text', text }]), cwd }
+    answer: (n, text, { model, effort, used, bypass }) => {
+      const record = claudeRecord(n, 'assistant', [{ type: 'text', text }])
       const mode = bypass === undefined ? [] : [{ type: 'permission-mode', permissionMode: bypass ? 'bypassPermissions' : 'default', sessionId: 'fixture' }]
       return [...mode, { ...record, effort, message: { ...record.message, model, usage: { input_tokens: 2, cache_creation_input_tokens: 998, cache_read_input_tokens: used - 1000, output_tokens: 5 } } }]
     },
@@ -87,10 +87,10 @@ export const RECORDS = {
       codexItem(n, { type: 'AgentMessage', content: [{ type: 'Text', text }], phase: 'final_answer' }),
     ],
     turnEnd: (n, durationMs) => [codexEvent(n, { type: 'task_complete', turn_id: `turn-${n}`, last_agent_message: null, duration_ms: durationMs })],
-    answer: (n, text, { model, effort, used, window, cwd = '/repo', bypass }) => [
+    answer: (n, text, { model, effort, used, window, bypass }) => [
       {
         ...codexEvent(n, {
-          turn_id: `turn-${n}`, cwd, model, effort,
+          turn_id: `turn-${n}`, cwd: '/repo', model, effort,
           ...(bypass !== undefined && { approval_policy: bypass ? 'never' : 'on-request', sandbox_policy: { type: bypass ? 'danger-full-access' : 'workspace-write' } }),
         }),
         type: 'turn_context',

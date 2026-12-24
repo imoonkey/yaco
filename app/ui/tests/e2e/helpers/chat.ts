@@ -30,6 +30,8 @@ export class FakeSession {
   private sessionId: string
   private readonly path: string
   private n = 0
+  /** Where the agent works, in the records that say it; a folder that does not exist if unset. */
+  cwd: string | null = null
   /** What the next record of a Claude log follows, when that is not the last one. */
   private parent: number | null = null
 
@@ -146,7 +148,8 @@ export class FakeSession {
     const records = make(this.n++, ...args)
     if (this.parent !== null) records[0] = { ...records[0], parentUuid: `uuid-${this.parent}` }
     this.parent = null
-    appendFileSync(this.log, toLines(records))
+    const lines = toLines(records)
+    appendFileSync(this.log, this.cwd === null ? lines : lines.replaceAll('"cwd":"/repo"', `"cwd":${JSON.stringify(this.cwd)}`))
   }
 
   /** Where the hook of Claude writes the text of a reply, if a reader made the file. */

@@ -77,7 +77,8 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await open(page)
         const top = await composerTop(page)
 
-        session.write('answer', 'First answer', { ...answer, cwd: ux.cwd, bypass: true })
+        session.cwd = ux.cwd
+        session.write('answer', 'First answer', { ...answer, bypass: true })
         await expect(part(page, 'folder')).toHaveText('chat-ux')
         await expect(part(page, 'branch')).toHaveText('(task/chat-ux)')
         await expect(part(page, 'model')).toHaveText(model)
@@ -113,7 +114,8 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await expect(part(page, 'branch')).toHaveText('(task/next)')
 
         const other = checkout(project, 'other', 'main')
-        session.write('answer', 'Second answer', { ...next, cwd: other.cwd, bypass: false })
+        session.cwd = other.cwd
+        session.write('answer', 'Second answer', { ...next, bypass: false })
         await expect(part(page, 'folder')).toHaveText('other')
         await expect(part(page, 'branch')).toHaveText('(main)')
         await expect(part(page, 'model')).toHaveText(nextModel)
@@ -127,10 +129,10 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
       })
 
       test('cuts the branch at its start, then the folder, and never the rest', async ({ page }, info) => {
-        const { answer, model, left, bypass } = MODEL[provider]
+        const { answer, model, bypass } = MODEL[provider]
         const long = checkout(project, 'a-folder-with-a-long-name', 'task/a-branch-with-a-very-long-name-that-ends-in-its-task')
-        for (let n = 0; n < 80; n++) session.write('user', `Prompt ${n}`)
-        session.write('answer', 'Old answer', { ...answer, cwd: long.cwd, bypass: true })
+        session.cwd = long.cwd
+        session.write('answer', 'Old answer', { ...answer, bypass: true })
         for (let n = 0; n < 80; n++) session.write('user', `Prompt ${n}`)
         session.write('user', 'Hello agent')
         await open(page)
@@ -152,6 +154,11 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         }
         await expect(bar(page)).toContainText(isPhone ? model : 'long-name')
         await whole()
+        await shot(page, info.outputPath('long'))
+        if (isPhone) {
+          expect(await isCut('folder')).toBe(true)
+          return
+        }
         expect(await isCut('branch')).toBe(true)
         // The end of the branch is on the screen: its last letters are inside of the row.
         const end = await part(page, 'branch').locator('bdi').evaluate(el => {
@@ -163,16 +170,47 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
           return letters.left >= seen.left - 1 && letters.right <= seen.right + 1
         })
         expect(end).toBe(true)
-        if (!isPhone) expect(await isCut('folder')).toBe(false)
-        await shot(page, info.outputPath('long'))
-        expect(left).toBeTruthy()
+        expect(await isCut('folder')).toBe(false)
+      })
+
+      test('a split pane has two rows, and as much of the branch as says something', async ({ page }, info) => {
+        test.skip(isPhone, 'a desktop')
+        const { answer, model, bypass } = MODEL[provider]
+        session.cwd = checkout(project, 'chat-ux', 'task/chat-ux').cwd
+        session.write('user', 'Hello agent')
+        session.write('answer', 'First answer', { ...answer, bypass: true })
+        await open(page)
+        await expect(part(page, 'mode')).toHaveText(bypass)
+        await page.locator('[data-group-id="group:1"] [data-testid="split-group-right"]').click()
+        await expect.poll(async () => (await box(chat(page))).width).toBeLessThan(600)
+        // The width of the viewport sets the pane to one like in a full window.
+        const resize = (width: number) => expect(async () => {
+          const now = (await box(chat(page))).width
+          if (Math.abs(now - width) < 4) return
+          await page.setViewportSize({ width: Math.round(page.viewportSize()!.width + width - now), height: 800 })
+          expect(Math.abs((await box(chat(page))).width - width)).toBeLessThan(4)
+        }).toPass({ intervals: [100] })
+        await resize(450)
+        expect((await box(group(page, 1))).y).toBe((await box(group(page, 0))).y + 16)
+        await expect(part(page, 'model')).toHaveText(model)
+        await shot(page, info.outputPath('split'))
+
+        // With no room for its last letters the branch goes, and the folder is whole.
+        await resize(provider === 'claude' ? 350 : 380)
+        const seen = async (name: string) => {
+          const [inner, outer] = [await box(part(page, name)), await box(bar(page).locator('.chat-status-place'))]
+          return inner.y < outer.y + outer.height
+        }
+        expect(await seen('branch')).toBe(false)
+        expect(await seen('folder')).toBe(true)
+        await shot(page, info.outputPath('narrow'))
       })
 
       test('with the keyboard of a phone open, only the first row is there', async ({ page }) => {
         test.skip(!isPhone, 'a phone')
-        const { cwd } = checkout(project, 'chat-ux', 'task/chat-ux')
+        session.cwd = checkout(project, 'chat-ux', 'task/chat-ux').cwd
         session.write('user', 'Hello agent')
-        session.write('answer', 'First answer', { ...MODEL[provider].answer, cwd, bypass: true })
+        session.write('answer', 'First answer', { ...MODEL[provider].answer, bypass: true })
         await open(page)
         await expect(part(page, 'mode')).toBeVisible()
         await page.setViewportSize({ width: 390, height: 500 })
