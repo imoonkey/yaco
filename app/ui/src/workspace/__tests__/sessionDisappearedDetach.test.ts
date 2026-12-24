@@ -64,14 +64,28 @@ describe('stepSessionMisses (2-poll miss count)', () => {
 
 describe('findRenames', () => {
   const PENDING = 'pending:awaiting-first-prompt'
-  const ids = (sessions: Record<string, string>) => sessionIdsByName(Object.entries(sessions).map(([name, sessionId]) => (
-    { name, sessionId, provider: 'codex', status: 'idle', project: 'p', summary: '' }
-  )))
-  const renames = (names: string[], before: Record<string, string>, now: Record<string, string>) =>
-    Object.fromEntries(findRenames(bound(...names), ids(before), ids(now)))
+  const ids = (sessions: Record<string, string>, before: ReadonlyMap<string, string> = new Map()) =>
+    sessionIdsByName(Object.entries(sessions).map(([name, sessionId]) => (
+      { name, sessionId, provider: 'codex', status: 'idle', project: 'p', summary: '' }
+    )), before)
+  /** The renames that each answer after the first one shows. */
+  const steps = (names: string[], first: Record<string, string>, ...answers: Record<string, string>[]) => {
+    let before = ids(first)
+    return answers.map(answer => {
+      const now = ids(answer, before)
+      const found = Object.fromEntries(findRenames(bound(...names), before, now))
+      before = now
+      return found
+    })
+  }
+  const renames = (names: string[], before: Record<string, string>, now: Record<string, string>) => steps(names, before, now)[0]
 
   it('finds the new name by the id', () => {
     expect(renames(['a', 'c'], { a: '1', c: '3' }, { b: '1', c: '3' })).toEqual({ a: 'b' })
+  })
+
+  it('finds it also when an answer in between has both names', () => {
+    expect(steps(['a'], { a: '1' }, { b: '1', a: '1' }, { b: '1', a: '1' }, { b: '1' })).toEqual([{}, {}, { a: 'b' }])
   })
 
   it('a new session with the old name does not take the terminal', () => {
@@ -86,8 +100,8 @@ describe('findRenames', () => {
     expect(renames(['a'], { a: PENDING }, { b: PENDING })).toEqual({})
   })
 
-  it('no second terminal for a session that has one, and no jump to a session that was there', () => {
+  it('makes no second terminal for a session', () => {
     expect(renames(['a', 'b'], { a: '1', b: '2' }, { b: '1' })).toEqual({})
-    expect(renames(['a'], { a: '1', b: '1' }, { b: '1' })).toEqual({})
+    expect(renames(['a', 'b'], { a: '1', b: '1' }, { c: '1' })).toEqual({ a: 'c' })
   })
 })

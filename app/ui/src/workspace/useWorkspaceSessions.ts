@@ -81,10 +81,14 @@ export function stepSessionMisses(
 /** What an agent session has as its id before its first prompt. Many can share it. */
 const PENDING_SESSION_ID = 'pending:awaiting-first-prompt'
 
-/** The provider id of each session by its name. */
-export function sessionIdsByName(sessions: readonly AgentSession[]): Map<string, string> {
-  return new Map(sessions.flatMap(({ name, sessionId }) =>
+/** The provider id of each session by its name. A rename shows both names for a moment: the
+ *  new one is left out while the one of `before` is there, so that `findRenames` sees it
+ *  appear when the old one goes. */
+export function sessionIdsByName(sessions: readonly AgentSession[], before: ReadonlyMap<string, string>): Map<string, string> {
+  const ids = new Map(sessions.flatMap(({ name, sessionId }) =>
     sessionId && sessionId !== PENDING_SESSION_ID ? [[name, sessionId] as const] : []))
+  const holders = new Map([...before].filter(([name, id]) => ids.get(name) === id).map(([name, id]) => [id, name]))
+  return new Map([...ids].filter(([name, id]) => (holders.get(id) ?? name) === name))
 }
 
 /** The bound sessions that have another name in the newest answer (old name → new name).
@@ -99,7 +103,9 @@ export function findRenames(
     const id = before.get(session)
     if (!id || now.get(session) === id) continue
     const name = appeared.get(id)
-    if (name && !boundSessions.has(name)) renames.set(session, name)
+    if (!name || boundSessions.has(name)) continue
+    renames.set(session, name)
+    appeared.delete(id)
   }
   return renames
 }

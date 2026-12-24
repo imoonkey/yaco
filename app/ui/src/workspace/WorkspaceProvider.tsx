@@ -239,7 +239,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   // A session that another window or the CLI renamed keeps its terminal.
   const sessionIdsRef = useRef<ReadonlyMap<string, string>>(new Map())
   const reconcileSessions = useCallback((sessions: AgentSession[]) => {
-    const ids = sessionIdsByName(sessions)
+    const ids = sessionIdsByName(sessions, sessionIdsRef.current)
     const renames = findRenames(new Set(Object.values(bindingsRef.current)), sessionIdsRef.current, ids)
     sessionIdsRef.current = ids
     for (const [from, to] of renames) renameBoundTerminals(from, to)
