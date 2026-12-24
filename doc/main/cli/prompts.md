@@ -25,7 +25,7 @@ flowchart LR
 | `PermissionRequest` of a question tool | none: its `PreToolUse` opened the record |
 | `PermissionRequest` of the same call (tool, and `command` or the whole input) | `open`, with the input of this event |
 | `PreToolUse` or `PermissionRequest` of another call while one is open | a **marker**: open, for Terminal only, and no hook of a call removes it |
-| `PermissionRequest` with no record of its call | a marker that is `early`: a `PreToolUse` with exactly the same input makes a normal record of it, and the hook of another call, or the end of any, an ordinary marker |
+| `PermissionRequest` with no record of its call | a marker that is `early`: a `PreToolUse` of that tool with exactly the same input makes a normal record of it, and the hook of another call, or the end of any, an ordinary marker |
 | `PostToolUse`, `PostToolUseFailure` | removed when the `tool_use_id` is equal |
 | `UserPromptSubmit`, `Stop`, `StopFailure` of the main agent | its record is removed; a `Stop` that waited while a new call came does nothing |
 | `SessionStart` that the session accepts | all are removed |

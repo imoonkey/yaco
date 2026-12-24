@@ -75,8 +75,9 @@ function afterOtherCall(current: PromptRecord, event: PromptEvent, session: stri
 
 /** Claude does not wait for its hooks, so the two of one call can change places. Both have
  *  the same input. */
-function pairEarly({ early, terminalOnly: _, ...rest }: PromptRecord, { input, toolUseId }: PromptEvent): PromptRecord | null {
-  return early && toolUseId && JSON.stringify(rest.input) === JSON.stringify(input) ? { ...rest, toolUseId } : null;
+function pairEarly({ early, terminalOnly: _, ...rest }: PromptRecord, { tool, input, toolUseId }: PromptEvent): PromptRecord | null {
+  const isSame = JSON.stringify([rest.tool, rest.input]) === JSON.stringify([tool, input]);
+  return early && toolUseId && isSame ? { ...rest, toolUseId } : null;
 }
 
 /** The record of one agent after an event of that agent; null when it has none. */

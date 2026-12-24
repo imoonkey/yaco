@@ -140,6 +140,7 @@ describe("the event table", () => {
   it.each([
     ["the PreToolUse of another call", [pre("ls", "2")]],
     ["the PreToolUse of a call with another input", [{ ...pre("echo a", "2"), tool_input: { command: "echo a", description: "x" } }]],
+    ["the PreToolUse of another tool with that input", [{ ...pre("echo a", "2"), tool_name: "Check" }]],
     ["another request before its own PreToolUse", [ask("echo a"), pre("echo a", "1")]],
     ["the end of its call", [post("1")]],
     ["its failure", [{ ...post("1"), hook_event_name: "PostToolUseFailure" }]],
