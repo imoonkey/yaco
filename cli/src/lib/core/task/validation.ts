@@ -1,11 +1,4 @@
-/** Type/shape validation for an incoming `set` payload.
- *
- *  Each check throws CliError(INVALID, ...) on first failure; the caller is
- *  responsible for wrapping the validate call before mutating disk state.
- *
- *  Anything not listed (free-form `note`, `design`, `verification`, ...)
- *  passes through untouched.
- */
+/** Throws INVALID at the first error. A field that is not checked here passes as it is. */
 
 import { CliError, ErrCode } from "../errors.ts";
 import {
@@ -25,7 +18,6 @@ function invalid(msg: string): never {
   throw new CliError(ErrCode.INVALID, msg);
 }
 
-/** Validate the shape of an incoming `set` payload. */
 export function validateTypes(data: Record<string, unknown>): void {
   if ("parent" in data) {
     const v = data["parent"];
@@ -93,8 +85,7 @@ export function validateTypes(data: Record<string, unknown>): void {
     }
   }
 
-  // `null` clears the field, the same explicit-clear spelling `worktree` uses;
-  // absent means "leave it alone". `""` stays rejected — one clear sentinel.
+  // `null` clears the field, as for `worktree`. "" is an error, so that there is only one way.
   if ("blockReason" in data) {
     const reason = data["blockReason"];
     if (reason !== null && !(BLOCK_REASONS as readonly string[]).includes(reason as string)) {
@@ -117,7 +108,6 @@ export function validateTypes(data: Record<string, unknown>): void {
   }
 }
 
-/** True if acceptCriteria is missing, empty string, or list of blank strings. */
 export function isAcceptCriteriaBlank(ac: unknown): boolean {
   if (ac === undefined || ac === null) return true;
   if (typeof ac === "string") return ac.trim() === "";

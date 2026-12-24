@@ -3,12 +3,8 @@ import { dirname } from "node:path";
 
 import { CliError, ErrCode } from "./errors.ts";
 
-/** Append `entry` as its own line unless already present.
- *
- * Creates the file if absent and preserves existing content. Presence follows
- * gitignore whitespace rules: trailing whitespace is insignificant, while
- * leading whitespace is significant. Read failures other than ENOENT fail
- * closed rather than risking replacement of an unreadable file. */
+/** As in gitignore, spaces at the end of a line do not count, and those at its start do. An
+ * unreadable file is an error: a write would replace it. */
 export function ensureLine(filePath: string, entry: string): boolean {
   let current = "";
   try {

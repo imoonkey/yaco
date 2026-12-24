@@ -1,5 +1,4 @@
-/** The schedules of the user: `${YACO_HOME}/schedules.json`, one private file. A file with
- *  one row that is not valid is an error as a whole, and it stays as it is. */
+/** A file with one row that is not valid is an error as a whole, and it stays as it is. */
 
 import { readFile } from "node:fs/promises";
 
@@ -13,7 +12,7 @@ export interface ScheduleInput {
   project: string;
   provider: string;
   prompt: string;
-  /** Five cron fields, in the time zone of this computer. */
+  /** In the time zone of this computer. */
   cron: string;
   enabled: boolean;
 }
@@ -36,8 +35,7 @@ function quotedBytes(prompt: string): number {
   return Buffer.byteLength(prompt) + EXTRA_BYTES_PER_QUOTE * (prompt.split("'").length - 1);
 }
 
-/** The schedule in `value`, or the reason why it is not one. It does not look at the
- *  projects and the providers: these can go away after a schedule is saved. */
+/** Does not look at the projects and the providers: these can go away after a schedule is saved. */
 function parseFields(value: unknown): ScheduleInput | string {
   const { name, project, provider, prompt, cron, enabled } = (value ?? {}) as Record<string, unknown>;
   if (typeof name !== "string" || !NAME.test(name)) {
@@ -58,7 +56,7 @@ function parseFields(value: unknown): ScheduleInput | string {
   return { name, project, provider, prompt, cron: (cron as string).trim(), enabled };
 }
 
-/** The schedule in `value`, which a caller sent. Throws INVALID with the reason. */
+/** Throws INVALID with the reason. */
 export function checkScheduleInput(value: unknown): ScheduleInput {
   const input = parseFields(value);
   if (typeof input === "string") throw new CliError(ErrCode.INVALID, input);
@@ -74,7 +72,7 @@ export function checkScheduleInput(value: unknown): ScheduleInput {
   return input;
 }
 
-/** The rows of the file. The ID is the name of a folder, so it must be a UUID. */
+/** The id is the name of a folder, so it must be a UUID. */
 function parseRows(rows: unknown): Schedule[] | string {
   if (!Array.isArray(rows)) return "it is not a list";
   const ids = new Set<string>();
@@ -110,7 +108,6 @@ export async function readSchedules(): Promise<Schedule[]> {
   return schedules;
 }
 
-/** True when the schedule is on and has the minute of `now` as a time. */
 export function isDue({ enabled, cron }: Schedule, now: Date): boolean {
   const parsed = parseCron(cron);
   return enabled && parsed !== null && matchesCron(parsed, now);

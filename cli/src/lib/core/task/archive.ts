@@ -1,11 +1,6 @@
-/** Archive helpers — pure logic split off from the `archive` command so it
- *  can be tested without going through the lock + CLI surface.
- */
-
 import { CliError, ErrCode } from "../errors.ts";
 import { TERMINAL, type TaskGraph } from "./model.ts";
 
-/** Collect all transitive children of `tid` (parent chain). */
 export function collectDescendants(tasks: TaskGraph, tid: string): string[] {
   const result: string[] = [];
   const walk = (pid: string): void => {
@@ -24,8 +19,7 @@ export interface ArchiveOutcome {
   archivedIds: string[];
 }
 
-/** Archive `tid` plus all descendants — all must be terminal. Mutates
- *  `tasks` in place by setting `workset=archive`; graph edges stay intact. */
+/** All of them must be terminal. The edges stay. */
 export function archiveTask(tasks: TaskGraph, tid: string): ArchiveOutcome {
   const t = tasks[tid];
   if (!t) {

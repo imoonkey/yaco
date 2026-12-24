@@ -1,10 +1,5 @@
-/** `yaco worktree create <slug>` — provision `.yaco/worktrees/<slug>` on `task/<slug>`.
- *
- *  Idempotent: if the directory exists AND git tracks it, reuse it. If the
- *  directory exists but is stale (not in `git worktree list`), fail closed.
- *  If only the branch already exists (partial cleanup), attach
- *  the new worktree to it. Otherwise spawn `git worktree add -b ...`.
- */
+/** A folder that git does not have as a worktree is an error. A branch that exists already gets
+ * the new worktree. -> See: `doc/main/cli/worktree.md` */
 
 import { spawnSync } from "node:child_process";
 import {
@@ -98,13 +93,8 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
   return { slug, branch, path: worktreeDir, base, reused: false };
 }
 
-/** Give one worktree the plan per the primary's privacy state:
- *
- *    primary `.yaco/plan` has `.git` (private)  → symlink to the primary's plan
- *    no `.git` (tracked, or a plain dir)        → the branch's own copy; nothing to do
- *    absent                                     → nothing
- *
- *  Never overwrites existing local state. */
+/** Only a private plan (with its own `.git`) gets a link: a tracked one is in the branch already.
+ * What exists stays. */
 function provisionPlanStore(repoRoot: string, worktreeDir: string): void {
   const target = join(repoRoot, PLAN_DIR);
   if (!existsSync(join(target, ".git"))) return;
@@ -137,13 +127,13 @@ function provisionPlanStore(repoRoot: string, worktreeDir: string): void {
   // No trailing slash: a directory-only `/.yaco/plan/` would not match the link.
   ensureExcluded(repoRoot, `/${PLAN_DIR}`);
   if (existing) return;
-  // Relative from the physical parent: a branch may symlink `.yaco` elsewhere
-  // inside the worktree, and a lexical target would then dangle.
+  // Relative to the physical parent: a branch can have a link at `.yaco`, and the target would then
+  // be wrong.
   mkdirSync(dirname(location), { recursive: true });
   symlinkSync(relative(realpathSync(dirname(location)), realpathSync(target)), location, "dir");
 }
 
-/** A path's physical location, or null when it does not resolve (a dangling link). */
+/** Null when it does not resolve (a dangling link). */
 function physicalPath(path: string): string | null {
   try {
     return realpathSync(path);
@@ -152,9 +142,8 @@ function physicalPath(path: string): string | null {
   }
 }
 
-/** Reject a repo-relative path whose existing ancestor resolves through a
- * symlink outside its owner. This check precedes both recursive deletion and
- * directory creation, so neither operation can cross the physical seam. */
+/** A link in an existing part of the path must not lead out of `owner`. Call it before a deletion
+ * and before a new folder. */
 function assertPhysicallyContained(owner: string, candidate: string, label: string): void {
   const physicalOwner = realpathSync(owner);
   let ancestor = candidate;
@@ -190,8 +179,8 @@ function provisionStopped(worktreeDir: string): boolean {
   return existsSync(marker) && isPidAlive(Number(readFileSync(marker, "utf-8"))) === false;
 }
 
-/** The file with the PID of the process that provisions this worktree; it stays when
- *  that fails. Git deletes it with the worktree, because it is in its git folder. */
+/** The file with the PID of the process that provisions this worktree; it stays when that fails.
+ * Git deletes it with the worktree, because it is in its git folder. */
 function provisionMarker(worktreeDir: string): string {
   const r = runGit(["rev-parse", "--absolute-git-dir"], worktreeDir);
   if (r.status !== 0) {
@@ -200,14 +189,8 @@ function provisionMarker(worktreeDir: string): string {
   return join(r.stdout.trim(), "yaco-provision-pending");
 }
 
-/** Run `<repoRoot>/scripts/worktree-provision.sh` (if present + executable)
- *  after a fresh `git worktree add`, and again on a reuse until it succeeds. The script receives the new worktree
- *  path as $1 and runs with cwd = worktree path so it can install deps or
- *  seed config relative to the new worktree.
- *
- *  stdout + stderr are captured so the dispatcher's envelope channel stays
- *  pristine (--json contract). A non-zero exit surfaces as IO with the
- *  captured output in the error message. */
+/** Runs after a new worktree, and again on a reuse until it succeeds. Its output goes only into
+ * the error: stdout is for the envelope. -> See: `doc/main/cli/worktree.md` */
 function runProvisionHook(repoRoot: string, worktreeDir: string): void {
   const provision = join(repoRoot, "scripts", "worktree-provision.sh");
   if (!existsSync(provision)) return;

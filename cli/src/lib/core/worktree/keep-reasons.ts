@@ -1,5 +1,4 @@
-/** What a worktree holds that its removal would destroy. Git itself does not look at
- *  all of it. Both forms of `yaco worktree cleanup` keep the worktree for these reasons. */
+/** What the removal of a worktree would destroy. Git itself does not look at all of it. */
 
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -16,9 +15,8 @@ export function sessionReason(dir: string): string | null {
   return sessions.length > 0 ? `session ${sessions.join(", ")} works there` : null;
 }
 
-/** The yaco sessions with their folder in `dir`, whatever their status: a
- *  crashed session needs its folder to resume. A state file that cannot be read
- *  could belong to any worktree, thus it throws, and all are kept. */
+/** Whatever their status: a crashed session needs its folder to resume. A state file that cannot
+ * be read could belong to any worktree, thus it throws, and all are kept. */
 function sessionsIn(dir: string): string[] {
   let files: string[];
   try {
@@ -49,10 +47,9 @@ export function changesReason(dir: string): string | null {
   return index.some((file) => /^[a-zS]/.test(file)) ? "skip-worktree or assume-unchanged files" : null;
 }
 
-/** Git deletes ignored files together with the worktree. These are worth a keep:
- *  a `.env*` file, a plan folder that is not the link to the shared one, and a
- *  repository of its own. Git lists that one as an entry with a slash at the end,
- *  and a bare one shows by its `HEAD` file. */
+/** Git deletes ignored files together with the worktree. Keep it for a `.env*` file, a plan
+ * folder that is not the link, and a repository of its own: git lists that one with a slash at
+ * the end, and a bare one shows by its `HEAD` file. */
 export function localFilesReason(dir: string): string | null {
   const ignored = inspect(
     ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", ":(glob)**/.env*", ":(glob)**/HEAD", PLAN_DIR],
@@ -68,16 +65,16 @@ export function localFilesReason(dir: string): string | null {
   return env === undefined ? null : `has a local .env file: ${env}`;
 }
 
-/** The physical path. For a folder that is gone, that of its nearest parent that exists.
- *  `native` follows a link before the `..` after it; the default does not. */
+/** For a folder that is gone, that of its nearest parent that exists. `native` follows a link
+ * before the `..` after it; the default does not. */
 function physical(path: string): string {
   const parent = dirname(path);
   if (existsSync(path) || parent === path) return realpathSync.native(path);
   return join(physical(parent), basename(path));
 }
 
-/** A read that a decision depends on. Git can warn that it could not look into a
- *  folder and still exit 0, thus a warning is a failure here. */
+/** A read that a decision depends on. Git can warn that it could not look into a folder and still
+ * exit 0, thus a warning is a failure here. */
 export function inspect(args: string[], cwd: string): string {
   const r = runGit(args, cwd);
   if (r.status !== 0 || r.stderr.trim()) {

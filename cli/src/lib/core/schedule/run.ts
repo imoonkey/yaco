@@ -1,8 +1,6 @@
-/** Runs of schedules.
- *
- *  The creation of `${YACO_HOME}/schedule-runs/<id>/<epoch minute>.json` is the claim of
- *  that minute, so "Run now", the CLI and the timer start one session in a minute, also
- *  after a restart. A missed time is lost. */
+/** The creation of `<id>/<epoch minute>.json` is the claim of that minute, so "Run now", the CLI
+ * and the timer start one session in a minute, also after a restart. A missed time is lost. ->
+ * See: `doc/main/cli/schedule.md` */
 
 import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -21,7 +19,7 @@ import {
 
 const AT_WORK = new Set<SessionStatus>(["starting", "processing", "blocked"]);
 
-/** A run that did not start, and is not an error: `isBusy` when the last one still works. */
+/** No error: `isBusy` when the last run still works. */
 export class RunRefused extends CliError {
   readonly isBusy: boolean;
 
@@ -56,8 +54,7 @@ async function start(schedule: Schedule, now: Date): Promise<RunResult> {
   }
 }
 
-/** Claim the minute of `now` for a run. The schedule is read again, because it can change
- *  or go away while an earlier one starts. */
+/** Reads the schedule again, because it can change or go away while an earlier one starts. */
 function claimRun(id: string, now: Date, isWanted: (schedule: Schedule) => boolean): Promise<Schedule> {
   return exclusive(async () => {
     const schedule = (await readSchedules()).find((s) => s.id === id);
@@ -75,9 +72,8 @@ function claimRun(id: string, now: Date, isWanted: (schedule: Schedule) => boole
   });
 }
 
-/** Start a schedule now. Throws `RunRefused` when its last run still works, when it
- *  started in this minute, or when it is gone or `isWanted` is false for it. A start that
- *  fails is a run with an error. */
+/** Throws `RunRefused` when its last run still works, when it started in this minute, or when it
+ * is gone or `isWanted` is false for it. A start that fails is a run with an error. */
 export async function runSchedule(
   id: string, now: Date, isWanted: (schedule: Schedule) => boolean = () => true,
 ): Promise<RunResult> {
@@ -98,7 +94,7 @@ function noteSkip(id: string, now: Date): Promise<void> {
   });
 }
 
-/** Start each schedule that is due at `now`. Returns the errors that are not in a run. */
+/** Returns the errors that are not in a run. */
 export async function runDue(now: Date): Promise<string[]> {
   const due = (schedule: Schedule) => isDue(schedule, now);
   const errors: string[] = [];

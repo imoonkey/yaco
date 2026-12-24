@@ -1,16 +1,10 @@
-/** Minimal argv parser for the dispatcher and subcommands.
- *
- *  Splits argv into positional tokens and a flat flag map. No subcommand
- *  knowledge — area routers take the leading positionals and re-parse the
- *  remainder. Long flags only (`--name value`, `--flag`, `--key=value`);
- *  single-dash tokens are treated as boolean flags so passthrough cases
- *  (handing args to an agent CLI) can detect and forward them.
- */
+/** Long flags only. A token with one dash is a boolean flag, so that a caller can pass it on to
+ * an agent CLI. */
 
 interface ParsedArgs {
   positional: string[];
   flags: Record<string, string | boolean>;
-  /** Tokens after `--`, in order, untouched. */
+  /** Tokens after `--`, as they are. */
   rest: string[];
 }
 

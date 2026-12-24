@@ -1,15 +1,5 @@
-/** `yaco worktree merge <slug>` — merge a worktree branch back to base.
- *
- *  Two modes:
- *    pr     push branch + open a PR via gh; envelope returns the PR URL.
- *           gh's stdout is captured — it never leaks into the dispatcher's
- *           stdout, which is the envelope's exclusive channel.
- *    local  fast-forward merge of task/<slug> into base in the primary
- *           checkout. Refuses non-ff (CONFLICT, exit 1).
- *
- *  Both modes refuse a dirty worktree. `local` additionally refuses a dirty
- *  primary checkout.
- */
+/** `pr` pushes and opens a pull request; `local` moves base forward in the primary checkout, and
+ * refuses when that one is dirty. -> See: `doc/main/cli/worktree.md` */
 
 import { existsSync } from "node:fs";
 
@@ -81,11 +71,9 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
       `primary checkout has uncommitted changes — commit or stash first`,
     );
   }
-  // Rebase the task branch onto base inside the worktree so the
-  // subsequent merge can always fast-forward.
+  // The merge can then always fast-forward.
   const rebase = runGit(["rebase", base], worktreeDir);
   if (rebase.status !== 0) {
-    // Leave the worktree clean — abort the in-progress rebase before bailing.
     runGit(["rebase", "--abort"], worktreeDir);
     throw new CliError(
       ErrCode.CONFLICT,

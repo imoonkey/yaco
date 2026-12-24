@@ -1,35 +1,28 @@
-/** YACO project registry — ${YACO_HOME}/projects.json.
- *
- *  The registry is a flat JSON array of {id, path} records. This module
- *  owns the on-disk shape, the normalized Project shape, and the read. The
- *  writers are in `core/project/registry.ts`, behind the CLI: they take a lock.
- */
+/** Only the read. The writers take a lock, so they are in `core/project/registry.ts`, behind the
+ * CLI. */
 
 import { chmodSync, mkdirSync, readFileSync, statSync } from "node:fs";
 
 import { getYacoHome, projectsFile } from "./yaco-home.ts";
 
-/** Normalized project shape consumed by app/server and CLI surfaces. */
 export interface Project {
   name: string;
   path: string;
 }
 
-/** On-disk record shape. Persisted as `{id, path}` to keep the JSON
- *  compatible with prior Workflow versions. */
+/** The names of the fields on the disk. */
 export interface ProjectRecord {
   id: string;
   path: string;
 }
 
-/** Absolute path to projects.json (alias for projectsFile()). */
 export function projectsRegistryPath(): string {
   return projectsFile();
 }
 
-/** Make sure that ${YACO_HOME} is there and private: it holds logins, notices and what
- *  agents wrote. False when it is open to other users and only its owner, who is not this
- *  user, can close it, for example a volume of a container. */
+/** Private, because it holds logins, notices and what agents wrote. False when other users can
+ * open it and only its owner, who is not this user, can close it, for example a volume of a
+ * container. */
 export function ensureYacoHome(): boolean {
   const root = getYacoHome();
   mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -44,8 +37,6 @@ export function ensureYacoHome(): boolean {
   }
 }
 
-/** Read projects.json. Missing file ⇒ empty list (and the file is
- *  created lazily on the first write). */
 export function readProjects(): Project[] {
   let raw: string;
   try {
@@ -63,7 +54,6 @@ function toProject(rec: ProjectRecord): Project {
   return { name: rec.id, path: normalizePath(rec.path) };
 }
 
-/** A path without its trailing slashes. */
 export function normalizePath(p: string): string {
   return p.replace(/\/+$/, "") || "/";
 }

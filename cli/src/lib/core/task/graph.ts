@@ -1,10 +1,4 @@
-/** Graph-level helpers: reference checks, cycle detection, rollup, validate.
- *
- *  The mutation surfaces (set / rm / archive) call into these to enforce the
- *  invariants. validateGraph collects ALL problems instead of throwing on
- *  the first — `yaco task validate` needs the full picture
- *  for its structured error.details payload.
- */
+/** -> See: `doc/main/cli/task.md` */
 
 import { CliError, ErrCode } from "../errors.ts";
 import {
@@ -22,7 +16,6 @@ function fail(msg: string): never {
   throw new CliError(ErrCode.INVALID, msg);
 }
 
-/** All tasks whose `parent` is `tid`. */
 export function childrenOf(tasks: TaskGraph, tid: string): string[] {
   return Object.keys(tasks).filter((k) => tasks[k]?.parent === tid);
 }
@@ -31,8 +24,7 @@ export function hasChildren(tasks: TaskGraph, tid: string): boolean {
   return childrenOf(tasks, tid).length > 0;
 }
 
-/** Validate that `task` (already inserted as `tasks[tid]`) has no
- *  self-reference and all parent/depends point to existing tasks. */
+/** `task` must be in `tasks` already. */
 export function validateRefs(tasks: TaskGraph, tid: string, task: Task): void {
   if (task.parent === tid || task.depends.includes(tid)) fail("self-reference");
   const p = task.parent;
@@ -42,7 +34,7 @@ export function validateRefs(tasks: TaskGraph, tid: string, task: Task): void {
   }
 }
 
-/** Each cycle in the parent chains of `ids`, then each one in the depends graph. */
+/** First in the parent chains of `ids`, then in the depends graph. */
 function* findCycles(tasks: TaskGraph, ids: string[]): Generator<{ kind: "parent" | "depends"; id: string }> {
   for (const tid of ids) {
     const visited = new Set<string>();
@@ -54,7 +46,6 @@ function* findCycles(tasks: TaskGraph, ids: string[]): Generator<{ kind: "parent
     }
     if (cur) yield { kind: "parent", id: cur };
   }
-  // depends DFS — gray/black coloring.
   const GRAY = 1;
   const BLACK = 2;
   const color = new Map<string, number>();
@@ -73,15 +64,12 @@ function* findCycles(tasks: TaskGraph, ids: string[]): Generator<{ kind: "parent
   for (const id of found) yield { kind: "depends", id };
 }
 
-/** Throw on parent-chain cycles or depends-graph cycles. */
 export function checkCycles(tasks: TaskGraph): void {
   for (const { kind, id } of findCycles(tasks, Object.keys(tasks))) {
     fail(`cycle in ${kind === "parent" ? "parent chain" : "depends"}: ${id}`);
   }
 }
 
-/** State-transition guards: state value, milestone rollup-only, running
- *  requires terminal deps. */
 export function validateState(
   tasks: TaskGraph,
   tid: string,
@@ -107,15 +95,8 @@ export function validateState(
   }
 }
 
-/** The state a set of child states implies. Never called with an empty list —
- *  the callers below hand it a milestone's children, and a task with none is a
- *  leaf that owns its own state.
- *
- *  Read as one sentence: a milestone is `ready` only while none of its children
- *  has moved, `done` once all of them have ended, and `running` in between.
- *  `cancelled` is the same rule rather than an exception — a milestone whose
- *  children were all abandoned must not claim work was completed. `blocked`
- *  stays a leaf-only signal: a milestone with a blocked child is in progress. */
+/** `states` is never empty. When all children are cancelled, no work was completed, so it is not
+ * `done`. A milestone with a blocked child is in progress: only a leaf is `blocked`. */
 function stateFromChildren(states: State[]): State {
   if (states.every((s) => s === "cancelled")) return "cancelled";
   if (states.every((s) => TERMINAL.has(s))) return "done";
@@ -123,9 +104,7 @@ function stateFromChildren(states: State[]): State {
   return "running";
 }
 
-/** `parent id -> its children`, built in one pass. Every walk below wants the
- *  edges in this direction, and re-deriving them per task is what makes a
- *  whole-graph pass quadratic. */
+/** In one pass: a search for the children of each task would be quadratic. */
 function childIndex(tasks: TaskGraph): Map<string, string[]> {
   const children = new Map<string, string[]>();
   for (const [tid, task] of Object.entries(tasks)) {
@@ -138,18 +117,9 @@ function childIndex(tasks: TaskGraph): Map<string, string[]> {
   return children;
 }
 
-/** The state every milestone settles on — one entry per task that has children,
- *  none for a leaf — computed children-before-parents and without touching the
- *  graph, so both the writer ({@link deriveMilestoneStates}) and the reader
- *  ({@link validateGraph}) get their answer from the same walk. Two walks would
- *  agree at depth one and disagree below it, since a parent's answer depends on
- *  what its child *settles on*, not on what the file records for it.
- *
- *  An explicit stack, and each task settled once: the tree is input, so its
- *  depth is too, and a recursive post-order overflows on a deep chain — the one
- *  shape that most needs to *reach* `validateGraph` and be reported. `open` is
- *  the cycle guard: a task already on the stack contributes its recorded state
- *  instead of recursing, so a hand-edited `parent` loop unwinds. */
+/** From the children up, because a parent depends on what its child settles on, and not on what
+ * the file has. A stack and no recursion, because the depth is input. `open` stops a loop of
+ * parents: a task that is on the stack counts with its recorded state. */
 function settledMilestoneStates(tasks: TaskGraph): Map<string, State> {
   const children = childIndex(tasks);
   const milestones = new Map<string, State>();
@@ -164,12 +134,11 @@ function settledMilestoneStates(tasks: TaskGraph): Map<string, State> {
       const tid = stack[stack.length - 1]!;
       const kids = children.get(tid);
       if (!kids || settled.has(tid)) {
-        // A leaf (it owns its state), or a milestone another walk finished.
+        // A leaf, or a milestone that another walk finished.
         settled.add(tid);
         open.delete(tid);
         stack.pop();
       } else if (!open.has(tid)) {
-        // First visit: children have to settle before the parent can.
         open.add(tid);
         for (const c of kids) if (!settled.has(c) && !open.has(c)) stack.push(c);
       } else {
@@ -183,19 +152,8 @@ function settledMilestoneStates(tasks: TaskGraph): Map<string, State> {
   return milestones;
 }
 
-/** Rebuild every milestone's state from its children.
- *
- *  A milestone owns no work of its own, so its state carries no information its
- *  children do not already have: it is derived, never authored (`validateState`
- *  refuses to set it). The value on disk is a projection, rebuilt here on every
- *  load by `loadTaskStore` — the one choke point every reader and writer passes
- *  through, so no command has to remember to derive — and by the mutation
- *  commands before they save a graph they have changed in memory.
- *
- *  Whole-graph rather than "the edited task's ancestors": reparenting changes
- *  *two* chains, and a walk that starts from the edited task can only find the
- *  new one. Deriving everything makes that a non-case rather than a case to
- *  remember, and costs less than the `checkCycles` pass `set` already runs. */
+/** The state of a milestone comes only from its children, so each load and each change makes it
+ * again. All of them, because a task that moves changes two chains. */
 export function deriveMilestoneStates(tasks: TaskGraph): void {
   for (const [tid, state] of settledMilestoneStates(tasks)) tasks[tid]!.state = state;
 }
@@ -213,37 +171,24 @@ export interface ValidationProblems {
     impliedState: State;
     reason: string;
   }[];
-  /** A task carrying `blockReason` while its state is not `blocked`. Stale
-   *  data rather than a structural defect — see `ValidationReport.malformed`. */
+  /** Old data and no structural error. -> See `ValidationReport.malformed` */
   staleBlockReason: { id: string; state: unknown; blockReason: unknown }[];
 }
 
 export interface ValidationReport {
-  /** No problems of any kind. `yaco task validate` fails on `!ok`. */
   ok: boolean;
-  /** At least one problem is *structural* — a defect no write heals on its own
-   *  (a cycle, a dangling ref, an unknown state). A stale `blockReason` is not:
-   *  it is a non-structural disagreement that the next `task set` on that task
-   *  drops.
-   *
-   *  `doctor` gates on this rather than on `ok`, because `yaco install` throws
-   *  on any failing check — a stale field left over from before the invariant
-   *  existed must not be able to block an install on a machine whose graph is
-   *  otherwise sound. */
+  /** A structural error, which no later write repairs. `doctor` fails only on this and not on
+   * `!ok`, so that an old `blockReason` cannot stop `yaco install`. */
   malformed: boolean;
   details?: ValidationProblems;
 }
 
-/** Whole-graph validation collecting ALL problems. Used by
- *  `yaco task validate` to render a structured error.details payload. */
 export function validateGraph(
   tasks: TaskGraph,
   scope?: { id: string },
 ): ValidationReport {
   const ids = scope ? collectParentChain(tasks, scope.id) : Object.keys(tasks);
   const set = new Set(ids);
-  // One entry per milestone, the same walk the derivation applies. A task
-  // missing from it is a leaf.
   const milestones = settledMilestoneStates(tasks);
   const problems: ValidationProblems = {
     cycles: [],
@@ -282,21 +227,8 @@ export function validateGraph(
       problems.missingAC.push(tid);
     }
 
-    // `blockReason` exists only alongside `state: "blocked"`. `task set` is the
-    // only author of a leaf's state or of `blockReason`, and it enforces the
-    // pair, so the invariant is closed over a graph that satisfies BOTH this
-    // rule and `milestoneRollup`. Both are needed: a milestone recorded
-    // `blocked` on disk is already a rollup violation (a milestone never
-    // settles on `blocked`), and any command that saves the whole store would
-    // persist the derived non-blocked state next to the surviving reason.
-    //
-    // What lands here is a task written before the invariant existed, or edited
-    // outside the CLI — and only `task set` repairs it, the same scope
-    // milestone-state normalization has (see the note in `link.ts`).
-    //
-    // Reported so a graph can be swept once, not repaired on read: the reason
-    // is authored data, not derivable like a milestone's state, so dropping it
-    // here would make every reader disagree with the file.
+    // From an old version or an edit by hand. Only reported: the reason was written by somebody, so
+    // a read must not drop it. The next `task set` on the task does.
     if (t.blockReason !== undefined && t.state !== "blocked") {
       problems.staleBlockReason.push({
         id: tid,
@@ -305,10 +237,8 @@ export function validateGraph(
       });
     }
 
-    // A milestone whose recorded state is not the one its children imply.
-    // `loadTaskStore` derives, so nothing that comes through it can land here —
-    // but `loadTasks` and `validateGraph` are both published, and that
-    // composition reaches this function with a graph nobody has derived.
+    // `loadTaskStore` makes the states again, but a caller of the exported `loadTasks` can have a
+    // graph where nobody did.
     if (implied !== undefined && isState(t.state) && implied !== t.state) {
       problems.milestoneRollup.push({
         id: tid,
@@ -319,7 +249,7 @@ export function validateGraph(
     }
   }
 
-  // A cycle that is not in the scope is not reported.
+  // Report no cycle outside of the scope.
   problems.cycles = [...findCycles(tasks, ids)].filter(({ id }) => set.has(id));
 
   const { staleBlockReason, ...structural } = problems;
@@ -330,7 +260,7 @@ export function validateGraph(
   return hasAny ? { ok: false, malformed, details: problems } : { ok: true, malformed: false };
 }
 
-/** All ancestors of `id` including `id` itself, walking through `parent`. */
+/** With `id` itself. */
 export function collectParentChain(tasks: TaskGraph, id: string): string[] {
   const chain: string[] = [];
   const seen = new Set<string>();

@@ -1,8 +1,6 @@
-/** Which recorded prompt is on the screen, and whether Chat can answer it. The state file
- *  does not know: with two agents that ask, it has the last hook, and the screen the first.
- *
- *  Pure. The app server shows with it what `yaco agent answer` accepts.
- *  -> See: `doc/main/cli/prompts.md#which-prompt`. */
+/** The state does not know which prompt is on the screen: with two agents that ask, it has the
+ * last hook, and the screen the first. The app shows with this what `yaco agent answer` accepts.
+ * -> See: `doc/main/cli/prompts.md#which-prompt` */
 
 import type { OpenPrompt, OpenPrompts, PromptPermission, PromptQuestion, PromptRecord, PromptResult } from "./prompts.ts";
 import { questionsOf, QUESTION_TOOLS } from "./prompts.ts";
@@ -24,16 +22,14 @@ export interface PermissionMatch {
 
 export type PromptMatch = QuestionMatch | PermissionMatch;
 
-/** What Chat shows. */
 export interface PromptView {
-  /** The prompt; absent when it is not known which one the screen shows. */
+  /** Absent when it is not known which prompt the screen shows. */
   id?: string;
   questions?: PromptQuestion[];
   permission?: PromptPermission;
-  /** Where the command runs. */
   cwd?: string;
   agentType?: string;
-  /** The subagent that asks; absent when its id is not known. */
+  /** Absent when the id of the subagent is not known. */
   agentId?: string;
   answerable: boolean;
   /** Why Chat cannot answer. */
@@ -74,7 +70,7 @@ const recordQuestions = (record: PromptRecord): PromptQuestion[] | null =>
 const recordPermission = ({ tool, input }: PromptRecord): PromptPermission | null =>
   (QUESTION_TOOLS.has(tool) ? null : permissionOf(tool, input));
 
-/** The one open prompt that the screen shows, or why there is none. */
+/** A string is the reason why there is none. */
 export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, providerId: string): PromptMatch | string {
   if (open.length === 0 && complete) return REASONS.notRecorded;
   // Each other prompt could be the one on the screen.

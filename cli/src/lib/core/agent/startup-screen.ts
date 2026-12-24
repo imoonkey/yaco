@@ -1,7 +1,6 @@
-/** A start that stops at a screen that yaco does not know: a sign-in, a theme, an update
- *  notice. No hook tells of it and yaco presses no key there, so the session is `blocked`
- *  with no `blockReason`, and the notice is what the screen shows.
- *  -> See: `doc/main/cli/lifecycle.md#unknown-startup-screens`. */
+/** A sign-in, a theme, an update notice: no hook tells of it and yaco presses no key there, so
+ * the session is `blocked` with no `blockReason`. -> See:
+ * `doc/main/cli/lifecycle.md#unknown-startup-screens` */
 
 import { CliError, ErrCode } from "../errors.ts";
 import { sleepSync } from "../sleep.ts";
@@ -25,17 +24,16 @@ const FIELD = /│.*│/g;
 /** What can be a key, a token or a sign-in address. */
 const SECRET = /\b(?:sk|pk|sess|gh[a-z]|xox[a-z])[-_]\S+|https?:\/\/\S+|(?=\S*\d)(?=\S*[a-z])\S{20,}/gi;
 
-/** The words on a screen, without its lines, logos, text fields and secrets: they go to
- *  the event log, to the push and to other agents. */
+/** The text goes to the event log, to the push and to other agents, so it has no text fields and
+ * no secrets. */
 export const screenText = (rawScreen: string): string =>
   clampNotice(stripAnsi(rawScreen).replace(FIELD, " ").replace(DRAWING, " ").replace(SECRET, "[hidden]"), TEXT_MAX);
 
-/** `blocked` at an unknown startup screen: each other block has a reason. */
+/** Each other block has a reason. */
 export const isStartupBlock = ({ status, blockReason }: Pick<SessionState, "status" | "blockReason">): boolean =>
   status === "blocked" && blockReason === undefined;
 
-/** The text of a screen that is no input box and no work, "" if it is empty. Null also when
- *  it cannot be read. */
+/** Null for an input box, for work, and when it cannot be read; "" for an empty screen. */
 function dialogText({ handle, provider }: SessionState): string | null {
   try {
     const raw = captureScreen(handle);
@@ -46,7 +44,6 @@ function dialogText({ handle, provider }: SessionState): string | null {
   }
 }
 
-/** The text of the unknown screen that holds the start of this session now, or null. */
 export function startupScreen(state: SessionState): string | null {
   const isBlock = isStartupBlock(state);
   if (!isBlock && state.status !== "starting") return null;
@@ -66,7 +63,7 @@ export function asStartupBlock(state: SessionState, text: string): SessionState 
   return blocked;
 }
 
-/** Throw when an unknown screen holds the start, and write the block. */
+/** Also writes the block. */
 export function assertStarted(state: SessionState): void {
   const text = startupScreen(state);
   if (text === null) return;
