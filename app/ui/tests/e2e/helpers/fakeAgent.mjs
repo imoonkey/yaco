@@ -65,7 +65,6 @@ function answer(data) {
   }
   asked = null
 }
-/** After a move to the daemon it goes on in another log, which begins with its first record. */
 function append(made) {
   const moved = `${log}.moved`
   if (!existsSync(moved)) return appendFileSync(log, toLines(made))

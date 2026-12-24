@@ -1,5 +1,4 @@
-/** Claude moves a conversation to a job of its background daemon (Left at an empty prompt),
- *  under a new session id. The files are those of Claude Code 2.1.358. */
+/** The files are those of Claude Code 2.1.358. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -40,7 +39,6 @@ const writeLog = (id: string, ...lines: string[]) => {
   mkdirSync(join(logOf(id), ".."), { recursive: true });
   writeFileSync(logOf(id), lines.map((line) => `${line}\n`).join(""));
 };
-/** The process in the pane shows the job, whose conversation has the id `current`. */
 function park(current: string, pid = PID): void {
   writeJson(join(home, ".claude", "sessions", `${pid}.json`), { pid, sessionId: OLD, kind: "interactive", parkedJobId: "a7d56152" });
   writeJson(join(home, ".claude", "jobs", "a7d56152", "state.json"), { sessionId: JOB, resumeSessionId: current, createdAt: "2026-12-24T02:00:00.000Z" });

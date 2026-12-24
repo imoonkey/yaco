@@ -395,8 +395,7 @@ export async function waitForAgentCompletion(
     if (origin.kind !== "cursor" || sessionId === followedId || size > origin.offset) return;
     throw new CliError(ErrCode.CONFLICT, `session "${handle}" went on with another conversation. For its last answer: yaco agent wait ${handle} --idle`);
   };
-  /** Where the same conversation goes on, when Claude moved it to its daemon. Another
-   *  conversation in the same session gives no answer to this wait. */
+  /** Another conversation in the same session gives no answer to this wait. */
   const newLog = async () => {
     const session = current();
     const job = claudeJobOf(session);

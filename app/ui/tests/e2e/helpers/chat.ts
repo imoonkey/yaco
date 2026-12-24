@@ -64,9 +64,8 @@ export class FakeSession {
     this.setStatus('idle')
   }
 
-  /** What Claude does at Left in an empty prompt: a job of its daemon goes on with the
-   *  conversation under a new id. Its log is not there yet: `begin` makes it, with a copy of
-   *  the last `kept` records. */
+  /** Claude makes the new log only at the first prompt there (`begin`), with a copy of the
+   *  last `kept` records. */
   moveToDaemon(kept: number): { begin: () => void } {
     const old = { log: this.log, sessionId: this.sessionId }
     this.sessionId = randomUUID()

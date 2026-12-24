@@ -3,16 +3,14 @@ import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat, type Device } from './helpers/chat'
 import { createFixtureProject, type FixtureProject } from './helpers/workspace'
 
-// Claude moves a conversation to its background daemon, under a new session id and in a new
-// log. The open chat goes on with it. The files are those of Claude Code 2.1.358.
+// The files and the order of the hooks are those of Claude Code 2.1.358.
 
 const chat = (page: Page) => page.getByTestId('chat-view')
 const said = (page: Page, text: string) => page.getByTestId('chat-scroller').getByText(text, { exact: true })
 const composer = (page: Page) => chat(page).getByRole('textbox', { name: 'Message' })
 const working = (page: Page) => chat(page).getByTestId('chat-working')
 
-/** From now on, count the frames in which the chat does not show `text`. A reload loses it. */
-async function watchFor(page: Page, text: string): Promise<() => Promise<number>> {
+async function countFramesWithout(page: Page, text: string): Promise<() => Promise<number>> {
   await page.evaluate((text) => {
     const seen = window as unknown as { framesWithout: number }
     seen.framesWithout = 0
@@ -50,7 +48,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
     test('a prompt in the terminal, and its answer, come without a reload', async ({ page }) => {
       await composer(page).fill('My draft')
-      const framesWithout = await watchFor(page, 'The build is fixed')
+      const framesWithout = await countFramesWithout(page, 'The build is fixed')
       const { begin } = session.moveToDaemon(2)
       session.hook('SessionStart', '', { source: 'fork' })
       await page.waitForTimeout(500)
@@ -77,7 +75,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       const call = session.run('A', 'npm test')
       await expect(page.getByTestId('chat-running')).toContainText('npm test')
       await composer(page).fill('My draft')
-      const framesWithout = await watchFor(page, 'Run the tests')
+      const framesWithout = await countFramesWithout(page, 'Run the tests')
       session.moveToDaemon(4).begin()
       call.end()
       const next = session.run('A', 'npm run lint')
@@ -95,7 +93,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
     })
 
     test('a message from Chat after the move is there one time', async ({ page }) => {
-      const framesWithout = await watchFor(page, 'The build is fixed')
+      const framesWithout = await countFramesWithout(page, 'The build is fixed')
       session.moveToDaemon(2)
       session.hook('SessionStart', '', { source: 'fork' })
       await composer(page).fill('Now the docs')
