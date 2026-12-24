@@ -15,7 +15,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import {
-  appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync,
+  appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -426,6 +426,35 @@ describe("a log that worked in more than one folder", () => {
       }));
       expect(cwdsOf(rollout)).toEqual([join(fix.root, to), join(fix.root, to, "beta")]);
     }
+  });
+
+  it("plans a directory whose first log names no folder", () => {
+    const fix = tmpFixture();
+    process.env["YACO_HOME"] = fix.yacoHome;
+    const dir = stageClaudeProject(fix, fix.oldPath, [ID]);
+    writeFileSync(join(dir, "00000000-0000-0000-0000-000000000000.jsonl"), '{"type":"summary"}\n');
+
+    const plan = planMove({
+      oldPath: fix.oldPath, newPath: fix.newPath, mode: "exact", providerHomeOverrides: homes(fix),
+    });
+    expect(claudeItems(plan).map((item) => item.files.length)).toEqual([2]);
+  });
+
+  it("finds the folder at any place of a long log, and reads no further", () => {
+    const fix = tmpFixture();
+    process.env["YACO_HOME"] = fix.yacoHome;
+    const file = stageCodexRollout(fix, fix.oldPath, ID);
+    const record = readFileSync(file, "utf-8");
+    // The field itself lies over the end of a read of 64 KB, with a two-byte letter before it.
+    const at = Buffer.byteLength(record.slice(0, record.indexOf('"cwd"'))) + 10;
+    writeFileSync(file, `"é${"x".repeat(64 * 1024 - at - 4)}"\n${record}`);
+    // Sparse: too large for one string, so a read of all of it finds nothing.
+    truncateSync(file, 600 * 1024 * 1024);
+
+    const plan = planMove({
+      oldPath: fix.oldPath, newPath: fix.newPath, mode: "exact", providerHomeOverrides: homes(fix),
+    });
+    expect(codexSessionItems(plan).map((item) => item.oldCwd)).toEqual([fix.oldPath]);
   });
 });
 
