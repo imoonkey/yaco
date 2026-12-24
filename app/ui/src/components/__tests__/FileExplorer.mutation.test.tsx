@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, render } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, render } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFile, moveFile, renameFile } from '../../hooks/useApi'
 import type { FileNode } from '../../types'
 
@@ -41,6 +41,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   view = render(explorer('/wt/a'))
 })
+afterEach(cleanup)
 
 describe('open tabs after a rename or a move', () => {
   const rename = () => act(() => tree.onRename({ id: 'a.txt', name: 'b.txt' }))
