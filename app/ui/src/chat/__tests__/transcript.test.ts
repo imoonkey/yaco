@@ -298,9 +298,14 @@ describe('openQuestion', () => {
 
   it.each([
     ['a message of the user', { kind: 'user', text: 'A' }],
-    ['a reply in the terminal', { kind: 'info', text: 'Answered: A', answers: true }],
+    ['a reply in the terminal', { kind: 'info', text: 'Answered: A', answers: ['Which?'] }],
     ['a Stop', { kind: 'interrupted' }],
   ])('is over after %s', (_, content) => {
     expect(openQuestion([ask(1), at(2, content)])).toBeNull()
+  })
+
+  it('stays when a reply in the terminal is to the question before it', () => {
+    const reply = at(3, { kind: 'info', text: 'Answered: A', answers: ['Old?'] })
+    expect(openQuestion([ask(1, 'Old?'), ask(2), reply])?.key).toBe('2:0')
   })
 })

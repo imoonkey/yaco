@@ -10,6 +10,7 @@ import {
   startOscColorQueryResponder,
 } from "../../lib/core/agent/tmux.ts";
 import { getProvider } from "../../lib/core/agent/providers/index.ts";
+import { stripNameFlag } from "../../lib/core/agent/providers/args.ts";
 import { isIdle } from "../../lib/core/agent/providers/idle.ts";
 import { isInputEmpty } from "../../lib/core/agent/providers/input-box.ts";
 import type { StartupInterstitial, TuiProvider } from "../../lib/core/agent/providers/types.ts";
@@ -319,10 +320,9 @@ export function stripResume(args: string[]): string[] {
 }
 
 
-/** An argument that is no flag. One word after a flag is taken as its value: then the start
- *  is as fast as one with no prompt. */
-export function hasPrompt(args: readonly string[]): boolean {
-  return args.some((arg, i) => !arg.startsWith("-") && (/\s/.test(arg) || !args[i - 1]?.startsWith("-")));
+/** An argument that is neither a flag nor the value of one. */
+export function hasPrompt(args: readonly string[], valueFlags: readonly string[]): boolean {
+  return args.some((arg, i) => !arg.startsWith("-") && !valueFlags.includes(args[i - 1] ?? ""));
 }
 
 /** Submit the adapter's post-start inputs. False when the provider did not take
@@ -504,7 +504,7 @@ export function start(provider: string, passthroughArgs: string[] | string, name
   }
 
   const pane: StartupPane = { handle: resolvedName, prov, sessionPath: cwd, createdAt, handled: new Set() };
-  const typesOverPrompt = postStartInputs.length > 0 && hasPrompt(stripResume(args));
+  const typesOverPrompt = postStartInputs.length > 0 && hasPrompt(stripNameFlag(stripResume(args)), prov.command.valueFlags ?? []);
   const ready = waitForReady(pane, typesOverPrompt ? PROMPT_IDLE_MS : STABLE_IDLE_MS) && submitPostStartInputs(pane, postStartInputs);
 
   // Resolve sessionId — skip polling if already known from --resume

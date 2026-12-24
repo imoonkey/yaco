@@ -111,7 +111,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
       const sameLog = logId === null || logId === now.page?.logId
       const open = refused || !sameLog ? now.sent : answered(now)
       const delivered = !open.some(m => m.id === id)
-      // The button of an answer is still there, so its message can stay and say what is not known.
+      // Its message stays and says what is not known. It holds the choices until it is dismissed.
       const unsure = answer !== undefined && !refused && sameLog
       updateChatSession(name, s => ({
         sent: open.flatMap(m => (m.id !== id ? m : unsure ? { ...m, state: 'unconfirmed' as const } : [])),
@@ -172,7 +172,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
           <MessageList
             key={page.epoch} handle={name} page={page} sent={sent} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
             running={running} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onDismiss={dismiss}
-            onAnswer={disabled || failed || !current || stopping || sent.some(m => m.state !== 'unconfirmed') ? null : text => void send(text)}
+            onAnswer={disabled || failed || !current || stopping || sent.length > 0 ? null : text => void send(text)}
           />
         )
         : (

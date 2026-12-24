@@ -139,7 +139,7 @@ export function toSessionRow(
     row.idleReason = state.idleReason;
   }
   const { text, at } = state.turn?.question ?? {};
-  if (state.status === "processing" && typeof text === "string" && typeof at === "string") {
+  if ((state.status === "processing" || state.status === "blocked") && typeof text === "string" && typeof at === "string") {
     row.question = { text: clampNotice(text), at };
   }
   if (typeof state.parentSession === "string" && state.parentSession) {

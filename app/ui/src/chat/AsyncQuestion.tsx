@@ -6,12 +6,16 @@ import { showHidden } from './showHidden'
 import { isComplete, NO_CHOICE, updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
 import type { AskedQuestion } from './transcript'
 
-/** The answer does not start its line: the terminal takes a line that is the path of an
- *  image as the image. */
-const inQuote = (title: string, answer: string) => `> ${showHidden(title).replace(/\s+/g, ' ')}\nAnswer: ${answer}`
+/** The terminal takes a paste that is the path of an image as the image, and gets a paste for
+ *  each line and for each 500 characters. So each of these starts with the prefix. */
+const withPrefix = (prefix: string, text: string) =>
+  (text.match(/.{1,400}/gu) ?? []).map(part => prefix + part).join('\n')
 
-/** The agent writes the options. As a whole message these are a command, or can be an image. */
-const NOT_PLAIN = /^\s*[/!]|\.[a-z]{3,4}\W*$/i
+const inQuote = (title: string, answer: string) => `${withPrefix('> ', showHidden(title))}\n${withPrefix('Answer: ', answer)}`
+
+/** The agent writes the options. As a message these are a command, or a paste of them can be
+ *  an image. */
+const NOT_PLAIN = /^\s*[/!]|\.[a-z]{3,4}\W*$|\n|.{401}/iu
 
 export interface AsyncQuestionProps {
   handle: string

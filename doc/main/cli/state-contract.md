@@ -47,7 +47,7 @@ silent idle can never bleed into a later normal idle.
 
 A hook payload names its turn: `prompt_id` in Claude, `turn_id` in Codex. `UserPromptSubmit` opens the turn, and `PreToolUse` too, because a turn that a background task starts has no prompt event. A prompt that is queued during a turn names that turn, so `startedAt` stays. `setStatus` ends the turn on `idle` and `crashed`, whoever writes that. (The shell fallback of the wrapper changes only the status, so a crashed file can have a `turn`; readers ignore it.) No hook changes a `crashed` session.
 
-`turn.question` is what Codex asked with `request_user_input_async`: the first question of the last call. The `PreToolUse` of the call sets it. A `UserPromptSubmit` removes it, also one of the same turn: any message is an answer. It goes with its turn, and stays over a permission. `agent list --json` has it as `question` while the status is `processing`. -> See: [prompts.md](prompts.md#question-tools)
+`turn.question` is what Codex asked with `request_user_input_async`: the first question of the last call. The `PreToolUse` of the call sets it. A `UserPromptSubmit` removes it, also one of the same turn: any message is an answer. It goes with its turn, and stays over a permission. `agent list --json` has it as `question` while the status is `processing` or `blocked`. -> See: [prompts.md](prompts.md#question-tools)
 
 Hooks are separate processes and an interrupted turn has no `Stop`, so an event can come after its turn is over. An event of a turn in `pastTurns` is **late** and changes nothing:
 

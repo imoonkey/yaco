@@ -81,6 +81,10 @@ describe('attention runtime task loading', () => {
       expect((await currentAttentionSnapshot()).needsYou).toMatchObject([
         { type: 'session_blocked', title: 'Has a question', message: 'Which fruit?', generation: `session_blocked:yaco::b:${at}` },
       ])
+      state.sessions = [{ ...busy, status: 'blocked', blockReason: 'permission', question: { text: 'Which fruit?', at } }]
+      expect((await currentAttentionSnapshot()).needsYou).toMatchObject([
+        { title: 'Needs approval', generation: `session_blocked:yaco::a:${busy.statusEnteredAt}`, masks: `session_blocked:yaco::a:${at}` },
+      ])
     } finally { state.sessions = [] }
   })
   it('gives a snapshot to the push queue before the pages, so that their reports find the item', async () => {

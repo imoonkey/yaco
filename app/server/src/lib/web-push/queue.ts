@@ -4,7 +4,8 @@
  *  snapshots. An item waits for a short time before it is sent. In that time it is
  *  dropped when it is no longer actionable (answered, read, dismissed), and a
  *  device is skipped when one of its pages reports that it has shown the item. A
- *  page that is closed or frozen cannot report, and that device gets the push. */
+ *  page that is closed or frozen cannot report, and that device gets the push.
+ *  While another block of the session hides the item, it waits again. */
 
 import type { AttentionItem, AttentionSnapshot } from '../attention-projection'
 import type { PushItem } from './send'
@@ -25,6 +26,8 @@ function isPushItem(item: AttentionItem): item is PushItem {
   return item.type === 'session_blocked' || item.type === 'session_idle'
 }
 
+const isMasked = (items: PushItem[], generation: string) => items.some((item) => item.masks === generation)
+
 function pushItems(snapshot: AttentionSnapshot): PushItem[] {
   return [...snapshot.needsYou, ...snapshot.ready].filter(isPushItem)
 }
@@ -41,18 +44,23 @@ export class PushQueue {
 
   /** Must see a snapshot before the pages do, so that a report finds its item. */
   onSnapshot(snapshot: AttentionSnapshot): void {
-    const actionable = new Map(pushItems(snapshot).map((item) => [item.generation, item]))
+    const items = pushItems(snapshot)
+    const actionable = new Map(items.map((item) => [item.generation, item]))
     for (const [generation, entry] of this.pending) {
-      if (!actionable.has(generation)) this.drop(generation, entry)
+      if (!actionable.has(generation) && !isMasked(items, generation)) this.drop(generation, entry)
     }
     for (const [generation, item] of actionable) {
       if (!item.interrupt || this.pending.has(generation)) continue
-      const timer = setTimeout(() => {
-        this.fire(generation).catch((err: Error) => console.error(`[web-push] ${err.message}`))
-      }, PUSH_DELAY_MS)
-      timer.unref()
-      this.pending.set(generation, { shownOn: new Set(), timer })
+      this.pending.set(generation, { shownOn: new Set(), timer: this.schedule(generation) })
     }
+  }
+
+  private schedule(generation: string): Pending['timer'] {
+    const timer = setTimeout(() => {
+      this.fire(generation).catch((err: Error) => console.error(`[web-push] ${err.message}`))
+    }, PUSH_DELAY_MS)
+    timer.unref()
+    return timer
   }
 
   /** A page of the device with this endpoint has shown these generations. */
@@ -65,15 +73,19 @@ export class PushQueue {
   }
 
   private async fire(generation: string): Promise<void> {
+    let masked: Pending | undefined
     try {
       // An answer or a read can be saved while the engine has not projected it yet.
       // This read says nothing about other items: it can be older than their edge.
-      const item = pushItems(await this.readSnapshot()).find((i) => i.generation === generation)
+      const items = pushItems(await this.readSnapshot())
+      const item = items.find((i) => i.generation === generation)
       const entry = this.pending.get(generation)
+      if (isMasked(items, generation)) masked = entry
       if (item && entry) await this.deliver(item, entry.shownOn)
     } finally {
       this.pending.delete(generation)
     }
+    if (masked) this.pending.set(generation, { ...masked, timer: this.schedule(generation) })
   }
 
   private drop(generation: string, entry: Pending): void {

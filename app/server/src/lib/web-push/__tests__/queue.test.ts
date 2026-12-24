@@ -76,6 +76,18 @@ describe('PushQueue', () => {
     expect(deliver).not.toHaveBeenCalled()
   })
 
+  it.each([1_000, PUSH_DELAY_MS * 2])('a question that a permission hides for %d ms is delivered when it is back', async (hidden) => {
+    const question = item('session_blocked')
+    show(snapshot([question]))
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS - 500)
+    show(snapshot([item('session_blocked', { generation: 'permission', interrupt: false, masks: question.generation })]))
+    await vi.advanceTimersByTimeAsync(hidden)
+    expect(deliver).not.toHaveBeenCalled()
+    show(snapshot([{ ...question, interrupt: false }]))
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS * 2)
+    expect(deliver.mock.calls.map(([i]) => i.generation)).toEqual([question.generation])
+  })
+
   it('delivers the newest text of the item', async () => {
     show(snapshot([item('session_blocked')]))
     show(snapshot([item('session_blocked', { interrupt: false, message: 'second' })]))

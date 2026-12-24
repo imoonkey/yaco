@@ -1380,9 +1380,11 @@ describe('a question that does not stop the agent', () => {
   })
 
   it.each([
-    ['/compact', '> Which fruit?\nAnswer: /compact'],
-    [' !rm x', '> Which fruit?\nAnswer:  !rm x'],
-    ['out/chart.PNG', '> Which fruit?\nAnswer: out/chart.PNG'],
+    ['/compact', '> Which\n> fruit?\nAnswer: /compact'],
+    [' !rm x', '> Which\n> fruit?\nAnswer:  !rm x'],
+    ['out/chart.PNG', '> Which\n> fruit?\nAnswer: out/chart.PNG'],
+    ['A\n/tmp/a.png\nB', '> Which\n> fruit?\nAnswer: A\nAnswer: /tmp/a.png\nAnswer: B'],
+    [`${'x'.repeat(500)}/tmp/a.png`, `> Which\n> fruit?\nAnswer: ${'x'.repeat(400)}\nAnswer: ${'x'.repeat(100)}/tmp/a.png`],
     ['a\u001b[201~b', 'a\\u001b[201~b'],
   ])('the option %j cannot act as a command or a key', async (option, sent) => {
     api.sendToSession.mockResolvedValue(undefined)
@@ -1398,6 +1400,7 @@ describe('a question that does not stop the agent', () => {
     await tick()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByTestId('chat-sent').textContent).toContain('Not confirmed')
+    expect(button('Banana').disabled).toBe(true)
     add(user(20, 'Banana'))
     await tick()
     expect(screen.queryByTestId('chat-sent')).toBeNull()
@@ -1431,6 +1434,6 @@ describe('a question that does not stop the agent', () => {
     expect(sendAll().disabled).toBe(true)
     fireEvent.change(screen.getByRole('textbox', { name: 'Your own answer: Name?' }), { target: { value: ' Bo ' } })
     fireEvent.click(sendAll())
-    expect(api.sendToSession.mock.calls).toEqual([['a-1', '> Which fruit?\nAnswer: Banana\n\n> Which colour?\nAnswer: pink\n\n> Name?\nAnswer: Bo', []]])
+    expect(api.sendToSession.mock.calls).toEqual([['a-1', '> Which fruit?\nAnswer: Banana\n\n> Which\n> colour?\nAnswer: pink\n\n> Name?\nAnswer: Bo', []]])
   })
 })

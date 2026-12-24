@@ -277,7 +277,7 @@ export class AttentionEngine {
     const liveActGenerations = new Set(
       openAndReviewGenerations(input)
         .filter((c) => ACT_GENERATION_TYPES.has(c.type))
-        .map((c) => c.generation),
+        .flatMap((c) => [c.generation, c.masks]),
     )
     const dead = new Set<string>()
     const pruned = new Set<string>()

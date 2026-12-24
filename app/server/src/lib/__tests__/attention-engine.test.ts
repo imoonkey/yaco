@@ -398,6 +398,21 @@ describe('engine — dismissedActGen tombstone store is pruned to live rawAct', 
     expect(state.dismissedActGen.has(genB)).toBe(true)
   })
 
+  it('a dismissed question stays dismissed after a permission that hid it', async () => {
+    const { state, engine } = harness()
+    const asked = ISO(state.nowMs)
+    const question = sess({ name: 'w', status: 'blocked', blockReason: 'question', statusEnteredAt: asked, workingSince: asked })
+    state.dismissedActGen.add(`session_blocked:proj::w:${asked}`)
+    state.sessions = [question]
+    await engine.start()
+    state.sessions = [sess({ name: 'w', status: 'blocked', blockReason: 'permission', statusEnteredAt: ISO(state.nowMs + 1_000), askedAt: asked })]
+    await engine.recompute()
+    expect(state.lastSnapshot?.needsYou).toMatchObject([{ title: 'Needs approval', masks: `session_blocked:proj::w:${asked}` }])
+    state.sessions = [question]
+    await engine.recompute()
+    expect(state.lastSnapshot?.needsYou).toEqual([])
+  })
+
   it('a concurrent /dismiss add (still-live) survives a prune that drops a dead id', async () => {
     // Race: the engine reads {gDead}, then a /dismiss for the still-live gLive
     // lands on disk, then the engine removes its proven-dead set {gDead}. The

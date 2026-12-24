@@ -480,7 +480,7 @@ describe("codex records", () => {
 
   it("the answer to a question of the agent", () => {
     const text = '<send_user_message_question_reply>\n[{"answer":"the second","question":"Which one?","questionItemId":"q"}]\n</send_user_message_question_reply>';
-    expect(codexItem({ type: "UserMessage", content: [{ type: "text", text }] })).toEqual([{ kind: "info", text: "Answered: the second", answers: true }]);
+    expect(codexItem({ type: "UserMessage", content: [{ type: "text", text }] })).toEqual([{ kind: "info", text: "Answered: the second", answers: ["Which one?"] }]);
   });
 
   it("a text of the user that only looks like such an answer", () => {

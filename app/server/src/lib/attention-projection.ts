@@ -56,6 +56,8 @@ export interface AttentionItem {
    *  here — the pure projector always emits `false` and the engine overrides for
    *  genuinely-new live edges (boot-discovered/pre-acked stay false, spec §5.1). */
   interrupt: boolean
+  /** The open question that this block hides. It comes back when the block is over. */
+  masks?: string
 }
 
 /** Highest-tier color for a badge over a scope (spec §9). `null` ⇒ no badge. */
@@ -100,6 +102,8 @@ export interface LiveSession {
   /** Set when the session is `blocked` only for the user: it asked, and goes on with the
    *  work that it began then. */
   workingSince?: string
+  /** When it asked the question that this block hides. */
+  askedAt?: string
   /** Transient line-2 content for the current attention state (CLI-captured). */
   notice?: string
 }
@@ -348,6 +352,7 @@ function buildOpenAct(input: ProjectionInput): AttentionItem[] {
       tsMs: Date.parse(enteredAt) || 0,
       count: 1,
       interrupt: false,
+      ...(s.askedAt && { masks: sessionGenerationId('session_blocked', s.project, s.name, s.askedAt) }),
     })
   }
 
@@ -762,6 +767,7 @@ export function openAndReviewGenerations(input: ProjectionInput): {
   subject: AttentionSubject
   meta: { exitCode?: number; blockReason?: string; agents?: string[]; owner?: OwnerClass; notice?: string }
   tsMs: number
+  masks?: string
 }[] {
   const live = buildLiveIndex(input)
   const out: ReturnType<typeof openAndReviewGenerations> = []
@@ -777,7 +783,7 @@ export function openAndReviewGenerations(input: ProjectionInput): {
       const t = live.taskByKey.get(liveKey(it.subject.project, it.subject.taskId))
       meta = { agents: it.subject.sessionNames, notice: t?.notice }
     }
-    out.push({ type: it.type, generation: it.generation, subject: it.subject, meta, tsMs: it.tsMs })
+    out.push({ type: it.type, generation: it.generation, subject: it.subject, meta, tsMs: it.tsMs, masks: it.masks })
   }
 
   // Current REVIEW conditions: owned-idle sessions + done tasks from the live

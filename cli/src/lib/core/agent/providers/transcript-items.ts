@@ -29,7 +29,7 @@ export type ChatContent =
   /** `questions` are also in the text. */
   | { kind: "assistant"; text: string; questions?: AsyncQuestion[] }
   /** `answers`: it is what the user chose in the terminal for such questions. */
-  | { kind: "info"; text: string; answers?: true }
+  | { kind: "info"; text: string; answers?: string[] }
   | { kind: "interrupted" }
   /** The turn before it is over, after `durationMs` of work. */
   | { kind: "turn_end"; durationMs: number }
@@ -405,12 +405,12 @@ function codexSubAgent({ kind, agent_path: path }: Json): ChatContent[] {
 
 const QUESTION_REPLY = /^<send_user_message_question_reply>([\s\S]*)<\/send_user_message_question_reply>$/;
 
-/** The answers in `text`, or none when a user typed something that only looks like them. */
-function codexAnswers(text: string): string[] {
+/** The answers in `text` with their questions, or none when a user typed something that only looks like them. */
+function codexAnswers(text: string): { question: string; answer: string }[] {
   const json = QUESTION_REPLY.exec(text.trim())?.[1];
   if (json === undefined) return [];
   try {
-    return (JSON.parse(json) as Json[]).map((reply) => required(reply.answer));
+    return (JSON.parse(json) as Json[]).map((reply) => ({ question: required(reply.question), answer: required(reply.answer) }));
   } catch {
     return [];
   }
@@ -419,7 +419,7 @@ function codexAnswers(text: string): string[] {
 function codexUserText(text: string): ChatContent[] {
   const answers = codexAnswers(text);
   return answers.length > 0
-    ? [{ kind: "info", text: answers.map((answer) => `Answered: ${answer}`).join("\n"), answers: true }]
+    ? [{ kind: "info", text: answers.map(({ answer }) => `Answered: ${answer}`).join("\n"), answers: answers.map(({ question }) => question) }]
     : message("user", text);
 }
 

@@ -11,7 +11,7 @@ export type ToolAction = 'run' | 'edit' | 'read' | 'other'
 export type ChatItem = { key: string; ts: string | null; leaves?: number; folder?: string | null } & (
   | { kind: 'user' | 'notice' | 'recap'; text: string }
   | { kind: 'assistant'; text: string; questions?: AskedQuestion[] }
-  | { kind: 'info'; text: string; answers?: true }
+  | { kind: 'info'; text: string; answers?: string[] }
   | { kind: 'thought'; text: string }
   | { kind: 'interrupted' | 'branch' }
   | { kind: 'turn_end'; durationMs: number }
@@ -55,12 +55,14 @@ const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !
 export const lastEvent = (page: ChatPage): ChatItem | undefined => page.items.findLast(isEvent)
 
 /** The newest message with questions that nothing answers yet: neither a message of the user
- *  nor a reply in the terminal. It outlives its turn, because the agent takes a late answer
+ *  nor a reply in the terminal, which can also be to an older question. It outlives its turn, because the agent takes a late answer
  *  too, but not a Stop. */
 export function openQuestion(items: ChatItem[]): (ChatItem & { questions: AskedQuestion[] }) | null {
-  const last = items.findLast(item => item.kind === 'user' || item.kind === 'interrupted'
-    || (item.kind === 'info' && item.answers) || (item.kind === 'assistant' && item.questions))
-  return last?.kind === 'assistant' ? { ...last, questions: last.questions! } : null
+  const last = items.findLast(item => item.kind === 'user' || item.kind === 'interrupted' || (item.kind === 'assistant' && item.questions))
+  if (last?.kind !== 'assistant') return null
+  const questions = last.questions!
+  const isAnswer = (item: ChatItem) => item.kind === 'info' && questions.some(({ title }) => item.answers?.includes(title))
+  return items.slice(items.indexOf(last)).some(isAnswer) ? null : { ...last, questions }
 }
 
 /** Where the turn that is under way can start: after the last one that ended. */
