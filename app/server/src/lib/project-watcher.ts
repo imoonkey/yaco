@@ -12,9 +12,7 @@ import { notifyAttentionSessionChange, notifyAttentionTaskChange } from './atten
 import { ensureYacoHome, projectsFile as yacoProjectsFile, schedulesFile, TASKS_DIR, WORKTREES_DIR } from 'yaco-cli/core/paths'
 
 const DEBOUNCE_MS = 200
-/** The longest time that steady changes can hold back a signal. */
 const MAX_DEBOUNCE_MS = 1_000
-/** The shortest time between two signals of `signalLate` for one checkout. */
 const LATE_SIGNAL_GAP_MS = 5_000
 const SESSIONS_DIR_REARM_MS = 1_000
 /** A slow tree must not hold the start of the server. */
@@ -23,14 +21,11 @@ const WATCHER_READY_TIMEOUT_MS = 10_000
 const globalWatchers: FSWatcher[] = []
 let sessionsDirRearmTimer: ReturnType<typeof setTimeout> | null = null
 const projectWatchers = new Map<string, TreeWatcher>()
-// A new watch or an unwatch raises the number, so that an older start in flight stops.
 const armGeneration = new Map<string, number>()
 let armSeq = 0
 const debounceTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; since: number }>()
 const projectIgnores = new Map<string, Ignore | null>()
-/** Checkout path -> `?worktree=` as sent -> scope. */
 const worktreeScopes = new Map<string, Map<string, RefreshScope>>()
-/** Of a project that is a linked worktree or a submodule: the checkout with its git data. */
 const gitHomes = new Map<string, string>()
 const sessionPathCache = new Map<string, string>()
 
@@ -90,11 +85,9 @@ function routeChange(filename: string): string {
   return filename.startsWith('.git/') ? 'git' : 'filetree'
 }
 
-/** Empty when nothing claims it, and the signal is then for all. */
 async function scopesOf(root: string): Promise<RefreshScope[]> {
   const projects = (await loadProjects()).filter(({ path }) => {
     if (path === root || gitHomes.get(path) === root) return true
-    // `root` in a project that can ignore it, and then has no watch of its own there.
     const rel = toRel(path, root)
     return rel !== null && !rel.startsWith(`${WORKTREES_DIR}/`)
   })
@@ -209,7 +202,6 @@ async function watchAgentSessionsDir(): Promise<void> {
   try {
     const watcher = watch(AGENT_SESSIONS_DIR, (_event, filename) => {
       if (!filename) {
-        // macOS can leave the name out on a delete.
         debouncedEmit('sessions')
         notifyAttentionSessionChange()
         return
@@ -222,7 +214,6 @@ async function watchAgentSessionsDir(): Promise<void> {
       console.warn(`[project-watcher] sessions watcher error:`, err)
     })
     globalWatchers.push(watcher)
-    // Sessions written before the watch gave no signal.
     if (sessionPathCache.size > 0) {
       debouncedEmit('sessions')
       notifyAttentionSessionChange()
@@ -255,7 +246,6 @@ export async function watchProject(project: Project): Promise<void> {
   try {
     // Before the watcher: its first walk must skip the ignored folders, or each one costs a watch.
     const [ig, gitHome] = await Promise.all([getProjectGitignore(path).catch(() => null), gitHomeOf(path)])
-    // A newer watch or an unwatch came during the await.
     if (armGeneration.get(path) !== gen) return
     projectIgnores.set(path, ig)
     if (gitHome) gitHomes.set(path, gitHome)
@@ -390,7 +380,6 @@ export async function startProjectWatchers(projects: Project[]): Promise<void> {
     registryRun = registryRun.then(followRegistry)
       .catch(err => { console.warn('[project-watcher] failed to follow projects.json:', err) })
   })
-  // The list of schedules refreshes with the sessions that they start.
   watchHomeFile(schedulesFile(), () => debouncedEmit('sessions'))
   await watchAgentSessionsDir()
 

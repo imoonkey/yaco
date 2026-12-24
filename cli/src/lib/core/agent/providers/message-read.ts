@@ -14,10 +14,8 @@ export interface MessagesRange {
   to: number | null;
 }
 
-/** `range` counts against every message of the log, not against what `role` and `type` kept. */
 export interface MessageFilter {
   role?: MessageRole;
-  /** `tool_use` also matches `tool_use:Bash`. With commas it is a list. */
   type?: string;
   range?: MessagesRange;
 }

@@ -38,7 +38,6 @@ export function TerminalPanel() {
   const { name: projectName } = env.project
   const { isMobile } = env.viewport
   const agentView = useAgentView()
-  // Without a PanelHost, as in a test, it is 'terminal'.
   const instance = usePanelInstance()
   const instanceId = instance?.instanceId ?? 'terminal'
   // A hidden tab keeps its xterm and WebSocket. Nothing mounts at a switch, so the focus must
@@ -62,8 +61,6 @@ export function TerminalPanel() {
   }
 
   const showChat = showsChat(agentView, sessionInfo)
-  // The session whose terminal is mounted here: from when it is first on screen, until the pane
-  // gets another session, or is a phone that shows the chat.
   const [attached, setAttached] = useState('')
   const terminalOf = !showChat && visible ? bound
     : attached === bound && !(showChat && isMobile) ? attached : ''
@@ -77,7 +74,6 @@ export function TerminalPanel() {
   // The active group can change without the focused pane, as after a click on a tab bar.
   const groupActive = isMobile || groupOf(panelLayout.desktop, instanceId) === activeGroupId
   const focused = groupActive && focusedPane.kind === 'terminal' && focusedPane.instanceId === instanceId
-  // On a phone the editor is not on screen together with this pane.
   const otherPaneFocused = !focused && (isMobile
     ? focusedPane.kind === 'terminal'
     : groupOf(panelLayout.desktop, focusedPane.instanceId) !== null)
@@ -122,7 +118,6 @@ export function TerminalPanel() {
                 onInteract={interactTerminal}
                 onFocus={focusTerminal}
                 onCloseRequest={() => commands.closePane(instanceId)}
-                // Behind a chat only the terminal goes: the chat says what happened.
                 onDisconnect={() => (showChat ? setAttached('') : commands.closePane(instanceId, true))}
                 sendText={mySend?.text}
                 sendTextKey={mySend?.key}

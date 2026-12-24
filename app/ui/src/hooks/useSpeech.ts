@@ -15,7 +15,6 @@ function loadEnabled(): boolean {
   try { return localStorage.getItem(STORAGE_KEY) === '1' } catch { return false }
 }
 
-/** At each call, so that a test can change it. */
 function browserTtsAvailable(): boolean {
   return (
     typeof window !== 'undefined' &&

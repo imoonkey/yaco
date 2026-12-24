@@ -8,14 +8,12 @@ export interface VoiceTargetContext {
   surface: VoiceSurface
   filePath?: string
   owner?: ChatOwner
-  // Only RETARGET changes it, not a new active pane.
   instanceId?: string
 }
 
 export interface TakeFailure {
   target: VoiceTargetContext
   message: string
-  /** The audio is there, so `RETRY` can transcribe it again. */
   retryable: boolean
 }
 

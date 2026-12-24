@@ -10,7 +10,6 @@ import { which } from "../which.ts";
 import { yacoExecutable } from "../../../package-root.ts";
 
 const EXEC_TIMEOUT_MS = 5000;
-/** A long scrollback with its escape sequences is some megabytes. */
 const CAPTURE_MAX_BYTES = 256 * 1024 * 1024;
 const RGB_TERMINAL_FEATURES = [
   "xterm-256color:RGB",
@@ -364,7 +363,6 @@ function agentPidUnderPane(
 }
 
 export interface TmuxProbe {
-  /** null = uncertain. */
   alive(handle: string): boolean | null;
   agentPid(handle: string, preferredCommand?: string): number | null;
   mayAsk(handle: string): boolean;
@@ -376,12 +374,9 @@ interface Pane {
   title: string;
 }
 
-/** By target; the one without a pane is the first pane. An empty map means no server (exit 1);
- * null means uncertain. */
 function readPanes(window?: string): Map<string, Pane> | null {
   try {
     const target = window === undefined ? ["-a"] : ["-t", window];
-    // A session name has no colon.
     const format = "#{session_name}:#{pane_id}:#{pane_pid}:#{window_activity}:#{pane_title}";
     const output = execFileSync("tmux", ["list-panes", ...target, "-F", format], {
       encoding: "utf-8",
@@ -499,7 +494,6 @@ export function renameSession(oldHandle: string, newHandle: string): void {
   execSync(`tmux rename-session -t ${quotedTarget(oldHandle)} "${newHandle}"`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
 }
 
-/** The state can be gone meanwhile, so the caller tells which pane. */
 export function killSession(handle: string, pane?: string): void {
   execTmux([pane ? "kill-pane" : "kill-session", "-t", paneTarget(handle, pane)]);
 }

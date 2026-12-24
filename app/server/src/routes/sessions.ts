@@ -170,7 +170,6 @@ app.get('/history', async (c) => {
 const TEXT_LINES_DEFAULT = 1000
 const TEXT_LINES_MAX = 10_000
 
-/** xterm has no usable selection on a touch device. */
 app.get('/:handle/text', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return c.json({ error: 'invalid session name' }, 400)
@@ -187,7 +186,6 @@ app.get('/:handle/text', async (c) => {
 const BAD_CURSOR = 'give at most one of before and after, as a byte offset; large=1 only with before'
 const SUBAGENT_STEPS_MAX = 50
 
-/** Undefined is the newest page, null a bad request. */
 function parseChatCursor({ before = [], after = [], large = [] }: Record<string, string[]>): ChatCursor | undefined | null {
   const [raw, ...others] = [...before, ...after]
   if (large.length > 0 && (large.join() !== '1' || before.length === 0)) return null
@@ -198,7 +196,6 @@ function parseChatCursor({ before = [], after = [], large = [] }: Record<string,
   return large.length > 0 ? { before: offset, large: true } : { before: offset }
 }
 
-/** A read also keeps the watches on the log and the turn alive. */
 app.get('/:handle/chat', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
@@ -220,7 +217,6 @@ app.get('/:handle/chat', async (c) => {
   return page.ok ? c.json({ ...page.value, live }) : fail(c, 500, page.message)
 })
 
-/** No watch: only a chat that has it open polls it. */
 app.get('/:handle/subagents/:agent/chat', withState, async (c) => {
   const cursor = parseChatCursor(c.req.queries())
   if (cursor === null) return fail(c, 400, BAD_CURSOR)
@@ -240,7 +236,6 @@ app.get('/:handle/composer', withState, async (c) => {
   return composer ? c.json(composer) : fail(c, 404, `${state.provider} has no composer`)
 })
 
-/** The agent resolves a path in a message from its working directory. */
 app.get('/:handle/files', withState, async (c) => {
   const { state } = c.var
   return c.json(await buildSearchIndex(state.sessionPath, false))
@@ -280,7 +275,6 @@ app.post('/:handle/send', async (c) => {
   }
 })
 
-/** It costs one tmux process: ask for it seldom. */
 app.get('/:handle/suggestion', withState, async (c) => {
   const { state } = c.var
   if (state.status !== 'idle' || !suggestsReplies(state.provider)) return c.json({ text: null })
@@ -291,7 +285,6 @@ app.get('/:handle/suggestion', withState, async (c) => {
   }
 })
 
-/** The hooks have the text, and only the screen says which one is open: one tmux process. */
 app.get('/:handle/prompt', withState, async (c) => {
   const { state } = c.var
   if (state.status !== 'blocked') return c.json({ prompt: null })

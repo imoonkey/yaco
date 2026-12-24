@@ -4,7 +4,6 @@ import { useEffect } from 'react'
  * inputs work without it, and a measured height leaves a blank band there. -> See:
  * doc/main/app/ui/mobile.md */
 
-/** A longer touch is a long press, which iOS uses for its own menu. */
 const TAP_MS = 500
 const ROTATION_MS = 300
 

@@ -1,5 +1,5 @@
-/** For tests, so that they do not wait 10 s for a LOCK. Read only here, because an exported
- * module must not read the environment. -> See: `doc/main/cli/exports.md` */
+/** For tests, so that they do not wait 10 s for a LOCK. Read only here, because this is none
+ * of the three names that an exported module may read. -> See: `doc/main/cli/exports.md` */
 
 export function taskLockTimeoutMs(): number | undefined {
   const raw = process.env["YACO_TASK_LOCK_TIMEOUT_MS"];

@@ -70,7 +70,6 @@ export const YACO_TASK_DONE_TIMEOUT_MS = 290_000
 
 export const GIT_COMMAND_TIMEOUT_MS = 5_000
 
-/** With the ignored files it can read a very large tree. */
 export const SEARCH_INDEX_GIT_TIMEOUT_MS = 60_000
 
 export const COMMAND_TIMEOUT_MS = 5_000
@@ -87,7 +86,6 @@ export const PENDING_SESSION_ID = 'pending:awaiting-first-prompt'
 
 export const VOICE_MAX_UPLOAD_BYTES = 20_000_000
 
-/** The output of the formatter has a limit of 2048 tokens. */
 export const VOICE_MAX_TRANSCRIPT_CHARS = 8_000
 
 /** More than NOTICE_MAX (2000) and the state label. */

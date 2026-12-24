@@ -32,7 +32,6 @@ export function EditorPanel() {
   const { name: projectName, worktree, effectivePath } = env.project
   const { isMobile } = env.viewport
   const tree = panelLayout.desktop
-  // Without a PanelHost, as in a test, it is the active editor.
   const instanceId = usePanelInstance()?.instanceId ?? selection.activeEditorId
   const myTab = editorTabByInstance(tree, instanceId)
   const activeTab = myTab?.tabId ?? null
@@ -74,7 +73,6 @@ export function EditorPanel() {
   const navigateCompareFile = useCallback((path: string) => {
     if (!compareBase || !compareHead) return
     const tabId = `diff:${path}?base=${encodeURIComponent(compareBase)}&compare=${encodeURIComponent(compareHead)}`
-    // In the group of this pane, which need not be the active one.
     actions.openPreviewDiffTabByIdIn(instanceId, tabId)
     commands.focusPane('editor', instanceId)
   }, [compareBase, compareHead, actions, commands, instanceId])

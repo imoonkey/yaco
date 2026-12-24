@@ -30,7 +30,6 @@ export interface GateResult {
 
 export interface RunGateOptions {
   base?: string;
-  /** `ignore` is for a caller whose own stderr is one JSON envelope. */
   stderr?: "inherit" | "ignore";
 }
 

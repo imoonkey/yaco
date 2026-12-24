@@ -7,7 +7,6 @@ import type { AgentOutputEvent } from "./types.ts";
 
 export type FollowEndReason = "final" | "max-lifetime" | "error";
 
-/** `nextOffset` is just past the last complete line, so a reader can go on from there. */
 export type FollowFrame =
   | { type: "event"; event: AgentOutputEvent; nextOffset: number }
   | { type: "end"; reason: FollowEndReason; nextOffset: number };
@@ -67,7 +66,6 @@ export async function followOutput(p: FollowParams): Promise<void> {
     }
 
     if (size < readPos) {
-      // The file was truncated or rotated.
       readPos = 0;
       lineOffset = 0;
       pending = Buffer.alloc(0);

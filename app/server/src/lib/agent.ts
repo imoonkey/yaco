@@ -28,14 +28,12 @@ import {
 
 export { isPathDescendantOrEqual } from 'yaco-cli/core/agent'
 
-/** `projectPath` is optional only for the fixtures of the tests. */
 export type AgentSession = Omit<AgentSessionRow, 'projectPath'> & Partial<Pick<AgentSessionRow, 'projectPath'>>
 
 export type AgentSessionState = Omit<AgentSessionRow, 'name' | 'project' | 'projectPath' | 'question'> & {
   handle: string
   createdAt: string
   parentCreatedAt?: string
-  /** The pane of the agent, in a tmux session that yaco did not start. */
   pane?: string
 }
 
@@ -184,7 +182,6 @@ function assertKnownAgentProvider(provider: string): void {
   throw new Error(`unknown agent provider: ${provider}${known ? ` (known: ${known})` : ''}`)
 }
 
-/** Handles that a start in this process has chosen and that can have no state file yet. */
 const reservedHandles = new Set<string>()
 
 async function isHandleTaken(handle: string): Promise<boolean> {

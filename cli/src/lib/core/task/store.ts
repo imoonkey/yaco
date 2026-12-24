@@ -228,7 +228,6 @@ async function walkTaskDir(dir: string, found: string[]): Promise<void> {
   }
 }
 
-/** An `agents` array always wins, also an empty one: the user cleared it. */
 function normalizeTaskAgents(task: Record<string, unknown>): string[] | undefined {
   const legacy =
     typeof task.agent === "string" && task.agent.trim() ? [task.agent] : [];

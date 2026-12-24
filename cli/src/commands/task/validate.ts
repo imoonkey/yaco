@@ -1,4 +1,5 @@
-/** -> See: `doc/main/cli/task.md` */
+/** A lock of another machine is an error, because this one cannot see if its process runs.
+ * -> See: `doc/main/cli/task.md` */
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { err, type Result } from "../../lib/core/result.ts";

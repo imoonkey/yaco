@@ -17,7 +17,6 @@ export interface UsePanelResizeOptions {
   ) => void
   containerBasis?: () => number
   minBasis?: BasisResolver
-  /** Only during a drag; `relayoutToViewport` handles a resize of the window. */
   maxBasis?: BasisResolver
 }
 

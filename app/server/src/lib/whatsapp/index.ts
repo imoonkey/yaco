@@ -30,7 +30,6 @@ function cleanupStaleChromeSingleton(): void {
       if (cmdline.includes(PROFILE_DIR)) {
         try {
           process.kill(pid, 'SIGTERM')
-          // Stops the event loop for up to 1 s, also when a route starts the channel.
           const deadline = Date.now() + 1000
           while (Date.now() < deadline) {
             try { readFileSync(`/proc/${pid}/cmdline`) } catch { break }
@@ -229,7 +228,6 @@ export function initWhatsApp(): Promise<void> {
   }
   if (client) return Promise.resolve()
 
-  // Before the first await, so that getLoginState() right after this call shows it.
   setState({
     phase: 'awaiting-qr',
     startedAt: new Date().toISOString(),

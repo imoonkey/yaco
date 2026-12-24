@@ -39,7 +39,6 @@ export function canonicalizeSplit(split: SplitNode): SplitNode {
     }
     if (c === absorber) return c.grow === true ? c : { ...c, grow: true }
     if (c.grow === true) {
-      // A second expanded grow child: only one takes the slack.
       const { grow: _grow, ...rest } = c
       return rest
     }

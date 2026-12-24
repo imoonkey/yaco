@@ -71,7 +71,6 @@ export function readState(handle: string): SessionState | null {
   }
 }
 
-/** The agent of a tmux session that yaco did not start is gone. Its pane tells nothing. */
 export const hasEnded = ({ pane, pid, processStart }: Pick<SessionState, "pane" | "pid" | "processStart">): boolean =>
   pane !== undefined && isOwnerAlive({ pid, processStart }) === false;
 
@@ -192,7 +191,6 @@ export function resolveRenamedHandle(handle: string): string {
   return current;
 }
 
-/** Also when it was renamed and another one has its old name. */
 export function followSession({ handle, createdAt }: Pick<SessionState, "handle" | "createdAt">): SessionState | null {
   const isSame = (state: SessionState | null) => state?.createdAt === createdAt;
   const held = readState(handle);
@@ -282,7 +280,6 @@ export function listStateHandles(): string[] {
   }
 }
 
-/** Also has a session that is renamed during the read. */
 export function readStates(): SessionState[] {
   const states = new Map<string, SessionState>();
   for (const handle of listStateHandles()) {

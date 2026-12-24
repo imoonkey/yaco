@@ -52,7 +52,6 @@ async function colocatedFileRepo(projectPath: string, filePath: string): Promise
   return repo ? { cwd: join(projectPath, repo), relPath: filePath.slice(repo.length + 1) } : null
 }
 
-/** Of a file that does not exist, the nearest folder that does decides. */
 async function escapesProjectTree(projectPath: string, absPath: string): Promise<boolean> {
   let base: string
   try {
@@ -91,7 +90,6 @@ function parseShortstat(output: string): { added: number; deleted: number } {
 /** The key has the checkout, so that a worktree never gets the snapshot of the primary. */
 const gitSnapshots = new Map<string, GitChange[]>()
 
-/** Per checkout: the recent commits are those of its HEAD. */
 const refsCache = new Map<string, { data: RefsResult; ts: number }>()
 const REFS_CACHE_TTL_MS = 5_000
 

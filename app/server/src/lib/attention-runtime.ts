@@ -88,7 +88,6 @@ async function readSessions(): Promise<LiveSession[]> {
     userAt: r.userAt,
     notice: r.notice,
     ...(r.question && r.status === 'blocked' && { askedAt: r.question.at }),
-    // It waits for the user although it goes on with its work.
     ...(r.question && r.status === 'processing' && { status: 'blocked', blockReason: 'question', statusEnteredAt: r.question.at, notice: r.question.text, workingSince: r.statusEnteredAt }),
   }))
 }
@@ -107,7 +106,6 @@ export async function currentAttentionSnapshot(): Promise<AttentionSnapshot> {
     getDismissedActGenerations(),
   ])
   const events = await collectEvents(projects, { sessions, tasks }, readEvents)
-  // The stored tombstones are passed as they are: the engine prunes the store.
   return projectAttention({ events, sessions, tasks, pins, watermarks, nowMs: Date.now(), dismissedActGen })
 }
 
@@ -165,7 +163,6 @@ function pushUiStateChange(): void {
 }
 
 let lastChange = 0
-/** The server answers before the engine starts, whose first pass then pushes too. */
 async function pushWithoutEngine(): Promise<void> {
   const change = ++lastChange
   const snapshot = await currentAttentionSnapshot()

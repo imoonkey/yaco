@@ -149,8 +149,8 @@ function* lineBlocks(file: string): Generator<string> {
 }
 
 /** The agent can work in more than one folder, and history finds a log by the last one that it
- * names. The mtime stays, because the web app sorts by it; an older last `timestamp` wins,
- * because `cp` and `rsync` change the mtime. */
+ * names. The mtime stays, because it gives the order of the logs of one session; an older last
+ * `timestamp` wins, because `cp` and `rsync` change the mtime. */
 function rewriteCwdInJsonl(file: string, { oldPath, newPath }: MovedPath): void {
   const { mode, mtime } = statSync(file);
   const oldKey = CWD_KEY + jsonEscape(oldPath);

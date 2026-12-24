@@ -412,8 +412,9 @@ function release(lock: string): void {
   if (lockOwner(lock) === process.pid) rmSync(lock, { force: true });
 }
 
-/** In one order (live lock, then the profiles sorted), so that two operations cannot wait for
- * each other. All or none. */
+/** The live lock is for a read of the live login that a write follows. The profile lock lets only one
+ * process refresh: two refreshes of one refresh token can make it invalid. Always in this order, so
+ * that two operations cannot wait for each other. */
 async function lock(provider: string, names: Array<string | undefined>, deadline: number): Promise<() => void> {
   ensureStore(provider);
   const paths = [...new Set(names)]
@@ -547,9 +548,9 @@ export async function useAccount(provider: string, query: string): Promise<UseRe
   }
 }
 
-/** The live login is never copied: a refresh of the copy would take the token away from the
- * sessions that run. Another one gets a temporary home, and its new token is written back. When
- * that fails, the home is the only copy and stays. */
+/** Never copies the live login: a refresh of the copy takes the token away from the sessions that run.
+ * When a new token cannot be written back, the temporary home is its only copy and stays. The profile
+ * lock is held to the end, so that no switch comes between. */
 export async function withProfile<T>(
   provider: string,
   name: string,

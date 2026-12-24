@@ -71,7 +71,6 @@ if (typeof window !== 'undefined') {
 
 export type WorkspaceDrag = {
   payload: DragPayload | null
-  /** For event handlers: the snapshot can be old at the drop. */
   peek: () => DragPayload | null
   start: (e: React.DragEvent, payload: DragPayload) => void
   clear: () => void
@@ -83,7 +82,6 @@ export function useDragControls(): Omit<WorkspaceDrag, 'payload'> {
   return { peek: getPayload, start, clear }
 }
 
-/** For a drop target only, never for a drag source. */
 export function useDrag(): WorkspaceDrag {
   const snapshot = useSyncExternalStore(subscribe, getPayload, getPayload)
   return { payload: snapshot, peek: getPayload, start, clear }

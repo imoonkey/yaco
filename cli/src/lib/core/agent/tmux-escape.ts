@@ -53,7 +53,6 @@ export interface TmuxSession {
   hidden: boolean;
 }
 
-/** A session name has no colon. */
 export const parseSessions = (output: string): TmuxSession[] =>
   [...output.matchAll(/^([^:\n]+):(1?):(.*)$/gm)].map(([, name, hidden, path]) => ({ name: name!, path: path!, hidden: hidden === "1" }));
 

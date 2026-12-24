@@ -203,7 +203,6 @@ function tryTake(tasksPath: string, owner: LockOwner): string | null {
   }
 }
 
-/** null when the lock is free; `owner` is null when the file cannot be read. */
 function readOwnerFile(lockPath: string): { file: string; owner: LockOwner | null } | null {
   let name: string | undefined;
   try {
@@ -258,7 +257,6 @@ export function processStart(pid: number): string | undefined {
   }
 }
 
-/** null = unknown. */
 export function isPidAlive(pid: number): boolean | null {
   try {
     process.kill(pid, 0);

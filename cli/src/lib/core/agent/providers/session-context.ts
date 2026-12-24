@@ -1,4 +1,4 @@
-/** -> See: `doc/main/cli/providers.md#model-and-context` */
+/** -> See: `doc/main/cli/providers.md#session-state` */
 
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
