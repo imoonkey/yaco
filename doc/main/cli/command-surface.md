@@ -77,8 +77,8 @@ command without output; a closed stderr loses the messages and nothing else.
 
 ## Area inventory (today)
 
-Twelve top-level areas: `agent` · `task` · `worktree` · `schedule` · `project` · `align` ·
-`init` · `install` · `doctor` · `paths` · `plan` · `gate`. `gate` (the thin verb
+Thirteen top-level areas: `agent` · `task` · `worktree` · `schedule` · `project` · `align` ·
+`init` · `install` · `uninstall` · `doctor` · `paths` · `plan` · `gate`. `gate` (the thin verb
 over `scripts/gate.sh`; see [gate.md](gate.md)) is a status command outside the
 CRUD grid, shaped like `doctor` — it owns stdout and its exit code is the
 pass/fail signal. A follow-up `surface-hygiene` design

@@ -399,6 +399,7 @@ Config: `GROQ_API_KEY` + optional `AUTOCOMPLETE_MODELS` (comma-separated) / `AUT
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/health` | Returns `{ ok: true }` |
+| GET | `/api/version` | `{ notice }`: a sentence when the running app is not of the same release as the installed `yaco-app` or `yaco`, else `null`. It compares the `package.json` files on this computer, without a process or a network request. The page shows it as a toast (`ui/src/hooks/useVersionNotice.ts`) |
 
 ### WeChat
 

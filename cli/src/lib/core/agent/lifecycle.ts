@@ -10,7 +10,7 @@
  *  reads it from disk and writes it to `${YACO_HOME}/agent-wrapper.sh` on
  *  install. No embedded shell strings.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, chmodSync, unlinkSync, rmdirSync } from "fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, chmodSync, unlinkSync, rmdirSync } from "fs";
 import { join } from "path";
 import { randomUUID } from "crypto";
 import { parse as parseToml } from "smol-toml";
@@ -196,6 +196,9 @@ const CODEX_HOOK_EVENTS = [
   "PostCompact",
   "Stop",
 ] as const;
+
+/** What yaco puts at the start of `~/.codex/config.toml`. */
+const CODEX_WARNING_SETTING = "suppress_unstable_features_warning = true\n";
 
 /** True if any hook in this group is a yaco-managed entry. Every yaco hook,
  *  whatever executable it names, runs `agent hook-event <Event>`, but for the one that
@@ -562,6 +565,30 @@ export function ensureClaudeHooks(): boolean {
   return true;
 }
 
+/** Remove each yaco hook from the config at `path`; the hooks of the user stay. Returns
+ *  whether it has any. Throws when the file cannot be read as a config. */
+export function removeYacoHooks(path: string, dryRun: boolean): boolean {
+  const config = readHookConfig(path);
+  if (!config) {
+    throw new CliError(ErrCode.INVALID, `${path} is not a valid hook config — repair it and run this again, nothing was changed`);
+  }
+  if (!config.hooks || !mergeYacoGroups(config.hooks, {})) return false;
+  if (Object.keys(config.hooks).length === 0) delete config.hooks;
+  if (!dryRun) writeProviderConfig(path, JSON.stringify(config, null, 2) + "\n");
+  return true;
+}
+
+/** Remove the line that {@link ensureCodexHooks} puts at the start of config.toml, and a
+ *  file that is only this line. Returns whether it is there. */
+export function removeCodexWarningSetting(path: string, dryRun: boolean): boolean {
+  const config = existsSync(path) ? readFileSync(path, "utf-8") : "";
+  if (!config.startsWith(CODEX_WARNING_SETTING)) return false;
+  if (dryRun) return true;
+  if (config === CODEX_WARNING_SETTING && !lstatSync(path).isSymbolicLink()) unlinkSync(path);
+  else writeProviderConfig(path, config.slice(CODEX_WARNING_SETTING.length));
+  return true;
+}
+
 /** Merge yaco hooks into ~/.codex/hooks.json, with the same answer as
  *  {@link ensureClaudeHooks}. */
 export function ensureCodexHooks(): boolean {
@@ -591,11 +618,11 @@ export function ensureCodexHooks(): boolean {
   if (existsSync(configPath)) {
     const config = readFileSync(configPath, "utf-8");
     if (!config.includes("suppress_unstable_features_warning")) {
-      writeProviderConfig(configPath, "suppress_unstable_features_warning = true\n" + config);
+      writeProviderConfig(configPath, CODEX_WARNING_SETTING + config);
     }
   } else {
     if (!existsSync(hooksDir)) mkdirSync(hooksDir, { recursive: true });
-    writeFileSync(configPath, "suppress_unstable_features_warning = true\n");
+    writeFileSync(configPath, CODEX_WARNING_SETTING);
   }
   return true;
 }
