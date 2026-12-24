@@ -363,6 +363,16 @@ describe('useWorkspaceKeyboard — Cmd+W close', () => {
     expect(commands.closeFocusedSurface).not.toHaveBeenCalled()
   })
 
+  it('closes quick open, not the empty group behind it', () => {
+    const { commands } = renderKeyboard({
+      selection: { activeGroupId: 'group:2', showSearch: true },
+      panelLayout: twoGroupsLayout(),
+    })
+    cmd('w', 'KeyW')
+    expect(commands.closeGroup).not.toHaveBeenCalled()
+    expect(commands.closeFocusedSurface).toHaveBeenCalledTimes(1)
+  })
+
   it('does NOT closeGroup when the empty active group is the last group', () => {
     const { commands } = renderKeyboard({
       selection: { activeGroupId: 'group:1' },

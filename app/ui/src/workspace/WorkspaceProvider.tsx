@@ -242,6 +242,20 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const attachSessionRef = useRef<(name: string) => void>(() => {})
   const onAttachSession = useCallback((name: string) => { attachSessionRef.current(name) }, [])
 
+  // Session reconcile (design: §C). Per-session miss-count (seeded above): a bound
+  // session absent from the live handles for 2 polls closes its terminal pane(s) →
+  // the session goes to History. It counts answers, not changes of the session list:
+  // the second answer without the session is often equal to the first.
+  const reconcileSessions = useCallback((live: Set<string>) => {
+    const bindings = bindingsRef.current
+    const bound = new Set(Object.values(bindings).filter(Boolean))
+    const { next, dead } = stepSessionMisses(missRef.current, bound, live)
+    missRef.current = next
+    for (const [id, session] of Object.entries(bindings)) {
+      if (dead.includes(session)) closeGroupTab(groupForInstance(id), id)
+    }
+  }, [closeGroupTab, groupForInstance])
+
   // Single shared resources: one git poller, one sessions poller + manager.
   // Sessions take the BASE projectPath (new-session cwd), decoupled from the
   // worktree (design §2: a new interactive session uses the project root, not
@@ -249,6 +263,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   // arg — effectivePath scopes only the file/git views, never session cwd.
   const data = useWorkspaceData({
     projectName, projectPath, worktree,
+    onSessionsAnswer: reconcileSessions,
     onSessionChange,
     onRenameBoundTerminals: renameBoundTerminals,
     onAttachSession,
@@ -359,23 +374,6 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   // Point the stable onAttachSession delegate at clickSession (now defined), so the
   // sessions resource's new-session attach routes through create-or-focus-or-bind.
   useEffect(() => { attachSessionRef.current = clickSession }, [clickSession])
-
-  // Session reconcile (design: §C). Per-session miss-count (seeded above): a bound
-  // session absent from the live handles for 2 polls closes its terminal pane(s) →
-  // the session goes to History. The bindings are read off latestRef, which a
-  // no-dep effect refreshes every render before this (later-declared) effect runs.
-  useEffect(() => {
-    if (!sessionsLoaded) return
-    const bindings = latestRef.current.terminalBindings
-    const bound = new Set(Object.values(bindings).filter(Boolean))
-    const { next, dead } = stepSessionMisses(missRef.current, bound, liveSessionHandles)
-    missRef.current = next
-    if (dead.length === 0) return
-    const deadSet = new Set(dead)
-    for (const [id, session] of Object.entries(bindings)) {
-      if (deadSet.has(session)) closeGroupTab(groupForInstance(id), id)
-    }
-  }, [liveSessionHandles, sessionsLoaded, closeGroupTab, groupForInstance])
 
   // Mirror the legacy flat dock/activity visibility onto the panel-layout tree so
   // the tree renderer (engine: 'tree') can never drift out of step with it. The
@@ -550,14 +548,13 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     setMobilePane('editor')
   }, [openFileRouted, setMobilePane])
 
-  // previewFile is the quick-open select path: reveal the file's parents in the
-  // explorer, then open it as a routed preview tab.
+  // previewFile is the quick-open select path: open it as a routed preview tab;
+  // the explorer loads the file's parents in the background.
   const previewFile = useCallback((path: string) => {
-    void revealParents(path).then(() => {
-      previewFileRouted(path)
-      setSelectedFilePath(path)
-      setMobilePane('editor')
-    })
+    previewFileRouted(path)
+    setSelectedFilePath(path)
+    setMobilePane('editor')
+    void revealParents(path)
   }, [previewFileRouted, revealParents, setMobilePane])
 
   // openFileAtLine stays command-resolved (design: Synchronous results): the routed
@@ -615,12 +612,11 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   // `path` there.
   const openToSide = useCallback((path: string, side: SplitSide = 'right') => {
     if (!isFileTab(path)) return
-    void revealParents(path).then(() => {
-      const newGroupId = splitGroup(resolveTarget(), side, false)
-      openFileInGroup(newGroupId, path)
-      setSelectedFilePath(path)
-      setMobilePane('editor')
-    })
+    const newGroupId = splitGroup(resolveTarget(), side, false)
+    openFileInGroup(newGroupId, path)
+    setSelectedFilePath(path)
+    setMobilePane('editor')
+    void revealParents(path)
   }, [splitGroup, openFileInGroup, revealParents, resolveTarget, setMobilePane])
 
   const retargetPaths = useCallback((oldPath: string, newPath: string) => {

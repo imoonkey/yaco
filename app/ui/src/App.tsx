@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Workspace } from './components/Workspace'
-import { useProjects, useSessions, useUsage, removeProject, reorderProjects } from './hooks/useApi'
-import { useProjectWorktrees } from './hooks/useProjectWorktrees'
+import { useProjects, useSessionCounts, useUsage, removeProject, reorderProjects, type SessionCounts } from './hooks/useApi'
+import { useActiveWorktree } from './hooks/useActiveWorktree'
 import { AddProjectDialog } from './components/AddProjectDialog'
 import { SchedulesDialog } from './components/SchedulesDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
@@ -19,13 +19,13 @@ import { speechTextFor } from './lib/attentionContent'
 import { useKeyboardViewport } from './hooks/useKeyboardViewport'
 import { useIsMobile } from './hooks/useIsMobile'
 import { toggleTheme } from './lib/theme'
-import { computeProjectSessionCounts } from './lib/sessionCounts'
 import { Sun, Moon } from 'lucide-react'
 import { Toaster, toast } from 'sonner'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './workspace/visibility'
 import type { Project } from './types'
 
 const STORAGE_KEY = 'yaco-ui-state'
+const NO_COUNTS: SessionCounts = {}
 // Below the tab bar and the pane header of a phone, so that both stay in reach.
 const MOBILE_TOAST_OFFSET = { top: 80 }
 
@@ -44,15 +44,6 @@ function loadProject(): string {
 
 function saveProject(project: string) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ project }))
-}
-
-function loadWorktree(project: string): string | null {
-  return localStorage.getItem(`yaco-worktree:${project}`)
-}
-
-function saveWorktree(project: string, wt: string | null) {
-  if (wt) localStorage.setItem(`yaco-worktree:${project}`, wt)
-  else localStorage.removeItem(`yaco-worktree:${project}`)
 }
 
 function arraysEqual(a: string[], b: string[]): boolean {
@@ -133,7 +124,7 @@ function App() {
   }, [])
 
   const { data: projects, refresh: refreshProjects } = useProjects()
-  const { data: allSessions } = useSessions()
+  const { data: sessionCounts } = useSessionCounts()
   const usage = useUsage()
   const [showAddDialog, setShowAddDialog] = useState(false)
   const [showSchedules, setShowSchedules] = useState(false)
@@ -184,44 +175,7 @@ function App() {
     return orderedProjects[0]?.name ?? ''
   }, [projectName, orderedProjects])
 
-  // Worktree state for the active project
-  const [activeWorktree, setActiveWorktree] = useState<string | null>(null)
-  const worktrees = useProjectWorktrees(activeProject || null)
-
-  // Worktree reset + validation are coupled with the async worktree list
-  // (useProjectWorktrees); keep the original effect timing to preserve restore-on-switch
-  // behavior rather than collapse it into render.
-  /* eslint-disable react-hooks/set-state-in-effect */
-  // Reset worktree when project changes; restore from localStorage
-  useEffect(() => {
-    if (!activeProject) { setActiveWorktree(null); return }
-    setActiveWorktree(loadWorktree(activeProject))
-  }, [activeProject])
-
-  // Validate activeWorktree (an abspath) is still a registered worktree. Guard on a
-  // loaded list: `worktrees` is briefly [] while useProjectWorktrees refetches on a
-  // project switch, and clearing then would drop a valid restored selection. The
-  // git-sourced list always has >=1 entry (the primary) once loaded, so length>0
-  // distinguishes "loaded, selection gone" (clear) from "not loaded yet" (wait).
-  useEffect(() => {
-    if (!activeWorktree || worktrees.length === 0) return
-    if (!worktrees.some(w => w.id === activeWorktree)) {
-      setActiveWorktree(null)
-    }
-  }, [activeWorktree, worktrees])
-  /* eslint-enable react-hooks/set-state-in-effect */
-
-  // Persist worktree selection
-  useEffect(() => {
-    if (!activeProject) return
-    saveWorktree(activeProject, activeWorktree)
-  }, [activeProject, activeWorktree])
-
-  // Per-project session counts: { active, total }
-  const projectSessionCounts = useMemo(
-    () => allSessions ? computeProjectSessionCounts(allSessions) : {},
-    [allSessions],
-  )
+  const { worktrees, activeWorktree, setActiveWorktree } = useActiveWorktree(activeProject)
 
   const currentProjectPath = orderedProjects.find(p => p.name === activeProject)?.path ?? ''
 
@@ -334,10 +288,6 @@ function App() {
     setProjectName(name)
   }, [])
 
-  const handleWorktreeSelect = useCallback((id: string | null) => {
-    setActiveWorktree(id)
-  }, [])
-
   const handleAddProject = useCallback(() => {
     setShowAddDialog(true)
   }, [])
@@ -438,14 +388,14 @@ function App() {
             worktree={activeWorktree}
             worktrees={worktrees}
             activeWorktree={activeWorktree}
-            onWorktreeSelect={handleWorktreeSelect}
+            onWorktreeSelect={setActiveWorktree}
             projects={orderedProjects}
             activeProject={activeProject}
             badgesByProject={snapshot.badgesByProject}
             badgesBySession={snapshot.badgesBySession}
             readySessionKeys={readySessionKeys}
             attentionTaskIds={attentionTaskIds}
-            projectSessionCounts={projectSessionCounts}
+            projectSessionCounts={sessionCounts ?? NO_COUNTS}
             onProjectSelect={handleProjectChange}
             onProjectReorder={handleProjectReorder}
             onProjectRemove={handleRemoveProject}
