@@ -109,4 +109,4 @@ duplicating the helpers.
 
 ## Related
 
-- App-side overview: [`doc/main/app/backend/libs.md`](../app/backend/libs.md#path-resolvers-yacoclicorepaths)
+- App-side overview: [`doc/main/app/backend/libs.md`](../app/backend/libs.md#path-resolvers-yaco-clicorepaths)

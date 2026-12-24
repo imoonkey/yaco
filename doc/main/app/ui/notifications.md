@@ -356,7 +356,7 @@ Escape to dismiss.
 ## Voice read-back (TTS)
 
 Speaks the surfaced notification aloud when the app is foreground — the output
-half of voice (STT input is `useVoice`; -> See: [../frontend/hooks.md](../frontend/hooks.md#usevoicets-290-lines)).
+half of voice (STT input is `useVoice`; -> See: [../frontend/hooks.md](../frontend/hooks.md#usevoicets)).
 **Server-first neural** with a browser fallback: the notice is paraphrased into
 natural spoken text (Groq) and synthesized with a neural voice (edge-tts), played
 through a reused `<audio>`; the browser **Web Speech API** (`speechSynthesis`) is

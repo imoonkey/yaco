@@ -97,7 +97,7 @@ type GroupTab =
 
 - `FileStatus`, `FileState`, `GroupTab`, `TabsNode`, `FocusedPane`, `WorkspaceLayout`, `DEFAULT_LAYOUT`, `PersistedState` (`EditorView` survives only as the legacy migration-input descriptor)
 
-## useApi.ts (536 lines)
+## useApi.ts
 
 Generic data fetching layer. All hooks follow the same pattern: immediate fetch, SSE-triggered refresh, fallback polling interval. Exports `appendWorktree(url, worktree?)` helper that appends `?worktree=<abspath>` (url-encoded) to any API URL when a worktree is selected — the value is the worktree's absolute path, validated server-side against `git worktree list`. Used by all file/git hooks. `usePolling` catch block sets `loading=false` on error (retains previous `data`) — prevents stuck loading state after transient network failures (e.g., sleep/wake).
 
@@ -119,7 +119,7 @@ Most data hooks return `{ data, error, refresh }`.
 
 `useHistory` is on-demand only — not polled, not SSE-driven. Fetches when `refresh()` is called (first History tab open, after resume/close/rename). Returns `{ data, error, loading, refresh }`.
 
-## useProjectWorktrees.ts (~58 lines)
+## useProjectWorktrees.ts
 
 Enumerates every git-registered worktree of a project (primary + linked, incl. manual/external) from the worktrees API.
 
@@ -168,7 +168,7 @@ Standalone async functions (not hooks):
 - `fetchGitRefs(project)` — branches, tags, recent commits (with author)
 - `fetchGitCompare(project, base, compare, worktree?)` — file list between two refs
 
-## useSSE.ts (~110 lines)
+## useSSE.ts
 
 Shared EventSource singleton managing SSE connections and event dispatch.
 
@@ -185,7 +185,7 @@ Behavior:
 - Routes `ui-state:changed` and `chat` events to their listeners at once too; `refresh` events go to the callbacks of their channel, debounced
 - **Sleep/wake recovery**: module-level `visibilitychange` listener forces `closeSource()` + `getSource()` when page becomes visible — kills zombie EventSource connections that survive sleep without firing `onerror`, then cascades refresh to all polling hooks via the `open` handler
 
-## useAttention.ts (~516 lines)
+## useAttention.ts
 
 Hidden-tab-safe Facet B consumer — the single client entry point for the bell,
 badges, and interrupts. Mirrors the server `AttentionSnapshot` shape (does not
@@ -203,7 +203,7 @@ Behavior:
 
 Replaces the deleted `useNotifications` (inbox + per-tab dedup + on-mount permission) and `useSessionUnreadState` (capped unread counts + visibility auto-advance). The ack watermark store moved server-side as the REVIEW ack. The multi-instance workspace still reports an active-viewing target (the focused terminal's session + whether that terminal is on screen) via `WorkspaceProvider`'s visibility report, which `App.tsx` feeds into this guard — see [app-shell.md](../ui/app-shell.md).
 
-## useVoice.ts (~510 lines)
+## useVoice.ts
 
 Orchestrates the single-take voice-input flow on top of four pieces:
 `voiceCapture.ts` (native `MediaRecorder` capture → one whole-take fallback
@@ -320,7 +320,7 @@ delay (never a stale cross-file frame); both leave the live value untouched.
   preview re-parses + re-lays-out the whole document, so it must not run mid-keystroke on
   a large file — it refreshes when typing pauses. -> See: [editor-and-preview.md](../ui/workspace/editor-and-preview.md#draft-as-single-source-of-truth).
 
-## useIsMobile.ts (39 lines)
+## useIsMobile.ts
 
 Device and viewport detection hooks.
 

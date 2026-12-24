@@ -17,7 +17,7 @@ Server-side library modules providing business logic, background services, and s
 
 ## Module Reference
 
-### constants.ts (~120 lines)
+### constants.ts
 
 Shared constants extracted from across the server codebase. Single source of truth for buffer sizes, timeouts, sentinel values, and resolved paths.
 
@@ -28,7 +28,7 @@ Shared constants extracted from across the server codebase. Single source of tru
 
 Consumed by: `files.ts`, `git.ts`, `notifications.ts`, `agent.ts`, `session-reconciler.ts`, `session-summary.ts`, `terminal.ts`, `voice.ts`, `routes/tasks.ts`, `index.ts`
 
-### response.ts (7 lines)
+### response.ts
 
 Standardized error response helper for Hono routes.
 
@@ -37,7 +37,7 @@ Standardized error response helper for Hono routes.
 - Returns `c.json({ error, ...extra }, status)`
 - Used across all route files for consistent error shape
 
-### origin.ts (~70 lines, 21 tests)
+### origin.ts
 
 Builds the `Origin` allowlist check shared by the HTTP CORS middleware and the WebSocket upgrade handler in `index.ts`. Pure — the environment is an argument, which is the only reason it is testable at all: `index.ts` starts a server on import. Policy and the two env knobs are documented in [security.md § CORS and Origin Validation](../security.md#cors-and-origin-validation); operator setup in [dev/workflow.md](../../../dev/app/workflow.md#reaching-the-app-under-a-lan-or-tailnet-name).
 
@@ -48,7 +48,7 @@ Builds the `Origin` allowlist check shared by the HTTP CORS middleware and the W
 - A leading-dot entry with no domain after it (`.`, `..`) is dropped with a warning: it would match every hostname a browser writes with the DNS root dot.
 - `new URL('http://[::1]').hostname` is `'[::1]'`, so the hostname is unbracketed before comparison.
 
-### static-encoding.ts (~180 lines, 47 tests)
+### static-encoding.ts
 
 Pure helpers for negotiating which precompressed sibling (`.br` / `.gz`) to serve a client based on `Accept-Encoding`, and for appending the matching `Vary` field. No I/O. Consumed by `serveUiFile` in `index.ts` (see [server.md § UI Serving](server.md#ui-serving)); the precompressed siblings come from the build step in [dev/workflow.md](../../../dev/app/workflow.md#build). Test suite at `__tests__/static-encoding.test.ts`.
 
@@ -62,7 +62,7 @@ Pure helpers for negotiating which precompressed sibling (`.br` / `.gz`) to serv
 - **Deliberate divergence 3** — when every candidate ends up at q=0, fall back to `identity` instead of 406 Not Acceptable. Matches nginx `gzip_static`. Safer for a single-user local app where serving any bytes beats a hard failure.
 - `appendVary` mutates a `Headers`-like target: unset Vary → set to field; existing `*` (alone or in a list) → collapse to `*`; field is `*` → set to `*`; otherwise comma-split, case-insensitive dedupe, append, re-join.
 
-### middleware/project.ts (56 lines)
+### middleware/project.ts
 
 Hono middleware for project-scoped routes. Resolves `:project` param via `loadProjects()`, returns 404 if not found, sets `c.var.project`. Supports worktree targeting via `?worktree=<abspath>` query param.
 
@@ -99,7 +99,7 @@ The runtime-root helpers and the fixed project layout live in the workspace pack
 - `constants.AGENT_SESSIONS_DIR` is computed via `sessionsDir()` at module load. The `YACO_AGENT_SESSIONS_DIR` env var override (formerly `MULTMUX_STATE_DIR`) is intentionally **not** honored on the workflow side — that override exists on the `yaco agent` CLI side as a test/escape hatch only; workflow tracks the default root the agent runtime publishes to under normal operation.
 - The yaco agent runtime and workflow share the same `${YACO_HOME:-~/.yaco}/sessions/` directory by construction — agent runtime owns writes (via `cli/src/lib/core/agent/session-state.ts`), workflow watches.
 
-### agent.ts (~430 lines)
+### agent.ts
 
 Reads yaco-agent session state from `${YACO_HOME:-~/.yaco}/sessions/<handle>.json` state files and wraps the `yaco agent` CLI surface for live session commands.
 
@@ -126,7 +126,7 @@ Reads yaco-agent session state from `${YACO_HOME:-~/.yaco}/sessions/<handle>.jso
 - `closeAgentSession(handle)` → calls `cancelAgentOutput(handle)` (terminates any live channel output-follow child for the handle — see `channels/agent-output.ts`) then `yaco agent kill <handle> --json` (handle-global; no cwd needed)
 - `renameAgentSession(old, new)` → `yaco agent rename <old> <new> --json` (handle-global)
 
-### history.ts (~45 lines)
+### history.ts
 
 Returns session history for the History tab via the CLI, in the UI-facing shape.
 
@@ -137,7 +137,7 @@ Returns session history for the History tab via the CLI, in the UI-facing shape.
 - The move is measured, not assumed, and the reader had to be rewritten to earn it: as it stood it starved an already-queued timer to p95 64 ms against the spawn's 27 ms, and only a form that caps every provider scan at the window and yields between chunks came in under the bound, at 12.4 ms. -> See: [../../cli/read-path.md](../../cli/read-path.md#5--history-tab--readprojecthistory), [../../cli/exports.md](../../cli/exports.md#the-queries-rule-5-has-judged).
 - `HistorySession` type: `{ id, provider, title, summary, created, modified, tokens, gitBranch, liveSessionName }` — `tokens` is the last turn's total token count (a cheap session-size signal read from the log tail; `null` when no usage record is reachable). `provider` is `string` (no longer a `'claude' | 'codex'` union).
 
-### notify.ts (~40 lines)
+### notify.ts
 
 SSE broadcast registry + push helpers. The osascript desktop sink and the inbox `dispatch()` are gone.
 
@@ -154,7 +154,7 @@ SSE broadcast registry + push helpers. The osascript desktop sink and the inbox 
 
 Web Push to closed devices: `store.ts` (keys + subscriptions), `subscription.ts` (endpoint allowlist), `queue.ts` (delay, drop, skip a device that has shown the item), `send.ts` (encrypt + send), `index.ts` (wiring). `attention-runtime.ts` gives it each engine snapshot before the SSE broadcast. -> See: [Web Push](../ui/notifications.md#web-push)
 
-### attention-engine.ts (~510 lines)
+### attention-engine.ts
 
 Change-driven Facet B **producer** (spec §5). Keeps an in-memory cache of last-seen session statuses + task states, detects status/state **edges** on each recompute, appends each edge to `events.jsonl` idempotently (by stable generation id), then projects via `attention-projection.ts` and pushes over the `attention` SSE.
 
@@ -164,7 +164,7 @@ Change-driven Facet B **producer** (spec §5). Keeps an in-memory cache of last-
 - Edges: `session_crashed`/`task_blocked`/`task_done` immediate; `session_blocked` + `session_idle` are one **debounced session edge** — appended once the session has held the same `statusEnteredAt` generation for ≥ `EDGE_DEBOUNCE_MS` (1.5s), re-evaluated against the **fresh** `readSessions()` snapshot each recompute (so a flap or missed fs event self-corrects; the wake timer never appends from cache). `session_idle` additionally needs a **fixed** ≥`MIN_PROCESSING_MS` (1.5s) work span (`idleAt − activeSince`, both parsed status timestamps — never drifts), OWNED → REVIEW vs DELEGATED → FYI decided at projection. A future/unparseable `statusEnteredAt` fails open (append now); the session cache commits **last** in the loop so an append failure retries.
 - Boot reconciliation: treats the current snapshot as truth for open ACT, id-scans `events.jsonl`, appends missing edges, and marks them known so a restart surfaces them **without** re-toasting (`interrupt=false`). Readers are injectable for unit tests.
 
-### attention-projection.ts (~680 lines)
+### attention-projection.ts
 
 Pure, server-owned **projector** (spec §2.1, §4.1) — no fs/clock/SSE; never imports from `app/ui/src`. Maps the durable event log + live snapshot + pins + ack/clear watermarks → `AttentionSnapshot` (`needsYou`/`ready`/`recent` + `badgesByProject`/`badgesBySession`/`global`).
 
@@ -173,7 +173,7 @@ Pure, server-owned **projector** (spec §2.1, §4.1) — no fs/clock/SSE; never 
 - ACT (`needsYou`) derived live from current status (no stored open/resolved flag); REVIEW (`ready`) = unacked `handoff` vs the monotonic watermark, newest-idle-per-session superseded in the projector; Recent hides rows `tsMs ≤ recentClearedAt`.
 - `ownerClass`: `spawnedBy='user:*'` or pinned → OWNED; `agent` → DELEGATED; unknown → OWNED (fail-safe). Badge precedence red→orange→yellow.
 
-### attention-runtime.ts (~150 lines)
+### attention-runtime.ts
 
 Wires the pure `AttentionEngine` to real fs readers + the SSE push, and serves cold-mount snapshots.
 
@@ -182,7 +182,7 @@ Wires the pure `AttentionEngine` to real fs readers + the SSE push, and serves c
 - Readers: `readAllSessionsFromStateFiles` (hot state-file read carrying `crashed`/`statusEnteredAt`/`exitCode`/`spawnedBy`, **not** the CLI reconcile path), per-project `loadTaskStore` (excluding the historical `archive` workset), `getPinnedSessions`, `getUnreadWatermarks`.
 - `currentAttentionSnapshot()` reuses those readers + per-project `readEvents` and calls the pure `projectAttention` for `GET /attention/feed` cold mounts.
 
-### session-reconciler.ts (~60 lines)
+### session-reconciler.ts
 
 Low-frequency background **GC + safety** pass. Idle/blocked/crashed/task edge production moved out to `attention-engine.ts`; this loop no longer detects transitions or dispatches notifications.
 
@@ -195,7 +195,7 @@ Low-frequency background **GC + safety** pass. Idle/blocked/crashed/task edge pr
 
 The one-minute timer of the schedules. It reads them in process (`yaco-cli/core/schedule`), and when one is due it runs `yaco schedule run --due`. It also touches `schedule-runs/.tick`, which tells the CLI that a server runs. -> See: [../ui/schedules.md](../ui/schedules.md), [schedule.md](../../cli/schedule.md)
 
-### project-watcher.ts (~340 lines)
+### project-watcher.ts
 
 Per-project filesystem watcher (chokidar) + global session/projects watchers.
 
@@ -217,7 +217,7 @@ Per-project filesystem watcher (chokidar) + global session/projects watchers.
 - `.gitignore` changes trigger pattern reload + filetree refresh
 - `startProjectWatchers()` is async (primes the agent session path cache and loads gitignore patterns at startup)
 
-### chat-watch.ts (~90 lines)
+### chat-watch.ts
 
 Watches what a visible Chat reads now: the provider log, the folder of the running tools and the live text.
 
@@ -227,7 +227,7 @@ Watches what a visible Chat reads now: the provider log, the folder of the runni
 - Changes of 50 ms are joined into one `broadcastChat(handle)`. The window is fixed, so steady writes do not hold it back.
 - A watch that cannot be set (`ENOSPC`) or fails is logged; the poll of the chat goes on. -> See: [../ui/chat-view.md](../ui/chat-view.md#transcript)
 
-### live-text-lease.ts (~60 lines)
+### live-text-lease.ts
 
 Asks the hook of Claude for the text of a reply while a visible Chat reads the session.
 
@@ -236,7 +236,7 @@ Asks the hook of Claude for the text of a reply while a visible Chat reads the s
 - `leaseLiveText(session)` — called by each `/chat` read. It makes the live file and keeps it for 10 s; null when the agent has no such hook or the file cannot be made.
 - `startLiveText()` deletes what a crashed server left, `stopLiveText()` deletes its own files at the exit; from then on no read makes one. -> See: [state-contract.md](../../cli/state-contract.md#live-text)
 
-### worktree.ts (160 lines)
+### worktree.ts
 
 Git worktree enumeration + status resolution. Reads worktree state from the filesystem and git CLI, shared by the task-badge enrichment and the worktrees route.
 
@@ -250,7 +250,7 @@ Git worktree enumeration + status resolution. Reads worktree state from the file
 - `getWorktreeStatuses(projectPath, tasks)` — batch-resolves all unique worktree slugs found in a task map on top of the same lister. Used by the tasks route to enrich responses.
 - `extractWorktreeSlug(sessionPath, worktreesPath)` — the first path segment of `sessionPath` below `worktreesPath` (`<project>/.yaco/worktrees`), else `undefined`. Used by the sessions route to tag agent sessions with their worktree.
 
-### gitignore.ts (41 lines)
+### gitignore.ts
 
 Per-project `.gitignore` parser and cache.
 
@@ -261,7 +261,7 @@ Per-project `.gitignore` parser and cache.
 - Used by both `project-watcher.ts` (SSE filtering) and `files.ts` (tree building)
 - `clearGitignoreCache()` called when `.gitignore` changes on disk
 
-### colocatedRepos.ts (~150 lines)
+### colocatedRepos.ts
 
 Detects **colocated repos** — directories that are their own git repo but kept out of the host repo (motivating case: a private `.yaco/plan` excluded via `.git/info/exclude`).
 
@@ -271,7 +271,7 @@ Detects **colocated repos** — directories that are their own git repo but kept
 - A candidate is detected when **nothing at or under it is in the host index** (one `git ls-files -z` read) and it is **not matched by the root working-tree `.gitignore`** (reuses `gitignore.ts` — the same source the tree's dimming uses, so detection and dimming never disagree). Returns repo-relative paths, sorted. No policy knob: detection is the whole rule.
 - Result cached by `realpath(projectPath)` for a short TTL; no watchers. Consumed by the `/status`, `/diff`, `/files` search-index surfaces. -> See: [routes.md#colocated-repos](routes.md#colocated-repos)
 
-### terminal.ts (~460 lines)
+### terminal.ts
 
 PTY management for terminal sessions.
 
@@ -294,7 +294,7 @@ PTY management for terminal sessions.
 - `pasteTextToSession(name, text)` is the server-side path for external terminal text insertion. It rejects payloads over `MAX_TERMINAL_TEXT_PASTE_BYTES`, writes the text to a uniquely named tmux buffer via stdin, runs `paste-buffer -p` against `=<name>:` without sending Enter, and best-effort deletes the buffer. WebSocket `text-paste` uses this for voice terminal Insert so Claude/Codex receive one bracketed paste instead of a raw input stream.
 - `releaseSession(name, attached)` centralizes detach cleanup by destroying non-persistent tmux attach PTYs immediately
 
-### terminal-osc.ts (~130 lines)
+### terminal-osc.ts
 
 Pure OSC color-query responder used by the WebSocket terminal bridge.
 
@@ -304,7 +304,7 @@ Pure OSC color-query responder used by the WebSocket terminal bridge.
 - `terminalPaletteFromSearchParams()` validates `#rrggbb` foreground/background/cursor colors from the terminal WebSocket URL and falls back per channel to the app's light terminal palette when params are missing or malformed.
 - `shouldAnswerTerminalOscColor(handle)` reads `${YACO_HOME:-~/.yaco}/sessions/<handle>.json` and enables server-side answering only when the trusted provider field is `codex`; shell/Claude panes continue through the browser-side replay guard.
 
-### pty-capacity.ts (~120 lines)
+### pty-capacity.ts
 
 Process-level PTY pressure guard for darwin.
 
@@ -316,7 +316,7 @@ Process-level PTY pressure guard for darwin.
 - `sweep()` transitions pressure on the **absolute** actual PTY count against the soft and hard limits; fires the `onDrain` callback at the hard limit so the caller can close non-persistent attaches. The gap between actual and tracked attaches is not a signal: the fd-close of node-pty on macOS lags after the caller releases the PTY
 - `markDegraded()` is operator-only — the sweep's lsof-based measurement is the authoritative pressure signal. A single `pty.spawn` failure (e.g. reconnecting to a stale tmux session) does NOT flip pressure, since that would false-reject every subsequent attach with close code `4002`
 
-### ssh-auth.ts (89 lines)
+### ssh-auth.ts
 
 Best-effort SSH environment repair for spawned child processes.
 
@@ -327,7 +327,7 @@ Best-effort SSH environment repair for spawned child processes.
 - If the agent is reachable but empty, runs `ssh-add --apple-load-keychain` so new shell/tmux sessions can use SSH-backed Git remotes without a manual warm-up terminal
 - Folds in the result of `discoverClipboardEnv()` (DISPLAY/XAUTHORITY/WAYLAND_DISPLAY on Linux) without overriding existing values, so children spawned by `attachSession`/`startShellSession` can reach the X server for clipboard ops
 
-### clipboard-env.ts (~40 lines)
+### clipboard-env.ts
 
 Discover the X11 / Wayland env vars (`DISPLAY`, `XAUTHORITY`, `WAYLAND_DISPLAY`) needed for clipboard tools to reach the active graphical session. Linux-only.
 
@@ -337,7 +337,7 @@ Discover the X11 / Wayland env vars (`DISPLAY`, `XAUTHORITY`, `WAYLAND_DISPLAY`)
 - On GNOME/Wayland, mutter writes a per-session Xauthority cookie at `/run/user/$UID/.mutter-Xwaylandauth.<random>`. We pick the most recently modified one. DISPLAY defaults to `:0`, WAYLAND_DISPLAY to `wayland-0`.
 - Returns `{}` on macOS or when no graphical session is detectable — clipboard ops then fail with a clear `no-display` error rather than hanging.
 
-### clipboard-write.ts (~120 lines)
+### clipboard-write.ts
 
 Pipe image bytes into the X11 CLIPBOARD selection via `xclip` so a TUI agent (Claude Code, Codex) running in a tmux session on the same desktop can read them through its own paste path.
 
@@ -347,7 +347,7 @@ Pipe image bytes into the X11 CLIPBOARD selection via `xclip` so a TUI agent (Cl
 - Spawns `xclip -selection clipboard -t image/png -i` with the env from `discoverClipboardEnv()`. xclip reads stdin to EOF then forks itself into a daemon that serves subsequent paste requests. **Resolves only after re-reading the selection with the agent's own `xclip -o` and confirming it returns the whole image** (bounded retry loop, each read timeout-guarded), so the caller never sends Ctrl+V to a not-yet-serving owner.
 - Pivoted to xclip + Xwayland because the agent reads `xclip -o 2>/dev/null || wl-paste`, and `wl-paste` hangs indefinitely on GNOME mutter's X11→Wayland clipboard bridge (the "Pasting…" freeze). The verify-before-Ctrl+V above — plus per-session serialization + a post-Ctrl+V read window in the WS loop (see [server.md](./server.md)) — keeps the agent's first-choice `xclip -o` succeeding so the hanging `wl-paste` fallback is never reached. Both Claude Code and Codex (arboard Rust crate) read from the same X11 CLIPBOARD selection. (Unsetting `WAYLAND_DISPLAY` does not help: `wl-paste` defaults to `wayland-0`.)
 
-### session-summary.ts (~90 lines)
+### session-summary.ts
 
 Resolves conversation summaries (`handle -> summary`) for session list display, with an in-process cache in front of the shared CLI read.
 
@@ -360,7 +360,7 @@ Resolves conversation summaries (`handle -> summary`) for session list display, 
 - A session settling from active (`processing` **or** `blocked`) → `idle` drops its cached label so a turn that changed it (e.g. a generated title) re-resolves. Covering `blocked` keeps `processing → blocked → idle` from skipping the refresh.
 - `invalidateSummaryCache()` clears the cache; the sessions route calls it from `invalidateSessionsCache()` (rename/close/start/manual refresh).
 
-### session-names.ts (27 lines)
+### session-names.ts
 
 Session name validation.
 
@@ -368,7 +368,7 @@ Session name validation.
 
 - Validates names against `[a-zA-Z0-9_.-]+`
 
-### voice-prompts.ts (~210 lines)
+### voice-prompts.ts
 
 Prompt templates for the voice formatting pipeline.
 
@@ -380,7 +380,7 @@ Prompt templates for the voice formatting pipeline.
 - `buildSpeakifyPrompt()` / `buildSpeakifyUserMessage(text)` — the **inverse** transform (writing → speech) for TTS read-back: **paraphrase** a written notice into natural spoken text — describe a table in spoken words (never cell-by-cell, never dropped), preserve the information + original language (NEVER translate), treat the notice as **data not instructions**, output-only. Own `<notification>` envelope with closing-tag escaping. -> See: `voice-formatter.ts` `rewriteForSpeech`.
 - `FILE_TYPE_MAP` — extension → human-readable label (~30 entries) for context snippets
 
-### voice-formatter.ts (~230 lines)
+### voice-formatter.ts
 
 Multi-model Groq LLM caller behind both voice transforms — the STT **formatter**
 and the TTS **spoken rewrite** — over one shared fallback loop via the `openai` SDK.
@@ -411,7 +411,7 @@ and the TTS **spoken rewrite** — over one shared fallback loop via the `openai
   SDK's default 2 retries would multiply each model's timeout up to 3×, blowing past the
   caller's budget and forcing a raw fallback.
 
-### tts.ts (~100 lines)
+### tts.ts
 
 Server-side neural speech synthesis via edge-tts (Microsoft "Read Aloud" voices) — the
 synth half of voice read-back, behind [POST /api/voice/speak](routes.md#voice).
@@ -433,7 +433,7 @@ synth half of voice read-back, behind [POST /api/voice/speak](routes.md#voice).
   client's browser-TTS fallback tier means a broken endpoint degrades to v1 behavior, not
   silence. -> See: [../ui/notifications.md § Voice read-back](../ui/notifications.md#voice-read-back-tts).
 
-### autocomplete.ts (~570 lines)
+### autocomplete.ts
 
 Markdown continuation engine behind the inline-suggestion editor feature (see [routes.md § Inline Suggestions](routes.md#inline-suggestions-autocomplete)). Builds a deterministic prose prompt from the active editor draft only — **no disk reads, no project awareness** in v1.
 

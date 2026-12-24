@@ -19,7 +19,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 - The skills, commands and tokens of a provider (see [../../cli/providers.md](../../cli/providers.md#composer))
 - The log parser and its record tables (see [../../cli/providers.md](../../cli/providers.md#chat-transcript))
 - The routes (see [../backend/routes.md](../backend/routes.md))
-- Audio capture, transcription and the compose tray (see [../frontend/hooks.md](../frontend/hooks.md#usevoicets-510-lines))
+- Audio capture, transcription and the compose tray (see [../frontend/hooks.md](../frontend/hooks.md#usevoicets))
 - The terminal view (see [workspace/sessions-and-terminal.md](workspace/sessions-and-terminal.md))
 
 ## Related Code

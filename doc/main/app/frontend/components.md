@@ -162,19 +162,19 @@ chips and `TaskDetailPanel`.
 
 **Supporting modules (non-component):**
 - `workspace/markdown.ts` — escapeHtml, renderMarkdown, resolveRelativePath, code highlighting, heading slugification, plus `loadMermaid()` lazy-loader (memoized dynamic import + first-use `initialize`)
-- `workspace/useResize.ts` (35 lines) — drag-to-resize hook, accepts `number | (() => number)` for dynamic max
-- `hooks/useWorkspaceState.ts` (161 lines) — composition root wiring useLayoutState + useFileState + usePersistence
-- `hooks/fileStateMachine.ts` (100 lines) — explicit file state transitions (clean→dirty→saving→clean, clean→conflict) via `fileTransition(state, event)` pure function
+- `workspace/useResize.ts` — drag-to-resize hook, accepts `number | (() => number)` for dynamic max
+- `hooks/useWorkspaceState.ts` — composition root wiring useLayoutState + useFileState + usePersistence
+- `hooks/fileStateMachine.ts` — explicit file state transitions (clean→dirty→saving→clean, clean→conflict) via `fileTransition(state, event)` pure function
 - `lib/theme.ts` — `getTheme()`, `setTheme()`, `toggleTheme()` for dark/light mode switching via `data-theme` attribute + localStorage
 - `lib/editorTheme.ts` — CodeMirror `EditorView.theme()` + `HighlightStyle` using CSS vars
 - `lib/formatTime.ts` — `formatRelativeTime()` for relative timestamps in History tab
-- `lib/diffGutter.ts` (400 lines) — CodeMirror diff gutter extension, inline hunk popup with word highlights, badges, nav, Show more
-- `lib/parseDiff.ts` (162 lines) — unified diff parser → `ParsedFileDiff` with canonical `DiffRow[]` per hunk (wraps `parse-diff` + `wordDiff.ts`). Skips word-level diffing for diffs >500 changed lines.
-- `lib/wordDiff.ts` (124 lines) — word-level diff via `diff` package (`computeWordDiff`, `pairChanges`), exports `DiffRow`/`DiffSegment` types. `pairChanges` accepts `skipWordDiff` flag.
+- `lib/diffGutter.ts` — CodeMirror diff gutter extension, inline hunk popup with word highlights, badges, nav, Show more
+- `lib/parseDiff.ts` — unified diff parser → `ParsedFileDiff` with canonical `DiffRow[]` per hunk (wraps `parse-diff` + `wordDiff.ts`). Skips word-level diffing for diffs >500 changed lines.
+- `lib/wordDiff.ts` — word-level diff via `diff` package (`computeWordDiff`, `pairChanges`), exports `DiffRow`/`DiffSegment` types. `pairChanges` accepts `skipWordDiff` flag.
 
 ## App
 
-**File**: `ui/src/App.tsx` (499 lines)
+**File**: `ui/src/App.tsx`
 
 Single-workspace shell. Manages project selection, the attention feed, and browser notifications. Renders one `<Workspace>` keyed by active project.
 
@@ -247,7 +247,7 @@ Multi-pane workspace with file explorer, code editor, terminal, and git integrat
 
 ## FileExplorer
 
-**File**: `ui/src/components/FileExplorer.tsx` (480 lines)
+**File**: `ui/src/components/FileExplorer.tsx`
 
 Virtualized file tree using react-arborist. Wrapped in `React.memo` to prevent re-renders from parent state changes during typing (props are stable between SSE events).
 
@@ -264,7 +264,7 @@ Virtualized file tree using react-arborist. Wrapped in `React.memo` to prevent r
 
 ## Editor
 
-**File**: `ui/src/components/Editor.tsx` (260 lines)
+**File**: `ui/src/components/Editor.tsx`
 
 CodeMirror 6 wrapper with Solarized Light theme and git diff gutter.
 
@@ -321,7 +321,7 @@ Touch-only key bar for terminal special keys missing from virtual keyboards.
 
 ## Supporting Components
 
-### DialogShell (~165 lines)
+### DialogShell
 
 **File**: `ui/src/components/DialogShell.tsx`
 
@@ -354,8 +354,8 @@ Self-contained bell icon with the global attention badge and a panel dropdown (N
 
 -> See: [../ui/notifications.md](../ui/notifications.md) for full notification pipeline docs
 
-### PaneSwitch (35 lines)
+### PaneSwitch
 Reusable horizontal tab switcher for mobile views. Used by `MobilePanelProjection`.
 
-### ProviderIcon (18 lines)
+### ProviderIcon
 Session provider icon: SVG terminal icon for shell, static assets for Claude/Codex.
