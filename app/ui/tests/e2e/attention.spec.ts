@@ -226,5 +226,10 @@ test.describe('Attention surfaces', () => {
     // is the SessionItem container that holds the handle text.
     const ownedRow = page.locator('div').filter({ hasText: owned }).filter({ has: chips }).first()
     await expect(ownedRow).toBeVisible()
+
+    // An ack from another device clears it here, without a reload.
+    const ack = await request.post('/api/attention/ack', { data: { scope: 'session', project: project.name, key: owned } })
+    expect(ack.status()).toBe(204)
+    await expect(chips).toHaveCount(0)
   })
 })
