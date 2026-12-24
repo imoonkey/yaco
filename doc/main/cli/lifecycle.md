@@ -292,7 +292,7 @@ separate per-path mechanism with no foreign-content notion and stays
 A start can stop at a screen that yaco does not know: a sign-in, a theme, an update
 notice. yaco presses no key there (`startup-screen.ts`). After 60 s a `starting`
 session becomes `blocked` with **no** `blockReason`, and `notice` is the text of the
-screen, if two looks 300 ms apart show text and none of these:
+screen without text fields, addresses and what can be a key, if two looks 300 ms apart show text and none of these:
 
 - an open input box, or an idle prompt
 - a busy indicator
@@ -303,10 +303,12 @@ Codex by an agent 99.5% took less than 57 s to the hook of the first prompt.
 
 - The resolver derives this state, and `reconcileSession` writes it. Thus the bell and
   the push show it ("Needs you", with the text) at the next pass of the app server:
-  8 s while a session starts or works.
+  8 s while a session starts, works or is at such a screen.
 - `start --wait`, `send --wait` and `wait` look each 2 s. They write the block and end
   with `CONFLICT` and the text. `start --wait` ends with `CONFLICT` also at `blocked(trust)`.
-- `send` refuses with the text at once, also before the 60 s.
+- `send` refuses with the text after its usual 1.5 s look, also before the 60 s.
+- Limit: a menu whose selected row has `›` and no number (the resume picker of Codex)
+  reads as an idle prompt, so it is not reported.
 - The block ends with the first hook, or when two looks show an open input box.
 
 ### `codexHooksAllYacoOwned` — fail-closed security predicate

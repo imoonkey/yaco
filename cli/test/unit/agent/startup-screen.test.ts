@@ -10,14 +10,15 @@ import { runStart } from "../../../src/commands/agent/index.ts";
 import { sendExclusive } from "../../../src/commands/agent/send.ts";
 import { reconcileSession, resolveSession } from "../../../src/commands/agent/status.ts";
 import { applyHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
+import { screenText } from "../../../src/lib/core/agent/startup-screen.ts";
 import { readState, statePath, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 
-const m = vi.hoisted(() => ({ screens: [] as string[], keys: [] as string[] }));
+const m = vi.hoisted(() => ({ onSleep: () => {}, screens: [] as string[], keys: [] as string[] }));
 vi.mock("../../../src/lib/core/sleep.ts", () => {
   const now = Date.now.bind(Date);
   let slept = 0;
   Date.now = () => now() + slept;
-  return { sleepSync: (ms: number) => { slept += ms; } };
+  return { sleepSync: (ms: number) => { slept += ms; m.onSleep(); } };
 });
 vi.mock("../../../src/commands/agent/start.ts", async (original) => ({
   ...(await original<typeof import("../../../src/commands/agent/start.ts")>()),
@@ -62,6 +63,7 @@ beforeEach(() => {
   for (const key of ["YACO_AGENT_SESSIONS_DIR", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]) delete process.env[key];
   Object.assign(process.env, { YACO_HOME: dir, HOME: join(dir, "home") });
   m.keys = [];
+  m.onSleep = () => {};
 });
 afterEach(() => {
   process.env = { ...ENV };
@@ -125,6 +127,19 @@ describe("the status", () => {
   });
 });
 
+describe("the text of a screen", () => {
+  it.each([
+    ["a field", "  API key\n  │ hunter2 │\n  Press enter to save", "hunter2"],
+    ["a key", "  API key sk-proj-SECRET1234567890", "SECRET"],
+    ["a short key", "  API key sk-abc", "abc"],
+    ["a token", "  Paste code here > aZ3kf9Qm2LxPq81TnVb7Rw", "aZ3kf9"],
+    ["an address", "  Open https://example.com/oauth?code=abc", "abc"],
+  ])("has no secret from %s", (_, shown, secret) => {
+    expect(screenText(shown)).not.toContain(secret);
+    expect(screenText(shown)).toMatch(/API key|Paste code|Open/);
+  });
+});
+
 describe("a send", () => {
   it.each(["starting", "blocked"] as const)("to a %s session presses nothing and says what the screen shows", async (status) => {
     m.screens = [API_KEY];
@@ -158,6 +173,20 @@ describe("a wait", () => {
     start(age);
     await expect(wait()).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(readState("worker")?.status).toBe("starting");
+  });
+
+  it("goes on when a hook comes between the two looks", async () => {
+    m.screens = [API_KEY];
+    start(90_000);
+    m.onSleep = () => { writeState({ ...readState("worker")!, status: "processing", statusEnteredAt: new Date().toISOString() }); };
+    await expect(wait()).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(readState("worker")?.status).toBe("processing");
+  });
+
+  it("goes on while the screen is empty after the answer", async () => {
+    m.screens = ["\n\n"];
+    start(90_000, { status: "blocked" });
+    await expect(wait()).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("after a start that waits for a trust review ends at once", async () => {

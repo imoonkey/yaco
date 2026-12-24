@@ -1,9 +1,13 @@
 import { loadProjects } from './projects'
-import { fetchAllSessionsFromCli } from './agent'
+import { fetchAllSessionsFromCli, type AgentSession } from './agent'
 import { emitRefresh } from './notify'
 
 const IDLE_RECONCILE_INTERVAL = 60_000
 const PROCESSING_RECONCILE_INTERVAL = 8_000
+
+/** Its status can change with no hook to tell. A block without a reason is a startup screen. */
+const isChanging = (s: AgentSession): boolean =>
+  s.status === 'processing' || s.status === 'starting' || (s.status === 'blocked' && !s.blockReason)
 
 let reconcileTimer: ReturnType<typeof setTimeout> | null = null
 let lastSessionSnapshot = ''
@@ -29,7 +33,7 @@ async function reconcile(): Promise<void> {
   try {
     const projects = await loadProjects()
     const allSessions = await fetchAllSessionsFromCli(projects)
-    if (allSessions.some(s => s.status === 'processing' || s.status === 'starting')) nextDelay = PROCESSING_RECONCILE_INTERVAL
+    if (allSessions.some(isChanging)) nextDelay = PROCESSING_RECONCILE_INTERVAL
 
     // Emit refresh only if the snapshot drifted (covers missed watcher events).
     const snapshot = JSON.stringify(allSessions)
