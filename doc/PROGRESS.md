@@ -1,3 +1,30 @@
+## 2026-12-24: Agent sessions can start at set times
+
+- The clock icon in the Projects panel opens one list for all projects. An entry has a name, project, agent, prompt and time (presets or a cron text). "Run now" starts it at once.
+- A one-minute timer in the server starts a normal session. A time that is missed while the server is down is lost, and a run is skipped while the last one still works. A finished session stays open.
+- -> See: [schedules.md](main/app/ui/schedules.md)
+
+## 2026-12-24: Go to your own prompts in a long chat
+
+- A line above the messages shows the prompt that the visible text answers, with buttons for the previous and the next one, and a list of all. Messages of agents are not in it.
+- Older prompts are read in large, bounded pages, so the server goes on with its other work. New output does not move the reader after a jump.
+
+## 2026-12-24: Messages between agents name their sender
+
+- `yaco agent send` from an agent marks the message, and Chat shows it as one row with the sender, apart from the messages of the user. Chat also shows the messages of the Claude `SendMessage` tool, which it dropped before.
+- **Fix:** a message of an agent could answer a question that waited for the user. Now only the session that started an agent can answer its dialog. For a session from before this change, only the user can.
+- Skills: a worker sends one report to its parent, and the parent does not poll. The message is the event, a file in the plan is the state.
+
+## 2026-12-24: Continue a session in Claude or Codex
+
+- The menu of a session row has "Continue in Claude" and "Continue in Codex". A new session starts in the same folder with the path of the old transcript, the last prompt and the last answer. The old session is only read.
+
+## 2026-12-24: Clean up merged worktrees
+
+- `yaco worktree cleanup --merged` shows delete or keep with the reason for each worktree, and `--yes` deletes. Each one in doubt is kept. `--base` names a milestone branch.
+- The worktree picker shows `merged` and the number of sessions at work.
+- `worktree-provision.sh` is cut from 331 to 105 lines: only the cases that can occur in this repo.
+
 ## 2026-12-24: A choice in the Chat pickers keeps the text behind the caret
 
 - **Fix:** a choice for `/` or `@` in the middle of a draft deleted all text up to the next space. In Chinese that is the rest of the sentence. Now it replaces only what was typed.
