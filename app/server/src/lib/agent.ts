@@ -29,62 +29,17 @@ import {
 /** Re-exported for project-watcher.ts, which filters by project subtree. */
 export { isPathDescendantOrEqual } from 'yaco-cli/core/agent'
 
-/** Why a session is `blocked` (waiting on the user). Present iff status is
- *  `blocked`; written together with status by the CLI projection. */
-export type BlockReason = 'permission' | 'question' | 'trust'
-export type IdleReason = 'interrupted'
-
-export interface AgentSession {
-  name: string
-  provider: string
-  status: 'starting' | 'idle' | 'processing' | 'blocked' | 'crashed'
-  /** Set iff status is `blocked`. Sanitized by the shared projection. */
-  blockReason?: BlockReason
-  /** Set iff status is `idle` due to a user interrupt. */
-  idleReason?: IdleReason
-  /** ISO time the current status was entered — the status-edge generation key. */
-  statusEnteredAt?: string
-  /** Agent process exit code. Present iff status is `crashed`. */
-  exitCode?: number
-  project: string
-  /** Absolute path of the owning project. Always set by the shared projection;
-   *  optional only so legacy in-test fixtures need not supply it. */
-  projectPath?: string
-  sessionPath: string
-  sessionId: string
-  pid: number
-  spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
-  parentSession?: string
-  /** What the agent asked while it goes on with its work. */
-  question?: { text: string; at: string }
-  /** Transient line-2 content for the current attention state (CLI-captured). */
-  notice?: string
-}
+/** A session row of the CLI. `projectPath` is always there; it is optional only for the
+ *  fixtures of the tests. */
+export type AgentSession = Omit<AgentSessionRow, 'projectPath'> & Partial<Pick<AgentSessionRow, 'projectPath'>>
 
 /** Raw shape of `<AGENT_SESSIONS_DIR>/<handle>.json` state files
  *  (`${YACO_HOME:-~/.yaco}/sessions/`, see constants.ts AGENT_SESSIONS_DIR).
  *  Written by the `yaco agent` runtime; read here. The `provider` field is
  *  trusted verbatim — YACO owns these files, so the app does not re-infer it. */
-export interface AgentSessionState {
+export type AgentSessionState = Omit<AgentSessionRow, 'name' | 'project' | 'projectPath' | 'question'> & {
   handle: string
-  provider: string
-  sessionPath: string
-  pid: number
-  sessionId: string
-  status: 'starting' | 'idle' | 'processing' | 'blocked' | 'crashed'
-  /** Set iff status is `blocked`. */
-  blockReason?: BlockReason
-  /** Set iff status is `idle` due to a user interrupt. */
-  idleReason?: IdleReason
-  /** ISO time the current status was entered — the status-edge generation key. */
-  statusEnteredAt?: string
-  /** Agent process exit code. Present iff status is `crashed`. */
-  exitCode?: number
   createdAt: string
-  spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
-  parentSession?: string
-  /** Transient line-2 content for the current attention state (CLI-captured). */
-  notice?: string
 }
 
 const VALID_STATUSES = new Set(['starting', 'idle', 'processing', 'blocked', 'crashed'])
@@ -227,12 +182,7 @@ export async function captureSession(handle: string, lines: number): Promise<str
     ['agent', 'capture', handle, '--lines', String(lines), '--strip-ansi', 'true', '--json'],
     YACO_AGENT_COMMAND_TIMEOUT_MS,
   )
-  if (data && typeof data === 'object' && typeof (data as { text?: unknown }).text === 'string') {
-    return (data as { text: string }).text
-  }
-  // Defensive: capture should always wrap in {text}; if it ever changes,
-  // surface whatever stringifies cleanly rather than silently dropping it.
-  return typeof data === 'string' ? data : JSON.stringify(data ?? '')
+  return (data as { text: string }).text
 }
 
 /** Forward arbitrary `yaco agent messages` flags in TEXT mode and return the
