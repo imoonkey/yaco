@@ -369,16 +369,16 @@ describe('getWorktreeStatuses', () => {
 // --- git spawn concurrency ---
 
 describe('git concurrency', () => {
-  it('never runs more than 4 git processes at once across many worktrees', async () => {
+  it('never runs git for more than 4 worktrees at once', async () => {
     const slugs = Array.from({ length: 12 }, (_, i) => `wt${i}`)
     existsSyncMock.mockReturnValue(true)
     let running = 0
     let peak = 0
     execFileMock.mockImplementation((_cmd: string, args: string[], _opts: unknown, cb: Function) => {
-      running++
+      if (args[0] === 'status') running++
       peak = Math.max(peak, running)
       setTimeout(() => {
-        running--
+        if (args[0] === 'status') running--
         if (args[0] === 'worktree') {
           cb(null, ['worktree /p', '', ...slugs.flatMap(s => [`worktree /p/.yaco/worktrees/${s}`, ''])].join('\n'), '')
         } else cb(null, '', '')
@@ -476,12 +476,26 @@ describe('worktreeStatuses', () => {
     expect(statusReads).toHaveLength(count)
   })
 
-  it('does not count the wait behind another repo', async () => {
-    const small = many('/small', 1)
-    void worktreeStatuses('/large', many('/large', 400))
-    await settle(worktreeStatuses('/small', small)) // answered at 10 s, read again at 30 s
-    await settle(worktreeStatuses('/small', small))
-    expect(statusReads.filter(cwd => cwd.startsWith('/small'))).toHaveLength(2)
+  it('does not count the wait for a slot', async () => {
+    const worktrees = many('/wait', 40) // 1 s, reused for 9 s
+    await settle(worktreeStatuses('/wait', worktrees))
+    await settle(worktreeStatuses('/wait', worktrees))
+    expect(statusReads).toHaveLength(80)
+  })
+
+  it('a slow batch of one repo holds neither the worktree lists nor the statuses of another', async () => {
+    const batch = worktreeStatuses('/busy', many('/busy', 400)) // 10 s
+    await vi.advanceTimersByTimeAsync(50)
+    const done: string[] = []
+    void listRegisteredWorktrees('/busy').then(() => done.push('own list'))
+    void listRegisteredWorktrees('/quiet').then(() => done.push('list'))
+    void worktreeStatuses('/quiet', many('/quiet', 3)).then(() => done.push('statuses'))
+    await vi.advanceTimersByTimeAsync(SPAWN_MS)
+    expect(done).toEqual(['own list', 'list'])
+    await vi.advanceTimersByTimeAsync(5 * SPAWN_MS)
+    expect(done).toContain('statuses')
+    await settle(batch)
+    expect(statusReads).toHaveLength(403)
   })
 
   it('reads a worktree again some seconds after one failure', async () => {

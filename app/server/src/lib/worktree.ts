@@ -24,16 +24,8 @@ export interface AheadBehind {
   behind: number
 }
 
-// Each spawn blocks the event loop while the kernel copies this large process,
-// so a fan-out over many worktrees must not start every git call at once.
-const GIT_CONCURRENCY = 4
-let gitRunning = 0
-const gitWaiting: Array<() => void> = []
-
-/** `onRun` gets the run time of git, without the wait for a slot. */
+/** `onRun` gets the run time of git. */
 async function git(cwd: string, args: string[], onRun?: (ms: number) => void): Promise<string> {
-  if (gitRunning < GIT_CONCURRENCY) gitRunning++
-  else await new Promise<void>(resolve => gitWaiting.push(resolve)) // slot handed over by the finisher
   const start = Date.now()
   try {
     return await new Promise((resolve, reject) => {
@@ -44,9 +36,37 @@ async function git(cwd: string, args: string[], onRun?: (ms: number) => void): P
     })
   } finally {
     onRun?.(Date.now() - start)
-    const next = gitWaiting.shift()
-    if (next) next()
-    else gitRunning--
+  }
+}
+
+// Each spawn blocks the event loop while the kernel copies this large process,
+// so a fan-out over many worktrees must not start every git call at once.
+const GIT_CONCURRENCY = 4
+let gitRunning = 0
+/** Waiting calls of each repo. The repos take turns, the first one is next. */
+const gitWaiting = new Map<string, Array<() => void>>()
+
+/** `git` for a call that is made for each worktree of `repo`: it waits for a slot. */
+async function queuedGit(repo: string, cwd: string, args: string[], onRun?: (ms: number) => void): Promise<string> {
+  if (gitRunning < GIT_CONCURRENCY) gitRunning++
+  else {
+    await new Promise<void>(resolve => { // slot handed over by the finisher
+      const calls = gitWaiting.get(repo)
+      if (calls) calls.push(resolve)
+      else gitWaiting.set(repo, [resolve])
+    })
+  }
+  try {
+    return await git(cwd, args, onRun)
+  } finally {
+    const [next] = gitWaiting
+    if (next) {
+      const [nextRepo, calls] = next
+      gitWaiting.delete(nextRepo)
+      const start = calls.shift()!
+      if (calls.length > 0) gitWaiting.set(nextRepo, calls)
+      start()
+    } else gitRunning--
   }
 }
 
@@ -134,8 +154,8 @@ async function branchAheadBehind(primaryRoot: string): Promise<Map<string, Ahead
 }
 
 /** Whether a worktree has changes, or null when git fails. */
-function readDirty(absPath: string, onRun?: (ms: number) => void): Promise<boolean | null> {
-  return git(absPath, ['status', '--porcelain'], onRun)
+function readDirty(repo: string, absPath: string, onRun?: (ms: number) => void): Promise<boolean | null> {
+  return queuedGit(repo, absPath, ['status', '--porcelain'], onRun)
     .then(out => out.trim().length > 0)
     .catch(() => null)
 }
@@ -154,9 +174,9 @@ const DIRTY_REUSE_FACTOR = 9
 /** From the end of the batch. */
 const DIRTY_MAX_AGE_MS = 60_000
 
-/** Dirty flags of `paths`, in order. A worktree that git cannot read is clean here, and
+/** Dirty flags of the worktrees `paths` of `repo`, in order. A worktree that git cannot read is clean here, and
  *  is reused like the others: many reads that time out must not start again each time. */
-async function dirtyFlags(paths: string[]): Promise<boolean[]> {
+async function dirtyFlags(repo: string, paths: string[]): Promise<boolean[]> {
   const start = Date.now()
   for (const [path, read] of dirtyReads) if (read.until <= start) dirtyReads.delete(path)
 
@@ -165,7 +185,7 @@ async function dirtyFlags(paths: string[]): Promise<boolean[]> {
   const reads = paths.map((path) => {
     const held = dirtyReads.get(path)
     if (held) return held.dirty
-    const read = { dirty: readDirty(path, ms => { gitMs += ms }), until: Infinity }
+    const read = { dirty: readDirty(repo, path, ms => { gitMs += ms }), until: Infinity }
     dirtyReads.set(path, read)
     batch.push(read)
     return read.dirty
@@ -186,10 +206,11 @@ export async function worktreeStatus(
   branch: string,
   branchCounts: ReadonlyMap<string, AheadBehind> = new Map(),
   knownDirty?: boolean,
+  repo = absPath,
 ): Promise<WorktreeStatus> {
   const [dirty, aheadBehind] = await Promise.all([
-    knownDirty ?? readDirty(absPath).then(read => read ?? false),
-    branchCounts.get(branch) ?? git(absPath, ['rev-list', '--count', '--left-right', `main...HEAD`])
+    knownDirty ?? readDirty(repo, absPath).then(read => read ?? false),
+    branchCounts.get(branch) ?? queuedGit(repo, absPath, ['rev-list', '--count', '--left-right', `main...HEAD`])
       .then(parseAheadBehind)
       .catch(() => ({ ahead: 0, behind: 0 })),
   ])
@@ -204,9 +225,9 @@ export async function worktreeStatuses(
 ): Promise<WorktreeStatus[]> {
   const [branchCounts, dirty] = await Promise.all([
     branchAheadBehind(primaryRoot),
-    dirtyFlags(worktrees.map(w => w.path)),
+    dirtyFlags(primaryRoot, worktrees.map(w => w.path)),
   ])
-  return Promise.all(worktrees.map((w, i) => worktreeStatus(w.path, w.branch, branchCounts, dirty[i])))
+  return Promise.all(worktrees.map((w, i) => worktreeStatus(w.path, w.branch, branchCounts, dirty[i], primaryRoot)))
 }
 
 /** Resolve worktree status for a single slug within a project */
