@@ -3,6 +3,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { mkdtemp } from 'fs/promises'
 import { tmpdir } from 'os'
 import { isAbsolute, join, relative, sep } from 'path'
+import { setTimeout as sleep } from 'timers/promises'
 
 const mock = vi.hoisted(() => ({
   sessionsDir: `${process.env.TMPDIR?.replace(/\/$/, '') || '/tmp'}/workflow-project-watcher-sessions-${process.pid}`,
@@ -295,6 +296,7 @@ describe('a worktree made again at the same path', () => {
       rmSync(path, { recursive: true })
       mkdirSync(path)
       await ensureWorktreeWatched(path)
+      await sleep(400) // the signal of the delete
       mock.emitCalls = []
       writeFileSync(join(path, 'file'), 'x')
       await vi.waitFor(() => expect(mock.emitCalls).toContain('filetree'), { timeout: 2000 })

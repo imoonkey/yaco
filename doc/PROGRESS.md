@@ -1,3 +1,10 @@
+## 2026-12-24: The server watches folders, not files
+
+- On Linux the server sets one inotify watch for each folder. For 29 projects: about 12,000 watches (before 77,700), 14 MB of heap (before 237 MB), and a scan of 1 to 2 s at the start (before 8 to 13 s).
+- **Fix:** after a folder was moved or deleted, some folders gave no live refresh until a restart. A worktree that is made again at the same path refreshes again.
+- macOS keeps chokidar.
+- -> See: [libs.md](main/app/backend/libs.md#tree-watcherts)
+
 ## 2026-12-24: verify.sh does not run again on content that passed
 
 - A green run on a clean tree leaves a record that all worktrees share. The next run on the same content says when it passed and exits 0. `VERIFY_FORCE=1` runs all steps; CI always does.

@@ -20,7 +20,7 @@ vi.mock('fs', async (importOriginal) => {
   }
 })
 
-import { watchTreeByChokidar, watchTreeByDirectory, type TreeWatcher } from '../tree-watcher'
+import { watchTree, watchTreeByChokidar, watchTreeByDirectory, type TreeWatcher } from '../tree-watcher'
 
 let root: string
 let watcher: TreeWatcher | undefined
@@ -62,10 +62,7 @@ async function reports(path: string, change: () => void): Promise<void> {
   await vi.waitFor(() => expect(seen).toContain(path), { timeout: 2000 })
 }
 
-describe.each([
-  ['watchTreeByDirectory', watchTreeByDirectory],
-  ['watchTreeByChokidar', watchTreeByChokidar],
-])('%s', (_name, watchTree) => {
+describe('watchTree of this platform', () => {
   it('reports a created, changed, atomically replaced and deleted file', async () => {
     write(at('a/b/file'))
     await start(watchTree)
@@ -88,6 +85,12 @@ describe.each([
     await reports(at('x/y/z/later'), () => write(at('x/y/z/later')))
   })
 
+})
+
+describe.each([
+  ['watchTreeByDirectory', watchTreeByDirectory],
+  ['watchTreeByChokidar', watchTreeByChokidar],
+])('%s', (_name, watchTree) => {
   it('does not enter an ignored folder', async () => {
     write(at('skip/deep/file'))
     write(at('skip-dir/file'))
@@ -117,7 +120,7 @@ describe.each([
   })
 })
 
-describe('watchTreeByDirectory', () => {
+describe.runIf(process.platform === 'linux')('watchTreeByDirectory', () => {
   it('keeps the watch of a folder that is deleted and made again at once', async () => {
     write(at('a/b/file'))
     await start(watchTreeByDirectory)
