@@ -105,10 +105,6 @@ const STDERR_TAIL_BYTES = 4_096;
  *  whatever has already been drained. */
 const STDERR_DRAIN_GRACE_MS = 500;
 
-function toIso(ms: number): string {
-  return new Date(ms).toISOString();
-}
-
 /** ISO 8601, or undefined when `ms` does not name a real instant.
  *
  *  `Number.isFinite` is not enough: `new Date(1e20)` is finite input but an
@@ -892,7 +888,7 @@ async function quotaOf(
     }
   };
   if (account === undefined) {
-    const usage: ProviderUsage = { provider, ...(await probe(liveHome(provider), true)), checkedAt: toIso(Date.now()) };
+    const usage: ProviderUsage = { provider, ...(await probe(liveHome(provider), true)), checkedAt: new Date().toISOString() };
     if (generation !== undefined) writeCache(usage, undefined, generation);
     return usage;
   }
@@ -908,7 +904,7 @@ async function quotaOf(
     await REFRESH[provider]?.(home);
     // The store of the new token must not wait for the quota: a service manager kills a slow stop.
     if (stopRequested()) throw new CliError(ErrCode.LOCK, "stopped by a signal");
-    return { ...(await probe(home, live)), checkedAt: toIso(Date.now()) };
+    return { ...(await probe(home, live)), checkedAt: new Date().toISOString() };
   });
   const usage: ProviderUsage = { provider, account, ...value };
   if (!usage.error) writeCache(usage, account, written);
@@ -925,7 +921,7 @@ async function readOne(provider: string, opts: { fresh: boolean; account?: strin
   } catch (thrown) {
     const account = opts.account !== undefined ? { account: opts.account } : {};
     const last = thrown instanceof NoAnswerError ? lastNumbers(provider, opts.account) : undefined;
-    return { provider, ...account, ...(last ?? { windows: [], checkedAt: toIso(Date.now()) }), error: failure(thrown) };
+    return { provider, ...account, ...(last ?? { windows: [], checkedAt: new Date().toISOString() }), error: failure(thrown) };
   }
 }
 
