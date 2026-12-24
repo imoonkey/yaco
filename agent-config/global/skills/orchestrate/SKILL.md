@@ -12,9 +12,9 @@ the work — and merge it up the worktree/branch DAG, which mirrors the task DAG
 
 ```mermaid
 flowchart LR
-  SEL[Select] --> DISP[Dispatch] --> WAIT[Wait] --> GATE{Gate}
+  SEL[Select] --> DISP[Dispatch] --> REP[Report] --> GATE{Gate}
   GATE -->|pass| MERGE[Merge up] -->|clean| DONE[done] --> SEL
-  GATE -->|fail| BOUNCE[Bounce] --> WAIT
+  GATE -->|fail| BOUNCE[Bounce] --> REP
   GATE -->|stuck| BLOCK[blocked]
   MERGE -->|conflict| RES[Resolver] -->|resolved + re-gated| DONE
   RES -->|stuck| BLOCK
@@ -51,12 +51,11 @@ base="$(git -C "$cwd" rev-parse HEAD)"       # before the worker commits: the ta
 yaco task set <task-id> --data '{"state":"running"}' --repo "$primary" --json
 cd "$cwd" && yaco agent start claude "/implement <task-ref> — <task-context>" --name "w-<task-id>" --json
 yaco task attach <task-id> w-<task-id> --repo "$primary" --json
-yaco agent wait w-<task-id> --from-start --json
 ```
 
-- **The prompt** carries the task's title, acceptCriteria, design-doc path, scope, stated intent (demo, spike), and the worker contract: **finish the recipe, stop, report — never mark the task `done`**. A leaf with no code recipe (docs, design, planning) gets its task prompt directly, without `/implement`.
+- **The prompt** carries the task's title, acceptCriteria, design-doc path, scope, stated intent (demo, spike), and the worker contract: **finish the recipe, report to `<your handle>` as `/yaco-agent` → Talking between agents says, stop — never mark the task `done`**. A leaf with no code recipe (docs, design, planning) gets its task prompt directly, without `/implement`.
 - **The live task graph is the primary's**, whatever the cwd — hence `--repo "$primary"` on every `yaco task` call. Where the plan is tracked in the host repo (`/yaco-paths` → Plan privacy), commit each graph change before merging (`git -C "$primary" commit -m "chore(plan): <task-id> state" -- .yaco/plan`): `yaco worktree merge` refuses a dirty primary.
-- **`wait` returns at the worker's first idle.** With background tasks or sub-agents the worker may resume on its own, so the return is a cue to gate, not proof of done.
+- **Then end your turn.** The report of a worker wakes you: a cue to gate, not proof of done.
 
 ## Gate
 
@@ -69,7 +68,7 @@ A leaf passes when all three hold — checked by you in its cwd, never taken on 
 Then:
 
 - **Pass** → merge up. With `requireHumanReview: true`, set `blocked` / `blockReason: "human-review"` and wait instead.
-- **Fail** → bounce: `yaco agent send w-<task-id> "<what is missing or failing> — finish it" --wait --json`, then gate again. The worker finishes its own recipe; you don't drive fixes.
+- **Fail** → bounce: `yaco agent send w-<task-id> "<what is missing or failing> — finish it" --json`, and gate again at its report. The worker finishes its own recipe; you don't drive fixes.
 - **Stuck** — ~3 bounces without progress, or a decision only a human can make → `blocked` / `blockReason: "verification-failed"`, noting the check. Move on to other tasks.
 
 ## Merge up
