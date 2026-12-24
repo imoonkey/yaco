@@ -24,7 +24,7 @@ export const UserText = memo(function UserText({ id, text, open, onToggle, dimme
 }) {
   const long = isLong(text)
   return (
-    <div className="flex flex-col items-end" data-disclosure>
+    <div className="w-full flex flex-col items-end" data-disclosure>
       <div className="chat-bubble" data-chat-kind={dimmed ? undefined : 'user'} style={dimmed ? { opacity: 0.6 } : undefined}>
         <div className={long && !open ? 'chat-fold' : undefined}>{withImageLabels(text)}</div>
       </div>
