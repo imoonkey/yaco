@@ -76,7 +76,7 @@ beforeEach(() => {
 afterAll(() => {
   process.env = originalEnv
   stopChatWatches()
-  stopLiveText()
+  void stopLiveText()
   rmSync(home, { recursive: true, force: true })
 })
 

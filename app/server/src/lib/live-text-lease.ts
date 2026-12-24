@@ -16,6 +16,8 @@ type Session = Parameters<typeof liveTextFile>[0]
 const leases = new Map<string, NodeJS.Timeout>()
 /** The server answers for a while after its cleanup. */
 let stopped = false
+/** The files that are made now. */
+const opening = new Set<Promise<void>>()
 
 const warn = (path: string) => (err: unknown) => console.warn(`[live-text] ${path}:`, err)
 
@@ -31,14 +33,17 @@ export async function leaseLiveText(session: Session): Promise<string | null> {
     leases.delete(path)
     void dropLiveText(path).catch(warn(path))
   }, LEASE_MS).unref())
+  const open = openLiveText(path)
+    .then(() => (stopped ? dropLiveText(path) : undefined))
+    .finally(() => opening.delete(open))
+  opening.add(open)
   try {
-    await openLiveText(path)
-    if (!stopped) return path
-    await dropLiveText(path)
+    await open
+    return stopped ? null : path
   } catch (err) {
     warn(path)(err)
+    return null
   }
-  return null
 }
 
 /** What the agent writes in `turn`. Without it the Chat still has the tools and the clock. */
@@ -54,12 +59,14 @@ export function startLiveText(): Promise<void> {
   return dropAllLiveText().catch(warn('cleanup'))
 }
 
-/** Sync: it runs while the process exits. */
-export function stopLiveText(): void {
+/** The files are gone when it returns, for a process that exits; but one that a read makes
+ *  at that moment is gone only when the promise ends. */
+export async function stopLiveText(): Promise<void> {
   stopped = true
   for (const [path, lease] of leases) {
     clearTimeout(lease)
     try { rmSync(path, { force: true }) } catch (err) { warn(path)(err) } // The rest of the exit goes on.
   }
   leases.clear()
+  await Promise.allSettled(opening)
 }

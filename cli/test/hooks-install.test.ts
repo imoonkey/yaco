@@ -99,7 +99,7 @@ describe("ensureClaudeHooks — merge semantics", () => {
     const path = join(sandbox, ".claude", "settings.json");
     const groups = () => JSON.parse(readFileSync(path, "utf-8")).hooks.MessageDisplay;
     const ours = { hooks: [{ type: "command", command: LIVE_TEXT_COMMAND, async: false, timeout: 1 }] };
-    const user = { hooks: [{ type: "command", command: 'cat >> "$HOME/live-text/$CLAUDE_CODE_SESSION_ID.jsonl"' }] };
+    const user = { hooks: [{ type: "command", command: LIVE_TEXT_COMMAND.replace(": yaco live text; ", "") }] }; // A copy of ours.
     const old = { hooks: [{ type: "command", command: `${LIVE_TEXT_COMMAND}; exit 1` }] };
     mkdirSync(join(sandbox, ".claude"), { recursive: true });
     writeFileSync(path, JSON.stringify({ hooks: { MessageDisplay: [user, old] } }));

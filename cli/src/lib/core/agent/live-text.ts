@@ -12,18 +12,19 @@ import type { SessionState } from "./model.ts";
 /** The hook: `<seconds>\t<payload>`. It is a shell command and not a script, so no file has
  *  to be planted, and the home is that of the session. With no file it ends before it reads
  *  the payload. It must not print or fail: Claude would show that. The id is a file name,
- *  so it has no dot and no slash. */
+ *  so it has no dot and no slash. The first words do nothing: they are the name by which
+ *  an install finds its own command again. */
+const LIVE_TEXT_MARK = ": yaco live text;";
 export const LIVE_TEXT_COMMAND = [
+  ": yaco live text",
   'f="${YACO_HOME:-$HOME/.yaco}/live-text/$CLAUDE_CODE_SESSION_ID.jsonl"',
   '[ -f "$f" ] || exit 0',
-  'case "$CLAUDE_CODE_SESSION_ID" in *[!A-Za-z0-9-]*) exit 0;; esac',
+  'case "$CLAUDE_CODE_SESSION_ID" in ""|*[!A-Za-z0-9-]*) exit 0;; esac',
   "umask 077",
   `{ t=$(date +%s) && p=$(cat) && printf '%s\\t%s\\n' "$t" "$p" >> "$f"; } 2>/dev/null`,
   "exit 0",
 ].join("; ");
-/** Each version of the command starts so, and no command of a user does. */
-const LIVE_TEXT_START = LIVE_TEXT_COMMAND.slice(0, LIVE_TEXT_COMMAND.indexOf(";"));
-export const isLiveTextCommand = (command: string): boolean => command.startsWith(LIVE_TEXT_START);
+export const isLiveTextCommand = (command: string): boolean => command.startsWith(LIVE_TEXT_MARK);
 
 /** A reply that is written now. */
 export interface LiveText {
@@ -90,7 +91,7 @@ export async function readLiveText(state: SessionState, turn: string): Promise<L
   const messages = new Map<string, { at: string; piece: Piece }[]>();
   for (const line of (await readFile(path, "utf-8").catch(missingAs(""))).split("\n")) {
     if (!line.includes(turn)) continue;
-    const [, at, payload] = /^(\d{10})\t(.*)$/.exec(line) ?? [];
+    const [, at, payload] = /^(\d{10})\t(.*)$/s.exec(line) ?? [];
     const piece = parsePiece(payload ?? "");
     if (!at || piece?.prompt_id !== turn || piece.session_id !== state.sessionId || piece.agent_id) continue;
     const pieces = messages.get(piece.message_id) ?? [];

@@ -315,8 +315,9 @@ Hook configs written by `yaco install` use the canonical form:
   *contract* — read stdin, update state, suppress every failure, exit 0 — not
   for load time. The dispatcher statically imports the handler either way.
 - Ownership (`isYacoHookCommand`, `providers/hooks.ts#hasInstalledHook`) is one
-  vocabulary: a command containing `agent hook-event`, or one that starts as the
-  shell command of the live text (`isLiveTextCommand`). The `yaco-agent-hook`
+  vocabulary: a command containing `agent hook-event`. The merge also owns the
+  shell command of the live text, which starts with `: yaco live text;`; the
+  doctor probe does not look for it. The `yaco-agent-hook`
   marker is still recognized so marker-owned groups from older installs are
   migrated in place.
 
@@ -340,8 +341,8 @@ install.ts edit.
 
 Existing yaco entries are overwritten in place when their command drifts;
 unrelated user entries are preserved verbatim, in their original position.
-yaco ownership is keyed off the hook **command** (`agent hook-event <Event>`, or the
-start of the shell command of [the live text](state-contract.md#live-text)),
+yaco ownership is keyed off the hook **command** (`agent hook-event <Event>`, or
+`: yaco live text;` at the start, for [the live text](state-contract.md#live-text)),
 never the matcher (the legacy `yaco-agent-hook` marker is still recognized so
 older installs migrate in place).
 

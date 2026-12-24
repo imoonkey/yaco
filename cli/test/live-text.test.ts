@@ -52,7 +52,7 @@ describe("the hook command", () => {
   });
 
   it("adds a line to the file of its own session, with the text as it is", async () => {
-    const text = "50% \\n \\\\ `x` $HOME \"q\" 'q' 你好\n\ttab";
+    const text = "\u2028\u2029 50% \\n \\\\ `x` $HOME \"q\" 'q' 你好\n\ttab";
     const other = "99999999-2222-3333-4444-555555555555";
     await openLiveText(file);
     await openLiveText(liveTextFile(state({ sessionId: other }))!);
@@ -89,6 +89,15 @@ describe("the hook command", () => {
     expect(readFileSync(file, "utf-8")).toBe("");
     runHook(payload(0, "a"), {}, "/bin/bash");
     expect((await read())!.text).toBe("a");
+  });
+
+  it("keeps the file private when the reader deletes it during the write", async () => {
+    await openLiveText(file);
+    const bin = join(home, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "date"), `#!/bin/sh\nrm "${file}"\necho 1800000000\n`, { mode: 0o755 });
+    runHook(payload(0, "a"), { PATH: `${bin}:${process.env["PATH"]}` });
+    expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
   it("is silent when it cannot write", async () => {

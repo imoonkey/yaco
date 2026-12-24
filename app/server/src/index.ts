@@ -560,7 +560,7 @@ function cleanupTerminalResources(): void {
   stopAttentionEngine()
   stopProjectWatchers()
   stopChatWatches()
-  stopLiveText()
+  void stopLiveText()
   shutdownWeChat()
   for (const ws of [...connections.keys()]) {
     cleanupConnection(ws)
@@ -574,6 +574,7 @@ function cleanupTerminalResources(): void {
 // reloads leak orphan Chromes that block the next initWhatsApp.
 async function shutdownGracefully(): Promise<void> {
   cleanupTerminalResources()
+  await stopLiveText()
   try { await shutdownWhatsApp() }
   catch (e) { console.error('[shutdown] whatsapp:', e) }
 }
