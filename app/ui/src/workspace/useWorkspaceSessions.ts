@@ -345,14 +345,13 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
   // Killing a session ends it remotely; its terminal pane(s) close via the
   // provider's reconcile when the session leaves the live set (design: §3.7) — no
   // separate detach here.
-  const killSession = useCallback(async (sessionName: string) => {
+  const killSession = useCallback(async ({ name: sessionName, provider }: Pick<AgentSession, 'name' | 'provider'>) => {
     if (!sessionName || sessionName.startsWith(STARTING_SESSION_PREFIX)) return
     // Hide the row immediately; the kill round-trip is a slow cold CLI spawn. The
     // prune effect drops it once the kill removes it from the server list.
-    const provider = projectSessions.find(s => s.name === sessionName)?.provider ?? ''
     setClosingNames(prev => new Map(prev).set(sessionName, { provider, at: Date.now() }))
     try {
-      await closeRemoteSession(sessionName)
+      await closeRemoteSession(sessionName, provider)
       void refreshSessions()
       onSessionChange?.()
     } catch (err) {
@@ -367,7 +366,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
       console.error('Failed to close session:', err)
       toastFailure(`close ${sessionName}`, err)
     }
-  }, [projectSessions, refreshSessions, onSessionChange])
+  }, [refreshSessions, onSessionChange])
 
   const handleRenameSession = useCallback(async (oldName: string, newName: string) => {
     if (oldName.startsWith(STARTING_SESSION_PREFIX)) return // placeholder has no server-side session yet

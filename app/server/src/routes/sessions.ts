@@ -384,9 +384,15 @@ app.post('/:handle/rename', async (c) => {
 
 app.post('/:handle/close', async (c) => {
   const handle = c.req.param('handle')
+  const { provider } = await c.req.json<{ provider?: string }>().catch(() => ({ provider: undefined }))
   try {
-    // An agent can run in a shell of the app: then the row is that of the agent.
-    if (!await readSessionState(handle) && await closeShellSession(handle)) {
+    // An agent can run in a shell and end there. A kill of the agent leaves the shell of the
+    // user, so the row that the user saw must still be true.
+    const isAgent = await readSessionState(handle) !== null
+    if (provider !== undefined && (provider !== 'shell') !== isAgent) {
+      return c.json({ error: isAgent ? 'an agent runs in this session now' : 'the agent ended' }, 409)
+    }
+    if (!isAgent && await closeShellSession(handle, provider === 'shell')) {
       signalSessionsChange()
       return c.json({})
     }

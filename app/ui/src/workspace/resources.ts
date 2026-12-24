@@ -36,7 +36,7 @@ export interface WorkspaceSessionsResource {
   isSessionReady: (name: string) => boolean
   startSession: (provider: SessionProvider) => Promise<void>
   continueSession: (name: string, provider: SessionProvider) => Promise<void>
-  killSession: (name: string) => Promise<void>
+  killSession: (session: Pick<AgentSession, 'name' | 'provider'>) => Promise<void>
   renameSession: (oldName: string, newName: string) => Promise<void>
   togglePin: (name: string) => void
   reorderPinned: (fromName: string, toName: string) => void

@@ -401,10 +401,10 @@ export async function startShellSession(cwd: string, project: string, requestedN
   return name
 }
 
-export async function closeShellSession(name: string): Promise<boolean> {
+/** End a complete tmux session. False when it is no shell of the app, unless `anyShell`. */
+export async function closeShellSession(name: string, anyShell = false): Promise<boolean> {
   validateSessionName(name)
-  const state = readShellState(name)
-  if (!state) return false
+  if (!anyShell && !readShellState(name)) return false
 
   const tmuxState = await checkTmuxSession(name)
   if (tmuxState === 'live') {

@@ -87,6 +87,12 @@ test('the kill of an agent that was started by hand leaves the other panes of th
   expect(tmux('list-panes', '-t', `=${name}:`, '-F', '#{pane_id}').split('\n')).toHaveLength(1)
 })
 
+test('a row of an agent that ended meanwhile closes nothing', async ({ request }) => {
+  const res = await request.post(`/api/sessions/${name}/close`, { data: { provider: 'claude' } })
+  expect(res.status()).toBe(409)
+  expect(isThere(name)).toBe(true)
+})
+
 test.describe('on a phone', () => {
   test.use(DEVICES.phone)
   test('it opens as a terminal, not as a chat', async ({ page }) => {

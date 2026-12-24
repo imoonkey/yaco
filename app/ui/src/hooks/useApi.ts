@@ -527,8 +527,9 @@ export async function answerPrompt(name: string, id: string, reply: PromptReply)
   await postJson(`/sessions/${encodeURIComponent(name)}/answer`, { id, ...reply })
 }
 
-export async function closeSession(name: string): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/close`)
+/** `provider` is that of the row: a shell is closed complete, and of an agent only the agent. */
+export async function closeSession(name: string, provider: string): Promise<void> {
+  await postJson(`/sessions/${encodeURIComponent(name)}/close`, { provider })
 }
 
 export async function renameSession(name: string, newName: string): Promise<void> {

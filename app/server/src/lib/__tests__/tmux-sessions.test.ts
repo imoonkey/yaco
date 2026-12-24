@@ -14,6 +14,7 @@ const root = vi.hoisted(() => {
 const { closeShellSession, captureSessionScreen, listShellSessions } = await import('../terminal')
 const { acquireTap, releaseTap } = await import('../channels/pty-tap')
 const { sendEscape } = await import('../channels/keys')
+const { sessionRoutes } = await import('../../routes/sessions')
 
 const project = { name: 'p', path: join(root, 'p') }
 const tmux = (...args: string[]) => {
@@ -69,11 +70,48 @@ describe.skipIf(spawnSync('tmux', ['-V']).status !== 0)('the tmux sessions', () 
     expect(await listShellSessions([project])).toEqual([row('shell-1')])
   })
 
+  it('has the folder of a session with each character, also in a C locale', async () => {
+    const umlaut = { name: 'u', path: join(root, 'projekt-ü') }
+    mkdirSync(umlaut.path, { recursive: true })
+    open('mine', umlaut.path)
+    vi.stubEnv('LC_ALL', 'C')
+    try {
+      expect(await listShellSessions([umlaut])).toEqual([row('mine', { project: 'u', unmanaged: true })])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('forgets a shell that is gone', async () => {
     shell('shell-1')
     open('shell-10')
     expect(await listShellSessions([project])).toEqual([row('shell-10', { unmanaged: true })])
     expect(existsSync(join(root, 'yaco', 'shell-sessions', 'shell-1.json'))).toBe(false)
+  })
+})
+
+describe.skipIf(spawnSync('tmux', ['-V']).status !== 0)('the close of a row', () => {
+  const close = async (name: string, provider?: string) =>
+    (await sessionRoutes.request(`/${name}/close`, { method: 'POST', body: JSON.stringify({ provider }) })).status
+
+  it('ends the complete session for a shell, also one that yaco did not start', async () => {
+    open('mine')
+    open('shell-1')
+    shell('shell-1')
+    expect(await close('mine', 'shell')).toBe(200)
+    expect(await close('shell-1', 'shell')).toBe(200)
+    expect(names()).toEqual(['keep'])
+  })
+
+  it('ends nothing when the row is not true any more', async () => {
+    open('mine')
+    open('shell-1')
+    shell('shell-1')
+    expect(await close('mine', 'claude')).toBe(409) // Its agent ended.
+    expect(await close('shell-1', 'claude')).toBe(409)
+    agent('mine', { pane: '%1' })
+    expect(await close('mine', 'shell')).toBe(409)
+    expect(names()).toEqual(['keep', 'mine', 'shell-1'])
   })
 })
 

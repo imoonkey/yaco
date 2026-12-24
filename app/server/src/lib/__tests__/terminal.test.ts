@@ -148,7 +148,7 @@ describe('attachSession', () => {
       } else {
         expect(cmd).toBe('tmux')
       }
-      const [action] = args
+      const [action] = args.filter(arg => arg !== '-u')
       if (action === 'list-sessions') {
         return aliveTmuxSessions.size > 0
           ? { status: 0, stdout: [...aliveTmuxSessions].map(name => `${name}::/tmp/project\n`).join(''), stderr: '' }
@@ -368,7 +368,7 @@ describe('attachSession', () => {
   it('keeps shell state when tmux existence check fails', async () => {
     writeShellState('shell-1')
     tmuxSpawnMock.mockImplementation((cmd: string, args: string[]) => {
-      if (args[0] === 'list-sessions') {
+      if (args.includes('list-sessions')) {
         return { status: null, stdout: '', stderr: '', error: new Error('tmux unavailable') }
       }
       throw new Error(`unexpected tmux action: ${args[0]}`)
@@ -441,7 +441,7 @@ describe('attachSession', () => {
       if (args[0] === 'new-session') {
         return { status: 1, stdout: '', stderr: 'new failed' }
       }
-      if (args[0] === 'list-sessions') {
+      if (args.includes('list-sessions')) {
         return { status: 1, stdout: '', stderr: 'no server running' }
       }
       throw new Error(`unexpected tmux action: ${args[0]}`)
