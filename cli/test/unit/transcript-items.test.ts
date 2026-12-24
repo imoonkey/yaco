@@ -443,7 +443,7 @@ describe("codex records", () => {
       { kind: "tool_result", callId: "call_3", text: "2 events", isError: false },
     ]);
     expect(call({ status: "failed", error: { message: "timed out" } })[1]).toMatchObject({ text: "timed out", isError: true });
-    expect(call({ status: "failed" })).toHaveLength(1);
+    expect(call({ status: "failed" })[1]).toMatchObject({ text: "", isError: true });
   });
 
   it("extension: web search with results, sleep without", () => {
@@ -459,22 +459,32 @@ describe("codex records", () => {
       { kind: "tool_result", callId: "ws_1", text: "T\nhttps://example.com\nS", isError: false },
     ]);
     expect(codexItem({ type: "Extension", kind: "clock.sleep", id: "s_1", durationMs: 5000 }))
-      .toMatchObject([{ kind: "tool", name: "clock.sleep", summary: "durationMs: 5000" }]);
+      .toMatchObject([{ kind: "tool", name: "clock.sleep", summary: "durationMs: 5000" }, { kind: "tool_result", callId: "s_1", text: "", isError: false }]);
+  });
+
+  it("extension: a picture that was made, without its data", () => {
+    const image = (fields: object) => codexItem({ type: "Extension", kind: "image_gen.generation", id: "ig_1", revisedPrompt: "a red cup", ...fields });
+    expect(image({ status: "completed", result: "iVBORw0KGgo", savedPath: "/r/cup.png", failure: null })).toMatchObject([
+      { name: "image_gen.generation", input: "revisedPrompt: a red cup\nstatus: completed\nsavedPath: /r/cup.png" },
+      { kind: "tool_result", isError: false },
+    ]);
+    expect(image({ status: "failed", result: "" })[1]).toMatchObject({ isError: true });
   });
 
   it("image view", () => {
     expect(codexItem({ type: "ImageView", id: "call_4", path: "/r/shot.png" })).toEqual([
       { kind: "tool", callId: "call_4", action: "read", name: "View image", summary: "/r/shot.png", input: "/r/shot.png", path: "/r/shot.png" },
+      { kind: "tool_result", callId: "call_4", text: "", isError: false },
     ]);
-    expect(codexItem({ type: "ImageView", id: "call_4", path: "file:///r/my%20shot.png" })).toMatchObject([{ path: "/r/my shot.png" }]);
+    expect(codexItem({ type: "ImageView", id: "call_4", path: "file:///r/my%20shot.png" })[0]).toMatchObject({ path: "/r/my shot.png" });
   });
 
-  it("collab agent call, with a result when agents reported a state", () => {
+  it("collab agent call, with the states that agents reported", () => {
     const call = (states: object) => codexItem({
       type: "CollabAgentToolCall", id: "call_5", tool: "wait", status: "completed",
       sender_thread_id: "t-1", receiver_thread_ids: [], receiver_agents: [], agents_states: states,
     });
-    expect(call({})).toMatchObject([{ kind: "tool", name: "wait", action: "other" }]);
+    expect(call({})).toMatchObject([{ kind: "tool", name: "wait", action: "other" }, { kind: "tool_result", text: "", isError: false }]);
     expect(call({ "t-2": { status: "completed" } })[1])
       .toMatchObject({ kind: "tool_result", text: 't-2: {"status":"completed"}', isError: false });
   });

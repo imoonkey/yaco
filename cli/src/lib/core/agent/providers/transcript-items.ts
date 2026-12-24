@@ -469,26 +469,26 @@ function codexMcpCall(item: Json): ChatContent[] {
     item.id, "other", `${required(item.server)}.${required(item.tool)}`, fieldSummary(item.arguments), fieldLines(item.arguments),
   );
   if (item.error) return [call, toolResult(item.id, item.error.message ?? fieldText(item.error), true)];
-  if (!item.result) return [call];
-  return [call, toolResult(item.id, blockText(item.result.content), item.result.isError === true)];
+  return [call, toolResult(item.id, blockText(item.result?.content), item.status === "failed" || item.result?.isError === true)];
 }
 
-/** A built-in extension: its `kind` names it, its other fields are arguments. */
+/** A built-in extension: its `kind` names it, its other fields are arguments. `result` is
+ *  the data of a picture. */
 function codexExtension(item: Json): ChatContent[] {
-  const { type: _type, id, kind, results, ...input } = item;
+  const { type: _type, id, kind, results, result: _result, ...input } = item;
   const call = toolCall(id, "other", kind, input.query || fieldSummary(input), fieldLines(input));
-  if (!Array.isArray(results)) return [call];
-  const text = results.map((r) => [r.title, r.url, r.snippet].filter(Boolean).join("\n")).join("\n\n");
-  return [call, toolResult(id, text, false)];
+  const text = (Array.isArray(results) ? results : [])
+    .map((r) => [r.title, r.url, r.snippet].filter(Boolean).join("\n")).join("\n\n");
+  return [call, toolResult(id, text, input.status === "failed")];
 }
 
 function codexCollabCall(item: Json): ChatContent[] {
   const { type: _type, id, tool, status, agents_states: states, ...input } = item;
   const call = toolCall(id, "other", tool, input.prompt ?? "", fieldLines(input));
-  if (present(states).length === 0) return [call];
   return [call, toolResult(id, fieldLines(states), status === "failed")];
 }
 
+/** Codex logs a call when it is complete, so each one has a result, if only an empty one. */
 function codexItem(item: Json): ChatContent[] {
   switch (item?.type) {
     case "UserMessage":
@@ -509,7 +509,7 @@ function codexItem(item: Json): ChatContent[] {
       return codexExtension(item);
     case "ImageView": {
       const path = localPath(item.path);
-      return [toolCall(item.id, "read", "View image", path, path, path)];
+      return [toolCall(item.id, "read", "View image", path, path, path), toolResult(item.id, "", false)];
     }
     case "SubAgentActivity":
       return codexSubAgent(item);

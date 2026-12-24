@@ -518,9 +518,9 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | another `user` with `isMeta`, or with `isCompactSummary` | none |
 | `user` starting `<command-name>` or `<command-message>` | `user` `/x <args>` |
 | `user` starting `<local-command-stdout>` | `notice`, ANSI stripped; none if empty |
-| `user` starting `<task-notification>` | `notice` with its `<summary>` |
 | `user` starting `<bash-input>` | `user` `! <command>`: the user ran it with `!` |
 | `user` starting `<bash-stdout>` | `notice` with its output and errors, ANSI stripped; none if empty |
+| `user` starting `<task-notification>` | `notice` with its `<summary>` |
 | `user` starting `[Request interrupted by user` | `interrupted` |
 | `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file has none: its content is the input of the call. `exitCode` when the first line of an error is "Exit code N" |
 | `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else `thought`; none without text, which is most of it. With `isApiErrorMessage`, text is a `notice`. `AskUserQuestion` gives the formatted question as `assistant`, then the `tool` |
@@ -533,7 +533,8 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `system` / `turn_duration` | `turn_end` |
 | `attachment` / `read_truncation_notice` | `info` with the lines that were read |
 
-**Codex records** (`event_msg` only; `response_item` repeats them with injected context)
+**Codex records** (`event_msg` only; `response_item` repeats them with injected context).
+A call is logged when it is complete, so each `tool` has a `tool_result`, if only an empty one.
 
 | Record | Items |
 |---|---|
@@ -541,7 +542,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `item_completed` / `Reasoning` | `thought` with its summary; none without one |
 | `item_completed` / `CommandExecution` | `tool` (run, without the `bash -lc` wrapper) + `tool_result` with `exitCode` and `durationMs`; error if the exit code is not 0. A declined one has no output or code: its text is the status |
 | `item_completed` / `FileChange` | `tool` (edit; file names) + `tool_result` with one `diff` of all files, each under a heading. An added or deleted file counts all its lines |
-| `item_completed` / `McpToolCall`, `Extension`, `ImageView`, `CollabAgentToolCall` | `tool`, + `tool_result` when there is a result |
+| `item_completed` / `McpToolCall`, `Extension`, `ImageView`, `CollabAgentToolCall` | `tool` + `tool_result`. The data of a generated picture is left out; its path is an argument |
 | `item_completed` / `ContextCompaction` | `notice` "Conversation compacted" |
 | `item_completed` / `SubAgentActivity` | `info` when it starts, completes or is interrupted; none for `interacted`, the talk between agents |
 | `item_completed` / another type | `info` "Not shown: <type>" |
