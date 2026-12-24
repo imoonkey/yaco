@@ -148,6 +148,7 @@ beforeEach(() => {
       wsInstances.push(this)
       setTimeout(() => {
         this.onopen?.(new Event('open'))
+        this.onmessage?.({ data: '' } as MessageEvent) // The answer to the size.
         this.onmessage?.({ data: 'repaint' } as MessageEvent) // The repaint of tmux.
       }, 0)
     }
@@ -504,6 +505,26 @@ describe('Terminal visibility', () => {
     expect(pasted()).toBe(1)
   })
 
+  it('an image that is pasted during the check stays behind the text before it, and survives a dead socket', async () => {
+    const Terminal = await loadTerminal()
+    const { container, rerender } = render(<Terminal sessionName="session-a" sendTextKey={0} />)
+    const sent = () => wsSends.map(s => JSON.parse(s).type).filter(type => type !== 'resize')
+    await waitFor(() => expect(wsSends).toHaveLength(1))
+    rerender(<Terminal sessionName="session-a" sendTextKey={0} visible={false} />)
+    rerender(<Terminal sessionName="session-a" sendTextKey={0} visible />)
+    rerender(<Terminal sessionName="session-a" sendTextKey={1} sendText="look at" />)
+    const file = { type: 'image/png', arrayBuffer: () => Promise.resolve(new ArrayBuffer(4)) }
+    container.querySelector('.xterm-screen')!.dispatchEvent(Object.assign(new Event('paste', { bubbles: true }), {
+      clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => file }] },
+    }))
+    await new Promise(r => setTimeout(r, 20))
+    expect(sent()).toEqual([])
+    wsInstances[0].readyState = 3
+    wsInstances[0].onclose?.({ code: 1006 } as CloseEvent)
+    await waitFor(() => expect(sent()).toEqual(['text-paste', 'image-paste']), { timeout: 3000 })
+    expect(wsInstances).toHaveLength(2)
+  })
+
   it('leaves the focus alone on mount and on show when another pane has it', async () => {
     const Terminal = await loadTerminal()
     const { rerender } = render(<Terminal sessionName="session-a" visible takesFocus={false} />)
@@ -643,6 +664,23 @@ describe('Terminal in a page that was in the background', () => {
     expect(wsInstances).toHaveLength(1)
     vi.advanceTimersByTime(5_000)
     expect(wsInstances).toHaveLength(2)
+  })
+
+  it('an answer to a resize from before the sleep does not end the check', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" sendTextKey={0} />)
+    vi.advanceTimersByTime(0)
+    const answer = () => wsInstances[0].onmessage?.({ data: '' } as MessageEvent)
+    resizeHandlers[0]({ cols: 80, rows: 12 })
+    setHidden(true)
+    setHidden(false)
+    rerender(<Terminal sessionName="session-a" sendTextKey={1} sendText="paste" />)
+    answer()
+    expect(wsSends.some(s => s.includes('paste')), 'a paste is not for a socket that can be dead').toBe(false)
+    vi.advanceTimersByTime(5_000)
+    expect(wsInstances).toHaveLength(2)
+    vi.advanceTimersByTime(1)
+    expect(wsSends.filter(s => s.includes('paste'))).toHaveLength(1)
   })
 
   it('keeps a socket that answers', async () => {
