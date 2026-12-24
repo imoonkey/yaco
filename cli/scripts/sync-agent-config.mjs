@@ -21,18 +21,20 @@ const CLI_DIR = fileURLToPath(new URL("..", import.meta.url));
 const SOURCE = join(CLI_DIR, "..", "agent-config", "global");
 const DESTINATION = join(CLI_DIR, "agent-config", "global");
 
-const isFile = (path) => existsSync(path) && statSync(path).isFile();
+/** True, false, or undefined when there is nothing. */
+const isFolder = (path) => statSync(path, { throwIfNoEntry: false })?.isDirectory();
 const isEqual = (a, b) =>
-  isFile(b) && statSync(a).mode === statSync(b).mode && readFileSync(a).equals(readFileSync(b));
+  isFolder(b) === false && statSync(a).mode === statSync(b).mode && readFileSync(a).equals(readFileSync(b));
 
 if (existsSync(DESTINATION)) {
   for (const name of readdirSync(DESTINATION, { recursive: true })) {
-    if (!existsSync(join(SOURCE, name))) rmSync(join(DESTINATION, name), { recursive: true, force: true });
+    const old = join(DESTINATION, name);
+    if (isFolder(join(SOURCE, name)) !== isFolder(old)) rmSync(old, { recursive: true, force: true });
   }
 }
 for (const name of readdirSync(SOURCE, { recursive: true })) {
   const from = join(SOURCE, name);
-  if (isFile(from) && !isEqual(from, join(DESTINATION, name))) cpSync(from, join(DESTINATION, name));
+  if (isFolder(from) === false && !isEqual(from, join(DESTINATION, name))) cpSync(from, join(DESTINATION, name));
 }
 
 process.stdout.write(`synced ${SOURCE} -> ${DESTINATION}\n`);
