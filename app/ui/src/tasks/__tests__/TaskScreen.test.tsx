@@ -201,3 +201,16 @@ describe('an update while the user reads or writes', () => {
     expect(panel()).toBeNull()
   })
 })
+
+it('the tab comes back at the same task and place', async () => {
+  const { name, unmount } = await open()
+  fireEvent.doubleClick(row('a-2')!)
+  const scroller = () => row('a')!.closest('.overflow-y-scroll')!
+  scroller().scrollTop = 120
+  fireEvent.scroll(scroller())
+  unmount()
+  await open(name)
+  expect(selected()).toBe('a-2')
+  expect(inPanel().getByText('a-2')).toBeTruthy()
+  expect(scroller().scrollTop).toBe(120)
+})

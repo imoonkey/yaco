@@ -10,6 +10,7 @@ import { TaskGraphToolbar } from './TaskGraphToolbar'
 import { TaskGraphStatusPane } from './TaskGraphStatusPane'
 import { useTaskGraphInteraction } from './useTaskGraphInteraction'
 import { useTaskGraphKeyboard } from './useTaskGraphKeyboard'
+import { keepTaskPlace, taskPlace } from './taskPlaces'
 import { viewShift } from './viewShift'
 import { computeLinkedTaskIds, EMPTY_HIGHLIGHT, type Selection } from './taskGraphSelection'
 import type { AttentionTaskIds } from '../hooks/useAttention'
@@ -57,7 +58,8 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     ro.observe(el)
     resizeObserverRef.current = ro
     setContainerWidth(el.clientWidth)
-  }, [])
+    el.scrollTop = taskPlace(projectName).scrollTop
+  }, [projectName])
 
   const ix = useTaskGraphInteraction(projectName, graph, isMobile, selection, onSelectTask)
   const { handleNavigate, handleSelectTask: selectGraphTask } = ix
@@ -229,7 +231,10 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
           <div
             ref={attachScrollRef}
             className="absolute inset-0 overflow-y-scroll overflow-x-auto"
-            onScroll={ix.clearTooltip}
+            onScroll={(e) => {
+              ix.clearTooltip()
+              if (e.target === e.currentTarget) keepTaskPlace(projectName, { scrollTop: e.currentTarget.scrollTop })
+            }}
             onClick={ix.handleClearSelection}
           >
             {isGantt ? (
