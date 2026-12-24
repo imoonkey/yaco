@@ -69,7 +69,7 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 
 A cached page can be old: the log can be longer now, or another one. So Send, Stop and the 15 s of a sent message wait until the log was read once since the pane is on screen, and again when an older page shows that the log is another one. Each of them notes the log and its end, and an old end would let an older record settle a new message. Text and focus do not wait.
 
-**Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". Closed, it is grey and gives only the counts. It opens to its calls, and a call opens to its input and result, with the exit code and duration when the log has them. A group of one call opens directly to them. A `thought` is a closed row of the group and does not part it. Open rows are kept by call, because an older page can extend a group at its top. A group draws again only when its calls, results or open rows change, because each new item draws the list again. A result is matched to its call by id, and is dropped if the call is not loaded.
+**Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". Closed, it is grey and gives only the counts. It opens to its calls, and a call opens to its input and result, with the exit code and duration when the log has them. A group of one call opens directly to them. A `thought` is a closed row of the group and does not part it. Open rows are kept by call, because an older page can extend a group at its top. A group draws again only when its calls, results or open rows change, because each new item draws the list again. Typed text and the [live text](#live-text) do not draw the list of the log again (`Blocks`). A result is matched to its call by id, and is dropped if the call is not loaded.
 
 **A call that may not have run** is not said to be done: the group says "Requested 1 command", not "Ran". That is a call with no result, and a failed one with no exit code: it can have been declined, blocked or invalid. A call with no result says "No result yet" while its turn goes on, and "No result" after that. Some calls never get one: Codex logs `ImageView` and `clock.sleep` with none.
 
@@ -161,8 +161,8 @@ A reply of Claude is on the screen while it is written. It is below the last ite
 
 The scroller is a reversed column (`flex-direction: column-reverse`) with one child that holds the items in normal order. The browser then holds the bottom, and an older page added at the top moves nothing.
 
-- **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". A tap on it, or a scroll to the bottom, ends the freeze.
-- **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only taps write it: the pill, a [jump to a prompt](#prompt-bar), and a disclosure (a tool row, a folded prompt), whose top stays where it is while it opens downward, also when that is below the visible area.
+- **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". A tap on it, a send from the composer, or a scroll to the bottom ends the freeze. An answer to a [question beside the work](#questions-beside-the-work) does not: it shows the pill.
+- **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only what the user does on purpose writes it: the pill, a send, a [jump to a prompt](#prompt-bar), and a disclosure (a tool row, a folded prompt), whose top stays where it is while it opens downward, also when that is below the visible area.
 - **The foot row of the composer has a constant height.** It shows a problem of the session (`Starting…`, `Reconnecting…`, `Crashed`), a suggested reply or a take, Stop, the mic and Send. A row that comes and goes would move the text that the user reads.
 
 ## Prompt bar
@@ -173,7 +173,7 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 - **Previous** goes to the last prompt that starts above the visible text: in an answer, the prompt of that answer. **Next** goes to the next one, and after the newest to the end of the list. After a jump, both count from the prompt where it went (`around`), until the user scrolls or goes to the end: one on the last screen cannot reach the top.
 - **The place.** The prompt is at the top. If it is so tall that its answer starts below the middle, that start is at the middle (`landingShift`).
 - **What is not loaded.** While the list is open, and after "previous" with no older prompt loaded, older pages are read with `large=1`: up to 1000 items or 64 MB each, until all is there, the list closes or the prompt is found. Between two of them the new items are read, so replies go on. A 461 MB log has 9 such pages. A bar with no prompt loaded says "Your prompts". A scroll drops a jump that waits.
-- **New output does not move the reader.** A jump freezes the tail, also at the bottom, where only the pill or "next" ends that.
+- **New output does not move the reader.** A jump freezes the tail, also at the bottom, where only the pill, "next" or a send ends that.
 - **Rows have their real height from the target of a jump to the end** (`laidFrom`), until the tail goes on. A row that was never drawn has a placeholder height. Without this a jump over many rows ends thousands of pixels away, and the text moves while the user reads on. Rows above the target grow upward and move nothing.
 - **One write of `scrollTop` for each tap**, at once or when its page is there.
 
