@@ -289,6 +289,8 @@ describe("log lookup", () => {
     expect(await folders(run + say + noise(MB).repeat(9) + say + say)).toEqual([null, null]);
     expect(await folders(run + say + noise(MB).repeat(4) + say + noise(MB).repeat(3) + say)).toEqual(["doc", "doc", "doc"]);
     expect(await folders(noise(MB).repeat(2) + say)).toEqual([undefined]);
+    // Many short records: more than a call can have arguments.
+    expect(await folders(run + "{}\n".repeat(180_000) + say)).toEqual(["doc"]);
   });
 
   describe("a log that is a tree", () => {
@@ -320,6 +322,11 @@ describe("log lookup", () => {
     ])("says what is left: %s", async (_name, tail, expected) => {
       writeFileSync(log, ask("p0", null, FIRST) + reply("a0", "p0") + tail);
       expect(left((await read()).items)).toEqual(expected);
+    });
+
+    it("says what is left: a command before the first prompt", async () => {
+      writeFileSync(log, recap("r", "x") + ask("command", "r") + ask("p0", "r", FIRST));
+      expect(left((await read()).items)).toEqual([["p0", "command"]]);
     });
 
     it.each<[string, string]>([

@@ -29,10 +29,11 @@ export function useChatFiles(handle: string, sessionPath: string | undefined): C
 
     /** The file, and whether the agent can mean another one. */
     const find = async (): Promise<{ path?: string; unsure?: boolean }> => {
+      const isFolderUnknown = file.folder === undefined && !file.name.startsWith('/')
       const paths = candidates(place, file)
       const exist = await Promise.all(paths.map(exists))
       const path = paths.find((_, i) => exist[i])
-      if (path !== undefined || file.name.startsWith('/')) return { path, unsure: file.folder === undefined && !file.name.startsWith('/') }
+      if (path !== undefined || file.name.startsWith('/')) return { path, unsure: isFolderUnknown }
       const index = await fetchSessionFiles(handle, new AbortController().signal)
       const found: string[] = []
       for (const match of matches(place, file, index.flatMap(({ type, path }) => (type === 'file' ? [`${place.folder}/${path}`] : [])))) {
@@ -40,7 +41,7 @@ export function useChatFiles(handle: string, sessionPath: string | undefined): C
         if (await exists(match)) found.push(match)
         if (found.length === 2) break
       }
-      return { path: found[0], unsure: found.length > 1 }
+      return { path: found[0], unsure: isFolderUnknown || found.length > 1 }
     }
     void find().then(({ path, unsure }) => {
       // The answer can come after a switch to another checkout.

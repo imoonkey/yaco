@@ -26,25 +26,28 @@ const HORIZON = 8 * 1024 * 1024;
 const isPrompt = ({ contents }: LogRecord): boolean => contents.some(({ kind }) => kind === "user");
 const isFirstPrompt = (record: LogRecord): boolean => record.startsFirstTurn === true && isPrompt(record);
 
+/** Gives some of the records before the last ones, or none at the start of the log. It
+ *  takes none after the first one that starts before `until`. */
+export type ReadOlder = (until: number) => Promise<LogRecord[]>;
+
 /** The context of each record of `page`. Records are the newest first, here and from
- *  `readOlder`, which gives some of those before the last ones, or none at the start of
- *  the log. */
-export async function contextsOf(page: LogRecord[], readOlder: () => Promise<LogRecord[]>): Promise<RecordContext[]> {
+ *  `readOlder`. */
+export async function contextsOf(page: LogRecord[], readOlder: ReadOlder): Promise<RecordContext[]> {
   const log = [...page];
 
   /** False at the start of the log. */
-  async function readMore(): Promise<boolean> {
-    const older = await readOlder();
-    log.push(...older);
+  async function readMore(until: number): Promise<boolean> {
+    const older = await readOlder(until);
+    for (const record of older) log.push(record);
     return older.length > 0;
   }
-  /** The place in `log` of the nearest record before `index` that passes. Undefined when
-   *  there is none, null when the horizon ends the search. */
-  async function findBefore(index: number, test: (record: LogRecord) => boolean): Promise<number | null | undefined> {
+
+  /** The nearest record before the one at `index` that passes, within the horizon. */
+  async function findBefore(index: number, test: (record: LogRecord) => boolean): Promise<LogRecord | undefined> {
     const end = log[index]!.offset - HORIZON;
-    for (let i = index + 1; i < log.length || (await readMore()); i++) {
-      if (log[i]!.offset < end) return null;
-      if (test(log[i]!)) return i;
+    for (let i = index + 1; i < log.length || (await readMore(end)); i++) {
+      if (log[i]!.offset < end) return undefined;
+      if (test(log[i]!)) return log[i];
     }
     return undefined;
   }
@@ -52,25 +55,25 @@ export async function contextsOf(page: LogRecord[], readOlder: () => Promise<Log
   /** The offset of the prompt that starts the branch. It follows the same record. */
   async function leftFrom(index: number): Promise<number | undefined> {
     const record = log[index]!;
+    const first = isFirstPrompt(record) ? await findBefore(index, isFirstPrompt) : undefined;
+    if (first) return first.offset;
     const { parentId } = record;
-    const isFirst = isFirstPrompt(record);
-    if (!isFirst && parentId === undefined) return undefined;
-    const at = await findBefore(index, isFirst ? isFirstPrompt : (other) => other.id === parentId || other.parentId === parentId);
-    const found = typeof at === "number" ? log[at]! : undefined;
-    return found && isPrompt(found) && (isFirst || found.id !== parentId) ? found.offset : undefined;
+    if (parentId === undefined) return undefined;
+    const found = await findBefore(index, (other) => other.id === parentId || other.parentId === parentId);
+    return found && found.id !== parentId && isPrompt(found) ? found.offset : undefined;
   }
 
-  /** Where the last command before the record ran. A command serves all texts after it,
-   *  up to the next one. */
-  let command = -1;
+  /** The place of the last command before the record, or how far it was looked for. The
+   *  next text is older, so its search goes on from here. */
+  let command = 0;
   async function commandCwd(index: number): Promise<string | null | undefined> {
-    if (command <= index) {
-      const at = await findBefore(index, ({ cwd }) => typeof cwd === "string");
-      if (at === null) return null;
-      command = at ?? Infinity;
+    const end = log[index]!.offset - HORIZON;
+    for (command = Math.max(command, index + 1); command < log.length || (await readMore(end)); command++) {
+      const { offset, cwd } = log[command]!;
+      if (offset < end) return null;
+      if (typeof cwd === "string") return cwd;
     }
-    const found = log[command];
-    return found && found.offset < log[index]!.offset - HORIZON ? null : found?.cwd;
+    return undefined;
   }
 
   const contexts: RecordContext[] = [];

@@ -3,8 +3,8 @@
  *  Byte offsets are the cursor. A log reaches hundreds of megabytes, so a page
  *  never costs more than the bytes it covers plus one record: the tail and the
  *  older pages scan backward in chunks, a poll reads what was appended. Both also
- *  read the few records before the page that its items depend on, 8 MB at most
- *  plus one record (`transcript-context.ts`).
+ *  read the few records before the page that its items depend on, about 8 MB at most
+ *  (`transcript-context.ts`).
  *  Both ends of a page are line boundaries, which makes pages join exactly and
  *  makes an item's `key` (its record's offset) the same in every read.
  *
@@ -18,7 +18,7 @@ import { CliError, ErrCode, toErr } from "../../errors.ts";
 import { ok, type Result } from "../../result.ts";
 import type { SessionState } from "../model.ts";
 import { NEWLINE, resolveClaudeLogPath, resolveCodexLogPath } from "./output.ts";
-import { contextsOf, type LogRecord, type RecordContext } from "./transcript-context.ts";
+import { contextsOf, type LogRecord, type ReadOlder, type RecordContext } from "./transcript-context.ts";
 import {
   parseClaudeLine,
   parseCodexLine,
@@ -180,15 +180,15 @@ async function readForward(file: FileHandle, after: number, size: number, parse:
 
 /** Reads on from `start` toward byte 0. The answer is most often in the first records, so
  *  it begins with a few and takes more each time. */
-function olderReader(file: FileHandle, start: number, parse: RecordParser): () => Promise<LogRecord[]> {
+function olderReader(file: FileHandle, start: number, parse: RecordParser): ReadOlder {
   let limit = start;
   let batch = 8;
-  return async () => {
+  return async (until) => {
     const records: LogRecord[] = [];
-    while (records.length === 0 && limit > 0) {
+    while (records.length === 0 && limit > Math.max(until, 0)) {
       const range = await scanBackward(file, limit, (bytes, offset) => {
         records.push(...parse(bytes, offset));
-        return records.length >= batch;
+        return records.length >= batch || offset < until;
       });
       limit = range.start;
       batch *= 4;

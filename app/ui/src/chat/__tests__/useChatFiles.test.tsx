@@ -103,6 +103,10 @@ describe('a name that is relative to where the agent worked', () => {
     expect(mocks.toast).toHaveBeenCalledWith('Opened todo.md. The agent can mean another todo.md.')
     await open('/r', { name: '/r/todo.md' })
     expect(mocks.toast).toHaveBeenCalledTimes(1)
+    disk('docs/todo.md')
+    index('docs/todo.md')
+    await open('/r', { name: 'todo.md' })
+    expect(mocks.toast).toHaveBeenLastCalledWith('Opened docs/todo.md. The agent can mean another todo.md.')
   })
   it('does not search for an absolute name', async () => {
     disk()

@@ -475,7 +475,7 @@ whole lines; its counts are those of the whole change.
 **Context.** What a record means can depend on records before it, on an older page.
 `transcript-context.ts` finds that in the log, so each item says it whole and pages join
 in any order. It reads back from the page until it has the answer: a few records as a rule,
-8 MB before the record at most, plus one record. The limit counts from the record, so each
+8 MB before the record at most, and the record that starts before that. The limit counts from the record, so each
 read says the same of it. An item whose prompt or folder is farther back is shown, and says
 that its folder is not known.
 
