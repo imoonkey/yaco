@@ -43,10 +43,9 @@ const WT = escapeRe(WORKTREES_DIR)
 const WORKTREE_SLUG_RE = new RegExp(`^${WT}/[^/]+$`)
 /** A path at or below a slug, capturing the checkout-relative remainder. */
 const WORKTREE_PATH_RE = new RegExp(`^${WT}/[^/]+(?:/(.+))?$`)
-/** A task-graph file, in the primary or nested inside a worktree checkout. */
-const TASK_FILE_RE = new RegExp(`(^|/)${escapeRe(TASKS_DIR)}/.*\\.json$`)
-/** A folder of task files. A lock folder (`<file>.lock.d`) has a dot in its name. */
-const TASK_FOLDER_RE = new RegExp(`(^|/)${escapeRe(TASKS_DIR)}(/[^/.]+)+$`)
+/** A file or folder of the task graph, in the primary or nested inside a worktree checkout, but
+ *  not the lock of a file (`<file>.lock.d`). */
+const TASK_PATH_RE = new RegExp(`(^|/)${escapeRe(TASKS_DIR)}/(?!.*\\.lock\\.d(/|$))`)
 
 /** True when `rel` is `dir` or a folder above it. A folder that moves away is one change, with
  *  no change of its own for what is in it. */
@@ -329,7 +328,7 @@ export async function watchProject(project: Project): Promise<void> {
       // wakes the change-driven attention engine (a write may be a task_done /
       // task_blocked state edge). .yaco/plan/tasks/** is not gitignored, so both fire
       // regardless of the ignore check above.
-      if (TASK_FILE_RE.test(filename) || TASK_FOLDER_RE.test(filename) || holds(filename, TASKS_DIR)) {
+      if (TASK_PATH_RE.test(filename) || holds(filename, TASKS_DIR)) {
         debouncedEmit('tasks')
         notifyAttentionTaskChange()
       }

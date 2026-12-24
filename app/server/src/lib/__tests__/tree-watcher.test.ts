@@ -4,7 +4,20 @@ import { tmpdir } from 'os'
 import { basename, dirname, join } from 'path'
 import { setTimeout as sleep } from 'timers/promises'
 
-const kernel = vi.hoisted(() => ({ watches: Infinity, dropsEvents: false }))
+const kernel = vi.hoisted(() => ({ watches: Infinity, dropsEvents: false, afterRead: null as (() => void) | null }))
+
+vi.mock('fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('fs/promises')>()
+  return {
+    ...fs,
+    readdir: async (path: string, options: { withFileTypes: true }) => {
+      const entries = await fs.readdir(path, options)
+      kernel.afterRead?.()
+      kernel.afterRead = null
+      return entries
+    },
+  }
+})
 
 vi.mock('fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('fs')>()
@@ -31,6 +44,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'tree-watcher-')))
   kernel.watches = Infinity
   kernel.dropsEvents = false
+  kernel.afterRead = null
   seen = new Set()
   errors = []
 })
@@ -121,6 +135,27 @@ describe.each([
 })
 
 describe.runIf(process.platform === 'linux')('watchTreeByDirectory', () => {
+  it('is not current when the root got no watch', async () => {
+    kernel.watches = 0
+    await start(watchTreeByDirectory)
+    expect(watcher!.isCurrent()).toBe(false)
+  })
+
+  it('does not follow a folder that becomes a symlink during the scan', async () => {
+    write(at('skip/target/file'))
+    mkdirSync(at('a'))
+    kernel.afterRead = () => {
+      rmSync(at('a'), { recursive: true })
+      symlinkSync(at('skip/target'), at('a'))
+    }
+    kernel.dropsEvents = true
+    await start(watchTreeByDirectory)
+    kernel.dropsEvents = false
+    write(at('skip/target/file'), 'changed')
+    await reports(at('last'), () => write(at('last')))
+    expect(seen).not.toContain(at('a/file'))
+  })
+
   it('keeps the watch of a folder that is deleted and made again at once', async () => {
     write(at('a/b/file'))
     await start(watchTreeByDirectory)

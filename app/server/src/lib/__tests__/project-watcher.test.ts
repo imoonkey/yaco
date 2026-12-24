@@ -152,10 +152,12 @@ describe('project-watcher agent session refreshes', () => {
 
   it.each([
     ['.yaco/plan/tasks/inbox', 'tasks'],
+    ['.yaco/plan/tasks/release-v0.1', 'tasks'],
     ['.yaco/plan', 'tasks'],
     ['.yaco/worktrees', 'worktrees'],
   ])('emits a refresh when %s moves away', async (folder, channel) => {
     mkdirSync(join(projectDir, '.yaco/plan/tasks/inbox'), { recursive: true })
+    mkdirSync(join(projectDir, '.yaco/plan/tasks/release-v0.1'))
     mkdirSync(join(projectDir, '.yaco/worktrees/wt'), { recursive: true })
     writeFileSync(join(projectDir, '.yaco/plan/tasks/inbox/tasks.json'), '{}')
     await startProjectWatchers(mock.projects)

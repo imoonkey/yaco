@@ -11,7 +11,7 @@ const RECHECK_MS = 1_000
 export interface TreeWatcher {
   /** Settles when the first scan is complete. A later change is always reported. */
   ready: Promise<void>
-  /** False when another directory took the place of the root: this watcher sees nothing of it. */
+  /** False when the root has no watch, or when another directory took its place. */
   isCurrent(): boolean
   close(): void
 }
@@ -125,7 +125,7 @@ export function watchTreeByDirectory(root: string, options: TreeWatchOptions): T
     pump()
   }
 
-  /** The kernel drops events without a sign when its queue is full. So look again for
+  /** Node does not tell when the event queue of the kernel was full and events are lost. So look again for
    *  subdirectories without a watch after the events of a directory. */
   function recheckLater(dir: Dir): void {
     dir.recheck ??= setTimeout(() => {
@@ -156,7 +156,8 @@ export function watchTreeByDirectory(root: string, options: TreeWatchOptions): T
       if (directory ? dir.children.has(entry.name) : !isNew) continue
       const path = join(dir.path, entry.name)
       if (ignored(path, directory)) continue
-      const watched = directory && addChild(dir, entry.name, isNew)
+      // The entry can be a symlink by now, and a watch follows symlinks.
+      const watched = directory && isDirectory(path) === true && addChild(dir, entry.name, isNew)
       if (report || (isNew && watched)) onChange(path)
     }
   }
@@ -181,7 +182,7 @@ export function watchTreeByDirectory(root: string, options: TreeWatchOptions): T
   pump()
   return {
     ready,
-    isCurrent: () => identity(root) === rootIdentity,
+    isCurrent: () => top !== null && identity(root) === rootIdentity,
     close: () => { if (top && !top.closed) closeDir(top) },
   }
 }
