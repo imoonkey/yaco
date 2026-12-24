@@ -237,7 +237,6 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/result.ts",
     ],
     externals: [
-      "node:crypto",
       "node:fs",
       "node:fs/promises",
       "node:os",
@@ -300,7 +299,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/project/encode.ts",
       "src/lib/core/result.ts",
     ],
-    externals: ["node:crypto", "node:fs", "node:fs/promises", "node:os", "node:path"],
+    externals: ["node:fs", "node:fs/promises", "node:os", "node:path"],
     // One read verb plus the shape of its inputs and rows. No writer, no
     // follower, no provider registry: the TUI registry reaches tmux and the
     // session lifecycle, so the message-capable providers are listed here.
@@ -358,7 +357,6 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/result.ts",
     ],
     externals: [
-      "node:crypto",
       "node:fs",
       "node:fs/promises",
       "node:os",
@@ -403,7 +401,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/errors.ts",
       "src/lib/core/result.ts",
     ],
-    externals: ["node:crypto"],
+    externals: [],
     names: {
       "src/lib/core/agent/providers/input-box.ts": [
         "InputBox",
@@ -477,7 +475,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/paths/yaco-home.ts",
       "src/lib/core/result.ts",
     ],
-    externals: ["node:crypto", "node:fs/promises", "node:os", "node:path"],
+    externals: ["node:fs/promises", "node:os", "node:path"],
     names: {
       "src/lib/core/agent/prompt-read.ts": ["readPromptView"],
       "src/lib/core/agent/prompt-view.ts": ["PromptView"],
@@ -508,7 +506,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/project/encode.ts",
       "src/lib/core/result.ts",
     ],
-    externals: ["node:crypto", "node:fs", "node:fs/promises", "node:os", "node:path"],
+    externals: ["node:fs", "node:fs/promises", "node:os", "node:path"],
     names: {
       "src/lib/core/agent/providers/transcript-items.ts": [
         "ChatContent",
