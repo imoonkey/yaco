@@ -27,7 +27,7 @@ describe("resolveWhoamiMatch", () => {
         makeState({ handle: "claude-live", provider: "claude", sessionId: "claude-session" }),
       ],
       processes: [],
-      tmuxSessionNameFromPane: () => "claude-live",
+      readPane: () => ({ handle: "claude-live", pid: 100 }),
     });
 
     expect(match).toEqual({ handle: "claude-live", source: "tmux-pane" });
@@ -38,7 +38,7 @@ describe("resolveWhoamiMatch", () => {
       env: { CODEX_THREAD_ID: "codex-session" },
       processes: [],
       states: [makeState()],
-      tmuxSessionNameFromPane: () => null,
+      readPane: () => null,
     });
 
     expect(match).toEqual({ handle: "codex-live", source: "session-id" });
@@ -51,7 +51,7 @@ describe("resolveWhoamiMatch", () => {
       states: [
         makeState({ handle: "claude-live", provider: "claude", sessionId: "claude-session" }),
       ],
-      tmuxSessionNameFromPane: () => null,
+      readPane: () => null,
     });
 
     expect(match).toEqual({ handle: "claude-live", source: "session-id" });
@@ -64,7 +64,7 @@ describe("resolveWhoamiMatch", () => {
       states: [
         makeState({ handle: "claude-live", provider: "claude", sessionId: "claude-session" }),
       ],
-      tmuxSessionNameFromPane: () => null,
+      readPane: () => null,
     });
 
     expect(match).toBeNull();
@@ -86,7 +86,7 @@ describe("resolveWhoamiMatch", () => {
         makeState({ handle: "outer", pid: 10 }),
         makeState({ handle: "nearest-agent", pid: 100 }),
       ],
-      tmuxSessionNameFromPane: () => null,
+      readPane: () => null,
     });
 
     expect(match).toEqual({ handle: "nearest-agent", source: "ancestor-pid" });
@@ -96,7 +96,7 @@ describe("resolveWhoamiMatch", () => {
     const inPaneOf = (handle: string) => ({
       env: { TMUX_PANE: "%1" },
       currentPid: 300,
-      tmuxSessionNameFromPane: () => handle,
+      readPane: () => ({ handle, pid: 100 }),
     });
     // The daemon is a descendant of the session that started it.
     const daemonOf = (pid: number, args: string): WhoamiProcessInfo[] => [
@@ -158,7 +158,8 @@ describe("resolveWhoamiMatch", () => {
         hookSessionId: "new-id",
         // A prompt that names the daemon is not the daemon.
         processes: [
-          { pid: 200, ppid: 1, args: "/opt/codex --no-daemon fix codex app-server --managed-daemon" },
+          { pid: 100, ppid: 1, args: "bash" },
+          { pid: 200, ppid: 100, args: "/opt/codex --no-daemon fix codex app-server --managed-daemon" },
           { pid: 300, ppid: 200, args: "node /opt/yaco agent hook-event SessionStart" },
         ],
         states: [starter, other],
@@ -170,6 +171,7 @@ describe("resolveWhoamiMatch", () => {
       ["claude -p review", "claude --resume x", null],
       ["codex exec review", "/opt/bin/claude", null],
       ["/opt/vendor/codex --yolo", "node /opt/bin/codex.js --yolo", "starter"],
+      ["/opt/vendor/codex --yolo", "/opt/shims/codex --yolo", "starter"],
       ["claude", "bash /home/x/.yaco/agent-wrapper.sh claude", "starter"],
     ])("gives a new id of %s below %s to %s", (agent, outer, handle) => {
       const match = resolveWhoamiMatch({
@@ -184,6 +186,21 @@ describe("resolveWhoamiMatch", () => {
         states: [starter],
       });
       expect(match?.handle ?? null).toBe(handle);
+    });
+
+    it("gives no new id of a detached agent to the pane that it began in", () => {
+      const match = resolveWhoamiMatch({
+        ...inPaneOf("starter"),
+        env: { TMUX_PANE: "%1", CLAUDE_CODE_SESSION_ID: "starter-id" },
+        hookSessionId: "new-id",
+        processes: [
+          { pid: 7, ppid: 1, args: "/usr/lib/systemd/systemd --user" },
+          { pid: 200, ppid: 7, args: "codex exec review" },
+          { pid: 300, ppid: 200, args: "node /opt/yaco agent hook-event SessionStart" },
+        ],
+        states: [starter],
+      });
+      expect(match).toBeNull();
     });
 
     it("skips a crashed tombstone and takes the newest live owner", () => {
@@ -252,7 +269,7 @@ describe("resolveWhoamiMatch", () => {
       currentPid: 300,
       processes: [{ pid: 300, ppid: 1 }],
       states: [makeState()],
-      tmuxSessionNameFromPane: () => "not-yaco-managed",
+      readPane: () => ({ handle: "not-yaco-managed", pid: 100 }),
     });
 
     expect(match).toBeNull();

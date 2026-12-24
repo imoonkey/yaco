@@ -66,9 +66,9 @@ function writeTmuxShim(dir: string): void {
       'if [ "$1" != "display-message" ]; then exit 0; fi',
       'pane=""; prev=""',
       'for a in "$@"; do if [ "$prev" = "-t" ]; then pane="$a"; fi; prev="$a"; done',
-      `if [ "$pane" = "${OWN_PANE}" ]; then echo "${HANDLES[1]}"; exit 0; fi`,
+      `if [ "$pane" = "${OWN_PANE}" ]; then echo "${HANDLES[1]}:6"; exit 0; fi`,
       'if [ -n "$pane" ]; then exit 1; fi',
-      `echo "${AMBIENT}"`,
+      `echo "${AMBIENT}:1"`,
     ].join("\n") + "\n",
   );
   chmodSync(path, 0o755);
@@ -271,6 +271,13 @@ describe("hook-event session identity", () => {
       writePsShim(join(root, "bin"), "codex exec do it", agent);
       const before = raw();
       await turn("nested", thread("nested"), "startup");
+      expect(raw()).toBe(before);
+    });
+
+    it("an agent that left the pane changes nothing", async () => {
+      writeFileSync(join(root, "bin", "ps"), `#!/bin/bash\nprintf '%s\\n' "${process.pid} 7 node hook" "7 1 codex exec do it"\n`);
+      const before = raw();
+      await turn("detached", thread("detached"), "startup");
       expect(raw()).toBe(before);
     });
 
