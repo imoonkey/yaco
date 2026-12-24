@@ -796,7 +796,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     resumeConnectionRef.current?.()
   }, [sessionName, visible])
   useLayoutEffect(() => {
-    if (focused && visibleRef.current && termRef.current) claimFocus(termRef.current, takesFocusRef.current)
+    // On a touch screen this would open the keyboard for a tap on the key bar.
+    if (!focused || !visibleRef.current || !termRef.current || matchMedia('(pointer: coarse)').matches) return
+    claimFocus(termRef.current, takesFocusRef.current)
   }, [focused])
 
   // The XTerm instance is shared across attached sessions, so re-apply the

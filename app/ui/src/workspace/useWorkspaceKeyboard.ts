@@ -177,7 +177,6 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
             ? (cur + 1) % orderedSessions.length
             : (cur - 1 + orderedSessions.length) % orderedSessions.length
         clickSession(orderedSessions[next].name)
-        setFocusTarget('terminal')
         if (isMobile) actions.setMobilePane('terminal')
         return
       }

@@ -401,7 +401,7 @@ describe('useWorkspaceKeyboard — cycling routes through the flat session resol
     })
     fireEvent.keyDown(window, { key: 'ArrowDown', code: 'ArrowDown', metaKey: true, ctrlKey: true })
     expect(commands.clickSession).toHaveBeenCalledWith('b')
-    expect(commands.setFocusTarget).toHaveBeenCalledWith('terminal')
+    expect(commands.setFocusTarget, 'it would focus the terminal before the switch').not.toHaveBeenCalled()
   })
 
   it('Cmd+Ctrl+1 focus-or-creates session N (never rebinds)', () => {

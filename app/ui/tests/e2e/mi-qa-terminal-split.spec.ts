@@ -244,6 +244,23 @@ test.describe('USER-QA: terminal tabs — bind-on-create (3) / close × (4) / op
     })
   }
 
+  test('the keys go to the session that the user chooses, and to no terminal after a click on another group', async ({ page, request }) => {
+    const { sessions: [s1, s2] } = await openProjectWithSessions(page, request, 2)
+    await splitSingleTerminalLeavingEmptySource(page, s1)
+    await splitRightButton(page, 'group:1').click()
+    await emptyArea(page, 'group:1').click()
+    await sessionRow(page, s2).click()
+    await expect(terminalInput(page, 'group:1')).toBeFocused({ timeout: 15_000 })
+
+    await page.keyboard.press('Meta+Control+ArrowDown')
+    await expect(terminalInput(page, 'group:2'), 'the next session').toBeFocused()
+
+    await emptyArea(page, 'group:3').click()
+    await emptyArea(page, 'group:1').click()
+    await page.waitForTimeout(300)
+    await expect(terminalInput(page, 'group:2')).not.toBeFocused()
+  })
+
   test('flow 5 (contrast): Open beside binds each session to its own distinct tab', async ({ page, request }) => {
     const { sessions: [s1, s2] } = await openProjectWithSessions(page, request, 2)
 

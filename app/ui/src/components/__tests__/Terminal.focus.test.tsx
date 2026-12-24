@@ -501,6 +501,15 @@ describe('Terminal visibility', () => {
     rerender(<Terminal sessionName="session-a" visible={false} takesFocus focused />)
     expect(focusSpy).toHaveBeenCalledTimes(1)
   })
+
+  it('does not open the keyboard of a touch screen when its pane gets the workspace focus', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener: () => {}, removeEventListener: () => {} }))
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" takesFocus={false} />)
+    await waitFor(() => expect(wsUrls).toHaveLength(1))
+    rerender(<Terminal sessionName="session-a" takesFocus focused />)
+    expect(focusSpy).not.toHaveBeenCalled()
+  })
 })
 
 describe('Terminal in a page that was in the background', () => {

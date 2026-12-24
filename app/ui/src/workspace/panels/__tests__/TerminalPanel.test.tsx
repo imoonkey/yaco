@@ -45,6 +45,7 @@ vi.mock('../../../components/Terminal', () => ({
     onFocus?: () => void
     visible?: boolean
     takesFocus?: boolean | 'unless-typing'
+    focused?: boolean
     onCloseRequest?: () => void
     onDisconnect?: () => void
     sendText?: string | null
@@ -57,6 +58,7 @@ vi.mock('../../../components/Terminal', () => ({
       data-provider={props.provider ?? ''}
       data-visible={String(props.visible)}
       data-takes-focus={String(props.takesFocus)}
+      data-focused={String(props.focused)}
       data-sendtext={props.sendText ?? ''}
     >
       <button type="button" onClick={() => props.onCloseRequest?.()}>close</button>
@@ -124,6 +126,7 @@ function panel(opts: MockOpts) {
   const layout = {
     panelLayout: { desktop: { kind: 'split', id: 'root', children: [
       group('group:1', [{ kind: 'terminal', instanceId }]), group('group:empty', []),
+      group('group:other', [{ kind: 'editor', instanceId: 'editor', tabId: 'a.ts' }]),
     ] } },
   } as unknown as WorkspaceLayoutContextValue
   const data = { sessions: { projectSessions: sessions } } as unknown as WorkspaceData
@@ -385,6 +388,13 @@ describe('TerminalPanel — the terminal behind the chat', () => {
     expect(takes()).toBe('true')
     update({ focusedPane: { kind: 'terminal', instanceId }, activeGroupId: 'group:1' })
     expect(takes()).toBe('true')
+  })
+  it('has no focus while another group is the active one', async () => {
+    const { update, instanceId } = renderTerminalPanel({ focusedPane: { kind: 'terminal', instanceId: 'terminal:2' }, activeGroupId: 'group:other' })
+    await screen.findByTestId('mock-terminal')
+    expect(terminal()!.dataset.focused).toBe('false')
+    update({ focusedPane: { kind: 'terminal', instanceId }, activeGroupId: 'group:1' })
+    expect(terminal()!.dataset.focused).toBe('true')
   })
   it('takes the focus unless another terminal pane has it', async () => {
     const { update, instanceId } = renderTerminalPanel()

@@ -106,3 +106,11 @@ it('drops the rest of the input when nothing reads it', async () => {
   expect(proc._socket.destroyed).toBe(false)
   await vi.waitFor(() => expect(proc._socket.destroyed).toBe(true), { timeout: 5000 })
 })
+
+it('sends no signal to a terminal that has ended: its pid can belong to another process', async () => {
+  const proc = open('exit 0')
+  await new Promise<void>(resolve => { proc.onExit(() => resolve()) })
+  const kill = vi.spyOn(proc, 'kill')
+  releasePty(proc)
+  expect(kill).not.toHaveBeenCalled()
+})
