@@ -57,6 +57,7 @@ import {
 } from './lib/terminal.js'
 import { writeImageToClipboard, ClipboardWriteError } from './lib/clipboard-write.js'
 import { UPLOAD_SWEEP_INTERVAL_MS } from './lib/constants.js'
+import { makeSpawnHelperExecutable } from './lib/spawn-helper.js'
 import { sweepUploads } from './lib/uploads.js'
 import { PtyCapacityError, sweep, PTY_SWEEP_INTERVAL_MS } from './lib/pty-capacity.js'
 import { SESSION_NAME_RE } from './lib/session-names.js'
@@ -262,6 +263,7 @@ function deleteOldUploads(): void {
 // Top-level await is supported (ES2022 + ESNext modules).
 try {
   await ensureYacoHome()
+  makeSpawnHelperExecutable()
   await startLiveText() // Before the first chat read makes a file.
 } catch (err) {
   console.error('[startup] bootstrap failed:', err)
