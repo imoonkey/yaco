@@ -333,9 +333,9 @@ A writer prepares the directory under a temporary name (`<tasks-path>.<uuid>.loc
 and renames it to the lock path. The rename succeeds only over a missing or an
 empty directory, so the lock never exists without its owner. A reclaim and a
 release delete one owner file by its unique name, then the empty directory, so
-neither can remove the lock of a later owner. A yaco of 2026-12-23 or before uses
-another protocol (`mkdir`, then `owner.json`) and does not exclude this one: at the
-upgrade, no older yaco process may write.
+neither can remove the lock of a later owner. A yaco that
+writes `owner.json` uses an older protocol and does not exclude this one: at the
+upgrade, no such process may write.
 
 Default retry budget is `DEFAULT_TASK_LOCK_TIMEOUT_MS` (10s, in `model.ts`),
 polled every 50ms; override with `YACO_TASK_LOCK_TIMEOUT_MS=<ms>` (used by

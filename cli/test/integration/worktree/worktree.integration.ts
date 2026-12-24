@@ -526,6 +526,21 @@ echo "provisioned $1" > "$1/.provisioned"
     expect(readFileSync(join(repo, ".yaco", "worktrees", "twice", ".provisioned"), "utf-8")).toBe("run\n");
   });
 
+  it("a create that loses the race keeps the marker of the winner", () => {
+    const realGit = spawnSync("which", ["git"], { encoding: "utf-8" }).stdout.trim();
+    const bin = join(repo, ".git", "fake-bin");
+    mkdirSync(bin);
+    // The winner makes the worktree and its marker before the `git worktree add` of the loser.
+    writeFileSync(join(bin, "git"), `#!/bin/sh
+"${realGit}" "$@" || exit
+if [ "$1 $2" = "worktree add" ]; then printf 1 > "${repo}/.git/worktrees/race/yaco-provision-pending"; exit 128; fi
+`);
+    chmodSync(join(bin, "git"), 0o755);
+    const r = runYaco(repo, ["worktree", "create", "race", "--json"], { PATH: `${bin}:${process.env["PATH"]}` });
+    expect(r.status).toBe(1);
+    expect(readFileSync(join(repo, ".git", "worktrees", "race", "yaco-provision-pending"), "utf-8")).toBe("1");
+  });
+
   it("provisions on the next create when a git hook failed the first one", () => {
     mkdirSync(join(repo, "scripts"), { recursive: true });
     const scriptPath = join(repo, "scripts", "worktree-provision.sh");

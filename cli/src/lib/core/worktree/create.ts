@@ -81,8 +81,13 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
     : ["worktree", "add", worktreeDir, "-b", branch, base];
   const r = runGit(args, repoRoot);
   if (r.status !== 0) {
-    // A git hook can fail after git made the worktree.
-    if (existsSync(worktreeDir) && isWorktreeRegistered(repoRoot, realpathSync(worktreeDir))) {
+    // A git hook can fail after git made the worktree. With a marker, the worktree
+    // is of another create that was faster.
+    if (
+      existsSync(worktreeDir) &&
+      isWorktreeRegistered(repoRoot, realpathSync(worktreeDir)) &&
+      !existsSync(provisionMarker(worktreeDir))
+    ) {
       markProvisioning(worktreeDir);
     }
     throw new CliError(
