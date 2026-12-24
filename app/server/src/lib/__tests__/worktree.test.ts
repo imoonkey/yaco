@@ -498,6 +498,15 @@ describe('worktreeStatuses', () => {
     expect(statusReads).toHaveLength(403)
   })
 
+  it('many requests at once share one worktree list', async () => {
+    const lists = Promise.all(Array.from({ length: 24 }, () => listRegisteredWorktrees('/many')))
+    await vi.advanceTimersByTimeAsync(SPAWN_MS)
+    await lists
+    expect(execFileMock.mock.calls.filter(call => call[2].cwd === '/many')).toHaveLength(1)
+    await settle(listRegisteredWorktrees('/many'))
+    expect(execFileMock.mock.calls.filter(call => call[2].cwd === '/many')).toHaveLength(2)
+  })
+
   it('keeps the last flag when git fails', async () => {
     dirty = true
     const worktrees = many('/kept', 1)

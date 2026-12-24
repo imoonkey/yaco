@@ -111,14 +111,19 @@ function parseWorktreeList(output: string): WorktreeEntry[] {
   return entries
 }
 
+/** Each request with `?worktree=` needs the list, so callers share a running read. */
+const runningLists = new Map<string, Promise<WorktreeEntry[]>>()
+
 /** List every worktree registered with the repo at `primaryRoot`, including the
  *  primary checkout. Returns [] if git fails (not a repo, etc.). */
-export async function listRegisteredWorktrees(primaryRoot: string): Promise<WorktreeEntry[]> {
-  try {
-    return parseWorktreeList(await git(ONCE, primaryRoot, ['worktree', 'list', '--porcelain']))
-  } catch {
-    return []
-  }
+export function listRegisteredWorktrees(primaryRoot: string): Promise<WorktreeEntry[]> {
+  const running = runningLists.get(primaryRoot)
+  if (running) return running
+  const list = git(ONCE, primaryRoot, ['worktree', 'list', '--porcelain'])
+    .then(parseWorktreeList, () => [])
+    .finally(() => { runningLists.delete(primaryRoot) })
+  runningLists.set(primaryRoot, list)
+  return list
 }
 
 function isRegistered(dir: string, registered: Set<string>): boolean {

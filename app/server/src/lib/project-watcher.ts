@@ -413,6 +413,8 @@ async function watchLate(path: string): Promise<void> {
   await emitFrom(path, 'git')
 }
 
+let registryRun = Promise.resolve()
+
 /** Watch exactly the projects in the registry, and the worktrees on screen. */
 async function followRegistry(): Promise<void> {
   const paths = new Set((await loadProjects()).map(p => p.path))
@@ -477,7 +479,9 @@ export async function startProjectWatchers(projects: Project[]): Promise<void> {
   // Register small, high-value global watchers before per-project watchers.
   watchHomeFile(yacoProjectsFile(), () => {
     debouncedEmit('projects')
-    void followRegistry().catch(err => { console.warn('[project-watcher] failed to follow projects.json:', err) })
+    // One run at a time, so that the last one sees the watchers of those before.
+    registryRun = registryRun.then(followRegistry)
+      .catch(err => { console.warn('[project-watcher] failed to follow projects.json:', err) })
   })
   // The list of schedules refreshes with the sessions that they start.
   watchHomeFile(schedulesFile(), () => debouncedEmit('sessions'))
