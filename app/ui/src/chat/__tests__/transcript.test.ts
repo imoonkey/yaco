@@ -223,6 +223,8 @@ describe('sent messages', () => {
     const two = page(0, 200, [agent, { ...agent, key: '120:1' }])
     expect(unsettled([sent(1, `${mark}\n${mark}`)], two)).toEqual([])
     expect(unsettled([sent(1, mark), sent(2, mark)], two)).toEqual([])
+    const quoting = { ...agent, text: '</yaco-message>' }
+    expect(unsettled([sent(1, mark.replace('go', '<\\/yaco-message>'))], page(0, 200, [quoting]))).toEqual([])
     expect(ids(unsettled([sent(1, 'go')], page(0, 200, [agent])))).toEqual([1])
   })
   it('uses each logged item once, also when the same items are read again', () => {
