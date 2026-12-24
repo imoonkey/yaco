@@ -1,6 +1,6 @@
 ---
 name: yaco-agent
-description: Orchestrate the YACO agent lifecycle (Claude Code, Codex) through the yaco agent CLI. Start, send, wait, list, inspect, and link agent sessions.
+description: Start, message, wait for, inspect and link agent sessions (Claude Code, Codex) through the yaco CLI. Also use it for each job that the user wants at set times, such as every weekday at 9:00, with `yaco schedule` and not CronCreate or /schedule, which end with the session or run elsewhere.
 metadata:
   yaco-dependent: "true"
 ---
