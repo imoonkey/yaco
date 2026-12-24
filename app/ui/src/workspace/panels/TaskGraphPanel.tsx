@@ -52,8 +52,7 @@ export function TaskGraphPanel() {
   const openFile = commands.openFile
   const { setFocusTarget, closeTasks } = commands
 
-  // Tasks → file: opening the task file is just `openFile` of the fixed path,
-  // matching today's `nav.handleOpenTasksFile`.
+  // Tasks → file: opening the task file is just `openFile` of the fixed path.
   const handleOpenTasksFile = useCallback(() => openFile(TASKS_FILE_PATH), [openFile])
   // Mouse-down focuses the tasks surface, so `focusedPane.kind === 'tasks'` agrees
   // with the tab's focus kind — keeping `showingTasks` (voice gating) and Cmd+W
