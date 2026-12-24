@@ -22,10 +22,10 @@ function saveLastDir(path: string) {
   }
 }
 
-/** The project name for a folder: `my app` is `my-app`. A folder name without a permitted
- *  letter or digit stays as it is, and the server says what is wrong. */
+/** The project name for a folder: `my app` is `my-app`. Letters that are not ASCII stay, and
+ *  the server says what is wrong: without them, two folders can get one name. */
 function projectName(folder: string): string {
-  return /[A-Za-z0-9]/.test(folder) ? folder.replace(/[^A-Za-z0-9._-]+/g, '-') : folder
+  return folder.replace(/[^\w.\-\u0080-\uffff]+/g, '-')
 }
 
 export function AddProjectDialog({

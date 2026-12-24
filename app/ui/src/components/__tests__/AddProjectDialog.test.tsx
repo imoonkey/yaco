@@ -27,11 +27,17 @@ it('starts at the home folder', () => {
 it.each([
   ['~/my app/', 'my-app', '~/my app'],
   ['/srv/.dot_1', '.dot_1', '/srv/.dot_1'],
-  ['~/项目', '项目', '~/项目'],
 ])('adds %s with the name %s', async (path, name, sent) => {
   const onAdded = add(path)
   await waitFor(() => expect(onAdded).toHaveBeenCalledWith(name))
   expect(api.addProject).toHaveBeenCalledWith(name, sent)
+})
+
+it.each(['été', '项目A'])('does not make another name of %s, which the server refuses', async (folder) => {
+  api.addProject.mockRejectedValue(new ApiError(400, { error: 'invalid project name' }))
+  add(`~/${folder}`)
+  expect(await screen.findByText('invalid project name')).toBeTruthy()
+  expect(api.addProject).toHaveBeenCalledWith(folder, `~/${folder}`)
 })
 
 it('shows the reason of the server', async () => {
