@@ -9,5 +9,8 @@ export const RECORDS: Record<Provider, {
   workIn(n: number, cwd: string, text: string): Records
   turnEnd(n: number, durationMs: number): Records
   interrupted(n: number): Records
+  /** The agent starts a subagent, in the background. */
+  subagentStart(n: number, agent: { id: string; name: string }): Records
+  subagentEnd(n: number, agent: { id: string; name: string; start: number; failed?: boolean }): Records
 }>
 export function toLines(records: Records): string

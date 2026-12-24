@@ -135,8 +135,7 @@ function readIfPresent(path: string): string | null {
 export function readOpenPromptsSync(handle: string, session: string): OpenPrompts {
   const dir = promptDir(handle);
   const files = readRecordFiles(dir);
-  const contents = files.map((file) => readIfPresent(join(dir, file))).filter((raw) => raw !== null);
-  const { open, complete } = openPrompts(contents, session);
+  const { open, complete } = openPrompts(files.map((file) => ({ file, raw: readIfPresent(join(dir, file)) })), session);
   return { open, complete: complete && files.length <= MAX_PROMPT_FILES };
 }
 

@@ -539,6 +539,20 @@
 @media (pointer: coarse) {
   .chat-disclosure { min-height: 34px; }
 }
+.chat-subagents {
+  border: 1px solid var(--sol-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.chat-subagent { min-height: 32px; padding-block: 3px; }
+.chat-subagent + .chat-subagent { border-top: 1px solid var(--sol-border); }
+.chat-subagent:hover, .chat-subagent-back:hover { background: var(--sol-subtle-bg); }
+.chat-subagent-bar { border-bottom: 1px solid var(--sol-border); }
+.chat-subagent-back { min-height: 34px; color: var(--sol-text); }
+.chat-from-subagent { color: var(--sol-accent); text-decoration: underline; }
+@media (pointer: coarse) {
+  .chat-subagent, .chat-subagent-back { min-height: 44px; }
+}
 .chat-tool-text {
   margin: 0;
   max-height: 240px;

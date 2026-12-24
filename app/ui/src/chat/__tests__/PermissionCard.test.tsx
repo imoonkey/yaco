@@ -13,6 +13,7 @@ vi.mock('../../hooks/useApi', () => api)
 const session: AgentSession = {
   name: 'a-1', provider: 'claude', status: 'blocked', blockReason: 'permission', notice: 'Bash: ls', statusEnteredAt: 't0', project: 'p', summary: '',
 }
+const onOpenAgent = vi.fn()
 const COMMAND = 'cat > a <<EOF\nrow\nEOF'
 const prompt = (extra: Partial<ChatPrompt> = {}): ChatPrompt => ({
   id: 'p1', permission: { kind: 'command', command: COMMAND, description: 'Write a' }, cwd: '/work', answerable: true, ...extra,
@@ -30,7 +31,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
 
 async function mount() {
-  render(<PromptCard session={session} visible />)
+  render(<PromptCard session={session} onOpenAgent={onOpenAgent} visible />)
   await tick()
 }
 
@@ -89,10 +90,18 @@ it('a kind that is not known has the notice of the session and why', async () =>
   expect(screen.getByRole('alert').textContent).toContain('Bash: lsChat cannot check')
 })
 
+it('leads to the transcript of the subagent that asks', async () => {
+  api.fetchPrompt.mockResolvedValue(prompt({ agentType: 'Explore', agentId: 'a1' }))
+  await mount()
+  fireEvent.click(button('From a subagent (Explore)'))
+  expect(onOpenAgent.mock.calls).toEqual([['a1']])
+})
+
 it('names a subagent and gives the warning of the terminal', async () => {
   api.fetchPrompt.mockResolvedValue(prompt({ agentType: 'Explore', note: 'A variable cannot be checked' }))
   await mount()
   expect(card().textContent).toContain('From a subagent (Explore)')
+  expect(screen.queryByRole('button', { name: 'From a subagent (Explore)' })).toBeNull()
   expect(card().textContent).toContain('A variable cannot be checked')
   expect(card().textContent).not.toContain('Deny stops')
 })

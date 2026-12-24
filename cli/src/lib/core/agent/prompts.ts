@@ -79,9 +79,12 @@ export function promptsRoot(): string {
 
 export const promptDir = (handle: string): string => join(promptsRoot(), handle);
 
+/** A record, and the subagent that its file is named after. */
+export type OpenPrompt = PromptRecord & { agentId?: string };
+
 /** The open records of a session, oldest first. */
 export interface OpenPrompts {
-  open: PromptRecord[];
+  open: OpenPrompt[];
   /** False when a file cannot be read, or there are too many. */
   complete: boolean;
 }
@@ -89,8 +92,17 @@ export interface OpenPrompts {
 export const recordFiles = (names: string[]): string[] =>
   names.filter((name) => name.endsWith(".json") && name !== RESULTS_FILE);
 
-export function openPrompts(contents: string[], session: string): OpenPrompts {
-  const records = contents.map(parseRecord);
+/** `raw` is null for a file that is gone. */
+export interface PromptFile { file: string; raw: string | null }
+
+function readRecord({ file, raw }: PromptFile): OpenPrompt | null {
+  const record = parseRecord(raw!);
+  // The names of the other files start with `_`.
+  return record?.agentType && !file.startsWith("_") ? { ...record, agentId: file.slice(0, -".json".length) } : record;
+}
+
+export function openPrompts(files: PromptFile[], session: string): OpenPrompts {
+  const records = files.filter(({ raw }) => raw !== null).map(readRecord);
   return {
     open: records
       .filter((record) => record !== null && record.open && record.session === session)
@@ -136,8 +148,7 @@ export async function readOpenPrompts(handle: string, session: string): Promise<
   try {
     const files = recordFiles(await readdir(dir));
     if (files.length > MAX_PROMPT_FILES) return { open: [], complete: false };
-    const contents = await Promise.all(files.map((file) => readIfPresent(join(dir, file))));
-    return openPrompts(contents.filter((raw) => raw !== null), session);
+    return openPrompts(await Promise.all(files.map(async (file) => ({ file, raw: await readIfPresent(join(dir, file)) }))), session);
   } catch (error) {
     return { open: [], complete: isMissing(error) };
   }

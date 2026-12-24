@@ -36,6 +36,8 @@ export interface ChatPrompt {
   cwd?: string
   /** The kind of the subagent that asks. */
   agentType?: string
+  /** Its id; absent when it is not known. */
+  agentId?: string
   answerable: boolean
   /** Why it is not answerable. */
   reason?: string

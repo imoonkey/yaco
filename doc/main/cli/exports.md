@@ -157,8 +157,8 @@ to work.
   and the locks stay behind the CLI.
   -> See: [prompts.md](prompts.md#which-prompt)
 
-- **`core/agent/transcript`** publishes one verb, `readChatPage`, and the shape of
-  its cursor, page and items. It also reads the Claude settings, for the size of the
+- **`core/agent/transcript`** publishes `readChatPage`, the shape of
+  its cursor, page and items, and `readSubagentSteps` (-> See: [providers.md](providers.md#subagents)). The first also reads the Claude settings, for the size of the
   context window, the `HEAD` of the checkout where the agent works, and the list of its
   background work, with at most 6 MB of the log around and after the time of that list. A poll also
   looks back for the working folder: 0.7 ms at p50, 22 ms at most over 36 live sessions. The record parsers (`providers/transcript-items.ts`)
