@@ -90,6 +90,7 @@ it("changes nothing without --yes, and lists the same as with it", async () => {
   await install();
   const before = snapshot();
   const plan = runUninstall({ yes: false, state: true });
+  expect(plan.removed.at(-1)).toContain("agent-wrapper.sh");
   expect(snapshot()).toEqual(before);
   expect(handleUninstall([], { json: false })).toMatchObject({ value: { text: expect.stringContaining("Run it again with --yes") } });
   expect(runUninstall({ yes: true, state: true }).removed).toEqual(plan.removed);
@@ -158,6 +159,12 @@ it("removes the one link of an old install to the skills of a checkout", () => {
   runUninstall({ yes: true, state: false });
   expect(readdirSync(join(home, ".claude"))).toEqual([]);
   expect(existsSync(join(home, "yaco", "agent-config", "global", "skills", "tdd"))).toBe(true);
+});
+
+it("keeps two links of the user to one folder", () => {
+  for (const dir of ["dot/skills", ".claude", ".agents"]) mkdirSync(join(home, dir), { recursive: true });
+  for (const dir of [".claude", ".agents"]) symlinkSync(join(home, "dot", "skills"), join(home, dir, "skills"));
+  expect(runUninstall({ yes: true, state: false }).removed).toEqual([]);
 });
 
 it("rejects an unknown argument", () => {

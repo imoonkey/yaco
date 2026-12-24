@@ -12,9 +12,13 @@ export function useVersionNotice(): void {
       if (document.visibilityState !== 'visible') return
       const response = await fetch('/api/version').catch(() => null)
       if (!response?.ok) return // The next check asks again.
-      const answer = await response.json().catch(() => null) as { notice: string | null } | null
       // A server from before this route answers with the page.
-      const notice = answer ? answer.notice : 'The app is older than this page. Restart yaco-app.'
+      const isPage = response.headers.get('content-type')?.startsWith('text/html')
+      const answer: { notice: string | null } | null = isPage
+        ? { notice: 'The app is older than this page. Restart yaco-app.' }
+        : await response.json().catch(() => null)
+      if (!answer) return
+      const { notice } = answer
       if (notice === shown) return
       shown = notice
       if (notice) toast.warning(notice, { id: TOAST_ID, duration: Infinity, closeButton: true })

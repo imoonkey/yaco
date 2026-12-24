@@ -84,7 +84,7 @@ function skillSteps(kept: string[]): Step[] {
   const agentsSkills = join(userHome(), ".agents", "skills");
   const unlink = (link: string): Step => ({ what: `the link ${link}`, run: () => unlinkSync(link) });
   const agentsTarget = linkTarget(agentsSkills);
-  const agentsLink = agentsTarget && (agentsTarget === skills || realpathOr(agentsTarget) === realpathOr(skills))
+  const agentsLink = agentsTarget && (agentsTarget === skills || (pathKind(skills) === "other" && realpathOr(agentsTarget) === realpathOr(skills)))
     ? [unlink(agentsSkills)] : [];
 
   const skillsTarget = linkTarget(skills);
@@ -108,15 +108,14 @@ function skillSteps(kept: string[]): Step[] {
   return steps;
 }
 
-/** The state folder is deleted only at its default place, whose name says that all in it is
- *  of yaco. `YACO_HOME` can name a folder that also has files of the user. */
+/** The state folder is deleted only at its default place, and the list names what is in it. `YACO_HOME` can name a folder that also has files of the user. */
 function stateSteps(wanted: boolean, kept: string[]): Step[] {
   const home = getYacoHome();
   if (pathKind(home) === "missing") return [];
   if (!wanted) kept.push(`${home}: your projects, schedules and saved logins (--state deletes it)`);
   else if (resolve(home) !== join(userHome(), ".yaco")) kept.push(`${home}: --state deletes only ~/.yaco; look at this folder and delete it yourself`);
   else if (pathKind(resolve(home)) === "symlink") kept.push(`${home}: it is a link; delete it and its target yourself`);
-  else return [{ what: `the state folder ${home} with all in it`, run: () => rmSync(home, { recursive: true }) }];
+  else return [{ what: `the state folder ${home} with all in it: ${readdirSync(home).sort().join(", ")}`, run: () => rmSync(home, { recursive: true }) }];
   return [];
 }
 
@@ -142,7 +141,7 @@ export function runUninstall(opts: { yes: boolean; state: boolean }): UninstallR
   const { removed, failed } = runSteps(steps);
   if (failed.length > 0) {
     const done = removed.map((what) => `removed ${what}`);
-    throw new CliError(ErrCode.IO, ["cannot remove all; run it again after the repair", ...done, ...failed.map((what) => `failed: ${what}`)].join("\n  "), { removed, failed, kept });
+    throw new CliError(ErrCode.IO, ["cannot remove all; run it again after the repair", ...done, ...failed.map((what) => `failed: ${what}`), ...kept.map((what) => `keep ${what}`)].join("\n  "), { removed, failed, kept });
   }
   return { dryRun: false, removed, kept };
 }
