@@ -197,10 +197,18 @@ describe("a wait", () => {
     expect(readState("worker")?.status).toBe("processing");
   });
 
-  it("goes on while the screen is empty after the answer", async () => {
+  it.each([90_000, 400_000])("goes on while the screen is empty after the answer, %i ms after the start", async (age) => {
     m.screens = ["\n\n"];
-    start(90_000, { status: "blocked" });
+    start(age, { status: "blocked", notice: "Sign in" });
     await expect(wait()).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("ends at once at a screen that is already blocked as empty", async () => {
+    m.screens = ["\n\n"];
+    start(310_000);
+    await reconcileSession("worker", probe);
+    expect(readState("worker")?.status).toBe("blocked");
+    await expect(wait()).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("The terminal is empty") });
   });
 
   it("after a start that waits for a trust review ends at once", async () => {
