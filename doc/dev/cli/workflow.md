@@ -266,7 +266,7 @@ missing the link gets it back from re-running `yaco worktree create <slug>`:
 wt=$(git rev-parse --show-toplevel)
 ls -ld "$wt/.yaco/plan"                  # expect a symlink to the primary's plan
 (cd "$wt/cli" && npm run build:bundle)   # the fixture skips itself without cli/dist
-(cd "$wt/app/server" && npx vitest run --project unit \
+(cd "$wt/app/server" && npx vitest run --project timing \
    src/routes/__tests__/tasks-read-starvation.test.ts --reporter=verbose)
 ```
 
