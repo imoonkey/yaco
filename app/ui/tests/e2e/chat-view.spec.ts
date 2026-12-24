@@ -322,6 +322,11 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await composer(page).fill('wait: then run it')
         await send(page).click()
         const waiting = page.getByTestId('chat-sent')
+        // On one line, as its record will be: a change of the wrap moves the end of the chat.
+        const bubble = waiting.locator('.chat-bubble')
+        await expect(bubble).toBeVisible()
+        const lines = await bubble.evaluate(el => (el.clientHeight - 14) / parseFloat(getComputedStyle(el).lineHeight))
+        expect(Math.round(lines)).toBe(1)
         await expect(waiting).toHaveText('wait: then run itQueued')
         await page.reload()
         await expect(waiting).toHaveText('wait: then run itQueued')

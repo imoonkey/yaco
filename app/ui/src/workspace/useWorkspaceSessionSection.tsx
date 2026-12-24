@@ -8,10 +8,13 @@ import { groupSessionLineage, filterCollapsedRows, type SessionLineageRow } from
 import { matchAgentSessions, matchHistorySessions } from './sessionSearch'
 import { WorkspaceHistoryList } from './WorkspaceHistoryList'
 import { SectionRefreshButton } from './SectionHeader'
+import { ListSkeleton } from './ListSkeleton'
 import type { AgentSession, HistorySession } from '../types'
 import type { AttentionBadge } from '../hooks/useAttention'
 
 interface SessionsMgr {
+  /** False until the first answer of the server. */
+  loaded: boolean
   orderedSessions: AgentSession[]
   projectSessions: AgentSession[]
   pinnedSet: Set<string>
@@ -288,11 +291,11 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
   }
   liveSessionChildren.push(...renderRows(visibleIdleRows))
   if (filteredLiveSessions.length === 0) {
-    liveSessionChildren.push(
+    liveSessionChildren.push(!sessionsMgr.loaded ? <ListSkeleton key="loading" /> : (
       <div key="empty" className="px-2 py-3 text-ui-sm text-center" style={{ color: 'var(--sol-text)' }}>
         {liveEmptyMessage}
-      </div>,
-    )
+      </div>
+    ))
   }
 
   const liveSessionsBody = (

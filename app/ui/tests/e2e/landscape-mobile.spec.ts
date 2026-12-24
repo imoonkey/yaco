@@ -190,17 +190,18 @@ test.describe('Landscape mobile pane flow characterization', () => {
     expect(pad.top).toBe(8)
     expect(pad.bottom).toBe(8)
 
-    // The theme toggle is placed in the right safe-area margin (landscape chrome
-    // placement), not inline inside the padded content. Its center must sit beyond
-    // the padded content's right edge. Scope to the landscape container to avoid the
+    // The chrome buttons are in the right safe-area margin, not inline inside the padded
+    // content: beyond its right edge, and not cut off by the edge of the screen. Scope to the landscape container to avoid the
     // app-shell theme toggle.
     const containerBox = await container.boundingBox()
     expect(containerBox).not.toBeNull()
-    const theme = container.getByRole('button', { name: 'Toggle theme' })
-    await expect(theme).toBeVisible()
-    const box = await theme.boundingBox()
-    expect(box).not.toBeNull()
     const contentRightEdge = containerBox!.x + containerBox!.width - pad.right
-    expect(box!.x + box!.width / 2).toBeGreaterThan(contentRightEdge)
+    for (const name of ['Notifications', /^Usage/, 'Toggle theme']) {
+      const button = container.getByRole('button', { name, exact: true })
+      await expect(button).toBeVisible()
+      const box = (await button.boundingBox())!
+      expect(box.x + box.width / 2).toBeGreaterThan(contentRightEdge)
+      expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+    }
   })
 })

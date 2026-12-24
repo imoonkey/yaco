@@ -40,6 +40,36 @@ function projectTab(page: Page, name: string) {
   return page.locator('button', { hasText: name }).first()
 }
 
+test('offers to add a project only when it is known that there is none', async ({ page }) => {
+  let answer!: () => void
+  const held = new Promise<void>(resolve => { answer = resolve })
+  await page.route('**/api/projects', async (route) => {
+    await held
+    await route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await expect(page.locator('main')).toBeAttached()
+  const add = page.getByRole('button', { name: 'Add a project to get started' })
+  await expect(add).toHaveCount(0)
+  answer()
+  await expect(add).toBeVisible()
+})
+
+test('a reload while the server is away keeps the selected project', async ({ page, request }) => {
+  const second = await createFixtureProject(request)
+  try {
+    await waitForApp(page)
+    await selectProject(page, second.name)
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('yaco-ui-state'))).toContain(second.name)
+    await page.route('**/api/projects', route => route.abort())
+    await page.reload()
+    await expect(page.getByText('Cannot load the projects')).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('yaco-ui-state'))).toContain(second.name)
+  } finally {
+    await second.dispose()
+  }
+})
+
 // --- Project Tab Context Menu ---
 
 test.describe('Project tab context menu', () => {

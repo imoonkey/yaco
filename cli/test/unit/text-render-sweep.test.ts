@@ -9,8 +9,9 @@
  *  streaming / process-owning ones. They own stdout and call `process.exit()`
  *  before `render()` ever runs, so they never hand a Result to the renderer:
  *    - `agent output-follow`  (NDJSON stream, then exit)
- *    - `align poll`           (status words + own exit codes)
+ *    - `align wait`           (status words + own exit codes)
  *    - `doctor` (`env doctor`) (own renderText + process.exit)
+ *    - `gate`                 (own exit codes)
  *  These are excluded by construction; this test never dispatches them.
  */
 
@@ -25,7 +26,7 @@ import { ErrCode, exitCodeFor } from "../../src/lib/core/errors.ts";
 
 /** The streaming/process-owning allowlist named in the design. Asserted here so
  *  the contract documents exactly which commands bypass the {text} rule. */
-const STREAMING_ALLOWLIST = ["agent output-follow", "align poll", "doctor"] as const;
+const STREAMING_ALLOWLIST = ["agent output-follow", "align wait", "doctor", "gate"] as const;
 
 const TMP: string[] = [];
 afterAll(() => {
@@ -145,7 +146,7 @@ describe("fallback guard — a bare object in text mode is an INTERNAL error", (
     expect(renderExitCode(ok({ bare: true }), true)).toBe(0);
   });
 
-  it("the streaming/process-owning allowlist is exactly the three documented commands", () => {
-    expect([...STREAMING_ALLOWLIST]).toEqual(["agent output-follow", "align poll", "doctor"]);
+  it("the streaming/process-owning allowlist is exactly the four documented commands", () => {
+    expect([...STREAMING_ALLOWLIST]).toEqual(["agent output-follow", "align wait", "doctor", "gate"]);
   });
 });

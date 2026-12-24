@@ -123,7 +123,7 @@ function App() {
     pulseTimerRef.current = setTimeout(() => setPulseType('none'), type === 'light' ? 3000 : 4000)
   }, [])
 
-  const { data: projects, refresh: refreshProjects } = useProjects()
+  const { data: projects, error: projectsError, refresh: refreshProjects } = useProjects()
   const { data: sessionCounts } = useSessionCounts()
   const usage = useUsage()
   const [showAddDialog, setShowAddDialog] = useState(false)
@@ -281,7 +281,7 @@ function App() {
 
   // Persist project selection
   useEffect(() => {
-    saveProject(activeProject)
+    if (activeProject) saveProject(activeProject) // Empty until the list is there.
   }, [activeProject])
 
   const handleProjectChange = useCallback((name: string) => {
@@ -414,9 +414,14 @@ function App() {
         )}
         {!activeProject && (
           <div className="flex items-center justify-center h-full text-ui-lg" style={{ color: 'var(--sol-muted)' }}>
-            <button onClick={handleAddProject} className="px-4 py-2 rounded-md bg-[var(--sol-blue)]/10 hover:bg-[var(--sol-blue)]/20 text-[var(--sol-blue)] cursor-pointer">
-              Add a project to get started
-            </button>
+            {projects && (
+              <button onClick={handleAddProject} className="px-4 py-2 rounded-md bg-[var(--sol-blue)]/10 hover:bg-[var(--sol-blue)]/20 text-[var(--sol-blue)] cursor-pointer">
+                Add a project to get started
+              </button>
+            )}
+            {!projects && projectsError && (
+              <p role="status" style={{ color: 'var(--sol-text)' }}>Cannot load the projects. Trying again…</p>
+            )}
           </div>
         )}
       </main>

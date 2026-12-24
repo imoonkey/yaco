@@ -74,6 +74,14 @@ export function usePolling<T>(
   const [loading, setLoading] = useState(true)
   /** The fetcher that the mounted hook uses now; the answers of all others are dropped. */
   const activeRef = useRef<typeof fetcher | null>(null)
+  // What is held belongs to the last fetcher, as the changes of another worktree.
+  const [source, setSource] = useState(() => fetcher)
+  if (source !== fetcher) {
+    setSource(() => fetcher)
+    setData(null)
+    setError(null)
+    setLoading(true)
+  }
   const onAnswerRef = useRef(onAnswer)
   useEffect(() => { onAnswerRef.current = onAnswer })
 
