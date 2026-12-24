@@ -147,4 +147,26 @@ describe('useFileTree worktree race guard', () => {
     expect(result.current.error).toBeNull()
     expect(result.current.data).toEqual([dir('b-only')])
   })
+
+  it('a folder that loads during a refresh keeps its rows', async () => {
+    const { result } = renderHook(() => useFileTree('proj', null))
+    const root = [dir('a'), dir('b')]
+    await act(async () => { take(isRoot).resolve(root) })
+    act(() => { void result.current.expandDir('a') })
+    await act(async () => { take(isChild).resolve([dir('a/sub')]) })
+
+    act(() => { void result.current.refresh() })
+    await act(async () => { take(isRoot).resolve(root) })
+    const folderA = take(isChild)
+    act(() => { void result.current.expandDir('b') })
+    await act(async () => { take(isChild).resolve([file('b/new.ts')]) })
+    act(() => { void result.current.expandDir('a/sub') })
+    await act(async () => { take(isChild).resolve([file('a/sub/deep.ts')]) })
+    await act(async () => { folderA.resolve([dir('a/sub'), file('a/two.ts')]) })
+
+    expect(result.current.data).toEqual([
+      dir('a', [dir('a/sub', [file('a/sub/deep.ts')]), file('a/two.ts')]),
+      dir('b', [file('b/new.ts')]),
+    ])
+  })
 })
