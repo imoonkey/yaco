@@ -68,10 +68,6 @@ function tmuxPaneTarget(name: string): string {
   return `=${name}:`
 }
 
-function ensureShellSessionsDir(): void {
-  mkdirSync(getShellSessionsDir(), { recursive: true })
-}
-
 function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`
 }
@@ -121,7 +117,6 @@ function readShellStates(): ShellSession[] {
   if (!existsSync(dir)) return []
 
   const states: ShellSession[] = []
-  const seen = new Set<string>()
   for (const file of readdirSync(dir)) {
     if (!file.endsWith('.json')) continue
     const path = join(dir, file)
@@ -135,7 +130,7 @@ function readShellStates(): ShellSession[] {
       continue
     }
     const state = parseShellState(raw)
-    if (!state || file !== `${state.name}.json` || seen.has(state.name)) {
+    if (!state || file !== `${state.name}.json`) {
       try {
         unlinkSync(path)
       } catch (e) {
@@ -145,14 +140,13 @@ function readShellStates(): ShellSession[] {
       }
       continue
     }
-    seen.add(state.name)
     states.push(state)
   }
   return states
 }
 
 function writeShellState(state: ShellSession): void {
-  ensureShellSessionsDir()
+  mkdirSync(getShellSessionsDir(), { recursive: true })
   const path = shellStatePath(state.name)
   const tmpPath = `${path}.${process.pid}.tmp`
   writeFileSync(tmpPath, JSON.stringify(state, null, 2), 'utf-8')
@@ -249,7 +243,10 @@ async function cgroupEscapeNeeded(): Promise<boolean> {
  *  the running server into its cgroup whatever scope their client ran in. */
 async function newTmuxSession(args: string[], env: NodeJS.ProcessEnv): Promise<void> {
   const serverRunning = (await tmux(['list-sessions'], env)).status === 0
-  if (serverRunning || !(await cgroupEscapeNeeded())) return runTmux(args, env)
+  if (serverRunning || !(await cgroupEscapeNeeded())) {
+    await runTmux(args, env)
+    return
+  }
 
   const [escapeCmd, ...escapeArgs] = cgroupEscapeArgv()
   const result = await run(escapeCmd, [...escapeArgs, 'tmux', ...args], env)
@@ -259,12 +256,14 @@ async function newTmuxSession(args: string[], env: NodeJS.ProcessEnv): Promise<v
   }
 }
 
-async function runTmux(args: string[], env: NodeJS.ProcessEnv = process.env, input?: string): Promise<void> {
+/** The stdout of a tmux command that must succeed. */
+async function runTmux(args: string[], env: NodeJS.ProcessEnv = process.env, input?: string): Promise<string> {
   const result = await tmux(args, env, input)
   if (result.error) throw result.error
   if (result.status !== 0) {
     throw new Error(`tmux ${args[0]} failed: ${result.stderr.trim() || `exit ${result.status}`}`)
   }
+  return result.stdout
 }
 
 export async function pasteTextToSession(sessionName: string, text: string): Promise<void> {
@@ -299,25 +298,14 @@ export async function pasteTextToSession(sessionName: string, text: string): Pro
 
 /** The visible screen of a session's pane, with its colour and style escapes. */
 export async function captureSessionScreen(sessionName: string): Promise<string> {
-  const result = await tmux(['capture-pane', '-p', '-e', '-t', tmuxPaneTarget(sessionName)])
-  if (result.error) throw result.error
-  if (result.status !== 0) {
-    throw new Error(`tmux capture-pane failed: ${result.stderr.trim() || `exit ${result.status}`}`)
-  }
-  return result.stdout
+  return runTmux(['capture-pane', '-p', '-e', '-t', tmuxPaneTarget(sessionName)])
 }
 
 /** Plain text of a session's pane: the last `lines` lines of scrollback plus the
  *  visible screen, soft-wrapped lines joined back together (`-J`) so copied text
  *  reads as the program wrote it, trailing blank lines dropped. */
 export async function captureSessionText(sessionName: string, lines: number): Promise<string> {
-  validateSessionName(sessionName)
-  const result = await tmux(['capture-pane', '-p', '-J', '-S', `-${lines}`, '-t', tmuxPaneTarget(sessionName)])
-  if (result.error) throw result.error
-  if (result.status !== 0) {
-    throw new Error(`tmux capture-pane failed: ${result.stderr.trim() || `exit ${result.status}`}`)
-  }
-  return result.stdout.trimEnd()
+  return (await runTmux(['capture-pane', '-p', '-J', '-S', `-${lines}`, '-t', tmuxPaneTarget(sessionName)])).trimEnd()
 }
 
 /** Apply the shell-session options in ONE tmux invocation. A tmux call costs ~30ms
