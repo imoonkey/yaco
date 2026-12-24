@@ -43,12 +43,13 @@ export function parseFailure(stderr: string): Failure | null {
 interface SpawnOptions { input?: string; cwd?: string }
 
 /** The stdout of a command. A failure rejects with `exit <code>: <stderr>`. */
-export function spawnOutput(cmd: string, args: string[], timeoutMs: number, { input = '', cwd }: SpawnOptions = {}): Promise<string> {
+export async function spawnOutput(cmd: string, args: string[], timeoutMs: number, { input = '', cwd }: SpawnOptions = {}): Promise<string> {
+  const childEnv = await buildChildProcessEnv()
   return new Promise((resolve, reject) => {
     const proc = spawn(cmd, args, {
       cwd,
       // What the app sends is from its user, also when an agent started this server.
-      env: { ...buildChildProcessEnv(), YACO_AGENT_SPAWNED_BY: 'user:web' },
+      env: { ...childEnv, YACO_AGENT_SPAWNED_BY: 'user:web' },
     })
     let out = ''
     let err = ''

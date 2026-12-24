@@ -1,6 +1,5 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { buildChildProcessEnv } from '../ssh-auth'
 import { YACO_PATH, YACO_AGENT_COMMAND_TIMEOUT_MS } from '../constants'
 import { withKeyedLock } from '../keyed-lock'
 import { runYacoJson } from '../yaco-cli'
@@ -130,7 +129,7 @@ export function spawnFollow(
   const child = spawn(
     exe,
     ['agent', 'output-follow', handle, '--cursor', cursor, '--offset', String(offset), '--json'],
-    { stdio: ['ignore', 'pipe', 'ignore'], env: buildChildProcessEnv() },
+    { stdio: ['ignore', 'pipe', 'ignore'] },
   )
 
   // Build the line reader eagerly so close() can end it directly. On a spawn

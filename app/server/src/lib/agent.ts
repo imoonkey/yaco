@@ -271,7 +271,7 @@ async function startWithHandle(
   // whatever launched this daemon (deriveSessionLineage checks YACO_AGENT_HANDLE
   // before the user:web marker; the var leaks in when the server itself was
   // started from inside an agent session).
-  const childEnv: NodeJS.ProcessEnv = { ...buildChildProcessEnv(), YACO_AGENT_SPAWNED_BY: 'user:web' }
+  const childEnv: NodeJS.ProcessEnv = { ...await buildChildProcessEnv(), YACO_AGENT_SPAWNED_BY: 'user:web' }
   delete childEnv.YACO_AGENT_HANDLE
   const proc = spawn(YACO_PATH, args, {
     stdio: ['ignore', 'ignore', 'pipe'],
