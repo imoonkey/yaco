@@ -54,6 +54,26 @@ describe('TaskGraphNode — estimate', () => {
   })
 })
 
+describe('TaskGraphNode — title', () => {
+  const titleOf = (title: string) => {
+    const { container } = renderNode({ taskOver: { title } })
+    expect(container.querySelector('[data-task-id]')?.getAttribute('aria-label')).toContain(title)
+    return container.querySelector('text')!.textContent!
+  }
+
+  it('shows a title that fits as it is', () => {
+    expect(titleOf('Build it')).toBe('Build it')
+  })
+
+  it('ends a long title with an ellipsis, with no space before it', () => {
+    const title = 'End to end tests of the complete checkout'
+    const shown = titleOf(title)
+    expect(shown).toMatch(/\S…$/)
+    expect(title.startsWith(shown.slice(0, -1))).toBe(true)
+    expect(shown.length).toBeGreaterThan(10)
+  })
+})
+
 describe('TaskGraphNode — attention chips', () => {
   it('renders a blocked chip for a task_blocked in needs-you', () => {
     const { container } = renderNode({ isAttentionBlocked: true })

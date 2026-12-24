@@ -6,16 +6,31 @@ import { useIsMobile, useIsWideViewport } from '../hooks/useIsMobile'
 import { STATE_COLORS } from './taskGraphConstants'
 import { isTaskScreenKey } from './taskKeys'
 
-const STATE_LABELS: Record<TaskState, string> = {
-  ready: 'ready',
-  running: 'running',
-  done: 'done',
-  blocked: 'blocked',
-  cancelled: 'cancelled',
-}
-
 const ALL_STATES: TaskState[] = ['ready', 'running', 'done', 'blocked', 'cancelled']
 const ALL_WORKSETS: Workset[] = ['active', 'backlog', 'archive']
+
+/** A switch of the toolbar: on is a neutral surface, off is only text. The dot has the color
+ *  of a task state, full when the state is shown and a ring when it is hidden. */
+function ToggleChip({ on, label, dot, onClick, children }: {
+  on: boolean
+  label?: string
+  dot?: string
+  onClick: () => void
+  children: string
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-ui-sm font-medium cursor-pointer transition-colors ${on ? '' : 'hover:bg-sol-hover-bg'}`}
+      aria-label={label}
+      aria-pressed={on}
+      style={{ backgroundColor: on ? 'var(--sol-subtle-bg-active)' : undefined, color: on ? 'var(--sol-text-dark)' : 'var(--sol-text)' }}
+    >
+      {dot && <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: on ? dot : undefined, boxShadow: on ? undefined : `inset 0 0 0 1px ${dot}` }} />}
+      {children}
+    </button>
+  )
+}
 
 export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, searchMatchCount, allCollapsed, allExpanded, onSetLayout, onToggleState, onToggleWorkset, onSearchChange, onSearchSubmit, onCollapseAll, onExpandAll }: {
   layout: TaskWorkspaceLayout
@@ -53,79 +68,24 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
   // Layout mode — Stacked (daily scan) + Pseudo-Gantt (execution-flow).
   const layoutControl = (
     <div className="flex items-center gap-0.5" role="group" aria-label="Layout mode">
-      <button
-        onClick={() => onSetLayout('stacked')}
-        className="px-2 py-0.5 rounded text-ui-sm font-medium cursor-pointer transition-colors"
-        aria-pressed={layout === 'stacked'}
-        style={{
-          backgroundColor: layout === 'stacked' ? 'color-mix(in srgb, var(--sol-accent) 15%, transparent)' : 'transparent',
-          color: layout === 'stacked' ? 'var(--sol-text-dark)' : 'var(--sol-text)',
-          border: `1px solid ${layout === 'stacked' ? 'color-mix(in srgb, var(--sol-accent) 40%, transparent)' : 'var(--sol-border)'}`,
-        }}
-      >
-        Stacked
-      </button>
-      <button
-        onClick={() => onSetLayout('gantt')}
-        className="px-2 py-0.5 rounded text-ui-sm font-medium cursor-pointer transition-colors"
-        aria-pressed={layout === 'gantt'}
-        style={{
-          backgroundColor: layout === 'gantt' ? 'color-mix(in srgb, var(--sol-accent) 15%, transparent)' : 'transparent',
-          color: layout === 'gantt' ? 'var(--sol-text-dark)' : 'var(--sol-text)',
-          border: `1px solid ${layout === 'gantt' ? 'color-mix(in srgb, var(--sol-accent) 40%, transparent)' : 'var(--sol-border)'}`,
-        }}
-      >
-        Gantt
-      </button>
+      <ToggleChip on={layout === 'stacked'} onClick={() => onSetLayout('stacked')}>Stacked</ToggleChip>
+      <ToggleChip on={layout === 'gantt'} onClick={() => onSetLayout('gantt')}>Gantt</ToggleChip>
     </div>
   )
 
   const worksetChips = (
-    <div className="flex items-center gap-1" role="group" aria-label="Workset filter">
-      {ALL_WORKSETS.map(ws => {
-        const active = worksets.has(ws)
-        return (
-          <button
-            key={ws}
-            onClick={() => onToggleWorkset(ws)}
-            className="px-2 py-0.5 rounded text-ui-sm font-medium cursor-pointer transition-colors"
-            aria-label={`Workset: ${ws}`}
-            aria-pressed={active}
-            style={{
-              backgroundColor: active ? 'color-mix(in srgb, var(--sol-accent) 15%, transparent)' : 'transparent',
-              color: active ? 'var(--sol-text-dark)' : 'var(--sol-text)',
-              border: `1px solid ${active ? 'color-mix(in srgb, var(--sol-accent) 40%, transparent)' : 'var(--sol-border)'}`,
-            }}
-          >
-            {ws}
-          </button>
-        )
-      })}
+    <div className="flex items-center gap-0.5" role="group" aria-label="Workset filter">
+      {ALL_WORKSETS.map(ws => (
+        <ToggleChip key={ws} on={worksets.has(ws)} label={`Workset: ${ws}`} onClick={() => onToggleWorkset(ws)}>{ws}</ToggleChip>
+      ))}
     </div>
   )
 
   const filterChips = (
-    <div className="flex items-center gap-1" role="group" aria-label="State filter">
-      {ALL_STATES.map(state => {
-        const active = stateFilters.has(state)
-        const color = STATE_COLORS[state]
-        return (
-          <button
-            key={state}
-            onClick={() => onToggleState(state)}
-            className="px-2 py-0.5 rounded text-ui-sm font-medium cursor-pointer transition-colors"
-            aria-label={`Filter: ${STATE_LABELS[state]}`}
-            aria-pressed={active}
-            style={{
-              backgroundColor: active ? `color-mix(in srgb, ${color} 15%, transparent)` : 'transparent',
-              color: active ? color : 'var(--sol-text)',
-              border: `1px solid ${active ? `color-mix(in srgb, ${color} 40%, transparent)` : 'var(--sol-border)'}`,
-            }}
-          >
-            {STATE_LABELS[state]}
-          </button>
-        )
-      })}
+    <div className="flex items-center gap-0.5" role="group" aria-label="State filter">
+      {ALL_STATES.map(state => (
+        <ToggleChip key={state} on={stateFilters.has(state)} label={`Filter: ${state}`} dot={STATE_COLORS[state]} onClick={() => onToggleState(state)}>{state}</ToggleChip>
+      ))}
     </div>
   )
 

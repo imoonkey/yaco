@@ -175,6 +175,7 @@ async function phone(browser: Browser, baseURL: string, theme: Theme): Promise<v
   await shot('chat', () => page.getByText('w-cart-totals', { exact: true }).first().click())
   await shot('permission', async () => { await pane('Browse'); await page.getByText('migrate-node-24', { exact: true }).first().click(); await page.waitForTimeout(1200) })
   await shot('tasks', async () => { await pane('Tasks'); await page.waitForTimeout(900) })
+  await shot('task-filter', () => page.getByRole('button', { name: 'Filter', exact: true }).click())
   await shot('editor', () => pane('Editor'))
   await shot('notifications', () => page.getByRole('button', { name: 'Notifications', exact: true }).first().click())
   await page.context().close()

@@ -65,7 +65,8 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId
 │   │     qualifies, portrait does not), workset filter (active/backlog/archive),
 │   │     state filter, search (`/` focuses it), collapse/expand. Mobile folds
 │   │     workset+state into a Filter popover (each group labeled, with a divider
-│   │     between) and hides the collapse controls.
+│   │     between) and hides the collapse controls. A switch that is on has a
+│   │     neutral surface; the color of a state is only in its dot.
 │   │     (There is no zoom — Stacked fits the width and Gantt scrolls.)
 │   ├── (Stacked) TaskGraphCanvas → TaskGraphRows (shared row renderer: section
 │   │     dividers + indent guides + TaskGraphNode[] 36px width-driven cards) +
@@ -163,8 +164,8 @@ The node metadata rail (`metadataRail.ts` `buildRail`, rendered by
 `TaskGraphNode.tsx`) is width-driven, not
 CSS breakpoints: badges are kept in priority order `id > agent > priority` and
 dropped from the right as the row narrows (priority first, then agent, then id),
-so the rail collapses before overlapping the title clip or the right `depends`
-gutter. Workset is not rendered as a per-row badge because the row ordering and
+so the rail collapses before overlapping the title or the right `depends`
+gutter. A title that is wider than its row ends with an ellipsis (`fitTitle`). Workset is not rendered as a per-row badge because the row ordering and
 section dividers carry that grouping; full metadata still lives in the tooltip
 chips and `TaskDetailPanel`.
 

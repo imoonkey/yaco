@@ -26,6 +26,19 @@ function measureTitleWidth(text: string): number {
   return _titleMeasureCtx ? _titleMeasureCtx.measureText(text).width : text.length * 7
 }
 
+/** The start of `title` that fits in `width`, with an ellipsis when it is not complete. */
+function fitTitle(title: string, width: number): string {
+  if (measureTitleWidth(title) <= width) return title
+  const chars = [...title]
+  let fits = 0
+  for (let low = 1, high = chars.length - 1; low <= high;) {
+    const middle = (low + high) >> 1
+    if (measureTitleWidth(`${chars.slice(0, middle).join('')}…`) <= width) { fits = middle; low = middle + 1 }
+    else high = middle - 1
+  }
+  return `${chars.slice(0, fits).join('').trimEnd()}…`
+}
+
 function StateDot({ state, cx, cy }: { state: string; cx: number; cy: number }) {
   const color = STATE_COLORS[state] ?? 'var(--sol-base1)'
   const r = 3.5
@@ -325,7 +338,7 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
         letterSpacing="-0.01em"
         clipPath={`url(#clip-${node.id})`}
       >
-        {task.title}
+        {fitTitle(task.title, titleAreaEnd - titleTextX)}
       </text>
 
       {/* Right-aligned: progress for groups, dep count for leaves */}
