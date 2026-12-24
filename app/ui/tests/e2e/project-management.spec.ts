@@ -285,24 +285,18 @@ test.describe('Workspace sidebar', () => {
     await waitForApp(page)
     await selectProject(page, fixture.name)
 
-    const treeContainer = page.locator('[data-testid="tree-node"]').first()
-    if (!await treeContainer.isVisible({ timeout: 5000 }).catch(() => false)) {
-      test.skip(true, 'No tree nodes visible — project may have few files')
-      return
-    }
+    await page.getByRole('treeitem', { name: 'src', exact: true }).click()
+    await expect(page.getByRole('treeitem', { name: 'file_0.txt' })).toBeVisible()
+    const scrollable = page.getByRole('tree').locator('[style*="overflow: auto"]')
+    await scrollable.evaluate((el) => { el.scrollTop = 200 })
+    await expect.poll(() => scrollable.evaluate((el) => el.scrollTop)).toBe(200)
 
-    const scrollable = page.locator('.react-arborist-tree-container, [style*="overflow"]').first()
-    if (!await scrollable.isVisible({ timeout: 2000 }).catch(() => false)) {
-      test.skip(true, 'No scrollable tree container found')
-      return
-    }
-
-    await scrollable.evaluate((el) => (el.scrollTop = 200))
-    await expect.poll(() => scrollable.evaluate((el) => el.scrollTop), { timeout: 3000 }).toBeGreaterThan(0)
-
-    // The bug would reset scroll on the next render cycle — give it a moment,
-    // then assert it did NOT reset.
-    await page.waitForTimeout(1500)
-    expect(await scrollable.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    // Playwright scrolls by itself to a row that is hidden, or that takes no click: the
+    // list takes none for 150 ms after a scroll.
+    await page.waitForTimeout(400)
+    await page.getByText('file_20.txt', { exact: true }).click()
+    await expect(page.locator('[data-testid="group-tab"][data-tab-kind="editor"]')).toHaveCount(1)
+    await page.waitForTimeout(1500) // A late render must not set it back.
+    expect(await scrollable.evaluate((el) => el.scrollTop)).toBe(200)
   })
 })
