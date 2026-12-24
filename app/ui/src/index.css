@@ -627,7 +627,7 @@
 .chat-status-bar [data-part='context'] { color: var(--sol-magenta); }
 .chat-status-bar [data-level='low'] { color: var(--sol-status-warning); }
 .chat-status-bar [data-level='urgent'] { color: var(--sol-status-error); }
-.chat-status-bar [data-part='background'] { color: var(--sol-blue); }
+.chat-status-group > [data-part='background'] { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--sol-blue); }
 .chat-status-bar [data-tone='bypass'] { color: var(--sol-red); }
 .chat-status-bar [data-tone='edits'] { color: var(--sol-violet); }
 .chat-status-bar [data-tone='auto'] { color: var(--sol-orange); }
@@ -639,8 +639,10 @@
   .chat-status-place { flex-grow: 1; }
 }
 /* The keyboard of a phone is open: only the first row. */
-@container (max-width: 680px) and (max-height: 430px) {
-  .chat-status-group:last-child { display: none; }
+@media (pointer: coarse) {
+  @container (max-width: 680px) and (max-height: 430px) {
+    .chat-status-group:last-child { display: none; }
+  }
 }
 @media (pointer: coarse) {
   .chat-foot { padding-bottom: calc(4px + var(--kb-safe-bottom, env(safe-area-inset-bottom)) / 2); }

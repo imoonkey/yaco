@@ -14,9 +14,17 @@ export type BackgroundKind = "shell" | "monitor" | "agent";
 export interface BackgroundTask {
   id: string;
   kind: BackgroundKind;
-  /** The size of the log when the task was known to run. Null for an agent that ended: it
-   *  can wake up. */
-  since: number | null;
+  /** When the task was known to run. Null for an agent that ended: it can wake up. */
+  since: LogMoment | null;
+}
+
+type RunningTask = BackgroundTask & { since: LogMoment };
+
+export interface LogMoment {
+  /** The size of the log. */
+  size: number;
+  /** In ms. */
+  time: number;
 }
 
 /** `createdAt` names the process of the agent: its tasks end with it. */
@@ -32,52 +40,59 @@ export type BackgroundCount = Partial<Record<BackgroundKind, number>>;
 export const BACKGROUND_FILE = "background.json";
 export const backgroundPath = (handle: string): string => join(runningToolsDir(handle), BACKGROUND_FILE);
 
-/** A hook runs a moment after its event, so the end of a short task can be in the log before
- *  `since`. An id is used once, so to look further back is safe. Only an agent ends more
- *  than once under one id. */
-const SLACK_BYTES = 64 * 1024;
-const readFrom = ({ kind, since }: BackgroundTask & { since: number }): number =>
-  kind === "agent" ? since : Math.max(0, since - SLACK_BYTES);
+/** A hook runs a moment after its event, so an end can be in the log before `since.size`. */
+const SLACK_BYTES = 512 * 1024;
+
+/** An id is used once, so any end of it is the end. Only an agent runs and ends more than
+ *  once under one id: an end from before it was known to run is not its last. */
+const endsTask = ({ kind, since }: RunningTask, endedAt: number): boolean => kind !== "agent" || endedAt >= since.time;
 
 /** One turn, as a rule: each `Stop` gives a new list. */
 const MAX_BYTES = 4 * 1024 * 1024;
 
 const ENQUEUED = Buffer.from('"type":"queue-operation"');
 const NEWLINE = 0x0a;
-const ENDED = /<status>(completed|failed|killed|stopped)<\/status>|<event>\[Monitor expired after /;
+const ENDED = /<status>(completed|failed|killed|stopped)<\/status>/;
+const EXPIRED = /<event>\[Monitor expired after \d/;
+/** What a monitor printed: any text. */
+const EVENT = /<event>[\s\S]*<\/event>/;
 
-/** The task that the record in `line` ends. */
-function endedTask(line: string): string | undefined {
+/** The task that the record in `line` ends, and when. */
+function endIn(line: string): { id: string; time: number } | undefined {
   try {
-    const { type, operation, content } = JSON.parse(line);
+    const { type, operation, content, timestamp } = JSON.parse(line);
     if (type !== "queue-operation" || operation !== "enqueue" || typeof content !== "string") return undefined;
-    if (!content.startsWith("<task-notification>") || !ENDED.test(content)) return undefined;
-    return /<task-id>([^<]*)<\/task-id>/.exec(content)?.[1];
+    if (!content.startsWith("<task-notification>")) return undefined;
+    if (!ENDED.test(content.replace(EVENT, "")) && !EXPIRED.test(content)) return undefined;
+    const id = /<task-id>([^<]*)<\/task-id>/.exec(content)?.[1];
+    return id === undefined ? undefined : { id, time: Date.parse(timestamp) };
   } catch {
     return undefined; // The first line can be cut, and the last one is still being written.
   }
 }
 
-/** The last end of each task in `log`, which starts at the byte `from`. */
-function endsIn(log: Buffer, from: number): Map<string, number> {
+/** The time of the last end of each task in `log`. */
+function endsIn(log: Buffer): Map<string, number> {
   const ends = new Map<string, number>();
   for (let at = log.indexOf(ENQUEUED); at !== -1; ) {
     const start = log.lastIndexOf(NEWLINE, at) + 1;
     const newline = log.indexOf(NEWLINE, at);
-    const end = newline === -1 ? log.length : newline;
-    const id = endedTask(log.toString("utf-8", start, end));
-    if (id !== undefined) ends.set(id, from + start);
-    at = log.indexOf(ENQUEUED, end);
+    const lineEnd = newline === -1 ? log.length : newline;
+    const end = endIn(log.toString("utf-8", start, lineEnd));
+    if (end) ends.set(end.id, end.time);
+    at = log.indexOf(ENQUEUED, lineEnd);
   }
   return ends;
 }
 
-async function readFileOf(handle: string): Promise<BackgroundFile | null> {
+/** The list of this process, or null when there is none that can be read: then the next
+ *  `Stop` writes a new one. */
+export function parseBackgroundFile(json: string, createdAt: string): BackgroundFile | null {
   try {
-    return JSON.parse(await readFile(backgroundPath(handle), "utf-8")) as BackgroundFile;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
+    const file = JSON.parse(json) as BackgroundFile;
+    return file.createdAt === createdAt && Array.isArray(file.tasks) ? file : null;
+  } catch {
+    return null;
   }
 }
 
@@ -89,17 +104,20 @@ export async function readBackground(
   size: number,
   readLog: (from: number) => Promise<Buffer>,
 ): Promise<BackgroundCount | null> {
-  const file = await readFileOf(handle);
-  if (file?.createdAt !== createdAt || file.logId !== logId) return null;
-  const tasks = file.tasks.filter((task): task is BackgroundTask & { since: number } => task.since !== null);
+  // It is only shown: a file that cannot be read must not hold back the chat.
+  const json = await readFile(backgroundPath(handle), "utf-8").catch(() => "");
+  const file = parseBackgroundFile(json, createdAt);
+  if (file?.logId !== logId) return null;
+  const tasks = file.tasks.filter((task): task is RunningTask => task.since !== null);
   if (tasks.length === 0) return {};
-  const from = Math.min(...tasks.map(readFrom));
-  // A task that began after `size` was taken is of the next read.
+  const from = Math.max(0, Math.min(...tasks.map(({ since }) => since.size)) - SLACK_BYTES);
   if (size - from > MAX_BYTES) return null;
-  const ends = from < size ? endsIn(await readLog(from), from) : new Map<string, number>();
+  // A task that began after `size` was taken is of the next read.
+  const ends = from < size ? endsIn(await readLog(from)) : new Map<string, number>();
   const count: BackgroundCount = {};
   for (const task of tasks) {
-    if ((ends.get(task.id) ?? -1) < readFrom(task)) count[task.kind] = (count[task.kind] ?? 0) + 1;
+    const endedAt = ends.get(task.id);
+    if (endedAt === undefined || !endsTask(task, endedAt)) count[task.kind] = (count[task.kind] ?? 0) + 1;
   }
   return count;
 }

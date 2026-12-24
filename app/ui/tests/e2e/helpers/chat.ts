@@ -190,6 +190,10 @@ export class FakeSession {
   shell(turn: string, id: string): void {
     this.hook('PostToolUse', turn, { tool_name: 'Bash', tool_response: { stdout: '', backgroundTaskId: id } })
   }
+  /** Its turn ends, and these run in the background. */
+  stopWith(turn: string, ...types: ('shell' | 'monitor' | 'subagent')[]): void {
+    this.hook('Stop', turn, { background_tasks: types.map((type, n) => ({ id: `task-${n}`, type, status: 'running' })) })
+  }
   shellEnds(id: string): void {
     const content = `<task-notification>\n<task-id>${id}</task-id>\n<status>completed</status>\n<summary>It ended</summary>\n</task-notification>`
     appendFileSync(this.log, toLines([{ type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), sessionId: this.sessionId, content }]))

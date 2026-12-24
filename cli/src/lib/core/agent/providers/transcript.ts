@@ -63,9 +63,9 @@ export interface ChatPage {
 }
 
 export interface PageContext extends Omit<SessionContext, "cwd"> {
-  /** Where the agent works, as it is at the read. Absent when the log does not say it near
-   *  its end, and on a page that ends before that. */
-  place?: SessionPlace;
+  /** Where the agent works, as it is at the read. Null when the log does not say it near its
+   *  end; absent on an older page. */
+  place?: SessionPlace | null;
   /** What runs in the background at the read. Null when it is not known; absent as `place`. */
   background?: BackgroundCount | null;
 }
@@ -112,11 +112,13 @@ async function readBytes(file: FileHandle, from: number, to: number): Promise<Bu
 }
 
 /** The records that end at the last line boundary at or before `limit`, the newest
- *  first, until `take` returns true, byte 0, or the scan budget. */
+ *  first, until `take` returns true, byte 0, or the scan budget. With `oneAtLeast` a record
+ *  that is larger than the budget is read too. */
 async function scanBackward(
   file: FileHandle,
   limit: number,
   take: (record: Buffer, offset: number) => boolean,
+  oneAtLeast = true,
 ): Promise<{ start: number; end: number }> {
   /** Start of the oldest record read so far; null until the first boundary. */
   let start: number | null = null;
@@ -148,7 +150,7 @@ async function scanBackward(
       else rest.unshift(head);
       // At least one record per page, or a record larger than the budget would
       // stop every page at the same offset.
-      if (limit - lo >= SCAN_BYTES && start < end) break;
+      if (limit - lo >= SCAN_BYTES && (start < end || !oneAtLeast)) break;
     }
     hi = lo;
   }
@@ -178,18 +180,27 @@ const isComplete = ({ model, tokens, mode, cwd }: SessionContext): boolean =>
 
 /** With `findContext` the scan goes on behind the full page until the context is complete:
  *  a long turn names the model only at its start. Both have one budget. */
-async function readBackward(file: FileHandle, limit: number, parse: RecordParser, findContext: boolean): Promise<RecordRange> {
+async function readBackward(file: FileHandle, limit: number, parse: RecordParser, findContext: boolean, createdAt: number): Promise<RecordRange> {
   const records: LogRecord[] = [];
   const older: LogRecord[] = [];
   let itemCount = 0;
   let context: SessionContext = {};
+  /** A mode whose record has no time: it came after the next older record that has one. */
+  let mode: SessionContext["mode"];
   /** Where the page starts, once it is full. */
   let pageStart: number | null = null;
   const { start, end } = await scanBackward(file, limit, (bytes, offset) => {
     for (const record of parse(bytes, offset)) {
       (pageStart === null ? records : older).push(record);
       itemCount += record.contents.length;
-      context = { ...record.context, ...context };
+      const { mode: named, ...rest } = record.context;
+      context = { ...rest, ...context };
+      if (mode === undefined) mode = named; // Null is a mode too.
+      if (record.ts !== null && context.mode === undefined) {
+        // A process that was resumed has a mode of its own, and its first prompt tells it.
+        if (Date.parse(record.ts) < createdAt) context.mode = null;
+        else if (mode !== undefined) context.mode = mode;
+      }
     }
     if (itemCount >= PAGE_ITEMS) pageStart ??= offset;
     return pageStart !== null && (!findContext || isComplete(context));
@@ -259,7 +270,7 @@ async function lastCwd(file: FileHandle, limit: number, { parseLine, cwdMark }: 
   await scanBackward(file, limit, (record) => {
     if (record.includes(cwdMark)) cwd = parseLine(record.toString("utf-8")).context.cwd;
     return cwd !== undefined;
-  });
+  }, false);
   return cwd;
 }
 
@@ -275,13 +286,12 @@ async function pageContext(
   const { cwd, ...known } = await provider.resolveContext?.(context) ?? context;
   if (kind === "older") return known;
   const folder = cwd ?? (kind === "appended" ? await lastCwd(log.file, start, provider) : undefined);
-  // The log goes on after a resume, but that process began in the folder of the session, and
-  // with a mode of its own.
+  // The log goes on after a resume, but that process began in the folder of the session.
   const isResumed = folder !== undefined && Date.parse(folder.ts) < Date.parse(session.createdAt);
-  if (isResumed && kind === "newest") delete known.mode;
   return {
+    ...(isResumed && { mode: null }),
     ...known,
-    ...(folder && { place: await readPlace(isResumed ? session.sessionPath : folder.path) }),
+    place: folder ? await readPlace(isResumed ? session.sessionPath : folder.path) : null,
     background: await readBackground(session, log.id, log.size, (from) => readBytes(log.file, from, log.size)),
   };
 }
@@ -329,7 +339,7 @@ export async function readChatPage(
         ? await readForward(file, cursor.after, size, parse)
         : null;
       const before = cursor && "before" in cursor ? cursor.before : null;
-      const range = appended ?? await readBackward(file, Math.min(before ?? size, size), parse, before === null);
+      const range = appended ?? await readBackward(file, Math.min(before ?? size, size), parse, before === null, Date.parse(session.createdAt));
       const { records, start, end } = range;
       const contexts = await contextsOf(records, olderReader(file, range, parse));
       const items = records.map((record, i) => itemsOf(record, contexts[i]!, session.sessionPath)).reverse().flat();

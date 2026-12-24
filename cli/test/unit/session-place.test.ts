@@ -49,6 +49,14 @@ describe("readPlace", () => {
   it("gives none for a folder that is gone, though a parent is a repository", async () => {
     expect(await branchIn(join(repo, "gone"))).toBeNull();
   });
+  it("reads no large file and does not wait for a pipe", async () => {
+    const head = join(repo, ".git", "HEAD");
+    writeFileSync(head, `ref: refs/heads/main\n${"x".repeat(5000)}`);
+    expect(await branchIn(repo)).toBeNull();
+    rmSync(head);
+    execFileSync("mkfifo", [head]);
+    expect(await branchIn(repo)).toBeNull();
+  });
   it.each([
     ["is of the reftable format", "ref: refs/heads/.invalid\n"],
     ["holds something else", "what\n"],

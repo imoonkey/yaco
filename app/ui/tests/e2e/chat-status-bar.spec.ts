@@ -195,6 +195,11 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await expect(part(page, 'model')).toHaveText(model)
         await shot(page, info.outputPath('split'))
 
+        // A low pane is no phone with its keyboard open.
+        await page.setViewportSize({ width: page.viewportSize()!.width, height: 440 })
+        expect((await box(chat(page))).height).toBeLessThan(430)
+        await expect(part(page, 'mode')).toBeVisible()
+
         // With no room for its last letters the branch goes, and the folder is whole.
         await resize(provider === 'claude' ? 350 : 380)
         const seen = async (name: string) => {
@@ -203,6 +208,17 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         }
         expect(await seen('branch')).toBe(false)
         expect(await seen('folder')).toBe(true)
+        if (provider === 'claude') {
+          const top = await composerTop(page)
+          session.hook('UserPromptSubmit', 'A')
+          session.stopWith('A', 'shell', 'monitor', 'subagent', 'subagent')
+          await expect(part(page, 'background')).toHaveText('1 shell, 1 monitor, 2 agents')
+          const [mode, background, bounds] = [await box(part(page, 'mode')), await box(part(page, 'background')), await box(bar(page))]
+          expect(background.x).toBeGreaterThan(mode.x + mode.width)
+          expect(background.x + background.width).toBeLessThanOrEqual(bounds.x + bounds.width - 12)
+          await expect(part(page, 'mode')).toHaveText(bypass)
+          expect(await composerTop(page)).toBe(top)
+        }
         await shot(page, info.outputPath('narrow'))
       })
 

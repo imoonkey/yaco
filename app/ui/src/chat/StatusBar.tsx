@@ -56,7 +56,7 @@ export function StatusBar({ context = {} }: { context: SessionContext | undefine
       </div>
       <div className="chat-status-group">
         {mode && <span data-part="mode" data-tone={mode.tone}>{mode.text}</span>}
-        {running && <span data-part="background">{running}</span>}
+        {running && <span data-part="background" title={running}>{running}</span>}
       </div>
     </div>
   )

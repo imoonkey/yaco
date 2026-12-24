@@ -7,7 +7,7 @@
  *  -> See: `doc/main/cli/providers.md#model-and-context`. */
 
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { userHome } from "./provider-home.ts";
 
 export interface ContextTokens {
@@ -33,7 +33,7 @@ export interface SessionContext {
   effort?: string | null;
   /** Null after a compact, until the next answer tells the new number. */
   tokens?: ContextTokens | null;
-  /** Null for the default mode. */
+  /** Null for the default mode, and when it is not known. */
   mode?: PermissionMode | null;
   cwd?: WorkingFolder;
 }
@@ -55,7 +55,7 @@ function contextTokens(used: number, window: number | null, base = 0): ContextTo
 }
 
 function folderOf(cwd: Json, ts: Json): Pick<SessionContext, "cwd"> {
-  return typeof cwd === "string" && typeof ts === "string" ? { cwd: { path: cwd, ts } } : {};
+  return typeof cwd === "string" && isAbsolute(cwd) && typeof ts === "string" ? { cwd: { path: cwd, ts } } : {};
 }
 
 const isCount = (n: Json): n is number => Number.isSafeInteger(n) && n >= 0;

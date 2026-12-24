@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { markCrashed } from "../src/commands/agent/mark-crashed.ts";
 import { runHookEventForSession, STOP_DEBOUNCE_MS, type HookInput } from "../src/lib/core/agent/hook-event.ts";
+import { readBackground } from "../src/lib/core/agent/background.ts";
 import { readLiveTurn, runningToolsDir } from "../src/lib/core/agent/live.ts";
 import { setStatus, type SessionState } from "../src/lib/core/agent/model.ts";
 import {
@@ -36,6 +37,38 @@ const call = (id: string, command = `cmd ${id}`): HookInput => ({ tool_name: "Ba
 const files = () => (existsSync(runningToolsDir(H)) ? readdirSync(runningToolsDir(H)).sort() : []);
 const live = () => readLiveTurn(readState(H) as SessionState);
 const ids = async () => (await live())?.tools.map((tool) => tool.id);
+
+describe("background work", () => {
+  const log = () => join(root, "s.jsonl");
+  const count = () => readBackground(readState(H)!, "s", 0, async () => Buffer.alloc(0));
+  const stopWith = (turn: string, ...ids: string[]) =>
+    hook("Stop", turn, { transcript_path: log(), background_tasks: ids.map((id) => ({ id, type: "shell" })) });
+  const start = (turn: string, id: string) =>
+    hook("PostToolUse", turn, { transcript_path: log(), tool_name: "Bash", tool_response: { backgroundTaskId: id } });
+
+  it("follows the hooks, and a late Stop tells nothing of it", async () => {
+    await hook("SessionStart", "", { transcript_path: log(), source: "startup" });
+    await hook("UserPromptSubmit", "A");
+    await start("A", "b1");
+    expect(await count()).toEqual({ shell: 1 });
+    await stopWith("A", "b1", "b2");
+    expect(await count()).toEqual({ shell: 2 });
+    await hook("UserPromptSubmit", "B");
+    await start("B", "b3");
+    await stopWith("A");
+    expect(await count()).toEqual({ shell: 3 });
+    await stopWith("B");
+    expect(await count()).toEqual({});
+  });
+
+  it("the status is written when the log cannot be looked at", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await hook("UserPromptSubmit", "A", { transcript_path: "bad\0path" });
+    expect(readState(H)!.status).toBe("processing");
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining("background work"));
+    errors.mockRestore();
+  });
+});
 
 describe("a turn", () => {
   it("shows each call from its start to its end, also when several run", async () => {

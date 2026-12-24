@@ -9,7 +9,7 @@ import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./promp
 import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
 import { followSession, updateState } from "./session-state.ts";
 import { hasSession } from "./tmux.ts";
-import { applyBackgroundEvent, logPosition, type BackgroundEvent } from "./background-store.ts";
+import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent, type BackgroundMoment } from "./background-store.ts";
 import { applyToolEvent } from "./live-store.ts";
 import { keyArgument } from "./tool-input.ts";
 import { readStates, resolveWhoamiMatch } from "./whoami.ts";
@@ -318,7 +318,10 @@ export async function runHookEventForSession(
   if (!before) return;
 
   const isStop = eventName === "Stop" || eventName === "StopFailure";
-  const log = before.provider === "claude" && input.transcript_path ? logPosition(input.transcript_path) : null;
+  let moment: BackgroundMoment | null = null;
+  trackLive(before, "background work", () => {
+    if (before.provider === "claude" && input.transcript_path) moment = backgroundMoment(before, input.transcript_path);
+  });
   const lastCall = readMainRecordId(before.handle, before.createdAt);
   if (isStop) sleepSync(STOP_DEBOUNCE_MS);
   const closing = isStop ? await idleFinalMessage(before, input) : null;
@@ -336,7 +339,11 @@ export async function runHookEventForSession(
     if (isStop && call !== null && call !== lastCall) return null;
     const next = nextState(state, eventName, input, sessionAlive);
     trackLive(state, "running tools", () => trackTools(state, eventName as HookEvent, input));
-    if (log) trackLive(state, "background work", () => applyBackgroundEvent(state, eventName as HookEvent, input, log));
+    // A late Stop tells what ran in its own turn, not what runs now.
+    if (moment && !(isStop && isLate(state, eventName as HookEvent, turnOf(input)))) {
+      const at = moment;
+      trackLive(state, "background work", () => applyBackgroundEvent(state, eventName as HookEvent, input, at));
+    }
     if (next?.status === "idle") fillNotice(next, closing ?? undefined);
     return next;
   };

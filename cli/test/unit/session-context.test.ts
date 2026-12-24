@@ -60,6 +60,7 @@ describe("Claude records", () => {
     expect(contextOf({ type: "user", cwd: "/work/a", timestamp, message: { content: "hi" } })).toEqual({ cwd: { path: "/work/a", ts: timestamp } });
     expect(contextOf({ ...compactBoundary, cwd: "/work/a", timestamp })).toEqual({ cwd: { path: "/work/a", ts: timestamp }, tokens: null });
     expect(contextOf({ type: "user", cwd: "/work/a", timestamp, isSidechain: true })).toEqual({});
+    expect(contextOf({ type: "user", cwd: "work/a", timestamp })).toEqual({});
   });
   it.each([
     ["a subagent", claudeAnswer(1000, "claude-haiku-4-5", { isSidechain: true })],
@@ -150,8 +151,8 @@ describe("pages", () => {
   }
   /** Without the background work: `background.test.ts` has that. */
   const contextOf = async (...args: Parameters<typeof pageOf>) => {
-    const { background, ...context } = (await pageOf(...args)).context;
-    return context;
+    const { background, place, ...context } = (await pageOf(...args)).context;
+    return { ...context, ...(place && { place }) };
   };
 
   it.each([
@@ -231,16 +232,17 @@ describe("pages", () => {
     expect(await contextOf("codex", text(far))).toEqual({ tokens: { used: 87_223, window: 258_400, left: 69 } });
   });
 
-  /** Bytes that one read of the newest page takes from the disk. */
-  async function bytesRead(log: string): Promise<number> {
+  /** A page, and the bytes that its read takes from the disk. */
+  async function reading<T>(readPage: () => Promise<T>): Promise<{ page: T; bytes: number }> {
     const probe = await open(process.execPath, "r");
     const read = vi.spyOn(Object.getPrototypeOf(probe) as typeof probe, "read");
     await probe.close();
-    await contextOf("codex", log);
+    const page = await readPage();
     const bytes = await Promise.all(read.mock.results.map(async ({ value }) => (await value).bytesRead as number));
     read.mockRestore();
-    return bytes.reduce((sum, n) => sum + n, 0);
+    return { page, bytes: bytes.reduce((sum, n) => sum + n, 0) };
   }
+  const bytesRead = async (log: string) => (await reading(() => contextOf("codex", log))).bytes;
 
   it("reads each byte once, also behind a full page or before a large record", async () => {
     const notice = { type: "event_msg", payload: { type: "error", message: "again" } };
@@ -275,16 +277,39 @@ describe("pages", () => {
   });
 
   it("the newest folder and mode win", async () => {
-    const log = text([claudeMode("plan"), { ...user, cwd: "/work/a", timestamp }, claudeMode("bypassPermissions"), { ...user, cwd: "/work/b", timestamp }]);
+    const log = text([{ ...user, cwd: "/work/a", timestamp, permissionMode: "plan" }, claudeMode("bypassPermissions"), { ...user, cwd: "/work/b", timestamp }]);
     expect(await contextOf("claude", log)).toEqual({ mode: { text: "bypass permissions on", tone: "bypass" }, place: { path: "/work/b", branch: null } });
+  });
+
+  it("the default mode is newer than another one before it", async () => {
+    const prompt = (permissionMode: string) => ({ ...user, timestamp, permissionMode });
+    expect(await contextOf("claude", text([prompt("plan"), prompt("default")]))).toEqual({ mode: null });
+  });
+
+  it("a poll looks no more than 8 MB back for the folder, and then says that it is not known", async () => {
+    const turn = { ...turnContext("gpt-7", null, { cwd: "/work/a" }), timestamp };
+    const poll = async (...later: object[]) => {
+      const log = text([turn, ...later]);
+      const { page, bytes } = await reading(() => pageOf("codex", log, { after: log.length }));
+      expect(bytes).toBeLessThanOrEqual(8 * MB + 1);
+      return page.context.place;
+    };
+    expect(await poll(noise(5 * MB))).toEqual({ path: "/work/a", branch: null });
+    expect(await poll(noise(20 * MB))).toBeNull();
+    expect(await poll(...Array.from({ length: 10 }, () => noise(MB)))).toBeNull();
   });
 
   it("after a resume the folder is that of the session and the mode is not known, until the next record", async () => {
     const old = { ...user, cwd: "/work/a", timestamp: "2026-12-19T10:00:00.000Z" };
     const log = text([claudeMode("plan"), old]);
-    expect(await contextOf("claude", log)).toEqual({ place: { path: CWD, branch: null } });
-    expect(await contextOf("claude", log, { after: log.length })).toEqual({ place: { path: CWD, branch: null } });
-    const next = text([claudeMode("acceptEdits"), { ...old, timestamp }]);
+    const resumed = { mode: null, place: { path: CWD, branch: null } };
+    expect(await contextOf("claude", log)).toEqual(resumed);
+    expect(await contextOf("claude", log, { after: log.length })).toEqual(resumed);
+    // A record of the new process that names no mode, and a mode that has no time.
+    expect((await contextOf("claude", log + text([{ ...compactBoundary, cwd: "/work/a", timestamp }]))).mode).toBeNull();
+    expect((await contextOf("claude", text([old, claudeMode("plan"), { ...compactBoundary, timestamp }]))).mode).toBeNull();
+    expect((await contextOf("claude", text([old, { ...user, timestamp }, claudeMode("plan")]))).mode?.text).toBe("plan mode on");
+    const next = text([{ ...old, timestamp, permissionMode: "acceptEdits" }]);
     expect(await contextOf("claude", log + next)).toEqual({ mode: { text: "accept edits on", tone: "edits" }, place: { path: "/work/a", branch: null } });
   });
 

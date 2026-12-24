@@ -1,11 +1,11 @@
 /** The background work of a Claude session: hooks and log in, counts out. The payloads and
  *  the records have the form of Claude Code 2.1.357. */
 
-import { appendFileSync, existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { applyBackgroundEvent, logPosition, type BackgroundEvent } from "../../src/lib/core/agent/background-store.ts";
+import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent } from "../../src/lib/core/agent/background-store.ts";
 import { backgroundPath, readBackground } from "../../src/lib/core/agent/background.ts";
 import { applyToolEvent } from "../../src/lib/core/agent/live-store.ts";
 import type { HookEvent, SessionState } from "../../src/lib/core/agent/model.ts";
@@ -15,11 +15,14 @@ let dir: string;
 let log: string;
 let previous: string | undefined;
 let session: SessionState;
+/** The time of the last event, in ms. */
+let clock: number;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "yaco-background-"));
   previous = process.env.YACO_AGENT_SESSIONS_DIR;
   process.env.YACO_AGENT_SESSIONS_DIR = dir;
+  clock = Date.parse("2026-12-24T01:00:00Z");
   log = join(dir, "log-1.jsonl");
   writeFileSync(log, "");
   session = { handle: "demo", provider: "claude", sessionPath: "/w", pid: 1, sessionId: "log-1", status: "idle", createdAt: "2026-12-24T00:00:00Z" };
@@ -30,7 +33,10 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const hook = (event: HookEvent, input: BackgroundEvent = {}, at = logPosition(log)): void => applyBackgroundEvent(session, event, input, at);
+/** Each event is a second after the one before it. */
+const tick = (): number => (clock += 1000);
+const moment = (path = log) => backgroundMoment(session, path, tick());
+const hook = (event: HookEvent, input: BackgroundEvent = {}, at = moment()): void => applyBackgroundEvent(session, event, input, at);
 const start = (source = "startup"): void => hook("SessionStart", { source });
 const tool = (tool_name: string, tool_response: object, agent_id?: string): void => hook("PostToolUse", { tool_name, tool_response, agent_id });
 const shell = (id: string, agent?: string): void => tool("Bash", { stdout: "", backgroundTaskId: id }, agent);
@@ -39,7 +45,7 @@ const stop = (...tasks: [id: string, type: string][]): void => hook("Stop", { ba
 const write = (record: object): void => appendFileSync(log, `${JSON.stringify(record)}\n`);
 const noise = (bytes: number): void => write({ type: "noise", blob: "n".repeat(bytes) });
 const enqueue = (id: string, rest: string, extra: object = {}): void =>
-  write({ type: "queue-operation", operation: "enqueue", content: `<task-notification>\n<task-id>${id}</task-id>\n${rest}\n</task-notification>`, ...extra });
+  write({ type: "queue-operation", operation: "enqueue", timestamp: new Date(tick()).toISOString(), content: `<task-notification>\n<task-id>${id}</task-id>\n${rest}\n</task-notification>`, ...extra });
 const end = (id: string, status = "completed"): void => enqueue(id, `<status>${status}</status>\n<summary>It ended</summary>`);
 const count = () => readBackground(session, "log-1", statSync(log).size, async (from) => (await readFile(log)).subarray(from));
 
@@ -72,7 +78,7 @@ describe("background work", () => {
     start();
     tool("Monitor", { taskId: "m1" });
     enqueue("m1", "<summary>Monitor event</summary>\n<event>tick</event>");
-    enqueue("m1", "<summary>Monitor event</summary>\n<event>the build is at <status>pending</status></event>");
+    enqueue("m1", "<summary>Monitor event</summary>\n<event>the build <status>completed</status></event>");
     expect(await count()).toEqual({ monitor: 1 });
     enqueue("m1", "<event>[Monitor expired after 6s with no events delivered.]</event>");
     expect(await count()).toEqual({});
@@ -100,20 +106,52 @@ describe("background work", () => {
     start();
     shell("b1");
     noise(10);
-    const atStop = logPosition(log);
-    noise(10);
+    shell("b0");
+    const atStop = moment();
     shell("b3");
-    hook("Stop", { background_tasks: [{ id: "b2", type: "shell" }, { id: "m1", type: "monitor" }, { id: "a1", type: "subagent" }, { id: "w1", type: "workflow" }, null] }, atStop);
+    tool("TaskStop", { task_id: "b0", task_type: "local_bash" });
+    hook("Stop", { background_tasks: [{ id: "b0", type: "shell" }, { id: "b2", type: "shell" }, { id: "m1", type: "monitor" }, { id: "a1", type: "subagent" }, { id: "w1", type: "workflow" }, null] }, atStop);
     expect(await count()).toEqual({ shell: 2, monitor: 1, agent: 1 });
     stop();
     expect(await count()).toEqual({});
   });
 
-  it("a shell that ends before its hook runs is seen", async () => {
+  it("a shell that ends before its hook runs is seen, also behind a large record", async () => {
     start();
     end("b1");
+    noise(300_000);
     shell("b1");
     expect(await count()).toEqual({});
+  });
+
+  it("an end between a Stop and the start of its hook is seen", async () => {
+    start();
+    agent("a1");
+    shell("b1");
+    const stopAt = clock + 1000;
+    const enqueueAt = (id: string) => { clock = stopAt + 50 - 1000; end(id); };
+    enqueueAt("a1");
+    enqueueAt("b1");
+    hook("Stop", { background_tasks: [{ id: "a1", type: "subagent" }, { id: "b1", type: "shell" }] }, backgroundMoment(session, log, stopAt + 80));
+    expect(await count()).toEqual({});
+  });
+
+  it("forgets the oldest of more than 50 agents that ended", async () => {
+    start();
+    for (let n = 0; n < 52; n++) agent(`a${n}`);
+    for (let n = 0; n < 51; n++) tool("TaskStop", { task_id: `a${n}`, task_type: "local_agent" });
+    const { tasks } = JSON.parse(readFileSync(backgroundPath("demo"), "utf-8"));
+    expect(tasks).toHaveLength(51);
+    expect(tasks.map(({ id }: { id: string }) => id)).not.toContain("a0");
+    expect(await count()).toEqual({ agent: 1 });
+  });
+
+  it.each(["{", "null", '{"createdAt":"2026-12-24T00:00:00Z","logId":"log-1"}'])("a file with %s is not known, and the next Stop writes a new one", async (json) => {
+    mkdirSync(join(dir, "running", "demo"), { recursive: true });
+    writeFileSync(backgroundPath("demo"), json);
+    expect(await count()).toBeNull();
+    stop(["b1", "shell"]);
+    expect(await count()).toEqual({ shell: 1 });
   });
 
   it("an agent that ended wakes by a message, or by the end of its own shell", async () => {
@@ -160,13 +198,17 @@ describe("background work", () => {
     shell("b1");
     hook("SessionStart", { source: "compact" });
     expect(await count()).toEqual({ shell: 1 });
-    const next = { logId: "log-2", size: 0 };
-    hook("SessionStart", { source: "clear" }, next);
-    hook("PostToolUse", { tool_name: "Bash", tool_response: { backgroundTaskId: "b2" } }, next);
+    agent("a1");
+    end("a1");
+    const next = join(dir, "log-2.jsonl");
+    hook("SessionStart", { source: "clear" }, moment(next));
+    hook("PostToolUse", { tool_name: "Bash", tool_response: { backgroundTaskId: "b2" } }, moment(next));
     const read = () => readBackground(session, "log-2", 0, async () => Buffer.alloc(0));
     expect(await read()).toBeNull();
-    hook("Stop", { background_tasks: [{ id: "b1", type: "shell" }, { id: "b2", type: "shell" }] }, next);
+    hook("Stop", { background_tasks: [{ id: "b1", type: "shell" }, { id: "b2", type: "shell" }] }, moment(next));
     expect(await read()).toEqual({ shell: 2 });
+    hook("PreToolUse", { agent_id: "a1", tool_name: "Bash" }, moment(next));
+    expect(await read()).toEqual({ shell: 2, agent: 1 });
   });
 
   it("reads one turn of the log, and is not known when that is too long", async () => {

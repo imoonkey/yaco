@@ -560,9 +560,10 @@ records change, the newest last. An absent field did not change. The rules are i
 
 - `tokens` is `{ used, window, left }`, or null after a compact until the next answer.
   `left` is the percent that the TUI shows, and is null when the window is not known.
-- `mode` is `{ text, tone }` with the words of the TUI, or null for the default mode.
-- `place` is `{ path, branch }`, and `background` is a count for each kind, or null when it
-  is not known. Both are as they are at the read, so the newest page and each poll have
+- `mode` is `{ text, tone }` with the words of the TUI. It is null for the default mode, and
+  after a resume until the first prompt.
+- `place` is `{ path, branch }`, and `background` is a count for each kind. Each is null when
+  it is not known. Both are as they are at the read, so the newest page and each poll have
   them, and an older page has not.
 
 | | Claude | Codex |
@@ -578,7 +579,8 @@ records change, the newest last. An absent field did not change. The rules are i
 **Folder and branch.** `providers/session-place.ts` reads the branch from `.git` (a folder,
 or a file that names one) and its `HEAD`, on each read and with no process. No branch
 checked out: a short commit. No repository, a folder that is gone, or the reftable format:
-no branch. A poll that brings no folder looks back for the last one, 8 MB at most.
+no branch. A poll that brings no folder looks back for the last one, 8 MB at most; behind that the
+place is not known.
 
 **A resume** goes on in the same log, but the new process starts in the folder of the
 session, with a mode of its own. So a folder that was logged before the session was created

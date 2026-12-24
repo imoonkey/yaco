@@ -62,10 +62,10 @@ export interface SessionContext {
     /** Percent, as the terminal shows it. */
     left: number | null
   } | null
-  /** Null for the default mode. */
+  /** Null for the default mode, and when it is not known. */
   mode?: { text: string; tone: 'bypass' | 'edits' | 'auto' | 'plan' | 'read' } | null
-  /** Where the agent works. */
-  place?: { path: string; branch: string | null }
+  /** Where the agent works; null when it is not known. */
+  place?: { path: string; branch: string | null } | null
   /** What runs in the background; null when it is not known. */
   background?: { shell?: number; monitor?: number; agent?: number } | null
 }
