@@ -2,7 +2,7 @@
 // itself holds the bottom: new items need no scroll, and an older page added at the
 // top moves nothing. No scroll or touch handler writes `scrollTop` — that would end
 // the momentum of a touch scroll on iOS. Only a tap or a send does.
-import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react'
+import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -72,6 +72,10 @@ export function MessageList({ ref, handle, page, sent, preview, busy, turnOpen, 
   const [frozen, setFrozen] = useState<FrozenTail | null>(kept?.frozen ?? null)
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(kept?.openRows ?? new Set())
   useEffect(() => leaveAt(frozen, openRows), [leaveAt, frozen, openRows])
+  // The kept place can be at the end in a list that is higher now, and no scroll event says so.
+  useLayoutEffect(() => {
+    if (kept && scrollerRef.current!.scrollTop > -BOTTOM_PX) setFrozen(null)
+  }, [kept])
   const items = useMemo(() => visibleItems(page.items, frozen?.end), [page.items, frozen?.end])
   const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
   const blocks = useMemo(() => toBlocks(items), [items])

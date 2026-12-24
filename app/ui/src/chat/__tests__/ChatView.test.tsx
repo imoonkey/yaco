@@ -123,6 +123,18 @@ it('typed text and a reply that is written now do not draw the log again', async
   expect(drawn).toBe(before)
 })
 
+it('a kept place that is at the end now follows what is new', async () => {
+  const { unmount } = mount()
+  await tick()
+  unmount()
+  const { epoch, end } = getChatSession('a-1').page!
+  updateChatSession('a-1', () => ({ place: { epoch, frozen: { end, sent: [], preview: null }, openRows: new Set(), key: '0:0', top: 0 } }))
+  log = { ...log, items: [...log.items, user(10, 'later')], end: 20 }
+  mount() // Without a layout the list is at its end.
+  await tick()
+  expect(messages().getByText('later')).toBeTruthy()
+})
+
 it('a request for the end reaches an open chat', async () => {
   mount()
   await tick()

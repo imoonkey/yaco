@@ -671,6 +671,13 @@ interface DiffPlace { raw: string | null; scrollTop: number; hunk: number; conte
 /** Where the user left each diff. The pane of a phone, and a tab behind another, are not
  *  mounted. */
 const places = new Map<string, DiffPlace>()
+const KEPT_PLACES = 20
+
+function setPlace(key: string, place: DiffPlace): void {
+  places.delete(key)
+  places.set(key, place) // The newest is the last.
+  if (places.size > KEPT_PLACES) places.delete(places.keys().next().value!)
+}
 
 export function DiffTab({
   placeKey,
@@ -703,7 +710,7 @@ export function DiffTab({
     if (kept && scrollRef.current) scrollRef.current.scrollTop = kept.scrollTop
   }, [kept])
   const keepPlace = useCallback(() => {
-    if (scrollRef.current) places.set(placeKey, { raw, scrollTop: scrollRef.current.scrollTop, hunk: activeHunkIndex, contexts: expandedContexts })
+    if (scrollRef.current) setPlace(placeKey, { raw, scrollTop: scrollRef.current.scrollTop, hunk: activeHunkIndex, contexts: expandedContexts })
   }, [placeKey, raw, activeHunkIndex, expandedContexts])
   useEffect(keepPlace, [keepPlace])
 
