@@ -353,23 +353,6 @@ Behavior:
 - SSE `tasks` channel triggers automatic refresh when task files change (dedicated channel, not the broad `filetree` — so unrelated file writes don't refetch the task payload)
 - Returns `TaskGraphModel` (normalized tasks, computed layout, search index)
 
-## useViewport.ts
-
-Viewport state for the Tasks graph: native scroll for navigation, no zoom. Lives
-in `ui/src/tasks/`. Replaced the old SVG pan/zoom (infinite-canvas) machinery once
-the stacked layout became width-fit; zoom was later dropped entirely (Stacked fits
-the width, Gantt scrolls horizontally), leaving `scale` a fixed 1 identity.
-
-**Export**: `useViewport({ scrollRef })` → `{ scale, didDrag, scrollNodeIntoView }`
-
-Behavior:
-- `scale` is a constant `1` — kept only so the SVG renderers share one transform
-  path (no zoom controls or shortcuts remain).
-- `scrollNodeIntoView(node)` scrolls the container so the node's center lands at
-  the vertical mid-viewport — wired to search submit and keyboard navigation.
-- `didDrag` is an always-false ref kept only to satisfy `useTaskGraphInteraction`'s
-  click-vs-drag guard (there is no canvas drag).
-
 ## useTaskGraphInteraction.ts
 
 Owns the single-workspace UI state for the Tasks graph (selection, filters,
