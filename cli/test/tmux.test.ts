@@ -1,3 +1,4 @@
+import { paneTarget } from "../src/lib/core/agent/tmux-escape.ts";
 import { describe, it, expect } from "vitest";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
@@ -24,44 +25,22 @@ describe("isTmuxAvailable", () => {
 });
 
 describe("tmux exact-match safety", () => {
-  it("all tmux -t targets use sessionTarget() or paneTarget() helpers", () => {
-    // Every tmux command that targets a session/pane by handle must use the
-    // sessionTarget() or paneTarget() helper to get exact-match "=" prefix.
-    // Raw inline "-t" with a variable should not appear.
-    const rawTargetPattern = /tmux\s+\S+\s+.*-t\s+"\$\{|tmux\s+\S+\s+.*-t\s+"=\$\{/;
-    const matches = src.match(new RegExp(rawTargetPattern.source, "g")) ?? [];
-    expect(matches).toHaveLength(0);
+  it("names one session exactly, and one pane of it", () => {
+    expect(paneTarget("foo")).toBe("=foo:");
+    expect(paneTarget("foo", "%5")).toBe("=foo:.%5");
   });
 
-  it("defines sessionTarget and paneTarget helpers with = prefix", () => {
-    expect(src).toContain('const sessionTargetValue = (handle: string) => `=${handle}`;');
-    expect(src).toContain('const paneTargetValue = (handle: string) => `=${handle}:`;');
-    expect(src).toContain('const sessionTarget = (handle: string) => `"${sessionTargetValue(handle)}"`;');
-    expect(src).toContain('const paneTarget = (handle: string) => `"${paneTargetValue(handle)}"`;');
-  });
-
-  it("uses sessionTarget for target-session commands", () => {
-    // has-session, kill-session, rename-session, list-panes take target-session
-    expect(src).toContain("has-session -t ${sessionTarget(");
-    expect(src).toContain("kill-session -t ${sessionTarget(");
-    expect(src).toContain("rename-session -t ${sessionTarget(");
-    expect(src).toContain("list-panes -t ${sessionTarget(");
-  });
-
-  it("uses paneTarget for target-pane commands", () => {
-    // set-option, set, send-keys, capture-pane take target-pane in shell strings.
-    // send-keys uses execFileSync argv form and therefore the unquoted target value.
-    expect(src).toContain("set-option -t ${paneTarget(");
-    expect(src).toContain("set -t ${paneTarget(");
-    expect(src).toContain('execTmux(["send-keys", "-t", paneTargetValue(handle),');
-    expect(src).toContain('execTmux(["pipe-pane", "-o", "-t", target,');
-    expect(src).toContain("capture-pane -t ${paneTarget(");
+  it("gives each command the target of the agent", () => {
+    const targets = [...src.matchAll(/(?<!read -r) -t ([^\s`]+)|"-t", ([^\],]+)/g)].map(([, shell, argv]) => shell ?? argv);
+    expect(targets.length).toBeGreaterThan(10);
+    const allowed = ["${quotedTarget(handle)}", "${quotedTarget(oldHandle)}", "agentTarget(handle)", "keyTarget(handle)", "paneTarget(handle", "target", "window", '"$target"'];
+    expect(targets.filter((target) => !allowed.includes(target!))).toEqual([]);
   });
 
   it("pastes the text in bracketed chunks before submitting Enter", () => {
     expect(src).toContain('execTmux(["load-buffer", "-b", bufferName, "-"], chunk);');
-    expect(src).toContain('execTmux(["paste-buffer", "-p", "-t", paneTargetValue(handle), "-b", bufferName]);');
-    expect(src).toContain('execTmux(["send-keys", "-t", paneTargetValue(handle), "Enter"]);');
+    expect(src).toContain('execTmux(["paste-buffer", "-p", "-t", keyTarget(handle), "-b", bufferName]);');
+    expect(src).toContain('execTmux(["send-keys", "-t", keyTarget(handle), "Enter"]);');
   });
 });
 

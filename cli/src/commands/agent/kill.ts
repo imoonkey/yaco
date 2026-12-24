@@ -2,20 +2,20 @@ import { statSync } from "node:fs";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { agentWrapperPath } from "../../lib/core/paths/yaco-home.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
-import { checkSessionAlive, getPanePid, isProcessAlive, killSession } from "../../lib/core/agent/tmux.ts";
+import { checkSessionAlive, getPanePid, hasSession, isProcessAlive, killSession } from "../../lib/core/agent/tmux.ts";
 import { withSendLockSync } from "../../lib/core/agent/guarded-input.ts";
-import { deleteSession, listByPath, readState } from "../../lib/core/agent/session-state.ts";
+import { deleteSession, hasEnded, listByPath, readState } from "../../lib/core/agent/session-state.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { removeKillSentinel, writeKillSentinel } from "../../lib/core/agent/kill-sentinel.ts";
 
-/** Try to kill a tmux session. On failure, re-check liveness:
+/** Try to end the agent. On failure, re-check liveness:
  *  - If now dead, the session died between check and kill — continue.
  *  - If still uncertain, propagate the error. */
-function safeKillSession(handle: string): void {
+function safeKillSession(state: SessionState): void {
   try {
-    killSession(handle);
+    killSession(state.handle, state.pane);
   } catch (err) {
-    const recheck = checkSessionAlive(handle);
+    const recheck = hasEnded(state) ? false : checkSessionAlive(state.handle);
     if (recheck === false) return; // died in the meantime — success
     throw err; // still alive or uncertain — propagate
   }
@@ -33,29 +33,29 @@ function oldWrapperPid(name: string, state: SessionState): number | null {
 
 /** `state` is the session that the caller chose, before the wait for the lock: a start or
  *  a rename can give its name to another one meanwhile. */
-function killOne(name: string, state: SessionState | null): void {
+function killOne(name: string, state: SessionState): void {
   withSendLockSync(name, "yaco agent kill", () => {
-    if (readState(name)?.createdAt !== state?.createdAt) {
+    if (readState(name)?.createdAt !== state.createdAt) {
       throw new CliError(ErrCode.CONFLICT, `session "${name}" ended or was replaced`);
     }
-    const alive = checkSessionAlive(name);
+    // A pane without its agent is a shell of the user.
+    const alive = hasEnded(state) ? false : checkSessionAlive(name);
     if (alive === null) {
       throw new Error(`Cannot determine tmux status for "${name}" — state preserved`);
     }
-    if (!alive && !state) throw new CliError(ErrCode.NOT_FOUND, `Session "${name}" not found`);
 
-    const oldWrapper = alive && state ? oldWrapperPid(name, state) : null;
+    const oldWrapper = alive ? oldWrapperPid(name, state) : null;
 
     // Drop the generation-scoped kill sentinel BEFORE SIGTERM so the wrapper's EXIT trap
     // classifies the (non-zero) signal exit as an intentional kill, not a crash. A
     // sentinel removed before the trap reads it is harmless: the state file is gone, so
     // the trap's mark-crashed no-ops. A leaked one would hide a future crash.
-    if (alive && state) writeKillSentinel(name, state.createdAt);
+    if (alive) writeKillSentinel(name, state.createdAt);
     try {
-      if (alive) safeKillSession(name);
+      if (alive) safeKillSession(state);
       const deadline = Date.now() + OLD_WRAPPER_WAIT_MS;
       while (isProcessAlive(oldWrapper) && Date.now() < deadline) sleepSync(20);
-      if (state) deleteSession(state);
+      deleteSession(state);
     } finally {
       removeKillSentinel(name);
     }
@@ -84,5 +84,11 @@ export function killAll(): KillAllResult {
 
 export function kill(name: string): void {
   validateName(name);
-  killOne(name, readState(name));
+  const state = readState(name);
+  if (state) return killOne(name, state);
+  // Its agent can have ended, and the rest of the session is of the user.
+  if (hasSession(name)) {
+    throw new CliError(ErrCode.CONFLICT, `yaco has no agent in "${name}". To end the complete tmux session: tmux kill-session -t '=${name}'`);
+  }
+  throw new CliError(ErrCode.NOT_FOUND, `Session "${name}" not found`);
 }

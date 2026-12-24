@@ -281,6 +281,15 @@ export function SessionItem({
                 <SearchHighlightedText text={worktreeText} positions={worktreeSnippet?.positions ?? worktreeMatch?.positions} />
               </span>
             )}
+            {session.unmanaged && (
+              <span
+                className="inline-flex items-center px-1 py-px rounded text-ui-xs font-medium ml-1.5 align-middle"
+                style={{ color: 'var(--sol-text-faint)', backgroundColor: 'var(--sol-subtle-bg)' }}
+                title="A tmux session that yaco did not start"
+              >
+                not managed
+              </span>
+            )}
             {blockLabel && (
               <span
                 className="inline-flex items-center px-1 py-px rounded text-ui-xs font-medium ml-1.5 align-middle"

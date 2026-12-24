@@ -38,9 +38,9 @@ import { capture } from "./capture.ts";
 import { kill, killAll } from "./kill.ts";
 import { markCrashed } from "./mark-crashed.ts";
 import { rename } from "./rename.ts";
-import { status, renderStatus, list, renderList } from "./status.ts";
+import { status, renderStatus, list, renderList, listUnmanaged } from "./status.ts";
 import { whoami } from "./whoami.ts";
-import { HISTORY_USAGE, parseHistoryArgs, runHistory, renderHistory } from "./history.ts";
+import { HISTORY_USAGE, parseHistoryArgs, queryHistory, renderHistory } from "./history.ts";
 import { runSummaries } from "./summaries.ts";
 import { runProviders, renderProviders } from "./providers.ts";
 import { parseUsageArgs, runUsage, renderUsage, USAGE_USAGE } from "./usage.ts";
@@ -59,7 +59,7 @@ import { waitForIdle } from "./wait-idle.ts";
 import { handleHookEvent } from "./hook-event.ts";
 import { handleHooksInstall } from "./hooks/install.ts";
 
-const USAGE = `  yaco agent start <provider> [-n|--name <handle>] [--wait [--timeout-ms <ms>]] [--json] [-- ...passthrough]
+const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--wait [--timeout-ms <ms>]] [--json] [-- ...passthrough]
   yaco agent send <name> "message" [--wait [--timeout-ms <ms>]]
   yaco agent send <name> --stdin                (read message from stdin)
                           [--if-ready]         (refuse unless idle or processing)
@@ -71,17 +71,19 @@ const USAGE = `  yaco agent start <provider> [-n|--name <handle>] [--wait [--tim
                                                 (--idle: until it does not work any more; prints its last answer)
   yaco agent capture <name> [--lines <n>] [--strip-ansi true|false]
   yaco agent list [--all] [--path <p>] [--reconcile] [--json]
+                                                (live sessions only; \`history\` has those that ended too)
   yaco agent status <name> [--reconcile] [--json]
   yaco agent whoami [--json]
-  yaco agent history [--path <project-path>] [--since <iso>] [--limit <n>] [--json]
-  yaco agent summaries --path <project-path> [--json]
+  yaco agent history [--path <project-path>|--all] [--since <when>] [--grep <text>] [--limit <n>] [--json]
+                                                (old and live sessions; --grep: with this text in a message)
+  yaco agent summaries [--path <project-path>] [--json]
   yaco agent providers [--json]
   yaco agent usage [provider] [--account <name>] [--fresh] [--json]
   yaco agent account list [provider] | save <provider> | use <provider> <name> [--json]
   yaco agent output-cursor <name> [--json]
   yaco agent output-follow <name> [--cursor <token>] [--offset <bytes>] [--json]
-  yaco agent messages <name> [--meta|--index <i>|--summary] [--role r] [--type t] [--range a..b] [--preview[=N]] [--ts] [--json]
-                                                (--role r --type t --index -1: the last one of these)
+  yaco agent messages <name|id> [--index <i>|--summary] [--role r] [--type t,t] [--range a..b] [--last <n>] [--full|--preview[=N]] [--ts] [--json]
+                                                (also of a session that has ended; --type text --last 20 --full: the conversation)
   yaco agent kill <name> | --all                (--all: each session at or below the current folder)
   yaco agent rename <old> <new>
   yaco agent mark-crashed <name> --exit <code> --created-at <ts>   (called by the wrapper EXIT trap)
@@ -179,7 +181,7 @@ function imagePath(arg: string | undefined): string {
 
 function pathValue(arg: string | undefined): string {
   if (!arg) throw new CliError(ErrCode.USAGE, "--path needs a folder");
-  return arg;
+  return resolve(arg);
 }
 
 function lineCount(arg: string | undefined): number {
@@ -583,7 +585,7 @@ export async function handleAgent(
       }
       const { json, all, path, reconcile } = parsed.options;
       const rows = await list({ all, path, reconcile });
-      return dual(json || opts.json, rows, () => renderList(rows));
+      return dual(json || opts.json, rows, () => renderList(rows, all ? listUnmanaged(rows) : []));
     }
 
     case "status": {
@@ -622,13 +624,13 @@ export async function handleAgent(
         return ok({ help: `${HISTORY_USAGE}\n` });
       }
       const parsed = parseHistoryArgs(rest);
-      const result = await runHistory(parsed.projectPath, { limit: parsed.limit, since: parsed.since });
-      return dual(parsed.json || opts.json, result, () => renderHistory(result.rows));
+      const result = await queryHistory(parsed);
+      return dual(parsed.json || opts.json, result, () => renderHistory(result, parsed.projectPath));
     }
 
     case "summaries": {
       if (rest.includes("--help") || rest.includes("-h")) {
-        return ok({ help: "yaco agent summaries --path <project-path> [--json]\n" });
+        return ok({ help: "yaco agent summaries [--path <project-path>] [--json]\nThe first prompt of each live session.\n" });
       }
       const parsed = parseSubArgs("summaries", rest);
       const projectPath = parsed.options.path ?? process.cwd();
@@ -759,6 +761,6 @@ export async function handleAgent(
       return handleHookEvent(rest);
 
     default:
-      throw unknownSubcommand("agent", sub, HELP);
+      throw unknownSubcommand("agent", sub, HELP, " `yaco agent history --grep <text>` searches the text of all sessions.");
   }
 }

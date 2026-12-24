@@ -254,7 +254,7 @@ export interface MessagesSummary {
 export interface ProviderMessages {
   /** Resolve the session's message-log path, or null when no log exists yet
    *  (e.g. a pending session). Shares the provider log-path + pending guard. */
-  resolveLogPath(session: SessionState): Promise<string | null>;
+  resolveLogPath(session: Pick<SessionState, "sessionId" | "sessionPath">): Promise<string | null>;
   /** Parse one COMPLETE log line into a normalized message, or null to skip it
    *  (header/meta, sidechain, UI-event, blank, malformed). Pure: same line →
    *  same result, independent of position. */

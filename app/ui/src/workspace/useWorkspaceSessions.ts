@@ -175,14 +175,15 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
   const [pendingStarts, setPendingStarts] = useState<PendingStart[]>([])
   const pendingSeq = useRef(0)
 
-  // Sessions hidden optimistically while their kill is in flight (name → click time),
+  // Sessions hidden optimistically while their kill is in flight (name → provider and click time),
   // so the row vanishes on click instead of waiting out the slow cold `yaco agent
   // kill` spawn (~1.4s). A name leaves this set when the kill drops it from the
   // server list (normal case, pruned below), the kill throws (restored in
-  // killSession's catch), or it ages out — so a reused name can never stay masked.
+  // killSession's catch), or it ages out — so a reused name can never stay masked. A row
+  // with another provider is another one: the tmux session of the user, without its agent.
   // Visibility is driven by projectSessions; this set only ever subtracts, so
   // clearing it is synchronized with the committed list (no reappear flash).
-  const [closingNames, setClosingNames] = useState<Map<string, number>>(() => new Map())
+  const [closingNames, setClosingNames] = useState<Map<string, { provider: string; at: number }>>(() => new Map())
 
   useEffect(() => {
     // Drop a name once its row has left the server list (kill landed) or aged out.
@@ -191,11 +192,9 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     const prune = () => setClosingNames(prev => {
       if (prev.size === 0) return prev
       const now = Date.now()
-      const live = new Set(projectSessions.map(s => s.name))
-      const next = new Map<string, number>()
-      for (const [name, at] of prev) {
-        if (live.has(name) && now - at < CLOSING_SESSION_TTL_MS) next.set(name, at)
-      }
+      const live = new Map(projectSessions.map(s => [s.name, s.provider]))
+      const next = new Map([...prev].filter(([name, { provider, at }]) =>
+        live.get(name) === provider && now - at < CLOSING_SESSION_TTL_MS))
       return next.size === prev.size ? prev : next
     })
     prune()
@@ -346,13 +345,13 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
   // Killing a session ends it remotely; its terminal pane(s) close via the
   // provider's reconcile when the session leaves the live set (design: §3.7) — no
   // separate detach here.
-  const killSession = useCallback(async (sessionName: string) => {
+  const killSession = useCallback(async ({ name: sessionName, provider }: Pick<AgentSession, 'name' | 'provider'>) => {
     if (!sessionName || sessionName.startsWith(STARTING_SESSION_PREFIX)) return
     // Hide the row immediately; the kill round-trip is a slow cold CLI spawn. The
     // prune effect drops it once the kill removes it from the server list.
-    setClosingNames(prev => new Map(prev).set(sessionName, Date.now()))
+    setClosingNames(prev => new Map(prev).set(sessionName, { provider, at: Date.now() }))
     try {
-      await closeRemoteSession(sessionName)
+      await closeRemoteSession(sessionName, provider)
       void refreshSessions()
       onSessionChange?.()
     } catch (err) {

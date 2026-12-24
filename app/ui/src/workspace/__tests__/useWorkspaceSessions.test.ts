@@ -269,7 +269,7 @@ describe('useWorkspaceSessions — a failed kill or rename', () => {
     vi.mocked(closeSession).mockRejectedValueOnce(new Error('kill failed'))
     vi.mocked(renameSession).mockRejectedValueOnce(new Error('name is in use'))
     const { result } = renderHook(() => useWorkspaceSessions(makeOpts({ sessions: [makeSession('s1')] })))
-    await act(() => result.current.killSession('s1'))
+    await act(() => result.current.killSession({ name: 's1', provider: 'claude' }))
     await act(() => result.current.handleRenameSession('s1', 's2'))
     expect(error.mock.calls.map(([message]) => message)).toEqual(['Failed to close s1: kill failed', 'Failed to rename s1: name is in use'])
   })

@@ -52,7 +52,7 @@ describe("mayAsk", () => {
     ["a title with these words", 0, "Fix the Action Required mail", false],
     ["a title with a line separator", 60, "a\u2028b", true],
   ])("%s", (_, quietS, title, expected) => {
-    fakeTmux(`echo "h:42:${Math.floor(Date.now() / 1000) - quietS}:${title}"`);
+    fakeTmux(`echo "h:%1:42:${Math.floor(Date.now() / 1000) - quietS}:${title}"`);
     expect([mayAsk("h"), snapshotTmuxProbe().mayAsk("h"), snapshotTmuxProbe().mayAsk("other")]).toEqual([expected, expected, false]);
     expect(snapshotTmuxProbe().alive("h")).toBe(true);
   });

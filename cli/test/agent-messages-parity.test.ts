@@ -203,7 +203,7 @@ describe("channel /last — failure bodies match the subprocess route", () => {
     ["pend", pending],
     ["nolog", missingLog],
     ["stub", stub],
-    ["ghost", null],
+    // A handle without a live session is not here: the command then looks at the ended ones.
     // A handle the CLI's alphabet rejects: the in-process caller resolves the
     // handle itself, so it has to reject it with the same USAGE body.
     ["dotted.handle", null],

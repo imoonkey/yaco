@@ -59,6 +59,11 @@ export interface SessionState {
   /** The ids of the turns that ended or were replaced, the last one at the end: their late
    *  hooks change nothing. */
   pastTurns?: string[];
+  /** The tmux pane of the agent (`%12`), in a tmux session that yaco did not start. Such
+   *  an agent has no wrapper: its session ends with its process, and the pane stays. */
+  pane?: string;
+  /** With `pane`, on Linux: the start time of `pid`, which another process can have later. */
+  processStart?: string;
 }
 
 export interface SessionQuestion {

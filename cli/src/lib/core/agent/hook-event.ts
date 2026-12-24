@@ -8,7 +8,7 @@ import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { isUserPrompt } from "./agent-message.ts";
 import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
 import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
-import { followSession, readStates, sessionOwners, updateState } from "./session-state.ts";
+import { deleteSession, followSession, hasEnded, readStates, sessionOwners, updateState } from "./session-state.ts";
 import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent, type BackgroundMoment } from "./background-store.ts";
 import { applyToolEvent } from "./live-store.ts";
 import { keyArgument } from "./tool-input.ts";
@@ -32,6 +32,8 @@ export interface HookInput extends BackgroundEvent {
   hook_event_name?: string;
   session_id?: string;
   notification_type?: string;
+  /** Why a SessionEnd came. After `clear` and `resume` the process goes on. */
+  reason?: string;
   /** Tool name from the hook payload (snake_case, kept verbatim per provider). */
   tool_name?: string;
   /** Tool arguments from the gating/question hook payload. Same `questions[]`
@@ -419,13 +421,17 @@ async function idleFinalMessage(state: SessionState, input: HookInput): Promise<
  *  every provider process on the machine, not only the yaco-managed ones. It
  *  keys on the payload's session id, then the calling process's own pane, its
  *  provider session-id env and its ancestor pids, and returns a handle only
- *  when that handle owns a live state file. Asking tmux for "the current session" with no target does
+ *  when that handle owns a live state file. An agent that the user started in a
+ *  tmux session of their own gets its state here (`adoptSession`). Asking tmux for "the current session" with no target does
  *  not have that property: outside tmux it answers with the server's
  *  most-recently-active session, so a foreign process's event would be applied
  *  to an unrelated live agent. */
 export async function runHookEvent(eventName: string, input: HookInput): Promise<void> {
-  const states = readStates();
+  const states = readStates().filter((state) => !hasEnded(state));
   const session = await sessionOf(eventName, input, states);
+  const isExit = eventName === "SessionEnd" && input.reason !== "clear" && input.reason !== "resume";
+  // The same thread can also be open in another process, which ends alone.
+  if (session?.pane && isExit && (await import("./whoami.ts")).unmanagedAgent()?.pid === session.pid) return deleteSession(session);
   if (session) await runHookEventForSession(session, eventName, input);
 }
 
@@ -437,7 +443,8 @@ async function sessionOf(eventName: string, input: HookInput, states: readonly S
   if (owners.length === 0 && !opensThread(eventName, input)) return undefined;
   const { resolveWhoamiMatch } = await import("./whoami.ts");
   const match = resolveWhoamiMatch({ hookSessionId: sessionId, states });
-  return states.find((state) => state.handle === match?.handle);
+  if (match) return states.find((state) => state.handle === match.handle);
+  return owners.length === 0 ? (await import("./adopt.ts")).adoptSession(input) ?? undefined : undefined;
 }
 
 /** An id that no session holds is that of a thread that the user opened (`/new`, `/clear`,

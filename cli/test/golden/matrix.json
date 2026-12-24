@@ -212,7 +212,7 @@
       ],
       "cwd": "root",
       "exitCode": 0,
-      "stdout": "claude  11111111-1111-4111-8111-111111111111 *  indexed: first session prompt\nclaude  22222222-2222-4222-8222-222222222222 *  second session prompt\nclaude  33333333-3333-4333-8333-333333333333 *  indexed: third session prompt\n",
+      "stdout": "2026-06-01T11:00Z  claude  11111111-1111-4111-8111-111111111111  * alpha-1  indexed: first session prompt\n2026-06-01T11:00Z  claude  22222222-2222-4222-8222-222222222222  * beta-4  second session prompt\n2026-06-01T10:00Z  claude  33333333-3333-4333-8333-333333333333  * zeta-3  indexed: third session prompt\n",
       "stderr": "",
       "durable": {
         "projects.json": "984aafeb8dbc9370",
@@ -561,7 +561,7 @@
       "cwd": "root",
       "exitCode": 2,
       "stdout": "",
-      "stderr": "{\"error\":{\"code\":\"USAGE\",\"message\":\"yaco agent history [--path <project-path>] [--since <iso-timestamp-with-timezone>] [--limit <n>] [--json] (unknown flag: --nope)\"},\"ok\":false}\n",
+      "stderr": "{\"error\":{\"code\":\"USAGE\",\"message\":\"unknown flag: --nope\\nUsage: yaco agent history [--path <project-path>|--all] [--since <when>] [--grep <text>] [--limit <n>] [--json]\\nSessions of a project, live (*) and ended, the newest first: time of the last message (UTC), id, name, first prompt.\\n  --all           each registered project\\n  --since <when>  2026-06-15 (UTC), 2026-06-15T00:00:00Z, or an age: 7d, 12h\\n  --grep <text>   only sessions with this text in a message (in any case; not your own session)\\n  --limit <n>     at most n sessions (200)\\nRead one: yaco agent messages <id> --type text --full\"},\"ok\":false}\n",
       "durable": {
         "projects.json": "984aafeb8dbc9370",
         "sessions/alpha-1.json": "86d2e30746ac3795",

@@ -244,6 +244,7 @@ function waitForSessionId(
  *    YACO_AGENT_HANDLE present  -> spawnedBy=agent, parentSession=<the calling session,
  *                                  else the resolved handle>
  *    YACO_AGENT_SPAWNED_BY=user:web -> spawnedBy=user:web
+ *    an agent that the user started by hand calls -> spawnedBy=agent, parentSession=<it>
  *    otherwise                  -> spawnedBy=user:terminal
  *
  *  The wrapper exports YACO_AGENT_HANDLE for every provider process, so a child
@@ -265,6 +266,10 @@ export function deriveSessionLineage(
   }
   if (env["YACO_AGENT_SPAWNED_BY"] === "user:web") {
     return { spawnedBy: "user:web" };
+  }
+  const caller = callingAgent({ env });
+  if (caller && caller !== "unknown" && readState(caller.handle)?.pane) {
+    return { spawnedBy: "agent", parentSession: caller.handle, parentCreatedAt: caller.createdAt };
   }
   return { spawnedBy: "user:terminal" };
 }

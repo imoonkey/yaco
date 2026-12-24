@@ -1,10 +1,11 @@
-/** `yaco agent messages <name>` — structured navigation of a session's full
- *  message history, read from the provider's JSONL log (never PTY capture).
+/** `yaco agent messages <name|id>` — structured navigation of a session's full
+ *  message history, read from the provider's JSONL log (never PTY capture). The
+ *  session can have ended.
  *
  *  Two modes: `--meta` (default) lists token-cheap rows `{index, role, types,
- *  chars}` with optional `--preview`/`--ts`; `--index <i>` returns one full
+ *  chars}` with optional `--preview`/`--full`/`--ts`; `--index <i>` returns one full
  *  message. Indices are stable absolute ordinals in the kept-row sequence;
- *  filters (`--role`/`--type`/`--range`) change which rows are shown, never an
+ *  filters (`--role`/`--type`/`--range`/`--last`) change which rows are shown, never an
  *  index. Text rendering is compact (single-letter role, human-readable chars,
  *  first-absolute-then-relative timestamps) while `--json` stays exact. */
 
@@ -15,8 +16,10 @@ import {
   type MessagesRange,
 } from "../../lib/core/agent/providers/message-read.ts";
 import { isErr } from "../../lib/core/result.ts";
-import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
+import { isValidSessionHandle, validateName } from "../../lib/core/agent/model.ts";
+import { sessionLogs, sourceOf, type SessionLogs } from "../../lib/core/agent/providers/session-logs.ts";
 import { readState } from "../../lib/core/agent/session-state.ts";
+import { runHistory } from "./history.ts";
 import type {
   MessageFull,
   MessageMeta,
@@ -25,16 +28,20 @@ import type {
 } from "../../lib/core/agent/providers/types.ts";
 
 export const MESSAGES_USAGE =
-  "yaco agent messages <name> [--meta] [--role user|assistant] [--type <t>] " +
-  "[--range a..b] [--preview[=N]] [--ts] [--json]\n" +
+  "yaco agent messages <name|id> [--role user|assistant] [--type <t>[,<t>]] " +
+  "[--range a..b] [--last <n>] [--full|--preview[=N]] [--ts] [--json]\n" +
   "  or: yaco agent messages <name> --index <i>   (i may be negative; -1 = last)\n" +
   "  or: yaco agent messages <name> --role assistant --type text --index -1   (the last one of these)\n" +
-  "  or: yaco agent messages <name> --summary     (session shape + prompt landmarks)";
+  "  or: yaco agent messages <name> --summary     (session shape + prompt landmarks)\n" +
+  "<name|id>: a live session, or one that has ended: its id, the start of its id (8 characters or more), " +
+  "or its name in this project. `yaco agent history` lists them.\n" +
+  "Types: text, thinking, tool_use, tool_result. The last 20 messages without tools: --type text --last 20 --full; with the commands, without their output: --type text,tool_use --full\n" +
+  "Rows have no text without --full or --preview. --range counts all messages, --last only the rows that the filters keep.";
 
 const PREVIEW_DEFAULT = 100;
 
 export type MessagesMode =
-  | { kind: "meta"; role?: MessageRole; type?: string; range?: MessagesRange; preview?: number; ts: boolean }
+  | { kind: "meta"; role?: MessageRole; type?: string; range?: MessagesRange; last?: number; preview?: number; full?: true; ts: boolean }
   | { kind: "index"; index: number; role?: MessageRole; type?: string }
   | { kind: "summary" };
 
@@ -75,8 +82,8 @@ function parseRoleValue(v: string): MessageRole {
   return v;
 }
 
-function parsePreviewValue(v: string): number {
-  if (!/^[1-9]\d*$/.test(v)) throw usage("--preview must be a positive integer");
+function parseCount(label: string, v: string): number {
+  if (!/^[1-9]\d*$/.test(v)) throw usage(`${label} must be a positive integer`);
   return Number.parseInt(v, 10);
 }
 
@@ -90,7 +97,9 @@ export function parseMessagesArgs(args: string[]): MessagesArgs {
   let role: MessageRole | undefined;
   let type: string | undefined;
   let range: MessagesRange | undefined;
+  let last: number | undefined;
   let preview: number | undefined;
+  let full: true | undefined;
   let ts = false;
 
   for (let i = 0; i < args.length; i++) {
@@ -108,7 +117,10 @@ export function parseMessagesArgs(args: string[]): MessagesArgs {
     if (arg === "--type") { type = requireValue("--type", args[++i]); continue; }
     if (arg.startsWith("--type=")) { type = requireValue("--type", arg.slice("--type=".length)); continue; }
     if (arg === "--preview") { preview = PREVIEW_DEFAULT; continue; }
-    if (arg.startsWith("--preview=")) { preview = parsePreviewValue(arg.slice("--preview=".length)); continue; }
+    if (arg.startsWith("--preview=")) { preview = parseCount("--preview", arg.slice("--preview=".length)); continue; }
+    if (arg === "--full") { full = true; continue; }
+    if (arg === "--last") { last = parseCount("--last", requireValue("--last", args[++i])); continue; }
+    if (arg.startsWith("--last=")) { last = parseCount("--last", arg.slice("--last=".length)); continue; }
     if (arg.startsWith("-")) throw usage(`unknown flag: ${arg}`);
     if (handle === undefined) { handle = arg; continue; }
     throw usage(`unexpected argument: ${arg}`);
@@ -117,7 +129,8 @@ export function parseMessagesArgs(args: string[]): MessagesArgs {
   if (handle === undefined) throw usage("a session name is required");
 
   const hasFilter = role !== undefined || type !== undefined;
-  const hasMetaFlags = metaSeen || range !== undefined || preview !== undefined || ts;
+  const hasMetaFlags = metaSeen || range !== undefined || last !== undefined || preview !== undefined || full || ts;
+  if (full && preview !== undefined) throw usage("--full and --preview exclude each other");
 
   if (summarySeen) {
     if (index !== undefined || hasFilter || hasMetaFlags) throw usage("--summary takes no other flags");
@@ -128,28 +141,56 @@ export function parseMessagesArgs(args: string[]): MessagesArgs {
     if (hasFilter && index >= 0) throw usage("--role and --type need a negative --index: a positive one names one message");
     return { handle, mode: { kind: "index", index, role, type } };
   }
-  return { handle, mode: { kind: "meta", role, type, range, preview, ts } };
+  return { handle, mode: { kind: "meta", role, type, range, last, preview, full, ts } };
 }
 
-/** Resolve a live session's state, mirroring resolveOutput. validateName runs
- *  first (typed USAGE) so a traversal handle never reaches readState. Whether
+type MessageSource = Parameters<typeof readMessageRows>[0];
+
+/** The characters that name one id of a home with thousands of them. */
+const MIN_ID_PREFIX = 8;
+
+/** Resolve a session: the live one of this handle, else one that has ended. A name that is
+ *  no handle never reaches a path: it can only be a title, or it is USAGE. Whether
  *  the provider has a message reader is `readMessageRows`' answer — one
  *  authority, so the CLI and the app cannot disagree about it. */
-export function resolveMessages(handle: string): SessionState {
-  validateName(handle);
-  const state = readState(handle);
-  if (!state) throw new CliError(ErrCode.NOT_FOUND, `no live session named "${handle}"`);
-  return state;
+async function resolveMessages(name: string): Promise<MessageSource> {
+  const isHandle = isValidSessionHandle(name);
+  const state = isHandle ? readState(name) : null;
+  if (state) return state;
+  const byId = !isHandle || name.length < MIN_ID_PREFIX ? [] : [...sessionLogs(name).values()];
+  const [log, ...others] = byId.length > 0 ? byId : await logsOfName(name);
+  if (!log) {
+    validateName(name);
+    throw new CliError(ErrCode.NOT_FOUND, `no session "${name}", live or ended, in this project. ` +
+      "`yaco agent history` lists them (--all: of each project; --grep <text>: by their text); their id works from any folder.");
+  }
+  if (others.length > 0) {
+    const ids = [log, ...others].map(({ provider, sessionId }) => `  ${provider}  ${sessionId}`).join("\n");
+    throw new CliError(ErrCode.CONFLICT, `"${name}" fits ${others.length + 1} sessions; use an id:\n${ids}`);
+  }
+  return sourceOf(log, name);
+}
+
+/** The sessions of this project that have the title `name`, the newest first. */
+async function logsOfName(name: string): Promise<SessionLogs[]> {
+  const { rows } = await runHistory(process.cwd(), { limit: Number.MAX_SAFE_INTEGER - 1 });
+  const named = rows.filter(({ title }) => title === name);
+  if (named.length === 0) return [];
+  const logs = sessionLogs();
+  return named.flatMap(({ sessionId }) => logs.get(sessionId) ?? []);
 }
 
 function collapse(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function toMeta(row: MessageFull, preview: number | undefined, ts: boolean): MessageMeta {
-  const meta: MessageMeta = { index: row.index, role: row.role, types: row.types, chars: row.chars };
+type MessageRow = MessageMeta & Partial<Pick<MessageFull, "text">>;
+
+function toMeta(row: MessageFull, { preview, full, ts }: Extract<MessagesMode, { kind: "meta" }>): MessageRow {
+  const meta: MessageRow = { index: row.index, role: row.role, types: row.types, chars: row.chars };
   if (ts && row.ts !== null) meta.ts = row.ts;
   if (preview !== undefined) meta.preview = collapse(row.text).slice(0, preview);
+  if (full) meta.text = row.text;
   return meta;
 }
 
@@ -163,9 +204,9 @@ function filterFor(mode: MessagesMode): MessageFilter {
   }
 }
 
-export async function runMessages(args: MessagesArgs): Promise<MessageMeta[] | MessageFull | MessagesSummary> {
+export async function runMessages(args: MessagesArgs): Promise<MessageRow[] | MessageFull | MessagesSummary> {
   const mode = args.mode;
-  const state = resolveMessages(args.handle);
+  const state = await resolveMessages(args.handle);
   const rows = await readMessageRows(state, filterFor(mode));
   if (isErr(rows)) throw new CliError(rows.code as ErrCode, rows.message, rows.details);
 
@@ -181,7 +222,7 @@ export async function runMessages(args: MessagesArgs): Promise<MessageMeta[] | M
     return row;
   }
 
-  return rows.value.map((r) => toMeta(r, mode.preview, mode.ts));
+  return rows.value.slice(mode.last === undefined ? 0 : -mode.last).map((r) => toMeta(r, mode));
 }
 
 /** Constant-size session orientation: role/kind/tool histograms, the empty-row
@@ -288,6 +329,13 @@ export function renderMetaTable(rows: MessageMeta[], opts: { ts: boolean; previe
   return `${lines.join("\n")}\n`;
 }
 
+/** Each message with its complete text. */
+function renderFull(rows: MessageRow[]): string {
+  if (rows.length === 0) return "(no messages)\n";
+  return rows.map(({ index, role, types, ts, text }) =>
+    `[${index}] ${role} ${types.join(",")}${ts ? `  ${ts}` : ""}\n${text}\n`).join("\n");
+}
+
 /** `name N · name N` histogram, descending by count. */
 function histogram(m: Record<string, number>): string {
   const entries = Object.entries(m).sort((a, b) => b[1] - a[1]);
@@ -306,9 +354,10 @@ export function renderSummary(s: MessagesSummary): string {
 }
 
 /** Render each mode's result for text output. */
-export function renderMessages(args: MessagesArgs, result: MessageMeta[] | MessageFull | MessagesSummary): string {
+export function renderMessages(args: MessagesArgs, result: MessageRow[] | MessageFull | MessagesSummary): string {
   if (args.mode.kind === "summary") return renderSummary(result as MessagesSummary);
   if (args.mode.kind === "index") return (result as MessageFull).text;
+  if (args.mode.full) return renderFull(result as MessageRow[]);
   return renderMetaTable(result as MessageMeta[], {
     ts: args.mode.ts,
     preview: args.mode.preview !== undefined,
