@@ -1,10 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { runGit } from "../../src/lib/core/worktree/git.ts";
+import { cleanupMerged } from "../../src/lib/core/worktree/cleanup-merged.ts";
+import { cleanupWorktree } from "../../src/lib/core/worktree/cleanup.ts";
+import { createWorktree } from "../../src/lib/core/worktree/create.ts";
+import { resolveRepoRoot, runGit } from "../../src/lib/core/worktree/git.ts";
 import { oldGitDir } from "../helpers/old-git.ts";
 
 const PATH = process.env["PATH"];
@@ -102,5 +105,31 @@ describe.each(["this git", "a git before 2.38"])("%s", (version) => {
     for (const cwd of [repo, join(repo, "sub"), join(root, "bare.git", "tree")]) {
       expect(runGit(["status", "--porcelain"], cwd)).toMatchObject({ status: 0, stdout: "" });
     }
+  });
+
+  it("makes and removes worktrees beside a bare repository in a subfolder", () => {
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, stdio: "pipe" });
+    const seed = join(root, "seed");
+    git(root, "init", "-q", "--initial-branch=main", seed);
+    git(seed, "commit", "-q", "--allow-empty", "-m", "one");
+    const project = join(realpathSync(root), "project");
+    git(root, "clone", "-q", "--bare", seed, join(project, ".bare"));
+    writeFileSync(join(project, ".git"), "gitdir: ./.bare\n");
+    git(project, "worktree", "add", "-q", "main");
+    const main = join(project, "main");
+
+    for (const cwd of [project, main]) {
+      expect(resolveRepoRoot(cwd)).toBe(project);
+      const path = join(project, ".yaco/worktrees/task");
+      expect(createWorktree("task", { cwd })).toMatchObject({ path, reused: false });
+      expect(createWorktree("task", { cwd })).toMatchObject({ path, reused: true });
+      expect(cleanupMerged({ cwd }).worktrees.map((row) => row.path)).toContain(path);
+      expect(cleanupWorktree("task", { cwd }).removed).toEqual({ worktree: true, branch: true });
+    }
+
+    plant(join(main, "docs"));
+    expect(() => resolveRepoRoot(join(main, "docs"))).toThrow("has the layout of a git directory");
+    expect(existsSync(join(root, "ran"))).toBe(false);
   });
 });

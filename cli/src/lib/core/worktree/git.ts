@@ -8,7 +8,7 @@
  */
 
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { resolve as resolvePath } from "node:path";
+import { basename, dirname, resolve as resolvePath } from "node:path";
 
 import { ensureLine } from "../ensure-line.ts";
 import { CliError, ErrCode } from "../errors.ts";
@@ -50,24 +50,33 @@ export function runGit(args: string[], cwd: string = process.cwd()): GitResult {
   };
 }
 
-/** Resolve the primary checkout root from any cwd (primary or linked worktree).
- *  Uses git-common-dir which always points to the main .git directory.
+/** The common git directory of the repository that git finds from `cwd`.
  *
  *  Note: deliberately does NOT pass `--path-format=absolute` (git ≥ 2.31).
  *  That flag is unsupported on git ≤ 2.30 (e.g. Apple's bundled git 2.25 on
  *  macOS), where it gets echoed verbatim into stdout — silently corrupting
  *  the resolved path. Instead, accept git's default (relative to cwd) and
  *  resolve to absolute ourselves. */
-export function resolveRepoRoot(cwd: string = process.cwd()): string {
+function commonDir(cwd: string): GitResult {
   const r = runGit(["rev-parse", "--git-common-dir"], cwd);
+  return { ...r, stdout: resolvePath(cwd, r.stdout.trim()) };
+}
+
+/** Resolve the primary checkout root from any cwd (primary or linked worktree):
+ *  the folder of the main `.git`. A `.git` file can also name a folder beside it
+ *  (`proj/.git` → `proj/.bare`); the root is then the folder of that file. */
+export function resolveRepoRoot(cwd: string = process.cwd()): string {
+  const r = commonDir(cwd);
   if (r.status !== 0) {
     throw new CliError(
       ErrCode.ENV,
       `not in a git repository (cwd=${cwd}): ${r.stderr.trim() || "git rev-parse failed"}`,
     );
   }
-  const gitCommonDir = resolvePath(cwd, r.stdout.trim());
-  return gitCommonDir.replace(/\/?\.git$/, "");
+  const parent = dirname(r.stdout);
+  if (basename(r.stdout) === ".git") return parent;
+  const fromParent = commonDir(parent);
+  return fromParent.status === 0 && fromParent.stdout === r.stdout ? parent : r.stdout;
 }
 
 /** Resolve the merge-base of two refs — `git merge-base <head> <base>`.
