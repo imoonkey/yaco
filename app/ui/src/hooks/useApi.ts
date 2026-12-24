@@ -5,7 +5,7 @@ import type { LiveTurn } from '../chat/live'
 import type { ChatPage } from '../chat/transcript'
 import type { SearchEntry } from '../lib/fuzzySearch'
 import { useSSERefresh, type RefreshScope } from './useSSE'
-import { assertOk } from '../lib/apiError'
+import { assertOk, errorText } from '../lib/apiError'
 import { coalesce, keepEqual } from '../lib/refresh'
 
 export const API = '/api'
@@ -229,7 +229,7 @@ export function useAccounts(): AccountsState {
             provider: entry.provider,
             windows: [],
             checkedAt: new Date().toISOString(),
-            error: { code: 'UNAVAILABLE', message: e instanceof Error ? e.message : String(e) },
+            error: { code: 'UNAVAILABLE', message: errorText(e) },
           }))
           .then((quota) => { if (current()) setQuotas((q) => ({ ...q, [key]: quota })) })
       }
