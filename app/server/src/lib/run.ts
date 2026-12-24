@@ -2,7 +2,6 @@ import { spawn } from 'node:child_process'
 import { COMMAND_TIMEOUT_MS } from './constants'
 
 export interface RunResult {
-  /** Null when the command did not start or did not end in time. */
   status: number | null
   stdout: string
   stderr: string

@@ -8,12 +8,10 @@ import type { PushSubscription } from './subscription'
 /** A push service requires a contact. It is a fixed neutral value: the service must not learn who
  * runs this server. Apple refuses `localhost`. */
 const VAPID_SUBJECT = 'mailto:push@example.com'
-/** How long the push service keeps a message for a device that is offline. */
 const TTL_SECONDS = 4 * 60 * 60
 const REQUEST_TIMEOUT_MS = 10_000
 const BODY_MAX_CHARS = 120
 
-/** What `sw.js` receives. */
 export interface PushMessage {
   title: string
   body: string

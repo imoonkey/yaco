@@ -123,7 +123,6 @@ async function dispatch(argv: string[]): Promise<{
     return { result: ok({ help: helpText() }), json };
   }
 
-  // `yaco claude ...` is `yaco agent start claude ...`.
   if (hasProvider(area)) {
     const idx = argv.indexOf(area);
     const rest = idx >= 0 ? argv.slice(idx + 1) : [];
@@ -145,7 +144,6 @@ async function dispatch(argv: string[]): Promise<{
     };
   }
 
-  // `--help` after the area belongs to the area.
   const idx = argv.indexOf(area);
   const sub = idx >= 0 ? argv.slice(idx + 1) : [];
 
@@ -187,21 +185,18 @@ function render(result: Result<unknown>, json: boolean): void {
     emit({ ok: true, data: result.value });
     return;
   }
-  // As it is, with a newline only when there is none.
   const text = textEnvelope(result.value);
   if (text !== undefined) {
     process.stdout.write(text);
     if (!text.endsWith("\n")) process.stdout.write("\n");
     return;
   }
-  // The command has a bug: it gave a bare object and did not use `dual`.
   process.stderr.write(
     "error [INTERNAL]: command returned an unrendered result in text mode " +
       "(expected a {text} or {help} envelope)\n",
   );
 }
 
-/** INTERNAL also for a value that `textEnvelope` does not know. */
 function renderExitCode(result: Result<unknown>, json: boolean): number {
   if (isErr(result)) return exitCodeFor(result.code);
   if (!json && textEnvelope(result.value) === undefined) {

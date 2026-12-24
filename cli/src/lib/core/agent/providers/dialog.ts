@@ -8,13 +8,9 @@ import { displayWidth, isBlank, items, showsText, trimBlank, WRAP_SLACK, wrapped
 
 interface DialogBase {
   total: number;
-  /** Null: this TUI does not show them. */
   headers: string[] | null;
-  /** How many other questions have an answer. */
   answered: number;
-  /** Index of the current row. */
   cursor: number;
-  /** What the footer says about the keys. */
   hints: string[];
 }
 
@@ -26,17 +22,14 @@ export interface QuestionDialog extends DialogBase {
   /** Without `description`, `label` has both, one after the other. The row after the last option
    * takes text, and the one after that is the button of a multi select. */
   options: { label: Wrapped; description?: Wrapped; checked: boolean }[];
-  /** What the user typed; null when nothing. */
   text: Wrapped | null;
   textChecked: boolean;
-  /** Codex: the text field is open. */
   notesOpen: boolean;
   /** Codex goes on without an answer after two minutes, and says so in the last one. Null: no
    * such time yet. NaN: the pane is too narrow for the number. */
   secondsLeft: number | null;
 }
 
-/** Claude: all answers, before they are sent. */
 export interface ReviewDialog extends DialogBase {
   kind: "review";
   headers: string[];
@@ -73,7 +66,6 @@ const CURRENT = "\x01";
 interface ClaudeTabs {
   headers: string[];
   answered: boolean[];
-  /** The tab after the last question is the review. */
   current: number;
 }
 
@@ -213,7 +205,6 @@ function readCodexDialog(lines: string[], rawLines: string[]): Dialog | null {
   };
 }
 
-/** Undefined when it is something else. A title that fills its row can be cut. */
 function readCountdown(text: string | undefined, isFull: boolean): number | null | undefined {
   if (text === undefined) return null;
   const time = /^auto-resolves in (?:(\d+)m )?(\d+)s$/.exec(text);
@@ -221,7 +212,6 @@ function readCountdown(text: string | undefined, isFull: boolean): number | null
   return isFull && (CODEX_COUNTDOWN.startsWith(text) || /^auto-resolves in \d+m?( \d*)?$/.test(text)) ? NaN : undefined;
 }
 
-/** Labels at the left, descriptions in a column at the right. */
 function readCodexRows(lines: string[], width: number): Pick<QuestionDialog, "options" | "cursor"> | null {
   const blocks = items(lines, CODEX_ROW);
   const last = blocks?.at(-1)?.[0];
@@ -230,7 +220,6 @@ function readCodexRows(lines: string[], width: number): Pick<QuestionDialog, "op
   const column = displayWidth(beforeHelp);
   const rows = blocks.map((block) => {
     const cells = block.map((line) => cutAt(line, column));
-    // Two spaces at least are between the columns.
     if (cells.some(([left, right]) => (right !== "" && !left.endsWith("  ")) || right.startsWith(" "))) return null;
     const labels = cells.map(([left]) => left.trimEnd()).filter((left, i) => i === 0 || left !== "");
     const descriptions = cells.map(([, right]) => right);
@@ -272,7 +261,6 @@ export function showsQuestions(dialog: Dialog, questions: PromptQuestion[]): boo
     });
 }
 
-/** Nobody answered, checked or typed anything yet. The current row can be any. */
 export function isUntouched(dialog: Dialog): boolean {
   return dialog.kind === "question" && dialog.index === 0 && dialog.answered === 0
     && dialog.text === null && !dialog.textChecked && !dialog.notesOpen && !dialog.options.some((option) => option.checked);

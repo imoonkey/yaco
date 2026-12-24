@@ -18,12 +18,10 @@ import type { HistorySession, HistoryWindow } from "./types.ts";
 export const DEFAULT_HISTORY_LIMIT = 200;
 const HEAD_BYTES = 16384;
 const TAIL_BYTES = 65536;
-/** Few enough that the synchronous end of one chunk stays short. */
 const READ_CONCURRENCY = 8;
 /** Lines that are parsed before the event loop gets a turn. */
 const INDEX_LINES_PER_CHUNK = 500;
 
-/** Not the whole `SessionState`: the app gives its own rows. */
 export interface HistoryLiveSession {
   handle: string;
   sessionId: string;
@@ -32,7 +30,6 @@ export interface HistoryLiveSession {
   parentSession?: string | null;
 }
 
-/** Newest first by `updatedAt`. */
 type ProviderHistoryReader = (projectPath: string, cap: number) => Promise<HistorySession[]>;
 
 /** The event loop gets a turn after each chunk. */
@@ -49,7 +46,6 @@ function yieldLoop(): Promise<void> {
   return new Promise<void>((resolve) => setImmediate(resolve));
 }
 
-/** "" when it is unreadable. */
 async function readSlice(path: string, position: number, length: number): Promise<string> {
   if (length <= 0) return "";
   let file;
@@ -69,7 +65,6 @@ async function readSlice(path: string, position: number, length: number): Promis
   }
 }
 
-/** A line that the slice cut does not parse and is skipped. */
 function* linesFromEnd(text: string): Generator<string> {
   const lines = text.split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -239,7 +234,6 @@ interface ClaudeTail {
   updatedAt: string;
   title: string | null;
   tokens: number | null;
-  /** Null when the log records none where it was read. */
   cwd: string | null;
 }
 
@@ -311,7 +305,6 @@ interface ClaudeLogDir {
   index: Map<string, ClaudeIndexEntry>;
 }
 
-/** Null when it holds no logs. */
 async function claudeLogDir(dir: string): Promise<ClaudeLogDir | null> {
   let files: string[];
   try {

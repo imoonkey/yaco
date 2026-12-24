@@ -4,7 +4,6 @@
 interface ParsedArgs {
   positional: string[];
   flags: Record<string, string | boolean>;
-  /** Tokens after `--`, as they are. */
   rest: string[];
 }
 

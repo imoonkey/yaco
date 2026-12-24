@@ -1,7 +1,6 @@
 import { stripAnsi } from "../model.ts";
 
 export interface Diff {
-  /** A long one misses its middle. */
   text: string;
   added: number;
   removed: number;
@@ -20,7 +19,6 @@ function cut(text: string, headEnd: number, tailStart: number, gap: string): str
   return `${text.slice(0, from)}${gap}… [${to - from} characters not shown]${gap}${text.slice(to)}`;
 }
 
-/** Cut in the middle: an error is often at the end. */
 export function toolText(raw: string): string {
   const text = stripAnsi(raw);
   return text.length <= TEXT_MAX ? text : cut(text, HEAD_MAX, text.length - TAIL_MAX, "\n");
@@ -41,7 +39,6 @@ const sizeOf = (lines: string[]): number => lines.reduce((size, line) => size + 
  * shorter than each part. The count is that of the original lines. */
 function diffText(lines: string[]): string {
   if (sizeOf(lines) <= TEXT_MAX) return lines.join("\n");
-  // Each line has a line end, so a part has no more lines than characters.
   if (lines.length <= TEXT_MAX) {
     const shown = lines.map(shorten);
     if (sizeOf(shown) <= TEXT_MAX) return shown.join("\n");
@@ -54,13 +51,11 @@ function diffText(lines: string[]): string {
   return [...first.slice(0, head), `… [${missing} characters not shown]`, ...last.slice(last.length - tail)].join("\n");
 }
 
-/** A heading or `@@` line has another first character than the lines that it is about. */
 export function diffOf(lines: string[]): Diff {
   const count = (sign: string) => lines.filter((line) => line.startsWith(sign)).length;
   return { text: diffText(lines.map(stripAnsi)), added: count("+"), removed: count("-") };
 }
 
-/** Hunks have their signs already. */
 export function signedLines(content: string, sign: "+" | "-" | ""): string[] {
   return content === "" ? [] : content.replace(/\n$/, "").split("\n").map((line) => sign + line);
 }

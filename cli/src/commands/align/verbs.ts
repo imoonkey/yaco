@@ -47,7 +47,6 @@ export function tokenize(argv: string[]): AlignArgs {
   return out;
 }
 
-/** More than a role and a folder is an error, so that a wrong role does not pass as a folder. */
 export function roleAndDir(args: AlignArgs, verb: string): { role: Role; dir?: string } {
   const roles = args.positional.filter(isRole);
   const rest = args.positional.filter((p) => !isRole(p));

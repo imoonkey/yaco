@@ -36,7 +36,6 @@ export interface ClaudeProjectPlanItem {
   oldCwd: string;
   newCwd: string;
   files: string[];
-  /** `newDir` exists already, so the files move into it one by one. */
   merge: boolean;
 }
 
@@ -105,7 +104,6 @@ function readFirstCwd(file: string): string | null {
       text += decoder.write(buffer.subarray(0, n));
       const literal = CWD_FIELD.exec(text)?.[1];
       if (literal !== undefined) return JSON.parse(`"${literal}"`);
-      // Keep only what can be the start of the field.
       const start = text.lastIndexOf(CWD_KEY);
       text = text.slice(start === -1 ? 1 - CWD_KEY.length : start);
     }
@@ -373,12 +371,10 @@ function planCodexThreads(inputs: ProjectMoveInputs): CodexThreadsPlanItem[] {
   try {
     db = new DatabaseSync(dbPath, { readOnly: true });
   } catch {
-    // An unreadable DB must not stop the whole move.
     return [];
   }
 
   try {
-    // An older Codex can have another shape.
     if (!hasThreadsTable(db)) return [];
 
     const oldNorm = normalizePath(inputs.oldPath);
@@ -402,7 +398,6 @@ function planCodexThreads(inputs: ProjectMoveInputs): CodexThreadsPlanItem[] {
       pushHit(row.id, row.cwd, next);
     }
 
-    // Mostly empty, and absent in older state files.
     if (hasColumn(db, "threads", "agent_path")) {
       const apRows = inputs.mode === "exact"
         ? db.prepare("SELECT id, agent_path FROM threads WHERE agent_path = ? ORDER BY id ASC").all(oldNorm) as Array<{ id: string; agent_path: string | null }>
@@ -418,7 +413,6 @@ function planCodexThreads(inputs: ProjectMoveInputs): CodexThreadsPlanItem[] {
 
     const items: CodexThreadsPlanItem[] = [];
     for (const bucket of buckets.values()) {
-      // A row can match by both columns.
       const ids = [...new Set(bucket.ids)].sort();
       items.push({ dbPath, ids, oldCwd: bucket.oldCwd, newCwd: bucket.newCwd });
     }

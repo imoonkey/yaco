@@ -19,7 +19,6 @@ export const CODEX_IDENTITY = {
   executable: "codex",
 } as const satisfies ProviderCatalogEntry;
 
-/** In the order in which the UI shows them. */
 const CATALOG: readonly ProviderCatalogEntry[] = [CLAUDE_IDENTITY, CODEX_IDENTITY];
 
 /** Copies, so that a caller cannot change the catalog. */

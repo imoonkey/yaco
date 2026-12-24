@@ -12,7 +12,6 @@ export function isExecutable(path: string): boolean {
   }
 }
 
-/** Null when `cmd` is not on `$PATH`. */
 export function which(cmd: string): string | null {
   const dirs = (process.env["PATH"] ?? "").split(delimiter);
   return dirs.map((dir) => resolve(dir, cmd)).find(isExecutable) ?? null;

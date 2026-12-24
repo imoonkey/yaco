@@ -33,7 +33,6 @@ export async function getColocatedRepos(projectPath: string): Promise<string[]> 
   return repos
 }
 
-/** Without an answer of git in time: the candidates that are `known` from before, else each one. */
 async function detect(projectPath: string, known?: string[]): Promise<string[]> {
   const projectReal = await realpath(projectPath).catch(() => null)
   const candidates = [...(await childDirNames(projectPath)), PLAN_DIR]

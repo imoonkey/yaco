@@ -5,12 +5,10 @@ import type { ChatContent } from "./transcript-items.ts";
 
 interface Step {
   text: string | null;
-  /** Of the last whole record that was looked at. */
   end: number;
 }
 
 interface Read {
-  /** Of the log. */
   size: number;
   step: Promise<Step>;
 }
@@ -56,14 +54,11 @@ async function readStep({ path, parseLine }: SubagentLog): Promise<string | null
   const step = scan().finally(() => file.close());
   reads.delete(path);
   reads.set(path, { size, step });
-  // A read that failed is no answer for the next reader.
   step.catch(() => reads.delete(path));
   if (reads.size > MAX_READS) reads.delete(reads.keys().next().value!);
   return (await step).text;
 }
 
-/** By the id that was asked for. One without a log or a step is absent: the next look reads it
- * again. */
 export async function readSubagentSteps(session: SessionState, ids: string[]): Promise<Record<string, string>> {
   const readOne = async (id: string): Promise<string | null> => {
     const log = await resolveSubagentLog(session, id);

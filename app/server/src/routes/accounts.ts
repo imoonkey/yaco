@@ -32,7 +32,6 @@ function isAccountsPayload(payload: unknown): payload is ProviderAccounts[] {
   })
 }
 
-/** `use` takes a name or a unique prefix of one and answers the full name. */
 function confirms(payload: unknown, provider: string, name?: string): boolean {
   if (!payload || typeof payload !== 'object') return false
   const p = payload as Record<string, unknown>

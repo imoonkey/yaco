@@ -18,7 +18,6 @@ async function readBody(c: Context): Promise<Record<string, unknown>> {
   return body && typeof body === 'object' ? body as Record<string, unknown> : {}
 }
 
-/** The public VAPID key that a browser subscribes with. */
 app.get('/key', async (c) => c.json({ publicKey: (await pushStore.vapidKeys()).publicKey }))
 
 app.post('/subscribe', async (c) => {
@@ -35,7 +34,6 @@ app.post('/unsubscribe', async (c) => {
   return c.body(null, 204)
 })
 
-/** A page on this device has shown these attention generations. */
 app.post('/shown', async (c) => {
   const { endpoint, generations } = await readBody(c)
   if (typeof endpoint !== 'string' || !Array.isArray(generations) || !generations.every((g) => typeof g === 'string')) {

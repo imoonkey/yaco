@@ -31,7 +31,6 @@ Flags:
 
 interface LinkPlan {
   name: string;
-  /** Also relative to the project root. */
   target: string;
 }
 
@@ -44,7 +43,6 @@ const LINKS: ReadonlyArray<LinkPlan> = [
 
 export interface LinkAction {
   path: string;
-  /** As it is on the disk: relative to the project root. */
   target: string;
   action: "created" | "replaced";
 }
@@ -54,7 +52,6 @@ export interface InitLinksResult {
   links: LinkAction[];
 }
 
-/** Does not follow a link. */
 type PathKind = "missing" | "symlink" | "other";
 
 function inspectPath(path: string): PathKind {
@@ -77,7 +74,6 @@ export function runInitLinks(cwd: string): InitLinksResult {
     );
   }
 
-  // The links to `.claude` must resolve.
   try {
     mkdirSync(join(root, ".claude"), { recursive: true });
   } catch (e) {

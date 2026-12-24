@@ -12,7 +12,6 @@ export function spawnPty(file: string, args: string[], options: nodePty.IPtyFork
     pty = nodePty.spawn(file, args, options)
     return pty
   } finally {
-    // node-pty has the member `fd`, its types do not.
     closeNewPtys(before, (pty as { fd?: number } | undefined)?.fd)
   }
 }
@@ -30,7 +29,6 @@ function closeNewPtys(before: Map<number, Stats>, used: number | undefined): voi
   }
 }
 
-/** The major device number, in the format of macOS. */
 function driver(stats: Stats): number {
   return stats.rdev >>> 24
 }

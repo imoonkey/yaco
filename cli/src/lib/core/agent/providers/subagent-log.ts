@@ -12,7 +12,6 @@ export interface SubagentLog {
   parseLine: LineParser;
   name: string;
   role?: string;
-  /** The call that started it: Claude only. */
   callId?: string;
 }
 

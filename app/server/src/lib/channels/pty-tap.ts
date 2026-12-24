@@ -6,7 +6,6 @@ import { paneTarget } from 'yaco-cli/core/agent/tmux-escape'
 import { SYNC_COMMAND_LIMIT } from '../constants'
 import { agentTarget } from '../session-state'
 
-/** CSI, OSC, charset and C0 controls. */
 export function stripAnsi(input: string): string {
   // eslint-disable-next-line no-control-regex
   return input.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
@@ -25,7 +24,6 @@ const FIFO_PREFIX = 'wf-wechat-tap-'
 
 interface TapState {
   handle: string
-  /** The tmux target. */
   target: string
   fifoPath: string
   reader: ChildProcess
@@ -147,7 +145,6 @@ export interface SliceResult {
   truncated: boolean
 }
 
-/** `truncated` when the buffer does not hold the offset any more. */
 export function sliceFromOffset(handle: string, offset: number): SliceResult {
   const state = taps.get(handle)
   if (!state) throw new Error(`no tap for ${handle}`)

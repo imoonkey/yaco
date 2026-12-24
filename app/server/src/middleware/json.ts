@@ -10,7 +10,6 @@ export const requireJson = createMiddleware(async (c, next) => {
   await next()
 })
 
-/** The body when it is a JSON object, else the 400 answer. */
 export async function readJsonObject(c: Context): Promise<Record<string, unknown> | Response> {
   let body: unknown
   try {

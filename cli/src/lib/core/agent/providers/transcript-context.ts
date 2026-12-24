@@ -8,7 +8,6 @@ export interface LogRecord extends LineContent {
 }
 
 export interface RecordContext {
-  /** All from this offset up to the record is a branch that was left. */
   leaves?: number;
   /** Absolute. Null when it is too far back to know. */
   cwd?: string | null;
@@ -20,14 +19,11 @@ const HORIZON = 8 * 1024 * 1024;
 const isPrompt = ({ contents }: LogRecord): boolean => contents.some(({ kind }) => kind === "user" || kind === "agent");
 const isFirstPrompt = (record: LogRecord): boolean => record.startsFirstTurn === true && isPrompt(record);
 
-/** Some of the records before the last ones, or none at the start of the log. */
 export type ReadOlder = () => Promise<LogRecord[]>;
 
-/** Records are the newest first, here and from `readOlder`. */
 export async function contextsOf(page: LogRecord[], readOlder: ReadOlder): Promise<RecordContext[]> {
   const log = [...page];
 
-  /** False at the start of the log. */
   async function readMore(): Promise<boolean> {
     const older = await readOlder();
     for (const record of older) log.push(record);
@@ -43,7 +39,6 @@ export async function contextsOf(page: LogRecord[], readOlder: ReadOlder): Promi
     return undefined;
   }
 
-  /** The prompt that starts the branch follows the same record. */
   async function leftFrom(index: number): Promise<number | undefined> {
     const record = log[index]!;
     const first = isFirstPrompt(record) ? await findBefore(index, isFirstPrompt) : undefined;

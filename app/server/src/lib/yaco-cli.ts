@@ -6,17 +6,14 @@ import { fail } from './response'
 import { buildChildProcessEnv } from './ssh-auth'
 import { YACO_PATH } from './constants'
 
-/** The CLI's rule for provider ids. */
 export const CLI_NAME = /^[a-z0-9][a-z0-9_-]*$/
 
-/** The CLI's rule for saved account names (an email, or a prefix of one). */
 export const ACCOUNT_NAME = /^[a-z0-9][a-z0-9._@+~-]*$/
 
 interface Failure { code: string; message: string; details?: unknown }
 
 export class YacoCommandError extends Error {
   readonly code: string
-  /** The message of the CLI, without the command around it. */
   readonly reason: string
   readonly details: unknown
 
@@ -28,7 +25,6 @@ export class YacoCommandError extends Error {
   }
 }
 
-/** The `{ok:false,error}` that a `--json` failure writes as its last line, or null. */
 export function parseFailure(stderr: string): Failure | null {
   try {
     const { ok, error } = JSON.parse(stderr.trim().split('\n').at(-1)!) as { ok?: boolean; error?: Partial<Failure> }
@@ -40,7 +36,6 @@ export function parseFailure(stderr: string): Failure | null {
 
 interface SpawnOptions { input?: string; cwd?: string }
 
-/** A failure rejects with `exit <code>: <stderr>`. */
 export async function spawnOutput(cmd: string, args: string[], timeoutMs: number, { input = '', cwd }: SpawnOptions = {}): Promise<string> {
   const childEnv = await buildChildProcessEnv()
   return new Promise((resolve, reject) => {
@@ -65,7 +60,6 @@ export async function spawnOutput(cmd: string, args: string[], timeoutMs: number
   })
 }
 
-/** `args` must have `--json`. */
 export async function runYacoJson(args: string[], timeoutMs: number, options?: SpawnOptions): Promise<unknown> {
   const what = args.slice(0, 2).join(' ')
   let raw: string

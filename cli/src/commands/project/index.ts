@@ -64,7 +64,6 @@ function parseSub(argv: string[], sub: string): ParsedSub {
     if (arg === "--help" || arg === "-h") { out.flags.help = true; continue; }
     if (arg === "--json") { out.flags.json = true; continue; }
     if (arg === "--prefix" || arg === "--dry-run" || arg === "--force") {
-      // An error for the others, and not ignored.
       if (sub !== "move") {
         throw new CliError(ErrCode.USAGE, `unknown flag for 'project ${sub}': ${arg}`);
       }

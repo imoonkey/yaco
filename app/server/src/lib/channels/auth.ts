@@ -47,7 +47,6 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
       await loadTofuOnce()
     },
 
-    /** 'deny' gets no answer. */
     async authorize(conversationId: string): Promise<'allow' | 'deny'> {
       if (whitelist.length > 0) {
         return whitelist.includes(conversationId) ? 'allow' : 'deny'

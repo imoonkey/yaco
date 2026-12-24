@@ -5,13 +5,10 @@ import chokidar from 'chokidar'
 
 /** The rest of the thread pool stays free for requests. */
 const MAX_SCANS = 2
-/** Wait between an event in a directory and the second look at its subdirectories. */
 const RECHECK_MS = 1_000
 
 export interface TreeWatcher {
-  /** Settles when the first scan is complete. A later change is always reported. */
   ready: Promise<void>
-  /** False when the root has no watch, or when another directory took its place. */
   isCurrent(): boolean
   close(): void
 }
@@ -20,9 +17,7 @@ export interface TreeWatchOptions {
   /** It must also be true for each path below an ignored directory: FSEvents reports them one by
    * one. `isDirectory` is absent when the type is not known, for example after a delete. */
   ignored(path: string, isDirectory?: boolean): boolean
-  /** One change can give more than one call. */
   onChange(path: string): void
-  /** Part of the tree has no watch. */
   onError(err: Error): void
 }
 
@@ -35,7 +30,6 @@ interface Dir {
 }
 
 const errorCode = (err: unknown): string | undefined => (err as NodeJS.ErrnoException).code
-/** The path went away, or this user cannot read it: there is nothing to watch. */
 const isUnreadable = (err: unknown): boolean =>
   ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(errorCode(err) ?? '')
 
@@ -111,7 +105,6 @@ export function watchTreeByDirectory(root: string, options: TreeWatchOptions): T
       if (!ignored(path, dir.children.has(name))) onChange(path)
       return
     }
-    // Created, deleted or moved: an old watch of this name is on an entry that is gone.
     const old = dir.children.get(name)
     if (old) {
       closeDir(old)
@@ -150,7 +143,6 @@ export function watchTreeByDirectory(root: string, options: TreeWatchOptions): T
     if (dir.closed) return
     for (const entry of entries) {
       const directory = entry.isDirectory()
-      // A subdirectory that is found after the start is new.
       const isNew = report || (directory && settled)
       if (directory ? dir.children.has(entry.name) : !isNew) continue
       const path = join(dir.path, entry.name)

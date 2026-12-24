@@ -14,7 +14,6 @@ import { ensureExcluded, runGit } from "../../lib/core/worktree/git.ts";
 /** So that rg and fd search the plan: first the hidden parent, then the plan, which is excluded. */
 const IGNORE_WHITELIST = ["!.yaco/", `!${PLAN_DIR}/`];
 
-/** Files that a run makes. */
 const DEFAULT_PLAN_GITIGNORE = ["poll.log", "poll.err", "_monitor.log", "*.lock"];
 
 export interface PlanInitOptions {
@@ -112,7 +111,6 @@ function rootGitignoreMatches(repoRoot: string, plan: string): boolean {
   return source.endsWith(".gitignore");
 }
 
-/** Another origin is a CONFLICT without `force`. Never pushes. */
 function ensureRemote(planDir: string, url: string, force: boolean): PlanInitResult["remote"] {
   const existing = runGit(["remote", "get-url", "origin"], planDir);
   if (existing.status !== 0) {

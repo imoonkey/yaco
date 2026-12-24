@@ -1,5 +1,3 @@
-/** No shell: each command is a list of arguments. */
-
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, dirname, join, resolve as resolvePath } from "node:path";
@@ -68,7 +66,6 @@ export function resolveRepoRoot(cwd: string = process.cwd()): string {
   return fromParent.status === 0 && fromParent.stdout === r.stdout ? parent : r.stdout;
 }
 
-/** Throws IO when there is none, as for an unknown ref. */
 export function getMergeBase(repoRoot: string, head: string, base: string): string {
   const r = runGit(["merge-base", head, base], repoRoot);
   if (r.status !== 0) {
@@ -96,7 +93,6 @@ export function isDirty(cwd: string): boolean {
   return r.stdout.trim().length > 0;
 }
 
-/** `dir` is an absolute path, as git prints it. */
 export function isWorktreeRegistered(repoRoot: string, dir: string): boolean {
   const r = runGit(["worktree", "list", "--porcelain"], repoRoot);
   if (r.status !== 0) return false;

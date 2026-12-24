@@ -34,7 +34,6 @@ const READ_CONCURRENCY = 8;
 
 type TextsOfLine = (line: string) => string[];
 
-/** Null also for a missing or unreadable log: that is no error. */
 type ProviderSummary = (target: SummaryTarget) => Promise<string | null>;
 
 function claudeTexts(line: string): string[] {
@@ -87,7 +86,6 @@ async function codexLabel(target: SummaryTarget): Promise<string | null> {
   return firstMeaningfulMessage([row?.title ?? ""], target.handle);
 }
 
-/** Holds nothing any more when the record is over the cap. */
 class PendingRecord {
   #parts: Buffer[] = [];
   #bytes = 0;
@@ -102,7 +100,6 @@ class PendingRecord {
     return this.#bytes === 0;
   }
 
-  /** Null when the record is over the cap. */
   take(tail: Buffer): string | null {
     const bytes = this.#bytes + tail.length;
     const parts = this.#parts;
@@ -154,7 +151,6 @@ async function firstLabelInLog(
       if (offset < size) await new Promise<void>((resolve) => setImmediate(resolve));
     }
 
-    // A last record without a newline counts too.
     if (pending.empty) return null;
     const line = pending.take(EMPTY);
     return line === null ? null : firstMeaningfulMessage(textsOf(line), handle);
@@ -178,8 +174,6 @@ export function summarizerForProvider(provider: string): ProviderSummary | null 
   return SUMMARY_PROVIDERS.get(provider) ?? null;
 }
 
-/** A target without a label is left out: a pending id, a provider with no summarizer, or nothing
- * to say yet. */
 export async function readSessionSummaries(
   targets: readonly SummaryTarget[],
 ): Promise<Result<SessionSummary[]>> {

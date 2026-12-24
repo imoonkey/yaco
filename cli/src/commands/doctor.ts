@@ -57,7 +57,6 @@ export interface DoctorReport {
   summary: { pass: number; fail: number };
 }
 
-/** A contract with the callers of `--json`. */
 export const REQUIRED_CHECKS = [
   "binary",
   "version",
@@ -116,7 +115,6 @@ function checkYacoHome(): CheckResult {
   return pass("yaco-home", home);
 }
 
-/** No file is no error: a user of the npm package can have no project yet. */
 function checkRegistry(): CheckResult {
   const path = projectsRegistryPath();
   if (!existsSync(path)) {
@@ -154,7 +152,6 @@ function checkSkillsLink(): CheckResult {
     );
   }
   if (!st.isDirectory()) return fail(name, `${claudeSkills}: not a directory`);
-  // The list from which `yaco install` makes the links, in the same order.
   let skills: string[];
   try {
     skills = listSkillNames(skillsDir);
@@ -167,14 +164,11 @@ function checkSkillsLink(): CheckResult {
     const more = missing.length > 3 ? `, +${missing.length - 3} more` : "";
     return fail(name, `${missing.length} skill link(s) missing (${shown}${more}) — re-run \`yaco install\``);
   }
-  // The install keeps what the user has under the same name, so the report says how many are not
-  // ours.
   const overrides = skills.filter((s) => !resolvesInside(join(claudeSkills, s), join(skillsDir, s)));
   const note = overrides.length > 0 ? `; ${overrides.length} user override(s)` : "";
   return pass(name, `${claudeSkills} (${skills.length} skills from ${skillsDir}${note})`);
 }
 
-/** By the physical path, so a link to the same file is no override. */
 function resolvesInside(entry: string, target: string): boolean {
   try {
     return realpathSync(entry) === realpathSync(target);
@@ -183,7 +177,6 @@ function resolvesInside(entry: string, target: string): boolean {
   }
 }
 
-/** Passes when one provider has the hooks of yaco and none has a broken config. */
 function checkAgentHookConfig(): CheckResult {
   const installed: string[] = [];
   const missing: string[] = [];
@@ -226,7 +219,6 @@ type Probe =
 const TMUX_VERSION_FLAG = "-V";
 const VERSION_FLAG = "--version";
 
-/** `spawnSync` takes `detached` too, but its types do not have it. */
 type ProbeSpawnOptions = SpawnSyncOptionsWithStringEncoding & { detached: boolean };
 
 /** Always, because a binary that forked can leave children after each outcome, and `timeout`
@@ -256,16 +248,13 @@ function probeExecutable(path: string, flag: string): Probe {
   const r = spawnSync(path, [flag], options);
   reapProbeGroup(r.pid);
   const err = r.error as NodeJS.ErrnoException | undefined;
-  // Node gives ETIMEDOUT only for the time limit.
   if (err?.code === "ETIMEDOUT") return { kind: "timeout" };
   if (err) return { kind: "broken", reason: err.message };
   if (r.status !== 0 || r.signal !== null) {
-    // What the binary said tells the reason, for example `dyld: Library not loaded`.
     const how = r.signal !== null ? `killed by ${r.signal}` : `exit ${r.status}`;
     const said = firstLine(r.stderr) || firstLine(r.stdout);
     return { kind: "broken", reason: said.length > 0 ? `${how}: ${said}` : how };
   }
-  // Exit 0 without output is no version.
   return { kind: "ok", version: firstLine(r.stdout) || firstLine(r.stderr) };
 }
 
@@ -354,8 +343,6 @@ async function checkTaskGraph(repoRoot: string): Promise<CheckResult> {
     }
     const tasksPath = join(repoRoot, TASKS_DIR);
     if (!existsSync(tasksPath)) {
-      // No tasks are no error, so `yaco install` works in a new clone. Tasks that are there but
-      // cannot be read, or are not valid, fail.
       const reason = unreadableReason(tasksPath);
       if (reason === null) {
         const next = await oldLayoutHint(repoRoot) ?? "no task graph yet (`yaco task set` creates one)";
@@ -412,7 +399,6 @@ export async function runAllChecks(repoRoot?: string): Promise<DoctorReport> {
   for (const c of checks) {
     if (c.status === "pass") summary.pass++;
     else if (c.status === "fail") summary.fail++;
-    // A skip is in neither count.
   }
   return { checks, summary };
 }
@@ -446,8 +432,6 @@ export async function handleDoctor(
     throw new CliError(ErrCode.USAGE, `unknown doctor flag: ${a}`);
   }
   const report = await runAllChecks(repoFlag);
-  // Always the envelope of a success. The dispatcher would make an error envelope from an exit code
-  // that is not 0.
   if (json) {
     emit({ ok: true, data: report });
     process.exit(report.summary.fail > 0 ? 1 : 0);

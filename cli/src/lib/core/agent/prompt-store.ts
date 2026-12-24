@@ -26,7 +26,6 @@ export interface PromptEvent {
   event: HookEvent;
   tool?: string;
   input?: unknown;
-  /** Of a call that is done. */
   response?: unknown;
   toolUseId?: string;
   agentId?: string;
@@ -86,7 +85,6 @@ function pairEarly({ early, terminalOnly: _, ...rest }: PromptRecord, { tool, in
   return early && toolUseId && isSame ? { ...rest, toolUseId } : null;
 }
 
-/** Null when the agent has none. */
 export function nextRecord(current: PromptRecord | null, event: PromptEvent, session: string): PromptRecord | null {
   const isQuestion = QUESTION_TOOLS.has(event.tool ?? "");
   const isUnknownAgent = agentKey(event.agentId) === UNKNOWN;
@@ -162,7 +160,6 @@ function settleResult(handle: string, session: string, id: string, { event, inpu
   saveResult(handle, session, id, isProven ? { ...held, state: "confirmed" } : held);
 }
 
-/** The last call of the main agent, while it is not known to be done. */
 export function readMainRecordId(handle: string, session: string): string | null {
   const raw = readIfPresent(join(promptDir(handle), `${MAIN}.json`));
   const record = raw === null ? null : parseRecord(raw);
@@ -178,7 +175,6 @@ function dropOldClosedRecords(dir: string): void {
   }
 }
 
-/** Also the files that are no records. A closed record stays: its call can ask next. */
 export function deleteOpenRecords(handle: string, open: PromptRecord[]): void {
   const ids = new Set(open.map((record) => record.id));
   const dir = promptDir(handle);
@@ -209,7 +205,6 @@ export function readResultsSync(handle: string): PromptResult[] {
   return raw === null ? [] : parseResults(raw);
 }
 
-/** Null removes it. The results of open prompts are all kept. */
 export function saveResult(handle: string, session: string, id: string, result: PromptResult | null): void {
   const openIds = new Set(readOpenPromptsSync(handle, session).open.map((record) => record.id));
   const all = [...readResultsSync(handle).filter((held) => held.id !== id), ...(result ? [result] : [])];

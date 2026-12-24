@@ -36,7 +36,6 @@ interface SweepInput {
   onDrain?: () => void
 }
 
-/** The state stays when the sampler gives null. */
 export async function sweep(input: SweepInput): Promise<PressureState> {
   const actual = await (input.sampler ?? countOwnedPtyFds)()
   if (actual == null) {
@@ -72,7 +71,6 @@ export async function sweep(input: SweepInput): Promise<PressureState> {
   if (state !== prev) {
     console.log(`[pty] pressure ${prev} -> ${state} (actual=${actual})`)
   } else if (actual >= PTY_LOW_WATER) {
-    // So that a leak shows before the refusals start.
     console.log(`[pty] sample actual=${actual} state=${state}`)
   }
   return state

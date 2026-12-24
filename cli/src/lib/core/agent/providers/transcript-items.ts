@@ -22,15 +22,11 @@ export interface AsyncQuestion {
 
 export type ChatContent =
   | { kind: Exclude<TextKind, "assistant" | "info">; text: string }
-  /** `questions` are also in the text. */
   | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string }
-  /** `answers` has the `callId` of the questions. */
   | { kind: "info"; text: string; answers?: string[] }
   /** It starts a turn, as a message of the user does. */
   | { kind: "agent"; from: string; text: string }
-  /** `agentId` is absent when only a later record tells it. */
   | { kind: "subagent"; callId: string; name: string; role?: string; agentId?: string }
-  /** Draws nothing: it changes the row of the subagent. */
   | { kind: "subagent_state"; agentId: string; callId?: string; state: SubagentState; durationMs?: number }
   | { kind: "interrupted" }
   | { kind: "turn_end"; durationMs: number }
@@ -59,8 +55,6 @@ export interface LineLink {
   parentId?: string;
   /** After a rewind to that prompt, the log names the last record as the parent of the new one. */
   startsFirstTurn?: true;
-  /** Absolute. Null for a text that does not say it: that is where the last command before it
-   * ran. */
   cwd?: string | null;
 }
 
@@ -230,7 +224,6 @@ function claudeUserText(raw: string): ChatContent[] {
   if (text.startsWith("<task-notification>")) {
     return [...message("notice", unescapeXml(tagText(text, "summary"))), ...claudeSubagentEnd(text)];
   }
-  // The TUI puts a large paste in a tag.
   return inputText(
     text.replace(/<pasted_content id="([^"]*)">\n?([\s\S]*?)\n?<\/pasted_content id="\1">/g, "$2"),
   );
@@ -273,7 +266,6 @@ function subagent(callId: Json, name: Json, role: Json, agentId?: Json): ChatCon
 
 function claudeToolUse(block: Json): ChatContent[] {
   const { id, name, input } = block;
-  // `Task` is the old name.
   if ((name === "Agent" || name === "Task") && typeof input?.prompt === "string") return [subagent(id, input.description ?? input.prompt, input.subagent_type)];
   const call = toolCall(
     id,
@@ -287,7 +279,6 @@ function claudeToolUse(block: Json): ChatContent[] {
   return [...message("assistant", formatQuestion(input.questions as ClaudeQuestion[])), call];
 }
 
-/** A new file has no hunks: its content is the input of the call. */
 function claudeDiff(patch: Json): ResultFacts {
   if (!Array.isArray(patch) || patch.length === 0) return {};
   return {
@@ -303,7 +294,6 @@ function truncatedRead(banner: string): ChatContent[] {
 function claudeToolResult(block: Json, toolUseResult: Json): ChatContent {
   const text = blockText(block.content);
   const isError = block.is_error === true;
-  // Other errors say why the command did not run.
   const exitCode = isError ? /^Exit code (\d+)(?:\n|$)/.exec(text)?.[1] : undefined;
   return toolResult(block.tool_use_id, text, isError, {
     ...claudeDiff(toolUseResult?.structuredPatch),
@@ -403,12 +393,10 @@ function codexCommand(command: Json): string {
   return isShell ? argv[2]! : argv.join(" ");
 }
 
-/** Codex gives a path as it is or as a `file:` URL. */
 function localPath(path: string): string {
   return path.startsWith("file://") ? decodeURIComponent(new URL(path).pathname) : path;
 }
 
-/** An added or a deleted file has its content in place of hunks. */
 function codexFileChange(item: Json): ChatContent[] {
   const changes = Object.entries<Json>(item.changes ?? {}).map(([path, change]) => ({ ...change, path: localPath(path) }));
   const names = changes.map(({ path }) => path.slice(path.lastIndexOf("/") + 1));
@@ -448,7 +436,6 @@ function codexSubAgent({ id, kind, agent_path: path, agent_thread_id: agentId }:
   return message("info", `Subagent ${codexSubagentName(path)} ${required(kind)}`);
 }
 
-/** `/root/walls` → `walls`. */
 export const codexSubagentName = (path: Json): string => required(path).split("/").at(-1)!;
 
 const QUESTION_REPLY = /^<send_user_message_question_reply>([\s\S]*)<\/send_user_message_question_reply>$/;
@@ -472,7 +459,6 @@ function codexUserText(text: string): ChatContent[] {
     : inputText(text);
 }
 
-/** Null options: only free text. */
 function codexAgentText({ id, content, questions }: Json): ChatContent[] {
   const text = blockText(content).trim();
   if (!text || !Array.isArray(questions) || questions.length === 0) return message("assistant", text);
@@ -492,7 +478,6 @@ function codexMcpCall(item: Json): ChatContent[] {
   return [call, toolResult(item.id, blockText(item.result?.content), item.status === "failed" || item.result?.isError === true)];
 }
 
-/** `result` is the data of a picture. */
 function codexExtension(item: Json): ChatContent[] {
   const { type: _type, id, kind, results, result: _result, ...input } = item;
   const call = toolCall(id, "other", kind, fieldSummary({ ...input, query: input.query || undefined }), fieldLines(input));

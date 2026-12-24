@@ -6,7 +6,6 @@ import { readDialog } from "./providers/dialog.ts";
 import { inputBoxOpen } from "./providers/input-box.ts";
 import { asksPermission, readPermission } from "./providers/permission.ts";
 
-/** "" when the text is not known; null when there is no dialog. */
 function readAsked(rawScreen: string, provider: string): { reason: "question" | "permission"; text: string } | null {
   if (inputBoxOpen(rawScreen, provider)) return null;
   const dialog = readDialog(rawScreen, provider);

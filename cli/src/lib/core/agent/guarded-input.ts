@@ -102,7 +102,6 @@ export type InputGatedSendResult = "sent" | "queued" | "timeout" | "missing";
 const isRefusal = (error: unknown) =>
   error instanceof CliError && (error.code === ErrCode.CONFLICT || error.code === ErrCode.LOCK);
 
-/** False when the box is occupied or not open, another sender is at work, or the session is gone. */
 function trySlashCommand(target: InputTarget, text: string): boolean {
   try {
     withLockSync(sendLockPath(target.handle), () => {

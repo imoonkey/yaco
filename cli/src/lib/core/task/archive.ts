@@ -19,7 +19,6 @@ export interface ArchiveOutcome {
   archivedIds: string[];
 }
 
-/** All of them must be terminal. The edges stay. */
 export function archiveTask(tasks: TaskGraph, tid: string): ArchiveOutcome {
   const t = tasks[tid];
   if (!t) {

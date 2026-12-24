@@ -1,5 +1,3 @@
-/** Each change and each start is a `yaco schedule` command, which has the lock. */
-
 import { Hono, type Context } from 'hono'
 import { CliError, ErrCode } from 'yaco-cli/core/errors'
 import { checkScheduleInput, isScheduleId, readScheduleList, type ScheduleInput, type ScheduleView } from 'yaco-cli/core/schedule'
@@ -31,7 +29,6 @@ app.onError((err, c) => {
 // A schedule starts an agent with the rights of the user.
 app.on(['POST', 'PATCH', 'DELETE'], '*', requireJson)
 
-/** The CLI also takes a name; a route takes only an id. */
 app.use('/:id/*', async (c, next) => isScheduleId(c.req.param('id')) ? next() : fail(c, 404, 'schedule not found'))
 
 const bodyOf = (c: Context): Promise<unknown> => c.req.json().catch(() => null)
@@ -40,7 +37,6 @@ const bodyOf = (c: Context): Promise<unknown> => c.req.json().catch(() => null)
 const textFlags = (texts: Partial<ScheduleInput>): string[] =>
   Object.entries(texts).map(([key, value]) => `--${key}=${value}`)
 
-/** The CLI checks their values. */
 function changeFlags(body: unknown): string[] {
   const { enabled, ...texts } = (body ?? {}) as Record<string, unknown>
   for (const [key, value] of Object.entries(texts)) {
@@ -82,7 +78,6 @@ app.delete('/:id', async (c) => {
   return c.json({})
 })
 
-/** Also when it is off. The answer comes when the session is there. */
 app.post('/:id/run', async (c) => {
   await change('run', c.req.param('id'))
   return c.json({})

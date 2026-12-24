@@ -4,37 +4,31 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promptsDir } from "../paths/yaco-home.ts";
 
-/** They pause the agent: Claude, then Codex. */
 export const QUESTION_TOOLS = new Set(["AskUserQuestion", "request_user_input"]);
 
 /** Codex does not pause for it: no dialog opens, and any message of the user is the answer. */
 export const ASYNC_QUESTION_TOOL = "request_user_input_async";
 
 export interface PromptRecord {
-  /** Random; names this one dialog. */
   id: string;
   /** `createdAt` of the session state: a record of an earlier session is ignored. */
   session: string;
   at: string;
   tool: string;
-  /** Absent when it was too large to keep. */
   input?: unknown;
   cwd: string;
   /** The call, or its hash when it is long. It pairs a PermissionRequest, which has no id, with
    * its PreToolUse. */
   call: string;
   toolUseId?: string;
-  /** False until the provider asks. */
   open: boolean;
   /** It is not certain what the screen shows, or the input is too large to compare. */
   terminalOnly?: true;
   /** Its PermissionRequest came before its PreToolUse, which can still come. */
   early?: true;
-  /** Subagents only. */
   agentType?: string;
 }
 
-/** The chosen options by index, and the text of the user. */
 export interface QuestionAnswer {
   options: number[];
   text?: string;
@@ -75,22 +69,18 @@ export const promptDir = (handle: string): string => join(promptsRoot(), handle)
 
 export type OpenPrompt = PromptRecord & { agentId?: string };
 
-/** Oldest first. */
 export interface OpenPrompts {
   open: OpenPrompt[];
-  /** False when a file cannot be read, or there are too many. */
   complete: boolean;
 }
 
 export const recordFiles = (names: string[]): string[] =>
   names.filter((name) => name.endsWith(".json") && name !== RESULTS_FILE);
 
-/** `raw` is null for a file that is gone. */
 export interface PromptFile { file: string; raw: string | null }
 
 function readRecord({ file, raw }: PromptFile): OpenPrompt | null {
   const record = parseRecord(raw!);
-  // The names of the other files start with `_`.
   return record?.agentType && !file.startsWith("_") ? { ...record, agentId: file.slice(0, -".json".length) } : record;
 }
 

@@ -23,7 +23,6 @@ app.post('/complete', async (c) => {
     return fail(c, 503, 'Autocomplete is unavailable. Set GROQ_API_KEY.')
   }
 
-  // The limit is in bytes, not in characters.
   const raw = await c.req.text()
   if (Buffer.byteLength(raw, 'utf8') > MAX_BODY_BYTES) {
     return fail(c, 413, 'Request body too large.')

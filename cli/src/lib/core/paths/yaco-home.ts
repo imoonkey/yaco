@@ -19,7 +19,6 @@ export function runningDir(): string {
   return join(getYacoHome(), "running");
 }
 
-/** What Claude writes now, one file for each session that a Chat shows. */
 export function liveTextDir(): string {
   return join(getYacoHome(), "live-text");
 }
@@ -45,7 +44,6 @@ export function shellSessionsDir(): string {
   return join(getYacoHome(), "shell-sessions");
 }
 
-/** Images of chat messages, kept for a day. */
 export function uploadsDir(): string {
   return join(getYacoHome(), "uploads");
 }

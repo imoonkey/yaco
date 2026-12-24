@@ -5,7 +5,6 @@ import { fail } from '../lib/response'
 
 const MATCH_CAP = 5000
 
-/** A result shows one row, so a longer line is cut to this many characters. */
 const LINE_CAP = 500
 const CHARS_BEFORE_MATCH = 100
 

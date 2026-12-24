@@ -2,7 +2,6 @@ import { writeSync } from 'node:fs'
 import type { Socket } from 'node:net'
 import type { IPty } from 'node-pty'
 
-/** Its input, size and end go through this file. */
 export type Pty = Omit<IPty, 'write' | 'resize' | 'kill'>
 
 /** node-pty has these members, its types do not. */
@@ -14,9 +13,7 @@ const RELEASE_CHECK_MS = 5
 const RELEASE_WAIT_MS = 1000
 const READ_MS = 50
 
-/** The input that a PTY did not take yet. */
 const pending = new WeakMap<Pty, Buffer[]>()
-/** Its program reads the input a moment later. */
 const lastTaken = new WeakMap<Pty, number>()
 
 /** After the close, the number of the fd can belong to another file, socket or PTY. */
@@ -53,7 +50,6 @@ function flush(pty: Pty, queue: Buffer[], misses: number): void {
   else setTimeout(flush, Math.min(misses + 1, MAX_RETRY_MS), pty, queue, misses + 1)
 }
 
-/** 0 when it is full, null when it takes no more input. */
 function writeSome(fd: number, input: Buffer): number | null {
   try {
     return writeSync(fd, input, 0, Math.min(input.length, MAX_WRITE_BYTES))

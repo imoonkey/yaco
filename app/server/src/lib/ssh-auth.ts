@@ -31,7 +31,6 @@ async function listAgentSockets(): Promise<string[]> {
   return [...new Set(paths)]
 }
 
-/** Only macOS has a way to repair the identities. */
 async function repairSshAgent(): Promise<void> {
   let status = await inspectAgent(process.env.SSH_AUTH_SOCK)
 

@@ -37,7 +37,6 @@ export interface MovePlan {
 interface MoveCounts {
   sessions: number;
   registry: number;
-  /** The keys come from `projectMove.countRows` of each provider. */
   [providerCountKey: string]: number;
 }
 
@@ -66,7 +65,6 @@ export function countsFor(plan: MovePlan): MoveCounts {
   return counts;
 }
 
-/** A provider without a hit has rows with zero. */
 export function moveCountRows(counts: MoveCounts): MoveCountRow[] {
   const rows: MoveCountRow[] = [
     { label: "yaco sessions", count: counts.sessions },

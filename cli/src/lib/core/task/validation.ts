@@ -1,5 +1,3 @@
-/** Throws INVALID at the first error. A field that is not checked here passes as it is. */
-
 import { CliError, ErrCode } from "../errors.ts";
 import {
   AGENT_HANDLE_RE,

@@ -1,5 +1,3 @@
-/** One object on one line. A failure envelope goes to stderr. */
-
 export function emit(value: unknown, stream: "stdout" | "stderr" = "stdout"): void {
   const out = stream === "stderr" ? process.stderr : process.stdout;
   out.write(stringify(value) + "\n");

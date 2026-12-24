@@ -6,9 +6,7 @@ import { open, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
 export interface SessionPlace {
-  /** Absolute. */
   path: string;
-  /** A short commit when no branch is checked out, null outside of a repository. */
   branch: string | null;
 }
 
@@ -20,7 +18,6 @@ const orNull = (error: unknown): null => {
   throw error;
 };
 
-/** The files of git that are read here have one short line. */
 const MAX_BYTES = 4096;
 
 async function readSmall(path: string): Promise<string | null> {

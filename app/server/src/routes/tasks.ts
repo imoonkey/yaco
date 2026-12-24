@@ -48,10 +48,8 @@ function signalTasksChange(project: Project): void {
 }
 
 async function buildTasksResponse(projectPath: string): Promise<TasksResponse> {
-  // `repoRoot` is explicit, so two projects can be read at the same time.
   const result = await readTaskList({ repoRoot: projectPath, workset: 'all' })
   if (isErr(result)) throw new YacoCommandError('task list', result)
-  // Each call builds new objects, so a change of them is safe.
   const tasks = result.value.tasks as Record<string, Record<string, unknown>>
 
   const statuses = await getWorktreeStatuses(projectPath, tasks as Record<string, { worktree?: string }>)

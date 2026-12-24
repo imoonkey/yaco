@@ -50,7 +50,6 @@ export async function handleGate(
         v = a.slice("--base=".length);
       } else {
         const next = argv[i + 1];
-        // A value that starts with `-` is a flag, as in `parseArgs`.
         if (next !== undefined && !next.startsWith("-")) { v = next; i++; }
       }
       if (!v) throw new CliError(ErrCode.USAGE, "--base requires a value");
@@ -60,7 +59,6 @@ export async function handleGate(
     throw new CliError(ErrCode.USAGE, `unknown gate flag: ${a}`);
   }
 
-  // Throws only when it could not run; a red gate has `ok: false`.
   const result = runGate(process.cwd(), base !== undefined ? { base } : {});
 
   if (json) {

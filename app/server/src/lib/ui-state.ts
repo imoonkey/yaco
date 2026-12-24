@@ -8,7 +8,6 @@ const UI_STATE_DIR = uiStateDir()
 /** Every read-modify-write of these files runs under one lock. */
 const withLock = <T>(fn: () => Promise<T>): Promise<T> => withKeyedLock(UI_STATE_DIR, fn)
 
-/** Undefined when it is missing or no JSON. */
 async function readJson(name: string): Promise<unknown> {
   try {
     return JSON.parse(await readFile(join(UI_STATE_DIR, name), 'utf-8'))
@@ -52,7 +51,6 @@ export async function setPinnedSessions(project: string, sessions: string[]): Pr
   })
 }
 
-/** False when none is pinned. */
 export async function renamePinnedSessions(project: string, renames: ReadonlyMap<string, string>): Promise<boolean> {
   return withLock(async () => {
     const pinned = await getAllPinnedSessions()
@@ -86,7 +84,6 @@ function validNumberMap(value: unknown): Record<string, number> {
   return out
 }
 
-/** A map that is missing or not valid is empty. */
 export async function getUnreadWatermarks(): Promise<UnreadWatermarks> {
   const stored = asRecord(await readJson(WATERMARKS_FILE))
   return {

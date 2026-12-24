@@ -98,7 +98,6 @@ function assertMergedInto(repoRoot: string, branch: string, base: string, prefix
   if (r.status !== 0) throw new CliError(ErrCode.CONFLICT, `${prefix}${branch} is not merged into ${base}`);
 }
 
-/** Names all the reasons, because `--force` goes past all of them. */
 function assertNothingToKeep(worktreeDir: string): void {
   const reasons = [sessionReason, changesReason, localFilesReason].flatMap((find) => {
     try {

@@ -36,7 +36,6 @@ export interface UninstallReport {
   kept: string[];
 }
 
-/** `run` is called only with `--yes`. */
 interface Step {
   what: string;
   run: () => void;
@@ -47,12 +46,10 @@ const NPM_SKILLS_DIR = join(sep, "node_modules", CLI_PACKAGE_NAME, SKILLS_DIR_SH
 
 const isYacoDir = (dir: string): boolean => dir.endsWith(NPM_SKILLS_DIR) || isYacoSkillsDir(dir);
 
-/** Null when `path` is no link. */
 function linkTarget(path: string): string | null {
   return pathKind(path) === "symlink" ? resolveLinkTarget(path, readlinkSync(path)) : null;
 }
 
-/** It has the name of the skill of yaco that it points to. */
 function isYacoSkillLink(link: string): boolean {
   const target = linkTarget(link);
   return target !== null && basename(target) === basename(link) && isYacoDir(dirname(target));
@@ -118,7 +115,6 @@ function stateSteps(wanted: boolean, kept: string[]): Step[] {
   return [];
 }
 
-/** Goes on after a step that fails: a second run can then do the rest. */
 function runSteps(steps: Step[]): { removed: string[]; failed: string[] } {
   const removed: string[] = [];
   const failed: string[] = [];

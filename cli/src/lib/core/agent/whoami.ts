@@ -20,12 +20,10 @@ export interface WhoamiProcessInfo {
 
 interface Pane {
   handle: string;
-  /** The first process in the pane. */
   pid: number;
 }
 
 interface ResolveWhoamiOptions {
-  /** Of a hook payload. */
   hookSessionId?: string;
   env?: Record<string, string | undefined>;
   currentPid?: number;
@@ -198,7 +196,6 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
  * too: such an agent is then only not managed. */
 const CODEX_EXEC = /^(?:(?! -).)*\bcodex(?:\.js)?(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+(?:exec|e|review)(?:\s|$)/;
 
-/** Of the user, in a tmux session that yaco did not start. */
 export interface UnmanagedAgent {
   handle: string;
   pane: string;
@@ -206,8 +203,6 @@ export interface UnmanagedAgent {
   provider: string;
 }
 
-/** Null unless it has a terminal UI, a pane on the default tmux server, where yaco has its
- * sessions, and no `@yaco off`. */
 export function unmanagedAgent(env: NodeJS.ProcessEnv = process.env): UnmanagedAgent | null {
   const pane = env["TMUX_PANE"];
   if (!pane || env["CLAUDE_CODE_ENTRYPOINT"]?.startsWith("sdk")) return null;

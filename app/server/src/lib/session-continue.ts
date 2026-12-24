@@ -13,7 +13,6 @@ const MAX_PAGES = 5
 /** In a single-quoted shell argument, `'` becomes `'\''`. */
 const shellBytes = (char: string): number => char === "'" ? 4 : Buffer.byteLength(char)
 
-/** At most QUOTE_MAX_BYTES long in the command. */
 export function quoteBlock(text: string): string {
   // eslint-disable-next-line no-control-regex -- an argument cannot have a NUL, and no other one has a use here
   const printable = text.trim().replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '')
@@ -29,23 +28,18 @@ export function quoteBlock(text: string): string {
 
 interface Conversation {
   log: string | null
-  /** Where the agent worked last. */
   folder: string | null
   user?: string
-  /** A message of another agent after the last prompt of the user. */
   agent?: { from: string; text: string }
   assistant?: string
 }
 
-/** The session changed its log file while its pages were read. */
 export class TranscriptChanged extends Error {}
 
-/** Without the branches that a rewind left. Null when the pages are not all of one log. */
 async function readPages(state: AgentSessionState): Promise<Conversation | null> {
   const found: Conversation = { log: null, folder: null }
   let logId: string | null = null
   let before: number | undefined
-  /** All from this offset on is a branch that was left. */
   let leftFrom = Infinity
   for (let n = 0; n < MAX_PAGES; n++) {
     const page = await readChatPage(state, before === undefined ? undefined : { before }, async (log) => { found.log = log })
@@ -74,7 +68,6 @@ async function readConversation(state: AgentSessionState): Promise<Conversation>
   return conversation
 }
 
-/** Null when the session has no transcript yet. */
 export async function buildContinuePrompt(state: AgentSessionState): Promise<string | null> {
   const { log, folder, user, agent, assistant } = await readConversation(state)
   if (!log) return null

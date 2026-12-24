@@ -15,7 +15,6 @@ const DEFAULT_MODELS = [
 
 const TIMEOUT_MS = 5000
 
-/** The spoken text keeps all the information, so it can be a paragraph. */
 const MAX_TOKENS = 2048
 
 function stripOuterFence(text: string): string {
@@ -101,8 +100,6 @@ function describeFormatError(err: unknown): string {
   return String(err)
 }
 
-/** Null when every model fails, gives nothing or stops at the token limit: the caller has its own
- * fallback. */
 async function completeWithFallback(
   models: string[],
   systemPrompt: string,
@@ -167,7 +164,6 @@ export async function formatWithFallback(
   }
 }
 
-/** On a failure it returns the raw notice. */
 export async function rewriteForSpeech(text: string): Promise<string> {
   const result = await completeWithFallback(
     resolveSpeakModels(),

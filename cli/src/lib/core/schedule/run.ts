@@ -19,7 +19,6 @@ import {
 
 const AT_WORK = new Set<SessionStatus>(["starting", "processing", "blocked"]);
 
-/** No error: `isBusy` when the last run still works. */
 export class RunRefused extends CliError {
   readonly isBusy: boolean;
 
@@ -72,8 +71,6 @@ function claimRun(id: string, now: Date, isWanted: (schedule: Schedule) => boole
   });
 }
 
-/** Throws `RunRefused` when its last run still works, when it started in this minute, or when it
- * is gone or `isWanted` is false for it. A start that fails is a run with an error. */
 export async function runSchedule(
   id: string, now: Date, isWanted: (schedule: Schedule) => boolean = () => true,
 ): Promise<RunResult> {
@@ -94,7 +91,6 @@ function noteSkip(id: string, now: Date): Promise<void> {
   });
 }
 
-/** Returns the errors that are not in a run. */
 export async function runDue(now: Date): Promise<string[]> {
   const due = (schedule: Schedule) => isDue(schedule, now);
   const errors: string[] = [];

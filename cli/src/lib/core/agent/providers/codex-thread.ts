@@ -10,7 +10,6 @@ export interface CodexThreadRow {
   first: string | null;
 }
 
-/** Null when the database is absent, unreadable, or has no such row. */
 export function codexThreadRow(sessionId: string): CodexThreadRow | null {
   if (!existsSync(codexDbPath())) return null;
   try {

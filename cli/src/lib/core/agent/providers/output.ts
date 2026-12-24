@@ -9,7 +9,6 @@ import { isResolvedSessionId, type SessionState } from "../model.ts";
 import { userHome } from "./provider-home.ts";
 import type { AgentOutputEvent, OutputCursor, ProviderOutput } from "./types.ts";
 
-/** Not the whole session: the summary read has only these fields. */
 type LogTarget = Pick<SessionState, "sessionId" | "sessionPath">;
 
 // Opaque for the app. `output-follow` takes the path from the session and only checks the token
@@ -193,8 +192,6 @@ async function tailLines(path: string, tailBytes = 256 * 1024): Promise<string[]
   return text.split("\n").map((line) => line.trim()).filter(Boolean);
 }
 
-/** Null when there is none or the file is unreadable. Only the end is read, and a first line that
- * is cut is dropped, so that it is not read as another event. */
 export async function lastFinalFromTranscript(
   path: string,
   classify: (line: string) => AgentOutputEvent | null,
@@ -210,7 +207,6 @@ export async function lastFinalFromTranscript(
   return last;
 }
 
-/** `typed`, `system` for a timer. Null when the log does not say, or not yet. */
 export async function promptSourceOf(path: string, promptId: string): Promise<string | null> {
   for (const line of (await tailLines(path)) ?? []) {
     if (!line.includes(promptId) || !line.includes('"promptSource"')) continue;
@@ -364,12 +360,10 @@ export function codexOutput(): ProviderOutput {
   };
 }
 
-/** Null until the id resolves. */
 export function resolveClaudeLogPath(session: LogTarget): string | null {
   return isResolvedSessionId(session.sessionId) ? claudeLogPath(session) : null;
 }
 
-/** The newest one of the session. Null until its id resolves and there is a file. */
 export async function resolveCodexLogPath(
   session: Pick<SessionState, "sessionId">,
 ): Promise<string | null> {

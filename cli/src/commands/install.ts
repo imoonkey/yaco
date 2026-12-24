@@ -203,8 +203,6 @@ function removeLegacySymlink(p: string, actions: string[], dryRun: boolean): voi
   actions.push(`removed legacy symlink ${p}`);
 }
 
-/** The write is in `ensureAgentWrapperScript`, because live sessions run this file. This adds the
- * report, also for `--dry-run`. */
 function installAgentWrapper(actions: string[], dryRun: boolean): void {
   const path = agentWrapperPath();
   if (dryRun) {
@@ -217,7 +215,6 @@ function installAgentWrapper(actions: string[], dryRun: boolean): void {
   if (ensureAgentWrapperScript()) actions.push(`wrote ${path}`);
 }
 
-/** The path itself when it does not exist. Only to compare paths. */
 export function realpathOr(p: string): string {
   try {
     return realpathSync(p);
@@ -250,9 +247,7 @@ function upsertRegistry(repoRoot: string, force: boolean, actions: string[], dry
   }
 }
 
-/** Null when the list has one "yaco" entry at `repoRoot` already. */
 function withYacoEntry(existing: Project[], repoRoot: string, force: boolean): Project[] | null {
-  // Names of old versions.
   const filtered = existing.filter((p) => !["workflow", "multmux", "agent-config"].includes(p.name));
   const idx = filtered.findIndex((p) => p.name === "yaco");
   const target: Project = { name: "yaco", path: repoRoot };
@@ -298,7 +293,6 @@ function installGlobalLinks(force: boolean, actions: string[], dryRun: boolean):
   upsertSymlink(join(home, ".agents", "skills"), claudeSkills, force, actions, dryRun);
 }
 
-/** The package has these skills no more. */
 function removeDeadSkillLinks(claudeSkills: string, actions: string[], dryRun: boolean): void {
   if (!isDirectory(claudeSkills)) return; // --dry-run on a new machine
   for (const name of readdirSync(claudeSkills)) {
@@ -319,7 +313,6 @@ export function isYacoSkillsDir(path: string): boolean {
   return isYacoCheckout(path.slice(0, -(SKILLS_DIR_SHAPE.length + 1)));
 }
 
-/** A relative target starts at the folder of the link, not at the current one. */
 export function resolveLinkTarget(linkPath: string, current: string): string {
   return current.startsWith("/") ? current : join(dirname(linkPath), current);
 }
@@ -346,7 +339,6 @@ function ensureSkillsContainer(
   }
   if (st.isSymbolicLink()) {
     const current = readlinkSync(path);
-    // A dangling link is of no use to anybody.
     const dangling = !existsSync(path);
     if (!dangling && !isYacoSkillsDir(resolveLinkTarget(path, current)) && !force) {
       throw new CliError(
@@ -421,7 +413,6 @@ function nodeModulesOwner(repoRoot: string): NodeModulesOwner {
     stdio: ["ignore", "pipe", "ignore"],
   });
   if (r.status !== 0) return "unknown";
-  // Any other output must not count as `self`, which runs npm.
   const lines = r.stdout.trim().split("\n");
   if (lines.length !== 2 || !lines[0] || !lines[1]) return "unknown";
   return realpathOr(resolve(repoRoot, lines[0])) === realpathOr(resolve(repoRoot, lines[1]))
@@ -468,7 +459,6 @@ function installWorkspaceDeps(repoRoot: string, actions: string[], dryRun: boole
   actions.push(`npm install in ${repoRoot}`);
 }
 
-/** Fails when a check fails. `quiet` is for `--json`, where stderr must stay empty. */
 async function runDoctor(
   repoRoot: string,
   actions: string[],
@@ -528,7 +518,6 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
     installGlobalLinks(opts.force, actions, opts.dryRun);
   }
 
-  // Of a very old install.
   removeLegacySymlink(join(binDir, "mt"), actions, opts.dryRun);
   removeLegacySymlink(join(binDir, "multmux"), actions, opts.dryRun);
 
@@ -536,7 +525,6 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
     installWorkspaceDeps(repoRoot, actions, opts.dryRun);
   }
 
-  // Only the source repo of yaco has this entry; a user adds the own repos with `yaco project add`.
   if (!opts.noRegistry) {
     if (isYacoCheckout(repoRoot)) {
       upsertRegistry(repoRoot, opts.force, actions, opts.dryRun);
@@ -552,7 +540,6 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
 
   let doctor: DoctorReport | undefined;
   if (!opts.skipDoctor) {
-    // With `--json` the report is only in `data.doctor`.
     doctor = await runDoctor(repoRoot, actions, opts.dryRun, opts.json);
   }
 

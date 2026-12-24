@@ -25,7 +25,6 @@ export function isPushServiceEndpoint(endpoint: string): boolean {
   return PUSH_SERVICE_HOSTS.some((host) => (host.startsWith('.') ? url.hostname.endsWith(host) : url.hostname === host))
 }
 
-/** Unpadded base64url, or null. */
 export function decodeKey(value: unknown): Buffer | null {
   if (typeof value !== 'string') return null
   const bytes = Buffer.from(value, 'base64url')
@@ -44,7 +43,6 @@ function isPublicKey(value: unknown): value is string {
   }
 }
 
-/** Null when any part of it is not acceptable. */
 export function parseSubscription(body: unknown): PushSubscription | null {
   const { endpoint, keys } = (body ?? {}) as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } | null }
   if (typeof endpoint !== 'string' || !isPushServiceEndpoint(endpoint)) return null

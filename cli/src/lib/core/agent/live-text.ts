@@ -25,7 +25,6 @@ export interface LiveText {
   id: string;
   startedAt: string;
   text: string;
-  /** The message is complete. */
   final: boolean;
 }
 
@@ -33,11 +32,9 @@ export interface LiveText {
 const MAX_BYTES = 1024 * 1024;
 const SESSION_ID = /^[A-Za-z0-9-]+$/;
 
-/** Null for a session that has no such hook. */
 export const liveTextFile = ({ provider, sessionId }: SessionState): string | null =>
   provider === "claude" && SESSION_ID.test(sessionId) ? join(liveTextDir(), `${sessionId}.jsonl`) : null;
 
-/** The hook writes from now on. */
 export async function openLiveText(path: string): Promise<void> {
   const size = await stat(path).then((file) => file.size, () => 0);
   if (size > MAX_BYTES) await dropLiveText(path);
@@ -78,7 +75,6 @@ function parsePiece(payload: string): Piece | null {
   }
 }
 
-/** Only as far as its text has no gap. */
 export async function readLiveText(state: SessionState, turn: string): Promise<LiveText | undefined> {
   const path = liveTextFile(state);
   if (!path) return undefined;

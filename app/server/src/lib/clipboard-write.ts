@@ -31,7 +31,6 @@ export class ClipboardWriteError extends Error {
 
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
-// -1 for a failure or a timeout.
 function readClipboardImageLength(mime: string, env: NodeJS.ProcessEnv): Promise<number> {
   return new Promise(resolve => {
     const proc = spawn('xclip', ['-selection', 'clipboard', '-t', mime, '-o'], {

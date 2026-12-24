@@ -33,7 +33,6 @@ export const EDGE_DEBOUNCE_MS = 1_500
 /** The least work before an idle counts, from two fixed times, so that a later tick cannot change
  * it. Not the time that the idle holds, which is EDGE_DEBOUNCE_MS. */
 export const MIN_PROCESSING_MS = 1_500
-/** For a watcher event that was missed. */
 export const SAFETY_TICK_MS = 60_000
 
 /** A session is only finished when nothing below it worked for this long: the report of the last
@@ -47,12 +46,9 @@ export const OLD_EDGE_MS = 10 * 60_000
 export interface AttentionEngineDeps {
   readSessions: () => Promise<LiveSession[]>
   readTasks: () => Promise<LiveTask[]>
-  /** Project -> names of its pinned sessions. */
   readPins: () => Promise<Record<string, Set<string>>>
-  /** Old name -> new name. */
   renamePins: (project: string, renames: ReadonlyMap<string, string>) => Promise<void>
   readWatermarks: () => Promise<Watermarks>
-  /** `key` is `<project>::<session name>`. */
   markSessionRead: (key: string, readAt: number) => Promise<void>
   listProjects: () => Promise<string[]>
   readEvents: (projectId: string) => Promise<readonly YacoEvent[]>
@@ -71,7 +67,6 @@ interface SessionCacheEntry {
   sessionId?: string
   status: LiveSession['status']
   statusEnteredAt?: string
-  /** The start of the FIRST active status of this span; idle keeps it. */
   activeSince?: number
 }
 
@@ -129,13 +124,11 @@ export class AttentionEngine {
   /** Added in THIS run, with no interrupt yet. An ACT can wait here: its parent agent can still
    * give it up to the user. So can the idle of a session whose agents still work. */
   private liveEdgeGenerations = new Map<string, AttentionType>()
-  /** The message of the user (`userAt`) after which a session was reported as finished. */
   private finishedFor = new Map<string, string>()
   private booted = false
   private recomputeInFlight = false
   private recomputeQueued = false
   private safetyTimer: ReturnType<typeof setInterval> | null = null
-  /** They only start a recompute: `detectEdges` decides with the fresh snapshot. */
   private wakeTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor(deps: AttentionEngineDeps) {

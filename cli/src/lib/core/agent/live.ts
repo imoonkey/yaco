@@ -7,10 +7,8 @@ import { runningDir } from "../paths/yaco-home.ts";
 import type { SessionState } from "./model.ts";
 
 export interface RunningTool {
-  /** The id of the call in the log of the provider. */
   id: string;
   tool: string;
-  /** The command, file, pattern or query in one line; empty when the call has none. */
   detail: string;
   startedAt: string;
 }
@@ -18,7 +16,6 @@ export interface RunningTool {
 export interface LiveTurn {
   turn: string;
   startedAt: string;
-  /** Oldest first. */
   tools: RunningTool[];
 }
 
@@ -57,7 +54,6 @@ async function readTools(handle: string, turn: string): Promise<RunningTool[]> {
   return tools.filter((tool) => tool !== null).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 }
 
-/** Null when no turn is open. */
 export async function readLiveTurn({ handle, status, turn }: SessionState): Promise<LiveTurn | null> {
   if (!turn || (status !== "processing" && status !== "blocked")) return null;
   return { turn: turn.id, startedAt: turn.startedAt, tools: await readTools(handle, turn.id) };

@@ -43,7 +43,6 @@ export interface AccountEntry {
 
 export interface ProviderAccounts {
   provider: string;
-  /** Null when logged out; `profile` is absent when the live login has no profile. */
   live?: { email?: string; profile?: string } | null;
   accounts: AccountEntry[];
   error?: { code: ErrCode; message: string };
@@ -65,10 +64,8 @@ const SETTLE_MS = 30_000;
 
 const LOCK_WAIT_MS = 20_000;
 const LOCK_POLL_MS = 50;
-/** No operation holds a lock for longer. */
 const LOCK_HOLD_MAX_MS = 3 * 60_000;
 
-/** For all lock waits of one operation together. */
 function lockDeadline(): number {
   const override = process.env["YACO_ACCOUNT_LOCK_TIMEOUT_MS"];
   return Date.now() + (override && /^\d+$/.test(override) ? Number(override) : LOCK_WAIT_MS);
@@ -117,7 +114,6 @@ function writePrivate(path: string, value: unknown): void {
     rmSync(temp, { force: true });
     throw new CliError(ErrCode.IO, `cannot write ${path}: ${(thrown as Error).message}`);
   }
-  // Only for a power failure: the write is done.
   try {
     const dir = openSync(join(path, ".."), "r");
     try {
@@ -265,7 +261,6 @@ function storeDir(provider: string): string {
   return join(getYacoHome(), "accounts", provider);
 }
 
-/** Also corrects the mode of a store that exists. */
 function ensureStore(provider: string): void {
   for (const dir of [join(getYacoHome(), "accounts"), storeDir(provider)]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -306,13 +301,11 @@ function writeProfile(provider: string, name: string, material: Material): void 
   writePrivate(profileFile(provider, name), material);
 }
 
-/** By the identity in it. */
 function profileOf(provider: string, material: Material): string | undefined {
   const id = adapter(provider).identity(material);
   return profileNames(provider).find((name) => adapter(provider).identity(readProfile(provider, name) ?? {}) === id);
 }
 
-/** Of two accounts with one email, the second gets `~<id prefix>`. */
 function nameFor(provider: string, material: Material): string {
   const a = adapter(provider);
   const saved = profileOf(provider, material);
@@ -343,7 +336,6 @@ let held = 0;
 let deferredExit: number | undefined;
 const SIGNALS = { SIGTERM: () => (deferredExit = 143), SIGINT: () => (deferredExit = 130), SIGHUP: () => (deferredExit = 129) } as const;
 
-/** The operation then ends as soon as its login is stored. */
 export function stopRequested(): boolean {
   return deferredExit !== undefined;
 }
@@ -359,7 +351,6 @@ function holdSignals(): () => void {
   };
 }
 
-/** Undefined when the file has none, null when there is no file. */
 function lockOwner(path: string): number | undefined | null {
   try {
     const pid = Number.parseInt(readFileSync(path, "utf8"), 10);
@@ -390,7 +381,6 @@ function tryAcquire(lock: string): boolean {
   }
 }
 
-/** Another operation that runs now has the lock. */
 class BusyError extends CliError {}
 
 function lockError(lock: string, owner: number | undefined, alive: boolean): CliError {
@@ -530,7 +520,6 @@ export async function autosaveAccount(provider: string): Promise<void> {
   }
 }
 
-/** Saves the live login first. */
 export async function useAccount(provider: string, query: string): Promise<UseResult> {
   const a = adapter(provider);
   const deadline = lockDeadline();

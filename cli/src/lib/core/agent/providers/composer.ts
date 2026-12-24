@@ -8,15 +8,12 @@ import { parse as parseToml } from "smol-toml";
 import { userHome } from "./provider-home.ts";
 
 export interface ComposerEntry {
-  /** Without the prefix. */
   name: string;
   description: string;
 }
 
 export interface Composer {
-  /** What a skill starts with in a message. */
   skillPrefix: "/" | "$";
-  /** What a file path starts with in a message. */
   filePrefix: "@" | "";
   /** They start with `/`, and only at the start of a message. */
   commands: readonly ComposerEntry[];
@@ -25,26 +22,20 @@ export interface Composer {
 
 interface SkillRoot {
   path: string;
-  /** How many folders deep a `SKILL.md` can be. */
   depth: number;
-  /** The plugin that the skills belong to. */
   namespace?: string;
   /** Each `.md` file is an entry, and its sub-folders are part of the name. */
   commandFiles?: true;
 }
 
 interface ComposerRules extends Omit<Composer, "skills"> {
-  /** In the order of precedence: of two skills with one name, the first is kept. */
   roots(cwd: string): Promise<SkillRoot[]>;
-  /** Null when the user cannot call it. `place` is the name from its place in the root. */
   nameOf(front: Map<string, string>, place: string): string | null;
-  /** What the user turned off, by name or by the real path of the file. */
   hidden(cwd: string): Promise<(name: string, file: string) => boolean>;
 }
 
 type Json = any;
 
-/** A row shows less. Some descriptions are a page long. */
 const DESCRIPTION_MAX = 200;
 const FRONT_MATTER_BYTES = 16 * 1024;
 const CONFIG_BYTES = 4 * 1024 * 1024;
@@ -80,7 +71,6 @@ async function readStart(path: string, maxBytes: number): Promise<string | null>
   }
 }
 
-/** `{}` for a file that is not there or does not parse. */
 async function readConfig(path: string, parse: (text: string) => Json = JSON.parse): Promise<Json> {
   const text = await readStart(path, CONFIG_BYTES);
   if (text === null) return {};
@@ -103,7 +93,6 @@ async function isDirectory(path: string, entry: Dirent): Promise<boolean> {
 
 const ancestors = (dir: string): string[] => (dirname(dir) === dir ? [dir] : [dir, ...ancestors(dirname(dir))]);
 
-/** Up to the nearest one that holds a marker, or only `cwd`. */
 async function projectDirs(cwd: string, markers: readonly string[] = [".git"]): Promise<string[]> {
   const dirs = ancestors(cwd);
   const has = (path: string) => access(path).then(() => true, () => false);
@@ -112,7 +101,6 @@ async function projectDirs(cwd: string, markers: readonly string[] = [".git"]): 
   return dirs.slice(0, Math.max(isRoot.indexOf(true), 0) + 1);
 }
 
-/** Only the top-level keys. A value can go on over indented lines. */
 export function readFrontMatter(text: string): Map<string, string> {
   const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? "";
   const values = new Map<string, string>();
@@ -133,7 +121,6 @@ export function readFrontMatter(text: string): Map<string, string> {
   return values;
 }
 
-/** Without the comment after it. */
 function scalar(value: string): string {
   const double = /^"((?:[^"\\]|\\.)*)"/.exec(value);
   if (double) return double[1]!.replace(/\\(["\\])/g, "$1");
@@ -143,7 +130,6 @@ function scalar(value: string): string {
 
 interface Found {
   file: string;
-  /** From its place in the root. */
   name: string;
   namespace?: string;
 }
@@ -194,7 +180,6 @@ function claudeRoots(dir: string, namespace?: string): SkillRoot[] {
   ];
 }
 
-/** A later file over an earlier one. */
 async function claudeSetting(cwd: string, key: string): Promise<Record<string, unknown>> {
   const project = (await projectDirs(cwd)).at(-1)!;
   const files = await Promise.all([
@@ -289,7 +274,6 @@ const COMPOSER_RULES = new Map<string, ComposerRules>([
       ];
       return [...paths.map((path) => ({ path, depth: NESTED_DEPTH })), ...await codexPluginRoots(config)];
     },
-    // The last rule that names the skill decides.
     hidden: async () => {
       const rules = [(await codexConfig()).skills?.config ?? []].flat().filter((rule: Json) => rule);
       const files = await Promise.all(rules.map(({ path }: Json) =>
@@ -300,7 +284,6 @@ const COMPOSER_RULES = new Map<string, ComposerRules>([
   }],
 ]);
 
-/** Null for a provider that has no composer. */
 export async function readComposer(providerId: string, cwd: string): Promise<Composer | null> {
   const rules = COMPOSER_RULES.get(providerId);
   if (!rules) return null;

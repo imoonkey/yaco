@@ -31,7 +31,6 @@ export class CliError extends Error {
   }
 }
 
-/** What is no CliError becomes INTERNAL. */
 export function toErr(thrown: unknown): Err {
   if (thrown instanceof CliError) return thrown.toResult();
   if (thrown instanceof Error) return err(ErrCode.INTERNAL, thrown.message);

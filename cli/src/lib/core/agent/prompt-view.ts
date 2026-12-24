@@ -23,18 +23,14 @@ export interface PermissionMatch {
 export type PromptMatch = QuestionMatch | PermissionMatch;
 
 export interface PromptView {
-  /** Absent when it is not known which prompt the screen shows. */
   id?: string;
   questions?: PromptQuestion[];
   permission?: PromptPermission;
   cwd?: string;
   agentType?: string;
-  /** Absent when the id of the subagent is not known. */
   agentId?: string;
   answerable: boolean;
-  /** Why Chat cannot answer. */
   reason?: string;
-  /** What the user must know before the answer. */
   note?: string;
 }
 
@@ -70,7 +66,6 @@ const recordQuestions = (record: PromptRecord): PromptQuestion[] | null =>
 const recordPermission = ({ tool, input }: PromptRecord): PromptPermission | null =>
   (QUESTION_TOOLS.has(tool) ? null : permissionOf(tool, input));
 
-/** A string is the reason why there is none. */
 export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, providerId: string): PromptMatch | string {
   if (open.length === 0 && complete) return REASONS.notRecorded;
   // Each other prompt could be the one on the screen.

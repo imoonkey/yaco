@@ -6,7 +6,6 @@ import type { SessionIdResult } from "../session-id.ts";
 
 export interface StartContext {
   handle: string;
-  /** After the normalization of a resume. */
   args: string[];
   resumeId?: string;
 }
@@ -18,7 +17,6 @@ export interface StartupInterstitial {
   pattern: RegExp;
   keys: readonly string[];
   settleMs?: number;
-  /** Send the keys again when the dialog is still there after this time. Absent: only once. */
   retryMs?: number;
   skipWhenPattern?: RegExp;
   guard?: (sessionPath: string, args: readonly string[]) => boolean;
@@ -26,14 +24,11 @@ export interface StartupInterstitial {
 }
 
 export interface ProviderCommand {
-  /** Flags whose next argument is their value, for a provider with post-start inputs. */
   valueFlags?: readonly string[];
   build(args: string[]): string;
   normalizeResumeArgs(args: string[]): string[];
-  /** Adds, removes or keeps the name flag. */
   normalizeStartArgs(ctx: StartContext): string[];
   postStartInputs(ctx: StartContext): readonly string[];
-  /** Empty when the TUI cannot rename. */
   renameInputs(newHandle: string): readonly string[];
   startupInterstitials?: readonly StartupInterstitial[];
 }
@@ -49,7 +44,6 @@ export type HookState =
   | { kind: "broken"; reason: string };
 
 export interface ProviderHooks {
-  /** False when the file is not a valid config; it is then left alone. */
   install(): boolean;
   configPath(): string;
   state(): HookState;
@@ -76,8 +70,6 @@ export interface ProviderSessionId {
   resolve(ctx: SessionIdContext): SessionIdResult | null;
 }
 
-/** `tokens` is the total of the last turn, null when no usage record can be reached. The history
- * command fills the fields about the live session. */
 export interface HistorySession {
   sessionId: string;
   provider: string;
@@ -108,7 +100,6 @@ export interface OutputCursor {
   sourceMtimeMs: number;
 }
 
-/** No `timeout`: the app controls the stream. */
 export type AgentOutputEvent =
   | { kind: "interim"; text: string }
   | { kind: "question"; text: string }
@@ -124,13 +115,10 @@ export interface ProviderOutput {
   classifyLine(line: string): AgentOutputEvent | null;
 }
 
-/** Tool calls are in assistant rows, tool results in user rows. */
 export type MessageRole = "user" | "assistant";
 
 export interface ParsedMessage {
   role: MessageRole;
-  /** In order and without repeats. A tool call has its name (`tool_use:Bash`), and an unknown
-   * kind passes as it is. */
   types: string[];
   text: string;
   ts: string | null;
@@ -142,9 +130,7 @@ export interface MessageMeta {
   role: MessageRole;
   types: string[];
   chars: number;
-  /** Only with `--ts`. */
   ts?: string;
-  /** Only with `--preview`. */
   preview?: string;
 }
 
@@ -157,12 +143,9 @@ export interface MessageFull {
   text: string;
 }
 
-/** Its size does not depend on the session. `prompts` are the indices of real user messages, not
- * of tool results. */
 export interface MessagesSummary {
   total: number;
   roles: { assistant: number; user: number };
-  /** Their role is user. */
   toolResults: number;
   kinds: Record<string, number>;
   tools: Record<string, number>;
@@ -175,9 +158,7 @@ export interface MessagesSummary {
  * index. The registry is in `message-read.ts` and not in `TuiProvider`: `app/server` calls it in
  * process, and may not reach the TUI adapters. */
 export interface ProviderMessages {
-  /** Null when there is no log yet. */
   resolveLogPath(session: Pick<SessionState, "sessionId" | "sessionPath">): Promise<string | null>;
-  /** Null for a line that is no message. Pure: it does not depend on the position. */
   parseLine(line: string): ParsedMessage | null;
 }
 
@@ -185,7 +166,6 @@ export interface ProjectMoveInputs {
   oldPath: string;
   newPath: string;
   mode: MatchMode;
-  /** For tests, by provider id. */
   providerHomeOverrides?: Record<string, string>;
 }
 
@@ -200,13 +180,11 @@ export interface ProviderMovePlan {
 export type ProviderMoveCounts = Record<string, number>;
 
 export interface ProviderMoveCountRow {
-  /** The same as in `ProviderMovePlan.counts` and in the JSON field `rewrote`. */
   key: string;
   label: string;
 }
 
 export interface ProviderProjectMove {
-  /** Always shown, with zero when the move has no hits. */
   countRows: readonly ProviderMoveCountRow[];
   plan(inputs: ProjectMoveInputs): ProviderMovePlan | null;
   apply(plan: ProviderMovePlan): ProviderMoveCounts;

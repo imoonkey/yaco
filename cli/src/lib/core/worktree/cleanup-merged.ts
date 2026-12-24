@@ -17,9 +17,7 @@ export interface MergedRow {
   path: string;
   action: "delete" | "keep";
   reason: string;
-  /** What was deleted. Only on a run, for a row with the action `delete`. */
   removed?: { worktree: boolean; branch: boolean };
-  /** Why the deletion did not complete. */
   error?: string;
 }
 
@@ -30,7 +28,6 @@ export interface CleanupMergedResult {
 
 export interface CleanupMergedOptions {
   base?: string;
-  /** Without it, the result is a preview. */
   run?: boolean;
   cwd?: string;
 }
@@ -39,13 +36,11 @@ interface Entry {
   path: string;
   branch: string | null;
   locked: boolean;
-  /** Another checkout is on the same branch. */
   shared: boolean;
 }
 
 interface Verdict {
   row: MergedRow;
-  /** The tip that was checked. Empty when the row is kept. */
   tip: string;
 }
 
@@ -71,7 +66,6 @@ export function cleanupMerged(opts: CleanupMergedOptions = {}): CleanupMergedRes
   return { base, worktrees };
 }
 
-/** Without the primary checkout. */
 function listLinkedWorktrees(repoRoot: string): Entry[] {
   const blocks = gitOut(["worktree", "list", "--porcelain"], repoRoot)
     .split("\n\n")

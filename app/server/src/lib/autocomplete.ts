@@ -143,7 +143,6 @@ interface BlockSplit {
   after: string
 }
 
-/** Null when the cursor is in no list item. A blank line ends the search. */
 function owningListItemStart(pLines: string[]): number | null {
   for (let i = pLines.length - 1; i >= 0; i--) {
     if (pLines[i].trim() === '') return null
@@ -152,8 +151,6 @@ function owningListItemStart(pLines: string[]): number | null {
   return null
 }
 
-/** A heading or a table row is one line, a list item goes to the next item or blank line, all
- * else is a paragraph. */
 function splitCurrentBlock(prefix: string, suffix: string): BlockSplit {
   const pLines = prefix.split('\n')
   const sLines = suffix.split('\n')
@@ -462,7 +459,6 @@ export async function complete(
     const key = cacheKey(model, prefix, suffix, ctx.headingPath)
     const cached = cacheGet(key)
     if (cached) {
-      // A cached empty result: this model had nothing, so try the next one.
       if (cached.prediction) return cached
       continue
     }

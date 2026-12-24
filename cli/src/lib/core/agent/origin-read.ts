@@ -32,7 +32,6 @@ export function originPathForSessionId(sessionId: string): string | null {
   return join(originsDir(), `${encoded}.json`);
 }
 
-/** Null for a missing or corrupt record too: that is no error. */
 function parseOrigin(sessionId: string, raw: string): OriginRecord | null {
   try {
     const data = JSON.parse(raw) as Partial<OriginRecord>;
@@ -49,7 +48,6 @@ function parseOrigin(sessionId: string, raw: string): OriginRecord | null {
   }
 }
 
-/** An id without a record is absent. */
 export async function readOrigins(
   sessionIds: readonly string[],
 ): Promise<Map<string, OriginRecord>> {

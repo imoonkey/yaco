@@ -20,7 +20,6 @@ const NAME_RE = /^[0-9a-f-]{36}\.(png|jpg|gif|webp)$/
 
 export const mimeOf = (name: string): string => TYPES[name.slice(name.lastIndexOf('.') + 1) as Extension].mime
 
-/** Null when its content is of no type that is taken. */
 export async function saveUpload(bytes: Buffer): Promise<string | null> {
   const extension = EXTENSIONS.find(type => TYPES[type].test(bytes))
   if (!extension) return null

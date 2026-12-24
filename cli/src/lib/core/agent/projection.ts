@@ -25,12 +25,10 @@ export interface AgentSessionRow {
   spawnedBy?: SpawnedBy;
   parentSession?: string;
   userAt?: string;
-  /** A block can hide it: then both are here. */
   question?: SessionQuestion;
   notice?: string;
 }
 
-/** Also raw JSON of a state file. */
 export interface ProjectableSessionState {
   handle: string;
   provider: string;
@@ -53,25 +51,21 @@ const VALID_STATUSES = new Set<string>(["starting", "idle", "processing", "block
 const VALID_BLOCK_REASONS = new Set<string>(["permission", "question", "trust"]);
 const VALID_SPAWNED_BY = new Set<string>(["user:web", "user:terminal", "agent"]);
 
-/** The root stays the root. */
 export function normalizeProjectPath(path: string): string {
   const normalized = normalize(path);
   if (normalized === sep) return normalized;
   return normalized.replace(/[\\/]+$/, "");
 }
 
-/** Both are normalized. */
 function isWithin(path: string, root: string): boolean {
   return path === root || path.startsWith(root === sep ? sep : root + sep);
 }
 
-/** Both are absolute. */
 export function isPathDescendantOrEqual(candidatePath: string, rootPath: string): boolean {
   if (!candidatePath || !rootPath) return false;
   return isWithin(normalizeProjectPath(candidatePath), normalizeProjectPath(rootPath));
 }
 
-/** The longest path wins. */
 export function resolveProjectForPath(
   sessionPath: string,
   projects: ProjectRef[],
@@ -91,7 +85,6 @@ export function resolveProjectForPath(
   return match;
 }
 
-/** Null without a handle, provider or path, or with another status (`stopped`). */
 export function toSessionRow(
   state: ProjectableSessionState,
   project: ProjectRef,

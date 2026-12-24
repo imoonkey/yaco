@@ -8,7 +8,6 @@ import { LEASE_MS } from './chat-watch'
 
 type Session = Parameters<typeof liveTextFile>[0]
 
-/** By file. */
 const leases = new Map<string, NodeJS.Timeout>()
 /** The server answers for a while after its cleanup. */
 let stopped = false
@@ -16,8 +15,6 @@ const opening = new Set<Promise<void>>()
 
 const warn = (path: string) => (err: unknown) => console.warn(`[live-text] ${path}:`, err)
 
-/** Null when it has none. Without one the Chat has no preview, so a failure is no error of the
- * read. */
 export async function leaseLiveText(session: Session): Promise<string | null> {
   const path = liveTextFile(session)
   if (!path || stopped) return null

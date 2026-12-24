@@ -7,7 +7,6 @@ export interface Cron {
   days: Set<number>;
   months: Set<number>;
   weekdays: Set<number>;
-  /** Both day fields are set. As in cron, one that matches is then enough. */
   eitherDay: boolean;
   /** The hour field names hours. Each time then comes one time in a day, also over a clock
    * change. With `*` it follows the clock: a time that the change removes is lost, and one that
@@ -38,7 +37,6 @@ function parseField(text: string, min: number, max: number): Set<number> | null 
   return values;
 }
 
-/** Null when `text` is not a cron text. */
 export function parseCron(text: string): Cron | null {
   const fields = text.trim().split(/\s+/);
   if (fields.length !== FIELD_COUNT) return null;
@@ -66,7 +64,6 @@ function matchesDay(cron: Cron, date: Date): boolean {
   return cron.eitherDay ? day || weekday : day && weekday;
 }
 
-/** By the clock, in the 24 hours before `date`. */
 function skippedMinutes(date: Date): number {
   return Math.max(0, new Date(date.getTime() - DAY_MS).getTimezoneOffset() - date.getTimezoneOffset());
 }

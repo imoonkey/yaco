@@ -25,7 +25,6 @@ const COMMAND_BLOCKS = /<command-(?:message|name|args)>[\s\S]*?<\/command-(?:mes
 /** They say nothing about the task, so the next prompt gives the label. */
 const META_COMMANDS = new Set(["/rename", "/clear", "/compact", "/model", "/effort", "/login"]);
 
-/** "" when it is only noise. Prose beside a command wins over the command. */
 export function collapseUserMessage(raw: string): string {
   const sent = parseAgentMessages(raw);
   const stripped = (sent ? sent.map(({ text }) => text).join(" ") : raw).replace(NOISE_BLOCKS, "");

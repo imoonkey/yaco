@@ -8,14 +8,11 @@ import {
 } from "./background.ts";
 import type { HookEvent, SessionState } from "./model.ts";
 
-/** All of it is external input. */
 export interface BackgroundEvent {
-  /** SessionStart: `startup`, `resume`, `clear` or `compact`. */
   source?: string;
   agent_id?: string;
   tool_name?: string;
   tool_response?: unknown;
-  /** Stop: all that runs. */
   background_tasks?: unknown;
 }
 
@@ -90,7 +87,6 @@ function replaceTasks(before: BackgroundTask[], held: BackgroundTask[], payload:
   return [...others.flatMap((task) => (isNewer(task.id) ? [task] : endTask(task))), ...running];
 }
 
-/** Null when the event says nothing new. */
 function nextTasks(held: BackgroundTask[], event: HookEvent, input: BackgroundEvent, now: LogMoment): BackgroundTask[] | null {
   if (event === "PreToolUse") {
     // An agent that waited for its own shell wakes up, and no tool of the parent tells it.

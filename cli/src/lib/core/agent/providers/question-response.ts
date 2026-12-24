@@ -3,7 +3,6 @@
 import { questionsOf, type QuestionAnswer } from "../prompts.ts";
 import { CODEX_TEXT_ROW } from "./dialog.ts";
 
-/** Codex sends its response as JSON text. */
 function parseResponse(response: unknown): Record<string, unknown> | null {
   try {
     const value = (typeof response === "string" ? JSON.parse(response) : response) as { answers?: unknown } | null | undefined;

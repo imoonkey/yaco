@@ -70,8 +70,6 @@ export class TerminalOscColorResponder {
     private palette: TerminalPalette,
   ) {}
 
-  /** Returns the input that makes the program ask for the colors, or '' when it did not ask for
-   * theme reports. */
   updatePalette(palette: TerminalPalette): string {
     this.palette = palette
     if (!this.reportsTheme) return ''

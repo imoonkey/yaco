@@ -7,7 +7,6 @@ function isResolvableSessionId(id: string): boolean {
   return !!id && id !== PENDING_SESSION_ID
 }
 
-/** Only labels that exist: a session without one is read again. */
 const summaryCache = new Map<string, string>()
 const lastStatus = new Map<string, AgentSession['status']>()
 
@@ -25,7 +24,6 @@ export function invalidateSummaryCache(): void {
   lastStatus.clear()
 }
 
-/** `readEpoch` is the `summaryEpoch()` from the start of the read that gave `sessions`. */
 export async function resolveSessionSummaries(
   sessions: AgentSession[],
   readEpoch = epoch,
@@ -39,7 +37,6 @@ export async function resolveSessionSummaries(
     if (!isResolvableSessionId(s.sessionId)) continue
     const key = cacheKey(s)
 
-    // A turn can change the label. With `blocked`, because a turn can also end from there.
     const prevStatus = lastStatus.get(key)
     const wasActive = prevStatus === 'processing' || prevStatus === 'blocked'
     if (wasActive && s.status === 'idle') summaryCache.delete(key)

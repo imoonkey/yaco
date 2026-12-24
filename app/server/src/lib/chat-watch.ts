@@ -24,7 +24,6 @@ interface Lease {
   signal?: NodeJS.Timeout
 }
 
-/** By `<what> <handle>`. */
 const leases = new Map<string, Lease>()
 
 function release(key: string): void {
@@ -53,7 +52,6 @@ export async function watchChat(handle: string, what: Watched, path: string | nu
     const watcher = watch(path, { persistent: false }, (event, name) => {
       const lease = leases.get(key)
       if (lease?.watcher !== watcher) return
-      // A folder names each file that comes or goes; its own name means itself.
       if (event === 'rename' && (what !== 'tools' || name === basename(path))) lease.file = null
       lease.signal ??= setTimeout(() => {
         lease.signal = undefined

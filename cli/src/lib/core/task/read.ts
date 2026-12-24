@@ -23,7 +23,6 @@ export type TaskWorksetFilter = Workset | "all";
 
 export interface TaskListInput {
   repoRoot: string;
-  /** `active` when absent. */
   workset?: TaskWorksetFilter;
   state?: State;
 }
@@ -31,9 +30,7 @@ export interface TaskListInput {
 export interface TaskListData {
   tasks: TaskGraph;
   tasksPath: string;
-  /** The file for a new task. It is not written here. */
   tasksFile: string;
-  /** For a project that still has the layout of yaco 0.1.0. */
   hint?: string;
 }
 
@@ -66,15 +63,12 @@ export async function readTaskList(input: TaskListInput): Promise<Result<TaskLis
   }
 }
 
-/** For a project without `.yaco/plan` that has the layout of yaco 0.1.0: task files in
- * `plan/tasks`, or a `yaco.toml`. Else null. */
 export async function oldLayoutHint(repoRoot: string): Promise<string | null> {
   if (existsSync(join(repoRoot, PLAN_DIR))) return null;
   if (existsSync(join(repoRoot, "yaco.toml"))) {
     return "yaco does not read yaco.toml any more. Move the plan folder that it names (else plan/) to .yaco/plan, with the tasks in .yaco/plan/tasks, then delete yaco.toml. For a private plan, run yaco plan init after the move.";
   }
   const plan = join(repoRoot, "plan");
-  // An unreadable folder is no error: it is not the plan of this version.
   const files = await discoverTaskFiles(join(plan, "tasks")).catch(() => []);
   if (files.length === 0) return null;
   const found = "The tasks are in plan/, which yaco does not read any more.";

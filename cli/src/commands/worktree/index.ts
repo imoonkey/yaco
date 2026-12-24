@@ -110,7 +110,6 @@ function assignFlag(out: ParsedSub, key: string, val: string | boolean): void {
   }
 }
 
-/** `--json` and `--help` are always allowed. Another flag is an error, and not ignored. */
 const ALLOWED_FLAGS: Record<string, ReadonlyArray<string>> = {
   create: ["base"],
   merge: ["base", "mode"],
@@ -122,7 +121,6 @@ function rejectExtraFlags(parsed: ParsedSub, sub: string): void {
   if (!allowed) return;
   const ok = new Set<string>([...allowed, "json", "help"]);
   for (const [key, val] of Object.entries(parsed.flags)) {
-    // What the caller did not pass.
     if (val === undefined || val === false) continue;
     if (!ok.has(key)) {
       throw new CliError(

@@ -13,7 +13,6 @@ const PERMISSION_FLAGS = [
   "--permission-mode",
 ] as const;
 
-// By its selected row.
 const TRUST_ON_NO_PATTERN = /^[ \t]*❯[ \t]*No, exit[ \t]*\n[ \t]*Yes, I trust\b/m;
 const TRUST_ON_YES_PATTERN = /^[ \t]*❯[ \t]*Yes, I trust\b/m;
 /** A second Enter must not reach what comes after a dialog that is slow to close. */

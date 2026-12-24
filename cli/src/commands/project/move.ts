@@ -106,7 +106,6 @@ function renderText(report: MoveReport): string {
   lines.push(`    -> ${report.newPath}`);
   lines.push("");
   lines.push(`${verb}:`);
-  // Also rows with zero, so that the table is always the same.
   for (const row of moveCountRows(report.rewrote)) {
     lines.push(`  ${row.label.padEnd(20)}${row.count}`);
   }

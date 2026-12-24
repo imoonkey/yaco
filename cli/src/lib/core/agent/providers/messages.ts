@@ -4,7 +4,6 @@
 import { resolveClaudeLogPath, resolveCodexLogPath } from "./output.ts";
 import type { MessageRole, ParsedMessage, ProviderMessages } from "./types.ts";
 
-/** Never throws. */
 function safeStringify(v: unknown): string {
   if (v === undefined || v === null) return "";
   if (typeof v === "string") return v;
@@ -131,7 +130,6 @@ function renderCodexContent(content: unknown): { text: string; types: string[] }
   return { text: segments.join("\n"), types };
 }
 
-/** It is often empty. */
 function renderCodexReasoning(p: CodexPayload): string {
   if (!Array.isArray(p.summary)) return "";
   return p.summary

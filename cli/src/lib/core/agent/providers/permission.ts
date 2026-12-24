@@ -8,7 +8,6 @@ import type { PromptPermission, PromptRecord } from "../prompts.ts";
 import { displayWidth, isBlank, items, showsText, trimBlank, WRAP_SLACK, type Wrapped } from "./screen-text.ts";
 
 interface ShownText extends Wrapped {
-  /** Claude: has a bar. A text without one has no line break of its own. */
   isBarred?: boolean;
 }
 
@@ -19,11 +18,8 @@ type Shown =
 
 export interface PermissionDialog {
   shown: Shown;
-  /** The subagent that asks, with its type when the TUI shows that. Null: the main agent. */
   asker: { type?: string } | null;
-  /** What the TUI itself says about the request. */
   warning?: string;
-  /** The title and what is asked, without spaces. */
   compact: string;
   /** Yes, once, with any current row. Enter would take the current row. */
   allowKey: "1" | "y";
@@ -47,7 +43,6 @@ export function permissionOf(tool: string, input: unknown): PromptPermission | n
   const { timeout, run_in_background: background } = fields;
   const { command, description, sandbox_permissions: sandbox, file_path: path, content, old_string: before, new_string: after } = fields as Record<string, string>;
   if (tool === "Bash" && has(COMMAND_FIELDS, ["command", ...(description === undefined ? [] : ["description"])])) {
-    // The screen does not show the blank lines around a text.
     if (!command || [command, description].some((text) => text !== text?.trim())) return null;
     if (sandbox !== undefined && sandbox !== "require_escalated") return null;
     if (!["undefined", "number"].includes(typeof timeout) || !["undefined", "boolean"].includes(typeof background)) return null;
@@ -63,7 +58,6 @@ export function permissionOf(tool: string, input: unknown): PromptPermission | n
   return null;
 }
 
-/** The lines between blank lines, as blocks. */
 function blocksOf(lines: string[]): string[][] {
   const blocks: string[][] = [[]];
   for (const line of lines) {
@@ -73,12 +67,10 @@ function blocksOf(lines: string[]): string[][] {
   return blocks.filter((block) => block.length > 0);
 }
 
-/** Without what a TUI adds or drops at the end of a row. */
 const compact = (text: string) => text.replace(/[\s│]/g, "");
 
 const joined = (lines: string[]) => lines.map((line) => line.trim()).join(" ");
 
-/** Null when a line or a number does not fit, or when not exactly one row is the current one. */
 function readRows(lines: string[], start: RegExp, indent: number): string[] | null {
   const rows = items(lines, start)?.map(([first, ...others]) => {
     const [, mark, number, text] = start.exec(first!)!;
@@ -106,7 +98,6 @@ const CLAUDE_HINTS = [
 /** Above the footer, when the pane is too small for the dialog. */
 const CLAUDE_HIDDEN_PART = /^ ↑ \d+ more lines$/;
 const CLAUDE_NO_DESCRIPTION = "Run shell command";
-/** A line that wraps has a row without a number. */
 const CLAUDE_FILE_LINE = /^ +\d+(?: (.*))?$/;
 const CLAUDE_DIFF_LINE = /^ +\d+(?: ([ +-])(.*))?$/;
 
@@ -114,7 +105,6 @@ const CLAUDE_DIFF_LINE = /^ +\d+(?: ([ +-])(.*))?$/;
 const isClaudeHint = (hint: string) =>
   CLAUDE_HINTS.includes(hint) || (hint.endsWith("…") && CLAUDE_HINTS.some((known) => known.startsWith(hint.slice(0, -1))));
 
-/** What stands at the right of the title. */
 const isTitleNote = (note: string) => /^\d+ of \d+$/.test(note) || isClaudeHint(note);
 
 function isClaudeFooter(lines: string[]): boolean {
@@ -168,7 +158,6 @@ function readClaude(lines: string[]): PermissionDialog | null {
 interface ClaudeTitle {
   name: string;
   agent?: string;
-  /** The description of a command, or the path of a file. */
   below: string[];
 }
 
@@ -230,7 +219,6 @@ function readCodexEnd(lines: string[]): { rowsStart: number; footer: string } | 
   return { rowsStart, footer: joined(below.slice(footerStart)) };
 }
 
-/** As `asksClaude`. */
 function asksCodex(lines: string[]): boolean {
   const end = readCodexEnd(lines);
   return end !== null && [CODEX_FOOTER, CODEX_THREAD_FOOTER].includes(end.footer)

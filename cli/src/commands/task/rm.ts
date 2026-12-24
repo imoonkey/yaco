@@ -1,6 +1,3 @@
-/** Not a task that runs, or that another one names as parent or dependency. The milestones get
- * their states again after it. */
-
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";

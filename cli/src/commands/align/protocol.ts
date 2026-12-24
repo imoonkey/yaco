@@ -6,7 +6,6 @@ export type Role = "CODEX" | "CLAUDE";
 export type Vote = "PENDING" | "APPROVE" | "CHANGES";
 export type Next = Role | "DONE";
 
-/** APPROVE when `final/` did not change. */
 export type VoteEvent = "APPROVE" | "CHANGES";
 
 export interface Status {
@@ -39,8 +38,6 @@ export function formatStatus(s: Status): string {
   return `SEQ=${s.seq} NEXT=${s.next} CODEX=${s.codex} CLAUDE=${s.claude}`;
 }
 
-/** CHANGES makes the other role review again; APPROVE of both ends the alignment. The caller
- * makes sure that it is the turn of `role`. */
 export function transition(status: Status, role: Role, vote: VoteEvent): Status {
   const votes: Record<Role, Vote> = { CODEX: status.codex, CLAUDE: status.claude };
   votes[role] = vote;

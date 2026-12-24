@@ -27,14 +27,10 @@ export interface AheadBehind {
 // Each spawn blocks the event loop while the kernel copies this large process.
 const GIT_CONCURRENCY = 4
 let gitRunning = 0
-/** The queues take turns, the first one is next. */
 const gitWaiting = new Map<string, Array<() => void>>()
 
-/** The queue of the calls that are made once for each request. */
 const ONCE = ''
 
-/** `queue` is the repo for a call that is made for each of its worktrees. `onRun` gets the run
- * time of git, without the wait for the slot. */
 async function git(queue: string, cwd: string, args: string[], onRun?: (ms: number) => void): Promise<string> {
   if (gitRunning < GIT_CONCURRENCY) gitRunning++
   else {
@@ -125,7 +121,6 @@ async function readWorktreeList(primaryRoot: string): Promise<WorktreeEntry[]> {
   }
 }
 
-/** Returns [] when git fails. When git does not answer in time: the last list, or an error. */
 export function listRegisteredWorktrees(primaryRoot: string): Promise<WorktreeEntry[]> {
   return shareRunning(runningLists, primaryRoot, () => readWorktreeList(primaryRoot))
 }
@@ -138,7 +133,6 @@ function isRegistered(dir: string, registered: Set<string>): boolean {
   }
 }
 
-/** Empty when the repo has no `main`, or git does not answer in time. */
 async function branchAheadBehind(primaryRoot: string): Promise<Map<string, AheadBehind>> {
   const counts = new Map<string, AheadBehind>()
   try {
@@ -155,7 +149,6 @@ async function branchAheadBehind(primaryRoot: string): Promise<Map<string, Ahead
 
 const lastCounts = new Map<string, AheadBehind>()
 
-/** When git does not answer in time: the last counts, or 0. */
 async function readAheadBehind(repo: string, absPath: string): Promise<AheadBehind> {
   try {
     return parseAheadBehind(await git(repo, absPath, ['rev-list', '--count', '--left-right', 'main...HEAD']))
@@ -166,7 +159,6 @@ async function readAheadBehind(repo: string, absPath: string): Promise<AheadBehi
 
 const lastDirty = new Map<string, boolean>()
 
-/** When git fails: the last flag, or false. */
 async function readDirty(repo: string, absPath: string, onRun?: (ms: number) => void): Promise<boolean> {
   try {
     lastDirty.set(absPath, (await git(repo, absPath, ['status', '--porcelain'], onRun)).trim().length > 0)
@@ -183,7 +175,6 @@ const dirtyReads = new Map<string, DirtyRead>()
 /** Times the run time of the batch, so that the reads of one repo keep git busy for about a tenth
  * of the time, or more when DIRTY_MAX_AGE_MS comes first. */
 const DIRTY_REUSE_FACTOR = 9
-/** From the end of the batch. */
 const DIRTY_MAX_AGE_MS = 60_000
 
 /** A failed read is reused like the others: many reads that time out must not start again each
@@ -209,7 +200,6 @@ async function dirtyFlags(repo: string, paths: string[]): Promise<boolean[]> {
   return Promise.all(reads)
 }
 
-/** Ahead/behind is always current; `dirty` can be old, more so when the repo has many worktrees. */
 export async function worktreeStatuses(
   primaryRoot: string,
   worktrees: Array<{ path: string; branch: string }>,
@@ -233,7 +223,6 @@ export function extractWorktreeSlug(sessionPath: string, worktreesPath: string):
   return session.slice(worktrees.length + 1).split('/')[0] || undefined
 }
 
-/** Without a list there is no status. */
 export async function getWorktreeStatuses(
   projectPath: string,
   tasks: Record<string, { worktree?: string }>,

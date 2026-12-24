@@ -9,9 +9,7 @@ import { sessionLogs, type SessionLogs } from "../../lib/core/agent/providers/se
 import type { HistorySession, MessageFull } from "../../lib/core/agent/providers/types.ts";
 
 export interface GrepMatch extends Pick<MessageFull, "index" | "role" | "types"> {
-  /** How many messages of the log have the text; the rest is about one of them. */
   messages: number;
-  /** The words around it, on one line. */
   text: string;
   /** Only for an earlier log of the session, which `agent messages` does not read. */
   log?: string;
@@ -19,14 +17,12 @@ export interface GrepMatch extends Pick<MessageFull, "index" | "role" | "types">
 
 export interface GrepResult<T> {
   found: (T & { match: GrepMatch })[];
-  /** Sessions with a log that could not be read. */
   unread: number;
 }
 
 const BEFORE = 80;
 const AFTER = 160;
 
-/** White space as it was said or as JSON writes it. */
 const SPACE = "(?:\\s|\\\\+[nrtf])+";
 
 /** In any case, as it was said and as JSON writes it, also JSON in JSON: a message shows the
@@ -60,7 +56,6 @@ export async function grepSessions<T extends HistorySession>(rows: readonly T[],
   return { found, unread };
 }
 
-/** In the newest log of the session that has one. */
 async function grepLogs({ provider, paths }: SessionLogs, isCandidate: (path: string) => boolean, pattern: RegExp) {
   let isUnread = false;
   for (const path of paths.toReversed()) {
@@ -101,7 +96,6 @@ function around(text: string, hit: RegExpExecArray): string {
 }
 
 const CHUNK = 1 << 20;
-/** The most that white space and escapes add to the text. */
 const SLACK = 4096;
 
 /** The same in UTF-8 bytes. It must fit no other byte: a wider one makes the search of words with

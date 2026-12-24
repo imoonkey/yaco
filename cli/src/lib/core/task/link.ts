@@ -10,7 +10,6 @@ import { loadTaskStore, loadTasks, saveTasks, sourceForTask } from "./store.ts";
 export type TaskAgentLinkOp = "attach" | "detach";
 
 export interface TaskAgentLinkMutation {
-  /** Absolute; a file or a folder. */
   tasksPath: string;
   taskId: string;
   sessionHandle: string;
@@ -53,7 +52,6 @@ export async function mutateTaskAgentLink(
   return withLock(
     m.tasksPath,
     async () => {
-      // Only to find the file and the handles: it is not saved.
       const store = await loadTaskStore(m.tasksPath);
       const task = store.tasks[m.taskId];
       if (!task) {
@@ -74,8 +72,6 @@ export async function mutateTaskAgentLink(
   );
 }
 
-/** Keeps the order, and drops the handle when `newHandle` was there already. Changes the raw
- * records only, as `mutateTaskAgentLink`. */
 export async function rewriteTaskAgentHandle(
   tasksPath: string,
   oldHandle: string,

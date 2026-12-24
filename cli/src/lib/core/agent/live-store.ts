@@ -10,7 +10,6 @@ import { toolSubject } from "./tool-input.ts";
 
 /** With a turn id of the same length the file name stays below the 255 bytes of a disk. */
 const CALL_ID = /^[A-Za-z0-9_-]{1,100}$/;
-/** A line of a phone or a desktop shows no more. */
 const DETAIL_MAX = 300;
 
 export interface ToolEvent {

@@ -18,9 +18,7 @@ export interface BackgroundTask {
 type RunningTask = BackgroundTask & { since: LogMoment };
 
 export interface LogMoment {
-  /** Of the log. */
   size: number;
-  /** In ms. */
   time: number;
 }
 
@@ -33,7 +31,6 @@ export interface BackgroundFile {
   tasks: BackgroundTask[];
 }
 
-/** A kind that has none is absent. */
 export type BackgroundCount = Partial<Record<BackgroundKind, number>>;
 
 export const BACKGROUND_FILE = "background.json";
@@ -54,7 +51,6 @@ const ENQUEUED = Buffer.from('"type":"queue-operation"');
 const NEWLINE = 0x0a;
 const ENDED = /<status>(completed|failed|killed|stopped)<\/status>/;
 const EXPIRED = /<event>\[Monitor expired after (?:\d+[dhms] )+with (?:no|\d+) events? delivered/;
-/** What a monitor printed: any text. */
 const EVENT = /<event>[\s\S]*<\/event>/;
 
 function endIn(line: string): { id: string; time: number } | undefined {
@@ -115,7 +111,6 @@ export async function readBackground(
   if (tasks.length === 0) return {};
   const from = Math.max(0, Math.min(...tasks.map(({ since }) => since.size)) - SLACK_BYTES);
   if (size - from > MAX_BYTES) return null;
-  // A task that began after `size` was taken is of the next read.
   const ends = from < size ? endsIn(await readLog(from)) : new Map<string, number>();
   const count: BackgroundCount = {};
   for (const task of tasks) {

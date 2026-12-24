@@ -9,7 +9,6 @@ export type LoginPhase = 'idle' | 'awaiting-qr' | 'awaiting-scan' | 'logged-in' 
 
 export interface LoginState {
   phase: LoginPhase
-  /** Block characters: it needs a monospace font. */
   qrAscii?: string
   accountId?: string
   error?: string
@@ -43,7 +42,6 @@ async function persistQrText(text: string): Promise<void> {
   await writeFile(QR_FILE, text, 'utf-8')
 }
 
-/** Returns at once, and does nothing while a login runs. */
 export function startLogin(): LoginState {
   if (inflight) return getLoginState()
 

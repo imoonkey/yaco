@@ -12,7 +12,6 @@ export const MAX_SUBSCRIPTIONS = 20
 
 interface PushState {
   vapid: VapidKeys
-  /** Oldest first. */
   subscriptions: PushSubscription[]
 }
 

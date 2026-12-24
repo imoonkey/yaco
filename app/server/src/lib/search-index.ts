@@ -79,10 +79,8 @@ async function collectSymlinkedFiles(
   }
 }
 
-/** The files are then not known. */
 const timedOut = (e: unknown) => (e as ExecFileException).killed === true
 
-/** Rejects when git does not end in time. */
 export async function buildSearchIndex(root: string, includeIgnored: boolean): Promise<SearchEntry[]> {
   const toFile = (p: string) => ({ name: basename(p), path: p, type: 'file' as const })
 
@@ -108,7 +106,6 @@ export async function buildSearchIndex(root: string, includeIgnored: boolean): P
 
   try {
     const files = (await lsFiles(root, ['--cached', '--others', '--exclude-standard'])).map(toFile)
-    // One set for all sources, so that no path is there twice.
     const seen = new Set(files.map(f => f.path))
 
     if (includeIgnored) {

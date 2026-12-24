@@ -88,7 +88,6 @@ async function resolveEntry(projectPath: string, filePath: string): Promise<Reso
   return lstat(absPath).then(() => ({ path: absPath }), () => ({ error: 'not_found' }))
 }
 
-/** The path need not exist yet. */
 function validateNewPath(projectPath: string, filePath: string): string | null {
   if (!filePath || filePath.includes('..') || normalize(filePath) !== filePath.replace(/\\/g, '/')) return null
   const normalizedProject = normalize(projectPath).replace(/\/+$/, '')
@@ -166,7 +165,6 @@ const RAW_MIME: Record<string, string> = {
 
 type ByteRange = { start: number; end: number }
 
-// Inclusive offsets; null when it cannot be satisfied.
 function parseRange(header: string, size: number): ByteRange | null {
   const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
   if (!match || (!match[1] && !match[2])) return null
@@ -189,7 +187,6 @@ app.get('/:project/raw', withProject, async (c) => {
 
   const ext = extname(result.path).toLowerCase()
   const mime = RAW_MIME[ext] ?? 'application/octet-stream'
-  // A video is read by range, so only the other types need a limit.
   if (!mime.startsWith('video/') && info.size > RAW_FILE_SIZE_LIMIT) return fail(c, 413, 'file too large')
 
   const headers = {

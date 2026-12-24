@@ -1,5 +1,3 @@
-/** Only the timer: the rules of a run are in `yaco schedule run --due`. */
-
 import { rmSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
@@ -10,7 +8,6 @@ import { emitRefresh } from './notify'
 const MINUTE_MS = 60_000
 /** So that the timer is never early. */
 const TICK_OFFSET_MS = 1_000
-/** The schedules of a minute start one after the other, and a start takes 10 s at most. */
 const RUN_DUE_TIMEOUT_MS = 10 * MINUTE_MS
 
 let timer: NodeJS.Timeout | null = null

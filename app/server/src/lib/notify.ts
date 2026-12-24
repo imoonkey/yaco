@@ -8,10 +8,8 @@ export type SSEWriter = (event: string, data: string) => void
 /** A client that stops to read, as on a machine that sleeps, can stay connected. Above this
  *  much unsent data its stream ends, and it connects again when it reads again. */
 export const MAX_UNSENT_BYTES = 1_000_000
-/** What an event that waits takes in memory without its data. */
 export const EVENT_BYTES = 2_000
 
-/** `write` settles when the event is sent. */
 export function boundedWriter(write: (event: string, data: string) => Promise<void>, end: () => void): SSEWriter {
   let unsent = 0
   return (event, data) => {
@@ -22,10 +20,8 @@ export function boundedWriter(write: (event: string, data: string) => Promise<vo
   }
 }
 
-/** All of the project when there is no `worktree`. */
 export interface RefreshScope { project: string; worktree?: string }
 
-/** The value: whether it reads scoped refresh signals. */
 const sseClients = new Map<SSEWriter, boolean>()
 
 function send(event: string, data: string, only?: { scoped: boolean }): void {
@@ -50,12 +46,10 @@ export function broadcastAttention(snapshot: AttentionSnapshot): void {
   send('attention', JSON.stringify(feedPage(snapshot, 0)))
 }
 
-/** No content: the client reads it from the `/chat` route. */
 export function broadcastChat(handle: string): void {
   send('chat', handle)
 }
 
-/** Without `scopes` the signal is for all projects. */
 export function emitRefresh(channel: string, scopes: RefreshScope[] = []): void {
   if (scopes.length === 0) return send('refresh', channel)
   send('refresh', channel, { scoped: false })

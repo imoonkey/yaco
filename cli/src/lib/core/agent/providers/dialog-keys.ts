@@ -10,9 +10,7 @@ import { showsText } from "./screen-text.ts";
 export type DialogKey = "Up" | "Down" | "Space" | "Tab" | "Enter" | "Escape" | PermissionDialog["allowKey"];
 
 export type DialogStep = ({ key: DialogKey } | { paste: string }) & {
-  /** The TUI sends the answer with this key. */
   commit: boolean;
-  /** The screen after the key; not asked for a commit. */
   isDone(next: Dialog): boolean;
 };
 
@@ -27,7 +25,6 @@ export function nextKey(dialog: Dialog, questions: PromptQuestion[], answers: Qu
   return dialog.kind === "review" ? reviewKey(dialog, questions, answers) : questionKey(dialog, answers[dialog.index]!);
 }
 
-/** A question of the same place. */
 const isAt = (next: Dialog, index: number): next is QuestionDialog => next.kind === "question" && next.index === index;
 
 function moveTo(dialog: Dialog, row: number): DialogStep {
@@ -38,7 +35,6 @@ function moveTo(dialog: Dialog, row: number): DialogStep {
 }
 
 function questionKey(dialog: QuestionDialog, goal: QuestionAnswer): DialogStep | null {
-  // The questions before this one have their answer, and no other has.
   if (dialog.answered !== dialog.index) return null;
   const textRow = dialog.options.length;
 

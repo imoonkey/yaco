@@ -71,7 +71,6 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
       `primary checkout has uncommitted changes — commit or stash first`,
     );
   }
-  // The merge can then always fast-forward.
   const rebase = runGit(["rebase", base], worktreeDir);
   if (rebase.status !== 0) {
     runGit(["rebase", "--abort"], worktreeDir);

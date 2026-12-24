@@ -1,6 +1,5 @@
 const tails = new Map<string, Promise<void>>()
 
-/** Whether a call with this key runs or waits. */
 export const isKeyLocked = (key: string): boolean => tails.has(key)
 
 export async function withKeyedLock<T>(key: string, fn: () => Promise<T>): Promise<T> {

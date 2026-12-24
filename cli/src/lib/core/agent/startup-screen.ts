@@ -10,7 +10,6 @@ import { inputBoxOpen } from "./providers/input-box.ts";
 import { updateState } from "./session-state.ts";
 import { captureScreen } from "./tmux.ts";
 
-/** A normal start takes a few seconds, and on a busy machine less than this. */
 const STALL_MS = 60_000;
 const EMPTY_STALL_MS = 5 * 60_000;
 /** A repaint can hide the input box for a moment. */
@@ -21,7 +20,6 @@ const DRAWING = /[\u2500-\u259f\u2800-\u28ff]/g;
 
 /** A text field of a dialog: it can hold an API key. */
 const FIELD = /│.*│/g;
-/** What can be a key, a token or a sign-in address. */
 const SECRET = /\b(?:sk|pk|sess|gh[a-z]|xox[a-z])[-_]\S+|https?:\/\/\S+|(?=\S*\d)(?=\S*[a-z])\S{20,}/gi;
 
 /** The text goes to the event log, to the push and to other agents, so it has no text fields and
@@ -29,11 +27,9 @@ const SECRET = /\b(?:sk|pk|sess|gh[a-z]|xox[a-z])[-_]\S+|https?:\/\/\S+|(?=\S*\d
 export const screenText = (rawScreen: string): string =>
   clampNotice(stripAnsi(rawScreen).replace(FIELD, " ").replace(DRAWING, " ").replace(SECRET, "[hidden]"), TEXT_MAX);
 
-/** Each other block has a reason. */
 export const isStartupBlock = ({ status, blockReason }: Pick<SessionState, "status" | "blockReason">): boolean =>
   status === "blocked" && blockReason === undefined;
 
-/** Null for an input box, for work, and when it cannot be read; "" for an empty screen. */
 function dialogText({ handle, provider }: SessionState): string | null {
   try {
     const raw = captureScreen(handle);
@@ -63,7 +59,6 @@ export function asStartupBlock(state: SessionState, text: string): SessionState 
   return blocked;
 }
 
-/** Also writes the block. */
 export function assertStarted(state: SessionState): void {
   const text = startupScreen(state);
   if (text === null) return;

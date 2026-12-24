@@ -15,23 +15,18 @@ import { resolveOutput, type AgentCompletionResult } from "./output.ts";
 import { resolveSession } from "./status.ts";
 
 export interface IdleResult extends Omit<AgentCompletionResult, "outcome"> {
-  /** `none`: the last turn has no answer, and `text` is empty. */
   outcome: AgentCompletionResult["outcome"] | "none";
-  /** What the session still runs: its end can start a turn. */
   background?: BackgroundCount;
 }
 
 export interface IdleOptions {
   timeoutMs?: number;
-  /** For tests. */
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   resolve?: (handle: string) => Promise<RuntimeSessionState | null>;
 }
 
-/** The read of one state file. */
 const POLL_MS = 500;
-/** A look at tmux and the processes. */
 const RESOLVE_POLL_MS = 1000;
 /** A message that waited starts its turn within this time after the end of the one before. */
 const SETTLE_MS = 2000;
@@ -46,7 +41,6 @@ export async function waitForIdle(handle: string, options: IdleOptions = {}): Pr
   const resolve = options.resolve ?? resolveSession;
   const deadline = now() + (options.timeoutMs ?? DEFAULT_MAX_LIFETIME_MS);
 
-  /** The status that the session rests in, and since when. */
   let rest = null as { edge: string; since: number } | null;
   for (;;) {
     const held = followSession(state); // A rename can move it.
@@ -91,7 +85,6 @@ async function idleResult(session: SessionState, restedMs: number): Promise<Outc
   };
 }
 
-/** An error for what only the user can answer. */
 function blockedResult(held: SessionState, { blockReason, notice = "" }: RuntimeSessionState): Outcome | null {
   if (blockReason === "question") return { outcome: "question", text: questionText(held) ?? notice };
   if (blockReason === undefined) {

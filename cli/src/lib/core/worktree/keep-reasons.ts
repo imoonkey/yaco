@@ -1,5 +1,3 @@
-/** What the removal of a worktree would destroy. Git itself does not look at all of it. */
-
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
@@ -9,7 +7,6 @@ import { CliError, ErrCode } from "../errors.ts";
 import { PLAN_DIR } from "../paths/index.ts";
 import { runGit } from "./git.ts";
 
-/** `dir` is a physical path. */
 export function sessionReason(dir: string): string | null {
   const sessions = sessionsIn(dir);
   return sessions.length > 0 ? `session ${sessions.join(", ")} works there` : null;

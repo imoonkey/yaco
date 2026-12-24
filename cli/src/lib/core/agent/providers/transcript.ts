@@ -30,7 +30,6 @@ export type ChatItem = {
    * to know. */
   folder?: string | null;
 } & (ChatContent | {
-  /** Draws nothing: a record without content that `leaves` a branch. */
   kind: "branch";
 });
 
@@ -38,27 +37,18 @@ export interface ChatPage {
   /** Offsets of two different ids do not compare. Null while the session has no log. */
   logId: string | null;
   items: ChatItem[];
-  /** At 0 nothing is older. */
   start: number;
   end: number;
-  /** The newest page has all that is known, also from before its start. */
   context: PageContext;
-  /** Absent for the log of the session itself. */
   subagent?: Pick<SubagentLog, "name" | "role" | "callId">;
 }
 
 export interface PageContext extends Omit<SessionContext, "cwd"> {
-  /** Another process of the agent has a mode of its own. Absent as `place`. */
   process?: string;
-  /** As it is at the read. Null when the log does not say it near its end; absent on an older
-   * page. */
   place?: SessionPlace | null;
-  /** At the read. Null when it is not known; absent as `place`. */
   background?: BackgroundCount | null;
 }
 
-/** `large` is for a caller that wants much of the log. Neither `before` nor `after`: the newest
- * page. */
 export type ChatCursor = { before: number; large?: true } | { after: number };
 
 const SPACE = 0x20;
@@ -78,13 +68,11 @@ type RecordParser = (record: Buffer, offset: number) => LogRecord[];
 const recordParser = (parseLine: LineParser): RecordParser => (record, offset) =>
   record.some((byte) => byte > SPACE) ? [{ offset, ...parseLine(record.toString("utf-8")) }] : [];
 
-/** The newest record first. */
 interface RecordRange {
   records: LogRecord[];
   start: number;
   end: number;
   context: SessionContext;
-  /** Records before `start` that the scan read too, and where they start. */
   older?: { records: LogRecord[]; start: number };
 }
 
@@ -126,11 +114,8 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
   return { records, start: pageStart ?? (isFirst ? 0 : start), end, context, older: { records: older, start } };
 }
 
-/** Null when `after` is not a recent line boundary. `wasOld`: the log before `after` is from
- * before this process, or of a time that is not known. */
 async function readForward(file: FileHandle, after: number, size: number, parse: RecordParser, createdAt: number, wasOld: () => Promise<boolean>): Promise<RecordRange | null> {
   if (after > size || size - after > FORWARD_MAX_BYTES) return null;
-  // One byte more, to see that a line ends at `after`.
   const from = Math.max(0, after - 1);
   const bytes = await readBytes(file, from, size);
   if (after > 0 && bytes[0] !== NEWLINE) return null;
@@ -152,8 +137,6 @@ async function readForward(file: FileHandle, after: number, size: number, parse:
   return { records: records.reverse(), start: after, end: from + start, context };
 }
 
-/** First what the scan of the page has read already, or a few records: the answer is most often
- * there. */
 function olderReader(file: FileHandle, { older, start: pageStart }: RecordRange, parse: RecordParser): ReadOlder {
   const start = older?.start ?? pageStart;
   let known = older?.records ?? [];

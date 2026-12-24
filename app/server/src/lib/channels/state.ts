@@ -10,7 +10,6 @@ export interface Binding {
   boundAt: string
 }
 
-/** `active` gets the plain text; replies come from every session. */
 export interface ConversationBindings {
   sessions: Binding[]
   active: string | null
@@ -60,7 +59,6 @@ export function createBindingStore(scope: string) {
       return (await load())[conversationId]?.sessions ?? []
     },
 
-    /** Also makes it the active one. */
     async addSession(conversationId: string, binding: Binding): Promise<void> {
       const state = await load()
       const conv = state[conversationId] ?? { sessions: [], active: null }
@@ -80,7 +78,6 @@ export function createBindingStore(scope: string) {
       return true
     },
 
-    /** When it was active, the newest of the others becomes active. */
     async removeSession(conversationId: string, session: string): Promise<Binding | undefined> {
       const state = await load()
       const conv = state[conversationId]

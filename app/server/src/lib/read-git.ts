@@ -23,7 +23,6 @@ function gitReadOptions(cwd: string): { cwd: string; env: NodeJS.ProcessEnv } {
   }
 }
 
-/** A slow repo must not hold the others. */
 const MAX_PROCESSES = 12
 const MAX_PER_FOLDER = 4
 let running = 0
@@ -50,10 +49,8 @@ function freeSlot(cwd: string): void {
 }
 
 export interface GitRead {
-  /** Also when it failed. */
   stdout: string
   error: ExecFileException | null
-  /** Without the wait for a slot. */
   ms: number
 }
 

@@ -57,7 +57,6 @@ export async function startSession(
   }
 }
 
-/** The message in the `{ok:false,error}` line of a `--json` command, or the whole text. */
 function errorOf(stderr: string): string {
   const text = stderr.trim();
   try {

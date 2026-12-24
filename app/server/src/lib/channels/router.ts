@@ -452,7 +452,6 @@ export function createRouter(store: BindingStore) {
           return
         }
         if (!ev.text) continue
-        // A 'question' event has its 🤔 from the CLI.
         const prefix = ev.kind === 'final' ? '✅ '
           : ev.kind === 'interim' ? '⏳ '
           : ''

@@ -15,7 +15,6 @@ export interface HistorySession {
   liveSessionName: string | null
 }
 
-/** The live sessions are an input: the reader does not look at session state. */
 export async function getHistory(
   projectPath: string,
   liveSessions: AgentSession[],

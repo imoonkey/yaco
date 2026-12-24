@@ -29,7 +29,6 @@ export function readProjectsToChange(): Project[] {
   }
 }
 
-/** `change` returns null to keep the old list; an error in it writes nothing. */
 export function updateProjects(change: (projects: Project[]) => Project[] | null): Project[] | null {
   const file = registryTarget();
   return withLockSync(file, () => {
@@ -104,7 +103,6 @@ export function removeProject(name: string): Project {
   return removed!;
 }
 
-/** `names` must have each project once. */
 export function reorderProjects(names: string[]): Project[] {
   return updateProjects((projects) => {
     const byName = new Map(projects.map((project) => [project.name, project]));

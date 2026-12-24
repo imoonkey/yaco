@@ -15,9 +15,7 @@ import { taskLockTimeoutMs } from "../task/lock-timeout.ts";
 
 /** Only the rename of the session must succeed: a failure of the links after it is a warning. */
 export interface RenameOutcome {
-  /** The children whose `parentSession` changed. */
   childSessions: string[];
-  /** The tasks whose `agents` changed. */
   tasks: string[];
   warnings: string[];
 }
@@ -59,7 +57,6 @@ export async function rename(oldName: string, newName: string): Promise<RenameOu
   const state = await withSendLock(first, "yaco agent rename", () =>
     withSendLock(second, "yaco agent rename", () => renameSessionAndState(target, newName)));
 
-  // The agent also gets the new title, if its provider can rename.
   if (hasSession(newName) && hasProvider(state.provider)) {
     for (const input of getProvider(state.provider).command.renameInputs(newName)) {
       sendKeysWhenInputEmpty(state, input);

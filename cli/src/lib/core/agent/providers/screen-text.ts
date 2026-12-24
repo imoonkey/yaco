@@ -46,13 +46,11 @@ export function trimBlank(lines: string[]): string[] {
   return start === -1 ? [] : lines.slice(start, lines.findLastIndex((line) => !isBlank(line)) + 1);
 }
 
-/** Null when a line starts left of `indent`. */
 export function wrapped(first: string, others: string[], indent: number, width: number): Wrapped | null {
   if (others.some((line) => !isBlank(line.slice(0, indent).trim()))) return null;
   return { rows: [first, ...others.map((line) => line.slice(indent))], limit: width - indent - WRAP_SLACK };
 }
 
-/** Null when the first line does not start an item. */
 export function items(lines: string[], starts: RegExp): string[][] | null {
   const found: string[][] = [];
   for (const line of lines) {

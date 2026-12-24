@@ -20,19 +20,14 @@ export interface SessionState {
   /** Each change of the status or of `blockReason` sets it. The app makes the id of a
    * notification from it. Absent in old files. */
   statusEnteredAt?: string;
-  /** Only when `crashed`. */
   exitCode?: number;
   /** Only when `blocked`; absent there: an unknown startup screen. */
   blockReason?: BlockReason;
-  /** Only when `idle`, after the user stopped the turn. */
   idleReason?: IdleReason;
-  /** Absent in old files. */
   spawnedBy?: SpawnedBy;
-  /** Only when `spawnedBy` is `agent`. */
   parentSession?: string;
   /** The `createdAt` of the parent: a later session can take its handle. */
   parentCreatedAt?: string;
-  /** The id that went to `--resume`. */
   resumedFrom?: string;
   /** The question, the permission request, or the last message. `setStatus` clears it, and the
    * hook fills it through `clampNotice`. */
@@ -59,11 +54,9 @@ export interface SessionQuestion {
 export interface SessionTurn {
   id: string;
   startedAt: string;
-  /** What the agent asked while it goes on with its work, until the user says something. */
   question?: SessionQuestion;
 }
 
-/** `stopped` is never in a file. */
 export type RuntimeSessionState = Omit<SessionState, "status"> & {
   status: SessionStatus | "stopped";
 };
@@ -104,7 +97,6 @@ export function setStatus<T extends StatusWritable>(
 /** A hook comes seconds late, not turns; this bounds the state file. */
 const PAST_TURNS = 8;
 
-/** `id` can also be a turn that no hook opened. */
 export function endTurn(state: StatusWritable, id = state.turn?.id): void {
   if (state.turn?.id === id) delete state.turn;
   if (id) state.pastTurns = [...(state.pastTurns ?? []).filter((past) => past !== id), id].slice(-PAST_TURNS);
@@ -119,7 +111,6 @@ export function openTurn(state: SessionState, id: string): void {
   state.turn = { id, startedAt: new Date().toISOString() };
 }
 
-/** Until a hook tells the real id. */
 export const PENDING_SESSION_ID = "pending:awaiting-first-prompt";
 
 export function isResolvedSessionId(sessionId: string | undefined | null): sessionId is string {
@@ -142,7 +133,6 @@ export type HookEvent =
 
 const VALID_NAME = /^[a-zA-Z0-9_-]+$/;
 
-/** For a handle from the environment: does not throw. */
 export function isValidSessionHandle(name: string): boolean {
   return VALID_NAME.test(name);
 }
@@ -156,7 +146,6 @@ export function validateName(name: string): void {
   }
 }
 
-/** The last one wins. */
 export function extractName(args: string[]): string | undefined {
   let name: string | undefined;
   for (let i = 0; i < args.length; i++) {
@@ -206,7 +195,6 @@ export function clampNotice(text: string, max = NOTICE_MAX): string {
 /** The end of a closing message is where it asks the user something. */
 const CLOSING_TAIL = 300;
 
-/** A long one loses its middle and not its end. */
 export function clampClosing(text: string): string {
   const cps = [...clampNotice(text, Infinity)];
   if (cps.length <= NOTICE_MAX) return cps.join("");

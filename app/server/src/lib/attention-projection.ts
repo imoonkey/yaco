@@ -22,7 +22,6 @@ export type AttentionSubject =
 
 /** Nothing stores "open" or "read": each projection finds them again. */
 export interface AttentionItem {
-  /** `<type>:<proj>::<key>:<enteredAt>` */
   generation: string
   type: AttentionType
   tier: AttentionTier
@@ -31,9 +30,7 @@ export interface AttentionItem {
   title: string
   message: string
   tsMs: number
-  /** Always 1: each condition has its own row. */
   count: number
-  /** Always false here; the engine sets it. */
   interrupt: boolean
 }
 
@@ -73,7 +70,6 @@ export interface LiveSession {
   /** Set when the session is `blocked` only for the user: it asked, and goes on with the work
    * that it began then. */
   workingSince?: string
-  /** When it asked the question that this block hides. */
   askedAt?: string
   notice?: string
 }
@@ -87,7 +83,6 @@ export interface LiveTask {
   notice?: string
 }
 
-/** Key -> server time (ms). */
 export interface Watermarks {
   projectReadAt: Record<string, number>
   sessionReadAt: Record<string, number>
@@ -98,7 +93,6 @@ export interface ProjectionInput {
   events: YacoEvent[]
   sessions: LiveSession[]
   tasks: LiveTask[]
-  /** Project -> names of its pinned sessions. */
   pins: Record<string, Set<string>>
   watermarks: Watermarks
   nowMs: number
@@ -120,7 +114,6 @@ export function sessionGenerationId(
   return `${type}:${project}::${sessionName}:${statusEnteredAt}`
 }
 
-/** As the generations that they had and will have. */
 export const hiddenQuestions = (sessions: LiveSession[]): string[] =>
   sessions.flatMap((s) => (s.askedAt ? [sessionGenerationId('session_blocked', s.project, s.name, s.askedAt)] : []))
 
@@ -188,7 +181,6 @@ function worseColor(a: BadgeColor, b: BadgeColor): BadgeColor {
   return TIER_RANK[a] >= TIER_RANK[b] ? a : b
 }
 
-/** `finished`: the session was idle before, and its last agent ended then. */
 export interface EdgeMeta { exitCode?: number; blockReason?: string; agents?: string[]; owner?: OwnerClass; notice?: string; userAt?: string; finished?: true }
 
 interface EventMeta extends EdgeMeta { sessionName?: string; taskId?: string }
@@ -223,8 +215,6 @@ function sessionTitle(type: AttentionType, exitCode?: number, blockReason?: stri
   return 'Your turn'
 }
 
-/** An ACT row comes to Recent only when it is over or dismissed, so its text is in the past
- * tense. */
 function sessionPastTitle(type: AttentionType, exitCode?: number, blockReason?: string): string {
   if (type === 'session_crashed') return exitCode !== undefined ? `Crashed (exit ${exitCode})` : 'Crashed'
   return blockReason === 'question' ? 'Had a question' : 'Was blocked'
@@ -357,7 +347,6 @@ const READY_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
 
 const asks = (notice: string | undefined): boolean => /[?？]/.test(notice?.trimEnd().slice(-200) ?? '')
 
-/** Oldest first, by `liveKey`. */
 function idleEdges(events: readonly YacoEvent[]): Map<string, YacoEvent[]> {
   const byKey = new Map<string, YacoEvent[]>()
   for (const ev of events) {
@@ -388,14 +377,11 @@ function newsOf(edges: YacoEvent[]): YacoEvent[] {
 export const newsGenerations = (events: YacoEvent[]): Set<string> =>
   new Set([...idleEdges(events).values()].flatMap(newsOf).map((ev) => ev.id))
 
-/** What a session keeps under a new name: its first and its last news since `userAt`. */
 export function newsToKeep(events: readonly YacoEvent[], { project, name, userAt }: Pick<LiveSession, 'project' | 'name' | 'userAt'>): YacoEvent[] {
   const news = newsOf(idleEdges(events).get(liveKey(project, name)) ?? []).filter((ev) => userAt !== undefined && metaOf(ev).userAt === userAt)
   return news.filter((_, i) => i === 0 || i === news.length - 1)
 }
 
-/** 0 when there is none, `null` while one works or waits for an answer. A handle is unique over
- * all projects. */
 export function workBelowEndedAt(name: string, sessions: LiveSession[]): number | null {
   let endedAt = 0
   const below = new Set([name])
@@ -411,8 +397,6 @@ export function workBelowEndedAt(name: string, sessions: LiveSession[]): number 
   return endedAt
 }
 
-/** Its last text when the session is idle with no work below it, else the last news since the
- * message of the user. */
 function buildReview(input: ProjectionInput): AttentionItem[] {
   const { projectReadAt, sessionReadAt } = input.watermarks
   const edgesByKey = idleEdges(input.events)
@@ -449,7 +433,6 @@ function buildReview(input: ProjectionInput): AttentionItem[] {
   return ready
 }
 
-/** By project, the oldest wait first: of the projects, and in each. */
 function byWait(items: AttentionItem[]): AttentionItem[] {
   const oldest = new Map<string, number>()
   for (const { subject: { project }, tsMs } of items) oldest.set(project, Math.min(oldest.get(project) ?? Infinity, tsMs))

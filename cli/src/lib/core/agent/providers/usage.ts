@@ -13,25 +13,20 @@ export interface UsageWindow {
   /** As the provider says it: Codex gives a duration ("7d"), Claude a name ("weekly"). Neither
    * follows from the other, so a map of both to one list would be a guess. */
   window: string;
-  /** A model or the name of a limit. Absent for the whole account. */
   scope?: string;
   percent: number;
-  /** ISO 8601. Absent when the provider does not say it. */
   resetsAt?: string;
 }
 
 export interface ProviderUsage {
   provider: string;
-  /** The saved account that was asked for. */
   account?: string;
   plan?: string;
   /** Empty when the account has no limits, or when the probe failed. After a rate limit, a
    * network error or a timeout they are the last numbers, if there are any from the last day. */
   windows: UsageWindow[];
-  /** When the numbers were fetched: older than now from the cache. */
   checkedAt: string;
   error?: { code: ErrCode; message: string };
-  /** Why the live login could not be saved to its account profile. */
   saveError?: { code: ErrCode; message: string };
 }
 
@@ -43,18 +38,14 @@ function failure(thrown: unknown): { code: ErrCode; message: string } {
     : { code: ErrCode.INTERNAL, message: thrown instanceof Error ? thrown.message : String(thrown) };
 }
 
-/** For a limit without a duration, which the schema of Codex allows. */
 const UNSPECIFIED_WINDOW = "quota";
 
 /** The Claude endpoint soon limits the rate of repeated polls. */
 const CACHE_TTL_MS = 120_000;
 
-/** When the provider does not say how long. */
 const RATE_LIMIT_HOLD_MS = 5 * 60_000;
-/** The longest wait that a provider can ask for. */
 const RATE_LIMIT_HOLD_MAX_MS = 60 * 60_000;
 
-/** This says nothing about the login, so the last numbers stay useful. */
 class NoAnswerError extends CliError {}
 
 const LAST_NUMBERS_MAX_AGE_MS = 24 * 60 * 60_000;
@@ -80,12 +71,10 @@ function toIsoOrUndefined(ms: number): string | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
-/** Above 100 is true too (overage): the meter clamps it. */
 function isUsablePercent(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
-/** An empty name would show as a blank row. */
 function isUsableName(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "";
 }
@@ -96,8 +85,6 @@ function formatWindowDuration(mins: number): string {
   return `${mins}m`;
 }
 
-/** Undefined without a usable percentage. A reset time that is missing or invalid is only left
- * out. */
 function toWindow(
   window: string,
   scope: string | undefined,
@@ -114,11 +101,9 @@ function toWindow(
   };
 }
 
-/** In the schema of Codex each field can be null. */
 interface CodexWindow {
   usedPercent?: number | null;
   windowDurationMins?: number | null;
-  /** Epoch seconds. */
   resetsAt?: number | null;
 }
 
@@ -143,7 +128,6 @@ export function normalizeCodexQuota(result: CodexRateLimits): Quota {
 
   const windows: UsageWindow[] = [];
   for (const limit of limits) {
-    // The entry with the top-level limitId is that of the whole account.
     const scope =
       limit.limitId && limit.limitId === accountWide?.limitId
         ? undefined
@@ -152,7 +136,6 @@ export function normalizeCodexQuota(result: CodexRateLimits): Quota {
       if (!window) continue;
       const mins = window.windowDurationMins;
       const resetsAt = window.resetsAt;
-      // 0 or less would show an impossible window, such as "0d".
       const named = typeof mins === "number" && Number.isFinite(mins) && mins > 0;
       const normalized = toWindow(
         named ? formatWindowDuration(mins) : UNSPECIFIED_WINDOW,
@@ -209,7 +192,6 @@ function spawnCodexAppServer(home: string = liveHome("codex"), live = true): Cod
   };
 }
 
-/** The command needs a real `codex` to reach it. */
 export const _spawnCodexAppServerForTests = spawnCodexAppServer;
 
 /** Waits for the end of the child, so that none outlives the command. Safe to call twice. */
@@ -265,7 +247,6 @@ type RpcOutcome =
   | { ok: true; message: Record<string, unknown> }
   | { ok: false; reason: "timeout" | "exited" };
 
-/** The stream ended; `RpcOutcome` says why. */
 const STREAM_TEARDOWN_CODES: ReadonlySet<string> = new Set([
   "ERR_STREAM_PREMATURE_CLOSE",
   "ERR_STREAM_DESTROYED",
@@ -284,7 +265,6 @@ async function readRpcResponse(
   timeoutMs: number,
 ): Promise<RpcOutcome> {
   const decoder = new TextDecoder();
-  // Tells a timeout from a child that closed its stdout.
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
@@ -298,7 +278,6 @@ async function readRpcResponse(
       buffered = lines.pop() ?? "";
       for (const line of lines) {
         if (line.trim() === "") continue;
-        // The app-server writes only JSON lines: the catch of the probe reports a malformed one.
         const message = JSON.parse(line) as Record<string, unknown>;
         if (message["id"] === id) return { ok: true, message };
       }
@@ -439,7 +418,6 @@ function readMacosKeychainCredentials(): string | undefined {
     ["find-generic-password", "-s", "Claude Code-credentials", "-w"],
     { encoding: "utf-8" },
   );
-  // Null when there is no `security`.
   if (found.status !== 0) return undefined;
   const blob = (found.stdout ?? "").trim();
   return blob === "" ? undefined : blob;
@@ -492,7 +470,6 @@ class RateLimitError extends NoAnswerError {
   }
 }
 
-/** It has a number of seconds or a date. */
 function retryAt(header: string | null): number {
   const now = Date.now();
   const at = header === null ? NaN : /^\d+$/.test(header) ? now + Number(header) * 1000 : Date.parse(header);
@@ -602,7 +579,6 @@ function cachedUsage(provider: string, account: string | undefined, generation: 
   return { provider, ...usage };
 }
 
-/** Without a window that has reset since then: its percentage is not true any more. */
 function lastNumbers(provider: string, account: string | undefined): Omit<ProviderUsage, "provider"> | undefined {
   const cached = readCache(provider, account);
   if (!cached || cached.age >= LAST_NUMBERS_MAX_AGE_MS) return undefined;
@@ -614,7 +590,6 @@ function lastNumbers(provider: string, account: string | undefined): Omit<Provid
 }
 
 function writeCache(usage: ProviderUsage, account: string | undefined, generation: number): void {
-  // An empty answer can be temporary, so it is not kept for the whole TTL.
   if (usage.windows.length === 0) return;
   const entry: CacheEntry = {
     credentialGeneration: generation,
@@ -650,7 +625,6 @@ function throwIfHeld(provider: string, account: string | undefined, generation: 
   } catch {
     return;
   }
-  // A profile has one identity for its life, and a refresh of its token rewrites the file.
   const sameLogin = account !== undefined || hold?.credentialGeneration === generation;
   const left = sameLogin && typeof hold?.until === "number" ? hold.until - Date.now() : 0;
   // A longer time than a hold can have is from another clock.
@@ -685,7 +659,6 @@ function refreshClaude(home: string): Promise<void> {
         ),
       );
     });
-    // Its exit status does not matter: the probe judges the token it left behind.
     child.once("exit", () => {
       clearTimeout(timer);
       resolve();
@@ -699,7 +672,6 @@ export function usageProviderIds(): string[] {
   return Object.keys(PROBES);
 }
 
-/** The window that stops the work first is at the top. */
 function byWindowOrder(a: UsageWindow, b: UsageWindow): number {
   if (a.percent !== b.percent) return b.percent - a.percent;
   if (a.window !== b.window) return a.window.localeCompare(b.window);

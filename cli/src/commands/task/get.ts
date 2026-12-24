@@ -25,7 +25,6 @@ export async function runGet(id: string, opts: GetOpts): Promise<Result<unknown>
   return dual(opts.json, data, () => renderTask(id, task));
 }
 
-/** The next lines of a value start below its first one. */
 function renderTask(id: string, task: Task): string {
   const rows: [string, string | undefined][] = [
     ["id", id],

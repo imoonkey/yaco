@@ -39,7 +39,6 @@ export interface WaitOptions {
   bundle: string;
   role: Role;
   intervalMs: number;
-  /** 0 means no limit. */
   timeoutMs: number;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
@@ -62,12 +61,10 @@ export function turnFileFilled(bundle: string, turnSeq: number, role: Role): boo
 
 const pad = (n: number) => String(n).padStart(4, "0");
 
-/** The current folder without an argument. A path to a file is an error. */
 export function initTarget(dirArg: string | undefined): string {
   return rejectFilePath(resolve(dirArg ?? process.cwd()));
 }
 
-/** Without an argument, the nearest bundle from the current folder up. */
 export function resolveBundle(dirArg: string | undefined): string {
   if (dirArg !== undefined) {
     const dir = rejectFilePath(resolve(dirArg));
@@ -143,7 +140,6 @@ export function initBundle(dir: string, first: Role): Status {
   return status;
 }
 
-/** Only paths and bytes: a new mtime or mode is no edit. */
 export function hashFinal(bundle: string): string {
   const root = finalDir(bundle);
   const files: string[] = [];

@@ -104,7 +104,6 @@ function yacoSessionEndHookGroup(event: string): Record<string, unknown> {
   };
 }
 
-/** In seconds. Claude runs it for each piece of text, also when no Chat looks. */
 const LIVE_TEXT_TIMEOUT = 1;
 function liveTextHookGroup(): Record<string, unknown> {
   return { hooks: [{ type: "command", command: LIVE_TEXT_COMMAND, async: false, timeout: LIVE_TEXT_TIMEOUT }] };
@@ -136,10 +135,8 @@ const CODEX_HOOK_EVENTS = [
   "Stop",
 ] as const;
 
-/** Goes at the start of `~/.codex/config.toml`. */
 const CODEX_WARNING_SETTING = "suppress_unstable_features_warning = true\n";
 
-/** Of any executable. The live text command only appends a line, so it has another form. */
 function isYacoHookCommand(command: unknown): boolean {
   if (typeof command !== "string") return false;
   return isLiveTextCommand(command) || /\bagent\s+hook-event\b/.test(command);
@@ -164,7 +161,6 @@ function isCanonicalYacoHookCommand(command: unknown): boolean {
   return /^[A-Za-z]+$/.test(command.slice(prefix.length));
 }
 
-/** A disabled handler never runs, so it can be any. */
 function isYacoHandler(h: any): boolean {
   if (h?.enabled === false) return true;
   if (h?.type !== "command") return false;
@@ -206,10 +202,8 @@ function isTrustStateMap(value: unknown): boolean {
   return !containsHandlerKeys(value);
 }
 
-/** A handler of any other event is not from yaco. */
 const CODEX_HOOK_EVENT_SET: ReadonlySet<string> = new Set(CODEX_HOOK_EVENTS);
 
-/** `state` is allowed only in config.toml, and is checked too. */
 function hooksMapAllYaco(map: unknown, shape: HookShape): boolean {
   if (map === null || typeof map !== "object" || Array.isArray(map)) return false;
   for (const [key, value] of Object.entries(map as Record<string, unknown>)) {
@@ -223,7 +217,6 @@ function hooksMapAllYaco(map: unknown, shape: HookShape): boolean {
   return true;
 }
 
-/** No file adds nothing. One that does not parse blocks. */
 function codexHooksJsonAllYaco(path: string): boolean {
   if (!existsSync(path)) return true;
   let parsed: any;
@@ -277,7 +270,6 @@ export function codexHooksAllYacoOwned(sessionPath: string): boolean {
     codexHooksJsonAllYaco(join(dir, ".codex", "hooks.json")) && codexConfigTomlAllYaco(join(dir, ".codex", "config.toml")));
 }
 
-/** A difference is an old command, which the install replaces at its place. */
 function hookGroupEqual(a: any, b: any): boolean {
   if (!a || !b) return false;
   if (a.matcher !== b.matcher) return false;
@@ -397,8 +389,6 @@ export function dropLegacyMultmuxHooks(hooks: Record<string, any>): boolean {
   return changed;
 }
 
-/** `{}` when there is no file or a blank one. Null when it does not have the shape `{ hooks: {
- * <Event>: group[] } }`: only its owner can repair it. */
 export function readHookConfig(path: string): Record<string, any> | null {
   if (!existsSync(path)) return {};
   let config: any;
@@ -413,7 +403,6 @@ export function readHookConfig(path: string): Record<string, any> | null {
   return Object.values(config.hooks ?? {}).every(isEvent) ? config : null;
 }
 
-/** False when the file is not a valid config; it then stays as it is. */
 export function ensureClaudeHooks(): boolean {
   const claudeDir = join(userHome(), ".claude");
   const settingsPath = join(claudeDir, "settings.json");
@@ -443,8 +432,6 @@ export function ensureClaudeHooks(): boolean {
   return true;
 }
 
-/** The hooks of the user stay. Returns whether there was one of yaco. Throws when the file is not
- * a valid config. */
 export function removeYacoHooks(path: string, dryRun: boolean): boolean {
   const config = readHookConfig(path);
   if (!config) {
@@ -456,7 +443,6 @@ export function removeYacoHooks(path: string, dryRun: boolean): boolean {
   return true;
 }
 
-/** Also removes a file that has only this line. Returns whether the line was there. */
 export function removeCodexWarningSetting(path: string, dryRun: boolean): boolean {
   const config = existsSync(path) ? readFileSync(path, "utf-8") : "";
   if (!config.startsWith(CODEX_WARNING_SETTING)) return false;
@@ -466,7 +452,6 @@ export function removeCodexWarningSetting(path: string, dryRun: boolean): boolea
   return true;
 }
 
-/** False as for `ensureClaudeHooks`. */
 export function ensureCodexHooks(): boolean {
   const hooksDir = join(userHome(), ".codex");
   const hooksPath = join(hooksDir, "hooks.json");
@@ -490,7 +475,6 @@ export function ensureCodexHooks(): boolean {
     writeProviderConfig(hooksPath, JSON.stringify(hooks, null, 2) + "\n");
   }
 
-  // Old versions of Codex warn that hooks are unstable.
   if (existsSync(configPath)) {
     const config = readFileSync(configPath, "utf-8");
     if (!config.includes("suppress_unstable_features_warning")) {
@@ -503,7 +487,6 @@ export function ensureCodexHooks(): boolean {
   return true;
 }
 
-/** False when the provider config cannot take the hooks. */
 export function ensureHooks(provider: string): boolean {
   ensureAgentWrapperScript();
   const hooks = getProvider(provider).hooks;

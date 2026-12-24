@@ -9,7 +9,6 @@ export interface ContextTokens {
   /** What the agent can fill before it compacts, a setting of the user. Null when it is not
    * known. */
   window: number | null;
-  /** The percent that the TUI shows as left; null without a window. */
   left: number | null;
 }
 
@@ -20,25 +19,20 @@ export interface PermissionMode {
   tone: "bypass" | "edits" | "auto" | "plan" | "read";
 }
 
-/** A field that is absent did not change. */
 export interface SessionContext {
   model?: string;
-  /** Null when the model has none. */
   effort?: string | null;
   /** Null after a compact, until the next answer tells the new number. */
   tokens?: ContextTokens | null;
-  /** Null for the default mode, and when it is not known. */
   mode?: PermissionMode | null;
   cwd?: WorkingFolder;
 }
 
 export interface WorkingFolder {
-  /** Absolute. */
   path: string;
   ts: string;
 }
 
-/** Provider JSON is external input with no schema. */
 type Json = any;
 
 function contextTokens(used: number, window: number | null, base = 0): ContextTokens {
@@ -72,7 +66,6 @@ async function claudeWindow(model: string): Promise<number | null> {
   }
 }
 
-/** `claude-opus-5-6` → "Opus 5.6". */
 function claudeModelName(id: string): string {
   const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(id) ?? [];
   if (!family) return id;
@@ -93,7 +86,6 @@ function claudeMode({ permissionMode: id }: Json): Pick<SessionContext, "mode"> 
   return typeof id === "string" ? { mode: CLAUDE_MODES.get(id) ?? null } : {};
 }
 
-/** The log does not have the window: `resolveClaudeContext` adds it. */
 export function claudeContext(e: Json): SessionContext {
   if (e.isSidechain) return {};
   return { ...claudeMode(e), ...folderOf(e.cwd, e.timestamp), ...claudeTokens(e) };
@@ -124,7 +116,6 @@ export async function resolveClaudeContext(context: SessionContext): Promise<Ses
  * (`BASELINE_TOKENS` in codex-rs). */
 const CODEX_BASE_TOKENS = 12_000;
 
-/** As in the footer of the TUI. `Workspace` is the default. */
 const CODEX_MODES = new Map<string, PermissionMode>([
   ["danger-full-access", { text: "Full Access", tone: "bypass" }],
   ["read-only", { text: "Read Only", tone: "read" }],

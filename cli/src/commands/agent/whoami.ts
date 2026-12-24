@@ -10,7 +10,6 @@ export async function whoami(): Promise<CurrentAgentIdentity | null> {
   const match = resolveWhoamiMatch();
   if (!match) return null;
 
-  // Only a read: whoami must never change the session.
   const state = await resolveSession(match.handle);
   if (!state) return null;
 

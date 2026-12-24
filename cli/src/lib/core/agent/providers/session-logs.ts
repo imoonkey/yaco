@@ -31,7 +31,6 @@ interface LogHome {
 const homes = (): LogHome[] => [
   {
     provider: "claude", root: join(userHome(), ".claude", "projects"),
-    // Deeper files are those of subagents.
     idOf: (file) => /^[^/\\]+[/\\]([^/\\]+)\.jsonl$/.exec(file)?.[1],
     // A session resumed in another folder has a log in each.
     inOrder: (a, b) => changedAt(a) - changedAt(b),

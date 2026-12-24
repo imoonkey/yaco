@@ -134,7 +134,6 @@ export function parseMessagesArgs(args: string[]): MessagesArgs {
 
 type MessageSource = Parameters<typeof readMessageRows>[0];
 
-/** The characters that name one id of a home with thousands of them. */
 const MIN_ID_PREFIX = 8;
 
 /** The live session of this handle, else one that has ended. A name that is no handle never gets
@@ -157,7 +156,6 @@ async function resolveMessages(name: string): Promise<MessageSource> {
   return sourceOf(log, name);
 }
 
-/** Of this project, the newest first. */
 async function logsOfName(name: string): Promise<SessionLogs[]> {
   const { rows } = await runHistory(process.cwd(), { limit: Number.MAX_SAFE_INTEGER - 1 });
   const named = rows.filter(({ title }) => title === name);
@@ -180,7 +178,6 @@ function toMeta(row: MessageFull, { preview, full, ts }: Extract<MessagesMode, {
   return meta;
 }
 
-/** `--summary` needs all rows. A negative `--index` counts from the end of these rows. */
 function filterFor(mode: MessagesMode): MessageFilter {
   switch (mode.kind) {
     case "meta": return { role: mode.role, type: mode.type, range: mode.range };
@@ -242,7 +239,6 @@ function summarize(rows: MessageFull[]): MessagesSummary {
   return { total: rows.length, roles, toolResults, kinds, tools, empty, chars, prompts };
 }
 
-/** The largest one or two units: `5s`, `2m5s`, `3d4h`. */
 function formatDelta(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s}s`;
@@ -254,8 +250,6 @@ function formatDelta(ms: number): string {
   return h % 24 ? `${d}d${h % 24}h` : `${d}d`;
 }
 
-/** The first time is absolute, with the date only when the rows are of more than one day; the
- * others are the difference to the one before. `-` without a time. */
 function tsColumn(rows: MessageMeta[]): string[] {
   const days = new Set<string>();
   for (const r of rows) {

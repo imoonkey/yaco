@@ -24,7 +24,6 @@ export function hasChildren(tasks: TaskGraph, tid: string): boolean {
   return childrenOf(tasks, tid).length > 0;
 }
 
-/** `task` must be in `tasks` already. */
 export function validateRefs(tasks: TaskGraph, tid: string, task: Task): void {
   if (task.parent === tid || task.depends.includes(tid)) fail("self-reference");
   const p = task.parent;
@@ -34,7 +33,6 @@ export function validateRefs(tasks: TaskGraph, tid: string, task: Task): void {
   }
 }
 
-/** First in the parent chains of `ids`, then in the depends graph. */
 function* findCycles(tasks: TaskGraph, ids: string[]): Generator<{ kind: "parent" | "depends"; id: string }> {
   for (const tid of ids) {
     const visited = new Set<string>();
@@ -134,7 +132,6 @@ function settledMilestoneStates(tasks: TaskGraph): Map<string, State> {
       const tid = stack[stack.length - 1]!;
       const kids = children.get(tid);
       if (!kids || settled.has(tid)) {
-        // A leaf, or a milestone that another walk finished.
         settled.add(tid);
         open.delete(tid);
         stack.pop();
@@ -249,7 +246,6 @@ export function validateGraph(
     }
   }
 
-  // Report no cycle outside of the scope.
   problems.cycles = [...findCycles(tasks, ids)].filter(({ id }) => set.has(id));
 
   const { staleBlockReason, ...structural } = problems;
@@ -260,7 +256,6 @@ export function validateGraph(
   return hasAny ? { ok: false, malformed, details: problems } : { ok: true, malformed: false };
 }
 
-/** With `id` itself. */
 export function collectParentChain(tasks: TaskGraph, id: string): string[] {
   const chain: string[] = [];
   const seen = new Set<string>();

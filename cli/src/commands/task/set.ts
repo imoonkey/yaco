@@ -99,7 +99,6 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
   );
 }
 
-/** Every check except the gate. It saves nothing. */
 async function applySet(
   tasksPath: string,
   id: string,
@@ -150,7 +149,6 @@ async function applySet(
   validateState(tasks, id, oldState, tasks[id]!.state as string);
   checkCycles(tasks);
   deriveMilestoneStates(tasks);
-  // The task itself, and each milestone that it moved.
   for (const [tid, t] of Object.entries(tasks)) {
     if (t.state !== beforeStates.get(tid)) {
       t.stateEnteredAt = now;
@@ -194,7 +192,6 @@ function parsePayload(opts: SetOpts): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
-/** A path that does not exist is a USAGE error; each other failure is IO. */
 function readPayloadFile(path: string): string {
   try {
     return readFileSync(path, "utf-8");
@@ -228,7 +225,6 @@ function applyBlockReason(task: Task, id: string, asked: unknown): void {
   if (asked === null) delete task.blockReason;
 }
 
-/** `YYYY-MM-DDTHH:MM:SSZ`, without fractions. */
 function nowIso(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 }
@@ -263,7 +259,6 @@ function assertGateGreen(id: string, json: boolean): string | null {
   );
 }
 
-/** Only a warning: one worktree cannot hold the scopes of two repos. */
 function checkWorktreeScope(tasks: TaskGraph, wt: string): string | null {
   const scoped = Object.entries(tasks)
     .filter(([, v]) => v.worktree === wt && Array.isArray(v.scope) && v.scope.length > 0)
@@ -279,7 +274,6 @@ function checkWorktreeScope(tasks: TaskGraph, wt: string): string | null {
   return null;
 }
 
-/** "." for a path in the repo, else the first three parts. */
 function scopeRepo(entry: string): string {
   if (!(entry.startsWith("~/") || entry.startsWith("/"))) return ".";
   const prefix = entry.split("*")[0]!.replace(/\/+$/g, "");

@@ -133,7 +133,6 @@ function provisionPlanStore(repoRoot: string, worktreeDir: string): void {
   symlinkSync(relative(realpathSync(dirname(location)), realpathSync(target)), location, "dir");
 }
 
-/** Null when it does not resolve (a dangling link). */
 function physicalPath(path: string): string | null {
   try {
     return realpathSync(path);
@@ -173,7 +172,6 @@ function markProvisioning(worktreeDir: string): void {
   writeFileSync(provisionMarker(worktreeDir), String(process.pid));
 }
 
-/** The process that provisioned this worktree ended before it was complete. */
 function provisionStopped(worktreeDir: string): boolean {
   const marker = provisionMarker(worktreeDir);
   return existsSync(marker) && isPidAlive(Number(readFileSync(marker, "utf-8"))) === false;

@@ -10,7 +10,6 @@ export interface Project {
   path: string;
 }
 
-/** The names of the fields on the disk. */
 export interface ProjectRecord {
   id: string;
   path: string;

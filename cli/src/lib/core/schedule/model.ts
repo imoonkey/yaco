@@ -12,7 +12,6 @@ export interface ScheduleInput {
   project: string;
   provider: string;
   prompt: string;
-  /** In the time zone of this computer. */
   cron: string;
   enabled: boolean;
 }
@@ -23,7 +22,6 @@ export interface Schedule extends ScheduleInput {
 
 /** The start of the session name, so it has the characters that a handle permits. */
 const NAME = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/;
-/** As `randomUUID` writes it. */
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const isScheduleId = (text: string): boolean => UUID.test(text);
 /** The prompt is an argument of one tmux command, and tmux refuses one near 16 KB. */
@@ -56,7 +54,6 @@ function parseFields(value: unknown): ScheduleInput | string {
   return { name, project, provider, prompt, cron: (cron as string).trim(), enabled };
 }
 
-/** Throws INVALID with the reason. */
 export function checkScheduleInput(value: unknown): ScheduleInput {
   const input = parseFields(value);
   if (typeof input === "string") throw new CliError(ErrCode.INVALID, input);

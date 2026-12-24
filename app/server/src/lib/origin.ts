@@ -10,7 +10,6 @@ const parseList = (value: string | undefined): string[] =>
 const isUsableEntry = (entry: string): boolean =>
   !entry.startsWith('.') || (entry.length > 1 && !entry.includes('..'))
 
-/** An IPv6 address without its brackets. */
 function hostnameOf(value: string): string | null {
   const url = URL.parse(value)
   if (url?.protocol !== 'http:' && url?.protocol !== 'https:') return null
@@ -65,7 +64,6 @@ export function createRequestGuard(env: NodeJS.ProcessEnv): RequestGuard {
       const hostname = hostnameOf(origin)
       if (hostname === null) return false
       if (explicitOrigins.length > 0) return explicitOrigins.includes(origin)
-      // The page of an address that this server answered at, for example a tailnet address.
       const isOwnAddress = isIP(hostname) !== 0 && new URL(origin).host === host
       return isOwnAddress || isAllowedHostname(hostname) || isPrivateIpv4(hostname)
     },

@@ -39,7 +39,6 @@ export async function handleHookEvent(
       input = JSON.parse(raw) as HookInput;
     }
   } catch {
-    // No input or bad JSON is no error.
     return ok({ event: eventName, applied: false, reason: "no-input" });
   }
 
@@ -47,7 +46,6 @@ export async function handleHookEvent(
   return ok({ event: eventName, applied: true });
 }
 
-/** Started by `bin/yaco.mjs`. A failure never blocks the agent loop. */
 export async function runHook(argv: string[]): Promise<never> {
   try {
     await handleHookEvent(argv);

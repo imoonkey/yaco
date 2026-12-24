@@ -11,7 +11,6 @@ import { runsDir } from "./view.ts";
 
 const LOCK_TIMEOUT_MS = 5000;
 
-/** For each change of the schedules or of their runs, which reads and then writes. */
 export function exclusive<T>(task: () => Promise<T>): Promise<T> {
   return withLock(schedulesFile(), task, { timeoutMs: LOCK_TIMEOUT_MS, command: "yaco schedule" });
 }
@@ -43,7 +42,6 @@ export function addSchedule(value: unknown): Promise<Schedule> {
   });
 }
 
-/** The other fields stay. */
 export function changeSchedule(ref: string, changes: Partial<ScheduleInput>): Promise<Schedule> {
   return exclusive(async () => {
     const schedules = await readSchedules();
@@ -54,7 +52,6 @@ export function changeSchedule(ref: string, changes: Partial<ScheduleInput>): Pr
   });
 }
 
-/** Also deletes its last run. */
 export function removeSchedule(ref: string): Promise<Schedule> {
   return exclusive(async () => {
     const schedules = await readSchedules();

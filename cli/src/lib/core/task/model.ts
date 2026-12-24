@@ -30,7 +30,6 @@ export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 /** As the handles of the agent core; a copy, so that this module has no imports. */
 export const AGENT_HANDLE_RE = /^[a-zA-Z0-9_-]+$/;
 
-/** Other fields can be there too. */
 export interface Task {
   parent: string | null;
   depends: string[];

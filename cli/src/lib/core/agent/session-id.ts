@@ -52,7 +52,6 @@ function queryCodexThreadId(cwd: string, sessionCreatedMs?: number): string {
     const db = new DatabaseSync(dbPath, { readOnly: true });
     try {
       if (sessionCreatedMs) {
-        // `created_at` is in seconds.
         const lowerBound = Math.floor((sessionCreatedMs - 1000) / 1000);
         const upperBound = Math.ceil(sessionCreatedMs / 1000) + MAX_THREAD_STARTUP_SEC;
         const row = db

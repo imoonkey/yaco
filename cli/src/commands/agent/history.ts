@@ -18,7 +18,6 @@ export const HISTORY_USAGE =
   "Read one: yaco agent messages <id> --type text --full";
 
 export interface HistoryArgs {
-  /** Undefined: each registered project. */
   projectPath?: string;
   limit: number;
   since?: Date;
@@ -48,7 +47,6 @@ function parseLimitValue(value: string | undefined): number {
   return limit;
 }
 
-/** A date is a day in UTC; a time must name its zone. */
 const TIME = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
 const AGE = /^(\d{1,5})([dh])$/;
 const HOUR_MS = 3_600_000;
@@ -65,7 +63,6 @@ function parseSinceValue(value: string | undefined): Date {
   return since;
 }
 
-/** An unknown flag is an error, so that a script does not search the wrong window. */
 export function parseHistoryArgs(args: string[]): HistoryArgs {
   let path: string | undefined;
   let all = false;
@@ -97,7 +94,6 @@ export function parseHistoryArgs(args: string[]): HistoryArgs {
 
 export type HistoryRow = HistorySession & { project?: string; match?: GrepMatch };
 type HistoryResult = Omit<HistoryWindow, "rows"> & { rows: HistoryRow[];
-  /** Sessions that `--grep` could not search; absent when it could search all. */
   unread?: number;
 };
 
@@ -117,7 +113,6 @@ async function readAllProjects(options: { limit?: number; since?: Date }): Promi
 const windowOf = (rows: HistoryRow[], truncated: boolean): HistoryResult =>
   ({ rows, returned: rows.length, truncated, oldestUpdatedAt: rows.at(-1)?.updatedAt ?? null });
 
-/** With `grep`, `limit` counts the sessions found, not those searched. */
 export async function queryHistory({ projectPath, limit, since, grep }: Omit<HistoryArgs, "json">): Promise<HistoryResult> {
   const options = { since, limit: grep === undefined ? limit : Number.MAX_SAFE_INTEGER - 1 };
   const window: HistoryResult = projectPath === undefined ? await readAllProjects(options) : await runHistory(projectPath, options);
@@ -139,7 +134,6 @@ const LABEL_MAX = 120;
 
 export function renderHistory({ rows, truncated, unread }: HistoryResult, projectPath: string | undefined): string {
   const lines = rows.map((s) => {
-    // A live Claude session has its handle as its title.
     const name = s.title && s.title !== s.liveSessionName ? `${s.title}: ` : "";
     const cells = [
       `${s.updatedAt.slice(0, 16)}Z`, s.provider.padEnd(6), s.sessionId,
