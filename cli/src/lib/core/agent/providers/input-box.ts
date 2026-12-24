@@ -107,6 +107,10 @@ function styleAfter(raw: string): Style {
   return style;
 }
 
+/** What comes before the text. Claude can draw its cursor itself, as a reversed first
+ *  character of the text: then the style of the text starts after that one. */
+const BEFORE_TEXT = /^(?:\x1b\[[\d;]*m|[\s❯›])*(?:(?<=\x1b\[7m(?:\x1b\[[\d;]*m)*)[^\x1b](?:\x1b\[[\d;]*m)+)?/u;
+
 function findBox(rawScreen: string, providerId: string) {
   const rules = BOX_RULES.get(providerId);
   const rawLines = rawScreen.replace(ANIMATION, " ").trimEnd().split("\n");
@@ -124,7 +128,7 @@ export function readInputBox(rawScreen: string, providerId: string): InputBox | 
 
   const text = lines.slice(box.start, box.end)
     .map((line, i) => (i === 0 ? line.replace(/^[❯›]/, "") : line).trim()).join("\n").trim();
-  const beforeText = /^(?:\x1b\[[\d;]*m|[\s❯›])*/.exec(rawLines.slice(box.start, box.end).join("\n"))![0];
+  const beforeText = BEFORE_TEXT.exec(rawLines.slice(box.start, box.end).join("\n"))![0];
   return { text, placeholder: text !== "" && rules.isPlaceholder(styleAfter(beforeText)) };
 }
 
