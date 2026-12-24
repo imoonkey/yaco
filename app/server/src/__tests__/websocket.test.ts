@@ -87,7 +87,9 @@ beforeAll(async () => {
 afterAll(async () => {
   child?.kill('SIGTERM')
   if (child && child.exitCode === null) {
+    const force = setTimeout(() => child.kill('SIGKILL'), 3000) // It hangs.
     await new Promise<void>((resolveExit) => child.once('exit', () => resolveExit()))
+    clearTimeout(force)
   }
   await rm(home, { recursive: true, force: true })
 })
