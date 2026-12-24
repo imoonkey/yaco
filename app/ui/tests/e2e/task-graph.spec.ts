@@ -805,6 +805,7 @@ test.describe('Task workspace (more rows than the view)', () => {
     await nodeById(page, 'g10-10').click({ position: { x: 60, y: 18 } })
     await page.keyboard.press('End')
     await expect(nodeById(page, 'g29-20')).toBeInViewport()
+    await expect(nodeById(page, 'g10-10')).toBeFocused()
     await expect(nodeById(page, 'g29-20')).toHaveAttribute('data-selected', 'true')
     await page.keyboard.press('Tab')
     await expect(nodeById(page, 'g10')).toBeInViewport()

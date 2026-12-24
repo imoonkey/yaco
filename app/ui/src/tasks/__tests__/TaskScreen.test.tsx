@@ -329,3 +329,13 @@ it('Enter and Escape of an input method do not end an edit or start the search',
   fireEvent.keyDown(search, { key: 'Enter', isComposing: true })
   expect(selected()).toBe('a-2')
 })
+
+it('Gantt shows a group whose children are all hidden, without a bar', async () => {
+  tasks = { g: task(null, 'Group', { state: 'running' }), 'g-1': task('g', 'One', { state: 'done' }), 'g-2': task('g', 'Two'), r: task(null, 'Runs', { state: 'running' }) }
+  const name = `p${++project}`
+  localStorage.setItem(`yaco-task-workspace:${name}`, JSON.stringify({ layout: 'gantt', states: ['running'] }))
+  await open(name)
+  expect(row('g')).not.toBeNull()
+  const bars = [...document.querySelectorAll('[data-layer="bars"] [data-task-id]')]
+  expect(bars.map(bar => bar.getAttribute('data-task-id'))).toEqual(['r'])
+})

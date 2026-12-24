@@ -20,10 +20,10 @@ it('covers the view at each scroll position, with a margin of a step', () => {
 it('shows the end of a graph that became shorter than the scroll position', () => {
   const window = rowWindow(scrollStep(9000), 600, HEIGHT)
   expect(window.top).toBeLessThan(HEIGHT - 600)
-  expect(nodesInWindow(layout, window, null).at(-1)?.id).toBe('t99')
+  expect(nodesInWindow(layout, window).at(-1)?.id).toBe('t99')
 })
 
-it('has the rows of the window, the selected row, and what passes through', () => {
+it('has the rows of the window, the row with the focus, and what passes through', () => {
   const window = { top: 2000, bottom: 2100 }
   expect(nodesInWindow(layout, window, 't3').map(n => n.id)).toEqual(['t3', 't50', 't51', 't52'])
   expect(groupsInWindow(layout, window).map(g => g.id)).toEqual(['long'])

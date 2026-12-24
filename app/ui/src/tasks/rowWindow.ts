@@ -18,9 +18,9 @@ export function rowWindow(step: number, viewHeight: number, graphHeight: number)
 const meets = (window: RowWindow, y1: number, y2: number) =>
   Math.max(y1, y2) >= window.top && Math.min(y1, y2) <= window.bottom
 
-/** The rows in the window and the selected row, which keeps the focus of a click. */
-export const nodesInWindow = (layout: GraphLayout, window: RowWindow, selection: string | null): LayoutNode[] =>
-  [...layout.nodes.values()].filter(n => n.id === selection || meets(window, n.y, n.y + n.height))
+/** The rows in the window, and the row `focused`: without its element the focus is lost. */
+export const nodesInWindow = (layout: GraphLayout, window: RowWindow, focused: string | null = null): LayoutNode[] =>
+  [...layout.nodes.values()].filter(n => n.id === focused || meets(window, n.y, n.y + n.height))
 
 export const groupsInWindow = (layout: GraphLayout, window: RowWindow): LayoutGroup[] =>
   layout.groups.filter(g => meets(window, g.guideY1, g.guideY2))

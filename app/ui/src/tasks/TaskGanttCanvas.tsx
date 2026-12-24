@@ -132,20 +132,24 @@ export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layo
 
           <g data-layer="bars">
             <GanttBarDefs />
-            {nodesInWindow(layout, rows, selection).map(({ id }) => (
-              <TaskGanttBar
-                key={id}
-                id={id}
-                bar={layout.bars.get(id)!}
-                leftWidth={layout.leftWidth + DIVIDER_GUTTER}
-                highlight={highlight}
-                isSelected={selection === id}
-                onClick={onSelectTask}
-                onOpen={onOpenTask}
-                onPointerEnter={onPointerEnter}
-                onPointerLeave={onPointerLeave}
-              />
-            ))}
+            {nodesInWindow(layout, rows).map(({ id }) => {
+              // A group with no visible leaf has a row and no bar.
+              const bar = layout.bars.get(id)
+              return bar && (
+                <TaskGanttBar
+                  key={id}
+                  id={id}
+                  bar={bar}
+                  leftWidth={layout.leftWidth + DIVIDER_GUTTER}
+                  highlight={highlight}
+                  isSelected={selection === id}
+                  onClick={onSelectTask}
+                  onOpen={onOpenTask}
+                  onPointerEnter={onPointerEnter}
+                  onPointerLeave={onPointerLeave}
+                />
+              )
+            })}
           </g>
         </svg>
       </div>

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { GraphLayout, LayoutSection, TaskGraphModel } from './taskGraphModel'
 import type { HighlightModel, Selection } from './taskGraphSelection'
 import type { TooltipTarget } from './TaskGraphTooltip'
@@ -62,6 +62,7 @@ export function TaskGraphRows({ graph, rows, layout, searchMatchIds, linkedTaskI
   onPointerLeave: () => void
   edges?: ReactNode
 }) {
+  const [focused, setFocused] = useState<string | null>(null)
   const groupById = new Map(layout.groups.map(g => [g.id, g]))
 
   return (
@@ -87,8 +88,8 @@ export function TaskGraphRows({ graph, rows, layout, searchMatchIds, linkedTaskI
 
       {edges}
 
-      <g data-layer="nodes">
-        {nodesInWindow(layout, rows, selection).map(node => {
+      <g data-layer="nodes" onFocus={e => setFocused(e.target.getAttribute('data-task-id'))}>
+        {nodesInWindow(layout, rows, focused).map(node => {
           const task = graph.tasks.get(node.id)
           if (!task) return null
           return (
