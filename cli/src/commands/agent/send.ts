@@ -6,7 +6,7 @@ import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { readState, updateState } from "../../lib/core/agent/session-state.ts";
 import { validateName, setStatus, type SessionState, type SessionStatus } from "../../lib/core/agent/model.ts";
-import { inAgentProcess, resolveWhoamiMatch } from "../../lib/core/agent/whoami.ts";
+import { callingAgent, type CallingAgent } from "../../lib/core/agent/whoami.ts";
 
 export interface SendOptions {
   /** Refuse unless the session is `idle` or `processing`, so that the message never
@@ -15,24 +15,15 @@ export interface SendOptions {
   /** Absolute paths of image files to attach after the text. Implies `ifReady`. */
   images?: readonly string[];
   /** The agent that sends. Null: a person does. */
-  from?: Sender | null;
+  from?: CallingAgent | null;
 }
 
-/** The handle is null for an agent that is no session of yaco, or whose session is not
- *  known yet. */
-interface Sender {
-  handle: string | null;
-}
-
-/** The agent that runs this command. The app says that its user sends, because its server
- *  can itself run in the terminal of an agent. */
-function sender(): Sender | null {
-  if (process.env["YACO_AGENT_SPAWNED_BY"] === "user:web") return null;
-  return resolveWhoamiMatch() ?? (inAgentProcess() ? { handle: null } : null);
-}
+/** The app says that its user sends, because its server can run in the terminal of an agent. */
+const sender = (): CallingAgent | null =>
+  process.env["YACO_AGENT_SPAWNED_BY"] === "user:web" ? null : callingAgent();
 
 /** The very session that started the child, not a later one of that name. */
-const isParent = ({ handle }: Sender, child: SessionState): boolean =>
+const isParent = ({ handle }: CallingAgent, child: SessionState): boolean =>
   handle !== null && handle === child.parentSession
   && child.parentCreatedAt !== undefined && readState(handle)?.createdAt === child.parentCreatedAt;
 

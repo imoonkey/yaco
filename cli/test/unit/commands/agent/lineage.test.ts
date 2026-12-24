@@ -48,12 +48,21 @@ describe("deriveSessionLineage", () => {
     });
   });
 
-  it("records when the parent was created", () => {
-    const createdAt = "2026-12-23T00:00:00.000Z";
-    writeFileSync(join(dir, "parent.json"), JSON.stringify({
-      handle: "parent", provider: "claude", sessionPath: "/r", pid: 0, sessionId: "s", status: "idle", createdAt,
-    }));
-    expect(deriveSessionLineage({ YACO_AGENT_HANDLE: "parent" })).toMatchObject({ parentSession: "parent", parentCreatedAt: createdAt });
+  const session = (handle: string, createdAt: string) => writeFileSync(join(dir, `${handle}.json`), JSON.stringify({
+    handle, provider: "claude", sessionPath: "/r", pid: 0, sessionId: `id-${handle}`, status: "idle", createdAt,
+  }));
+
+  it("takes the session that calls, not a new one with the handle that it had before", () => {
+    session("renamed", "2026-12-23T00:00:00.000Z");
+    session("parent", "2026-12-24T00:00:00.000Z");
+    writeFileSync(join(dir, ".renamed-parent"), "renamed");
+    expect(deriveSessionLineage({ YACO_AGENT_HANDLE: "parent", CLAUDE_CODE_SESSION_ID: "id-renamed" }))
+      .toEqual({ spawnedBy: "agent", parentSession: "renamed", parentCreatedAt: "2026-12-23T00:00:00.000Z" });
+  });
+
+  it("records no creation time when it is not known who calls", () => {
+    session("parent", "2026-12-23T00:00:00.000Z");
+    expect(deriveSessionLineage({ YACO_AGENT_HANDLE: "parent" })).toEqual({ spawnedBy: "agent", parentSession: "parent" });
   });
 
   it("YACO_AGENT_HANDLE wins over the web marker", () => {

@@ -91,18 +91,6 @@ function firstKnownSessionId(env: Record<string, string | undefined>, inAppServe
   return null;
 }
 
-/** An agent runs this process, also one that no session of yaco holds. */
-export function inAgentProcess(
-  env: Record<string, string | undefined> = process.env,
-  processes: () => readonly WhoamiProcessInfo[] = readProcesses,
-  currentPid = process.pid,
-): boolean {
-  if (sessionIdEnvKeys(false).some((key) => Boolean(env[key]?.trim()))) return true;
-  const listed = processes();
-  const distances = ancestorDistances(listed, currentPid);
-  return listed.some(({ pid, args }) => distances.has(pid) && CODEX_APP_SERVER.test(args ?? ""));
-}
-
 function ancestorDistances(
   processes: readonly WhoamiProcessInfo[],
   currentPid: number,
@@ -199,4 +187,23 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   }
 
   return null;
+}
+
+/** The agent that runs a command. The handle is null when no session of yaco holds it, or
+ *  when it is not known which one does. */
+export interface CallingAgent {
+  handle: string | null;
+}
+
+/** The agent that runs this process, or null for a person. When the ancestors cannot be
+ *  read, nothing says that it is a person. */
+export function callingAgent(options: Pick<ResolveWhoamiOptions, "env" | "currentPid" | "states" | "processes"> = {}): CallingAgent | null {
+  const { env = process.env, currentPid = process.pid, processes = readProcesses() } = options;
+  const match = resolveWhoamiMatch({ ...options, env, currentPid, processes });
+  if (match) return { handle: match.handle };
+  const distances = ancestorDistances(processes, currentPid);
+  const isAgent = sessionIdEnvKeys(false).some((key) => Boolean(env[key]?.trim()))
+    || !processes.some(({ pid }) => pid === currentPid)
+    || processes.some(({ pid, args }) => distances.has(pid) && CODEX_APP_SERVER.test(args ?? ""));
+  return isAgent ? { handle: null } : null;
 }

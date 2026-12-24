@@ -316,6 +316,15 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
       expect(recorded("keys")).toEqual([]);
     });
 
+    it("reaches no dialog when the processes cannot be read", async () => {
+      rmSync(at("w-1.json"));
+      writeFileSync(at("ps"), "#!/bin/sh\nexit 1\n");
+      chmodSync(at("ps"), 0o755);
+      blockedChildOf();
+      await expect(sendExclusive("worker", "Done.")).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual([]);
+    });
+
     it("says so when no session holds the agent, and reaches no dialog", async () => {
       rmSync(at("w-1.json"));
       vi.stubEnv("CODEX_THREAD_ID", "not-a-session");

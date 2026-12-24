@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  inAgentProcess,
+  callingAgent,
   resolveWhoamiMatch,
   type WhoamiProcessInfo,
 } from "../src/lib/core/agent/whoami.ts";
@@ -138,9 +138,13 @@ describe("resolveWhoamiMatch", () => {
     });
 
     it("is the process of an agent, also with no id, and a shell of a person is not", () => {
-      expect(inAgentProcess({}, () => daemonOf(100, DAEMON), 300)).toBe(true);
-      expect(inAgentProcess({ CODEX_THREAD_ID: "x" }, () => [], 300)).toBe(true);
-      expect(inAgentProcess({}, () => [{ pid: 300, ppid: 1, args: "bash" }], 300)).toBe(false);
+      const shell = [{ pid: 300, ppid: 1, args: "bash" }];
+      const call = (env: Record<string, string>, processes: WhoamiProcessInfo[]) => callingAgent({ env, processes, currentPid: 300, states: [other] });
+      expect(call({}, daemonOf(100, DAEMON))).toEqual({ handle: null });
+      expect(call({ CODEX_THREAD_ID: "x" }, shell)).toEqual({ handle: null });
+      expect(call({ CODEX_THREAD_ID: "other-id" }, shell)).toEqual({ handle: "other" });
+      expect(call({}, shell)).toBeNull();
+      expect(call({}, [])).toEqual({ handle: null }); // The processes could not be read.
     });
 
     it("gives a new id to the pane when the session has its own process", () => {
