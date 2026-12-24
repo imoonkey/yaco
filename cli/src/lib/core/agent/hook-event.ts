@@ -116,8 +116,8 @@ export function applyHookEvent(
 
   switch (event) {
     case "SessionStart":
-      // A late or second SessionStart must not end `processing` or a question. It ends only
-      // `starting`, `idle` and `blocked(trust)`.
+      // A late or second SessionStart must not end `processing`, a question or a permission request.
+      // It ends each block of the startup.
       if (isMidSessionActive(next)) {
         // A Codex thread that `/new` opens names itself at its first prompt, when a
         // `send` has already set `processing`.

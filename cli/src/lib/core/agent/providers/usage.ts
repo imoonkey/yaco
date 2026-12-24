@@ -213,6 +213,7 @@ function drainStderr(stream: Readable): {
   stream.on("data", (chunk: Buffer) => {
     buffered = (buffered + decoder.decode(chunk, { stream: true })).slice(-STDERR_TAIL_BYTES);
   });
+  // Without a listener an error of the pipe ends yaco. The exit of the child tells what it did.
   stream.on("error", () => {});
   const drained = new Promise<void>((resolve) => stream.once("close", resolve));
   return {
@@ -617,6 +618,7 @@ function throwIfHeld(provider: string, account: string | undefined, generation: 
   }
   const sameLogin = account !== undefined || hold?.credentialGeneration === generation;
   const left = sameLogin && typeof hold?.until === "number" ? hold.until - Date.now() : 0;
+  // A longer time than a hold can have is from another clock.
   if (left > 0 && left <= RATE_LIMIT_HOLD_MAX_MS) throw new RateLimitError(hold!.until!);
 }
 

@@ -198,6 +198,7 @@ async function watchAgentSessionsDir(): Promise<void> {
   await primeSessionPathCache()
   try {
     const watcher = watch(AGENT_SESSIONS_DIR, (_event, filename) => {
+      // macOS can leave the name out on a delete.
       if (!filename) {
         debouncedEmit('sessions')
         notifyAttentionSessionChange()

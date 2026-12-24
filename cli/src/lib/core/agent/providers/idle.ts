@@ -1,5 +1,6 @@
 import { listProviders } from "./index.ts";
 
+/** No verbs and no spinner characters: they change with the version and the model. */
 const BUSY_PATTERNS: readonly RegExp[] = [
   /esc to interrupt/i,
   /\(\d+[smh][^)]*·/, // Timer with "·" separator: "(5s ·", "(57m 19s · ↓ ..."

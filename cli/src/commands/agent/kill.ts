@@ -34,8 +34,8 @@ function stopJob(id: string): void {
 
 const OLD_WRAPPER_WAIT_MS = 3000;
 
-/** Such a wrapper can delete at its end the state of its name, also that of a new session. Null
- * for a session with the installed wrapper, which deletes only its own state. */
+/** A wrapper from before the installed one can delete at its end the state of its name, also that of
+ * a new session. Null for a session with the installed wrapper. */
 function oldWrapperPid(name: string, state: SessionState): number | null {
   const installed = statSync(agentWrapperPath(), { throwIfNoEntry: false });
   return installed && Date.parse(state.createdAt) < installed.mtimeMs ? getPanePid(name) : null;
