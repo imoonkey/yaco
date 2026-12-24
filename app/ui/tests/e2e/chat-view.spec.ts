@@ -127,7 +127,9 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
         await expect(page.getByText('error TS2322 in parser.ts')).toHaveCount(0)
         await expect(page.getByText('npm run build')).toHaveCount(0)
-        await page.getByRole('button', { name: /Ran 2 commands, made 1 edit/ }).click()
+        const group = page.getByRole('button', { name: /Ran 2 commands, made 1 edit/ })
+        await expect(group).toContainText(/\w+\.ts\+\d+ −\d+/)
+        await group.click()
         await page.getByRole('button', { name: /npm run build/ }).click()
         await expect(page.getByText('error TS2322 in parser.ts')).toBeInViewport()
 
@@ -143,7 +145,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         session.write('recap', 'The build works again. Next: the release notes.')
         await openChat(page, project, session.name, device)
         await expect(scroller(page).locator('[data-chat-kind="recap"]')).toHaveText('※ Recap The build works again. Next: the release notes.')
-        await expect(page.getByRole('button', { name: 'Ran 1 command' })).toHaveText('Ran 1 command')
+        await expect(page.getByRole('button', { name: 'Ran 1 command' })).toHaveText('Ran 1 commandnpm run build')
         if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/recap-${device}.png` })
       })
 

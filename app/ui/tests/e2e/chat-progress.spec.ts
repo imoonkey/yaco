@@ -74,10 +74,10 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await expect(row(page)).toHaveText(/· npm test\+1$/)
         second.end()
         await expect(running(page)).toContainText('sleep 8')
-        await expect(group(page)).toHaveText(provider === 'claude' ? 'Ran 1 command, running 1' : 'Ran 1 command')
+        await expect(group(page)).toHaveText(provider === 'claude' ? 'Ran 1 command, running 1' : /^Ran 1 command(npm test)?$/)
         first.end()
         await expect(running(page)).toHaveCount(0)
-        await expect(group(page)).toHaveText('Ran 2 commands')
+        await expect(group(page)).toHaveText(/^Ran 2 commands(npm test|sleep 8)/)
         await expect(row(page)).toHaveText(/^Working/)
 
         const groupTop = (await group(page).boundingBox())!.y
