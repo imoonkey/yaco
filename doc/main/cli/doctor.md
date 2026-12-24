@@ -34,7 +34,7 @@ yaco doctor [--repo <path>] [--json]
 | # | Name | What it asserts | Detail on pass | Detail on fail |
 |---|------|-----------------|----------------|----------------|
 | 1 | `binary` | `which yaco` resolves AND the binary is executable | resolved path, and `another yaco than this one` when it is not this package | `yaco not on $PATH — add <dir> to it` / `not executable` |
-| 2 | `version` | Reports the version from `<package-root>/package.json`. **Never fails** — any read/parse error falls back to `0.0.0` and still passes. Every artifact now reports the real value: the manifest is a package asset, so the bundle and an installed tarball resolve it exactly as a source run does. `0.0.0` in the field means a damaged install, not a compiled one | `0.1.0` | — |
+| 2 | `version` | Reports the version from `<package-root>/package.json` | `0.1.0` | `cannot read package.json: <error>` |
 | 3 | `yaco-home` | `getYacoHome()` exists and is a directory | path | `missing — run yaco install` / `not a directory` |
 | 4 | `registry` | `${YACO_HOME}/projects.json` parses — **skips** when the file is absent | `<file> (<N> project(s))` | the parse error |
 | 5 | `skills-link` | `~/.claude/skills` is a real directory in which every skill **this package ships** resolves (manifest = `package-root.ts#PACKAGED_SKILLS_DIR`) | `<dir> (<N> skills from <manifest>[; <N> user override(s)])` | `legacy` whole-dir symlink / `missing` / `<N> skill link(s) missing` / an unreadable packaged manifest |
@@ -43,7 +43,7 @@ yaco doctor [--repo <path>] [--json]
 | 8 | `tmux` | `tmux` is on `$PATH` **and runs** — located with `which`, then executed with `-V` | `<path> (<what it printed>)` | `tmux not on $PATH — agent sessions will not start` / `<path>: cannot execute — <what running it produced>` / `<path>: \`tmux -V\` did not answer within 3000ms` |
 | 9 | `git` | `git` is on `$PATH` **and runs** (`git --version`) | `<path> (<what it printed>)` | `git not on $PATH` / the same two exec failures as `tmux` |
 | 10 | `providers` | At least one registered provider's `executable` is on `$PATH` **and runs** (`<exe> --version` over the provider registry) — **skips** when none is usable | which providers resolve, with the version each printed | — (never fails; see below) |
-| 11 | `task-graph` | `yaco task validate` would succeed on the repo's resolved task store (in-process via `loadTaskStore + validateGraph`) — **skips** when that store is absent | `<tasksPath> ok` | `<N> integrity problem(s)` / `dangling symlink` / the errno that blocked the read |
+| 11 | `task-graph` | The repo's task store loads and has no structural problem (in-process via `loadTaskStore + validateGraph`) — **skips** when that store is absent | `<tasksPath> ok`, and the number of tasks with a stale `blockReason` | `<N> integrity problem(s)` / `dangling symlink` / the errno that blocked the read |
 
 `skills-link` mirrors the installer's additive-merge tolerance: a user override
 of any shape at a shipped name passes; only a missing/dangling entry, a legacy
@@ -65,17 +65,13 @@ a choice, not an accident of the directory read: the manifest listing is
 plants links from — so the three are the alphabetically first.
 -> See: [architecture.md#read-ordering](architecture.md#read-ordering).
 
-`registry` is the mirror image. It stopped asserting a `yaco` entry because
-nothing reads one: `skills-link` was the last consumer and now resolves the
-manifest from the package. What is left is "the file parses", and an absent file
+`registry` is the mirror image. It asserts only that the file parses, and an absent file
 is the legitimate zero state of an `npm i -g yaco-cli` user who has not run
 `yaco project add` yet. -> See:
 [install.md](install.md#what-a-checkout-is-still-for)
 
 `gh` is intentionally NOT a required check. The doctor surface is exactly the
-eleven names above so consumers can rely on the contract. `claude-md-link` was
-removed (install never claims `~/.claude/CLAUDE.md`); the removal was a
-deliberate change to the published contract.
+eleven names above so consumers can rely on the contract.
 
 ## `task-graph` skip — the unplanned repo
 
@@ -102,8 +98,9 @@ read fails, and says why:
 | a live symlinked plan root that has no tasks tree yet | `skip` |
 | symlink dangling at a moved/extracted store — **at any depth**, `.yaco/plan` or `.yaco/plan/tasks` | `fail` — `dangling symlink[ at <component>]` |
 | walled off by permissions | `fail` — the errno (`EACCES: …`) |
-| loads but does not validate | `fail` — `<N> integrity problem(s)` |
-| loads and validates (an empty store counts) | `pass` |
+| has a structural problem | `fail` — `<N> integrity problem(s)` |
+| has only stale `blockReason` fields | `pass`, with their number |
+| loads and has no problem (an empty store counts) | `pass` |
 
 The dangling-symlink case is not hypothetical: pointing the plan root at a task
 store kept outside the public tree is exactly how a repo separates its plan, and
@@ -264,16 +261,12 @@ subprocess runs.
 
 ## `task-graph` in-process
 
-The `task-graph` check used to spawn `yaco task validate --json` as a child
-bun process; now it runs `validateGraph((await loadTaskStore(tasksPath)).tasks)`
-directly (both are pure helpers in `lib/core/task`). Eliminates one bun startup
-per doctor run and avoids the test-mode argv plumbing nightmare. The `await` is
-why `runAllChecks` and `runInstall` are asynchronous: the store walk is
-`fs/promises` for the sake of the app that also calls it.
+The `task-graph` check runs `validateGraph((await loadTaskStore(tasksPath)).tasks)`
+in process.
 -> See: [task.md](task.md#reading)
 
 It is graph integrity only, so it is **not** equivalent to `yaco task validate`:
-that command additionally fails on a cross-host stale lock
+that command also fails on a stale `blockReason` and on a cross-host stale lock
 (`error.details.staleLocks` — see [task.md](task.md#locking)). A doctor-green
 task store can still have a lock `yaco task validate` would reject.
 
@@ -283,7 +276,7 @@ task store can still have a lock `yaco task validate` would reject.
   subprocess coverage. Asserts the 11-name stable order; the `{name, status,
   detail}` per-check shape; the `{pass, fail}`-only summary; the all-pass
   case after a fresh install; per-check failure modes (yaco-home missing,
-  registry missing, skills link missing, agent-wrapper missing, no hook
+  registry malformed, skills link missing, agent-wrapper missing, no hook
   entries); the providers zero state (no agent CLI on a `$PATH` built from
   shims, so no inherited directory can supply one → `skip`, both names and the
   remedy in the detail, `summary.fail` 0; one provider present → `pass`, still

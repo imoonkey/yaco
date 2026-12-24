@@ -32,9 +32,9 @@ checkout** — everything it plants comes out of the installed package.
    unrelated user entries, dropping legacy `bash ".../hook-v2.sh"` shell-hook
    groups left by pre-yaco installs), plants per-skill symlinks into the real
    directory `~/.claude/skills` (and `~/.agents/skills` → `~/.claude/skills`),
-   upserts `{id:"yaco", path: repoRoot}`
-   into `${YACO_HOME}/projects.json`, sweeps legacy `$BIN_DIR/{mt, multmux}`
-   symlinks, then runs `yaco doctor`.
+   removes legacy `$BIN_DIR/{mt, multmux}` symlinks, runs the workspace
+   `npm install`, upserts `{id:"yaco", path: repoRoot}` into
+   `${YACO_HOME}/projects.json`, then runs `yaco doctor`.
 
 Idempotent: re-running `yaco install` is a no-op (snapshot diff is empty).
 
@@ -68,13 +68,9 @@ One `npm install`, at `repoRoot`, never inside a member. The root is the only
 place that links `packages/*` into `node_modules`, and both app packages are
 workspace members, so the one install covers them too.
 
-Installing in `app/server` and `app/ui` instead — what this step used to do —
-left `yaco-codex-transcribe` unresolvable on a clean clone: it is imported
-**bare** by `app/server/src/routes/voice.ts` and declared as a dependency by
-nobody, so `npm run start:app` and `scripts/verify.sh` both died on `Cannot find
-package`. Nobody saw it, because every developer checkout has had a root
-`npm install` run in it at least once. It does not affect
-`npm install -g yaco-cli`, whose tarball carries the code inlined.
+An install in `app/server` and `app/ui` only would leave `yaco-codex-transcribe`
+unresolved: `app/server/src/routes/voice.ts` imports it **bare** and no manifest
+declares it. `npm install -g yaco-cli` does not need it.
 
 **Do not repair that package by declaring it as an app dependency.**
 `app/server/scripts/build.mjs` externalises exactly the *declared* dependencies
@@ -181,10 +177,12 @@ before the tmux-backed integration suite.
 
 The installed executable is `<prefix>/bin/yaco`, an npm symlink to the package's
 `bin/yaco.mjs`, whose shebang is `#!/usr/bin/env node`. **`node` therefore has to
-be on `$PATH` wherever a hook fires** — the property the previous
-single-file compiled binary did not need. This is the ordinary npm global-bin
-contract, and it is the one distribution cost of the Bun-to-Node port that is
-visible to users rather than to the build.
+be on `$PATH` wherever a hook fires**. This is the ordinary npm global-bin
+contract.
+
+The launcher keeps the compiled bundle in `$YACO_HOME/cache/compile`, because hooks
+start `yaco` at each event. You can delete this folder. Without a YACO home there is
+no cache.
 
 ## Upgrade while sessions and the app run
 
@@ -211,11 +209,11 @@ yaco install [--cli-only] [--skip-hooks] [--no-registry] [--skip-links]
 | `--no-registry` | Do not upsert this repo into `${YACO_HOME}/projects.json` |
 | `--skip-links` | Do not write the `~/.claude/skills` per-skill links or the `~/.agents/skills` symlink |
 | `--skip-doctor` | Do not run `yaco doctor` after install |
-| `--force` | Retarget existing skills links whose targets differ (container and per-skill; never a non-symlink) and rebind an existing `yaco` registry entry. Without it both **refuse** when the target differs (see [Global links are additive](#global-links-are-additive) and [Registry safety](#registry-safety-high-5-from-review-pass-1)) |
+| `--force` | Retarget existing skills links whose targets differ (container and per-skill; never a non-symlink) and rebind an existing `yaco` registry entry. Without it, a different `~/.claude/skills` or `~/.agents/skills` link and a different `yaco` registry entry are refused (`CONFLICT`); a single foreign skill link is skipped (see [Global links are additive](#global-links-are-additive) and [Registry safety](#registry-safety-high-5-from-review-pass-1)) |
 | `--dry-run` | Print planned actions to stderr (text mode); zero filesystem mutations |
 | `--repo <path>` | Override repo root (default: `$YACO_REPO_ROOT`, fall back to `process.cwd()`). Flows through to the trailing `yaco doctor` `task-graph` check. |
 | `--bin-dir <path>` | Override the bin dir for legacy symlink cleanup AND for resolving the canonical hook command (default: `$YACO_BIN_DIR`, fall back to `$HOME/.local/bin`) |
-| `--json` | Emit the `{ok,data}/{ok,error}` envelope on stdout; stderr stays empty |
+| `--json` | The success envelope is on stdout, the failure envelope on stderr. In a checkout, `npm install` writes its own output to both streams; `--cli-only` leaves it out |
 
 ## Bootstrap dependencies
 
@@ -227,7 +225,7 @@ dependency: npm auto-installs peers, so every `npm i -g yaco-cli` would drag in
 23 MB of compiler the CLI never runs.
 
 **Readiness is decided by the pack**, not by inspecting `node_modules`. `npm pack
---workspace yaco-cli` runs `prepack`, which is a clean build, so a pack that
+--workspace cli` runs `prepack`, which is a clean build, so a pack that
 succeeds has resolved the whole import graph, emitted both artifacts, and
 written the file list. Every cheaper check tried before (a `node_modules`
 directory existing; each dependency's own manifest existing) mistook a partially
@@ -275,16 +273,14 @@ exec, because:
 
 - `install.ts#resolveRepoRoot` chains `--repo` flag → `$YACO_REPO_ROOT` →
   `process.cwd()`. Without the env, an `install.sh` invoked from `/tmp` would
-  install `/tmp` into projects.json and point the global skills symlink at the
-  wrong tree.
+  take `/tmp` for the repo, and skip the npm install and the registry entry.
 - `package-root.ts#yacoExecutable()` chains `$YACO_PATH` → `$YACO_BIN_DIR/yaco`
-  → `which yaco` → this package's own `bin/yaco.mjs`. Without the env a fresh
+  → the first installed `yaco` on `$PATH` → this package's own `bin/yaco.mjs`. Without the env a fresh
   install into a prefix that is not yet on `$PATH` would write hook commands
   naming a *previously* installed yaco, not the one just put there.
 
-`install.ts` also exports `YACO_BIN_DIR` to `process.env` before merging hooks
-so the lifecycle resolver picks up the canonical bin dir even when install was
-invoked directly (not via the bootstrap script).
+`install.ts` exports `YACO_BIN_DIR` before the hook merge only when `--bin-dir` or
+`$YACO_BIN_DIR` is given. Its default is a guess and is not exported.
 
 ## Canonical hook command (HIGH 4 from review pass 1)
 
@@ -399,11 +395,8 @@ so a healthy session tombstones itself as crashed. A rename swaps the directory
 entry only: the old inode stays intact for the shells still on it, and every
 session started afterwards opens the new one.
 
-**Why one writer.** `lifecycle.ts` used to carry a second, truncating
-implementation (`ensureManagedScript`) that `ensureHooks()` went through — so the
-hazard survived on the path that runs *most often*, and always while other
-sessions are live. Two writers of a file with this property is the bug; a new one
-is not a refactor away from safe.
+**One writer.** A second writer of this file, or one that truncates it, breaks the
+sessions that run.
 
 Four details the rename depends on, each with a failure mode no outcome
 assertion can see: the temp is a **sibling** (`rename(2)` is `EXDEV` across
@@ -420,14 +413,7 @@ The content check short-circuits an unchanged wrapper, so `install` reports
 -> See: [src/lib/core/agent/lifecycle.ts](../../../cli/src/lib/core/agent/lifecycle.ts),
 [test/unit/core/agent/wrapper-atomic-write.test.ts](../../../cli/test/unit/core/agent/wrapper-atomic-write.test.ts)
 
-There is no fallback chain. There used to be one — explicit `repoRoot`, then
-`$YACO_REPO_ROOT`, then `git rev-parse --show-toplevel`, then cwd — for the same
-reason the executable chain was long: a compiled binary's package root was a
-virtual filesystem, so the packaged path named a file that existed nowhere and
-only a nearby checkout could supply the wrapper. Every layout the package now
-ships in has a real package root, so each rung was a way to read a *different*
-checkout's wrapper than the one being run. A missing packaged asset is a broken
-install and says so.
+There is no fallback chain. A missing packaged asset is a broken install and says so.
 
 ## Registry safety (HIGH 5 from review pass 1)
 
@@ -449,7 +435,7 @@ are untouched — only symlinks are removed.
 
 ## `--json` discipline (MEDIUM 6 from review pass 1)
 
-In `--json` mode, stderr stays byte-empty:
+In `--json` mode, yaco writes no progress to stderr:
 
 - The trailing doctor run is quiet (no per-check `doctor: PASS ...` lines on
   stderr). The doctor report is folded into `data.doctor` of the install
@@ -464,10 +450,9 @@ sees what is happening as it happens.
 ## Trailing doctor
 
 After all install side effects, `yaco install` runs `runAllChecks(repoRoot)`
-in-process and throws `INVALID` (exit 1) when any check failed. The doctor
-report is attached as `error.details` (text mode) or `data.doctor` (success
-JSON mode), so callers always have the structured report regardless of
-outcome.
+in-process and throws `INVALID` (exit 1) when any check failed. With
+`--json`, the report is `data.doctor` on success and `error.details` on failure.
+Text mode prints one line for each check.
 
 `--skip-doctor` opts out — used by tests, by `tools/install.sh --skip-doctor`
 when the operator wants to defer the check, and as the escape hatch when a

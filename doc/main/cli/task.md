@@ -35,12 +35,8 @@ locking, payload parsing, and the `--json` envelope.
 ## Reading
 
 `app/server` reads the task graph in process — `GET /api/tasks/:project` calls
-`readTaskList` instead of spawning `yaco task list --workset all --json`.
-Measured against a server running the previous code over this repository's own
-485-task graph: **181.6 ms → 28.5 ms** median end to end, of which the read
-itself went 153.9 ms → 10.7 ms. One implementation serves both callers — the
-CLI command is an argv-and-render adapter over the same function, so a
-divergence between them is a compile error rather than a drift.
+`readTaskList`. The CLI command is an argv-and-render adapter over the same
+function, so both callers have one implementation.
 
 That is what makes the loads asynchronous. Rule 5 of the
 [export eligibility rules](exports.md) forbids an exported closure from walking
@@ -107,9 +103,7 @@ Two consequences worth stating outright:
 
 - **`ready` means untouched.** A milestone that has landed most of its children
   reads `running`, so `task list` distinguishes *not started* from *in flight*
-  from *finished*. Before this was derived, a milestone kept its seeded `ready`
-  for its entire working life — `cli-node-sdk` read `ready` across 17 completed
-  children, which is what surfaced the bug.
+  from *finished*.
 - **A recorded milestone `state` is never trusted.** Hand-edit one in
   `tasks.json`, or move the last open child to another parent, and the next read
   corrects it — so `yaco task validate` and `yaco doctor` never report a
@@ -310,9 +304,9 @@ filtered map.
 ## Path resolution
 
 Every subcommand resolves the task store as `join(repoRoot, TASKS_DIR)`
-(`cli/src/commands/task/paths.ts`, `TASKS_DIR` from `yaco-cli/core/paths`); the
-default file for a new task is `<tasks>/tasks.json` and the archive dir is
-`<repoRoot>/.yaco/plan/archive`.
+(`cli/src/commands/task/paths.ts`, `TASKS_DIR` from `yaco-cli/core/paths`).
+A new top-level task goes to `<tasks>/<id>/tasks.json`, a new child to the file of its
+parent. `archive` changes only `workset`.
 
 `--repo <path>` overrides cwd. Empty / missing value → USAGE exit 2.
 
