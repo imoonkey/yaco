@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect, useMemo, type ReactNode } fro
 import { History, Radio, Search } from 'lucide-react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProviderIcon } from '../components/SessionIcons'
+import { store } from '../lib/storage'
 import { getProviderUi, startableProviders } from '../lib/providerUi'
 import { SessionItem } from './WorkspaceSessionList'
 import { SessionSearchBox } from './SessionSearchBox'
@@ -96,7 +97,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     const present = new Set(sessionsMgr.orderedSessions.map(s => s.name))
     if (present.size === 0) return
     const live = [...collapsedSessions].filter(name => present.has(name))
-    localStorage.setItem(`yaco-sessions:${opts.projectName}`, JSON.stringify({ collapsedSessions: live }))
+    store(`yaco-sessions:${opts.projectName}`, JSON.stringify({ collapsedSessions: live }))
   }, [opts.projectName, collapsedSessions, sessionsMgr.orderedSessions])
 
   useEffect(() => {

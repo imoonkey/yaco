@@ -207,7 +207,7 @@ Dirty file drafts persisted by `usePersistence`, snapshotted from `useFileState`
 }
 ```
 
-The flush serializes **every** live worktree bucket (not just the active one), overlaid onto the migrated base, so a dirty draft in a background worktree is never lost. Only dirty drafts (or a non-default viewport) are persisted; empty buckets are pruned; on quota exceeded the oldest `(bucket, path)` entries across all worktrees are evicted first.
+The flush compares **every** live worktree bucket (not just the active one) with the last save of this window, and writes only the differences into the stored record. So a dirty draft in a background worktree is saved, and the drafts of another window on the same project stay. Only dirty drafts (or a non-default viewport) are persisted; empty buckets are pruned; when the storage is full, unsaved text stays before scroll positions, and the newest entries that fit stay. A toast names the files whose unsaved text did not fit.
 
 **Migration on load** (`loadDraftsByWorktree`, runs once at mount before any save): legacy single-bucket blobs fold into the abspath-keyed record — the legacy primary `yaco-drafts:<project>` `{ files }` blob into the project-root bucket, and each legacy `yaco-drafts:<project>:wt:<suffix>` into its worktree's abspath bucket (a post-P1 abspath suffix verbatim, a pre-P1 slug resolved to `<projectPath>/.yaco/worktrees/<slug>`). A newer multi-bucket bucket wins over a stale legacy fold; duplicate legacy keys for one worktree merge newer-`updatedAt`-per-path. `commitDraftMigration` then retires the legacy `:wt:` keys (after persisting the merged record) so a cleared draft can't resurrect.
 

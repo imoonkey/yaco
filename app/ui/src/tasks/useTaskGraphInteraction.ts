@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
+import { store } from '../lib/storage'
 import type { TaskState, TaskGraphModel } from './taskGraphModel'
 import { type Selection, computeHighlight, searchTasks, EMPTY_HIGHLIGHT } from './taskGraphSelection'
 import type { TooltipTarget } from './TaskGraphTooltip'
@@ -83,7 +84,7 @@ export function useTaskGraphInteraction(
 
   // Persist workspace state under the new key
   useEffect(() => {
-    localStorage.setItem(`yaco-task-workspace:${projectName}`, JSON.stringify({
+    store(`yaco-task-workspace:${projectName}`, JSON.stringify({
       layout,
       worksets: [...worksets],
       states: [...stateFilters],
