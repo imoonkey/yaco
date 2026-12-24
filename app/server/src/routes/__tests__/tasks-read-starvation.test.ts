@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll } from 'vitest'
-import { execFile } from 'child_process'
+import { execFile, spawnSync } from 'child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
+import { platform, tmpdir } from 'os'
 import { join } from 'path'
 import { fileURLToPath } from 'url'
 
@@ -15,10 +15,10 @@ import { buildChildProcessEnv } from '../../lib/ssh-auth'
  *  The design's condition is specific: an already-queued unrelated request must
  *  be starved no longer by the in-process read than by *the complete subprocess
  *  route it replaces*. "Complete" is why this test lives here and not in `cli`:
- *  the old route was `buildChildProcessEnv()` — whose `spawnSync('ssh-add')` on macOS
- *  blocks this process on every request — followed by `execFile` of the yaco
- *  binary and an envelope parse. Both halves are real production code, imported
- *  here rather than reconstructed.
+ *  the old route was `spawnSync('ssh-add')`, which blocked this process on every
+ *  request, `buildChildProcessEnv()`, then `execFile` of the yaco binary and an
+ *  envelope parse. All but the probe is production code, imported here rather
+ *  than reconstructed; the builder still runs the probe on macOS only.
  *
  *  The statistic is the **worst** gap within one invocation, p95 across
  *  invocations. Pooling every gap and taking p95 of that pool is what an
@@ -106,9 +106,11 @@ function seedProject(bodies: string[], factor: number): { root: string; tasks: n
   return { root, tasks, files: copies.length }
 }
 
-/** The route as it was: the app's own child environment builder, then the
- *  spawned CLI, then the envelope parse. */
+/** The route as it was: the ssh-agent probe, the app's own child environment
+ *  builder, then the spawned CLI, then the envelope parse. */
 function subprocessRoute(cwd: string): Promise<void> {
+  // The builder itself probes only on macOS.
+  if (platform() !== 'darwin') spawnSync('ssh-add', ['-l'], { stdio: 'ignore' })
   const env = buildChildProcessEnv()
   return new Promise((resolve, reject) => {
     execFile(
