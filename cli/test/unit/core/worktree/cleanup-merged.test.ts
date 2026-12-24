@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { cleanupWorktree } from "../../../../src/lib/core/worktree/cleanup.ts";
 import { cleanupMerged, type MergedRow } from "../../../../src/lib/core/worktree/cleanup-merged.ts";
 import { runCli } from "../../../helpers/cli-process.ts";
 
@@ -342,5 +343,39 @@ esac
     expect(yaco("--merged", "--base", "nope").status).toBe(1);
     expect(yaco("--merged", "--base", "main@{0}").status).toBe(1);
     expect(existsSync(join(repo, ".yaco/worktrees/done"))).toBe(true);
+  });
+});
+
+describe("worktree cleanup <slug>", () => {
+  function expectRefused(slug: string, reason: RegExp): void {
+    const dir = join(repo, ".yaco/worktrees", slug);
+    expect(() => cleanupWorktree(slug, { cwd: inRoot(repo) })).toThrow(reason);
+    expect(existsSync(dir)).toBe(true);
+    expect(hasBranch(`task/${slug}`)).toBe(true);
+    expect(cleanupWorktree(slug, { cwd: repo, force: true }).removed).toEqual({ worktree: true, branch: true });
+    expect(existsSync(dir)).toBe(false);
+  }
+
+  it("keeps an ignored .env file, also in a subfolder, without --force", () => {
+    const dir = mergedWorktree("secret");
+    mkdirSync(inRoot(join(dir, "app")));
+    write(join(dir, "app/.env.local"));
+    expectRefused("secret", /has a local \.env file.*--force/);
+  });
+
+  it("keeps a worktree where a session works, without --force", () => {
+    const dir = mergedWorktree("busy");
+    session("worker", JSON.stringify({ handle: "worker", provider: "claude", sessionPath: join(dir, "app"), status: "idle", createdAt: "2026-01-01T00:00:00Z" }));
+    expectRefused("busy", /session worker works there.*--force/);
+  });
+
+  it("deletes other ignored files and a link to a shared .env", () => {
+    const dir = mergedWorktree("plain");
+    mkdirSync(inRoot(join(dir, "dist")));
+    write(join(dir, "dist/out.js"));
+    write(join(repo, ".env"));
+    symlinkSync(join(repo, ".env"), inRoot(join(dir, ".env")));
+    expect(cleanupWorktree("plain", { cwd: repo }).removed).toEqual({ worktree: true, branch: true });
+    expect(existsSync(join(repo, ".env"))).toBe(true);
   });
 });

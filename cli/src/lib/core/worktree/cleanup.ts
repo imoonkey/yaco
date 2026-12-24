@@ -1,7 +1,8 @@
 /** `yaco worktree cleanup <slug>` — remove worktree dir + branch.
  *
  *  Conservative by default: refuses to delete an unmerged branch (`git
- *  branch -d` semantics). `--force` switches to `git worktree remove
+ *  branch -d` semantics), and a worktree with a yaco session or with local
+ *  files that git ignores (`keep-reasons.ts`). `--force` switches to `git worktree remove
  *  --force` and `git branch -D`. Tolerant of partially-cleaned state
  *  (missing dir, missing branch) — each step is independent.
  *
@@ -9,10 +10,11 @@
  *  agent-config/global/skills/orchestrate/scripts/worktree-cleanup.sh.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 
 import { CliError, ErrCode } from "../errors.ts";
 import { branchExists, resolveRepoRoot, runGit } from "./git.ts";
+import { localFilesReason, sessionReason } from "./keep-reasons.ts";
 import { validateSlug } from "./slug.ts";
 import { worktreeBranch, worktreePath } from "./convention.ts";
 
@@ -47,7 +49,10 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
   };
 
   if (existsSync(worktreeDir)) {
-    if (!force) assertCommitsHaveRef(worktreeDir);
+    if (!force) {
+      assertNothingToKeep(realpathSync(worktreeDir));
+      assertCommitsHaveRef(worktreeDir);
+    }
     const args = force
       ? ["worktree", "remove", "--force", worktreeDir]
       : ["worktree", "remove", worktreeDir];
@@ -77,6 +82,11 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
   }
 
   return result;
+}
+
+function assertNothingToKeep(worktreeDir: string): void {
+  const reason = sessionReason(worktreeDir) ?? localFilesReason(worktreeDir);
+  if (reason) throw new CliError(ErrCode.CONFLICT, `${worktreeDir} is kept: ${reason} — use --force to delete it`);
 }
 
 /** Commits on a detached HEAD go with the worktree, because no branch has them. */

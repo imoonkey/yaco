@@ -102,6 +102,7 @@ yaco worktree cleanup <slug> [--force] --json                   # one worktree
 - `--merged` compares with `main`; for leaves merged into a milestone, pass `--base task/<milestone>`.
   It keeps every worktree that is unmerged, changed, locked or new, or that has a session (also a
   crashed one) or a local `.env*` file. **Read the preview before `--yes`.**
-- `cleanup <slug>` removes the directory **first**, then runs `git branch -d`, which refuses a branch
-  that is not merged into its upstream or, without one, the primary's HEAD.
-- **`--force` discards local state and unmerged commits.** Use it only deliberately.
+- `cleanup <slug>` refuses a worktree with a session or a local `.env*` file. Else it removes the
+  directory **first**, then runs `git branch -d`, which refuses a branch that is not merged into its
+  upstream or, without one, the primary's HEAD.
+- **`--force` discards local state, unmerged commits and the folder of a session.** Use it only deliberately.
