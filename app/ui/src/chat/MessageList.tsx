@@ -104,6 +104,11 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
     nav.reset()
   }
 
+  const dismiss = (id: number) => {
+    setFrozen(held => held && { ...held, sent: held.sent.filter(message => message.id !== id) })
+    onDismiss(id)
+  }
+
   const goNext = () => {
     const next = nav.findNext()
     if (next === undefined) jumpToEnd()
@@ -160,7 +165,7 @@ export function MessageList({ handle, page, sent, preview, busy, turnOpen, work,
           )}
           {tail.sent.map(message => !message.seen && (
             <SentBubble
-              key={message.id} message={message} waits={busy && message.queued} onDismiss={onDismiss}
+              key={message.id} message={message} waits={busy && message.queued} onDismiss={dismiss}
               open={openRows.has(sentRow(message))} onToggle={setRows}
             />
           ))}
