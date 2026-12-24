@@ -10,6 +10,7 @@ import { writeTextToClipboard } from '../lib/clipboard'
 import { chatMarkdown } from './chatMarkdown'
 import { formatDuration } from './duration'
 import type { FileRef } from './filePaths'
+import { ImageStrip } from './ImageStrip'
 import { MarkdownText } from './MarkdownText'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { isCommand, openTurnStart, toBlocks, visibleTail, type ChatPage, type FrozenTail, type MessageItem, type SentMessage } from './transcript'
@@ -208,7 +209,8 @@ function SentBubble({ message, waits, onDismiss, open, onToggle }: {
   ].filter(Boolean).join(' · ')
   return (
     <div className="flex flex-col items-end gap-1" data-testid="chat-sent" data-state={message.state}>
-      <UserText id={sentRow(message)} text={message.text} open={open} onToggle={onToggle} dimmed />
+      <ImageStrip images={message.images ?? []} />
+      {message.text.trim() && <UserText id={sentRow(message)} text={message.text} open={open} onToggle={onToggle} dimmed />}
       {unconfirmed && (
         <div className="flex items-center gap-1 text-ui-sm" style={{ color: 'var(--sol-text)' }}>
           {isCommand(message) ? 'Sent. See Terminal for the result.' : 'Not confirmed. Check Terminal.'}

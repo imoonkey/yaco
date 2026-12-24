@@ -1,0 +1,31 @@
+import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { readFile } from 'node:fs/promises'
+import { UPLOAD_MAX_BYTES } from '../lib/constants'
+import { fail } from '../lib/response'
+import { findUpload, mimeOf, saveUpload } from '../lib/uploads'
+
+const app = new Hono()
+
+/** Store the image in the body. The header is no word on the type: a page of another
+ *  origin cannot send this one without a preflight, which the server refuses. */
+app.post('/', bodyLimit({
+  maxSize: UPLOAD_MAX_BYTES,
+  onError: c => fail(c, 413, `the image is larger than ${UPLOAD_MAX_BYTES / 1024 / 1024} MB`),
+}), async (c) => {
+  if (c.req.header('content-type') !== 'application/octet-stream') return fail(c, 415, 'send the image as application/octet-stream')
+  const name = await saveUpload(Buffer.from(await c.req.arrayBuffer()))
+  return name ? c.json({ name }) : fail(c, 415, 'not a PNG, JPEG, GIF or WebP image')
+})
+
+app.get('/:name', async (c) => {
+  const path = await findUpload(c.req.param('name'))
+  if (!path) return fail(c, 404, 'no such image')
+  return c.body(await readFile(path), 200, {
+    'Content-Type': mimeOf(path),
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'private, max-age=86400, immutable',
+  })
+})
+
+export { app as uploadRoutes }

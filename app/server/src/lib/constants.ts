@@ -64,6 +64,16 @@ export const YACO_AGENT_COMMAND_TIMEOUT_MS = 5_000
  *  calls for each, and a kill in between leaves half a message in the input. */
 export const YACO_AGENT_SEND_TIMEOUT_MS = 30_000
 
+/** More for each image: the CLI waits up to 20 s for the agent to take one. */
+export const YACO_AGENT_SEND_IMAGE_TIMEOUT_MS = 21_000
+
+/** Images that a chat message attaches: the size of one, how many, and how long one is
+ *  kept. */
+export const UPLOAD_MAX_BYTES = 10 * 1024 * 1024
+export const UPLOAD_MAX_PER_MESSAGE = 5
+export const UPLOAD_TTL_MS = 24 * 60 * 60_000
+export const UPLOAD_SWEEP_INTERVAL_MS = 60 * 60_000
+
 /** Usage probes may legitimately consume the providers' 15–20s timeouts, and
  *  a saved account's probe first lets `claude auth status` refresh its token
  *  (the CLI bounds a refresh at 90s). */

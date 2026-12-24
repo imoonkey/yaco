@@ -5,6 +5,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
 import { useDictationField } from './dictation'
+import { pasteImages } from './images'
+import { AttachButton, DraftImages } from './ImageStrip'
 import { PickerList } from './PickerList'
 import type { ChatItem } from './transcript'
 import { optionId, usePicker } from './usePicker'
@@ -19,6 +21,10 @@ export interface ComposerProps {
   voice: ChatVoice
   draft: string
   onDraftChange: (text: string) => void
+  /** Names of the images that go with the draft. */
+  images: string[]
+  /** How many more are on their way to the server. */
+  uploading: number
   /** The transcript, whose prompts the Up key brings back. */
   items: ChatItem[]
   onSend: () => void
@@ -40,14 +46,14 @@ export interface ComposerProps {
 }
 
 export function Composer({
-  handle, voice, draft, onDraftChange, items, onSend, onStop, onTab, stopDisabled, disabled, sending, placeholder, status, enterSends, focused,
+  handle, voice, draft, onDraftChange, images, uploading, items, onSend, onStop, onTab, stopDisabled, disabled, sending, placeholder, status, enterSends, focused,
 }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const { track, focusInput, inputProps } = useDictationField(handle, inputRef, draft)
   const { picker, ...pickerInput } = usePicker(handle, draft, !disabled)
   const recallPrompt = usePromptHistory(handle, draft, items)
   const listId = useId()
-  const canSend = !disabled && !sending && draft.trim() !== ''
+  const canSend = !disabled && !sending && uploading === 0 && (draft.trim() !== '' || images.length > 0)
 
   useLayoutEffect(() => {
     const input = inputRef.current!
@@ -82,6 +88,7 @@ export function Composer({
   return (
     <div className="chat-composer relative flex flex-col" data-disabled={disabled || undefined}>
       {picker && <PickerList id={listId} picker={picker} />}
+      <DraftImages handle={handle} images={images} uploading={uploading} />
       <textarea
         ref={inputRef}
         rows={1}
@@ -92,6 +99,7 @@ export function Composer({
         onFocus={pickerInput.onFocus}
         onBlur={pickerInput.onBlur}
         onKeyDown={onKeyDown}
+        onPaste={e => pasteImages(handle, e)}
         disabled={disabled}
         placeholder={placeholder}
         aria-label="Message"
@@ -110,6 +118,7 @@ export function Composer({
             <Square size={11} fill="currentColor" aria-hidden="true" />
           </button>
         )}
+        <AttachButton handle={handle} disabled={disabled} onAttached={() => { if (enterSends) focusInput() }} />
         {voice.available && <MicButton voice={voice} handle={handle} />}
         <button type="button" onClick={onSend} disabled={!canSend} aria-label="Send" title="Send" className="chat-round-button" data-variant="send">
           <ArrowUp size={16} aria-hidden="true" />

@@ -107,14 +107,20 @@ function styleAfter(raw: string): Style {
   return style;
 }
 
-/** The open input box, or null: a dialog, a picker or another view has the keys. Give
- *  it the visible screen only: in the scrollback an old box can come last. */
-export function readInputBox(rawScreen: string, providerId: string): InputBox | null {
+function findBox(rawScreen: string, providerId: string) {
   const rules = BOX_RULES.get(providerId);
   const rawLines = rawScreen.replace(ANIMATION, " ").trimEnd().split("\n");
   const lines = rawLines.map((line) => stripAnsi(line).trimEnd());
   const box = rules?.find(lines, rawLines);
-  if (!rules || !box) return null;
+  return rules && box ? { rules, box, lines, rawLines } : null;
+}
+
+/** The open input box, or null: a dialog, a picker or another view has the keys. Give
+ *  it the visible screen only: in the scrollback an old box can come last. */
+export function readInputBox(rawScreen: string, providerId: string): InputBox | null {
+  const found = findBox(rawScreen, providerId);
+  if (!found) return null;
+  const { rules, box, lines, rawLines } = found;
 
   const text = lines.slice(box.start, box.end)
     .map((line, i) => (i === 0 ? line.replace(/^[❯›]/, "") : line).trim()).join("\n").trim();
@@ -142,6 +148,18 @@ export function hasTypedInput(rawScreen: string, providerId: string): boolean {
 /** The message as it must be typed: a space after the last word closes the popup for it. */
 export function closePopup(message: string, providerId: string): string {
   return BOX_RULES.get(providerId)?.popup?.test(message) ? `${message} ` : message;
+}
+
+/** Counts what both TUIs put in the input for an image, when they have read its file. A
+ *  user can also type such a mark. Without spaces, because a line can break inside one. */
+export const imageMarks = (text: string): number =>
+  text.replace(/\s+/g, "").match(/\[Image#\d+\]/g)?.length ?? 0;
+
+/** The image marks in the open input box; 0 when no box is open. */
+export function inputImageMarks(rawScreen: string, providerId: string): number {
+  const found = findBox(rawScreen, providerId);
+  // To the end of the screen: a blank line in the text ends the box of Codex.
+  return found ? imageMarks(found.lines.slice(found.box.start).join("")) : 0;
 }
 
 export function suggestsReplies(providerId: string): boolean {

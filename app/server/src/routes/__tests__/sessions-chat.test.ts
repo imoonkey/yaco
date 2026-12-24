@@ -166,6 +166,28 @@ describe('POST /:handle/send', () => {
     expect(recorded('yaco.argv')).toBeNull()
   })
 
+  it('gives the paths of the images, also without text', async () => {
+    writeState('worker', 'idle')
+    const dir = join(home, 'yaco', 'uploads')
+    mkdirSync(dir, { recursive: true })
+    const names = ['0', '1'].map(n => `${n.repeat(8)}-0000-4000-8000-000000000000.png`)
+    for (const name of names) writeFileSync(join(dir, name), 'x')
+    expect((await post('/worker/send', { text: '', images: names })).status).toBe(200)
+    expect(recorded('yaco.argv')).toBe(`agent\nsend\nworker\n--stdin\n--if-ready\n${names.map(name => `--image\n${join(dir, name)}\n`).join('')}--json\n`)
+  })
+
+  it.each([
+    ['a path', ['../sessions/worker.json']],
+    ['a deleted image', ['99999999-0000-4000-8000-000000000000.png']],
+    ['no name', [5]],
+    ['no list', 'x.png'],
+    ['too many', Array(6).fill('11111111-0000-4000-8000-000000000000.png')],
+  ])('rejects %s as images with 400, and sends nothing', async (_what, images) => {
+    writeState('worker', 'idle')
+    expect((await post('/worker/send', { text: 'look', images })).status).toBe(400)
+    expect(recorded('yaco.argv')).toBeNull()
+  })
+
   it('answers 409 with the reason when the input box holds typed text', async () => {
     writeState('worker', 'idle')
     writeFileSync(join(calls, 'typed'), '')

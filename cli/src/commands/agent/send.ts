@@ -1,6 +1,6 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { assertInputOpen, inputTarget, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
-import { closePopup } from "../../lib/core/agent/providers/input-box.ts";
+import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box.ts";
 import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { readState, updateState } from "../../lib/core/agent/session-state.ts";
@@ -10,6 +10,8 @@ export interface SendOptions {
   /** Refuse unless the session is `idle` or `processing`, so that the message never
    *  answers a dialog. Without it a message can answer a question. */
   ifReady?: boolean;
+  /** Absolute paths of image files to attach after the text. Implies `ifReady`. */
+  images?: readonly string[];
 }
 
 const isReady = (status: SessionStatus) => status === "idle" || status === "processing";
@@ -22,7 +24,7 @@ export async function sendExclusive(name: string, message: string, opts: SendOpt
 }
 
 /** Send under the lock that the caller holds. */
-export function send(target: InputTarget, message: string, { ifReady = false }: SendOptions = {}): void {
+export function send(target: InputTarget, message: string, { ifReady = false, images = [] }: SendOptions = {}): void {
   const name = target.handle;
   if (!hasSession(name)) {
     throw new Error(`Session "${name}" not found`);
@@ -30,22 +32,25 @@ export function send(target: InputTarget, message: string, { ifReady = false }: 
 
   // Only a plain send to a `blocked` session goes to a dialog: that is its purpose.
   const now = readState(name);
-  const answers = !ifReady && now?.status === "blocked" && now.createdAt === target.createdAt;
-  const accepts = ifReady ? isReady : isNotBlocked;
+  const mustBeReady = ifReady || images.length > 0;
+  const answers = !mustBeReady && now?.status === "blocked" && now.createdAt === target.createdAt;
+  const accepts = mustBeReady ? isReady : isNotBlocked;
   const before = answers ? now : assertInputOpen(target, { accepts, empty: true });
 
-  const text = answers ? message : closePopup(message, target.provider);
+  // A space keeps the first path from the last word, and closes a popup too.
+  const text = images.length > 0 ? `${message} ` : answers ? message : closePopup(message, target.provider);
+  const typedMarks = imageMarks(message);
   const hint = writeProcessingHint(before);
   try {
-    sendKeys(name, text, (pasted) => {
+    sendKeys(name, text, (pasted, attached) => {
       if (answers) return;
       try {
-        assertInputOpen(target, { accepts, empty: !pasted });
+        assertInputOpen(target, { accepts, empty: !pasted, marks: attached > 0 ? typedMarks + attached : 0 });
       } catch (error) {
         if (!pasted || !(error instanceof CliError)) throw error;
         throw new CliError(error.code, `${error.message}. Not sent: the text can be in the terminal`);
       }
-    });
+    }, images);
   } catch (error) {
     if (hint) revertHint(before, hint);
     throw error;

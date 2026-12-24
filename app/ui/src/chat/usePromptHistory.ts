@@ -2,7 +2,7 @@
 // goes forward, and past the newest the draft is empty again.
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { setDraftAt } from './dictation'
-import type { ChatItem } from './transcript'
+import { withoutImages, type ChatItem } from './transcript'
 
 /** Returns the key handler. True when the key was for the history. */
 export function usePromptHistory(handle: string, draft: string, items: ChatItem[]) {
@@ -22,7 +22,8 @@ export function usePromptHistory(handle: string, draft: string, items: ChatItem[
     const from = draft !== '' && atEnd ? recalled.current : null
     if (draft !== '' && !from) return false
 
-    const prompts = items.flatMap(item => (item.kind === 'user' ? [{ key: item.key, text: item.text }] : []))
+    const prompts = items.flatMap(item => (item.kind === 'user' ? [{ key: item.key, text: withoutImages(item.text) }] : []))
+      .filter(prompt => prompt.text !== '')
     const at = from ? prompts.findIndex(prompt => prompt.key === from.key) : prompts.length
     if (at === -1 || (step === 1 && !from)) return false
     let next = at + step

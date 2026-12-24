@@ -33,10 +33,10 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => {
     ...real,
     captureScreen: () => m.screen(),
     sendRawKeys: (_: string, key: string) => m.press(key),
-    pasteText: (_: string, chunks: string[], beforeKey: (pasted: boolean) => void) => {
+    pasteText: (_: string, chunks: string[], beforeKey: (pasted: number) => void) => {
       for (const [i, chunk] of chunks.entries()) {
         m.slept += m.loadMs;
-        beforeKey(i > 0);
+        beforeKey(i);
         m.paste(chunk);
       }
     },

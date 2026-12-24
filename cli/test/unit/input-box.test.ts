@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 import {
   closePopup,
   hasTypedInput,
+  imageMarks,
   inputBoxOpen,
+  inputImageMarks,
   isInputEmpty,
   readInputBox,
   suggestedReply,
@@ -146,4 +148,32 @@ it.each([
 ])("closes the popup of Codex that takes the Enter: %j", (message, typed) => {
   expect(closePopup(message, "codex")).toBe(typed);
   expect(closePopup(message, "claude")).toBe(message);
+});
+
+describe("image marks", () => {
+  const RULE = "─".repeat(20);
+  const CODEX_PROMPT = "\x1b[1m›\x1b[0m ";
+  it.each([
+    ["none", "look", 0],
+    ["two", "look [Image #3] [Image #4]", 2],
+    ["a mark that a line breaks", "look [Image #3] [Image\n  #4]", 2],
+    ["those inside the text too", "explain [Image #1] please\n  [Image #3]", 2],
+  ])("counts %s", (_what, text, count) => {
+    const history = "❯ old [Image #1]\n  ⎿  [Image #1]\n● ok";
+    expect(inputImageMarks(`${history}\n${RULE}\n❯\u00a0${text}\n${RULE}\n  status`, "claude")).toBe(count);
+    expect(inputImageMarks(`› old [Image #1]\n\n${CODEX_PROMPT}${text}\n\n  probe · main`, "codex")).toBe(count);
+  });
+
+  it("counts below a blank line, which ends the box of Codex", () => {
+    expect(inputImageMarks(`${CODEX_PROMPT}one\n\n  two [Image #1]\n\n  probe · main`, "codex")).toBe(1);
+  });
+
+  it("counts none without an open box", () => {
+    expect(inputImageMarks(`${RULE}\n [Image #1]\n ❯ 1. Yes\n${RULE}`, "claude")).toBe(0);
+    expect(inputImageMarks("  [Image #1]\n› 1. Yes", "codex")).toBe(0);
+  });
+
+  it("counts those that a message has as text", () => {
+    expect(imageMarks("a [Image #1] b [Image\n#2] [image]")).toBe(2);
+  });
 });

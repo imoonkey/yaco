@@ -459,17 +459,16 @@ export function pasteChunks(text: string): string[] {
   });
 }
 
-/** Paste these pieces one after the other, with no Enter. `beforeKey` runs before each paste, and can throw to stop
- *  there: a paste of many lines takes a while, and a dialog that opened would take the
- *  keys. `pasted` says that text is in the terminal. */
-export function pasteText(handle: string, chunks: string[], beforeKey: (pasted: boolean) => void = () => {}): void {
+/** Paste these chunks one after the other, with no Enter. `beforeKey` runs before each
+ *  paste, with the number of those that are in the terminal, and can throw to stop there. */
+export function pasteText(handle: string, chunks: readonly string[], beforeKey: (pasted: number) => void): void {
   const bufferName = `multmux-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   try {
     // Bracketed paste keeps Codex slash-command autocomplete from consuming
     // partial input before the submit key arrives.
     for (const [i, chunk] of chunks.entries()) {
       execTmux(["load-buffer", "-b", bufferName, "-"], chunk);
-      beforeKey(i > 0); // Last: the look must be fresh.
+      beforeKey(i); // Last: the look must be fresh.
       execTmux(["paste-buffer", "-p", "-t", paneTargetValue(handle), "-b", bufferName]);
     }
   } finally {
@@ -479,10 +478,19 @@ export function pasteText(handle: string, chunks: string[], beforeKey: (pasted: 
   }
 }
 
-/** Paste `text` and press Enter; `beforeKey` also runs before the Enter. */
-export function sendKeys(handle: string, text: string, beforeKey: (pasted: boolean) => void = () => {}): void {
-  pasteText(handle, pasteChunks(text), beforeKey);
-  beforeKey(true);
+/** Paste `text`, then each path of `images`, and press Enter. `beforeKey` runs before each
+ *  paste and before the Enter, and can throw to stop there: a paste of many lines takes a
+ *  while, and a dialog that opened would take the keys. `pasted` says that something is in
+ *  the terminal, and `images` how many paths. */
+export function sendKeys(
+  handle: string,
+  text: string,
+  beforeKey: (pasted: boolean, images: number) => void = () => {},
+  images: readonly string[] = [],
+): void {
+  const chunks = pasteChunks(text);
+  pasteText(handle, [...chunks, ...images], (count) => beforeKey(count > 0, Math.max(count - chunks.length, 0)));
+  beforeKey(true, images.length);
   execTmux(["send-keys", "-t", paneTargetValue(handle), "Enter"]);
 }
 

@@ -485,6 +485,40 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.chat-image-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--sol-subtle-bg-active);
+  font-size: var(--text-ui-md);
+}
+.chat-thumb {
+  width: 60px;
+  height: 60px;
+  overflow: hidden;
+  border: 1px solid var(--sol-border);
+  border-radius: 8px;
+  background: var(--sol-code-bg);
+  color: var(--sol-text);
+  font-size: var(--text-ui-sm);
+}
+.chat-thumb-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 0 0 0 8px;
+  background: color-mix(in srgb, var(--sol-editor-bg) 85%, transparent);
+  color: var(--sol-text-dark);
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .chat-thumb { width: 72px; height: 72px; }
+  .chat-thumb-remove { width: 32px; height: 32px; }
+}
 .chat-notice {
   color: var(--sol-text-faint);
   font-size: var(--text-ui-md);
@@ -626,6 +660,9 @@
 }
 .chat-round-button[data-variant="stop"] { background: var(--sol-subtle-bg-active); color: var(--sol-text-dark); }
 .chat-round-button[data-variant="send"] { background: var(--sol-accent); color: var(--sol-base3); }
+.chat-view[data-drop] .chat-composer { border-color: var(--sol-blue); border-style: dashed; }
+.chat-round-button[data-variant="attach"] { color: var(--sol-text); }
+.chat-round-button[data-variant="attach"]:hover { background: var(--sol-subtle-bg); }
 .chat-round-button[data-variant="mic"] { color: var(--sol-text); }
 .chat-round-button[data-variant="mic"]:hover { background: var(--sol-subtle-bg); }
 .chat-round-button[data-variant="finish"] { background: color-mix(in srgb, var(--sol-red) 14%, transparent); color: var(--sol-red); }
