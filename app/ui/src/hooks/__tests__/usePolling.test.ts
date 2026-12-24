@@ -8,19 +8,7 @@ vi.mock('../useSSE', () => ({
   useSSERefresh: (_channel: string, cb: () => void) => { sseCallback = cb },
 }))
 
-vi.mock('../../lib/apiError', () => ({
-  ApiError: class extends Error {
-    status: number
-    body: unknown
-    constructor(status: number, body: unknown) {
-      super(`ApiError ${status}`)
-      this.status = status
-      this.body = body
-    }
-  },
-}))
-
-const { useFileTree, usePolling, useProjects, useSessions } = await import('../useApi')
+const { useFileTree, useGitStatus, usePolling, useProjects, useSessions } = await import('../useApi')
 
 afterEach(() => {
   cleanup()
@@ -46,6 +34,21 @@ describe('usePolling', () => {
       await act(async () => { resolvers[n]([{ name: `answer-${n}` }]) })
       expect(result.current.data).toEqual([{ name: `answer-${n}` }])
     }
+  })
+
+  it('shows nothing of the old worktree after a switch', async () => {
+    const answers: Array<() => void> = []
+    vi.stubGlobal('fetch', vi.fn((url: string) => new Promise(resolve => {
+      answers.push(() => resolve({ ok: true, json: async () => ({ changes: [{ path: url, status: 'M' }], stale: false }) }))
+    })))
+    const { result, rerender } = renderHook(({ worktree }) => useGitStatus('p', worktree), { initialProps: { worktree: '/a' } })
+    await act(async () => { answers[0]() })
+    expect(result.current.data?.changes[0].path).toContain('%2Fa')
+    rerender({ worktree: '/b' })
+    expect(result.current).toMatchObject({ data: null, loading: true })
+    await act(async () => { answers[1]() })
+    expect(result.current.data?.changes[0].path).toContain('%2Fb')
+    expect(result.current.loading).toBe(false)
   })
 
   it('an answer with the same content keeps the data and does not render', async () => {

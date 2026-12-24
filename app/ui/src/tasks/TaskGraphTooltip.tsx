@@ -28,11 +28,10 @@ function MetaChip({ children, color, mono }: { children: React.ReactNode; color?
 
 // `containerRef` is the scroll container: its scroll offsets map graph coords to
 // the visible viewport, and its client size clamps the tooltip on screen. The
-// tooltip is cleared on scroll/zoom, so reading offsets in layout effect is exact.
-export function TaskGraphTooltip({ target, graph, scale, containerRef }: {
+// tooltip is cleared on scroll, so reading offsets in layout effect is exact.
+export function TaskGraphTooltip({ target, graph, containerRef }: {
   target: TooltipTarget
   graph: TaskGraphModel
-  scale: number
   containerRef: React.RefObject<HTMLDivElement | null>
 }) {
   const tooltipRef = useRef<HTMLDivElement>(null)
@@ -42,9 +41,9 @@ export function TaskGraphTooltip({ target, graph, scale, containerRef }: {
     const container = containerRef.current
     if (!el || !container) return
 
-    const screenX = target.graphX * scale - container.scrollLeft
-    const screenY = target.graphY * scale - container.scrollTop
-    const screenBottom = (target.graphY + target.graphH) * scale - container.scrollTop
+    const screenX = target.graphX - container.scrollLeft
+    const screenY = target.graphY - container.scrollTop
+    const screenBottom = target.graphY + target.graphH - container.scrollTop
     const flipped = screenY - 8 < 40
 
     const cw = container.clientWidth
@@ -66,7 +65,7 @@ export function TaskGraphTooltip({ target, graph, scale, containerRef }: {
 
     el.style.left = `${left}px`
     el.style.top = `${top}px`
-  }, [target, scale, containerRef])
+  }, [target, containerRef])
 
   const task = graph.tasks.get(target.id)
   if (!task) return null

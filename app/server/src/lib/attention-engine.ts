@@ -22,8 +22,7 @@
  *  Readers are injectable so unit tests drive the engine without fs.
  */
 
-import { appendEvent as defaultAppendEvent, readEvents as defaultReadEvents, type YacoEvent, type EventInput } from './eventsLog'
-import { broadcastAttention as defaultBroadcast } from './notify'
+import type { YacoEvent, EventInput } from './eventsLog'
 import {
   projectAttention,
   hiddenQuestions,
@@ -33,7 +32,9 @@ import {
   sessionGenerationId,
   taskGenerationId,
   type AttentionSnapshot,
+  type AttentionSubject,
   type AttentionType,
+  type EdgeMeta,
   type LiveSession,
   type LiveTask,
   type ProjectionInput,
@@ -65,7 +66,7 @@ export const OLD_EDGE_MS = 10 * 60_000
  *  not be dismissed). Used to prune the tombstone store to live `rawAct`. */
 const ACT_GENERATION_TYPES = new Set<AttentionType>(['session_blocked', 'session_crashed', 'task_blocked'])
 
-// ── Injectable dependencies (real ones default to fs/SSE) ───────────────────
+// ── Injectable dependencies (`attention-runtime` has the real ones) ─────────
 
 export interface AttentionEngineDeps {
   readSessions: () => Promise<LiveSession[]>
@@ -75,7 +76,7 @@ export interface AttentionEngineDeps {
   readWatermarks: () => Promise<Watermarks>
   /** Distinct project ids that may carry events (so boot scans the right logs). */
   listProjects: () => Promise<string[]>
-  readEvents: (projectId: string) => Promise<YacoEvent[]>
+  readEvents: (projectId: string) => Promise<readonly YacoEvent[]>
   appendEvent: (projectId: string, input: EventInput) => Promise<YacoEvent>
   /** Per-generation ACT dismiss tombstones (`ui-state/dismissed-act-generations.json`). */
   readDismissedActGen: () => Promise<Set<string>>
@@ -90,8 +91,9 @@ export interface AttentionEngineDeps {
 
 interface SessionCacheEntry {
   status: LiveSession['status']
+  isActive: boolean
   statusEnteredAt?: string
-  /** ms the session entered the FIRST active status (processing|blocked) of its
+  /** ms the session entered the FIRST active status (see `isActive`) of its
    *  current active span — carried across the span and into idle so the
    *  MIN_PROCESSING work-duration gate is fixed at idle entry. */
   activeSince?: number
@@ -106,14 +108,15 @@ function sKey(project: string, name: string): string {
   return `${project}::${name}`
 }
 
-function isActiveStatus(status: LiveSession['status']): boolean {
-  return status === 'processing' || status === 'blocked'
+/** In a turn. A block with the reason `trust`, or with none, is a startup screen. */
+function isActive({ status, blockReason }: LiveSession): boolean {
+  return status === 'processing' || (status === 'blocked' && blockReason !== undefined && blockReason !== 'trust')
 }
 
 /** ms a session's active span started, parsed from its `statusEnteredAt`. undefined
  *  for a non-active status or an unparseable timestamp. */
 function activeSinceFrom(s: LiveSession): number | undefined {
-  if (!isActiveStatus(s.status)) return undefined
+  if (!isActive(s)) return undefined
   const ms = Date.parse(s.workingSince ?? s.statusEnteredAt ?? '')
   return Number.isFinite(ms) ? ms : undefined
 }
@@ -126,6 +129,16 @@ function idleIsRealWork(s: LiveSession, activeSince: number | undefined): boolea
   if (activeSince === undefined) return false
   const idleAt = Date.parse(s.statusEnteredAt ?? '')
   return Number.isFinite(idleAt) && idleAt - activeSince >= MIN_PROCESSING_MS
+}
+
+/** The events of each known project, and of each project that a live subject names. */
+export async function collectEvents(
+  projects: string[],
+  { sessions, tasks }: Pick<ProjectionInput, 'sessions' | 'tasks'>,
+  read: AttentionEngineDeps['readEvents'],
+): Promise<YacoEvent[]> {
+  const ids = new Set([...projects, ...sessions.map((s) => s.project), ...tasks.map((t) => t.project)])
+  return (await Promise.all([...ids].map((id) => read(id)))).flat()
 }
 
 // ── Engine ───────────────────────────────────────────────────────────────────
@@ -148,20 +161,8 @@ export class AttentionEngine {
    *  against the fresh snapshot. */
   private wakeTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
-  constructor(deps: Partial<AttentionEngineDeps> = {}) {
-    this.deps = {
-      readSessions: deps.readSessions ?? (async () => []),
-      readTasks: deps.readTasks ?? (async () => []),
-      readPins: deps.readPins ?? (async () => ({})),
-      readWatermarks: deps.readWatermarks ?? (async () => ({ projectReadAt: {}, sessionReadAt: {} })),
-      listProjects: deps.listProjects ?? (async () => []),
-      readEvents: deps.readEvents ?? defaultReadEvents,
-      appendEvent: deps.appendEvent ?? defaultAppendEvent,
-      readDismissedActGen: deps.readDismissedActGen ?? (async () => new Set()),
-      removeDismissedActGen: deps.removeDismissedActGen ?? (async () => {}),
-      broadcast: deps.broadcast ?? defaultBroadcast,
-      now: deps.now ?? (() => Date.now()),
-    }
+  constructor(deps: AttentionEngineDeps) {
+    this.deps = deps
   }
 
   /** Start the engine: boot reconciliation + safety tick. */
@@ -177,25 +178,6 @@ export class AttentionEngine {
     this.wakeTimers.clear()
   }
 
-  /** Test-only: reset all in-memory state. */
-  __resetForTest(): void {
-    this.sessionCache.clear()
-    this.taskCache.clear()
-    this.knownGenerations.clear()
-    this.liveEdgeGenerations.clear()
-    this.booted = false
-    for (const t of this.wakeTimers.values()) clearTimeout(t)
-    this.wakeTimers.clear()
-  }
-
-  // Triggers (project-watcher / ui-state). All collapse into one recompute.
-  notifySessionChange(): void { void this.recompute() }
-  notifyTaskChange(): void { void this.recompute() }
-  notifyPinChange(): void { void this.recompute() }
-  /** Ack/clear advanced a watermark. Recompute + push so every client (incl. the
-   *  acting one) reflects the new read/clear state without a 60s tick (F2). */
-  notifyWatermarkChange(): void { void this.recompute() }
-
   // ── Boot reconciliation (R3) ───────────────────────────────────────────────
 
   /** Treat the current snapshot as truth for open ACT + current REVIEW; ensure
@@ -209,6 +191,7 @@ export class AttentionEngine {
     for (const s of snapshot.sessions) {
       this.sessionCache.set(sKey(s.project, s.name), {
         status: s.status,
+        isActive: isActive(s),
         statusEnteredAt: s.statusEnteredAt,
         activeSince: activeSinceFrom(s),
       })
@@ -263,8 +246,8 @@ export class AttentionEngine {
       this.deps.readWatermarks(),
       this.deps.readDismissedActGen(),
     ])
-    // nowMs flows to project()/__projectOnce()/boot via the returned input so the
-    // pure projector reads no wall clock (design §T2). Prune the tombstone store
+    // nowMs flows to project() and boot via the returned input so the
+    // pure projector reads no wall clock. Prune the tombstone store
     // to the conditions still live in rawAct each recompute (keeps it bounded).
     const input: ProjectionInput = { sessions, tasks, pins, watermarks, events: [], nowMs: this.deps.now() }
     const dismissedActGen = await this.pruneDismissedToLive(input, storedDismissed)
@@ -308,10 +291,10 @@ export class AttentionEngine {
 
       // Track the start of the active span: set on the first active observation,
       // preserved across processing↔blocked and into idle (so the work-duration
-      // gate is fixed at idle entry), cleared on starting/crashed.
+      // gate is fixed at idle entry), cleared on starting/crashed and at a startup screen.
       let activeSince = prev?.activeSince
-      if (isActiveStatus(s.status)) {
-        if (!prev || !isActiveStatus(prev.status)) activeSince = activeSinceFrom(s) ?? now
+      if (isActive(s)) {
+        if (!prev || !prev.isActive) activeSince = activeSinceFrom(s) ?? now
       } else if (s.status !== 'idle') {
         activeSince = undefined
       }
@@ -335,7 +318,7 @@ export class AttentionEngine {
       // Commit the cache LAST: an append above that throws leaves the prior
       // generation uncached, so the edge is retried on the next recompute rather
       // than swallowed (e.g. a crash whose event write failed).
-      this.sessionCache.set(key, { status: s.status, statusEnteredAt: s.statusEnteredAt, activeSince })
+      this.sessionCache.set(key, { status: s.status, isActive: isActive(s), statusEnteredAt: s.statusEnteredAt, activeSince })
     }
 
     // Prune sessions that disappeared (frees the cache + any wake timer).
@@ -365,8 +348,6 @@ export class AttentionEngine {
   private statusEntered(prev: SessionCacheEntry | undefined, s: LiveSession): boolean {
     return !prev || prev.status !== s.status || prev.statusEnteredAt !== s.statusEnteredAt
   }
-
-  // ── Blocked debounce ────────────────────────────────────────────────────────
 
   // ── Debounced session edge (blocked + idle) ─────────────────────────────────
 
@@ -470,25 +451,17 @@ export class AttentionEngine {
     projectId: string,
     type: AttentionType,
     generation: string,
-    subject: { kind: 'session'; project: string; sessionName: string } | { kind: 'task'; project: string; taskId: string; sessionNames: string[] },
-    meta: { exitCode?: number; blockReason?: string; agents?: string[]; owner?: 'OWNED' | 'DELEGATED'; notice?: string },
+    subject: AttentionSubject,
+    meta: EdgeMeta,
     tsMs: number,
   ): Promise<void> {
-    const payload: Record<string, unknown> = {}
-    if (subject.kind === 'session') payload.sessionName = subject.sessionName
-    else { payload.taskId = subject.taskId; payload.agents = subject.sessionNames }
-    if (meta.exitCode !== undefined) payload.exitCode = meta.exitCode
-    if (meta.blockReason !== undefined) payload.blockReason = meta.blockReason
-    if (meta.agents !== undefined) payload.agents = meta.agents
-    if (meta.owner !== undefined) payload.owner = meta.owner
-    if (meta.notice !== undefined) payload.notice = meta.notice
-
     await this.deps.appendEvent(projectId, {
       id: generation,
       ts: new Date(tsMs).toISOString(),
       kind: type,
-      ...(subject.kind === 'session' ? { sessionId: subject.sessionName } : { taskId: subject.taskId }),
-      payload,
+      ...(subject.kind === 'session'
+        ? { sessionId: subject.sessionName, payload: { sessionName: subject.sessionName, ...meta } }
+        : { taskId: subject.taskId, payload: { taskId: subject.taskId, agents: subject.sessionNames, ...meta } }),
     })
   }
 
@@ -502,16 +475,7 @@ export class AttentionEngine {
   /** Build the snapshot from the live inputs + the durable events of every
    *  project that has any live/known subject, set interrupt flags, and push. */
   private async project(snapshot: ProjectionInput): Promise<void> {
-    const projectIds = new Set<string>(await this.deps.listProjects())
-    for (const s of snapshot.sessions) projectIds.add(s.project)
-    for (const t of snapshot.tasks) projectIds.add(t.project)
-
-    const events: YacoEvent[] = []
-    for (const projectId of projectIds) {
-      const projEvents = await this.deps.readEvents(projectId)
-      for (const e of projEvents) events.push(e)
-    }
-
+    const events = await collectEvents(await this.deps.listProjects(), snapshot, this.deps.readEvents)
     const projected = projectAttention({ ...snapshot, events })
 
     // Interrupt = a genuinely new live edge observed THIS run (not boot-discovered, not
@@ -529,16 +493,5 @@ export class AttentionEngine {
     }
 
     this.deps.broadcast(projected)
-  }
-
-  /** Test-only: run boot then return the projected snapshot for assertions. */
-  async __projectOnce(): Promise<AttentionSnapshot> {
-    const snapshot = await this.readSnapshot()
-    const projectIds = new Set<string>(await this.deps.listProjects())
-    for (const s of snapshot.sessions) projectIds.add(s.project)
-    for (const t of snapshot.tasks) projectIds.add(t.project)
-    const events: YacoEvent[] = []
-    for (const projectId of projectIds) for (const e of await this.deps.readEvents(projectId)) events.push(e)
-    return projectAttention({ ...snapshot, events })
   }
 }

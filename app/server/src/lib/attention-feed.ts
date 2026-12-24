@@ -1,7 +1,6 @@
-/** One page of the attention feed: the full live snapshot (needsYou/ready/badges)
- *  plus a bounded, cursor-paged slice of Recent history. Both `GET /api/attention/feed`
- *  and the `attention` SSE push send this shape, so a push is exactly a first-page
- *  feed refresh and its size never grows with the history. */
+/** The attention feed: the live snapshot (needsYou/ready/badges) plus a bounded,
+ *  cursor-paged slice of Recent history. The `attention` SSE push and
+ *  `GET /api/attention/feed?limit=0` send the live part with no Recent rows. */
 
 import type { AttentionItem, AttentionSnapshot } from './attention-projection'
 
@@ -9,7 +8,11 @@ import type { AttentionItem, AttentionSnapshot } from './attention-projection'
 export const DEFAULT_FEED_LIMIT = 50
 export const MAX_FEED_LIMIT = 200
 
-export type FeedPage = AttentionSnapshot & { nextBefore: string | null }
+export type FeedPage = AttentionSnapshot & {
+  nextBefore: string | null
+  /** Tasks with a `task_done` on the first Recent page, for the "done" chip of the task graph. */
+  recentDone: { project: string; taskId: string }[]
+}
 
 /** Recent pages by a stable COMPOSITE cursor `(tsMs desc, generation desc)`, not
  *  timestamp alone — so rows that share a `tsMs` (rollup-stamped task transitions,
@@ -51,8 +54,10 @@ function isAfterCursor(r: AttentionItem, cur: FeedCursor): boolean {
  *  `nextBefore` is this page's oldest row, or null when the history is exhausted. */
 export function feedPage(snapshot: AttentionSnapshot, limit = DEFAULT_FEED_LIMIT, cursor: FeedCursor | null = null): FeedPage {
   const recent = [...snapshot.recent].sort(compareRows)
+  const recentDone = recent.slice(0, DEFAULT_FEED_LIMIT).flatMap(({ type, subject }) =>
+    type === 'task_done' && subject.kind === 'task' ? [{ project: subject.project, taskId: subject.taskId }] : [])
   const filtered = cursor ? recent.filter((r) => isAfterCursor(r, cursor)) : recent
   const page = filtered.slice(0, limit)
   const nextBefore = filtered.length > page.length && page.length > 0 ? encodeCursor(page[page.length - 1]) : null
-  return { ...snapshot, recent: page, nextBefore }
+  return { ...snapshot, recent: page, nextBefore, recentDone }
 }

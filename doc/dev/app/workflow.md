@@ -88,9 +88,9 @@ The installer resolves paths from its own location, builds and installs the
 `${YACO_HOME}/agent-wrapper.sh` and merges yaco-owned entries into
 `~/.claude/settings.json` + `~/.codex/hooks.json`), links global agent config
 to `agent-config/global`, and updates `${YACO_HOME:-~/.yaco}/projects.json`.
-The app server also prefers the installed binary
-`${YACO_BIN_DIR:-$HOME/.local/bin}/yaco` for all agent/task CLI calls, even
-when started by npm scripts, so live Claude/Codex behavior only changes after
+The app server also uses the installed binary, the first `yaco` on `PATH` that is
+not a workspace shim, for all agent/task CLI calls, even when started by npm
+scripts, so live Claude/Codex behavior only changes after
 `tools/install.sh` rebuilds that binary and the service is restarted.
 
 > ⚠️ Foreground `npm run dev:server` uses `tsx watch`, which only reliably reloads on changes to the entry file (`app/server/src/index.ts`). On older Linux kernels it sometimes misses changes to imported modules — symptom is "I edited a server file, behavior unchanged". When in doubt, restart the foreground command.
@@ -335,22 +335,23 @@ The pair is selected by `<picture><source media="(prefers-color-scheme: dark)">`
 
 ```bash
 cd app/server && npm test                                # Server unit tests (vitest)
+cd app/server && npm run typecheck                       # tsc; vitest strips types, it does not check them
 cd app/server && npm run test:integration                # Pack + clean-prefix install + HTTP (slow)
 cd app/ui && npx playwright test                         # Full E2E suite (isolated, static build)
 cd app/ui && npx playwright test tests/e2e/foo.spec.ts   # Single spec
 cd app/ui && npm run lint                                # ESLint
 ```
 
-**In a worktree, build the CLI before `npm test`.** A few server tests spawn a plain
-`node --import tsx` child, which resolves `yaco-cli/*` to `cli/dist/` rather than the
-source — unbuilt, that is `ERR_MODULE_NOT_FOUND`. `scripts/verify.sh` orders `cli build`
-ahead of `server test`; a bare `npm test` here does not.
+**A worktree needs no build for `npm test` or for E2E.** The server runs from source
+under `--conditions=development`, so `yaco-cli/*` and `yaco-codex-transcribe` resolve to
+their source, and the E2E command builds the CLI bundle itself. Only
+`tasks-read-starvation.test.ts` skips itself without `cli/dist/yaco.mjs`.
 -> See: [dev/README.md](../README.md#worktrees-share-the-dependencies-never-the-workspace-links)
 for why a worktree resolves its workspace packages to its own checkout at all.
 
 E2E env knobs: `E2E_WORKERS=N` tunes parallelism (default 6; lower on a busy box);
-`E2E_SKIP_BUILD=1` reuses the existing `dist-e2e` instead of rebuilding (fast
-iteration); `E2E_REUSE=1` runs against the **live dev server** (`5173/3001`, real
+`E2E_SKIP_BUILD=1` reuses the existing `dist-e2e` and `cli/dist/yaco.mjs` instead of
+rebuilding (fast iteration); `E2E_REUSE=1` runs against the **live dev server** (`5173/3001`, real
 `~/.yaco`) for interactive debugging.
 
 ### E2E isolation (hermetic, static build)
@@ -377,6 +378,10 @@ holds for the **main checkout too**, not just worktrees.
   `<yacoHome>-tmux` and removes `TMUX`, for the specs and the server. The suite
   creates and kills many sessions; on the default server a tmux crash would end
   every session of the user. The teardown kills this server by its socket path.
+  `preclean.mjs` starts it with the environment of the app server, because a session
+  inherits `HOME` and the provider homes from the tmux server; `globalSetup` refuses to
+  run without that. `PATH` comes from the process that makes the session, so only the
+  sessions that the app starts find the provider stubs.
 - **Self-provisioned fixtures.** `tests/e2e/helpers/workspace.ts`:
   `provisionWorkspace(page, request, { files?, tasks? })` (`tasks` is written to
   `.yaco/plan/tasks/tasks.json`) / `createFixtureProject`
@@ -410,7 +415,7 @@ Devs interact with three surfaces, all spec'd under [doc/main/app/ui/](../../mai
 
 - **Commands** (`workspace/context.ts` → `WorkspaceCommands`): target-resolving
   (`openFile`, `openDiff`, …, routed to the active group) and group ops
-  (`splitGroup`, `closeGroup`, `reorderGroupTab`, `splitEditor`/`splitTerminal`,
+  (`splitGroup`, `closeGroup`, `moveTab`,
   `closePane`, `focusPane`, `clickSession`, `openBeside`).
 - **Keyboard** (`workspace/useWorkspaceKeyboard.ts`): `Cmd+\` split the active group,
   `Cmd+K Cmd+\` orthogonal, `Cmd+Enter` open-to-side, `Cmd+W` closes the focused tab

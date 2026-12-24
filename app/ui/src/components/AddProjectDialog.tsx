@@ -2,10 +2,11 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { X, GitBranch } from 'lucide-react'
 import { browseDirs, addProject } from '../hooks/useApi'
 import { DialogShell } from './DialogShell'
+import { errorText } from '../lib/apiError'
 import type { BrowseEntry } from '../hooks/useApi'
 
 const STORAGE_KEY = 'yaco-last-browse-dir'
-const DEFAULT_PREFIX = '~/workspace/'
+const DEFAULT_PREFIX = '~/'
 
 function getInitialPath(): string {
   try {
@@ -20,6 +21,12 @@ function saveLastDir(path: string) {
   if (lastSlash > 0) {
     localStorage.setItem(STORAGE_KEY, path.slice(0, lastSlash + 1))
   }
+}
+
+/** The project name for a folder: `my app` is `my-app`. Letters that are not ASCII stay, and
+ *  the server says what is wrong: without them, two folders can get one name. */
+function projectName(folder: string): string {
+  return folder.replace(/[^\w.\-\u0080-\uffff]+/g, '-')
 }
 
 export function AddProjectDialog({
@@ -101,43 +108,16 @@ export function AddProjectDialog({
   const handleSubmit = async () => {
     const trimmed = path.replace(/\/+$/, '')
     if (!trimmed) return
-    const name = trimmed.split('/').pop() || ''
-    if (!name) return
-
-    // Resolve ~ via browse endpoint to get the absolute path
-    let resolved = trimmed
-    if (resolved.startsWith('~')) {
-      try {
-        const parent = resolved.slice(0, resolved.lastIndexOf('/') + 1) || '~/'
-        const result = await browseDirs(parent)
-        const match = result.find(e => e.name === name)
-        if (match) {
-          resolved = match.path
-        } else {
-          setError('Directory not found')
-          return
-        }
-      } catch {
-        setError('Cannot resolve path')
-        return
-      }
-    }
+    const name = projectName(trimmed.split('/').pop()!)
 
     setSubmitting(true)
     setError(null)
     try {
-      await addProject(name, resolved)
+      await addProject(name, trimmed)
       saveLastDir(path)
       onAdded(name)
     } catch (err) {
-      const msg = String(err)
-      if (msg.includes('409')) {
-        setError(`'${name}' is already registered`)
-      } else if (msg.includes('400')) {
-        setError('Invalid path')
-      } else {
-        setError(`Failed: ${msg}`)
-      }
+      setError(errorText(err))
     } finally {
       setSubmitting(false)
     }

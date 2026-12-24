@@ -10,13 +10,14 @@ import {
   startOscColorQueryResponder,
 } from "../../lib/core/agent/tmux.ts";
 import { getProvider } from "../../lib/core/agent/providers/index.ts";
-import { stripNameFlag } from "../../lib/core/agent/providers/args.ts";
+import { extractResume, stripNameFlag, stripResume } from "../../lib/core/agent/providers/args.ts";
 import { isIdle } from "../../lib/core/agent/providers/idle.ts";
 import { isInputEmpty } from "../../lib/core/agent/providers/input-box.ts";
 import type { StartupInterstitial, TuiProvider } from "../../lib/core/agent/providers/types.ts";
 import {
   buildDefaultSessionName,
   extractName,
+  isResolvedSessionId,
   isValidSessionHandle,
   resolveName,
   setStatus,
@@ -54,13 +55,6 @@ const STABLE_IDLE_MS = 1000;
 const PROMPT_IDLE_MS = 10_000;
 const SID_POLL_TIMEOUT_MS = 3000;
 const SID_POLL_MS = 200;
-
-function findPatternMatch(pattern: RegExp, output: string): RegExpExecArray | null {
-  pattern.lastIndex = 0;
-  const match = pattern.exec(output);
-  pattern.lastIndex = 0;
-  return match;
-}
 
 function interstitialKey(interstitial: StartupInterstitial, index: number): string {
   return `${index}:${interstitial.pattern.source}:${interstitial.pattern.flags}`;
@@ -116,10 +110,10 @@ export function handleStartupInterstitial(
     const key = interstitialKey(interstitial, i);
     const answeredAt = handled.get(key);
     if (answeredAt !== undefined && Date.now() - answeredAt < (interstitial.retryMs ?? Infinity)) continue;
-    const match = findPatternMatch(interstitial.pattern, output);
+    const match = interstitial.pattern.exec(output);
     if (!match) continue;
     const afterMatch = output.slice(match.index + match[0].length);
-    if (interstitial.skipWhenPattern && findPatternMatch(interstitial.skipWhenPattern, afterMatch)) continue;
+    if (interstitial.skipWhenPattern && interstitial.skipWhenPattern.test(afterMatch)) continue;
 
     // Fail-closed trust gate: a genuinely-current guarded dialog YACO cannot
     // vouch for must not be auto-dismissed. Mark handled (don't re-write every
@@ -227,21 +221,19 @@ function waitForSessionId(
   prov: TuiProvider,
   sessionCreatedMs?: number,
   sessionPath?: string,
-  timeoutMs: number = SID_POLL_TIMEOUT_MS,
 ): string {
   const start = Date.now();
-  const pending = prov.sessionId.pendingValue;
-  while (Date.now() - start < timeoutMs) {
+  while (Date.now() - start < SID_POLL_TIMEOUT_MS) {
     // Check state file (hook may have written sessionId)
     const state = readState(handle);
-    if (state?.sessionId && state.sessionId !== pending) return state.sessionId;
+    if (state && isResolvedSessionId(state.sessionId)) return state.sessionId;
     // Try provider storage correlation (adapter-owned scan/DB lookup)
     const resolved = prov.sessionId.resolve({ pid, sessionCreatedMs, sessionPath });
     if (resolved) return resolved.sessionId;
     if (checkSessionAlive(handle) === false) break;
     sleepSync(SID_POLL_MS);
   }
-  return pending;
+  return PENDING_SESSION_ID;
 }
 
 /** Derive session lineage from the environment at start, before writing state.
@@ -278,11 +270,10 @@ export function deriveSessionLineage(
 export function resolveStartHandle(
   provider: string,
   args: string[],
-  name: string | undefined,
   existingHandles: readonly string[],
   hasLiveSession: (handle: string) => boolean,
 ): string {
-  const requestedName = name ?? extractName(args);
+  const requestedName = extractName(args);
   if (!requestedName) {
     return buildDefaultSessionName(provider);
   }
@@ -293,40 +284,6 @@ export function resolveStartHandle(
     (handle) => hasLiveSession(handle) || existingHandles.includes(handle),
   );
 }
-
-/** Extract resume ID from passthrough args — supports both flag and positional forms:
- *  --resume <id>, --resume=<id>, or `resume <id>` as leading positional subcommand. */
-export function extractResume(args: string[]): string | undefined {
-  // Flag form: --resume <id> or --resume=<id>
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    if (arg === "--resume" && i + 1 < args.length) return args[i + 1];
-    if (arg.startsWith("--resume=")) return arg.slice("--resume=".length);
-  }
-  // Positional form: args[0] === "resume" and args[1] is the id
-  if (args.length >= 2 && args[0] === "resume" && !args[1]!.startsWith("-")) {
-    return args[1];
-  }
-  return undefined;
-}
-
-/** Remove resume flag+value or positional `resume <id>` from args */
-export function stripResume(args: string[]): string[] {
-  const result: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    // Flag form
-    if (arg === "--resume") { i++; continue; }
-    if (arg.startsWith("--resume=")) continue;
-    result.push(arg);
-  }
-  // Positional form: if result starts with "resume <id>", strip them
-  if (result.length >= 2 && result[0] === "resume" && !result[1]!.startsWith("-")) {
-    return result.slice(2);
-  }
-  return result;
-}
-
 
 /** An argument that is neither a flag nor the value of one. */
 export function hasPrompt(args: readonly string[], valueFlags: readonly string[]): boolean {
@@ -402,7 +359,6 @@ interface StartRequest {
   args: string[];
   /** `args` with the resume form of the provider. */
   effectiveArgs: string[];
-  name?: string;
   requestedHandle?: string;
   resumeId?: string;
   cwd: string;
@@ -422,14 +378,14 @@ function withStartLock<T>(handle: string, fn: () => T): T {
  *  exists the state looks like one of a dead session, so both come under the send lock of
  *  the chosen name. */
 function reserveSession(request: StartRequest): StartedSession {
-  const { prov, args, name, requestedHandle } = request;
+  const { prov, args, requestedHandle } = request;
   // G11: Targeted dead-handle reclaim — if the requested handle has a stale state
   // file for a dead session, free it so name resolution doesn't think it's taken.
   // A `crashed` tombstone is preserved (see reclaimRequestedHandleIfDead).
   if (requestedHandle) withStartLock(requestedHandle, () => reclaimRequestedHandleIfDead(requestedHandle));
   ensureHooks(prov.id);
   while (true) {
-    const handle = resolveStartHandle(prov.id, args, name, listStateHandles(), hasSession);
+    const handle = resolveStartHandle(prov.id, args, listStateHandles(), hasSession);
     const started = withStartLock(handle, () => (readState(handle) ? null : createReserved(handle, request)));
     if (started) return started; // Else another start took the name during the wait.
   }
@@ -471,12 +427,7 @@ function createReserved(handle: string, { prov, effectiveArgs, resumeId, cwd }: 
   return { state, postStartInputs };
 }
 
-export function start(provider: string, passthroughArgs: string[] | string, name?: string): SessionState {
-  // Support legacy string prompt for backward compat
-  const args: string[] = typeof passthroughArgs === "string"
-    ? (passthroughArgs ? [passthroughArgs] : [])
-    : passthroughArgs;
-
+export function start(provider: string, args: string[]): SessionState {
   const prov = getProvider(provider);
   requireProviderExecutable(prov);
   const cwd = process.cwd();
@@ -488,8 +439,8 @@ export function start(provider: string, passthroughArgs: string[] | string, name
   // flag; Codex: resume subcommand). Adapters own the rewrite.
   const effectiveArgs = prov.command.normalizeResumeArgs(args);
 
-  const requestedHandle = name ?? extractName(args);
-  const { state, postStartInputs } = reserveSession({ prov, args, effectiveArgs, name, requestedHandle, resumeId, cwd });
+  const requestedHandle = extractName(args);
+  const { state, postStartInputs } = reserveSession({ prov, args, effectiveArgs, requestedHandle, resumeId, cwd });
   const { handle: resolvedName, createdAt } = state;
 
   // Provider-runtime terminal compatibility: detached-tmux OSC 10/11 color-query
@@ -520,18 +471,9 @@ export function start(provider: string, passthroughArgs: string[] | string, name
   if (!resumeId) {
     if (prov.sessionId.startResolution === "state-file-only") {
       // Trust hook-written state; provider storage is not scanned at start.
-      sessionId = readState(resolvedName)?.sessionId || prov.sessionId.pendingValue;
+      sessionId = readState(resolvedName)?.sessionId || PENDING_SESSION_ID;
     } else {
-      const resolvedPid = pid ?? 0;
-      const sessionCreatedMs = new Date(state.createdAt).getTime();
-      sessionId = waitForSessionId(
-        resolvedName,
-        resolvedPid,
-        prov,
-        sessionCreatedMs,
-        cwd,
-        SID_POLL_TIMEOUT_MS,
-      );
+      sessionId = waitForSessionId(resolvedName, pid ?? 0, prov, new Date(createdAt).getTime(), cwd);
     }
   }
 

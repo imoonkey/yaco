@@ -42,7 +42,8 @@ and `yaco task set … done` get this too.
   operating system, the versions of Node, npm, git and tmux, and the paths of these tools and of
   `claude` and `codex`.
 - A changed file, an untracked file that is not ignored, a file that git skips
-  (sparse checkout), or a part of the key that is not known turns the record off:
+  (sparse checkout), an ignored file in a source folder (`src`, `test`, `tests`,
+  `scripts`, `tools`, `agent-config`), or a part of the key that is not known turns the record off:
   such a run reads none and writes none. A run writes none when the content is
   different at its end, or when it is red. A red run also removes an old record.
 - `VERIFY_FORCE=1 bash scripts/verify.sh` runs all steps. It works through
@@ -54,7 +55,7 @@ A record does not prove what is not in the key:
 
 - `tasks-read-starvation` measures time and reads the real plan data, which is not
   in the tree. Force a run to measure it again.
-- Other environment variables, ignored files such as `.env`, a hand edit inside an
+- Other environment variables, ignored files outside the source folders such as `.env`, a hand edit inside an
   installed package (its own `node_modules` too), and a file that changes and changes back
   during the run.
 - A skipped run does not build: `cli/dist` can be old or missing in this worktree.
@@ -119,12 +120,11 @@ Whole-worktree cleanup unlinks that link safely. Never append `.yaco/plan` and a
 trailing slash to a recursive remove command: that spelling follows the link
 into the shared task graph. Use `yaco worktree cleanup <slug>`.
 
-**Build the CLI before running `app/server` tests in a fresh worktree.** A few of
-them spawn a plain `node --import tsx` child, which resolves `yaco-cli/*` to
-`cli/dist/` rather than the source — unbuilt, that is now an honest
-`ERR_MODULE_NOT_FOUND` instead of a silent load of main's build. `scripts/verify.sh`
-already orders `cli build` ahead of `server test`; a bare `npm test` in `app/server`
-does not.
+**A fresh worktree needs no build for the `app/server` tests or for E2E.** Both resolve
+`yaco-cli/*` and `yaco-codex-transcribe` to their source: vitest by itself, a started
+server through `--conditions=development`. Without that condition plain Node takes
+`dist/`. `tasks-read-starvation.test.ts` skips itself, with a message, until
+`npm run build:bundle` ran in `cli/`; `scripts/verify.sh` builds the CLI first.
 
 ## Continuous integration
 
@@ -137,6 +137,7 @@ and on every pull request. One `ubuntu-latest` job, Linux only:
 | cli build | `cd cli && npm run build` |
 | cli tests | `cd cli && npm run test` |
 | cli pack smoke | `cd cli && npm run test:pack` |
+| app/server typecheck | `cd app/server && npm run typecheck` |
 | app/server tests | `cd app/server && npm test` |
 | app/ui typecheck | `cd app/ui && npx tsc -b` |
 | app/ui lint | `cd app/ui && npm run lint` |

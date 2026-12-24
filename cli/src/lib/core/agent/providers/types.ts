@@ -9,12 +9,9 @@
  *  Optional capabilities may be omitted: a provider can start as a usable
  *  tmux-backed TUI and gain richer reconstruction later. */
 
+import type { MatchMode } from "../../project/match.ts";
 import type { BlockReason, SessionState, SpawnedBy } from "../model.ts";
 import type { SessionIdResult } from "../session-id.ts";
-
-/** Provider hook event name (e.g. "SessionStart"). Open-ended so future
- *  providers can declare events YACO does not model centrally. */
-export type ProviderHookEvent = string;
 
 /** Inputs available when normalizing start args or computing post-start inputs. */
 export interface StartContext {
@@ -48,8 +45,6 @@ export interface StartupInterstitial {
 }
 
 export interface ProviderCommand {
-  /** Flags that, when already present, suppress YACO's default permission flag. */
-  permissionFlags: readonly string[];
   /** Flags whose next argument is their value, for a provider with post-start inputs. */
   valueFlags?: readonly string[];
   /** Assemble the shell command string from already-normalized args. */
@@ -69,26 +64,27 @@ export interface ProviderCommand {
 export interface ProviderDetection {
   /** Patterns whose presence in the trailing pane means the TUI is idle. */
   idlePatterns: readonly RegExp[];
-  /** Patterns whose presence means the agent is actively processing. */
-  busyPatterns?: readonly RegExp[];
 }
 
+/** Whether the hooks of yaco can fire. `broken`: the config is unreadable, or it
+ *  names an executable that is not there. */
+export type HookState =
+  | { kind: "installed" }
+  | { kind: "missing" }
+  | { kind: "broken"; reason: string };
+
 export interface ProviderHooks {
-  /** Hook events this adapter installs into the provider config. */
-  events: readonly ProviderHookEvent[];
-  /** Install/merge YACO hooks into the provider config. */
-  install(): void;
+  /** Install/merge YACO hooks into the provider config. False when that file is
+   *  not a valid config; it is then left alone. */
+  install(): boolean;
   /** Absolute path of the provider hook config file. */
   configPath(): string;
-  /** True when a YACO-owned hook entry is already present. */
-  hasInstalledHook(): boolean;
+  state(): HookState;
 }
 
 /** CLI provider-runtime terminal compatibility — behavior that must work with
  *  no browser attached (headless PTY). Distinct from app/ui presentation. */
 export interface ProviderTerminal {
-  /** Environment the provider needs at launch (e.g. COLORTERM). */
-  launchEnv?: Record<string, string>;
   /** Reply to detached-tmux OSC 10/11 color queries during startup. */
   respondToColorQuery?: boolean;
 }
@@ -105,8 +101,6 @@ export interface SessionIdContext {
 }
 
 export interface ProviderSessionId {
-  /** Sentinel used until the real session id resolves. */
-  pendingValue: string;
   /** Env vars that carry this provider's session id inside the TUI. */
   envKeys: readonly string[];
   startResolution: StartResolution;
@@ -266,9 +260,6 @@ export interface ProviderMessages {
   parseLine(line: string): ParsedMessage | null;
 }
 
-/** How a project-move path comparison is performed. */
-export type MatchMode = "exact" | "prefix";
-
 export interface ProjectMoveInputs {
   oldPath: string;
   newPath: string;
@@ -321,5 +312,3 @@ export interface TuiProvider {
   output?: ProviderOutput;
   projectMove?: ProviderProjectMove;
 }
-
-export type { SessionIdResult } from "../session-id.ts";

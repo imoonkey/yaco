@@ -52,7 +52,7 @@ A new worktree gets two things:
   `["node_modules"]`, to serialize against its peers; never copy a `.venv` instead, it is not
   relocatable. In a workspaces monorepo, a `node_modules` linked whole resolves workspace imports to
   the **main checkout's branch, with green tests**: check with the toolchain's resolver. The hook runs
-  from the main checkout's copy and not on reuse; to repair a worktree, run it from the worktree
+  from the main checkout's copy, and on reuse only until it succeeded one time; to repair a worktree, run it from the worktree
   root with that path as `$1`.
 
 ## Merge up

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { fileTransition } from '../fileStateMachine'
+import { fileTransition, reconcileFile } from '../fileStateMachine'
 import { defaultFileState } from '../workspaceTypes'
 import type { FileState } from '../workspaceTypes'
 
@@ -171,5 +171,19 @@ describe('fileStateMachine — LOAD_ERROR surfaces a failed fetch', () => {
     const failed = fileTransition(synced('shown', 100), { type: 'LOAD_ERROR', status: 0, message: 'oops' })
     const recovered = fileTransition(failed, { type: 'SERVER_SYNC', content: 'shown', revision: 100 })
     expect(recovered.loadError).toBeNull()       // no-op resync still clears the stale error
+  })
+})
+
+describe('a file that is not UTF-8', () => {
+  it('is read-only until the disk has UTF-8 text again', () => {
+    const read = (state: FileState | undefined, content: string, revision: number, readOnly?: boolean) =>
+      reconcileFile(state, { content, revision, readOnly })
+    const opened = read(undefined, 'caf\ufffd', 1, true)
+    expect(opened.readOnly).toBe(true)
+    expect(read(opened, 'caf\ufffd', 1, true)).toBe(opened)
+    expect(read(opened, 'caf\ufffd', 1).readOnly).toBe(false)
+    expect(read({ ...opened, draft: 'x', status: 'dirty' }, 'plain', 2).readOnly).toBe(false)
+    expect(fileTransition({ ...opened, draft: 'x' }, { type: 'SERVER_MISSING' }).readOnly).toBe(false)
+    expect(fileTransition(opened, { type: 'SAVE_SUCCESS', content: 'x', revision: 2 }).readOnly).toBe(false)
   })
 })

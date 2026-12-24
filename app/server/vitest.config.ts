@@ -1,6 +1,9 @@
 import { configDefaults, defineConfig } from 'vitest/config'
 
-/** Two projects, one directory apart: everything under `test/integration/`
+/** Files that compare times: other test files beside them change the result. */
+const TIMING = ['src/routes/__tests__/tasks-read-starvation.test.ts']
+
+/** `unit` and `integration` are one directory apart: everything under `test/integration/`
  *  needs the packages actually built, packed and installed, everything else
  *  runs against the source tree. Same split `cli/vitest.config.ts` draws, for
  *  the same reason — one suite is seconds of assertions, the other is minutes
@@ -13,11 +16,19 @@ export default defineConfig({
       {
         test: {
           name: 'unit',
-          setupFiles: ['../../cli/test/hermetic-env.setup.ts'],
+          setupFiles: ['../../cli/test/hermetic-env.setup.ts', '../../cli/test/real-home-guard.setup.ts'],
           // Tests sit beside their subject in `src/**/__tests__/` and, for a
           // few older ones, in `test/`.
           include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
-          exclude: [...configDefaults.exclude, 'test/integration/**'],
+          exclude: [...configDefaults.exclude, 'test/integration/**', ...TIMING],
+        },
+      },
+      {
+        test: {
+          name: 'timing',
+          setupFiles: ['../../cli/test/hermetic-env.setup.ts', '../../cli/test/real-home-guard.setup.ts'],
+          include: TIMING,
+          sequence: { groupOrder: 1 }, // After all files of `unit`.
         },
       },
       {

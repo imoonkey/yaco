@@ -147,7 +147,7 @@ describe('useFileState active-worktree projection', () => {
 
     // The stale primary SSE refetch resolves LAST. Its AbortController was never
     // aborted by the switch, so ONLY the captured worktree-key check can drop it.
-    await act(async () => { staleSseRefetch.resolve({ content: 'STALE-primary', revision: 2 }) })
+    await act(async () => { staleSseRefetch.resolve({ content: 'STALE-primary', revision: 12 }) })
     expect(result.current.files['a.ts'].serverContent).toBe('B-bytes')
   })
 
@@ -157,6 +157,24 @@ describe('useFileState active-worktree projection', () => {
   // the user switches worktrees before the disk read resolves. It rides a mount-lifetime
   // controller, not the per-worktree epoch — the switch neither aborts it nor fails a
   // captured-key guard.
+  it('retargets and removes drafts only in the worktree of the rename or the delete', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+    const openTabsRef = { current: [] as string[] }
+    const { result, rerender } = renderHook(
+      ({ wt }: { wt: string | null }) => useFileState('proj', PROJECT_PATH, wt, NO_DRAFTS, [], openTabsRef),
+      { initialProps: { wt: null as string | null } },
+    )
+    act(() => { result.current.updateDraft('a.ts', 'primary'); result.current.updateDraft('c.ts', 'primary c') })
+    rerender({ wt: '/wt/B' })
+    act(() => { result.current.updateDraft('a.ts', 'other'); result.current.updateDraft('c.ts', 'other c') })
+
+    act(() => { result.current.retargetFile('a.ts', 'b.ts', null); result.current.removeFilesUnder('c.ts', null) })
+    expect(Object.keys(result.current.files).sort()).toEqual(['a.ts', 'c.ts'])
+    rerender({ wt: null })
+    expect(Object.keys(result.current.files)).toEqual(['b.ts'])
+    expect(result.current.files['b.ts'].draft).toBe('primary')
+  })
+
   it('lands acceptDisk in the captured worktree bucket even after a switch (#3a)', async () => {
     type Pending = { url: string; resolve: (data: unknown) => void }
     const pending: Pending[] = []
@@ -391,5 +409,136 @@ describe('useFileState refused save', () => {
     await act(async () => { await result.current[action]('a.txt', 'edit') })
     expect(toastError).toHaveBeenLastCalledWith('Failed to save a.txt: the file is not UTF-8 text', { id: 'save:a.txt' })
     expect(result.current.files['a.txt'].draft).toBe('edit')
+  })
+})
+
+describe('useFileState saves of one file', () => {
+  it('sends the next save only after the answer of the one before, with its revision', async () => {
+    const { result } = mount([])
+    const sent: { body: { content: string; baseRevision?: number }; answer: (revision: number) => void }[] = []
+    vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise<Response>(resolve => {
+      sent.push({ body: JSON.parse(String(init.body)), answer: revision => resolve(Response.json({ revision })) })
+    })))
+    const saves: Promise<unknown>[] = []
+    for (const content of ['one', 'two', 'three']) {
+      act(() => { result.current.updateDraft('a.txt', content) })
+      act(() => { saves.push(result.current.save('a.txt', content)) })
+    }
+    for (const revision of [1, 2, 3]) {
+      expect(sent).toHaveLength(revision)
+      await act(async () => { sent[revision - 1].answer(revision) })
+    }
+    await act(async () => { await Promise.all(saves) })
+    expect(sent.map(s => s.body)).toEqual([{ content: 'one' }, { content: 'two', baseRevision: 1 }, { content: 'three', baseRevision: 2 }])
+    expect(result.current.files['a.txt']).toMatchObject({ status: 'clean', serverContent: 'three', baseRevision: 3 })
+  })
+
+  it('a waiting save keeps the revision of its key press when the one before fails', async () => {
+    const answers: ((res: Response) => void)[] = []
+    const sent: { baseRevision?: number }[] = []
+    let disk = { content: 'base', revision: 1 }
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return Promise.resolve(Response.json(disk))
+      sent.push(JSON.parse(String(init.body)))
+      return new Promise<Response>(resolve => { answers.push(resolve) })
+    }))
+    const { result } = mount(['a.ts'])
+    await waitFor(() => expect(result.current.files['a.ts']?.baseRevision).toBe(1))
+    const saves: Promise<unknown>[] = []
+    for (let i = 0; i < 2; i++) act(() => { saves.push(result.current.save('a.ts', 'base')) })
+    disk = { content: 'agent', revision: 2 }
+    act(() => { sseCallback?.() })
+    await waitFor(() => expect(result.current.files['a.ts'].baseRevision).toBe(2))
+    await act(async () => { answers[0](new Response(null, { status: 409 })) })
+    await act(async () => { answers[1](new Response(null, { status: 409 })); await Promise.all(saves) })
+    expect(sent.map(s => s.baseRevision)).toEqual([1, 1])
+  })
+
+  it.each(['save', 'forceSave'] as const)('a failed %s passes on the revision of the save before it', async (second) => {
+    const { result } = mount([])
+    const sent: { baseRevision?: number }[] = []
+    const answers = [Response.json({ revision: 1 }), new Response(null, { status: 500 }), Response.json({ revision: 2 })]
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)))
+      return answers[sent.length - 1]
+    }))
+    act(() => { result.current.updateDraft('a.txt', 'text') })
+    await act(async () => {
+      await Promise.all([result.current.save('a.txt', 'one'), result.current[second]('a.txt', 'two'), result.current.save('a.txt', 'three')])
+    })
+    expect(sent.map(s => s.baseRevision)).toEqual([undefined, second === 'save' ? 1 : undefined, 1])
+  })
+})
+
+describe('refetch of open files', () => {
+  const setup = async () => {
+    const pending: Array<(content: string, revision: number) => void> = []
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(res => {
+      pending.push((content, revision) => res({ ok: true, status: 200, json: () => Promise.resolve({ content, revision }) }))
+    })))
+    const { result } = mount(['a.ts'])
+    await act(async () => { pending.shift()!('zero', 1) })
+    return { result, pending, content: () => result.current.files['a.ts'].serverContent }
+  }
+
+  it('signals during a slow read do not stop its answer, and share one more read', async () => {
+    const { pending, content } = await setup()
+    act(() => { for (let i = 0; i < 5; i++) sseCallback!() })
+    expect(pending).toHaveLength(1)
+    await act(async () => { pending.shift()!('one', 2) })
+    expect(content()).toBe('one')
+    expect(pending).toHaveLength(1)
+    await act(async () => { pending.shift()!('two', 3) })
+    expect(content()).toBe('two')
+    expect(pending).toHaveLength(0)
+  })
+
+  it('an answer from before a save makes no conflict with the draft after it', async () => {
+    const { result, pending, content } = await setup()
+    act(() => { sseCallback!() })
+    const read = pending.shift()!
+    act(() => { result.current.updateDraft('a.ts', 'mine') })
+    act(() => { void result.current.save('a.ts', 'mine') })
+    await waitFor(() => expect(pending).toHaveLength(1))
+    await act(async () => { pending.shift()!('', 5) })
+    act(() => { result.current.updateDraft('a.ts', 'mine and more') })
+    await act(async () => { read('zero', 1) })
+    expect(result.current.files['a.ts'].status).toBe('dirty')
+    expect(content()).toBe('mine')
+  })
+
+  it('reads nothing in a hidden document', async () => {
+    const { pending } = await setup()
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    act(() => { sseCallback!() })
+    expect(pending).toHaveLength(0)
+    hidden.mockRestore()
+  })
+
+  it('a read that hangs does not hold the other files', async () => {
+    const pending: Array<{ url: string; answer: (content: string, revision: number) => Promise<void> }> = []
+    vi.stubGlobal('fetch', vi.fn((url: string) => new Promise(res => {
+      pending.push({ url, answer: (content, revision) => act(async () => { res({ ok: true, status: 200, json: () => Promise.resolve({ content, revision }) }) }) })
+    })))
+    const answer = (path: string, content: string, revision: number) =>
+      pending.splice(pending.findIndex(p => p.url.includes(path)), 1)[0].answer(content, revision)
+    const { result } = mount(['slow.ts', 'a.ts'])
+    await answer('slow.ts', 'v1', 1)
+    await answer('a.ts', 'v1', 1)
+    act(() => { sseCallback!() })
+    await answer('a.ts', 'v2', 2)
+    act(() => { sseCallback!() })
+    await answer('a.ts', 'v3', 3)
+    expect(result.current.files['a.ts'].serverContent).toBe('v3')
+    expect(pending.map(p => p.url)).toEqual([expect.stringContaining('slow.ts')])
+  })
+
+  it('reads the open files each minute without a signal', async () => {
+    vi.useFakeTimers()
+    try {
+      const { pending } = await setup()
+      act(() => { vi.advanceTimersByTime(60_000) })
+      expect(pending).toHaveLength(1)
+    } finally { vi.useRealTimers() }
   })
 })

@@ -20,16 +20,20 @@ Request/response contracts and refresh semantics for the workflow API.
 
 The server pushes these event types on the `/api/notifications/stream` SSE connection:
 
-### `notification` event
+### `attention` event
 
-Fired when a new progress entry is detected by the file watcher.
+The live part of the projected attention snapshot changed, or the first page of Recent did. The data is the body of `GET /api/attention/feed?limit=0`, thus without Recent rows. The client handles it also in a hidden tab.
 
 ```
-event: notification
-data: {"id":"...","title":"...","message":"..."}
+event: attention
+data: {"needsYou":[...],"ready":[...],"recent":[],"global":{...},...}
 ```
 
-Triggers: browser Notification API (if granted + tab hidden).
+-> See: [../ui/notifications.md](../ui/notifications.md#sse-delivery--notifyts)
+
+### `ui-state:changed` event
+
+A client changed the shared UI state (an ack, a clear, a dismiss or a pin). Each client gets the event, also the one that made the change. There is no data: the client reads the state again.
 
 ### `refresh` event
 
@@ -41,6 +45,17 @@ data: <channel>
 ```
 
 Channels: `projects`, `worktrees`, `sessions`, `filetree`, `git`, `tasks`
+
+### `refresh:scoped` event
+
+A page that opens the stream with `?scoped=1` gets this event in place of `refresh` when the server knows which project changed (`worktrees`, `filetree`, `git`, `tasks`). A page without the parameter always gets `refresh`. A `refresh` event is for all projects.
+
+```
+event: refresh:scoped
+data: {"channel":"git","scopes":[{"project":"yaco"},{"project":"yaco","worktree":"/abs/path"}]}
+```
+
+`worktree` is the value of `?worktree=` that the page sent. A scope without it is the primary checkout, and also concerns the worktrees of the project: they share its git data and can link to its files.
 
 ### `chat` event
 
@@ -78,7 +93,7 @@ On EventSource reconnect (`open` event), all registered refresh callbacks fire t
 | `projects.json` change | `projects` | project-watcher.ts |
 | Provider log append, a tool call that starts or ends, or a piece of a reply, while a Chat reads the session | event `chat` | chat-watch.ts |
 
-Project-watcher filesystem events (`filetree`, `git`, `projects`) are debounced at 200ms, at most 1s after the first event. A `.yaco/plan/tasks/**` write emits both `filetree` (explorer) and the dedicated `tasks` channel; the Task Graph / Gantt / detail views subscribe to `tasks` only, so unrelated file writes don't refetch the (large) task payload.
+Project-watcher filesystem events (`filetree`, `git`, `projects`) are debounced at 200ms, at most 1s after the first event, separately for each watched checkout. A `.yaco/plan/tasks/**` write emits both `filetree` (explorer) and the dedicated `tasks` channel; the Task Graph / Gantt / detail views subscribe to `tasks` only, so unrelated file writes don't refetch the (large) task payload.
 
 ## Polling Fallbacks
 
@@ -91,6 +106,7 @@ Each frontend hook has a safety-net polling interval in case SSE disconnects:
 | `useSessions()` / `useSessionCounts()` | 30s | `sessions` |
 | `useFileTree()` | 60s | `filetree` |
 | `useGitStatus()` | 30s | `git` |
+| `useFileState()` (open files) | 60s, not in a hidden document | `filetree` |
 | `useTaskGraph()` / `useTaskData()` | 60s | `tasks` |
 | `useChatTranscript()` | 1s busy, 4s idle | event `chat` |
 

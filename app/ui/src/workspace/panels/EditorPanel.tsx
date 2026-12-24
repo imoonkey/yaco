@@ -22,7 +22,7 @@
 // (eligibility/handlers decided by the screen) and the `editorInsert` the screen
 // routes to it on confirm.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { isDiffTab, isFileTab, parseDiffTab } from '../../hooks/useWorkspaceState'
+import { isDiffTab, isFileTab, parseDiffTab } from '../../hooks/workspaceTypes'
 import { editorTabByInstance } from '../../hooks/useLayoutState'
 import { editorTabView } from '../panelLayoutModel'
 import { fetchGitCompare } from '../../hooks/useApi'
@@ -166,7 +166,7 @@ export function EditorPanel() {
       onSetView={(patch) => commands.setTabView(instanceId, patch)}
       onSaveFile={commands.saveFile}
       onForceSave={commands.forceSave}
-      onAcceptDisk={commands.acceptDisk}
+      onAcceptDisk={(path) => commands.acceptDisk(path, true)}
       onUpdateDraft={commands.updateDraft}
       onUpdateViewport={commands.updateViewport}
       onSetJumpRequest={actions.setJumpRequest}

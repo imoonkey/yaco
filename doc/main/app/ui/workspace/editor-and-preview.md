@@ -28,7 +28,7 @@ The working area is a grid of **groups**; each group's strip mixes one **editor 
 - **Split.** The group tab bar has two visible split icons: **split right** and **split down**. Left-clicking one directly spawns an adjacent group in that direction, **seeded from the source group's active tab**: an editor tab is **duplicated** (a fresh instance on the same `tabId`, sharing the per-path buffer), a terminal tab is **moved** (same instance + binding, no new PTY), an empty source yields an empty group. Right-click / long-press either split icon, the tab-bar empty area, or a tab title to open the full **Split Up/Down/Left/Right** menu. The new group becomes the open target.
 - **Tab context menu.** Right-click / long-press an editor tab to open a tab-aware menu. File actions render first (`Save` for dirty file tabs, `Close` or `Close Without Saving`), then a divider, then group-level Split actions and the kind-affinity toggle. The tab and menu both carry the native-context-menu suppression marker so iOS does not show its system callout.
 - **Open to the side.** `Cmd+Enter` in the explorer / quick-open splits an **empty** group beside the active one and opens the focused file there (`openToSide`, non-seeding).
-- **Reorder.** Tabs drag-reorder within their group (`reorderGroupTab`); editor and terminal tabs share one freely-orderable strip.
+- **Reorder.** Tabs drag-reorder within their group (`moveTab` onto the same group); editor and terminal tabs share one freely-orderable strip.
 - **Editor view controls.** The active editor tab's view toggles — the inline-suggestion sparkle and the md/html icon-only **edit | split | preview** mode toggle — render **right-aligned in the group tab bar** (`EditorActions`), not in the editor body. The middle split icon reflects the current preview split direction; when split mode is active, clicking that same icon toggles direction. On mobile (no tab bar) the controls sit in the projected editor tab row with the mic. The mode toggle writes the active tab's **per-tab** view via `setTabView(instanceId, patch)`; the suggestions sparkle writes the **global** `setAutocomplete`.
 - **Dirty-close confirm.** "Close Without Saving" on the last tab of a dirty file confirms and clears the draft first; it **no-ops when the same path is open in another tab** (closing one tab while another shows it loses nothing).
 - **Close.** Closing a tab via its `×` removes it (`closeGroupTab`); the active tab falls to its neighbour. Closing the last tab in a non-last group removes the now-empty group (`closeGroup`); the final group stays alive, empty (`ensureCenterGroup`). An empty group is closable via its tab-bar **Close Group** item or `Cmd+W` when it is the active group.
@@ -85,14 +85,15 @@ Managed by `useFileState` (keyed by path, shared across editor tabs). Each open 
 | `baseRevision` | `number \| null` | File mtime — optimistic-concurrency token for the save `PUT` (not the conflict signal) |
 | `viewportLine` | `number` | Source line at top of editor viewport |
 | `status` | `FileStatus` | `clean`, `dirty`, `saving`, `conflict`, `missing` |
+| `readOnly` | `boolean` | The bytes on disk are not UTF-8 text. The editor takes no input and a line above it gives the reason |
 
 ### Draft Lifecycle
 
 1. File opened → `draft = null`, content fetched from server, `baseRevision` recorded
 2. User types → `draft` set to current content, status becomes `dirty`
-3. `Cmd+S` → content + `baseRevision` sent to server. On success the draft is cleared to `clean` **only if the buffer still equals the saved bytes**; keystrokes typed during the in-flight save are kept `dirty` over the new revision (never discarded)
+3. `Cmd+S` → content + `baseRevision` sent to server. On success the draft is cleared to `clean` **only if the buffer still equals the saved bytes**; keystrokes typed during the in-flight save are kept `dirty` over the new revision (never discarded). A second save of the same file waits for the first and continues from its revision. A save that fails with 409 sets `conflict`. In `conflict`, `Cmd+S` sends nothing until the user resolves it. A save of a file that was deleted on disk creates it again and says so in a toast
 4. Conflict is **content-based**: an SSE `filetree` refetch raises `conflict` only when disk content genuinely diverges from the buffer's base. The editor's own save (same content, new mtime) is absorbed silently; if disk converges to the live buffer the file returns to `clean`
-5. Conflict resolution: `forceSave()` (overwrite server) or `acceptDisk()` (discard local draft). Accepting disk applies cached disk content immediately only when the conflict state already holds a refreshed disk revision; save-time 409 states wait for the follow-up content fetch before discarding the draft.
+5. Conflict resolution: `forceSave()` (overwrite server) or `acceptDisk()` (discard local draft). Accepting disk applies cached disk content immediately only when the conflict state already holds a refreshed disk revision; save-time 409 states wait for the follow-up content fetch before discarding the draft. **Accept Disk Version** offers an Undo for 8 s, which puts the draft and the conflict back; it does not replace newer edits. If the file has newer edits, saved or not, or another name, a toast offers a copy of the draft.
 6. Tab closed → buffer kept iff still referenced by some open editor tab **or** holds an unsaved draft (a shared-buffer GC over `editorTabPaths`); a clean, unreferenced buffer drops immediately, an unsaved one lingers (recoverable) until explicitly discarded — including a `missing` file deleted on disk while dirty
 7. Switch tabs → draft preserved (survives tab switching)
 
@@ -339,4 +340,4 @@ Rich diff rendering for git-changed files. Uses `DiffTab` component (`ui/src/wor
 - **Context collapse**: long in-hunk context runs collapse with expand-on-click; inter-hunk gaps show non-expandable "N unchanged lines omitted"
 - **Single line number column**: all-added files show only new line numbers, all-deleted show only old
 - **Binary files**: placeholder "Binary file changed"
-- **Cache**: `useWorkspaceDiff` stores raw + parsed per path, re-fetches silently on SSE git events without flicker
+- **State**: `useWorkspaceDiff` stores the raw and parsed diff of the active path, re-fetches silently on SSE git events without flicker

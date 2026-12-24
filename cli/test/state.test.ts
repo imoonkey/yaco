@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
-import { mkdtempSync, rmSync, existsSync, writeFileSync, utimesSync, mkdirSync } from "fs";
+import { mkdtempSync, rmSync, existsSync, writeFileSync, utimesSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
 import {

@@ -45,9 +45,9 @@ Panels (`workspace/panels/`):
 │   ├── ImagePreview — toolbar with zoom (+/−), fit-width (W), fit-height (H); auto-focused, scrollable canvas
 │   ├── PdfPreview — `<iframe>` to raw URL; browser-native viewer (scroll, keyboard nav, zoom, search)
 │   ├── VideoPreview — `<video controls>` on the raw URL (`.mp4/.m4v/.mov/.webm`); seeking uses range requests
-│   ├── diff/ — unified/split views, navigation
+│   ├── diff/ — (lazy) unified/split views, navigation
 │   ├── MarkdownPreview, HtmlPreview
-│   ├── DelimitedPreview — CSV/TSV table; papaparse + @tanstack/react-virtual windowing + @tanstack/react-table sorting
+│   ├── DelimitedPreview — (lazy) CSV/TSV table; papaparse + @tanstack/react-virtual windowing + @tanstack/react-table sorting
 │   └── Editor
 ├── TerminalPanel → Terminal (TerminalKeyBar on touch) | the chat view
 └── TaskGraphPanel → TaskScreen
@@ -77,7 +77,7 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId,
 │   │     sol-border → sol-accent on drag; persists leftWidth via ganttLeftWidth),
 │   │     then a horizontally-scrollable time pane (sticky-top TaskGanttRuler,
 │   │     TaskGraphEdges as finish-to-start links, one TaskGanttBar per row, faint
-│   │     gridlines). One `scale()` transform per pane; rows keep their `y` so
+│   │     gridlines). Rows keep their `y` in both panes, so
 │   │     switching modes is non-disorienting.
 │   └── TaskGraphTooltip — hover overlay (title, description, progress, full
 │         metadata chips: id/priority/workset/agents/tags)
@@ -126,10 +126,7 @@ surface. `TaskGraphPanel` also gives `TaskScreen` `activeSession` and
 displays links, opens terminals, and highlights.
 
 Navigation is native vertical scroll (no horizontal infinite canvas, no zoom).
-Search and keyboard navigation scroll the target node to vertical center via
-`useViewport.scrollNodeIntoView` (`useViewport.scale` is a fixed 1 identity kept
-only so the SVG renderers share one transform path). -> See:
-frontend/hooks.md `useViewport.ts`. Gantt mode adds the one horizontal-scroll
+Search and keyboard navigation scroll the target node to vertical center. Gantt mode adds the one horizontal-scroll
 carve-out: its time pane scrolls horizontally (bounded by makespan) while the
 left task column stays frozen; Stacked stays vertical-only.
 
@@ -153,16 +150,16 @@ chips and `TaskDetailPanel`.
 
 **Task data model (non-component):**
 - `model/taskModel.ts` — TaskV2 types + normalizer (extends V1 with priority, agents, tags, estimate, worktree, worktreeStatus). `agents: string[]` is the canonical session-handle link list (legacy scalar `agent` is upgraded on read by `normalizeAgents`; an explicit `agents` array — even empty — wins over a stale `agent`). `WorktreeStatus` type: `{ active, dirty, branch, ahead, behind }`
-- `taskGraphModel.ts` — shared `layoutRows()` core (measure + position the indented row tree, emitting non-active workset section divider metadata) feeds BOTH modes. **Stacked**: `computeDisplayLayout(..., containerWidth)` stretches rows to fill container width to a shared right edge (24px indent/level, left-side guide lines), SCC cycle detection, visible-tree semantics; `LayoutNode.width` drives card width (NODE_WIDTH=280 is a min-width floor); real `depends` edges bow into a reserved right-side gutter (DEPENDS_GUTTER) past a single global right edge; NODE_HEIGHT=36. **Gantt**: `computeGanttLayout(..., leftWidthOverride?)` returns `GanttLayout extends GraphLayout` (so selection/keyboard/search/collapse work unchanged) and adds `bars` (per-row `GanttBar` from the schedule), `ruler.ticks` (optimistic units), `leftWidth` (depth-derived auto floor, widened by `leftWidthOverride` for the resizable divider — clamped so cards never clip), and `timeWidth = makespan·PX`; FS `depends` edges are cubic, left→right only, with `originalEdgeIds` always populated. All Gantt coords are unscaled (the canvas applies one `scale()` per pane).
-- `TaskGraphRows.tsx` — the shared SVG row renderer used by BOTH the Stacked canvas and the Gantt left column: scaled `<g>` with section-divider, indent-guide, and TaskGraphNode layers (`TaskGraphSectionHeader` lives here), plus an optional `edges` slot painted between guides and cards (Stacked passes its dependency arcs; Gantt routes links in the time pane instead). One code path → the two modes' left columns are pixel-identical.
+- `taskGraphModel.ts` — shared `layoutRows()` core (measure + position the indented row tree, emitting non-active workset section divider metadata) feeds BOTH modes. **Stacked**: `computeDisplayLayout(..., containerWidth)` stretches rows to fill container width to a shared right edge (24px indent/level, left-side guide lines), SCC cycle detection, visible-tree semantics; `LayoutNode.width` drives card width (NODE_WIDTH=280 is a min-width floor); real `depends` edges bow into a reserved right-side gutter (DEPENDS_GUTTER) past a single global right edge; NODE_HEIGHT=36. **Gantt**: `computeGanttLayout(..., leftWidthOverride?)` returns `GanttLayout extends GraphLayout` (so selection/keyboard/search/collapse work unchanged) and adds `bars` (per-row `GanttBar` from the schedule), `ruler.ticks` (optimistic units), `leftWidth` (depth-derived auto floor, widened by `leftWidthOverride` for the resizable divider — clamped so cards never clip), and `timeWidth = makespan·PX`; FS `depends` edges are cubic, left→right only, with `originalEdgeIds` always populated.
+- `TaskGraphRows.tsx` — the shared SVG row renderer used by BOTH the Stacked canvas and the Gantt left column: a `<g>` with section-divider, indent-guide, and TaskGraphNode layers (`TaskGraphSectionHeader` lives here), plus an optional `edges` slot painted between guides and cards (Stacked passes its dependency arcs; Gantt routes links in the time pane instead). One code path → the two modes' left columns are pixel-identical.
 - `ganttSchedule.ts` — pure CPM schedule for Gantt mode (no React). Duration map `xs/s/m/l/xl = 1/2/3/5/8`, missing/unknown estimate → `m` (3) flagged `assumed`. Builds the internal effective-predecessor graph `E` over the filter-visible leaf set (ancestor-inherited + group-expanded deps, self-edges stripped, intersected with the visible set), runs Kahn topo on `E` (effective-cycle nodes flagged `cycle`), then forward/backward passes for `start`/`finish`/`slack`/`critical` (integer-exact slack===0; cycle nodes excluded from critical). Group rows get a summary entry (`start=min`, `finish=max`, `critical=any`). View-local: a predecessor filtered out of the visible set is dropped. `E` is schedule-internal and never rendered as edges.
 - `TaskGanttCanvas.tsx` / `TaskGanttRuler.tsx` / `TaskGanttBar.tsx` — the Gantt view. `TaskGanttBar` colors each bar by aggregate state (`STATE_COLORS`), overlays a diagonal hatch (one shared `<pattern>` via `GanttBarDefs`) when `assumed`, outlines critical-path bars in accent, renders summary bars as a thin lighter span with end-cap wedges, and fills effective-`cycle` bars red (never critical-styled). Selection reuses `computeHighlight` for upstream/downstream dim while the critical chain stays prominent; hover/click reuse the same tooltip/select handlers as nodes.
 - `taskGraphSelection.ts` — `Selection = string | null`, subtree-aware highlight, search, and `computeLinkedTaskIds(tasks, activeSession)` (visible tasks whose `agents` include the active session — the linked-highlight set, separate from the selection-derived `HighlightModel`)
-- `hooks/useTaskData.ts` — fetch + optimistic mutations (PATCH/PUT/DELETE/bulk)
+- `hooks/useTaskData.ts` — fetch + the optimistic edit of one task (PATCH)
 
 **Supporting modules (non-component):**
 - `workspace/markdown.ts` — escapeHtml, renderMarkdown, resolveRelativePath, code highlighting, heading slugification, plus `loadMermaid()` lazy-loader (memoized dynamic import + first-use `initialize`)
-- `workspace/useResize.ts` — drag-to-resize hook, accepts `number | (() => number)` for dynamic max
+- `workspace/useResize.ts` — drag-to-resize hook of the detail pane, with a dynamic max
 - `hooks/useWorkspaceState.ts` — composition root wiring useLayoutState + useFileState + usePersistence
 - `hooks/fileStateMachine.ts` — explicit file state transitions (clean→dirty→saving→clean, clean→conflict) via `fileTransition(state, event)` pure function
 - `lib/theme.ts` — `getTheme()`, `setTheme()`, `toggleTheme()` for dark/light mode switching via `data-theme` attribute + localStorage
@@ -191,11 +188,11 @@ Single-workspace shell. Manages project selection, the attention feed, and brows
 
 ## Workspace / WorkspaceScreen
 
-**File**: `ui/src/components/Workspace.tsx` (re-export) → `ui/src/workspace/WorkspaceScreen.tsx`
+**File**: `ui/src/workspace/WorkspaceScreen.tsx`
 
 Multi-pane workspace with file explorer, code editor, terminal, and git integration. `Workspace` wires `WorkspaceProvider` around `WorkspaceScreen`. The provider owns the state (`useWorkspaceState`), the git and session pollers (`resources.ts`), and the command surface, and publishes them as contexts (`context.ts`). Each panel reads the contexts and renders itself through `PanelHost`.
 
-**Compare mode**: Toggle via `GitCompareArrows` icon in Changes section header. State: `{ mode, base, head, result }`, a module store in `ChangesPanel.tsx`. When active, the Changes section shows `CompareRefPicker` + file list from `/git/:project/compare`. Clicking a file opens a compare diff tab (`diff:path?base=X&compare=Y`) via `openPreviewDiffTabById`. Loading uses skeleton shimmer.
+**Compare mode**: Toggle via `GitCompareArrows` icon in Changes section header. State: `{ mode, base, head, result }`, a module store in `ChangesPanel.tsx`. When active, the Changes section shows `CompareRefPicker` + file list from `/git/:project/compare`. Clicking a file opens a compare diff tab (`diff:path?base=X&compare=Y`) via `openDiffTabId`. Loading uses skeleton shimmer.
 
 **Props**: `WorkspaceProps` in `WorkspaceScreen.tsx`. `worktree`, `activeWorktree` and `onWorktreeSelect` carry the worktree's **absolute path**, not a slug.
 
@@ -242,7 +239,7 @@ Multi-pane workspace with file explorer, code editor, terminal, and git integrat
 | `WorkspaceSidebar.tsx` | GitChangeItem component — status pill badges, active left accent border |
 | `CompareRefPicker.tsx` | Vertical two-row ref selector (base/compare) with swap animation, opens RefSearchDropdown |
 | `RefSearchDropdown.tsx` | Search-first ref picker dropdown — filter tabs (All/Branches/Tags/Commits), fuzzy search, grouped sections, keyboard nav, relative dates + author on commits |
-| `../components/WorktreePicker.tsx` | Files-panel worktree selector, mirroring the Changes "Compare ref" behavior (§P2…§P2e). The non-default state is APP state (`activeWorktree`), not a UI mode: **PRIMARY active + closed → nothing renders**; **a NON-PRIMARY worktree active + closed → a persistent indicator box** renders atop the Files body AT ALL TIMES (tree AND search mode — it scopes both) showing the branch + dirty/ahead-behind, with an `X` that REMOVES the worktree (`onSelect(null)` → primary, like Compare ref's exit-to-default). The picker renders **INLINE in the panel body** — an accent box (`borderTop: 2px var(--sol-accent)`, tinted bg, `mx-1 mt-1 rounded-md`) like `CompareRefPicker`, pushing the file tree down — NOT a floating overlay. **OPEN** (header `GitBranch` toggle on, any state): the box wraps a `role="listbox"` of git-sourced worktree rows (mono branch, `primary` chip, session count, `merged`, ahead/behind, dirty dot, `Check` on the canonical active row; no search input); selecting a row → `onSelect(id|null)` + close. For a non-primary worktree the indicator row stays ABOVE the list while open, so its region/chevron is always a non-select close path — the only one in search mode, where the header has no toggle. The header toggle (any state) or clicking the indicator (a real `<button>`) opens the list. Open/close state lives in a module store in `FilesPanel.tsx` (header/body are PanelFrame siblings), mirroring ChangesPanel's `compareSlot`. There is NO header X (the toggle closes; removal is the indicator's X). Inline rendering needs no `DialogShell`/`position:fixed`/`autoFocusRef`/`restoreFocus` — closing never restores focus to the header button, so the P2d stray-Enter-reopen regression cannot occur. The session count is the sessions with a `sessionPath` in that worktree. `merged` (not for primary) means that `main` has all commits of the branch and more (`ahead` 0, `behind` > 0); it does not show while a session works there or before the sessions are known, so a new worktree does not look finished. It is a label: `yaco worktree cleanup --merged` has its own, stricter rules. |
+| `../components/WorktreePicker.tsx` | Files-panel worktree selector, mirroring the Changes "Compare ref" behavior (§P2…§P2e). The non-default state is APP state (`activeWorktree`), not a UI mode: **PRIMARY active + closed → nothing renders**; **a NON-PRIMARY worktree active + closed → a persistent indicator box** renders atop the Files body AT ALL TIMES (tree AND search mode — it scopes both) showing the branch + dirty/ahead-behind, with an `X` that REMOVES the worktree (`onSelect(null)` → primary, like Compare ref's exit-to-default). The picker renders **INLINE in the panel body** — an accent box (`borderTop: 2px var(--sol-accent)`, tinted bg, `mx-1 mt-1 rounded-md`) like `CompareRefPicker`, pushing the file tree down — NOT a floating overlay. **OPEN** (header `GitBranch` toggle on, any state): the box wraps a `role="listbox"` of git-sourced worktree rows (mono branch, `primary` chip, session count, `merged`, ahead/behind, dirty dot, `Check` on the canonical active row; no search input); selecting a row → `onSelect(id|null)` + close. For a non-primary worktree the indicator row stays ABOVE the list while open, so its region/chevron is always a non-select close path — the only one in search mode, where the header has no toggle. The header toggle (any state) or clicking the indicator (a real `<button>`) opens the list. Open/close state lives in a module store in `FilesPanel.tsx` (header/body are PanelFrame siblings), mirroring ChangesPanel's `compareSlot`. There is NO header X (the toggle closes; removal is the indicator's X). Inline rendering needs no `DialogShell` and no `position:fixed` — closing never restores focus to the header button, so a stray Enter cannot open it again. The session count is the sessions with a `sessionPath` in that worktree. `merged` (not for primary) means that `main` has all commits of the branch and more (`ahead` 0, `behind` > 0); it does not show while a session works there or before the sessions are known, so a new worktree does not look finished. It is a label: `yaco worktree cleanup --merged` has its own, stricter rules. |
 | `SectionHeader.tsx` | Shared collapsible section header (uppercase, ARIA expand) |
 
 ## FileExplorer
@@ -258,7 +255,7 @@ Virtualized file tree using react-arborist. Wrapped in `React.memo` to prevent r
 - Context menu (right-click on desktop, long-press on mobile): New File, New Folder, Rename, Delete, Copy Relative Path, Copy Absolute Path, Reveal in Finder
 - Inline rename (F2) with stem-only selection (excludes file extension)
 - Optimistic mutations: tree is patched locally before server call completes, reverted on failure
-- Tab retargeting on rename/move: updates every editor tab's `tabId` (file + diff) across all groups, file state, selectedFilePath
+- Tab retargeting on rename/move: updates every editor tab's `tabId` (file + diff) across all groups, file state, selectedFilePath. An answer that comes after a worktree switch changes only the file state of its own worktree
 - Selection sync with active editor tab
 - Preview tab support (single-click opens preview, double-click pins)
 
@@ -289,8 +286,8 @@ xterm.js wrapper with WebSocket PTY connection.
 **Responsibilities**:
 - WebSocket connection management
 - Solarized Light terminal theme
-- Terminal palette reporting: sends resolved foreground/background/cursor colors to app/server in the WebSocket URL so the server can answer Codex OSC 10/11/12 probes at the PTY bridge; Claude/shell pure query replays are still suppressed browser-side
-- OSC 52 clipboard bridge
+- Terminal palette reporting: sends resolved foreground/background/cursor colors to app/server in the WebSocket URL, and again in a `terminal-theme` message when the theme changes, so the server can answer Codex OSC 10/11/12 probes at the PTY bridge; Claude/shell pure query replays are still suppressed browser-side
+- OSC 52 clipboard bridge; a copy that the browser refuses, and an inserted text above 1 MB, give a toast with a Copy button (`lib/offerCopy.ts`)
 - External text insertion via `text-paste` WebSocket messages for tmux bracketed paste without auto-submit
 - Touch-to-WheelEvent bridge for mobile scroll
 - Ctrl/Shift modifier state management (shared with TerminalKeyBar)
@@ -327,7 +324,7 @@ Touch-only key bar for terminal special keys missing from virtual keyboards.
 
 Reusable dialog/panel chrome that extracts shared overlay, glass card, animation, accessibility, and dismissal behavior. Used by ConfirmDialog, AddProjectDialog, WorkspaceSearch (FileSearch), ComposeTray, and NotificationPanel.
 
-**Props**: `{ onClose, children, overlay?, overlayBg?, overlayClassName?, className?, style?, animation?, autoFocusRef?, restoreFocus?, dismissOnOverlayClick?, ariaLabelledBy?, ariaDescribedBy? }`
+**Props**: `{ onClose, children, overlay?, overlayBg?, overlayClassName?, className?, style?, animation?, autoFocusRef?, dismissOnOverlayClick?, ariaLabelledBy? }`
 
 **Responsibilities**:
 - Full-screen overlay with click-outside dismissal (overlay mode) or document-level click-outside (panel mode). `dismissOnOverlayClick` (default `true`) disables the overlay click-to-close — `ComposeTray` sets it `false` so a stray tap can't drop a draft (X / Esc only).

@@ -47,7 +47,7 @@ import { ok, type Result } from "../../result.ts";
 import { encodeClaudeCwd } from "../../project/encode.ts";
 import { isPathDescendantOrEqual, normalizeProjectPath } from "../projection.ts";
 import { readOrigins } from "../origin-read.ts";
-import { PENDING_SESSION_ID, type SpawnedBy } from "../model.ts";
+import { isResolvedSessionId, type SpawnedBy } from "../model.ts";
 import { codexThreadWindow } from "./codex-thread-window.ts";
 import { extractUserText, firstMeaningfulMessage } from "./prompt-label.ts";
 import { userHome } from "./provider-home.ts";
@@ -626,7 +626,7 @@ async function codexList(projectPath: string, cap: number): Promise<HistorySessi
     sessionId: row.id,
     provider: "codex",
     title: threadNames.get(row.id) ?? null,
-    summary: row.first_user_message || "(no prompt)",
+    summary: firstMeaningfulMessage([row.first_user_message ?? ""]) ?? "(no prompt)",
     created: epochToISO(row.created_at),
     updatedAt: epochToISO(row.updated_at),
     tokens: await codexRolloutTokens(row.rollout_path),
@@ -704,7 +704,7 @@ export async function finalizeHistory(
 
   const liveBySessionId = new Map<string, HistoryLiveSession>();
   for (const s of liveSessions) {
-    if (s.sessionId && s.sessionId !== PENDING_SESSION_ID) liveBySessionId.set(s.sessionId, s);
+    if (isResolvedSessionId(s.sessionId)) liveBySessionId.set(s.sessionId, s);
   }
 
   const durable = await readOrigins(

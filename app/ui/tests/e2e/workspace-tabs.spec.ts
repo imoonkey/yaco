@@ -4,7 +4,7 @@ import {
   createTestFile,
   openFileViaSearch,
   openPinnedFile,
-  sidebar,
+  explorerRow,
   uniqueFileName,
   type FixtureProject,
 } from './helpers/workspace'
@@ -31,7 +31,7 @@ function tabText(page: Page, title: string) {
 /** Pin an already-previewed file by double-clicking its explorer row (the real
  *  "make permanent" gesture). */
 async function pinViaExplorer(page: Page, file: string): Promise<void> {
-  await sidebar(page).getByText(file, { exact: true }).first().dblclick()
+  await explorerRow(page, file).dblclick()
 }
 
 // --- Tests ---

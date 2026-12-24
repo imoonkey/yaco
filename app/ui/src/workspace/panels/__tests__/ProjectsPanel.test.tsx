@@ -36,8 +36,6 @@ function makeProjectsTestEnv(overrides: Partial<WorkspaceEnv> = {}): WorkspaceEn
     worktrees: projectsTestWorktrees,
     activeWorktree: null,
     badgesByProject: { alpha: { count: 3, color: 'orange' } },
-    badgesBySession: {},
-    readySessionKeys: new Set<string>(),
     attentionTaskIds: { blocked: new Set<string>(), done: new Set<string>() },
     projectSessionCounts: { alpha: { active: 1, total: 2 } },
     selectProject: vi.fn(),

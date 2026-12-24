@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { link, lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from 'fs/promises'
+import { link, lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, stat, symlink, utimes, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -80,5 +80,19 @@ describe('move onto an existing entry', () => {
     await writeFile(join(project, 'a.txt'), 'A')
     expect((await post('move', { sourcePath: 'a.txt', destDir: 'dir' })).status).toBe(409)
     expect(await readlink(join(project, 'dir/a.txt'))).toBe('none')
+  })
+})
+
+describe('saves at the same moment', () => {
+  it.each([['the same path', 'a.txt'], ['a link to it', 'alias.txt']])('keeps only the first of two with one base, through %s', async (_, second) => {
+    await writeFile(join(project, 'a.txt'), 'base')
+    await symlink('a.txt', join(project, 'alias.txt'))
+    await utimes(join(project, 'a.txt'), 1000, 1000)
+    const baseRevision = (await stat(join(project, 'a.txt'))).mtimeMs
+    const save = (path: string, content: string) =>
+      fileRoutes.request(`/p/content?path=${path}`, { method: 'PUT', body: JSON.stringify({ content, baseRevision }) })
+    const answers = await Promise.all([save('a.txt', 'one'), save(second, 'two')])
+    expect(answers.map(r => r.status).sort()).toEqual([200, 409])
+    expect(await readFile(join(project, 'a.txt'), 'utf-8')).toBe(answers[0].status === 200 ? 'one' : 'two')
   })
 })

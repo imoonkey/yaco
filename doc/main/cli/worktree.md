@@ -3,9 +3,7 @@
 > Last updated: 2026-12-24 (worktree-skill-slim)
 
 The `worktree` area provisions, merges, and cleans up git worktrees keyed
-by task slug. It is a pure-TypeScript port of the three legacy shell helpers
-`worktree-{create,merge,cleanup}.sh` (deleted in yc-cleanup-legacy),
-preserving their behavior verbatim except where noted.
+by task slug.
 
 The pure library lives under `cli/src/lib/core/worktree/`; CLI handlers in
 `cli/src/commands/worktree/` wrap it with the `--json` envelope and strict
@@ -21,7 +19,7 @@ strings, no command-injection surface**.
 | `slug.ts` | `validateSlug` | Lowercase alphanumeric + hyphens, no leading/trailing hyphen. Throws `CliError(USAGE)`. |
 | `git.ts` | `runGit`, `resolveRepoRoot`, `branchExists`, `isDirty`, `isWorktreeRegistered`, `ensureExcluded`, `GitResult` | Thin spawn wrapper. Repo root resolved via `git rev-parse --path-format=absolute --git-common-dir` so linked worktrees still target the primary checkout. `ensureExcluded(repoRoot, entry)` appends a line to the host's shared `info/exclude` (resolved via `git rev-parse --git-path`); shared with `yaco plan init`. |
 | `pr.ts` | `createPullRequest` | `gh pr create --fill` with captured stdio. URL extracted by regex from gh's stdout (or stderr fallback). |
-| `create.ts` | `createWorktree`, `CreateResult` | Idempotent create + reuse + branch reattach. Writes the `/.yaco/worktrees/` exclude, provisions the plan per its privacy state on create and reuse, then runs `<repoRoot>/scripts/worktree-provision.sh` (if present + executable) on first create. |
+| `create.ts` | `createWorktree`, `CreateResult` | Idempotent create + reuse + branch reattach. Writes the `/.yaco/worktrees/` exclude, provisions the plan per its privacy state on create and reuse, then runs `<repoRoot>/scripts/worktree-provision.sh` (if present + executable) on first create, and on reuse until it succeeded one time. |
 | `merge.ts` | `mergeWorktree`, `MergeMode`, `MergeResult` | Two modes: `pr` (push + `gh pr create`) and `local` (rebase + ff-merge). |
 | `cleanup.ts` | `cleanupWorktree`, `CleanupResult` | `git worktree remove` + `git branch -d` (conservative; `--force` switches to `-D` and `--force`). Tolerant of partially-cleaned state. |
 | `cleanup-merged.ts` | `cleanupMerged`, `CleanupMergedResult`, `MergedRow` | Delete or keep for each linked worktree, with the reason; deletes only on a run. -> See: [cleanup --merged](#cleanup---merged---base-branch---yes) |
@@ -82,7 +80,7 @@ imports `WORKTREES_DIR` from `paths/project.ts`, so that file (and its
 change would have broken the app's worktree-status reader silently. The app's
 git-status aggregation (dirty / ahead-behind, async + batched, safe-defaulting
 on git failure) is generic git and stays in the app — only the convention is
-shared; `getWorktreeStatus(es)`'s `{active, dirty, branch, ahead, behind}` shape
+shared; `getWorktreeStatuses`'s `{active, dirty, branch, ahead, behind}` shape
 and `app/ui` are unchanged.
 
 ### `create <slug>`

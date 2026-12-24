@@ -104,7 +104,7 @@ describe('OPEN_TAB into a focused empty group', () => {
 
   it('a.ts and diff:a.ts coexist (exact-tabId dedup, not path)', () => {
     let s = makeState({ layout: oneGroup([editor('editor', 'a.ts')]) })
-    s = instanceReducer(s, { type: 'OPEN_DIFF_TAB', groupId: 'group:1', tabId: 'diff:a.ts', newId: 'editor:2' })
+    s = instanceReducer(s, { type: 'OPEN_TAB', groupId: 'group:1', tab: editor('editor:2', 'diff:a.ts') })
     expect(tabsInGroup(s.panelLayout.desktop, 'group:1').map((t) => (t.kind === 'editor' ? t.tabId : '')))
       .toEqual(['a.ts', 'diff:a.ts'])
   })
@@ -247,6 +247,15 @@ describe('CLOSE_GROUP_TAB / empty-group invariant', () => {
     expect(activeEditorTabOf(s)?.tabId).toBe('c.ts')
   })
 
+  it('marks a focus that came with the end of a session, until the next act of the user', () => {
+    let s = makeState({ layout: oneGroup([{ instanceId: 't1', kind: 'terminal' }, { instanceId: 't2', kind: 'terminal' }]), terminalBindings: { t1: 'a', t2: 'b' } })
+    s = instanceReducer(s, { type: 'SET_ACTIVE_GROUP_TAB', groupId: 'group:1', instanceId: 't1' })
+    s = instanceReducer(s, { type: 'CLOSE_GROUP_TAB', groupId: 'group:1', instanceId: 't1', passive: true })
+    expect(s.focusedPane).toEqual({ kind: 'terminal', instanceId: 't2', passive: true })
+    s = instanceReducer(s, { type: 'FOCUS_PANE', kind: 'terminal', instanceId: 't2' })
+    expect(s.focusedPane).toEqual({ kind: 'terminal', instanceId: 't2' })
+  })
+
   it('an explicit CLOSE_GROUP removes an empty non-last group', () => {
     let s = makeState({ layout: twoGroups([editor('editor', 'a.ts')], []) })
     s = instanceReducer(s, { type: 'CLOSE_GROUP', groupId: 'group:2' })
@@ -377,12 +386,6 @@ describe('activeGroupId / focus reconcile', () => {
     expect(s.activeGroupId).toBe(groupOf(s.panelLayout.desktop, 'editor:2'))
     expect(s.activeGroupId).toBe('group:2')
     expect(s.editorMru[0]).toBe('editor:2')
-  })
-
-  it('REORDER_GROUP_TAB splices a tab to a new index', () => {
-    let s = makeState({ layout: oneGroup([editor('a', 'a.ts'), editor('b', 'b.ts'), editor('c', 'c.ts')]) })
-    s = instanceReducer(s, { type: 'REORDER_GROUP_TAB', groupId: 'group:1', instanceId: 'c', toIndex: 0 })
-    expect(tabsInGroup(s.panelLayout.desktop, 'group:1').map((t) => t.instanceId)).toEqual(['c', 'a', 'b'])
   })
 })
 

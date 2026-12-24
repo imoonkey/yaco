@@ -6,24 +6,10 @@
 import { join, resolve } from "node:path";
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
-import { PLAN_DIR, TASKS_DIR } from "../../lib/core/paths/index.ts";
+import { TASKS_DIR } from "../../lib/core/paths/index.ts";
 
-export interface TaskPaths {
-  repoRoot: string;
-  tasksPath: string;
-  defaultTasksFile: string;
-  archiveDir: string;
-}
-
-export function resolveTaskPaths(repoFlag: string | boolean | undefined): TaskPaths {
-  const repoRoot = resolveRepoRoot(repoFlag);
-  const tasksPath = join(repoRoot, TASKS_DIR);
-  return {
-    repoRoot,
-    tasksPath,
-    defaultTasksFile: join(tasksPath, "tasks.json"),
-    archiveDir: join(repoRoot, PLAN_DIR, "archive"),
-  };
+export function resolveTaskPaths(repoFlag: string | boolean | undefined): { tasksPath: string } {
+  return { tasksPath: join(resolveRepoRoot(repoFlag), TASKS_DIR) };
 }
 
 /** The `--repo` flag as an absolute root, defaulting to the working directory.

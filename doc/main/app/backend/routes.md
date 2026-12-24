@@ -23,7 +23,7 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/projects` | List registered projects |
-| POST | `/api/projects` | Register a project (`{ name, path }`) — validates path is absolute and directory exists; starts a file-watcher so a runtime-registered project gets live tree/git SSE without a restart |
+| POST | `/api/projects` | Register a project (`{ name, path }`) — expands a leading `~`, validates path is absolute and directory exists; starts a file-watcher so a runtime-registered project gets live tree/git SSE without a restart |
 | POST | `/api/projects/reorder` | Persist ordered project list (`{ order: string[] }`) |
 | DELETE | `/api/projects/:name` | Unregister a project (and stop its file-watcher) |
 
@@ -35,7 +35,7 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 | GET | `/api/sessions/counts` | `{<project>: {active, total}}` over all sessions; active is `processing`, `starting` or `blocked`. The project list polls this |
 | GET | `/api/sessions/history` | Session history (Claude JSONL + Codex SQLite). Required `?project=<name>`. Returns `HistorySession[]` (app shape — the server unwraps the CLI's windowed envelope) sorted by modified DESC, default 200-row window, with live session tagging |
 | POST | `/api/sessions/start` | Start session (`{ provider, name?, cwd, prompt?, resumeId? }`, `provider` is a catalog id string or `shell`). Project resolved by longest-prefix match (supports worktree cwds). `shell` uses the shell-session path; any other provider is validated against the in-process CLI provider catalog (`yaco-cli/core/agent#providerCatalog`) inside `startAgentSession` and rejected if unknown. When `resumeId` present: idempotency preflight uses same descendant match, passes `--resume` through to `yaco agent start`. Returns resolved handle (not echoed name) |
-| POST | `/api/sessions/:handle/continue` | `{provider}` → `{name}`: start a session that goes on with the work of this one, in its `sessionPath`. `lib/session-continue.ts` makes the first prompt from the chat pages: the transcript path, how to read it in parts, and the last user prompt and answer, each at most 3,000 bytes after shell quoting because tmux takes about 16 KB per command. 404 for an unknown session, 409 when it has no transcript, its folder is gone, or its transcript changes to another file during the read. Needs a JSON content type (415) |
+| POST | `/api/sessions/:handle/continue` | `{provider}` → `{name}`: start a session that goes on with the work of this one, in its `sessionPath`. `lib/session-continue.ts` makes the first prompt from the chat pages: the transcript path, how to read it in parts, the last user prompt, a newer message of another agent, and the last answer, each at most 3,000 bytes after shell quoting because tmux takes about 16 KB per command. 404 for an unknown session, 409 when it has no transcript, its folder is gone, or its transcript changes to another file during the read. Needs a JSON content type (415) |
 | GET | `/api/sessions/:handle/chat` | One page of an agent session's chat, and what the agent does now: `{logId, items, start, end, context, live}` (`context`: what the page changes in the state of the session: model, context left, permission mode, folder and branch, background work). No query → the newest page; `?before=<offset>` → the page that ends there, with `&large=1` one of up to 1000 items; `?after=<offset>` → what was appended since (or the newest page; append only if `logId` is unchanged and `start === after`). In-process `readChatPage` and `readLiveTurn`; `live` is null with no open turn. Each read keeps the live text and the watches on it, on the log and on the running tools for 10 s, which send the SSE event `chat` on a change. 400 for a bad cursor, both, or `large` without `before`, 404 for an unknown session. -> See: [../../cli/providers.md](../../cli/providers.md#chat-transcript) |
 | POST | `/api/sessions/:handle/send` | `{text, images?}` → `yaco agent send --stdin --if-ready [--image <path>]…`, verbatim. `images` has at most 5 names from `POST /api/uploads`, and `text` can then be blank. 400 when an image is no longer there. **409 unless the session is `idle` or `processing`**: a send ends with Enter, and Enter accepts an open permission or startup dialog. 409 also when the terminal does not show its input box, when that box holds typed text, or when another send is at work. 400 for blank text, 404 for an unknown session |
 | POST | `/api/sessions/:handle/interrupt` | `yaco agent interrupt` (one `Escape`), then one look at the input box 500 ms later → `{inputHeld}`: it holds text now. `{inputHeld: false}` and no key when the session is not `processing`, so also while it is `blocked`. 409 with the reason when it is `processing` but the terminal shows a dialog, 404 for an unknown session |
@@ -76,7 +76,7 @@ Images for chat messages (`routes/uploads.ts`, `lib/uploads.ts`). -> See: [../ui
 | POST | `/api/accounts/save` | Body `{provider}` (JSON content type required); run `yaco agent account save` |
 | POST | `/api/accounts/use` | Body `{provider, name}` (JSON content type required); run `yaco agent account use` |
 
-The usage routes preserve partial-provider results from the CLI and allow 120 seconds, so a saved login has time for a provider token refresh. A total CLI failure maps `USAGE`/`INVALID` → 400, `NOT_FOUND` → 404, `CONFLICT`/`LOCK` → 409, `RATE_LIMIT` → 429, and unknown failures → 500.
+The usage routes preserve partial-provider results from the CLI and allow 135 seconds, so a saved login has time for a wait for its lock and a provider token refresh. `save` and `use` have 30 seconds, because they wait for a quota read that has the profile. A total CLI failure maps `USAGE`/`INVALID` → 400, `NOT_FOUND` → 404, `CONFLICT`/`LOCK` → 409, `RATE_LIMIT` → 429, and unknown failures → 500.
 
 ### Schedules
 
@@ -101,9 +101,9 @@ All file routes support a `?worktree=<abspath>` query param — when present, `w
 | GET | `/api/files/:project` | Root-level file listing (lazy — dirs have `children: []`, gitignored entries marked, colocated-repo dirs flagged `colocated: true`) |
 | GET | `/api/files/:project/search-index` | Flat list of all file paths for Cmd+P search. Uses `git ls-files --cached --others --exclude-standard` (fast, honors `.gitignore`); falls back to recursive walk for non-git projects (10k budget). Also recovers files inside **top-level** symlinked directories — nested symlinked dirs are not indexed (avoids full-tree walk on large monorepos). Symlink walker is loop-safe via per-recursion-path realpath ancestor tracking. **Colocated-repo aware:** also runs `git ls-files` per detected colocated repo (`cwd=<repo>`) and merges with a `<repo>/` prefix (host first, then repos sorted by prefix), one shared `seen` set — so a plan repo kept out of host git via `info/exclude` is still searchable, while the repo's own `.gitignore` still hides its logs/locks. -> See: [colocated repos](#colocated-repos) |
 | GET | `/api/files/:project/children?dir=...` | One directory's immediate children (lazy expand on demand). Flags colocated-repo dirs the same way at any depth, so `?dir=.yaco` returns `plan` with `colocated: true` |
-| GET | `/api/files/:project/content?path=...` | Read file — returns `{ content, path, revision }` (max 1MB → **413** above; the editor then shows a *too large* notice, HTML still previews via `/raw`) |
+| GET | `/api/files/:project/content?path=...` | Read file — returns `{ content, path, revision }`, plus `readOnly: true` when the bytes are not UTF-8 (max 1MB → **413** above; the editor then shows a *too large* notice, HTML still previews via `/raw`) |
 | GET | `/api/files/:project/raw?path=...` | Serve raw file inline, streamed; honours a single `Range: bytes=` (**206**, unsatisfiable → **416**). Max 20MB, except video (uncapped — played by range). MIME map: `.png/.jpg/.jpeg/.gif/.svg/.webp/.ico/.bmp` + `.pdf` + `.mp4/.m4v/.mov/.webm`; everything else → `application/octet-stream`. **`.html` is deliberately not mapped** — octet-stream means `GET /raw?path=…html` can't render attacker HTML on the app origin; the HTML preview fetches it **as text** instead (see [editor-and-preview](../ui/workspace/editor-and-preview.md#large-files-over-the-content-cap)) |
-| PUT | `/api/files/:project/content?path=...` | Write file (`{ content, baseRevision? }`) — returns `{ revision }`, 409 on conflict, or 415 when the file on disk is not UTF-8. This route, `/raw` and the read answer 400 for all that is not a regular file |
+| PUT | `/api/files/:project/content?path=...` | Write file (`{ content, baseRevision? }`) — returns `{ revision }`, 409 on conflict, or 415 when the file on disk is not UTF-8. A file that does not exist is created with its folders (**201**); a dead symlink is a 404. This route, `/raw` and the read answer 400 for all that is not a regular file |
 | POST | `/api/files/:project/create-file` | Create empty file (`{ path }`) — mkdir -p parents |
 | POST | `/api/files/:project/create-dir` | Create directory (`{ path }`) |
 | POST | `/api/files/:project/rename` | Rename file/folder (`{ oldPath, newPath }`). 409 when `newPath` exists |
@@ -118,9 +118,9 @@ All git routes support the `?worktree=<abspath>` query param via `withProject` m
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/git/:project/refs` | Branches, tags, recent commits (500) — returns `{ branches: string[], tags: string[], recentCommits: { hash, subject, date, author }[] }`. 5s in-memory cache per checkout. Log format: `%h\t%ci\t%an\t%s` |
-| GET | `/api/git/:project/status` | Git status — returns `{ changes: [{ path, status }], stale: boolean, stats? }`. Aggregates the host **plus every colocated repo** (`git status` + `git diff --shortstat` per repo), prefixing a colocated repo's paths with `<repo>/`; deterministic order (host first, repos sorted by prefix), one shared `seen` set. Snapshots key by `<effectivePath>\0<repoPrefix>` (so a worktree never inherits the primary's colocated changes). Partial failure: `stale:true` if any repo's git fails (that repo falls back to its last snapshot); `stats` is summed across repos and omitted while stale |
-| GET | `/api/git/:project/diff?path=...` | Unified diff for a file. Optional `&base=REF&compare=REF` for ref-to-ref diff (host-rooted); without them falls back through: `git diff HEAD` → `git diff --cached HEAD` (staged) → `--no-index /dev/null` (untracked), run in the file's **owning repo** via `resolveFileRepo(..., "deny")` — a colocated logical path (`.yaco/plan/foo.md`, path-boundary so `.yaco/plan2/x` ≠ `.yaco/plan`) diffs against that repo's HEAD (works for deleted files); a host symlink is never followed outside the project (git never runs in an external location) |
-| GET | `/api/git/:project/baseline?path=...` | File's HEAD content for editor-buffer diffing (gutter) — returns `{ content, exists }`. Via `resolveFileRepo(..., "preserve")`: an existing file follows its symlink target's HEAD blob (so the gutter diffs real content, not the link text); a deleted colocated file resolves to its own repo's HEAD; `exists:false` when untracked or the target is outside any repo |
+| GET | `/api/git/:project/status` | Git status — returns `{ changes: [{ path, status }], stale: boolean, noRepo?: true, stats? }`; `noRepo` is a project folder that is in no git repository and has none in it. Aggregates the host **plus every colocated repo** (`git status` + `git diff --shortstat` per repo), prefixing a colocated repo's paths with `<repo>/`; deterministic order (host first, repos sorted by prefix), one shared `seen` set. Snapshots key by `<effectivePath>\0<repoPrefix>` (so a worktree never inherits the primary's colocated changes). Partial failure: `stale:true` if any repo's git fails (that repo falls back to its last snapshot); `stats` is summed across repos and omitted while stale |
+| GET | `/api/git/:project/diff?path=...` | Unified diff for a file. Optional `&base=REF&compare=REF` for ref-to-ref diff (host-rooted); without them falls back through: `git diff HEAD` → `git diff --cached HEAD` (staged) → `--no-index /dev/null` (untracked), run in the file's **owning repo** via `colocatedFileRepo` — a colocated logical path (`.yaco/plan/foo.md`, path-boundary so `.yaco/plan2/x` ≠ `.yaco/plan`) diffs against that repo's HEAD (works for deleted files); a host symlink is never followed outside the project (git never runs in an external location) |
+| GET | `/api/git/:project/baseline?path=...` | File's HEAD content for editor-buffer diffing (gutter) — returns `{ content, exists }`. Via `resolveBaseline`: an existing file follows its symlink target's HEAD blob (so the gutter diffs real content, not the link text); a deleted colocated file resolves to its own repo's HEAD; `exists:false` when untracked or the target is outside any repo |
 | GET | `/api/git/:project/compare?base=REF&compare=REF` | File list changed between two refs — returns `{ files: GitChange[] }`. Status letters: M/A/D (renames mapped to M). 400 if base/compare missing, 500 on git error. Host-rooted (cross-ref colocated diff is out of scope) |
 
 #### Colocated repos
@@ -131,8 +131,8 @@ A **colocated repo** is a directory that is its own git repo but is deliberately
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/notifications/stream` | SSE transport — events: `attention` (projected `AttentionSnapshot`), `refresh`, `ui-state:changed`, `chat` (30s heartbeat). No per-item notification event |
-| GET | `/api/attention/feed?limit=&before=` | Live attention snapshot + bounded/paginated Recent history. `limit` default 50, max 200; `before` is the opaque composite cursor; response carries `nextBefore` |
+| GET | `/api/notifications/stream` | SSE transport — events: `attention` (live part of the projected `AttentionSnapshot`), `refresh`, `ui-state:changed`, `chat` (30s heartbeat). No per-item notification event |
+| GET | `/api/attention/feed?limit=&before=` | Live attention snapshot + bounded/paginated Recent history. `limit` default 50, max 200, 0 for the live part alone; `recentDone` lists the tasks with a `task_done` on the first Recent page; `before` is the opaque composite cursor; response carries `nextBefore` |
 | POST | `/api/attention/ack` | `{ scope: 'project'\|'session'\|'task', project, key? }` — server-stamped, monotonic-max ack (rejects/clamps a future or lower value). 204 |
 | POST | `/api/attention/clear` | `{ project }` — set the project's monotonic `recentClearedAt`. 204 |
 | POST | `/api/attention/dismiss` | `{ project, kind: 'session'\|'task', key, generation }` — tombstone one ACT generation. Requires an exact live `needsYou` match on project+kind+key+generation; **204** match, **409** stale/resolved, 400 bad body. Writes no watermark |
@@ -241,7 +241,7 @@ Response (silence yields `{ "text": "" }`):
 Request body `{ text, surface, filePath? }`:
 - `text` (string, required) — joined raw transcript; capped at `VOICE_MAX_TRANSCRIPT_CHARS` (8000) → 413 before any model call
 - `surface` (string, required) — `editor` or `terminal`
-- `filePath` (string, optional) — active editor file. Validated as an **opaque repo-relative path** (`normalizeSafeFilePath`): rejects absolute paths, `..` traversal, URL/drive prefixes, control chars, and anything outside `[A-Za-z0-9._@+/-]` (so it can't inject prompt text); blank → dropped.
+- `filePath` (string, optional) — active editor file. Validated as an **opaque repo-relative path** (`promptFilePath`): rejects absolute paths, `..` traversal, URL/drive prefixes, control chars, and anything outside `[A-Za-z0-9._@+/-]` (so it can't inject prompt text); blank → dropped.
 
 Formatter pipeline: shared speech-to-writing prompt + optional file-type context, tries models in order via `openai` SDK, strips thinking tokens.
 
@@ -361,7 +361,7 @@ Backs the markdown-only inline-suggestion editor feature. Non-project-aware in v
 **`POST /api/autocomplete/complete`**
 
 - `prefix` / `suffix` (string, required) — text before/after the cursor from the active editor draft.
-- `filePath` (string, optional) — repo-relative path, validated by `normalizeSafeFilePath` (rejects absolute paths, `..`, URL/drive prefixes, control chars, and injection chars `< > \` " …`; blank → dropped). Used only as a prompt hint and to gate markdown/secret eligibility.
+- `filePath` (string, optional) — repo-relative path, validated by `promptFilePath` (rejects absolute paths, `..`, URL/drive prefixes, control chars, and injection chars `< > \` " …`; blank → dropped). Used only as a prompt hint and to gate markdown/secret eligibility.
 
 Guards: body capped at 32 KB (413), JSON-validated (400), `prefix`/`suffix` must be strings (400), invalid `filePath` (400). The server returns an **empty** prediction (no model call) for non-markdown paths, likely-secret paths, and a cursor inside a fenced code block. A client `AbortError` returns `{ prediction: "" }`.
 
@@ -384,7 +384,7 @@ Config: `GROQ_API_KEY` + optional `AUTOCOMPLETE_MODELS` (comma-separated) / `AUT
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/ui-state/pinned-sessions?project=` | The pinned session names of a project, `string[]` |
-| PUT | `/api/ui-state/pinned-sessions?project=` | `{ sessions: string[] }` — replace them, recompute the attention snapshot, and signal the other devices. 204 |
+| PUT | `/api/ui-state/pinned-sessions?project=` | `{ sessions: string[] }` — replace them, recompute the attention snapshot, and signal all clients. 204 |
 | GET | `/api/ui-state/unread-watermarks` | `{ projectReadAt, sessionReadAt, taskReadAt, recentClearedAt }` |
 | PUT | `/api/ui-state/unread-watermarks` | Any of those maps. Monotonic-max merge: a lower value does not replace a stored one. 204 |
 

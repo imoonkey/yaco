@@ -181,7 +181,7 @@ export function GlobalVoiceControl({
         : undefined}
     >
       {visual === 'processing'
-        ? <LoaderCircle size={15} aria-hidden="true" style={{ animation: 'voice-spin 0.8s linear infinite' }} />
+        ? <LoaderCircle size={15} aria-hidden="true" style={{ animation: 'spinner 0.8s linear infinite' }} />
         : visual === 'recording'
           ? <Square size={12} aria-hidden="true" fill="currentColor" />
           : <Mic size={15} aria-hidden="true" />}

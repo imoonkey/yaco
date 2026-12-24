@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, createElement } from 'react'
 import { toast } from 'sonner'
 import { SquareTerminal, ListChecks } from 'lucide-react'
 import { addSSEListener, useSSERefresh } from './useSSE'
-import { ApiError } from '../lib/apiError'
+import { assertOk } from '../lib/apiError'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { identityKey, stateLabel, noticeDisplay } from '../lib/attentionContent'
 import { reportShown } from '../lib/webPush'
@@ -48,10 +48,12 @@ export interface AttentionBadge {
   color: BadgeColor
 }
 
+/** The live part of the feed. Recent has its own read, `fetchRecent`. */
 export interface AttentionSnapshot {
   needsYou: AttentionItem[]
   ready: AttentionItem[]
-  recent: AttentionItem[]
+  /** Tasks with a `task_done` among the newest Recent rows. */
+  recentDone: { project: string; taskId: string }[]
   badgesByProject: Record<string, AttentionBadge>
   badgesBySession: Record<string, AttentionBadge>
   global: AttentionBadge
@@ -64,13 +66,6 @@ export interface AttentionTaskIds {
   done: Set<string>
 }
 
-/** `/feed` adds the recent-history pagination cursor to the snapshot. The cursor
- *  is an opaque composite `"<tsMs>:<generation>"` string the server pages by; the
- *  client only round-trips it back as `before` (never parses it). */
-interface AttentionFeed extends AttentionSnapshot {
-  nextBefore: string | null
-}
-
 /** The session the user is currently attached to + viewing — the active-viewing
  *  target whose interrupts are suppressed and auto-acked (spec §5.5). */
 export interface AttentionTarget {
@@ -79,7 +74,7 @@ export interface AttentionTarget {
 }
 
 const EMPTY: AttentionSnapshot = {
-  needsYou: [], ready: [], recent: [],
+  needsYou: [], ready: [], recentDone: [],
   badgesByProject: {}, badgesBySession: {}, global: { count: 0, color: null },
 }
 
@@ -91,7 +86,7 @@ function normalizeSnapshot(raw: Partial<AttentionSnapshot> | null | undefined): 
   return {
     needsYou: Array.isArray(raw?.needsYou) ? raw.needsYou : [],
     ready: Array.isArray(raw?.ready) ? raw.ready : [],
-    recent: Array.isArray(raw?.recent) ? raw.recent : [],
+    recentDone: Array.isArray(raw?.recentDone) ? raw.recentDone : [],
     badgesByProject: raw?.badgesByProject ?? {},
     badgesBySession: raw?.badgesBySession ?? {},
     global: raw?.global ?? { count: 0, color: null },
@@ -100,63 +95,25 @@ function normalizeSnapshot(raw: Partial<AttentionSnapshot> | null | undefined): 
 
 // ── HTTP helpers ───────────────────────────────────────────────────────────────
 
-async function fetchFeed(limit?: number, before?: string, signal?: AbortSignal): Promise<AttentionFeed> {
-  const params = new URLSearchParams()
-  if (limit != null) params.set('limit', String(limit))
-  if (before != null) params.set('before', before)
-  const qs = params.toString()
-  const res = await fetch(`/api/attention/feed${qs ? `?${qs}` : ''}`, signal ? { signal } : undefined)
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body)
-  }
+async function fetchFeed(limit: number, signal?: AbortSignal): Promise<Partial<AttentionSnapshot> & { recent?: unknown }> {
+  const res = await fetch(`/api/attention/feed?limit=${limit}`, signal ? { signal } : undefined)
+  await assertOk(res)
   return res.json()
 }
 
-async function postAck(scope: 'project' | 'session' | 'task', project: string, key?: string): Promise<void> {
-  const body = key != null ? { scope, project, key } : { scope, project }
-  const res = await fetch('/api/attention/ack', {
+/** The newest Recent rows. */
+export async function fetchRecent(signal: AbortSignal): Promise<AttentionItem[]> {
+  const { recent } = await fetchFeed(50, signal)
+  return Array.isArray(recent) ? recent : []
+}
+
+async function post(path: 'ack' | 'clear' | 'dismiss', body: Record<string, string>): Promise<void> {
+  const res = await fetch(`/api/attention/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  if (!res.ok) {
-    const resBody = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, resBody)
-  }
-}
-
-async function postClear(project: string): Promise<void> {
-  const res = await fetch('/api/attention/clear', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ project }),
-  })
-  if (!res.ok) {
-    const resBody = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, resBody)
-  }
-}
-
-/** Generation-exact ACT dismiss. The server requires an exact `needsYou` match and
- *  returns 409 on a stale click (the row resolved/re-entered); the caller refreshes
- *  the snapshot either way (204 drops the row, 409 reconciles), so a 409 is not an
- *  error to surface — it throws and the caller swallows it. */
-async function postDismiss(
-  project: string,
-  kind: 'session' | 'task',
-  key: string,
-  generation: string,
-): Promise<void> {
-  const res = await fetch('/api/attention/dismiss', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ project, kind, key, generation }),
-  })
-  if (!res.ok) {
-    const resBody = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, resBody)
-  }
+  await assertOk(res)
 }
 
 // ── Interrupt presentation ─────────────────────────────────────────────────────
@@ -179,9 +136,6 @@ function hasPermission(): boolean {
 
 export interface UseAttention {
   snapshot: AttentionSnapshot
-  nextBefore: string | null
-  loadMore: () => void
-  ackProject: (project: string) => void
   ackSession: (project: string, sessionName: string) => void
   ackTask: (project: string, taskId: string) => void
   clear: (project: string) => void
@@ -192,14 +146,12 @@ export interface UseAttention {
   /** Request OS notification permission. Call ONLY from a user gesture (the bell);
    *  NEVER on mount (M13). No-op when unsupported / already decided. */
   requestPermission: () => void
-  /** Current OS notification permission, or 'unsupported'. */
-  permission: NotificationPermission | 'unsupported'
 }
 
 /**
  * Hidden-tab-safe Facet B consumer (spec §5.4, §5.5; eng-design §6 T7).
  *
- *  - Cold mount: `GET /api/attention/feed` for the initial snapshot.
+ *  - Cold mount: `GET /api/attention/feed?limit=0` for the initial snapshot.
  *  - Live: subscribe to the `attention` SSE event DIRECTLY (delivered even while
  *    `document.hidden`, unlike the polling hook) and replace the snapshot.
  *  - Interrupts: a newly-seen `interrupt` item fires a toast (visible) or an OS
@@ -220,10 +172,6 @@ export function useAttention(
   onSpeak?: (items: AttentionItem[]) => void,
 ): UseAttention {
   const [snapshot, setSnapshot] = useState<AttentionSnapshot>(EMPTY)
-  const [nextBefore, setNextBefore] = useState<string | null>(null)
-  const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(
-    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported',
-  )
 
   // Generations we've already interrupted for — dedupe so a reconnect / re-projection
   // re-pushing the same snapshot never re-toasts (§10.5).
@@ -244,16 +192,13 @@ export function useAttention(
   useEffect(() => { onSpeakRef.current = onSpeak }, [onSpeak])
 
   const ackSession = useCallback((project: string, sessionName: string) => {
-    postAck('session', project, sessionName).catch(() => { /* server resyncs via SSE */ })
-  }, [])
-  const ackProject = useCallback((project: string) => {
-    postAck('project', project).catch(() => { /* server resyncs via SSE */ })
+    post('ack', { scope: 'session', project, key: sessionName }).catch(() => { /* server resyncs via SSE */ })
   }, [])
   const ackTask = useCallback((project: string, taskId: string) => {
-    postAck('task', project, taskId).catch(() => { /* server resyncs via SSE */ })
+    post('ack', { scope: 'task', project, key: taskId }).catch(() => { /* server resyncs via SSE */ })
   }, [])
   const clear = useCallback((project: string) => {
-    postClear(project).catch(() => { /* server resyncs via SSE */ })
+    post('clear', { project }).catch(() => { /* server resyncs via SSE */ })
   }, [])
 
   /** visible && window-focused && this is the attached session (spec §5.5, M10). */
@@ -391,36 +336,23 @@ export function useAttention(
   const ingestRef = useRef(ingest)
   useEffect(() => { ingestRef.current = ingest }, [ingest])
 
-  // F4: version full-snapshot refreshes so an out-of-order stale refetch never
-  // overwrites a newer one. Only the before==null (full snapshot) path is
-  // versioned; pagination (before != null) appends and must not be invalidated.
+  // F4: version the feed requests so an out-of-order stale answer never overwrites a
+  // newer one, or a push.
   const feedReqVersion = useRef(0)
 
-  // Cold mount: initial feed fetch.
-  const loadFeed = useCallback((before?: string, signal?: AbortSignal) => {
-    const version = before == null ? ++feedReqVersion.current : 0
-    fetchFeed(undefined, before, signal)
+  const loadFeed = useCallback((signal?: AbortSignal) => {
+    const version = ++feedReqVersion.current
+    fetchFeed(0, signal)
       .then((feed) => {
         if (signal?.aborted) return
-        const { nextBefore: nb, ...snap } = feed
-        if (before == null) {
-          // The page was opened or came back after the interrupt, and shows the item
-          // now: the push that can still wait for this device is not needed.
-          if (document.visibilityState === 'visible') {
-            const { needsYou, ready } = normalizeSnapshot(snap)
-            reportShown([...needsYou, ...ready].map((item) => item.generation))
-          }
-          // Ignore a stale full-snapshot refresh that resolved after a newer one, or
-          // after a push.
-          if (version !== feedReqVersion.current) return
-          ingestRef.current(snap)
-          setNextBefore(nb)
-        } else {
-          // Pagination: append older recent rows, advance the cursor.
-          const older = Array.isArray(snap.recent) ? snap.recent : []
-          setSnapshot((prev) => ({ ...prev, recent: [...prev.recent, ...older] }))
-          setNextBefore(nb)
+        // The page was opened or came back after the interrupt, and shows the item
+        // now: the push that can still wait for this device is not needed.
+        if (document.visibilityState === 'visible') {
+          const { needsYou, ready } = normalizeSnapshot(feed)
+          reportShown([...needsYou, ...ready].map((item) => item.generation))
         }
+        if (version !== feedReqVersion.current) return
+        ingestRef.current(feed)
       })
       .catch((err) => {
         if (err instanceof DOMException && err.name === 'AbortError') return
@@ -430,19 +362,12 @@ export function useAttention(
 
   useEffect(() => {
     const ctrl = new AbortController()
-    loadFeed(undefined, ctrl.signal)
+    loadFeed(ctrl.signal)
     return () => ctrl.abort()
   }, [loadFeed])
 
   // The stream was away: a snapshot that it missed can hold an interrupt.
-  useSSERefresh('attention', loadFeed)
-
-  const nextBeforeRef = useRef(nextBefore)
-  useEffect(() => { nextBeforeRef.current = nextBefore }, [nextBefore])
-  const loadMore = useCallback(() => {
-    if (nextBeforeRef.current == null) return
-    loadFeed(nextBeforeRef.current)
-  }, [loadFeed])
+  useSSERefresh('attention', () => loadFeed())
 
   // Dismiss a live ACT (Needs-you) row by its EXACT generation. Maps the row's
   // subject → `{ project, kind, key }` and POSTs `/attention/dismiss` with its
@@ -454,7 +379,9 @@ export function useAttention(
   const dismissNeedsYou = useCallback((item: AttentionItem) => {
     const s = item.subject
     const key = s.kind === 'session' ? s.sessionName : s.taskId
-    postDismiss(s.project, s.kind, key, item.generation)
+    // The server wants the exact generation: a stale click gets 409, and the refresh below
+    // shows what is true.
+    post('dismiss', { project: s.project, kind: s.kind, key, generation: item.generation })
       .then(() => {
         setSnapshot((prev) => {
           const needsYou = prev.needsYou.filter((it) => it.generation !== item.generation)
@@ -466,15 +393,13 @@ export function useAttention(
       .finally(() => loadFeed())
   }, [loadFeed])
 
-  // Live: the `attention` SSE push (hidden-safe). Registered once. The push is a
-  // first-page feed, so it resets Recent + its cursor exactly like a refresh.
+  // Live: the `attention` SSE push (hidden-safe). Registered once.
   useEffect(() => {
     return addSSEListener('attention', (e) => {
       try {
-        const { nextBefore: nb, ...snap } = JSON.parse(e.data) as AttentionFeed
+        const snap = JSON.parse(e.data) as AttentionSnapshot
         feedReqVersion.current++
         ingestRef.current(snap)
-        setNextBefore(nb ?? null)
       } catch { /* ignore malformed push */ }
     })
   }, [])
@@ -536,8 +461,8 @@ export function useAttention(
   const requestPermission = useCallback(() => {
     if (typeof Notification === 'undefined') return
     if (Notification.permission !== 'default') return
-    Notification.requestPermission().then((p) => setPermission(p)).catch(() => { /* ignore */ })
+    Notification.requestPermission().catch(() => { /* ignore */ })
   }, [])
 
-  return { snapshot, nextBefore, loadMore, ackProject, ackSession, ackTask, clear, dismissNeedsYou, requestPermission, permission }
+  return { snapshot, ackSession, ackTask, clear, dismissNeedsYou, requestPermission }
 }

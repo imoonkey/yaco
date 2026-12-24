@@ -2,7 +2,8 @@ import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } fr
 import { useSSERefresh } from './useSSE'
 import { API, appendWorktree } from './useApi'
 import { toast } from 'sonner'
-import { ApiError } from '../lib/apiError'
+import { ApiError, assertOk, errorText } from '../lib/apiError'
+import { offerCopy } from '../lib/offerCopy'
 import {
   type FileState,
   type PersistedDraftsByWorktree,
@@ -10,7 +11,8 @@ import {
   defaultFileState,
 } from './workspaceTypes'
 import { isBinaryPreviewFile } from '../lib/binaryFiles'
-import { fileTransition, reconcileFile } from './fileStateMachine'
+import { coalesceEach } from '../lib/refresh'
+import { fileTransition, reconcileFile, type FileEvent } from './fileStateMachine'
 
 // The per-relpath file map for ONE worktree. The hook stores one of these per
 // worktree key; the active one is projected as the public `files`.
@@ -20,6 +22,8 @@ type Files = Record<string, FileState>
 // render (no spurious editor re-render before its bytes hydrate).
 const EMPTY_FILES: Files = {}
 
+const OPEN_FILES_FALLBACK_MS = 60_000
+
 // --- Fetch helper ---
 
 async function fetchContent(
@@ -27,16 +31,13 @@ async function fetchContent(
   path: string,
   worktree?: string | null,
   signal?: AbortSignal,
-): Promise<{ content: string; revision: number } | null> {
+): Promise<{ content: string; revision: number; readOnly?: boolean } | null> {
   const res = await fetch(
     `${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, worktree)}`,
     signal ? { signal } : undefined,
   )
-  if (!res.ok) {
-    if (res.status === 404) return null
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body)
-  }
+  if (res.status === 404) return null
+  await assertOk(res)
   return res.json()
 }
 
@@ -44,8 +45,10 @@ async function fetchContent(
 
 /** One toast for each file, so a repeated save does not pile them up. */
 function reportSaveError(path: string, err: unknown): void {
-  toast.error(`Failed to save ${path}: ${err instanceof Error ? err.message : String(err)}`, { id: `save:${path}` })
+  toast.error(`Failed to save ${path}: ${errorText(err)}`, { id: `save:${path}` })
 }
+
+const UNDO_ACCEPT_MS = 8000
 
 export function useFileState(
   projectName: string,
@@ -131,7 +134,6 @@ export function useFileState(
     setFilesIn(worktreeKeyRef.current, updater)
   }, [setFilesIn])
 
-  const refetchAbortRef = useRef<AbortController | null>(null)
   // Per-worktree-epoch abort: a switch aborts every in-flight fetch issued for the
   // previous worktree — hydration, per-tab open all carry its signal, so a superseded
   // read is cancelled (and, if it resolved first, dropped by the captured-key check
@@ -192,41 +194,40 @@ export function useFileState(
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [worktree])
 
-  // Abort in-flight SSE refetches on unmount
-  useEffect(() => () => { refetchAbortRef.current?.abort() }, [])
-
-  // --- SSE: refetch open file tabs on filetree or git changes ---
-  const refetchOpenFiles = useCallback(() => {
-    const project = projectRef.current
-    const key = worktreeKeyRef.current
-    const wt = worktreeRef.current
-    const tabs = openTabsRef.current.filter(t => isFileTab(t) && !isBinaryPreviewFile(t))
-    if (tabs.length === 0) return
-
-    refetchAbortRef.current?.abort()
-    const ac = new AbortController()
-    refetchAbortRef.current = ac
-
-    for (const path of tabs) {
-      fetchContent(project, path, wt, ac.signal).then(result => {
-        if (ac.signal.aborted || projectRef.current !== project || worktreeKeyRef.current !== key) return
-        setActiveFiles(prev => {
-          const next = reconcileFile(prev[path], result)
-          return next === prev[path] ? prev : { ...prev, [path]: next }
-        })
-      }).catch(err => {
-        if (err?.name === 'AbortError' || ac.signal.aborted || projectRef.current !== project || worktreeKeyRef.current !== key) return
-        recordLoadError(path, err)
+  // --- SSE: refetch open file tabs, each file one read at a time ---
+  const refetch = useCallback(async (path: string, signal: AbortSignal) => {
+    const outdated = () => signal.aborted || worktreeKeyRef.current !== worktreeKey
+    if (outdated()) return
+    try {
+      const result = await fetchContent(projectName, path, worktree, signal)
+      if (outdated()) return
+      setActiveFiles(prev => {
+        const next = reconcileFile(prev[path], result)
+        return next === prev[path] ? prev : { ...prev, [path]: next }
       })
+    } catch (err) {
+      if (!outdated()) recordLoadError(path, err)
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recordLoadError, setActiveFiles])
+  }, [projectName, worktree, worktreeKey, recordLoadError, setActiveFiles])
+  // `coalesceEach` calls nothing during render.
+  // eslint-disable-next-line react-hooks/refs
+  const refetchFile = useMemo(() => coalesceEach(refetch), [refetch])
+  const refetchOpenFiles = useCallback(() => {
+    if (document.hidden) return
+    openTabsRef.current.filter(t => isFileTab(t) && !isBinaryPreviewFile(t)).forEach(path => { void refetchFile(path) })
+  }, [openTabsRef, refetchFile])
+
+  // A file can be a link to a place that no signal of this project covers.
+  useEffect(() => {
+    const id = setInterval(refetchOpenFiles, OPEN_FILES_FALLBACK_MS)
+    return () => clearInterval(id)
+  }, [refetchOpenFiles])
 
   // Working-tree file content changes always arrive on the 'filetree' channel
   // (the watcher emits 'git' in addition, but only for .git-internal writes that
   // never alter open file contents). Subscribing to both double-fired a full
   // refetch of every open tab per disk change; 'filetree' alone is sufficient.
-  useSSERefresh('filetree', refetchOpenFiles)
+  useSSERefresh('filetree', refetchOpenFiles, { project: projectName, worktree: worktree ?? null })
 
   // --- Derived: dirty/conflict tab sets (for the ACTIVE worktree) ---
   // Signatures are JSON of the sorted path list (not a char-join): a filename-legal
@@ -267,7 +268,7 @@ export function useFileState(
         // If user already started editing before fetch returned, gently fill revision
         if (existing?.draft != null) {
           if (!result) return prev
-          const next = fileTransition(existing, { type: 'FILL_REVISION', content: result.content, revision: result.revision })
+          const next = fileTransition(existing, { type: 'FILL_REVISION', content: result.content, revision: result.revision, readOnly: result.readOnly })
           return next === existing ? prev : { ...prev, [path]: next }
         }
         const next = reconcileFile(existing, result)
@@ -300,9 +301,10 @@ export function useFileState(
     })
   }, [setActiveFiles])
 
-  /** Retarget file state from oldPath to newPath (rename/move) */
-  const retargetFile = useCallback((oldPath: string, newPath: string) => {
-    setActiveFiles(prev => {
+  /** Retarget file state from oldPath to newPath (rename/move) in the worktree of the
+   *  rename, which can be in the background when the answer comes. */
+  const retargetFile = useCallback((oldPath: string, newPath: string, wt: string | null) => {
+    setFilesIn(wt ?? projectPath, prev => {
       const next = { ...prev }
       let changed = false
       for (const key of Object.keys(prev)) {
@@ -319,11 +321,11 @@ export function useFileState(
       }
       return changed ? next : prev
     })
-  }, [setActiveFiles])
+  }, [setFilesIn, projectPath])
 
-  /** Remove file state for a path and all children (delete) */
-  const removeFilesUnder = useCallback((path: string) => {
-    setActiveFiles(prev => {
+  /** Remove file state for a path and all children (delete) in the worktree of the delete */
+  const removeFilesUnder = useCallback((path: string, wt: string | null) => {
+    setFilesIn(wt ?? projectPath, prev => {
       const next = { ...prev }
       let changed = false
       for (const key of Object.keys(prev)) {
@@ -334,7 +336,7 @@ export function useFileState(
       }
       return changed ? next : prev
     })
-  }, [setActiveFiles])
+  }, [setFilesIn, projectPath])
 
   const updateDraft = useCallback((path: string, draft: string) => {
     setActiveFiles(prev => {
@@ -353,86 +355,66 @@ export function useFileState(
     })
   }, [setActiveFiles])
 
-  const save = useCallback(async (path: string, content: string): Promise<{ conflict: boolean }> => {
+  // The last write of each path that is still in flight, resolving to the revision it
+  // wrote, or to the one before it when it wrote nothing (null when there is none). The
+  // next write of that path waits for it and continues from that revision.
+  const writesRef = useRef(new Map<string, Promise<number | null>>())
+
+  const write = useCallback(async (path: string, content: string, force: boolean): Promise<{ conflict: boolean }> => {
     const project = projectRef.current
     // Capture the worktree once: the save targets THIS worktree's bytes, and every
     // transition (start → success/conflict/error) lands in its bucket, so a switch
     // mid-save never strands 'saving' state nor leaks the result into another view.
     const wt = worktreeRef.current
     const key = wt ?? projectPath
-    let baseRevision: number | undefined
-    setFilesIn(key, prev => {
+    const dispatch = (event: FileEvent) => setFilesIn(key, prev => {
       const s = prev[path]
-      if (!s) return prev
-      baseRevision = s.baseRevision ?? undefined
-      return { ...prev, [path]: fileTransition(s, { type: 'SAVE_START' }) }
+      return s ? { ...prev, [path]: fileTransition(s, event) } : prev
     })
+    const loaded = filesByWorktreeRef.current[key]?.[path]
+    // The user must choose first: Keep Mine (a forced save) or Accept Disk.
+    if (loaded?.status === 'conflict' && !force) return { conflict: true }
+    const slot = JSON.stringify([key, path])
+    const previous = writesRef.current.get(slot)
 
-    try {
-      const res = await fetch(`${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, wt)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content, baseRevision }),
-      })
-
-      if (res.status === 409) {
-        setFilesIn(key, prev => {
-          const s = prev[path]
-          return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_CONFLICT' }) } : prev
+    const put = async (): Promise<{ conflict: boolean; revision: number | null }> => {
+      const written = previous ? await previous : null
+      try {
+        const baseRevision = force ? undefined : written ?? loaded?.baseRevision ?? undefined
+        const res = await fetch(`${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, wt)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content, baseRevision }),
         })
-        return { conflict: true }
+        if (res.status === 409) {
+          dispatch({ type: 'SAVE_CONFLICT' })
+          return { conflict: true, revision: written }
+        }
+        await assertOk(res)
+        const { revision } = await res.json() as { revision: number }
+        dispatch({ type: 'SAVE_SUCCESS', content, revision })
+        if (res.status === 201) toast.success(`${path} was deleted on disk. The save created it again.`)
+        return { conflict: false, revision }
+      } catch (err) {
+        dispatch({ type: 'SAVE_ERROR' })
+        reportSaveError(path, err)
+        return { conflict: false, revision: written }
       }
-
-      if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
-
-      const body = await res.json() as { revision: number }
-      setFilesIn(key, prev => {
-        const s = prev[path]
-        return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_SUCCESS', content, revision: body.revision }) } : prev
-      })
-      return { conflict: false }
-    } catch (err) {
-      reportSaveError(path, err)
-      setFilesIn(key, prev => {
-        const s = prev[path]
-        return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_ERROR' }) } : prev
-      })
-      return { conflict: false }
     }
+
+    dispatch({ type: 'SAVE_START' })
+    const result = put()
+    const written = result.then(r => r.revision)
+    writesRef.current.set(slot, written)
+    const { conflict } = await result
+    if (writesRef.current.get(slot) === written) writesRef.current.delete(slot)
+    return { conflict }
   }, [setFilesIn, projectPath])
 
-  const forceSave = useCallback(async (path: string, content: string) => {
-    const project = projectRef.current
-    const wt = worktreeRef.current
-    const key = wt ?? projectPath
-    setFilesIn(key, prev => {
-      const s = prev[path]
-      return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_START' }) } : prev
-    })
+  const save = useCallback((path: string, content: string) => write(path, content, false), [write])
+  const forceSave = useCallback(async (path: string, content: string) => { await write(path, content, true) }, [write])
 
-    try {
-      const res = await fetch(`${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, wt)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content }),
-      })
-      if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
-
-      const body = await res.json() as { revision: number }
-      setFilesIn(key, prev => {
-        const s = prev[path]
-        return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_SUCCESS', content, revision: body.revision }) } : prev
-      })
-    } catch (err) {
-      reportSaveError(path, err)
-      setFilesIn(key, prev => {
-        const s = prev[path]
-        return s ? { ...prev, [path]: fileTransition(s, { type: 'SAVE_ERROR' }) } : prev
-      })
-    }
-  }, [setFilesIn, projectPath])
-
-  const acceptDisk = useCallback((path: string) => {
+  const acceptDisk = useCallback((path: string, offerUndo = false) => {
     const project = projectRef.current
     // Capture the worktree once: accept-disk targets THIS worktree's bytes and lands
     // the ACCEPT_DISK transition in its bucket. It rides the mount-lifetime signal, NOT
@@ -444,6 +426,28 @@ export function useFileState(
     const signal = lifeAbortRef.current?.signal
     const cached = filesByWorktreeRef.current[key]?.[path]
     const acceptEditedAt = cached?.editedAt ?? 0
+    if (offerUndo && cached?.draft != null) {
+      const { draft, baseRevision } = cached
+      const id = `accept:${key}:${path}`
+      toast.message(`Discarded your edits of ${path}`, {
+        id,
+        duration: UNDO_ACCEPT_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            const now = filesByWorktreeRef.current[key]?.[path]
+            if (now?.editedAt !== acceptEditedAt) {
+              offerCopy(now ? `${path} has newer edits` : `${path} is not open any more`, draft)
+              return
+            }
+            setFilesIn(key, prev => prev[path]
+              ? { ...prev, [path]: fileTransition(prev[path], { type: 'UNDO_ACCEPT', draft, baseRevision, editedAt: Date.now() }) }
+              : prev)
+          },
+        },
+      })
+      signal?.addEventListener('abort', () => toast.dismiss(id), { once: true })
+    }
     const cachedContent = cached?.serverContent ?? null
     const cachedRevision = cached?.serverRevision ?? null
     const usedCached = cached?.status === 'conflict'
@@ -473,8 +477,8 @@ export function useFileState(
             : prev
         }
         const event = (usedCached ? stillCachedAccept : existing.editedAt === acceptEditedAt)
-          ? { type: 'ACCEPT_DISK' as const, content: result.content, revision: result.revision }
-          : { type: 'SERVER_SYNC' as const, content: result.content, revision: result.revision }
+          ? { type: 'ACCEPT_DISK' as const, content: result.content, revision: result.revision, readOnly: result.readOnly }
+          : { type: 'SERVER_SYNC' as const, content: result.content, revision: result.revision, readOnly: result.readOnly }
         return { ...prev, [path]: fileTransition(existing, event) }
       })
     }).catch(err => {

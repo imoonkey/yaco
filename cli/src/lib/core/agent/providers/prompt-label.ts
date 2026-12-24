@@ -6,6 +6,8 @@
  *  second copy of these rules is how the History tab and the session list start
  *  disagreeing about the same session. */
 
+import { parseAgentMessages } from "../agent-message.ts";
+
 /** Flatten a JSONL user message `content` field to plain text. */
 export function extractUserText(content: unknown): string {
   if (typeof content === "string") return content;
@@ -40,9 +42,11 @@ const META_COMMANDS = new Set(["/rename", "/clear", "/compact", "/model", "/effo
 /** Collapse one user message to its display intent, or "" if it is pure noise.
  *  Reminders, command stdout and the caveat before it are dropped. Prose typed alongside a command
  *  wins; a slash command is restored to its original `/name args` input; a
- *  session-management command (e.g. `/rename`) collapses to "". */
+ *  session-management command (e.g. `/rename`) collapses to "". A message of another
+ *  agent collapses to its text. */
 export function collapseUserMessage(raw: string): string {
-  const stripped = raw.replace(NOISE_BLOCKS, "");
+  const sent = parseAgentMessages(raw);
+  const stripped = (sent ? sent.map(({ text }) => text).join(" ") : raw).replace(NOISE_BLOCKS, "");
   const prose = stripped.replace(COMMAND_BLOCKS, "").replace(/\s+/g, " ").trim();
   if (prose) return prose;
   const name = extractCommandName(stripped);

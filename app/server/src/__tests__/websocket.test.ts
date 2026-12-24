@@ -1,6 +1,6 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { createConnection, createServer } from 'node:net'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,10 @@ import WebSocket from 'ws'
 
 const SERVER_ROOT = resolve(import.meta.dirname, '../..')
 const ALLOWED_ORIGIN = 'http://allowed.test'
+
+/** A tmux server of its own, never that of the user. */
+const tmuxEnv = () => ({ ...process.env, TMUX: undefined, TMUX_TMPDIR: home })
+const tmux = (...args: string[]) => execFileSync('tmux', args, { env: tmuxEnv(), encoding: 'utf8' })
 
 let child: ChildProcess
 let home: string
@@ -62,7 +66,7 @@ beforeAll(async () => {
   child = spawn(process.execPath, ['--conditions=development', '--import', 'tsx', 'src/index.ts'], {
     cwd: SERVER_ROOT,
     env: {
-      ...process.env,
+      ...tmuxEnv(),
       YACO_HOME: home,
       YACO_REPO_ROOT: undefined,
       WORKFLOW_PORT: String(port),
@@ -114,6 +118,67 @@ describe('server WebSocket upgrade routing', () => {
     expect(stderr).not.toContain('uncaughtException')
     ws.close()
   })
+
+  it('keeps the input that arrives while a shell session attaches', async () => {
+    const name = `early-input-${process.pid}`
+    tmux('new-session', '-d', '-s', name, 'cat')
+    const states = join(home, 'shell-sessions')
+    await mkdir(states, { recursive: true })
+    await writeFile(join(states, `${name}.json`), JSON.stringify({ name, project: 'p', cwd: home, createdAt: new Date().toISOString() }))
+    try {
+      const ws = await connect(`/ws/terminal/${name}`)
+      ws.send(JSON.stringify({ type: 'input', data: 'EARLY\r' }))
+      await vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', name)).toContain('EARLY'), { timeout: 4_000 })
+
+      ws.close()
+      await vi.waitFor(() => expect(tmux('list-clients', '-t', name)).toBe(''), { timeout: 4_000 })
+
+      const gone = await connect(`/ws/terminal/${name}`)
+      gone.terminate()
+      await new Promise(resolve => setTimeout(resolve, 1_000))
+      expect(tmux('list-clients', '-t', name), 'a client that left holds no attach').toBe('')
+    } finally {
+      tmux('kill-session', '-t', name)
+    }
+  }, 15_000)
+})
+
+describe('terminal input', () => {
+  it('types keys after the paste that came before them', async () => {
+    const name = `paste-order-${process.pid}`
+    tmux('new-session', '-d', '-s', name, 'cat -v')
+    try {
+      const ws = await connect(`/ws/terminal/${name}`)
+      ws.send(JSON.stringify({ type: 'text-paste', data: 'PASTE' }))
+      ws.send(JSON.stringify({ type: 'input', data: 'KEY\r' }))
+      await vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', name)).toContain('PASTEKEY'), { timeout: 4_000 })
+      ws.close()
+    } finally {
+      tmux('kill-session', '-t', name)
+    }
+  }, 15_000)
+})
+
+describe('terminal theme', () => {
+  // tmux 3.6 is the first one that listens to a theme report.
+  const [major, minor] = execFileSync('tmux', ['-V'], { encoding: 'utf8' }).match(/\d+/g)!.map(Number)
+  it.skipIf(major * 100 + minor < 306)('gives an agent the new background after a theme change', async () => {
+    const name = `theme-${process.pid}`
+    const ask = String.raw`stty -echo; while :; do printf '\033]11;?\033\\'; IFS= read -r -t 0.3 -d '\' reply; echo "bg $(echo "$reply" | tr -cd 'a-f0-9/')"; done`
+    await mkdir(join(home, 'sessions'), { recursive: true })
+    await writeFile(join(home, 'sessions', `${name}.json`), JSON.stringify({ provider: 'codex' }))
+    tmux('new-session', '-d', '-s', name, 'bash', '-c', ask)
+    const seen = (color: string) => vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', name).trim().split('\n').at(-1)).toContain(color), { timeout: 5_000 })
+    try {
+      const ws = await connect(`/ws/terminal/${name}?bg=%23fdf6e3&fg=%23657b83&cursor=%23657b83`)
+      await seen('fdfd/f6f6/e3e3')
+      ws.send(JSON.stringify({ type: 'terminal-theme', foreground: '#839496', background: '#002b36', cursor: '#839496' }))
+      await seen('0000/2b2b/3636')
+      ws.close()
+    } finally {
+      tmux('kill-session', '-t', name)
+    }
+  }, 15_000)
 })
 
 describe('server HTTP fallback routing', () => {

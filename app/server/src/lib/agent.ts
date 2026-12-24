@@ -16,6 +16,7 @@ import { validateSessionName } from './session-names'
 import { readSessionState } from './session-state'
 import { buildChildProcessEnv } from './ssh-auth'
 import { cancelAgentOutput } from './channels/agent-output'
+import { parseFailure, runYacoJson, spawnOutput } from './yaco-cli'
 import {
   YACO_AGENT_COMMAND_TIMEOUT_MS,
   YACO_AGENT_SEND_IMAGE_TIMEOUT_MS,
@@ -25,65 +26,20 @@ import {
   YACO_PATH,
 } from './constants'
 
-/** Re-exported for route code (sessions.ts) that filters by project subtree. */
+/** Re-exported for project-watcher.ts, which filters by project subtree. */
 export { isPathDescendantOrEqual } from 'yaco-cli/core/agent'
 
-/** Why a session is `blocked` (waiting on the user). Present iff status is
- *  `blocked`; written together with status by the CLI projection. */
-export type BlockReason = 'permission' | 'question' | 'trust'
-export type IdleReason = 'interrupted'
-
-export interface AgentSession {
-  name: string
-  provider: string
-  status: 'starting' | 'idle' | 'processing' | 'blocked' | 'crashed'
-  /** Set iff status is `blocked`. Sanitized by the shared projection. */
-  blockReason?: BlockReason
-  /** Set iff status is `idle` due to a user interrupt. */
-  idleReason?: IdleReason
-  /** ISO time the current status was entered — the status-edge generation key. */
-  statusEnteredAt?: string
-  /** Agent process exit code. Present iff status is `crashed`. */
-  exitCode?: number
-  project: string
-  /** Absolute path of the owning project. Always set by the shared projection;
-   *  optional only so legacy in-test fixtures need not supply it. */
-  projectPath?: string
-  sessionPath: string
-  sessionId: string
-  pid: number
-  spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
-  parentSession?: string
-  /** What the agent asked while it goes on with its work. */
-  question?: { text: string; at: string }
-  /** Transient line-2 content for the current attention state (CLI-captured). */
-  notice?: string
-}
+/** A session row of the CLI. `projectPath` is always there; it is optional only for the
+ *  fixtures of the tests. */
+export type AgentSession = Omit<AgentSessionRow, 'projectPath'> & Partial<Pick<AgentSessionRow, 'projectPath'>>
 
 /** Raw shape of `<AGENT_SESSIONS_DIR>/<handle>.json` state files
  *  (`${YACO_HOME:-~/.yaco}/sessions/`, see constants.ts AGENT_SESSIONS_DIR).
  *  Written by the `yaco agent` runtime; read here. The `provider` field is
  *  trusted verbatim — YACO owns these files, so the app does not re-infer it. */
-export interface AgentSessionState {
+export type AgentSessionState = Omit<AgentSessionRow, 'name' | 'project' | 'projectPath' | 'question'> & {
   handle: string
-  provider: string
-  sessionPath: string
-  pid: number
-  sessionId: string
-  status: 'starting' | 'idle' | 'processing' | 'blocked' | 'crashed'
-  /** Set iff status is `blocked`. */
-  blockReason?: BlockReason
-  /** Set iff status is `idle` due to a user interrupt. */
-  idleReason?: IdleReason
-  /** ISO time the current status was entered — the status-edge generation key. */
-  statusEnteredAt?: string
-  /** Agent process exit code. Present iff status is `crashed`. */
-  exitCode?: number
   createdAt: string
-  spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
-  parentSession?: string
-  /** Transient line-2 content for the current attention state (CLI-captured). */
-  notice?: string
 }
 
 const VALID_STATUSES = new Set(['starting', 'idle', 'processing', 'blocked', 'crashed'])
@@ -152,77 +108,6 @@ export async function readAllSessionsFromStateFiles(projects: Pick<Project, 'nam
   return all
 }
 
-/** Unwrap a `{ ok, data }` envelope from `yaco agent <X> --json` stdout. */
-function parseYacoEnvelope(raw: string, what: string): unknown {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    throw new Error(`failed to parse yaco ${what} output: ${raw.slice(0, 200)}`)
-  }
-  if (!parsed || typeof parsed !== 'object' || (parsed as { ok?: unknown }).ok !== true) {
-    const err = (parsed as { error?: { message?: string } } | null)?.error?.message
-    throw new Error(`yaco ${what} failed: ${err ?? raw.slice(0, 200)}`)
-  }
-  return (parsed as { data: unknown }).data
-}
-
-/** The `{ok:false,error:...}` line a `--json` failure writes to stderr, or null
- *  when the tail is not one. Separate from its caller so that a tail which does
- *  not parse is the only thing its `catch` can absorb. */
-function parseFailureEnvelope(tail: string): { code: string; message: string; details?: unknown } | null {
-  try {
-    const parsed = JSON.parse(tail) as { ok?: boolean; error?: { code?: string; message?: string; details?: unknown } }
-    if (parsed && parsed.ok === false && parsed.error?.message) {
-      return { code: parsed.error.code ?? 'INTERNAL', message: parsed.error.message, details: parsed.error.details }
-    }
-  } catch { /* not JSON */ }
-  return null
-}
-
-/** A `yaco` command that failed with its own error envelope. */
-export class YacoCommandError extends Error {
-  readonly code: string
-  /** The message of the CLI, without the command around it. */
-  readonly reason: string
-  readonly details: unknown
-
-  constructor(what: string, failure: { code: string; message: string; details?: unknown }) {
-    super(`yaco ${what} failed [${failure.code}]: ${failure.message}`)
-    this.code = failure.code
-    this.reason = failure.message
-    this.details = failure.details
-  }
-}
-
-/** Spawn `yaco <args>`, which has `--json`, and return the unwrapped `data`.
- *  Throws with the structured CLI error message on `{ok:false}` envelopes
- *  or non-zero exit. Per app↔CLI contract, every spawn from app/server
- *  uses `--json` so failures surface as parseable envelopes on stderr
- *  rather than free-form text. */
-export async function runYacoJson(args: string[], timeoutMs: number, what: string, input?: string): Promise<unknown> {
-  let raw: string
-  try {
-    raw = await spawnOutput(YACO_PATH, args, timeoutMs, input)
-  } catch (e) {
-    // Non-zero exit path: spawnOutput's rejection carries `exit <code>: <stderr>`.
-    // The stderr usually holds the failure envelope when --json was set, so try
-    // to parse it before re-throwing the opaque message.
-    const msg = (e as Error).message ?? String(e)
-    const m = msg.match(/exit \d+:\s*([\s\S]*)$/)
-    const tail = m ? m[1].trim() : ''
-    // The parse is its own step, and its `catch` covers only the parse. Built
-    // inline, the structured `throw` below landed inside that same `try` and was
-    // caught by the very handler meant to absorb a non-JSON tail — so every
-    // caller saw the opaque `exit <code>: <stderr>` and the translation was
-    // dead code for as long as it has existed.
-    const failure = tail ? parseFailureEnvelope(tail) : null
-    if (failure) throw new YacoCommandError(what, failure)
-    throw e
-  }
-  return parseYacoEnvelope(raw, what)
-}
-
 /** True when a CLI `agent list` row is structurally usable. */
 function isUsableRow(row: unknown): row is AgentSessionRow {
   if (!row || typeof row !== 'object') return false
@@ -240,11 +125,9 @@ function isUsableRow(row: unknown): row is AgentSessionRow {
 export async function fetchAllSessionsFromCli(
   projects: Pick<Project, 'name' | 'path'>[],
 ): Promise<AgentSession[]> {
-  // execSync.*'yaco agent list --reconcile --all --json'
   const data = await runYacoJson(
     ['agent', 'list', '--reconcile', '--all', '--json'],
     YACO_AGENT_STATUS_TIMEOUT_MS,
-    'agent list',
   )
   if (!Array.isArray(data)) return []
 
@@ -259,12 +142,10 @@ export async function sendToSession(
   handle: string, message: string, { ifReady = false, images = [] }: { ifReady?: boolean; images?: string[] } = {},
 ): Promise<void> {
   validateSessionName(handle)
-  // execSync.*'yaco agent send <handle> --stdin --json'
   await runYacoJson(
     ['agent', 'send', handle, '--stdin', ...(ifReady ? ['--if-ready'] : []), ...images.flatMap(path => ['--image', path]), '--json'],
     YACO_AGENT_SEND_TIMEOUT_MS + images.length * YACO_AGENT_SEND_IMAGE_TIMEOUT_MS,
-    'agent send',
-    message,
+    { input: message },
   )
 }
 
@@ -275,7 +156,6 @@ export async function interruptAgentSession(handle: string): Promise<boolean> {
   const data = await runYacoJson(
     ['agent', 'interrupt', handle, '--json'],
     YACO_AGENT_SEND_TIMEOUT_MS, // It waits for a send of the same session.
-    'agent interrupt',
   )
   return (data as { interrupted: boolean }).interrupted
 }
@@ -287,8 +167,7 @@ export async function answerAgentSession(handle: string, request: { id: unknown;
   const data = await runYacoJson(
     ['agent', 'answer', handle, '--stdin', '--json'],
     YACO_AGENT_SEND_TIMEOUT_MS,
-    'agent answer',
-    JSON.stringify(request),
+    { input: JSON.stringify(request) },
   )
   return (data as { already?: boolean }).already === true
 }
@@ -299,18 +178,11 @@ export async function answerAgentSession(handle: string, request: { id: unknown;
  *  `yaco agent capture` wraps the pane buffer as `{ok:true,data:{text}}`. */
 export async function captureSession(handle: string, lines: number): Promise<string> {
   validateSessionName(handle)
-  // execSync.*'yaco agent capture <handle> --lines <n> --strip-ansi true --json'
   const data = await runYacoJson(
     ['agent', 'capture', handle, '--lines', String(lines), '--strip-ansi', 'true', '--json'],
     YACO_AGENT_COMMAND_TIMEOUT_MS,
-    'agent capture',
   )
-  if (data && typeof data === 'object' && typeof (data as { text?: unknown }).text === 'string') {
-    return (data as { text: string }).text
-  }
-  // Defensive: capture should always wrap in {text}; if it ever changes,
-  // surface whatever stringifies cleanly rather than silently dropping it.
-  return typeof data === 'string' ? data : JSON.stringify(data ?? '')
+  return (data as { text: string }).text
 }
 
 /** Forward arbitrary `yaco agent messages` flags in TEXT mode and return the
@@ -385,7 +257,6 @@ export async function startAgentSession(
 async function startWithHandle(
   provider: string, handle: string, cwd: string, prompt?: string, resumeId?: string,
 ): Promise<{ handle: string; sessionId: string }> {
-  // execSync.*'yaco agent start <provider> [yaco-flags] [passthrough...]'
   const args: string[] = ['agent', 'start', provider, '--json']
   if (resumeId) {
     args.push('--resume', resumeId)
@@ -417,7 +288,7 @@ async function startWithHandle(
   const deadline = Date.now() + STATE_POLL_TIMEOUT_MS
   while (Date.now() < deadline) {
     if (exitCode !== null && exitCode !== 0) {
-      throw new Error(`yaco agent start exit ${exitCode}: ${parseFailureEnvelope(stderr.trim())?.message ?? stderr}`)
+      throw new Error(`yaco agent start exit ${exitCode}: ${parseFailure(stderr)?.message ?? stderr}`)
     }
     const state = await readSessionState(handle)
     // A start of another process can take the handle after the check. A resume can tell.
@@ -433,11 +304,9 @@ async function startWithHandle(
  *  the resume idempotency preflight; mutation belongs to the reconcile loop. */
 export async function queryAgentStatus(cwd: string): Promise<AgentSession[]> {
   try {
-    // execSync.*'yaco agent list --path <cwd> --json'
     const data = await runYacoJson(
       ['agent', 'list', '--path', cwd, '--json'],
       YACO_AGENT_STATUS_TIMEOUT_MS,
-      'agent list',
     )
     return Array.isArray(data) ? (data as unknown[]).filter(isUsableRow) : []
   } catch {
@@ -452,11 +321,9 @@ export async function closeAgentSession(handle: string): Promise<void> {
   // Terminate any live channel output-follow child first so it doesn't linger
   // (polling a now-static log) until the app timeout after the session is gone.
   cancelAgentOutput(handle)
-  // execSync.*'yaco agent kill <handle> --json'
   await runYacoJson(
     ['agent', 'kill', handle, '--json'],
     YACO_AGENT_COMMAND_TIMEOUT_MS,
-    'agent kill',
   )
 }
 
@@ -465,33 +332,8 @@ export async function closeAgentSession(handle: string): Promise<void> {
 export async function renameAgentSession(oldHandle: string, newHandle: string): Promise<void> {
   validateSessionName(oldHandle)
   validateSessionName(newHandle)
-  // execSync.*'yaco agent rename <old> <new> --json'
   await runYacoJson(
     ['agent', 'rename', oldHandle, newHandle, '--json'],
     YACO_AGENT_SEND_TIMEOUT_MS, // It waits for a send of the same session.
-    'agent rename',
   )
-}
-
-/** Collect stdout from a spawned process */
-function spawnOutput(cmd: string, args: string[], timeoutMs: number, input = ''): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const proc = spawn(cmd, args, {
-      // What the app sends is from its user, also when an agent started this server.
-      env: { ...buildChildProcessEnv(), YACO_AGENT_SPAWNED_BY: 'user:web' },
-    })
-    let out = ''
-    let err = ''
-    proc.stdout.on('data', (chunk: Buffer) => { out += chunk.toString() })
-    proc.stderr.on('data', (chunk: Buffer) => { err += chunk.toString() })
-    const timer = setTimeout(() => { proc.kill(); reject(new Error('timeout')) }, timeoutMs)
-    proc.on('close', (code) => {
-      clearTimeout(timer)
-      if (code === 0) resolve(out)
-      else reject(new Error(`exit ${code}: ${err}`))
-    })
-    proc.on('error', (e) => { clearTimeout(timer); reject(e) })
-    proc.stdin.on('error', () => { /* closed before we could write; `close` reports why */ })
-    proc.stdin.end(input)
-  })
 }

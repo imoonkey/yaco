@@ -10,11 +10,8 @@
  *  the tasks-file lock, and it never leaves the CLI process. Each file is
  *  replaced in one step, because the readers take no lock.
  *
- *  Output format is byte-compatible with the Python implementation:
- *  `JSON.stringify(tasks, null, 2)` + trailing "\n", which matches Python's
- *  `json.dumps(tasks, indent=2, ensure_ascii=False) + "\n"`. Both runtimes
- *  preserve insertion order for string keys, so round-tripping through this
- *  module keeps the file diff-clean.
+ *  The format is `JSON.stringify(tasks, null, 2)` + trailing "\n". The order of
+ *  the keys stays, so round-tripping through this module keeps the file diff-clean.
  */
 
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -35,7 +32,7 @@ import { DEFAULT_WORKSET, type Task, type TaskGraph } from "./model.ts";
  *  starvation grows with width (3 ms at 8, 12 ms at 64 on the real tree);
  *  below 4 wall time grows without buying any. Wall time is flat within noise
  *  across 4-32, so anything in the 4-8 band is equivalent and 8 is one of them.
- *  -> See: `plan/all/cli-node-sdk/qa-task-read-cutover.md` for the table. */
+ */
 const READ_CONCURRENCY = 8;
 
 /** Map `items` through `fn`, `READ_CONCURRENCY` at a time, yielding to the
@@ -322,10 +319,4 @@ function normalizeLoadedTask(task: Task): Task {
   out.parent ??= null;
   out.depends ??= [];
   return out as Task;
-}
-
-/** Format an arbitrary value the same way the tasks file is serialized.
- *  Used by archive snapshots so the dump matches the Python output. */
-export function formatJson(value: unknown): string {
-  return JSON.stringify(value, null, 2) + "\n";
 }

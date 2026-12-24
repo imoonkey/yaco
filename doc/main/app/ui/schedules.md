@@ -29,8 +29,9 @@ The form has presets (hourly, daily, weekdays, weekly) and a cron text for all o
 ## Times
 
 - A cron text has 5 fields: minute, hour, day of month, month, day of week (0 and 7 are Sunday). A field is `*`, a number, a range, a step after `*` or a range, or a list. Names such as `MON` are not permitted. When both day fields are set, one that matches is enough.
-- Times are in the time zone of the server computer. The dialog names the zone. After a change of the zone, restart the server.
-- A time that a clock change removes is not run. A time that a clock change repeats runs two times.
+- Times are in the time zone of the server computer. The dialog names the zone. The server sees a change of the zone in a minute, unless `TZ` is set.
+- When the hour field names hours, each time runs one time in a day. A time that a clock change removes runs later by the change (02:30 runs at 03:30), and a time that it repeats runs the first time. One exception: a time that a change over midnight removes from the evening before (`America/Nuuk`) is not run.
+- With `*` in the hour field, the runs follow the clock: a time that a clock change removes is not run, and a time that it repeats runs two times.
 
 ## Rules of a Run
 
@@ -40,7 +41,7 @@ The form has presets (hourly, daily, weekdays, weekly) and a cron text for all o
 - Just before a start, the schedule is read again: one that is deleted, turned off or moved to another time in the meantime does not start.
 - Changes and claims hold one lock, and the dialog sends only the fields that the user changed. So changes of the dialog and of the CLI to different fields all stay, the last change of one field wins, and two servers or a "Run now" in the same minute start one session.
 - Two schedules with the same name that start in the same second from two processes can both link to one of the two sessions.
-- A run that is due while the server is down, or while the computer sleeps, is lost. A start that fails is not tried again.
+- A run that is due while the server is down, or while the computer sleeps, is lost, unless the server is up again in the same minute. A start that fails is not tried again.
 - "Run now" also works for a schedule that is off.
 - A run leaves its session open. The user closes it.
 - The prompt has at most 8 KB, because it is part of one tmux command. A single quote counts as 4 bytes. A prompt cannot start with `-`: the agent CLI reads that as an option.

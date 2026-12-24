@@ -1,9 +1,27 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
 import { join } from "path";
-import { detectDarkMode, pasteChunks, resolveAgentPidFromProcesses } from "../src/lib/core/agent/tmux.ts";
+import { detectDarkMode, isTmuxAvailable, pasteChunks, resolveAgentPidFromProcesses } from "../src/lib/core/agent/tmux.ts";
 
 const src = readFileSync(join(__dirname, "..", "src", "lib", "core", "agent", "tmux.ts"), "utf-8");
+
+describe("isTmuxAvailable", () => {
+  it("needs no `which` command on PATH", () => {
+    const bin = mkdtempSync(join(tmpdir(), "yaco-tmux-path-"));
+    const path = process.env["PATH"];
+    process.env["PATH"] = bin;
+    try {
+      expect(isTmuxAvailable()).toBe(false);
+      writeFileSync(join(bin, "tmux"), "#!/bin/sh\n");
+      chmodSync(join(bin, "tmux"), 0o755);
+      expect(isTmuxAvailable()).toBe(true);
+    } finally {
+      process.env["PATH"] = path;
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("tmux exact-match safety", () => {
   it("all tmux -t targets use sessionTarget() or paneTarget() helpers", () => {
@@ -49,7 +67,7 @@ describe("tmux exact-match safety", () => {
 
 describe("Codex OSC color response handling", () => {
   it("responds to observed OSC color queries instead of blind timed sends", () => {
-    expect(src).toContain('execTmux(["pipe-pane", "-o", "-t", target, `bash -lc ${shellQuote(script)}`]);');
+    expect(src).toContain('execTmux(["pipe-pane", "-o", "-t", target, `bash -lc ${shellEscape(script)}`]);');
     expect(src).toContain('query10=$');
     expect(src).toContain('query11=$');
     expect(src).toContain('tmux send-keys -t "$target" -H $hex');

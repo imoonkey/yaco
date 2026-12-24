@@ -4,8 +4,8 @@ import type { ComposerCatalog } from '../chat/picker'
 import type { LiveTurn } from '../chat/live'
 import type { ChatPage } from '../chat/transcript'
 import type { SearchEntry } from '../lib/fuzzySearch'
-import { useSSERefresh } from './useSSE'
-import { ApiError } from '../lib/apiError'
+import { useSSERefresh, type RefreshScope } from './useSSE'
+import { assertOk, errorText } from '../lib/apiError'
 import { coalesce, keepEqual } from '../lib/refresh'
 
 export const API = '/api'
@@ -22,10 +22,7 @@ export function appendWorktree(url: string, worktree?: string | null): string {
 
 export async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${API}${path}`, signal ? { signal } : undefined)
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body)
-  }
+  await assertOk(res)
   return res.json()
 }
 
@@ -35,10 +32,7 @@ async function postJson<T>(path: string, body?: unknown): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
   })
-  if (!res.ok) {
-    const resBody = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, resBody)
-  }
+  await assertOk(res)
   return res.json()
 }
 
@@ -54,26 +48,27 @@ async function batchMap<T, R>(items: T[], fn: (item: T) => Promise<R>, limit = 6
 
 export type AsyncData<T> = { data: T | null; error: Error | null; loading: boolean }
 
-/** SSE-triggered tick counter for manual fetch loops */
-export function useSSETick(sseChannel: string): { tick: number; refresh: () => void } {
-  const [tick, setTick] = useState(0)
-  const refresh = useCallback(() => setTick(t => t + 1), [])
-  useSSERefresh(sseChannel, refresh)
-  return { tick, refresh }
-}
-
 /** Generic polling hook with optional SSE-triggered refresh. One request at a time
  *  (`coalesce`); none in a hidden document, because the SSE stream opens again when the
- *  document is shown and refreshes all. An answer with the same content keeps `data`;
- *  `onAnswer` gets each answer, also an equal one. */
+ *  document is shown and refreshes all. `scope` limits the signals of `sseChannel`. An
+ *  answer with the same content keeps `data`; `onAnswer` gets each answer, also an equal one. */
 export function usePolling<T>(
-  fetcher: (signal: AbortSignal) => Promise<T>, intervalMs: number, sseChannel?: string, onAnswer?: (answer: T) => void,
+  fetcher: (signal: AbortSignal) => Promise<T>, intervalMs: number, sseChannel?: string,
+  { scope, onAnswer }: { scope?: RefreshScope; onAnswer?: (answer: T) => void } = {},
 ): AsyncData<T> & { refresh: () => Promise<void> } {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [loading, setLoading] = useState(true)
   /** The fetcher that the mounted hook uses now; the answers of all others are dropped. */
   const activeRef = useRef<typeof fetcher | null>(null)
+  // What is held belongs to the last fetcher, as the changes of another worktree.
+  const [source, setSource] = useState(() => fetcher)
+  if (source !== fetcher) {
+    setSource(() => fetcher)
+    setData(null)
+    setError(null)
+    setLoading(true)
+  }
   const onAnswerRef = useRef(onAnswer)
   useEffect(() => { onAnswerRef.current = onAnswer })
 
@@ -100,7 +95,7 @@ export function usePolling<T>(
     setLoading(false)
   }), [fetcher])
 
-  useSSERefresh(sseChannel ?? '', () => { void refresh() })
+  useSSERefresh(sseChannel ?? '', () => { void refresh() }, scope)
 
   // Initial fetch + polling interval — restarts when fetcher changes (e.g. project switch)
   useEffect(() => {
@@ -194,7 +189,8 @@ export function useUsage(): UsageState {
 export interface AccountsState {
   accounts: ProviderAccounts[] | null
   error: Error | null
-  /** Quota per `provider/name`: undefined while loading, null when unavailable. */
+  /** Quota per `provider/name`: undefined while loading, null when there is none. A failed
+   *  read has no windows and the reason in `error`. */
   quotas: Record<string, ProviderUsage | null>
   use: (provider: string, name: string) => Promise<AccountUseResult>
   save: (provider: string) => Promise<void>
@@ -229,7 +225,12 @@ export function useAccounts(): AccountsState {
         const key = `${entry.provider}/${account.name}`
         const query = `provider=${encodeURIComponent(entry.provider)}&account=${encodeURIComponent(account.name)}`
         fetchJson<ProviderUsage[]>(`/usage?${query}`)
-          .then((result) => result[0] ?? null, () => null)
+          .then((result) => result[0] ?? null, (e: unknown): ProviderUsage => ({
+            provider: entry.provider,
+            windows: [],
+            checkedAt: new Date().toISOString(),
+            error: { code: 'UNAVAILABLE', message: errorText(e) },
+          }))
           .then((quota) => { if (current()) setQuotas((q) => ({ ...q, [key]: quota })) })
       }
     }
@@ -274,7 +275,7 @@ export function useSessions(projectName?: string | null, onAnswer?: (sessions: A
     (signal: AbortSignal) => fetchJson<AgentSession[]>(projectName ? `/sessions?project=${encodeURIComponent(projectName)}` : '/sessions', signal),
     [projectName]
   )
-  return usePolling(fetcher, 30_000, 'sessions', onAnswer)
+  return usePolling(fetcher, 30_000, 'sessions', { onAnswer })
 }
 
 export function useFileTree(projectName: string | null, worktree?: string | null) {
@@ -387,7 +388,8 @@ export function useFileTree(projectName: string | null, worktree?: string | null
     try {
       const root = await fetchJson<FileNode[]>(appendWorktree(`/files/${encodeURIComponent(projectName)}`, worktree), signal)
       // Re-fetch expanded dirs in batches of 6
-      const results = await batchMap([...loadedDirsRef.current], async (dirPath) => {
+      const known = new Set(loadedDirsRef.current)
+      const results = await batchMap([...known], async (dirPath) => {
         if (outdated()) return null
         try {
           return { dirPath, children: await fetchJson<FileNode[]>(
@@ -405,7 +407,10 @@ export function useFileTree(projectName: string | null, worktree?: string | null
       for (const r of results) {
         if (r) tree = updateNodeChildren(tree, r.dirPath, r.children)
       }
-      setData(prev => keepEqual(prev, tree))
+      // A folder that was opened during the cycle keeps the rows that it has now.
+      const opened = [...loadedDirsRef.current].filter(dirPath => !known.has(dirPath))
+      setData(prev => keepEqual(prev, opened.reduce(
+        (next, dirPath) => updateNodeChildren(next, dirPath, childrenOf(prev ?? [], dirPath)), tree)))
       setError(null)
     } catch (e) {
       if (!outdated()) setError(e instanceof Error ? e : new Error(String(e)))
@@ -415,7 +420,7 @@ export function useFileTree(projectName: string | null, worktree?: string | null
   // eslint-disable-next-line react-hooks/refs
   const refreshExpanded = useMemo(() => coalesce(reload), [reload])
 
-  useSSERefresh('filetree', refreshExpanded)
+  useSSERefresh('filetree', refreshExpanded, { project: projectName, worktree: worktree ?? null })
 
   // Foreground refresh
   useEffect(() => {
@@ -440,6 +445,12 @@ export function useFileTree(projectName: string | null, worktree?: string | null
   return { data, error, refresh: refreshExpanded, expandDir, patchTree, clearLoadedDirs }
 }
 
+function childrenOf(nodes: FileNode[], dirPath: string): FileNode[] {
+  const parent = nodes.find(node => node.path === dirPath || dirPath.startsWith(`${node.path}/`))
+  if (!parent) return []
+  return parent.path === dirPath ? parent.children ?? [] : childrenOf(parent.children ?? [], dirPath)
+}
+
 /** Recursively replace children of a dir node at the given path */
 function updateNodeChildren(nodes: FileNode[], dirPath: string, children: FileNode[]): FileNode[] {
   return nodes.map(node => {
@@ -451,29 +462,6 @@ function updateNodeChildren(nodes: FileNode[], dirPath: string, children: FileNo
     }
     return node
   })
-}
-
-export function useFileContent(projectName: string | null, filePath: string | null) {
-  const [content, setContent] = useState<string | null>(null)
-  const [revision, setRevision] = useState<number | null>(null)
-  const [loading, setLoading] = useState(false)
-
-  // Data-fetching effect: the synchronous setState calls reset on cleared inputs and
-  // drive the loading flag; the fetched content arrives via the async .then.
-  /* eslint-disable react-hooks/set-state-in-effect */
-  useEffect(() => {
-    if (!projectName || !filePath) { setContent(null); setRevision(null); return }
-    let cancelled = false
-    setLoading(true)
-    fetchJson<{ content: string; revision: number }>(`/files/${encodeURIComponent(projectName)}/content?path=${encodeURIComponent(filePath)}`)
-      .then(r => { if (!cancelled) { setContent(r.content); setRevision(r.revision) } })
-      .catch(() => { if (!cancelled) { setContent(null); setRevision(null) } })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
-  }, [projectName, filePath])
-  /* eslint-enable react-hooks/set-state-in-effect */
-
-  return { content, revision, loading }
 }
 
 export async function addProject(name: string, path: string): Promise<void> {
@@ -525,7 +513,7 @@ export async function uploadImage(image: Blob): Promise<string> {
     headers: { 'Content-Type': 'application/octet-stream' },
     body: image,
   })
-  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
+  await assertOk(res)
   return (await res.json() as { name: string }).name
 }
 
@@ -587,10 +575,7 @@ export async function saveFileContent(projectName: string, filePath: string, con
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content, baseRevision }),
   })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body)
-  }
+  await assertOk(res)
   return res.json()
 }
 
@@ -637,6 +622,8 @@ export async function browseDirs(prefix: string): Promise<BrowseEntry[]> {
 export interface GitStatusResponse {
   changes: GitChange[]
   stale: boolean
+  /** The project folder is in no git repository. */
+  noRepo?: boolean
   stats?: { added: number; deleted: number }
 }
 
@@ -645,7 +632,7 @@ export function useGitStatus(projectName: string | null, worktree?: string | nul
     (signal: AbortSignal) => projectName ? fetchJson<GitStatusResponse>(appendWorktree(`/git/${encodeURIComponent(projectName)}/status`, worktree), signal) : Promise.resolve({ changes: [], stale: false }),
     [projectName, worktree]
   )
-  return usePolling(fetcher, 30_000, 'git')
+  return usePolling(fetcher, 30_000, 'git', { scope: { project: projectName, worktree: worktree ?? null } })
 }
 
 export function useHistory(projectName: string | null): AsyncData<HistorySession[]> & { refresh: () => Promise<void> } {
@@ -688,8 +675,8 @@ export interface GitRefsResult {
   recentCommits: { hash: string; subject: string; date: string; author: string }[]
 }
 
-export async function fetchGitRefs(projectName: string): Promise<GitRefsResult> {
-  return fetchJson<GitRefsResult>(`/git/${encodeURIComponent(projectName)}/refs`)
+export async function fetchGitRefs(projectName: string, worktree?: string | null): Promise<GitRefsResult> {
+  return fetchJson<GitRefsResult>(appendWorktree(`/git/${encodeURIComponent(projectName)}/refs`, worktree))
 }
 
 export async function fetchGitCompare(projectName: string, base: string, compare: string, worktree?: string | null): Promise<{ files: GitChange[]; stats: { added: number; deleted: number } }> {

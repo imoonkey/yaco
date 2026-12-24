@@ -25,13 +25,13 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   readlinkSync,
   realpathSync,
   statSync,
   symlinkSync,
   unlinkSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -48,6 +48,7 @@ import { readProjectsToChange, updateProjects } from "../lib/core/project/regist
 import { listSkillNames, PACKAGED_SKILLS_DIR } from "../package-root.ts";
 import { ensureAgentWrapperScript, readAgentWrapperScript } from "../lib/core/agent/lifecycle.ts";
 import { listProviders } from "../lib/core/agent/providers/index.ts";
+import { userHome } from "../lib/core/agent/providers/provider-home.ts";
 import { runAllChecks, type DoctorReport } from "./doctor.ts";
 
 const HELP = `yaco install — install or refresh YACO on this machine
@@ -135,11 +136,6 @@ function parseOpts(argv: string[]): InstallOptions {
     throw new CliError(ErrCode.USAGE, `unknown install flag: ${a}`);
   }
   return out;
-}
-
-function userHome(): string {
-  const env = process.env["HOME"];
-  return env && env.length > 0 ? env : homedir();
 }
 
 function resolveRepoRoot(opt?: string): string {
@@ -373,7 +369,20 @@ function installGlobalLinks(force: boolean, actions: string[], dryRun: boolean):
   for (const name of listSkillNames(skillsDir)) {
     plantSkillLink(name, join(claudeSkills, name), join(skillsDir, name), force, actions, dryRun);
   }
+  removeDeadSkillLinks(claudeSkills, actions, dryRun);
   upsertSymlink(join(home, ".agents", "skills"), claudeSkills, force, actions, dryRun);
+}
+
+/** Remove the links of an earlier install to skills that the package has no more. */
+function removeDeadSkillLinks(claudeSkills: string, actions: string[], dryRun: boolean): void {
+  if (!isDirectory(claudeSkills)) return; // --dry-run on a new machine
+  for (const name of readdirSync(claudeSkills)) {
+    const link = join(claudeSkills, name);
+    if (pathKind(link) !== "symlink" || existsSync(link)) continue;
+    if (!isYacoSkillsDir(dirname(resolveLinkTarget(link, readlinkSync(link))))) continue;
+    if (!dryRun) unlinkSync(link);
+    actions.push(`remove skill ${name}: yaco has it no more`);
+  }
 }
 
 /** Whether a path is a yaco skills directory — the packaged one, or the
@@ -674,9 +683,10 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
       const configPath = hooks.configPath();
       if (opts.dryRun) {
         actions.push(`merge ${configPath} hooks`);
-      } else {
-        hooks.install();
+      } else if (hooks.install()) {
         actions.push(`merged ${configPath} hooks`);
+      } else {
+        actions.push(`skipped ${configPath} hooks: the file is not a valid hook config`);
       }
     }
   }

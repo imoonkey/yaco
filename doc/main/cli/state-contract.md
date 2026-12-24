@@ -24,7 +24,7 @@ interface StateFile {
   status: "starting" | "idle" | "processing" | "blocked" | "crashed"  // lifecycle status
   statusEnteredAt?: string                    // ISO time the current status was entered (stamped on every transition)
   exitCode?: number                           // agent process exit code; present iff status === "crashed"
-  blockReason?: "permission" | "question" | "trust"  // present iff status === "blocked"
+  blockReason?: "permission" | "question" | "trust"  // only when status === "blocked"; absent there: an unknown startup screen
   idleReason?: "interrupted"                  // present iff status === "idle" from a user interrupt; silent attention edge
   createdAt: string                           // ISO 8601
   spawnedBy?: "user:web" | "user:terminal" | "agent"  // spawn source, captured once at start
@@ -179,6 +179,10 @@ the generation's `createdAt` before `killSession`, in `try { … } finally { rem
 `createdAt` match, so a stale sentinel from a crashed CLI cannot suppress a future
 same-handle crash.
 
+A wrapper from before the last change of `agent-wrapper.sh` can delete the state of a
+new session with its name. For a session that is older than the installed wrapper file,
+`kill` returns after that wrapper process ended (3 s at most).
+
 GC/restart never erase a crash tombstone: `resolveDetail` short-circuits
 `{ dead:false, persist:null }` for `status === "crashed"` (so `list --reconcile`
 does not delete it), and `reclaimRequestedHandleIfDead` skips a `crashed`
@@ -298,8 +302,8 @@ Resolution splits into a pure read and a mutating wrapper:
 - **`resolveSession` (pure)** — backs `list` (default), `status`, `whoami`, and every polling caller. It resolves the current runtime status for **display** without ever writing or deleting:
   1. **Liveness check** — is the tmux session alive? A session counts as confirmed-dead only when `confirmedDead()` holds (tmux says gone **and** the recorded PID is not running); a wrong-socket tmux reading alone never marks a live session dead. Confirmed-dead sessions resolve to `null` (filtered from views) but their files are **not** touched.
   2. **State file read** — get persisted status.
-  3. **Staleness check** — `processing` and `blocked` recheck after ~15s; `starting` keeps the 5min startup threshold.
-  4. **Transcript classifier** — stale `processing` reads the provider transcript tail first: Claude recognizes assistant `end_turn` / `tool_use` and the user interrupt marker (`[Request interrupted by user…]`); Codex recognizes `task_complete`, `task_started`, and `turn_aborted(reason:"interrupted")`. A transcript idle does not end `processing` while the screen shows a busy indicator: Claude logs a manual `/compact` only at its end. Interrupt-derived idles persist `idleReason:"interrupted"` so the app suppresses the `session_idle` notification. Stale `blocked(permission|question)` clears only when two looks, 300 ms apart, show an open input box; the transcript then says `idle` or `processing`. `blocked(trust)` is never cleared by transcript or PTY fallback.
+  3. **Staleness check** — `processing` and `blocked` recheck after ~15s; `starting` keeps the 5min startup threshold. Before that, a `starting` session older than 60 s that an [unknown screen](lifecycle.md#unknown-startup-screens) holds resolves to `blocked` with no `blockReason`.
+  4. **Transcript classifier** — stale `processing` reads the provider transcript tail first: Claude recognizes assistant `end_turn` / `tool_use` and the user interrupt marker (`[Request interrupted by user…]`); Codex recognizes `task_complete`, `task_started`, and `turn_aborted(reason:"interrupted")`. A transcript idle does not end `processing` while the screen shows a busy indicator: Claude logs a manual `/compact` only at its end. Interrupt-derived idles persist `idleReason:"interrupted"` so the app suppresses the `session_idle` notification. Stale `blocked(permission|question)`, and `blocked` with no reason, clears only when two looks, 300 ms apart, show an open input box; the transcript then says `idle` or `processing`. `blocked(trust)` is never cleared by transcript or PTY fallback.
   5. **Capture fallback** — when transcript classification is unavailable, stale `processing`/`starting` captures pane output and detects idle/processing from prompt patterns and busy indicators (display only). The capture path can derive **only `idle`/`processing`** — it can never produce `blocked` — so the correction also strips any stale `blockReason`/`idleReason` carried by the old state file.
   6. **Metadata backfill** — resolve PID and sessionId from the process tree, in memory only.
 - **`reconcileSession` (mutating)** — backs `list --reconcile` / `status --reconcile`. It runs the pure resolver, then **persists** any stale-status / backfill correction and **deletes** a confirmed-dead tombstone — except a `crashed` tombstone, which is retained (see Crash contract). The persist trigger fires on **status drift OR `blockReason` drift**, so a stale `blockReason` is dropped on disk even when the corrected status value is unchanged (e.g. stale `processing` + stray reason + busy capture → still `processing`, reason cleared).

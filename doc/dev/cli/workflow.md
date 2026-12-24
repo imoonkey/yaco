@@ -266,7 +266,7 @@ missing the link gets it back from re-running `yaco worktree create <slug>`:
 wt=$(git rev-parse --show-toplevel)
 ls -ld "$wt/.yaco/plan"                  # expect a symlink to the primary's plan
 (cd "$wt/cli" && npm run build:bundle)   # the fixture skips itself without cli/dist
-(cd "$wt/app/server" && npx vitest run --project unit \
+(cd "$wt/app/server" && npx vitest run --project timing \
    src/routes/__tests__/tasks-read-starvation.test.ts --reporter=verbose)
 ```
 
@@ -280,6 +280,10 @@ not evidence — record `ps -eo pcpu,pid,comm --sort=-pcpu | head` beside them.
 provider homes, the tmux client, the Git variables of a hook), and gives tmux a
 socket folder of its own. `HOME` stays: a test that writes to `~/.yaco`, `~/.claude`
 or `~/.codex` sets its own `HOME` or `YACO_HOME`.
+
+`test/real-home-guard.setup.ts` enforces that: a write to one of them through `node:fs`
+throws, and the test fails also when its subject catches the error. It does not see
+the writes of a child process or of SQLite.
 
 ### One runner, two projects
 
@@ -372,25 +376,14 @@ and the durable `$YACO_HOME` state — for every case in `cases.ts`, run against
 hermetic sandbox (`fixture.ts`: its own `$HOME`, `$YACO_HOME`, and a `$PATH`
 holding one empty directory, so `which tmux` and the provider probes fail
 identically everywhere). Machine-specific paths are redacted, so a matrix diff
-can only report behavior. It is the parity baseline for the Node port.
+can only report behavior.
 
 ```bash
 node test/golden/capture.ts --out test/golden/matrix.json
 ```
 
-Two matrices are committed and they are verified differently:
-
-| File | Status | Verified by |
-| --- | --- | --- |
-| `matrix.original.json` | Captured on Bun **before** [read ordering](../../main/cli/architecture.md#read-ordering) was defined. Records one machine's undefined `readdir` order, so it is not reproducible. | Never recaptured. |
-| `matrix.json` | The live baseline, captured after. Machine- and runtime-independent. | `golden.test.ts` recaptures and compares byte for byte. |
-
-`ordering-delta.test.ts` compares the two committed files: a case that reads no
-order-bearing directory must be byte-identical, and only the order-sensitive ones
-get the weaker order-free comparison. Both carry a `casesDigest`; changing
-`cases.ts` changes it and requires recapturing `matrix.json`. `matrix.original.json`
-cannot be recaptured from a checkout that already has the sort — a case-list change
-ends that comparison rather than updating it, so add cases before you need them.
+`golden.test.ts` captures again and compares with `matrix.json` byte for byte. The
+matrix records the `casesDigest`, so a change of `cases.ts` requires a recapture.
 
 When a change is *meant* to alter output, recapture `matrix.json` in the same
 commit and say in the message which cases moved and why.

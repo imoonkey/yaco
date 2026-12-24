@@ -599,6 +599,8 @@ test.describe('Task workspace (V1 stacked graph)', () => {
     await node.dblclick()
     const panel = page.getByRole('complementary', { name: 'Task details' })
     await expect(panel).toBeVisible({ timeout: 3_000 })
+    // The panel slides in: before the end, its border is not where the pointer will press.
+    await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
 
     const openSvg = await svg.boundingBox()
     expect(openSvg).toBeTruthy()

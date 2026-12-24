@@ -7,10 +7,10 @@
 // keyed by instanceId, GC'd against the tree (a missing id defaults — unbound /
 // reconciled focus). There is exactly one source of truth for each datum.
 //
-// The hook derives the selection API (`activeEditorTab`/`activeEditorTabId`/
-// `activeEditorPath`, the resolved `activeGroupId`) over the active editor instance
+// The hook derives the selection API (`activeEditorTab`/`activeEditorTabId`,
+// the resolved `activeGroupId`) over the active editor instance
 // and the group tree, and exposes group-targeted dispatchers (open/preview/diff/
-// bound-terminal/pin/close/split/reorder) that the command surface composes on.
+// bound-terminal/pin/close/split/move) that the command surface composes on.
 import { useReducer, useState, useCallback, useRef, useEffect, type MutableRefObject } from 'react'
 import {
   type WorkspaceLayout,
@@ -21,7 +21,7 @@ import {
   type EditorTabView,
   type LayoutNode,
   type TabsNode,
-  isFileTab,
+  diffTabId,
   parseDiffTab,
   TASKS_INSTANCE_ID,
 } from './workspaceTypes'
@@ -35,6 +35,11 @@ import {
   moveLeafToEdge as modelMoveLeafToEdge,
   mapGroup,
   collectIds,
+  eachGroup,
+  findGroup,
+  freshId,
+  groupCount,
+  hasLeafPanel,
   newInstanceId,
   groupOf,
   centerOf,
@@ -67,15 +72,6 @@ export function editorTabByInstance(tree: LayoutNode, instanceId: string): Edito
   return t && t.kind === 'editor' ? t : null
 }
 
-/** The underlying file path of an editor tab id: a diff tab's target path, a file
- *  tab's own path, else null (a diff id with no path never happens here). */
-function tabIdToFilePath(tabId: string | null): string | null {
-  if (!tabId) return null
-  const diff = parseDiffTab(tabId)
-  if (diff) return diff.path
-  return isFileTab(tabId) ? tabId : null
-}
-
 // --- State + actions --------------------------------------------------------
 
 export type InstanceState = {
@@ -94,26 +90,22 @@ type Action =
   | { type: 'OPEN_TAB'; groupId: string; tab: GroupTab }
   | { type: 'OPEN_TASKS_TAB'; groupId: string }
   | { type: 'OPEN_PREVIEW_TAB'; groupId: string; tabId: string; newId: string; protectedPaths: ReadonlySet<string> }
-  | { type: 'OPEN_DIFF_TAB'; groupId: string; tabId: string; newId: string }
   | { type: 'OPEN_BOUND_TERMINAL_TAB'; groupId: string; session: string; newId: string; preview: boolean; protectedPaths: ReadonlySet<string> }
   // Routed opens (design: separateKinds). No group/instance ids — the reducer
   // resolves the target group (creating a split when the kind has no group) and
-  // mints ids from LIVE state, so rapid dispatches coalesce into one new group.
   // mints ids from LIVE state, so rapid dispatches coalesce into one new group. The
   // optional `newGroupBasis` (half the center group's measured size, supplied by the
   // command wrapper) seeds a `{new}` split ~50-50 instead of a fixed sliver.
   | { type: 'OPEN_ROUTED_PREVIEW_TAB'; tabId: string; protectedPaths: ReadonlySet<string>; newGroupBasis?: number }
   | { type: 'OPEN_ROUTED_TAB'; tabId: string; newGroupBasis?: number }
-  | { type: 'OPEN_ROUTED_DIFF_TAB'; tabId: string; newGroupBasis?: number }
   | { type: 'OPEN_ROUTED_BOUND_TERMINAL_TAB'; session: string; preview: boolean; protectedPaths: ReadonlySet<string>; newGroupBasis?: number }
   | { type: 'PIN_TAB'; groupId: string; instanceId: string }
   | { type: 'SET_TAB_VIEW'; instanceId: string; patch: Partial<EditorTabView> }
-  | { type: 'CLOSE_GROUP_TAB'; groupId: string; instanceId: string }
+  | { type: 'CLOSE_GROUP_TAB'; groupId: string; instanceId: string; passive?: boolean }
   | { type: 'CLOSE_GROUP'; groupId: string }
   | { type: 'SET_ACTIVE_GROUP_TAB'; groupId: string; instanceId: string }
   | { type: 'SET_ACTIVE_GROUP'; groupId: string }
   | { type: 'SPLIT_GROUP'; fromGroupId: string; side: SplitSide; newGroupId: string; seed: boolean; basis?: number }
-  | { type: 'REORDER_GROUP_TAB'; groupId: string; instanceId: string; toIndex: number }
   | { type: 'MOVE_TAB'; fromGroupId: string; instanceId: string; toGroupId: string; toIndex: number; protectedPaths: ReadonlySet<string> }
   | { type: 'MOVE_GROUP'; groupId: string; placement: GroupPlacement }
   | { type: 'RETARGET_PATHS'; oldPath: string; newPath: string }
@@ -169,13 +161,6 @@ function remapPlainPath(path: string, oldPath: string, newPath: string): string 
   return path
 }
 
-/** Rebuild a diff tab id from its underlying path, preserving compare refs. */
-function diffIdOf(path: string, base?: string, compare?: string): string {
-  return base && compare
-    ? `diff:${path}?base=${encodeURIComponent(base)}&compare=${encodeURIComponent(compare)}`
-    : `diff:${path}`
-}
-
 /** Remap a single tab id on rename/move. A diff tab is retargeted on its UNDERLYING
  *  path (via `parseDiffTab`) with its `base`/`compare` query refs preserved, so a
  *  compare diff (`diff:a.ts?base=…&compare=…`) is not left stale. */
@@ -183,7 +168,7 @@ function remapTab(tab: string, oldPath: string, newPath: string): string {
   const diff = parseDiffTab(tab)
   if (diff) {
     const next = remapPlainPath(diff.path, oldPath, newPath)
-    return next === diff.path ? tab : diffIdOf(next, diff.base, diff.compare)
+    return next === diff.path ? tab : diffTabId(next, diff.base, diff.compare)
   }
   return remapPlainPath(tab, oldPath, newPath)
 }
@@ -217,24 +202,7 @@ function closeTabsUnderGroup(group: TabsNode, path: string): TabsNode {
   return { ...group, tabs, activeTab }
 }
 
-// --- Tree walks (group-level, state-layer scoped) ---------------------------
-
-function forEachGroup(node: LayoutNode, cb: (group: TabsNode) => void): void {
-  if (node.kind === 'tabs') cb(node)
-  else if (node.kind === 'split') for (const c of node.children) forEachGroup(c.node, cb)
-}
-
-function groupCount(tree: LayoutNode): number {
-  let n = 0
-  forEachGroup(tree, () => { n++ })
-  return n
-}
-
-function hasGroupId(tree: LayoutNode, id: string): boolean {
-  let found = false
-  forEachGroup(tree, (g) => { if (g.id === id) found = true })
-  return found
-}
+// --- Target group -----------------------------------------------------------
 
 /** Apply `fn` to every group node, re-normalizing the result. */
 function mapEveryGroup(layout: WorkspacePanelLayout, fn: (group: TabsNode) => TabsNode): WorkspacePanelLayout {
@@ -250,7 +218,7 @@ function mapEveryGroup(layout: WorkspacePanelLayout, fn: (group: TabsNode) => Ta
  *  focused tab's group, else the first CENTER group (the working area's default). */
 export function targetGroup(state: InstanceState): string {
   const tree = state.panelLayout.desktop
-  if (state.activeGroupId && hasGroupId(tree, state.activeGroupId)) return state.activeGroupId
+  if (findGroup(tree, state.activeGroupId)) return state.activeGroupId
   const g = groupOf(tree, state.focusedPane.instanceId)
   if (g) return g
   return firstCenterGroupId(centerOf(tree)) ?? ''
@@ -258,9 +226,7 @@ export function targetGroup(state: InstanceState): string {
 
 /** The active tab instance id of the group `groupId` ('' when empty/absent). */
 function activeTabOf(tree: LayoutNode, groupId: string): string {
-  let at = ''
-  forEachGroup(tree, (g) => { if (g.id === groupId) at = g.activeTab })
-  return at
+  return findGroup(tree, groupId)?.activeTab ?? ''
 }
 
 /** The selection API's active editor tab: the ACTIVE GROUP's active tab, iff it is
@@ -276,13 +242,6 @@ export function activeEditorTabOf(state: InstanceState): EditorGroupTab | null {
 }
 
 // --- Open routing (design: separateKinds) -----------------------------------
-
-/** The group (tabs) node `id`, or null. */
-function groupById(tree: LayoutNode, id: string): TabsNode | null {
-  let hit: TabsNode | null = null
-  forEachGroup(tree, (g) => { if (g.id === id) hit = g })
-  return hit
-}
 
 /** The kind of a group's ACTIVE tab for OPEN ROUTING — a diff tab counts as
  *  editor-kind; '' for an empty/absent group OR a tasks-active group. Tasks is
@@ -309,7 +268,7 @@ export function resolveOpenTarget(kind: 'editor' | 'terminal', state: InstanceSt
   if (!state.panelLayout.panelState.separateKinds) return { groupId: targetGroup(state) }
   const tree = state.panelLayout.desktop
   const focused = targetGroup(state)
-  const fk = activeTabKind(groupById(tree, focused))
+  const fk = activeTabKind(findGroup(tree, focused))
   if (fk === kind || fk === '') return { groupId: focused }
   const mru = kind === 'editor' ? state.editorMru : state.terminalMru
   for (const id of mru) {
@@ -322,7 +281,7 @@ export function resolveOpenTarget(kind: 'editor' | 'terminal', state: InstanceSt
   // `{new}` and split a thin editor sliver beside the empty center, instead of just
   // filling it. (When focus IS the empty center, `fk === ''` already returned it above.)
   const centerFirstId = firstCenterGroupId(centerOf(tree))
-  if (centerFirstId && centerFirstId !== focused && activeTabKind(groupById(tree, centerFirstId)) === '') {
+  if (centerFirstId && centerFirstId !== focused && activeTabKind(findGroup(tree, centerFirstId)) === '') {
     return { groupId: centerFirstId }
   }
   return { new: true }
@@ -331,10 +290,7 @@ export function resolveOpenTarget(kind: 'editor' | 'terminal', state: InstanceSt
 /** The lowest free `group:${n}` not in the LIVE tree — minted inside the reducer so
  *  back-to-back routed opens that each need a new group still coalesce into one. */
 function mintGroupId(tree: LayoutNode): string {
-  const ids = collectIds(tree)
-  let n = 1
-  while (ids.has(`group:${n}`)) n++
-  return `group:${n}`
+  return freshId(collectIds(tree), 'group')
 }
 
 /** Split a fresh empty group beside the center's first group (seed:false), the id
@@ -373,29 +329,17 @@ function focusKind(tab: GroupTab | null | undefined): FocusTarget {
   return tab ? tab.kind : 'editor'
 }
 
-function containsDockPanel(node: LayoutNode | null, panel: string): boolean {
-  if (!node) return false
-  if (node.kind === 'leaf') return node.panel === panel
-  if (node.kind === 'split') return node.children.some((c) => containsDockPanel(c.node, panel))
-  return false
-}
-
-function centerGroupIds(node: LayoutNode | null, out: string[] = []): string[] {
-  if (!node) return out
-  if (node.kind === 'tabs') out.push(node.id)
-  else if (node.kind === 'split') for (const c of node.children) centerGroupIds(c.node, out)
-  return out
-}
-
 function sessionsDockSide(tree: LayoutNode): 'left' | 'right' | null {
   const regions = regionsOf(tree)
-  if (containsDockPanel(regions.left, 'sessions')) return 'left'
-  if (containsDockPanel(regions.right, 'sessions')) return 'right'
+  if (regions.left && hasLeafPanel(regions.left, 'sessions')) return 'left'
+  if (regions.right && hasLeafPanel(regions.right, 'sessions')) return 'right'
   return null
 }
 
 function newGroupPlacement(kind: 'editor' | 'terminal', tree: LayoutNode): NewGroupPlacement {
-  const groups = centerGroupIds(centerOf(tree))
+  const center = centerOf(tree)
+  const groups: string[] = []
+  if (center) eachGroup(center, (g) => groups.push(g.id))
   const first = groups[0] ?? firstGroupId(tree) ?? ''
   const last = groups[groups.length - 1] ?? first
   const sessionsSide = sessionsDockSide(tree)
@@ -456,7 +400,7 @@ function gcMaps(state: InstanceState): InstanceState {
   const editorMru = filterLive(state.editorMru, editorIds)
   const terminalMru = filterLive(state.terminalMru, terminalIds)
   const focusedPane = reconcileFocus(state.focusedPane, state.panelLayout, editorIds, terminalIds, editorMru, terminalMru)
-  const activeGroupId = hasGroupId(tree, state.activeGroupId) ? state.activeGroupId : (firstCenterGroupId(centerOf(tree)) ?? '')
+  const activeGroupId = findGroup(tree, state.activeGroupId) ? state.activeGroupId : (firstCenterGroupId(centerOf(tree)) ?? '')
   if (
     terminalBindings === state.terminalBindings
     && editorMru === state.editorMru && terminalMru === state.terminalMru
@@ -485,6 +429,44 @@ function routeOpen(
   return { layout, groupId }
 }
 
+/** Open `tabId` in the group with `open` and focus it: the tab of the group that shows
+ *  it already, else a new tab `newId`. Dedup is by exact tab id, so `a.ts` and
+ *  `diff:a.ts` coexist. */
+function showEditorTab(
+  state: InstanceState, layout: WorkspacePanelLayout, groupId: string, tabId: string, newId: string,
+  open: (group: TabsNode, tabId: string, newId: string) => TabsNode,
+): InstanceState {
+  const existing = tabsInGroup(layout.desktop, groupId).find((t) => t.kind === 'editor' && t.tabId === tabId)
+  const activeId = existing?.instanceId ?? newId
+  return gcMaps({
+    ...state,
+    panelLayout: mapGroup(layout, groupId, (g) => open(g, tabId, newId)),
+    editorMru: pushMru(state.editorMru, activeId),
+    focusedPane: { kind: 'editor', instanceId: activeId },
+    activeGroupId: groupId,
+  })
+}
+
+/** Add a terminal tab `newId` that is bound to the session, and focus it. */
+function showNewTerminalTab(
+  state: InstanceState, layout: WorkspacePanelLayout, groupId: string, newId: string,
+  { session, preview, protectedPaths }: { session: string; preview: boolean; protectedPaths: ReadonlySet<string> },
+): InstanceState {
+  const tab: GroupTab = { instanceId: newId, kind: 'terminal', ...(preview && { preview }) }
+  return gcMaps({
+    ...state,
+    panelLayout: mapGroup(layout, groupId, (g) => ({
+      ...g,
+      tabs: [...(preview ? dropOldPreview(g.tabs, newId, protectedPaths) : g.tabs), tab],
+      activeTab: newId,
+    })),
+    terminalBindings: { ...state.terminalBindings, [newId]: session },
+    terminalMru: pushMru(state.terminalMru, newId),
+    focusedPane: { kind: 'terminal', instanceId: newId },
+    activeGroupId: groupId,
+  })
+}
+
 export function instanceReducer(state: InstanceState, action: Action): InstanceState {
   switch (action.type) {
     case 'SET_PANEL_LAYOUT': {
@@ -494,26 +476,16 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
       return gcMaps({ ...state, panelLayout })
     }
     case 'OPEN_TAB': {
-      const tab = action.tab
+      const { groupId, tab } = action
       if (tab.kind !== 'editor') return state
-      const tabId = tab.tabId
-      const existing = tabsInGroup(state.panelLayout.desktop, action.groupId)
-        .find((t) => t.kind === 'editor' && t.tabId === tabId)
-      const activeId = existing?.instanceId ?? tab.instanceId
-      const panelLayout = mapGroup(state.panelLayout, action.groupId, (g) => openEditorTab(g, tabId, tab.instanceId))
-      return gcMaps({
-        ...state, panelLayout,
-        editorMru: pushMru(state.editorMru, activeId),
-        focusedPane: { kind: 'editor', instanceId: activeId },
-        activeGroupId: action.groupId,
-      })
+      return showEditorTab(state, state.panelLayout, groupId, tab.tabId, tab.instanceId, openEditorTab)
     }
     case 'OPEN_TASKS_TAB': {
       // The tasks tab is a SINGLETON — no-op if one already exists anywhere. Else
       // append it to the target group, make it active + focused. No MRU writes
       // (tasks is neither editor nor terminal).
       if (groupOf(state.panelLayout.desktop, TASKS_INSTANCE_ID)) return state
-      if (!hasGroupId(state.panelLayout.desktop, action.groupId)) return state
+      if (!findGroup(state.panelLayout.desktop, action.groupId)) return state
       const tab: GroupTab = { instanceId: TASKS_INSTANCE_ID, kind: 'tasks' }
       const panelLayout = mapGroup(state.panelLayout, action.groupId,
         (g) => ({ ...g, tabs: [...g.tabs, tab], activeTab: TASKS_INSTANCE_ID }))
@@ -523,96 +495,23 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
         activeGroupId: action.groupId,
       })
     }
-    case 'OPEN_DIFF_TAB': {
-      const existing = tabsInGroup(state.panelLayout.desktop, action.groupId)
-        .find((t) => t.kind === 'editor' && t.tabId === action.tabId)
-      const activeId = existing?.instanceId ?? action.newId
-      const panelLayout = mapGroup(state.panelLayout, action.groupId, (g) => openEditorTab(g, action.tabId, action.newId))
-      return gcMaps({
-        ...state, panelLayout,
-        editorMru: pushMru(state.editorMru, activeId),
-        focusedPane: { kind: 'editor', instanceId: activeId },
-        activeGroupId: action.groupId,
-      })
-    }
-    case 'OPEN_PREVIEW_TAB': {
-      const existing = tabsInGroup(state.panelLayout.desktop, action.groupId)
-        .find((t) => t.kind === 'editor' && t.tabId === action.tabId)
-      const activeId = existing?.instanceId ?? action.newId
-      const panelLayout = mapGroup(state.panelLayout, action.groupId,
-        (g) => previewEditorTab(g, action.tabId, action.newId, action.protectedPaths))
-      return gcMaps({
-        ...state, panelLayout,
-        editorMru: pushMru(state.editorMru, activeId),
-        focusedPane: { kind: 'editor', instanceId: activeId },
-        activeGroupId: action.groupId,
-      })
-    }
-    case 'OPEN_BOUND_TERMINAL_TAB': {
-      const panelLayout = mapGroup(state.panelLayout, action.groupId, (g) => {
-        const tabs = action.preview ? dropOldPreview(g.tabs, action.newId, action.protectedPaths) : g.tabs
-        const tab: GroupTab = action.preview
-          ? { instanceId: action.newId, kind: 'terminal', preview: true }
-          : { instanceId: action.newId, kind: 'terminal' }
-        return { ...g, tabs: [...tabs, tab], activeTab: action.newId }
-      })
-      return gcMaps({
-        ...state, panelLayout,
-        terminalBindings: { ...state.terminalBindings, [action.newId]: action.session },
-        terminalMru: pushMru(state.terminalMru, action.newId),
-        focusedPane: { kind: 'terminal', instanceId: action.newId },
-        activeGroupId: action.groupId,
-      })
-    }
+    case 'OPEN_PREVIEW_TAB':
+      return showEditorTab(state, state.panelLayout, action.groupId, action.tabId, action.newId,
+        (g, tabId, newId) => previewEditorTab(g, tabId, newId, action.protectedPaths))
+    case 'OPEN_BOUND_TERMINAL_TAB':
+      return showNewTerminalTab(state, state.panelLayout, action.groupId, action.newId, action)
     case 'OPEN_ROUTED_PREVIEW_TAB': {
       const { layout, groupId } = routeOpen(state, 'editor', action.newGroupBasis)
-      const newId = newInstanceId(layout.desktop, 'editor')
-      const existing = tabsInGroup(layout.desktop, groupId)
-        .find((t) => t.kind === 'editor' && t.tabId === action.tabId)
-      const activeId = existing?.instanceId ?? newId
-      const panelLayout = mapGroup(layout, groupId,
-        (g) => previewEditorTab(g, action.tabId, newId, action.protectedPaths))
-      return gcMaps({
-        ...state, panelLayout,
-        editorMru: pushMru(state.editorMru, activeId),
-        focusedPane: { kind: 'editor', instanceId: activeId },
-        activeGroupId: groupId,
-      })
+      return showEditorTab(state, layout, groupId, action.tabId, newInstanceId(layout.desktop, 'editor'),
+        (g, tabId, newId) => previewEditorTab(g, tabId, newId, action.protectedPaths))
     }
-    case 'OPEN_ROUTED_TAB':
-    case 'OPEN_ROUTED_DIFF_TAB': {
-      // Open/activate a PINNED editor tab (a diff tab opens the same way; dedup by
-      // exact tabId so `a.ts` and `diff:a.ts` coexist).
+    case 'OPEN_ROUTED_TAB': {
       const { layout, groupId } = routeOpen(state, 'editor', action.newGroupBasis)
-      const newId = newInstanceId(layout.desktop, 'editor')
-      const existing = tabsInGroup(layout.desktop, groupId)
-        .find((t) => t.kind === 'editor' && t.tabId === action.tabId)
-      const activeId = existing?.instanceId ?? newId
-      const panelLayout = mapGroup(layout, groupId, (g) => openEditorTab(g, action.tabId, newId))
-      return gcMaps({
-        ...state, panelLayout,
-        editorMru: pushMru(state.editorMru, activeId),
-        focusedPane: { kind: 'editor', instanceId: activeId },
-        activeGroupId: groupId,
-      })
+      return showEditorTab(state, layout, groupId, action.tabId, newInstanceId(layout.desktop, 'editor'), openEditorTab)
     }
     case 'OPEN_ROUTED_BOUND_TERMINAL_TAB': {
       const { layout, groupId } = routeOpen(state, 'terminal', action.newGroupBasis)
-      const newId = newInstanceId(layout.desktop, 'terminal')
-      const panelLayout = mapGroup(layout, groupId, (g) => {
-        const tabs = action.preview ? dropOldPreview(g.tabs, newId, action.protectedPaths) : g.tabs
-        const tab: GroupTab = action.preview
-          ? { instanceId: newId, kind: 'terminal', preview: true }
-          : { instanceId: newId, kind: 'terminal' }
-        return { ...g, tabs: [...tabs, tab], activeTab: newId }
-      })
-      return gcMaps({
-        ...state, panelLayout,
-        terminalBindings: { ...state.terminalBindings, [newId]: action.session },
-        terminalMru: pushMru(state.terminalMru, newId),
-        focusedPane: { kind: 'terminal', instanceId: newId },
-        activeGroupId: groupId,
-      })
+      return showNewTerminalTab(state, layout, groupId, newInstanceId(layout.desktop, 'terminal'), action)
     }
     case 'PIN_TAB': {
       const panelLayout = mapGroup(state.panelLayout, action.groupId, (g) => ({
@@ -664,12 +563,13 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
           focusedPane: { kind, instanceId: successor },
         }
       }
-      return gcMaps(next)
+      next = gcMaps(next)
+      return action.passive ? { ...next, focusedPane: { ...next.focusedPane, passive: true } } : next
     }
     case 'CLOSE_GROUP':
       return gcMaps({ ...state, panelLayout: closeGroupNode(state.panelLayout, action.groupId) })
     case 'SET_ACTIVE_GROUP': {
-      if (!hasGroupId(state.panelLayout.desktop, action.groupId)) return state
+      if (!findGroup(state.panelLayout.desktop, action.groupId)) return state
       if (state.activeGroupId === action.groupId) return state
       return { ...state, activeGroupId: action.groupId }
     }
@@ -706,19 +606,6 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
         }
       }
       return gcMaps({ ...state, panelLayout, activeGroupId: action.newGroupId })
-    }
-    case 'REORDER_GROUP_TAB': {
-      const panelLayout = mapGroup(state.panelLayout, action.groupId, (g) => {
-        const idx = g.tabs.findIndex((t) => t.instanceId === action.instanceId)
-        if (idx === -1) return g
-        const tabs = [...g.tabs]
-        const [moved] = tabs.splice(idx, 1)
-        const to = Math.max(0, Math.min(action.toIndex, tabs.length))
-        tabs.splice(to, 0, moved)
-        return { ...g, tabs }
-      })
-      if (panelLayout === state.panelLayout) return state
-      return gcMaps({ ...state, panelLayout })
     }
     case 'MOVE_TAB': {
       // The universal tab mover. The structural move + preview-travel is the pure
@@ -794,6 +681,7 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
       if (
         editorMru === state.editorMru && terminalMru === state.terminalMru
         && state.focusedPane.kind === action.kind && state.focusedPane.instanceId === action.instanceId
+        && !state.focusedPane.passive
         && activeGroupId === state.activeGroupId
       ) return state
       return { ...state, editorMru, terminalMru, focusedPane: { kind: action.kind, instanceId: action.instanceId }, activeGroupId }
@@ -849,7 +737,6 @@ export function useLayoutState(
   const activeGroupId = targetGroup(state)
   const activeEditorTab = activeEditorTabOf(state)
   const activeEditorTabId = activeEditorTab?.tabId ?? null
-  const activeEditorPath = tabIdToFilePath(activeEditorTabId)
 
   // Mirror live state into a ref (in an effect — the codebase keeps refs out of
   // render) so stable callbacks resolve the target group / active instance.
@@ -919,18 +806,9 @@ export function useLayoutState(
     dispatch({ type: 'OPEN_TASKS_TAB', groupId })
   }, [])
 
-  /** Returns true when the caller should fetch the file (it is not already open). */
-  const openPreviewTab = useCallback((groupId: string, tabId: string): boolean => {
-    const grp = tabsInGroup(stateRef.current.panelLayout.desktop, groupId)
-    const existing = grp.find((t) => t.kind === 'editor' && t.tabId === tabId)
-    const shouldFetch = !(existing && existing.kind === 'editor' && !existing.preview)
+  const openPreviewTab = useCallback((groupId: string, tabId: string) => {
     dispatch({ type: 'OPEN_PREVIEW_TAB', groupId, tabId, newId: newEditorId(), protectedPaths: dirtyPathsRef.current })
-    return shouldFetch
   }, [dirtyPathsRef])
-
-  const openDiffTab = useCallback((groupId: string, tabId: string) => {
-    dispatch({ type: 'OPEN_DIFF_TAB', groupId, tabId, newId: newEditorId() })
-  }, [])
 
   const openBoundTerminalTab = useCallback((groupId: string, session: string, preview = false): string => {
     const newId = newTerminalId()
@@ -952,9 +830,6 @@ export function useLayoutState(
   const openRoutedTab = useCallback((tabId: string) => {
     dispatch({ type: 'OPEN_ROUTED_TAB', tabId, newGroupBasis: routedSplitBasis('editor') })
   }, [])
-  const openRoutedDiffTab = useCallback((tabId: string) => {
-    dispatch({ type: 'OPEN_ROUTED_DIFF_TAB', tabId, newGroupBasis: routedSplitBasis('editor') })
-  }, [])
   const openRoutedPreviewTab = useCallback((tabId: string) => {
     dispatch({ type: 'OPEN_ROUTED_PREVIEW_TAB', tabId, protectedPaths: dirtyPathsRef.current, newGroupBasis: routedSplitBasis('editor') })
   }, [dirtyPathsRef])
@@ -970,8 +845,8 @@ export function useLayoutState(
     dispatch({ type: 'SET_TAB_VIEW', instanceId, patch })
   }, [])
 
-  const closeGroupTab = useCallback((groupId: string, instanceId: string) => {
-    dispatch({ type: 'CLOSE_GROUP_TAB', groupId, instanceId })
+  const closeGroupTab = useCallback((groupId: string, instanceId: string, passive?: boolean) => {
+    dispatch({ type: 'CLOSE_GROUP_TAB', groupId, instanceId, passive })
   }, [])
 
   const closeGroup = useCallback((groupId: string) => {
@@ -990,10 +865,6 @@ export function useLayoutState(
     const newGroupId = freshGroupId()
     dispatch({ type: 'SPLIT_GROUP', fromGroupId, side, newGroupId, seed, basis: halfNodeBasis(fromGroupId, side) })
     return newGroupId
-  }, [])
-
-  const reorderGroupTab = useCallback((groupId: string, instanceId: string, toIndex: number) => {
-    dispatch({ type: 'REORDER_GROUP_TAB', groupId, instanceId, toIndex })
   }, [])
 
   /** The universal tab mover (cross-group move OR from===to within-group reorder). */
@@ -1056,7 +927,6 @@ export function useLayoutState(
     activeGroupId,
     activeEditorTab,
     activeEditorTabId,
-    activeEditorPath,
     activeEditorId,
     activeTerminalId,
     activeSession,
@@ -1070,11 +940,9 @@ export function useLayoutState(
     openTab,
     openTasksTab,
     openPreviewTab,
-    openDiffTab,
     openBoundTerminalTab,
     // routed opens (kind-aware; reducer resolves target + creates group atomically)
     openRoutedTab,
-    openRoutedDiffTab,
     openRoutedPreviewTab,
     openRoutedBoundTerminalTab,
     resolveEditorTarget,
@@ -1086,7 +954,6 @@ export function useLayoutState(
     setActiveGroupTab,
     setActiveGroup,
     splitGroup,
-    reorderGroupTab,
     moveTab,
     moveTabToSplit,
     moveGroup,

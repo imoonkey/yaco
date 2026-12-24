@@ -2,8 +2,10 @@ import { execFileSync, execSync } from "child_process";
 import { readFileSync } from "fs";
 import { cgroupEscapePrefix, cgroupLeaf, needsCgroupEscape } from "./tmux-escape.ts";
 import { listProviders } from "./providers/index.ts";
-import { stripAnsi } from "./model.ts";
+import { shellEscape } from "./providers/shell-escape.ts";
+import { isPidAlive } from "../task/lock.ts";
 import { CliError, ErrCode } from "../errors.ts";
+import { which } from "../which.ts";
 import { yacoExecutable } from "../../../package-root.ts";
 
 const EXEC_TIMEOUT_MS = 5000;
@@ -72,12 +74,8 @@ function execTmux(args: string[], input?: string): void {
   });
 }
 
-function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, `'\\''`)}'`;
-}
-
 export function isTmuxAvailable(): boolean {
-  return execOk("which tmux");
+  return which("tmux") !== null;
 }
 
 /** True when a tmux server is already accepting commands on this socket.
@@ -87,11 +85,11 @@ function isTmuxServerRunning(): boolean {
 }
 
 let _cgroupEscapeNeeded: boolean | undefined = undefined;
-/** Whether a `tmux new-session` issued here would found the server inside a
- *  restartable, oom-killable `.service` cgroup. */
-function cgroupEscapeNeeded(): boolean {
+/** Whether a child started here (the server of a `tmux new-session`, for example) is
+ *  inside a restartable, oom-killable `.service` cgroup. */
+export function cgroupEscapeNeeded(): boolean {
   if (_cgroupEscapeNeeded !== undefined) return _cgroupEscapeNeeded;
-  if (process.platform !== "linux" || !execOk("which systemd-run")) {
+  if (process.platform !== "linux" || which("systemd-run") === null) {
     return (_cgroupEscapeNeeded = false);
   }
   try {
@@ -143,14 +141,7 @@ export function checkSessionAlive(handle: string): boolean | null {
  *  this to gate state-file deletion: a session whose process is alive is never
  *  deleted, even if tmux on the current socket can't see it. */
 export function isProcessAlive(pid: number | undefined | null): boolean {
-  if (!pid || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e: unknown) {
-    // EPERM = process exists but we may not signal it → still alive.
-    return typeof e === "object" && e !== null && "code" in e && (e as { code: string }).code === "EPERM";
-  }
+  return Boolean(pid && pid > 0 && isPidAlive(pid));
 }
 
 export function ensureTrueColorSupport(): void {
@@ -178,20 +169,20 @@ export function newSessionCommand(
 ): string {
   // Always given: while tmux loads its configuration, a session without it gets the folder
   // of the client that started the server.
-  const cwdArg = `-c ${shellQuote(tmuxFolder(projectPath))}`;
+  const cwdArg = `-c ${shellEscape(tmuxFolder(projectPath))}`;
   // Propagate an explicit YACO_HOME into the session so the agent's hooks and
   // wrapper write state to the same runtime root as the launching `yaco`
   // process. tmux new-session against an already-running server does not copy
   // arbitrary caller env vars, so without this an explicit YACO_HOME (tests,
   // multi-root setups) is ignored and the session's state lands in ~/.yaco.
   const yacoHome = process.env["YACO_HOME"];
-  const envArg = yacoHome && yacoHome.length > 0 ? `-e ${shellQuote(`YACO_HOME=${yacoHome}`)} ` : "";
+  const envArg = yacoHome && yacoHome.length > 0 ? `-e ${shellEscape(`YACO_HOME=${yacoHome}`)} ` : "";
   // Propagate the absolute yaco invocation as YACO_BIN so the wrapper's EXIT-trap
   // crash path can run `yaco agent mark-crashed` without depending on the dying
   // shell's PATH. Delivered via tmux -e (not a command prefix): a leading
   // `VAR=val` token would be exec'd by tmux as a program and the pane would die.
   const yacoBin = yacoExecutable();
-  const yacoBinArg = yacoBin.length > 0 ? `-e ${shellQuote(`YACO_BIN=${yacoBin}`)} ` : "";
+  const yacoBinArg = yacoBin.length > 0 ? `-e ${shellEscape(`YACO_BIN=${yacoBin}`)} ` : "";
   // -x/-y is the initial detached size; window-size=latest sizes the window
   // to whatever client most recently became active — so the device you're
   // currently using always sees content fit to its own screen.
@@ -211,6 +202,7 @@ export function createSession(handle: string, command: string, cwd?: string): vo
     // Its own message has the whole command, and with it the prompt.
     const { code, stderr } = error as { code?: string; stderr?: Buffer };
     const reason = String(stderr ?? "").trim() || code || "no reason given";
+    if (!which("tmux")) throw new CliError(ErrCode.ENV, "tmux not found on $PATH — install tmux");
     if (reason !== "command too long" && code !== "E2BIG") {
       throw new CliError(ErrCode.INTERNAL, `tmux could not create the session: ${reason}`);
     }
@@ -305,8 +297,8 @@ export function startOscColorQueryResponder(handle: string): void {
   const target = paneTargetValue(handle);
   const hex = oscColorResponseHex();
   const script = [
-    `target=${shellQuote(target)}`,
-    `hex=${shellQuote(hex)}`,
+    `target=${shellEscape(target)}`,
+    `hex=${shellEscape(hex)}`,
     "query10=$'\\033]10;?\\033\\\\'",
     "query11=$'\\033]11;?\\033\\\\'",
     "buf=''",
@@ -323,7 +315,7 @@ export function startOscColorQueryResponder(handle: string): void {
     "done",
   ].join("\n");
   try {
-    execTmux(["pipe-pane", "-o", "-t", target, `bash -lc ${shellQuote(script)}`]);
+    execTmux(["pipe-pane", "-o", "-t", target, `bash -lc ${shellEscape(script)}`]);
   } catch { /* best-effort */ }
 }
 

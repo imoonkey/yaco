@@ -54,6 +54,40 @@ async function fetchStatus(query = ''): Promise<StatusResponse> {
   return res.json()
 }
 
+describe('GET /:project/status — a folder without git', () => {
+  const none = { changes: [], stale: false, noRepo: true }
+  beforeEach(async () => {
+    testProjectPath = await mkdtemp(join(tmpdir(), 'git-status-test-'))
+    clearColocatedReposCache()
+  })
+  afterEach(() => rm(testProjectPath, { recursive: true, force: true }))
+
+  it('is no repository, and a broken repository is stale', async () => {
+    expect(await fetchStatus()).toEqual(none)
+    await breakGit(testProjectPath)
+    expect(await fetchStatus()).toEqual({ changes: [], stale: true })
+  })
+
+  it('drops the old changes when .git is removed, and keeps them as stale when the folder is gone', async () => {
+    gitInit(testProjectPath)
+    await writeFile(join(testProjectPath, 'f.txt'), 'x')
+    const { changes } = await fetchStatus()
+    expect(changes).toHaveLength(1)
+    await rm(join(testProjectPath, '.git'), { recursive: true })
+    expect(await fetchStatus()).toEqual(none)
+    await rm(testProjectPath, { recursive: true })
+    expect(await fetchStatus()).toEqual({ changes, stale: true })
+  })
+
+  it('shows the repositories inside it', async () => {
+    const sub = join(testProjectPath, 'sub')
+    await mkdir(sub)
+    gitInit(sub)
+    await writeFile(join(sub, 'f.txt'), 'x')
+    expect(await fetchStatus()).toMatchObject({ changes: [{ path: 'sub/f.txt', status: 'U' }], stale: false })
+  })
+})
+
 describe('GET /:project/status — colocated repos', () => {
   beforeEach(async () => {
     testProjectPath = await mkdtemp(join(tmpdir(), 'git-status-test-'))

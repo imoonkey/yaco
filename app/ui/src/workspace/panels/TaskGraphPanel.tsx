@@ -10,13 +10,11 @@
 //   - openFile                  (commands)        → onOpenFile + onOpenTasksFile
 //   - clickSession              (commands)        → onOpenTerminal (focus-or-bind)
 //   - setFocusTarget            (commands)        → onMouseDown task-surface focus
-//   - closeTasks                (commands)        → onClose
 //
 // Chrome is `unframed`: the task graph owns its own toolbar/detail chrome, so
 // there is no shared section header. It renders as the body of a singleton tasks
 // group tab (Cmd+Shift+T opens/focuses it); an editor-bg flex column focused on
-// mouse-down (`setFocusTarget('tasks')`), holding the suspended task screen whose
-// `onClose` closes the tasks tab (`closeTasks`).
+// mouse-down (`setFocusTarget('tasks')`), holding the suspended task screen.
 import { lazy, Suspense, useCallback } from 'react'
 import { TASKS_FILE_PATH } from '../../hooks/useTaskGraph'
 import {
@@ -50,19 +48,14 @@ export function TaskGraphPanel() {
   const activeSession = selection.activeSession
   const liveSessionHandles = data.sessions.liveSessionHandles
   const openFile = commands.openFile
-  const { setFocusTarget, closeTasks } = commands
+  const { setFocusTarget } = commands
 
-  // Tasks → file: opening the task file is just `openFile` of the fixed path,
-  // matching today's `nav.handleOpenTasksFile`.
+  // Tasks → file: opening the task file is just `openFile` of the fixed path.
   const handleOpenTasksFile = useCallback(() => openFile(TASKS_FILE_PATH), [openFile])
   // Mouse-down focuses the tasks surface, so `focusedPane.kind === 'tasks'` agrees
   // with the tab's focus kind — keeping `showingTasks` (voice gating) and Cmd+W
   // routing correct (a stale `'editor'` focus would break both).
   const handleFocus = useCallback(() => setFocusTarget('tasks'), [setFocusTarget])
-  // Closing the tasks workspace returns the main region to the editor (design:
-  // TaskScreen.onClose returns to editor).
-  const handleClose = useCallback(() => { closeTasks() }, [closeTasks])
-
   return (
     <div
       className="flex-1 flex flex-col overflow-hidden min-w-0"
@@ -72,7 +65,6 @@ export function TaskGraphPanel() {
       <Suspense fallback={TaskScreenFallback}>
         <LazyTaskScreen
           projectName={projectName}
-          onClose={handleClose}
           onOpenTasksFile={handleOpenTasksFile}
           onOpenFile={openFile}
           activeSession={activeSession}

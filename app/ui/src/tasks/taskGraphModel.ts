@@ -36,10 +36,6 @@ export type TaskGraphTask = {
   parent: string | null
   depends: string[]
   state: TaskState
-  scope: string[]
-  acceptCriteria: string[]
-  note: string | null
-  depth: number
   hasChildren: boolean
   worktree: string | null
   estimate: string | null
@@ -56,9 +52,7 @@ export interface LayoutGroup {
   guideX: number        // x of vertical guide line
   guideY1: number       // top of guide (bottom of parent card)
   guideY2: number       // bottom of guide (center of last child)
-  depth: number
   childIds: string[]
-  aggregateState: TaskState
   progress: { done: number; total: number }
 }
 
@@ -68,8 +62,6 @@ export interface LayoutNode {
   y: number
   width: number
   height: number
-  parentId: string | null
-  hasChildren: boolean
   depth: number
 }
 
@@ -79,7 +71,6 @@ export interface LayoutEdge {
   targetId: string
   path: string
   isCycle: boolean
-  isSameLane: boolean
   count: number
   originalEdgeIds?: string[]
 }
@@ -92,7 +83,6 @@ export interface GraphLayout {
   visibleOrder: string[]
   visibleChildrenByTask: Map<string, string[]>
   bounds: { width: number; height: number }
-  hasCycles: boolean
 }
 
 export interface LayoutSection {
@@ -172,15 +162,6 @@ const WORKSET_SECTION_LABEL: Partial<Record<Workset, string>> = {
 
 // --- Normalization ---
 
-function parseAcceptCriteria(raw: string | string[] | undefined): string[] {
-  if (!raw) return []
-  if (Array.isArray(raw)) return raw
-  return raw
-    .split('\n')
-    .map(line => line.replace(/^[-\s]*[☐☑]\s*/, '').replace(/^-\s*/, '').trim())
-    .filter(Boolean)
-}
-
 /** Canonical session handles for a task. Upgrades the legacy `agent?: string`
  *  field to `agents`. An explicit `agents` array always wins — even when empty,
  *  so an intentional clear is honored rather than resurrected from a stale
@@ -189,19 +170,6 @@ export function normalizeAgents(raw: { agents?: string[]; agent?: string | null 
   const legacy = typeof raw.agent === 'string' && raw.agent.trim() ? [raw.agent] : []
   const source = Array.isArray(raw.agents) ? raw.agents : legacy
   return [...new Set(source.map(s => String(s).trim()).filter(Boolean))]
-}
-
-function getDepth(id: string, raw: RawTaskMap): number {
-  let depth = 0
-  let current = id
-  const visited = new Set<string>()
-  while (raw[current]?.parent && raw[raw[current].parent!]) {
-    if (visited.has(current)) break
-    visited.add(current)
-    current = raw[current].parent!
-    depth++
-  }
-  return depth
 }
 
 export function normalizeTasks(raw: RawTaskMap): { tasks: Map<string, TaskGraphTask>; warnings: string[] } {
@@ -235,10 +203,6 @@ export function normalizeTasks(raw: RawTaskMap): { tasks: Map<string, TaskGraphT
       parent: entry.parent && ids.has(entry.parent) ? entry.parent : null,
       depends: validDeps,
       state: entry.state,
-      scope: entry.scope ?? [],
-      acceptCriteria: parseAcceptCriteria(entry.acceptCriteria),
-      note: entry.note ?? null,
-      depth: getDepth(id, raw),
       hasChildren: childrenOf.has(id),
       worktree: entry.worktree ?? null,
       estimate: entry.estimate ?? null,
@@ -337,7 +301,7 @@ function topoSort(
   nodeIds: string[],
   edges: [string, string][],
   tieBreak: (a: string, b: string) => number,
-): { sorted: string[]; hasCycle: boolean; cycleNodes: Set<string> } {
+): string[] {
   const inDegree = new Map<string, number>()
   const adjacency = new Map<string, string[]>()
   for (const id of nodeIds) {
@@ -367,8 +331,7 @@ function topoSort(
   }
 
   const sortedSet = new Set(sorted)
-  const cycleNodes = new Set(nodeIds.filter(id => !sortedSet.has(id)))
-  return { sorted: [...sorted, ...Array.from(cycleNodes).sort(tieBreak)], hasCycle: cycleNodes.size > 0, cycleNodes }
+  return [...sorted, ...nodeIds.filter(id => !sortedSet.has(id)).sort(tieBreak)]
 }
 
 // --- Sibling ordering ---
@@ -408,7 +371,7 @@ function orderSiblings(
     }
   }
 
-  const { sorted } = topoSort(siblingIds, edges, (a, b) => {
+  return topoSort(siblingIds, edges, (a, b) => {
     // Workset priority: active, then backlog, then archive.
     const aw = WORKSET_PRIORITY[tasks.get(a)?.workset ?? 'active']
     const bw = WORKSET_PRIORITY[tasks.get(b)?.workset ?? 'active']
@@ -428,8 +391,6 @@ function orderSiblings(
     // ID fallback
     return a.localeCompare(b)
   })
-
-  return sorted
 }
 
 // --- SCC cycle detection (Tarjan's) ---
@@ -505,7 +466,6 @@ function findSCCCycleEdges(
 interface MeasuredItem {
   id: string
   height: number
-  isGroup: boolean
   children: MeasuredItem[]
 }
 
@@ -528,7 +488,7 @@ function measureTree(
 
   // Leaf or collapsed group — just the card
   if (rawChildren.length === 0 || isCollapsed) {
-    return { id, height: NODE_HEIGHT, isGroup: task.hasChildren, children: [] }
+    return { id, height: NODE_HEIGHT, children: [] }
   }
 
   // Expanded group: order and measure children
@@ -546,14 +506,14 @@ function measureTree(
   }
 
   if (measuredChildren.length === 0) {
-    return { id, height: NODE_HEIGHT, isGroup: true, children: [] }
+    return { id, height: NODE_HEIGHT, children: [] }
   }
 
   const childrenHeight = measuredChildren.reduce((sum, c) => sum + c.height, 0) +
     (measuredChildren.length - 1) * NODE_GAP
   const height = NODE_HEIGHT + NODE_GAP + childrenHeight
 
-  return { id, height, isGroup: true, children: measuredChildren }
+  return { id, height, children: measuredChildren }
 }
 
 function positionTree(
@@ -563,9 +523,7 @@ function positionTree(
   depth: number,
   rightEdge: number,
   tasks: Map<string, TaskGraphTask>,
-  aggregateStateByTask: Map<string, TaskState>,
   leafProgressByTask: Map<string, { done: number; total: number }>,
-  collapsedTaskIds: Set<string>,
   outGroups: LayoutGroup[],
   outNodes: Map<string, LayoutNode>,
   outVisibleOrder: string[],
@@ -584,8 +542,6 @@ function positionTree(
     y,
     width: Math.max(NODE_WIDTH, rightEdge - x),
     height: NODE_HEIGHT,
-    parentId: task.parent,
-    hasChildren: task.hasChildren,
     depth,
   })
 
@@ -596,7 +552,7 @@ function positionTree(
     let childY = y + NODE_HEIGHT + NODE_GAP
     let lastChildEndY = childY
     for (const child of item.children) {
-      lastChildEndY = positionTree(child, x + INDENT, childY, depth + 1, rightEdge, tasks, aggregateStateByTask, leafProgressByTask, collapsedTaskIds, outGroups, outNodes, outVisibleOrder, outVisibleChildren)
+      lastChildEndY = positionTree(child, x + INDENT, childY, depth + 1, rightEdge, tasks, leafProgressByTask, outGroups, outNodes, outVisibleOrder, outVisibleChildren)
       childY = lastChildEndY + NODE_GAP
     }
 
@@ -607,9 +563,7 @@ function positionTree(
       guideX: x + 8,  // align with chevron center
       guideY1: y + NODE_HEIGHT,
       guideY2: lastChildNode ? lastChildNode.y + NODE_HEIGHT / 2 : y + NODE_HEIGHT,
-      depth,
       childIds: item.children.map(c => c.id),
-      aggregateState: aggregateStateByTask.get(item.id) ?? 'cancelled',
       progress: leafProgressByTask.get(item.id) ?? { done: 0, total: 0 },
     })
 
@@ -623,9 +577,7 @@ function positionTree(
       guideX: x + 8,
       guideY1: y + NODE_HEIGHT,
       guideY2: y + NODE_HEIGHT,  // zero-length (collapsed)
-      depth,
       childIds: [],
-      aggregateState: aggregateStateByTask.get(item.id) ?? 'cancelled',
       progress: leafProgressByTask.get(item.id) ?? { done: 0, total: 0 },
     })
   }
@@ -643,11 +595,9 @@ function computeVisibleSet(
 ): Set<string> {
   const visible = new Set<string>()
 
-  function visit(id: string, ancestorCollapsed: boolean): boolean {
+  function visit(id: string): boolean {
     const task = tasks.get(id)
     if (!task) return false
-
-    if (ancestorCollapsed) return false
 
     const children = childIdsByTask.get(id) ?? []
     const isCollapsed = collapsedTaskIds.has(id) && task.hasChildren
@@ -656,7 +606,7 @@ function computeVisibleSet(
     let hasVisibleDescendant = false
     if (!isCollapsed) {
       for (const childId of children) {
-        if (visit(childId, false)) hasVisibleDescendant = true
+        if (visit(childId)) hasVisibleDescendant = true
       }
     }
 
@@ -668,7 +618,7 @@ function computeVisibleSet(
     return false
   }
 
-  for (const rootId of rootIds) visit(rootId, false)
+  for (const rootId of rootIds) visit(rootId)
   return visible
 }
 
@@ -704,22 +654,17 @@ interface RowLayout {
   maxVisibleDepth: number
 }
 
+/** The maps of the graph that a layout reads. `tasks` can be a filtered part. */
+type LayoutModel = Omit<TaskGraphModel, 'layout' | 'dependenciesByTask' | 'dependentsByTask'>
+
+type LayoutViewState = { collapsedTaskIds: Set<string>; filters: Set<TaskState> }
+
 function layoutRows(
-  model: {
-    tasks: Map<string, TaskGraphTask>
-    childIdsByTask: Map<string, string[]>
-    rootIds: string[]
-    subtreeIdsByTask: Map<string, string[]>
-  },
-  viewState: {
-    collapsedTaskIds: Set<string>
-    filters: Set<TaskState>
-  },
-  aggregateStateByTask: Map<string, TaskState>,
-  leafProgressByTask: Map<string, { done: number; total: number }>,
+  model: LayoutModel,
+  viewState: LayoutViewState,
   rightEdge: number,
 ): RowLayout {
-  const { tasks, childIdsByTask, rootIds, subtreeIdsByTask } = model
+  const { tasks, childIdsByTask, rootIds, subtreeIdsByTask, aggregateStateByTask, leafProgressByTask } = model
   const { collapsedTaskIds, filters } = viewState
 
   const groups: LayoutGroup[] = []
@@ -759,7 +704,7 @@ function layoutRows(
       })
       rootY += WORKSET_SECTION_HEIGHT
     }
-    const endY = positionTree(root, GRAPH_PADDING, rootY, 0, rightEdge, tasks, aggregateStateByTask, leafProgressByTask, collapsedTaskIds, groups, nodes, visibleOrder, visibleChildrenByTask)
+    const endY = positionTree(root, GRAPH_PADDING, rootY, 0, rightEdge, tasks, leafProgressByTask, groups, nodes, visibleOrder, visibleChildrenByTask)
     rootY = endY + ROOT_GAP
     previousRootWorkset = rootWorkset
   }
@@ -783,23 +728,11 @@ function layoutRows(
 }
 
 export function computeDisplayLayout(
-  model: {
-    tasks: Map<string, TaskGraphTask>
-    childIdsByTask: Map<string, string[]>
-    rootIds: string[]
-    subtreeIdsByTask: Map<string, string[]>
-    dependenciesByTask: Map<string, string[]>
-  },
-  viewState: {
-    collapsedTaskIds: Set<string>
-    filters: Set<TaskState>
-  },
-  aggregateStateByTask: Map<string, TaskState>,
-  leafProgressByTask: Map<string, { done: number; total: number }>,
-  cycleEdgeIds: Set<string>,
+  model: LayoutModel,
+  viewState: LayoutViewState,
   containerWidth = 0,
 ): GraphLayout {
-  const { tasks } = model
+  const { tasks, cycleEdgeIds } = model
 
   // Stacked rows fill the container width; reserve the right gutter for dependency arcs.
   const rightEdge = Math.max(
@@ -807,12 +740,10 @@ export function computeDisplayLayout(
     containerWidth - GRAPH_PADDING - DEPENDS_GUTTER,
   )
 
-  const { sections, nodes, groups, visibleOrder, visibleChildrenByTask, totalHeight } = layoutRows(
-    model, viewState, aggregateStateByTask, leafProgressByTask, rightEdge,
-  )
+  const { sections, nodes, groups, visibleOrder, visibleChildrenByTask, totalHeight } = layoutRows(model, viewState, rightEdge)
 
   if (nodes.size === 0) {
-    return { sections: [], groups: [], nodes: new Map(), edges: [], visibleOrder: [], visibleChildrenByTask: new Map(), bounds: { width: 0, height: 0 }, hasCycles: cycleEdgeIds.size > 0 }
+    return { sections: [], groups: [], nodes: new Map(), edges: [], visibleOrder: [], visibleChildrenByTask: new Map(), bounds: { width: 0, height: 0 } }
   }
 
   // Single global right edge across all visible cards. Under the NODE_WIDTH floor a deep
@@ -858,7 +789,6 @@ export function computeDisplayLayout(
       targetId: group.targetId,
       path,
       isCycle: hasCycle,
-      isSameLane: false,
       count: group.edges.length,
       originalEdgeIds: group.edges.length > 1 ? group.edges.map(e => e.id) : undefined,
     })
@@ -872,48 +802,33 @@ export function computeDisplayLayout(
     visibleOrder,
     visibleChildrenByTask,
     bounds: { width: Math.max(containerWidth, globalRight + DEPENDS_GUTTER + GRAPH_PADDING), height: totalHeight },
-    hasCycles: cycleEdgeIds.size > 0,
   }
 }
 
 // --- Pseudo-Gantt layout ---
 
 export function computeGanttLayout(
-  model: {
-    tasks: Map<string, TaskGraphTask>
-    childIdsByTask: Map<string, string[]>
-    rootIds: string[]
-    subtreeIdsByTask: Map<string, string[]>
-    dependenciesByTask: Map<string, string[]>
-  },
-  viewState: {
-    collapsedTaskIds: Set<string>
-    filters: Set<TaskState>
-  },
-  aggregateStateByTask: Map<string, TaskState>,
-  leafProgressByTask: Map<string, { done: number; total: number }>,
-  cycleEdgeIds: Set<string>,
+  model: LayoutModel,
+  viewState: LayoutViewState,
   leftWidthOverride?: number,
 ): GanttLayout {
-  const { tasks, childIdsByTask, rootIds, subtreeIdsByTask } = model
+  const { tasks, childIdsByTask, rootIds, subtreeIdsByTask, aggregateStateByTask, cycleEdgeIds } = model
   const { filters } = viewState
 
   // Depth probe — `maxVisibleDepth` is structural (independent of the right edge), so a
   // throwaway pass fixes `leftWidth` before the real pass shares that column right edge.
-  const probe = layoutRows(model, viewState, aggregateStateByTask, leafProgressByTask, GRAPH_PADDING + NODE_WIDTH)
+  const probe = layoutRows(model, viewState, GRAPH_PADDING + NODE_WIDTH)
   // Auto width fits the deepest row + a full card; a user drag may only widen it
   // (never below the auto floor, so cards never clip).
   const autoLeftWidth = GRAPH_PADDING + probe.maxVisibleDepth * INDENT + NODE_WIDTH + LEFT_COL_PAD
   const leftWidth = leftWidthOverride != null ? Math.max(autoLeftWidth, leftWidthOverride) : autoLeftWidth
 
-  const { sections, nodes, groups, visibleOrder, visibleChildrenByTask, totalHeight } = layoutRows(
-    model, viewState, aggregateStateByTask, leafProgressByTask, leftWidth,
-  )
+  const { sections, nodes, groups, visibleOrder, visibleChildrenByTask, totalHeight } = layoutRows(model, viewState, leftWidth)
 
   if (nodes.size === 0) {
     return {
       sections: [], groups: [], nodes: new Map(), edges: [], visibleOrder: [], visibleChildrenByTask: new Map(),
-      bounds: { width: 0, height: 0 }, hasCycles: cycleEdgeIds.size > 0,
+      bounds: { width: 0, height: 0 },
       bars: new Map(), ruler: { ticks: [] }, leftWidth, timeWidth: 0,
     }
   }
@@ -990,7 +905,6 @@ export function computeGanttLayout(
       targetId: group.targetId,
       path: `M ${sx},${sy} C ${sx + k},${sy} ${tx - k},${ty} ${tx},${ty}`,
       isCycle: group.ids.some(e => e.isCycle),
-      isSameLane: false,
       count: group.ids.length,
       originalEdgeIds: group.ids.map(e => e.id), // ALWAYS populated (even count===1)
     })
@@ -1010,7 +924,6 @@ export function computeGanttLayout(
     visibleOrder,
     visibleChildrenByTask,
     bounds: { width: leftWidth, height: totalHeight },
-    hasCycles: cycleEdgeIds.size > 0,
     bars,
     ruler: { ticks },
     leftWidth,
@@ -1060,27 +973,8 @@ export function buildTaskGraphModel(raw: RawTaskMap): { model: TaskGraphModel; w
 
   // Initial layout with all states visible, nothing collapsed
   const allStates = new Set<TaskState>(['ready', 'running', 'done', 'blocked', 'cancelled'])
-  const layout = computeDisplayLayout(
-    { tasks, childIdsByTask, rootIds, subtreeIdsByTask, dependenciesByTask },
-    { collapsedTaskIds: new Set(), filters: allStates },
-    aggregateStateByTask,
-    leafProgressByTask,
-    cycleEdgeIds,
-  )
+  const maps = { tasks, childIdsByTask, rootIds, subtreeIdsByTask, aggregateStateByTask, leafProgressByTask, cycleEdgeIds }
+  const layout = computeDisplayLayout(maps, { collapsedTaskIds: new Set(), filters: allStates })
 
-  return {
-    model: {
-      tasks,
-      layout,
-      dependenciesByTask,
-      dependentsByTask,
-      childIdsByTask,
-      rootIds,
-      subtreeIdsByTask,
-      aggregateStateByTask,
-      leafProgressByTask,
-      cycleEdgeIds,
-    },
-    warnings,
-  }
+  return { model: { ...maps, layout, dependenciesByTask, dependentsByTask }, warnings }
 }

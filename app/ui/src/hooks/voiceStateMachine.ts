@@ -46,7 +46,7 @@ export type InteractionState =
 export type VoicePhase =
   | { phase: 'idle'; failure: TakeFailure | null }
   | { phase: 'requesting_permission'; target: VoiceTargetContext; runId: number; targetLost: boolean }
-  | { phase: 'recording'; target: VoiceTargetContext; runId: number; startedAt: number; targetLost: boolean }
+  | { phase: 'recording'; target: VoiceTargetContext; runId: number; targetLost: boolean }
   | { phase: 'transcribing'; target: VoiceTargetContext; runId: number; targetLost: boolean }
   | { phase: 'composing'; target: VoiceTargetContext; targetLost: boolean; notice: string | null }
   | { phase: 'error'; target: VoiceTargetContext; message: string; targetLost: boolean }
@@ -60,7 +60,7 @@ export type VoiceEvent =
   | { type: 'OPEN'; target: VoiceTargetContext } // open the tray idle (type / paste)
   | { type: 'START_RECORD'; target: VoiceTargetContext; runId: number } // begin a take
   | { type: 'RETARGET'; target: VoiceTargetContext } // re-point the open run (tray selector)
-  | { type: 'PERMISSION_GRANTED'; startedAt: number; runId: number }
+  | { type: 'PERMISSION_GRANTED'; runId: number }
   | { type: 'PERMISSION_DENIED'; message: string; runId: number }
   | { type: 'STOP'; runId: number } // user ended the take → transcribe
   | { type: 'TRANSCRIBED'; runId: number } // take's text appended → back to composing
@@ -142,7 +142,6 @@ export function voiceReducer(state: VoiceReducerState, event: VoiceEvent): Voice
           phase: 'recording',
           target: phase.target,
           runId: phase.runId,
-          startedAt: event.startedAt,
           targetLost: phase.targetLost,
         },
       }

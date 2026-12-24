@@ -223,6 +223,21 @@ describe('engine — change-driven edge detection', () => {
     expect(state.lastSnapshot?.ready.some((i) => i.type === 'session_idle')).toBe(false)
   })
 
+  it.each([['trust', 0], [undefined, 0], ['permission', 1]] as const)('idle after a block with the reason %s gives %i idle events', async (blockReason, count) => {
+    const t0 = Date.parse('2026-06-20T01:00:00.000Z')
+    const { state, engine } = harness()
+    state.nowMs = t0
+    await engine.start()
+    state.sessions = [sess({ name: 's', status: 'blocked', blockReason, statusEnteredAt: ISO(t0) })]
+    await engine.recompute()
+    const idleAt = t0 + 30_000
+    state.sessions = [sess({ name: 's', status: 'idle', statusEnteredAt: ISO(idleAt) })]
+    state.nowMs = idleAt + EDGE_DEBOUNCE_MS + 100
+    await engine.recompute()
+    expect((state.events.get('proj') ?? []).filter((e) => e.kind === 'session_idle')).toHaveLength(count)
+    engine.stop()
+  })
+
   it('trivial idle (< MIN_PROCESSING work) produces no idle edge, even past a later tick', async () => {
     const { state, engine } = harness()
     await engine.start()
@@ -528,7 +543,7 @@ describe('engine — pin reclassifies a delegated idle into a handoff (no re-min
     expect(state.lastSnapshot?.ready).toHaveLength(0) // delegated → FYI
 
     state.pins = { proj: new Set(['s']) }
-    engine.notifyPinChange()
+    void engine.recompute()
     await vi.advanceTimersByTimeAsync(10)
     expect(state.lastSnapshot?.ready.some((i) => i.type === 'session_idle')).toBe(true)
   })

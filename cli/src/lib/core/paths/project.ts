@@ -9,8 +9,6 @@
  *  `plan` and `worktrees` are siblings: the plan may be its own git repo, and a
  *  worktree must never sit inside it. All three constants are repo-relative;
  *  callers resolve them with `join(repoRoot, CONST)`.
- *
- *  Bun/Node neutral: uses only node:path and node:fs sync APIs.
  */
 
 import { statSync } from "node:fs";

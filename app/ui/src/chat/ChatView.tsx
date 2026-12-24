@@ -3,7 +3,7 @@
 // -> See: doc/main/app/ui/chat-view.md
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CornerDownLeft } from 'lucide-react'
-import { ApiError } from '../lib/apiError'
+import { ApiError, errorText } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
 import type { AgentSession, SessionStatus } from '../types'
 import { Composer } from './Composer'
@@ -33,7 +33,6 @@ const ACCEPTS_TEXT = new Set<SessionStatus>(['processing', 'idle'])
 /** Unique over reloads too, because sent messages outlive them. */
 let nextId = Date.now()
 
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 export interface ChatViewProps {
   session: AgentSession
@@ -42,11 +41,13 @@ export interface ChatViewProps {
   visible: boolean
   /** This pane has the workspace focus. */
   focused: boolean
+  /** See `Composer`. */
+  passive?: boolean
   voice: ChatVoice
   files: ChatFiles
 }
 
-export function ChatView({ session, isMobile, visible, focused, voice, files }: ChatViewProps) {
+export function ChatView({ session, isMobile, visible, focused, passive, voice, files }: ChatViewProps) {
   const { name, status } = session
   const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, unsureAnswer } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
@@ -229,6 +230,7 @@ export function ChatView({ session, isMobile, visible, focused, voice, files }: 
             : <StatusLine session={session} reconnecting={failed && page !== null} />}
           enterSends={!isMobile}
           focused={visible && focused && !isMobile && page !== null}
+          passive={passive}
         />
         <StatusBar context={page?.context} />
       </div>

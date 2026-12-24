@@ -48,7 +48,7 @@ function safeClose(tts: MsEdgeTTS): void {
  * terminal path runs the same cleanup — destroy the stream (if any) and close
  * the socket — so a hung connect or a synchronous toStream() throw cannot leak.
  */
-export async function synthesizeSpeech(text: string, voice: string): Promise<Buffer> {
+export async function synthesizeSpeech(text: string, voice: string): Promise<Buffer<ArrayBuffer>> {
   // Loaded here, not at module scope, because `msedge-tts` is an
   // optionalDependency and may legitimately be absent: it ships
   // `preinstall: npx only-allow pnpm`, which refuses under npm and aborts a
@@ -60,7 +60,7 @@ export async function synthesizeSpeech(text: string, voice: string): Promise<Buf
   const { MsEdgeTTS: MsEdgeTtsClient, OUTPUT_FORMAT } = await import('msedge-tts')
   const tts = new MsEdgeTtsClient()
 
-  return await new Promise<Buffer>((resolve, reject) => {
+  return await new Promise<Buffer<ArrayBuffer>>((resolve, reject) => {
     const chunks: Buffer[] = []
     let settled = false
     let audioStream: Readable | undefined
@@ -80,7 +80,7 @@ export async function synthesizeSpeech(text: string, voice: string): Promise<Buf
       cleanup()
       reject(err)
     }
-    function succeed(buffer: Buffer): void {
+    function succeed(buffer: Buffer<ArrayBuffer>): void {
       if (settled) return
       settled = true
       cleanup()

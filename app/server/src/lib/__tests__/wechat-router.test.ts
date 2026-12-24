@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
+import { describe, it, expect, afterAll, vi } from 'vitest'
 import { mkdtemp, rm, mkdir, writeFile } from 'fs/promises'
 import { join } from 'path'
 import { tmpdir } from 'os'
@@ -47,7 +47,15 @@ await writeFile(
   }),
 )
 
-const { parseCommand, dispatch, _resetRouterState, passthroughText } = await import('../wechat/router')
+type Router = typeof import('../wechat/router').wechatRouter
+const { wechatRouter } = await import('../wechat/router')
+const { parseCommand, dispatch } = wechatRouter
+
+const sendText = async (router: Router, conversationId: string, text: string): Promise<string> => {
+  const chunks: string[] = []
+  await router.handleMessage({ conversationId }, text, async (reply) => { if (reply.kind === 'text') chunks.push(reply.text) })
+  return chunks.join('\n\n')
+}
 
 const dispatchText = async (...args: Parameters<typeof dispatch>): Promise<string> => {
   const r = await dispatch(...args)
@@ -77,10 +85,6 @@ describe('parseCommand', () => {
 })
 
 describe('dispatch', () => {
-  beforeEach(() => {
-    _resetRouterState()
-  })
-
   afterAll(async () => {
     await rm(homeDir.value, { recursive: true, force: true })
     await rm(projectsRoot.value, { recursive: true, force: true })
@@ -144,14 +148,14 @@ describe('dispatch', () => {
   })
 
   it('/exit and /last respond when nothing subscribed; /new shows usage without args', async () => {
-    expect(await dispatchText({ conversationId: 'wx' }, { name: 'exit', args: [] })).toMatch(/no sessions subscribed/)
-    expect(await dispatchText({ conversationId: 'wx' }, { name: 'last', args: [] })).toMatch(/no active session/)
-    expect(await dispatchText({ conversationId: 'wx' }, { name: 'messages', args: [] })).toMatch(/no active session/)
-    expect(await dispatchText({ conversationId: 'wx' }, { name: 'capture', args: [] })).toMatch(/no active session/)
-    expect(await dispatchText({ conversationId: 'wx' }, { name: 'new', args: [] })).toMatch(/usage/)
+    expect(await dispatchText({ conversationId: 'wx-unbound' }, { name: 'exit', args: [] })).toMatch(/no sessions subscribed/)
+    expect(await dispatchText({ conversationId: 'wx-unbound' }, { name: 'last', args: [] })).toMatch(/no active session/)
+    expect(await dispatchText({ conversationId: 'wx-unbound' }, { name: 'messages', args: [] })).toMatch(/no active session/)
+    expect(await dispatchText({ conversationId: 'wx-unbound' }, { name: 'capture', args: [] })).toMatch(/no active session/)
+    expect(await dispatchText({ conversationId: 'wx-unbound' }, { name: 'new', args: [] })).toMatch(/usage/)
     // The channel no longer hard-codes a claude/codex union: an unknown provider
     // is not rejected here, it proceeds to the project/catalog checks downstream.
-    expect(await dispatchText({ conversationId: 'wx' }, { name: 'new', args: ['ruby'] })).toMatch(/no current project/)
+    expect(await dispatchText({ conversationId: 'wx-unbound' }, { name: 'new', args: ['ruby'] })).toMatch(/no current project/)
   })
 
   it('/new without current project errors before spawning', async () => {
@@ -181,12 +185,12 @@ describe('dispatch', () => {
       }
     })
 
-    const { dispatch: scopedDispatch, _resetRouterState: scopedReset } = await import('../wechat/router')
+    const { wechatRouter: scoped } = await import('../wechat/router')
+    const scopedDispatch = scoped.dispatch
     const { startAgentSession } = await import('../agent')
     const { acquireTap } = await import('../channels/pty-tap')
     const { wechatStore } = await import('../wechat/state')
 
-    scopedReset()
     await scopedDispatch({ conversationId: 'wx-newhappy' }, { name: 'use', args: ['alpha'] })
     // Use an arbitrary catalog-backed provider id to prove the channel no longer
     // constrains providers to claude/codex — it forwards the id verbatim.
@@ -203,14 +207,13 @@ describe('dispatch', () => {
   })
 
   it('unknown slash command falls through to passthrough (not "unknown command")', async () => {
-    const out = await passthroughText({ conversationId: 'wx-unknown-slash' }, '/foo bar baz')
+    const out = await sendText(wechatRouter, 'wx-unknown-slash', '/foo bar baz')
     expect(out).not.toContain('unknown command')
     expect(out).toMatch(/no active session — run \/help/)
   })
 
   it('/file emits a file attachment for a text file', async () => {
     await writeFile(join(projectAPath, 'hello.txt'), 'hi there\nsecond line\n')
-    _resetRouterState()
     await dispatchText({ conversationId: 'wx-file-read' }, { name: 'use', args: ['alpha'] })
     const out = await dispatch({ conversationId: 'wx-file-read' }, { name: 'file', args: ['hello.txt'] })
     expect(out.kind).toBe('file')
@@ -225,7 +228,6 @@ describe('dispatch', () => {
     await mkdir(join(projectAPath, 'mixed', 'subdir'), { recursive: true })
     await writeFile(join(projectAPath, 'mixed', 'a-file.txt'), 'x')
     await writeFile(join(projectAPath, 'mixed', 'z-file.txt'), 'y')
-    _resetRouterState()
     await dispatchText({ conversationId: 'wx-file-dir' }, { name: 'use', args: ['alpha'] })
     const out = await dispatchText({ conversationId: 'wx-file-dir' }, { name: 'file', args: ['mixed'] })
     const lines = out.split('\n')
@@ -235,7 +237,6 @@ describe('dispatch', () => {
   })
 
   it('/file rejects paths that escape the session root', async () => {
-    _resetRouterState()
     await dispatchText({ conversationId: 'wx-file-escape' }, { name: 'use', args: ['alpha'] })
     const out = await dispatchText({ conversationId: 'wx-file-escape' }, { name: 'file', args: ['../beta'] })
     expect(out).toMatch(/escapes session root/)
@@ -243,7 +244,6 @@ describe('dispatch', () => {
 
   it('/file emits a file attachment for binary files (no rejection)', async () => {
     await writeFile(join(projectAPath, 'binfile.bin'), Buffer.from([0x00, 0x01, 0x02, 0x03]))
-    _resetRouterState()
     await dispatchText({ conversationId: 'wx-file-bin' }, { name: 'use', args: ['alpha'] })
     const out = await dispatch({ conversationId: 'wx-file-bin' }, { name: 'file', args: ['binfile.bin'] })
     expect(out.kind).toBe('file')
@@ -253,7 +253,6 @@ describe('dispatch', () => {
 
   it('/file -t inlines a text file with a header', async () => {
     await writeFile(join(projectAPath, 'inline.txt'), 'line one\nline two\n')
-    _resetRouterState()
     await dispatchText({ conversationId: 'wx-file-t' }, { name: 'use', args: ['alpha'] })
     const out = await dispatchText({ conversationId: 'wx-file-t' }, { name: 'file', args: ['-t', 'inline.txt'] })
     expect(out).toMatch(/--- inline\.txt \(\d+ lines, \d+ bytes\) ---/)
@@ -263,7 +262,6 @@ describe('dispatch', () => {
 
   it('/file -t rejects binary files', async () => {
     await writeFile(join(projectAPath, 'inline.bin'), Buffer.from([0x00, 0x01, 0x02]))
-    _resetRouterState()
     await dispatchText({ conversationId: 'wx-file-t-bin' }, { name: 'use', args: ['alpha'] })
     const out = await dispatchText({ conversationId: 'wx-file-t-bin' }, { name: 'file', args: ['-t', 'inline.bin'] })
     expect(out).toMatch(/binary file .* drop -t/)
@@ -286,10 +284,10 @@ describe('dispatch', () => {
       sessionId: 'sess-2', status: 'idle', createdAt: '2026-05-08T00:00:00Z',
     }))
 
-    const { dispatch: d, _resetRouterState: reset } = await import('../wechat/router')
+    const { wechatRouter: scoped } = await import('../wechat/router')
+    const d = scoped.dispatch
     const { acquireTap } = await import('../channels/pty-tap')
     const { wechatStore } = await import('../wechat/state')
-    reset()
     const conv = 'wx-multi'
 
     await d({ conversationId: conv }, { name: 'use', args: ['alpha'] })
@@ -307,7 +305,7 @@ describe('dispatch', () => {
     expect(who.text).toMatch(/\+ alpha\/claude-1/)
 
     // Re-activating an already-subscribed session promotes it without a new tap.
-    acquireTap.mockClear()
+    vi.mocked(acquireTap).mockClear()
     const r3 = await d({ conversationId: conv }, { name: 'use', args: ['s', 'claude-1'] })
     expect(r3.kind === 'text' && r3.text).toMatch(/^active: alpha\/claude-1/)
     expect(acquireTap).not.toHaveBeenCalled()
@@ -322,6 +320,30 @@ describe('dispatch', () => {
     expect(await wechatStore.getActive(conv)).toBeUndefined()
 
     await rm(join(agentDir.value, 'codex-2.json'), { force: true })
+    vi.doUnmock('../channels/pty-tap')
+  })
+
+  it('a failed send tells the reason and keeps the subscription', async () => {
+    vi.resetModules()
+    vi.doMock('../channels/pty-tap', async (orig) => {
+      const actual = await orig<typeof import('../channels/pty-tap')>()
+      return { ...actual, acquireTap: vi.fn(async () => undefined), hasTap: vi.fn(() => true) }
+    })
+    vi.doMock('../agent', async (orig) => {
+      const actual = await orig<typeof import('../agent')>()
+      return { ...actual, sendToSession: vi.fn(async () => { throw new Error('yaco agent send timed out') }) }
+    })
+    const { wechatRouter: scoped } = await import('../wechat/router')
+    const d = scoped.dispatch
+    const { wechatStore } = await import('../wechat/state')
+    const conv = 'wx-send-fails'
+    await d({ conversationId: conv }, { name: 'use', args: ['alpha'] })
+    await d({ conversationId: conv }, { name: 'use', args: ['s', 'claude-1'] })
+
+    expect(await sendText(scoped, conv, 'hello')).toBe('send failed: yaco agent send timed out')
+    expect((await wechatStore.getActive(conv))?.session).toBe('claude-1')
+
+    vi.doUnmock('../agent')
     vi.doUnmock('../channels/pty-tap')
   })
 
@@ -344,10 +366,10 @@ describe('dispatch', () => {
       lastAssistantMessages: vi.fn(async () => [{ index: 7, text: 'the final answer' }]),
     }))
 
-    const { dispatch: d, _resetRouterState: reset } = await import('../wechat/router')
+    const { wechatRouter: scoped } = await import('../wechat/router')
+    const d = scoped.dispatch
     const { inspectSessionMessages } = await import('../agent')
     const { lastAssistantMessages } = await import('../channels/agent-messages')
-    reset()
     const conv = 'wx-msgs'
     await d({ conversationId: conv }, { name: 'use', args: ['alpha'] })
     await d({ conversationId: conv }, { name: 'use', args: ['s', 'claude-1'] })

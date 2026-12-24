@@ -26,16 +26,13 @@ import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_p
 import {
   existsSync,
   lstatSync,
-  readFileSync,
-  readlinkSync,
   realpathSync,
   statSync,
 } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
-import { listSkillNames, PACKAGED_SKILLS_DIR, packagedAssetPath, packageVersion } from "../package-root.ts";
-import { which } from "../lib/core/which.ts";
+import { listSkillNames, PACKAGE_ROOT, PACKAGED_SKILLS_DIR, packagedAssetPath, packageVersion } from "../package-root.ts";
+import { isExecutable, which } from "../lib/core/which.ts";
 import { ok, type Result } from "../lib/core/result.ts";
 import { CliError, ErrCode } from "../lib/core/errors.ts";
 import { emit } from "../lib/core/json.ts";
@@ -48,6 +45,7 @@ import {
 } from "../lib/core/paths/index.ts";
 import { loadTaskStore, validateGraph } from "../lib/core/task/index.ts";
 import { listProviders } from "../lib/core/agent/providers/index.ts";
+import { userHome } from "../lib/core/agent/providers/provider-home.ts";
 
 const HELP = `yaco doctor — run YACO health checks
 
@@ -95,11 +93,6 @@ export const REQUIRED_CHECKS = [
   "task-graph",
 ] as const;
 
-function userHome(): string {
-  const env = process.env["HOME"];
-  return env && env.length > 0 ? env : homedir();
-}
-
 function pass(name: string, detail: string): CheckResult {
   return { name, status: "pass", detail };
 }
@@ -110,22 +103,19 @@ function skip(name: string, detail: string): CheckResult {
   return { name, status: "skip", detail };
 }
 
-function isExecutable(path: string): boolean {
-  try {
-    const st = statSync(path);
-    if (!st.isFile()) return false;
-    // mode bit 0o111 — executable for at least one of {user, group, other}.
-    return (st.mode & 0o111) !== 0;
-  } catch {
-    return false;
-  }
-}
-
+/** `binary` (stable check name): the `yaco` that a user and the skills run. The
+ *  detail names this package when that is another yaco, for example an older one
+ *  earlier on $PATH: all other checks are about this package. */
 function checkBinary(): CheckResult {
   const path = which("yaco");
-  if (!path) return fail("binary", "`yaco` not on $PATH — run tools/install.sh");
+  if (!path) {
+    const self = process.argv[1] ?? "";
+    const dir = basename(self) === "yaco" ? dirname(self) : "the bin directory of its npm prefix";
+    return fail("binary", `\`yaco\` not on $PATH — add ${dir} to it`);
+  }
   if (!isExecutable(path)) return fail("binary", `${path} is not executable`);
-  return pass("binary", path);
+  const note = resolvesInside(path, packagedAssetPath("bin", "yaco.mjs")) ? "" : ` (another yaco than this one, ${PACKAGE_ROOT})`;
+  return pass("binary", `${path}${note}`);
 }
 
 function checkVersion(): CheckResult {
@@ -227,8 +217,8 @@ function checkSkillsLink(): CheckResult {
   return pass(name, `${claudeSkills} (${skills.length} skills from ${skillsDir}${note})`);
 }
 
-/** Whether `entry` is this package's copy of `target` rather than something the
- *  user put at that name. Compared by realpath, so a symlinked home or an alias
+/** Whether `entry` is this package's copy of `target` rather than something else
+ *  at that name. Compared by realpath, so a symlinked home or an alias
  *  of the same file is not mistaken for an override. */
 function resolvesInside(entry: string, target: string): boolean {
   try {
@@ -239,18 +229,22 @@ function resolvesInside(entry: string, target: string): boolean {
 }
 
 /** `agent-hook-config` (stable check name): pass when at least one provider has
- *  its yaco-owned hook entries installed. Detail is registry-driven — each
- *  provider with a hooks adapter is probed via `hasInstalledHook`. */
+ *  its yaco-owned hook entries installed and none has a broken config. Detail is
+ *  registry-driven — each provider with a hooks adapter reports its `state()`. */
 function checkAgentHookConfig(): CheckResult {
   const installed: string[] = [];
   const missing: string[] = [];
+  const broken: string[] = [];
   for (const provider of listProviders()) {
     if (!provider.hooks) continue;
-    if (provider.hooks.hasInstalledHook()) installed.push(provider.id);
-    else missing.push(provider.id);
+    const state = provider.hooks.state();
+    if (state.kind === "installed") installed.push(provider.id);
+    else if (state.kind === "missing") missing.push(provider.id);
+    else broken.push(state.reason);
   }
+  if (broken.length > 0) return fail("agent-hook-config", broken.join("; "));
   if (installed.length === 0) {
-    return fail("agent-hook-config", "no yaco-agent-hook entries in provider configs");
+    return fail("agent-hook-config", "no yaco hooks in the provider configs — run `yaco install`");
   }
   const detail = missing.length > 0
     ? `${installed.join(" + ")} hooks installed (${missing.join(", ")} missing)`
@@ -265,8 +259,7 @@ function checkAgentWrapper(): CheckResult {
   return pass("agent-wrapper", path);
 }
 
-/** How long an executable gets to answer its version flag. Same bound as
- *  `which()`'s own spawn: a binary that cannot print its version in three
+/** How long an executable gets to answer its version flag: a binary that cannot print its version in three
  *  seconds is not one doctor should wait on, and a hung one must not hang the
  *  whole run. */
 const PROBE_TIMEOUT_MS = 3000;
@@ -330,8 +323,7 @@ function firstLine(out: string | null): string {
 }
 
 /** Run `path <flag>` and report what happened. Bounded, and `env` is passed
- *  explicitly for the same reason `which()` does it — the tests build a machine
- *  by mutating `process.env.PATH`.
+ *  explicitly: the tests build a machine by mutating `process.env.PATH`.
  *
  *  This probe deliberately lives in `doctor` and not in `which()`: that module
  *  is the one `$PATH` lookup shared with `agent status` (a status-bar render)
@@ -475,9 +467,7 @@ function unreadableReason(path: string): string | null {
 async function checkTaskGraph(repoRoot: string): Promise<CheckResult> {
   // Validate in-process: callers thread the resolved repoRoot in (install
   // passes --repo through; the doctor handler resolves the flag/env/cwd
-  // precedence chain before calling). Spawning `yaco task validate --json`
-  // would force a child bun process and re-pay startup cost; the validate
-  // primitives are already pure and re-usable.
+  // precedence chain before calling).
   try {
     // The skip below claims "this repo has no task graph yet" — a claim that
     // presupposes a repo. A --repo that is not there is bad input, so it

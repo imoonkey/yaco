@@ -18,7 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
-import { listSkillNames, PACKAGED_SKILLS_DIR } from "../../../src/package-root.ts";
+import { listSkillNames, PACKAGE_ROOT, PACKAGED_SKILLS_DIR } from "../../../src/package-root.ts";
 import { runAllChecks, REQUIRED_CHECKS, type CheckResult } from "../../../src/commands/doctor.ts";
 import { runInstall } from "../../../src/commands/install.ts";
 import { CLI_ENTRY, runCli } from "../../helpers/cli-process.ts";
@@ -202,15 +202,11 @@ describe("runAllChecks — providers zero state (no agent CLI installed)", () =>
   /** A $PATH that holds exactly what `yaco install` needs and no agent CLI.
    *  Built from shims rather than by subtracting from the operator's $PATH:
    *  one inherited directory that happens to carry a `claude` would make every
-   *  assertion below a statement about this machine instead of about the check.
-   *  `which` is on it because doctor's probe spawns it. */
+   *  assertion below a statement about this machine instead of about the check. */
   function pathWithoutAgentCli(): string {
     const bin = join(sandbox, "no-agent-bin");
     mkdirSync(bin, { recursive: true });
     for (const c of ["yaco", "tmux", "git"]) makeShim(join(bin, c));
-    const whichPath = spawnSync("which", ["which"], { encoding: "utf-8" }).stdout.trim();
-    expect(whichPath.length).toBeGreaterThan(0);
-    symlinkSync(whichPath, join(bin, "which"));
     return bin;
   }
 
@@ -263,9 +259,6 @@ describe("runAllChecks — a command that is present but cannot execute", () => 
     const bin = join(sandbox, "probe-bin");
     mkdirSync(bin, { recursive: true });
     for (const c of ["yaco", "tmux", "git", "claude", "codex"]) makeShim(join(bin, c));
-    const whichPath = spawnSync("which", ["which"], { encoding: "utf-8" }).stdout.trim();
-    expect(whichPath.length).toBeGreaterThan(0);
-    symlinkSync(whichPath, join(bin, "which"));
     process.env["PATH"] = bin;
     return bin;
   }
@@ -397,8 +390,6 @@ describe("runAllChecks — a provider that is present but cannot execute", () =>
     const bin = join(sandbox, "provider-bin");
     mkdirSync(bin, { recursive: true });
     for (const c of ["yaco", "tmux", "git"]) makeShim(join(bin, c));
-    const whichPath = spawnSync("which", ["which"], { encoding: "utf-8" }).stdout.trim();
-    symlinkSync(whichPath, join(bin, "which"));
     process.env["PATH"] = bin;
     return bin;
   }
@@ -687,6 +678,26 @@ describe("runAllChecks — individual failure modes", () => {
     expect(skills?.detail).toContain(PACKAGED_SKILLS_DIR);
   });
 
+  it("binary check says when the yaco on $PATH is another one than this package", async () => {
+    const binary = async () => (await runAllChecks()).checks.find((c) => c.name === "binary")!;
+    expect((await binary()).detail).toContain(`another yaco than this one, ${PACKAGE_ROOT}`);
+    const yaco = join(sandbox, "shim-bin", "yaco");
+    rmSync(yaco);
+    symlinkSync(join(PACKAGE_ROOT, "bin", "yaco.mjs"), yaco);
+    expect((await binary()).detail).toBe(yaco);
+  });
+
+  it("binary check names the directory to put on $PATH", () => {
+    const yaco = join(sandbox, "bin", "yaco");
+    symlinkSync(join(PACKAGE_ROOT, "bin", "yaco.mjs"), yaco);
+    const node = join(sandbox, "node-bin");
+    mkdirSync(node);
+    symlinkSync(process.execPath, join(node, "node"));
+    const r = spawnSync(yaco, ["doctor", "--json"], { encoding: "utf-8", env: { ...process.env, PATH: node } });
+    const check = JSON.parse(r.stdout).data.checks.find((c: any) => c.name === "binary");
+    expect(check).toMatchObject({ status: "fail", detail: expect.stringContaining(`add ${join(sandbox, "bin")} to it`) });
+  });
+
   it("agent-wrapper check fails when ${YACO_HOME}/agent-wrapper.sh is missing", async () => {
     mkdirSync(process.env["YACO_HOME"]!, { recursive: true });
     const r = await runAllChecks();
@@ -698,6 +709,21 @@ describe("runAllChecks — individual failure modes", () => {
     const r = await runAllChecks();
     const h = r.checks.find((c) => c.name === "agent-hook-config");
     expect(h?.status).toBe("fail");
+  });
+
+  it("agent-hook-config check fails when one provider config is broken, though the other is good", async () => {
+    await installPrereqs();
+    const settings = join(process.env["HOME"]!, ".claude", "settings.json");
+    const good = readFileSync(settings, "utf-8");
+    const check = async () => (await runAllChecks()).checks.find((c) => c.name === "agent-hook-config")!;
+    expect((await check()).status).toBe("pass");
+
+    writeFileSync(settings, "{ // not JSON\n}");
+    expect(await check()).toMatchObject({ status: "fail", detail: expect.stringContaining(settings) });
+
+    const yaco = join(sandbox, "shim-bin", "yaco");
+    writeFileSync(settings, good.replaceAll(yaco, "/gone/bin/yaco"));
+    expect(await check()).toMatchObject({ status: "fail", detail: expect.stringContaining("/gone/bin/yaco") });
   });
 
 });

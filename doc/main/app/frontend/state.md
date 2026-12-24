@@ -29,7 +29,7 @@ No global state library (no Redux, Zustand). State lives in components and hooks
 | Server data (projects, sessions, etc.) | `usePolling` hooks | In-memory (re-fetched) |
 | Workspace hot state (group tree + per-instance maps) | `useLayoutState` reducer | localStorage per (project, worktree) |
 | File buffers + drafts | `useFileState` hook | localStorage (dirty drafts only) |
-| Diff cache | `useWorkspaceDiff` (panel-private) | In-memory only |
+| Active diff | `useWorkspaceDiff` (panel-private) | In-memory only |
 | SSE connection | `useSSE.ts` module-level singleton | In-memory only |
 
 ## Data Fetching Pattern
@@ -67,7 +67,7 @@ type InstanceState = {
   terminalBindings: Record<string, string>          // by instanceId; sessionName ('' / missing → unbound)
   editorMru: string[]                               // most-recent-first; head = active editor
   terminalMru: string[]                             // most-recent-first; head = active terminal
-  focusedPane: { kind: FocusTarget; instanceId: string }
+  focusedPane: { kind: FocusTarget; instanceId: string; passive?: true }
   activeGroupId: string                             // the explicitly-selected target group (may be EMPTY)
 }
 ```
@@ -75,8 +75,8 @@ type InstanceState = {
 - **Tab identity (`instanceId`).** Each tab carries an `instanceId` (`editor`, `editor:2`, …; `terminal`, `terminal:2`, …) — the key the aux maps and focus use. A group's own `id` (`group:1`, …) is the split target, disjoint from any tab's `instanceId`. An editor tab's payload (`tabId`/`preview`/`pinned`) is **flat in the tree node** (no per-editor view side-map); the file/diff IS the tab.
 - **Tree as authority, maps GC against it.** The aux maps are not stored in the tree. Every transition that changes the tree ends by **GCing** the maps + MRU against the tree's live instance ids and clamping `activeGroupId` to a live group (`gcMaps`): an entry whose id is gone is dropped, a read for a missing id returns the default. One-way drop, no reconciliation — structure and selection never drift.
 - **One target rule.** A type-global open/session resolves the **target group**: explicit `activeGroupId` (if live) → the focused tab's group → the first group. A type-global command acts on the **active instance**: `resolveActiveEditor` / `resolveActiveTerminal` = the most-recently-focused live id in MRU, else the first in document order. Both editors and terminals may be zero (a command that needs one creates it; the working area can be a single empty group).
-- **Selection API.** The hook derives a NULLABLE selection over the **active group's** active tab: `activeEditorTab` / `activeEditorTabId` / `activeEditorPath` are null for an empty or terminal-active group, plus `editorTabByInstance`, `editorTabsInGroup`, `terminalTabsInGroup`, and `editorTabPaths` (the buffer-GC keep-set + hydration feed). `activeEditorId` stays the global-MRU editor for the mobile projection / focus markers / voice default.
-- **Commands.** Group-targeted dispatchers (`openTab`/`openPreviewTab`/`openDiffTab`/`openBoundTerminalTab`/`pinTab`/`closeGroupTab`/`closeGroup`/`setActiveGroupTab`/`splitGroup`/`reorderGroupTab`) compose the command surface; a session click routes through the flat `resolveSessionClick` (focus | create) + the atomic `OPEN_BOUND_TERMINAL_TAB` (bound-on-create). See `workspace/context.ts` (`WorkspaceCommands`) for the full surface.
+- **Selection API.** The hook derives a NULLABLE selection over the **active group's** active tab: `activeEditorTab` / `activeEditorTabId` are null for an empty or terminal-active group, plus `editorTabByInstance`, `editorTabsInGroup`, `terminalTabsInGroup`, and `editorTabPaths` (the buffer-GC keep-set + hydration feed). `activeEditorId` stays the global-MRU editor for the mobile projection / focus markers / voice default.
+- **Commands.** Group-targeted dispatchers (`openTab`/`openPreviewTab`/`openBoundTerminalTab`/`pinTab`/`closeGroupTab`/`closeGroup`/`setActiveGroupTab`/`splitGroup`/`moveTab`) compose the command surface; a session click routes through the flat `resolveSessionClick` (focus | create) + the atomic `OPEN_BOUND_TERMINAL_TAB` (bound-on-create). See `workspace/context.ts` (`WorkspaceCommands`) for the full surface.
 - **Region canonicalizer.** The desktop tree is canonicalized into three enforced regions — **left** sidebar (docks only), **center** working-area grid (groups only), **right** sidebar (docks + ≤1 group). `normalizeRegions` is the last pass of the single `withDesktop` funnel every tree edit passes through, so the `left? · center · right?` row is always valid and `regionsOf`/`centerOf` read it in O(1). `closeGroup`/`ensureCenterGroup` keep the center backstopped with ≥1 group.
 - **Drag-and-drop mutations.** `MOVE_TAB` (merge / split-to-edge / strip-reorder) and `MOVE_GROUP` (`beside` split / `merge`) are pure tree transforms (`moveTabBetweenGroups`/`moveGroupBeside`/`mergeGroups` in `panelLayoutModel`) that the reducer wraps to focus the moved pane + its group + MRU atomically. The moved tab keeps its `instanceId`, so its terminal binding and per-path buffer travel for free. Drop legality (`legalZones`) and zone geometry live in `workspace/dndGeometry.ts`; the dragged identity lives in the module-level `WorkspaceDragContext` store (HTML5 `dataTransfer` is unreadable mid-drag).
 - **Kind-affinity open routing.** `panelState.separateKinds` (off by default; `toggleSeparateKinds`) makes opens kind-aware: the reducer-owned `OPEN_ROUTED_*` actions call `resolveOpenTarget(kind, state)` to land an editor/terminal open in a matching-kind group, spawning a fresh center split (`splitCenterGroup`) when none exists. New terminal groups are placed on the center edge nearest the `sessions` dock; new editor groups use the opposite edge. With multiple center groups, the relevant edge group is the split anchor. Kind is derived from the live active tab, never stored.
@@ -106,6 +106,7 @@ Each open file path has a `FileState`:
 | `baseRevision` | `number \| null` | Server revision when file was last fetched/saved |
 | `viewportLine` | `number` | Source line at top of editor viewport |
 | `status` | `FileStatus` | `clean`, `dirty`, `saving`, `conflict`, `missing` |
+| `readOnly` | `boolean` | The bytes on disk are not UTF-8 text |
 
 **Conflict detection** (content-based, not mtime): on mount and SSE `filetree` events, the hook refetches server content for open file tabs. A conflict is raised only when the refetched **disk content actually diverges** from the buffer's base — `baseRevision` (the file mtime) is just an optimistic-concurrency token for the save `PUT`, not the conflict signal. So the editor's own save echoed back through the watcher (identical content, new mtime) is absorbed silently, and when disk converges to the live buffer the file returns to `clean`. While in `conflict`, a same-content mtime echo never refreshes the save token, preserving the Keep-Mine/Accept-Disk guard. User resolves with `forceSave()` (overwrite) or `acceptDisk()` (discard local changes). `acceptDisk()` applies cached disk content immediately only when the conflict state already holds a refreshed disk revision; a save-time 409 that has not fetched disk content waits for the follow-up content fetch. A save never discards edits typed while it was in flight — `SAVE_SUCCESS` only clears the draft when the buffer still equals the persisted bytes.
 
@@ -133,9 +134,9 @@ Only dirty drafts are persisted (with `baseRevision` as the save token for recon
 
 ## In-Memory State
 
-### Diff Cache
+### Diff Content
 
-`useWorkspaceDiff` is panel-private, so each editor tab body gets its own per-path cache of fetched diff strings — prevents reload flash when switching between change tabs.
+`useWorkspaceDiff` is panel-private, so each editor tab body holds the diff of its own path. A git refresh keeps the shown diff until the answer comes, so nothing flashes.
 
 ## SSE Singleton
 

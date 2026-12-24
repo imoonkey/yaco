@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fieldMatch, filterAgentSessions, filterHistorySessions, matchAgentSessions, matchHistorySessions } from '../sessionSearch'
+import { fieldMatch, matchAgentSessions, matchHistorySessions } from '../sessionSearch'
 import type { AgentSession, HistorySession } from '../../types'
 
 function liveSession(overrides: Partial<AgentSession>): AgentSession {
@@ -28,11 +28,14 @@ function historySession(overrides: Partial<HistorySession>): HistorySession {
   }
 }
 
-describe('filterAgentSessions', () => {
+const filterAgentSessions = (sessions: AgentSession[], query: string) => matchAgentSessions(sessions, query).map(r => r.item)
+const filterHistorySessions = (history: HistorySession[], query: string) => matchHistorySessions(history, query).map(r => r.item)
+
+describe('matchAgentSessions', () => {
   it('returns every session for an empty query', () => {
     const sessions = [liveSession({ name: 'a' }), liveSession({ name: 'b' })]
 
-    expect(filterAgentSessions(sessions, '   ')).toBe(sessions)
+    expect(filterAgentSessions(sessions, '   ')).toEqual(sessions)
   })
 
   it('matches live sessions by visible metadata case-insensitively', () => {
@@ -113,11 +116,11 @@ describe('filterAgentSessions', () => {
   })
 })
 
-describe('filterHistorySessions', () => {
+describe('matchHistorySessions', () => {
   it('returns every history row for an empty query', () => {
     const history = [historySession({ id: 'a' }), historySession({ id: 'b' })]
 
-    expect(filterHistorySessions(history, '')).toBe(history)
+    expect(filterHistorySessions(history, '')).toEqual(history)
   })
 
   it('matches history by title, summary, branch, and provider', () => {

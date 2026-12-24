@@ -4,10 +4,10 @@
 // mounting React.
 import { describe, it, expect } from 'vitest'
 import {
-  minBasisPx, isCollapsedLeaf, canonicalizeSplit, planSplitChildren,
+  isCollapsedLeaf, canonicalizeSplit, planSplitChildren,
   collectFramedLeaves,
 } from '../desktopTreeSizing'
-import { defaultDesktopTree } from '../panelLayoutModel'
+import { defaultDesktopTree, minForChild } from '../panelLayoutModel'
 import type { PanelId } from '../context'
 import type { SplitNode, SplitChild } from '../../hooks/workspaceTypes'
 
@@ -30,14 +30,14 @@ const childAt = (s: SplitNode, id: string) => s.children.find((c) => c.node.id =
 const idOfAbsorber = (s: SplitNode): string | undefined =>
   s.children.find((c) => c.hidden !== true && c.grow === true)?.node.id
 
-describe('minBasisPx', () => {
+describe('minForChild', () => {
   it('reads the registry min along the axis for a leaf', () => {
-    expect(minBasisPx(leaf('files'), 'row')).toBe(180) // PANEL_META.files.minSize.width
-    expect(minBasisPx(leaf('files'), 'col')).toBe(80)
+    expect(minForChild(leaf('files'), 'row')).toBe(180) // PANEL_META.files.minSize.width
+    expect(minForChild(leaf('files'), 'col')).toBe(80)
   })
   it('falls back to DEFAULT_MIN_SIZE for non-leaf nodes', () => {
-    expect(minBasisPx(split('col', [grow('terminal')]), 'row')).toBe(120)
-    expect(minBasisPx(split('col', [grow('terminal')]), 'col')).toBe(80)
+    expect(minForChild(split('col', [grow('terminal')]), 'row')).toBe(120)
+    expect(minForChild(split('col', [grow('terminal')]), 'col')).toBe(80)
   })
 })
 

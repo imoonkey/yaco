@@ -4,7 +4,6 @@ import { Search, X } from 'lucide-react'
 export const PanelSearchBox = forwardRef<HTMLInputElement, {
   value: string
   placeholder: string
-  ariaLabel?: string
   countLabel?: string
   clearLabel?: string
   className?: string
@@ -13,7 +12,6 @@ export const PanelSearchBox = forwardRef<HTMLInputElement, {
 }>(function PanelSearchBox({
   value,
   placeholder,
-  ariaLabel,
   countLabel,
   clearLabel = 'Clear search',
   className = 'px-1 pb-1',
@@ -32,7 +30,7 @@ export const PanelSearchBox = forwardRef<HTMLInputElement, {
           value={value}
           onChange={event => onChange(event.target.value)}
           placeholder={placeholder}
-          aria-label={ariaLabel ?? placeholder}
+          aria-label={placeholder}
           className="min-w-0 flex-1 bg-transparent outline-none text-ui-md"
           style={{ color: 'var(--sol-text)' }}
           spellCheck={false}

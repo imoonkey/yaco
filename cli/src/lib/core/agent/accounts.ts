@@ -6,15 +6,17 @@
  *  different account already holds that name. The identity inside the
  *  material, not the profile name, decides which profile is live.
  *
- *  Locks (O_EXCL files, never waited on — a held lock fails with LOCK; a lock
- *  left by a killed process is not reclaimed, the error names it):
+ *  Locks (O_EXCL files). `save`, `use` and a probe wait for live owners, 20 s at
+ *  most in total, then fail with LOCK; autosave does not wait. A lock left by a killed
+ *  process is not reclaimed: LOCK at once, and the error names it. Only that error tells
+ *  the user to remove the lock file.
  *    - `<provider>/.live.lock` serializes every decision that reads the live
  *      login and then writes from it (`save`, autosave, `use`);
  *    - `<profile>.lock` makes each profile have one refresher at a time,
  *      because two refreshes of one refresh token can invalidate it.
- *  While a lock is held, SIGTERM/SIGINT are deferred: the operation (bounded by
+ *  While a lock is held, SIGTERM/SIGINT/SIGHUP are deferred: the operation (bounded by
  *  its own child timeouts) finishes, writes back and unlocks, then the process
- *  exits with the signal's code.
+ *  exits with the signal's code. A signal before it has all its locks stops the operation.
  *
  *  Token values are never logged or returned.
  */
@@ -34,8 +36,10 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate as eventLoopTurn, setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { CliError, ErrCode } from "../errors.ts";
 import { getYacoHome } from "../paths/yaco-home.ts";
@@ -78,6 +82,18 @@ const NAME = /^[a-z0-9][a-z0-9._@+~-]*$/;
 
 /** A login file younger than this may be half of a sign-in still in progress. */
 const SETTLE_MS = 30_000;
+
+const LOCK_WAIT_MS = 20_000;
+const LOCK_POLL_MS = 50;
+/** No operation holds a lock for longer. */
+const LOCK_HOLD_MAX_MS = 3 * 60_000;
+
+/** The end of all lock waits of an operation that starts now.
+ *  `YACO_ACCOUNT_LOCK_TIMEOUT_MS` replaces the default wait. */
+function lockDeadline(): number {
+  const override = process.env["YACO_ACCOUNT_LOCK_TIMEOUT_MS"];
+  return Date.now() + (override && /^\d+$/.test(override) ? Number(override) : LOCK_WAIT_MS);
+}
 
 const NOTICES: Record<string, string> = {
   claude:
@@ -362,9 +378,14 @@ function resolveName(provider: string, query: string): string {
 
 let held = 0;
 let deferredExit: number | undefined;
-const SIGNALS = { SIGTERM: () => (deferredExit = 143), SIGINT: () => (deferredExit = 130) } as const;
+const SIGNALS = { SIGTERM: () => (deferredExit = 143), SIGINT: () => (deferredExit = 130), SIGHUP: () => (deferredExit = 129) } as const;
 
-/** Defer SIGTERM/SIGINT until the returned `done` has run for every hold. */
+/** True after a deferred signal: the operation ends as soon as its login is stored. */
+export function stopRequested(): boolean {
+  return deferredExit !== undefined;
+}
+
+/** Defer SIGTERM/SIGINT/SIGHUP until the returned `done` has run for every hold. */
 function holdSignals(): () => void {
   if (held++ === 0) for (const [signal, handler] of Object.entries(SIGNALS)) process.on(signal, handler);
   let released = false;
@@ -377,31 +398,75 @@ function holdSignals(): () => void {
   };
 }
 
-function lockOwner(path: string): number | undefined {
+/** The pid in the lock file: undefined when it has none, null when there is no file. */
+function lockOwner(path: string): number | undefined | null {
   try {
     const pid = Number.parseInt(readFileSync(path, "utf8"), 10);
     return Number.isInteger(pid) && pid > 0 ? pid : undefined;
-  } catch {
-    return undefined;
+  } catch (thrown) {
+    return (thrown as NodeJS.ErrnoException).code === "ENOENT" ? null : undefined;
+  }
+}
+
+/** True when `pid` is a process that started after `ms`: its number was used again. */
+function startedAfter(pid: number, ms: number): boolean {
+  const ps = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+  return Date.parse(ps.stdout ?? "") > ms + 60_000; // The margin is for a corrected clock.
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (thrown) {
+    return (thrown as NodeJS.ErrnoException).code === "EPERM";
   }
 }
 
 /** Take the lock: the file appears with the owner pid already in it (link of a
  *  written temp file), so a lock is never seen empty. */
-function acquire(lock: string): void {
+function tryAcquire(lock: string): boolean {
   const temp = `${lock}.${process.pid}.tmp`;
   writeFileSync(temp, String(process.pid), { mode: 0o600 });
   try {
     linkSync(temp, lock);
+    return true;
   } catch (thrown) {
     if ((thrown as NodeJS.ErrnoException).code !== "EEXIST") throw thrown;
-    throw new CliError(
-      ErrCode.LOCK,
-      `account profile is in use by process ${lockOwner(lock) ?? "?"}: ${lock} ` +
-        "(if that process is gone, remove the lock file)",
-    );
+    return false;
   } finally {
     rmSync(temp, { force: true });
+  }
+}
+
+/** Another operation that runs now has the lock. */
+class BusyError extends CliError {}
+
+function lockError(lock: string, owner: number | undefined, alive: boolean): CliError {
+  const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
+  const old = Date.now() - since >= LOCK_HOLD_MAX_MS;
+  if (!alive || (old && startedAfter(owner!, since))) {
+    return new CliError(
+      ErrCode.LOCK,
+      `account profile is locked by process ${owner ?? "?"}, which does not run: remove the lock file ${lock}`,
+    );
+  }
+  const message = `account profile is in use by process ${owner} since ${new Date(since).toISOString()}: ${lock} — retry later`;
+  return old ? new CliError(ErrCode.LOCK, message) : new BusyError(ErrCode.LOCK, message);
+}
+
+/** Take the lock, or wait for its live owner until `deadline` or a signal. */
+async function acquire(lock: string, deadline: number): Promise<void> {
+  while (!tryAcquire(lock)) {
+    const owner = lockOwner(lock);
+    if (owner === null) continue; // Released between the two calls.
+    const alive = owner !== undefined && isAlive(owner);
+    // The owner can release the lock and end between the two calls.
+    if (!alive && lockOwner(lock) !== owner) continue;
+    if (!alive || deferredExit !== undefined || Date.now() >= deadline) {
+      throw lockError(lock, owner, alive);
+    }
+    await sleep(LOCK_POLL_MS);
   }
 }
 
@@ -409,9 +474,9 @@ function release(lock: string): void {
   if (lockOwner(lock) === process.pid) rmSync(lock, { force: true });
 }
 
-/** Take every lock (live lock first, then profiles sorted; no waiting) or
+/** Take every lock (live lock first, then profiles sorted; no wait after `deadline`) or
  *  none; returns the release, which attempts every lock and rethrows the first failure. */
-function lock(provider: string, names: Array<string | undefined>): () => void {
+async function lock(provider: string, names: Array<string | undefined>, deadline: number): Promise<() => void> {
   ensureStore(provider);
   const paths = [...new Set(names)]
     .map((name) => (name === undefined ? join(storeDir(provider), ".live.lock") : `${profileFile(provider, name)}.lock`))
@@ -432,9 +497,12 @@ function lock(provider: string, names: Array<string | undefined>): () => void {
   };
   try {
     for (const path of paths) {
-      acquire(path);
+      await acquire(path, deadline);
       owned.push(path);
     }
+    // A signal handler runs only in a turn of the event loop.
+    await eventLoopTurn();
+    if (deferredExit !== undefined) throw new CliError(ErrCode.LOCK, "stopped by a signal");
   } catch (thrown) {
     releaseAll();
     throw thrown;
@@ -443,6 +511,15 @@ function lock(provider: string, names: Array<string | undefined>): () => void {
 }
 
 // -- Operations --
+
+/** The live login must still be `before`, which was read before a wait for a lock. A
+ *  different one can also be half of a sign-in, with the tokens of one account and the
+ *  identity of another. */
+function requireSameLive(provider: string, before: Material | undefined): void {
+  if (!isDeepStrictEqual(readLive(provider), before)) {
+    throw new CliError(ErrCode.CONFLICT, `the ${provider} login changed during the operation — retry`);
+  }
+}
 
 export function listAccounts(provider: string): ProviderAccounts {
   const a = adapter(provider);
@@ -469,14 +546,18 @@ export function listAccounts(provider: string): ProviderAccounts {
 }
 
 /** Save the live login to its own profile, created on the first save. */
-export function saveAccount(provider: string): { provider: string; name: string; email?: string } {
-  const unlockLive = lock(provider, [undefined]);
+export async function saveAccount(
+  provider: string,
+  deadline: number = lockDeadline(),
+): Promise<{ provider: string; name: string; email?: string }> {
+  const unlockLive = await lock(provider, [undefined], deadline);
   try {
     const live = readLive(provider);
     if (!live) throw new CliError(ErrCode.NOT_FOUND, `no ${provider} login to save — sign in first`);
     const name = nameFor(provider, live);
-    const unlockProfile = lock(provider, [name]);
+    const unlockProfile = await lock(provider, [name], deadline);
     try {
+      requireSameLive(provider, live);
       writeProfile(provider, name, live);
     } finally {
       unlockProfile();
@@ -489,22 +570,28 @@ export function saveAccount(provider: string): { provider: string; name: string;
 }
 
 /** Save the live login when its profile is missing or out of date. A login
- *  that changed in the last SETTLE_MS is left for a later call. */
-export function autosaveAccount(provider: string): void {
+ *  that changed in the last SETTLE_MS, or that another operation has locked, is left
+ *  for a later call. */
+export async function autosaveAccount(provider: string): Promise<void> {
   const file = statSync(credentialFile(provider, liveHome(provider)), { throwIfNoEntry: false });
   if (file && Date.now() - file.mtimeMs < SETTLE_MS) return;
   const live = readLive(provider);
   if (!live) return;
   const name = profileOf(provider, live);
   if (name !== undefined && isDeepStrictEqual(readProfile(provider, name), live)) return;
-  saveAccount(provider);
+  try {
+    await saveAccount(provider, 0);
+  } catch (thrown) {
+    if (!(thrown instanceof BusyError)) throw thrown;
+  }
 }
 
 /** Save the live login to its own profile (created when it has none), then
  *  make profile `query` (a name or a unique prefix of one) live. */
-export function useAccount(provider: string, query: string): UseResult {
+export async function useAccount(provider: string, query: string): Promise<UseResult> {
   const a = adapter(provider);
-  const unlockLive = lock(provider, [undefined]);
+  const deadline = lockDeadline();
+  const unlockLive = await lock(provider, [undefined], deadline);
   try {
     const name = resolveName(provider, query);
     const target = readProfile(provider, name);
@@ -515,17 +602,14 @@ export function useAccount(provider: string, query: string): UseResult {
     const result = { provider, active: name, ...(email ? { email } : {}) };
     if (previous === name) return { ...result, changed: false };
 
-    const unlockProfiles = lock(provider, previous ? [previous, name] : [name]);
+    const unlockProfiles = await lock(provider, previous ? [previous, name] : [name], deadline);
     try {
       // Re-read under the profile locks: a probe may have just written back,
       // and the provider may have signed in or out since the first read.
-      const outgoing = readLive(provider);
+      requireSameLive(provider, live);
       const incoming = readProfile(provider, name);
       if (!incoming) throw new CliError(ErrCode.NOT_FOUND, `${provider} profile '${name}' was removed`);
-      if ((outgoing && a.identity(outgoing)) !== (live && a.identity(live))) {
-        throw new CliError(ErrCode.CONFLICT, `the ${provider} login changed during the switch — retry`);
-      }
-      if (outgoing && previous) writeProfile(provider, previous, outgoing);
+      if (live && previous) writeProfile(provider, previous, live);
       a.writeLive(liveHome(provider), incoming);
       return { ...result, ...(previous ? { previous } : {}), changed: true, notice: NOTICES[provider]! };
     } finally {
@@ -555,7 +639,7 @@ export async function withProfile<T>(
 ): Promise<{ value: T; generation: number }> {
   const a = adapter(provider);
   const path = profileFile(provider, name);
-  const unlock = lock(provider, [name]);
+  const unlock = await lock(provider, [name], lockDeadline());
   try {
     const profile = readProfile(provider, name);
     if (!profile) throw new CliError(ErrCode.NOT_FOUND, `no ${provider} profile '${name}'`);

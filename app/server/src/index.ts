@@ -28,7 +28,8 @@ import { wechatRoutes } from './routes/wechat.js'
 import { whatsappRoutes } from './routes/whatsapp.js'
 import { requireAllowedOrigin } from './middleware/origin.js'
 import { PACKAGE_ROOT } from './package-root.js'
-import { ensureYacoHome, loadProjects } from './lib/projects.js'
+import { ensureYacoHome } from 'yaco-cli/core/paths'
+import { loadProjects } from './lib/projects.js'
 import { pickEncoding, appendVary } from './lib/static-encoding.js'
 import { createOriginGuard } from './lib/origin.js'
 import {
@@ -54,14 +55,13 @@ import {
   releaseSession,
   setShellSessionChangeCallback,
   TerminalTextPasteError,
-  type AttachedSession,
 } from './lib/terminal.js'
 import { writeImageToClipboard, ClipboardWriteError } from './lib/clipboard-write.js'
-import { UPLOAD_SWEEP_INTERVAL_MS } from './lib/constants.js'
+import { makeSpawnHelperExecutable } from './lib/spawn-helper.js'
 import { sweepUploads } from './lib/uploads.js'
 import { PtyCapacityError, sweep, PTY_SWEEP_INTERVAL_MS } from './lib/pty-capacity.js'
 import { SESSION_NAME_RE } from './lib/session-names.js'
-import { DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS, WS_PING_INTERVAL_MS } from './lib/constants.js'
+import { DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS, UPLOAD_SWEEP_INTERVAL_MS, WS_PING_INTERVAL_MS } from './lib/constants.js'
 import {
   TerminalOscColorResponder,
   parseTerminalPalette,
@@ -134,7 +134,7 @@ async function serveUiFile(
   const sourcePath =
     picked === 'br' ? `${filePath}.br` : picked === 'gzip' ? `${filePath}.gz` : filePath
 
-  let body: Buffer
+  let body: Buffer<ArrayBuffer>
   try {
     body = await readFile(sourcePath)
   } catch (error) {
@@ -226,12 +226,8 @@ app.all('/api/*', (c) => fail(c, 404, `no API route ${c.req.method} ${c.req.path
 app.get('*', async (c) => serveUiApp(c.req.path, c.req.header('accept-encoding')))
 
 const port = Number(process.env.WORKFLOW_PORT ?? 3001)
-let runtimeStarted = false
 
 async function startRuntime(): Promise<void> {
-  if (runtimeStarted) return
-  runtimeStarted = true
-
   const projects = await loadProjects()
   startSessionReconciler()
   await startProjectWatchers(projects)
@@ -263,7 +259,8 @@ function deleteOldUploads(): void {
 // Bootstrap the YACO runtime dir before binding the HTTP port.
 // Top-level await is supported (ES2022 + ESNext modules).
 try {
-  await ensureYacoHome()
+  ensureYacoHome()
+  makeSpawnHelperExecutable()
   await startLiveText() // Before the first chat read makes a file.
 } catch (err) {
   console.error('[startup] bootstrap failed:', err)
@@ -297,11 +294,10 @@ type PtySubscription = ReturnType<IPty['onData']>
 
 type TerminalConnection = {
   sessionName: string
-  attached: AttachedSession
+  proc: IPty
   dataSub: PtySubscription
   exitSub: PtySubscription
   alive: boolean
-  cleaned: boolean
 }
 
 const connections = new Map<WebSocket, TerminalConnection>()
@@ -328,23 +324,20 @@ function queuePaste(sessionName: string, run: () => Promise<void>): void {
 // the agent's `xclip -o` read is well under this in practice (tens of ms), but
 // a paste arriving after the agent stalls past the window could still race.
 const IMAGE_PASTE_READ_WINDOW_MS = 500
-let pingInterval: ReturnType<typeof setInterval> | null = null
-let sweepInterval: ReturnType<typeof setInterval> | null = null
 
 function cleanupConnection(ws: WebSocket): void {
   const conn = connections.get(ws)
-  if (!conn || conn.cleaned) return
-  conn.cleaned = true
+  if (!conn) return
+  connections.delete(ws)
   conn.dataSub.dispose()
   conn.exitSub.dispose()
-  releaseSession(conn.sessionName, conn.attached)
-  connections.delete(ws)
+  releaseSession(conn.proc)
   console.log(`[ws] terminal detached: ${conn.sessionName}`)
 }
 
 // Ping all connected WebSocket clients periodically to detect dead connections.
 // Without this, dead connections linger for ~2h (TCP keepalive) leaking PTY FDs.
-pingInterval = setInterval(() => {
+const pingInterval = setInterval(() => {
   for (const [ws, conn] of connections) {
     if (!conn.alive) {
       ws.terminate()
@@ -356,55 +349,37 @@ pingInterval = setInterval(() => {
 }, WS_PING_INTERVAL_MS)
 pingInterval.unref()
 
-/** Close + clean up every non-persistent tmux attach. Never touches shell sessions. */
-function drainNonPersistentAttaches(): void {
-  let drained = 0
-  for (const [ws, conn] of connections) {
-    if (conn.attached.persistent) continue
+/** Close + clean up every tmux attach. The tmux sessions keep running. */
+function drainAttaches(): void {
+  const drained = connections.size
+  for (const ws of connections.keys()) {
     try { ws.close(4002, 'pty_capacity') } catch { /* noop */ }
     cleanupConnection(ws)
-    drained += 1
   }
-  if (drained > 0) console.warn(`[pty] drained ${drained} non-persistent attach(es)`)
+  if (drained > 0) console.warn(`[pty] drained ${drained} attach(es)`)
 }
 
-sweepInterval = setInterval(() => {
-  void sweep({ onDrain: drainNonPersistentAttaches })
+const sweepInterval = setInterval(() => {
+  void sweep({ onDrain: drainAttaches })
 }, PTY_SWEEP_INTERVAL_MS)
 sweepInterval.unref()
 
 server.on('upgrade', (req: IncomingMessage, socket, head) => {
   const url = URL.parse(req.url ?? '', `http://localhost:${port}`)
-  if (!url) {
+  if (!url || !isAllowedOrigin(req.headers.origin)) {
     socket.destroy()
     return
   }
 
   if (url.pathname === '/ws/voice/codex') {
-    if (!isAllowedOrigin(req.headers.origin)) {
-      socket.destroy()
-      return
-    }
     voiceWss.handleUpgrade(req, socket, head, (ws) => {
       voiceBridge.accept(ws)
     })
     return
   }
 
-  if (!url.pathname.startsWith('/ws/terminal/')) {
-    socket.destroy()
-    return
-  }
-
-  // Validate origin
-  const origin = req.headers.origin
-  if (!isAllowedOrigin(origin)) {
-    socket.destroy()
-    return
-  }
-
   const sessionName = url.pathname.slice('/ws/terminal/'.length)
-  if (!SESSION_NAME_RE.test(sessionName)) {
+  if (!url.pathname.startsWith('/ws/terminal/') || !SESSION_NAME_RE.test(sessionName)) {
     socket.destroy()
     return
   }
@@ -418,10 +393,14 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
 })
 
 wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: string, cols: number, rows: number, initialPalette: TerminalPalette) => {
-  let attached: AttachedSession
+  // The client can send from the moment the socket opens. Nothing is read until the
+  // handlers below are there, else that input is lost.
+  ws.pause()
+  let proc: IPty
   try {
-    attached = await attachSession(sessionName, cols, rows)
+    proc = await attachSession(sessionName, cols, rows)
   } catch (err) {
+    ws.resume()
     if (err instanceof PtyCapacityError) {
       console.warn(`[ws] pty capacity reject: ${sessionName}`)
       try { ws.close(4002, 'pty_capacity') } catch { /* noop */ }
@@ -435,11 +414,10 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
   // The client can disconnect while the attach is in flight; without this the
   // PTY would be orphaned, since no 'close' handler is registered yet.
   if (ws.readyState !== WebSocket.OPEN) {
-    releaseSession(sessionName, attached)
+    releaseSession(proc)
     return
   }
 
-  const { proc } = attached
   const oscResponder = new TerminalOscColorResponder(
     shouldAnswerTerminalOscColor(sessionName),
     initialPalette,
@@ -465,29 +443,17 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
 
   const conn: TerminalConnection = {
     sessionName,
-    attached,
+    proc,
     dataSub,
     exitSub,
     alive: true,
-    cleaned: false,
   }
   connections.set(ws, conn)
   ws.on('pong', () => { conn.alive = true })
   console.log(`[ws] terminal attached: ${sessionName} (pid=${proc.pid})`)
 
-  // Reset terminal modes that buffer replay may have restored from a prior
-  // TUI session (e.g. mouse tracking, hidden cursor from Claude Code).
-  // Sent unconditionally — even empty buffers may follow a session where
-  // the PTY state still has cursor hidden.
-  if (attached.persistent && ws.readyState === WebSocket.OPEN) {
-    ws.send('\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?25h')
-  }
-
   ws.on('message', (raw) => {
-    const entry = connections.get(ws)
-    if (!entry) return
-    const { proc } = entry.attached
-
+    if (!connections.has(ws)) return
     const str = raw.toString()
     if (str[0] === '{') {
       try {
@@ -498,11 +464,13 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
         }
         if (msg.type === 'terminal-theme') {
           const palette = parseTerminalPalette(msg)
-          if (palette) oscResponder.updatePalette(palette)
+          if (palette) proc.write(oscResponder.updatePalette(palette))
           return
         }
         if (msg.type === 'input') {
-          proc.write(msg.data)
+          // A paste goes through tmux and is slower than a key: keys behind it wait.
+          if (pasteChains.has(sessionName)) queuePaste(sessionName, async () => { if (connections.has(ws)) proc.write(msg.data) })
+          else proc.write(msg.data)
           return
         }
         if (msg.type === 'text-paste' && typeof msg.data === 'string') {
@@ -555,6 +523,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: s
     cleanupConnection(ws)
     try { ws.close() } catch { /* noop */ }
   })
+  ws.resume()
 })
 
 // On server shutdown, destroy all PTY attach processes to avoid orphaned
@@ -566,8 +535,8 @@ function cleanupTerminalResources(): void {
   cleanedUp = true
   voiceBridge.close()
   voiceWss.close()
-  if (pingInterval) clearInterval(pingInterval)
-  if (sweepInterval) clearInterval(sweepInterval)
+  clearInterval(pingInterval)
+  clearInterval(sweepInterval)
   stopSessionReconciler()
   stopAttentionEngine()
   stopProjectWatchers()

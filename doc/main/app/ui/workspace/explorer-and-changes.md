@@ -25,7 +25,7 @@ Virtualized file tree using react-arborist with react-window.
 
 ### Rendering
 
-- Custom node renderer with VS Code Seti icon theme SVGs (135 file-type icons, inlined from `ui/src/lib/setiIcons.ts`). Multi-extension matching (`.spec.ts`, `Dockerfile`, `.gitignore`, etc.) with per-filename caching. Icons shared between file explorer and tab bar.
+- Custom node renderer with VS Code Seti icon theme SVGs (135 file-type icons, `ui/src/lib/setiIcons.ts`: the 25 common ones are in the bundle, `seti-icons-more.json` is read when a file first needs another one, and shows the default icon until then). Multi-extension matching (`.spec.ts`, `Dockerfile`, `.gitignore`, etc.) with per-filename caching. Icons shared between file explorer and tab bar.
 - Directory nodes: folder icon (open/closed states)
 - Indentation shows hierarchy depth
 - Selected node has highlight background
@@ -95,7 +95,7 @@ manual sync controls land consistently across workspace sections:
 
 All mutations are **optimistic**: the tree is patched locally before the server call completes. On failure, the tree is refreshed from the server.
 
-**Tab retargeting (rename/move):** When a file or directory is renamed or moved, every editor tab's `tabId` across all groups (`retargetPaths` → `RETARGET_PATHS`), the file state entries (in `useFileState`), and `selectedFilePath` are updated to reflect the new path. Diff tabs (`diff:<path>`) are retargeted on their underlying path, preserving `base`/`compare` refs. Directory renames retarget all descendant paths.
+**Tab retargeting (rename/move):** When a file or directory is renamed or moved, every editor tab's `tabId` across all groups (`retargetPaths` → `RETARGET_PATHS`), the file state entries (in `useFileState`), and `selectedFilePath` are updated to reflect the new path. Diff tabs (`diff:<path>`) are retargeted on their underlying path, preserving `base`/`compare` refs. Directory renames retarget all descendant paths. If the user switched the worktree before the server answered a rename, a move or a delete, only the file state of the worktree of that request changes; the tabs and the selection stay. A new file then does not open.
 
 **Delete cleanup:** When a file or directory is deleted, all tabs under that path are closed immediately, and their file state entries are removed.
 

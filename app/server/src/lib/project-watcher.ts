@@ -1,9 +1,9 @@
 import { watch, existsSync, realpathSync, type FSWatcher } from 'fs'
 import { readFile, readdir } from 'fs/promises'
-import { basename, dirname, join, relative, sep } from 'path'
+import { basename, dirname, join, relative, resolve, sep } from 'path'
 import type { Ignore } from 'ignore'
 import { loadProjects, type Project } from './projects'
-import { emitRefresh } from './notify'
+import { emitRefresh, type RefreshScope } from './notify'
 import { getProjectGitignore, clearGitignoreCache } from './gitignore'
 import { watchTree, type TreeWatcher } from './tree-watcher'
 import { AGENT_SESSIONS_DIR } from './constants'
@@ -37,6 +37,10 @@ const armGeneration = new Map<string, number>()
 let armSeq = 0
 const debounceTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; since: number }>()
 const projectIgnores = new Map<string, Ignore | null>()
+/** The pages that show a worktree checkout: checkout path -> `?worktree=` as sent -> scope. */
+const worktreeScopes = new Map<string, Map<string, RefreshScope>>()
+/** Of a project that is a linked worktree or a submodule: the checkout with its git data. */
+const gitHomes = new Map<string, string>()
 const sessionPathCache = new Map<string, string>()
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -143,16 +147,42 @@ function routeChange(filename: string): string | null {
   return 'filetree'
 }
 
-function debouncedEmit(channel: string): void {
-  const existing = debounceTimers.get(channel)
+/** What a change in the checkout at `root` is about. Empty when nothing claims it, and the
+ *  signal is then for all. */
+async function scopesOf(root: string): Promise<RefreshScope[]> {
+  const projects = (await loadProjects()).filter(({ path }) => {
+    if (path === root || gitHomes.get(path) === root) return true
+    // `root` in a project that can ignore it, and then has no watch of its own there.
+    const rel = toRel(path, root)
+    return rel !== null && !rel.startsWith(`${WORKTREES_DIR}/`)
+  })
+  return [...projects.map(p => ({ project: p.name })), ...worktreeScopes.get(root)?.values() ?? []]
+}
+
+async function emitFrom(root: string, channel: string): Promise<void> {
+  emitRefresh(channel, await scopesOf(root).catch(() => []))
+}
+
+/** `root` is the watched checkout that changed; without it the signal is for all projects. */
+function debouncedEmit(channel: string, root?: string): void {
+  const key = JSON.stringify([channel, root])
+  const existing = debounceTimers.get(key)
   if (existing) clearTimeout(existing.timer)
   const now = performance.now()
   const since = existing?.since ?? now
   const timer = setTimeout(() => {
-    debounceTimers.delete(channel)
-    emitRefresh(channel)
+    debounceTimers.delete(key)
+    if (root === undefined) emitRefresh(channel)
+    else void emitFrom(root, channel)
   }, Math.max(0, Math.min(DEBOUNCE_MS, since + MAX_DEBOUNCE_MS - now)))
-  debounceTimers.set(channel, { timer, since })
+  debounceTimers.set(key, { timer, since })
+}
+
+/** The checkout that holds the git data of `path`, or null when that is `path` itself. */
+async function gitHomeOf(path: string): Promise<string | null> {
+  const link = await readFile(join(path, '.git'), 'utf-8').catch(() => '') // a folder, or no repo
+  const gitDir = /^gitdir: (.+)$/m.exec(link)?.[1]
+  return gitDir ? /^(.+?)\/\.git\//.exec(resolve(path, gitDir))?.[1] ?? null : null
 }
 
 async function readSessionPath(stateFile: string): Promise<string | null> {
@@ -211,17 +241,17 @@ async function handleGlobalSessionChange(filename: string): Promise<void> {
   }
 }
 
-/** Emit `channel` when a file of YACO_HOME changes, also through the CLI. Watch the
+/** Call `onChange` when a file of YACO_HOME changes, also through the CLI. Watch the
  *  directory, not the file: each change replaces the file by a rename, and a watcher of the
  *  file would stay on the old one. */
-function watchHomeFile(path: string, channel: string): void {
+function watchHomeFile(path: string, onChange: () => void): void {
   try {
     ensureYacoHome()
     const file = existsSync(path) ? realpathSync(path) : path
     const name = basename(file)
     const watcher = watch(dirname(file), (_event, filename) => {
       // macOS can leave the name out.
-      if (!filename || String(filename) === name) debouncedEmit(channel)
+      if (!filename || String(filename) === name) onChange()
     })
     watcher.on('error', (err) => {
       console.warn(`[project-watcher] watcher error of ${path}:`, err)
@@ -298,10 +328,11 @@ export async function watchProject(project: Project): Promise<void> {
     // Load the gitignore first so the `ignored` predicate prunes from the very
     // first walk. A failed load → no gitignore filtering (heavy hard-coded dirs
     // are still pruned), never a missed watch.
-    const ig = await getProjectGitignore(path).catch(() => null)
+    const [ig, gitHome] = await Promise.all([getProjectGitignore(path).catch(() => null), gitHomeOf(path)])
     // Superseded by a newer arm / unwatch, or already watching, while we awaited.
     if (armGeneration.get(path) !== gen || projectWatchers.has(path)) return
     projectIgnores.set(path, ig)
+    if (gitHome) gitHomes.set(path, gitHome)
 
     const onChange = (absPath: string): void => {
       const filename = toRel(path, absPath)
@@ -323,9 +354,9 @@ export async function watchProject(project: Project): Promise<void> {
       const currentIg = projectIgnores.get(path)
       if (currentIg && channel === 'filetree' && currentIg.ignores(filename)) return
 
-      debouncedEmit(channel)
-      if (channel === 'filetree') debouncedEmit('git')
-      if (holds(filename, WORKTREES_DIR)) debouncedEmit('worktrees')
+      debouncedEmit(channel, path)
+      if (channel === 'filetree') debouncedEmit('git', path)
+      if (holds(filename, WORKTREES_DIR)) debouncedEmit('worktrees', path)
 
       // Task-graph writes get a dedicated 'tasks' channel so the Task Graph view
       // refreshes on task edits only — not on every unrelated file write, which
@@ -334,7 +365,7 @@ export async function watchProject(project: Project): Promise<void> {
       // task_blocked state edge). .yaco/plan/tasks/** is not gitignored, so both fire
       // regardless of the ignore check above.
       if (TASK_PATH_RE.test(filename) || holds(filename, TASKS_DIR)) {
-        debouncedEmit('tasks')
+        debouncedEmit('tasks', path)
         notifyAttentionTaskChange()
       }
     }
@@ -351,6 +382,28 @@ export async function watchProject(project: Project): Promise<void> {
   }
 }
 
+/** Watch a checkout that a page can already show: a change from before the watch gave no
+ *  signal, so the page reads once more. */
+async function watchLate(path: string): Promise<void> {
+  if (projectWatchers.get(path)?.isCurrent() === false) unwatchProject(path)
+  if (projectWatchers.has(path) || armGeneration.has(path)) return
+  await watchProject({ name: path, path })
+  if (!projectWatchers.has(path)) return
+  await emitFrom(path, 'filetree')
+  await emitFrom(path, 'git')
+}
+
+let registryRun = Promise.resolve()
+
+/** Watch exactly the projects in the registry, and the worktrees on screen. */
+async function followRegistry(): Promise<void> {
+  const paths = new Set((await loadProjects()).map(p => p.path))
+  for (const path of projectWatchers.keys()) {
+    if (!paths.has(path) && !watchedWorktrees.includes(path)) unwatchProject(path)
+  }
+  for (const path of paths) await watchLate(path)
+}
+
 /** Worktree checkouts holding an on-demand watcher, least-recently-used first. */
 const watchedWorktrees: string[] = []
 /** How many worktree checkouts may hold a watcher at once. A checkout is a full
@@ -361,8 +414,11 @@ const MAX_WATCHED_WORKTREES = 3
 /** Arm a watcher for a worktree checkout the UI is actually viewing, evicting the
  *  least-recently-used one past the cap. Parent project watchers prune
  *  `.yaco/worktrees/<slug>/**`, so this is what gives a worktree live filetree/git SSE.
+ *  `scope` names the page: its signals carry the worktree exactly as the page sent it.
  *  Fire-and-forget: callers must not await the initial scan on a request path. */
-export async function ensureWorktreeWatched(path: string): Promise<void> {
+export async function ensureWorktreeWatched(path: string, scope: Required<RefreshScope>): Promise<void> {
+  const scopes = worktreeScopes.get(path) ?? new Map<string, RefreshScope>()
+  worktreeScopes.set(path, scopes.set(JSON.stringify(scope), scope))
   const at = watchedWorktrees.indexOf(path)
   if (at !== -1) watchedWorktrees.splice(at, 1)
   watchedWorktrees.push(path)
@@ -376,7 +432,7 @@ export async function ensureWorktreeWatched(path: string): Promise<void> {
     }
   }
 
-  await watchProject({ name: path, path })
+  await watchLate(path)
 }
 
 export function __watchedWorktreesForTests(): string[] {
@@ -392,6 +448,8 @@ export function unwatchProject(path: string): void {
     projectWatchers.delete(path)
   }
   projectIgnores.delete(path)
+  gitHomes.delete(path)
+  worktreeScopes.delete(path)
 }
 
 /** Start pruned recursive watchers for each project */
@@ -399,9 +457,14 @@ export async function startProjectWatchers(projects: Project[]): Promise<void> {
   stopProjectWatchers()
 
   // Register small, high-value global watchers before per-project watchers.
-  watchHomeFile(yacoProjectsFile(), 'projects')
+  watchHomeFile(yacoProjectsFile(), () => {
+    debouncedEmit('projects')
+    // One run at a time, so that the last one sees the watchers of those before.
+    registryRun = registryRun.then(followRegistry)
+      .catch(err => { console.warn('[project-watcher] failed to follow projects.json:', err) })
+  })
   // The list of schedules refreshes with the sessions that they start.
-  watchHomeFile(schedulesFile(), 'sessions')
+  watchHomeFile(schedulesFile(), () => debouncedEmit('sessions'))
   await watchAgentSessionsDir()
 
   for (const project of projects) {
@@ -420,5 +483,7 @@ export function stopProjectWatchers(): void {
   for (const { timer } of debounceTimers.values()) clearTimeout(timer)
   debounceTimers.clear()
   projectIgnores.clear()
+  worktreeScopes.clear()
+  gitHomes.clear()
   sessionPathCache.clear()
 }

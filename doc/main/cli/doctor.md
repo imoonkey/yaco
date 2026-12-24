@@ -33,12 +33,12 @@ yaco doctor [--repo <path>] [--json]
 
 | # | Name | What it asserts | Detail on pass | Detail on fail |
 |---|------|-----------------|----------------|----------------|
-| 1 | `binary` | `which yaco` resolves AND the binary is executable | resolved path | `yaco not on $PATH` / `not executable` |
+| 1 | `binary` | `which yaco` resolves AND the binary is executable | resolved path, and `another yaco than this one` when it is not this package | `yaco not on $PATH — add <dir> to it` / `not executable` |
 | 2 | `version` | Reports the version from `<package-root>/package.json`. **Never fails** — any read/parse error falls back to `0.0.0` and still passes. Every artifact now reports the real value: the manifest is a package asset, so the bundle and an installed tarball resolve it exactly as a source run does. `0.0.0` in the field means a damaged install, not a compiled one | `0.1.0` | — |
 | 3 | `yaco-home` | `getYacoHome()` exists and is a directory | path | `missing — run yaco install` / `not a directory` |
 | 4 | `registry` | `${YACO_HOME}/projects.json` parses — **skips** when the file is absent | `<file> (<N> project(s))` | the parse error |
 | 5 | `skills-link` | `~/.claude/skills` is a real directory in which every skill **this package ships** resolves (manifest = `package-root.ts#PACKAGED_SKILLS_DIR`) | `<dir> (<N> skills from <manifest>[; <N> user override(s)])` | `legacy` whole-dir symlink / `missing` / `<N> skill link(s) missing` / an unreadable packaged manifest |
-| 6 | `agent-hook-config` | At least one registered provider with a hooks adapter has its yaco-owned hook entry installed (probed via `provider.hooks.hasInstalledHook()`, which passes when the raw config text contains `agent hook-event` — the `yaco-agent-hook` marker alone does not satisfy it; only the lifecycle merge still recognizes marker-owned groups, to migrate them) | which providers are wired | `no yaco-agent-hook entries in provider configs` |
+| 6 | `agent-hook-config` | At least one registered provider with a hooks adapter has its yaco-owned hook entry (`agent hook-event`) installed, and no provider config is broken: unreadable as a hook config, or with a hook that runs a `yaco` which does not exist (`provider.hooks.state()`) | which providers are wired | the broken config and what to do / `no yaco hooks in the provider configs` |
 | 7 | `agent-wrapper` | `${YACO_HOME}/agent-wrapper.sh` exists and is executable | path | `missing` / `not executable` |
 | 8 | `tmux` | `tmux` is on `$PATH` **and runs** — located with `which`, then executed with `-V` | `<path> (<what it printed>)` | `tmux not on $PATH — agent sessions will not start` / `<path>: cannot execute — <what running it produced>` / `<path>: \`tmux -V\` did not answer within 3000ms` |
 | 9 | `git` | `git` is on `$PATH` **and runs** (`git --version`) | `<path> (<what it printed>)` | `git not on $PATH` / the same two exec failures as `tmux` |
@@ -140,7 +140,7 @@ Three outcomes, kept distinct:
 | non-zero exit, or killed by a signal | `fail` — `cannot execute — exit 127: <what it said>` / `killed by SIGABRT: …`, where *what it said* is the first non-empty line of **stderr**, falling back to stdout | not usable; `installed but cannot execute: …` |
 | no answer within **3000 ms** | `fail` — `\`tmux -V\` did not answer within 3000ms` | not usable; `installed but did not answer \`--version\` within 3000ms` |
 
-The bound is the same one `which.ts` spawns under, and a timeout is its own
+A timeout is its own
 outcome: a machine too loaded to answer and a binary that cannot load call for
 different remedies, and a hung binary must not hang the doctor run.
 
@@ -225,7 +225,7 @@ SKIP  providers  no usable provider (claude=/usr/local/bin/claude installed but 
 The `providers` and `agent-hook-config` checks keep their fixed names but build
 their detail by iterating the provider registry (`listProviders()` from
 `lib/core/agent/providers`): `providers` probes each adapter's `executable`,
-`agent-hook-config` probes each hook-bearing adapter's `hasInstalledHook()`. No
+`agent-hook-config` probes each hook-bearing adapter's `state()`. No
 per-provider check names are introduced — adding a provider widens the detail
 string, not the check list.
 

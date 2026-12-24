@@ -1,9 +1,6 @@
-import type { ReactNode } from 'react'
-
 interface PaneSwitchOption {
   id: string
   label: string
-  icon?: ReactNode
 }
 
 export function PaneSwitch({
@@ -23,7 +20,7 @@ export function PaneSwitch({
           <button
             key={option.id}
             onClick={() => onChange(option.id)}
-            className={`flex-1 min-w-0 flex items-center justify-center gap-1 rounded px-1 py-0.5 text-ui-md font-medium cursor-pointer ${
+            className={`flex-1 min-w-0 flex items-center justify-center rounded px-1 py-0.5 text-ui-md font-medium cursor-pointer ${
               active
                 ? 'bg-[var(--sol-editor-bg)] text-[var(--sol-blue)]'
                 : 'text-[var(--sol-text-dim)] hover:text-[var(--sol-text)]'
@@ -33,7 +30,6 @@ export function PaneSwitch({
               ...(active ? { boxShadow: 'var(--elevation-1)' } : {}),
             }}
           >
-            {option.icon}
             <span className="truncate">{option.label}</span>
           </button>
         )

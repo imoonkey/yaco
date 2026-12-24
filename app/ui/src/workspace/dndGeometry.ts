@@ -4,7 +4,7 @@
 //
 // Two halves:
 //   - GEOMETRY: tabInsertIndex / sidebarInsertIndex (insertion index along a strip),
-//     bodyDropZone (which third-band of a group body), edgeZone (a far-edge strip).
+//     bodyDropZone (which third-band of a group body).
 //   - LEGALITY: legalZones(payload, target) encodes the region constraint matrix —
 //     the visual gate that decides which zones may render. The normalize funnel in
 //     panelLayoutModel is the second, authoritative gate; this is the first.
@@ -98,18 +98,6 @@ export function bodyDropZone(rect: Rect, point: Point): BodyZone {
 
 /** Width (px) of the far-edge strip that reveals/extends a sidebar. */
 export const EDGE_BAND_PX = 24
-
-/** Which far edge of the root `point` is within `EDGE_BAND_PX` of, or `null` when it
- *  is in neither strip (or vertically outside the root). The left strip wins a tie in
- *  a pathologically narrow root. */
-export function edgeZone(rootRect: Rect, point: Point): EdgeSide | null {
-  if (point.y < rootRect.y || point.y > rootRect.y + rootRect.height) return null
-  const fromLeft = point.x - rootRect.x
-  const fromRight = rootRect.x + rootRect.width - point.x
-  if (fromLeft >= 0 && fromLeft <= EDGE_BAND_PX) return 'left'
-  if (fromRight >= 0 && fromRight <= EDGE_BAND_PX) return 'right'
-  return null
-}
 
 // --- Legality matrix --------------------------------------------------------
 

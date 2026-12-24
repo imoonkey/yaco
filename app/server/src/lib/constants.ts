@@ -1,12 +1,16 @@
-import { execSync } from 'child_process'
 import { statSync } from 'fs'
 import { homedir } from 'os'
-import { join } from 'path'
+import { delimiter, isAbsolute, join } from 'path'
 import { sessionsDir } from 'yaco-cli/core/paths'
 import { DEFAULT_TASK_LOCK_TIMEOUT_MS } from 'yaco-cli/core/task'
 
 function userHome(): string {
   return process.env.HOME || homedir()
+}
+
+/** `path` with a leading `~` as the home directory. */
+export function expandHome(path: string): string {
+  return path.replace(/^~(?=\/|$)/, () => homedir())
 }
 
 function isExecutableFile(path: string): boolean {
@@ -18,25 +22,18 @@ function isExecutableFile(path: string): boolean {
   }
 }
 
-function installedYacoPath(): string | null {
-  const binDir = process.env.YACO_BIN_DIR || join(userHome(), '.local', 'bin')
-  const candidate = join(binDir, 'yaco')
-  return isExecutableFile(candidate) ? candidate : null
-}
-
-/** Resolved path to the yaco binary (startup-time resolution).
- *  YACO_PATH env var wins (test/escape hatch); otherwise prefer the installed
- *  compiled binary. npm prepends workspace node_modules/.bin to PATH for dev
- *  scripts, and that shim needs bun, which launchd services do not expose. */
+/** Resolved path to the yaco binary (startup-time resolution): the YACO_PATH env
+ *  var, then the yaco that a shell runs, then the default directory of
+ *  tools/install.sh, which the PATH of a service does not always have. npm puts the
+ *  node_modules/.bin of each workspace on PATH; the yaco there is a checkout. */
 export const YACO_PATH = (() => {
   if (process.env.YACO_PATH) return process.env.YACO_PATH
-  const installed = installedYacoPath()
-  if (installed) return installed
-  try {
-    return execSync('which yaco', { encoding: 'utf-8' }).trim() || 'yaco'
-  } catch {
-    return 'yaco'
-  }
+  const dirs = [
+    process.env.YACO_BIN_DIR ?? '',
+    ...(process.env.PATH ?? '').split(delimiter).filter((dir) => !dir.endsWith(join('node_modules', '.bin'))),
+    join(userHome(), '.local', 'bin'),
+  ]
+  return dirs.filter(isAbsolute).map((dir) => join(dir, 'yaco')).find(isExecutableFile) ?? 'yaco'
 })()
 
 /** Global yaco agent session state directory.
@@ -60,6 +57,10 @@ export const RAW_FILE_SIZE_LIMIT = 20_000_000
 /** Timeout for `yaco agent kill/rename/capture/messages` commands (ms) */
 export const YACO_AGENT_COMMAND_TIMEOUT_MS = 5_000
 
+/** Timeout for `yaco agent account save|use` (ms): they wait up to 20 s for a quota
+ *  read that has the profile. */
+export const YACO_ACCOUNT_CHANGE_TIMEOUT_MS = 30_000
+
 /** Timeout for `yaco agent send` (ms). It pastes line by line, with two tmux
  *  calls for each, and a kill in between leaves half a message in the input. */
 export const YACO_AGENT_SEND_TIMEOUT_MS = 30_000
@@ -74,13 +75,9 @@ export const UPLOAD_MAX_PER_MESSAGE = 5
 export const UPLOAD_TTL_MS = 24 * 60 * 60_000
 export const UPLOAD_SWEEP_INTERVAL_MS = 60 * 60_000
 
-/** Usage probes may legitimately consume the providers' 15–20s timeouts, and
- *  a saved account's probe first lets `claude auth status` refresh its token
- *  (the CLI bounds a refresh at 90s). */
-export const YACO_AGENT_USAGE_TIMEOUT_MS = 120_000
-
-/** Timeout for `yaco agent start` command (ms) */
-export const YACO_AGENT_START_TIMEOUT_MS = 15_000
+/** The longest read is that of a saved Claude account: 20 s for its lock, 90 s for the
+ *  token refresh and 15 s for the quota. */
+export const YACO_AGENT_USAGE_TIMEOUT_MS = 135_000
 
 /** Timeout for `yaco agent status --json` backfill (ms) */
 export const YACO_AGENT_STATUS_TIMEOUT_MS = 10_000
@@ -88,7 +85,7 @@ export const YACO_AGENT_STATUS_TIMEOUT_MS = 10_000
 /** Timeout for `yaco task <subcommand>` commands (ms).
  *  Must strictly EXCEED the CLI's task-lock timeout so that, under
  *  contention, the CLI emits its structured LOCK envelope before this
- *  server-side execFile kills the child — otherwise we'd swallow LOCK
+ *  server-side timer kills the child — otherwise we'd swallow LOCK
  *  into a generic 500. +5_000ms headroom covers fork/parse overhead. */
 export const YACO_TASK_COMMAND_TIMEOUT_MS = DEFAULT_TASK_LOCK_TIMEOUT_MS + 5_000
 
@@ -101,9 +98,6 @@ export const SSE_HEARTBEAT_MS = 30_000
 /** Sentinel value for sessions that haven't received a first prompt */
 export const PENDING_SESSION_ID = 'pending:awaiting-first-prompt'
 
-/** node-pty scrollback buffer cap (bytes) */
-export const PTY_MAX_BUFFER_SIZE = 200_000
-
 /** Voice upload size limit (20 MB) */
 export const VOICE_MAX_UPLOAD_BYTES = 20_000_000
 
@@ -111,11 +105,6 @@ export const VOICE_MAX_UPLOAD_BYTES = 20_000_000
  *  Caps formatter input before any model call; ~8k chars stays within the
  *  formatter's 2048-token output budget. */
 export const VOICE_MAX_TRANSCRIPT_CHARS = 8_000
-
-/** Max filePath length (chars) accepted by POST /api/voice/format.
- *  Bounds the only caller-controlled value embedded in the formatter prompt;
- *  real repo-relative paths are far shorter. */
-export const VOICE_MAX_FILEPATH_CHARS = 256
 
 /** Max text (chars) accepted by POST /api/voice/speak, and the cap re-applied to
  *  the spoken paraphrase before synthesis. Must exceed the carried notice

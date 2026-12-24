@@ -49,6 +49,16 @@ describe('wechat state', () => {
     expect(persisted.wxid_a.sessions[0].project).toBe('p')
   })
 
+  it('writes again after a write that failed', async () => {
+    const { wechatStore } = await import('../wechat/state')
+    await mkdir(stateFile)
+    await expect(wechatStore.addSession('wxid_a', bind('s1'))).rejects.toThrow('EISDIR')
+    await rm(stateFile, { recursive: true })
+    await wechatStore.addSession('wxid_a', bind('s2'))
+    const persisted = JSON.parse(await readFile(stateFile, 'utf-8'))
+    expect(persisted.wxid_a.sessions.map((s: { session: string }) => s.session)).toEqual(['s1', 's2'])
+  })
+
   it('reads existing state file on first access', async () => {
     await writeFile(stateFile, JSON.stringify({
       wxid_existing: {
@@ -137,6 +147,17 @@ describe('wechat auth', () => {
     const { authorize } = await import('../wechat/auth')
     expect(await authorize('wxid_persist')).toBe('allow')
     expect(await authorize('wxid_other')).toBe('deny')
+  })
+
+  it('binds again after a write that failed, so the binding is on disk', async () => {
+    const authFile = join(homeDir.value, '.yaco', 'channels', 'wechat', 'auth.json')
+    const { authorize } = await import('../wechat/auth')
+    // A folder in the place of the file: the read and the write both fail.
+    await mkdir(authFile)
+    await expect(authorize('wxid_owner')).rejects.toThrow('EISDIR')
+    await rm(authFile, { recursive: true })
+    expect(await authorize('wxid_owner')).toBe('allow')
+    expect(JSON.parse(await readFile(authFile, 'utf-8')).boundConversationId).toBe('wxid_owner')
   })
 
   it('whitelist mode allows listed and denies unlisted, ignores TOFU', async () => {

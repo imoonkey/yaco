@@ -297,7 +297,7 @@ test.describe('USER-QA: editor group split (button + right-click) → seeded adj
 
     // Drag the second tab before the first → the strip order swaps. The strip uses
     // HTML5 drag-and-drop (the tab's onDragStart sets the dragged id, onDrop fires
-    // REORDER_GROUP_TAB), so dispatch the native drag events with a shared
+    // MOVE_TAB), so dispatch the native drag events with a shared
     // DataTransfer — a mouse-only drag never fires dragstart/drop.
     const dt = await page.evaluateHandle(() => new DataTransfer())
     await tabInGroup(page, 'group:1', fileB).dispatchEvent('dragstart', { dataTransfer: dt })

@@ -29,12 +29,12 @@ import {
   type PanelId, type SplitSide, type PanePlacement, type GroupPlacement,
 } from './context'
 import {
-  HANDLE_PX, FRAMED_BODY_CLASS, minBasisPx, canonicalizeSplit, planSplitChildren,
+  FRAMED_BODY_CLASS, canonicalizeSplit, planSplitChildren,
   collectFramedLeaves,
 } from './desktopTreeSizing'
 import {
   editorInstancesInOrder, terminalInstancesInOrder, regionsOf, centerOf, firstCenterGroupId,
-  firstGroupId, tabsInGroup, sidebarVisibility,
+  firstGroupId, tabsInGroup, sidebarVisibility, minForChild, SPLIT_HANDLE_PX,
 } from './panelLayoutModel'
 import { useDrag, isPaneDrag, type DragPayload } from './WorkspaceDragContext'
 import { legalZones, sidebarInsertIndex, EDGE_BAND_PX, type Region, type EdgeSide } from './dndGeometry'
@@ -279,12 +279,12 @@ function SplitView({ node, sizing, resizeSplitChild, markerFor, mainGroupId, lan
     const el = containerRef.current
     if (!el) return Infinity
     const total = axis === 'row' ? el.clientWidth : el.clientHeight
-    const handlePx = Math.max(0, items.length - 1) * HANDLE_PX
+    const handlePx = Math.max(0, items.length - 1) * SPLIT_HANDLE_PX
     let othersMin = 0
     for (const it of items) {
-      if (it.child.node.id !== child.node.id) othersMin += minBasisPx(it.child.node, axis)
+      if (it.child.node.id !== child.node.id) othersMin += minForChild(it.child.node, axis)
     }
-    return Math.max(minBasisPx(child.node, axis), total - othersMin - handlePx)
+    return Math.max(minForChild(child.node, axis), total - othersMin - handlePx)
   }, [items])
   const containerBasis = useCallback(() => {
     const el = containerRef.current

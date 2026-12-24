@@ -269,6 +269,10 @@ export async function waitForSSERefresh(page: Page, timeoutMs = 8000): Promise<v
 // --- Geometry / DOM probes against the current renderer ---
 
 export const sidebar = (page: Page) => page.locator('[role="navigation"][aria-label="Sidebar"]')
+
+/** The name of a file in the explorer. Changes shows the same names, and can have them first. */
+export const explorerRow = (page: Page, name: string) =>
+  sidebar(page).locator('[role="treeitem"]').getByText(name, { exact: true })
 export const activityPanel = (page: Page) => page.locator('[role="complementary"][aria-label="Activity panel"]')
 /** The Projects-section body wrapper (carries the persisted projectSize height). */
 export const projectsSectionBody = (page: Page) =>
@@ -317,7 +321,7 @@ export const groupBody = (scope: Page | ReturnType<Page['locator']>, kind: 'edit
 export async function openPinnedFile(page: Page, query: string): Promise<void> {
   await openFileViaSearch(page, query)
   const base = query.split('/').pop() as string
-  const row = sidebar(page).getByText(base, { exact: true }).first()
+  const row = explorerRow(page, base)
   await expect(row).toBeVisible({ timeout: 10_000 })
   await row.dblclick()
 }

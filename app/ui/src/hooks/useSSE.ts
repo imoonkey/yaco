@@ -5,27 +5,51 @@ type SSEListener = (event: MessageEvent) => void
 let source: EventSource | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let backoffMs = 1000
-const MAX_BACKOFF_MS = 30000
+const MAX_BACKOFF_MS = 4000
+/** A stream that is silent for this long is dead, also without an error, as when the
+ *  machine of the server sleeps. The server sends a heartbeat each 30 s. */
+const OPEN_LIMIT_MS = 10_000
+const SILENT_LIMIT_MS = 70_000
+let watchdog: ReturnType<typeof setTimeout> | undefined
 
 const listeners = new Map<string, Set<SSEListener>>()
-const refreshCallbacks = new Map<string, Set<() => void>>()
+/** What a refresh signal is about: one worktree of a project, or all of the project when
+ *  there is no `worktree`. */
+interface SignalScope { project: string; worktree?: string }
+/** What a hook shows. `worktree` null is the primary checkout; without it, the hook reads
+ *  the signals of all worktrees of the project. */
+export interface RefreshScope { project: string | null; worktree?: string | null }
+
+/** `scopes` is undefined for a signal to all. */
+type RefreshCallback = (scopes?: SignalScope[]) => void
+const refreshCallbacks = new Map<string, Set<RefreshCallback>>()
+/** One for each different signal. */
 const refreshTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
-function fireChannel(channel: string): void {
-  const cbs = refreshCallbacks.get(channel)
-  if (cbs) for (const cb of cbs) cb()
+/** A change in the primary also concerns its worktrees: they share its git data, and can
+ *  link to its files. */
+function concerns(shown: RefreshScope, signal: SignalScope): boolean {
+  if (signal.project !== shown.project) return false
+  return signal.worktree === undefined || shown.worktree === undefined || signal.worktree === shown.worktree
 }
 
-function debouncedFireChannel(channel: string): void {
-  const existing = refreshTimers.get(channel)
+function fireChannel(channel: string, scopes?: SignalScope[]): void {
+  const cbs = refreshCallbacks.get(channel)
+  if (cbs) for (const cb of cbs) cb(scopes)
+}
+
+function debouncedFireChannel(channel: string, scopes?: SignalScope[]): void {
+  const key = JSON.stringify([channel, scopes])
+  const existing = refreshTimers.get(key)
   if (existing) clearTimeout(existing)
-  refreshTimers.set(channel, setTimeout(() => {
-    refreshTimers.delete(channel)
-    fireChannel(channel)
+  refreshTimers.set(key, setTimeout(() => {
+    refreshTimers.delete(key)
+    fireChannel(channel, scopes)
   }, 150))
 }
 
 function closeSource() {
+  clearTimeout(watchdog)
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
   for (const timer of refreshTimers.values()) clearTimeout(timer)
   refreshTimers.clear()
@@ -48,10 +72,24 @@ function getSource(): EventSource {
   // Close old source explicitly before creating a new one
   closeSource()
 
-  const es = new EventSource('/api/notifications/stream')
+  const es = new EventSource('/api/notifications/stream?scoped=1')
   source = es
 
+  const fail = () => {
+    // Only act if this is still the active source
+    if (source !== es) return
+    closeSource()
+    scheduleReconnect()
+  }
+  const watch = (limitMs: number) => {
+    clearTimeout(watchdog)
+    watchdog = setTimeout(fail, limitMs)
+  }
+  watch(OPEN_LIMIT_MS)
+  es.addEventListener('heartbeat', () => watch(SILENT_LIMIT_MS))
+
   es.addEventListener('open', () => {
+    watch(SILENT_LIMIT_MS)
     // Successful connection — reset backoff
     backoffMs = 1000
     // Fire all refresh callbacks (state may have changed while disconnected)
@@ -64,6 +102,10 @@ function getSource(): EventSource {
   es.addEventListener('refresh', (e) => {
     const channel = (e as MessageEvent).data
     debouncedFireChannel(channel)
+  })
+  es.addEventListener('refresh:scoped', (e) => {
+    const { channel, scopes } = JSON.parse((e as MessageEvent).data) as { channel: string; scopes: SignalScope[] }
+    debouncedFireChannel(channel, scopes)
   })
 
   // These go to their listeners at once, with no debounce and also in a hidden
@@ -78,29 +120,25 @@ function getSource(): EventSource {
   // Disable EventSource auto-reconnect: close on error, reconnect manually with backoff.
   // This prevents the built-in reconnect from re-firing 'open' handlers on an
   // existing EventSource, which would cause duplicate refresh storms.
-  es.onerror = () => {
-    // Only act if this is still the active source
-    if (source !== es) return
-    closeSource()
-    scheduleReconnect()
-  }
+  es.onerror = fail
 
   return es
 }
 
-// Force SSE reconnect on wake from sleep/screen lock.
-// Zombie EventSource (readyState not CLOSED but no data) is killed and replaced.
-// The 'open' handler on the new source fires all refresh callbacks automatically.
-// Guarded so importing this module is safe in non-DOM environments (node-env unit
-// tests pull it in transitively through the panel registry).
+/** Replace the stream, also one that looks open or waits for its next try. The `open` of
+ *  the new one fires all refresh callbacks. */
+function reconnectNow(): void {
+  if (!(source || reconnectTimer)) return
+  closeSource()
+  getSource()
+}
+
+// After sleep, a screen lock or a change of the network, a stream can be dead with no
+// error. Guarded so that importing this module is safe in node-env unit tests, which
+// pull it in through the panel registry.
 if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => {
-    // A stream that waits for its next try after an error reconnects now, too.
-    if (!document.hidden && (source || reconnectTimer)) {
-      closeSource()
-      getSource()
-    }
-  })
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) reconnectNow() })
+  window.addEventListener('online', reconnectNow)
 }
 
 /** Listen for a specific SSE event type */
@@ -113,16 +151,20 @@ export function addSSEListener(event: string, fn: SSEListener): () => void {
 }
 
 /** Register a callback to fire when a refresh signal arrives for a channel.
+ *  With `scope`, a signal that names only other projects or worktrees is skipped.
  *  Uses a stable wrapper so the effect only runs once per channel, even if
  *  the callback identity changes between renders. */
-export function useSSERefresh(channel: string, callback: () => void): void {
-  const callbackRef = useRef(callback)
-  useEffect(() => { callbackRef.current = callback })
+export function useSSERefresh(channel: string, callback: () => void, scope?: RefreshScope): void {
+  const latest = useRef({ callback, scope })
+  useEffect(() => { latest.current = { callback, scope } })
 
   useEffect(() => {
     if (!channel) return
     getSource()
-    const wrapper = () => callbackRef.current()
+    const wrapper: RefreshCallback = (scopes) => {
+      const { callback, scope } = latest.current
+      if (!scope || !scopes || scopes.some(signal => concerns(scope, signal))) callback()
+    }
     let set = refreshCallbacks.get(channel)
     if (!set) { set = new Set(); refreshCallbacks.set(channel, set) }
     set.add(wrapper)

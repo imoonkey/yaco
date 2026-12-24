@@ -15,6 +15,7 @@ import {
   ensureYacoHome, normalizePath, projectsRegistryPath, readProjects, type Project, type ProjectRecord,
 } from "../paths/project-registry.ts";
 import { replaceFile } from "../replace-file.ts";
+import { canonicalPath } from "./match.ts";
 import { withLockSync } from "../task/lock.ts";
 
 const LOCK_TIMEOUT_MS = 5000;
@@ -56,19 +57,6 @@ function writeProjects(file: string, projects: Project[]): void {
   replaceFile(file, JSON.stringify(onDisk, null, 2));
 }
 
-/** Canonical absolute path for duplicate comparison: collapses `.`/`..`
- *  and trailing slashes via resolve(), then resolves symlinks via realpath
- *  when the path exists on disk (falling back to the lexical form). Two
- *  inputs that name the same directory compare equal. */
-function canonicalPath(p: string): string {
-  const abs = resolve(p);
-  try {
-    return realpathSync(abs);
-  } catch {
-    return normalizePath(abs);
-  }
-}
-
 /** URL-safe project name: letters, digits, dot, underscore, dash. The bare
  *  `.` and `..` segments are rejected — they are not safe path segments. */
 const PROJECT_NAME_RE = /^[A-Za-z0-9._-]+$/;
@@ -82,16 +70,6 @@ function isUrlSafeName(name: string): boolean {
  *  (equivalent absolute paths compare equal). Throws CliError
  *  (INVALID/CONFLICT) on any failure. Returns the added project. */
 export function addProject(input: { name: string; path: string }): Project {
-  // Validate the original string (no trimming): the URL-safe charset already
-  // excludes whitespace, so a leading/trailing space must be rejected, not
-  // silently stripped into a different stored name.
-  const name = typeof input.name === "string" ? input.name : "";
-  if (!isUrlSafeName(name)) {
-    throw new CliError(
-      ErrCode.INVALID,
-      `invalid project name: ${String(input.name)}. Use URL-safe characters [A-Za-z0-9._-] (not '.' or '..').`,
-    );
-  }
   const rawPath = typeof input.path === "string" ? input.path : "";
   if (!isAbsolute(rawPath)) {
     throw new CliError(ErrCode.INVALID, `path must be absolute: ${String(input.path)}`);
@@ -104,6 +82,16 @@ export function addProject(input: { name: string; path: string }): Project {
   // A project's `.yaco/` at $HOME would sit on top of the runtime home.
   if (path === canonicalPath(homedir())) {
     throw new CliError(ErrCode.INVALID, `path must not be the home directory: ${path}`);
+  }
+  // Validate the original string (no trimming): the URL-safe charset already
+  // excludes whitespace, so a leading/trailing space must be rejected, not
+  // silently stripped into a different stored name.
+  const name = typeof input.name === "string" ? input.name : "";
+  if (!isUrlSafeName(name)) {
+    throw new CliError(
+      ErrCode.INVALID,
+      `invalid project name: ${String(input.name)}. Use URL-safe characters [A-Za-z0-9._-] (not '.' or '..').`,
+    );
   }
 
   const project: Project = { name, path };

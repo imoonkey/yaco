@@ -36,17 +36,8 @@ function layoutFor(raw: RawTaskMap, worksets: Set<Workset>, containerWidth = 120
   const { model } = buildTaskGraphModel(raw)
   const visibleTasks = new Map([...model.tasks].filter(([, t]) => worksets.has(t.workset)))
   return computeDisplayLayout(
-    {
-      tasks: visibleTasks,
-      childIdsByTask: model.childIdsByTask,
-      rootIds: model.rootIds,
-      subtreeIdsByTask: model.subtreeIdsByTask,
-      dependenciesByTask: model.dependenciesByTask,
-    },
+    { ...model, tasks: visibleTasks },
     { collapsedTaskIds: new Set(), filters: ALL_STATES },
-    model.aggregateStateByTask,
-    model.leafProgressByTask,
-    model.cycleEdgeIds,
     containerWidth,
   )
 }
@@ -61,17 +52,8 @@ function ganttLayoutFor(raw: RawTaskMap, worksets: Set<Workset>, filters: Set<Ta
   const { model } = buildTaskGraphModel(raw)
   const visibleTasks = new Map([...model.tasks].filter(([, t]) => worksets.has(t.workset)))
   return computeGanttLayout(
-    {
-      tasks: visibleTasks,
-      childIdsByTask: model.childIdsByTask,
-      rootIds: model.rootIds,
-      subtreeIdsByTask: model.subtreeIdsByTask,
-      dependenciesByTask: model.dependenciesByTask,
-    },
+    { ...model, tasks: visibleTasks },
     { collapsedTaskIds: new Set(), filters },
-    model.aggregateStateByTask,
-    model.leafProgressByTask,
-    model.cycleEdgeIds,
   )
 }
 
@@ -469,7 +451,7 @@ describe('gantt layout — effective-cycle bars', () => {
 })
 
 describe('gantt layout — extends GraphLayout', () => {
-  it('carries nodes/groups/edges/visibleOrder/visibleChildrenByTask/bounds/hasCycles', () => {
+  it('carries nodes/groups/edges/visibleOrder/visibleChildrenByTask/bounds', () => {
     const raw: RawTaskMap = {
       P: entry({ title: 'P' }),
       C1: entry({ title: 'C1', parent: 'P' }),
@@ -482,7 +464,6 @@ describe('gantt layout — extends GraphLayout', () => {
     expect(layout.visibleOrder).toContain('P')
     expect(layout.visibleChildrenByTask.get('P')).toEqual(expect.arrayContaining(['C1', 'C2']))
     expect(layout.groups.some(g => g.id === 'P')).toBe(true)
-    expect(typeof layout.hasCycles).toBe('boolean')
 
     // Gantt-specific additions.
     expect(layout.bars instanceof Map).toBe(true)

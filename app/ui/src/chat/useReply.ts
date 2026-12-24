@@ -1,14 +1,13 @@
 // Sends the answer to one prompt of an agent, and holds what became of it.
 import { useEffect, useState } from 'react'
 import { answerPrompt } from '../hooks/useApi'
-import { ApiError } from '../lib/apiError'
+import { ApiError, errorText } from '../lib/apiError'
 import type { ChatPrompt, PromptReply } from '../types'
 import { updateChatSession } from './sessionStore'
 
 /** A double tap on one card must not answer the next one. */
 const ARM_MS = 600
 
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 export interface ReplyTarget {
   handle: string

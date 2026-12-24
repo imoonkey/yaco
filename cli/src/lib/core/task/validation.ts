@@ -1,8 +1,6 @@
 /** Type/shape validation for an incoming `set` payload.
  *
- *  Mirrors update-tasks.py's validate_types — the error messages are kept
- *  close so users porting workflows recognise the same diagnostics. Each
- *  check throws CliError(INVALID, ...) on first failure; the caller is
+ *  Each check throws CliError(INVALID, ...) on first failure; the caller is
  *  responsible for wrapping the validate call before mutating disk state.
  *
  *  Anything not listed (free-form `note`, `design`, `verification`, ...)
@@ -19,18 +17,6 @@ import {
   WORKSETS,
 } from "./model.ts";
 
-type Json =
-  | string
-  | number
-  | boolean
-  | null
-  | { [k: string]: Json }
-  | Json[];
-
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 function isStringList(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((x) => typeof x === "string");
 }
@@ -39,8 +25,7 @@ function invalid(msg: string): never {
   throw new CliError(ErrCode.INVALID, msg);
 }
 
-/** Validate the shape of an incoming `set` payload. Errors mirror the
- *  Python diagnostics so existing skills keep their muscle memory. */
+/** Validate the shape of an incoming `set` payload. */
 export function validateTypes(data: Record<string, unknown>): void {
   if ("parent" in data) {
     const v = data["parent"];
@@ -66,30 +51,11 @@ export function validateTypes(data: Record<string, unknown>): void {
     }
   }
 
-  if (data["acceptCriteria"] !== undefined && data["acceptCriteria"] !== null) {
-    const ac = data["acceptCriteria"];
-    if (typeof ac === "string") {
-      // ok
-    } else if (Array.isArray(ac)) {
-      if (!ac.every((x) => typeof x === "string")) {
-        invalid("acceptCriteria list items must be strings");
-      }
-    } else {
-      invalid("acceptCriteria must be str or list[str]");
-    }
-  }
-
-  if (data["resources"] !== undefined && data["resources"] !== null) {
-    const res = data["resources"];
-    if (typeof res === "string") {
-      // ok
-    } else if (Array.isArray(res)) {
-      if (!res.every((x) => typeof x === "string")) {
-        invalid("resources list items must be strings");
-      }
-    } else {
-      invalid("resources must be str or list[str]");
-    }
+  for (const key of ["acceptCriteria", "resources"]) {
+    const value = data[key];
+    if (value === undefined || value === null || typeof value === "string") continue;
+    if (!Array.isArray(value)) invalid(`${key} must be str or list[str]`);
+    if (!isStringList(value)) invalid(`${key} list items must be strings`);
   }
 
   if ("priority" in data) {
@@ -161,6 +127,3 @@ export function isAcceptCriteriaBlank(ac: unknown): boolean {
   }
   return true;
 }
-
-export { isObject };
-export type { Json };

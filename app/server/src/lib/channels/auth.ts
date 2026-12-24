@@ -14,9 +14,6 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
   const scopeDir = channelScopeDir(scope)
   const authFile = join(scopeDir, 'auth.json')
 
-  async function ensureDir(): Promise<void> {
-    if (!existsSync(scopeDir)) await mkdir(scopeDir, { recursive: true })
-  }
   const whitelist = (process.env[whitelistEnvKey] ?? '')
     .split(',')
     .map(s => s.trim())
@@ -24,7 +21,6 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
 
   let tofuBound: string | null = null
   let loadedOnce: Promise<void> | null = null
-  let writeChain: Promise<void> = Promise.resolve()
 
   async function loadTofuOnce(): Promise<void> {
     if (loadedOnce) return loadedOnce
@@ -41,14 +37,10 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
     return loadedOnce
   }
 
-  function persistTofu(): Promise<void> {
-    writeChain = writeChain.then(async () => {
-      if (!tofuBound) return
-      await ensureDir()
-      const payload: AuthFile = { boundConversationId: tofuBound, boundAt: new Date().toISOString() }
-      await writeFile(authFile, JSON.stringify(payload, null, 2), 'utf-8')
-    })
-    return writeChain
+  async function persistTofu(conversationId: string): Promise<void> {
+    await mkdir(scopeDir, { recursive: true })
+    const payload: AuthFile = { boundConversationId: conversationId, boundAt: new Date().toISOString() }
+    await writeFile(authFile, JSON.stringify(payload, null, 2), 'utf-8')
   }
 
   return {
@@ -68,7 +60,12 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
         // Synchronous assignment beats the await — concurrent first-message
         // calls can't both pass the check.
         tofuBound = conversationId
-        await persistTofu()
+        try {
+          await persistTofu(conversationId)
+        } catch (e) {
+          tofuBound = null // Only a binding on disk is a binding: the next message tries again.
+          throw e
+        }
         console.log(`[${scope}-auth] TOFU-bound to conversationId ${conversationId}`)
         return 'allow'
       }
@@ -84,5 +81,3 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
     },
   }
 }
-
-export type AuthStore = ReturnType<typeof createAuthStore>

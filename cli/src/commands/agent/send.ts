@@ -1,11 +1,11 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { isSlashCommand, markAgentMessage } from "../../lib/core/agent/agent-message.ts";
-import { assertInputOpen, inputTarget, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
+import { assertInputOpen, inputTarget, takesText, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box.ts";
 import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { readState, updateState } from "../../lib/core/agent/session-state.ts";
-import { validateName, setStatus, type SessionState, type SessionStatus } from "../../lib/core/agent/model.ts";
+import { validateName, setStatus, type SessionState } from "../../lib/core/agent/model.ts";
 import { callingAgent, type CallingAgent } from "../../lib/core/agent/whoami.ts";
 
 export interface SendOptions {
@@ -26,8 +26,7 @@ const sender = (): CallingAgent | null =>
 const isParent = (caller: CallingAgent, child: SessionState): boolean =>
   caller !== "unknown" && caller.handle === child.parentSession && caller.createdAt === child.parentCreatedAt;
 
-const isReady = (status: SessionStatus) => status === "idle" || status === "processing";
-const isNotBlocked = (status: SessionStatus) => status !== "blocked";
+const isReady = ({ status }: SessionState) => status === "idle" || status === "processing";
 
 export async function sendExclusive(name: string, message: string, opts: SendOptions = {}): Promise<void> {
   validateName(name);
@@ -43,15 +42,16 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
     throw new Error(`Session "${name}" not found`);
   }
 
-  // Only a plain send to a `blocked` session goes to a dialog: that is its purpose.
+  // Only a plain send to a `blocked` session goes to a dialog: that is its purpose. An
+  // unknown startup screen gets nothing.
   const now = readState(name);
   const mustBeReady = ifReady || images.length > 0;
-  const answers = !mustBeReady && now?.status === "blocked" && now.createdAt === target.createdAt;
+  const answers = !mustBeReady && now !== null && !takesText(now) && now.createdAt === target.createdAt;
   // The dialog of another agent waits for its user, or for the agent that started it.
   if (answers && from !== null && !isParent(from, now)) {
     throw new CliError(ErrCode.CONFLICT, "the session waits for an answer, and only its user or its parent can give one");
   }
-  const accepts = mustBeReady ? isReady : isNotBlocked;
+  const accepts = mustBeReady ? isReady : takesText;
   const before = answers ? now : assertInputOpen(target, { accepts, empty: true });
 
   const marked = from === null || answers || isSlashCommand(message) ? message : markAgentMessage({ from: from === "unknown" ? "unknown-agent" : from.handle, text: message });

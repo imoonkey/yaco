@@ -11,13 +11,13 @@
  *  assertion here a statement about this machine.
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { requireProviderExecutable, start } from "../../../../src/commands/agent/start.ts";
 import { runStart } from "../../../../src/commands/agent/index.ts";
+import { createSession } from "../../../../src/lib/core/agent/tmux.ts";
 import { getProvider } from "../../../../src/lib/core/agent/providers/index.ts";
 import { which } from "../../../../src/lib/core/which.ts";
 import { CliError, ErrCode } from "../../../../src/lib/core/errors.ts";
@@ -32,13 +32,10 @@ function makeShim(path: string): void {
   writeFileSync(path, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
 }
 
-/** A `$PATH` carrying only `which` (the probe spawns it) plus whatever names
- *  the caller asks for. No provider, and no tmux, unless named. */
+/** A `$PATH` carrying only the names the caller asks for. No provider, no tmux and
+ *  no `which`, unless named. */
 function pathWith(...commands: string[]): string {
   const bin = mkdtempSync(join(sandbox, "bin-"));
-  const whichPath = spawnSync("which", ["which"], { encoding: "utf-8" }).stdout.trim();
-  expect(whichPath.length).toBeGreaterThan(0);
-  symlinkSync(whichPath, join(bin, "which"));
   for (const c of commands) makeShim(join(bin, c));
   return bin;
 }
@@ -63,6 +60,13 @@ describe("which", () => {
     const bin = pathWith("claude");
     process.env["PATH"] = bin;
     expect(which("claude")).toBe(join(bin, "claude"));
+  });
+
+  it("passes over a file that this user cannot execute", () => {
+    const [locked, good] = [pathWith("claude"), pathWith("claude")];
+    chmodSync(join(locked, "claude"), 0o611);
+    process.env["PATH"] = `${locked}:${good}`;
+    expect(which("claude")).toBe(join(good, "claude"));
   });
 
   it("answers null for a name $PATH does not carry", () => {
@@ -106,6 +110,15 @@ describe("runStart — the executable is checked before every preflight", () => 
       runStart(["codex", "--resume", "some-id", "--wait"], { json: false }),
     ).rejects.toThrowError(/^codex not found on \$PATH/);
     expect(readdirSync(sessionsDir)).toEqual([]);
+  });
+});
+
+describe("createSession", () => {
+  it("names tmux when it is not on $PATH", () => {
+    process.env["PATH"] = pathWith("claude");
+    expect(() => createSession("a", "true", sandbox)).toThrowError(expect.objectContaining({
+      code: ErrCode.ENV, message: expect.stringMatching(/^tmux not found on \$PATH/),
+    }));
   });
 });
 

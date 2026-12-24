@@ -38,7 +38,7 @@ Hono-based Node.js backend serving HTTP API, terminal and voice WebSockets, SSE 
 5. After the HTTP server is listening, start runtime services:
    - `ensureYacoHome()` — create `${YACO_HOME:-~/.yaco}/` if missing
    - `loadProjects()` — read project registry
-   - `startSessionReconciler()` — session health/drift GC + safety pass; polls at 60s normally and ~8s while any agent is `processing`, so interrupt reconciliation converges quickly only during active turns
+   - `startSessionReconciler()` — session health/drift GC + safety pass; polls at 60s normally and ~8s while any agent is `processing`, `starting` or at a startup screen, so interrupt reconciliation and a [stopped start](../../cli/lifecycle.md#unknown-startup-screens) converge quickly only then
    - `startProjectWatchers()` — global session/project watchers (which wake the attention engine on session/task writes), then recursive project watchers
    - `startAttentionEngine()` — Facet B: boot reconciliation (id-scan `events.jsonl` for open ACT conditions) + change-driven edge detection + the 60s safety tick. Started **after** the watchers so their notify hooks reach a live engine
 6. Attach separate no-server WebSocket handlers for terminal connections and the exact `/ws/voice/codex` bridge
@@ -53,13 +53,13 @@ Flow:
 1. Validate origin against allowlist
 2. Validate session name against `[a-zA-Z0-9_.-]+`
 3. Parse `cols`, `rows`, and validated attach-time terminal palette params (`fg`, `bg`, `cursor`)
-4. Call `attachSession(name, cols, rows)` to get a PTY handle. `attachSession` calls `assertCanSpawn()` from `pty-capacity.ts` and spawns a new `tmux attach-session` client for shell and agent sessions alike
+4. Call `attachSession(name, cols, rows)` to get a PTY handle. `attachSession` calls `assertCanSpawn()` from `pty-capacity.ts` and spawns a new `tmux attach-session` client for shell and agent sessions alike. The socket is paused until the handlers of steps 9–12 are there, so input that arrives during the attach is not lost
 5. Each socket owns one `TerminalConnection` record; `cleanupConnection()` is the single path that disposes subs, calls `releaseSession()`, and removes the record — `proc.onExit`, `ws.on('close')`, `ws.on('error')`, and shutdown all route through it
 6. Subscribe to PTY output on the microtask that resumes the `await attachSession(...)`. That still precedes every PTY I/O turn, so tmux's attach repaint (~30ms after the spawn) and its capability queries land on this subscription. `attachSession` guarantees the gap by awaiting nothing between `pty.spawn()` and its return; there is no startup buffer, and no scrollback either — shell and agent scrollback is tmux-managed. -> See: [libs.md#terminalts](./libs.md#terminalts)
 7. For Codex sessions, build a server-side OSC color responder from the trusted agent state file (`provider === 'codex'`) and attach-time palette
 8. Pipe PTY output through the OSC responder before WebSocket; Codex OSC 10/11/12 pure color queries are consumed and answered directly with `proc.write()`, while normal output continues to the browser
 9. Pipe WebSocket `{ type: 'input', data }` keystrokes to PTY
-10. Handle resize messages (`{ type: 'resize', cols, rows }`)
+10. Handle resize messages (`{ type: 'resize', cols, rows }`) and theme changes (`{ type: 'terminal-theme', foreground, background, cursor }`): the responder uses the new palette, and a tmux that subscribed to theme reports (3.6 and later) gets one, so it asks for the colors again
 11. Handle text-paste messages (`{ type: 'text-paste', data }`) via `terminal.ts#pasteTextToSession()`: validate the payload, load it into a tmux buffer, and run `paste-buffer -p` against the exact target pane without sending Enter. Used by voice terminal Insert and other external text injection so agent TUIs receive one bracketed paste instead of a slow ordinary input stream.
 12. Handle image-paste messages (`{ type: 'image-paste', mime, base64 }`) by writing the bytes into the X11 CLIPBOARD via `clipboard-write.ts` (which resolves only once the image is verified readable back), then forwarding `\x16` (Ctrl+V) so the focused TUI agent (Claude Code, Codex) reads it through its native paste path. Pastes are **serialized per session** and the queue is held for a short window after Ctrl+V, so a rapid re-paste can't replace the clipboard owner while the agent is still reading it — that ownership churn is what dropped the agent onto the hanging `wl-paste` fallback ("Pasting…" freeze). Used to forward laptop-clipboard images into a remote desktop's TUI agent — see `lib/clipboard-write.ts` and `lib/clipboard-env.ts` in [libs.md](./libs.md).
 
@@ -91,7 +91,7 @@ UI can use its cached-Blob Codex batch fallback.
 
 ### PTY Capacity Guard
 
-`pty-capacity.ts` tracks a `healthy` / `degraded` / `draining` state machine against darwin's 511-slot PTY table. `attachSession` calls `assertCanSpawn()` before `pty.spawn()` — when state is not `healthy`, it throws `PtyCapacityError` which the WS handler maps to close code `4002`. Starting a shell uses `tmux new-session` directly and does not allocate a node-pty in the server. A 60s unref'd `sweep()` samples actual PTY ownership via `lsof -p <pid> -F tn` and transitions state with 2-sweep hysteresis; on `draining` it closes non-persistent tmux attach clients only. Tmux sessions themselves stay alive, so long-running shell and agent state survives.
+`pty-capacity.ts` tracks a `healthy` / `degraded` / `draining` state machine against darwin's 511-slot PTY table. `attachSession` calls `assertCanSpawn()` before `pty.spawn()` — when state is not `healthy`, it throws `PtyCapacityError` which the WS handler maps to close code `4002`. Starting a shell uses `tmux new-session` directly and does not allocate a node-pty in the server. A 60s unref'd `sweep()` samples actual PTY ownership via `lsof -p <pid> -F tn` and transitions state with 2-sweep hysteresis; on `draining` it closes the tmux attach clients. Tmux sessions themselves stay alive, so long-running shell and agent state survives.
 
 ### Dead Connection Detection
 

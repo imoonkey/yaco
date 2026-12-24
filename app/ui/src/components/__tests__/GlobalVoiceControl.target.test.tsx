@@ -220,7 +220,7 @@ describe('voiceStateMachine — RETARGET re-points the open run', () => {
 
   it('re-points a take that is still in flight (routing only binds at Insert)', () => {
     let state = voiceReducer(INITIAL_STATE, { type: 'START_RECORD', target: EDITOR, runId: 1 })
-    state = voiceReducer(state, { type: 'PERMISSION_GRANTED', startedAt: 1, runId: 1 }) // recording
+    state = voiceReducer(state, { type: 'PERMISSION_GRANTED', runId: 1 }) // recording
     state = voiceReducer(state, { type: 'RETARGET', target: TERMINAL })
     expect(selectInteractionState(state.phase)).toBe('recording')
     expect(selectTarget(state.phase)?.instanceId).toBe('terminal:3')
@@ -232,7 +232,7 @@ describe('voiceStateMachine — instanceId frozen at record start', () => {
 
   it('keeps the bound instanceId through a take and across a re-record from composing', () => {
     let state = voiceReducer(INITIAL_STATE, { type: 'START_RECORD', target: TARGET, runId: 1 })
-    state = voiceReducer(state, { type: 'PERMISSION_GRANTED', startedAt: 1, runId: 1 })
+    state = voiceReducer(state, { type: 'PERMISSION_GRANTED', runId: 1 })
     state = voiceReducer(state, { type: 'STOP', runId: 1 })
     state = voiceReducer(state, { type: 'TRANSCRIBED', runId: 1 })
     expect(selectTarget(state.phase)?.instanceId).toBe('editor:2')

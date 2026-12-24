@@ -1,5 +1,8 @@
+import { statSync } from "node:fs";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
-import { checkSessionAlive, killSession } from "../../lib/core/agent/tmux.ts";
+import { agentWrapperPath } from "../../lib/core/paths/yaco-home.ts";
+import { sleepSync } from "../../lib/core/sleep.ts";
+import { checkSessionAlive, getPanePid, isProcessAlive, killSession } from "../../lib/core/agent/tmux.ts";
 import { withSendLockSync } from "../../lib/core/agent/guarded-input.ts";
 import { deleteSession, listByPath, readState } from "../../lib/core/agent/session-state.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
@@ -18,6 +21,16 @@ function safeKillSession(handle: string): void {
   }
 }
 
+const OLD_WRAPPER_WAIT_MS = 3000;
+
+/** The wrapper process of a session that started before the installed wrapper was written.
+ *  At its end such a wrapper can delete the state of its name, also that of a new session.
+ *  Null for a session with the installed wrapper, which deletes only its own state. */
+function oldWrapperPid(name: string, state: SessionState): number | null {
+  const installed = statSync(agentWrapperPath(), { throwIfNoEntry: false });
+  return installed && Date.parse(state.createdAt) < installed.mtimeMs ? getPanePid(name) : null;
+}
+
 /** `state` is the session that the caller chose, before the wait for the lock: a start or
  *  a rename can give its name to another one meanwhile. */
 function killOne(name: string, state: SessionState | null): void {
@@ -31,6 +44,8 @@ function killOne(name: string, state: SessionState | null): void {
     }
     if (!alive && !state) throw new Error(`Session "${name}" not found`);
 
+    const oldWrapper = alive && state ? oldWrapperPid(name, state) : null;
+
     // Drop the generation-scoped kill sentinel BEFORE SIGTERM so the wrapper's EXIT trap
     // classifies the (non-zero) signal exit as an intentional kill, not a crash. A
     // sentinel removed before the trap reads it is harmless: the state file is gone, so
@@ -38,6 +53,8 @@ function killOne(name: string, state: SessionState | null): void {
     if (alive && state) writeKillSentinel(name, state.createdAt);
     try {
       if (alive) safeKillSession(name);
+      const deadline = Date.now() + OLD_WRAPPER_WAIT_MS;
+      while (isProcessAlive(oldWrapper) && Date.now() < deadline) sleepSync(20);
       if (state) deleteSession(state);
     } finally {
       removeKillSentinel(name);

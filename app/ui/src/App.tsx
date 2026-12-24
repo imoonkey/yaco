@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
-import { Workspace } from './components/Workspace'
+import { Workspace } from './workspace/WorkspaceScreen'
 import { useProjects, useSessionCounts, useUsage, removeProject, reorderProjects, type SessionCounts } from './hooks/useApi'
-import { useProjectWorktrees } from './hooks/useProjectWorktrees'
+import { useActiveWorktree } from './hooks/useActiveWorktree'
 import { AddProjectDialog } from './components/AddProjectDialog'
 import { SchedulesDialog } from './components/SchedulesDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
@@ -44,15 +44,6 @@ function loadProject(): string {
 
 function saveProject(project: string) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ project }))
-}
-
-function loadWorktree(project: string): string | null {
-  return localStorage.getItem(`yaco-worktree:${project}`)
-}
-
-function saveWorktree(project: string, wt: string | null) {
-  if (wt) localStorage.setItem(`yaco-worktree:${project}`, wt)
-  else localStorage.removeItem(`yaco-worktree:${project}`)
 }
 
 function arraysEqual(a: string[], b: string[]): boolean {
@@ -132,7 +123,7 @@ function App() {
     pulseTimerRef.current = setTimeout(() => setPulseType('none'), type === 'light' ? 3000 : 4000)
   }, [])
 
-  const { data: projects, refresh: refreshProjects } = useProjects()
+  const { data: projects, error: projectsError, refresh: refreshProjects } = useProjects()
   const { data: sessionCounts } = useSessionCounts()
   const usage = useUsage()
   const [showAddDialog, setShowAddDialog] = useState(false)
@@ -184,38 +175,7 @@ function App() {
     return orderedProjects[0]?.name ?? ''
   }, [projectName, orderedProjects])
 
-  // Worktree state for the active project
-  const [activeWorktree, setActiveWorktree] = useState<string | null>(null)
-  const worktrees = useProjectWorktrees(activeProject || null)
-
-  // Worktree reset + validation are coupled with the async worktree list
-  // (useProjectWorktrees); keep the original effect timing to preserve restore-on-switch
-  // behavior rather than collapse it into render.
-  /* eslint-disable react-hooks/set-state-in-effect */
-  // Reset worktree when project changes; restore from localStorage
-  useEffect(() => {
-    if (!activeProject) { setActiveWorktree(null); return }
-    setActiveWorktree(loadWorktree(activeProject))
-  }, [activeProject])
-
-  // Validate activeWorktree (an abspath) is still a registered worktree. Guard on a
-  // loaded list: `worktrees` is briefly [] while useProjectWorktrees refetches on a
-  // project switch, and clearing then would drop a valid restored selection. The
-  // git-sourced list always has >=1 entry (the primary) once loaded, so length>0
-  // distinguishes "loaded, selection gone" (clear) from "not loaded yet" (wait).
-  useEffect(() => {
-    if (!activeWorktree || worktrees.length === 0) return
-    if (!worktrees.some(w => w.id === activeWorktree)) {
-      setActiveWorktree(null)
-    }
-  }, [activeWorktree, worktrees])
-  /* eslint-enable react-hooks/set-state-in-effect */
-
-  // Persist worktree selection
-  useEffect(() => {
-    if (!activeProject) return
-    saveWorktree(activeProject, activeWorktree)
-  }, [activeProject, activeWorktree])
+  const { worktrees, activeWorktree, setActiveWorktree } = useActiveWorktree(activeProject)
 
   const currentProjectPath = orderedProjects.find(p => p.name === activeProject)?.path ?? ''
 
@@ -269,7 +229,7 @@ function App() {
   // Project-list "Mark All Read" (per project, from the sidebar menu). Same contract
   // as the bell-panel mark-all-read, scoped to one project: dismiss every surfaced
   // Needs-you (ACT) row by its own generation and ack every surfaced Ready (REVIEW)
-  // row by its subject. Deliberately NOT `ackProject` — a project-scoped
+  // row by its subject. Deliberately NOT an ack of the project — a project-scoped
   // projectReadAt advance could pre-suppress a delegated block that escalates later
   // (design r1 MAJOR-3) — and not recentClearedAt. REVIEW rows are still marked read
   // via the per-subject acks, so nothing regresses.
@@ -315,21 +275,17 @@ function App() {
       if (s.kind === 'task' && s.project === activeProject && item.type === 'task_blocked') blocked.add(s.taskId)
     }
     for (const item of snapshot.ready) addDone(item)
-    for (const item of snapshot.recent) addDone(item)
+    for (const { project, taskId } of snapshot.recentDone) if (project === activeProject) done.add(taskId)
     return { blocked, done }
   }, [snapshot, activeProject])
 
   // Persist project selection
   useEffect(() => {
-    saveProject(activeProject)
+    if (activeProject) saveProject(activeProject) // Empty until the list is there.
   }, [activeProject])
 
   const handleProjectChange = useCallback((name: string) => {
     setProjectName(name)
-  }, [])
-
-  const handleWorktreeSelect = useCallback((id: string | null) => {
-    setActiveWorktree(id)
   }, [])
 
   const handleAddProject = useCallback(() => {
@@ -432,7 +388,7 @@ function App() {
             worktree={activeWorktree}
             worktrees={worktrees}
             activeWorktree={activeWorktree}
-            onWorktreeSelect={handleWorktreeSelect}
+            onWorktreeSelect={setActiveWorktree}
             projects={orderedProjects}
             activeProject={activeProject}
             badgesByProject={snapshot.badgesByProject}
@@ -458,9 +414,14 @@ function App() {
         )}
         {!activeProject && (
           <div className="flex items-center justify-center h-full text-ui-lg" style={{ color: 'var(--sol-muted)' }}>
-            <button onClick={handleAddProject} className="px-4 py-2 rounded-md bg-[var(--sol-blue)]/10 hover:bg-[var(--sol-blue)]/20 text-[var(--sol-blue)] cursor-pointer">
-              Add a project to get started
-            </button>
+            {projects && (
+              <button onClick={handleAddProject} className="px-4 py-2 rounded-md bg-[var(--sol-blue)]/10 hover:bg-[var(--sol-blue)]/20 text-[var(--sol-blue)] cursor-pointer">
+                Add a project to get started
+              </button>
+            )}
+            {!projects && projectsError && (
+              <p role="status" style={{ color: 'var(--sol-text)' }}>Cannot load the projects. Trying again…</p>
+            )}
           </div>
         )}
       </main>

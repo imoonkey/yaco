@@ -34,7 +34,7 @@ export interface SessionState {
   statusEnteredAt?: string;
   /** Agent process exit code. Present iff status === "crashed". */
   exitCode?: number;
-  /** Block sub-reason. Present iff status === "blocked". */
+  /** Block sub-reason. Only when status === "blocked"; absent there: an unknown startup screen. */
   blockReason?: BlockReason;
   /** Idle sub-reason. Present iff status === "idle" and the user interrupted the turn. */
   idleReason?: IdleReason;
@@ -88,7 +88,7 @@ type StatusWritable = {
 };
 
 /** Write status and blockReason atomically, preserving the invariant
- *  `blockReason` is set iff status === "blocked". A non-blocked status (or a
+ *  `blockReason` is set only when status === "blocked". A non-blocked status (or a
  *  blocked status with no reason) clears blockReason. In-place mutator: callers
  *  (send.ts, status.ts, hook-event.ts) own a mutable session-state object.
  *
@@ -141,6 +141,10 @@ export function openTurn(state: SessionState, id: string): void {
 
 /** Sentinel sessionId written before the hook reports the real one. */
 export const PENDING_SESSION_ID = "pending:awaiting-first-prompt";
+
+export function isResolvedSessionId(sessionId: string | undefined | null): sessionId is string {
+  return Boolean(sessionId && sessionId !== PENDING_SESSION_ID);
+}
 
 /** Provider hook events recognized by the TS hook-event handler. */
 export type HookEvent =

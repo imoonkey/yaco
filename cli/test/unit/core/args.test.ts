@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  parseArgs,
-  flagString,
-  flagBool,
-} from "../../../src/lib/core/args.ts";
+import { parseArgs } from "../../../src/lib/core/args.ts";
 
 describe("parseArgs", () => {
   it("returns empty shape for empty input", () => {
@@ -52,24 +48,5 @@ describe("parseArgs", () => {
     const r = parseArgs(["agent", "start", "claude", "--name", "x", "fix"]);
     expect(r.positional).toEqual(["agent", "start", "claude", "fix"]);
     expect(r.flags).toEqual({ name: "x" });
-  });
-});
-
-describe("flagString / flagBool", () => {
-  it("flagString returns the first matching alias", () => {
-    const r = parseArgs(["--name", "n1"]);
-    expect(flagString(r, "name", "n")).toBe("n1");
-    expect(flagString(r, "missing")).toBeUndefined();
-  });
-
-  it("flagString returns undefined for boolean-only flags", () => {
-    const r = parseArgs(["--name"]);
-    expect(flagString(r, "name")).toBeUndefined();
-  });
-
-  it("flagBool detects presence under any alias", () => {
-    const r = parseArgs(["-a"]);
-    expect(flagBool(r, "all", "a")).toBe(true);
-    expect(flagBool(r, "absent")).toBe(false);
   });
 });

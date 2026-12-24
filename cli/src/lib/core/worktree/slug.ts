@@ -1,7 +1,6 @@
 /** Worktree slug validation.
  *
  *  Slug = lowercase alphanumeric + hyphens, no leading/trailing hyphen.
- *  Mirrors the regex from agent-config/.../worktree-lib.sh.
  */
 
 import { CliError, ErrCode } from "../errors.ts";

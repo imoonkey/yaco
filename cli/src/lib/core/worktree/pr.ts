@@ -12,18 +12,13 @@ import { CliError, ErrCode } from "../errors.ts";
 
 const PR_URL_RE = /https:\/\/github\.com\/[A-Za-z0-9_.\-]+\/[A-Za-z0-9_.\-]+\/pull\/\d+/;
 
-export interface PRCreateArgs {
+interface PRCreateArgs {
   cwd: string;
   base: string;
   branch: string;
 }
 
-export interface PRResult {
-  url: string;
-  raw: string;
-}
-
-export function createPullRequest(args: PRCreateArgs): PRResult {
+export function createPullRequest(args: PRCreateArgs): string {
   const r: SpawnSyncReturns<string> = spawnSync(
     "gh",
     ["pr", "create", "--base", args.base, "--head", args.branch, "--fill"],
@@ -55,5 +50,5 @@ export function createPullRequest(args: PRCreateArgs): PRResult {
       `gh pr create succeeded but no PR URL was found in its output`,
     );
   }
-  return { url: match[0], raw: stdout };
+  return match[0];
 }

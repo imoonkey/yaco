@@ -112,6 +112,10 @@ export function TerminalPanel() {
 
   const { focusedPane } = selection
   const focused = focusedPane.kind === 'terminal' && focusedPane.instanceId === instanceId
+  // A pane also becomes visible with no act of the user: the tab before it closes when
+  // its session ends (`passive`). A session shortcut leaves the workspace focus on `session`.
+  const takesFocus = focusedPane.kind === 'terminal' && !focused ? false
+    : !focusedPane.passive && (focused || focusedPane.kind === 'session') ? true : 'unless-typing'
 
   return (
     <>
@@ -148,12 +152,12 @@ export function TerminalPanel() {
                 projectName={projectName}
                 provider={sessionInfo?.provider}
                 visible={visible && !showChat}
-                takesFocus={focused || focusedPane.kind !== 'terminal'}
+                takesFocus={takesFocus}
                 onInteract={interactTerminal}
                 onFocus={focusTerminal}
                 onCloseRequest={() => commands.closePane(instanceId)}
                 // Behind a chat only the terminal goes: the chat says what happened.
-                onDisconnect={() => (showChat ? setAttached('') : commands.closePane(instanceId))}
+                onDisconnect={() => (showChat ? setAttached('') : commands.closePane(instanceId, true))}
                 sendText={mySend?.text}
                 sendTextKey={mySend?.key}
                 onOpenCompose={voice.terminal.onOpen}
@@ -168,6 +172,7 @@ export function TerminalPanel() {
             isMobile={isMobile}
             visible={visible}
             focused={focused}
+            passive={focusedPane.passive}
             voice={voice.chat}
             files={chatFiles}
           />

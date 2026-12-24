@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, rmSync, readFileSync } from 'fs'
+import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, realpathSync, rmSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 
@@ -65,7 +65,7 @@ function writeStub(envelope: object, exitCode: number, channel: 'stdout' | 'stde
   const body = JSON.stringify(envelope).replace(/'/g, `'\\''`)
   const redirect = channel === 'stdout' ? '' : '1>&2'
   const script = `#!/usr/bin/env bash
-echo "$@" >> '${stubLog}'
+echo "$PWD: $@" >> '${stubLog}'
 printf '%s\\n' '${body}' ${redirect}
 exit ${exitCode}
 `
@@ -324,6 +324,7 @@ describe('DELETE + archive — envelope round-trip', () => {
     const res = await taskRoutes.request('/test-project/T1', { method: 'DELETE' })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ deleted: true })
+    expect(spawnedArgv()).toBe(`${realpathSync(testProjectPath)}: task rm T1 --json`)
   })
 
   it('POST .../archive returns {archived:true} on success', async () => {
@@ -337,5 +338,35 @@ describe('DELETE + archive — envelope round-trip', () => {
     writeStub({ ok: false, error: { code: 'NOT_FOUND', message: 'gone' } }, 1, 'stderr')
     const res = await taskRoutes.request('/test-project/T1', { method: 'DELETE' })
     expect(res.status).toBe(404)
+  })
+})
+
+describe('POST /:project/bulk', () => {
+  const bulk = () => taskRoutes.request('/test-project/bulk', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: ['T1', 'T2'], patch: { state: 'done' } }),
+  })
+
+  it('sets each task', async () => {
+    writeStub({ ok: true, data: {} }, 0, 'stdout')
+    expect(await (await bulk()).json()).toEqual({ updated: ['T1', 'T2'] })
+    expect(spawnedArgv().split('\n')).toHaveLength(2)
+  })
+
+  it('stops at the first failure, and names the task when the patch is not valid', async () => {
+    writeStub({ ok: false, error: { code: 'INVALID', message: 'bad state' } }, 1, 'stderr')
+    const invalid = await bulk()
+    expect([invalid.status, await invalid.json()]).toEqual([400, { error: 'failed on T1: bad state' }])
+    writeStub({ ok: false, error: { code: 'LOCK', message: 'busy' } }, 4, 'stderr')
+    const locked = await bulk()
+    expect([locked.status, await locked.json()]).toEqual([409, { error: 'busy' }])
+    expect(spawnedArgv().split('\n')).toHaveLength(2)
+  })
+
+  it('answers 500 with the reason when the CLI fails without an envelope', async () => {
+    writeFileSync(stubScript, '#!/usr/bin/env bash\necho broken >&2\nexit 7\n')
+    chmodSync(stubScript, 0o755)
+    const res = await bulk()
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBeTruthy()
   })
 })

@@ -20,6 +20,7 @@ import {
 } from "../../lib/core/agent/providers/follow.ts";
 import type { AgentOutputEvent, OutputCursor, ProviderOutput } from "../../lib/core/agent/providers/types.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
+import { assertStarted } from "../../lib/core/agent/startup-screen.ts";
 import { followSession, readState } from "../../lib/core/agent/session-state.ts";
 import { checkSessionAlive } from "../../lib/core/agent/tmux.ts";
 
@@ -102,9 +103,9 @@ export const OUTPUT_FOLLOW_USAGE =
  *  `--cursor ''` / `--cursor=`, `--cursor --all`) as USAGE before any state read
  *  or stream. Token binding to the session/provider is a separate check that
  *  surfaces well-formed-but-wrong tokens (foreign id, raw path) as INVALID. */
-function requireCursorValue(value: string | undefined): string {
+export function requireCursorValue(usage: string, value: string | undefined): string {
   if (value === undefined || value === "" || value.startsWith("-")) {
-    throw new CliError(ErrCode.USAGE, `${OUTPUT_FOLLOW_USAGE} (--cursor requires a value)`);
+    throw new CliError(ErrCode.USAGE, `${usage} (--cursor requires a value)`);
   }
   return value;
 }
@@ -124,8 +125,8 @@ export function parseOutputFollowArgs(args: string[]): OutputFollowArgs {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--json") continue; // envelope mode is the dispatcher's concern
-    if (arg === "--cursor") { cursor = requireCursorValue(args[++i]); continue; }
-    if (arg.startsWith("--cursor=")) { cursor = requireCursorValue(arg.slice("--cursor=".length)); continue; }
+    if (arg === "--cursor") { cursor = requireCursorValue(OUTPUT_FOLLOW_USAGE, args[++i]); continue; }
+    if (arg.startsWith("--cursor=")) { cursor = requireCursorValue(OUTPUT_FOLLOW_USAGE, arg.slice("--cursor=".length)); continue; }
     if (arg === "--offset") { offset = parseByteOffset(args[++i]); continue; }
     if (arg.startsWith("--offset=")) { offset = parseByteOffset(arg.slice("--offset=".length)); continue; }
     if (arg.startsWith("-")) {
@@ -219,20 +220,10 @@ export interface WaitOptions {
 }
 
 const WAIT_POLL_MS = 250;
+const STARTUP_CHECK_MS = 2000;
 /** Bounded re-reads after a session is confirmed gone, to catch a trailing
  *  final/question line still being flushed before concluding ENDED_NO_FINAL. */
 const DRAIN_POLLS = 4;
-
-/** Capture the current provider-log cursor for a live handle, or null when the
- *  session has no resolved provider log yet (e.g. Codex pending first prompt).
- *  Used by `send --wait` to snapshot the cursor BEFORE sending. */
-export async function captureWaitCursor(
-  handle: string,
-): Promise<{ token: string; offset: number } | null> {
-  const { state, output } = resolveOutput(handle);
-  const cursor = await output.resolveCursor(state);
-  return cursor ? { token: cursor.token, offset: cursor.offset } : null;
-}
 
 /** Pick the wait origin for `send --wait`, capturing the cursor BEFORE the send.
  *
@@ -310,6 +301,14 @@ export async function waitForAgentCompletion(
     return (now === null && readState(handle) !== null) || !isAlive((now ?? state).handle);
   };
 
+  // A start that an unknown screen holds writes no answer until its user acts.
+  let startupCheckedAt = -Infinity;
+  const checkStartup = () => {
+    if (now() - startupCheckedAt < STARTUP_CHECK_MS) return;
+    startupCheckedAt = now();
+    assertStarted(current());
+  };
+
   // A cursor origin must carry a token WE minted for THIS session/provider. A
   // malformed or foreign token is INVALID — we never read its embedded path.
   let startOffset = 0;
@@ -332,6 +331,7 @@ export async function waitForAgentCompletion(
     if (now() - start >= maxLifetimeMs || isGone()) {
       throw new CliError(ErrCode.NOT_FOUND, `no provider output log for "${handle}"`);
     }
+    checkStartup();
     await sleep(pollMs);
   }
 
@@ -357,6 +357,7 @@ export async function waitForAgentCompletion(
       }
     } else {
       drainLeft = DRAIN_POLLS;
+      checkStartup();
     }
     await sleep(ms);
   };

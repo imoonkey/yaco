@@ -14,8 +14,7 @@ import { isDelimitedFile, isHtmlFile, isMarkdownFile } from '../lib/binaryFiles'
 import type { DiffState } from './useWorkspaceDiff'
 import type { DiffHunk } from '../lib/parseDiff'
 import type { CompareContext } from './diff/DiffTab'
-
-type JumpRequest = { key: number; path: string; line: number; scroll?: boolean; instanceId?: string }
+import type { JumpRequest } from './context'
 
 export interface WorkspaceEditorColumnProps {
   // The single file/diff this editor instance shows (its tab's tabId), or null.
@@ -110,6 +109,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
         splitSize={splitSize}
         onSplitResize={(size) => onSetView({ splitSize: size })}
         hasConflict={hasConflict}
+        readOnly={activeFileState?.readOnly}
         jumpRequest={jumpRequest}
         onAcceptDisk={() => activeFilePath && onAcceptDisk(activeFilePath)}
         onForceSave={() => activeFilePath && void onForceSave(activeFilePath, activeFileContent ?? '')}

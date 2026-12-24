@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, rm, readFile, stat, mkdir, writeFile, symlink } from 'fs/promises'
+import { mkdtemp, rm, readFile, stat, mkdir, writeFile, symlink, readdir } from 'fs/promises'
 import { existsSync, readdirSync, readlinkSync } from 'fs'
 import { execFileSync } from 'child_process'
-import { join } from 'path'
+import { basename, join } from 'path'
 import { tmpdir } from 'os'
 
 // Mock loadProjects to return a test project pointing to our temp dir
@@ -505,8 +505,55 @@ describe('entries and bytes that are no text file', () => {
     const path = join(testProjectPath, 'latin1.txt')
     const bytes = Buffer.from('caf\xe9', 'latin1')
     await writeFile(path, bytes)
+    const read = async (name: string) => (await fileRoutes.request(`/test-project/content?path=${name}`)).json()
+    expect(await read('latin1.txt')).toMatchObject({ content: 'caf\ufffd', readOnly: true })
     expect((await save('latin1.txt', 'caf\ufffd!')).status).toBe(415)
     expect(await readFile(path)).toEqual(bytes)
+  })
+})
+
+describe('PUT /:project/content of a file that is not there', () => {
+  let outside: string
+  beforeEach(async () => {
+    testProjectPath = await mkdtemp(join(tmpdir(), 'workflow-test-'))
+    outside = await mkdtemp(join(tmpdir(), 'workflow-outside-'))
+  })
+  afterEach(async () => {
+    await rm(testProjectPath, { recursive: true, force: true })
+    await rm(outside, { recursive: true, force: true })
+  })
+  const save = (path: string) => fileRoutes.request(`/test-project/content?path=${encodeURIComponent(path)}`,
+    { method: 'PUT', body: JSON.stringify({ content: 'mine', baseRevision: 5 }) })
+
+  it('creates the file and its folder', async () => {
+    const res = await save('gone/a.ts')
+    expect(res.status).toBe(201)
+    expect(await readFile(join(testProjectPath, 'gone/a.ts'), 'utf-8')).toBe('mine')
+    expect((await res.json()).revision).toBe((await stat(join(testProjectPath, 'gone/a.ts'))).mtimeMs)
+    expect((await save('gone/a.ts')).status).toBe(409)
+  })
+
+  it('creates nothing outside the project', async () => {
+    await symlink(join(outside, 'target'), join(testProjectPath, 'dead'))
+    expect((await save('dead')).status).toBe(404)
+    expect((await save(`../${basename(outside)}/up.ts`)).status).toBe(404)
+    expect(await readdir(outside)).toEqual([])
+  })
+})
+
+describe('GET /:project/raw SVG', () => {
+  beforeEach(async () => {
+    testProjectPath = await mkdtemp(join(tmpdir(), 'raw-svg-'))
+  })
+  afterEach(async () => {
+    await rm(testProjectPath, { recursive: true, force: true })
+  })
+
+  it('is sandboxed, because an SVG that opens as a page can run scripts', async () => {
+    await writeFile(join(testProjectPath, 'a.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
+    const res = await fileRoutes.request('/test-project/raw?path=a.svg')
+    expect(res.headers.get('content-type')).toBe('image/svg+xml')
+    expect(res.headers.get('content-security-policy')).toBe('sandbox')
   })
 })
 

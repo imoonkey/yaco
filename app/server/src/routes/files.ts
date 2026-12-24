@@ -6,10 +6,12 @@ import { promisify } from 'util'
 import { isUtf8 } from 'buffer'
 import { join, relative, resolve, dirname, normalize, basename, extname } from 'path'
 import { Hono } from 'hono'
+import type { Ignore } from 'ignore'
 import { getProjectGitignore } from '../lib/gitignore'
 import { getColocatedRepos } from '../lib/colocatedRepos'
 import { FILE_SIZE_LIMIT, RAW_FILE_SIZE_LIMIT } from '../lib/constants'
 import { buildSearchIndex, shouldIgnoreEntry } from '../lib/search-index'
+import { withKeyedLock } from '../lib/keyed-lock'
 import { fail } from '../lib/response'
 import { withProject, type ProjectEnv } from '../middleware/project'
 
@@ -28,7 +30,7 @@ export interface FileNode {
  *  relPrefix overrides relative-path computation (needed for symlinked dirs outside the project).
  *  colocated holds the host's detected colocated-repo paths: a dir node whose relPath is one
  *  of them is flagged `colocated: true`, at any depth (`.yaco/plan` sits at depth 2). */
-async function listDir(absDir: string, basePath: string, ig: ReturnType<typeof import('ignore').default> | null, relPrefix?: string, colocated?: Set<string>): Promise<FileNode[]> {
+async function listDir(absDir: string, basePath: string, ig: Ignore | null, relPrefix?: string, colocated?: Set<string>): Promise<FileNode[]> {
   let entries
   try {
     entries = await readdir(absDir, { withFileTypes: true })
@@ -150,8 +152,9 @@ app.get('/:project/content', withProject, async (c) => {
   if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
   if (info.size > FILE_SIZE_LIMIT) return c.json({ error: 'file too large' }, 413)
 
-  const content = await readFile(result.path, 'utf-8')
-  return c.json({ content, path: filePath, revision: info.mtimeMs })
+  const bytes = await readFile(result.path)
+  // `readOnly`: a save would lose the bytes that are not UTF-8, so the PUT refuses it.
+  return c.json({ content: bytes.toString('utf-8'), path: filePath, revision: info.mtimeMs, ...(!isUtf8(bytes) && { readOnly: true }) })
 })
 
 const RAW_MIME: Record<string, string> = {
@@ -203,6 +206,8 @@ app.get('/:project/raw', withProject, async (c) => {
     'Content-Disposition': 'inline',
     'Cache-Control': 'no-cache',
     'Accept-Ranges': 'bytes',
+    // An SVG that opens as a page can run scripts, and this is the origin of the API.
+    ...(ext === '.svg' && { 'Content-Security-Policy': 'sandbox' }),
   }
   // Hono drops the body of a HEAD answer without a cancel, so its file would stay open.
   const isHead = c.req.raw.method === 'HEAD'
@@ -231,23 +236,39 @@ app.put('/:project/content', withProject, async (c) => {
   const filePath = c.req.query('path')
   if (!filePath) return c.json({ error: 'path required' }, 400)
 
-  const result = await resolveAndValidate(proj.path, filePath)
-  if ('error' in result) return fail(c, result.error === 'not_found' ? 404 : 403, result.error === 'not_found' ? 'File not found' : 'Path traversal denied')
-
   const { content, baseRevision } = await c.req.json<{ content: string; baseRevision?: number }>()
-
-  const info = await stat(result.path)
-  if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
-  if (baseRevision != null && info.mtimeMs !== baseRevision) {
-    return c.json({ error: 'revision conflict', currentRevision: info.mtimeMs }, 409)
+  const result = await resolveAndValidate(proj.path, filePath)
+  if ('error' in result) {
+    if (result.error === 'forbidden') return fail(c, 403, 'Path traversal denied')
+    // The file was deleted under the editor: a save creates it again. A dead link is an
+    // entry, and a write through it could land outside the project.
+    const absPath = validateNewPath(proj.path, filePath)
+    if (!absPath || await lstat(absPath).catch(() => null)) return fail(c, 404, 'File not found')
+    await mkdir(dirname(absPath), { recursive: true })
+    try {
+      await writeFile(absPath, content, { encoding: 'utf-8', flag: 'wx' })
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+      return fail(c, 409, 'revision conflict')
+    }
+    return c.json({ revision: (await stat(absPath)).mtimeMs }, 201)
   }
 
-  // The editor got U+FFFD for each byte that is not UTF-8, so its text cannot restore them.
-  if (!isUtf8(await readFile(result.path))) return fail(c, 415, 'the file is not UTF-8 text')
+  // The check of the revision and the write are one step for each file.
+  return withKeyedLock(result.path, async () => {
+    const info = await stat(result.path)
+    if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
+    if (baseRevision != null && info.mtimeMs !== baseRevision) {
+      return c.json({ error: 'revision conflict', currentRevision: info.mtimeMs }, 409)
+    }
 
-  await writeFile(result.path, content, 'utf-8')
-  const updated = await stat(result.path)
-  return c.json({ revision: updated.mtimeMs })
+    // The editor got U+FFFD for each byte that is not UTF-8, so its text cannot restore them.
+    if (!isUtf8(await readFile(result.path))) return fail(c, 415, 'the file is not UTF-8 text')
+
+    await writeFile(result.path, content, 'utf-8')
+    const updated = await stat(result.path)
+    return c.json({ revision: updated.mtimeMs })
+  })
 })
 
 app.post('/:project/create-file', withProject, async (c) => {

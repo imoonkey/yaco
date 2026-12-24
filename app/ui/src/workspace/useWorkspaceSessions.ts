@@ -312,6 +312,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
         return next
       })
       console.error('Failed to close session:', err)
+      toast.error(err instanceof Error ? err.message : 'Failed to close session')
     }
   }, [refreshSessions, onSessionChange])
 
@@ -325,6 +326,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
       onSessionChange?.()
     } catch (err) {
       console.error('Failed to rename session:', err)
+      toast.error(err instanceof Error ? err.message : 'Failed to rename session')
     }
   }, [refreshSessions, setPinnedSessions, onSessionChange, onRenameBoundTerminals])
 

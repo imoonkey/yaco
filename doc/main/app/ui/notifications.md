@@ -213,14 +213,16 @@ Stop, as the status does.
 The SSE registry is unchanged transport; the inbox dispatch is gone. Current
 exports:
 
-- `broadcastAttention(snapshot)` — pushes the projected `AttentionSnapshot` as an
-  `attention` SSE event. Handled by the client **directly** (not via the
+- `broadcastAttention(snapshot)` — pushes the live part of the projected
+  `AttentionSnapshot` as an `attention` SSE event: the body of
+  `GET /feed?limit=0`, with no Recent rows. Handled by the client **directly** (not via the
   document-hidden-gated polling path), so a hidden tab still fires interrupts.
-  A snapshot equal to the last one is not sent, unless a client joined since. A push
+  A push goes out only when the live part or the first Recent page changed, or a
+  client joined since the last one. A push
   outranks the answer of each feed request that started before it.
 - `broadcastChange('ui-state:changed')` — typed re-fetch signal (ack/clear/pin
-  mutations) for other devices.
-- `emitRefresh(channel)` — lightweight channel-only refresh signal.
+  mutations) for all clients.
+- `emitRefresh(channel, scopes?)` — lightweight refresh signal without content; `scopes` names the projects that changed.
 - `addSSEClient` / `removeSSEClient` — registry for `/api/notifications/stream`.
 
 There is no `emitNotification`, no `dispatch()`, no `notification` per-item SSE
@@ -230,8 +232,8 @@ event, and no `notifications:changed` event anymore.
 
 `useAttention(activeTarget, onItemClick?, onSpeak?)` in `ui/src/hooks/useAttention.ts`:
 
-- **Cold mount** → `GET /api/attention/feed` for the initial snapshot + Recent
-  page; `loadMore()` pages older history via the opaque `nextBefore` cursor.
+- **Cold mount** → `GET /api/attention/feed?limit=0` for the initial snapshot. It
+  has no Recent rows; the open bell reads them itself (`NotificationPanel`).
 - **Live** → subscribes to the `attention` SSE event directly (hidden-safe) and
   replaces the snapshot.
 - **Interrupts** → a newly-seen `interrupt` item fires a sonner `toast.custom`
@@ -250,8 +252,8 @@ event, and no `notifications:changed` event anymore.
   unaffected.
 - **OS permission** is requested **only on a user gesture** (the first bell
   interaction via `requestPermission()`), never on mount.
-- Returns `{ snapshot, nextBefore, loadMore, ackProject, ackSession, ackTask,
-  dismissNeedsYou, clear, requestPermission, permission }`. `dismissNeedsYou(row)`
+- Returns `{ snapshot, ackSession, ackTask,
+  dismissNeedsYou, clear, requestPermission }`. `dismissNeedsYou(row)`
   POSTs `/attention/dismiss` with the row's `{project,kind,key,generation}`; on
   204 it optimistically drops the row + decrements the badge, on 409 it silently
   refetches (the row resolved/re-entered between render and click).
@@ -354,13 +356,14 @@ bell + badge + panel; manages its own open/close.
   (`dismissNeedsYou`, `stopPropagation` so the row body still routes); clicking
   the row body only navigates — it does not ack/dismiss. **Mark all read**
   dismisses every surfaced Needs-you row by its generation and acks each Ready row
-  by subject — never `ackProject`/`recentClearedAt`, so it can't pre-suppress a
+  by subject — never an ack of the project or `recentClearedAt`, so it can't pre-suppress a
   later-escalating delegated block; drives the badge to zero and shows even in a
   Needs-you-only snapshot.
 
 `NotificationPanel` (`ui/src/components/NotificationPanel.tsx`) — dropdown with
-three sections: **Needs you** (`needsYou`), **Ready** (`ready`), **Recent**
-(`recent`). Each Needs-you (ACT) row carries a ✕ (generation dismiss). "Clear"
+three sections: **Needs you** (`needsYou`), **Ready** (`ready`), **Recent**.
+It reads Recent (`fetchRecent`, the first page) when it opens and again after each new
+snapshot while it is open; after a failed read it says so and tries again each 5 s. Each Needs-you (ACT) row carries a ✕ (generation dismiss). "Clear"
 sets the clear watermark for every project that has a Recent row. The Web Push
 switch of this device is below the sections. Click-outside /
 Escape to dismiss.
@@ -428,7 +431,8 @@ on no audio path at all:         toast still shows, silent        [silent]
   badge (`badgesByProject`), kept separate.
 - **Task "blocked" chip** (task graph, `App.tsx`) derives from live `needsYou` +
   current task state — **not** from Recent. A dismissed or resolved `task_blocked`
-  (now a muted past-tense Recent row) no longer lights the chip.
+  (now a muted past-tense Recent row) no longer lights the chip. The **"done" chip**
+  derives from `ready` + `recentDone`: the `task_done` tasks on the first Recent page.
 
 Colors come from `ui/src/lib/attentionColors.ts` (no hardcoded `--sol`).
 

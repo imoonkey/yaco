@@ -16,7 +16,7 @@ import { open, readdir, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { encodeClaudeCwd } from "../../project/encode.ts";
-import { PENDING_SESSION_ID, type SessionState } from "../model.ts";
+import { isResolvedSessionId, type SessionState } from "../model.ts";
 import { userHome } from "./provider-home.ts";
 import type { AgentOutputEvent, OutputCursor, ProviderOutput } from "./types.ts";
 
@@ -24,10 +24,6 @@ import type { AgentOutputEvent, OutputCursor, ProviderOutput } from "./types.ts"
  *  as the whole session because the summary read passes an explicit target that
  *  carries only these fields; a `SessionState` satisfies it unchanged. */
 type LogTarget = Pick<SessionState, "sessionId" | "sessionPath">;
-
-function hasResolvedId(session: Pick<SessionState, "sessionId">): boolean {
-  return Boolean(session.sessionId) && session.sessionId !== PENDING_SESSION_ID;
-}
 
 // -- Opaque cursor token --
 //
@@ -173,7 +169,7 @@ function classifyClaude(line: string): AgentOutputEvent | null {
 export function claudeOutput(): ProviderOutput {
   return {
     async resolveCursor(session) {
-      if (!hasResolvedId(session)) return null;
+      if (!isResolvedSessionId(session.sessionId)) return null;
       return cursorForPath("claude", session.sessionId, claudeLogPath(session));
     },
     async logExists(session) {
@@ -284,16 +280,6 @@ function parseClaudeTurnLine(line: string): TranscriptTurnState | null {
   return null;
 }
 
-async function claudeTurnStateFromTranscript(session: SessionState): Promise<TranscriptTurnState | null> {
-  const lines = await tailLines(claudeLogPath(session));
-  if (!lines) return null;
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const state = parseClaudeTurnLine(lines[i]!);
-    if (state) return state;
-  }
-  return null;
-}
-
 // -- Codex output --
 
 function codexSessionsRoot(): string {
@@ -390,14 +376,13 @@ function classifyCodex(line: string): AgentOutputEvent | null {
 export function codexOutput(): ProviderOutput {
   return {
     async resolveCursor(session) {
-      if (!hasResolvedId(session)) return null;
+      if (!isResolvedSessionId(session.sessionId)) return null;
       const path = await resolveCodexLogPath(session);
       return path ? cursorForPath("codex", session.sessionId, path) : null;
     },
     async logExists(session) {
       // A rollout file is only created once the first prompt is sent; a pending
       // (awaiting-first-prompt) session genuinely has none yet.
-      if (!session.sessionId || session.sessionId === PENDING_SESSION_ID) return false;
       return (await resolveCodexLogPath(session)) !== null;
     },
     classifyLine: classifyCodex,
@@ -410,7 +395,7 @@ export function codexOutput(): ProviderOutput {
  *  resolves. The same file the output cursor reads — exposed so the message
  *  inventory reader reuses one provider-path source and the pending guard. */
 export function resolveClaudeLogPath(session: LogTarget): string | null {
-  return hasResolvedId(session) ? claudeLogPath(session) : null;
+  return isResolvedSessionId(session.sessionId) ? claudeLogPath(session) : null;
 }
 
 /** Resolve the rollout Codex writes to now — the newest one naming the session —
@@ -418,7 +403,7 @@ export function resolveClaudeLogPath(session: LogTarget): string | null {
 export async function resolveCodexLogPath(
   session: Pick<SessionState, "sessionId">,
 ): Promise<string | null> {
-  if (!hasResolvedId(session)) return null;
+  if (!isResolvedSessionId(session.sessionId)) return null;
   for await (const rollouts of codexLogDays(session.sessionId)) return rollouts.at(-1)!;
   return null;
 }
@@ -430,7 +415,7 @@ export async function resolveCodexLogPath(
 export async function* resolveCodexLogPaths(
   session: Pick<SessionState, "sessionId">,
 ): AsyncGenerator<string> {
-  if (!hasResolvedId(session)) return;
+  if (!isResolvedSessionId(session.sessionId)) return;
   for await (const rollouts of codexLogDays(session.sessionId)) yield rollouts[0]!;
 }
 
@@ -453,22 +438,20 @@ function parseCodexTurnLine(line: string): TranscriptTurnState | null {
   return null;
 }
 
-async function codexTurnStateFromTranscript(session: SessionState): Promise<TranscriptTurnState | null> {
-  const path = await resolveCodexLogPath(session);
-  if (!path) return null;
-  const lines = await tailLines(path);
-  if (!lines) return null;
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const state = parseCodexTurnLine(lines[i]!);
+async function lastTurnState(
+  path: string | null,
+  parseLine: (line: string) => TranscriptTurnState | null,
+): Promise<TranscriptTurnState | null> {
+  for (const line of ((path && await tailLines(path)) || []).reverse()) {
+    const state = parseLine(line);
     if (state) return state;
   }
   return null;
 }
 
 export async function turnStateFromTranscript(session: SessionState): Promise<TranscriptTurnState | null> {
-  if (!hasResolvedId(session)) return null;
-  if (session.provider === "claude") return claudeTurnStateFromTranscript(session);
-  if (session.provider === "codex") return codexTurnStateFromTranscript(session);
+  if (session.provider === "claude") return lastTurnState(resolveClaudeLogPath(session), parseClaudeTurnLine);
+  if (session.provider === "codex") return lastTurnState(await resolveCodexLogPath(session), parseCodexTurnLine);
   return null;
 }
 

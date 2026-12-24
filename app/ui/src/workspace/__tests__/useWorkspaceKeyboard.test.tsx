@@ -209,6 +209,15 @@ describe('useWorkspaceKeyboard — split chords (Cmd+\\ / Cmd+K Cmd+\\)', () => 
     expect(commands.splitGroup).toHaveBeenCalledWith('group:1', 'right')
   })
 
+  it('Cmd can go up and down again between Cmd+K and Cmd+\\', () => {
+    const { commands } = renderKeyboard({ selection: { focusedPane: { kind: 'editor', instanceId: 'editor' }, activeGroupId: 'group:1' } })
+    mountPane('editor', 800, 400)
+    cmd('k', 'KeyK')
+    cmd('Meta', 'MetaLeft')
+    cmd('\\', 'Backslash')
+    expect(commands.splitGroup.mock.calls).toEqual([['group:1', 'below']])
+  })
+
   it('a non-chord key cancels the Cmd+K prefix (next Cmd+\\ is the default axis)', () => {
     const { commands } = renderKeyboard({ selection: { focusedPane: { kind: 'editor', instanceId: 'editor' }, activeGroupId: 'group:1' } })
     mountPane('editor', 800, 400)
@@ -361,6 +370,16 @@ describe('useWorkspaceKeyboard — Cmd+W close', () => {
     cmd('w', 'KeyW')
     expect(commands.closeGroup).toHaveBeenCalledWith('group:2')
     expect(commands.closeFocusedSurface).not.toHaveBeenCalled()
+  })
+
+  it('closes quick open, not the empty group behind it', () => {
+    const { commands } = renderKeyboard({
+      selection: { activeGroupId: 'group:2', showSearch: true },
+      panelLayout: twoGroupsLayout(),
+    })
+    cmd('w', 'KeyW')
+    expect(commands.closeGroup).not.toHaveBeenCalled()
+    expect(commands.closeFocusedSurface).toHaveBeenCalledTimes(1)
   })
 
   it('does NOT closeGroup when the empty active group is the last group', () => {
