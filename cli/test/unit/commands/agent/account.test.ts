@@ -9,7 +9,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { runCli } from "../../../helpers/cli-process.ts";
+import { spawn } from "node:child_process";
+import { CLI_ENTRY, runCli } from "../../../helpers/cli-process.ts";
 
 const TMP: string[] = [];
 afterAll(() => {
@@ -31,6 +32,7 @@ function makeWorld(opts: { defaultClaudeDir?: boolean } = {}): World {
   const env: Record<string, string> = {
     ...(process.env as Record<string, string>),
     NO_COLOR: "1",
+    YACO_ACCOUNT_LOCK_TIMEOUT_MS: "100",
     HOME: root,
     YACO_HOME: join(root, ".yaco"),
     CODEX_HOME: join(root, "codex"),
@@ -396,6 +398,22 @@ describe("profile lock", () => {
     writeFileSync(lock, String(process.pid));
     run(w, ["use", "claude", "yemin"]);
     expect(readFileSync(lock, "utf8")).toBe(String(process.pid));
+  });
+
+  it("use waits for the read of a quota that has the profile, then switches", async () => {
+    const w = switchWorld();
+    const lock = `${profilePath(w, "claude", "yemin")}.lock`;
+    writeFileSync(lock, String(process.pid));
+    const child = spawn(process.execPath, [CLI_ENTRY, "agent", "account", "use", "claude", "yemin", "--json"], {
+      env: { ...w.env, YACO_ACCOUNT_LOCK_TIMEOUT_MS: "20000" },
+    });
+    const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
+    const liveLock = join(w.store, "claude", ".live.lock");
+    while (!existsSync(liveLock) && child.exitCode === null) await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 200));
+    rmSync(lock, { force: true });
+    expect(await exited).toBe(0);
+    expect(readJson(w.claudeConfig).oauthAccount).toEqual(claudeAccount("yemin"));
   });
 
   it("releases both locks after a switch", () => {

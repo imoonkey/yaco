@@ -52,6 +52,10 @@ export const RAW_FILE_SIZE_LIMIT = 20_000_000
 /** Timeout for `yaco agent kill/rename/capture/messages` commands (ms) */
 export const YACO_AGENT_COMMAND_TIMEOUT_MS = 5_000
 
+/** Timeout for `yaco agent account save|use` (ms): they wait up to 20 s for a quota
+ *  read that has the profile. */
+export const YACO_ACCOUNT_CHANGE_TIMEOUT_MS = 30_000
+
 /** Timeout for `yaco agent send` (ms). It pastes line by line, with two tmux
  *  calls for each, and a kill in between leaves half a message in the input. */
 export const YACO_AGENT_SEND_TIMEOUT_MS = 30_000

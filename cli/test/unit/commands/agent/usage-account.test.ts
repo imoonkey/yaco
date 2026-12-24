@@ -94,6 +94,7 @@ function makeWorld(): World {
     env: {
       ...(process.env as Record<string, string>),
       NO_COLOR: "1",
+      YACO_ACCOUNT_LOCK_TIMEOUT_MS: "100",
       HOME: root,
       YACO_HOME: join(root, ".yaco"),
       CODEX_HOME: join(root, "codex"),
@@ -231,6 +232,25 @@ describe("inactive profile", () => {
   });
 });
 
+describe("two reads of one profile", () => {
+  it("the second one waits and takes the numbers of the first", async () => {
+    const w = codexWorld();
+    fake(w, "codex", codexScript(w, true).replace("read -r _line\n", "read -r _line\nsleep 0.5\n"));
+    const read = () => {
+      const child = spawn(process.execPath, [CLI_ENTRY, "agent", "usage", "codex", "--account", "friend", "--json"], {
+        env: { ...w.env, YACO_ACCOUNT_LOCK_TIMEOUT_MS: "20000" },
+      });
+      let out = "";
+      child.stdout.on("data", (chunk) => (out += chunk));
+      return new Promise<any>((resolve) => child.once("close", () => resolve(out && JSON.parse(out).data[0])));
+    };
+    const [a, b] = await Promise.all([read(), read()]);
+    expect(a.windows).toHaveLength(1);
+    expect(b).toEqual(a);
+    expect(calls(w)).toHaveLength(1);
+  });
+});
+
 describe("signals", () => {
   it("SIGTERM during a probe still writes back, removes the home and unlocks before exiting", async () => {
     const w = codexWorld();
@@ -255,6 +275,15 @@ describe("active profile", () => {
     expect(calls(w)).toHaveLength(1);
     expect(calls(w)[0]!.startsWith(`codex ${w.env["CODEX_HOME"]} `)).toBe(true);
     expect(readdirSync(w.tmp)).toEqual([]);
+  });
+
+  it("takes the numbers of the live login from its cache", () => {
+    const w = codexWorld();
+    const live = usage(w, ["codex"]).data[0];
+    expect(usage(w, ["codex", "--account", "me"]).data[0]).toEqual({ ...live, account: "me" });
+    expect(calls(w)).toHaveLength(1);
+    usage(w, ["codex", "--account", "me", "--fresh"]);
+    expect(calls(w)).toHaveLength(2);
   });
 
   it("discards the numbers when the provider signs in to another account mid-probe", () => {

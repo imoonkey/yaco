@@ -820,10 +820,11 @@ function byWindowOrder(a: UsageWindow, b: UsageWindow): number {
 
 /** The numbers for one provider's live login, or for its saved `account`.
  *
- *  A saved account is probed under its profile lock (`withProfile`): the live
- *  path when it is the live login, otherwise a throwaway home holding a copy
- *  of its profile, refreshed first. Its cache is bound to the profile file's
- *  mtime — a profile only ever holds one identity, live or not. */
+ *  A saved account is read under its profile lock (`withProfile`): when it is
+ *  the live login, as that login with its cache and rate limit, otherwise in a
+ *  throwaway home holding a copy of its profile, refreshed first. Its cache is
+ *  bound to the profile file's mtime — a profile only ever holds one identity,
+ *  live or not. */
 async function quotaOf(
   provider: string,
   probeHome: (home: string, live: boolean) => Promise<Quota>,
@@ -859,10 +860,15 @@ async function quotaOf(
     return usage;
   }
   const { value, generation: written } = await withProfile(provider, account, async (home, live) => {
-    if (!live) await REFRESH[provider]?.(home);
-    return probe(home, live);
+    if (live) return quotaOf(provider, probeHome, { fresh: opts.fresh });
+    // The last owner of the lock can have read the same numbers.
+    const current = opts.fresh ? undefined : credentialGeneration(profileFile(provider, account));
+    const hit = current === undefined ? undefined : cachedUsage(provider, account, current);
+    if (hit) return hit;
+    await REFRESH[provider]?.(home);
+    return { ...(await probe(home, live)), checkedAt: toIso(Date.now()) };
   });
-  const usage: ProviderUsage = { provider, account, ...value, checkedAt: toIso(Date.now()) };
+  const usage: ProviderUsage = { provider, account, ...value };
   writeCache(usage, account, written);
   return usage;
 }

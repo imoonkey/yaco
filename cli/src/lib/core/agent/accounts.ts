@@ -6,8 +6,9 @@
  *  different account already holds that name. The identity inside the
  *  material, not the profile name, decides which profile is live.
  *
- *  Locks (O_EXCL files, never waited on — a held lock fails with LOCK; a lock
- *  left by a killed process is not reclaimed, the error names it):
+ *  Locks (O_EXCL files). `save`, `use` and a probe wait for a live owner, 20 s at
+ *  most, then fail with LOCK; autosave does not wait. A lock left by a killed
+ *  process is not reclaimed: LOCK at once, and the error names it.
  *    - `<provider>/.live.lock` serializes every decision that reads the live
  *      login and then writes from it (`save`, autosave, `use`);
  *    - `<profile>.lock` makes each profile have one refresher at a time,
@@ -22,6 +23,7 @@
 import {
   chmodSync,
   closeSync,
+  existsSync,
   fsyncSync,
   linkSync,
   mkdirSync,
@@ -39,6 +41,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { CliError, ErrCode } from "../errors.ts";
 import { getYacoHome } from "../paths/yaco-home.ts";
+import { sleepSync } from "../sleep.ts";
 import { userHome } from "./providers/provider-home.ts";
 
 export type Material = Record<string, unknown>;
@@ -78,6 +81,15 @@ const NAME = /^[a-z0-9][a-z0-9._@+~-]*$/;
 
 /** A login file younger than this may be half of a sign-in still in progress. */
 const SETTLE_MS = 30_000;
+
+const LOCK_WAIT_MS = 20_000;
+const LOCK_POLL_MS = 50;
+
+/** `YACO_ACCOUNT_LOCK_TIMEOUT_MS` replaces the default wait. */
+function lockWaitMs(): number {
+  const override = process.env["YACO_ACCOUNT_LOCK_TIMEOUT_MS"];
+  return override && /^\d+$/.test(override) ? Number(override) : LOCK_WAIT_MS;
+}
 
 const NOTICES: Record<string, string> = {
   claude:
@@ -386,22 +398,45 @@ function lockOwner(path: string): number | undefined {
   }
 }
 
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (thrown) {
+    return (thrown as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
 /** Take the lock: the file appears with the owner pid already in it (link of a
  *  written temp file), so a lock is never seen empty. */
-function acquire(lock: string): void {
+function tryAcquire(lock: string): boolean {
   const temp = `${lock}.${process.pid}.tmp`;
   writeFileSync(temp, String(process.pid), { mode: 0o600 });
   try {
     linkSync(temp, lock);
+    return true;
   } catch (thrown) {
     if ((thrown as NodeJS.ErrnoException).code !== "EEXIST") throw thrown;
-    throw new CliError(
-      ErrCode.LOCK,
-      `account profile is in use by process ${lockOwner(lock) ?? "?"}: ${lock} ` +
-        "(if that process is gone, remove the lock file)",
-    );
+    return false;
   } finally {
     rmSync(temp, { force: true });
+  }
+}
+
+/** Take the lock, or wait for its live owner until `deadline`. */
+function acquire(lock: string, deadline: number): void {
+  while (!tryAcquire(lock)) {
+    const owner = lockOwner(lock);
+    // No owner: the lock went away between the two calls.
+    const wait = owner === undefined ? !existsSync(lock) : isAlive(owner);
+    if (!wait || Date.now() >= deadline) {
+      throw new CliError(
+        ErrCode.LOCK,
+        `account profile is in use by process ${owner ?? "?"}: ${lock} ` +
+          "(if that process is gone, remove the lock file)",
+      );
+    }
+    sleepSync(LOCK_POLL_MS);
   }
 }
 
@@ -409,14 +444,15 @@ function release(lock: string): void {
   if (lockOwner(lock) === process.pid) rmSync(lock, { force: true });
 }
 
-/** Take every lock (live lock first, then profiles sorted; no waiting) or
+/** Take every lock (live lock first, then profiles sorted; `waitMs` for all) or
  *  none; returns the release, which attempts every lock and rethrows the first failure. */
-function lock(provider: string, names: Array<string | undefined>): () => void {
+function lock(provider: string, names: Array<string | undefined>, waitMs: number): () => void {
   ensureStore(provider);
   const paths = [...new Set(names)]
     .map((name) => (name === undefined ? join(storeDir(provider), ".live.lock") : `${profileFile(provider, name)}.lock`))
     .sort();
   const owned: string[] = [];
+  const deadline = Date.now() + waitMs;
   const done = holdSignals();
   const releaseAll = () => {
     let failure: unknown;
@@ -432,7 +468,7 @@ function lock(provider: string, names: Array<string | undefined>): () => void {
   };
   try {
     for (const path of paths) {
-      acquire(path);
+      acquire(path, deadline);
       owned.push(path);
     }
   } catch (thrown) {
@@ -469,13 +505,16 @@ export function listAccounts(provider: string): ProviderAccounts {
 }
 
 /** Save the live login to its own profile, created on the first save. */
-export function saveAccount(provider: string): { provider: string; name: string; email?: string } {
-  const unlockLive = lock(provider, [undefined]);
+export function saveAccount(
+  provider: string,
+  waitMs: number = lockWaitMs(),
+): { provider: string; name: string; email?: string } {
+  const unlockLive = lock(provider, [undefined], waitMs);
   try {
     const live = readLive(provider);
     if (!live) throw new CliError(ErrCode.NOT_FOUND, `no ${provider} login to save — sign in first`);
     const name = nameFor(provider, live);
-    const unlockProfile = lock(provider, [name]);
+    const unlockProfile = lock(provider, [name], waitMs);
     try {
       writeProfile(provider, name, live);
     } finally {
@@ -489,7 +528,8 @@ export function saveAccount(provider: string): { provider: string; name: string;
 }
 
 /** Save the live login when its profile is missing or out of date. A login
- *  that changed in the last SETTLE_MS is left for a later call. */
+ *  that changed in the last SETTLE_MS is left for a later call. It does not wait
+ *  for a lock, because the probe of another provider can run in this process. */
 export function autosaveAccount(provider: string): void {
   const file = statSync(credentialFile(provider, liveHome(provider)), { throwIfNoEntry: false });
   if (file && Date.now() - file.mtimeMs < SETTLE_MS) return;
@@ -497,14 +537,14 @@ export function autosaveAccount(provider: string): void {
   if (!live) return;
   const name = profileOf(provider, live);
   if (name !== undefined && isDeepStrictEqual(readProfile(provider, name), live)) return;
-  saveAccount(provider);
+  saveAccount(provider, 0);
 }
 
 /** Save the live login to its own profile (created when it has none), then
  *  make profile `query` (a name or a unique prefix of one) live. */
 export function useAccount(provider: string, query: string): UseResult {
   const a = adapter(provider);
-  const unlockLive = lock(provider, [undefined]);
+  const unlockLive = lock(provider, [undefined], lockWaitMs());
   try {
     const name = resolveName(provider, query);
     const target = readProfile(provider, name);
@@ -515,7 +555,7 @@ export function useAccount(provider: string, query: string): UseResult {
     const result = { provider, active: name, ...(email ? { email } : {}) };
     if (previous === name) return { ...result, changed: false };
 
-    const unlockProfiles = lock(provider, previous ? [previous, name] : [name]);
+    const unlockProfiles = lock(provider, previous ? [previous, name] : [name], lockWaitMs());
     try {
       // Re-read under the profile locks: a probe may have just written back,
       // and the provider may have signed in or out since the first read.
@@ -555,7 +595,7 @@ export async function withProfile<T>(
 ): Promise<{ value: T; generation: number }> {
   const a = adapter(provider);
   const path = profileFile(provider, name);
-  const unlock = lock(provider, [name]);
+  const unlock = lock(provider, [name], lockWaitMs());
   try {
     const profile = readProfile(provider, name);
     if (!profile) throw new CliError(ErrCode.NOT_FOUND, `no ${provider} profile '${name}'`);
