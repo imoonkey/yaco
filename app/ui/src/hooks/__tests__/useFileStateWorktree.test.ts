@@ -496,4 +496,31 @@ describe('refetch of open files', () => {
     expect(pending).toHaveLength(0)
     hidden.mockRestore()
   })
+
+  it('a read that hangs does not hold the other files', async () => {
+    const pending: Array<{ url: string; answer: (content: string, revision: number) => Promise<void> }> = []
+    vi.stubGlobal('fetch', vi.fn((url: string) => new Promise(res => {
+      pending.push({ url, answer: (content, revision) => act(async () => { res({ ok: true, status: 200, json: () => Promise.resolve({ content, revision }) }) }) })
+    })))
+    const answer = (path: string, content: string, revision: number) =>
+      pending.splice(pending.findIndex(p => p.url.includes(path)), 1)[0].answer(content, revision)
+    const { result } = mount(['slow.ts', 'a.ts'])
+    await answer('slow.ts', 'v1', 1)
+    await answer('a.ts', 'v1', 1)
+    act(() => { sseCallback!() })
+    await answer('a.ts', 'v2', 2)
+    act(() => { sseCallback!() })
+    await answer('a.ts', 'v3', 3)
+    expect(result.current.files['a.ts'].serverContent).toBe('v3')
+    expect(pending.map(p => p.url)).toEqual([expect.stringContaining('slow.ts')])
+  })
+
+  it('reads the open files each minute without a signal', async () => {
+    vi.useFakeTimers()
+    try {
+      const { pending } = await setup()
+      act(() => { vi.advanceTimersByTime(60_000) })
+      expect(pending).toHaveLength(1)
+    } finally { vi.useRealTimers() }
+  })
 })
