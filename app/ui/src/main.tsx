@@ -9,9 +9,10 @@ import App from './App.tsx'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
 import { loadAhead } from './lib/loadAhead'
 import { reloadOnStaleBuild } from './lib/staleBuild'
+import { partsAhead } from './workspace/partsAhead'
 
 reloadOnStaleBuild()
-loadAhead([() => import('./chat/ChatView'), () => import('./workspace/MarkdownPreview')])
+loadAhead(partsAhead)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -25,6 +25,7 @@ function harness(initial?: { sessions?: LiveSession[]; tasks?: LiveTask[]; pins?
     onReadDismissed: undefined as (() => void) | undefined,
     lastSnapshot: null as AttentionSnapshot | null,
     broadcasts: 0,
+    renamed: [] as [string, string][],
     /** One-shot: make the next appendEvent throw, to exercise append-failure retry. */
     throwOnNextAppend: false,
   }
@@ -39,6 +40,9 @@ function harness(initial?: { sessions?: LiveSession[]; tasks?: LiveTask[]; pins?
     readTasks: async () => state.tasks,
     readPins: async () => state.pins,
     readWatermarks: async () => state.watermarks,
+    dismissActGen: async (generation) => { state.dismissedActGen.add(generation) },
+    onRenamed: (from, to) => { state.renamed.push([from, to]) },
+    markSessionRead: async (key, readAt) => { state.watermarks = { ...state.watermarks, sessionReadAt: { ...state.watermarks.sessionReadAt, [key]: readAt } } },
     listProjects: async () => [...new Set([...state.events.keys(), ...state.sessions.map((s) => s.project), ...state.tasks.map((t) => t.project)])],
     readEvents: async (projectId) => state.events.get(projectId) ?? [],
     // Snapshot the CURRENT store (a copy, like a real fs read), then let the test
@@ -82,6 +86,58 @@ function task(p: Partial<LiveTask> & Pick<LiveTask, 'id' | 'state'>): LiveTask {
 }
 
 const ISO = (ms: number) => new Date(ms).toISOString()
+
+describe('a renamed session', () => {
+  const turn = async (read: boolean) => {
+    const h = harness({ sessions: [sess({ name: 'old', sessionId: 's1', status: 'processing', statusEnteredAt: ISO(900_000) })] })
+    await h.engine.start()
+    const idle = { sessionId: 's1', notice: 'Done', status: 'idle' as const, statusEnteredAt: ISO(990_000) }
+    h.state.sessions = [sess({ name: 'old', ...idle })]
+    await h.engine.recompute()
+    expect(h.state.lastSnapshot?.ready).toMatchObject([{ subject: { sessionName: 'old' }, interrupt: true }])
+    if (read) h.state.watermarks = { projectReadAt: {}, sessionReadAt: { 'proj::old': 995_000 } }
+    // The new state file is there before the old one goes.
+    h.state.sessions = [sess({ name: 'old', ...idle }), sess({ name: 'new', ...idle })]
+    await h.engine.recompute()
+    h.state.sessions = [sess({ name: 'new', ...idle })]
+    await h.engine.recompute()
+    return h
+  }
+
+  it('that waits for the user still does, and is no news', async () => {
+    const { state, engine } = await turn(false)
+    expect(state.lastSnapshot?.ready).toMatchObject([{ subject: { sessionName: 'new' }, interrupt: false }])
+    engine.stop()
+  })
+
+  it('that the user has read stays read, also after a restart', async () => {
+    const { state, engine } = await turn(true)
+    expect(state.lastSnapshot?.ready).toEqual([])
+    engine.stop()
+    const after = harness({ sessions: state.sessions, watermarks: state.watermarks, events: [...state.events.values()].flat() })
+    await after.engine.start()
+    expect(after.state.lastSnapshot?.ready).toEqual([])
+    after.engine.stop()
+  })
+
+  it('that is blocked is still blocked, and is no news', async () => {
+    const blocked = { sessionId: 's1', status: 'blocked' as const, blockReason: 'permission', statusEnteredAt: ISO(990_000) }
+    const { state, engine } = harness({ sessions: [sess({ name: 'old', ...blocked })] })
+    await engine.start()
+    state.sessions = [sess({ name: 'new', ...blocked })]
+    await engine.recompute()
+    expect(state.lastSnapshot?.needsYou).toMatchObject([{ subject: { sessionName: 'new' }, interrupt: false }])
+    expect(state.renamed).toEqual([[`session_blocked:proj::old:${ISO(990_000)}`, `session_blocked:proj::new:${ISO(990_000)}`]])
+
+    state.dismissedActGen.add(`session_blocked:proj::new:${ISO(990_000)}`)
+    state.sessions = [sess({ name: 'newest', ...blocked })]
+    await engine.recompute()
+    expect(state.lastSnapshot?.needsYou).toEqual([])
+    await engine.recompute()
+    expect(state.lastSnapshot?.needsYou).toEqual([])
+    engine.stop()
+  })
+})
 
 // ── Edge detection for all 5 kinds ───────────────────────────────────────────
 

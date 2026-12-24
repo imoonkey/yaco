@@ -71,12 +71,17 @@ export interface AttentionEngineDeps {
   /** project → pinned session names. */
   readPins: () => Promise<Record<string, Set<string>>>
   readWatermarks: () => Promise<Watermarks>
+  /** `key` is `<project>::<session name>`. */
+  markSessionRead: (key: string, readAt: number) => Promise<void>
   /** Distinct project ids that may carry events (so boot scans the right logs). */
   listProjects: () => Promise<string[]>
   readEvents: (projectId: string) => Promise<readonly YacoEvent[]>
   appendEvent: (projectId: string, input: EventInput) => Promise<YacoEvent>
   /** Per-generation ACT dismiss tombstones (`ui-state/dismissed-act-generations.json`). */
   readDismissedActGen: () => Promise<Set<string>>
+  dismissActGen: (generation: string) => Promise<void>
+  /** The generation of a session that has another name now. Before its snapshot. */
+  onRenamed: (from: string, to: string) => void
   /** Remove proven-dead tombstones under the store lock (subtract from CURRENT
    *  on-disk set), so a concurrent `/dismiss` add of a still-live id is preserved. */
   removeDismissedActGen: (dead: Set<string>) => Promise<void>
@@ -87,6 +92,7 @@ export interface AttentionEngineDeps {
 // ── Edge cache ───────────────────────────────────────────────────────────────
 
 interface SessionCacheEntry {
+  sessionId?: string
   status: LiveSession['status']
   statusEnteredAt?: string
   /** ms the session entered the FIRST active status (see `isActive`) of its
@@ -94,6 +100,10 @@ interface SessionCacheEntry {
    *  MIN_PROCESSING work-duration gate is fixed at idle entry. Undefined in any
    *  other status. */
   activeSince?: number
+}
+
+const EDGE_OF_STATUS: Partial<Record<LiveSession['status'], 'session_idle' | 'session_blocked' | 'session_crashed'>> = {
+  idle: 'session_idle', blocked: 'session_blocked', crashed: 'session_crashed',
 }
 
 interface TaskCacheEntry {
@@ -111,13 +121,13 @@ function isActive({ status, blockReason }: LiveSession): boolean {
 }
 
 function cacheEntry(prev: SessionCacheEntry | undefined, s: LiveSession, now: number): SessionCacheEntry {
-  const { status, statusEnteredAt } = s
+  const { sessionId, status, statusEnteredAt } = s
   let activeSince = status === 'idle' ? prev?.activeSince : undefined
   if (isActive(s)) {
     const since = Date.parse(s.workingSince ?? statusEnteredAt ?? '')
     activeSince = (prev?.status === 'idle' ? undefined : prev?.activeSince) ?? (Number.isFinite(since) ? since : now)
   }
-  return { status, statusEnteredAt, activeSince }
+  return { sessionId, status, statusEnteredAt, activeSince }
 }
 
 /** True when an idle session's turn did ≥ MIN_PROCESSING of real work: idle entry
@@ -239,8 +249,10 @@ export class AttentionEngine {
     // nowMs flows to project() and boot via the returned input so the
     // pure projector reads no wall clock. Prune the tombstone store
     // to the conditions still live in rawAct each recompute (keeps it bounded).
-    const input: ProjectionInput = { sessions, tasks, pins, watermarks, events: [], nowMs: this.deps.now() }
-    const dismissedActGen = await this.pruneDismissedToLive(input, storedDismissed)
+    const input = await this.followRenames({
+      sessions, tasks, pins, watermarks, events: [], nowMs: this.deps.now(), dismissedActGen: storedDismissed,
+    })
+    const dismissedActGen = await this.pruneDismissedToLive(input, input.dismissedActGen)
     return { ...input, dismissedActGen }
   }
 
@@ -267,6 +279,42 @@ export class AttentionEngine {
     }
     if (dead.size > 0) await this.deps.removeDismissedActGen(dead)
     return pruned
+  }
+
+  /** A session under a new name keeps its edge, which is no news, its read mark and its
+   *  dismissal. */
+  private async followRenames<T extends ProjectionInput & { dismissedActGen: Set<string> }>(snapshot: T): Promise<T> {
+    const sessionReadAt = { ...snapshot.watermarks.sessionReadAt }
+    const dismissedActGen = new Set(snapshot.dismissedActGen)
+    for (const s of snapshot.sessions) {
+      const key = sKey(s.project, s.name)
+      if (this.sessionCache.has(key) || !s.sessionId || !s.statusEnteredAt) continue
+      const old = [...this.sessionCache].find(([oldKey, entry]) => oldKey.startsWith(`${s.project}::`)
+        && entry.sessionId === s.sessionId && entry.status === s.status && entry.statusEnteredAt === s.statusEnteredAt)
+      if (!old) continue
+      const [oldKey, entry] = old
+      const readAt = sessionReadAt[oldKey]
+      if (readAt !== undefined) {
+        await this.deps.markSessionRead(key, readAt)
+        sessionReadAt[key] = Math.max(readAt, sessionReadAt[key] ?? 0)
+      }
+      const type = EDGE_OF_STATUS[s.status]
+      if (type) {
+        const from = sessionGenerationId(type, s.project, oldKey.slice(s.project.length + 2), s.statusEnteredAt)
+        const to = sessionGenerationId(type, s.project, s.name, s.statusEnteredAt)
+        if (dismissedActGen.has(from)) {
+          await this.deps.dismissActGen(to)
+          dismissedActGen.add(to)
+        }
+        if (this.knownGenerations.has(from)) {
+          this.knownGenerations.add(to)
+          await this.appendSessionEdge(type, s, snapshot.nowMs)
+          this.deps.onRenamed(from, to)
+        }
+      }
+      this.sessionCache.set(key, entry)
+    }
+    return { ...snapshot, watermarks: { ...snapshot.watermarks, sessionReadAt }, dismissedActGen }
   }
 
   /** Diff the live snapshot vs the cache and produce durable edge events. */

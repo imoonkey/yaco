@@ -96,6 +96,11 @@ started or restored), so boot makes no "Your turn" for it. `interrupt` is set `t
 only for a genuinely new live edge observed after boot — never for a pre-existing /
 acked / boot-discovered condition, so a restart never re-toasts.
 
+**Renamed session.** A generation id holds the session name. A session that appears with the
+`sessionId`, status and entry time of a known one is that one under a new name: the engine
+appends the edge under the new name with no interrupt, copies its `sessionReadAt` and its
+dismissal, and a push that waits goes on under the new name. The old name stays in Recent.
+
 **One interrupt, at the edge.** A REVIEW interrupts in the pass that finds its edge or
 never: a later pin shows an old idle in Ready with no toast and no push. An ACT that its
 parent agent owns can still interrupt later, when it escalates. A task or a crash that

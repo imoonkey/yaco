@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useMemo, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { History, Radio, Search } from 'lucide-react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProviderIcon } from '../components/SessionIcons'
@@ -80,6 +81,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
   const [cmdCtrlHeld, setCmdCtrlHeld] = useState(false)
   const [sessionSearchOpen, setSessionSearchOpen] = useState(false)
   const [sessionSearchQuery, setSessionSearchQuery] = useState('')
+  const sessionSearchRef = useRef<HTMLInputElement>(null)
   const [collapsedSessions, setCollapsedSessions] = useState<Set<string>>(() => loadCollapsedSessions(opts.projectName))
 
   const toggleCollapse = useCallback((name: string) => {
@@ -139,7 +141,8 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
       setSessionSearchOpen(false)
       return
     }
-    setSessionSearchOpen(true)
+    flushSync(() => setSessionSearchOpen(true))
+    sessionSearchRef.current?.focus()
   }, [sessionSearchOpen])
 
   // --- Actions bar ---
@@ -212,6 +215,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
   const searchBox = (
     <SessionSearchBox
       key="session-search"
+      ref={sessionSearchRef}
       value={sessionSearchQuery}
       placeholder={sessionTab === 'live' ? 'Search live sessions...' : 'Search session history...'}
       resultCount={sessionTab === 'live' ? filteredLiveSessions.length : filteredHistory?.length ?? 0}

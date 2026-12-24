@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect, memo } from 'react'
 import { ChevronRight, ChevronDown } from 'lucide-react'
+import { assertOk, errorText } from '../lib/apiError'
 import { PanelSearchBox } from './PanelSearchBox'
 
 // --- Types ---
@@ -92,11 +93,7 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
 
     fetch(url, { signal: controller.signal })
       .then(async (res) => {
-        if (!res.ok) {
-          const body = await res.text().catch(() => '')
-          setStatus({ state: 'error', message: body || `HTTP ${res.status}` })
-          return
-        }
+        await assertOk(res)
 
         const reader = res.body?.getReader()
         if (!reader) {
@@ -180,8 +177,8 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
         }
       })
       .catch((err) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return
-        setStatus({ state: 'error', message: String(err) })
+        if (controller.signal.aborted) return
+        setStatus({ state: 'error', message: errorText(err) })
       })
   }, [projectName, worktree])
 

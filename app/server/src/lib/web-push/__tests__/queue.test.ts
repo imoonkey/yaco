@@ -40,6 +40,16 @@ describe('PushQueue', () => {
   })
   afterEach(() => { queue.stop(); vi.useRealTimers() })
 
+  it('delivers an item whose session gets another name in the delay, not to a device that has shown it', async () => {
+    show(snapshot([item('session_blocked')]))
+    queue.markShown('phone', [item('session_blocked').generation])
+    const renamed = item('session_blocked', { generation: 'session_blocked:proj::two:t1', interrupt: false })
+    queue.rename(item('session_blocked').generation, renamed.generation)
+    show(snapshot([renamed]))
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
+    expect(deliver.mock.calls).toEqual([[renamed, new Set(['phone'])]])
+  })
+
   it('delivers a blocked and an idle interrupt after the delay, and not before', async () => {
     const blocked = item('session_blocked')
     const idle = item('session_idle', { group: 'ready' })

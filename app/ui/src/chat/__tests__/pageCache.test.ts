@@ -45,20 +45,31 @@ describe('holdPage', () => {
     for (const handle of chats) updateChatSession(handle, () => ({ sent: [], page: null, place: null }))
   })
 
-  it('keeps the whole page of a chat that closed away from its end, until 10 others have closed', () => {
+  it('keeps the place of a chat that closed away from its end, until 10 others have closed', () => {
     const [first, ...others] = chats as [string, ...string[]]
     const release = visit(first)
     updateChatSession(first, () => ({ place: { epoch: 3, frozen: { end: 9999, sent: [], preview: null }, openRows: new Set(), key: '100:0', top: 0 } }))
     release()
-    expect(page(first)?.items).toHaveLength(100)
+    expect(page(first)?.items).toHaveLength(90)
 
-    const releaseLong = holdPage(first)
-    updateChatSession(first, () => ({ page: pageOf(records(501)) }))
-    releaseLong()
-    expect(getChatSession(first).place).toBeNull()
-    expect(page(first)?.items).toHaveLength(60)
     for (const handle of others) visit(handle)()
     expect(getChatSession(first)).toMatchObject({ page: null, place: null })
+  })
+  it('keeps what is below the place where the user read, up to a limit', () => {
+    const readAt = (n: number) => {
+      const release = holdPage('s-0')
+      updateChatSession('s-0', () => ({ page: pageOf(records(3000)), place: { epoch: 3, frozen: { end: 99999, sent: [], preview: null }, openRows: new Set(), key: `${n * 10}:0`, top: 0 } }))
+      release()
+      return getChatSession('s-0')
+    }
+    const near = readAt(2700)
+    expect(near.page).toMatchObject({ start: 27000 })
+    expect(near.page!.items).toHaveLength(300)
+    expect(near.place).toMatchObject({ key: '27000:0' })
+    expect(readAt(2990).page!.items).toHaveLength(60)
+    const far = readAt(999)
+    expect(far.page!.items).toHaveLength(60)
+    expect(far.place).toBeNull()
   })
   it('cuts the page of a closed chat and keeps those of the 10 closed last', () => {
     for (const handle of chats) visit(handle)()
