@@ -189,6 +189,16 @@ describe("runGate (stubbed gate.sh)", () => {
     expect(r.ok).toBe(true);
   });
 
+  it("a tree that is dirty only at the start of the gate → data.dirty:true", () => {
+    writeStubGate(repo, { json: ALL_SKIP, exit: 0 });
+    const script = join(repo, "scripts", "gate.sh");
+    writeFileSync(script, `#!/usr/bin/env bash\nrm uncommitted.txt\nprintf '%s\\n' '${ALL_SKIP}'\n`);
+    commitScript(repo);
+    writeFileSync(join(repo, "uncommitted.txt"), "wip\n");
+    expect(runGate(repo, { base: "HEAD" }).data.dirty).toBe(true);
+    expect(git(repo, "status", "--porcelain").stdout).toBe("");
+  });
+
   it("defaults base to merge-base(HEAD, main) when --base omitted", () => {
     // Diverge onto a branch so merge-base != HEAD.
     const forkPoint = git(repo, "rev-parse", "HEAD").stdout.trim();
@@ -390,7 +400,7 @@ describe("runGate (linked worktree — gates its OWN tree)", () => {
  *  the stub returns the checks JSON instantly, so no real heavy verify runs.
  *
  *  Fixtures mirror a gate-adopting repo: a committed stub gate.sh, a committed
- *  `.gitignore` ignoring the task lock (`*.lock.d/`), and a seeded
+ *  `.gitignore` ignoring the plan folder (`.yaco/`), and a seeded
  *  `.yaco/plan/tasks/tasks.json` (the default task store layout). */
 describe("set-done guard (yaco task set: leaf → done runs the gate)", () => {
   let repos: string[] = [];
@@ -412,11 +422,12 @@ describe("set-done guard (yaco task set: leaf → done runs the gate)", () => {
   function mkGuardRepo(opts: {
     gate?: { json: string; exit: number };
     tasks: Record<string, unknown>;
+    ignore?: string;
   }): string {
     const repo = mkRepo("guard-");
     repos.push(repo);
     if (opts.gate) writeStubGate(repo, opts.gate); // commits scripts/gate.sh
-    writeFileSync(join(repo, ".gitignore"), "*.lock.d/\n");
+    writeFileSync(join(repo, ".gitignore"), `${opts.ignore ?? ".yaco/"}\n`);
     mkdirSync(join(repo, ".yaco", "plan", "tasks"), { recursive: true });
     writeFileSync(
       join(repo, ".yaco", "plan", "tasks", "tasks.json"),
@@ -471,6 +482,12 @@ describe("set-done guard (yaco task set: leaf → done runs the gate)", () => {
     expect(readTasks(repo).leaf!.state).toBe("done");
   });
 
+  it("GREEN gate in a repo that tracks its plan folder → allows", () => {
+    const repo = mkGuardRepo({ gate: { json: ALL_SKIP, exit: 0 }, tasks: LEAF_GRAPH, ignore: "*.lock.d/" });
+    expect(setState(repo, "leaf", "done").status).toBe(0);
+    expect(readTasks(repo).leaf!.state).toBe("done");
+  });
+
   it("does not hold the task lock while the gate runs", () => {
     const repo = mkGuardRepo({ gate: { json: ALL_SKIP, exit: 0 }, tasks: LEAF_GRAPH });
     // The gate itself writes another task: with the lock held, that write times out.
@@ -479,7 +496,7 @@ describe("set-done guard (yaco task set: leaf → done runs the gate)", () => {
     writeFileSync(
       script,
       `#!/usr/bin/env bash\nset -e\nYACO_TASK_LOCK_TIMEOUT_MS=200 "${process.execPath}" "${CLI_ENTRY}" task set other --data '${other}' >&2\n` +
-        `git add .yaco && git commit -qm other >&2\nprintf '%s\\n' '${ALL_SKIP}'\n`,
+        `printf '%s\\n' '${ALL_SKIP}'\n`,
     );
     commitScript(repo);
 
@@ -493,12 +510,24 @@ describe("set-done guard (yaco task set: leaf → done runs the gate)", () => {
     writeFileSync(
       join(repo, "scripts", "gate.sh"),
       `#!/usr/bin/env bash\nset -e\n"${process.execPath}" "${CLI_ENTRY}" task set leaf --data '{"state":"cancelled"}' >&2\n` +
-        `git add .yaco && git commit -qm other >&2\nprintf '%s\\n' '${ALL_SKIP}'\n`,
+        `printf '%s\\n' '${ALL_SKIP}'\n`,
     );
     commitScript(repo);
     const r = setState(repo, "leaf", "done");
     expect(errEnvelope(r.stderr).error.code).toBe("CONFLICT");
     expect(readTasks(repo).leaf!.state).toBe("cancelled");
+  });
+
+  it("CONFLICT when HEAD moves while the gate runs", () => {
+    const repo = mkGuardRepo({ gate: { json: ALL_SKIP, exit: 0 }, tasks: LEAF_GRAPH });
+    writeFileSync(
+      join(repo, "scripts", "gate.sh"),
+      `#!/usr/bin/env bash\nset -e\ngit commit --allow-empty -qm "not gated" >&2\nprintf '%s\\n' '${ALL_SKIP}'\n`,
+    );
+    commitScript(repo);
+    const r = setState(repo, "leaf", "done");
+    expect(errEnvelope(r.stderr).error.code).toBe("CONFLICT");
+    expect(readTasks(repo).leaf!.state).toBe("ready");
   });
 
   it("GREEN gate but DIRTY tree → refuses (uncommitted changes), exit 1", () => {
