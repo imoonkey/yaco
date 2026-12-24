@@ -3,7 +3,7 @@ import { execFile } from 'child_process'
 import { existsSync } from 'fs'
 import { realpath } from 'fs/promises'
 import { join, dirname, basename, sep } from 'path'
-import { GIT_COMMAND_TIMEOUT_MS } from '../lib/constants'
+import { GIT_COMMAND_TIMEOUT_MS, gitReadEnv } from '../lib/constants'
 import { fail } from '../lib/response'
 import { getColocatedRepos } from '../lib/colocatedRepos'
 import { withProject, type ProjectEnv } from '../middleware/project'
@@ -21,6 +21,7 @@ function git(cwd: string, args: string[]): Promise<GitOutput> {
       cwd,
       encoding: 'utf-8',
       timeout: GIT_COMMAND_TIMEOUT_MS,
+      env: gitReadEnv(),
       maxBuffer: 32 * 1024 * 1024,
     }, (err, stdout) => {
       // Always return whatever stdout was captured. Some commands (e.g.
@@ -180,7 +181,8 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
 
   const [result, statResult] = await Promise.all([
     git(cwd, ['status', '--porcelain', '-z']),
-    git(cwd, ['diff', '--shortstat']),
+    // `diff` refreshes the index even without optional locks.
+    git(cwd, ['-c', 'diff.autoRefreshIndex=false', 'diff', '--shortstat']),
   ])
 
   if (!result.ok) {

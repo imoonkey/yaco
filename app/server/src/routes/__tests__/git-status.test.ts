@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, rm, mkdir, writeFile, readFile } from 'fs/promises'
+import { mkdtemp, rm, mkdir, writeFile, readFile, utimes } from 'fs/promises'
 import { existsSync, realpathSync } from 'fs'
 import { execFileSync } from 'child_process'
 import { join } from 'path'
@@ -77,6 +77,18 @@ describe('GET /:project/status — colocated repos', () => {
     expect(byPath['plan/base.md']).toBe('M')
     expect(byPath['plan/untracked.md']).toBe('U')
     expect(byPath['plan/staged.md']).toBe('A')
+  })
+
+  it('does not write the index, so it never holds index.lock against a commit', async () => {
+    const file = join(testProjectPath, 'host.md')
+    await writeFile(file, 'h\n')
+    commitAll(testProjectPath)
+    await utimes(file, 1_000_000, 1_000_000) // stat differs, content does not: git wants to refresh
+    const index = () => readFile(join(testProjectPath, '.git', 'index'))
+    const before = await index()
+
+    expect((await fetchStatus()).changes).toEqual([])
+    expect(before.equals(await index())).toBe(true)
   })
 
   it('leaves a host-only project unchanged', async () => {
