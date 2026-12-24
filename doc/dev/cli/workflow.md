@@ -246,7 +246,8 @@ retired route — the app also paid a synchronous `ssh-add` probe per spawn:
 Two of the gates are committed tests rather than benches, and run in
 `scripts/verify.sh`: `app/server/src/routes/__tests__/tasks-read-starvation.test.ts`
 (the complete route comparison, which is why it lives in `app/server` — the old
-route's synchronous `ssh-add` discovery is imported, not reconstructed) and
+route's environment builder is imported; the synchronous `ssh-add` probe, which
+the builder now runs only on macOS, is part of the baseline on each platform) and
 `cli/test/integration/task/read-starvation.integration.ts`. Both are skipped
 with a stated reason when `cli/dist` is unbuilt.
 

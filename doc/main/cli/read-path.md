@@ -61,8 +61,9 @@ what shipped is the exception written down, not a softened condition.
    The instrument queues a timer, keeps re-queuing it for as long as the route
    runs, and takes the **worst** gap within one invocation; p95 is taken across
    invocations, with the two routes interleaved. The comparison is against the
-   **complete** subprocess route — including the synchronous `ssh-add`
-   environment discovery the parent pays before every spawn.
+   **complete** subprocess route as it was — including the synchronous `ssh-add`
+   environment discovery that the parent paid before every spawn. Today the
+   parent pays it only on macOS.
 
    **Two landed cutovers do not meet condition 3 everywhere, and were accepted
    with the exception written down rather than with the condition relaxed.**

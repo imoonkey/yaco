@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, rm, writeFile } from 'fs/promises'
+import { mkdtemp, readFile, rm, utimes, writeFile } from 'fs/promises'
 import { realpathSync } from 'fs'
 import { execFileSync } from 'child_process'
 import { basename, join } from 'path'
@@ -119,6 +119,16 @@ describe('GET /:project — worktrees', () => {
     expect(ext.dirty).toBe(true)
     expect(ext.ahead).toBe(1)                           // one commit ahead of main, via the route
     expect(ext.behind).toBe(0)
+  })
+
+  it('does not write the index, so it never holds index.lock against a commit', async () => {
+    const file = join(testProjectPath, 'base.md')
+    await utimes(file, 1_000_000, 1_000_000) // stat differs, content does not: git wants to refresh
+    const index = () => readFile(join(testProjectPath, '.git', 'index'))
+    const before = await index()
+
+    expect((await fetchWorktrees())[0].dirty).toBe(false)
+    expect(before.equals(await index())).toBe(true)
   })
 
   it('counts ahead/behind the same way for a branch worktree and a detached one', async () => {

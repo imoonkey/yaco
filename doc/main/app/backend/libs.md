@@ -240,12 +240,14 @@ Asks the hook of Claude for the text of a reply while a visible Chat reads the s
 
 Git worktree enumeration + status resolution. Reads worktree state from the filesystem and git CLI, shared by the task-badge enrichment and the worktrees route.
 
-**Exports**: `WorktreeStatus`, `WorktreeEntry`, `listRegisteredWorktrees()`, `worktreeStatus()`, `getWorktreeStatus()`, `getWorktreeStatuses()`, `extractWorktreeSlug()`
+**Exports**: `WorktreeStatus`, `WorktreeEntry`, `listRegisteredWorktrees()`, `worktreeStatus()`, `worktreeStatuses()`, `getWorktreeStatus()`, `getWorktreeStatuses()`, `extractWorktreeSlug()`
 
 - `WorktreeStatus` type: `{ active: boolean, dirty: boolean, branch: string, ahead: number, behind: number }`
 - `WorktreeEntry` type: `{ path: string, branch: string, head: string, isPrimary: boolean }` — one parsed `git worktree list --porcelain` entry (`branch` is `task/foo`, `(detached)`, or `(bare)`; `head` is the short sha; the first entry git emits is the main working tree, so `isPrimary` is true for it).
+- The git calls behind `/worktrees`, `/tasks` and `/git` run with `gitReadEnv()` of `constants.ts`: `GIT_OPTIONAL_LOCKS=0`, and `diff.autoRefreshIndex=false` because `git diff` ignores the variable. So a poll never holds `index.lock` against the commit of an agent.
 - `listRegisteredWorktrees(primaryRoot)` — runs `git worktree list --porcelain` once and parses every entry (primary + linked, including worktrees outside `.yaco/worktrees/`); returns `[]` if git fails. The shared lister behind both the worktrees route and the badge helpers.
 - `worktreeStatus(absPath, branch)` — runs `git status --porcelain` (dirty) and `git rev-list --count --left-right main...HEAD` (ahead/behind) in parallel for one live worktree; both default safely on git failure.
+- `worktreeStatuses(primaryRoot, worktrees)` — the status of many worktrees: ahead/behind of all branches from one `git for-each-ref` (a detached worktree, or a repo with no `main`, costs one `git rev-list` each), and one `git status` for each worktree, at most 4 git processes at once. Callers share a running read. A dirty flag is reused for 9 times what git needed for its batch, at most 60 s from its end; a failed read is not reused. With hundreds of worktrees the UI, which polls each 60 s, can thus show a `dirty` that is about two minutes old. Ahead/behind is always current.
 - `getWorktreeStatus(projectPath, slug)` — verifies `.yaco/worktrees/<slug>/` (`worktreePath(projectPath, slug)` from `yaco-cli/core/worktree`) is a registered git worktree via `listRegisteredWorktrees` (not just `existsSync` — prevents stale directories from appearing active), then resolves its `worktreeStatus`. Returns inactive status if not registered.
 - `getWorktreeStatuses(projectPath, tasks)` — batch-resolves all unique worktree slugs found in a task map on top of the same lister. Used by the tasks route to enrich responses.
 - `extractWorktreeSlug(sessionPath, worktreesPath)` — the first path segment of `sessionPath` below `worktreesPath` (`<project>/.yaco/worktrees`), else `undefined`. Used by the sessions route to tag agent sessions with their worktree.
@@ -322,8 +324,8 @@ Best-effort SSH environment repair for spawned child processes.
 
 **Exports**: `buildChildProcessEnv()`
 
-- Validates the current `SSH_AUTH_SOCK` by probing `ssh-add -l`
-- On macOS, if the socket is stale, discovers a live `ssh-agent` socket via `pgrep` + `lsof`
+- On macOS only, validates the current `SSH_AUTH_SOCK` by probing `ssh-add -l`. On Linux it starts no process
+- If the socket is stale, discovers a live `ssh-agent` socket via `pgrep` + `lsof`
 - If the agent is reachable but empty, runs `ssh-add --apple-load-keychain` so new shell/tmux sessions can use SSH-backed Git remotes without a manual warm-up terminal
 - Folds in the result of `discoverClipboardEnv()` (DISPLAY/XAUTHORITY/WAYLAND_DISPLAY on Linux) without overriding existing values, so children spawned by `attachSession`/`startShellSession` can reach the X server for clipboard ops
 

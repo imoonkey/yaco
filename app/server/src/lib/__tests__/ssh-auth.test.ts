@@ -55,6 +55,14 @@ describe('buildChildProcessEnv', () => {
     expect(spawnSyncMock).toHaveBeenCalledTimes(1)
   })
 
+  it('starts no process on Linux, where nothing can be repaired', () => {
+    platformMock.mockReturnValue('linux')
+
+    expect(buildChildProcessEnv().SSH_AUTH_SOCK).toBe('/stale/socket')
+    expect(spawnSyncMock).not.toHaveBeenCalled()
+    expect(execFileSyncMock).not.toHaveBeenCalled()
+  })
+
   it('replaces a stale socket with a live ssh-agent socket on macOS', () => {
     spawnSyncMock
       .mockReturnValueOnce({ status: 2 })
