@@ -2,7 +2,7 @@
  *  under a new session id. The files are those of Claude Code 2.1.358. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveSendWaitOrigin, waitForAgentCompletion, type WaitOrigin } from "../../../src/commands/agent/output.ts";
@@ -42,7 +42,7 @@ const writeLog = (id: string, ...lines: string[]) => {
 /** The process in the pane shows the job, whose conversation has the id `current`. */
 function park(current: string, pid = PID): void {
   writeJson(join(home, ".claude", "sessions", `${pid}.json`), { pid, sessionId: OLD, kind: "interactive", parkedJobId: "a7d56152" });
-  writeJson(join(home, ".claude", "jobs", "a7d56152", "state.json"), { sessionId: JOB, resumeSessionId: current });
+  writeJson(join(home, ".claude", "jobs", "a7d56152", "state.json"), { sessionId: JOB, resumeSessionId: current, createdAt: "2026-12-24T02:00:00.000Z" });
 }
 const hook = (event: string, session_id: string, input = {}) =>
   runHookEvent(event, { session_id, transcript_path: logOf(session_id), ...input });
@@ -68,6 +68,13 @@ describe("a hook of the job", () => {
     await hook("PermissionRequest", JOB, { tool_name: "Bash", tool_input: { command: "ls" } });
     expect(readState("worker")).toMatchObject({ status: "blocked", blockReason: "permission" });
     expect(readState("other")?.sessionId).toBe("own-other");
+  });
+
+  it("keeps who started the session for the history of the new id", async () => {
+    writeState({ ...STATE, spawnedBy: "user:web" });
+    park(JOB);
+    await hook("UserPromptSubmit", JOB, { prompt: "go on" });
+    expect(JSON.parse(readFileSync(join(home, ".yaco", "agent", "origins", `${JOB}.json`), "utf-8"))).toMatchObject({ spawnedBy: "user:web", firstHandle: "worker" });
   });
 
   it("moves it in the middle of a turn too", async () => {
@@ -106,7 +113,7 @@ describe("a hook of the job", () => {
     expect(readState("worker")).toEqual(before);
   });
 
-  it.each([["no job state", null], ["a bad id", { resumeSessionId: "../../x" }]])("with %s changes nothing", async (_name, job) => {
+  it.each([["no job state", null], ["a bad id", { resumeSessionId: "../../x", createdAt: "2026-12-24T02:00:00.000Z" }]])("with %s changes nothing", async (_name, job) => {
     park(JOB);
     const path = join(home, ".claude", "jobs", "a7d56152", "state.json");
     if (job) writeJson(path, job);
@@ -135,13 +142,15 @@ describe("reconcile", () => {
 
 describe("a wait", () => {
   const OLD_ANSWER = answer("old", "2026-12-24T01:00:00.000Z");
+  /** The old log is touched long after the move. */
   const move = () => {
-    writeLog(JOB, OLD_ANSWER, answer("new", new Date(Date.now() + 1000).toISOString()));
+    park(JOB);
+    writeLog(JOB, OLD_ANSWER, answer("new", "2026-12-24T03:00:00.000Z"));
     writeState({ ...STATE, sessionId: JOB });
   };
   const wait = (origin: WaitOrigin, onPoll: (n: number) => void = () => {}) => {
     let polls = 0;
-    return waitForAgentCompletion("worker", origin, { isAlive: () => true, timeoutMs: 1000, pollMs: 1, sleep: async () => onPoll(++polls) });
+    return waitForAgentCompletion("worker", origin, { isAlive: () => true, timeoutMs: 200, pollMs: 1, sleep: async () => onPoll(++polls) });
   };
 
   it("goes over to the new log, and takes no answer that was copied to it", async () => {
@@ -153,6 +162,21 @@ describe("a wait", () => {
     const origin = await resolveSendWaitOrigin("worker");
     move();
     expect(await wait(origin)).toMatchObject({ outcome: "final", text: "new" });
+  });
+
+  it("goes over without a hook", async () => {
+    const origin = await resolveSendWaitOrigin("worker");
+    move();
+    writeState(STATE);
+    expect(await wait(origin)).toMatchObject({ text: "new" });
+  });
+
+  it.each(["in the pane", "in the job"])("takes no answer of another conversation that the user opened %s", async (where) => {
+    const origin = await resolveSendWaitOrigin("worker");
+    writeLog(CLEARED, answer("of another one", "2026-12-24T03:00:00.000Z"));
+    if (where === "in the job") park(CLEARED);
+    writeState({ ...STATE, sessionId: CLEARED });
+    await expect(wait(origin)).rejects.toMatchObject({ code: "TIMEOUT" });
   });
 
   it("of a user refuses the cursor of the old log", async () => {

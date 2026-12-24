@@ -295,7 +295,7 @@ export async function reconcileSession(handle: string, probe: TmuxProbe = liveTm
       return persist;
     });
     if (!written) return answered ? readState(handle) : resolveSession(handle, probe);
-    if (!isResolvedSessionId(before?.sessionId) && isResolvedSessionId(persist.sessionId)) {
+    if (before?.sessionId !== persist.sessionId) {
       recordOriginIfResolved(persist);
     }
   }

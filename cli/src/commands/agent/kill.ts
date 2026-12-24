@@ -6,7 +6,7 @@ import { sleepSync } from "../../lib/core/sleep.ts";
 import { claudeJobOf } from "../../lib/core/agent/claude-job.ts";
 import { checkSessionAlive, getPanePid, hasSession, isProcessAlive, killSession } from "../../lib/core/agent/tmux.ts";
 import { withSendLockSync } from "../../lib/core/agent/guarded-input.ts";
-import { deleteSession, hasEnded, listByPath, readState } from "../../lib/core/agent/session-state.ts";
+import { deleteSession, hasEnded, listByPath, readState, readStates, sessionOwners } from "../../lib/core/agent/session-state.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { removeKillSentinel, writeKillSentinel } from "../../lib/core/agent/kill-sentinel.ts";
 
@@ -23,7 +23,8 @@ function safeKillSession(state: SessionState): void {
   }
 }
 
-const STOP_JOB_TIMEOUT_MS = 10_000;
+/** With the wait for an old wrapper, less than the 5 s that the app server gives to a kill. */
+const STOP_JOB_TIMEOUT_MS = 1500;
 
 /** The daemon of Claude goes on with a job when its pane is gone. */
 function stopJob(id: string): void {
@@ -59,7 +60,7 @@ function killOne(name: string, state: SessionState): void {
     }
 
     const oldWrapper = alive ? oldWrapperPid(name, state) : null;
-    // Claude deletes its record of the job at its end.
+    // The record of the pane process goes when that process ends.
     const job = alive ? claudeJobOf(state) : null;
 
     // Drop the generation-scoped kill sentinel BEFORE SIGTERM so the wrapper's EXIT trap
@@ -69,10 +70,11 @@ function killOne(name: string, state: SessionState): void {
     if (alive) writeKillSentinel(name, state.createdAt);
     try {
       if (alive) safeKillSession(state);
-      if (job) stopJob(job.id);
       const deadline = Date.now() + OLD_WRAPPER_WAIT_MS;
       while (isProcessAlive(oldWrapper) && Date.now() < deadline) sleepSync(20);
       deleteSession(state);
+      // Another session can show the same job.
+      if (job && sessionOwners(readStates(), job.sessionId).length === 0) stopJob(job.id);
     } finally {
       removeKillSentinel(name);
     }

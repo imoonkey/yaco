@@ -444,7 +444,10 @@ async function sessionOf(eventName: string, input: HookInput, states: readonly S
   if (owners.length === 0) {
     const moved = states.find((state) => claudeJobOf(state)?.sessionId === sessionId);
     // The log of a `fork` comes with its first prompt; until then the old one is to be shown.
-    if (moved) return input.source === "fork" ? undefined : updateState(moved, (state) => ({ ...state, sessionId })) ?? undefined;
+    if (moved && input.source === "fork") return undefined;
+    const written = moved && updateState(moved, (state) => ({ ...state, sessionId }));
+    if (written) (await import("./origin.ts")).recordOriginIfResolved(written);
+    if (moved) return written ?? undefined;
   }
   if (owners.length === 0 && !opensThread(eventName, input)) return undefined;
   const { resolveWhoamiMatch } = await import("./whoami.ts");

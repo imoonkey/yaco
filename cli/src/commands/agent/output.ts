@@ -10,8 +10,8 @@
  *  `~/.codex` itself. One provider turn is one `output-follow` subprocess that
  *  polls internally — not one subprocess per poll. */
 
-import { stat } from "node:fs/promises";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
+import { claudeJobOf, isMovedConversation } from "../../lib/core/agent/claude-job.ts";
 import { getProvider, hasProvider } from "../../lib/core/agent/providers/index.ts";
 import { decodeCursorToken } from "../../lib/core/agent/providers/output.ts";
 import {
@@ -333,7 +333,7 @@ export async function waitForAgentCompletion(
     }
     startOffset = origin.offset;
     followedId = decoded.sessionId;
-    if (origin.isOwn) sourcePath = decoded.path;
+    if (decoded.sessionId !== state.sessionId) sourcePath = decoded.path;
   }
 
   // Resolve the read path from the session's own provider, waiting (bounded by
@@ -387,14 +387,17 @@ export async function waitForAgentCompletion(
   };
 
   let path = sourcePath;
-  /** The session goes on under another id: Claude moved it to its daemon, or a `/clear`. */
-  const newLog = async (): Promise<string | undefined> => {
+  /** Where the same conversation goes on, when Claude moved it to its daemon. Another
+   *  conversation in the same session gives no answer to this wait. */
+  const newLog = async () => {
     const session = current();
-    if (session.sessionId === followedId) return undefined;
-    const cursor = await output.resolveCursor(session);
-    return cursor ? decodeCursorToken(cursor.token)?.path : undefined;
+    const job = claudeJobOf(session);
+    if (!job || !isMovedConversation(job) || job.sessionId === followedId) return undefined;
+    const cursor = await output.resolveCursor({ ...session, sessionId: job.sessionId });
+    const newPath = cursor && decodeCursorToken(cursor.token)?.path;
+    return newPath ? { path: newPath, ...job } : undefined;
   };
-  let movedTo: string | undefined;
+  let movedTo: Awaited<ReturnType<typeof newLog>>;
   /** A log that goes on with another one starts with a copy of its records. */
   let copiedUntil = -Infinity;
   const isCopied = (line: string) => Date.parse((JSON.parse(line) as { timestamp?: string }).timestamp ?? "") <= copiedUntil;
@@ -429,8 +432,10 @@ export async function waitForAgentCompletion(
 
   await follow(startOffset);
   while (movedTo && !firstEvent) {
-    copiedUntil = (await stat(path)).mtimeMs;
-    [path, followedId, movedTo, sizeAtStart, signal.aborted] = [movedTo, current().sessionId, undefined, 0, false];
+    ({ path, sessionId: followedId, movedAt: copiedUntil } = movedTo);
+    movedTo = undefined;
+    sizeAtStart = 0;
+    signal.aborted = false;
     await follow(0);
   }
 

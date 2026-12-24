@@ -292,8 +292,9 @@ A command of the TUI (`/compact`, `/rename`) is no turn, so the answer before it
 `--from-start` and `--cursor` follow the log to the next final answer or question, and see no permission.
 `--from-start` gives the first answer of a new session. It refuses with `CONFLICT` when that answer was old
 already as the wait began: a turn or the result of a call came after it, or the session was resumed.
-When the session gets a new id during a wait, the wait goes on in the new log, after the records
-that were copied to it.
+When Claude [moves the conversation](#a-conversation-in-the-background) during a wait, the wait goes on
+in the new log, after the records that were copied to it. It does not follow the session to another
+conversation (`/new`, `/clear`, `/resume`).
 
 ### `yaco agent send`, `rename`, `kill`
 
@@ -366,13 +367,13 @@ Left at an empty prompt of Claude opens its agents view and moves the conversati
 
 ```
 ~/.claude/sessions/<pid of the state>.json    parkedJobId
-~/.claude/jobs/<parkedJobId>/state.json       resumeSessionId: the conversation now, also after a /clear in the job
+~/.claude/jobs/<parkedJobId>/state.json       resumeSessionId: the conversation now, also after a /clear or /resume in the job
 ```
 
 - A hook with exactly that `resumeSessionId` moves the session to it, at any event but the `SessionStart` of the `fork`: the new log comes with the first prompt, and until then the old one is shown. An agent that runs in the job has another id, so it changes nothing.
 - Reconcile does the same when the new log is there and its hooks were lost.
 - The new log starts at the last compaction. What is before it stays in the old log, which has a row of its own in the history.
-- `kill` runs `claude stop <parkedJobId>`, because the daemon goes on without the pane. The conversation can be resumed. When the agent ends in another way, its job goes on.
+- `kill` runs `claude stop <parkedJobId>`, because the daemon goes on without the pane, but not when another session shows the same job. The conversation can be resumed. When the agent ends in another way, its job goes on.
 - In the agents view a `send` is a `CONFLICT`: its box starts a new agent.
 - A session that is resumed while its job still runs is only attached to it, and has no `parkedJobId`. Its events arrive, but it does not follow a `/clear`.
 
