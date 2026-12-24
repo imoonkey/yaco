@@ -340,4 +340,4 @@ Rich diff rendering for git-changed files. Uses `DiffTab` component (`ui/src/wor
 - **Context collapse**: long in-hunk context runs collapse with expand-on-click; inter-hunk gaps show non-expandable "N unchanged lines omitted"
 - **Single line number column**: all-added files show only new line numbers, all-deleted show only old
 - **Binary files**: placeholder "Binary file changed"
-- **Cache**: `useWorkspaceDiff` stores raw + parsed per path, re-fetches silently on SSE git events without flicker
+- **State**: `useWorkspaceDiff` stores the raw and parsed diff of the active path, re-fetches silently on SSE git events without flicker

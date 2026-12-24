@@ -29,7 +29,7 @@ No global state library (no Redux, Zustand). State lives in components and hooks
 | Server data (projects, sessions, etc.) | `usePolling` hooks | In-memory (re-fetched) |
 | Workspace hot state (group tree + per-instance maps) | `useLayoutState` reducer | localStorage per (project, worktree) |
 | File buffers + drafts | `useFileState` hook | localStorage (dirty drafts only) |
-| Diff cache | `useWorkspaceDiff` (panel-private) | In-memory only |
+| Active diff | `useWorkspaceDiff` (panel-private) | In-memory only |
 | SSE connection | `useSSE.ts` module-level singleton | In-memory only |
 
 ## Data Fetching Pattern
@@ -136,7 +136,7 @@ Only dirty drafts are persisted (with `baseRevision` as the save token for recon
 
 ### Diff Cache
 
-`useWorkspaceDiff` is panel-private, so each editor tab body gets its own per-path cache of fetched diff strings — prevents reload flash when switching between change tabs.
+`useWorkspaceDiff` is panel-private, so each editor tab body holds the diff of its own path. A git refresh keeps the shown diff until the answer comes, so nothing flashes.
 
 ## SSE Singleton
 
