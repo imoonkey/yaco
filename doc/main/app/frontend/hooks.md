@@ -204,7 +204,7 @@ Behavior:
 - Cold mount: `GET /api/attention/feed?limit=0` for the initial snapshot. Recent is not in it: `NotificationPanel` reads it with `fetchRecent` while the bell is open.
 - Live: subscribes to the `attention` SSE event directly (hidden-safe) and replaces the snapshot.
 - Interrupts: a newly-seen `interrupt` item fires `toast.custom` (visible) or one `new Notification` (hidden, permission-granted only); a burst collapses to one summary; dedup by generation so reconnect/re-projection never re-toasts.
-- Active-viewing guard: `visible && document.hasFocus() && attached to target` → the interrupt **still surfaces** (toast + read-back), not suppressed; the guard only auto-acks **when `group==='ready'`** — a viewed REVIEW acks, a viewed ACT (crash/block) is never auto-dismissed (it needs an explicit ✕). Read-back itself is visibility-independent (a hidden tab still speaks).
+- Active-viewing guard: `visible && document.hasFocus() && attached to target` → no toast, and the interrupt is still read aloud and reported as shown; the guard auto-acks **when `group==='ready'`** — a viewed REVIEW acks, a viewed ACT (crash/block) is never auto-dismissed (it needs an explicit ✕). Read-back itself is visibility-independent (a hidden tab still speaks).
 - `dismissNeedsYou(row)`: POST `/attention/dismiss` with the row's `{project,kind,key,generation}`; 204 → optimistic drop + badge−1, 409 → silent refetch (row resolved/re-entered).
 - OS permission requested **only on a user gesture** (`requestPermission`, fired by the first bell open), never on mount.
 
