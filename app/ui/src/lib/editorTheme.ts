@@ -114,10 +114,10 @@ export const editorTheme = EditorView.theme({
   },
   // Line tints
   '.cm-diff-added-line': {
-    backgroundColor: 'rgba(133, 153, 0, 0.06)',
+    backgroundColor: 'color-mix(in srgb, var(--sol-tint-green) 6%, transparent)',
   },
   '.cm-diff-modified-line': {
-    backgroundColor: 'rgba(38, 139, 210, 0.06)',
+    backgroundColor: 'color-mix(in srgb, var(--sol-tint-blue) 6%, transparent)',
   },
   // Diff popup
   '.cm-diff-popup': {
@@ -168,11 +168,11 @@ export const editorTheme = EditorView.theme({
     minHeight: '18px',
   },
   '.cm-diff-popup-add': {
-    backgroundColor: 'rgba(133, 153, 0, 0.1)',
+    backgroundColor: 'color-mix(in srgb, var(--sol-tint-green) 10%, transparent)',
     color: 'var(--sol-green)',
   },
   '.cm-diff-popup-del': {
-    backgroundColor: 'rgba(220, 50, 47, 0.1)',
+    backgroundColor: 'color-mix(in srgb, var(--sol-tint-red) 10%, transparent)',
     color: 'var(--sol-red)',
   },
   '.cm-diff-popup-normal': {
@@ -185,7 +185,7 @@ export const editorTheme = EditorView.theme({
   '.cm-diff-popup-nav': {
     background: 'none',
     border: '1px solid var(--sol-border)',
-    borderRadius: '3px',
+    borderRadius: 'calc(3px * var(--round))',
     color: 'var(--sol-text)',
     cursor: 'pointer',
     fontSize: 'var(--text-ui-sm)',
@@ -217,7 +217,7 @@ export const editorTheme = EditorView.theme({
     userSelect: 'none',
   },
   '.cm-diff-popup-showmore:hover': {
-    backgroundColor: 'rgba(38, 139, 210, 0.08)',
+    backgroundColor: 'color-mix(in srgb, var(--sol-tint-blue) 8%, transparent)',
   },
 })
 

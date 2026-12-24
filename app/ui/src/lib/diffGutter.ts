@@ -220,7 +220,7 @@ function renderRow(row: DiffRow, body: HTMLElement) {
     delNum.className = 'cm-diff-popup-linenum'
     delNum.textContent = String(row.oldLine)
     delEl.appendChild(delNum)
-    renderWordSegments(delEl, row.oldSegments, 'rgba(220,50,47,0.25)')
+    renderWordSegments(delEl, row.oldSegments, 'color-mix(in srgb, var(--sol-tint-red) 25%, transparent)')
     body.appendChild(delEl)
 
     // New line
@@ -230,7 +230,7 @@ function renderRow(row: DiffRow, body: HTMLElement) {
     addNum.className = 'cm-diff-popup-linenum'
     addNum.textContent = String(row.newLine)
     addEl.appendChild(addNum)
-    renderWordSegments(addEl, row.newSegments, 'rgba(133,153,0,0.25)')
+    renderWordSegments(addEl, row.newSegments, 'color-mix(in srgb, var(--sol-tint-green) 25%, transparent)')
     body.appendChild(addEl)
     return
   }

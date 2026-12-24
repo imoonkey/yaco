@@ -480,7 +480,7 @@ function App() {
             background: 'var(--sol-editor-bg)',
             color: 'var(--sol-text)',
             border: '1px solid var(--sol-border)',
-            borderRadius: 8,
+            borderRadius: 'calc(8px * var(--round))',
             fontSize: 'var(--text-ui-md)',
             cursor: 'pointer',
           },

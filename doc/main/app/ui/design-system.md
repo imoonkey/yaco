@@ -16,9 +16,23 @@ Visual design language: colors, typography, iconography, and spacing.
 
 ## Related Code
 
-`ui/src/index.css`, `ui/src/lib/theme.ts`, `ui/src/lib/editorTheme.ts`, `ui/src/tasks/graphType.ts`
+`ui/src/index.css`, `ui/src/lib/theme.ts`, `ui/src/lib/skin.ts`, `ui/src/skins/`, `ui/src/lib/editorTheme.ts`, `ui/src/tasks/graphType.ts`
+
+## Themes
+
+Solarized is in `index.css` and is the default. Each other theme is one folder in `ui/src/skins/`: `index.ts` (id, name, sample colors for the picker) and `skin.css` (the same tokens for `:root[data-skin="<id>"]`, light, and with `[data-theme="dark"]`, dark). Delete the folder and the theme is gone.
+
+- The palette button (`SkinPicker`) beside the sun and moon picks the theme; the sun and moon switch between its light and dark side. Both are kept for each browser.
+- `localStorage['yaco-skin']` holds the id and the CSS. The script in `index.html` applies it before the first paint; after the start `refreshSkin` takes the CSS of the current build, or Solarized when the theme does not exist any more. Without a picked theme no theme CSS is loaded.
+- A theme sets each `--sol-*` color that `:root` and `[data-theme="dark"]` set. The names are roles: `--sol-blue` is "selected or a link" in each theme. It can also set `--sol-ansi-contrast` (the lowest contrast of a text in the terminal), `--font-ui`, `--elevation-*` and `--round`. Its `@font-face` loads only with the theme, with `font-display: swap`.
+- Each theme has the contrast of its character: Mulberry is the softest (main text about 4.5:1), Control room is in the middle, Blueprint is crisp. None has pure white beside near-black in large areas. `skins.test.ts` holds the common lower limits: 4:1 for main text, 3:1 for small text, accents and the 16 terminal colors.
+- `theme-color` is `--sol-bg` of the theme in use. The manifest is static, so the splash screen of the installed app is Solarized.
+
+`SHOTS=<folder> SHOTS_SKIN=<id>` makes the pictures of `tests/e2e/design/shots.spec.ts` in a theme.
 
 ## Color Palette
+
+This section gives the values of Solarized; the meaning of each token is the same in all themes.
 
 Solarized, light and dark. The gray scale (base03 to base3) is the original one and is the same in both themes. The accents have the Solarized hue, but each theme has its own lightness, so that they can be read as text.
 
@@ -86,7 +100,7 @@ In the chrome and in the chat a color says the state of something: orange waits 
 - **Mono font**: platform-split via `--font-mono`. **Apple platforms** keep native **SF Mono** (reached through `ui-monospace` — SF Mono is system-restricted and can't be self-hosted or name-matched on the web); an early inline script in `index.html` sets `--font-mono: ui-monospace, 'SF Mono', monospace` when `navigator.platform`/UA is Mac/iOS. **Everywhere else** the CSS default is self-hosted **JetBrains Mono** (`@fontsource/jetbrains-mono`, woff2 bundled, local-first/no CDN) — fixing the old bare-`monospace`/DejaVu fallback. xterm can't read CSS vars, so `Terminal.tsx` reads the *resolved* `--font-mono` at init to match.
 - **Body text**: `--sol-text`
 - **Editor**: CodeMirror 6 with a Solarized syntax theme (its own line-height metrics — not the `--lh-*` tokens below)
-- **Terminal**: xterm.js; its 16 colors come from the same tokens (`buildXtermTheme`), so each chromatic one is at least 4.5:1 on the editor surface. The 256-color and RGB colors of a program stay as they are
+- **Terminal**: xterm.js; its 16 colors come from the same tokens (`buildXtermTheme`; the grays and the bright ones are `--sol-ansi-*`), so each normal chromatic one of Solarized is at least 4.5:1 on the editor surface. The 256-color and RGB colors of a program stay as they are
 
 ### Section Headers
 
@@ -156,6 +170,10 @@ Folders containing changed files show a yellow dot indicator.
 
 The dark theme sets `color-scheme: dark`, so native inputs, pickers and scroll bars are dark too.
 
+## Corner Radius
+
+Each px radius is `calc(Npx * var(--round))`, and the `rounded-*` classes follow it. `--round` is 1 in Solarized. The SVG shapes of the task graph do not follow it.
+
 ## Spacing
 
 - Panel padding: `8px`
@@ -188,8 +206,8 @@ Diff gutter indicators in the CodeMirror editor. Styles defined in `diffGutter.t
 
 | Type | Bar color | Line tint |
 |------|-----------|-----------|
-| Added | `green` | `#85990010` background |
-| Modified | `blue` | `#268BD210` background |
+| Added | `green` | `--sol-tint-green` at 6% |
+| Modified | `blue` | `--sol-tint-blue` at 6% |
 | Deleted | `red` triangle | None |
 
 ### Inline Popup

@@ -1,4 +1,4 @@
-import { useRef, useEffect, useLayoutEffect, useCallback, useState } from 'react'
+import { useRef, useEffect, useLayoutEffect, useCallback, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { isCloseShortcut, isCopyShortcut } from '../lib/shortcuts'
 import { Terminal as XTerm } from '@xterm/xterm'
@@ -9,6 +9,7 @@ import { writeTextToClipboard } from '../lib/clipboard'
 import { offerCopy } from '../lib/offerCopy'
 import { isTyping } from '../lib/typing'
 import { getProviderUi } from '../lib/providerUi'
+import { getSkin, subscribeSkin } from '../lib/skin'
 import { useIsTouch } from '../hooks/useIsMobile'
 import { TerminalKeyBar } from './TerminalKeyBar'
 import { TerminalTextDialog } from './TerminalTextDialog'
@@ -41,22 +42,22 @@ function buildXtermTheme() {
     cursor: getCssVar('--sol-text'),
     cursorAccent: getCssVar('--sol-editor-bg'),
     selectionBackground: getCssVar('--sol-blue') + '47',
-    black: getCssVar('--sol-base02'),
+    black: getCssVar('--sol-ansi-black'),
     red: getCssVar('--sol-red'),
     green: getCssVar('--sol-green'),
     yellow: getCssVar('--sol-yellow'),
     blue: getCssVar('--sol-blue'),
     magenta: getCssVar('--sol-magenta'),
     cyan: getCssVar('--sol-cyan'),
-    white: getCssVar('--sol-base2'),
-    brightBlack: getCssVar('--sol-base03'),
-    brightRed: getCssVar('--sol-orange'),
-    brightGreen: getCssVar('--sol-base01'),
-    brightYellow: getCssVar('--sol-base00'),
-    brightBlue: getCssVar('--sol-base0'),
-    brightMagenta: getCssVar('--sol-violet'),
-    brightCyan: getCssVar('--sol-base1'),
-    brightWhite: getCssVar('--sol-base3'),
+    white: getCssVar('--sol-ansi-white'),
+    brightBlack: getCssVar('--sol-ansi-bright-black'),
+    brightRed: getCssVar('--sol-ansi-bright-red'),
+    brightGreen: getCssVar('--sol-ansi-bright-green'),
+    brightYellow: getCssVar('--sol-ansi-bright-yellow'),
+    brightBlue: getCssVar('--sol-ansi-bright-blue'),
+    brightMagenta: getCssVar('--sol-ansi-bright-magenta'),
+    brightCyan: getCssVar('--sol-ansi-bright-cyan'),
+    brightWhite: getCssVar('--sol-ansi-bright-white'),
   }
 }
 
@@ -245,6 +246,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   // Resolve the provider once per render so terminal contrast and OSC suppression
   // share one policy source, including the session-name inference before metadata.
   const resolvedProvider = inferProvider(provider, sessionName)
+  const skin = useSyncExternalStore(subscribeSkin, getSkin)
   const providerRef = useRef(resolvedProvider)
   const isTouch = useIsTouch()
   const [containerReady, setContainerReady] = useState(false)
@@ -590,7 +592,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     })
     themeObserver.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['data-theme'],
+      attributeFilter: ['data-theme', 'data-skin'],
     })
 
     return () => {
@@ -842,14 +844,14 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   }, [focused])
 
   // The XTerm instance is shared across attached sessions, so re-apply the
-  // provider-specific contrast floor whenever the attached session changes.
+  // contrast floor of the provider and the theme whenever one of them changes.
   useEffect(() => {
     const term = termRef.current
     if (!term) return
     const terminalPolicy = getProviderUi(resolvedProvider).terminal
-    term.options.minimumContrastRatio = terminalPolicy.minimumContrastRatio
+    term.options.minimumContrastRatio = Math.max(terminalPolicy.minimumContrastRatio, Number(getCssVar('--sol-ansi-contrast')) || 1)
     term.refresh(0, term.rows - 1)
-  }, [resolvedProvider, containerReady])
+  }, [resolvedProvider, containerReady, skin])
 
   return (
     // data-terminal-surface marks the keyboard-owning region (xterm helper

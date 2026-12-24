@@ -8,10 +8,14 @@ import './index.css'
 import App from './App.tsx'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
 import { loadAhead } from './lib/loadAhead'
+import { refreshSkin } from './lib/skin'
+import { paintBrowserBar } from './lib/theme'
 import { reloadOnStaleBuild } from './lib/staleBuild'
 import { partsAhead } from './workspace/partsAhead'
 
 reloadOnStaleBuild()
+refreshSkin()
+paintBrowserBar()
 loadAhead(partsAhead)
 
 createRoot(document.getElementById('root')!).render(

@@ -145,7 +145,7 @@ export function MenuItem({ label, danger, checked, onClick }: {
       className={`px-2 py-0.5 text-ui-md font-normal normal-case tracking-normal cursor-pointer outline-none hover:bg-sol-hover-bg focus:bg-sol-hover-bg${checkable ? ' flex items-center gap-1' : ''}`}
       style={{
         color: danger ? 'var(--sol-red)' : 'var(--sol-text)',
-        borderRadius: 4,
+        borderRadius: 'calc(4px * var(--round))',
         marginLeft: 3,
         marginRight: 3,
         transition: 'background-color 120ms',
