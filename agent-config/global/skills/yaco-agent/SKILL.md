@@ -82,7 +82,7 @@ an agent is a teammate's, never the user's approval.
 - **The message is the event, the file is the state.** A few lines and a path: `<stage>-<task>.md` in
   the bundle home (`/yaco-paths`), one writer, updated in place. Without a task, the message has the
   whole answer; only throwaway evidence goes to a temporary folder.
-- **`CONFLICT`** sent nothing: the target has unsent text or an open dialog. Leave the text to its
+- **`CONFLICT`** of a `send` sent nothing: the target has unsent text or an open dialog. Leave the text to its
   author and try again after a minute, 3 times at most; then end your turn with the message as your
   answer. If the error says that the text can be in the terminal, do not send it again.
 - **A silent worker.** Before you end a turn with reports open, set one timer of an hour, then look
@@ -100,7 +100,9 @@ text mode. Say in the prompt that this answer is the report. With `--json`:
 
 - `final` is the only completed-turn result. `question`: the agent asks its user
   mid-turn, and `text` is the question.
-- A timeout, a missing log or a dead session is an `{ok:false, error}` envelope.
+- A timeout, a missing log or a dead session is an `{ok:false, error}` envelope. `CONFLICT` from a
+  wait: the session lives, but its user must answer a dialog in its terminal. Do not start a second
+  one; tell the user, then `yaco agent wait <handle> --from-start`.
 
 Pick the form by situation:
 
