@@ -928,3 +928,18 @@ describe('Input while the socket is not open', () => {
     expect(sent()).toEqual([])
   })
 })
+
+describe('Terminal font', () => {
+  afterEach(() => { Reflect.deleteProperty(document, 'fonts') })
+
+  it('opens only when the web font is there', async () => {
+    let arrive = () => {}
+    const load = vi.fn(() => new Promise<void>(resolve => { arrive = resolve }))
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { check: () => false, load } })
+    const Terminal = await loadTerminal()
+    const { container } = render(<Terminal sessionName="session-a" />)
+    expect(container.querySelector('.xterm-screen')).toBeNull()
+    arrive()
+    await waitFor(() => expect(container.querySelector('.xterm-screen')).toBeTruthy())
+  })
+})
