@@ -27,8 +27,6 @@ export const claudeProvider: TuiProvider = {
   ...CLAUDE_IDENTITY,
 
   command: {
-    permissionFlags: PERMISSION_FLAGS,
-
     build(args: string[]): string {
       const parts: string[] = ["env", "-u", "CLAUDECODE", "claude"];
       if (!hasPermissionFlag(args, PERMISSION_FLAGS)) {

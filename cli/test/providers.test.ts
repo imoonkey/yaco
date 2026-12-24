@@ -276,10 +276,8 @@ describe("command — name and rename inputs", () => {
 });
 
 describe("terminal runtime compatibility", () => {
-  it("codex declares truecolor launch env and color-query responder", () => {
-    const terminal = getProvider("codex").terminal;
-    expect(terminal?.launchEnv?.COLORTERM).toBe("truecolor");
-    expect(terminal?.respondToColorQuery).toBe(true);
+  it("codex declares the color-query responder", () => {
+    expect(getProvider("codex").terminal?.respondToColorQuery).toBe(true);
   });
 
   it("claude declares no special terminal runtime needs", () => {
@@ -307,13 +305,8 @@ describe("session-id strategy", () => {
 });
 
 describe("hook metadata", () => {
-  it("each provider declares its hook events and config path", () => {
-    const claude = getProvider("claude").hooks!;
-    expect(claude.events).toContain("SessionStart");
-    expect(claude.configPath()).toContain(".claude");
-
-    const codex = getProvider("codex").hooks!;
-    expect(codex.events).toContain("UserPromptSubmit");
-    expect(codex.configPath()).toContain(".codex");
+  it("each provider declares its config path", () => {
+    expect(getProvider("claude").hooks!.configPath()).toContain(".claude");
+    expect(getProvider("codex").hooks!.configPath()).toContain(".codex");
   });
 });

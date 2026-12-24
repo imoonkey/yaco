@@ -52,9 +52,9 @@ Adapter responsibilities, by capability:
 | Capability | Required? | Owns |
 |---|---|---|
 | `command` | yes | launch command (`build`), resume canonicalization (`normalizeResumeArgs`), name-flag policy (`normalizeStartArgs`/`postStartInputs`), live rename (`renameInputs`), trust/review prompts (`startupInterstitials` — each may carry a fail-closed `guard`+`blockReason`; see [lifecycle.md](lifecycle.md#startup-trust-gating-codex-hooks-review)) |
-| `detection` | yes | `idlePatterns` / `busyPatterns` for screen-scrape status fallback. The input box has its own rules: [Input Box](#input-box) |
+| `detection` | yes | `idlePatterns` for the screen-scrape status fallback. The input box has its own rules: [Input Box](#input-box) |
 | `sessionId` | yes | pending sentinel, session-id env keys, start-resolution strategy, `resolve` from provider storage |
-| `hooks` | optional | hook events, install/merge, config path, install probe (drives `install` + `doctor`) |
+| `hooks` | optional | install/merge, config path, install probe (drives `install` + `doctor`) |
 | `terminal` | optional | provider-runtime / headless-PTY terminal compatibility (see below) |
 | `history` | optional | History-tab rows; absent ⇒ provider omitted from history. A row's `summary` is the **first meaningful** user message — `<system-reminder>`, command stdout and its caveat dropped, slash commands restored to `/name args`, commands that only set up the session (`/rename`, `/clear`, `/compact`, `/model`, `/effort`, `/login`) and handle echoes skipped (`providers/prompt-label.ts`, shared with the live-session labels in [Session Summaries](#session-summaries)). Each row also carries `tokens` — the last turn's total token count (a cheap session-size signal read from the log tail: Claude sums `input + cache_creation + cache_read + output` of the last `message.usage` in the JSONL tail it already reads; Codex tail-reads the `rollout_path` for the last `last_token_usage.total_tokens`), `null` when no usage record is reachable. Rows come back newest-first with an ascending-`sessionId` tie break → See: [architecture.md#read-ordering](architecture.md#read-ordering), `src/lib/core/agent/providers/history.ts` |
 | `output` | optional | output cursor + line classification for reply streaming; absent ⇒ callers fall back to `capture` |
@@ -81,7 +81,6 @@ behavior that must work with **no browser attached**.
 
 | Field | Purpose | Example |
 |---|---|---|
-| `launchEnv` | env the provider needs at launch | Codex `COLORTERM=truecolor` |
 | `respondToColorQuery` | reply to detached-tmux OSC 10/11 color queries at startup | Codex `true` |
 
 This is **distinct from** the browser presentation policy in app/ui

@@ -209,10 +209,6 @@ vi.mock("../src/lib/core/agent/lifecycle.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/core/agent/lifecycle.ts")>()),
   ensureHooks: () => {},
   buildWrappedCommand: (_h: string, _c: string, cmd: string) => cmd,
-  HOOK_MARKER: "yaco-agent-hook",
-  yacoToolHookGroup: () => ({ matcher: "*", hooks: [] }),
-  yacoHookGroup: () => ({ matcher: "yaco-agent-hook", hooks: [] }),
-  TOOL_SCOPED_EVENTS: new Set(["PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "Notification", "PreCompact", "PostCompact"]),
 }));
 
 vi.mock("../src/lib/core/agent/session-id.ts", async (importOriginal) => ({

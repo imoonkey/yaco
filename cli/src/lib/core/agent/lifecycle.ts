@@ -229,10 +229,6 @@ function isYacoOwnedGroup(group: any): boolean {
   return group.hooks.some((h: any) => isYacoHookCommand(h?.command));
 }
 
-function hasYacoHook(hookGroups: unknown[]): boolean {
-  return hookGroups.some((g) => isYacoOwnedGroup(g));
-}
-
 // ---------------------------------------------------------------------------
 // Startup trust gate: codexHooksAllYacoOwned
 //
@@ -633,21 +629,12 @@ export function ensureHooks(provider: string): boolean {
  *  yaco binary the wrapper's crash path needs (`YACO_BIN`) is propagated into the
  *  tmux session env by `createSession`, not baked into this command — a leading
  *  `VAR=val` token would be exec'd by tmux as a (non-existent) program. */
-export function buildWrappedCommand(handle: string, createdAt: string, command: string, startupDelaySeconds = 0): string {
-  const delayedCommand = startupDelaySeconds > 0
-    ? `bash -lc 'sleep ${startupDelaySeconds}; exec "$@"' _ ${command}`
-    : command;
-  return `bash ${shellEscape(agentWrapperPath())} "${handle}" "${createdAt}" ${delayedCommand}`;
+export function buildWrappedCommand(handle: string, createdAt: string, command: string): string {
+  return `bash ${shellEscape(agentWrapperPath())} "${handle}" "${createdAt}" ${command}`;
 }
 
 export {
   HOOK_MARKER,
   CLAUDE_HOOK_EVENTS,
-  CODEX_HOOK_EVENTS,
-  TOOL_SCOPED_EVENTS,
-  hasYacoHook,
-  isYacoHookCommand,
-  yacoHookGroup,
-  yacoToolHookGroup,
   hookCommand,
 };
