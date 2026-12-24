@@ -43,7 +43,7 @@ interface AgentSession {
   status: SessionStatus
   statusEnteredAt?: string   // ISO time the current status was entered (status-edge generation key)
   exitCode?: number          // agent process exit code; present only when status === 'crashed'
-  blockReason?: BlockReason  // present only when status === 'blocked'
+  blockReason?: BlockReason  // only when status === 'blocked'; absent there: an unknown startup screen
   project: string
   summary: string
   worktree?: string      // slug extracted from sessionPath (e.g. "my-feature")

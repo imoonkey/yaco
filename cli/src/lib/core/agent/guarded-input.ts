@@ -11,9 +11,10 @@ import { yacoExecutable } from "../../../package-root.ts";
 import { CliError, ErrCode } from "../errors.ts";
 import { sleepSync } from "../sleep.ts";
 import { withLock, withLockSync } from "../task/lock.ts";
-import type { SessionState, SessionStatus } from "./model.ts";
+import type { SessionState } from "./model.ts";
 import { hasTypedInput, inputBoxOpen, inputImageMarks } from "./providers/input-box.ts";
 import { readState, stateDir } from "./session-state.ts";
+import { isStartupBlock, screenText } from "./startup-screen.ts";
 import { captureScreen, hasSession, sendKeys } from "./tmux.ts";
 
 /** A repaint can hide the box, and the TUI can still show the message before this one. */
@@ -47,9 +48,19 @@ export function withSendLockSync<T>(handle: string, command: string, fn: () => T
   return withLockSync(sendLockPath(handle), fn, { timeoutMs: SEND_LOCK_TIMEOUT_MS, command });
 }
 
+/** Text can go to the input box. After an unknown startup screen no hook says that the box
+ *  is open, so there only the screen tells. */
+export const takesText = (state: SessionState): boolean => state.status !== "blocked" || isStartupBlock(state);
+
+/** What a start shows in place of its input box. */
+function startupHint(state: SessionState, screen: string): string {
+  const text = state.status === "starting" || isStartupBlock(state) ? screenText(screen) : "";
+  return text && `. It shows: ${text}`;
+}
+
 export interface InputCheck {
-  /** The statuses in which the caller may type. */
-  accepts(status: SessionStatus): boolean;
+  /** The states in which the caller may type. */
+  accepts(state: SessionState): boolean;
   /** Also refuse while the box holds typed text: a paste would join it. */
   empty?: boolean;
   /** Wait until the box shows so many image marks. Before that Claude drops an Enter, and
@@ -72,17 +83,17 @@ export function assertInputOpen(target: InputTarget, {
     if (state?.createdAt !== target.createdAt) {
       throw new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
     }
-    if (!accepts(state.status)) {
-      throw new CliError(ErrCode.CONFLICT, `the session is ${state.status}; look at its terminal`);
-    }
     const open = inputBoxOpen(screen, target.provider);
+    if (!accepts(state)) {
+      throw new CliError(ErrCode.CONFLICT, `the session is ${state.status}; look at its terminal${open ? "" : startupHint(state, screen)}`);
+    }
     const shown = inputImageMarks(screen, target.provider);
     // A draft of Codex that starts with blank lines reads as empty; its marks do not.
     const occupied = empty && (shown > 0 || hasTypedInput(screen, target.provider));
     if (open && !occupied && shown >= marks) return state;
     if (Date.now() >= deadline || (!open && marks > 0)) {
       throw new CliError(ErrCode.CONFLICT, !open
-        ? "the terminal does not show its input box; a dialog can be open there"
+        ? `the terminal does not show its input box; a dialog can be open there${startupHint(state, screen)}`
         : occupied
           ? "the input box of the terminal holds unsent text; send or delete it there first"
           : "the agent did not take an image");
@@ -99,11 +110,10 @@ const isRefusal = (error: unknown) =>
 /** Send a slash command now, or return false: the box is occupied or not open, another
  *  sender is at work, or the session is gone. */
 function trySlashCommand(target: InputTarget, text: string): boolean {
-  const accepts = (status: SessionStatus) => status !== "blocked";
   try {
     withLockSync(sendLockPath(target.handle), () => {
-      assertInputOpen(target, { accepts, empty: true, waitMs: 0 });
-      sendKeys(target.handle, text, (pasted) => { assertInputOpen(target, { accepts, empty: !pasted }); });
+      assertInputOpen(target, { accepts: takesText, empty: true, waitMs: 0 });
+      sendKeys(target.handle, text, (pasted) => { assertInputOpen(target, { accepts: takesText, empty: !pasted }); });
     }, { timeoutMs: 0, command: "yaco agent slash command" });
     return true;
   } catch (error) {

@@ -20,6 +20,7 @@ import {
 } from "../../lib/core/agent/providers/follow.ts";
 import type { AgentOutputEvent, OutputCursor, ProviderOutput } from "../../lib/core/agent/providers/types.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
+import { assertStarted } from "../../lib/core/agent/startup-screen.ts";
 import { followSession, readState } from "../../lib/core/agent/session-state.ts";
 import { checkSessionAlive } from "../../lib/core/agent/tmux.ts";
 
@@ -219,6 +220,7 @@ export interface WaitOptions {
 }
 
 const WAIT_POLL_MS = 250;
+const STARTUP_CHECK_MS = 2000;
 /** Bounded re-reads after a session is confirmed gone, to catch a trailing
  *  final/question line still being flushed before concluding ENDED_NO_FINAL. */
 const DRAIN_POLLS = 4;
@@ -299,6 +301,14 @@ export async function waitForAgentCompletion(
     return (now === null && readState(handle) !== null) || !isAlive((now ?? state).handle);
   };
 
+  // A start that an unknown screen holds writes no answer until its user acts.
+  let startupCheckedAt = -Infinity;
+  const checkStartup = () => {
+    if (now() - startupCheckedAt < STARTUP_CHECK_MS) return;
+    startupCheckedAt = now();
+    assertStarted(current());
+  };
+
   // A cursor origin must carry a token WE minted for THIS session/provider. A
   // malformed or foreign token is INVALID — we never read its embedded path.
   let startOffset = 0;
@@ -321,6 +331,7 @@ export async function waitForAgentCompletion(
     if (now() - start >= maxLifetimeMs || isGone()) {
       throw new CliError(ErrCode.NOT_FOUND, `no provider output log for "${handle}"`);
     }
+    checkStartup();
     await sleep(pollMs);
   }
 
@@ -346,6 +357,7 @@ export async function waitForAgentCompletion(
       }
     } else {
       drainLeft = DRAIN_POLLS;
+      checkStartup();
     }
     await sleep(ms);
   };

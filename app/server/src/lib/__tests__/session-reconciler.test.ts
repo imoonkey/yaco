@@ -12,9 +12,22 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it.each([
+  ['starts', { status: 'starting' }, 2],
+  ['stands at a startup screen', { status: 'blocked' }, 2],
+  ['has a question', { status: 'blocked', blockReason: 'question' }, 1],
+])('a session that %s: calls in 8 s', async (_, session, calls) => {
+  vi.useFakeTimers()
+  mock.sessions.mockClear().mockResolvedValue([{ name: 'a', ...session }])
+  startSessionReconciler()
+  await vi.advanceTimersByTimeAsync(8_000)
+  expect(mock.sessions).toHaveBeenCalledTimes(calls)
+})
+
 it('asks the CLI again after 8 s while a session works, else after 60 s, and signals only a change', async () => {
   vi.useFakeTimers()
-  mock.sessions.mockResolvedValue([{ name: 'a', status: 'processing' }])
+  mock.sessions.mockClear().mockResolvedValue([{ name: 'a', status: 'processing' }])
+  mock.emitRefresh.mockClear()
   startSessionReconciler()
   await vi.advanceTimersByTimeAsync(0)
   expect(mock.emitRefresh.mock.calls).toEqual([['sessions']])
