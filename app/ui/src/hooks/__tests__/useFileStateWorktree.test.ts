@@ -110,7 +110,7 @@ describe('useFileState active-worktree projection', () => {
     )
   })
 
-  it('drops a stale SSE refetch via the captured-key check alone (its controller is not aborted by the switch)', async () => {
+  it('drops a stale SSE refetch after a switch', async () => {
     type Pending = { url: string; resolve: (data: unknown) => void }
     const pending: Pending[] = []
     vi.stubGlobal('fetch', vi.fn((url: string) => new Promise(res => {
@@ -133,8 +133,7 @@ describe('useFileState active-worktree projection', () => {
     await waitFor(() => expect(pending.some(p => !p.url.includes('worktree='))).toBe(true))
     await act(async () => { grab(u => !u.includes('worktree=')).resolve({ content: 'P0', revision: 1 }) })
 
-    // Fire an SSE refetch on the PRIMARY view — this uses the SSE controller, which a
-    // worktree switch does NOT abort (only the next SSE cycle would). Hold it open.
+    // Fire an SSE refetch on the PRIMARY view and hold it open.
     act(() => { sseCallback?.() })
     await waitFor(() => expect(pending.some(p => !p.url.includes('worktree='))).toBe(true))
     const staleSseRefetch = grab(u => !u.includes('worktree='))
@@ -145,10 +144,30 @@ describe('useFileState active-worktree projection', () => {
     await act(async () => { grab(u => u.includes('worktree=')).resolve({ content: 'B-bytes', revision: 9 }) })
     expect(result.current.files['a.ts'].serverContent).toBe('B-bytes')
 
-    // The stale primary SSE refetch resolves LAST. Its AbortController was never
-    // aborted by the switch, so ONLY the captured worktree-key check can drop it.
+    // The stale primary SSE refetch resolves LAST — it must be dropped.
     await act(async () => { staleSseRefetch.resolve({ content: 'STALE-primary', revision: 12 }) })
     expect(result.current.files['a.ts'].serverContent).toBe('B-bytes')
+  })
+
+  it.each([
+    ['404', () => new Response(null, { status: 404 })],
+    ['error', () => new Response(null, { status: 500 })],
+  ])('drops a late %s of a refetch from before a switch away and back', async (_name, failure) => {
+    const pending: ((res: Response) => void)[] = []
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { pending.push(resolve) })))
+    const answer = (res: Response) => act(async () => { pending.shift()!(res) })
+    const { result, rerender } = mount(['a.ts'])
+    await answer(Response.json({ content: 'v1', revision: 1 }))
+
+    act(() => { sseCallback!() })
+    const lateRead = pending.shift()!
+    rerender({ wt: '/wt/B' })
+    await answer(Response.json({ content: 'B', revision: 1 }))
+    rerender({ wt: null })
+    await answer(Response.json({ content: 'v2', revision: 2 }))
+
+    await act(async () => { lateRead(failure()) })
+    expect(result.current.files['a.ts']).toMatchObject({ status: 'clean', serverContent: 'v2', loadError: null })
   })
 
   // #3a (design code-review_p3-persistence-schema #3a): accept-disk is an explicit

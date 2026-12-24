@@ -161,7 +161,8 @@ export function useFileState(
 
   /** Read a file of this worktree and show it. An answer after a switch is dropped. */
   const loadFile = useCallback(async (path: string, signal: AbortSignal) => {
-    const outdated = () => signal.aborted || worktreeKeyRef.current !== worktreeKey
+    const visit = wtAbortRef.current?.signal // Not the key alone: the user can switch away and back.
+    const outdated = () => signal.aborted || visit?.aborted || worktreeKeyRef.current !== worktreeKey
     if (outdated()) return
     try {
       const result = await fetchContent(projectName, path, worktree, signal)
