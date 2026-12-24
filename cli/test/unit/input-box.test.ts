@@ -71,6 +71,8 @@ describe("typed text", () => {
     // The cursor that Claude draws is on the first character.
     ["claude", claude("\x1b[39m❯\u00a0\x1b[7mt\x1b[0myped"), "typed"],
     ["claude", claude("\x1b[39m❯\u00a0\x1b[7mt\x1b[0m"), "t"],
+    // Colour 7 is no cursor.
+    ["claude", claude("\x1b[39m❯\u00a0\x1b[38;5;7mt\x1b[2myped\x1b[0m"), "typed"],
     ["claude", claude("\x1b[39m❯\u00a0\x1b[38;5;210mu\x1b[38;5;216ml\x1b[38;5;222mtrathink\x1b[39m"), "ultrathink"],
     ["claude", claude("\x1b[39m❯\u00a0line one\n  line two"), "line one\nline two"],
     ["claude", claude("\x1b[39m❯\u00a0\n  line two"), "line two"],

@@ -109,7 +109,7 @@ function styleAfter(raw: string): Style {
 
 /** What comes before the text. Claude can draw its cursor itself, as a reversed first
  *  character of the text: then the style of the text starts after that one. */
-const BEFORE_TEXT = /^(?:\x1b\[[\d;]*m|[\s❯›])*(?:(?<=\x1b\[(?:[\d;]*;)?7m(?:\x1b\[[\d;]*m)*)[^\x1b](?:\x1b\[[\d;]*m)+)?/u;
+const BEFORE_TEXT = /^(?:\x1b\[[\d;]*m|[\s❯›])*(?:(?<=\x1b\[(?:0;)?(?:[1-5];)*7m(?:\x1b\[[\d;]*m)*)[^\x1b](?:\x1b\[[\d;]*m)+)?/u;
 
 function findBox(rawScreen: string, providerId: string) {
   const rules = BOX_RULES.get(providerId);

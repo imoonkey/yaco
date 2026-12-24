@@ -23,16 +23,15 @@ afterEach(() => {
 });
 
 describe("createSession", () => {
-  it("starts tmux in the folder, also with characters of the shell and of tmux in its name", () => {
-    const cwd = join(root, "a$HOME`id`\"b' #S#[x];");
+  it("gives tmux the folder, also with characters of the shell and of tmux in its name", () => {
+    const cwd = join(root, "a$HOME`id`\"b' #S##T#[x];");
     mkdirSync(cwd);
-    fakeTmux(`if [ "$1" = new-session ]; then printf '%s\\n%s\\n' "$PWD" "$*" > "${root}/args"; fi`);
+    fakeTmux(`if [ "$1" = new-session ]; then printf '%s\\n' "$@" > "${root}/args"; fi`);
 
     createSession("h", "cmd", cwd);
 
-    const [folder, args] = readFileSync(join(root, "args"), "utf-8").split("\n");
-    expect(folder).toBe(cwd);
-    expect(args).not.toContain(" -c ");
+    const args = readFileSync(join(root, "args"), "utf-8").split("\n");
+    expect(args[args.indexOf("-c") + 1]).toBe(join(root, "a$HOME`id`\"b' ##S####T#[x]\\;"));
   });
 
   it("names the limit of tmux, and not the whole prompt, when the command is too long", () => {

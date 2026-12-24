@@ -89,21 +89,21 @@ describe("newSessionCommand — the un-escaped command line is unchanged", () =>
 
   it("is byte-identical to the command a machine without systemd-run has always run", () => {
     delete process.env["YACO_HOME"];
-    expect(newSessionCommand("w-tmux-scope", "bash wrapper.sh")).toBe(
-      `tmux new-session -d -s "w-tmux-scope" ` +
+    expect(newSessionCommand("w-tmux-scope", "bash wrapper.sh", "/home/u/proj")).toBe(
+      `tmux new-session -d -s "w-tmux-scope" -c '/home/u/proj' ` +
         `-e 'YACO_BIN=/opt/bin/yaco' -x 333 -y 100 bash wrapper.sh`,
     );
   });
 
   it("forwards an explicit YACO_HOME ahead of YACO_BIN", () => {
     process.env["YACO_HOME"] = "/tmp/home";
-    expect(newSessionCommand("h", "cmd")).toBe(
-      `tmux new-session -d -s "h" -e 'YACO_HOME=/tmp/home' ` +
+    expect(newSessionCommand("h", "cmd", "/p")).toBe(
+      `tmux new-session -d -s "h" -c '/p' -e 'YACO_HOME=/tmp/home' ` +
         `-e 'YACO_BIN=/opt/bin/yaco' -x 333 -y 100 cmd`,
     );
   });
 
   it("carries no escape prefix of its own — the caller decides", () => {
-    expect(newSessionCommand("h", "cmd").startsWith("tmux ")).toBe(true);
+    expect(newSessionCommand("h", "cmd", "/p").startsWith("tmux ")).toBe(true);
   });
 });

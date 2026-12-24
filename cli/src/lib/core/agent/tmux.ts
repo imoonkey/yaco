@@ -165,12 +165,20 @@ export function ensureTrueColorSupport(): void {
   }
 }
 
+/** A folder as the value of `-c`. tmux expands `#`, but keeps a run of them before `[`, and
+ *  a last `;` ends its command. */
+const tmuxFolder = (path: string) => path.replace(/#+(?![#[])/g, "$&$&").replace(/;$/, "\\;");
+
 /** The `tmux new-session` command line for a managed session, without the cgroup
  *  escape. Pure apart from the two env vars it forwards, so tests can pin it. */
 export function newSessionCommand(
   handle: string,
   command: string,
+  projectPath: string,
 ): string {
+  // Always given: while tmux loads its configuration, a session without it gets the folder
+  // of the client that started the server.
+  const cwdArg = `-c ${shellQuote(tmuxFolder(projectPath))}`;
   // Propagate an explicit YACO_HOME into the session so the agent's hooks and
   // wrapper write state to the same runtime root as the launching `yaco`
   // process. tmux new-session against an already-running server does not copy
@@ -187,19 +195,16 @@ export function newSessionCommand(
   // -x/-y is the initial detached size; window-size=latest sizes the window
   // to whatever client most recently became active — so the device you're
   // currently using always sees content fit to its own screen.
-  return `tmux new-session -d -s "${handle}" ${envArg}${yacoBinArg}-x 333 -y 100 ${command}`;
+  return `tmux new-session -d -s "${handle}" ${cwdArg} ${envArg}${yacoBinArg}-x 333 -y 100 ${command}`;
 }
 
 export function createSession(handle: string, command: string, cwd?: string): void {
   const projectPath = cwd ?? process.cwd();
   const escape = serverEscapePrefix();
   try {
-    // The session gets the folder of this client. As a value of `-c` tmux would read `#` and
-    // a last `;` in it.
-    execSync(`${escape}${newSessionCommand(handle, command)}`, {
+    execSync(`${escape}${newSessionCommand(handle, command, projectPath)}`, {
       stdio: "pipe",
       cwd: projectPath,
-      env: { ...process.env, PWD: projectPath },
       timeout: EXEC_TIMEOUT_MS,
     });
   } catch (error) {
