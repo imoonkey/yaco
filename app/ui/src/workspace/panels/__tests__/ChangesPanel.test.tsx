@@ -116,10 +116,12 @@ describe('ChangesPanel — working-tree mode (DOM parity with the inline changes
     renderChangesPanel({ projectName: 'loading', git: { loading: true } })
     expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy()
     expect(screen.queryByText('Working tree is clean')).toBeNull()
-    cleanup()
-    renderChangesPanel({ projectName: 'failed', git: { error: new Error('offline') } })
-    expect(screen.getByText('Cannot read the changes. Trying again…')).toBeTruthy()
-    expect(screen.queryByText('Working tree is clean')).toBeNull()
+    for (const git of [{ error: new Error('offline') }, { stale: true }]) {
+      cleanup()
+      renderChangesPanel({ projectName: 'failed', git })
+      expect(screen.getByText('Cannot read the changes')).toBeTruthy()
+      expect(screen.queryByText('Working tree is clean')).toBeNull()
+    }
   })
 
   it('renders a row per change with the stale title, count badge, and +/- stats', () => {
