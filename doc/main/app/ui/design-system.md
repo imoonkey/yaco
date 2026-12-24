@@ -121,6 +121,10 @@ All UI font sizes flow from one named scale, declared as `@theme static` in `ind
 - **Task graph** (`tasks/graphType.ts`) — a deliberate second source of numeric sizes because canvas `ctx.font` measurement (title width, rail width) parses a string itself and can't read `var()`. SVG `<text>` and the canvas measurement share these constants so render and measurement stay in sync; `RAIL_CHAR_W` is derived from `RAIL_FONT_SIZE` so a font edit can't desync them.
 - **Decorative / relative-`em`** — the ASCII-QR `<pre>` (geometry, not type), the empty-state emoji glyph, markdown heading `em` sizes, and the notification toast's `0.875em` body.
 
+### Terminal Contrast Floor
+
+xterm moves each text color that is below 3:1 (Codex: 5:1) on its own background: `minimumContrastRatio` in `providerUi.ts`.
+
 ## Iconography
 
 ### File Type Icons
