@@ -22,7 +22,7 @@
  */
 import { readFileSync, statSync } from "fs";
 import { resolve } from "path";
-import { ok, type Result } from "../../lib/core/result.ts";
+import { err, ok, type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { PROVIDERS } from "../../lib/core/agent/providers.ts";
@@ -34,7 +34,7 @@ import { sendExclusive } from "./send.ts";
 import { answer, parseAnswerRequest } from "./answer.ts";
 import { interrupt } from "./interrupt.ts";
 import { capture } from "./capture.ts";
-import { kill } from "./kill.ts";
+import { kill, killAll } from "./kill.ts";
 import { markCrashed } from "./mark-crashed.ts";
 import { rename } from "./rename.ts";
 import { status, list } from "./status.ts";
@@ -81,7 +81,7 @@ Usage:
   yaco agent output-cursor <name> [--json]
   yaco agent output-follow <name> [--cursor <token>] [--offset <bytes>] [--json]
   yaco agent messages <name> [--meta|--index <i>|--summary] [--role r] [--type t] [--range a..b] [--preview[=N]] [--ts] [--json]
-  yaco agent kill <name> | --all
+  yaco agent kill <name> | --all                (--all: each session at or below the current folder)
   yaco agent rename <old> <new>
   yaco agent mark-crashed <name> --exit <code> --created-at <ts>   (called by the wrapper EXIT trap)
   yaco agent hooks install
@@ -494,8 +494,13 @@ export async function handleAgent(
         if (parsed.positional.length > 0) {
           throw new CliError(ErrCode.USAGE, "yaco agent kill --all takes no positional");
         }
-        kill(undefined, { all: true });
-        return dual(json, { killed: "all" }, () => `killed all sessions\n`);
+        const { killed, notKilled } = killAll();
+        if (notKilled.length > 0) {
+          const rows = notKilled.map(({ handle, error }) => `  ${handle}: ${error}`).join("\n");
+          return err(ErrCode.CONFLICT, `${notKilled.length} not killed (${killed.length} killed)\n${rows}`, { killed, notKilled });
+        }
+        const count = `${killed.length} session${killed.length === 1 ? "" : "s"}`;
+        return dual(json, { killed: "all" }, () => `killed ${count}${killed.map((h, i) => (i ? ", " : ": ") + h).join("")}\n`);
       }
       const name = parsed.positional[0];
       if (!name || parsed.positional.length !== 1) {

@@ -6,7 +6,8 @@ import {
   listByPath,
   type SessionState,
 } from "../src/lib/core/agent/session-state.ts";
-import { kill } from "../src/commands/agent/kill.ts";
+import { handleAgent } from "../src/commands/agent/index.ts";
+import { kill, killAll } from "../src/commands/agent/kill.ts";
 
 // ---------------------------------------------------------------------------
 // Mock state
@@ -14,13 +15,13 @@ import { kill } from "../src/commands/agent/kill.ts";
 
 // `vi.mock` is hoisted above every import, so the state its factory closes
 // over has to be hoisted with it.
-const tmux = vi.hoisted(() => ({ aliveResult: true as boolean | null, killCalled: false }));
+const tmux = vi.hoisted(() => ({ aliveResult: (() => true) as (handle: string) => boolean | null, killCalled: false }));
 
 vi.mock("../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/core/agent/tmux.ts")>()),
-  checkSessionAlive: () => tmux.aliveResult,
+  checkSessionAlive: (handle: string) => tmux.aliveResult(handle),
   killSession: () => { tmux.killCalled = true; },
-  hasSession: () => tmux.aliveResult === true,
+  hasSession: (handle: string) => tmux.aliveResult(handle) === true,
 }));
 
 const testPrefix = `test-kill-${process.pid}-${Date.now()}`;
@@ -47,7 +48,7 @@ function testSessionHandles(): string[] {
 
 describe("kill", () => {
   beforeEach(() => {
-    tmux.aliveResult = true;
+    tmux.aliveResult = () => true;
     tmux.killCalled = false;
   });
 
@@ -60,7 +61,7 @@ describe("kill", () => {
   it("kills live tmux session and deletes state", () => {
     const handle = `${testPrefix}-live`;
     writeState(makeState(handle));
-    tmux.aliveResult = true;
+    tmux.aliveResult = () => true;
 
     kill(handle);
 
@@ -71,7 +72,7 @@ describe("kill", () => {
   it("deletes state only when tmux session is already dead", () => {
     const handle = `${testPrefix}-dead`;
     writeState(makeState(handle));
-    tmux.aliveResult = false;
+    tmux.aliveResult = () => false;
 
     kill(handle);
 
@@ -82,7 +83,7 @@ describe("kill", () => {
   it("throws on tmux uncertainty and preserves state", () => {
     const handle = `${testPrefix}-uncertain`;
     writeState(makeState(handle));
-    tmux.aliveResult = null;
+    tmux.aliveResult = () => null;
 
     expect(() => kill(handle)).toThrow("Cannot determine tmux status");
     expect(tmux.killCalled).toBe(false);
@@ -91,13 +92,9 @@ describe("kill", () => {
 
   it("throws when no state file and tmux confirms dead", () => {
     const handle = `${testPrefix}-dead`;
-    tmux.aliveResult = false;
+    tmux.aliveResult = () => false;
 
     expect(() => kill(handle)).toThrow(`Session "${handle}" not found`);
-  });
-
-  it("throws when name is missing and --all is not set", () => {
-    expect(() => kill()).toThrow("Session name is required");
   });
 
   it("kill --all skips uncertain sessions", () => {
@@ -106,11 +103,11 @@ describe("kill", () => {
     writeState(makeState(handleA));
     writeState(makeState(handleB));
 
-    tmux.aliveResult = null;
+    tmux.aliveResult = () => null;
     const origCwd = process.cwd;
     process.cwd = () => TEST_SESSION_PATH;
     try {
-      kill(undefined, { all: true });
+      killAll();
     } finally {
       process.cwd = origCwd;
     }
@@ -119,15 +116,44 @@ describe("kill", () => {
     expect(readState(handleB)).not.toBeNull();
   });
 
+  it("kill --all fails, and names each session that it did not kill", async () => {
+    const [handleA, handleB] = [`${testPrefix}-a`, `${testPrefix}-b`];
+    writeState(makeState(handleA));
+    writeState(makeState(handleB));
+    const origCwd = process.cwd;
+    process.cwd = () => TEST_SESSION_PATH;
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      tmux.aliveResult = (handle) => (handle === handleA ? null : true);
+      const failed = await handleAgent(["kill", "--all"], { json: true });
+      expect(failed).toMatchObject({
+        ok: false,
+        code: "CONFLICT",
+        message: expect.stringContaining(`${handleA}: Cannot determine tmux status`),
+        details: { killed: [handleB], notKilled: [{ handle: handleA }] },
+      });
+      expect(stderr).not.toHaveBeenCalled(); // --json: one line on stderr
+
+      tmux.aliveResult = () => true;
+      expect(await handleAgent(["kill", "--all"], { json: false })).toMatchObject({
+        ok: true, value: { text: `killed 1 session: ${handleA}\n` },
+      });
+      expect(await handleAgent(["kill", "--all"], { json: true })).toMatchObject({ ok: true, value: { killed: "all" } });
+    } finally {
+      stderr.mockRestore();
+      process.cwd = origCwd;
+    }
+  });
+
   it("kill --all deletes state for dead sessions without killing", () => {
     const handle = `${testPrefix}-a`;
     writeState(makeState(handle));
-    tmux.aliveResult = false;
+    tmux.aliveResult = () => false;
 
     const origCwd = process.cwd;
     process.cwd = () => TEST_SESSION_PATH;
     try {
-      kill(undefined, { all: true });
+      killAll();
     } finally {
       process.cwd = origCwd;
     }
