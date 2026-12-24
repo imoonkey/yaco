@@ -71,8 +71,10 @@ echo "  bin dir:   $BIN_DIR"
 echo "  prefix:    $PREFIX"
 
 stage="$(mktemp -d)"
-# Beside the installed package, because a rename works only inside one file system.
-staged="$PREFIX/lib/.yaco-cli-$$"
+# On the file system of the installed package, for the renames. The time makes the name
+# unique, and the PID at the end tells whether the run is alive.
+staged="$PREFIX/lib/.yaco-cli-$(date +%s)-$$"
+alive() { ps -p "${1##*-}" -o command= 2>/dev/null | grep -q 'install\.sh'; }
 
 # Removes the files of this run, and what a killed run left behind. A folder that the
 # `yaco` link points into stays: it is the working `yaco` until the next install.
@@ -82,9 +84,7 @@ cleanup() {
   link="$(readlink "$BIN_DIR/yaco" || true)"
   for left in "$PREFIX"/lib/.yaco-cli-*; do
     case "$link" in *"/${left##*/}/"*) continue ;; esac
-    if [ "$left" = "$staged" ] || ! kill -0 "${left##*-}" 2>/dev/null; then
-      rm -rf "$left"
-    fi
+    if [ "$left" = "$staged" ] || ! alive "$left"; then rm -rf "$left"; fi
   done
 }
 trap cleanup EXIT
@@ -180,9 +180,15 @@ fi
 # and goes back to its usual target. Each step is one rename, and the end state is the
 # one that npm itself writes.
 replace_package() {
-  local package="lib/node_modules/yaco-cli"
+  local package="lib/node_modules/yaco-cli" other
+  mkdir -p "$staged" "$stage/yaco-home"
+  for other in "$PREFIX"/lib/.yaco-cli-*; do
+    if [ "$other" != "$staged" ] && alive "$other"; then
+      echo "install: another install into $PREFIX is running (PID ${other##*-})." >&2
+      exit 1
+    fi
+  done
   npm install --global --prefix "$staged" "$tarball"
-  mkdir "$stage/yaco-home"
   "$staged/bin/yaco" --version >/dev/null
   env -u TMUX -u TMUX_PANE YACO_HOME="$stage/yaco-home" \
     "$staged/bin/yaco" agent hook-event Stop <<<'{}'

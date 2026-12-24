@@ -23,18 +23,19 @@ checkout** — everything it plants comes out of the installed package.
 
    **An installed package is replaced with no moment without `yaco`.** Hooks of
    live sessions call `$BIN_DIR/yaco` at any time. npm installs the tarball
-   into `<prefix>/lib/.yaco-cli-<pid>`, and that copy must answer `--version`
-   and a hook event before anything changes. Then the `yaco` link points to the
-   copy while the package folder is replaced, and points back after it. Each
-   step is one rename; on macOS a call at the exact moment of a rename of the
-   link can still fail. The end state is the one that `npm install --global`
-   writes, so `npm ls`, `npm uninstall` and a later `npm install` work as
-   usual. A run that is killed leaves a working `yaco`; the next run of the
-   script removes its folder. After such a kill, run the script again before
-   you use npm on the package. When `$BIN_DIR/yaco` is absent or is not from
-   this package, npm installs directly, and refuses to overwrite a `yaco` that
-   is not its own. A direct `npm install -g yaco-cli` still has the short gap
-   of npm.
+   into `<prefix>/lib/.yaco-cli-<time>-<pid>`, and that copy must answer
+   `--version` and load the hook bundle before anything changes. Then the
+   `yaco` link points to the copy while the package folder is replaced, and
+   points back after it. Each step is one rename; on macOS a call at the exact
+   moment of a rename of the link can still fail. The end state is the one that
+   `npm install --global` writes, so `npm ls`, `npm uninstall` and a later `npm
+   install` work as usual. A run that fails or is killed leaves a working
+   `yaco`, and the link can still point to the copy; the next run of the script
+   repairs that and removes the folder. Until then, do not use npm on the
+   package: run the script again first. A second run at the same time stops
+   with exit 1. When `$BIN_DIR/yaco` is absent or is not from this package, npm
+   installs directly, and refuses to overwrite a `yaco` that is not its own. A
+   direct `npm install -g yaco-cli` still has the short gap of npm.
 
    **`$YACO_BIN_DIR` must end in `/bin`** (exit 2 otherwise). `npm --global`
    writes executables to `<prefix>/bin` and nowhere else, so any other layout
