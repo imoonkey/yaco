@@ -61,6 +61,25 @@ describe.each(["this git", "a git before 2.38"])("%s", (version) => {
     expect(existsSync(join(root, "ran"))).toBe(false);
   });
 
+  it("works in the git directory of a submodule and of a repository", () => {
+    const lib = join(root, "lib");
+    const app = join(root, "app");
+    for (const repo of [lib, app]) execFileSync("git", ["init", "-q", repo]);
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "one"], { cwd: lib });
+    execFileSync("git", ["-c", "protocol.file.allow=always", "submodule", "--quiet", "add", lib, "sub"], { cwd: app });
+
+    for (const cwd of [join(app, ".git/modules/sub"), join(app, ".git")]) {
+      expect(runGit(["rev-parse", "--git-path", "info/exclude"], cwd).status).toBe(0);
+    }
+  });
+
+  it("answers as git does when a .git above cannot be read", () => {
+    const project = join(root, "project");
+    mkdirSync(project);
+    symlinkSync(".git", join(root, ".git"));
+    expect(runGit(["rev-parse", "--show-toplevel"], project)).toMatchObject({ status: 128, stderr: expect.stringContaining("fatal") });
+  });
+
   it("works in a repository, below it, and in a worktree inside a bare repository", () => {
     const git = (cwd: string, ...args: string[]) =>
       execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, stdio: "pipe" });

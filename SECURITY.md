@@ -4,7 +4,7 @@
 
 Use private reporting on GitHub: **Security → Report a vulnerability** in
 [this repository](https://github.com/imoonkey/yaco/security/advisories/new). Do not open a
-public issue. Name the version (`yaco --version`), the steps, and what an attacker gets.
+public issue. Name the version (`npm ls -g yaco-cli yaco-app`), the steps, and what an attacker gets.
 
 Fixes go into the newest release only. The advisory is published after the fixed version.
 

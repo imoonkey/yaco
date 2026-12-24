@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -21,7 +21,7 @@ const doctor = async () => (await runAllChecks(repo)).checks.find((c) => c.name 
 
 it.each(["plan/tasks/tasks.json", "plan/tasks/a/tasks.json"])("names the move when the tasks are in %s", async (file) => {
   write(file, TASKS);
-  const command = "mkdir -p .yaco && mv plan .yaco/plan";
+  const command = "mkdir -p .yaco && git mv plan .yaco/plan";
   expect(await list()).toContain(command);
   expect(JSON.parse(await list("--json")).data).toMatchObject({ tasks: {}, hint: expect.stringContaining(command) });
   expect(await doctor()).toMatchObject({ status: "skip", detail: expect.stringContaining(command) });
@@ -31,22 +31,30 @@ it("project add leaves an old plan for the move and names it", async () => {
   execFileSync("git", ["init", "-q"], { cwd: repo });
   write("plan/tasks/tasks.json", TASKS);
   const env = { ...process.env, YACO_HOME: join(repo, "yaco-home") };
-  const command = "mkdir -p .yaco && mv plan .yaco/plan";
+  const command = "mkdir -p .yaco && git mv plan .yaco/plan";
   expect(runCli(["project", "add", "old", repo], { env }).stdout).toContain(command);
   expect(existsSync(join(repo, ".yaco"))).toBe(false);
   expect(await list()).toContain(command);
 });
 
-it("keeps a plan with its own repository out of the git of the project", async () => {
+it("has a command for a plan in git and for a private one", async () => {
   write("plan/tasks/tasks.json", TASKS);
-  expect(await list()).not.toContain("yaco plan init");
-  mkdirSync(join(repo, "plan/.git"));
+  expect(await list()).toContain("git mv plan .yaco/plan");
   expect(await list()).toContain("mv plan .yaco/plan && yaco plan init");
 });
 
-it("names the move when a yaco.toml says where the tasks are", async () => {
-  write("yaco.toml", '[paths]\ntasks = "work/tasks"\n');
+it("names the target when plan is a link", async () => {
+  write("elsewhere/tasks/tasks.json", TASKS);
+  symlinkSync("elsewhere", join(repo, "plan"));
+  expect(await list()).toContain("link");
+  expect(await list()).not.toContain("mv plan");
+});
+
+it("follows a yaco.toml before a plan folder", async () => {
+  write("yaco.toml", '[paths]\nplan = "work"\n');
+  write("plan/tasks/tasks.json", TASKS);
   expect(await list()).toContain("yaco.toml");
+  expect(await list()).not.toContain("mv plan");
   expect((await doctor()).detail).toContain("yaco.toml");
 });
 

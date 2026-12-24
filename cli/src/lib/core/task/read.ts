@@ -12,7 +12,7 @@
  *  that catches, so there is exactly one normalization point per call.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { CliError, ErrCode, toErr } from "../errors.ts";
@@ -87,17 +87,16 @@ export async function readTaskList(input: TaskListInput): Promise<Result<TaskLis
  *  yaco 0.1.0: task files in `plan/tasks`, or a `yaco.toml`. Else null. */
 export async function oldLayoutHint(repoRoot: string): Promise<string | null> {
   if (existsSync(join(repoRoot, PLAN_DIR))) return null;
-  // A folder that is not readable is no reason to fail: it is not the plan of this version.
-  const files = await discoverTaskFiles(join(repoRoot, "plan/tasks")).catch(() => []);
-  if (files.length > 0) {
-    // `plan init` keeps a plan that is a repository of its own out of the git of the project.
-    const init = existsSync(join(repoRoot, "plan/.git")) ? " && yaco plan init" : "";
-    return `The tasks are in plan/, which yaco does not read any more. Move them, in the project folder: mkdir -p .yaco && mv plan .yaco/plan${init}`;
-  }
   if (existsSync(join(repoRoot, "yaco.toml"))) {
-    return "yaco does not read yaco.toml any more. Move the plan folder that it names to .yaco/plan, with the tasks in .yaco/plan/tasks, then delete yaco.toml.";
+    return "yaco does not read yaco.toml any more. Move the plan folder that it names (else plan/) to .yaco/plan, with the tasks in .yaco/plan/tasks, then delete yaco.toml.";
   }
-  return null;
+  const plan = join(repoRoot, "plan");
+  // A folder that is not readable is no reason to fail: it is not the plan of this version.
+  const files = await discoverTaskFiles(join(plan, "tasks")).catch(() => []);
+  if (files.length === 0) return null;
+  const found = "The tasks are in plan/, which yaco does not read any more.";
+  if (lstatSync(plan).isSymbolicLink()) return `${found} plan is a link: make .yaco/plan a link to the same folder.`;
+  return `${found} In the project folder, move a plan that is in git with: mkdir -p .yaco && git mv plan .yaco/plan - and a private one with: mkdir -p .yaco && mv plan .yaco/plan && yaco plan init`;
 }
 
 function filterTasks(

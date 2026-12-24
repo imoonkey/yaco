@@ -1,9 +1,18 @@
 /** The check that git runs in no folder that only looks like a git directory. */
 
-import { lstatSync, realpathSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { lstatSync, realpathSync, statSync, type Stats } from "node:fs";
+import { dirname, join, sep } from "node:path";
 
-const exists = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+/** Git goes on past an entry that it cannot read, as if it were not there. */
+function look(read: (path: string) => Stats, path: string): Stats | null {
+  try {
+    return read(path);
+  } catch {
+    return null;
+  }
+}
+
+const exists = (path: string): boolean => look(lstatSync, path) !== null;
 
 /** The files by which git knows a git directory. `HEAD` can be a link to a file that is not there. */
 const hasGitLayout = (dir: string): boolean =>
@@ -12,8 +21,9 @@ const hasGitLayout = (dir: string): boolean =>
 /** Looks where git looks: from `dir` up, first for `.git`, then at the folder itself. */
 function find(dir: string): string | null {
   const dotGit = join(dir, ".git");
-  if (statSync(dotGit, { throwIfNoEntry: false })?.isFile() || hasGitLayout(dotGit)) return null;
-  if (hasGitLayout(dir)) return dir;
+  if (look(statSync, dotGit)?.isFile() || hasGitLayout(dotGit)) return null;
+  // No clone can make a path with `.git` in it: this is the git directory of a repository or a submodule.
+  if (hasGitLayout(dir)) return dir.split(sep).includes(".git") ? null : dir;
   return dirname(dir) === dir ? null : find(dirname(dir));
 }
 
