@@ -85,7 +85,7 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
 
 function run(...args: string[]) {
   const env = { HOME: home, YACO_HOME: join(home, ".yaco"), PATH: "/usr/bin:/bin", TMUX_TMPDIR: home };
-  const { status, stdout, stderr } = runCli(["agent", ...args], { cwd: shop, env });
+  const { status, stdout, stderr } = runCli(["agent", ...args], { cwd: shop, env, timeout: 5000 });
   return { status, stdout, stderr, lines: stdout.trimEnd().split("\n") };
 }
 const json = (...args: string[]) => JSON.parse(run(...args, "--json").stdout).data;
@@ -217,6 +217,27 @@ describe("agent history", () => {
       expect(run("history", "--grep", "row 5120").lines[1]).toContain(`[1] of ${past}`);
     } finally {
       rmSync(now!);
+    }
+  });
+
+  it("--grep takes a long text outside of ASCII, and any white space", () => {
+    const wide = "ffff5555-0000-4000-8000-000000000013";
+    claude(far, wide, "2026-12-01", null, [["user", "把可视化界面设计写进私有仓库 然后 ПРИВЕТПРИВЕТПРИВЕТ alpha\u00a0beta\fgamma"]]);
+    const find = (typed: string) => ids("history", "--path", far, "--grep", typed);
+    expect(find("可视化界面设计写进私有仓库")).toEqual([wide]);
+    expect(find("可视化界面设计写进私有 zzqq")).toEqual([]);
+    expect(find("приветприветпривет alpha beta gamma")).toEqual([wide]);
+    expect(find("приветприветпривет zzqq")).toEqual([]);
+  }, 10_000);
+
+  it("--grep finds a match beside a log that it cannot read", () => {
+    const newest = join(home, ".codex", "sessions", "2026", "11", "20", `rollout-2026-11-21T10-00-00-${CODEX}_seg.jsonl`);
+    writeFileSync(newest, "{}\n");
+    chmodSync(newest, 0);
+    try {
+      expect(json("history", "--grep", "row 5120")).toMatchObject({ returned: 1, unread: 1 });
+    } finally {
+      rmSync(newest);
     }
   });
 

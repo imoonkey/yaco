@@ -29,13 +29,16 @@ export interface GrepResult<T> {
 const BEFORE = 80;
 const AFTER = 160;
 
+/** White space as it was said or as JSON writes it. */
+const SPACE = "(?:\\s|\\\\+[nrtf])+";
+
 /** `text` in any case, as it was said and as JSON writes it, also JSON in JSON: a message
  *  shows the input of a tool that way. Each white space fits any other. */
 function patternSource(text: string): string {
   return text.trim().replace(/\s+|\\+|"|[$.*+?()[\]{}|^/]/g, (part) => {
     if (part.startsWith("\\")) return "\\\\+";
     if (part === '"') return '\\\\*"';
-    return part.trim() === "" ? "(?:\\s|\\\\+[nrt])+" : `\\${part}`;
+    return part.trim() === "" ? SPACE : `\\${part}`;
   });
 }
 
@@ -54,24 +57,26 @@ export async function grepSessions<T extends HistorySession>(rows: readonly T[],
     if (found.length === limit) break;
     const own = logs.get(row.sessionId);
     if (!own || (self && row.liveSessionName === self)) continue;
-    try {
-      const match = await grepLogs(own, isCandidate, pattern);
-      if (match) found.push({ ...row, match });
-    } catch (e) {
-      if (!(e as NodeJS.ErrnoException).code) throw e;
-      unread++;
-    }
+    const { match, isUnread } = await grepLogs(own, isCandidate, pattern);
+    if (match) found.push({ ...row, match });
+    if (isUnread) unread++;
   }
   return { found, unread };
 }
 
 /** The match in the newest log of the session that has one. */
-async function grepLogs({ provider, paths }: SessionLogs, isCandidate: (path: string) => boolean, pattern: RegExp): Promise<GrepMatch | null> {
+async function grepLogs({ provider, paths }: SessionLogs, isCandidate: (path: string) => boolean, pattern: RegExp) {
+  let isUnread = false;
   for (const path of paths.toReversed()) {
-    const match = isCandidate(path) ? await grepMessages(provider, path, pattern) : null;
-    if (match) return path === paths.at(-1) ? match : { ...match, log: path };
+    try {
+      const match = isCandidate(path) ? await grepMessages(provider, path, pattern) : null;
+      if (match) return { match: path === paths.at(-1) ? match : { ...match, log: path }, isUnread };
+    } catch (e) {
+      if (!(e as NodeJS.ErrnoException).code) throw e;
+      isUnread = true;
+    }
   }
-  return null;
+  return { match: null, isUnread };
 }
 
 async function grepMessages(provider: string, path: string, pattern: RegExp): Promise<GrepMatch | null> {
@@ -103,11 +108,20 @@ const CHUNK = 1 << 20;
 /** The most that white space and escapes add to the text. */
 const SLACK = 4096;
 
-/** Tells whether a log can hold the pattern. Bytes read as Latin-1 are three times faster
- *  to search than decoded text; one character outside of ASCII, which has another case in
- *  other bytes, matches any other one. */
+const bytesOf = (text: string): string => Buffer.from(text).toString("latin1");
+
+/** The source for bytes read as Latin-1, which are three times faster to search than decoded
+ *  text. Outside of ASCII, any bytes fit white space, and a letter is the bytes of either case. */
+function byteSource(source: string): string {
+  return source.replaceAll(SPACE, "(?:[\\s\\x80-\\xff]|\\\\+[nrtf])+").replace(/[^\x00-\x7f]/gu, (char) => {
+    const forms = new Set([char, char.toLowerCase(), char.toUpperCase()].map(bytesOf));
+    return `(?:${[...forms].join("|")})`;
+  });
+}
+
+/** Tells whether a log can hold the pattern. */
 function byteScan(source: string): (path: string) => boolean {
-  const pattern = new RegExp(source.replace(/[^\x00-\x7f]/gu, "[\\x80-\\xff]{1,4}"), "i");
+  const pattern = new RegExp(byteSource(source), "i");
   const overlap = Buffer.byteLength(source) + SLACK;
   const buffer = Buffer.allocUnsafe(overlap + CHUNK);
   return (path) => {
