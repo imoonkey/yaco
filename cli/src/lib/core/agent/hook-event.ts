@@ -31,6 +31,8 @@ export interface HookInput extends BackgroundEvent {
   hook_event_name?: string;
   session_id?: string;
   notification_type?: string;
+  /** Why a SessionEnd came. After `clear` and `resume` the process goes on. */
+  reason?: string;
   /** Tool name from the hook payload (snake_case, kept verbatim per provider). */
   tool_name?: string;
   /** Tool arguments from the gating/question hook payload. Same `questions[]`
@@ -393,7 +395,8 @@ async function idleFinalMessage(state: SessionState, input: HookInput): Promise<
 export async function runHookEvent(eventName: string, input: HookInput): Promise<void> {
   const states = readStates().filter((state) => !hasEnded(state));
   const session = await sessionOf(eventName, input, states);
-  if (session?.pane && eventName === "SessionEnd") return deleteSession(session);
+  const isExit = eventName === "SessionEnd" && input.reason !== "clear" && input.reason !== "resume";
+  if (session?.pane && isExit) return deleteSession(session);
   if (session) await runHookEventForSession(session, eventName, input);
 }
 

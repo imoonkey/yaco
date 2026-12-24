@@ -61,7 +61,7 @@ The event then takes the normal path. `pane` is the only mark of such a session:
 | What | With `pane` |
 |---|---|
 | tmux target | that pane (`=<handle>:.%12`), whatever the user looks at |
-| End | the process `pid` is gone (`session-state.ts#hasEnded`); the pane is a shell of the user and tells nothing. `SessionEnd` of Claude deletes the state at once, else `list --reconcile` |
+| End | the process `pid` is gone (`session-state.ts#hasEnded`); the pane is a shell of the user and tells nothing. `SessionEnd` of Claude deletes the state at once, but not after `/clear` or `/resume`; else `list --reconcile` |
 | `kill` | ends the pane, not the other windows. After the end of the agent it deletes only the state |
 | `whoami` | another pane of the same tmux session is the user, not the agent |
 | Crash | none: there is no wrapper, so no `crashed` status and no exit report |

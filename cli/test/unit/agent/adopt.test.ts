@@ -150,14 +150,16 @@ describe.skipIf(!TMUX)("a tmux session that yaco did not start", () => {
     expect(tmux("list-sessions", "-F", "#{session_name}")).toContain("mine");
   });
 
-  it("loses its state at the SessionEnd of the agent", async () => {
+  it("loses its state when the agent says that it ends, not at a `/clear`", async () => {
     const pane = open("mine");
     await runAgent(pane);
     await hook(pane, "SessionStart");
-    await hook(pane, "SessionEnd");
+    const { createdAt } = stateOf("mine")!;
+    await hook(pane, "SessionEnd", { reason: "clear" });
+    await hook(pane, "SessionStart", { session_id: "s2" });
+    expect(stateOf("mine")).toMatchObject({ sessionId: "s2", pane, createdAt });
+    await hook(pane, "SessionEnd", { session_id: "s2", reason: "prompt_input_exit" });
     expect(stateOf("mine")).toBeNull();
-    await hook(pane, "SessionStart", { session_id: "s2" }); // `/clear`
-    expect(stateOf("mine")).toMatchObject({ sessionId: "s2", pane });
   });
 
   it("gets a new state for the next agent, also of another provider", async () => {
