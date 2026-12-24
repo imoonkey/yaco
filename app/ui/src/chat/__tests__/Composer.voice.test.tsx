@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_WORKSPACE_VOICE } from '../../workspace/context'
 import { Composer } from '../Composer'
 import { dictate } from '../dictation'
-import { getChatSession, updateChatSession, useChatSession } from '../sessionStore'
+import { getChatSession, renameChatSessions, updateChatSession, useChatSession } from '../sessionStore'
 import type { ChatVoice } from '../VoiceTake'
 
 vi.mock('../../hooks/useApi', () => ({ fetchComposerCatalog: () => new Promise(() => {}), fetchSessionFiles: () => new Promise(() => {}) }))
@@ -102,6 +102,22 @@ describe('dictated text', () => {
     say('hello')
     unmount()
     expect(getChatSession(handle).draft).toBe('hello')
+  })
+  it.each([false, true])('goes to the caret of a session that was renamed, also when it waited for an IME (%s)', (composing) => {
+    const { unmount } = mount()
+    type('fix now')
+    caret(3)
+    if (composing) {
+      fireEvent.compositionStart(input())
+      say('it')
+    }
+    const from = handle
+    handle = `${from}-new`
+    act(() => renameChatSessions(new Map([[from, handle]]), new Map([[from, handle]])))
+    unmount()
+    if (!composing) say('it')
+    expect(getChatSession(handle).draft).toBe('fix it now')
+    expect(getChatSession(from).draft).toBe('')
   })
 })
 

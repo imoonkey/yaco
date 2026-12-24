@@ -1,8 +1,9 @@
 // Dictated text for the draft of a session. It goes in at the caret of its composer,
-// also when that composer is not on screen: the caret is kept here by session.
+// also when that composer is not on screen: the caret is kept here by session, and
+// follows its rename.
 import { useEffect, useLayoutEffect, type RefObject, type SyntheticEvent } from 'react'
 import { spliceText, type TextSelection } from '../lib/spliceText'
-import { getChatSession, updateChatSession } from './sessionStore'
+import { chatOwner, getChatSession, updateChatSession, type ChatOwner } from './sessionStore'
 
 interface Field {
   /** The input on screen, if any. */
@@ -16,11 +17,11 @@ interface Field {
   waiting: string[]
 }
 
-const fields = new Map<string, Field>()
+const fields = new WeakMap<ChatOwner, Field>()
 
-function fieldOf(handle: string): Field {
-  let field = fields.get(handle)
-  if (!field) fields.set(handle, field = { input: null, selection: null, placeAt: null, composing: false, waiting: [] })
+function fieldOf(owner: ChatOwner): Field {
+  let field = fields.get(owner)
+  if (!field) fields.set(owner, field = { input: null, selection: null, placeAt: null, composing: false, waiting: [] })
   return field
 }
 
@@ -32,7 +33,7 @@ function placeCaret(field: Field): void {
 }
 
 export function dictate(handle: string, text: string): void {
-  const field = fieldOf(handle)
+  const field = fieldOf(chatOwner(handle))
   if (field.composing) {
     field.waiting.push(text)
     return
@@ -43,7 +44,7 @@ export function dictate(handle: string, text: string): void {
 
 /** Replace the draft and put the caret at `caret`. */
 export function setDraftAt(handle: string, draft: string, caret: number): void {
-  const field = fieldOf(handle)
+  const field = fieldOf(chatOwner(handle))
   const before = getChatSession(handle).draft
   field.selection = { start: caret, end: caret }
   field.placeAt = caret
@@ -51,40 +52,43 @@ export function setDraftAt(handle: string, draft: string, caret: number): void {
   if (draft === before) placeCaret(field) // The same words over a selection: nothing renders.
 }
 
-function endComposition(handle: string): void {
-  const field = fieldOf(handle)
+function endComposition(owner: ChatOwner): void {
+  const field = fieldOf(owner)
   field.composing = false
-  for (const text of field.waiting.splice(0)) dictate(handle, text)
+  for (const text of field.waiting.splice(0)) dictate(owner.name, text)
 }
 
 /** Connects the input of a composer: props for it, and `focusInput`. */
 export function useDictationField(handle: string, inputRef: RefObject<HTMLTextAreaElement | null>, draft: string) {
   useLayoutEffect(() => {
-    const field = fieldOf(handle)
+    const field = fieldOf(chatOwner(handle))
     field.input = inputRef.current
     return () => { field.input = null }
   }, [handle, inputRef])
-  useLayoutEffect(() => placeCaret(fieldOf(handle)), [handle, draft])
+  useLayoutEffect(() => placeCaret(fieldOf(chatOwner(handle))), [handle, draft])
 
   // An input that goes away while it composes sends no `compositionend`.
-  useEffect(() => () => endComposition(handle), [handle])
+  useEffect(() => {
+    const owner = chatOwner(handle)
+    return () => endComposition(owner)
+  }, [handle])
 
   const track = (e: SyntheticEvent<HTMLTextAreaElement>) => {
     const { selectionStart: start, selectionEnd: end } = e.currentTarget
-    fieldOf(handle).selection = { start, end }
+    fieldOf(chatOwner(handle)).selection = { start, end }
   }
   return {
     track,
     focusInput: () => {
       const input = inputRef.current!
-      const { start, end } = fieldOf(handle).selection ?? { start: input.value.length, end: input.value.length }
+      const { start, end } = fieldOf(chatOwner(handle)).selection ?? { start: input.value.length, end: input.value.length }
       input.focus({ preventScroll: true })
       input.setSelectionRange(start, end)
     },
     inputProps: {
       onSelect: track,
-      onCompositionStart: () => { fieldOf(handle).composing = true },
-      onCompositionEnd: (e: SyntheticEvent<HTMLTextAreaElement>) => { track(e); endComposition(handle) },
+      onCompositionStart: () => { fieldOf(chatOwner(handle)).composing = true },
+      onCompositionEnd: (e: SyntheticEvent<HTMLTextAreaElement>) => { track(e); endComposition(chatOwner(handle)) },
     },
   }
 }

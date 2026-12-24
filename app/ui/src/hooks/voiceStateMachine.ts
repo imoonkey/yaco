@@ -1,13 +1,17 @@
+import type { ChatOwner } from '../chat/sessionStore'
+
 // --- Shared voice types (owned here to avoid circular imports) ---
 
 // `editor` and `terminal` takes go through the compose tray to a pane. A `chat` take
-// has no tray and no pane: its text goes into the draft of `sessionName`.
+// has no tray and no pane: its text goes into the draft of `owner`.
 export type VoiceSurface = 'editor' | 'terminal' | 'chat'
 
 export interface VoiceTargetContext {
   surface: VoiceSurface
   filePath?: string
   sessionName?: string
+  /** The session of a `chat` take. */
+  owner?: ChatOwner
   // Which editor/terminal instance the take is bound to. Set at record/open and
   // re-pointed only by RETARGET (the tray's target selector), so a confirmed
   // transcript routes to whichever pane is chosen at Insert time even when the
