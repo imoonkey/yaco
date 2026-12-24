@@ -2,6 +2,7 @@ import { appendFile, mkdir, readFile, rename, stat, writeFile } from 'fs/promise
 import { dirname } from 'path'
 import { randomUUID } from 'crypto'
 import { projectEventsFile } from 'yaco-cli/core/paths'
+import { withKeyedLock } from './keyed-lock'
 
 /** One line of `~/.yaco/projects/<id>/events.jsonl`. Immutable once appended.
  *  See plan/active/yaco-core/final/schemas/event.schema.json. */
@@ -48,23 +49,6 @@ async function trimOldest(file: string): Promise<void> {
   await rename(tmp, file)
 }
 
-/** Serialize one writer at a time per file so concurrent appends don't interleave bytes. */
-const writeLocks = new Map<string, Promise<void>>()
-
-async function withWriteLock<T>(file: string, fn: () => Promise<T>): Promise<T> {
-  const prev = writeLocks.get(file) ?? Promise.resolve()
-  let release!: () => void
-  const next = new Promise<void>((r) => { release = r })
-  writeLocks.set(file, next)
-  try {
-    await prev
-    return await fn()
-  } finally {
-    release()
-    if (writeLocks.get(file) === next) writeLocks.delete(file)
-  }
-}
-
 /** Append a single event line to `~/.yaco/projects/<projectId>/events.jsonl`.
  *  Assigns `id` (uuid v4) and `ts` (ISO) if the caller omitted them.
  *
@@ -85,7 +69,8 @@ export async function appendEvent(projectId: string, input: EventInput): Promise
   validate(event)
 
   const file = projectEventsFile(projectId)
-  return withWriteLock(file, async () => {
+  // One writer at a time, so that concurrent appends do not mix their bytes.
+  return withKeyedLock(file, async () => {
     await mkdir(dirname(file), { recursive: true })
     if (input.id !== undefined) {
       const existing = (await loadLog(file)).find((e) => e.id === input.id)

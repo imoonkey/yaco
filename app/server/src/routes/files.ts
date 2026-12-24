@@ -10,6 +10,7 @@ import { getProjectGitignore } from '../lib/gitignore'
 import { getColocatedRepos } from '../lib/colocatedRepos'
 import { FILE_SIZE_LIMIT, RAW_FILE_SIZE_LIMIT } from '../lib/constants'
 import { buildSearchIndex, shouldIgnoreEntry } from '../lib/search-index'
+import { withKeyedLock } from '../lib/keyed-lock'
 import { fail } from '../lib/response'
 import { withProject, type ProjectEnv } from '../middleware/project'
 
@@ -236,18 +237,21 @@ app.put('/:project/content', withProject, async (c) => {
 
   const { content, baseRevision } = await c.req.json<{ content: string; baseRevision?: number }>()
 
-  const info = await stat(result.path)
-  if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
-  if (baseRevision != null && info.mtimeMs !== baseRevision) {
-    return c.json({ error: 'revision conflict', currentRevision: info.mtimeMs }, 409)
-  }
+  // The check of the revision and the write are one step for each file.
+  return withKeyedLock(result.path, async () => {
+    const info = await stat(result.path)
+    if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
+    if (baseRevision != null && info.mtimeMs !== baseRevision) {
+      return c.json({ error: 'revision conflict', currentRevision: info.mtimeMs }, 409)
+    }
 
-  // The editor got U+FFFD for each byte that is not UTF-8, so its text cannot restore them.
-  if (!isUtf8(await readFile(result.path))) return fail(c, 415, 'the file is not UTF-8 text')
+    // The editor got U+FFFD for each byte that is not UTF-8, so its text cannot restore them.
+    if (!isUtf8(await readFile(result.path))) return fail(c, 415, 'the file is not UTF-8 text')
 
-  await writeFile(result.path, content, 'utf-8')
-  const updated = await stat(result.path)
-  return c.json({ revision: updated.mtimeMs })
+    await writeFile(result.path, content, 'utf-8')
+    const updated = await stat(result.path)
+    return c.json({ revision: updated.mtimeMs })
+  })
 })
 
 app.post('/:project/create-file', withProject, async (c) => {
