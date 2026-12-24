@@ -5,7 +5,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 
-vi.mock('../useSSE', () => ({ useSSERefresh: () => {}, addSSEListener: () => () => {} }))
+let refetch: () => void
+vi.mock('../useSSE', () => ({ useSSERefresh: (_channel: string, cb: () => void) => { refetch = cb }, addSSEListener: () => () => {} }))
 
 import { toast } from 'sonner'
 import { useFileState } from '../useFileState'
@@ -78,5 +79,30 @@ describe('useFileState save', () => {
 
     expect(error).toHaveBeenCalledWith('Failed to save src/a.ts: File not found')
     expect(result.current.files['src/a.ts']).toMatchObject({ status: 'dirty', draft: 'one' })
+  })
+
+  it('writes over a known conflict only with a forced save', async () => {
+    const bodies: unknown[] = []
+    let disk = { content: 'disk', revision: 10 }
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(disk) })
+      bodies.push(JSON.parse(String(init.body)))
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ revision: 13 }) })
+    }))
+    const openTabs = { current: ['a.ts'] }
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+    await waitFor(() => expect(result.current.files['a.ts']?.serverRevision).toBe(10))
+    act(() => { result.current.updateDraft('a.ts', 'mine') })
+    disk = { content: 'theirs', revision: 12 }
+    act(() => refetch())
+    await waitFor(() => expect(result.current.files['a.ts'].status).toBe('conflict'))
+
+    await act(async () => { expect(await result.current.save('a.ts', 'mine')).toEqual({ conflict: true }) })
+    expect(bodies).toEqual([])
+    expect(result.current.files['a.ts']).toMatchObject({ status: 'conflict', draft: 'mine' })
+
+    await act(async () => { await result.current.forceSave('a.ts', 'mine') })
+    expect(bodies).toEqual([{ content: 'mine' }])
+    expect(result.current.files['a.ts'].status).toBe('clean')
   })
 })

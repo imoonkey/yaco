@@ -364,14 +364,16 @@ export function useFileState(
       const s = prev[path]
       return s ? { ...prev, [path]: fileTransition(s, event) } : prev
     })
-    const loadedRevision = filesByWorktreeRef.current[key]?.[path]?.baseRevision
+    const loaded = filesByWorktreeRef.current[key]?.[path]
+    // The user must choose first: Keep Mine (a forced save) or Accept Disk.
+    if (loaded?.status === 'conflict' && !force) return { conflict: true }
     const slot = JSON.stringify([key, path])
     const previous = writesRef.current.get(slot)
 
     const put = async (): Promise<{ conflict: boolean; revision: number | null }> => {
       try {
         const written = previous ? await previous : null
-        const baseRevision = force ? undefined : written ?? loadedRevision ?? undefined
+        const baseRevision = force ? undefined : written ?? loaded?.baseRevision ?? undefined
         const res = await fetch(`${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, wt)}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
