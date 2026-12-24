@@ -109,9 +109,10 @@ describe("background work", () => {
     shell("b0");
     const atStop = moment();
     shell("b3");
+    shell("b4");
     tool("TaskStop", { task_id: "b0", task_type: "local_bash" });
     hook("Stop", { background_tasks: [{ id: "b0", type: "shell" }, { id: "b2", type: "shell" }, { id: "m1", type: "monitor" }, { id: "a1", type: "subagent" }, { id: "w1", type: "workflow" }, null] }, atStop);
-    expect(await count()).toEqual({ shell: 2, monitor: 1, agent: 1 });
+    expect(await count()).toEqual({ shell: 3, monitor: 1, agent: 1 });
     stop();
     expect(await count()).toEqual({});
   });

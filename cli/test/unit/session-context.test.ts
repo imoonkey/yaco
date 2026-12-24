@@ -284,6 +284,7 @@ describe("pages", () => {
   it("the default mode is newer than another one before it", async () => {
     const prompt = (permissionMode: string) => ({ ...user, timestamp, permissionMode });
     expect(await contextOf("claude", text([prompt("plan"), prompt("default")]))).toEqual({ mode: null });
+    expect(await contextOf("claude", text([prompt("plan"), claudeMode("default")]))).toEqual({ mode: null });
   });
 
   it("a poll looks no more than 8 MB back for the folder, and then says that it is not known", async () => {

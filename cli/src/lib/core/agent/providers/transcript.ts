@@ -175,8 +175,9 @@ interface RecordRange {
   older?: { records: LogRecord[]; start: number };
 }
 
-const isComplete = ({ model, tokens, mode, cwd }: SessionContext): boolean =>
-  model !== undefined && tokens !== undefined && mode !== undefined && cwd !== undefined;
+/** A record that names the model or the mode names the folder too. */
+const isComplete = ({ model, tokens, mode }: SessionContext): boolean =>
+  model !== undefined && tokens !== undefined && mode !== undefined;
 
 /** With `findContext` the scan goes on behind the full page until the context is complete:
  *  a long turn names the model only at its start. Both have one budget. */

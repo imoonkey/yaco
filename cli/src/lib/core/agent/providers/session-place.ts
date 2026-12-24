@@ -23,14 +23,13 @@ const orNull = (error: unknown): null => {
 /** The files of git that are read here have one short line. */
 const MAX_BYTES = 4096;
 
-/** The text of a small file, or null when it is no such file. */
+/** The text of a small file, or null when it is a larger one. */
 async function readSmall(path: string): Promise<string | null> {
   // Without a block: a pipe with no writer would hold the request.
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(orNull);
   if (!file) return null;
   try {
-    const stats = await file.stat();
-    if (!stats.isFile() || stats.size > MAX_BYTES) return null;
+    if ((await file.stat()).size > MAX_BYTES) return null;
     const { buffer, bytesRead } = await file.read(Buffer.alloc(MAX_BYTES), 0, MAX_BYTES, 0);
     return buffer.toString("utf-8", 0, bytesRead);
   } finally {
