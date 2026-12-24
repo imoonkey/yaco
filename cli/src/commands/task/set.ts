@@ -38,6 +38,9 @@ import { saveTaskStore } from "../../lib/core/task/store.ts";
 import { taskLockTimeoutMs } from "./lock-timeout.ts";
 import { resolveTaskPaths } from "./paths.ts";
 
+/** A new top-level task gets a folder with this name, and the id is a URL segment. */
+const TASK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
 interface SetOpts {
   json: boolean;
   data?: string;
@@ -125,6 +128,12 @@ async function applySet(
     const { created: _, ...changes } = data;
     Object.assign(tasks[id]!, changes);
   } else {
+    if (!TASK_ID_RE.test(id)) {
+      throw new CliError(
+        ErrCode.INVALID,
+        `invalid task id '${id}' — use letters, digits, '.', '_' and '-', with a letter or digit first`,
+      );
+    }
     const missing = ["title", "description"].filter((k) => !(k in data));
     if (missing.length > 0) {
       throw new CliError(

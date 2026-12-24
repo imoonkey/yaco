@@ -155,7 +155,8 @@ export async function loadTaskStore(tasksPath: string): Promise<TaskStore> {
   const defaultFile = defaultTaskFileFor(tasksPath);
   const files = await discoverTaskFiles(tasksPath);
   const graphs = await mapChunked(files, loadTasks);
-  const tasks: TaskGraph = {};
+  // No prototype: `constructor` is an id like any other.
+  const tasks: TaskGraph = Object.create(null);
   const sources = new Map<string, string>();
 
   // Ordered, and in this order: a duplicate is reported before the record that
