@@ -26,10 +26,10 @@ locking, payload parsing, and the `--json` envelope.
 | `validation.ts` | `validateTypes`, `isAcceptCriteriaBlank` | Shape checks for a `set` payload. Throws `CliError(INVALID)`. |
 | `graph.ts` | `validateRefs`, `checkCycles`, `validateState`, `deriveMilestoneStates`, `hasChildren`, `childrenOf`, `validateGraph`, `collectParentChain` | Ref + cycle + state-guard checks, and the [milestone state derivation](#milestone-state-is-derived-not-stored). `validateGraph` collects **all** problems for the `validate` command. |
 | `read.ts` | `readTaskList` | The composed list read: explicit `repoRoot` in, `Promise<Result<{tasks, tasksPath, tasksFile}>>` out. `yaco task list` and `app/server`'s task GET are both adapters over it. See [Reading](#reading). |
-| `store.ts` | `loadTasks`, `saveTasks`, `loadTaskStore`, `saveTaskStore`, `resolveTasksPathForSessionPath`, `formatJson` | On-disk I/O; **the loads are asynchronous** (see [Reading](#reading)). Exported: `loadTasks`, `loadTaskStore`, `sourceForTask`, `sourceForNewTask`, `defaultTaskFileFor`, `defaultTaskFileForId`, `resolveTasksPathForSessionPath`, `formatJson`. Not exported: `saveTasks`, `saveTaskStore`. Directory stores recursively load descendant `tasks.json` files and remember each task's source file so updates write back to the owning file. `resolveTasksPathForSessionPath` walks a session's `sessionPath` upward to the nearest project root (used by `yaco agent rename`). |
+| `store.ts` | `loadTasks`, `saveTasks`, `loadTaskStore`, `saveTaskStore`, `resolveTasksPathForSessionPath`, `formatJson` | On-disk I/O; **the loads are asynchronous** (see [Reading](#reading)). Exported: `loadTasks`, `loadTaskStore`, `sourceForTask`, `sourceForNewTask`, `defaultTaskFileFor`, `defaultTaskFileForId`, `resolveTasksPathForSessionPath`, `formatJson`. Not exported: `saveTasks`, `saveTaskStore`. Directory stores recursively load descendant `tasks.json` files and remember each task's source file so updates write back to the owning file. A save replaces only the files whose content changed, each in one step (`replace-file.ts`): the readers take no lock. `resolveTasksPathForSessionPath` walks a session's `sessionPath` upward to the nearest project root (used by `yaco agent rename`). |
 | `link.ts` | `mutateTaskAgentLink`, `applyAgentLink`, `rewriteTaskAgentHandle` | Locked attach/detach delta on `task.agents`, plus the handle-rewrite used by rename. See [`attach`/`detach`](#attach-id-handle--detach-id-handle) and [agents rewrite on rename](#agents-link-rewrite-on-rename). |
 | `archive.ts` | `collectDescendants`, `archiveTask` | Terminal-subtree collection and `workset=archive` marking. |
-| `lock.ts` | `acquireLock`, `withLock`, `describeLock`, `lockPathFor` | Atomic-mkdir lock + owner metadata. See [Locking](#locking). |
+| `lock.ts` | `acquireLock`, `withLock`, `describeLock`, `lockPathFor` | Lock directory + owner file. See [Locking](#locking). |
 | `index.ts` | Re-exports a selected **read** surface, not whole modules: all of `graph.ts`; `model.ts` minus `AGENT_HANDLE_RE`; `validation.ts` minus `isObject`/`Json`; `store.ts` minus `saveTasks`/`saveTaskStore`. `test/unit/export-audit.test.ts` pins the exact list | The published `yaco-cli/core/task`. Reads go through this barrel; a writer, the lock or a link mutation is imported from its own module by `cli/src/commands/task/*` — the export audit fails if one re-enters the barrel. |
 
 ## Reading
@@ -171,7 +171,7 @@ JSON payload comes from **exactly one** of `--data`, `--stdin`, `--file`.
 Positional JSON is not supported (USAGE exit 2). Payload must be a JSON
 object.
 
-- **New task**: requires `title` and `description`. Seeded with `{parent: null, depends: [], state: "ready", workset: "active"}`, then merged with the payload, then `created` and `updated` set to `now`. A new child task is written to its parent's source file; a new top-level task is written to `.yaco/plan/tasks/<id>/tasks.json`.
+- **New task**: the id has letters, digits, `.`, `_` and `-`, with a letter or digit first (`INVALID` for another one). It requires `title` and `description`. Seeded with `{parent: null, depends: [], state: "ready", workset: "active"}`, then merged with the payload, then `created` and `updated` set to `now`. A new child task is written to its parent's source file; a new top-level task is written to `.yaco/plan/tasks/<id>/tasks.json`.
 - **Update**: incoming `created` is dropped; everything else is merged. `updated` always refreshed.
 - `worktree: null` → field is deleted from the task (matches Python null-as-delete semantics). `blockReason: null` deletes the same way; an absent key still means "leave it alone".
 - **`blockReason` lives only alongside `state: "blocked"`** — the invariant `setStatus` keeps for agent sessions ([state-contract.md](state-contract.md)), for the same field. `set` enforces it on the write, so unblocking is ONE write: a payload that leaves the task in any other state drops the reason, including a task the [derivation](#milestone-state-is-derived-not-stored) rolled off `blocked` because it just gained a child. Rejecting the pair instead would make every caller that forgets a second write produce the contradiction. A reason named in the *same* payload as a non-blocked state is `INVALID` exit 1 rather than a silent drop — auto-clear only ever drops a value this write did not mention.
@@ -179,6 +179,7 @@ object.
 - A payload carrying `agent` or `agents` is rejected (`INVALID` exit 1) — session links are mutated only through [`attach`/`detach`](#attach-id-handle--detach-id-handle).
 - Validation order (matches Python): leaf `acceptCriteria` non-blank → `validateRefs` → `validateState` → `checkCycles` → `deriveMilestoneStates` → save. `validateState` compares the payload against the task's **derived** state, so `set` on a milestone is a no-op when the value already matches and `INVALID` for anything else — see [Milestone state](#milestone-state-is-derived-not-stored).
 - **State-edge stamping**: `set` snapshots every task's `state` before the **whole** mutation, then after `deriveMilestoneStates()` stamps `stateEnteredAt = now` on **every** task whose `state` changed — the edited task and every milestone the derivation moved, including one on a chain the edit left rather than joined. This is the durable task-state-edge generation key (`task_done|task_blocked:<proj>::<id>:<stateEnteredAt>`) the app's attention engine reads, so a derived milestone transition gets a stable generation.
+- **Gate**: a leaf that enters `done` needs a green gate and a clean tree when the working directory has `scripts/gate.sh` (-> See: [gate.md](gate.md)). The gate runs **before** the lock, on an application of the payload that is not saved, so a write of another task does not wait for it. Under the lock, the payload is applied again on a new read. When the state of the task changed between the two reads, the write is a `CONFLICT`.
 - After save, if the task has a `worktree` slug, an advisory check compares scope globs across siblings sharing the slug and emits a warning if the implied repo sets diverge. Warnings land under `data.warnings` (text mode: `warning: ...` on stderr).
 
 Response shape (`--json`):
@@ -317,8 +318,8 @@ default file for a new task is `<tasks>/tasks.json` and the archive dir is
 
 ## Locking
 
-The lock primitive is an atomic `mkdir` of `<tasks-path>.lock.d`, plus a
-single-file owner record at `<lock-dir>/owner.json`:
+The lock is the directory `<tasks-path>.lock.d` with one owner file in it,
+`owner-<uuid>.json`:
 
 ```json
 { "pid": 12345,
@@ -326,6 +327,14 @@ single-file owner record at `<lock-dir>/owner.json`:
   "startedAt": "2026-06-04T03:21:00Z",
   "command": "yaco task set <id>" }
 ```
+
+A writer prepares the directory under a temporary name (`<tasks-path>.<uuid>.lock.d`)
+and renames it to the lock path. The rename succeeds only over a missing or an
+empty directory, so the lock never exists without its owner. A reclaim and a
+release delete one owner file by its unique name, then the empty directory, so
+neither can remove the lock of a later owner. A yaco that
+writes `owner.json` uses an older protocol and does not exclude this one: at the
+upgrade, no such process may write.
 
 Default retry budget is `DEFAULT_TASK_LOCK_TIMEOUT_MS` (10s, in `model.ts`),
 polled every 50ms; override with `YACO_TASK_LOCK_TIMEOUT_MS=<ms>` (used by
@@ -341,9 +350,10 @@ is an exported closure and its ambient surface is capped at three names.
 
 Stale-lock handling:
 
-- **Same host, dead PID** — `acquireLock` removes the lock dir on the
-  next retry and proceeds silently. PID liveness is checked via
+- **Same host, dead PID** — `acquireLock` deletes the owner file that it read
+  and proceeds silently. PID liveness is checked via
   `process.kill(pid, 0)` (`ESRCH` → dead).
+- **No owner file** — the lock is free.
 - **Same host, live PID** — wait the rest of the retry budget; `LOCK`
   exit 4 on timeout.
 - **Cross host** — NEVER auto-broken. Even after the retry budget
@@ -360,7 +370,7 @@ Stale-lock handling:
 |-----------|-----------------------------------|-------------------|
 | Tasks storage | Hardcoded `<plan>/tasks.json` | Recursive `.yaco/plan/tasks/**/tasks.json` |
 | Archive behavior | Snapshot JSON under `<plan>/archive` | `workset=archive` on the terminal subtree |
-| Lock primitive | `fcntl.flock` on a single file | Atomic `mkdir` of `<file>.lock.d` + owner metadata |
+| Lock primitive | `fcntl.flock` on a single file | Rename to `<file>.lock.d` with its owner file |
 | Stale-lock detection | n/a (`flock` releases on process death) | PID + hostname check; cross-host never auto-broken |
 | `set` payload source | Positional JSON OR stdin | `--data` / `--stdin` / `--file` (exactly one); positional rejected |
 | `validate` command | n/a — checks happen during `set` | Whole-graph or `--id`-scoped report with structured `error.details` |

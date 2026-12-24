@@ -19,6 +19,7 @@ import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -28,7 +29,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { runCli } from "./helpers/cli-process.ts";
+import { CLI_ENTRY, runCli } from "./helpers/cli-process.ts";
 import { runGate } from "../src/lib/core/gate/index.ts";
 import { getMergeBase } from "../src/lib/core/worktree/git.ts";
 
@@ -389,8 +390,7 @@ describe("runGate (linked worktree — gates its OWN tree)", () => {
  *  the stub returns the checks JSON instantly, so no real heavy verify runs.
  *
  *  Fixtures mirror a gate-adopting repo: a committed stub gate.sh, a committed
- *  `.gitignore` ignoring the task lock (`*.lock.d/` — else the lock dir held
- *  during the mutation would itself read as a dirty tree), and a seeded
+ *  `.gitignore` ignoring the task lock (`*.lock.d/`), and a seeded
  *  `.yaco/plan/tasks/tasks.json` (the default task store layout). */
 describe("set-done guard (yaco task set: leaf → done runs the gate)", () => {
   let repos: string[] = [];
@@ -464,13 +464,41 @@ describe("set-done guard (yaco task set: leaf → done runs the gate)", () => {
   });
 
   it("GREEN gate + clean tree → allows; leaf becomes done, exit 0", () => {
-    // Also proves the `*.lock.d/` gitignore works: without it, the lock dir
-    // held during the mutation would read as dirty and this would be refused.
     const repo = mkGuardRepo({ gate: { json: ALL_SKIP, exit: 0 }, tasks: LEAF_GRAPH });
     const r = setState(repo, "leaf", "done");
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout.trim()).ok).toBe(true);
     expect(readTasks(repo).leaf!.state).toBe("done");
+  });
+
+  it("does not hold the task lock while the gate runs", () => {
+    const repo = mkGuardRepo({ gate: { json: ALL_SKIP, exit: 0 }, tasks: LEAF_GRAPH });
+    // The gate itself writes another task: with the lock held, that write times out.
+    const script = join(repo, "scripts", "gate.sh");
+    const other = JSON.stringify({ title: "O", description: "d", acceptCriteria: "x" });
+    writeFileSync(
+      script,
+      `#!/usr/bin/env bash\nset -e\nYACO_TASK_LOCK_TIMEOUT_MS=200 "${process.execPath}" "${CLI_ENTRY}" task set other --data '${other}' >&2\n` +
+        `git add .yaco && git commit -qm other >&2\nprintf '%s\\n' '${ALL_SKIP}'\n`,
+    );
+    commitScript(repo);
+
+    expect(setState(repo, "leaf", "done").status).toBe(0);
+    expect(readTasks(repo).leaf!.state).toBe("done");
+    expect(existsSync(join(repo, ".yaco", "plan", "tasks", "other", "tasks.json"))).toBe(true);
+  });
+
+  it("CONFLICT when another writer changes the state while the gate runs", () => {
+    const repo = mkGuardRepo({ gate: { json: ALL_SKIP, exit: 0 }, tasks: LEAF_GRAPH });
+    writeFileSync(
+      join(repo, "scripts", "gate.sh"),
+      `#!/usr/bin/env bash\nset -e\n"${process.execPath}" "${CLI_ENTRY}" task set leaf --data '{"state":"cancelled"}' >&2\n` +
+        `git add .yaco && git commit -qm other >&2\nprintf '%s\\n' '${ALL_SKIP}'\n`,
+    );
+    commitScript(repo);
+    const r = setState(repo, "leaf", "done");
+    expect(errEnvelope(r.stderr).error.code).toBe("CONFLICT");
+    expect(readTasks(repo).leaf!.state).toBe("cancelled");
   });
 
   it("GREEN gate but DIRTY tree → refuses (uncommitted changes), exit 1", () => {

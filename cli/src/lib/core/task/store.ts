@@ -6,8 +6,9 @@
  *  bounded chunks (see {@link mapChunked}); a synchronous recursive `readdir`
  *  here is what stalls every other queued request.
  *
- *  Writing stays synchronous: it is a single bounded write on a known path,
- *  taken under the tasks-file lock, and it never leaves the CLI process.
+ *  Writing stays synchronous: it is a bounded write on known paths, taken under
+ *  the tasks-file lock, and it never leaves the CLI process. Each file is
+ *  replaced in one step, because the readers take no lock.
  *
  *  Output format is byte-compatible with the Python implementation:
  *  `JSON.stringify(tasks, null, 2)` + trailing "\n", which matches Python's
@@ -16,13 +17,14 @@
  *  module keeps the file diff-clean.
  */
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
 import type { Dirent, Stats } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 import { CliError, ErrCode } from "../errors.ts";
 import { TASKS_DIR } from "../paths/index.ts";
+import { replaceFile } from "../replace-file.ts";
 import { deriveMilestoneStates } from "./graph.ts";
 import { DEFAULT_WORKSET, type Task, type TaskGraph } from "./model.ts";
 
@@ -86,10 +88,12 @@ export async function loadTasks(path: string): Promise<TaskGraph> {
   return parsed as TaskGraph;
 }
 
+/** Write one task file. A file that already has this content is not touched. */
 export function saveTasks(path: string, tasks: TaskGraph): void {
-  mkdirSync(dirname(path), { recursive: true });
   const body = JSON.stringify(tasks, null, 2) + "\n";
-  writeFileSync(path, body, "utf-8");
+  if (existsSync(path) && readFileSync(path, "utf-8") === body) return;
+  mkdirSync(dirname(path), { recursive: true });
+  replaceFile(path, body);
 }
 
 export interface TaskStore {
@@ -151,7 +155,8 @@ export async function loadTaskStore(tasksPath: string): Promise<TaskStore> {
   const defaultFile = defaultTaskFileFor(tasksPath);
   const files = await discoverTaskFiles(tasksPath);
   const graphs = await mapChunked(files, loadTasks);
-  const tasks: TaskGraph = {};
+  // No prototype: `constructor` is an id like any other.
+  const tasks: TaskGraph = Object.create(null);
   const sources = new Map<string, string>();
 
   // Ordered, and in this order: a duplicate is reported before the record that
@@ -168,6 +173,12 @@ export async function loadTaskStore(tasksPath: string): Promise<TaskStore> {
           ErrCode.INVALID,
           `duplicate task id '${id}' in ${existing} and ${file}`,
         );
+      }
+      if (task === null || typeof task !== "object" || Array.isArray(task)) {
+        throw new CliError(ErrCode.INVALID, `task '${id}' in ${file} must be a JSON object`);
+      }
+      if (!Array.isArray(task.depends ?? [])) {
+        throw new CliError(ErrCode.INVALID, `'depends' of task '${id}' in ${file} must be a list`);
       }
       tasks[id] = normalizeLoadedTask(task);
       sources.set(id, file);
@@ -293,7 +304,7 @@ function normalizeTaskAgents(task: Record<string, unknown>): string[] | undefine
   return agents.length > 0 ? agents : undefined;
 }
 
-/** Canonicalize a task read from disk: default the workset and upgrade the
+/** Canonicalize a task read from disk: default the workset and the edges, and upgrade the
  *  legacy `agent` field to `agents` in place (so the field keeps its position
  *  and `agent` never reaches disk again). */
 function normalizeLoadedTask(task: Task): Task {
@@ -308,6 +319,8 @@ function normalizeLoadedTask(task: Task): Task {
   }
   if (agents && !("agents" in out)) out.agents = agents;
   if (!("workset" in out)) out.workset = DEFAULT_WORKSET;
+  out.parent ??= null;
+  out.depends ??= [];
   return out as Task;
 }
 
