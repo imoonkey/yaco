@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach, afterAll } from 'vitest'
+import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -53,8 +53,11 @@ const testIfTmux = tmuxAvailable ? it : it.skip
 
 describe('pty-tap (real tmux)', () => {
   let sessionName = ''
+  // `sweepStaleTaps` stops each tap in the temp folder, also one of another process.
+  const taps = mkdtempSync(join(tmpdir(), 'yaco-taps-'))
 
   beforeEach(async () => {
+    vi.stubEnv('TMPDIR', taps)
     await shutdownAllTaps()
     sessionName = `wf-tap-test-${process.pid}-${Date.now()}`
     spawnSync('tmux', ['kill-session', '-t', sessionName], { stdio: 'ignore' })
@@ -63,6 +66,8 @@ describe('pty-tap (real tmux)', () => {
   afterAll(async () => {
     await shutdownAllTaps()
     if (sessionName) spawnSync('tmux', ['kill-session', '-t', sessionName], { stdio: 'ignore' })
+    vi.unstubAllEnvs()
+    rmSync(taps, { recursive: true, force: true })
   })
 
   testIfTmux('captures pane output through tap', async () => {
