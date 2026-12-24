@@ -10,7 +10,7 @@ app.get('/stream', (c) => {
     const writer = (event: string, data: string) => {
       stream.writeSSE({ data, event })
     }
-    addSSEClient(writer)
+    addSSEClient(writer, c.req.query('scoped') === '1')
     stream.onAbort(() => removeSSEClient(writer))
 
     // Heartbeat every 30s to keep connection alive through proxies

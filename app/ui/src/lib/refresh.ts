@@ -30,6 +30,16 @@ export function coalesce(task: (signal: AbortSignal) => Promise<void>): () => Pr
   return call
 }
 
+/** `coalesce` for each key on its own: a slow run of one key does not hold the others. */
+export function coalesceEach(task: (key: string, signal: AbortSignal) => Promise<void>): (key: string) => Promise<void> {
+  const calls = new Map<string, () => Promise<void>>()
+  return (key) => {
+    const call = calls.get(key) ?? coalesce(signal => task(key, signal))
+    calls.set(key, call)
+    return call()
+  }
+}
+
 /** `next`, or `prev` when both have the same JSON: React then has nothing to render. */
 export function keepEqual<T>(prev: T, next: T): T {
   return JSON.stringify(prev) === JSON.stringify(next) ? prev : next

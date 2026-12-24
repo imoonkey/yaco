@@ -281,6 +281,10 @@ provider homes, the tmux client, the Git variables of a hook), and gives tmux a
 socket folder of its own. `HOME` stays: a test that writes to `~/.yaco`, `~/.claude`
 or `~/.codex` sets its own `HOME` or `YACO_HOME`.
 
+`test/real-home-guard.setup.ts` enforces that: a write to one of them through `node:fs`
+throws, and the test fails also when its subject catches the error. It does not see
+the writes of a child process or of SQLite.
+
 ### One runner, two projects
 
 Everything runs under Vitest. `cli-sqlite-hop` moved the last six files —
