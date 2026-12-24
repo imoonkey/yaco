@@ -10,27 +10,24 @@ so it stands out in the markdown preview — and wants you to answer them *in
 place*, right under each comment. Two jobs: answer well, and keep the thread
 navigable as it grows across rounds.
 
-They invoke this with `/discuss` after writing a new comment, so you won't get a
-restatement of the question — go find it. Lifecycle: each `/discuss` is one
-round (find new comments → reply in place); when the discussion converges,
-`/discuss wrap up` folds the decisions into the doc and archives the thread (see
-**Wrap-up** below).
+Each `/discuss` is one round, with no restatement of the question: find the new
+comments, reply in place. When the discussion converges, `/discuss wrap up` ends
+it (see **Wrap-up** below).
 
 ## Find what to answer
 
 A comment awaiting reply is a `>` blockquote with **no `>>` reply nested under
-it**. Answer every such comment — a single `/discuss` may have several. They're
-usually at the bottom, but scan the whole doc: a follow-up often lands
-mid-thread, right under an earlier exchange.
+it**. Answer every such comment. They're usually at the bottom, but scan the whole
+doc: a follow-up often lands mid-thread, right under an earlier exchange.
 
 The doc is normally the file in context (open or just-edited). If it's unclear
 which file or which comment, ask rather than guess.
 
 ## Format
 
-Keep the user's question in `>`; nest your reply one level deeper in `>>`. The
-nesting renders as an inset quote, so Q and A separate at a glance with no extra
-labels. Number turns so the newest round and the thread structure are obvious:
+The user writes a bare `> their comment`. Keep it in `>` and add its `**Q{n}**`
+marker; nest your reply one level deeper in `>>`, with a highlighted `**A{n}**`
+marker and no other labels:
 
 ```markdown
 > **Q2** an earlier topic — next integer
@@ -60,8 +57,6 @@ labels. Number turns so the newest round and the thread structure are obvious:
   as read, strip every `<mark>`. Mark only the **A** marker: not the question
   (the user's own text), not the whole reply block (a wall of yellow is hard to
   scan).
-- **You keep the books** — the user writes a bare `> their comment`. You add the
-  `**Q{n}**` marker, the number, and the `<mark>` on your `**A{n}**`.
 
 Don't reformat earlier turns — leave the discussion's history as-is and apply
 this format to the round you're adding. If the doc already uses its own marker

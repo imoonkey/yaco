@@ -1,6 +1,7 @@
 import { realpathSync } from 'fs'
-import { execFile } from 'child_process'
+import { execFile, type ExecFileException } from 'child_process'
 import { worktreePath, worktreeBranch } from 'yaco-cli/core/worktree'
+import { GIT_COMMAND_TIMEOUT_MS } from './constants'
 import { gitReadOptions } from './gitReadOptions'
 import { shareRunning } from './share-running'
 
@@ -49,7 +50,7 @@ async function git(queue: string, cwd: string, args: string[], onRun?: (ms: numb
   const start = Date.now()
   try {
     return await new Promise((resolve, reject) => {
-      execFile('git', args, { ...gitReadOptions(cwd), timeout: 5000 }, (err, stdout) => {
+      execFile('git', args, { ...gitReadOptions(cwd), timeout: GIT_COMMAND_TIMEOUT_MS }, (err, stdout) => {
         if (err) return reject(err)
         resolve(stdout)
       })
@@ -115,11 +116,30 @@ function parseWorktreeList(output: string): WorktreeEntry[] {
 /** Each request with `?worktree=` needs the list, so callers share a running read. */
 const runningLists = new Map<string, Promise<WorktreeEntry[]>>()
 
+/** The last list that git gave for each repo. */
+const lastLists = new Map<string, WorktreeEntry[]>()
+
+async function readWorktreeList(primaryRoot: string): Promise<WorktreeEntry[]> {
+  try {
+    const entries = parseWorktreeList(await git(ONCE, primaryRoot, ['worktree', 'list', '--porcelain']))
+    lastLists.set(primaryRoot, entries)
+    return entries
+  } catch (e) {
+    if (!(e as ExecFileException).killed) {
+      lastLists.delete(primaryRoot)
+      return []
+    }
+    const last = lastLists.get(primaryRoot)
+    if (!last) throw e
+    return last
+  }
+}
+
 /** List every worktree registered with the repo at `primaryRoot`, including the
- *  primary checkout. Returns [] if git fails (not a repo, etc.). */
+ *  primary checkout. Returns [] if git fails (not a repo, etc.). When git does not
+ *  answer in time: the last list, or an error. */
 export function listRegisteredWorktrees(primaryRoot: string): Promise<WorktreeEntry[]> {
-  return shareRunning(runningLists, primaryRoot, () =>
-    git(ONCE, primaryRoot, ['worktree', 'list', '--porcelain']).then(parseWorktreeList, () => []))
+  return shareRunning(runningLists, primaryRoot, () => readWorktreeList(primaryRoot))
 }
 
 function isRegistered(dir: string, registered: Set<string>): boolean {
@@ -222,7 +242,8 @@ export function extractWorktreeSlug(sessionPath: string, worktreesPath: string):
 }
 
 /** Batch-resolve worktree statuses for all unique slugs found in tasks.
- *  Calls `git worktree list` once and shares the result across all slugs. */
+ *  Calls `git worktree list` once and shares the result across all slugs.
+ *  Without a list there is no status. */
 export async function getWorktreeStatuses(
   projectPath: string,
   tasks: Record<string, { worktree?: string }>,
@@ -235,7 +256,12 @@ export async function getWorktreeStatuses(
   const results = new Map<string, WorktreeStatus>()
   if (slugs.size === 0) return results
 
-  const registered = new Set((await listRegisteredWorktrees(projectPath)).map(e => e.path))
+  const entries = await listRegisteredWorktrees(projectPath).catch((e: unknown) => {
+    console.warn(`[worktree] no list of ${projectPath}:`, e)
+    return null
+  })
+  if (!entries) return results
+  const registered = new Set(entries.map(e => e.path))
   const live: Array<{ slug: string; path: string; branch: string }> = []
   for (const slug of slugs) {
     const path = worktreePath(projectPath, slug)

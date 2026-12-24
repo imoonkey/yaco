@@ -6,6 +6,7 @@
 //   - the chosen-instance → record/retarget context mapping, and
 //   - the run-target → display instance mapping.
 import { describe, it, expect } from 'vitest'
+import { chatOwner } from '../../chat/sessionStore'
 import {
   resolveVoiceTarget, instanceFromTarget, targetContextOf, isEditorVoiceEligible,
   type ResolveVoiceTargetArgs,
@@ -152,7 +153,7 @@ describe('targetContextOf — chosen instance → record/retarget context', () =
   })
   it('maps a terminal instance to a terminal context', () => {
     expect(targetContextOf({ kind: 'terminal', instanceId: 'terminal:2', label: 's1', sessionName: 's1' }))
-      .toEqual({ surface: 'terminal', sessionName: 's1', instanceId: 'terminal:2' })
+      .toEqual({ surface: 'terminal', owner: chatOwner('s1'), instanceId: 'terminal:2' })
   })
 })
 
@@ -163,7 +164,7 @@ describe('instanceFromTarget — frozen target → display instance', () => {
   })
 
   it('maps a terminal target to a session-labelled instance', () => {
-    expect(instanceFromTarget({ surface: 'terminal', sessionName: 's1', instanceId: 'terminal:2' }))
+    expect(instanceFromTarget({ surface: 'terminal', owner: chatOwner('s1'), instanceId: 'terminal:2' }))
       .toEqual({ kind: 'terminal', instanceId: 'terminal:2', label: 's1', sessionName: 's1' })
   })
 
@@ -196,7 +197,7 @@ describe('isEditorVoiceEligible — shared editable-target predicate', () => {
 
 describe('voiceStateMachine — RETARGET re-points the open run', () => {
   const EDITOR: VoiceTargetContext = { surface: 'editor', filePath: 'a.ts', instanceId: 'editor:2' }
-  const TERMINAL: VoiceTargetContext = { surface: 'terminal', sessionName: 's9', instanceId: 'terminal:3' }
+  const TERMINAL: VoiceTargetContext = { surface: 'terminal', owner: chatOwner('s9'), instanceId: 'terminal:3' }
 
   it('changes the run target while composing', () => {
     let state = voiceReducer(INITIAL_STATE, { type: 'OPEN', target: EDITOR })
@@ -238,7 +239,7 @@ describe('voiceStateMachine — instanceId frozen at record start', () => {
     expect(selectTarget(state.phase)?.instanceId).toBe('editor:2')
     // A second take from composing reuses the run's target — instanceId stays put.
     const again = voiceReducer(state, {
-      type: 'START_RECORD', target: { surface: 'terminal', sessionName: 's9', instanceId: 'terminal:3' }, runId: 2,
+      type: 'START_RECORD', target: { surface: 'terminal', owner: chatOwner('s9'), instanceId: 'terminal:3' }, runId: 2,
     })
     expect(selectTarget(again.phase)?.instanceId).toBe('editor:2')
   })

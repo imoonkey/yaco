@@ -7,9 +7,8 @@ metadata:
 
 # Align
 
-Align uses the `yaco align` CLI for turn handoff (a `wait → work → handoff`
-loop), numbered discussion turns (`NNNN_{CLAUDE,CODEX}.md`), and a
-self-contained `final/*` output inside a YACO project bundle.
+Two agents take turns through the `yaco align` CLI (a `wait → work → handoff`
+loop) until both approve `final/*`, inside a YACO project bundle.
 
 ## Principles
 
@@ -31,7 +30,7 @@ Judge the design against the `/design` Design Principles — that is the consens
 ```
 [project_folder]/
   discussion/
-    status.txt                 # Coordination state — owned by `yaco align`, never hand-edit
+    status.txt                 # Coordination state — owned by the CLI; never read or write it by hand
     .align/                    # CLI-internal turn metadata
     0001_CODEX.md              # One file per turn (append-only)
     0002_CLAUDE.md
@@ -41,11 +40,9 @@ Judge the design against the `/design` Design Principles — that is the consens
     ...
 ```
 
-Files under `final/` must be self-contained, complete documents (designs, analyses, etc.) — readable without referring back to individual discussion files. They should not merely record conflict resolutions or key decisions while omitting consensus details.
-
 ### Final Doc Quality Bar
 
-`final/*` reads as a single-author artifact, not a record of the debate — implementable by someone who never opened `discussion/`.
+`final/*` holds self-contained, complete documents (designs, analyses, etc.) that read as a single-author artifact, not a record of the debate or a list of decisions — implementable by someone who never opened `discussion/`.
 
 - One top-down narrative, single voice, one term per concept.
 - No alignment seams: no "Aligned Decisions", "Codex/Claude said", "both reviewers split", "Resolved during alignment", or round references. Deliberation and resolved trails live in `discussion/`; only an unresolved Open Question packet names both sides (see Open Questions).
@@ -65,11 +62,6 @@ Resolve disagreements with evidence first; escalate only what needs the user. Ea
 ≤2 short packets inline; ≥3 or any large one → `final/open_questions.md` with one-line pointers in the body (when unsure, use the file). Resolved → fold into the body, delete the packet.
 
 ### SOP (both agents follow this)
-
-The `yaco align` CLI owns all coordination state — `status.txt`, turn-file
-numbering, and vote inference. You never read or write `status.txt` by hand:
-you call four verbs and write content. Your whole loop is **wait → work →
-handoff**.
 
 #### Start (first mover only)
 
@@ -95,7 +87,7 @@ and open questions. The other agent skips `init` and goes straight to `wait`.
 
    - `{"status":"YOUR_TURN","seq":N,"turnFile":...,"finalDir":...}` → your turn;
      the CLI reserved `turnFile` for you. Go to step 2.
-   - `{"status":"DONE"}` → both sides approved. Stop.
+   - `{"status":"DONE",...}` → both sides approved. Stop.
 
 2. **Work.** Read the latest `discussion/*` (especially the other agent's last
    turn). Edit `final/*` as needed, holding it to the Final Doc Quality Bar and
@@ -118,6 +110,4 @@ Loop back to step 1.
 
 * Edit `final/*` and write your turn file only between `wait` and `handoff` —
   that window is your turn (the CLI rejects out-of-turn handoffs).
-* Discussion is append-only: write to the `turnFile` the CLI reserves for you,
-  never edit an earlier `####_AGENT.md`.
-* Let the CLI own `status.txt`, SEQ, and vote inference — don't hand-edit them.
+* Discussion is append-only: never edit an earlier `####_AGENT.md`.
