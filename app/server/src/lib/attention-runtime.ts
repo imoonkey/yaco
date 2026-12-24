@@ -186,4 +186,13 @@ export function notifyAttentionPinChange(): void { void engine?.recompute() }
 /** Ack/clear advanced an unread watermark — recompute + push a fresh snapshot so
  *  the acting client (and every other) reflects the new read/clear state at once
  *  (F2). Called by the /ack and /clear routes after mergeUnreadWatermarks. */
-export function notifyAttentionWatermarkChange(): void { void engine?.recompute() }
+export function notifyAttentionWatermarkChange(): void {
+  if (engine) void engine.recompute()
+  else void pushWithoutEngine().catch((err) => console.error('[attention] push failed:', err))
+}
+
+/** The server answers before the engine starts, whose first pass then pushes too. */
+async function pushWithoutEngine(): Promise<void> {
+  const snapshot = await currentAttentionSnapshot()
+  if (!engine) broadcastAttention(snapshot)
+}

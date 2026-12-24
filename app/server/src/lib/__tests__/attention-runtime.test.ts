@@ -67,7 +67,7 @@ vi.mock('../eventsLog', () => ({
   },
 }))
 
-const { startAttentionEngine, stopAttentionEngine, currentAttentionSnapshot, notifyAttentionTaskChange } = await import('../attention-runtime')
+const { startAttentionEngine, stopAttentionEngine, currentAttentionSnapshot, notifyAttentionTaskChange, notifyAttentionWatermarkChange } = await import('../attention-runtime')
 
 describe('attention runtime task loading', () => {
   afterEach(() => {
@@ -95,6 +95,10 @@ describe('attention runtime task loading', () => {
         hidden: [`session_blocked:yaco::a:${at}`],
       })
     } finally { state.sessions = [] }
+  })
+  it('pushes the snapshot of an ack also before the engine runs', async () => {
+    notifyAttentionWatermarkChange()
+    await vi.waitFor(() => expect(state.received).toEqual(['pages']))
   })
   it('reads the tasks once for passes in a row, and again after a signal or 5 s', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })

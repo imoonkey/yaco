@@ -229,9 +229,14 @@ export class AttentionEngine {
     try {
       do {
         this.recomputeQueued = false
-        const snapshot = await this.readSnapshot()
-        await this.detectEdges(snapshot)
-        await this.project(snapshot)
+        try {
+          const snapshot = await this.readSnapshot()
+          await this.detectEdges(snapshot)
+          await this.project(snapshot)
+        } catch (err) {
+          if (!this.recomputeQueued) throw err
+          console.error('[attention] pass failed, the queued one runs:', err)
+        }
       } while (this.recomputeQueued)
     } finally {
       this.recomputeInFlight = false
