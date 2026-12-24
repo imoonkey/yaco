@@ -554,7 +554,7 @@
 .chat-subagent:hover, .chat-subagent-back:hover { background: var(--sol-subtle-bg); }
 .chat-subagent-bar { border-bottom: 1px solid var(--sol-border); }
 .chat-subagent-back { min-height: 34px; color: var(--sol-text); }
-.chat-from-subagent { color: var(--sol-accent); text-decoration: underline; }
+.chat-from-subagent { color: var(--sol-blue); text-decoration: underline; }
 @media (pointer: coarse) {
   .chat-subagent, .chat-subagent-back { min-height: 44px; }
 }
