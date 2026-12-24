@@ -10,7 +10,8 @@ import { findUpload } from '../lib/uploads'
 import { buildSearchIndex } from '../lib/search-index'
 import { SESSION_NAME_RE } from '../lib/session-names'
 import { readSessionState } from '../lib/session-state'
-import { buildContinuePrompt } from '../lib/session-continue'
+import { requireJson } from '../middleware/json'
+import { buildContinuePrompt, TranscriptChanged } from '../lib/session-continue'
 import { fail } from '../lib/response'
 import { extractWorktreeSlug } from '../lib/worktree'
 import { isPathDescendantOrEqual } from '../lib/agent'
@@ -138,7 +139,7 @@ app.post('/start', async (c) => {
 
 /** Start a session that goes on with the work of this one, in the same folder. This one is
  *  only read. */
-app.post('/:handle/continue', async (c) => {
+app.post('/:handle/continue', requireJson, async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
   const body = await c.req.json<{ provider?: unknown } | null>().catch(() => null)
@@ -154,7 +155,7 @@ app.post('/:handle/continue', async (c) => {
     invalidateSessionsCache()
     return c.json({ name: started.handle })
   } catch (e) {
-    return fail(c, 500, e instanceof Error ? e.message : String(e))
+    return fail(c, e instanceof TranscriptChanged ? 409 : 500, e instanceof Error ? e.message : String(e))
   }
 })
 

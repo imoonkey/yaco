@@ -1,7 +1,8 @@
 import { Hono, type Context } from 'hono'
 import { fail } from '../lib/response'
-import { forgetRuns, listSchedules, RunRefused, runSchedule } from '../lib/scheduler'
+import { listSchedules, RunRefused, runSchedule } from '../lib/scheduler'
 import { addSchedule, parseScheduleInput, readSchedules, removeSchedule, replaceSchedule } from '../lib/schedules'
+import { requireJson } from '../middleware/json'
 
 const app = new Hono()
 
@@ -10,16 +11,10 @@ app.onError((err, c) => {
   return fail(c, 500, err.message)
 })
 
-// A schedule starts an agent with the rights of the user. A JSON media type forces a
-// CORS preflight, so a page on another origin cannot write or run one.
-app.use('*', async (c, next) => {
-  const type = c.req.header('content-type')?.split(';')[0]?.trim().toLowerCase()
-  if (c.req.method !== 'GET' && type !== 'application/json') return fail(c, 415, 'content-type must be application/json')
-  await next()
-})
+// A schedule starts an agent with the rights of the user.
+app.on(['POST', 'PUT', 'DELETE'], '*', requireJson)
 
 const inputOf = async (c: Context) => parseScheduleInput(await c.req.json().catch(() => null))
-const findSchedule = async (id: string) => (await readSchedules()).find((s) => s.id === id)
 
 app.get('/', async (c) => c.json({
   timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -32,28 +27,21 @@ app.post('/', async (c) => {
 })
 
 app.put('/:id', async (c) => {
-  const id = c.req.param('id')
-  if (!await findSchedule(id)) return fail(c, 404, 'schedule not found')
   const input = await inputOf(c)
   if (typeof input === 'string') return fail(c, 400, input)
-  await replaceSchedule({ id, ...input })
-  return c.json({})
+  return await replaceSchedule({ id: c.req.param('id'), ...input }) ? c.json({}) : fail(c, 404, 'schedule not found')
 })
 
-app.delete('/:id', async (c) => {
-  const id = c.req.param('id')
-  if (!await findSchedule(id)) return fail(c, 404, 'schedule not found')
-  await removeSchedule(id)
-  await forgetRuns(id)
-  return c.json({})
-})
+app.delete('/:id', async (c) => (
+  await removeSchedule(c.req.param('id')) ? c.json({}) : fail(c, 404, 'schedule not found')
+))
 
 /** Start it now, also when it is off. The answer comes when the session is there. */
 app.post('/:id/run', async (c) => {
-  const schedule = await findSchedule(c.req.param('id'))
-  if (!schedule) return fail(c, 404, 'schedule not found')
+  const id = c.req.param('id')
+  if (!(await readSchedules()).some((s) => s.id === id)) return fail(c, 404, 'schedule not found')
   try {
-    await runSchedule(schedule, new Date())
+    await runSchedule(id, new Date())
     return c.json({})
   } catch (err) {
     if (err instanceof RunRefused) return fail(c, 409, err.message)

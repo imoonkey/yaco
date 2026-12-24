@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { ConfirmDialog } from './ConfirmDialog'
 import { createSchedule, deleteSchedule, updateSchedule, type Schedule } from '../hooks/useSchedules'
 import { getProviderUi, startableProviders } from '../lib/providerUi'
-import { DEFAULT_CRON, fromCron, PRESET_LABELS, PRESETS, toCron, WEEKDAYS, type Preset } from '../lib/schedulePresets'
+import { choosePreset, DEFAULT_CRON, fromCron, PRESET_LABELS, PRESETS, toCron, WEEKDAYS, type Preset } from '../lib/schedulePresets'
 import type { Project } from '../types'
 
 const CONTROL = 'w-full min-w-0 h-9 px-2 rounded-md text-ui-md border border-[var(--sol-border)] bg-[var(--sol-bg)] text-[var(--sol-text-dark)] outline-none focus:border-[var(--sol-focus-border)]'
@@ -55,13 +55,6 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
     void submit(() => (schedule ? updateSchedule(schedule.id, input) : createSchedule(input)))
   }
 
-  // A custom text starts from the times that the last preset had. The minute field can
-  // hold one digit, and a time has two.
-  const choosePreset = (preset: Preset) => {
-    const [hour, minute] = when.time.split(':')
-    setWhen({ ...when, preset, time: `${hour}:${minute.padStart(2, '0')}`, cron: toCron(when) })
-  }
-
   return (
     <form onSubmit={save} className="flex flex-col min-h-0">
       <div className="px-4 py-3 flex flex-col gap-3 overflow-y-auto">
@@ -93,7 +86,7 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
         </Field>
         <div className="flex flex-wrap gap-3">
           <Field label="When" className="flex-1">
-            <select className={CONTROL} value={when.preset} onChange={(e) => choosePreset(e.target.value as Preset)}>
+            <select className={CONTROL} value={when.preset} onChange={(e) => setWhen(choosePreset(when, e.target.value as Preset))}>
               {PRESETS.map((preset) => <option key={preset} value={preset}>{PRESET_LABELS[preset]}</option>)}
             </select>
           </Field>

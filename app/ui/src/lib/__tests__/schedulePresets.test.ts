@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromCron, toCron } from '../schedulePresets'
+import { choosePreset, fromCron, toCron } from '../schedulePresets'
 
 describe('schedule presets', () => {
   it.each([
@@ -29,4 +29,15 @@ describe('schedule presets', () => {
   it('starts the custom field with the present times', () => {
     expect(fromCron('30 14 * * *').cron).toBe('30 14 * * *')
   })
+})
+
+describe('choosePreset', () => {
+  it('starts the custom text with the times of the last preset', () => {
+    expect(choosePreset(fromCron('30 14 * * 4'), 'custom')).toMatchObject({ preset: 'custom', cron: '30 14 * * 4' })
+  })
+
+  it.each([['', '09:00', '0 9 * * *'], ['14:', '14:00', '0 14 * * *'], ['14:5', '14:05', '5 14 * * *']])(
+    'takes the time %j, which the user still edits', (time, whole, cron) => {
+      expect(choosePreset({ ...fromCron('30 14 * * *'), time }, 'custom')).toMatchObject({ time: whole, cron })
+    })
 })

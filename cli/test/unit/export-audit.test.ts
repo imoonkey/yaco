@@ -103,6 +103,8 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "projectEventsFile",
         "projectsFile",
         "runningDir",
+        "scheduleRunsDir",
+        "schedulesFile",
         "sessionsDir",
         "shellSessionsDir",
         "uiStateDir",
@@ -255,6 +257,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
     names: {
       "src/lib/core/agent/model.ts": [
         "NOTICE_MAX",
+        "buildDefaultSessionName",
         "clampNotice",
       ],
       // Provider identity only. The registry that owns behaviour reaches tmux,

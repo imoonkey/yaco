@@ -36,17 +36,25 @@ interface Conversation {
   assistant?: string
 }
 
-/** The last prompt and the last answer, without the branches that a rewind left. */
-async function readConversation(state: AgentSessionState): Promise<Conversation> {
+/** The session changed its log file while its pages were read. */
+export class TranscriptChanged extends Error {}
+
+/** The last prompt and the last answer, without the branches that a rewind left. Null when
+ *  the pages are not all of one log. */
+async function readPages(state: AgentSessionState): Promise<Conversation | null> {
   const found: Conversation = { log: null, folder: null }
+  let logId: string | null = null
   let before: number | undefined
   /** All from this offset on is a branch that was left. */
   let leftFrom = Infinity
   for (let n = 0; n < MAX_PAGES; n++) {
     const page = await readChatPage(state, before === undefined ? undefined : { before }, async (log) => { found.log = log })
     if (isErr(page)) throw new Error(page.message)
-    if (page.value.logId === null) return { log: null, folder: null }
-    if (n === 0) found.folder = page.value.context.place?.path ?? null
+    if (n === 0) {
+      logId = page.value.logId
+      if (logId === null) return { log: null, folder: null }
+      found.folder = page.value.context.place?.path ?? null
+    } else if (page.value.logId !== logId || page.value.end !== before) return null
     for (const item of [...page.value.items].reverse()) {
       const isLeft = Number.parseInt(item.key, 10) >= leftFrom
       leftFrom = Math.min(leftFrom, item.leaves ?? Infinity) // Also in a branch that was left itself.
@@ -57,6 +65,12 @@ async function readConversation(state: AgentSessionState): Promise<Conversation>
     before = page.value.start
   }
   return found
+}
+
+async function readConversation(state: AgentSessionState): Promise<Conversation> {
+  const conversation = await readPages(state) ?? await readPages(state)
+  if (!conversation) throw new TranscriptChanged('the session changes its transcript now; try again')
+  return conversation
 }
 
 /** Null when the session has no transcript yet. */

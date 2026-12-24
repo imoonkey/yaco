@@ -26,7 +26,7 @@ export {
   type ProjectableSessionState,
 } from "./projection.ts";
 
-export { clampNotice, NOTICE_MAX } from "./model.ts";
+export { buildDefaultSessionName, clampNotice, NOTICE_MAX } from "./model.ts";
 
 export { providerCatalog, type ProviderCatalogEntry } from "./provider-catalog.ts";
 

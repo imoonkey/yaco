@@ -62,9 +62,10 @@ beforeAll(async () => {
   mkdirSync(cwd)
   writeFileSync(yaco, `#!/usr/bin/env bash
 printf '%s\\0' "$@" > '${argv}'
-handle="new-$$-$RANDOM"
+while [ "$1" != -n ]; do [ "$1" = start ] && provider="$2"; shift; done
+handle="$2"
 printf '{"handle":"%s","provider":"%s","sessionPath":"%s","sessionId":"","pid":1,"status":"starting","createdAt":"%s"}' \\
-  "$handle" "$3" "$PWD" "$(date -u +%FT%TZ)" > '${home}/yaco/sessions/'"$handle.json"
+  "$handle" "$provider" "$PWD" "$(date -u +%FT%TZ)" > '${home}/yaco/sessions/'"$handle.json"
 `)
   chmodSync(yaco, 0o755)
   process.env.HOME = home
@@ -86,7 +87,7 @@ describe('POST /:handle/continue', () => {
     const log = seed(`old-${provider}`, provider, [record(0, 'user', 'first'), record(1, 'assistant', 'done one'), record(2, 'user', "it's\nthe last"), record(3, 'assistant', 'the last answer')])
     const res = await post(`old-${provider}`, { provider: next })
     expect(res.status).toBe(200)
-    expect((await res.json()).name).toMatch(/^new-/)
+    expect((await res.json()).name).toMatch(new RegExp(`^${next}-`))
     expect(started().slice(0, 4)).toEqual(['agent', 'start', next, '--json'])
     const prompt = started()[4]!
     expect(prompt.startsWith(`Continue the work of the agent session "old-${provider}" (${provider}).`)).toBe(true)
@@ -123,6 +124,13 @@ describe('POST /:handle/continue', () => {
     const far = await promptOf('far')
     expect(far).not.toContain('Last user prompt')
     expect(far).toContain('> answer 399')
+  })
+
+  it('refuses a body that is not marked as JSON: a page of another origin could send it', async () => {
+    seed('plain', 'claude', [claude(0, 'user', 'go')])
+    const res = await sessionRoutes.request('/plain/continue', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{"provider":"codex"}' })
+    expect(res.status).toBe(415)
+    expect(existsSync(argv)).toBe(false)
   })
 
   it('refuses what it cannot continue, and starts nothing', async () => {
