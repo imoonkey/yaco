@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
+import { chatOwner } from '../../chat/sessionStore'
 import {
   voiceReducer, INITIAL_STATE,
   selectInteractionState, selectTarget, selectErrorMessage, selectNotice,
@@ -7,7 +8,7 @@ import {
 } from '../voiceStateMachine'
 
 const TARGET: VoiceTargetContext = { surface: 'editor', filePath: 'notes.md' }
-const TERM: VoiceTargetContext = { surface: 'terminal', sessionName: 's1' }
+const TERM: VoiceTargetContext = { surface: 'terminal', owner: chatOwner('s1') }
 
 // Drive idle → recording, returning the live state + the run id.
 function startRecording(target: VoiceTargetContext = TARGET): { state: VoiceReducerState; runId: number } {
