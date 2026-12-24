@@ -164,6 +164,24 @@ run
 check "untracked: no record" eval 'ran && ! recorded'
 rm "$root/cli/new"
 
+# Git ignores it, so its status is clean, but the tools read it.
+echo 'cli/src/*.local.ts' >>"$root/.gitignore"
+mkdir -p "$root/cli/src" "$root/cli/dist"
+echo dist >>"$root/.gitignore"
+touch "$root/cli/dist/out" "$root/cli/src/a" "$root/cli/src/.DS_Store"
+echo .DS_Store >>"$root/.gitignore"
+g add -A && g commit -m ignore
+green "ignored output"
+run
+check "ignored output: does not run" skipped
+touch "$root/cli/src/x.local.ts"
+run
+check "ignored source: runs" ran
+rm -rf "$records"
+run
+check "ignored source: no record" eval 'ran && ! recorded'
+rm "$root/cli/src/x.local.ts"
+
 green "new content"
 echo x >"$root/cli/a"
 g commit -am three

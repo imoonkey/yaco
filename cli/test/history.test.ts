@@ -15,6 +15,7 @@ import {
   historyReaderForProvider,
   readProjectHistory,
 } from "../src/lib/core/agent/providers/history.ts";
+import { markAgentMessage } from "../src/lib/core/agent/agent-message.ts";
 import { listProviderIds } from "../src/lib/core/agent/providers/index.ts";
 import { isOk } from "../src/lib/core/result.ts";
 import { encodeClaudeCwd } from "../src/lib/core/project/encode.ts";
@@ -351,6 +352,13 @@ describe("codex history list", () => {
       { id: "review", created: at, updated: at + 2, cwd: PROJECT, source: '{"subagent":"review"}' },
     ]);
     expect((await readCodex(PROJECT, 1)).map((row) => row.sessionId)).toEqual(["session"]);
+  });
+
+  it("shows the text of a first message that another agent sent, without its mark", async () => {
+    const at = epochSec("2026-06-01T00:00:00Z");
+    const first = markAgentMessage({ from: "boss", text: "Fix the logout." });
+    createCodexDb([{ id: "worker", first, created: at, updated: at, cwd: PROJECT }]);
+    expect((await readCodex(PROJECT))[0]!.summary).toBe("Fix the logout.");
   });
 
   /** The same subtree rule the Claude reader applies by directory, in SQL. */

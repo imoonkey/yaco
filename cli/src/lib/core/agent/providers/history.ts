@@ -626,7 +626,7 @@ async function codexList(projectPath: string, cap: number): Promise<HistorySessi
     sessionId: row.id,
     provider: "codex",
     title: threadNames.get(row.id) ?? null,
-    summary: row.first_user_message || "(no prompt)",
+    summary: firstMeaningfulMessage([row.first_user_message ?? ""]) ?? "(no prompt)",
     created: epochToISO(row.created_at),
     updatedAt: epochToISO(row.updated_at),
     tokens: await codexRolloutTokens(row.rollout_path),
