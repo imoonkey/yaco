@@ -1185,6 +1185,19 @@ describe("wait --from-start on a session that went on", () => {
     expect(result).toMatchObject({ outcome: "final", text: "one" });
   });
 
+  it("gives an answer that came during the wait in a resumed session", async () => {
+    const { handle, logPath, cleanup } = waitSandbox({ logLines: [userLine("go")] });
+    try {
+      writeState({ ...readState(handle)!, resumedFrom: "sess-wait" });
+      const result = await waitForAgentCompletion(handle, { kind: "from-start" }, {
+        refuseOld: true, isAlive: () => true, timeoutMs: 1000, ...fakeTimer(10, () => appendFileSync(logPath, `${claudeLine("new", true)}\n`)),
+      });
+      expect(result).toMatchObject({ outcome: "final", text: "new" });
+    } finally {
+      cleanup();
+    }
+  });
+
   it("refuses the answer from before a resume", async () => {
     const { handle, cleanup } = waitSandbox({ logLines: [claudeLine("old", true)] });
     try {
