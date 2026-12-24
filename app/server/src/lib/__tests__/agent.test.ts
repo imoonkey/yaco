@@ -17,7 +17,6 @@ vi.mock('../session-names', () => ({
 vi.mock('../constants', () => ({
   YACO_AGENT_COMMAND_TIMEOUT_MS: 5_000,
   AGENT_SESSIONS_DIR: mockedSessionsDir,
-  YACO_AGENT_START_TIMEOUT_MS: 15_000,
   YACO_AGENT_STATUS_TIMEOUT_MS: 10_000,
   YACO_PATH: 'yaco',
 }))

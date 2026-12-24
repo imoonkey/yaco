@@ -606,24 +606,11 @@ export function createRouter(store: BindingStore) {
     await passthroughText(ctx, text, onReply)
   }
 
-  function getCurrentProject(conversationId: string): string | undefined {
-    return currentProjectByConversation.get(conversationId)
-  }
-
-  /** Test/maintenance hook */
-  function _resetState(): void {
-    currentProjectByConversation.clear()
-  }
-
   return {
     handleMessage,
     dispatch,
     parseCommand,
     isReadOnlyCommand: (name: string) =>
       KNOWN_COMMANDS.has(name) && !STATE_CHANGING_COMMANDS.has(name),
-    getCurrentProject,
-    _resetState,
   }
 }
-
-export type ChannelRouter = ReturnType<typeof createRouter>

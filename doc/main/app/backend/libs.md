@@ -21,9 +21,9 @@ Server-side library modules providing business logic, background services, and s
 
 Shared constants extracted from across the server codebase. Single source of truth for buffer sizes, timeouts, sentinel values, and resolved paths.
 
-**Exports**: `GIT_MAX_BUFFER`, `FILE_SIZE_LIMIT`, `YACO_AGENT_COMMAND_TIMEOUT_MS`, `YACO_AGENT_START_TIMEOUT_MS`, `YACO_AGENT_STATUS_TIMEOUT_MS`, `YACO_TASK_COMMAND_TIMEOUT_MS`, `GIT_COMMAND_TIMEOUT_MS`, `SSE_HEARTBEAT_MS`, `PENDING_SESSION_ID`, `YACO_PATH`, `AGENT_SESSIONS_DIR`, `PTY_MAX_BUFFER_SIZE`, `VOICE_MAX_UPLOAD_BYTES`, `VOICE_MAX_SPEAK_CHARS`, `SEARCH_INDEX_BUDGET`, `DEFAULT_TERMINAL_COLS`, `DEFAULT_TERMINAL_ROWS`, `MAX_TERMINAL_COLS`, `MAX_TERMINAL_ROWS`, `WS_PING_INTERVAL_MS`
+**Exports**: `GIT_MAX_BUFFER`, `FILE_SIZE_LIMIT`, `YACO_AGENT_COMMAND_TIMEOUT_MS`, `YACO_AGENT_STATUS_TIMEOUT_MS`, `YACO_TASK_COMMAND_TIMEOUT_MS`, `GIT_COMMAND_TIMEOUT_MS`, `SSE_HEARTBEAT_MS`, `PENDING_SESSION_ID`, `YACO_PATH`, `AGENT_SESSIONS_DIR`, `VOICE_MAX_UPLOAD_BYTES`, `VOICE_MAX_SPEAK_CHARS`, `SEARCH_INDEX_BUDGET`, `DEFAULT_TERMINAL_COLS`, `DEFAULT_TERMINAL_ROWS`, `MAX_TERMINAL_COLS`, `MAX_TERMINAL_ROWS`, `WS_PING_INTERVAL_MS`
 
-- `YACO_PATH` — resolved once at startup: `process.env.YACO_PATH` wins (test/escape hatch); then an executable `yaco` in `$YACO_BIN_DIR`, on `PATH` without the `node_modules/.bin` entries that npm adds (the `yaco` there is a checkout), and in `~/.local/bin`; otherwise the bare name `yaco`. Imported by `agent.ts` and `routes/tasks.ts`.
+- `YACO_PATH` — resolved once at startup: `process.env.YACO_PATH` wins (test/escape hatch); then an executable `yaco` in `$YACO_BIN_DIR`, on `PATH` without the `node_modules/.bin` entries that npm adds (the `yaco` there is a checkout), and in `~/.local/bin`; otherwise the bare name `yaco`. Imported by `yaco-cli.ts`, `agent.ts` and `channels/agent-output.ts`.
 - `YACO_TASK_COMMAND_TIMEOUT_MS` — `DEFAULT_TASK_LOCK_TIMEOUT_MS + 5_000` (imported from `yaco-cli/core/task`). Must strictly EXCEED the CLI's task-lock timeout so lock contention surfaces as the structured `{ok:false,error:{code:'LOCK',...}}` envelope on stderr before the server's execFile kills the child — otherwise LOCK would be swallowed into a generic 500.
 
 Consumed by: `files.ts`, `git.ts`, `notifications.ts`, `agent.ts`, `session-reconciler.ts`, `session-summary.ts`, `terminal.ts`, `voice.ts`, `routes/tasks.ts`, `index.ts`
@@ -80,7 +80,7 @@ runs `yaco project add | remove | reorder --json -- <args>`, which locks,
 validates and replaces the file by a rename. `project-watcher.ts` therefore
 watches the directory of the file, not the file.
 
-**Exports**: `loadProjects()`, `ensureYacoHome()`.
+**Exports**: `loadProjects()`.
 
 ### Path resolvers (`yaco-cli/core/paths`)
 
@@ -107,7 +107,7 @@ Reads yaco-agent session state from `${YACO_HOME:-~/.yaco}/sessions/<handle>.jso
 
 **Five reads are no longer in this contract** — the task graph, session-list labels, the provider catalog, the channel `/last` message read and the project history read call `yaco-cli` exports in this process, as does the chat page (`GET /api/sessions/:handle/chat`), which never had a command. Everything below still spawns. -> See: [../../cli/read-path.md](../../cli/read-path.md)
 
-**CLI spawn contract.** Every call but `inspectSessionMessages` (text for a channel) passes `--json` and is funneled through `runYacoJson(args, timeout, what)` which `spawn`s `YACO_PATH` with an argv array (no shell — argv-safe), parses the `{ok,data}/{ok,error}` envelope, and throws `yaco <X> failed [CODE]: message` when the CLI reports a failure (the stderr envelope is preserved into the thrown Error). `startAgentSession` has no envelope unwrap: it runs the CLI in the background and polls the state file of the new handle — it can't wait for the envelope because the CLI keeps running in the background.
+**CLI spawn contract.** Every call but `inspectSessionMessages` (text for a channel) passes `--json` and is funneled through `runYacoJson(args, timeout, {input?, cwd?})` of `yaco-cli.ts` (also for the task, project, schedule, account and usage routes), which `spawn`s `YACO_PATH` with an argv array (no shell — argv-safe), parses the `{ok,data}/{ok,error}` envelope, and throws a `YacoCommandError` (`yaco <X> failed [CODE]: message`, with `code`, `reason` and `details`) when the CLI reports a failure. `startAgentSession` has no envelope unwrap: it runs the CLI in the background and polls the state file of the new handle — it can't wait for the envelope because the CLI keeps running in the background.
 
 - `readSessionsFromStateFiles(project)` reads the global sessions dir and filters by `sessionPath` descendant-matching the registered project path
 - `readAllSessionsFromStateFiles(projects)` reads the global sessions dir once and assigns each session to the most specific matching registered project
@@ -139,7 +139,7 @@ Returns session history for the History tab via the CLI, in the UI-facing shape.
 
 ### notify.ts
 
-SSE broadcast registry + push helpers. The osascript desktop sink and the inbox `dispatch()` are gone.
+SSE broadcast registry + push helpers.
 
 **Exports**: `broadcastAttention()`, `broadcastChange()`, `broadcastChat()`, `emitRefresh()`, `addSSEClient()`, `removeSSEClient()`
 
@@ -242,16 +242,14 @@ Asks the hook of Claude for the text of a reply while a visible Chat reads the s
 
 Git worktree enumeration + status resolution. Reads worktree state from the filesystem and git CLI, shared by the task-badge enrichment and the worktrees route.
 
-**Exports**: `WorktreeStatus`, `WorktreeEntry`, `listRegisteredWorktrees()`, `worktreeStatus()`, `worktreeStatuses()`, `getWorktreeStatus()`, `getWorktreeStatuses()`, `extractWorktreeSlug()`
+**Exports**: `WorktreeStatus`, `WorktreeEntry`, `listRegisteredWorktrees()`, `worktreeStatuses()`, `getWorktreeStatuses()`, `extractWorktreeSlug()`
 
 - `WorktreeStatus` type: `{ active: boolean, dirty: boolean, branch: string, ahead: number, behind: number }`
 - `WorktreeEntry` type: `{ path: string, branch: string, head: string, isPrimary: boolean }` — one parsed `git worktree list --porcelain` entry (`branch` is `task/foo`, `(detached)`, or `(bare)`; `head` is the short sha; the first entry git emits is the main working tree, so `isPrimary` is true for it).
 - The git calls behind `/worktrees`, `/tasks` and `/git` run with `gitReadEnv()` of `constants.ts`: `GIT_OPTIONAL_LOCKS=0`, and `diff.autoRefreshIndex=false` because `git diff` ignores the variable. So a poll never holds `index.lock` against the commit of an agent.
 - `listRegisteredWorktrees(primaryRoot)` — runs `git worktree list --porcelain` once and parses every entry (primary + linked, including worktrees outside `.yaco/worktrees/`); returns `[]` if git fails. The shared lister behind both the worktrees route and the badge helpers.
-- `worktreeStatus(absPath, branch)` — runs `git status --porcelain` (dirty) and `git rev-list --count --left-right main...HEAD` (ahead/behind) in parallel for one live worktree; both default safely on git failure.
 - `worktreeStatuses(primaryRoot, worktrees)` — the status of many worktrees: ahead/behind of all branches from one `git for-each-ref` (a detached worktree, or a repo with no `main`, costs one `git rev-list` each), and one `git status` for each worktree, at most 4 git processes at once in this file. The repos take turns for them; `git worktree list` (callers share a running one) and `git for-each-ref` have a turn of their own. Callers share a running read. A dirty flag is reused for 9 times what git needed for its batch, at most 60 s from its end; a failed read gives the last known flag (clean when there is none) and is reused for the same time. With hundreds of worktrees the UI, which polls each 60 s, can thus show a `dirty` that is about two minutes old. Ahead/behind is always current.
-- `getWorktreeStatus(projectPath, slug)` — verifies `.yaco/worktrees/<slug>/` (`worktreePath(projectPath, slug)` from `yaco-cli/core/worktree`) is a registered git worktree via `listRegisteredWorktrees` (not just `existsSync` — prevents stale directories from appearing active), then resolves its `worktreeStatus`. Returns inactive status if not registered.
-- `getWorktreeStatuses(projectPath, tasks)` — batch-resolves all unique worktree slugs found in a task map on top of the same lister. Used by the tasks route to enrich responses.
+- `getWorktreeStatuses(projectPath, tasks)` — batch-resolves all unique worktree slugs found in a task map. A slug is active when `.yaco/worktrees/<slug>/` (`worktreePath(projectPath, slug)` from `yaco-cli/core/worktree`) is a registered git worktree, not when the directory only exists. Used by the tasks route to enrich responses.
 - `extractWorktreeSlug(sessionPath, worktreesPath)` — the first path segment of `sessionPath` below `worktreesPath` (`<project>/.yaco/worktrees`), else `undefined`. Used by the sessions route to tag agent sessions with their worktree.
 
 ### gitignore.ts
@@ -279,7 +277,7 @@ Detects **colocated repos** — directories that are their own git repo but kept
 
 PTY management for terminal sessions.
 
-**Exports**: `listShellSessions()`, `startShellSession()`, `closeShellSession()`, `reconcileShellSessionExit()`, `attachSession()`, `releaseSession()`, `setShellSessionChangeCallback()`, `getShellSessionCount()`, `pasteTextToSession()`, `MAX_TERMINAL_TEXT_PASTE_BYTES`, `TerminalTextPasteError`
+**Exports**: `listShellSessions()`, `startShellSession()`, `closeShellSession()`, `reconcileShellSessionExit()`, `attachSession()`, `releaseSession()`, `setShellSessionChangeCallback()`, `pasteTextToSession()`, `MAX_TERMINAL_TEXT_PASTE_BYTES`, `TerminalTextPasteError`
 
 - Shell sessions: Workflow-managed tmux sessions named `shell-1`, `shell-2`, etc., with ownership state in `${YACO_HOME:-~/.yaco}/shell-sessions/<name>.json` (path from `yacoHome.shellSessionsDir()`; can be overridden via `WORKFLOW_SHELL_SESSIONS_DIR`)
 - Shell state schema: `{ name, project, cwd, createdAt }`; the state file is the ownership marker that lets Workflow list and close only shells it created
@@ -296,7 +294,7 @@ PTY management for terminal sessions.
 - New tmux sessions and attach clients use `buildChildProcessEnv()` so child processes inherit a repaired SSH environment instead of a stale `SSH_AUTH_SOCK`. `buildChildProcessEnv` also strips `npm_(config|lifecycle|package)_*` vars that npm leaks into `process.env` when the server is launched via `npm run` (defense-in-depth alongside the shell-command `unset`). On Linux it additionally injects DISPLAY / XAUTHORITY / WAYLAND_DISPLAY discovered by `clipboard-env.ts`, so children can reach the user's graphical session for clipboard ops.
 - `attachSession(name, cols, rows)` always spawns a temporary tmux attach client after `assertCanSpawn()`; browser detach destroys only that attach client, not the underlying tmux session. On Linux it lazily calls `tmux set-environment -g` once per server lifetime to push DISPLAY/XAUTHORITY/WAYLAND_DISPLAY into the running tmux server's globals, so future shell/agent windows inherit them even if the tmux server pre-dates the workflow server (existing children keep their old env until restart).
 - `pasteTextToSession(name, text)` is the server-side path for external terminal text insertion. It rejects payloads over `MAX_TERMINAL_TEXT_PASTE_BYTES`, writes the text to a uniquely named tmux buffer via stdin, runs `paste-buffer -p` against `=<name>:` without sending Enter, and best-effort deletes the buffer. WebSocket `text-paste` uses this for voice terminal Insert so Claude/Codex receive one bracketed paste instead of a raw input stream.
-- `releaseSession(name, attached)` centralizes detach cleanup by destroying non-persistent tmux attach PTYs immediately
+- `releaseSession(proc)` destroys the PTY of a tmux attach immediately
 
 ### terminal-osc.ts
 
@@ -312,13 +310,13 @@ Pure OSC color-query responder used by the WebSocket terminal bridge.
 
 Process-level PTY pressure guard for darwin.
 
-**Exports**: `PtyCapacityError`, `assertCanSpawn()`, `sweep()`, `countOwnedPtyFds()`, `markDegraded()`, `getPressureState()`, `getActualPtyCount()`, constants `PTY_SOFT_LIMIT`/`PTY_HARD_LIMIT`/`PTY_LOW_WATER`/`PTY_SWEEP_INTERVAL_MS`
+**Exports**: `PtyCapacityError`, `assertCanSpawn()`, `sweep()`, constants `PTY_SOFT_LIMIT`/`PTY_HARD_LIMIT`/`PTY_LOW_WATER`/`PTY_SWEEP_INTERVAL_MS`
 
 - Pressure states: `healthy` → `degraded` → `draining`, with 2-clean-sweep hysteresis before returning to `healthy`
 - `assertCanSpawn()` throws `PtyCapacityError` unless `healthy` — the WS handler in `index.ts` maps that to close code `4002/pty_capacity`
 - `countOwnedPtyFds()` runs `lsof -p <pid> -F tn` once per sweep and counts entries pointing at `/dev/ttys*` or `/dev/ptmx`; returns `null` on sampler failure so state is held rather than reset
-- `sweep()` transitions pressure on the **absolute** actual PTY count against the soft and hard limits; fires the `onDrain` callback at the hard limit so the caller can close non-persistent attaches. The gap between actual and tracked attaches is not a signal: the fd-close of node-pty on macOS lags after the caller releases the PTY
-- `markDegraded()` is operator-only — the sweep's lsof-based measurement is the authoritative pressure signal. A single `pty.spawn` failure (e.g. reconnecting to a stale tmux session) does NOT flip pressure, since that would false-reject every subsequent attach with close code `4002`
+- `sweep()` transitions pressure on the **absolute** actual PTY count against the soft and hard limits; fires the `onDrain` callback at the hard limit so the caller can close the attaches. The gap between actual and tracked attaches is not a signal: the fd-close of node-pty on macOS lags after the caller releases the PTY
+- The sweep's lsof-based measurement is the only pressure signal. A single `pty.spawn` failure (e.g. reconnecting to a stale tmux session) does NOT flip pressure, since that would false-reject every subsequent attach with close code `4002`
 
 ### ssh-auth.ts
 
@@ -476,7 +474,7 @@ Channel-agnostic core that powers both `wechat/` and `whatsapp/`. Each per-chann
 Which messaging channels are switched on, persisted to
 `${YACO_HOME:-~/.yaco}/channels/enabled.json` as `{ wechat, whatsapp }`.
 
-**Exports**: `readChannelEnabled()`, `isChannelEnabled(id)`, `setChannelEnabled(id, enabled)`, `CHANNEL_IDS`, `isChannelId()`
+**Exports**: `readChannelEnabled()`, `isChannelEnabled(id)`, `setChannelEnabled(id, enabled)`
 
 - **Absent, unreadable, or malformed reads as every channel OFF**, and only a literal `true` enables one. A channel holds a browser or an SDK connection for the process lifetime, so the failure direction has to be "no surprise connection" — on a fresh machine, and in a test whose throwaway `YACO_HOME` has no such file.
 - `setChannelEnabled` is read-modify-write (toggling one channel cannot clear the other) and writes temp + rename, so a crash mid-write cannot leave a truncated file that would read back as everything-off.
@@ -488,7 +486,7 @@ Bridges WeChat to yaco agent sessions via `weixin-agent-sdk`. When the switch is
 
 - **`wechat/index.ts`** — `initWeChat()` boots the bot if a WeChat account is logged in. `sweepStaleTaps()` reaps orphan FIFOs from prior crashes. `shutdownWeChat()` aborts the bot + drops all taps.
 - **`wechat/agent.ts`** — implements the SDK `Agent` interface. Per-conversation FIFO queue serializes inbound messages (SDK can fire `chat()` concurrently; the bound agent session is single-threaded). The SDK is request/response (one inbound → one outbound text), so the wechat adapter passes a callback that **collects all router reply chunks into an array and joins with `\n\n`** before returning a single `ChatResponse.text` — losing per-chunk streaming UX but preserving the SDK contract. File-attachment replies degrade to a `[附件: filename]` placeholder (the SDK has no media surface).
-- **`wechat/state.ts`** / **`wechat/auth.ts`** / **`wechat/router.ts`** — thin adapters over the `channels/` factories with scope='wechat' (env keys: `WECHAT_CONVERSATION_WHITELIST`). `wechat/router.ts` exports a chunk-aggregating `passthroughText` shim for legacy callers.
+- **`wechat/state.ts`** / **`wechat/auth.ts`** / **`wechat/router.ts`** — thin adapters over the `channels/` factories with scope='wechat' (env keys: `WECHAT_CONVERSATION_WHITELIST`).
 - **`wechat/login-flow.ts`** — manages the SDK's `login()` flow. Monkey-patches `console.log` for the duration of the SDK call to capture the QR ASCII (qrcode-terminal output is sent via `console.log` directly, not the user-supplied log callback). Exposes `LoginState { phase, qrAscii?, accountId?, error? }` to the route. Login flow is single-flight via a synchronously-claimed `inflight` slot.
 
 **Stop actions preempt a login; they never refuse it.** `sdkLogin()` resolves only when the user actually scans, so a QR left on screen keeps the flow in flight indefinitely. Gating cancel / turn-off / logout on "is a login running" therefore strands the user with a channel they cannot stop — and the earlier `resetLoginState()` was itself a no-op while in flight, so nothing could clear it. Since the SDK promise cannot be aborted, `resetLoginState()` instead bumps a **generation** counter and drops `inflight`; the abandoned flow keeps running but a stale generation stops it writing state, calling `initWeChat()`, or restoring the `console.log` interceptor a newer flow installed on top of it.

@@ -1,55 +1,31 @@
-import { Hono } from 'hono'
-import { execFile } from 'child_process'
-import { promisify } from 'util'
+import { Hono, type Context } from 'hono'
 import { fail } from '../lib/response'
 import { loadProjects, type Project } from '../lib/projects'
 import { watchProject, unwatchProject } from '../lib/project-watcher'
-import { YACO_PATH } from '../lib/constants'
+import { runYacoJson, YacoCommandError } from '../lib/yaco-cli'
 
 const app = new Hono()
-const exec = promisify(execFile)
 
 /** `yaco project add` may `git init` a plan repo, and each change can wait for a lock. */
 const PROJECT_TIMEOUT_MS = 15_000
 
-/** The `{ok:false,error:{code,message}}` line a failing `--json` command writes to stderr. */
-function cliError(stderr: string): { code?: string; message?: string } | null {
-  const line = stderr.trim().split('\n').pop() ?? ''
-  try {
-    const parsed = JSON.parse(line) as { ok?: boolean; error?: { code?: string; message?: string } }
-    return parsed.ok === false && parsed.error ? parsed.error : null
-  } catch {
-    return null
-  }
-}
-
 /** Change the registry through the CLI, the one place that locks and validates it. The
  *  `--` keeps a name that starts with a dash from being read as a flag. */
-async function project<T>(command: string, ...args: string[]): Promise<T> {
-  try {
-    const { stdout } = await exec(YACO_PATH, ['project', command, '--json', '--', ...args], { timeout: PROJECT_TIMEOUT_MS })
-    return (JSON.parse(stdout) as { data: T }).data
-  } catch (e) {
-    throw cliError((e as { stderr?: string }).stderr ?? '') ?? e
-  }
+const project = <T>(command: string, ...args: string[]): Promise<T> =>
+  runYacoJson(['project', command, '--json', '--', ...args], PROJECT_TIMEOUT_MS) as Promise<T>
+
+const STATUS_BY_CODE: Record<string, 400 | 404 | 409> = {
+  INVALID: 400,
+  USAGE: 400,
+  ERR_INVALID_ARG_VALUE: 400, // a NUL byte in a name or a path
+  CONFLICT: 409,
+  NOT_FOUND: 404,
 }
 
 /** The HTTP response for an error of `yaco project`. */
-function failFromError(c: Parameters<typeof fail>[0], e: unknown): ReturnType<typeof fail> {
-  const code = (e as { code?: string }).code
-  const message = (e as { message?: string }).message ?? 'project operation failed'
-  switch (code) {
-    case 'INVALID':
-    case 'USAGE':
-    case 'ERR_INVALID_ARG_VALUE': // a NUL byte in a name or a path
-      return fail(c, 400, message)
-    case 'CONFLICT':
-      return fail(c, 409, message)
-    case 'NOT_FOUND':
-      return fail(c, 404, message)
-    default:
-      return fail(c, 500, message)
-  }
+function failFromError(c: Context, e: unknown): Response {
+  const { code = '', message } = e as { code?: string; message: string }
+  return fail(c, STATUS_BY_CODE[code] ?? 500, e instanceof YacoCommandError ? e.reason : message)
 }
 
 app.get('/', async (c) => {

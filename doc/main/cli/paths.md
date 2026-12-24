@@ -90,7 +90,7 @@ End-to-end shape is locked in by `test/unit/core/paths/paths-cli.test.ts`.
 
 ## Consumers
 
-- `app/server/src/lib/projects.ts` — `readProjects`, `ensureYacoHome`
+- `app/server/src/lib/projects.ts` — `readProjects`; `app/server/src/index.ts` — `ensureYacoHome`
 - `app/server/src/lib/constants.ts` — `sessionsDir`
 - `app/server/src/lib/terminal.ts` — `shellSessionsDir`
 - `app/server/src/lib/uploads.ts` — `uploadsDir`

@@ -9,9 +9,9 @@ import {
 import {
   VOICE_MAX_UPLOAD_BYTES,
   VOICE_MAX_TRANSCRIPT_CHARS,
-  VOICE_MAX_FILEPATH_CHARS,
   VOICE_MAX_SPEAK_CHARS,
 } from '../lib/constants'
+import { promptFilePath } from '../lib/prompt-path'
 import { fail } from '../lib/response'
 import { buildWhisperPrompt, buildFormatterPrompt } from '../lib/voice-prompts'
 import { resolveFormatterModels, formatWithFallback, rewriteForSpeech } from '../lib/voice-formatter'
@@ -50,36 +50,6 @@ function isAllowedAudio(audio: File): boolean {
   }
   const ext = audio.name.split('.').pop()?.toLowerCase()
   return !!ext && ALLOWED_AUDIO_EXT.has(ext)
-}
-
-/** Reject control chars (incl. newlines) so a filePath can't inject prompt text. */
-function hasControlChars(value: string): boolean {
-  // eslint-disable-next-line no-control-regex
-  return /[\u0000-\u001f\u007f]/.test(value)
-}
-
-function normalizeSafeFilePath(filePath: unknown): string | null | undefined {
-  if (filePath === undefined) return undefined
-  if (typeof filePath !== 'string') return null
-
-  const normalized = filePath.trim()
-  if (normalized === '') return undefined
-  if (
-    normalized.length > VOICE_MAX_FILEPATH_CHARS ||
-    hasControlChars(normalized) ||
-    normalized.startsWith('/') ||
-    normalized.startsWith('\\') ||
-    /^[a-z][a-z0-9+.-]*:/i.test(normalized) ||
-    !/^[A-Za-z0-9._@+/-]+$/.test(normalized)
-  ) {
-    return null
-  }
-
-  const parts = normalized.split('/')
-  if (parts.some(part => part === '' || part === '.' || part === '..')) {
-    return null
-  }
-  return normalized
 }
 
 function getGroqClient(): Groq | null {
@@ -263,7 +233,7 @@ app.post('/format', async (c) => {
   if (typeof surface !== 'string' || !['editor', 'terminal'].includes(surface)) {
     return fail(c, 400, 'Invalid request.')
   }
-  const safeFilePath = normalizeSafeFilePath(filePath)
+  const safeFilePath = promptFilePath(filePath, /^[A-Za-z0-9._@+/-]+$/)
   if (safeFilePath === null) {
     return fail(c, 400, 'Invalid request.')
   }

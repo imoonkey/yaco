@@ -121,8 +121,7 @@ export interface LiveTask {
   notice?: string
 }
 
-/** Ack/clear watermarks. `taskReadAt` + `recentClearedAt` land in T5; read them
- *  defensively here (`?? {}`) so the projector works before T5. */
+/** Ack/clear watermarks: `key → server time (ms)`. */
 export interface Watermarks {
   projectReadAt: Record<string, number>
   sessionReadAt: Record<string, number>
@@ -137,15 +136,11 @@ export interface ProjectionInput {
   /** project → set of pinned session names. */
   pins: Record<string, Set<string>>
   watermarks: Watermarks
-  /** Server time (ms) injected by the engine/cold-feed so the projector stays
-   *  pure (it reads no wall clock). Optional: defaults to `0` in `projectAttention`,
-   *  which fails the `enteredMs <= nowMs` freshness guard → delegated blocks
-   *  fail open to SURFACE (safe). T2 wires the real clock at the call sites. */
-  nowMs?: number
+  /** Server time (ms): the projector reads no clock. */
+  nowMs: number
   /** Per-generation ACT dismiss tombstones (`<type>:<proj>::<key>:<enteredAt>`).
    *  A dismissed generation is ACKED → muted in Recent, never in `needsYou`. A
-   *  re-entry mints a new generation id, so it always re-surfaces. Optional:
-   *  defaults to an empty set in `projectAttention`. T2 reads the store here. */
+   *  re-entry mints a new generation id, so it always re-surfaces. */
   dismissedActGen?: Set<string>
 }
 
@@ -235,20 +230,13 @@ function worseColor(a: BadgeColor, b: BadgeColor): BadgeColor {
   return TIER_RANK[a] >= TIER_RANK[b] ? a : b
 }
 
+/** What an edge event keeps of its subject. */
+export interface EdgeMeta { exitCode?: number; blockReason?: string; agents?: string[]; owner?: OwnerClass; notice?: string }
+
 /** events.jsonl carries a single `id` per generation; `payload` may carry the
  *  fields we need for a history-only row. The engine writes a known payload
  *  shape (see attention-engine), but the projector tolerates missing fields. */
-interface EventMeta {
-  sessionName?: string
-  taskId?: string
-  agents?: string[]
-  exitCode?: number
-  blockReason?: string
-  /** The owner class observed when the edge was produced (used for FYI history). */
-  owner?: OwnerClass
-  /** Line-2 content captured at edge-append (the question/permission/idle/title). */
-  notice?: string
-}
+interface EventMeta extends EdgeMeta { sessionName?: string; taskId?: string }
 
 function metaOf(event: YacoEvent): EventMeta {
   const p = (event.payload ?? {}) as Record<string, unknown>
@@ -393,7 +381,6 @@ function ownerDisposition(
   item: AttentionItem,
   input: ProjectionInput,
   live: LiveIndex,
-  nowMs: number,
 ): OwnerVerdict {
   if (item.type === 'session_crashed') return 'SURFACE'
   if (item.type === 'task_blocked') return 'SURFACE'
@@ -416,7 +403,7 @@ function ownerDisposition(
   // to 0). An unparseable statusEnteredAt is NOT fresh → escalate (fail open).
   const enteredMs = Date.parse(session.statusEnteredAt ?? '')
   const fresh =
-    Number.isFinite(enteredMs) && enteredMs <= nowMs && nowMs - enteredMs < GRACE_MS // future-dated/unparseable ⇒ not fresh
+    Number.isFinite(enteredMs) && enteredMs <= input.nowMs && input.nowMs - enteredMs < GRACE_MS // future-dated/unparseable ⇒ not fresh
   const works = parent.status === 'processing' || parent.workingSince !== undefined
   if (works && fresh) return 'SUPPRESS'
   return 'SURFACE' // parent gone / idle / starting / grace-expired / future-dated / unparseable
@@ -427,12 +414,10 @@ function ownerDisposition(
 function classifyAct(
   input: ProjectionInput,
   live: LiveIndex,
-  nowMs: number,
-  dismissedActGen: Set<string>,
 ): ClassifiedAct[] {
   return buildOpenAct(input).map((item) => {
-    const acked = dismissedActGen.has(item.generation)
-    const verdict = ownerDisposition(item, input, live, nowMs)
+    const acked = input.dismissedActGen?.has(item.generation) ?? false
+    const verdict = ownerDisposition(item, input, live)
     const disposition: ActDisposition = acked
       ? 'ACKED' // user dismissed this exact generation → muted past-tense Recent row
       : verdict === 'SUPPRESS'
@@ -447,10 +432,8 @@ function classifyAct(
 /** Latest idle generation per session, plus task_done generations, from the
  *  durable event log. Older idle generations stay in history (supersede, §M12).
  *  Returns only the unacked (Ready) items; acked + FYI rows come from history. */
-function buildReview(input: ProjectionInput, live: LiveIndex): { ready: AttentionItem[] } {
-  const projectReadAt = input.watermarks.projectReadAt ?? {}
-  const sessionReadAt = input.watermarks.sessionReadAt ?? {}
-  const taskReadAt = input.watermarks.taskReadAt ?? {}
+function buildReview(input: ProjectionInput, live: LiveIndex): AttentionItem[] {
+  const { projectReadAt, sessionReadAt, taskReadAt = {} } = input.watermarks
 
   // Newest idle generation per (project, session).
   const latestIdleByKey = new Map<string, YacoEvent>()
@@ -553,7 +536,7 @@ function buildReview(input: ProjectionInput, live: LiveIndex): { ready: Attentio
     pushReview(item, taskReadAt[`${ev.projectId}::${taskId}`] ?? 0)
   }
 
-  return { ready }
+  return ready
 }
 
 // ── History (Recent) projection (spec §10.1, §5.3 clear) ────────────────────
@@ -681,23 +664,20 @@ function buildBadges(
   needsYou: AttentionItem[],
   ready: AttentionItem[],
   parentByProject: Map<string, Map<string, string>>,
-): {
-  badgesByProject: Record<string, AttentionBadge>
-  badgesBySession: Record<string, AttentionBadge>
-  global: AttentionBadge
-} {
-  const byProject = new Map<string, { count: number; color: BadgeColor }>()
-  const bySession = new Map<string, { count: number; color: BadgeColor }>()
-  let globalCount = 0
-  let globalColor: BadgeColor = null
+): Pick<AttentionSnapshot, 'badgesByProject' | 'badgesBySession' | 'global'> {
+  const byProject = new Map<string, AttentionBadge>()
+  const bySession = new Map<string, AttentionBadge>()
+  const global: AttentionBadge = { count: 0, color: null }
+  const add = (badge: AttentionBadge, color: BadgeColor): AttentionBadge => {
+    badge.count += 1
+    badge.color = worseColor(badge.color, color)
+    return badge
+  }
 
   const account = (item: AttentionItem) => {
     const color = badgeColorForTier(item.tier)
     const proj = item.subject.project
-    const p = byProject.get(proj) ?? { count: 0, color: null }
-    p.count += 1
-    p.color = worseColor(p.color, color)
-    byProject.set(proj, p)
+    byProject.set(proj, add(byProject.get(proj) ?? { count: 0, color: null }, color))
 
     // Session badge: increment the subject session(s) AND every ancestor up the
     // parentSession chain so a collapsed parent shows its subtree's actionable
@@ -707,25 +687,16 @@ function buildBadges(
       item.subject.kind === 'session' ? [item.subject.sessionName] : item.subject.sessionNames
     for (const name of sessionRollupNames(names, parentByProject.get(proj))) {
       const key = liveKey(proj, name)
-      const s = bySession.get(key) ?? { count: 0, color: null }
-      s.count += 1
-      s.color = worseColor(s.color, color)
-      bySession.set(key, s)
+      bySession.set(key, add(bySession.get(key) ?? { count: 0, color: null }, color))
     }
 
-    globalCount += 1
-    globalColor = worseColor(globalColor, color)
+    add(global, color)
   }
 
   for (const it of needsYou) account(it)
   for (const it of ready) account(it)
 
-  const badgesByProject: Record<string, AttentionBadge> = {}
-  for (const [k, v] of byProject) badgesByProject[k] = { count: v.count, color: v.color }
-  const badgesBySession: Record<string, AttentionBadge> = {}
-  for (const [k, v] of bySession) badgesBySession[k] = { count: v.count, color: v.color }
-
-  return { badgesByProject, badgesBySession, global: { count: globalCount, color: globalColor } }
+  return { badgesByProject: Object.fromEntries(byProject), badgesBySession: Object.fromEntries(bySession), global }
 }
 
 // ── Top-level projection ─────────────────────────────────────────────────────
@@ -733,14 +704,9 @@ function buildBadges(
 /** Project the full attention snapshot. Pure: same input ⇒ same output. */
 export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   const live = buildLiveIndex(input)
-  // Safe defaults so the server compiles before T2 wires the clock + store.
-  // nowMs=0 fails the freshness guard → delegated blocks fail open (SURFACE).
-  const nowMs = input.nowMs ?? 0
-  const dismissedActGen = input.dismissedActGen ?? new Set<string>()
-
   // Single disposition pass: one classifier per live ACT condition. No dedup fold
   // — every condition is its own independently-dismissible row (design §"No dedup fold").
-  const classified = classifyAct(input, live, nowMs, dismissedActGen)
+  const classified = classifyAct(input, live)
   const needsYou = classified.filter((c) => c.disposition === 'NEEDS_YOU').map((c) => c.item)
   // Held out of Recent while live: NEEDS_YOU (shown above) ∪ SUPPRESSED (shown
   // nowhere). ACKED is excluded → an acked-live condition shows once in Recent.
@@ -748,20 +714,16 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
     classified.filter((c) => c.disposition !== 'ACKED').map((c) => c.item.generation),
   )
 
-  const { ready } = buildReview(input, live)
+  const ready = buildReview(input, live)
   const readyGenerations = new Set(ready.map((i) => i.generation))
 
   const recent = buildHistory(input, live, liveOutOfRecent, readyGenerations)
 
   const suppressed = classified.filter((c) => c.disposition === 'SUPPRESSED').map((c) => c.item.generation)
 
-  const { badgesByProject, badgesBySession, global } = buildBadges(
-    needsYou,
-    ready,
-    buildParentMap(input.sessions),
-  )
+  const badges = buildBadges(needsYou, ready, buildParentMap(input.sessions))
 
-  return { needsYou, ready, recent, badgesByProject, badgesBySession, global, hidden: [...hiddenQuestions(input.sessions), ...suppressed] }
+  return { needsYou, ready, recent, ...badges, hidden: [...hiddenQuestions(input.sessions), ...suppressed] }
 }
 
 /** Convenience for the engine's boot reconciliation: the set of currently-open
@@ -771,14 +733,14 @@ export function openAndReviewGenerations(input: ProjectionInput): {
   type: AttentionType
   generation: string
   subject: AttentionSubject
-  meta: { exitCode?: number; blockReason?: string; agents?: string[]; owner?: OwnerClass; notice?: string }
+  meta: EdgeMeta
   tsMs: number
 }[] {
   const live = buildLiveIndex(input)
   const out: ReturnType<typeof openAndReviewGenerations> = []
 
   for (const it of buildOpenAct(input)) {
-    let meta: { exitCode?: number; blockReason?: string; agents?: string[]; owner?: OwnerClass; notice?: string }
+    let meta: EdgeMeta
     if (it.subject.kind === 'session') {
       // Key by project::name (not a name-only `find`), so two projects sharing a
       // session name never cross-contaminate each other's edge meta.

@@ -89,7 +89,7 @@ consumer reads:
 
 `git init .yaco/plan` turns the existing `<project>/.yaco/plan` directory into
 a real repo. A separate-repo-symlinked-in layout is supported by the app's
-`resolveFileRepo` for free, but is opt-in (it adds cross-machine path
+`colocatedFileRepo` for free, but is opt-in (it adds cross-machine path
 management). New machine: `git clone <plan-remote> .yaco/plan && yaco plan init`.
 
 ## Related

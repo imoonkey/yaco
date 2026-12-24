@@ -42,32 +42,15 @@ interface CacheEntry {
 
 const cache = new Map<string, CacheEntry>()
 
-/** Drop cached detection for a project (tests; future config/file-watch hooks).
- *  Normalizes via realpath so a targeted clear matches the stored key. */
-export async function clearColocatedReposCache(projectPath?: string): Promise<void> {
-  if (projectPath === undefined) {
-    cache.clear()
-    return
-  }
-  let key: string
-  try {
-    key = await realpath(projectPath)
-  } catch {
-    key = projectPath
-  }
-  cache.delete(key)
+/** For tests. */
+export function clearColocatedReposCache(): void {
+  cache.clear()
 }
 
 /** Detected colocated-repo paths (relative to projectPath), sorted.
  *  Cached by realpath(projectPath) for CACHE_TTL_MS. */
 export async function getColocatedRepos(projectPath: string): Promise<string[]> {
-  let key: string
-  try {
-    key = await realpath(projectPath)
-  } catch {
-    key = projectPath
-  }
-
+  const key = await realpath(projectPath).catch(() => projectPath)
   const cached = cache.get(key)
   if (cached && Date.now() - cached.ts < CACHE_TTL_MS) return cached.repos
 
@@ -77,13 +60,7 @@ export async function getColocatedRepos(projectPath: string): Promise<string[]> 
 }
 
 async function detect(projectPath: string): Promise<string[]> {
-  let projectReal: string | null = null
-  try {
-    projectReal = await realpath(projectPath)
-  } catch {
-    projectReal = null
-  }
-
+  const projectReal = await realpath(projectPath).catch(() => null)
   const candidates = [...(await childDirNames(projectPath)), PLAN_DIR]
   const repos: string[] = []
   for (const rel of candidates) {

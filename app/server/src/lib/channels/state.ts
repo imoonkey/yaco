@@ -2,6 +2,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { channelScopeDir } from 'yaco-cli/core/paths'
+import { withKeyedLock } from '../keyed-lock'
 
 export interface Binding {
   project: string
@@ -17,7 +18,7 @@ export interface ConversationBindings {
   active: string | null
 }
 
-export type BindingFile = Record<string, ConversationBindings>
+type BindingFile = Record<string, ConversationBindings>
 
 /** Per-channel binding store backed by ${YACO_HOME}/channels/<scope>/state.json.
  *  Module-private cache + serialized writes to avoid concurrent fs races. */
@@ -25,11 +26,6 @@ export function createBindingStore(scope: string) {
   const scopeDir = channelScopeDir(scope)
   const stateFile = join(scopeDir, 'state.json')
   let cache: BindingFile | null = null
-  let writeChain: Promise<void> = Promise.resolve()
-
-  async function ensureDir(): Promise<void> {
-    if (!existsSync(scopeDir)) await mkdir(scopeDir, { recursive: true })
-  }
 
   async function load(): Promise<BindingFile> {
     if (cache) return cache
@@ -50,12 +46,10 @@ export function createBindingStore(scope: string) {
 
   function persist(): Promise<void> {
     // The caller of a failed write gets its error; the next write still runs.
-    writeChain = writeChain.catch(() => {}).then(async () => {
-      if (!cache) return
-      await ensureDir()
+    return withKeyedLock(stateFile, async () => {
+      await mkdir(scopeDir, { recursive: true })
       await writeFile(stateFile, JSON.stringify(cache, null, 2), 'utf-8')
     })
-    return writeChain
   }
 
   return {
@@ -118,10 +112,6 @@ export function createBindingStore(scope: string) {
       if (!(conversationId in state)) return
       delete state[conversationId]
       await persist()
-    },
-
-    async listConversations(): Promise<BindingFile> {
-      return { ...(await load()) }
     },
   }
 }

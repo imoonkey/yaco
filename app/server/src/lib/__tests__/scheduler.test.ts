@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const yaco = vi.hoisted(() => vi.fn(async () => ({})))
-vi.mock('../agent', () => ({ runYacoJson: yaco }))
+vi.mock('../yaco-cli', () => ({ runYacoJson: yaco }))
 
 import { startScheduler, stopScheduler } from '../scheduler'
 
