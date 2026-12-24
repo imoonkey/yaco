@@ -4,7 +4,8 @@
 # Runs every component's build/lint/test. Steps that do not affect each other run
 # at the same time. The output of a step prints as one block when the step ends.
 # At a failure it names each step that failed, stops the steps that still run,
-# and exits non-zero; exits 0 only when all steps pass.
+# and exits non-zero; exits 0 only when all steps pass, or when they passed before
+# on the same content (see content_key). VERIFY_FORCE=1 always runs the steps.
 # Pure shell with no CLI/TS dependency, so it is callable from scripts/gate.sh,
 # a hook, or a human shell identically. Must work with bash 3.2 (macOS).
 set -uo pipefail
@@ -15,6 +16,7 @@ set -m
 # Repo root resolved from this script's own location (hardcoded convention,
 # same as scripts/worktree-provision.sh) — never from cwd or git probing.
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$repo_root" || exit 1
 logs="$(mktemp -d)" || exit 1
 
 # One entry for each step, by number. An empty pid means that the step has ended.
@@ -94,6 +96,42 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
+# content_key : print one hash of all that a result depends on: the git tree, the
+# installed dependencies and the tools. Prints nothing when git cannot name the
+# content (a change or an untracked file) or no install is there.
+content_key() {
+  local changes tree lock
+  changes="$(git status --porcelain --untracked-files=normal)" && [ -z "$changes" ] || return
+  tree="$(git rev-parse --verify --quiet HEAD:./)" || return
+  lock="$(git hash-object node_modules/.package-lock.json 2>/dev/null)" || return
+  {
+    echo "$tree $lock"
+    # A worktree has its own links to the dependencies, which can be old or wrong.
+    LC_ALL=C ls node_modules */node_modules */*/node_modules
+    [ node_modules/yaco-cli -ef cli ] && echo "own cli"
+    # Some tests look for the agent CLIs on PATH.
+    type -P node npm git tmux claude codex
+    uname -sm
+    node -v
+    npm -v
+    git --version
+    tmux -V
+  } 2>/dev/null | git hash-object --stdin
+}
+
+# A green run leaves a file with its time, in the git folder that all worktrees
+# share. A run removes the file first, so a red run also takes back an old pass.
+key="$(content_key)"
+record=""
+if [ -n "$key" ] && [ -z "${CI:-}" ]; then
+  record="$(git rev-parse --git-common-dir)/verify-passed/$key"
+  if [ -z "${VERIFY_FORCE:-}" ] && [ -s "$record" ]; then
+    echo "verify: ✓ this content passed at $(cat "$record"); VERIFY_FORCE=1 runs it again"
+    exit 0
+  fi
+  rm -f "$record"
+fi
+
 # The CLI's gates are separate steps on purpose. `npm run test` passes on code
 # that does not type-check (Vitest strips types, it does not check them) and on
 # code that does not build, so a single test step reported green for both classes
@@ -124,4 +162,7 @@ finish
 start "cli pack smoke" cli npm run test:pack
 finish
 
+if [ -n "$record" ] && [ "$(content_key)" = "$key" ]; then
+  mkdir -p "${record%/*}" && date '+%Y-%m-%d %H:%M:%S %z' >"$record"
+fi
 echo "verify: ✓ all steps passed"
