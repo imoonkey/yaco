@@ -87,7 +87,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(working(page)).toHaveText('')
 
       for (const text of ['The build is fixed', 'Run the tests', 'All is clean']) await expect(said(page, text)).toHaveCount(1)
-      await expect(page.getByTestId('chat-tool-group')).toHaveText('Ran 2 commands')
+      await expect(page.getByTestId('chat-tool-group')).toHaveText('Ran 2 commandsnpm run lint')
       await expect(composer(page)).toHaveValue('My draft')
       expect(await framesWithout()).toBe(0)
     })
