@@ -33,24 +33,27 @@ describe('SessionItem — attention surfaces', () => {
       <SessionItem {...baseProps()} session={makeSession({ name: 'parent' })} hasChildren collapsed rollupBadge={badge} />,
     )
     expect(screen.getByText('3')).toBeTruthy()
-    // Status dot stays self-only (idle = base1), never recolored to the rollup tier.
-    const dot = container.querySelector('span[aria-label="idle"]')
-    expect(dot?.className).toContain('bg-[var(--sol-base1)]')
-    expect(dot?.className).not.toContain('--sol-red')
+    // The mark says the state of the parent itself, and not that of a child.
+    expect(container.querySelector('span[aria-label="idle"]')).toBeTruthy()
   })
 
-  it('shows the "↩ your turn" chip on an owned-idle leaf without recoloring the dot', () => {
-    const { container } = render(
-      <SessionItem {...baseProps()} session={makeSession({ name: 'mine', status: 'idle' })} yourTurn />,
-    )
-    expect(screen.getByText('your turn')).toBeTruthy()
-    const dot = container.querySelector('span[aria-label="idle"]')
-    expect(dot?.className).toContain('bg-[var(--sol-base1)]')
+  it('says which hidden child asks for what', () => {
+    render(<SessionItem {...baseProps()} session={makeSession({ name: 'parent' })} hasChildren collapsed hiddenAsk="child: Needs approval" />)
+    expect(screen.getByText('child: Needs approval')).toBeTruthy()
   })
 
-  it('delegated-idle leaf (no yourTurn, no badge) shows neither chip nor badge', () => {
-    render(<SessionItem {...baseProps()} session={makeSession({ name: 'theirs' })} />)
-    expect(screen.queryByText('your turn')).toBeNull()
+  it('marks an unread result as the turn of the user, and shows its text', () => {
+    render(<SessionItem {...baseProps()} session={makeSession({ name: 'mine', summary: 'the task', notice: 'the result' })} yourTurn />)
+    expect(screen.getByLabelText('Your turn')).toBeTruthy()
+    expect(screen.getByText('the result')).toBeTruthy()
+    expect(screen.queryByText('the task')).toBeNull()
+  })
+
+  it('shows the task and not an old notice when nothing waits', () => {
+    render(<SessionItem {...baseProps()} session={makeSession({ name: 'theirs', summary: 'the task', notice: 'old' })} />)
+    expect(screen.getByLabelText('idle')).toBeTruthy()
+    expect(screen.getByText('the task')).toBeTruthy()
+    expect(screen.queryByText('old')).toBeNull()
   })
 })
 
@@ -91,7 +94,7 @@ describe('SessionItem — continue', () => {
     const onContinue = vi.fn()
     const { container } = render(<SessionItem {...baseProps()} session={makeSession({ provider: 'codex' })} onContinue={onContinue} />)
     fireEvent.contextMenu(container.firstChild as Element)
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Continue in Claude', 'Continue in Codex (fresh context)'])
+    expect(screen.getAllByRole('menuitem', { name: /^Continue/ }).map(item => item.textContent)).toEqual(['Continue in Claude', 'Continue in Codex (fresh context)'])
     fireEvent.click(screen.getByRole('menuitem', { name: 'Continue in Claude' }))
     expect(onContinue).toHaveBeenCalledWith('claude')
   })
@@ -104,7 +107,7 @@ describe('SessionItem — continue', () => {
 })
 
 describe('SessionItem — blocked', () => {
-  it.each([['trust', 'needs trust review'], [undefined, 'needs you']] as const)('with the reason %s reads "%s"', (blockReason, label) => {
+  it.each([['trust', 'Needs trust review'], [undefined, 'Needs you']] as const)('with the reason %s reads "%s"', (blockReason, label) => {
     render(<SessionItem {...baseProps()} session={makeSession({ status: 'blocked', blockReason })} />)
     expect(screen.getByTitle(label)).toBeTruthy()
   })

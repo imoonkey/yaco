@@ -55,7 +55,7 @@ Collapsible floating nav (`LandscapeNav` component) to maximize vertical space:
 
 `Browse` | `Editor` | `Tasks` | `Terminal`
 
-Controlled by PaneSwitch component (`MobilePanelProjection` renders the active dock). The `Files` pane stacks the workspace sidebar sections in order: Projects, Explorer, Changes, Sessions. The open sections below Projects share the free height, with 160 px at least for each; when that does not fit (many projects, landscape), the pane scrolls. The `Editor` and `Terminal` panes **project the active instance** of their type across the whole desktop tree (mobile shows one editor and one terminal — the most-recently-focused live instance, even if its desktop group is parked in the right sidebar — with no split/open-beside affordances).
+Controlled by PaneSwitch component (`MobilePanelProjection` renders the active dock). The `Files` pane stacks the workspace sidebar sections in order: Projects, Sessions, Explorer, Changes. The projects are one row to swipe, which shows the open one. The open sections below it share the free height: 400 px at least for Sessions, 160 px for the others; when that does not fit (many projects, landscape), the pane scrolls. The `Editor` and `Terminal` panes **project the active instance** of their type across the whole desktop tree (mobile shows one editor and one terminal — the most-recently-focused live instance, even if its desktop group is parked in the right sidebar — with no split/open-beside affordances).
 
 The mobile Editor pane owns a single top row: editor tabs scroll horizontally on the left, while the mic and editor view actions stay fixed on the right. The editor body itself only renders breadcrumbs and content. The mobile Terminal pane still renders a single active terminal body, which for an agent session is the [chat view](chat-view.md) unless the user picks the terminal; terminal tabs can exist in the desktop tree, but the Sessions list highlights only the session bound to the currently visible mobile terminal.
 
@@ -175,7 +175,7 @@ iOS Safari auto-zooms the viewport when an editable element receives focus if it
 
 ## Toasts
 
-In the mobile layouts, toasts come in at the top, below the tab bar and the pane header (`MOBILE_TOAST_OFFSET` in `ui/src/App.tsx`). At the bottom they would cover the newest messages, the "New messages" pill, and Stop and Send of the chat composer. On a desktop they stay at the bottom right.
+In the mobile layouts, toasts come in at the top, below the tab bar and the pane header (`MOBILE_TOAST_OFFSET` in `ui/src/App.tsx`). At the bottom they would cover the newest messages, the "New messages" pill, and Stop and Send of the chat composer. On a desktop they stay at the bottom right, 272 px wide: with the default layout they are over the session list and Send stays free.
 
 ## Overscroll
 

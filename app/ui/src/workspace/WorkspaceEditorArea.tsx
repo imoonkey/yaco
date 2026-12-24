@@ -47,7 +47,7 @@ function FileTooLarge({ canPreview }: { canPreview?: boolean }) {
   return (
     <div className="flex flex-col items-center justify-center h-full gap-2 px-6 text-center" style={{ color: 'var(--sol-text)' }}>
       <span className="text-ui-md">&#9888; File too large to open in the editor</span>
-      <span className="text-ui-sm" style={{ color: 'var(--sol-muted)' }}>
+      <span className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>
         Editing is capped at 1&nbsp;MB.{canPreview ? ' Switch to Preview to view it.' : ''}
       </span>
     </div>
@@ -311,7 +311,7 @@ export function WorkspaceEditorArea({
         </div>
       )}
       {activeFilePath && readOnly && (
-        <div role="status" className="px-3 py-2 text-ui-md shrink-0" style={{ borderBottom: '1px solid var(--sol-border)', color: 'var(--sol-muted)' }}>
+        <div role="status" className="px-3 py-2 text-ui-md shrink-0" style={{ borderBottom: '1px solid var(--sol-border)', color: 'var(--sol-text-faint)' }}>
           Read-only: this file is not UTF-8 text, so a save would change its bytes.
         </div>
       )}

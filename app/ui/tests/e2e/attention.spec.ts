@@ -18,8 +18,8 @@ import {
 // with no dependence on live-edge / SSE timing.
 //
 // The unit + projection tests already pin the projector logic; these specs are
-// about the RENDERED surfaces (the crashed dot/chip, the bell's Needs-you/Ready
-// sections, the owned-idle "your turn" leaf chip).
+// about the RENDERED surfaces (the mark of a crash, the bell's Needs-you/Ready
+// sections, the owned-idle "Your turn" mark).
 
 let provisioned: FixtureProject[] = []
 
@@ -46,7 +46,7 @@ async function loadProject(page: Page, project: FixtureProject): Promise<void> {
 }
 
 test.describe('Attention surfaces', () => {
-  test('a crashed session renders the red status dot and the "Crashed (exit N)" chip', async ({ page, request }) => {
+  test('a crashed session renders the mark and the text "Crashed (exit N)"', async ({ page, request }) => {
     const project = await fixture(request)
     const handle = `crashy-${Date.now()}`
     seedSession({
@@ -60,21 +60,10 @@ test.describe('Attention surfaces', () => {
 
     await loadProject(page, project)
 
-    // The session row renders. The status dot + the chip both carry the same
-    // crash aria-label "Crashed (exit 2)"; the dot is the round status indicator,
-    // the chip is the inline label. Assert both surface.
     await expect(page.getByText(handle).first()).toBeVisible({ timeout: 15_000 })
-    const crashElements = page.locator('span[aria-label="Crashed (exit 2)"]')
-    // Two elements share the label: the round dot and the text chip.
-    await expect(crashElements).toHaveCount(2)
+    await expect(page.locator('span[aria-label="Crashed (exit 2)"]')).toBeVisible()
 
-    // The round status dot carries the solarized-red class (Facet A, never the
-    // neutral idle base1). Identify it by the status-dot size classes.
-    const dot = page.locator('span.w-2.h-2.rounded-full[aria-label="Crashed (exit 2)"]')
-    await expect(dot).toBeVisible()
-    await expect(dot).toHaveClass(/bg-\[var\(--sol-red\)\]/)
-
-    // The chip renders the visible label text.
+    // The row says it in words too.
     await expect(page.getByText('Crashed (exit 2)').first()).toBeVisible()
   })
 
@@ -213,11 +202,11 @@ test.describe('Attention surfaces', () => {
     await expect(rows.filter({ hasText: waits }).first()).toContainText('Replied — Started.')
   })
 
-  test('an owned-idle leaf shows the "your turn" chip; a delegated-idle leaf does not', async ({ page, request }) => {
+  test('an owned-idle leaf shows the mark "Your turn"; a delegated-idle leaf does not', async ({ page, request }) => {
     const project = await fixture(request)
     const enteredAt = new Date().toISOString()
 
-    // OWNED idle (user:web-spawned) + its session_idle event → Ready → chip.
+    // OWNED idle (user:web-spawned) + its session_idle event → Ready → mark.
     const owned = `owned-${Date.now()}`
     seedSession({
       handle: owned,
@@ -229,7 +218,7 @@ test.describe('Attention surfaces', () => {
     seedSessionIdleEvent(project.name, owned, enteredAt)
 
     // DELEGATED idle (agent-spawned) + its session_idle event → FYI only (the
-    // projector classifies it DELEGATED and keeps it OUT of Ready), so NO chip.
+    // projector classifies it DELEGATED and keeps it OUT of Ready), so NO mark.
     const delegated = `delegated-${Date.now()}`
     seedSession({
       handle: delegated,
@@ -245,19 +234,19 @@ test.describe('Attention surfaces', () => {
     await expect(page.getByText(owned).first()).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText(delegated).first()).toBeVisible()
 
-    // Exactly ONE "your turn" chip exists — the owned leaf's. The delegated leaf
+    // Exactly ONE "Your turn" mark exists — the owned leaf's. The delegated leaf
     // (FYI) shows none. Assert the count is 1 and it belongs to the owned row.
-    const chips = page.locator('span[aria-label="Your turn"]')
-    await expect(chips).toHaveCount(1)
+    const marks = page.locator('span[aria-label="Your turn"]')
+    await expect(marks).toHaveCount(1)
 
-    // The chip sits in the owned session's row, not the delegated one. The row
+    // The mark sits in the owned session's row, not the delegated one. The row
     // is the SessionItem container that holds the handle text.
-    const ownedRow = page.locator('div').filter({ hasText: owned }).filter({ has: chips }).first()
+    const ownedRow = page.locator('div').filter({ hasText: owned }).filter({ has: marks }).first()
     await expect(ownedRow).toBeVisible()
 
     // An ack from another device clears it here, without a reload.
     const ack = await request.post('/api/attention/ack', { data: { scope: 'session', project: project.name, key: owned } })
     expect(ack.status()).toBe(204)
-    await expect(chips).toHaveCount(0)
+    await expect(marks).toHaveCount(0)
   })
 })

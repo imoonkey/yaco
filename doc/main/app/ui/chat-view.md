@@ -69,7 +69,7 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 
 A cached page can be old: the log can be longer now, or another one. So Send, Stop and the 15 s of a sent message wait until the log was read once since the pane is on screen, and again when an older page shows that the log is another one. Each of them notes the log and its end, and an old end would let an older record settle a new message. Text and focus do not wait.
 
-**Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". Closed, it is grey and gives only the counts. It opens to its calls, and a call opens to its input and result, with the exit code and duration when the log has them. A group of one call opens directly to them. A `thought` is a closed row of the group and does not part it. Open rows are kept by call, because an older page can extend a group at its top. A group draws again only when its calls, results or open rows change, because each new item draws the list again. Typed text and the [live text](#live-text) do not draw the list of the log again (`Blocks`). A result is matched to its call by id, and is dropped if the call is not loaded.
+**Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". Closed, it is grey: the counts, then the files that it edited (two names, with their lines, and the number of the others) or, without an edit, its last command. It opens to its calls, and a call opens to its input and result, with the exit code and duration when the log has them. A group of one call opens directly to them. A `thought` is a closed row of the group and does not part it. Open rows are kept by call, because an older page can extend a group at its top. A group draws again only when its calls, results or open rows change, because each new item draws the list again. Typed text and the [live text](#live-text) do not draw the list of the log again (`Blocks`). A result is matched to its call by id, and is dropped if the call is not loaded.
 
 **A call that may not have run** is not said to be done: the group says "Requested 1 command", not "Ran". That is a call with no result, and a failed one with no exit code: it can have been declined, blocked or invalid. A call with no result says "No result yet" while its turn goes on, and "No result" after that.
 
@@ -136,7 +136,7 @@ Hook to screen, live, three samples each: 137 to 151 ms (Claude, desktop size) a
 
 ## Status bar
 
-The bar below the composer (`StatusBar`) says what the terminal of the agent says below its input, in the same words and colors:
+The bar below the composer (`StatusBar`) says what the terminal of the agent says below its input, in the same words. Only the mode, the background work and a low context have a color:
 
 ```
 chat-ux (task/chat-ux)  Opus 5.6 medium  71% left (1M)          bypass permissions on  1 shell, 1 monitor
@@ -146,9 +146,9 @@ The CLI makes all values, from the log, the settings, the git files and the hook
 
 | Part | Color | Says |
 |---|---|---|
-| folder, branch | green, yellow | where the agent works now. The full path is the tooltip |
-| model, effort | cyan | |
-| context | magenta | the percent that the terminal shows as left, and the size of the window. From 20% down in the warning color, from 10% down in red. Without a known window `420k used`; after a compact of Claude nothing until the next answer |
+| folder, branch | text, faint | where the agent works now. The full path is the tooltip |
+| model, effort | faint | |
+| context | faint | the percent that the terminal shows as left, and the size of the window. From 20% down in the warning color, from 10% down in red. Without a known window `420k used`; after a compact of Claude nothing until the next answer |
 | mode | red, violet, orange, cyan | the permission mode. The default mode says nothing |
 | background work | blue | the shells, monitors and subagents of a Claude session that run |
 

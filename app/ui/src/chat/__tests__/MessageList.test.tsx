@@ -27,7 +27,8 @@ function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
   const utils = render(view(props))
   return { update: (p: Partial<MessageListProps>) => utils.rerender(view({ ...props, ...p })) }
 }
-const button = (name: string | RegExp) => screen.getByRole('button', { name })
+/** A closed group has its counts first, then a file or a command. */
+const button = (name: string | RegExp) => screen.getByRole('button', { name: accessible => typeof name === 'string' ? accessible.startsWith(name) && accessible[name.length] !== ',' : name.test(accessible) })
 const click = (name: string | RegExp) => fireEvent.click(button(name))
 
 beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }); onOpenFile.mockReset(); clipboard.writeTextToClipboard.mockReset().mockResolvedValue(true) })
@@ -94,6 +95,14 @@ describe('tool calls', () => {
     expect(screen.getByText('No result yet')).toBeTruthy()
     update({ turnOpen: false })
     expect(screen.getByText('No result')).toBeTruthy()
+  })
+  it('names the edited files of a closed group, each one time with all its lines', () => {
+    const edit = (at: number, path: string, added: number) => [
+      item(at, { kind: 'tool', callId: path + at, action: 'edit', name: 'Edit', summary: path, path, input: '' }),
+      result(at + 1, { diff: { text: '', added, removed: 1 } }, path + at),
+    ]
+    mount([...edit(1, '/r/a.ts', 2), ...edit(3, '/r/b.ts', 1), ...edit(5, '/r/a.ts', 3), ...edit(7, '/r/c.ts', 1)])
+    expect(screen.getByTestId('chat-tool-group').textContent).toMatch(/a\.ts\+5 −2b\.ts\+1 −1\+1$/)
   })
   it('gets its result, and further calls, while the group is on the screen', () => {
     const page = (...items: ChatItem[]) => ({ page: { epoch: 1, logId: 'l', start: 0, end: 999, items, context: {} } })

@@ -50,7 +50,7 @@ export function CompareRefPicker({ base, compare, onChange, projectName, worktre
           size={10}
           className="shrink-0 mr-1"
           style={{
-            color: openRow === 'base' ? 'var(--sol-accent)' : 'var(--sol-text)',
+            color: openRow === 'base' ? 'var(--sol-blue)' : 'var(--sol-text)',
             transform: openRow === 'base' ? 'rotate(180deg)' : 'rotate(0deg)',
             transition: 'transform 200ms cubic-bezier(0.2, 0, 0, 1), color 120ms',
           }}
@@ -67,7 +67,7 @@ export function CompareRefPicker({ base, compare, onChange, projectName, worktre
             transition: 'color 120ms, background-color 120ms',
             animation: swapKey > 0 ? 'swap-rotate 300ms cubic-bezier(0.2, 0, 0, 1)' : undefined,
           }}
-          onMouseEnter={e => { e.currentTarget.style.color = 'var(--sol-accent)'; e.currentTarget.style.backgroundColor = 'var(--sol-hover-bg)' }}
+          onMouseEnter={e => { e.currentTarget.style.color = 'var(--sol-blue)'; e.currentTarget.style.backgroundColor = 'var(--sol-hover-bg)' }}
           onMouseLeave={e => { e.currentTarget.style.color = 'var(--sol-text)'; e.currentTarget.style.backgroundColor = '' }}
           onClick={handleSwap}
           title="Swap base and compare"
@@ -97,7 +97,7 @@ export function CompareRefPicker({ base, compare, onChange, projectName, worktre
           size={10}
           className="shrink-0 mr-1"
           style={{
-            color: openRow === 'compare' ? 'var(--sol-accent)' : 'var(--sol-text)',
+            color: openRow === 'compare' ? 'var(--sol-blue)' : 'var(--sol-text)',
             transform: openRow === 'compare' ? 'rotate(180deg)' : 'rotate(0deg)',
             transition: 'transform 200ms cubic-bezier(0.2, 0, 0, 1), color 120ms',
           }}

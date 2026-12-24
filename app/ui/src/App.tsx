@@ -26,6 +26,7 @@ import { Sun, Moon } from 'lucide-react'
 import { Toaster } from 'sonner'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './workspace/visibility'
 import type { Project } from './types'
+import type { SessionWait } from './workspace/sessionGroups'
 
 const STORAGE_KEY = 'yaco-ui-state'
 const NO_COUNTS: SessionCounts = {}
@@ -249,18 +250,16 @@ function App() {
     }
   }, [snapshot.needsYou, snapshot.ready, dismissNeedsYou, ackSession, ackTask])
 
-  // Owned-idle leaf "↩ your turn" set: `proj::name` for every session that has
-  // an unacked owned REVIEW (a `session_idle` Ready item). The dot is never
-  // recolored — this is a separate leaf chip (spec §5.6, OQ4).
-  const readySessionKeys = useMemo(() => {
-    const set = new Set<string>()
-    for (const item of snapshot.ready) {
-      if (item.type !== 'session_idle') continue
-      const s = item.subject
-      if (s.kind === 'session') set.add(`${s.project}::${s.sessionName}`)
+  // `proj::name` → the live row of the bell for each session that waits for the user.
+  const sessionWaits = useMemo(() => {
+    const waits = new Map<string, SessionWait>()
+    const add = (items: AttentionItem[], kind: SessionWait['kind']) => {
+      for (const { subject: s, tsMs } of items) if (s.kind === 'session') waits.set(`${s.project}::${s.sessionName}`, { kind, since: tsMs })
     }
-    return set
-  }, [snapshot.ready])
+    add(snapshot.ready, 'ready')
+    add(snapshot.needsYou, 'needs-you')
+    return waits
+  }, [snapshot.ready, snapshot.needsYou])
 
   // Task chips for the active project's graph. The "blocked" chip lights ONLY from
   // a LIVE Needs-you `task_blocked` — a dismissed or resolved one falls to Recent
@@ -397,7 +396,7 @@ function App() {
             activeProject={activeProject}
             badgesByProject={snapshot.badgesByProject}
             badgesBySession={snapshot.badgesBySession}
-            readySessionKeys={readySessionKeys}
+            sessionWaits={sessionWaits}
             attentionTaskIds={attentionTaskIds}
             projectSessionCounts={sessionCounts ?? NO_COUNTS}
             onProjectSelect={handleProjectChange}
@@ -417,7 +416,7 @@ function App() {
           />
         )}
         {!activeProject && (
-          <div className="flex items-center justify-center h-full text-ui-lg" style={{ color: 'var(--sol-muted)' }}>
+          <div className="flex items-center justify-center h-full text-ui-lg" style={{ color: 'var(--sol-text-faint)' }}>
             {projects && (
               <button onClick={handleAddProject} className="px-4 py-2 rounded-md bg-[var(--sol-blue)]/10 hover:bg-[var(--sol-blue)]/20 text-[var(--sol-blue)] cursor-pointer">
                 Add a project to get started
@@ -472,8 +471,10 @@ function App() {
       <Toaster
         // The bottom of a phone has the chat composer and the newest messages.
         position={isMobile ? 'top-center' : 'bottom-right'}
-        offset={isMobile ? MOBILE_TOAST_OFFSET : undefined}
+        offset={isMobile ? MOBILE_TOAST_OFFSET : 4}
         mobileOffset={MOBILE_TOAST_OFFSET}
+        // As wide as the session list: on a desktop the composer and its Send button stay free.
+        style={{ fontFamily: 'var(--font-ui)', ...(!isMobile && { '--width': '272px' }) } as React.CSSProperties}
         toastOptions={{
           style: {
             background: 'var(--sol-editor-bg)',

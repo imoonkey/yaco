@@ -77,7 +77,7 @@ function HistoryItem({
         </div>
         {extraSnippet && (
           <div className="text-ui-sm mt-0.5 truncate" style={{ color: 'var(--sol-text-faint)' }}>
-            <span className="uppercase text-ui-xs mr-1" style={{ color: 'var(--sol-muted)' }}>{extraSnippet.label}:</span>
+            <span className="uppercase text-ui-xs mr-1" style={{ color: 'var(--sol-text-faint)' }}>{extraSnippet.label}:</span>
             <SearchHighlightedText text={extraSnippet.text} positions={extraSnippet.positions} />
           </div>
         )}

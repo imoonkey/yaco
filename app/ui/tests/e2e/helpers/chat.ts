@@ -36,9 +36,9 @@ export class FakeSession {
   /** What the next record of a Claude log follows, when that is not the last one. */
   private parent: number | null = null
 
-  constructor(project: FixtureProject, provider: Provider) {
+  constructor(project: FixtureProject, provider: Provider, name = `${provider}-${runTag()}`) {
     requireEphemeralHome() // Before the first write: a real home gets no fixture logs.
-    this.name = `${provider}-${runTag()}`
+    this.name = name
     this.provider = provider
     this.path = project.path
     this.sessionId = provider === 'claude' ? randomUUID() : `seed-${this.name}`

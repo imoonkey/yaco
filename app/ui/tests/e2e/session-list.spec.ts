@@ -1,0 +1,95 @@
+import { test, expect, type Page } from '@playwright/test'
+import {
+  activityPanel, createFixtureProject, seedSession, seedSessionIdleEvent, selectProject, waitForAppReady,
+  type FixtureProject, type SeedSessionOpts,
+} from './helpers/workspace'
+
+// 25 sessions of one project: the groups agree with the bell, no row moves below the
+// pointer, and the actions of a row are there for the keyboard.
+
+let project: FixtureProject
+let names: string[]
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+
+function seed(handle: string, status: SeedSessionOpts['status'], minutes: number, over: Partial<SeedSessionOpts> = {}): string {
+  return seedSession({ handle, status, statusEnteredAt: ago(minutes), sessionPath: project.path, spawnedBy: 'user:web', pid: process.pid, ...over })
+}
+
+test.beforeEach(async ({ page, request }) => {
+  project = await createFixtureProject(request)
+  const tag = `${Date.now()}`
+  const name = (text: string) => `${text}-${tag}`
+  const ready = name('ready')
+  const readySince = ago(9)
+  names = [
+    seed(name('asks-new'), 'blocked', 2, { blockReason: 'question', notice: 'Which of the two?' }),
+    seed(name('asks-old'), 'blocked', 40, { blockReason: 'permission', notice: 'Bash: npm install' }),
+    seed(name('lead'), 'processing', 5),
+    seed(name('worker'), 'blocked', 60, { blockReason: 'permission', parentSession: name('lead') }),
+    seed(ready, 'idle', 9, { statusEnteredAt: readySince, notice: 'The report is done.' }),
+    ...Array.from({ length: 8 }, (_, i) => seed(name(`works-${i}`), 'processing', i)),
+    ...Array.from({ length: 12 }, (_, i) => seed(name(`quiet-${String(i).padStart(2, '0')}`), 'idle', 500 + i, { spawnedBy: 'agent' })),
+  ]
+  seedSessionIdleEvent(project.name, ready, readySince)
+  await page.goto('/')
+  await waitForAppReady(page)
+  await selectProject(page, project.name)
+  await expect(rows(page)).toHaveCount(25, { timeout: 15_000 })
+})
+
+test.afterEach(async () => { await project.dispose() })
+
+const rows = (page: Page) => activityPanel(page).locator('.session-row')
+const row = (page: Page, text: string) => rows(page).filter({ hasText: text })
+const groups = (page: Page) => activityPanel(page).locator('.session-group')
+const order = (page: Page) => rows(page).evaluateAll(all => all.map(el => el.querySelector('[title]')?.getAttribute('title') ?? ''))
+
+test('the groups say what waits, the oldest first, and agree with the badge of the project', async ({ page }) => {
+  await expect(groups(page).first()).toContainText('Needs you')
+  const waiting = await groups(page).getByLabel(/^\d+ waiting$/).allTextContents()
+  const total = waiting.reduce((sum, text) => sum + Number(text), 0)
+  expect(total).toBeGreaterThanOrEqual(3)
+  await expect(page.locator('button', { hasText: project.name }).getByText(String(total), { exact: true })).toBeVisible()
+  const now = await order(page)
+  const at = (text: string) => now.findIndex(title => title.startsWith(text))
+  expect(at('asks-old')).toBeLessThan(at('asks-new'))
+  expect(at('works-0')).toBeLessThan(at('quiet-00'))
+  await expect(row(page, 'asks-old')).toContainText('Needs approval')
+  await expect(row(page, 'asks-old')).toContainText('Bash: npm install')
+})
+
+test('no row moves while the pointer is on the list', async ({ page }) => {
+  const last = names.at(-1)!
+  const target = row(page, 'works-3')
+  const before = await target.boundingBox()
+  await target.hover()
+  seedSession({ handle: last, status: 'blocked', blockReason: 'question', statusEnteredAt: ago(0), sessionPath: project.path, spawnedBy: 'user:web', pid: process.pid })
+  await expect(row(page, last).getByLabel('blocked: Has a question')).toBeVisible()
+  expect(await target.boundingBox()).toEqual(before)
+  await expect(rows(page).last()).toContainText(last)
+
+  await page.mouse.move(600, 400)
+  await expect.poll(async () => (await order(page)).indexOf(last)).toBeLessThan(5)
+})
+
+test('the Tab key reaches pin and kill, and the keyboard uses them', async ({ page }) => {
+  const actions = row(page, 'quiet-00').locator('.session-actions')
+  await expect(actions).toHaveCSS('opacity', '0')
+  await actions.getByRole('button', { name: /^Pin / }).focus()
+  await page.keyboard.press('Tab')
+  await expect(actions.getByRole('button', { name: /^Kill session/ })).toBeFocused()
+  await expect(actions).toHaveCSS('opacity', '1')
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Enter')
+  await expect(groups(page).first()).toContainText('Pinned')
+  await expect(rows(page).first()).toContainText('quiet-00')
+})
+
+test('Quiet folds, and stays folded after a reload', async ({ page }) => {
+  await page.getByRole('button', { name: 'Quiet sessions' }).click()
+  await expect(row(page, 'quiet-')).toHaveCount(0)
+  await page.reload()
+  await waitForAppReady(page)
+  await expect(row(page, 'works-0')).toBeVisible()
+  await expect(row(page, 'quiet-')).toHaveCount(0)
+})

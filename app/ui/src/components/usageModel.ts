@@ -61,11 +61,11 @@ export function tone(percent: number): string {
   if (percent >= 100) return 'var(--sol-red)'
   if (percent >= 95) return 'var(--sol-orange)'
   if (percent >= 80) return 'var(--sol-yellow)'
-  return 'var(--sol-blue)'
+  return 'var(--sol-text)'
 }
 
 export function meterTone(percent: number): string {
-  return percent >= 80 ? tone(percent) : 'var(--sol-blue)'
+  return percent >= 80 ? tone(percent) : 'var(--sol-text-faint)'
 }
 
 function findWindow(

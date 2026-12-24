@@ -74,7 +74,7 @@ export function TaskGraphStatusPane({
       <StatePane
         title="No tasks.json yet"
         message="This project does not have a task graph file yet."
-        tone={'var(--sol-base01)'}
+        tone={'var(--sol-text)'}
         actions={
           <>
             {onOpenTasksFile && <StateButton label="Open tasks.json" onClick={onOpenTasksFile} />}
@@ -104,7 +104,7 @@ export function TaskGraphStatusPane({
     )
   }
 
-  if (hint) return <StatePane title="No tasks defined" message={hint} tone={'var(--sol-base01)'} />
+  if (hint) return <StatePane title="No tasks defined" message={hint} tone={'var(--sol-text)'} />
 
   // empty
   return (

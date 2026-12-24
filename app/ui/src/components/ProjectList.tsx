@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { Menu, MenuItem, MenuDivider } from './Menu'
 import { useContextMenu } from './useContextMenu'
@@ -15,6 +15,7 @@ export function ProjectList({
   onReorder,
   onRemove,
   onMarkAllRead,
+  isMobile = false,
 }: {
   projects: Project[]
   activeProject: string
@@ -24,6 +25,7 @@ export function ProjectList({
   onReorder: (fromName: string, toName: string) => void
   onRemove: (project: Project) => void
   onMarkAllRead: (projectName: string) => void
+  isMobile?: boolean
 }) {
   const [draggedProject, setDraggedProject] = useState<string | null>(null)
   const menu = useContextMenu()
@@ -59,10 +61,16 @@ export function ProjectList({
     setDraggedProject(null)
   }, [draggedProject, onReorder])
 
+  // On a phone the projects are one row to swipe: the open one must be in it.
+  const activeRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (isMobile) activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [isMobile, activeProject, projects])
+
   // ProjectList shows projects only; the worktree selector lives in the Files
   // header (design: §P2). Clicking a project just selects it.
   return (
-    <div className="flex flex-col gap-0.5 px-1 py-1">
+    <div className={isMobile ? 'project-strip' : 'flex flex-col gap-0.5 px-1 py-1'}>
       {projects.map((project, idx) => {
         const isActive = activeProject === project.name
         const badge = badgesByProject[project.name]
@@ -72,6 +80,8 @@ export function ProjectList({
           <div key={project.name}>
             <button
               draggable
+              ref={isActive ? activeRef : undefined}
+              data-active={isActive || undefined}
               onDragStart={e => handleDragStart(e, project.name)}
               onDragEnd={() => setDraggedProject(null)}
               onDragOver={e => e.preventDefault()}
@@ -80,7 +90,7 @@ export function ProjectList({
               {...menu.bind(() => setMenuProject(project))}
               className={`relative w-full text-left px-2 py-0.5 rounded text-ui-md font-medium cursor-pointer flex items-center gap-1 ${
                 isActive
-                  ? 'bg-[var(--sol-blue)]/15 text-[var(--sol-blue)]'
+                  ? 'bg-[var(--sol-blue)]/15 text-[var(--sol-text-dark)]'
                   : 'text-[var(--sol-text)] hover:text-[var(--sol-text-dark)] hover:bg-[var(--sol-hover-bg)]'
               }`}
               style={{
@@ -108,7 +118,7 @@ export function ProjectList({
                 {sc && sc.total > 0 && (
                   <span
                     className="text-ui-md tabular-nums"
-                    style={{ color: 'var(--sol-text-faint)' }}
+                    style={{ color: isActive ? 'var(--sol-text)' : 'var(--sol-text-faint)' }}
                     title={`${sc.active} active / ${sc.total} total sessions`}
                   >
                     {sc.active}/{sc.total}

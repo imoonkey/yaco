@@ -431,13 +431,11 @@ on no audio path at all:         toast still shows, silent        [silent]
 
 ## Surface Chips & Badges
 
-- **Status dot** (Facet A, client) = the session's own status only; `crashed`
-  renders `--sol-red` with a "Crashed (exit N)" chip. Never recolored by a subtree.
-- **Owned-idle leaf** rows show a distinct "↩ your turn" chip for the unacked
-  REVIEW — separate from the neutral grey idle status dot. Delegated-idle leaves
-  show no chip.
-- **Collapsed parent** → own dot + subtree rollup badge (`badgesBySession`),
-  which is separate from the dot.
+- **Session row**: the state mark says the status of the session itself, never that of a
+  subtree. A session with an unread REVIEW has the mark "Your turn". The groups of the list
+  come from `needsYou` and `ready`. -> See: [sessions](workspace/sessions-and-terminal.md#ordering)
+- **Collapsed parent** → its own mark, the subtree badge (`badgesBySession`), and the hidden
+  child that asks.
 - **Project row** → `active/total` status count **and** the actionable attention
   badge (`badgesByProject`), kept separate.
 - **Task "blocked" chip** (task graph, `App.tsx`) derives from live `needsYou` +

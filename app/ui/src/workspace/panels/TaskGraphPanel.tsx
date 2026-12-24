@@ -33,7 +33,7 @@ const LazyTaskScreen = lazy(() =>
 )
 
 const TaskScreenFallback = (
-  <div className="flex items-center justify-center h-full" style={{ color: 'var(--sol-muted)' }}>
+  <div className="flex items-center justify-center h-full" style={{ color: 'var(--sol-text-faint)' }}>
     <div className="loading-spinner" />
   </div>
 )

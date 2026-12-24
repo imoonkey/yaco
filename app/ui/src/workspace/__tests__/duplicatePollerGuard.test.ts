@@ -108,7 +108,7 @@ function workspaceProps() {
     activeProject: PROJECT,
     badgesByProject: {},
     badgesBySession: {},
-    readySessionKeys: new Set<string>(),
+    sessionWaits: new Map(),
     attentionTaskIds: { blocked: new Set<string>(), done: new Set<string>() },
     projectSessionCounts: {},
     onProjectSelect: () => {},

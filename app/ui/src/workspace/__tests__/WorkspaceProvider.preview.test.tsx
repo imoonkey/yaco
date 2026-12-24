@@ -21,7 +21,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const props = {
   projectName: 'p', projectPath: '/p', worktrees: [], activeWorktree: null, projects: [], activeProject: 'p',
-  badgesByProject: {}, badgesBySession: {}, readySessionKeys: new Set<string>(),
+  badgesByProject: {}, badgesBySession: {}, sessionWaits: new Map(),
   attentionTaskIds: { blocked: new Set<string>(), done: new Set<string>() }, projectSessionCounts: {},
   ackSession: () => {},
 } as unknown as WorkspaceProviderProps

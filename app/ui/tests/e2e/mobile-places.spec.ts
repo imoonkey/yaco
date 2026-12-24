@@ -67,6 +67,8 @@ test('the tap on a notification shows the end of a chat that was left further up
     type: 'open-session', project: projects[0]!.name, session: session.name,
   })
   await openChat(page, projects[0]!, session, 'phone')
+  // A toast of a session of another spec can be over the project.
+  await page.addStyleTag({ content: '[data-sonner-toaster] { display: none }' })
   await readAt(page, 20)
   await tap()
   await expect(answer(page, 39)).toBeInViewport()
@@ -145,22 +147,23 @@ test('the sessions stay in reach with many projects in landscape, and a tap on K
   await page.goto('/')
   await waitForAppReady(page)
   await selectProject(page, projects[0]!.name)
-  await sectionHeader(page, 'Sessions').scrollIntoViewIfNeeded()
   const row = page.getByText(session.name, { exact: true })
-  await row.scrollIntoViewIfNeeded()
   await expect(row).toBeInViewport({ ratio: 1 })
 
   const browse = page.getByTestId('mobile-browse')
-  const scrolled = await browse.evaluate(el => el.scrollTop)
-  expect(scrolled).toBeGreaterThan(100)
+  const scrolled = await browse.evaluate((el) => { el.scrollTop = 24; return el.scrollTop })
+  expect(scrolled).toBe(24)
   await row.click()
   await expect(browse).toHaveCount(0)
   await page.getByRole('button', { name: 'Open navigation' }).click()
   await pane(page, 'Browse').click()
   await expect.poll(() => browse.evaluate(el => el.scrollTop)).toBe(scrolled)
 
-  const kill = page.getByRole('button', { name: `Kill session ${session.name}` })
-  await kill.tap()
+  const kill = async () => {
+    await row.dispatchEvent('contextmenu', { clientX: 120, clientY: 300 })
+    await page.getByRole('menuitem', { name: 'Kill' }).tap()
+  }
+  await kill()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText(session.name)
   await dialog.getByRole('button', { name: 'Cancel' }).tap()
@@ -171,7 +174,7 @@ test('the sessions stay in reach with many projects in landscape, and a tap on K
     closed.push(route.request().method())
     return route.fulfill({ json: { ok: true } })
   })
-  await kill.tap()
+  await kill()
   await dialog.getByRole('button', { name: 'Kill', exact: true }).tap()
   await expect.poll(() => closed).toEqual(['POST'])
 })

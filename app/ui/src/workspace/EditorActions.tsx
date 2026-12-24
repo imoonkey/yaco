@@ -61,7 +61,7 @@ function PreviewModeToggle({ mode, splitDirection, onChange, onDirectionChange, 
                 width: 26,
                 height: 22,
                 backgroundColor: active ? 'color-mix(in srgb, var(--sol-blue) 8%, transparent)' : 'var(--sol-bg)',
-                color: active ? 'var(--sol-accent)' : 'var(--sol-text)',
+                color: active ? 'var(--sol-blue)' : 'var(--sol-text)',
                 borderRight: value !== modes[modes.length - 1].value ? '1px solid var(--sol-border)' : undefined,
               }}>
               {icon}

@@ -12,6 +12,7 @@ import { useMemo } from 'react'
 import { useGitStatus, useSessions } from '../hooks/useApi'
 import { useWorkspaceSessions } from './useWorkspaceSessions'
 import type { AgentSession, GitChange, SessionProvider } from '../types'
+import type { SessionWait } from './sessionGroups'
 import type { AttentionBadge } from '../hooks/useAttention'
 
 export interface WorkspaceGitResource {
@@ -32,8 +33,8 @@ export interface WorkspaceSessionsResource {
   /** Attention rollup badge for a session subtree (or null). Separate from the
    *  self-only status dot. */
   getSessionBadge: (name: string) => AttentionBadge | null
-  /** True when the session has an unacked owned REVIEW (the "↩ your turn" chip). */
-  isSessionReady: (name: string) => boolean
+  /** The live row of the bell for this session. */
+  getSessionWait: (name: string) => SessionWait | undefined
   startSession: (provider: SessionProvider) => Promise<void>
   continueSession: (name: string, provider: SessionProvider) => Promise<void>
   killSession: (session: Pick<AgentSession, 'name' | 'provider'>) => Promise<void>
@@ -67,7 +68,7 @@ export interface WorkspaceSessionsResourceOptions {
   onAttachSession: (name: string) => void
   onRenamed?: (oldName: string, newName: string) => void
   badgesBySession?: Record<string, AttentionBadge>
-  readySessionKeys?: Set<string>
+  sessionWaits?: ReadonlyMap<string, SessionWait>
   ackSession: (project: string, sessionName: string) => void
 }
 
@@ -100,7 +101,7 @@ export function useWorkspaceSessionsResource(
   const { projectName, onSessionsAnswer } = opts
   const { data: rawSessions, refresh: refreshSessions } = useSessions(projectName, onSessionsAnswer)
   const {
-    projectSessions, orderedSessions, pinnedSet, getSessionBadge, isSessionReady,
+    projectSessions, orderedSessions, pinnedSet, getSessionBadge, getSessionWait,
     handleNewSession, handleContinueSession, killSession, handleRenameSession, togglePin,
     handlePinnedReorder, markSubtreeRead, refreshSessions: refresh,
   } = useWorkspaceSessions({
@@ -112,7 +113,7 @@ export function useWorkspaceSessionsResource(
     onAttachSession: opts.onAttachSession,
     onRenamed: opts.onRenamed,
     badgesBySession: opts.badgesBySession,
-    readySessionKeys: opts.readySessionKeys,
+    sessionWaits: opts.sessionWaits,
     ackSession: opts.ackSession,
   })
 
@@ -127,7 +128,7 @@ export function useWorkspaceSessionsResource(
     pinnedSet,
     liveSessionHandles,
     getSessionBadge,
-    isSessionReady,
+    getSessionWait,
     startSession: handleNewSession,
     continueSession: handleContinueSession,
     killSession,
@@ -138,7 +139,7 @@ export function useWorkspaceSessionsResource(
     refresh,
   }), [
     projectSessions, orderedSessions, pinnedSet, liveSessionHandles,
-    getSessionBadge, isSessionReady, handleNewSession, handleContinueSession, killSession, handleRenameSession,
+    getSessionBadge, getSessionWait, handleNewSession, handleContinueSession, killSession, handleRenameSession,
     togglePin, handlePinnedReorder, markSubtreeRead, refresh,
   ])
 

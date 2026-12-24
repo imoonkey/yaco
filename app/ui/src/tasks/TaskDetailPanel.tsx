@@ -20,7 +20,7 @@ const ALL_PRIORITIES: { value: Priority; label: string; color?: string }[] = [
   { value: 'critical', label: 'Critical', color: 'var(--sol-red)' },
   { value: 'high', label: 'High', color: 'var(--sol-orange)' },
   { value: 'normal', label: 'Normal' },
-  { value: 'low', label: 'Low', color: 'var(--sol-base1)' },
+  { value: 'low', label: 'Low', color: 'var(--sol-text-faint)' },
 ]
 
 const ESTIMATE_OPTIONS = [
@@ -70,7 +70,7 @@ function Breadcrumb({ task, allTasks, onSelectTask }: {
           {i > 0 && <ChevronRight size={10} />}
           <button
             onClick={() => onSelectTask(a.id)}
-            className="cursor-pointer transition-colors hover:text-[var(--sol-base01)]"
+            className="cursor-pointer transition-colors hover:text-[var(--sol-text)]"
             style={{ color: 'var(--sol-text-faint)' }}
           >
             {a.title}
@@ -112,7 +112,7 @@ function AcceptCriteriaItem({ text, checked, onToggle }: {
       <span
         className="text-ui-md"
         style={{
-          color: checked ? 'var(--sol-base1)' : 'var(--sol-base01)',
+          color: checked ? 'var(--sol-text-faint)' : 'var(--sol-text)',
           textDecoration: checked ? 'line-through' : 'none',
         }}
       >
@@ -421,7 +421,7 @@ export function TaskDetailPanel({
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-ui-sm"
                 style={{
                   backgroundColor: 'var(--sol-subtle-bg)',
-                  color: 'var(--sol-base01)',
+                  color: 'var(--sol-text)',
                 }}
               >
                 <Tag size={10} />
@@ -509,7 +509,7 @@ export function TaskDetailPanel({
             <div
               key={i}
               className="flex items-center gap-1.5 px-2 py-0.5 rounded text-ui-sm font-mono"
-              style={{ backgroundColor: 'var(--sol-header-bg)', color: 'var(--sol-base01)' }}
+              style={{ backgroundColor: 'var(--sol-header-bg)', color: 'var(--sol-text)' }}
             >
               <FileCode size={12} />
               {s}
