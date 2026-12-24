@@ -392,6 +392,12 @@ describe('attachSession', () => {
     expect(readFileSync(join(TEST_STATE_DIR, 'shell-1.json'), 'utf-8')).toContain('shell-1')
   })
 
+  it('does not say that a session exists when there is no tmux', async () => {
+    tmuxSpawnMock.mockImplementation(() => ({ status: null, error: new Error('spawn tmux ENOENT') }))
+
+    await expect(startShellSession('/tmp/project', 'workflow')).rejects.toThrow('tmux does not answer')
+  })
+
   it('founds the tmux server outside this service cgroup', async () => {
     // Unescaped, the server is a child of yaco-server.service and dies with the
     // unit — `systemctl restart`, or a systemd-oomd kill, SIGKILLs the whole

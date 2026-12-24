@@ -386,9 +386,8 @@ export async function startShellSession(cwd: string, project: string, requestedN
     removeShellState(name)
   }
 
-  if (tmuxState === 'live' || tmuxState === 'unknown') {
-    throw new Error(`Session already exists: ${name}`)
-  }
+  if (tmuxState === 'live') throw new Error(`Session already exists: ${name}`)
+  if (tmuxState === 'unknown') throw new Error('tmux does not answer. `yaco doctor` reports if it is installed')
 
   const shell = process.env.SHELL ?? 'bash'
   // Strip npm_config_*, npm_lifecycle_*, npm_package_* from the session env.
