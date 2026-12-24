@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
+import { toast } from 'sonner'
 import { useSSERefresh } from './useSSE'
 import { API, appendWorktree } from './useApi'
 import { ApiError } from '../lib/apiError'
@@ -380,12 +381,13 @@ export function useFileState(
           dispatch({ type: 'SAVE_CONFLICT' })
           return { conflict: true, revision: null }
         }
-        if (!res.ok) throw new Error(`${res.status}`)
+        if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})))
         const { revision } = await res.json() as { revision: number }
         dispatch({ type: 'SAVE_SUCCESS', content, revision })
         return { conflict: false, revision }
-      } catch {
+      } catch (err) {
         dispatch({ type: 'SAVE_ERROR' })
+        toast.error(`Failed to save ${path}: ${err instanceof Error ? err.message : err}`)
         return { conflict: false, revision: null }
       }
     }

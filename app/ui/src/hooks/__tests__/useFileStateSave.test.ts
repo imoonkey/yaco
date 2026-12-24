@@ -7,6 +7,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 
 vi.mock('../useSSE', () => ({ useSSERefresh: () => {}, addSSEListener: () => () => {} }))
 
+import { toast } from 'sonner'
 import { useFileState } from '../useFileState'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -61,5 +62,21 @@ describe('useFileState save', () => {
       { content: 'one', baseRevision: 11 },
     ])
     expect(result.current.files['a.ts'].status).toBe('clean')
+  })
+
+  it('keeps the draft and tells the user when a save fails', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('id')
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => Promise.resolve(init?.method === 'PUT'
+      ? { ok: false, status: 404, json: () => Promise.resolve({ error: 'File not found' }) }
+      : { ok: true, status: 200, json: () => Promise.resolve({ content: 'disk', revision: 10 }) })))
+    const openTabs = { current: ['src/a.ts'] }
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+    await waitFor(() => expect(result.current.files['src/a.ts']?.serverRevision).toBe(10))
+
+    act(() => { result.current.updateDraft('src/a.ts', 'one') })
+    await act(async () => { await result.current.save('src/a.ts', 'one') })
+
+    expect(error).toHaveBeenCalledWith('Failed to save src/a.ts: File not found')
+    expect(result.current.files['src/a.ts']).toMatchObject({ status: 'dirty', draft: 'one' })
   })
 })
