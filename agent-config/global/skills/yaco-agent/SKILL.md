@@ -55,8 +55,8 @@ yaco agent send <handle> "message" --wait
 # Stop the current turn (one Escape; refused while a dialog is open)
 yaco agent interrupt <handle> --json
 
-# Wait for the completion of a freshly started, non-resumed session
-yaco agent wait <handle> --from-start
+# Wait until a session does not work any more (prints its last answer)
+yaco agent wait <handle> --idle
 
 # Rename a session handle
 yaco agent rename <old-handle> <new-handle> --json
@@ -95,24 +95,21 @@ A completion wait returns the provider's **structured final message** from its s
 text mode. Say in the prompt that this answer is the report. With `--json`:
 
 ```ts
-{ handle, provider, outcome: "final" | "question", text }
+{ handle, provider, outcome: "final" | "question" | "none", text, background? }
 ```
 
 - `final` is the only completed-turn result. `question`: the agent asks its user
-  mid-turn, and `text` is the question.
+  mid-turn, and `text` is the question. `none` (only `--idle`): the last turn has no answer
+  (interrupted, an error). `background` (only `--idle`): shells still run, and their end can start a turn.
 - A timeout, a missing log or a dead session is an `{ok:false, error}` envelope. `CONFLICT` with
-  "startup screen" or "trust review": the session lives and its user must answer in its terminal.
-  Tell the user and start no second one. Then `yaco agent wait <handle> --from-start`, or for a
-  resumed or older session read `yaco agent messages` when it is idle.
+  "startup screen", "trust review" or "permission": the session lives and its user must answer.
+  Tell the user and start no second one. Then `yaco agent wait <handle> --idle`.
 
 Pick the form by situation:
 
-- **Parallel fanout** of fresh sessions: start without `--wait`, then `yaco agent wait <handle> --from-start`.
+- **Parallel fanout**, or any session that works now: `yaco agent wait <handle> --idle`. No loop over `status`.
 - **One start**: `yaco agent start <provider> "prompt" --name <handle> --wait`.
 - **Follow-up turn**: `yaco agent send <handle> "message" --wait`.
-
-`start --wait` and `send --wait` find the origin in the log themselves; the bare
-`yaco agent wait` needs one (`--from-start` or `--cursor <token> --offset <bytes>`).
 
 To start sessions at set times, use `yaco schedule` (`--help`), only when the user asks for a schedule.
 
@@ -132,7 +129,7 @@ yaco agent status <handle>
 
 `list` enumerates sessions; `status` takes exactly one handle and returns that
 session's full metadata: `handle`, `provider`, `sessionPath`, `pid`,
-`sessionId`, `status`, `createdAt`, plus the lineage fields below.
+`sessionId`, `status`, `createdAt`, `contextLeft`, plus the lineage fields below.
 
 ## Diagnostic capture
 
@@ -148,8 +145,8 @@ read a turn's result (`--wait` / `messages` do that).
 ## Context
 
 A session works worse as its context fills, well before the provider's own autocompact.
-`capture --lines 4` shows `NN% left`; below ~60%, compact at the next natural break —
-your workers' sessions and your own (`whoami`):
+`list` and `status` show `contextLeft` in percent (absent when not known, as after a compact).
+Below ~60%, compact at the next natural break — your workers' sessions and your own (`whoami`):
 
 ```bash
 yaco agent send <handle> "/compact <task · decisions made · next step>" --json

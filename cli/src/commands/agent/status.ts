@@ -6,6 +6,7 @@ import type { OpenPrompts } from "../../lib/core/agent/prompts.ts";
 import { asStartupBlock, isStartupBlock, startupScreen } from "../../lib/core/agent/startup-screen.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 import { turnStateFromTranscript, type TranscriptTurnState } from "../../lib/core/agent/providers/output.ts";
+import { readContextLeft } from "../../lib/core/agent/providers/context-left.ts";
 import { getProvider, hasProvider, listProviders } from "../../lib/core/agent/providers/index.ts";
 import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
 import { readState, updateState, isStale, deleteSession, cleanupOrphans, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
@@ -331,14 +332,23 @@ export async function reconcileSession(handle: string, probe: TmuxProbe = liveTm
   return detail.state;
 }
 
+/** `contextLeft` in percent, absent when it is not known. */
+type WithContext<T> = T & { contextLeft?: number };
+
+async function withContext<T extends object>(shown: T, session: RuntimeSessionState): Promise<WithContext<T>> {
+  const contextLeft = await readContextLeft(session as SessionState);
+  return { ...shown, ...(contextLeft !== undefined && { contextLeft }) };
+}
+
 /** Render the resolved runtime state as a labeled detail block for text mode.
  *  Text-only enrichment: `project` is derived from `sessionPath` + the registry
  *  here, for display, and never enters the `--json` runtime-state record. */
-export function renderStatus(resolved: RuntimeSessionState): string {
+export function renderStatus(resolved: WithContext<RuntimeSessionState>): string {
   const project = resolveProjectForPath(resolved.sessionPath, readProjects());
   const rows: [string, string | number | undefined][] = [
     ["handle", resolved.handle],
     ["status", resolved.status],
+    ["contextLeft", resolved.contextLeft === undefined ? undefined : `${resolved.contextLeft}%`],
     ["provider", resolved.provider],
     ["pid", resolved.pid > 0 ? resolved.pid : undefined],
     ["sessionId", resolved.sessionId],
@@ -357,13 +367,13 @@ export function renderStatus(resolved: RuntimeSessionState): string {
 /** Inspect a single session by handle. Single source for `yaco agent status
  *  <name>`. The collection view lives in `list()`. PURE read by default —
  *  `--reconcile` opts into the mutating resolver (persist corrections + GC). */
-export async function status(name: string, { reconcile = false } = {}): Promise<RuntimeSessionState> {
+export async function status(name: string, { reconcile = false } = {}): Promise<WithContext<RuntimeSessionState>> {
   validateName(name);
   const resolved = reconcile ? await reconcileSession(name) : await resolveSession(name);
   if (!resolved) {
     throw new CliError(ErrCode.NOT_FOUND, `no agent session: ${name}`);
   }
-  return resolved;
+  return withContext(resolved, resolved);
 }
 
 interface ListOptions {
@@ -392,8 +402,9 @@ function deriveProject(sessionPath: string, projects: ProjectRef[]): ProjectRef 
  *
  *  `--reconcile` is the single mutation point: it GCs confirmed-dead tombstones,
  *  cleans orphan breadcrumbs, and persists stale-status / backfill corrections
- *  via `reconcileSession`. The app server's 60s loop is the intended caller. */
-export async function list(options: ListOptions = {}): Promise<AgentSessionRow[]> {
+ *  via `reconcileSession`. The app server's 60s loop is the intended caller; its rows
+ *  have no `contextLeft`, which that loop does not use. */
+export async function list(options: ListOptions = {}): Promise<WithContext<AgentSessionRow>[]> {
   const filterPath = options.path ?? (options.all ? undefined : process.cwd());
   const sessions = filterPath
     ? listByPath(filterPath)
@@ -423,20 +434,20 @@ export async function list(options: ListOptions = {}): Promise<AgentSessionRow[]
   );
 
   const projects = readProjects();
-  const rows: AgentSessionRow[] = [];
+  const rows: Promise<WithContext<AgentSessionRow>>[] = [];
   for (const session of liveSessions) {
     const resolved = options.reconcile
       ? await reconcileSession(session.handle, probe)
       : await resolveSession(session.handle, probe);
     if (!resolved) continue;
     const row = toSessionRow(resolved, deriveProject(resolved.sessionPath, projects));
-    if (row) rows.push(row);
+    if (row) rows.push(options.reconcile ? Promise.resolve(row) : withContext(row, resolved));
   }
 
-  return rows;
+  return Promise.all(rows);
 }
 
-export function renderList(rows: AgentSessionRow[]): string {
+export function renderList(rows: WithContext<AgentSessionRow>[]): string {
   if (rows.length === 0) {
     // Health check mode
     const lines: string[] = ["No active sessions.", "", "Health:"];
@@ -447,7 +458,8 @@ export function renderList(rows: AgentSessionRow[]): string {
     return lines.join("\n");
   }
 
+  const width = Math.max(...rows.map(r => r.project.length));
   return rows
-    .map(r => `${r.name.padEnd(30)} ${r.status.padEnd(12)} ${r.project}`)
+    .map(r => `${r.name.padEnd(30)} ${r.status.padEnd(12)} ${r.contextLeft === undefined ? r.project : `${r.project.padEnd(width)} ${r.contextLeft}% left`}`)
     .join("\n");
 }

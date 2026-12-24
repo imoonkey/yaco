@@ -1,7 +1,8 @@
 /** `yaco agent wait <handle>` — block on a provider turn's completion.
  *
- *  The low-level primitive over `waitForAgentCompletion`. It REQUIRES an
- *  explicit origin (`--from-start` or `--cursor <token> --offset <bytes>`):
+ *  `--idle` waits for the session (`wait-idle.ts`). The other forms are the
+ *  low-level primitive over `waitForAgentCompletion`. The command REQUIRES
+ *  one of `--idle`, `--from-start` or `--cursor <token> --offset <bytes>`:
  *  defaulting to "current EOF" could miss a fast final answer written before the
  *  wait resolved its cursor, and silently replaying a resumed session's old
  *  final answer is worse. The `start --wait` / `send --wait` wrappers pick the
@@ -16,19 +17,20 @@ import {
 } from "./output.ts";
 
 export const WAIT_USAGE =
-  "yaco agent wait <name> (--from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]";
+  "yaco agent wait <name> (--idle | --from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]";
 
 export interface WaitArgs {
   handle: string;
-  origin: WaitOrigin;
+  origin: WaitOrigin | { kind: "idle" };
   timeoutMs?: number;
 }
 
-/** Strict parse: exactly one handle and exactly one origin. `--from-start` and
- *  `--cursor`/`--offset` are mutually exclusive; a cursor needs an offset and
+/** Strict parse: exactly one handle and exactly one origin. `--idle`, `--from-start`
+ *  and `--cursor`/`--offset` are mutually exclusive; a cursor needs an offset and
  *  an offset needs a cursor. */
 export function parseWaitArgs(args: string[]): WaitArgs {
   let handle: string | undefined;
+  let idle = false;
   let fromStart = false;
   let cursor: string | undefined;
   let offset: number | undefined;
@@ -37,6 +39,7 @@ export function parseWaitArgs(args: string[]): WaitArgs {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--json") continue; // envelope mode is the dispatcher's concern
+    if (arg === "--idle") { idle = true; continue; }
     if (arg === "--from-start") { fromStart = true; continue; }
     if (arg === "--cursor") { cursor = requireCursorValue(WAIT_USAGE, args[++i]); continue; }
     if (arg.startsWith("--cursor=")) { cursor = requireCursorValue(WAIT_USAGE, arg.slice("--cursor=".length)); continue; }
@@ -56,16 +59,17 @@ export function parseWaitArgs(args: string[]): WaitArgs {
   }
 
   const hasCursor = cursor !== undefined || offset !== undefined;
-  if (fromStart && hasCursor) {
-    throw new CliError(ErrCode.USAGE, `--from-start and --cursor are mutually exclusive\nUsage: ${WAIT_USAGE}`);
+  if ([idle, fromStart, hasCursor].filter(Boolean).length > 1) {
+    throw new CliError(ErrCode.USAGE, `--idle, --from-start and --cursor are mutually exclusive\nUsage: ${WAIT_USAGE}`);
   }
+  if (idle) return { handle, origin: { kind: "idle" }, timeoutMs };
   if (fromStart) {
     return { handle, origin: { kind: "from-start" }, timeoutMs };
   }
   if (cursor === undefined || offset === undefined) {
     throw new CliError(
       ErrCode.USAGE,
-      `origin required: --from-start or --cursor <token> --offset <bytes>\nUsage: ${WAIT_USAGE}`,
+      `one of these is required: --idle, --from-start, or --cursor <token> --offset <bytes>\nUsage: ${WAIT_USAGE}`,
     );
   }
   return { handle, origin: { kind: "cursor", token: cursor, offset }, timeoutMs };

@@ -55,6 +55,7 @@ import {
   type WaitOrigin,
 } from "./output.ts";
 import { parseWaitArgs, WAIT_USAGE } from "./wait.ts";
+import { waitForIdle } from "./wait-idle.ts";
 import { handleHookEvent } from "./hook-event.ts";
 import { handleHooksInstall } from "./hooks/install.ts";
 
@@ -66,7 +67,8 @@ const USAGE = `  yaco agent start <provider> [-n|--name <handle>] [--wait [--tim
   yaco agent answer <name> --stdin              (answer the question on its screen: {"id","answers":[{"options":[0],"text"}]},
                                                  or the permission request: {"id","decision":"allow"|"deny"})
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
-  yaco agent wait <name> (--from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]
+  yaco agent wait <name> (--idle | --from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]
+                                                (--idle: until it does not work any more; prints its last answer)
   yaco agent capture <name> [--lines <n>] [--strip-ansi true|false]
   yaco agent list [--all] [--path <p>] [--reconcile] [--json]
   yaco agent status <name> [--reconcile] [--json]
@@ -500,7 +502,9 @@ export async function handleAgent(
         return ok({ help: `${WAIT_USAGE}\n` });
       }
       const { handle, origin, timeoutMs } = parseWaitArgs(rest);
-      const result = await waitForAgentCompletion(handle, origin, { timeoutMs });
+      const result = origin.kind === "idle"
+        ? await waitForIdle(handle, { timeoutMs })
+        : await waitForAgentCompletion(handle, origin, { timeoutMs, refuseOld: origin.kind === "from-start" });
       return dual(opts.json, result, () => result.text);
     }
 
