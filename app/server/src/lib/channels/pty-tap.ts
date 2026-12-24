@@ -24,7 +24,7 @@ const FIFO_PREFIX = 'wf-wechat-tap-'
 interface TapState {
   handle: string
   fifoPath: string
-  reader: ChildProcess | null
+  reader: ChildProcess
   buffer: Buffer
   totalWritten: number
   refCount: number
@@ -110,10 +110,6 @@ export async function acquireTap(handle: string): Promise<void> {
       state.buffer = combined.subarray(combined.length - RING_MAX_BYTES)
     }
   })
-  reader.on('exit', () => {
-    // Cat exited (writer closed → EOF, or we killed it). State will be
-    // cleaned up by the next teardown call; nothing to do here.
-  })
   reader.on('error', (err) => {
     console.error(`[wechat-tap] reader error for ${handle}:`, err)
   })
@@ -134,12 +130,11 @@ export async function releaseTap(handle: string): Promise<void> {
 async function teardown(state: TapState): Promise<void> {
   taps.delete(state.handle)
   spawnSync('tmux', ['pipe-pane', '-t', state.handle], { stdio: 'ignore' })
-  if (state.reader && !state.reader.killed) {
+  if (!state.reader.killed) {
     state.reader.kill()
     // Give the kernel a tick to mark the process exited; not strictly required.
     await new Promise(r => setTimeout(r, 50))
   }
-  state.reader = null
   try { unlinkSync(state.fifoPath) } catch { /* noop */ }
 }
 
@@ -176,7 +171,7 @@ export function sliceFromOffset(handle: string, offset: number): SliceResult {
  *  bounded by `timeoutMs`. Returns whether quiet was reached or timed out. */
 export async function waitForQuiet(
   handle: string,
-  opts: { quietMs: number, timeoutMs: number, pollMs?: number } = { quietMs: 1500, timeoutMs: 60_000 },
+  opts: { quietMs: number, timeoutMs: number, pollMs?: number },
 ): Promise<{ quiet: boolean }> {
   const state = taps.get(handle)
   if (!state) throw new Error(`no tap for ${handle}`)
@@ -203,7 +198,7 @@ export function hasTap(handle: string): boolean {
   return taps.has(handle)
 }
 
-/** Test/maintenance hook — drain everything immediately. */
+/** Drain everything immediately. */
 export async function shutdownAllTaps(): Promise<void> {
   await Promise.all([...taps.values()].map(s => teardown(s)))
 }

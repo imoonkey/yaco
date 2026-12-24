@@ -28,7 +28,8 @@ import { wechatRoutes } from './routes/wechat.js'
 import { whatsappRoutes } from './routes/whatsapp.js'
 import { requireAllowedOrigin } from './middleware/origin.js'
 import { PACKAGE_ROOT } from './package-root.js'
-import { ensureYacoHome, loadProjects } from './lib/projects.js'
+import { ensureYacoHome } from 'yaco-cli/core/paths'
+import { loadProjects } from './lib/projects.js'
 import { pickEncoding, appendVary } from './lib/static-encoding.js'
 import { createOriginGuard } from './lib/origin.js'
 import {
@@ -56,12 +57,11 @@ import {
   TerminalTextPasteError,
 } from './lib/terminal.js'
 import { writeImageToClipboard, ClipboardWriteError } from './lib/clipboard-write.js'
-import { UPLOAD_SWEEP_INTERVAL_MS } from './lib/constants.js'
 import { makeSpawnHelperExecutable } from './lib/spawn-helper.js'
 import { sweepUploads } from './lib/uploads.js'
 import { PtyCapacityError, sweep, PTY_SWEEP_INTERVAL_MS } from './lib/pty-capacity.js'
 import { SESSION_NAME_RE } from './lib/session-names.js'
-import { DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS, WS_PING_INTERVAL_MS } from './lib/constants.js'
+import { DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS, UPLOAD_SWEEP_INTERVAL_MS, WS_PING_INTERVAL_MS } from './lib/constants.js'
 import {
   TerminalOscColorResponder,
   parseTerminalPalette,
@@ -259,7 +259,7 @@ function deleteOldUploads(): void {
 // Bootstrap the YACO runtime dir before binding the HTTP port.
 // Top-level await is supported (ES2022 + ESNext modules).
 try {
-  await ensureYacoHome()
+  ensureYacoHome()
   makeSpawnHelperExecutable()
   await startLiveText() // Before the first chat read makes a file.
 } catch (err) {
@@ -366,36 +366,20 @@ sweepInterval.unref()
 
 server.on('upgrade', (req: IncomingMessage, socket, head) => {
   const url = URL.parse(req.url ?? '', `http://localhost:${port}`)
-  if (!url) {
+  if (!url || !isAllowedOrigin(req.headers.origin)) {
     socket.destroy()
     return
   }
 
   if (url.pathname === '/ws/voice/codex') {
-    if (!isAllowedOrigin(req.headers.origin)) {
-      socket.destroy()
-      return
-    }
     voiceWss.handleUpgrade(req, socket, head, (ws) => {
       voiceBridge.accept(ws)
     })
     return
   }
 
-  if (!url.pathname.startsWith('/ws/terminal/')) {
-    socket.destroy()
-    return
-  }
-
-  // Validate origin
-  const origin = req.headers.origin
-  if (!isAllowedOrigin(origin)) {
-    socket.destroy()
-    return
-  }
-
   const sessionName = url.pathname.slice('/ws/terminal/'.length)
-  if (!SESSION_NAME_RE.test(sessionName)) {
+  if (!url.pathname.startsWith('/ws/terminal/') || !SESSION_NAME_RE.test(sessionName)) {
     socket.destroy()
     return
   }
