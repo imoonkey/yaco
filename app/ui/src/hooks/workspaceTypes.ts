@@ -16,6 +16,8 @@ export type FileState = {
   status: FileStatus
   editedAt: number
   loadError: LoadError | null
+  /** The bytes on disk are not UTF-8 text, so the server refuses a save. */
+  readOnly?: boolean
 }
 
 export type PreviewMode = 'edit' | 'preview' | 'split'

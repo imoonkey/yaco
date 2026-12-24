@@ -505,6 +505,8 @@ describe('entries and bytes that are no text file', () => {
     const path = join(testProjectPath, 'latin1.txt')
     const bytes = Buffer.from('caf\xe9', 'latin1')
     await writeFile(path, bytes)
+    const read = async (name: string) => (await fileRoutes.request(`/test-project/content?path=${name}`)).json()
+    expect(await read('latin1.txt')).toMatchObject({ content: 'caf\ufffd', readOnly: true })
     expect((await save('latin1.txt', 'caf\ufffd!')).status).toBe(415)
     expect(await readFile(path)).toEqual(bytes)
   })

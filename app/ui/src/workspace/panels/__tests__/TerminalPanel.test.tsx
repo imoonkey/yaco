@@ -80,7 +80,7 @@ type MockOpts = {
   instanceId?: string
   /** False for a hidden tab of a group. */
   visible?: boolean
-  focusedPane?: { kind: string; instanceId: string }
+  focusedPane?: { kind: string; instanceId: string; passive?: true }
   // terminalBindings[instanceId]; '' (default unbound when omitted) → placeholder.
   binding?: string
   sessions?: Array<{ name: string; provider: string }>

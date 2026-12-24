@@ -1,12 +1,12 @@
 import { useRef, useEffect, useLayoutEffect, useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { toast } from 'sonner'
 import { isCloseShortcut, isCopyShortcut } from '../lib/shortcuts'
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { writeTextToClipboard } from '../lib/clipboard'
+import { offerCopy } from '../lib/offerCopy'
 import { getProviderUi } from '../lib/providerUi'
 import { useIsTouch } from '../hooks/useIsMobile'
 import { TerminalKeyBar } from './TerminalKeyBar'
@@ -164,21 +164,6 @@ function decodeOsc52Payload(payload: string): string | null {
   } catch {
     return null
   }
-}
-
-/** For text that did not get where it had to go. The click is the gesture that a browser
- *  can demand before it lets a page copy. */
-function offerCopy(message: string, text: string): void {
-  toast(message, {
-    id: 'terminal-copy',
-    duration: 10_000,
-    action: {
-      label: 'Copy',
-      onClick: () => void writeTextToClipboard(text).then(copied => {
-        if (!copied) toast.error('The browser refused the copy')
-      }),
-    },
-  })
 }
 
 function isOscColorReportQuery(data: string): boolean {

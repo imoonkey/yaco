@@ -152,8 +152,9 @@ app.get('/:project/content', withProject, async (c) => {
   if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
   if (info.size > FILE_SIZE_LIMIT) return c.json({ error: 'file too large' }, 413)
 
-  const content = await readFile(result.path, 'utf-8')
-  return c.json({ content, path: filePath, revision: info.mtimeMs })
+  const bytes = await readFile(result.path)
+  // `readOnly`: a save would lose the bytes that are not UTF-8, so the PUT refuses it.
+  return c.json({ content: bytes.toString('utf-8'), path: filePath, revision: info.mtimeMs, ...(!isUtf8(bytes) && { readOnly: true }) })
 })
 
 const RAW_MIME: Record<string, string> = {

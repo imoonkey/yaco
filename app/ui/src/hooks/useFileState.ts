@@ -27,7 +27,7 @@ async function fetchContent(
   path: string,
   worktree?: string | null,
   signal?: AbortSignal,
-): Promise<{ content: string; revision: number } | null> {
+): Promise<{ content: string; revision: number; readOnly?: boolean } | null> {
   const res = await fetch(
     `${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, worktree)}`,
     signal ? { signal } : undefined,
@@ -269,7 +269,7 @@ export function useFileState(
         // If user already started editing before fetch returned, gently fill revision
         if (existing?.draft != null) {
           if (!result) return prev
-          const next = fileTransition(existing, { type: 'FILL_REVISION', content: result.content, revision: result.revision })
+          const next = fileTransition(existing, { type: 'FILL_REVISION', content: result.content, revision: result.revision, readOnly: result.readOnly })
           return next === existing ? prev : { ...prev, [path]: next }
         }
         const next = reconcileFile(existing, result)
@@ -479,8 +479,8 @@ export function useFileState(
             : prev
         }
         const event = (usedCached ? stillCachedAccept : existing.editedAt === acceptEditedAt)
-          ? { type: 'ACCEPT_DISK' as const, content: result.content, revision: result.revision }
-          : { type: 'SERVER_SYNC' as const, content: result.content, revision: result.revision }
+          ? { type: 'ACCEPT_DISK' as const, content: result.content, revision: result.revision, readOnly: result.readOnly }
+          : { type: 'SERVER_SYNC' as const, content: result.content, revision: result.revision, readOnly: result.readOnly }
         return { ...prev, [path]: fileTransition(existing, event) }
       })
     }).catch(err => {

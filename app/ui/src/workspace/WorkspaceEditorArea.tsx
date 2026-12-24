@@ -414,6 +414,7 @@ export function WorkspaceEditorArea({
   splitSize,
   onSplitResize,
   hasConflict,
+  readOnly,
   jumpRequest,
   onAcceptDisk,
   onForceSave,
@@ -451,6 +452,7 @@ export function WorkspaceEditorArea({
   splitSize: number
   onSplitResize: (size: number) => void
   hasConflict: boolean
+  readOnly?: boolean
   jumpRequest: { key: number; path: string; line: number; scroll?: boolean } | null
   onAcceptDisk: () => void
   onForceSave: () => void
@@ -592,6 +594,7 @@ export function WorkspaceEditorArea({
       onCloseRequest={onCloseTab}
       onChange={onDraftChange}
       onSave={onSave}
+      readOnly={readOnly}
       diffHunks={diffHunks}
       insertText={insertText}
       insertRequestKey={insertRequestKey}
@@ -647,6 +650,11 @@ export function WorkspaceEditorArea({
           >
             Keep Mine &amp; Save
           </button>
+        </div>
+      )}
+      {activeFilePath && readOnly && (
+        <div role="status" className="px-3 py-2 text-ui-md shrink-0" style={{ borderBottom: '1px solid var(--sol-border)', color: 'var(--sol-muted)' }}>
+          Read-only: this file is not UTF-8 text, so a save would change its bytes.
         </div>
       )}
       {composeTray}
