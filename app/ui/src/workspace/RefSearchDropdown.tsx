@@ -245,7 +245,7 @@ function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posS
             {activeTab === 'all' && (
               <div
                 className="sticky top-0 px-2 py-0.5 text-ui-2xs uppercase tracking-wider font-semibold"
-                style={{ color: 'var(--sol-text)', backgroundColor: 'var(--sol-glass-bg)' }}
+                style={{ color: 'var(--sol-text)', backgroundColor: 'var(--sol-float-bg)' }}
               >
                 {group.label}
               </div>

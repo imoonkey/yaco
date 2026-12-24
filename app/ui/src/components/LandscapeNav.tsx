@@ -43,9 +43,7 @@ export function LandscapeNav({
           left: LEFT,
           width: BTN,
           height: BTN,
-          backgroundColor: 'var(--sol-glass-bg)',
-          backdropFilter: 'blur(12px)',
-          WebkitBackdropFilter: 'blur(12px)',
+          backgroundColor: 'var(--sol-float-bg)',
           boxShadow: 'var(--elevation-1)',
           color: open ? 'var(--sol-blue)' : 'var(--sol-text-dim)',
           transition: 'color 120ms',
@@ -67,9 +65,7 @@ export function LandscapeNav({
             style={{
               top: TOP,
               left: `calc(${LEFT} + ${BTN + 4}px)`,
-              backgroundColor: 'var(--sol-glass-bg)',
-              backdropFilter: 'blur(12px)',
-              WebkitBackdropFilter: 'blur(12px)',
+              backgroundColor: 'var(--sol-float-bg)',
               boxShadow: 'var(--elevation-2)',
               animation: 'menu-enter 120ms ease-out',
             }}

@@ -343,13 +343,13 @@ Touch-only key bar for terminal special keys missing from virtual keyboards.
 
 **File**: `ui/src/components/DialogShell.tsx`
 
-Reusable dialog/panel chrome that extracts shared overlay, glass card, animation, accessibility, and dismissal behavior. Used by ConfirmDialog, AddProjectDialog, WorkspaceSearch (FileSearch), ComposeTray, and NotificationPanel.
+Reusable dialog/panel chrome that extracts shared overlay, card, animation, accessibility, and dismissal behavior. Used by ConfirmDialog, AddProjectDialog, WorkspaceSearch (FileSearch), ComposeTray, and NotificationPanel.
 
 **Props**: `{ onClose, children, overlay?, overlayBg?, overlayClassName?, className?, style?, animation?, autoFocusRef?, dismissOnOverlayClick?, ariaLabelledBy? }`
 
 **Responsibilities**:
 - Full-screen overlay with click-outside dismissal (overlay mode) or document-level click-outside (panel mode). `dismissOnOverlayClick` (default `true`) disables the overlay click-to-close — `ComposeTray` sets it `false` so a stray tap can't drop a draft (X / Esc only).
-- Glass card styling: `--sol-glass-bg` background, border, elevation-3 shadow, backdrop blur
+- Card styling: `--sol-float-bg` background, border, elevation-3 shadow
 - Animations: no enter animation for dialogs (instant, IDE-first), exit animation (`dialog-exit`). Panels use `panel-slide-in`/`panel-slide-out`.
 - Stack-safe keyboard handling: module-level `shellStack` array ensures only the topmost shell handles Escape/Tab (stacked dialogs close front-to-back)
 - Focus trapping: Tab/Shift+Tab cycles within the shell (overlay mode only — non-overlay panels don't trap to avoid blocking keyboard access to visible content)

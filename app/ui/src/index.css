@@ -29,9 +29,6 @@
   --transition-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
   --transition-normal: 200ms cubic-bezier(0.2, 0, 0, 1);
 
-  /* Backdrop blur */
-  --backdrop-blur: blur(12px) saturate(150%);
-
   /* Status colors (light) */
   --sol-status-active: var(--sol-cyan);
   --sol-status-error: var(--sol-red);
@@ -43,8 +40,8 @@
   --sol-overlay-bg: rgba(0,0,0,0.25);
   --sol-subtle-bg: rgba(0,0,0,0.06);
   --sol-subtle-bg-active: rgba(0,0,0,0.12);
-  /* Glass surface for floating panels/dialogs */
-  --sol-glass-bg: color-mix(in srgb, var(--sol-editor-bg) 90%, transparent);
+  /* Menus, popovers, dialogs */
+  --sol-float-bg: var(--sol-editor-bg);
 }
 
 [data-theme="dark"] {
@@ -57,7 +54,6 @@
   --sol-overlay-bg: rgba(0,0,0,0.5);
   --sol-subtle-bg: rgba(255,255,255,0.06);
   --sol-subtle-bg-active: rgba(255,255,255,0.12);
-  --sol-glass-bg: color-mix(in srgb, var(--sol-editor-bg) 90%, transparent);
 }
 
 /* Solarized Light palette */
@@ -351,10 +347,8 @@
 }
 .usage-quota-popover {
   border-color: color-mix(in srgb, var(--sol-text-dim) 30%, transparent);
-  background: var(--sol-glass-bg);
+  background: var(--sol-float-bg);
   box-shadow: var(--elevation-3);
-  backdrop-filter: var(--backdrop-blur);
-  -webkit-backdrop-filter: var(--backdrop-blur);
   animation: menu-enter var(--transition-fast);
 }
 .usage-quota-card {
@@ -629,12 +623,10 @@
   }
 }
 .chat-pill {
-  background: var(--sol-glass-bg);
+  background: var(--sol-float-bg);
   color: var(--sol-text-dark);
   border: 1px solid color-mix(in srgb, var(--sol-text-dim) 30%, transparent);
   box-shadow: var(--elevation-2);
-  backdrop-filter: var(--backdrop-blur);
-  -webkit-backdrop-filter: var(--backdrop-blur);
 }
 .chat-foot { padding-bottom: 12px; }
 /* The status bar of the terminal, in its colors. `statusBarFit.ts` makes the texts fit. The
@@ -1218,6 +1210,16 @@ body {
   background-color: color-mix(in srgb, var(--sol-warning) 12%, transparent);
 }
 
+/* Menus */
+.menu { min-width: 172px; padding: 4px; border: 1px solid var(--sol-border); border-radius: calc(8px * var(--round, 1)); background: var(--sol-float-bg); box-shadow: var(--elevation-2); animation: menu-enter var(--transition-fast) both; }
+.menu[data-exiting] { animation: menu-exit 100ms ease-in both; }
+.menu-item { display: flex; align-items: center; gap: 4px; min-height: 24px; padding-inline: 8px; border-radius: calc(5px * var(--round, 1)); color: var(--sol-text); white-space: nowrap; cursor: pointer; outline: none; }
+.menu-item:is(:hover, :focus) { background: var(--sol-hover-bg); color: var(--sol-text-dark); }
+.menu-item[data-danger] { color: var(--sol-red); }
+.menu-item[data-danger]:is(:hover, :focus) { background: color-mix(in srgb, var(--sol-red) 10%, transparent); color: var(--sol-red); }
+.menu-divider { height: 1px; margin: 4px 8px; background: var(--sol-border); }
+@media (pointer: coarse) { .menu-item { min-height: 40px; } }
+
 /* Sidebar section-header bar — solid header surface with a faint NEUTRAL hover
    (a few % of black/white over the header tint), not the warm list-selection
    color, so the full-width bar doesn't flash a bright band on hover. */
@@ -1324,11 +1326,11 @@ body {
 }
 .quick-search-box {
   border-radius: 6px;
-  background-color: color-mix(in srgb, var(--sol-glass-bg) 88%, var(--sol-base3));
+  background-color: color-mix(in srgb, var(--sol-float-bg) 88%, var(--sol-base3));
 }
 .quick-search-ignore-button {
   border: 1px solid color-mix(in srgb, var(--sol-text) 24%, var(--sol-border));
-  background-color: color-mix(in srgb, var(--sol-glass-bg) 65%, transparent);
+  background-color: color-mix(in srgb, var(--sol-float-bg) 65%, transparent);
   transition: border-color 120ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms cubic-bezier(0.2, 0, 0, 1), color 120ms cubic-bezier(0.2, 0, 0, 1);
 }
 .quick-search-ignore-button:hover {

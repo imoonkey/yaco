@@ -3,12 +3,10 @@ import type { ReactNode, CSSProperties, RefObject } from 'react'
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
 
-const GLASS_BASE: CSSProperties = {
-  backgroundColor: 'var(--sol-glass-bg)',
+const FLOAT_BASE: CSSProperties = {
+  backgroundColor: 'var(--sol-float-bg)',
   border: '1px solid var(--sol-border)',
   boxShadow: 'var(--elevation-3)',
-  backdropFilter: 'var(--backdrop-blur)',
-  WebkitBackdropFilter: 'var(--backdrop-blur)',
 }
 
 const ENTER_ANIM = {
@@ -137,7 +135,7 @@ export function DialogShell({
   }, [overlay, requestClose])
 
   const cardStyle: CSSProperties = {
-    ...GLASS_BASE,
+    ...FLOAT_BASE,
     animation: exiting ? EXIT_ANIM[animation] : ENTER_ANIM[animation],
     ...style,
   }

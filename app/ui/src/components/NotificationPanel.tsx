@@ -208,7 +208,7 @@ export function NotificationPanel({
       overlay={false}
       animation="panel"
       className="absolute right-0 top-8 z-50 rounded-xl w-[340px] max-w-[calc(100vw-24px)] max-h-[min(440px,calc(100dvh-100px))] flex flex-col overflow-hidden"
-      style={{ backgroundColor: 'var(--sol-glass-bg)' }}
+      style={{ backgroundColor: 'var(--sol-float-bg)' }}
     >
       <div className="flex items-center justify-between px-3 h-10 shrink-0" style={{ borderBottom: '1px solid var(--sol-border)' }}>
         <span className="text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>

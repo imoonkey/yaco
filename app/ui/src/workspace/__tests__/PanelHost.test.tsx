@@ -172,8 +172,9 @@ describe('PanelFrame — chrome + header slots', () => {
     expect(grip.getAttribute('data-yaco-native-context-menu')).toBe('disabled')
     fireEvent.contextMenu(grip)
     const item = screen.getByRole('menuitem', { name: 'Reset layout' })
-    expect(item.className).toContain('normal-case')
-    expect(item.className).toContain('font-normal')
+    const menu = item.closest('[role="menu"]')!
+    expect(menu.className).toContain('normal-case')
+    expect(menu.className).toContain('font-normal')
     fireEvent.click(item)
     expect(resetLayout).toHaveBeenCalledTimes(1)
   })

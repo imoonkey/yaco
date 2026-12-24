@@ -479,7 +479,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
           <MenuItem label="New Folder" onClick={() => handleNewFolder(ctxParent)} />
           <MenuDivider />
           <MenuItem label="Rename" onClick={() => handleRename(menuTarget.path)} />
-          <MenuItem label="Delete" onClick={() => handleDelete(menuTarget.path)} />
+          <MenuItem label="Delete" danger onClick={() => handleDelete(menuTarget.path)} />
           <MenuDivider />
           <MenuItem label="Copy Relative Path" onClick={() => handleCopyRelativePath(menuTarget.path)} />
           <MenuItem label="Copy Absolute Path" onClick={() => handleCopyAbsolutePath(menuTarget.path)} />

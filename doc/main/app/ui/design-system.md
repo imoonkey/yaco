@@ -156,6 +156,10 @@ Folders containing changed files show a yellow dot indicator.
 | Codex | Inline SVG |
 | Shell | Inline SVG terminal window |
 
+## Floating Surfaces
+
+Menus, popovers and dialogs are opaque: `--sol-float-bg`, a `--sol-border` line and `--elevation-2` (menu) or `--elevation-3` (popover, dialog). A menu is `.menu` with `.menu-item` rows of 24px (40px on touch). A `MenuDivider` stands before a destructive item at the end.
+
 ## Native Controls
 
 The dark theme sets `color-scheme: dark`, so native inputs, pickers and scroll bars are dark too.

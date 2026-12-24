@@ -3,7 +3,7 @@ import { Pin, FolderGit2, ChevronRight, CircleX } from 'lucide-react'
 import { ProviderIcon } from '../components/SessionIcons'
 import { getProviderUi, startableProviders } from '../lib/providerUi'
 
-import { Menu, MenuItem } from '../components/Menu'
+import { Menu, MenuDivider, MenuItem } from '../components/Menu'
 import { useContextMenu } from '../components/useContextMenu'
 import { BadgeCount } from '../components/BadgeCount'
 import { StateMark, type StateKind } from '../components/StateMark'
@@ -350,6 +350,7 @@ export function SessionItem({
           {hasChildren && onMarkSubtreeRead && (
             <MenuItem label="Mark subtree read" onClick={() => { onMarkSubtreeRead(); menu.close() }} />
           )}
+          <MenuDivider />
           <MenuItem label="Kill" danger onClick={() => { menu.close(); onKill() }} />
         </Menu>
       )}

@@ -121,7 +121,7 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
       overlayBg="transparent"
       overlayClassName="z-50 items-start justify-center pt-[15%]"
       className="w-[500px] rounded-xl overflow-hidden"
-      style={{ backgroundColor: 'var(--sol-glass-bg)' }}
+      style={{ backgroundColor: 'var(--sol-float-bg)' }}
     >
       <div className="quick-search-header">
         <div className="panel-search-box quick-search-box flex items-center" onKeyDown={handleKey}>

@@ -102,19 +102,9 @@ export function Menu({ position, exiting, onExitDone, armed, focusOnOpen, childr
       ref={menuRef}
       role="menu"
       {...nativeContextMenuDisabledProps}
-      className="fixed z-50 min-w-[148px] py-0.5 rounded-md normal-case font-normal tracking-normal"
-      style={{
-        left: position.x,
-        top: position.y,
-        backgroundColor: 'color-mix(in srgb, var(--sol-editor-bg) 92%, transparent)',
-        border: '1px solid var(--sol-border)',
-        boxShadow: 'var(--elevation-2)',
-        animation: exiting
-          ? 'menu-exit 150ms ease-in both'
-          : 'menu-enter 200ms cubic-bezier(0.2, 0, 0, 1) both',
-        backdropFilter: 'var(--backdrop-blur)',
-        WebkitBackdropFilter: 'var(--backdrop-blur)',
-      }}
+      data-exiting={exiting || undefined}
+      className="menu fixed z-50 text-ui-md normal-case font-normal tracking-normal"
+      style={{ left: position.x, top: position.y }}
       onAnimationEnd={handleAnimationEnd}
       onPointerDownCapture={stopIfDisarmed}
       onPointerUpCapture={stopIfDisarmed}
@@ -142,14 +132,8 @@ export function MenuItem({ label, danger, checked, onClick }: {
       role={checkable ? 'menuitemcheckbox' : 'menuitem'}
       aria-checked={checkable ? checked : undefined}
       tabIndex={-1}
-      className={`px-2 py-0.5 text-ui-md font-normal normal-case tracking-normal cursor-pointer outline-none hover:bg-sol-hover-bg focus:bg-sol-hover-bg${checkable ? ' flex items-center gap-1' : ''}`}
-      style={{
-        color: danger ? 'var(--sol-red)' : 'var(--sol-text)',
-        borderRadius: 4,
-        marginLeft: 3,
-        marginRight: 3,
-        transition: 'background-color 120ms',
-      }}
+      data-danger={danger || undefined}
+      className="menu-item"
       onClick={onClick}
     >
       {checkable && (
@@ -163,5 +147,5 @@ export function MenuItem({ label, danger, checked, onClick }: {
 }
 
 export function MenuDivider() {
-  return <div className="my-0.5" style={{ borderTop: '1px solid var(--sol-border)' }} />
+  return <div role="separator" className="menu-divider" />
 }

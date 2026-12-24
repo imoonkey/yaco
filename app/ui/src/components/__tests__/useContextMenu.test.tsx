@@ -161,7 +161,7 @@ describe('useContextMenu touch behavior', () => {
       fireEvent.click(outside)
     })
 
-    expect(screen.getByRole('menu').getAttribute('style')).toContain('menu-exit')
+    expect(screen.getByRole('menu').hasAttribute('data-exiting')).toBe(true)
     expect(onAction).not.toHaveBeenCalled()
   })
 })
