@@ -40,6 +40,21 @@ function projectTab(page: Page, name: string) {
   return page.locator('button', { hasText: name }).first()
 }
 
+test('offers to add a project only when it is known that there is none', async ({ page }) => {
+  let answer!: () => void
+  const held = new Promise<void>(resolve => { answer = resolve })
+  await page.route('**/api/projects', async (route) => {
+    await held
+    await route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await expect(page.locator('main')).toBeAttached()
+  const add = page.getByRole('button', { name: 'Add a project to get started' })
+  await expect(add).toHaveCount(0)
+  answer()
+  await expect(add).toBeVisible()
+})
+
 // --- Project Tab Context Menu ---
 
 test.describe('Project tab context menu', () => {
