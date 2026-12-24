@@ -1,14 +1,5 @@
-/** What a failing `yaco … --json` spawn surfaces to a route.
- *
- *  Every remaining subprocess call goes through `runYacoJson`, which is
- *  written to translate the CLI's `{ok:false,error:{code,message}}` stderr line
- *  into `yaco <what> failed [CODE]: message`. That translation had never run:
- *  the structured `throw` sat inside the same `try` whose `catch` exists to
- *  absorb a stderr tail that is not JSON, so it caught the throw as well and
- *  every caller received the opaque `exit <code>: <stderr>` instead.
- *
- *  Nothing covered it, which is how it survived. These tests are the cover:
- *  one for the envelope, one for the tail that genuinely is not one. */
+/** What a failing `yaco … --json` spawn surfaces to a route: the envelope of the CLI, or a
+ *  tail that is not one. */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { EventEmitter } from 'node:events'
@@ -44,7 +35,6 @@ vi.mock('../constants', () => ({
   YACO_AGENT_COMMAND_TIMEOUT_MS: 5_000,
   YACO_AGENT_SEND_IMAGE_TIMEOUT_MS: 21_000,
   YACO_AGENT_SEND_TIMEOUT_MS: 30_000,
-  YACO_AGENT_START_TIMEOUT_MS: 15_000,
   YACO_AGENT_STATUS_TIMEOUT_MS: 10_000,
   AGENT_SESSIONS_DIR: '/tmp/yaco-failure-envelope-sessions',
   YACO_PATH: 'yaco',

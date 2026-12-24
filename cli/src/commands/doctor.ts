@@ -26,16 +26,13 @@ import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_p
 import {
   existsSync,
   lstatSync,
-  readFileSync,
-  readlinkSync,
   realpathSync,
   statSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
 import { listSkillNames, PACKAGE_ROOT, PACKAGED_SKILLS_DIR, packagedAssetPath, packageVersion } from "../package-root.ts";
-import { which } from "../lib/core/which.ts";
+import { isExecutable, which } from "../lib/core/which.ts";
 import { ok, type Result } from "../lib/core/result.ts";
 import { CliError, ErrCode } from "../lib/core/errors.ts";
 import { emit } from "../lib/core/json.ts";
@@ -48,6 +45,7 @@ import {
 } from "../lib/core/paths/index.ts";
 import { loadTaskStore, validateGraph } from "../lib/core/task/index.ts";
 import { listProviders } from "../lib/core/agent/providers/index.ts";
+import { userHome } from "../lib/core/agent/providers/provider-home.ts";
 
 const HELP = `yaco doctor — run YACO health checks
 
@@ -95,11 +93,6 @@ export const REQUIRED_CHECKS = [
   "task-graph",
 ] as const;
 
-function userHome(): string {
-  const env = process.env["HOME"];
-  return env && env.length > 0 ? env : homedir();
-}
-
 function pass(name: string, detail: string): CheckResult {
   return { name, status: "pass", detail };
 }
@@ -108,17 +101,6 @@ function fail(name: string, detail: string): CheckResult {
 }
 function skip(name: string, detail: string): CheckResult {
   return { name, status: "skip", detail };
-}
-
-function isExecutable(path: string): boolean {
-  try {
-    const st = statSync(path);
-    if (!st.isFile()) return false;
-    // mode bit 0o111 — executable for at least one of {user, group, other}.
-    return (st.mode & 0o111) !== 0;
-  } catch {
-    return false;
-  }
 }
 
 /** `binary` (stable check name): the `yaco` that a user and the skills run. The
@@ -277,8 +259,7 @@ function checkAgentWrapper(): CheckResult {
   return pass("agent-wrapper", path);
 }
 
-/** How long an executable gets to answer its version flag. Same bound as
- *  `which()`'s own spawn: a binary that cannot print its version in three
+/** How long an executable gets to answer its version flag: a binary that cannot print its version in three
  *  seconds is not one doctor should wait on, and a hung one must not hang the
  *  whole run. */
 const PROBE_TIMEOUT_MS = 3000;
@@ -342,8 +323,7 @@ function firstLine(out: string | null): string {
 }
 
 /** Run `path <flag>` and report what happened. Bounded, and `env` is passed
- *  explicitly for the same reason `which()` does it — the tests build a machine
- *  by mutating `process.env.PATH`.
+ *  explicitly: the tests build a machine by mutating `process.env.PATH`.
  *
  *  This probe deliberately lives in `doctor` and not in `which()`: that module
  *  is the one `$PATH` lookup shared with `agent status` (a status-bar render)
@@ -487,9 +467,7 @@ function unreadableReason(path: string): string | null {
 async function checkTaskGraph(repoRoot: string): Promise<CheckResult> {
   // Validate in-process: callers thread the resolved repoRoot in (install
   // passes --repo through; the doctor handler resolves the flag/env/cwd
-  // precedence chain before calling). Spawning `yaco task validate --json`
-  // would force a child bun process and re-pay startup cost; the validate
-  // primitives are already pure and re-usable.
+  // precedence chain before calling).
   try {
     // The skip below claims "this repo has no task graph yet" — a claim that
     // presupposes a repo. A --repo that is not there is bad input, so it

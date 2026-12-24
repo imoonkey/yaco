@@ -5,9 +5,6 @@
  *  files (`keep-reasons.ts`). `--force` switches to `git worktree remove
  *  --force` and `git branch -D`. Tolerant of partially-cleaned state
  *  (missing dir, missing branch) — each step is independent.
- *
- *  Ports the parity-checked behavior of
- *  agent-config/global/skills/orchestrate/scripts/worktree-cleanup.sh.
  */
 
 import { existsSync, realpathSync } from "node:fs";

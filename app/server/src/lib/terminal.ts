@@ -47,11 +47,6 @@ interface ShellSession {
 
 type TmuxSessionState = 'live' | 'missing' | 'unknown'
 
-export interface AttachedSession {
-  persistent: boolean
-  proc: IPty
-}
-
 let onSessionChange: (() => void) | null = null
 
 /** Register a callback invoked on shell session start, close, or process exit */
@@ -71,10 +66,6 @@ function shellStatePath(name: string): string {
 function tmuxPaneTarget(name: string): string {
   validateSessionName(name)
   return `=${name}:`
-}
-
-function ensureShellSessionsDir(): void {
-  mkdirSync(getShellSessionsDir(), { recursive: true })
 }
 
 function shellQuote(value: string): string {
@@ -126,7 +117,6 @@ function readShellStates(): ShellSession[] {
   if (!existsSync(dir)) return []
 
   const states: ShellSession[] = []
-  const seen = new Set<string>()
   for (const file of readdirSync(dir)) {
     if (!file.endsWith('.json')) continue
     const path = join(dir, file)
@@ -140,7 +130,7 @@ function readShellStates(): ShellSession[] {
       continue
     }
     const state = parseShellState(raw)
-    if (!state || file !== `${state.name}.json` || seen.has(state.name)) {
+    if (!state || file !== `${state.name}.json`) {
       try {
         unlinkSync(path)
       } catch (e) {
@@ -150,14 +140,13 @@ function readShellStates(): ShellSession[] {
       }
       continue
     }
-    seen.add(state.name)
     states.push(state)
   }
   return states
 }
 
 function writeShellState(state: ShellSession): void {
-  ensureShellSessionsDir()
+  mkdirSync(getShellSessionsDir(), { recursive: true })
   const path = shellStatePath(state.name)
   const tmpPath = `${path}.${process.pid}.tmp`
   writeFileSync(tmpPath, JSON.stringify(state, null, 2), 'utf-8')
@@ -254,7 +243,10 @@ async function cgroupEscapeNeeded(): Promise<boolean> {
  *  the running server into its cgroup whatever scope their client ran in. */
 async function newTmuxSession(args: string[], env: NodeJS.ProcessEnv): Promise<void> {
   const serverRunning = (await tmux(['list-sessions'], env)).status === 0
-  if (serverRunning || !(await cgroupEscapeNeeded())) return runTmux(args, env)
+  if (serverRunning || !(await cgroupEscapeNeeded())) {
+    await runTmux(args, env)
+    return
+  }
 
   const [escapeCmd, ...escapeArgs] = cgroupEscapeArgv()
   const result = await run(escapeCmd, [...escapeArgs, 'tmux', ...args], env)
@@ -264,12 +256,14 @@ async function newTmuxSession(args: string[], env: NodeJS.ProcessEnv): Promise<v
   }
 }
 
-async function runTmux(args: string[], env: NodeJS.ProcessEnv = process.env, input?: string): Promise<void> {
+/** The stdout of a tmux command that must succeed. */
+async function runTmux(args: string[], env: NodeJS.ProcessEnv = process.env, input?: string): Promise<string> {
   const result = await tmux(args, env, input)
   if (result.error) throw result.error
   if (result.status !== 0) {
     throw new Error(`tmux ${args[0]} failed: ${result.stderr.trim() || `exit ${result.status}`}`)
   }
+  return result.stdout
 }
 
 export async function pasteTextToSession(sessionName: string, text: string): Promise<void> {
@@ -304,25 +298,14 @@ export async function pasteTextToSession(sessionName: string, text: string): Pro
 
 /** The visible screen of a session's pane, with its colour and style escapes. */
 export async function captureSessionScreen(sessionName: string): Promise<string> {
-  const result = await tmux(['capture-pane', '-p', '-e', '-t', tmuxPaneTarget(sessionName)])
-  if (result.error) throw result.error
-  if (result.status !== 0) {
-    throw new Error(`tmux capture-pane failed: ${result.stderr.trim() || `exit ${result.status}`}`)
-  }
-  return result.stdout
+  return runTmux(['capture-pane', '-p', '-e', '-t', tmuxPaneTarget(sessionName)])
 }
 
 /** Plain text of a session's pane: the last `lines` lines of scrollback plus the
  *  visible screen, soft-wrapped lines joined back together (`-J`) so copied text
  *  reads as the program wrote it, trailing blank lines dropped. */
 export async function captureSessionText(sessionName: string, lines: number): Promise<string> {
-  validateSessionName(sessionName)
-  const result = await tmux(['capture-pane', '-p', '-J', '-S', `-${lines}`, '-t', tmuxPaneTarget(sessionName)])
-  if (result.error) throw result.error
-  if (result.status !== 0) {
-    throw new Error(`tmux capture-pane failed: ${result.stderr.trim() || `exit ${result.status}`}`)
-  }
-  return result.stdout.trimEnd()
+  return (await runTmux(['capture-pane', '-p', '-J', '-S', `-${lines}`, '-t', tmuxPaneTarget(sessionName)])).trimEnd()
 }
 
 /** Apply the shell-session options in ONE tmux invocation. A tmux call costs ~30ms
@@ -371,10 +354,6 @@ export async function listShellSessions(): Promise<ShellSessionSummary[]> {
   }))
 }
 
-export async function getShellSessionCount(): Promise<number> {
-  return (await listShellSessions()).length
-}
-
 export async function startShellSession(cwd: string, project: string, requestedName?: string): Promise<string> {
   const name = requestedName?.trim() || await nextShellSessionName()
   validateSessionName(name)
@@ -386,9 +365,8 @@ export async function startShellSession(cwd: string, project: string, requestedN
     removeShellState(name)
   }
 
-  if (tmuxState === 'live' || tmuxState === 'unknown') {
-    throw new Error(`Session already exists: ${name}`)
-  }
+  if (tmuxState === 'live') throw new Error(`Session already exists: ${name}`)
+  if (tmuxState === 'unknown') throw new Error('tmux does not answer. `yaco doctor` reports if it is installed')
 
   const shell = process.env.SHELL ?? 'bash'
   // Strip npm_config_*, npm_lifecycle_*, npm_package_* from the session env.
@@ -457,7 +435,7 @@ export async function reconcileShellSessionExit(name: string): Promise<boolean> 
 }
 
 /** Spawn a PTY attached to a tmux session. */
-export async function attachSession(sessionName: string, cols: number, rows: number): Promise<AttachedSession> {
+export async function attachSession(sessionName: string, cols: number, rows: number): Promise<IPty> {
   validateSessionName(sessionName)
   assertCanSpawn()
   await pushClipboardEnvToTmux()
@@ -503,22 +481,13 @@ export async function attachSession(sessionName: string, cols: number, rows: num
     console.warn(`[terminal] failed to resize window / restore sizing policy for ${sessionName}:`, e)
   })
 
-  return {
-    persistent: false,
-    proc,
-  }
+  return proc
 }
 
-export function releaseSession(sessionName: string, attached: AttachedSession): void {
-  validateSessionName(sessionName)
-
-  if (attached.persistent) {
-    return
-  }
-
+export function releaseSession(proc: IPty): void {
   // SIGHUP before destroy — faster child termination. node-pty's destroy()
   // queues SIGHUP behind its socket-close event, which on macOS occasionally
   // lags. Sending it directly shortens the window.
-  try { attached.proc.kill('SIGHUP') } catch { /* already dead */ }
-  ;(attached.proc as IPty & { destroy(): void }).destroy() // node-pty has it, its types do not.
+  try { proc.kill('SIGHUP') } catch { /* already dead */ }
+  ;(proc as IPty & { destroy(): void }).destroy() // node-pty has it, its types do not.
 }

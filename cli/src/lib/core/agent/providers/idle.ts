@@ -1,27 +1,15 @@
 /** Provider-agnostic idle/busy detection over rendered tmux pane text.
  *
- *  Idle patterns are aggregated from every registered provider; busy patterns
+ *  Idle patterns come from every registered provider; busy patterns
  *  are structural (no verb lists, no spinner glyphs) and shared across
  *  providers. */
 
 import { listProviders } from "./index.ts";
 
-/** Every idle prompt pattern across all providers, deduped by source. */
-export const ALL_IDLE_PATTERNS: readonly RegExp[] = (() => {
-  const seen = new Set<string>();
-  return listProviders()
-    .flatMap((p) => p.detection.idlePatterns)
-    .filter((pat) => {
-      if (seen.has(pat.source)) return false;
-      seen.add(pat.source);
-      return true;
-    });
-})();
-
 /** Patterns that indicate the agent is actively processing. Purely structural:
  *  no word lists (verbs rotate) and no specific spinner chars (they vary across
  *  versions/models). */
-export const BUSY_PATTERNS: readonly RegExp[] = [
+const BUSY_PATTERNS: readonly RegExp[] = [
   /esc to interrupt/i,
   /\(\d+[smh][^)]*·/, // Timer with "·" separator: "(5s ·", "(57m 19s · ↓ ..."
 ];
@@ -49,5 +37,5 @@ export function isIdle(output: string): boolean {
   // history once the prompt comes back; it stays detectable in the broader
   // 40-line window for many seconds, which would otherwise mask idle.
   if (showsBusy(output)) return false;
-  return ALL_IDLE_PATTERNS.some((pat) => pat.test(lastLines));
+  return listProviders().some((p) => p.detection.idlePatterns.some((pat) => pat.test(lastLines)));
 }

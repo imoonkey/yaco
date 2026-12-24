@@ -6,9 +6,9 @@ import type { OpenPrompts } from "../../lib/core/agent/prompts.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 import { turnStateFromTranscript, type TranscriptTurnState } from "../../lib/core/agent/providers/output.ts";
 import { getProvider, hasProvider, listProviders } from "../../lib/core/agent/providers/index.ts";
-import { isResolvedSessionId, recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
+import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
 import { readState, updateState, isStale, deleteSession, cleanupOrphans, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
-import { validateName, setStatus, PENDING_SESSION_ID, type SessionState, type RuntimeSessionState } from "../../lib/core/agent/model.ts";
+import { isResolvedSessionId, validateName, setStatus, PENDING_SESSION_ID, type SessionState, type RuntimeSessionState } from "../../lib/core/agent/model.ts";
 import { resolveProjectForPath, toSessionRow, type AgentSessionRow, type ProjectRef } from "../../lib/core/agent/index.ts";
 import { readProjects } from "../../lib/core/paths/index.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
@@ -16,11 +16,7 @@ import { which } from "../../lib/core/which.ts";
 import { basename } from "node:path";
 import { statSync } from "node:fs";
 
-export type { RuntimeSessionState } from "../../lib/core/agent/model.ts";
-
 const SECOND_LOOK_MS = 300;
-
-type SessionStatusValue = "idle" | "processing" | "starting" | "stopped" | "not found" | "blocked";
 
 /** Outcome of a pure metadata backfill: the (in-place mutated) state plus a
  *  flag telling the mutating caller whether a field changed and is worth
@@ -71,7 +67,7 @@ function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxP
     changed = true;
   }
 
-  if (state.sessionId && state.sessionId !== PENDING_SESSION_ID) {
+  if (isResolvedSessionId(state.sessionId)) {
     return { state, changed };
   }
 
@@ -326,17 +322,10 @@ export async function reconcileSession(handle: string, probe: TmuxProbe = liveTm
   return detail.state;
 }
 
-interface StatusOptions {
-  json?: boolean;
-  /** When true, persist a stale-status correction / metadata backfill and GC a
-   *  confirmed-dead tombstone. Default false: `status` is a pure read. */
-  reconcile?: boolean;
-}
-
 /** Render the resolved runtime state as a labeled detail block for text mode.
  *  Text-only enrichment: `project` is derived from `sessionPath` + the registry
  *  here, for display, and never enters the `--json` runtime-state record. */
-function renderStatusText(resolved: RuntimeSessionState): string {
+export function renderStatus(resolved: RuntimeSessionState): string {
   const project = resolveProjectForPath(resolved.sessionPath, readProjects());
   const rows: [string, string | number | undefined][] = [
     ["handle", resolved.handle],
@@ -358,26 +347,17 @@ function renderStatusText(resolved: RuntimeSessionState): string {
 
 /** Inspect a single session by handle. Single source for `yaco agent status
  *  <name>`. The collection view lives in `list()`. PURE read by default —
- *  `--reconcile` opts into the mutating resolver (persist corrections + GC).
- *
- *  `--json` returns the resolved runtime session state verbatim (pinned by
- *  test); text mode renders a labeled detail block. */
-export async function status(name: string, jsonOrOptions?: boolean | StatusOptions): Promise<string> {
-  const opts: StatusOptions = typeof jsonOrOptions === "boolean"
-    ? { json: jsonOrOptions }
-    : (jsonOrOptions ?? {});
-
+ *  `--reconcile` opts into the mutating resolver (persist corrections + GC). */
+export async function status(name: string, { reconcile = false } = {}): Promise<RuntimeSessionState> {
   validateName(name);
-  const resolved = opts.reconcile ? await reconcileSession(name) : await resolveSession(name);
+  const resolved = reconcile ? await reconcileSession(name) : await resolveSession(name);
   if (!resolved) {
     throw new CliError(ErrCode.NOT_FOUND, `no agent session: ${name}`);
   }
-  if (opts.json) return JSON.stringify(resolved);
-  return renderStatusText(resolved);
+  return resolved;
 }
 
 interface ListOptions {
-  json?: boolean;
   all?: boolean;
   path?: string;
   /** When true, perform the mutating pass: GC confirmed-dead tombstones, persist
@@ -404,7 +384,7 @@ function deriveProject(sessionPath: string, projects: ProjectRef[]): ProjectRef 
  *  `--reconcile` is the single mutation point: it GCs confirmed-dead tombstones,
  *  cleans orphan breadcrumbs, and persists stale-status / backfill corrections
  *  via `reconcileSession`. The app server's 60s loop is the intended caller. */
-export async function list(options: ListOptions = {}): Promise<string> {
+export async function list(options: ListOptions = {}): Promise<AgentSessionRow[]> {
   const filterPath = options.path ?? (options.all ? undefined : process.cwd());
   const sessions = filterPath
     ? listByPath(filterPath)
@@ -444,8 +424,10 @@ export async function list(options: ListOptions = {}): Promise<string> {
     if (row) rows.push(row);
   }
 
-  if (options.json) return JSON.stringify(rows);
+  return rows;
+}
 
+export function renderList(rows: AgentSessionRow[]): string {
   if (rows.length === 0) {
     // Health check mode
     const lines: string[] = ["No active sessions.", "", "Health:"];

@@ -4,9 +4,6 @@
  *  directory exists but is stale (not in `git worktree list`), fail closed.
  *  If only the branch already exists (partial cleanup), attach
  *  the new worktree to it. Otherwise spawn `git worktree add -b ...`.
- *
- *  Ports the parity-checked behavior of
- *  agent-config/global/skills/orchestrate/scripts/worktree-create.sh.
  */
 
 import { spawnSync } from "node:child_process";

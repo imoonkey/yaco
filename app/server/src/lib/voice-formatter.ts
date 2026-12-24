@@ -1,22 +1,15 @@
 import OpenAI from 'openai'
+import { parseModelEnv, reasoningParams, stripThinking } from './groq-models'
 import {
   buildFormatterUserMessage,
   buildSpeakifyPrompt,
   buildSpeakifyUserMessage,
 } from './voice-prompts'
 
+/** Quality first. The spoken paraphrase must preserve the original language
+ *  (small/fast models translate 中文→English), so a capable instruction-follower
+ *  leads and the fast model is only the last fallback. */
 const DEFAULT_MODELS = [
-  'openai/gpt-oss-120b',
-  'qwen/qwen3.6-27b',
-  'openai/gpt-oss-20b',
-]
-
-/** Spoken-paraphrase model chain: quality-first. The paraphrase must preserve the
- *  original language (small/fast models translate 中文→English) and faithfully
- *  render the content, so a capable instruction-follower leads; the fast model is
- *  only a last-resort fallback. Latency matters less now the read-back is a
- *  paragraph, not one sentence. */
-const DEFAULT_SPEAK_MODELS = [
   'openai/gpt-oss-120b',
   'qwen/qwen3.6-27b',
   'openai/gpt-oss-20b',
@@ -24,17 +17,11 @@ const DEFAULT_SPEAK_MODELS = [
 
 const TIMEOUT_MS = 5000
 
-/** Spoken paraphrase preserves the message's information (not a summary), so it
+/** The spoken paraphrase preserves the message's information (not a summary), so it
  *  needs room — a faithful rendering of the full notice can be a short paragraph.
  *  Bounded by tokens (not truncated mid-thought) with the raw notice as the
  *  fallback when slow. */
-const SPEAK_MAX_TOKENS = 2048
-const SPEAK_TIMEOUT_MS = 5000
-
-/** Strip <think>...</think> blocks that some models (e.g. Qwen3) emit */
-function stripThinking(text: string): string {
-  return text.replace(/<think>[\s\S]*?<\/think>\s*/g, '')
-}
+const MAX_TOKENS = 2048
 
 function stripOuterFence(text: string): string {
   const match = text.match(/^```(?:[a-zA-Z0-9_-]+)?\s*\n([\s\S]*?)\n```$/)
@@ -90,26 +77,6 @@ function cleanFormatterOutput(text: string): string {
   return stripSurroundingQuotes(withoutBoilerplate).trim()
 }
 
-function applyModelReasoningParams(model: string, params: Record<string, unknown>): void {
-  if (model.includes('qwen')) {
-    params.reasoning_effort = 'none'
-    params.reasoning_format = 'hidden'
-    return
-  }
-
-  if (model.includes('gpt-oss')) {
-    params.reasoning_effort = 'low'
-    params.reasoning_format = 'hidden'
-  }
-}
-
-/** Split a comma-separated model env var into a clean list, or null when unset/empty. */
-function parseModelEnv(value: string | undefined): string[] | null {
-  if (!value) return null
-  const models = value.split(',').map((m) => m.trim()).filter(Boolean)
-  return models.length > 0 ? models : null
-}
-
 /**
  * Parse formatter model list from env vars.
  * Priority: VOICE_FORMATTER_MODELS (comma-separated) > GROQ_FORMATTER_MODEL (single) > defaults.
@@ -123,7 +90,7 @@ export function resolveFormatterModels(): string[] {
 
 /** Spoken-paraphrase model list. Priority: VOICE_SPEAK_MODELS > quality-first defaults. */
 export function resolveSpeakModels(): string[] {
-  return parseModelEnv(process.env.VOICE_SPEAK_MODELS) ?? DEFAULT_SPEAK_MODELS
+  return parseModelEnv(process.env.VOICE_SPEAK_MODELS) ?? DEFAULT_MODELS
 }
 
 export interface FormatResult {
@@ -147,26 +114,18 @@ function describeFormatError(err: unknown): string {
   return String(err)
 }
 
-/** Caller-owned generation budget. The formatter and the spoken rewrite want
- *  different output sizes and timeouts, so neither is baked into the shared loop. */
-export interface CompleteOptions {
-  maxTokens: number
-  timeoutMs: number
-  logLabel: string
-}
-
 /**
- * Try each model in order until one returns non-empty cleaned output. All share
+ * Try each model in order until one returns complete, non-empty cleaned output. All share
  * the same API key + base URL. Returns `{ text, model }` on the first success, or
- * `null` when every model fails or returns empty — the caller owns the fallback
+ * `null` when every model fails, returns empty or stops at the token limit — the caller owns the fallback
  * (the formatter falls back to the raw transcript, the rewrite to the raw notice),
  * so the raw value is never wrapped inside this loop.
  */
-export async function completeWithFallback(
+async function completeWithFallback(
   models: string[],
   systemPrompt: string,
   userMessage: string,
-  opts: CompleteOptions,
+  logLabel: string,
 ): Promise<{ text: string; model: string } | null> {
   const client = new OpenAI({
     apiKey: process.env.GROQ_API_KEY,
@@ -186,26 +145,30 @@ export async function completeWithFallback(
           { role: 'user', content: userMessage },
         ],
         temperature: 0.1,
-        max_tokens: opts.maxTokens,
+        max_tokens: MAX_TOKENS,
+        ...reasoningParams(model),
       }
-
-      applyModelReasoningParams(model, params)
 
       const completion = await client.chat.completions.create(
         params as unknown as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming,
-        { timeout: opts.timeoutMs },
+        { timeout: TIMEOUT_MS },
       )
 
-      const raw = completion.choices[0]?.message?.content
+      const choice = completion.choices[0]
+      if (choice?.finish_reason === 'length') {
+        console.warn(`[${logLabel}] model ${model} stopped at the token limit; trying next`)
+        continue
+      }
+      const raw = choice?.message?.content
       const cleaned = raw ? cleanFormatterOutput(raw) : ''
       if (cleaned) return { text: cleaned, model }
-      console.warn(`[${opts.logLabel}] model ${model} returned empty output; trying next`)
+      console.warn(`[${logLabel}] model ${model} returned empty output; trying next`)
     } catch (err) {
-      console.warn(`[${opts.logLabel}] model ${model} failed: ${describeFormatError(err)}; trying next`)
+      console.warn(`[${logLabel}] model ${model} failed: ${describeFormatError(err)}; trying next`)
     }
   }
 
-  console.warn(`[${opts.logLabel}] all ${models.length} model(s) failed`)
+  console.warn(`[${logLabel}] all ${models.length} model(s) failed`)
   return null
 }
 
@@ -218,11 +181,7 @@ export async function formatWithFallback(
   systemPrompt: string,
   text: string,
 ): Promise<FormatResult> {
-  const result = await completeWithFallback(models, systemPrompt, buildFormatterUserMessage(text), {
-    maxTokens: 2048,
-    timeoutMs: TIMEOUT_MS,
-    logLabel: 'voice-format',
-  })
+  const result = await completeWithFallback(models, systemPrompt, buildFormatterUserMessage(text), 'voice-format')
   if (result) return { text: result.text, model: result.model, status: 'formatted' }
   return {
     text,
@@ -243,7 +202,7 @@ export async function rewriteForSpeech(text: string): Promise<string> {
     resolveSpeakModels(),
     buildSpeakifyPrompt(),
     buildSpeakifyUserMessage(text),
-    { maxTokens: SPEAK_MAX_TOKENS, timeoutMs: SPEAK_TIMEOUT_MS, logLabel: 'voice-speak' },
+    'voice-speak',
   )
   return result?.text ?? text
 }

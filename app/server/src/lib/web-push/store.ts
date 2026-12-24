@@ -8,6 +8,7 @@
 import { createECDH } from 'node:crypto'
 import { chmod, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { generateVAPIDKeys, type VapidKeys } from 'web-push'
+import { withKeyedLock } from '../keyed-lock'
 import { decodeKey, parseSubscription, type PushSubscription } from './subscription'
 
 /** One user has a few devices; the cap only bounds the file and the fan-out. */
@@ -57,7 +58,6 @@ async function readState(file: string): Promise<PushState | null> {
 export class PushStore {
   private readonly file: string
   private state: PushState | null = null
-  private queue: Promise<unknown> = Promise.resolve()
 
   constructor(file: string) {
     this.file = file
@@ -65,7 +65,7 @@ export class PushStore {
 
   /** The key pair, made and saved on first use. */
   vapidKeys(): Promise<VapidKeys> {
-    return this.serialize(async () => {
+    return withKeyedLock(this.file, async () => {
       const state = await this.load()
       if (state) return state.vapid
       const vapid = generateVAPIDKeys()
@@ -75,12 +75,12 @@ export class PushStore {
   }
 
   subscriptions(): Promise<readonly PushSubscription[]> {
-    return this.serialize(async () => (await this.load())?.subscriptions ?? [])
+    return withKeyedLock(this.file, async () => (await this.load())?.subscriptions ?? [])
   }
 
   /** Add a device, or refresh the keys of a known one. */
   add(subscription: PushSubscription): Promise<void> {
-    return this.serialize(async () => {
+    return withKeyedLock(this.file, async () => {
       const state = await this.load()
       const others = (state?.subscriptions ?? []).filter((s) => s.endpoint !== subscription.endpoint)
       await this.save({
@@ -91,7 +91,7 @@ export class PushStore {
   }
 
   remove(endpoint: string): Promise<void> {
-    return this.serialize(async () => {
+    return withKeyedLock(this.file, async () => {
       const state = await this.load()
       if (!state?.subscriptions.some((s) => s.endpoint === endpoint)) return
       await this.save({ ...state, subscriptions: state.subscriptions.filter((s) => s.endpoint !== endpoint) })
@@ -110,11 +110,5 @@ export class PushStore {
     await writeFile(tmp, JSON.stringify(state, null, 2), { mode: 0o600, flag: 'wx', flush: true })
     await rename(tmp, this.file)
     this.state = state
-  }
-
-  private serialize<T>(run: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(run)
-    this.queue = result.catch(() => {})
-    return result
   }
 }

@@ -14,7 +14,7 @@
 
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdirSync, renameSync, rmSync, statSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import type { Readable } from "node:stream";
 import { CliError, ErrCode } from "../../errors.ts";
 import { usageCacheFile } from "../../paths/yaco-home.ts";
@@ -254,7 +254,11 @@ interface CodexProc {
 function spawnCodexAppServer(home: string = liveHome("codex")): CodexProc {
   // Default stdio is a pipe on all three streams, which is both what the
   // JSON-RPC exchange needs and what narrows the streams to non-null.
-  const child = spawn("codex", ["app-server", "--listen", "stdio://"], { env: { ...process.env, CODEX_HOME: home } });
+  // Its own process group: Ctrl-C must not stop it between the rotation of a token and its write.
+  const child = spawn("codex", ["app-server", "--listen", "stdio://"], {
+    env: { ...process.env, CODEX_HOME: home },
+    detached: true,
+  });
   let spawnFailure: NodeJS.ErrnoException | undefined;
   child.on("error", (error: NodeJS.ErrnoException) => { spawnFailure ??= error; });
   child.stdin.on("error", () => { /* observed so EPIPE cannot crash the command */ });
@@ -761,7 +765,9 @@ function throwIfHeld(provider: string, account: string | undefined, generation: 
   } catch {
     return;
   }
-  const left = hold?.credentialGeneration === generation && typeof hold.until === "number" ? hold.until - Date.now() : 0;
+  // A profile has one identity for its life, and a refresh of its token rewrites the file.
+  const sameLogin = account !== undefined || hold?.credentialGeneration === generation;
+  const left = sameLogin && typeof hold?.until === "number" ? hold.until - Date.now() : 0;
   // A longer time than a hold can have is from another clock.
   if (left > 0 && left <= RATE_LIMIT_HOLD_MAX_MS) throw new RateLimitError(hold!.until!);
 }
@@ -781,6 +787,7 @@ function refreshClaude(home: string): Promise<void> {
     const child = spawn("claude", ["auth", "status"], {
       env: { ...process.env, CLAUDE_CONFIG_DIR: home },
       stdio: "ignore",
+      detached: true, // As the Codex app-server above.
     });
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
@@ -820,10 +827,11 @@ function byWindowOrder(a: UsageWindow, b: UsageWindow): number {
 
 /** The numbers for one provider's live login, or for its saved `account`.
  *
- *  A saved account is probed under its profile lock (`withProfile`): the live
- *  path when it is the live login, otherwise a throwaway home holding a copy
- *  of its profile, refreshed first. Its cache is bound to the profile file's
- *  mtime — a profile only ever holds one identity, live or not. */
+ *  A saved account is read under its profile lock (`withProfile`): when it is
+ *  the live login, as that login (cache, rate limit, last numbers), otherwise in a
+ *  throwaway home holding a copy of its profile, refreshed first. Its cache is
+ *  bound to the profile file's mtime — a profile only ever holds one identity,
+ *  live or not. */
 async function quotaOf(
   provider: string,
   probeHome: (home: string, live: boolean) => Promise<Quota>,
@@ -839,7 +847,8 @@ async function quotaOf(
   if (!opts.fresh && generation !== undefined) {
     const hit = cachedUsage(provider, account, generation);
     if (hit) return { ...hit, ...(account !== undefined ? { account } : {}) };
-    throwIfHeld(provider, account, generation);
+    // A saved account can be the live login, which has its own limit: that is known under the lock.
+    if (account === undefined) throwIfHeld(provider, undefined, generation);
   }
   const probe: typeof probeHome = async (home, live) => {
     try {
@@ -859,11 +868,19 @@ async function quotaOf(
     return usage;
   }
   const { value, generation: written } = await withProfile(provider, account, async (home, live) => {
-    if (!live) await REFRESH[provider]?.(home);
-    return probe(home, live);
+    if (live) return readOne(provider, { fresh: opts.fresh });
+    // The last owner of the lock can have an answer already.
+    const current = opts.fresh ? undefined : credentialGeneration(profileFile(provider, account));
+    if (current !== undefined) {
+      const hit = cachedUsage(provider, account, current);
+      if (hit) return hit;
+      throwIfHeld(provider, account, current);
+    }
+    await REFRESH[provider]?.(home);
+    return { ...(await probe(home, live)), checkedAt: toIso(Date.now()) };
   });
-  const usage: ProviderUsage = { provider, account, ...value, checkedAt: toIso(Date.now()) };
-  writeCache(usage, account, written);
+  const usage: ProviderUsage = { provider, account, ...value };
+  if (!usage.error) writeCache(usage, account, written);
   return usage;
 }
 
@@ -886,7 +903,7 @@ async function readOne(provider: string, opts: { fresh: boolean; account?: strin
 async function readLiveUsage(provider: string, fresh: boolean): Promise<ProviderUsage> {
   const usage = await readOne(provider, { fresh });
   try {
-    autosaveAccount(provider);
+    await autosaveAccount(provider);
     return usage;
   } catch (thrown) {
     return { ...usage, saveError: failure(thrown) };

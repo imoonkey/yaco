@@ -15,7 +15,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { execSync } from "child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "fs";
-import { homedir, tmpdir } from "os";
+import { tmpdir } from "os";
 import { join } from "path";
 import { start } from "../../src/commands/agent/start.ts";
 import { send } from "../../src/commands/agent/send.ts";
@@ -24,8 +24,8 @@ import { capture } from "../../src/commands/agent/capture.ts";
 import { kill } from "../../src/commands/agent/kill.ts";
 import { readState, deleteState } from "../../src/lib/core/agent/session-state.ts";
 import { isTmuxAvailable } from "../../src/lib/core/agent/tmux.ts";
-import { isIdle } from "../../src/lib/core/agent/providers.ts";
-import { PENDING_SESSION_ID } from "../../src/lib/core/agent/session-id.ts";
+import { isIdle } from "../../src/lib/core/agent/providers/idle.ts";
+import { PENDING_SESSION_ID } from "../../src/lib/core/agent/model.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 
 // ---------------------------------------------------------------------------

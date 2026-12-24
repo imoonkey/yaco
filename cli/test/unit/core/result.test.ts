@@ -4,8 +4,6 @@ import {
   err,
   isOk,
   isErr,
-  unwrap,
-  map,
   type Result,
 } from "../../../src/lib/core/result.ts";
 
@@ -47,28 +45,5 @@ describe("isOk / isErr type guards", () => {
     if (isErr(r)) {
       expect(r.code).toBe("NOT_FOUND");
     }
-  });
-});
-
-describe("unwrap", () => {
-  it("returns value on ok", () => {
-    expect(unwrap(ok("hello"))).toBe("hello");
-  });
-
-  it("throws on err with code:message format", () => {
-    expect(() => unwrap(err("INVALID", "bad input"))).toThrow(
-      "INVALID: bad input",
-    );
-  });
-});
-
-describe("map", () => {
-  it("transforms ok values", () => {
-    expect(map(ok(2), (x) => x * 3)).toEqual({ ok: true, value: 6 });
-  });
-
-  it("passes err through unchanged", () => {
-    const e = err("IO", "disk full");
-    expect(map<number, number>(e, (x) => x + 1)).toBe(e);
   });
 });

@@ -63,6 +63,5 @@ export {
   defaultTaskFileFor,
   defaultTaskFileForId,
   resolveTasksPathForSessionPath,
-  formatJson,
   type TaskStore,
 } from "./store.ts";

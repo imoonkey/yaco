@@ -5,7 +5,7 @@ import { rmSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { isDue, readSchedules, schedulerTickFile } from 'yaco-cli/core/schedule'
-import { runYacoJson } from './agent'
+import { runYacoJson } from './yaco-cli'
 import { emitRefresh } from './notify'
 
 const MINUTE_MS = 60_000
@@ -26,20 +26,27 @@ async function touchTickFile(): Promise<void> {
 async function runDue(now: Date): Promise<void> {
   if (!(await readSchedules()).some((schedule) => isDue(schedule, now))) return
   try {
-    await runYacoJson(['schedule', 'run', '--due', now.toISOString(), '--json'], RUN_DUE_TIMEOUT_MS, 'schedule run')
+    await runYacoJson(['schedule', 'run', '--due', now.toISOString(), '--json'], RUN_DUE_TIMEOUT_MS)
   } finally {
     emitRefresh('sessions')
   }
 }
 
+/** Node keeps the time zone that it read first. This write makes it read the zone of the
+ *  computer again, as each new `yaco` process does. */
+function refreshTimeZone(): void {
+  if (process.env.TZ === undefined) delete process.env.TZ
+}
+
+/** The first tick is at the start: a restart does not lose the runs of its minute. A run
+ *  claims its minute, so a second tick in one minute starts nothing. */
 export function startScheduler(): void {
   const now = Date.now()
-  timer = setTimeout(() => {
-    startScheduler()
-    runDue(new Date()).catch((err) => console.error('[scheduler]', err))
-  }, MINUTE_MS - ((now - TICK_OFFSET_MS) % MINUTE_MS))
+  timer = setTimeout(startScheduler, MINUTE_MS - ((now - TICK_OFFSET_MS) % MINUTE_MS))
   timer.unref()
   touchTickFile().catch((err) => console.error('[scheduler]', err))
+  refreshTimeZone()
+  runDue(new Date(now)).catch((err) => console.error('[scheduler]', err))
 }
 
 export function stopScheduler(): void {

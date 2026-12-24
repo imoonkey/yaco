@@ -4,11 +4,7 @@
  *    1. process.env.YACO_HOME (honored verbatim when non-empty)
  *    2. ~/.yaco
  *
- *  YACO consolidates the runtime roots that used to live at ~/.workflow and
- *  ~/.multmux. Vendor roots (~/.claude, ~/.codex) stay out of scope.
- *
- *  Bun/Node neutral: uses only node:os and node:path so the same TypeScript
- *  source can be consumed from cli (Bun) and app/server (Node via tsx/vitest).
+ *  Vendor roots (~/.claude, ~/.codex) stay out of scope.
  */
 
 import { homedir } from "node:os";
@@ -25,7 +21,7 @@ export function projectsFile(): string {
   return join(getYacoHome(), "projects.json");
 }
 
-/** ${YACO_HOME}/sessions — multmux agent session-state directory. */
+/** ${YACO_HOME}/sessions — agent session-state directory. */
 export function sessionsDir(): string {
   return join(getYacoHome(), "sessions");
 }

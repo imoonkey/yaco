@@ -10,16 +10,9 @@
  *  has no business in that closure. */
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { isResolvedSessionId, originPathForSessionId, type OriginRecord } from "./origin-read.ts";
+import { isSpawnedBy, originPathForSessionId, type OriginRecord } from "./origin-read.ts";
 import { originsDir } from "../paths/yaco-home.ts";
-import type { SessionState } from "./model.ts";
-
-export { isResolvedSessionId, originPathForSessionId };
-export type { OriginRecord };
-
-function isSpawnedBy(value: unknown): value is OriginRecord["spawnedBy"] {
-  return value === "user:web" || value === "user:terminal" || value === "agent";
-}
+import { isResolvedSessionId, type SessionState } from "./model.ts";
 
 export function recordOriginIfResolved(state: SessionState): void {
   if (state.resumedFrom) return;

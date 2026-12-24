@@ -223,6 +223,11 @@ worklet failure is reported to that side channel without invalidating the
 fallback Blob. Codex supplies the sink; Groq omits it and creates no
 `AudioContext` or worklet.
 
+When a recording ends without `stop()` (the microphone went away, a recorder
+error), the module stops the tracks and calls `onEnded` once. `stop()` then still
+gives the audio up to that time. The hook ends the take as at Stop, so the audio is
+transcribed.
+
 `codexVoiceStream.ts` owns only browser socket state for one take. It queues at
 most 4 MiB / 1024 frames before server `ready`, sends binary PCM in order, and
 accepts only strict `ready`, `final`, or `failed` messages. The browser never
@@ -240,12 +245,12 @@ user ends manually, transcribed once, then **appended** to the compose draft
 change). Multiple takes append in sequence; the tray also opens empty for
 type/paste with no recording at all.
 
-- **Capability** — on mount: `checkBrowserCapability()` (secure context + `getUserMedia` + `MediaRecorder`), then fail-closed parsing of `GET /api/voice/status` for the two provider capabilities, formatter capability, and `maxUploadBytes`. At least one STT provider must be available to gate `record()` (not `open()` — type/paste works without a mic).
+- **Capability** — on mount: `checkBrowserCapability()` (secure context + `getUserMedia` + `MediaRecorder`), then fail-closed parsing of `GET /api/voice/status` for the two provider capabilities, formatter capability, and `maxUploadBytes`. At least one STT provider must be available to gate `record()` (not `open()` — type/paste works without a mic). While the server cannot do voice, the hook asks again each 30 s and when the page is shown.
 - **Preferences** — `yaco.voiceProvider` stores `codex|groq`; `yaco.voiceAutoFormat` stores the independent formatter choice, which is off by default. Chat has no control for it and uses the same choice. Codex is the first-choice default when available. If a persisted provider is unavailable before recording, the hook reconciles to the first available provider; a temporary formatter outage disables formatting for the current mount without erasing the persisted preference.
 - **`open(ctx)`** — opens the tray idle (`composing`) for type/paste.
-- **`record(ctx?)`** — computes `runId` and freezes the selected provider up front. Codex creates a take-scoped stream and passes its PCM sink into `startCaptureSession`; Groq passes no sink. The session resolves to `PERMISSION_GRANTED` **only if** the live phase is still `requesting_permission` with the same `runId` and the hook is mounted — otherwise both orphaned resources are released. Rejection → `PERMISSION_DENIED`. From `composing`/`error` it reuses the frozen target and appends.
+- **`record(ctx?)`** — computes `runId` and freezes the selected provider up front. Codex creates a take-scoped stream and passes its PCM sink into `startCaptureSession`; Groq passes no sink. The session resolves to `PERMISSION_GRANTED` **only if** the live phase is still `requesting_permission` with the same `runId` and the hook is mounted — otherwise both orphaned resources are released. Rejection → `PERMISSION_DENIED`, with the cause (no permission, no microphone, microphone not available). From `composing`/`error` it reuses the frozen target and appends.
 - **`stop()` → take pipeline** — dispatches `STOP` (→ `transcribing`), drains PCM while finalizing the complete Blob, then releases capture resources. An empty/oversized blob → `NO_SPEECH` / `FAIL`; otherwise it is cached in `audioRef`. Codex first awaits the stream final: non-empty raw text skips HTTP batch, while unavailable/failed/timed-out/empty streaming calls `POST /transcribe` exactly once with the same Blob and frozen `provider=codex`. Groq calls batch directly. Only the accepted raw text can call `/format`, at most once, when the take-frozen Auto format choice is enabled. Formatter failure preserves raw text.
-- **`retry()`** — re-runs `processTake` from the cached `audioRef` Blob (no re-record and no attempt to reconstruct a finished stream) with the provider the user currently selects in the error state. Automatic fallback never changes provider: streaming→batch stays within Codex, while switching to Groq remains explicit. Provider/formatter controls are locked during permission, recording, and transcription, then re-enabled on error. Without a cached Blob (no microphone, a recorder error, an oversized take) it records again, and the tray keeps its draft.
+- **`retry()`** — re-runs `processTake` from the cached `audioRef` Blob (no re-record and no attempt to reconstruct a finished stream) with the provider the user currently selects in the error state. Automatic fallback never changes provider: streaming→batch stays within Codex, while switching to Groq remains explicit. Provider/formatter controls are locked during permission, recording, and transcription, then re-enabled on error. Without a cached Blob (no microphone, an oversized take) it records again, and the tray keeps its draft.
 
 ### Chat takes
 
@@ -259,7 +264,7 @@ A take with the surface `chat` has no tray. It ends in `idle` in every case, so 
 
 ### Timeouts
 
-- **`retry-after` honoring** — on a 429, `postTranscribe` reads the upstream `retry-after` header (`parseRetryAfterMs` handles seconds or HTTP-date), waits, and retries **once**; a second 429 / any non-OK → transient failure (`{ ok: false }`).
+- **`retry-after` honoring** — on a 429, `postTranscribe` reads the upstream `retry-after` header (`parseRetryAfterMs` handles seconds or HTTP-date), waits, and retries **once**. A wait of more than 10 s is not done. A second 429, a long wait or any non-OK answer is a failure with the `error` text of the server (`{ ok: false, message }`).
 - **Timeouts** (`fetchWithTimeout`) — `/transcribe` aborts after 60 s, `/format` after 30 s, via `AbortController`.
 - **Streaming bounds** — browser startup is 10 s from record start and final wait is 8 s after `finish`; the server/package enforce their own startup, idle, finish, and 4 MiB bounds. A bound firing selects the same-provider batch path rather than surfacing an intermediate tray error.
 
@@ -267,7 +272,7 @@ A take with the surface `chat` has no tray. It ends in `idle` in every case, so 
 
 Each take has an `AbortController`. `discard()` aborts it, which stops the microphone tracks also while the capture still starts up. A take that was canceled in the wait after a 429 does not send its audio again.
 
-An unmount effect flips `mountedRef`, closes the active stream, and `release()`s the capture session; the `runId` + live-phase guards drop every stale-run resolution.
+An unmount effect flips `mountedRef`, closes the active stream, and `release()`s the capture session; the `runId` guards drop every stale-run resolution.
 
 Tested in `__tests__/{useVoice,codexVoiceStream,voiceCapture}` and
 `tests/e2e/voice-streaming.spec.ts`: stream success skips batch; all stream

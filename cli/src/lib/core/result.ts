@@ -32,13 +32,3 @@ export function isOk<T>(r: Result<T>): r is Ok<T> {
 export function isErr<T>(r: Result<T>): r is Err {
   return r.ok === false;
 }
-
-export function unwrap<T>(r: Result<T>): T {
-  if (r.ok) return r.value;
-  throw new Error(`${r.code}: ${r.message}`);
-}
-
-/** Map an Ok value through f; pass an Err through unchanged. */
-export function map<T, U>(r: Result<T>, f: (v: T) => U): Result<U> {
-  return r.ok ? ok(f(r.value)) : r;
-}

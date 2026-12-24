@@ -4,7 +4,7 @@
  *  provider fires hook event X". The CLI entry point (commands/agent/hook-event.ts)
  *  wires stdin / live tmux into this function — everything testable lives here.
  */
-import { isResolvedSessionId, recordOriginIfResolved } from "./origin.ts";
+import { recordOriginIfResolved } from "./origin.ts";
 import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
 import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
 import { followSession, updateState } from "./session-state.ts";
@@ -14,7 +14,7 @@ import { applyToolEvent } from "./live-store.ts";
 import { keyArgument } from "./tool-input.ts";
 import { readStates, resolveWhoamiMatch } from "./whoami.ts";
 import { sleepSync } from "../sleep.ts";
-import { clampNotice, endTurn, openTurn, PENDING_SESSION_ID, setStatus, type HookEvent, type SessionState } from "./model.ts";
+import { clampNotice, endTurn, isResolvedSessionId, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
 import {
   claudeOutput,
   codexOutput,
@@ -22,19 +22,17 @@ import {
   resolveCodexLogPath,
 } from "./providers/output.ts";
 
-export type { HookEvent } from "./model.ts";
-
 /** Re-check window for Stop/StopFailure debounce. The provider event loop
  *  can re-emit Stop for turn N concurrently with UserPromptSubmit for
  *  turn N+1; if Stop wins the race, it overwrites the newer processing
- *  state back to idle. We mirror the legacy shell hook: pause briefly,
+ *  state back to idle. We pause briefly,
  *  re-read the state file, and back off if it mutated during the pause
  *  (any mutation means a fresher event already won).
  *
  *  Kept short so synchronous Codex hooks return well inside the provider's
  *  default hook timeout; 120ms is large enough to absorb the inter-event
- *  jitter we observe in practice while keeping total hook cost (bun cold
- *  start + pause + write) under ~300ms. */
+ *  jitter we observe in practice while keeping the total hook cost
+ *  (start + pause + write) low. */
 export const STOP_DEBOUNCE_MS = 120;
 
 export interface HookInput extends BackgroundEvent {
@@ -189,7 +187,7 @@ export function applyHookEvent(
       if (turn) openTurn(next, turn);
       // Also a message during the turn: that answers what the agent asked.
       if (turn) next.turn = { id: next.turn!.id, startedAt: next.turn!.startedAt };
-      if ((!next.sessionId || next.sessionId === PENDING_SESSION_ID) && sessionId) {
+      if (!isResolvedSessionId(next.sessionId) && sessionId) {
         next.sessionId = sessionId;
       }
       return next;

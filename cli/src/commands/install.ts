@@ -32,7 +32,6 @@ import {
   symlinkSync,
   unlinkSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -49,6 +48,7 @@ import { readProjectsToChange, updateProjects } from "../lib/core/project/regist
 import { listSkillNames, PACKAGED_SKILLS_DIR } from "../package-root.ts";
 import { ensureAgentWrapperScript, readAgentWrapperScript } from "../lib/core/agent/lifecycle.ts";
 import { listProviders } from "../lib/core/agent/providers/index.ts";
+import { userHome } from "../lib/core/agent/providers/provider-home.ts";
 import { runAllChecks, type DoctorReport } from "./doctor.ts";
 
 const HELP = `yaco install — install or refresh YACO on this machine
@@ -136,11 +136,6 @@ function parseOpts(argv: string[]): InstallOptions {
     throw new CliError(ErrCode.USAGE, `unknown install flag: ${a}`);
   }
   return out;
-}
-
-function userHome(): string {
-  const env = process.env["HOME"];
-  return env && env.length > 0 ? env : homedir();
 }
 
 function resolveRepoRoot(opt?: string): string {

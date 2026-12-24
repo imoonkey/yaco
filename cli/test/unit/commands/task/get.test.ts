@@ -12,7 +12,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { runGet, runListState } from "../../../../src/commands/task/get.ts";
+import { runGet } from "../../../../src/commands/task/get.ts";
+import { runList } from "../../../../src/commands/task/list.ts";
 import { handleTask } from "../../../../src/commands/task/index.ts";
 import { CliError, ErrCode } from "../../../../src/lib/core/errors.ts";
 import { isOk } from "../../../../src/lib/core/result.ts";
@@ -144,7 +145,7 @@ describe("yaco task list --state", () => {
   });
 
   it("filters by state within the default active workset", async () => {
-    const r = await runListState({ json: true, repo, state: "running" });
+    const r = await runList({ json: true, repo, state: "running" });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       const v = r.value as { tasks: Record<string, unknown> };
@@ -154,7 +155,7 @@ describe("yaco task list --state", () => {
   });
 
   it("composes with --workset", async () => {
-    const r = await runListState({ json: true, repo, workset: "all", state: "running" });
+    const r = await runList({ json: true, repo, workset: "all", state: "running" });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       const v = r.value as { tasks: Record<string, unknown> };
@@ -163,7 +164,7 @@ describe("yaco task list --state", () => {
   });
 
   it("text mode renders the filtered table", async () => {
-    const r = await runListState({ json: false, repo, workset: "all", state: "done" });
+    const r = await runList({ json: false, repo, workset: "all", state: "done" });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       const { text } = r.value as { text: string };
@@ -173,7 +174,7 @@ describe("yaco task list --state", () => {
 
   it("text mode reports an empty filtered set", async () => {
     const tasksPath = resolve(repo, ".yaco", "plan", "tasks");
-    const r = await runListState({ json: false, repo, state: "cancelled" });
+    const r = await runList({ json: false, repo, state: "cancelled" });
     expect(isOk(r)).toBe(true);
     if (isOk(r)) {
       expect(r.value).toEqual({

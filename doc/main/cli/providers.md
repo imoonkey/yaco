@@ -20,9 +20,7 @@ stdout stream over persisted logs (see [output-follow](#provider-output--reply-s
 Each provider is a typed adapter (`TuiProvider`) under
 `src/lib/core/agent/providers/`. The registry (`providers/index.ts`:
 `getProvider`, `listProviders`, `listProviderIds`, `hasProvider`) is the single
-authority; the flat `providers.ts` is now a thin legacy shim that adapts the
-registry to the `Provider` shape a few not-yet-migrated call sites still import.
-New code imports from `providers/` directly.
+authority.
 
 A provider's **identity** — `{id, label, executable}` — lives one level up, in
 `src/lib/core/agent/provider-catalog.ts`, and the adapters spread it rather than
@@ -54,9 +52,9 @@ Adapter responsibilities, by capability:
 | Capability | Required? | Owns |
 |---|---|---|
 | `command` | yes | launch command (`build`), resume canonicalization (`normalizeResumeArgs`), name-flag policy (`normalizeStartArgs`/`postStartInputs`), live rename (`renameInputs`), trust/review prompts (`startupInterstitials` — each may carry a fail-closed `guard`+`blockReason`; see [lifecycle.md](lifecycle.md#startup-trust-gating-codex-hooks-review)) |
-| `detection` | yes | `idlePatterns` / `busyPatterns` for screen-scrape status fallback. The input box has its own rules: [Input Box](#input-box) |
-| `sessionId` | yes | pending sentinel, session-id env keys, start-resolution strategy, `resolve` from provider storage |
-| `hooks` | optional | hook events, install/merge, config path, install probe (drives `install` + `doctor`) |
+| `detection` | yes | `idlePatterns` for the screen-scrape status fallback. The input box has its own rules: [Input Box](#input-box) |
+| `sessionId` | yes | session-id env keys, start-resolution strategy, `resolve` from provider storage |
+| `hooks` | optional | install/merge, config path, install probe (drives `install` + `doctor`) |
 | `terminal` | optional | provider-runtime / headless-PTY terminal compatibility (see below) |
 | `history` | optional | History-tab rows; absent ⇒ provider omitted from history. A row's `summary` is the **first meaningful** user message — `<system-reminder>`, command stdout and its caveat dropped, slash commands restored to `/name args`, commands that only set up the session (`/rename`, `/clear`, `/compact`, `/model`, `/effort`, `/login`) and handle echoes skipped (`providers/prompt-label.ts`, shared with the live-session labels in [Session Summaries](#session-summaries)). Each row also carries `tokens` — the last turn's total token count (a cheap session-size signal read from the log tail: Claude sums `input + cache_creation + cache_read + output` of the last `message.usage` in the JSONL tail it already reads; Codex tail-reads the `rollout_path` for the last `last_token_usage.total_tokens`), `null` when no usage record is reachable. Rows come back newest-first with an ascending-`sessionId` tie break → See: [architecture.md#read-ordering](architecture.md#read-ordering), `src/lib/core/agent/providers/history.ts` |
 | `output` | optional | output cursor + line classification for reply streaming; absent ⇒ callers fall back to `capture` |
@@ -83,7 +81,6 @@ behavior that must work with **no browser attached**.
 
 | Field | Purpose | Example |
 |---|---|---|
-| `launchEnv` | env the provider needs at launch | Codex `COLORTERM=truecolor` |
 | `respondToColorQuery` | reply to detached-tmux OSC 10/11 color queries at startup | Codex `true` |
 
 This is **distinct from** the browser presentation policy in app/ui
@@ -116,7 +113,7 @@ Hook is the **primary** status signal; screen scraping is fallback only (trust d
 
 `PostToolUse` keeps state file mtime fresh during long turns, preventing the stale threshold (5min) from triggering capture fallback. Also corrects status if `Stop` fired prematurely. Codex `PostToolUse` currently only fires for Bash tool calls.
 
-**No-tool thinking gap.** A turn with no tool calls (pure reasoning / long text generation) fires no `PostToolUse`, so mtime can cross the stale threshold while the agent is still working. `reconcile()` then capture-screens and must not misread it as idle. `isIdle()` matches the rendered pane against the **union of every provider's `idlePatterns`** (`ALL_IDLE_PATTERNS`), so each pattern must be a strong provider-specific prompt glyph (`❯` / `›`) — a loose fallback like `>\s*$` leaks across providers and false-matches stray blockquote/diff/echo lines mid-thinking. Such fallbacks were removed; only the real prompt glyphs remain.
+**No-tool thinking gap.** A turn with no tool calls (pure reasoning / long text generation) fires no `PostToolUse`, so mtime can cross the stale threshold while the agent is still working. `reconcile()` then capture-screens and must not misread it as idle. `isIdle()` matches the rendered pane against the **union of every provider's `idlePatterns`**, so each pattern must be a strong provider-specific prompt glyph (`❯` / `›`) — a loose fallback like `>\s*$` leaks across providers and false-matches stray blockquote/diff/echo lines mid-thinking. Such fallbacks were removed; only the real prompt glyphs remain.
 
 `Notification`, `PreCompact`, and `PostCompact` use the matcher field as a content filter (notification type / compaction trigger) rather than a label, so they are registered with `matcher: "*"` (the same path as tool-scoped events). Lifecycle events are registered with **no** `matcher` at all — `SessionStart` filters on the start *source* (`startup|resume|clear|compact`), so a label there compiles to a regex matching no source and silently disables the hook, while an absent matcher means "match all". Ownership is carried by the hook *command*, not by a matcher; see [architecture.md](architecture.md#hook-installation).
 

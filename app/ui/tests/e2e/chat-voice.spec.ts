@@ -41,12 +41,12 @@ async function stubVoice(page: Page, { available = true, denied = false } = {}):
   await page.route('**/api/voice/transcribe', async (route) => {
     const text = stub.answers[stub.calls++]
     await stub.hold
-    await route.fulfill(text === null || text === undefined ? { status: 502, json: { error: 'synthetic' } } : { json: { text } })
+    await route.fulfill(text === null || text === undefined ? { status: 502, json: { error: 'Transcription failed. Try again.' } } : { json: { text } })
   })
   await page.addInitScript((deny) => {
     const w = window as unknown as { __YACO_FAKE_CAPTURE__?: () => Promise<unknown> }
     w.__YACO_FAKE_CAPTURE__ = () => deny
-      ? Promise.reject(new Error('denied'))
+      ? Promise.reject(new DOMException('denied', 'NotAllowedError'))
       : Promise.resolve({ stop: async () => new Blob(['audio'], { type: 'audio/webm' }), release: async () => {} })
   }, denied)
   return stub

@@ -33,6 +33,7 @@ type Expect<T extends true> = T
 export type _GitResourceIsExplicit = Expect<Equal<WorkspaceGitResource, {
   changes: GitChange[]
   stale: boolean
+  noRepo?: boolean
   stats?: { added: number; deleted: number }
   loading: boolean
   error: Error | null

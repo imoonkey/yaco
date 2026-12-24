@@ -18,7 +18,7 @@
 - Two schedules can have one name. A command for that name then changes nothing: `CONFLICT`, and the message has the ids.
 - A schedule that is not valid is `INVALID`. `run` answers `CONFLICT` while the last run works or when it started in this minute, and `IO` when the session does not start. The last run then has the error too.
 - All commands work while the app server is down, but only the server starts a schedule at its time. `isServerRunning` is false, and the text output says so. The answer comes from the age of `schedule-runs/.tick`, so it can be wrong for 2 minutes after a crash.
-- The CLI and the server each use the time zone of their own process. They differ only when `TZ` differs.
+- The CLI and the server each use the time zone of their own process. They differ only when `TZ` differs, or for a minute after a change of the zone.
 - `run --due <ISO time>` is for the timer of the server: it starts all schedules that are due at that time, one after the other.
 
 ## Shared code

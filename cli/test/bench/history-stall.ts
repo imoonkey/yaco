@@ -322,7 +322,7 @@ function uncappedRoute(projectPath: string): Route {
 }
 
 /** A replica of what `app/server` pays synchronously before *every* CLI spawn.
- *  `spawnOutput` (`app/server/src/lib/agent.ts`) passes `buildChildProcessEnv()`,
+ *  `spawnOutput` (`app/server/src/lib/yaco-cli.ts`) passes `buildChildProcessEnv()`,
  *  and on Linux the blocking part of that is `spawnSync("ssh-add", ["-l"])` plus
  *  the clipboard cookie scan (`lib/ssh-auth.ts`, `lib/clipboard-env.ts`).
  *

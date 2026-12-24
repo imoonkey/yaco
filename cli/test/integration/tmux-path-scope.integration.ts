@@ -167,9 +167,8 @@ describe("tmux global handles", () => {
       await waitFor(() => hasSession(h1) && hasSession(h2) && hasSession(h3));
 
       // List from parent should see h1 and h2 but not h3
-      const output = await withCwd(parentDir, () => list({ json: true }));
-      const sessions = JSON.parse(output);
-      const handles = sessions.map((s: any) => s.name);
+      const sessions = await withCwd(parentDir, () => list());
+      const handles = sessions.map((s) => s.name);
       expect(handles).toContain(h1);
       expect(handles).toContain(h2);
       expect(handles).not.toContain(h3);

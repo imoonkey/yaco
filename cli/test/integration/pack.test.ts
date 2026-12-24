@@ -291,8 +291,7 @@ describe("an installed tarball, with no checkout above it", () => {
 describe("the install a stranger runs before they have an agent CLI", () => {
   /** A `$PATH` with genuinely no provider on it: the prefix's bin, and one
    *  synthetic directory holding exactly what the install needs — `node` for
-   *  the launcher's `#!/usr/bin/env node`, `which` for doctor's probe, and
-   *  shims for `tmux` and `git`.
+   *  the launcher's `#!/usr/bin/env node`, and shims for `tmux` and `git`.
    *
    *  Built up rather than subtracted from: `dirname(process.execPath)` is the
    *  obvious way to supply `node` and it is wrong here — on the machine this
@@ -303,9 +302,6 @@ describe("the install a stranger runs before they have an agent CLI", () => {
     const bin = join(sandbox, "bin-no-agent");
     mkdirSync(bin, { recursive: true });
     symlinkSync(process.execPath, join(bin, "node"));
-    const whichPath = spawnSync("which", ["which"], { encoding: "utf-8" }).stdout.trim();
-    expect(whichPath.length).toBeGreaterThan(0);
-    symlinkSync(whichPath, join(bin, "which"));
     for (const command of ["tmux", "git"]) {
       const path = join(bin, command);
       writeFileSync(path, "#!/bin/sh\nexit 0\n");

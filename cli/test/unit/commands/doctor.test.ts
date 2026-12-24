@@ -202,15 +202,11 @@ describe("runAllChecks — providers zero state (no agent CLI installed)", () =>
   /** A $PATH that holds exactly what `yaco install` needs and no agent CLI.
    *  Built from shims rather than by subtracting from the operator's $PATH:
    *  one inherited directory that happens to carry a `claude` would make every
-   *  assertion below a statement about this machine instead of about the check.
-   *  `which` is on it because doctor's probe spawns it. */
+   *  assertion below a statement about this machine instead of about the check. */
   function pathWithoutAgentCli(): string {
     const bin = join(sandbox, "no-agent-bin");
     mkdirSync(bin, { recursive: true });
     for (const c of ["yaco", "tmux", "git"]) makeShim(join(bin, c));
-    const whichPath = spawnSync("which", ["which"], { encoding: "utf-8" }).stdout.trim();
-    expect(whichPath.length).toBeGreaterThan(0);
-    symlinkSync(whichPath, join(bin, "which"));
     return bin;
   }
 
@@ -263,9 +259,6 @@ describe("runAllChecks — a command that is present but cannot execute", () => 
     const bin = join(sandbox, "probe-bin");
     mkdirSync(bin, { recursive: true });
     for (const c of ["yaco", "tmux", "git", "claude", "codex"]) makeShim(join(bin, c));
-    const whichPath = spawnSync("which", ["which"], { encoding: "utf-8" }).stdout.trim();
-    expect(whichPath.length).toBeGreaterThan(0);
-    symlinkSync(whichPath, join(bin, "which"));
     process.env["PATH"] = bin;
     return bin;
   }
@@ -397,8 +390,6 @@ describe("runAllChecks — a provider that is present but cannot execute", () =>
     const bin = join(sandbox, "provider-bin");
     mkdirSync(bin, { recursive: true });
     for (const c of ["yaco", "tmux", "git"]) makeShim(join(bin, c));
-    const whichPath = spawnSync("which", ["which"], { encoding: "utf-8" }).stdout.trim();
-    symlinkSync(whichPath, join(bin, "which"));
     process.env["PATH"] = bin;
     return bin;
   }
@@ -701,9 +692,7 @@ describe("runAllChecks — individual failure modes", () => {
     symlinkSync(join(PACKAGE_ROOT, "bin", "yaco.mjs"), yaco);
     const node = join(sandbox, "node-bin");
     mkdirSync(node);
-    for (const c of ["node", "which"]) {
-      symlinkSync(spawnSync("which", [c], { encoding: "utf-8" }).stdout.trim(), join(node, c));
-    }
+    symlinkSync(process.execPath, join(node, "node"));
     const r = spawnSync(yaco, ["doctor", "--json"], { encoding: "utf-8", env: { ...process.env, PATH: node } });
     const check = JSON.parse(r.stdout).data.checks.find((c: any) => c.name === "binary");
     expect(check).toMatchObject({ status: "fail", detail: expect.stringContaining(`add ${join(sandbox, "bin")} to it`) });

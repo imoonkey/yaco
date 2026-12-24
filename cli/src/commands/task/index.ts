@@ -16,11 +16,11 @@
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
-import { isState, STATES, type State } from "../../lib/core/task/index.ts";
+import { isState, STATES, type State, type TaskWorksetFilter } from "../../lib/core/task/index.ts";
 import { runArchive } from "./archive.ts";
-import { runGet, runListState } from "./get.ts";
+import { runGet } from "./get.ts";
 import { runLink } from "./link.ts";
-import { runList, type TaskListWorkset } from "./list.ts";
+import { runList } from "./list.ts";
 import { runRm } from "./rm.ts";
 import { runSet } from "./set.ts";
 import { runValidate } from "./validate.ts";
@@ -59,7 +59,7 @@ interface ParsedSub {
     stdin?: boolean;
     file?: string;
     id?: string;
-    workset?: TaskListWorkset;
+    workset?: TaskWorksetFilter;
     state?: State;
     help?: boolean;
   };
@@ -141,7 +141,7 @@ function assignFlag(out: ParsedSub, key: string, val: string | boolean): void {
       if (!["active", "backlog", "archive", "all"].includes(val)) {
         throw new CliError(ErrCode.USAGE, "--workset must be one of: active, backlog, archive, all");
       }
-      out.flags.workset = val as TaskListWorkset;
+      out.flags.workset = val as TaskWorksetFilter;
       return;
     case "state":
       if (typeof val !== "string") {
@@ -232,15 +232,8 @@ export async function handleTask(
       if (parsed.positional.length > 0) {
         throw new CliError(ErrCode.USAGE, "yaco task list takes no positional args");
       }
-      if (parsed.flags.state !== undefined) {
-        return runListState({
-          json,
-          repo: parsed.flags.repo,
-          workset: parsed.flags.workset,
-          state: parsed.flags.state,
-        });
-      }
-      return runList({ json, repo: parsed.flags.repo, workset: parsed.flags.workset });
+      const { repo, workset, state } = parsed.flags;
+      return runList({ json, repo, workset, state });
     }
     default:
       throw new CliError(

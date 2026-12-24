@@ -50,40 +50,14 @@ function unsafeRef(ref: string): boolean {
   return ref.startsWith('-')
 }
 
-/** Resolve the git working directory + repo-relative path for a file, choosing
- *  the right repo when it lives in a colocated repo.
- *
- *  externalSymlinks:
- *    "deny"     — /diff: route a colocated logical path (plan/foo.md) to its repo
- *                 (works for deleted files too, since the match is on the logical
- *                 path); everything else stays host-rooted. Never follows a symlink
- *                 outside the project, so git never runs in an external location.
- *    "preserve" — /baseline: for an existing file, follow its realpath (the /files
- *                 endpoint serves a symlink's target, so the gutter must diff that
- *                 target's HEAD blob); for a missing file, use the colocated prefix
- *                 (a deleted colocated file) or fall back to the host root.
- *  Path-boundary match: "plan2/x" does not match the "plan" repo. */
-async function resolveFileRepo(
-  projectPath: string,
-  filePath: string,
-  { externalSymlinks }: { externalSymlinks: 'preserve' | 'deny' },
-): Promise<{ cwd: string; relPath: string; external?: boolean }> {
-  const repos = await getColocatedRepos(projectPath)
-  const repo = repos.find((r) => filePath.startsWith(`${r}/`))
-  if (repo) return { cwd: join(projectPath, repo), relPath: filePath.slice(repo.length + 1) }
+interface FileRepo { cwd: string; relPath: string }
 
-  const absPath = join(projectPath, filePath)
-  if (externalSymlinks === 'preserve') {
-    if (existsSync(absPath)) {
-      const real = await realpath(absPath)
-      return { cwd: dirname(real), relPath: basename(real) }
-    }
-    return { cwd: projectPath, relPath: filePath }
-  }
-  // deny: host-rooted, but flag a path that resolves outside the project tree
-  // (a symlink to an external file/dir) so the caller skips the content-reading
-  // `git diff --no-index` fallback — git never exposes content from outside.
-  return { cwd: projectPath, relPath: filePath, external: await escapesProjectTree(projectPath, absPath) }
+/** The colocated repo that holds a logical path (plan/foo.md), or null. The match is on
+ *  the path, so it also finds the repo of a deleted file.
+ *  Path-boundary match: "plan2/x" does not match the "plan" repo. */
+async function colocatedFileRepo(projectPath: string, filePath: string): Promise<FileRepo | null> {
+  const repo = (await getColocatedRepos(projectPath)).find((r) => filePath.startsWith(`${r}/`))
+  return repo ? { cwd: join(projectPath, repo), relPath: filePath.slice(repo.length + 1) } : null
 }
 
 /** True iff absPath's realpath — or its nearest existing ancestor, for a file
@@ -106,14 +80,18 @@ async function escapesProjectTree(projectPath: string, absPath: string): Promise
   return real !== base && !real.startsWith(base + sep)
 }
 
-/** Resolve the git location + ref for a file's HEAD baseline.
+/** Resolve the git location of a file's HEAD baseline: its colocated repo, else the
+ *  directory of its real file, else (a missing file) the host root.
  *  The /files content endpoint serves a symlink's real target, so the gutter must
  *  diff the buffer against that target's HEAD blob. `git show HEAD:<symlink>` returns
- *  only the link text, which paints the whole file blue. Running git from the resolved
- *  file's own directory (or its colocated repo) yields the real content. */
-async function resolveBaseline(projectPath: string, filePath: string): Promise<{ cwd: string; ref: string }> {
-  const { cwd, relPath } = await resolveFileRepo(projectPath, filePath, { externalSymlinks: 'preserve' })
-  return { cwd, ref: `HEAD:./${relPath}` }
+ *  only the link text, which paints the whole file blue. */
+async function resolveBaseline(projectPath: string, filePath: string): Promise<FileRepo> {
+  const colocated = await colocatedFileRepo(projectPath, filePath)
+  if (colocated) return colocated
+  const absPath = join(projectPath, filePath)
+  if (!existsSync(absPath)) return { cwd: projectPath, relPath: filePath }
+  const real = await realpath(absPath)
+  return { cwd: dirname(real), relPath: basename(real) }
 }
 
 /** Parse `git diff --shortstat` output → { added, deleted } */
@@ -139,7 +117,7 @@ interface RefsResult {
 }
 
 /** Coalesce concurrent identical /:project/status requests, keyed by effective project path. */
-const statusInflight = new Map<string, Promise<{ changes: GitChange[]; stale: boolean; stats?: { added: number; deleted: number } }>>()
+const statusInflight = new Map<string, Promise<{ changes: GitChange[]; stale: boolean; noRepo?: boolean; stats?: { added: number; deleted: number } }>>()
 
 const app = new Hono<ProjectEnv>()
 
@@ -210,15 +188,26 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
   return { prefix, changes, fresh: true, stats }
 }
 
+function isInRepo(dir: string): boolean {
+  if (existsSync(join(dir, '.git'))) return true
+  const parent = dirname(dir)
+  return parent !== dir && isInRepo(parent)
+}
+
 /** Aggregate status across the host plus every colocated repo. Order is
  *  deterministic — host first, then colocated repos sorted by prefix
  *  (getColocatedRepos returns them sorted) — and a single seen-set prevents any
  *  path from being listed twice. If any repo is stale the response is stale and
- *  stats are suppressed; otherwise stats are summed across all repos. */
+ *  stats are suppressed; otherwise stats are summed across all repos. A host folder
+ *  that is in no repo is left out; without a colocated repo the answer is then `noRepo`. */
 async function resolveStatus(projectPath: string) {
   const repos = await getColocatedRepos(projectPath)
   const prefixes = ['', ...repos.map((r) => `${r}/`)]
-  const results = await Promise.all(prefixes.map((p) => resolveRepoStatus(projectPath, p)))
+  const [host, ...colocated] = await Promise.all(prefixes.map((p) => resolveRepoStatus(projectPath, p)))
+  // A folder that is gone, for example not mounted, says nothing about its repository.
+  const isPlainFolder = !host.fresh && existsSync(projectPath) && !isInRepo(projectPath)
+  const results = isPlainFolder ? colocated : [host, ...colocated]
+  if (results.length === 0) return { changes: [], stale: false, noRepo: true }
 
   const seen = new Set<string>()
   const changes: GitChange[] = []
@@ -262,8 +251,8 @@ app.get('/:project/baseline', withProject, async (c) => {
     return c.json({ error: 'invalid path' }, 400)
   }
 
-  const { cwd, ref } = await resolveBaseline(proj.path, filePath)
-  const result = await git(cwd, ['show', ref])
+  const { cwd, relPath } = await resolveBaseline(proj.path, filePath)
+  const result = await git(cwd, ['show', `HEAD:./${relPath}`])
   if (!result.ok) {
     if (result.code === 128) return c.json({ content: '', exists: false })
     return fail(c, 500, 'git baseline failed')
@@ -297,7 +286,9 @@ app.get('/:project/diff', withProject, async (c) => {
 
   // No refs — diff working tree vs HEAD, then check staged, then untracked fallback.
   // Resolve to the owning repo so a colocated file diffs against its own HEAD.
-  const { cwd, relPath, external } = await resolveFileRepo(proj.path, filePath, { externalSymlinks: 'deny' })
+  // Everything else stays host-rooted: git never runs in the target of a symlink.
+  const colocated = await colocatedFileRepo(proj.path, filePath)
+  const { cwd, relPath } = colocated ?? { cwd: proj.path, relPath: filePath }
 
   let diff = (await git(cwd, ['diff', 'HEAD', '--', relPath])).stdout
 
@@ -309,7 +300,7 @@ app.get('/:project/diff', withProject, async (c) => {
   // For untracked files, show full content as additions — but never for a path
   // that resolves outside the project tree (an external symlink), so git does
   // not expose content from outside the project.
-  if (!diff && !external) {
+  if (!diff && (colocated || !await escapesProjectTree(proj.path, join(proj.path, filePath)))) {
     diff = (await git(cwd, ['diff', '--no-index', '--', '/dev/null', relPath])).stdout
   }
 

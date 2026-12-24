@@ -1,3 +1,4 @@
+import type { Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { fail } from '../lib/response'
 
@@ -8,3 +9,14 @@ export const requireJson = createMiddleware(async (c, next) => {
   if (type !== 'application/json') return fail(c, 415, 'content-type must be application/json')
   await next()
 })
+
+/** The body when it is a JSON object, else the 400 answer. */
+export async function readJsonObject(c: Context): Promise<Record<string, unknown> | Response> {
+  let body: unknown
+  try {
+    body = await c.req.json()
+  } catch {
+    return fail(c, 400, 'invalid JSON body')
+  }
+  return body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : fail(c, 400, 'body must be an object')
+}

@@ -25,7 +25,6 @@ export interface Status {
   claude: Vote;
 }
 
-export const ROLES: readonly Role[] = ["CODEX", "CLAUDE"];
 export const OTHER: Record<Role, Role> = { CODEX: "CLAUDE", CLAUDE: "CODEX" };
 
 const VOTES: readonly Vote[] = ["PENDING", "APPROVE", "CHANGES"];

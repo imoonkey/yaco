@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { stringify, parse } from "../../../src/lib/core/json.ts";
-import { isOk, isErr } from "../../../src/lib/core/result.ts";
+import { stringify } from "../../../src/lib/core/json.ts";
 
 describe("stringify", () => {
   it("serializes primitives like JSON.stringify", () => {
@@ -25,22 +24,5 @@ describe("stringify", () => {
 
   it("two equivalent objects with different key insertion order produce identical output", () => {
     expect(stringify({ a: 1, b: 2 })).toBe(stringify({ b: 2, a: 1 }));
-  });
-});
-
-describe("parse", () => {
-  it("returns Ok for valid JSON", () => {
-    const r = parse<{ a: number }>('{"a":1}');
-    expect(isOk(r)).toBe(true);
-    if (isOk(r)) expect(r.value).toEqual({ a: 1 });
-  });
-
-  it("returns Err with INVALID code for malformed JSON", () => {
-    const r = parse("{not json");
-    expect(isErr(r)).toBe(true);
-    if (isErr(r)) {
-      expect(r.code).toBe("INVALID");
-      expect(r.message.startsWith("invalid JSON:")).toBe(true);
-    }
   });
 });
