@@ -195,7 +195,7 @@ describe("agent history", () => {
   it("--grep finds text on the border of two reads, and another case outside of ASCII", () => {
     const start = (pad: string) => JSON.stringify({ type: "user", cwd: far, sessionId: FAR, timestamp: "2026-12-01T10:00:00.000Z", message: { content: pad } }).indexOf(pad) + pad.length;
     const pad = "x".repeat((1 << 20) - start("x") - 5);
-    claude(far, FAR, "2026-12-01", null, [["user", `${pad} border-word MÜLLER`]]);
+    claude(far, FAR, "2026-12-01", null, [["user", `${pad} border-word MÜLLER`], ["assistant", text("Read.")]]);
     expect(ids("history", "--path", far, "--grep", "border-word")).toEqual([FAR]);
     expect(ids("history", "--path", far, "--grep", "müller")).toEqual([FAR]);
     expect(ids("history", "--path", far, "--grep", "möller")).toEqual([]);
