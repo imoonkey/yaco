@@ -194,7 +194,8 @@ describe.skipIf(!TMUX)("a tmux session that yaco did not start", () => {
     expect(stateOf("mine")).toMatchObject({ pane, sessionId: "s1" });
   });
 
-  it("is free for a new agent when another process has the pid of the old one", async () => {
+  // Only Linux gives the start time of a process.
+  it.runIf(process.platform === "linux")("is free for a new agent when another process has the pid of the old one", async () => {
     const pane = open("mine");
     await runAgent(pane);
     await hook(pane, "SessionStart");
