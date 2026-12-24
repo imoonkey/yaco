@@ -139,7 +139,7 @@ interface RefsResult {
 }
 
 /** Coalesce concurrent identical /:project/status requests, keyed by effective project path. */
-const statusInflight = new Map<string, Promise<{ changes: GitChange[]; stale: boolean; stats?: { added: number; deleted: number } }>>()
+const statusInflight = new Map<string, Promise<{ changes: GitChange[]; stale: boolean; noRepo?: boolean; stats?: { added: number; deleted: number } }>>()
 
 const app = new Hono<ProjectEnv>()
 
@@ -210,11 +210,18 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
   return { prefix, changes, fresh: true, stats }
 }
 
+function isInRepo(dir: string): boolean {
+  if (existsSync(join(dir, '.git'))) return true
+  const parent = dirname(dir)
+  return parent !== dir && isInRepo(parent)
+}
+
 /** Aggregate status across the host plus every colocated repo. Order is
  *  deterministic — host first, then colocated repos sorted by prefix
  *  (getColocatedRepos returns them sorted) — and a single seen-set prevents any
  *  path from being listed twice. If any repo is stale the response is stale and
- *  stats are suppressed; otherwise stats are summed across all repos. */
+ *  stats are suppressed; otherwise stats are summed across all repos. A project that is
+ *  in no repo, and has none, is `noRepo`. */
 async function resolveStatus(projectPath: string) {
   const repos = await getColocatedRepos(projectPath)
   const prefixes = ['', ...repos.map((r) => `${r}/`)]
@@ -230,6 +237,7 @@ async function resolveStatus(projectPath: string) {
     }
   }
 
+  if (repos.length === 0 && !results[0].fresh && !isInRepo(projectPath)) return { changes, stale: false, noRepo: true }
   if (results.some((r) => !r.fresh)) {
     return { changes, stale: true }
   }

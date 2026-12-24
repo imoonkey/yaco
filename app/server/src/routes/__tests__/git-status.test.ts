@@ -54,6 +54,19 @@ async function fetchStatus(query = ''): Promise<StatusResponse> {
   return res.json()
 }
 
+describe('GET /:project/status — a folder without git', () => {
+  it('is no repository, and not stale', async () => {
+    testProjectPath = await mkdtemp(join(tmpdir(), 'git-status-test-'))
+    try {
+      expect(await fetchStatus()).toEqual({ changes: [], stale: false, noRepo: true })
+      await breakGit(testProjectPath)
+      expect(await fetchStatus()).toEqual({ changes: [], stale: true })
+    } finally {
+      await rm(testProjectPath, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('GET /:project/status — colocated repos', () => {
   beforeEach(async () => {
     testProjectPath = await mkdtemp(join(tmpdir(), 'git-status-test-'))

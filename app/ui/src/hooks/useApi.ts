@@ -645,6 +645,8 @@ export async function browseDirs(prefix: string): Promise<BrowseEntry[]> {
 export interface GitStatusResponse {
   changes: GitChange[]
   stale: boolean
+  /** The project folder is in no git repository. */
+  noRepo?: boolean
   stats?: { added: number; deleted: number }
 }
 

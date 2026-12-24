@@ -17,6 +17,7 @@ import type { AttentionBadge } from '../hooks/useAttention'
 export interface WorkspaceGitResource {
   changes: GitChange[]
   stale: boolean
+  noRepo?: boolean
   stats?: { added: number; deleted: number }
   loading: boolean
   error: Error | null
@@ -83,6 +84,7 @@ export function useWorkspaceGitResource(
   return useMemo<WorkspaceGitResource>(() => ({
     changes: data?.changes ?? [],
     stale: data?.stale ?? false,
+    noRepo: data?.noRepo,
     stats: data?.stats,
     loading,
     error,
