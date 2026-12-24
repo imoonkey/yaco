@@ -134,6 +134,13 @@ test('a diff is where the user read it after another pane was open', async ({ pa
 
 test('the sessions stay in reach with many projects in landscape, and a tap on Kill asks first', async ({ page, request }) => {
   for (let i = 0; i < 13; i++) projects.push(await createFixtureProject(request))
+  // Other specs add and remove projects at the same time, and each has a row here.
+  const names = projects.map(project => project.name)
+  await page.route('**/api/projects', async (route) => {
+    const response = await route.fetch()
+    const all = await response.json() as { name: string }[]
+    await route.fulfill({ response, json: all.filter(({ name }) => names.includes(name)) })
+  })
   await page.setViewportSize(LANDSCAPE)
   await page.goto('/')
   await waitForAppReady(page)
