@@ -76,40 +76,36 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
     return { mode: "pr", slug, branch, base, url: createPullRequest({ cwd: worktreeDir, base, branch }) };
   }
 
-  if (mode === "local") {
-    if (isDirty(repoRoot)) {
-      throw new CliError(
-        ErrCode.CONFLICT,
-        `primary checkout has uncommitted changes — commit or stash first`,
-      );
-    }
-    // Rebase the task branch onto base inside the worktree so the
-    // subsequent merge can always fast-forward. Mirrors the shell helper.
-    const rebase = runGit(["rebase", base], worktreeDir);
-    if (rebase.status !== 0) {
-      // Leave the worktree clean — abort the in-progress rebase before bailing.
-      runGit(["rebase", "--abort"], worktreeDir);
-      throw new CliError(
-        ErrCode.CONFLICT,
-        `rebase of ${branch} onto ${base} failed (conflicts? aborted): ${rebase.stderr.trim() || rebase.stdout.trim() || `exit ${rebase.status}`}`,
-      );
-    }
-    const co = runGit(["checkout", base], repoRoot);
-    if (co.status !== 0) {
-      throw new CliError(
-        ErrCode.IO,
-        `git checkout ${base} failed: ${co.stderr.trim() || `exit ${co.status}`}`,
-      );
-    }
-    const m = runGit(["merge", "--ff-only", branch], repoRoot);
-    if (m.status !== 0) {
-      throw new CliError(
-        ErrCode.CONFLICT,
-        `fast-forward merge of ${branch} into ${base} failed: ${m.stderr.trim() || `exit ${m.status}`}`,
-      );
-    }
-    return { mode: "local", slug, branch, base, merged: true };
+  if (isDirty(repoRoot)) {
+    throw new CliError(
+      ErrCode.CONFLICT,
+      `primary checkout has uncommitted changes — commit or stash first`,
+    );
   }
-
-  throw new CliError(ErrCode.USAGE, `unknown merge mode '${mode}' — use 'pr' or 'local'`);
+  // Rebase the task branch onto base inside the worktree so the
+  // subsequent merge can always fast-forward. Mirrors the shell helper.
+  const rebase = runGit(["rebase", base], worktreeDir);
+  if (rebase.status !== 0) {
+    // Leave the worktree clean — abort the in-progress rebase before bailing.
+    runGit(["rebase", "--abort"], worktreeDir);
+    throw new CliError(
+      ErrCode.CONFLICT,
+      `rebase of ${branch} onto ${base} failed (conflicts? aborted): ${rebase.stderr.trim() || rebase.stdout.trim() || `exit ${rebase.status}`}`,
+    );
+  }
+  const co = runGit(["checkout", base], repoRoot);
+  if (co.status !== 0) {
+    throw new CliError(
+      ErrCode.IO,
+      `git checkout ${base} failed: ${co.stderr.trim() || `exit ${co.status}`}`,
+    );
+  }
+  const m = runGit(["merge", "--ff-only", branch], repoRoot);
+  if (m.status !== 0) {
+    throw new CliError(
+      ErrCode.CONFLICT,
+      `fast-forward merge of ${branch} into ${base} failed: ${m.stderr.trim() || `exit ${m.status}`}`,
+    );
+  }
+  return { mode: "local", slug, branch, base, merged: true };
 }
