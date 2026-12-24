@@ -131,7 +131,7 @@ describe('attachSession', () => {
     escapeNeeded = false
     tmuxSpawnMock.mockImplementation((cmd: string, argv: string[]) => {
       let args = argv
-      if (cmd === 'which') {
+      if (cmd === 'systemd-run' && argv[0] === '--version') {
         return { status: 0, stdout: '', stderr: '' }
       }
       if (cmd === 'systemd-run') {
@@ -430,9 +430,6 @@ describe('attachSession', () => {
       }
       if (args[0] === 'list-sessions') {
         return { status: 1, stdout: '', stderr: 'no server running' }
-      }
-      if (cmd === 'which') {
-        return { status: 1, stdout: '', stderr: '' }
       }
       throw new Error(`unexpected tmux action: ${args[0]}`)
     })

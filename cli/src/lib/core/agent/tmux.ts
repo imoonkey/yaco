@@ -75,7 +75,7 @@ function execTmux(args: string[], input?: string): void {
 }
 
 export function isTmuxAvailable(): boolean {
-  return execOk("which tmux");
+  return which("tmux") !== null;
 }
 
 /** True when a tmux server is already accepting commands on this socket.
@@ -85,11 +85,11 @@ function isTmuxServerRunning(): boolean {
 }
 
 let _cgroupEscapeNeeded: boolean | undefined = undefined;
-/** Whether a `tmux new-session` issued here would found the server inside a
- *  restartable, oom-killable `.service` cgroup. */
-function cgroupEscapeNeeded(): boolean {
+/** Whether a child started here (the server of a `tmux new-session`, for example) is
+ *  inside a restartable, oom-killable `.service` cgroup. */
+export function cgroupEscapeNeeded(): boolean {
   if (_cgroupEscapeNeeded !== undefined) return _cgroupEscapeNeeded;
-  if (process.platform !== "linux" || !execOk("which systemd-run")) {
+  if (process.platform !== "linux" || which("systemd-run") === null) {
     return (_cgroupEscapeNeeded = false);
   }
   try {
