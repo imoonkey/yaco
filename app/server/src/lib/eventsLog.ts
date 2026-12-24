@@ -1,5 +1,4 @@
 import { appendFile, mkdir, readFile, rename, stat, writeFile } from 'fs/promises'
-import { existsSync } from 'fs'
 import { dirname } from 'path'
 import { randomUUID } from 'crypto'
 import { projectEventsFile } from 'yaco-cli/core/paths'
@@ -66,28 +65,6 @@ async function withWriteLock<T>(file: string, fn: () => Promise<T>): Promise<T> 
   }
 }
 
-/** Scan a project's events.jsonl for an event with the given id. Returns it (or
- *  null). Used to make `appendEvent` idempotent for caller-supplied ids. */
-async function findEventById(file: string, id: string): Promise<YacoEvent | null> {
-  if (!existsSync(file)) return null
-  let raw: string
-  try {
-    raw = await readFile(file, 'utf-8')
-  } catch {
-    return null
-  }
-  for (const line of raw.split('\n')) {
-    if (!line) continue
-    try {
-      const ev = JSON.parse(line) as YacoEvent
-      if (ev?.id === id) return ev
-    } catch {
-      continue
-    }
-  }
-  return null
-}
-
 /** Append a single event line to `~/.yaco/projects/<projectId>/events.jsonl`.
  *  Assigns `id` (uuid v4) and `ts` (ISO) if the caller omitted them.
  *
@@ -111,7 +88,7 @@ export async function appendEvent(projectId: string, input: EventInput): Promise
   return withWriteLock(file, async () => {
     await mkdir(dirname(file), { recursive: true })
     if (input.id !== undefined) {
-      const existing = await findEventById(file, event.id)
+      const existing = (await loadLog(file)).find((e) => e.id === input.id)
       if (existing) return existing
     }
     await appendFile(file, JSON.stringify(event) + '\n', 'utf-8')
@@ -138,44 +115,49 @@ function snippet(line: string): string {
   return printable.length > SNIPPET_MAX ? `${printable.slice(0, SNIPPET_MAX)}…` : printable
 }
 
-/** Read events.jsonl for a project. Returns [] when the file does not exist.
- *  Malformed lines are skipped with a warning so a single bad write can't poison the stream.
- *  The warning is one bounded line naming the offending line number — readEvents runs on
- *  every attention pass, so a corrupt line must not cost a stack trace per read. */
-export async function readEvents(projectId: string, options: ReadEventsOptions = {}): Promise<YacoEvent[]> {
-  const file = projectEventsFile(projectId)
-  if (!existsSync(file)) return []
-
-  let raw: string
-  try {
-    raw = await readFile(file, 'utf-8')
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
-    throw err
-  }
-
-  const kindFilter = options.kinds && options.kinds.length > 0 ? new Set(options.kinds) : null
+/** The events of one log text. A malformed line is skipped with one bounded warning
+ *  that names its number, so a single bad write can't poison the stream. */
+function parseLog(file: string, raw: string): YacoEvent[] {
   const out: YacoEvent[] = []
-  const lines = raw.split('\n')
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!
+  for (const [i, line] of raw.split('\n').entries()) {
     if (!line) continue
-    let parsed: unknown
+    let ev: YacoEvent | null
     try {
-      parsed = JSON.parse(line)
+      ev = JSON.parse(line) as YacoEvent | null
     } catch {
       console.warn(`[eventsLog] skipping malformed line ${i + 1} in ${file}: ${snippet(line)}`)
       continue
     }
-    if (!parsed || typeof parsed !== 'object') continue
-    const ev = parsed as YacoEvent
-    if (!ev.id || !ev.ts || !ev.kind || !ev.projectId) continue
-    if (kindFilter && !kindFilter.has(ev.kind)) continue
-    out.push(ev)
-  }
-
-  if (options.limit !== undefined && options.limit >= 0 && out.length > options.limit) {
-    return out.slice(out.length - options.limit)
+    if (ev?.id && ev.ts && ev.kind && ev.projectId) out.push(ev)
   }
   return out
+}
+
+/** The parsed logs, each with the stamp of the file it came from. Every attention
+ *  pass reads every log, and between two passes almost none of them changes. */
+const parsedLogs = new Map<string, { stamp: string; events: readonly YacoEvent[] }>()
+
+async function loadLog(file: string): Promise<readonly YacoEvent[]> {
+  try {
+    // The stamp is taken before the read: a write in between only costs one more read.
+    const { ino, size, mtimeMs } = await stat(file)
+    const stamp = `${ino}:${size}:${mtimeMs}`
+    const known = parsedLogs.get(file)
+    if (known?.stamp === stamp) return known.events
+    const events = parseLog(file, await readFile(file, 'utf-8'))
+    parsedLogs.set(file, { stamp, events })
+    return events
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+    parsedLogs.delete(file)
+    return []
+  }
+}
+
+/** The events of a project, oldest first; [] when it has no log. The event objects are
+ *  shared between calls: do not change them. */
+export async function readEvents(projectId: string, options: ReadEventsOptions = {}): Promise<YacoEvent[]> {
+  const kinds = options.kinds?.length ? new Set(options.kinds) : null
+  const events = (await loadLog(projectEventsFile(projectId))).filter((ev) => !kinds || kinds.has(ev.kind))
+  return options.limit !== undefined && options.limit >= 0 ? events.slice(Math.max(0, events.length - options.limit)) : events
 }
