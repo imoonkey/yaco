@@ -6,9 +6,11 @@ import type { TooltipTarget } from './TaskGraphTooltip'
 import type { AttentionTaskIds } from '../hooks/useAttention'
 import { TaskGraphEdges } from './TaskGraphEdges'
 import { TaskGraphRows } from './TaskGraphRows'
+import { edgesInWindow, type RowWindow } from './rowWindow'
 
-export const TaskGraphCanvas = memo(function TaskGraphCanvas({ graph, layout, searchMatchIds, linkedTaskIds, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onClearSelection, onToggleCollapse, onPointerEnter, onPointerLeave }: {
+export const TaskGraphCanvas = memo(function TaskGraphCanvas({ graph, rows, layout, searchMatchIds, linkedTaskIds, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onClearSelection, onToggleCollapse, onPointerEnter, onPointerLeave }: {
   graph: TaskGraphModel
+  rows: RowWindow
   layout: GraphLayout
   searchMatchIds: Set<string>
   linkedTaskIds: Set<string>
@@ -36,6 +38,7 @@ export const TaskGraphCanvas = memo(function TaskGraphCanvas({ graph, layout, se
     >
       <TaskGraphRows
         graph={graph}
+        rows={rows}
         layout={layout}
         searchMatchIds={searchMatchIds}
         linkedTaskIds={linkedTaskIds}
@@ -48,7 +51,7 @@ export const TaskGraphCanvas = memo(function TaskGraphCanvas({ graph, layout, se
         onToggleCollapse={onToggleCollapse}
         onPointerEnter={onPointerEnter}
         onPointerLeave={onPointerLeave}
-        edges={<TaskGraphEdges edges={layout.edges} highlight={highlight} />}
+        edges={<TaskGraphEdges edges={edgesInWindow(layout, rows)} highlight={highlight} />}
       />
     </svg>
   )

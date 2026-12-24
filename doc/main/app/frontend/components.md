@@ -109,6 +109,11 @@ not while the panel is open: a task that an agent moves out of the filter stays.
 keeps the rows on screen where they are (`viewShift.ts`), except at the top.
 A failed read shows its error above the graph, which then has the last tasks.
 
+Only the rows near the view are in the DOM, with the bars, guides and edges that meet
+that part, and the row with the focus (`rowWindow.ts`). The SVG keeps its full height. The
+browser find (Ctrl+F) thus finds only those rows; the search of the toolbar (`/`) finds
+each task by its title or id.
+
 A link of the detail panel and the search go to a task through `handleNavigate`:
 it opens the collapsed groups above the task, sets the workset and state filters
 that hide it, selects it and scrolls to it. Enter in the search goes to the next

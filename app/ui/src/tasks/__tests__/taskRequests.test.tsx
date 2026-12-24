@@ -76,9 +76,39 @@ it('done waits for the checks of the project, and says so', async () => {
     edit = result.current.detail.updateTask('a', { state: 'done' })
     void result.current.detail.updateTask('a', { state: 'done' })
   })
+  await settle()
   expect(fetch).toHaveBeenCalledTimes(2)
   expect(result.current.detail.tasks.get('a')?.state).toBe('ready')
   expect(loading.mock.calls[0]?.[0]).toContain('"one"')
   await act(async () => { end({ ok: true, json: async () => ({}) }); await edit })
   expect(dismiss).toHaveBeenCalledWith('task-done:p/a')
+})
+
+it('one done at a time for each project; another state takes back a done that waits', async () => {
+  const loading = vi.spyOn(toast, 'loading')
+  const sent: string[] = []
+  const ends: Array<(value: unknown) => void> = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (!init?.method) return answer('one')
+    const { state } = JSON.parse(init.body as string) as { state: string }
+    sent.push(`${url.split('/tasks/')[1]} ${state}`)
+    return state === 'done' ? new Promise(resolve => ends.push(resolve)) : { ok: true, json: async () => ({}) }
+  }))
+  const { result } = renderHook(() => ({ q: useTaskData('q'), other: useTaskData('other') }))
+  await settle()
+  act(() => {
+    for (const id of ['a', 'b', 'c']) void result.current.q.updateTask(id, { state: 'done' })
+    void result.current.other.updateTask('a', { state: 'done' })
+  })
+  await settle()
+  expect(sent).toEqual(['q/a done', 'other/a done'])
+  expect(loading.mock.calls.filter(([text]) => String(text).includes('Keep this page open'))).toHaveLength(2)
+
+  act(() => { void result.current.q.updateTask('b', { state: 'running' }) })
+  await settle()
+  ends[0]!({ ok: false, status: 409, json: async () => ({ error: 'gate is red' }) })
+  await settle()
+  expect(sent).toEqual(['q/a done', 'other/a done', 'q/b running', 'q/c done'])
+  for (const end of ends) end({ ok: true, json: async () => ({}) })
+  await settle()
 })
