@@ -32,10 +32,18 @@ export function useReadingPlace(handle: string, { epoch, items }: Transcript, sc
   useLayoutEffect(() => {
     const owner = chatOwner(handle)
     const scroller = scrollerRef.current!
-    const block = place && scroller.querySelector(`[data-block="${place.key}"]`)
-    if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - place.top
+    let restore: (() => void) | null = () => {
+      const block = place && scroller.querySelector(`[data-block="${place.key}"]`)
+      if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - place.top
+    }
+    restore()
     let height = scroller.getBoundingClientRect().height
-    const observer = new ResizeObserver(() => { height = scroller.getBoundingClientRect().height })
+    const observer = new ResizeObserver(() => {
+      // Again before the first paint: the composer fits its draft after this effect, and the list gets lower.
+      restore?.()
+      restore = null
+      height = scroller.getBoundingClientRect().height
+    })
     observer.observe(scroller)
     return () => {
       observer.disconnect()
