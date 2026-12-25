@@ -65,7 +65,11 @@ function collapseContextRows(rows: DiffRow[]): Array<DiffRow | { kind: 'collapse
   return result
 }
 
+/** A selection copies nothing for a block without text, so an empty line would be lost. */
+const EMPTY_LINE = '\n'
+
 function CodeText({ text, tokenize }: { text: string; tokenize: LineTokenizer | null }) {
+  if (text === '') return EMPTY_LINE
   if (!tokenize) return <>{text}</>
   return (
     <>
@@ -77,6 +81,8 @@ function CodeText({ text, tokenize }: { text: string; tokenize: LineTokenizer | 
 }
 
 function Segments({ segments, highlight, tokenize }: { segments: DiffSegment[]; highlight: string; tokenize: LineTokenizer | null }) {
+  const fullText = segments.map(s => s.text).join('')
+  if (fullText === '') return EMPTY_LINE
   if (!tokenize) {
     return (
       <>
@@ -92,7 +98,6 @@ function Segments({ segments, highlight, tokenize }: { segments: DiffSegment[]; 
     )
   }
 
-  const fullText = segments.map(s => s.text).join('')
   const merged = mergeSyntaxAndWord(tokenize(fullText), segments)
   return (
     <>

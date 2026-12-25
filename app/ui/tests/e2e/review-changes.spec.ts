@@ -240,7 +240,7 @@ for (const device of ['desktop', 'phone'] as Device[]) {
 
       test('a drag over lines of a diff copies the code, and a click on a number still opens the box', async ({ page, context }) => {
         await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-        writeFileSync(join(tree, 'app.txt'), lines(60).replace('line 10\n', 'line ten\n').replace('line 40\n', 'line forty\n'))
+        writeFileSync(join(tree, 'app.txt'), lines(60).replace('line 10\n', 'line ten\n').replace('line 40\n', 'line forty\n\n\n'))
         await openChat(page, project, session, device)
         await page.getByRole('button', { name: 'Show changes in fix' }).click()
         await rows(page).first().click()
@@ -255,13 +255,16 @@ for (const device of ['desktop', 'phone'] as Device[]) {
           return page.evaluate(() => navigator.clipboard.readText())
         }
         await expect(diff(page)).toContainText('line forty')
-        expect((await copied('line forty', 'line 41')).trimEnd()).toBe('line forty\nline 41')
+        expect((await copied('line forty', 'line 41')).trimEnd()).toBe('line forty\n\n\nline 41')
         // Over the header of the next change.
         expect((await copied('line 13', 'line 37')).trimEnd()).toBe('line 13\nline 37')
         // These go when the trial of line comments goes.
         await expect(page.getByTestId('line-comment')).toHaveCount(0)
         await diff(page).locator('[data-pick-line="41"]').last().click()
         await expect(page.getByTestId('line-comment')).toContainText('app.txt:41')
+        await diff(page).locator('[data-pick-line="43"]').last().click({ modifiers: ['Shift'] })
+        await expect(page.getByTestId('line-comment')).toContainText('app.txt:41-43')
+        expect(await page.evaluate(() => getSelection()!.toString())).toBe('')
       })
     }
 
