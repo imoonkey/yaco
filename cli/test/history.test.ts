@@ -129,6 +129,11 @@ describe("claude history list", () => {
     expect((await readClaude()).map(({ sessionId, cwd }) => [sessionId, cwd])).toEqual([["twice", `${PROJECT}/a`]]);
   });
 
+  it("a session begins at its first record and changed at its last one", async () => {
+    writeClaudeSession("times", [userLine("One", "2026-06-04T10:00:00.000Z"), userLine("Two", "2026-06-04T12:00:00.000Z")]);
+    expect((await readClaude())[0]).toMatchObject({ created: "2026-06-04T10:00:00.000Z", updatedAt: "2026-06-04T12:00:00.000Z" });
+  });
+
   describe("a log that did not change", () => {
     const logOf = (id: string) => join(sandbox, ".claude", "projects", encodeClaudeCwd(PROJECT), `${id}.jsonl`);
 

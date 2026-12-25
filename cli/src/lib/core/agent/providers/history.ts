@@ -103,19 +103,10 @@ function parseEntryTimestamp(line: string): string | null {
   } catch { return null; }
 }
 
-function parseFirstTimestamp(text: string): string | null {
-  for (const line of text.split("\n")) {
-    if (!line) continue;
-    const ts = parseEntryTimestamp(line);
-    if (ts) return ts;
-  }
-  return null;
-}
-
 /** From a parsed record, not from the bytes as `parseCwd` does: a tool result with a `timestamp`
  * of its own can stand after the one of the record. -> See: doc/main/cli/read-path.md */
-function parseLastTimestamp(text: string): string | null {
-  for (const line of linesFromEnd(text)) {
+function firstTimestamp(lines: Iterable<string>): string | null {
+  for (const line of lines) {
     const ts = parseEntryTimestamp(line);
     if (ts) return ts;
   }
@@ -233,11 +224,11 @@ const claudeLogEnd = keptPerLog(async (path, size) => {
   const tailLength = Math.min(size, TAIL_BYTES);
   const tail = await readSlice(path, size - tailLength, tailLength);
   if (!tail) return null;
-  let lastAt = parseLastTimestamp(tail);
+  let lastAt = firstTimestamp(linesFromEnd(tail));
   let cwd = parseCwd(tail);
   if ((lastAt === null || cwd === null) && size > TAIL_BYTES) {
     const head = await readSlice(path, 0, HEAD_BYTES);
-    lastAt ??= parseLastTimestamp(head);
+    lastAt ??= firstTimestamp(linesFromEnd(head));
     cwd ??= parseCwd(head);
   }
   return cwd === null ? null : { cwd, lastAt, title: parseLastTitle(tail), tokens: parseLastClaudeTokens(tail) };
@@ -245,7 +236,7 @@ const claudeLogEnd = keptPerLog(async (path, size) => {
 
 const claudeLogStart = keptPerLog(async (path, size) => {
   const head = await readSlice(path, 0, Math.min(HEAD_BYTES, size));
-  return head ? { title: parseLastTitle(head), firstAt: parseFirstTimestamp(head) } : null;
+  return head ? { title: parseLastTitle(head), firstAt: firstTimestamp(head.split("\n")) } : null;
 });
 
 const claudeLogPrompt = keptPerLog((path) => claudeLogLabel(path, undefined, LABEL_BYTES));
