@@ -36,12 +36,15 @@ export function collapseUserMessage(raw: string): string {
   return (args ? `${name} ${args}` : name).replace(/\s+/g, " ").trim();
 }
 
+/** A pasted log can be the first prompt, and each list has the label of each session. */
+const LABEL_MAX = 2000;
+
 export function firstMeaningfulMessage(rawTexts: Iterable<string>, handle?: string): string | null {
   for (const raw of rawTexts) {
     const label = collapseUserMessage(raw);
     if (!label) continue;
     if (handle && handle.startsWith(label)) continue;
-    return label;
+    return label.slice(0, LABEL_MAX).replace(/[\ud800-\udbff]$/, "");
   }
   return null;
 }

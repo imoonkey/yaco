@@ -395,10 +395,13 @@ describe("bounded scan", () => {
 
   const CAP = 4 * 1024 * 1024;
 
+  /** A record that was read in part gives no label. */
+  const LABEL_MAX = 2000;
+
   it("keeps a record of exactly MAX_RECORD_BYTES", async () => {
     writeSizedRecord("c-at-cap", CAP);
     expect((await labelOf(session({ sessionId: "c-at-cap" })))?.length)
-      .toBe(CAP - Buffer.byteLength(JSON.stringify({ type: "user", message: { content: "" } })));
+      .toBe(LABEL_MAX);
   });
 
   it("skips a record one byte over the cap and reads on past it", async () => {
@@ -418,7 +421,7 @@ describe("bounded scan", () => {
   it("keeps an at-cap final record that has no trailing newline", async () => {
     writeSizedRecord("c-at-cap-tail", CAP, { trailingNewline: false });
     expect((await labelOf(session({ sessionId: "c-at-cap-tail" })))?.length)
-      .toBe(CAP - Buffer.byteLength(JSON.stringify({ type: "user", message: { content: "" } })));
+      .toBe(LABEL_MAX);
   });
 });
 

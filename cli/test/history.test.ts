@@ -106,6 +106,12 @@ afterEach(() => {
 });
 
 describe("claude history list", () => {
+  it("cuts a very long first prompt, and no character in two", async () => {
+    writeClaudeSession("long", [userLine(`a${"🙂".repeat(500_000)}`, "2026-06-04T10:00:00.000Z")]);
+    const { summary } = (await readClaude())[0]!;
+    expect([summary.length <= 2000, summary.isWellFormed(), summary.startsWith("a🙂")]).toEqual([true, true, true]);
+  });
+
   it("finds the first prompt behind large records of the start", async () => {
     writeClaudeSession("deep", [
       { type: "attachment", cwd: PROJECT, content: "x".repeat(40_000), timestamp: "2026-06-04T10:00:00.000Z" },
