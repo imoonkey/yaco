@@ -143,6 +143,7 @@ afterAll(() => {
 
 describe('the packed app', () => {
   it('ships the bundle, the built UI, the manifest and the license — and no sources', () => {
+    expect(appTarballEntries).toContain('bin/yaco-app.mjs')
     expect(appTarballEntries).toContain('dist/yaco-app.mjs')
     expect(appTarballEntries).toContain('ui/index.html')
     expect(appTarballEntries).toContain('package.json')

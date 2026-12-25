@@ -57,8 +57,6 @@ export const bundleOptions = {
   platform: "node",
   format: "esm",
   target: "node24",
-  // The bundle *is* the `bin` target, so it carries its own shebang.
-  banner: { js: "#!/usr/bin/env node" },
   external: [
     ...Object.keys(manifest.dependencies ?? {}),
     ...Object.keys(manifest.optionalDependencies ?? {}),
@@ -68,8 +66,5 @@ export const bundleOptions = {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const result = await build(bundleOptions);
   mkdirSync(dirname(OUTFILE), { recursive: true });
-  // Executable because `bin` names this file directly: npm sets the mode on the
-  // executables it links, and this keeps it runnable from the checkout too,
-  // where nothing links it.
-  writeFileSync(OUTFILE, result.outputFiles[0].contents, { mode: 0o755 });
+  writeFileSync(OUTFILE, result.outputFiles[0].contents);
 }
