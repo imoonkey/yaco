@@ -3,39 +3,24 @@ import { basename, join } from "path";
 import { homedir } from "os";
 import { DatabaseSync } from "node:sqlite";
 
-interface ClaudeSessionFile {
-  pid: number;
-  sessionId: string;
+function readClaudeSession(path: string): { pid?: number; sessionId?: string } {
+  try {
+    return JSON.parse(readFileSync(path, "utf-8")) ?? {};
+  } catch {
+    return {};
+  }
 }
 
 function scanClaudeSessions(pid: number): string {
   const dir = join(homedir(), ".claude", "sessions");
-  if (!existsSync(dir)) return "";
-
-  const directPath = join(dir, `${pid}.json`);
-  if (existsSync(directPath)) {
-    try {
-      const data: ClaudeSessionFile = JSON.parse(readFileSync(directPath, "utf-8"));
-      if (data.sessionId) return data.sessionId;
-    } catch {
-      // fall through to scan
-    }
-  }
-
+  const own = readClaudeSession(join(dir, `${pid}.json`)).sessionId;
+  if (own) return own;
   try {
-    for (const file of readdirSync(dir).sort()) {
-      if (!file.endsWith(".json")) continue;
-      try {
-        const data: ClaudeSessionFile = JSON.parse(readFileSync(join(dir, file), "utf-8"));
-        if (data.pid === pid && data.sessionId) return data.sessionId;
-      } catch {
-        continue;
-      }
-    }
+    const files = readdirSync(dir).filter((file) => file.endsWith(".json")).sort();
+    return files.map((file) => readClaudeSession(join(dir, file))).find((held) => held.pid === pid && held.sessionId)?.sessionId ?? "";
   } catch {
-    // dir read failed
+    return "";
   }
-  return "";
 }
 
 const MAX_THREAD_STARTUP_SEC = 60; // As MAX_ROLLOUT_DELAY_MS.
