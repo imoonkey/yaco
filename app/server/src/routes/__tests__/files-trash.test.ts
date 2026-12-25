@@ -192,10 +192,11 @@ describe('undo', () => {
   })
 
   it('brings back both names of one file, also when they differ only in the case', async () => {
-    for (const name of ['x', 'X']) await link(join(project, 'a b%.txt'), join(project, name))
-    const answers = [await remove('x'), await remove('X')]
+    const other = await lstat(join(project, 'A B%.TXT')).then(() => 'y', () => 'X') // The disk of a Mac has no `X` beside `x`.
+    for (const name of ['x', other]) await link(join(project, 'a b%.txt'), join(project, name))
+    const answers = [await remove('x'), await remove(other)]
     for (const answer of answers) expect((await undo(answer)).status).toBe(200)
-    const inodes = await Promise.all(['a b%.txt', 'x', 'X'].map(async name => (await lstat(join(project, name))).ino))
+    const inodes = await Promise.all(['a b%.txt', 'x', other].map(async name => (await lstat(join(project, name))).ino))
     expect(new Set(inodes).size).toBe(1)
   })
 
