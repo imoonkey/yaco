@@ -133,7 +133,7 @@ describe("G3: SessionStart timing", () => {
 
 // ===========================================================================
 // G4: Codex hook cycle
-// Tests UserPromptSubmit hook fires (state → processing), the agent completes
+// Tests UserPromptSubmit hook fires (the thread id is known), the agent completes
 // (pane shows idle prompt). Stop idle/final-message notice is covered in
 // hook-event tests because real Codex hook startup can be environment-sensitive.
 // ===========================================================================
@@ -146,10 +146,10 @@ describe("G4: Codex hook cycle", () => {
       testHandles.push(handle);
 
       start("codex", ["--name", handle]);
-      send(inputTarget(handle), "/help");
+      send(inputTarget(handle), "Reply with one word: ready");
 
-      // Verify UserPromptSubmit hook fires — state transitions to processing
-      await waitFor(() => readState(handle)?.status === "processing", 15000);
+      // The send itself sets processing, but only a hook knows the thread of Codex.
+      await waitFor(() => ![undefined, PENDING_SESSION_ID].includes(readState(handle)?.sessionId), 15000);
 
       // Verify agent completes — pane shows idle prompt (›).
       await waitFor(async () => isIdle(await capture(handle, { lines: 20 })), 30000);
