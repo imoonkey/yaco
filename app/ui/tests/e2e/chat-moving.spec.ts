@@ -112,6 +112,32 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(scroller(page).getByText('reply 149 line 2')).toBeInViewport()
     })
 
+    test('a reload keeps the place also at the line of a turn', async ({ page }) => {
+      for (let n = 0; n < 60; n++) {
+        session.write('user', `ask ${n}.`)
+        session.write('edit', `/w/file-${n}.ts`, 'a', 'b')
+        session.write('assistant', lines(`reply ${n}`, 6))
+        session.write('turnEnd', 60_000)
+      }
+      await openChat(page, project, session, device)
+      await chat(page).getByRole('button', { name: /^Your prompts/ }).click()
+      await chat(page).getByRole('group', { name: 'Your prompts' }).getByRole('button', { name: 'ask 20.' }).click()
+      // The upper half of the line is above the view.
+      await scroller(page).evaluate(el => {
+        const top = el.getBoundingClientRect().top
+        const line = [...el.querySelectorAll('[data-turn-end]')].map(row => row.getBoundingClientRect()).find(box => box.top > top)!
+        el.scrollTop += line.top + line.height / 2 - top
+      })
+      await page.waitForTimeout(400)
+      const text = 'reply 20 line 0'
+      const before = await topOf(page, text)
+      expect(before).toBeGreaterThan(0)
+      await page.reload()
+      await waitForAppReady(page)
+      await expect(async () => expect(Math.abs(await topOf(page, text) - before)).toBeLessThanOrEqual(2)).toPass()
+      await expect(arrow(page)).toBeVisible()
+    })
+
     test('Loading chat… is not there for a short wait', async ({ page }) => {
       session.write('assistant', 'the text')
       let open = () => {}

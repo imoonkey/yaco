@@ -82,6 +82,10 @@ describe('markdown', () => {
     expect(root.querySelector('pre code.language-ts .tok-keyword')!.textContent).toBe('const')
     expect(root.querySelector('.table-scroll table')).not.toBeNull()
   })
+  it('marks the cells of a table that hold a text, also a Chinese one', () => {
+    const root = render('| Name | Notes |\n|---|---|\n| median | sorts a copy of the input first |\n| 中位数 | 先复制输入再排序不改变原来的列表 |\n| link | [#12](https://github.com/a/b/pull/12) &amp; more |')
+    expect([...root.querySelectorAll('.chat-long-cell')].map(cell => cell.textContent)).toEqual(['sorts a copy of the input first', '先复制输入再排序不改变原来的列表'])
+  })
 })
 
 describe('file paths', () => {
@@ -160,4 +164,17 @@ it('puts a copy control on a code block, whose text is the source', () => {
   const control = root.querySelector('[data-copy]')!
   expect(control.getAttribute('aria-label')).toBe('Copy code')
   expect(control.parentElement!.querySelector('code')!.textContent).toBe('const a = "<b>"\n\nrun(a)')
+})
+
+it('colors the lines of a diff block, and its text stays the source', () => {
+  const text = '--- a/x\n+++ b/x\n@@ -1 +1 @@\n same\n-<b>\n+new\n\n+last'
+  const code = render(`\`\`\`diff\n${text}\n\`\`\``).querySelector('code')!
+  expect([...code.children].map(line => line.getAttribute('data-line'))).toEqual(['heading', 'heading', 'hunk', 'context', 'removed', 'added', 'heading', 'added'])
+  expect(code.textContent).toBe(text)
+})
+
+it('a removed line that starts with two hyphens is no head of a file', () => {
+  const kinds = (text: string) => [...render(`\`\`\`diff\n${text}\n\`\`\``).querySelectorAll('code > span')].map(line => line.getAttribute('data-line'))
+  expect(kinds('--- a comment\n+x')).toEqual(['removed', 'added'])
+  expect(kinds('@@ -1 +1 @@\n+++ y\n--- a/b\n+++ b/b')).toEqual(['hunk', 'added', 'heading', 'heading'])
 })

@@ -128,7 +128,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
         await expect(page.getByText('error TS2322 in parser.ts')).toHaveCount(0)
         await expect(page.getByText('npm run build')).toHaveCount(0)
-        const group = page.getByRole('button', { name: /Ran 2 commands, made 1 edit/ })
+        const group = page.getByRole('button', { name: /Made 1 edit, ran 2 commands/ })
         await expect(group).toContainText(/\w+\.ts\+\d+ −\d+/)
         await group.click()
         await page.getByRole('button', { name: /npm run build/ }).click()
@@ -158,7 +158,8 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         session.write('assistant', 'Done.')
         await openChat(page, project, session.name, device)
         const group = scroller(page).getByRole('button', { name: /Ran 2 commands/ })
-        const call = scroller(page).getByRole('button', { name: /npm run build/ })
+        // An open row hides its command, so the text finds it only while it is closed.
+        const call = page.getByTestId('chat-tool-call').first().getByRole('button')
         await expect(scroller(page).getByText('Done.')).toBeInViewport()
         await scrollEnd(page)
         const groupTop = (await group.boundingBox())!.y

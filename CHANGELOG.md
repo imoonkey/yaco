@@ -12,6 +12,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Answer faster in Chat.** Several questions come one at a time, with Back, and the digits choose as in the terminal.
   What you type under a permission request goes out with "Deny and send", and an edit shows its changed lines.
   Escape stops the agent, a long draft gets more room, and questions in plan mode can be answered too.
+- **Chat is easier to read.** A command row says what the command does, each changed file has its name and its lines,
+  and a thin line with the time stands above the answer of a turn. Wide tables scroll and do not break inside words.
+  Answers and prompts have their time, and Chat says when it compacts.
 - **Pictures in Chat.** The pictures that you sent stay in the chat, also after a reload. A click shows
   one large.
 - **Start with less guessing.** `yaco project add` without arguments takes the current repository, a new

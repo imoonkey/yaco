@@ -1,3 +1,12 @@
+## 2026-12-25: Chat is easier to read
+
+- A table breaks at words only and scrolls. Before, `overflow-wrap: anywhere` made a column as narrow as one letter.
+- A command row has the description of Claude, or the command without a `cd` before it. A path is relative to the session, and is said one time. A new file and each file of an edit of several have their counts.
+- "Worked for 2m 14s · 14:05" is a thin line above the answer. Answers and prompts have their time.
+- "Compacting" while a `/compact` runs, and "260k → 19k tokens" after it. No second notice for a subagent whose row says that it is done.
+- **Fix:** "Show all" below a prompt that was already complete.
+- -> See: [chat-view.md](main/app/ui/chat-view.md), [providers.md](main/cli/providers.md#chat-transcript)
+
 ## 2026-12-25: Moving in a chat
 
 - A round arrow leads back to the end as soon as the user reads further up; it has words only for news. The way up stops first at the start of the last answer, also while the agent writes it.

@@ -35,6 +35,10 @@ const contains = (folder: string, path: string): boolean => path === folder || p
 export const folderIn = (place: ChatPlace, folder: string | null = '.'): string | undefined =>
   (folder === null ? undefined : resolve(place.folder, folder) ?? place.folder)
 
+/** Relative to the folder of the session, for a file below it. */
+export const shownPath = (place: ChatPlace | undefined, path: string): string =>
+  (place && path.startsWith(`${place.folder}/`) ? path.slice(place.folder.length + 1) : path)
+
 function upTo(root: string, folder: string): string[] {
   if (!contains(root, folder)) return []
   return folder === root ? [root] : [folder, ...upTo(root, folder.slice(0, folder.lastIndexOf('/')))]

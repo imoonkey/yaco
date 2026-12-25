@@ -466,6 +466,8 @@
   color: var(--sol-text-faint);
   cursor: pointer;
 }
+/* In the same gap, so it takes no height either. */
+.chat-time { position: absolute; right: 34px; bottom: 0; color: var(--sol-text-faint); font-size: var(--text-ui-sm); line-height: 13px; }
 /* A larger place to tap, below the links and buttons of the text. */
 .chat-block > .chat-copy::before { content: ''; position: absolute; inset: -9px 0 0; }
 .chat-markdown :is(a, .chat-copy) { z-index: 1; }
@@ -474,8 +476,13 @@
 .chat-code { position: relative; }
 .chat-code .chat-copy { top: 5px; right: 5px; bottom: auto; width: 26px; height: 24px; border-radius: calc(5px * var(--round)); background: var(--sol-code-bg); }
 @media (hover: hover) {
-  .chat-copy { opacity: 0; transition: opacity var(--transition-fast); }
-  .chat-block:hover > .chat-copy, .chat-code:hover > .chat-copy, .chat-copy:focus-visible { opacity: 1; }
+  .chat-copy, .chat-time { opacity: 0; transition: opacity var(--transition-fast); }
+  .chat-block:hover > :is(.chat-copy, .chat-time), .chat-block:focus-within > .chat-time, .chat-code:hover > .chat-copy, .chat-copy:focus-visible { opacity: 1; }
+}
+/* A finger cannot hover: the time is at the end of each answer, and not at each step. */
+@media (hover: none) {
+  .chat-time { display: none; }
+  .chat-block:is(:has(+ [data-prompt]), :has(+ .chat-working:empty)) > .chat-time { display: block; }
 }
 .chat-fold {
   display: -webkit-box;
@@ -547,6 +554,8 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.chat-turn-end { display: flex; align-items: center; gap: 10px; }
+.chat-turn-end::after { content: ''; flex: 1; border-top: 1px solid var(--sol-border); }
 .chat-recap {
   color: var(--sol-text-dark);
   font-size: var(--text-ui-lg);
@@ -572,14 +581,22 @@
 .markdown-preview.chat-markdown .chat-code pre { margin-bottom: 0; }
 .markdown-preview.chat-markdown li :is(p, ul, ol) { margin-bottom: 4px; }
 .markdown-preview.chat-markdown :is(ul, ol) { padding-left: 1.6em; }
+.markdown-preview.chat-markdown ul > li:has(> input:first-child, > p:first-child > input:first-child) { list-style: none; }
+.markdown-preview.chat-markdown ul > li > input:first-child,
+.markdown-preview.chat-markdown ul > li > p:first-child > input:first-child { margin: 0 0.4em 0 -1.4em; }
 .markdown-preview.chat-markdown pre { border-radius: calc(6px * var(--round)); }
 .markdown-preview.chat-markdown pre code { padding: 10px 12px; font-size: var(--text-ui-md); line-height: var(--lh-normal); }
 .markdown-preview.chat-markdown > :first-child { margin-top: 0; }
+/* `anywhere` makes a column as narrow as one letter, and the table then never scrolls. */
+.markdown-preview.chat-markdown :is(th, td), .markdown-preview.chat-markdown :is(th, td) code { overflow-wrap: break-word; }
+.markdown-preview.chat-markdown .chat-long-cell { min-width: 9rem; }
 .markdown-preview.chat-markdown > :last-child { margin-bottom: 0; }
 .chat-disclosure {
   min-height: 26px;
   color: var(--sol-text-faint);
 }
+/* An open row has it below, in full. */
+.chat-disclosure[aria-expanded='true'] .chat-closed-only { visibility: hidden; }
 .chat-disclosure:hover { background: var(--sol-subtle-bg); }
 /* Above the button of its row, with room for a finger. */
 .chat-peer { position: relative; padding-block: 5px; margin-block: -5px; color: var(--sol-text); }

@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { formatDuration } from './duration'
-import { candidates, folderIn, type ChatPlace } from './filePaths'
+import { candidates, folderIn, shownPath, type ChatPlace } from './filePaths'
 import { MarkdownText } from './MarkdownText'
 import { DiffCounts, ToolDiff } from './ToolDiff'
 import { callsOf, exitCodeOf, offsetOf, toolGroupLabel, type ToolCall, type ToolStep } from './transcript'
@@ -45,6 +45,7 @@ function sameGroup({ steps: a, running: ranBefore, ...before }: ToolGroupProps, 
 }
 
 export const ToolGroup = memo(function ToolGroup({ steps, running, disclosures, ...detail }: ToolGroupProps) {
+  const label = toolGroupLabel(steps, running)
   const failed = callsOf(steps).filter(call => call.result?.isError).length
   const only = steps.length === 1 ? steps[0]! : null
   const isRunning = steps.some(step => runs(step, running))
@@ -55,8 +56,8 @@ export const ToolGroup = memo(function ToolGroup({ steps, running, disclosures, 
       disclosures={disclosures}
       label={(
         <>
-          <span className="shrink-0">{toolGroupLabel(steps, running)}</span>
-          {only && 'tool' in only && only.tool.path ? <FileFacts call={only} path={only.tool.path} /> : !isRunning && <GroupFacts steps={steps} />}
+          {label && <span className="shrink-0">{label}</span>}
+          {only && 'tool' in only && only.tool.path ? <FileFacts call={only} path={only.tool.path} place={detail.place} /> : (!isRunning || (only && 'tool' in only && only.tool.isDescribed)) && <GroupFacts steps={steps} place={detail.place} />}
           {failed > 0 && <span className="shrink-0" style={{ color: 'var(--sol-status-error)' }}>{failed} failed</span>}
         </>
       )}
@@ -69,7 +70,7 @@ export const ToolGroup = memo(function ToolGroup({ steps, running, disclosures, 
             testId="chat-tool-call"
             ids={[stepId(step)]}
             disclosures={disclosures}
-            label={<StepLabel step={step} running={runs(step, running)} />}
+            label={<StepLabel step={step} running={runs(step, running)} place={detail.place} />}
           >
             <StepDetail step={step} {...detail} />
           </Disclosure>
@@ -80,17 +81,19 @@ export const ToolGroup = memo(function ToolGroup({ steps, running, disclosures, 
 
 const FILES_IN_ROW = 2
 
-function GroupFacts({ steps }: { steps: ToolStep[] }) {
+function GroupFacts({ steps, place }: { steps: ToolStep[]; place?: ChatPlace }) {
   const calls = callsOf(steps)
   const files = new Map<string, { added: number; removed: number }>()
-  for (const { tool: { path }, result } of calls) {
-    if (!path || !result?.diff) continue
-    const { added, removed } = files.get(path) ?? { added: 0, removed: 0 }
-    files.set(path, { added: added + result.diff.added, removed: removed + result.diff.removed })
+  for (const { tool: { path: only }, result } of calls) {
+    for (const { path, added, removed } of result?.diff?.files ?? (only && result?.diff ? [{ path: only, ...result.diff }] : [])) {
+      const known = files.get(path) ?? { added: 0, removed: 0 }
+      files.set(path, { added: known.added + added, removed: known.removed + removed })
+    }
   }
   if (files.size === 0) {
     const last = calls.at(-1)
-    return last ? <Summary text={last.tool.summary} /> : null
+    if (!last) return null
+    return last.tool.path ? <FileFacts call={last} path={last.tool.path} place={place} /> : <CallSummary {...last.tool} />
   }
   return (
     <>
@@ -105,7 +108,7 @@ function GroupFacts({ steps }: { steps: ToolStep[] }) {
   )
 }
 
-function StepLabel({ step, running }: { step: ToolStep; running: boolean }) {
+function StepLabel({ step, running, place }: { step: ToolStep; running: boolean; place?: ChatPlace }) {
   if ('thought' in step) {
     return <><span className="shrink-0">Thought</span><Summary text={step.thought.text.split('\n')[0]!.replaceAll('**', '')} /></>
   }
@@ -114,8 +117,8 @@ function StepLabel({ step, running }: { step: ToolStep; running: boolean }) {
     <>
       <span className="shrink-0">{tool.name}</span>
       {tool.path
-        ? <FileFacts call={step} path={tool.path} />
-        : <><Summary text={tool.summary} />{result?.diff && <DiffCounts diff={result.diff} />}</>}
+        ? <FileFacts call={step} path={tool.path} place={place} />
+        : <><CallSummary {...tool} />{result?.diff && <DiffCounts diff={result.diff} />}</>}
       {result?.isError && FAILED}
       {running && RUNNING}
     </>
@@ -123,20 +126,27 @@ function StepLabel({ step, running }: { step: ToolStep; running: boolean }) {
 }
 
 /** The name first: on a phone the end of the path is cut off. */
-function FileFacts({ call: { result }, path }: { call: ToolCall; path: string }) {
-  const cut = path.lastIndexOf('/') + 1
+function FileFacts({ call: { result }, path, place }: { call: ToolCall; path: string; place?: ChatPlace }) {
+  const shown = shownPath(place, path)
+  const cut = shown.lastIndexOf('/') + 1
   return (
     <>
       <span className="min-w-0 truncate text-ui-sm" style={{ fontFamily: 'var(--font-mono)' }}>
-        <span style={{ color: 'var(--sol-text)' }}>{path.slice(cut)}</span> {path.slice(0, cut)}
+        <span style={{ color: 'var(--sol-text)' }}>{shown.slice(cut)}</span> <span className="chat-closed-only">{shown.slice(0, cut)}</span>
       </span>
       {result?.diff && <DiffCounts diff={result.diff} />}
     </>
   )
 }
 
+function CallSummary({ summary, isDescribed }: ToolCall['tool']) {
+  return isDescribed
+    ? <span className="min-w-0 truncate" style={{ color: 'var(--sol-text)' }}>{summary}</span>
+    : <Summary text={summary} />
+}
+
 function Summary({ text }: { text: string }) {
-  return <span className="min-w-0 truncate text-ui-sm" style={{ color: 'var(--sol-text-faint)', fontFamily: 'var(--font-mono)' }}>{text}</span>
+  return <span className="chat-closed-only min-w-0 truncate text-ui-sm" style={{ color: 'var(--sol-text-faint)', fontFamily: 'var(--font-mono)' }}>{text}</span>
 }
 
 function Disclosure({ ids, disclosures, label, testId, children }: {
@@ -195,7 +205,7 @@ function CallDetail({ call, pending, place }: { call: ToolCall; pending: boolean
 }
 
 function FilePath({ path, folder, place }: { path: string; folder?: string | null; place?: ChatPlace }) {
-  const text = <code className="chat-file-path text-ui-sm">{path}</code>
+  const text = <code className="chat-file-path text-ui-sm">{shownPath(place, path)}</code>
   const file = place && { name: path, folder: folderIn(place, folder) }
   return <div>{file && candidates(place, file).length > 0 ? <a href="#" role="button" className="chat-path" data-path={path} data-folder={file.folder}>{text}</a> : text}</div>
 }

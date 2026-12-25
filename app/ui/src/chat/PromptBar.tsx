@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, LoaderCircle } from 'lucide-react'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { promptLabel, type Prompt } from './promptNav'
+import { shortTime } from './time'
 
 export interface PromptBarProps {
   prompts: Prompt[]
@@ -92,16 +93,10 @@ function PromptList({ prompts, current, hasOlder, onChoose }: Pick<PromptBarProp
             className="chat-prompt-row w-full flex items-center gap-3 px-2.5 text-ui-md text-left cursor-pointer"
           >
             <span className="flex-1 min-w-0 truncate">{promptLabel(prompt)}</span>
-            {prompt.ts && <time dateTime={prompt.ts} className="shrink-0 text-ui-sm">{shortTime(new Date(prompt.ts))}</time>}
+            {prompt.ts && <time dateTime={prompt.ts} className="shrink-0 text-ui-sm">{shortTime(prompt.ts)}</time>}
           </button>
         ))}
       </div>
     </div>
   )
-}
-
-function shortTime(date: Date): string {
-  return date.toDateString() === new Date().toDateString()
-    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
-    : date.toLocaleDateString([], { day: 'numeric', month: 'short' })
 }
