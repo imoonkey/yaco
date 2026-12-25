@@ -1,3 +1,8 @@
+## 2026-12-25: A file from a chat does not cover the chat
+
+- **Fix:** a file name in a chat opened over that chat, also when another group showed documents. It opens in that group now, the last used one if there are several. With one group it opens there, as before.
+- -> See: [state.md](main/app/frontend/state.md)
+
 ## 2026-12-25: Several agents side by side
 
 Tried with 61 made-up sessions, four panes, 1920 and 1440 px.

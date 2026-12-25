@@ -9,7 +9,7 @@ import { describe, it, expect } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import {
   instanceReducer, buildInstanceState, useLayoutState,
-  activeTabKind, resolveOpenTarget, splitCenterGroup,
+  activeTabKind, resolveOpenTarget, splitCenterGroup, linkGroup,
   type InstanceState,
 } from '../useLayoutState'
 import {
@@ -433,5 +433,30 @@ describe('DOM-measured split basis', () => {
     } finally {
       target.remove()
     }
+  })
+})
+
+describe('linkGroup', () => {
+  const at = (groups: TabsNode[], activeGroupId: string, editorMru: string[]) =>
+    linkGroup(stateFrom(layoutFrom([groups.length === 1 ? center(groups[0]!) : centerSplit(groups.map((node) => ({ node, basis: 300 })))]), { activeGroupId, editorMru }))
+  const session = group('s', [term('t1')])
+  const doc = group('d', [editor('e1', 'a.md')])
+
+  it('names the group with the document, on each side of the session', () => {
+    expect(at([doc, session], 's', ['e1'])).toBe('d')
+    expect(at([session, doc], 's', ['e1'])).toBe('d')
+    expect(at([session, doc], 's', [])).toBe('d')
+  })
+  it('names the last used one of many, and one that shows its document first', () => {
+    const other = group('o', [editor('e2', 'b.md')])
+    const hidden = group('h', [term('t2'), editor('e3', 'c.md')])
+    expect(at([doc, session, other], 's', ['e2', 'e1'])).toBe('o')
+    expect(at([doc, session, hidden], 's', ['e3', 'e1'])).toBe('d')
+    expect(at([session, hidden], 's', ['e3'])).toBe('h')
+  })
+  it('names none for one group, no document, or a link in a document', () => {
+    expect(at([group('s', [term('t1'), editor('e1', 'a.md')])], 's', ['e1'])).toBeNull()
+    expect(at([session, group('u', [term('t2')])], 's', [])).toBeNull()
+    expect(at([doc, session, group('o', [editor('e2', 'b.md')])], 'd', ['e1', 'e2'])).toBeNull()
   })
 })

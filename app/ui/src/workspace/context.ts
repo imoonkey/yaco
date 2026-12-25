@@ -124,6 +124,8 @@ export type WorkspaceCommands = {
   openFile: (path: string) => void
   previewFile: (path: string) => void
   openFileAtLine: (path: string, line: number, column?: number) => void
+  /** For a file name in a session: it does not cover the session if documents are open beside it. */
+  followLink: (link: { path: string; line?: number }) => void
   openDiff: (path: string, opts?: { preview?: boolean; base?: string; compare?: string }) => void
   openDiffTabId: (tabId: string, opts?: { preview?: boolean }) => void
   selectTab: (tab: string, id?: string) => void
