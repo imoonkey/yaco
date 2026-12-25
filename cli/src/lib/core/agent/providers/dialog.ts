@@ -80,10 +80,18 @@ function readClaudeTabs(lines: string[], rawLines: string[]): ClaudeTabs | null 
   };
 }
 
+/** In plan mode the path of the plan is above the title. */
+function withoutPlanPath(lines: string[]): string[] {
+  const start = lines.findIndex((line) => !isBlank(line));
+  const path = lines.slice(start, start + lines.slice(start).findIndex(isBlank));
+  const isPath = path.every((line) => /^ {2}\S/.test(line)) && /^Planning: ?[~/].*\.md$/.test(path.map((line) => line.slice(2)).join(""));
+  return isPath ? lines.slice(start + path.length) : lines;
+}
+
 function readClaudeDialog(lines: string[], rawLines: string[]): Dialog | null {
   const end = CLAUDE_RULE.test(lines.at(-1) ?? "") ? lines.length - 1 : lines.length;
   const top = lines.slice(0, end).findLastIndex((line) => CLAUDE_RULE.test(line));
-  const parts = top !== -1 ? paragraphs(lines.slice(top + 1, end)) : null;
+  const parts = top !== -1 ? paragraphs(withoutPlanPath(lines.slice(top + 1, end))) : null;
   if (!parts || parts.body.length === 0) return null;
   const titleStart = lines.indexOf(parts.first[0]!, top + 1);
   const tabs = readClaudeTabs(parts.first, rawLines.slice(titleStart, titleStart + parts.first.length));

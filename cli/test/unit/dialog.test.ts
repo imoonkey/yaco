@@ -15,6 +15,11 @@ const hook = (provider: string, line: number): PromptQuestion[] =>
   questionsOf((JSON.parse(fixture(`prompt-hooks/${provider}-hooks.jsonl`).split("\n")[line - 1]!) as { tool_input: unknown }).tool_input)!;
 const three = (provider: string) => questionsOf(JSON.parse(fixture(`prompt-hooks/${provider}-three.json`)))!;
 
+const options = (...labels: string[]) => labels.map((label) => ({ label, description: `Use the color ${label.toLowerCase()}.` }));
+const PLANNING: PromptQuestion[] = [
+  { header: "Color", question: "Which color do you want?", multiSelect: false, options: options("Red", "Blue") },
+  { header: "Size", question: "Which size do you want?", multiSelect: false, options: options("Small", "Large") },
+];
 const EXPIRING: PromptQuestion[] = [{
   header: "Color", question: "Which color do you want?", multiSelect: false,
   options: [{ label: "Red", description: "Warm color" }, { label: "Green", description: "Calm color" }],
@@ -28,6 +33,7 @@ const SHOWN: [name: string, questions: PromptQuestion[]][] = [
   ["claude-text-long-narrow", hook("claude", 64)],
   ...["claude-preview-wide", "claude-preview-narrow"].map((n) => [n, hook("claude", 39)] as [string, PromptQuestion[]]),
   ...["claude-several-multi-first", "claude-several-next-row"].map((n) => [n, hook("claude", 81)] as [string, PromptQuestion[]]),
+  ...["claude-planning-wide", "claude-planning-narrow"].map((n) => [n, PLANNING] as [string, PromptQuestion[]]),
   ["codex-single-open", hook("codex", 1)],
   ["codex-single-notes", hook("codex", 3)],
   ...["codex-several-1", "codex-several-2"].map((n) => [n, hook("codex", 5)] as [string, PromptQuestion[]]),
@@ -37,7 +43,7 @@ const SHOWN: [name: string, questions: PromptQuestion[]][] = [
   ...all.filter((n) => n.includes("-three-")).map((n) => [n, three(n.split("-")[0]!)] as [string, PromptQuestion[]]),
 ];
 const RECORDED: Record<string, PromptQuestion[][]> = {
-  claude: [...[1, 6, 10, 15, 39, 64, 81].map((line) => hook("claude", line)), three("claude")],
+  claude: [...[1, 6, 10, 15, 39, 64, 81].map((line) => hook("claude", line)), three("claude"), PLANNING],
   codex: [...[1, 3, 5, 24, 32].map((line) => hook("codex", line)), three("codex"), EXPIRING],
 };
 const provider = (name: string) => name.split("-")[0]!;
@@ -170,7 +176,7 @@ describe("what a dialog holds", () => {
   it("only a dialog that nobody began is untouched", () => {
     const untouched = SHOWN.map(([name]) => name).filter((name) => isUntouched(read(name)!));
     expect(untouched.sort()).toEqual([
-      "claude-multi-open", "claude-preview-narrow", "claude-preview-wide", "claude-several-1", "claude-single-down4",
+      "claude-multi-open", "claude-planning-narrow", "claude-planning-wide", "claude-preview-narrow", "claude-preview-wide", "claude-several-1", "claude-single-down4",
       "claude-single-open", "claude-three-1-narrow", "claude-three-1-wide", "codex-expiring-narrow", "codex-expiring-wide", "codex-several-1", "codex-single-narrow",
       "codex-single-open", "codex-three-1-narrow", "codex-three-1-wide",
     ]);

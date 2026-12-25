@@ -204,7 +204,7 @@ describe('session status', () => {
     update({ status: 'blocked', blockReason: 'question' })
     await tick()
     expect(warning()).toBeNull()
-    api.fetchPrompt.mockResolvedValue({ id: 'p2', answerable: true, questions: [] })
+    api.fetchPrompt.mockResolvedValue({ id: 'p2', answerable: true, questions: [{ header: 'Color', question: 'Which color?', options: [], multiSelect: false }] })
     await tick(2000)
     expect(warning()).toBeTruthy()
     update({ status: 'processing' })

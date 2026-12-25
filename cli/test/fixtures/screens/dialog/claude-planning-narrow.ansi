@@ -1,0 +1,44 @@
+
+           [1mClaude Code [0m[38;5;240mv2.1.358[39m
+[38;5;240m [38;5;174m▐[48;5;16m▛███▛█[39m[49m   [38;5;240mHaiku 5.5 with medium …[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀  [38;5;240mClaude Ultra[39m
+[38;5;240m [38;5;174m▝▝   ▝▝   [38;5;240m/var/tmp/chat-b2/demo[39m
+
+
+[38;5;240m[48;5;254m❯ [38;5;16mCall EnterPlanMode, then write a 3 [39m
+  [38;5;16mline plan to add sub to src/math.ts[39m
+  [38;5;16mand call ExitPlanMode. No [39m
+  [38;5;16mquestions.[39m
+
+[49m  [38;5;240mEdited [1m1 [0m[38;5;240mfile [38;5;19m+3[38;5;240m, read [1m1 [0m[38;5;240mfile,[39m
+[38;5;240m  called [1m2 [0m[38;5;240mtools[39m
+[38;5;240m  ⎿  Interrupted · What should Claude…
+
+[48;5;254m❯ [38;5;16mCall AskUserQuestion once with 2 [39m
+  [38;5;16mquestions, color (Red, Blue) and [39m
+  [38;5;16msize (Small, Large), each with [39m
+  [38;5;16mdescriptions.[39m
+
+[49m [38;5;240m [39mWhich color do you want?
+
+
+
+
+──────────────────────────────────────
+  [38;5;240mPlanning:[39m
+[38;5;240m  ]8;id=1xqdb85;file:///home/alice/.claude/plans/sprightly-bouncing-bachman-of-3a40162a-8704-4035-86c6-9ea13023d371.md\/home/alice/.claude/plans/sprightl[39m]8;;\
+  [38;5;240m]8;id=1xqdb85;file:///home/alice/.claude/plans/sprightly-bouncing-bachman-of-3a40162a-8704-4035-86c6-9ea13023d371.md\y-bouncing-bachman-of-3a40162a-870[39m]8;;\
+  [38;5;240m]8;id=1xqdb85;file:///home/alice/.claude/plans/sprightly-bouncing-bachman-of-3a40162a-8704-4035-86c6-9ea13023d371.md\4-4035-86c6-9ea13023d371.md[39m]8;;\
+
+  [1mAsk [7m Color [0m  Size   Submit
+
+  Which color do you want?
+  [38;5;27m❯ [38;5;240m1. [38;5;27mRed[39m
+       [38;5;240mUse the color red.[39m
+[38;5;240m    2. [39mBlue
+       [38;5;240mUse the color blue.[39m
+[38;5;240m    3. Type something else[39m
+
+[38;5;240m  enter to select · esc to cancel[39m
+
+[38;5;245m───────────────────────────────── c3 ─
