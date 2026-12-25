@@ -598,7 +598,7 @@ export async function handleAgent(
       const parsed = parseSubArgs("status", rest);
       const name = parsed.positional[0];
       if (name === undefined && !parsed.options.reconcile) return runList(parsed.options, opts);
-      if (!name) throw new CliError(ErrCode.USAGE, "yaco agent status needs a name here. For all sessions: `yaco agent list`");
+      if (!name) throw new CliError(ErrCode.USAGE, "yaco agent status needs a name here. For all sessions: `yaco agent list --all`");
       const state = await status(name, { reconcile: parsed.options.reconcile });
       return dual(parsed.options.json || opts.json, state, () => renderStatus(state));
     }
