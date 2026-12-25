@@ -100,8 +100,23 @@ it("no agent can take the other row, also not the parent", async () => {
 
 it("refuses without a text by Escape, which ends the turn", async () => {
   await answer("worker", { id: id(), decision: "deny" });
+  expect(readState("worker")!.userAt).toBeUndefined();
   expect(tui).toMatchObject({ keys: ["Escape"], taken: "denied" });
   expect(readState("worker")).toMatchObject({ status: "idle", idleReason: "interrupted" });
+});
+
+it("a refusal with a text of the user is a message of the user", async () => {
+  await answer("worker", { id: id(), decision: "deny", text: "use Postgres" });
+  expect(readState("worker")!.userAt).toBeDefined();
+});
+
+it("a refusal with a text of the parent is no message of the user", async () => {
+  const parent = { ...STATE, handle: "boss", sessionId: "boss-1" };
+  writeState(parent);
+  writeState({ ...readState("worker")!, parentSession: "boss", parentCreatedAt: parent.createdAt });
+  process.env["CLAUDE_CODE_SESSION_ID"] = "boss-1";
+  await answer("worker", { id: id(), decision: "deny", text: "use Postgres" });
+  expect(readState("worker")!.userAt).toBeUndefined();
 });
 
 it("refuses with a text, line by line, and the turn goes on", async () => {

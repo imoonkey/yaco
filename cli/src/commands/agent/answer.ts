@@ -14,7 +14,7 @@ import { nextKey, otherApprovalKey, permissionKey, refusePlanKey, type DialogSte
 import { showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { hiddenDialog } from "../../lib/core/agent/providers/hidden-dialog.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
-import { readState, withStateLock, writeState } from "../../lib/core/agent/session-state.ts";
+import { readState, updateState, withStateLock, writeState } from "../../lib/core/agent/session-state.ts";
 import { captureScreen, pasteText, sendRawKeys } from "../../lib/core/agent/tmux.ts";
 import { assertMayAnswer, sender } from "./send.ts";
 import type { CallingAgent } from "../../lib/core/agent/whoami.ts";
@@ -119,6 +119,8 @@ export async function answer(name: string, request: AnswerRequest | ShowRequest)
     if (held) return repeat(held, request);
     try {
       new Answering(target, request).run();
+      // No hook tells the words of a refusal.
+      if (from === null && "text" in request && request.text !== undefined) updateState(target, (state) => ({ ...state, userAt: new Date().toISOString() }));
     } finally {
       logAnswer(target, request, from);
     }
