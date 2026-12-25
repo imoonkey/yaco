@@ -54,7 +54,7 @@ async function seed(page: Page, project: string, blob: unknown): Promise<void> {
 
 const paneButton = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const terminalHeader = (page: Page, name: string) =>
-  page.locator('span.truncate.flex-1.font-semibold', { hasText: name })
+  page.locator('button[title="Other sessions"]', { hasText: name })
 const editorTab = (page: Page, title: string) =>
   page.locator(`[data-testid="mobile-editor-tab"][title="${title}"]`)
 
