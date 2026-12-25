@@ -1,3 +1,5 @@
+import { ProviderIcon } from './SessionIcons'
+import { agentProviders, getProviderUi } from '../lib/providerUi'
 import { Bot, GitBranch, Check, ChevronDown, X } from 'lucide-react'
 import type { AgentSession } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
@@ -9,6 +11,8 @@ interface WorktreePickerProps {
   onSelect: (id: string | null) => void
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Starts an agent in the selected worktree. */
+  onStart: (provider: string) => void
 }
 
 const ACCENT_BOX = 'mx-1 mt-1 rounded-md'
@@ -74,7 +78,7 @@ function WorktreeMeta({ wt, sessions }: { wt: WorktreeInfo; sessions: AgentSessi
   )
 }
 
-export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, open, onOpenChange }: WorktreePickerProps) {
+export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, open, onOpenChange, onStart }: WorktreePickerProps) {
   if (worktrees.length === 0) return null
 
   const current = currentWorktreeEntry(worktrees, activeWorktree) ?? worktrees[0]
@@ -98,10 +102,7 @@ export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, 
             onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--sol-hover-bg)')}
             onMouseLeave={e => (e.currentTarget.style.backgroundColor = '')}
           >
-            <span
-              className="shrink-0 text-ui-2xs uppercase tracking-wider font-semibold"
-              style={{ color: 'var(--sol-text)' }}
-            >worktree</span>
+            <GitBranch size={11} className="shrink-0" style={{ color: 'var(--sol-text)' }} />
             <span
               className="flex-1 text-ui-md truncate font-medium text-left"
               style={{ color: 'var(--sol-text-dark)', fontFamily: 'var(--font-mono)', letterSpacing: '-0.01em' }}
@@ -117,6 +118,18 @@ export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, 
               }}
             />
           </button>
+          {agentProviders.map(provider => (
+            <button
+              key={provider}
+              type="button"
+              aria-label={`New ${getProviderUi(provider).label} in this worktree`}
+              title={`New ${getProviderUi(provider).label} in this worktree`}
+              className="section-header-icon-btn shrink-0"
+              onClick={() => onStart(provider)}
+            >
+              <ProviderIcon provider={provider} className="" />
+            </button>
+          ))}
           <button
             type="button"
             aria-label="Remove worktree (return to primary)"

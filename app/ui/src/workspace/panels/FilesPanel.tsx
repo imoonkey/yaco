@@ -174,6 +174,7 @@ export function FilesPanel() {
         onSelect={env.selectWorktree}
         open={pickerOpen}
         onOpenChange={(o) => setWorktreePickerOpen(projectName, o)}
+        onStart={(provider) => { void data.sessions.startSession(provider, { cwd: env.activeWorktree ?? undefined }) }}
       />
       {showTextSearch ? (
         <Suspense fallback={TextSearchFallback}>

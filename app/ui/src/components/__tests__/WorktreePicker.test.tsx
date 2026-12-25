@@ -18,7 +18,7 @@ function row(info: WorktreeInfo, sessions: AgentSession[] | null) {
   render(
     <WorktreePicker
       worktrees={[info]} activeWorktree={null} sessions={sessions}
-      onSelect={() => {}} open onOpenChange={() => {}}
+      onSelect={() => {}} open onOpenChange={() => {}} onStart={() => {}}
     />,
   )
   return within(screen.getByRole('option'))
