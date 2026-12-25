@@ -948,6 +948,45 @@ describe('engine — which idles interrupt', () => {
     engine.stop()
   })
 
+  it('a repeated question stays quiet while the parent has a request and after a usage limit, and neither of these is lost', async () => {
+    const { engine, state, news, set, turn, works } = await orchestrator()
+    await engine.start()
+    const first = ISO(state.nowMs)
+    await turn('Is A fine?', first, works())
+    const request = async (parent: LiveSession) => {
+      const w = { ...works(), status: 'blocked' as const, blockReason: 'permission', notice: 'rm cache' }
+      await set(parent, w)
+      state.nowMs += EDGE_DEBOUNCE_MS
+      await set(parent, w)
+      return w
+    }
+    await request(state.sessions[0]!)
+    expect(state.asked).toEqual(['w'])
+    await turn('Allowed. Is A fine?', first, works())
+    expect(news).toEqual(['Is A fine?'])
+
+    const stopped = sess({ name: 'o', spawnedBy: 'user:web', status: 'idle', idleReason: 'limit', statusEnteredAt: ISO(state.nowMs), userAt: first, notice: 'weekly limit' })
+    const waits = await request(stopped)
+    expect(state.asked).toEqual(['w'])
+    expect(news.slice(1)).toEqual(['weekly limit', 'rm cache'])
+    expect(state.lastSnapshot!.needsYou.map(({ title }) => title)).toEqual(['Needs approval', 'Usage limit'])
+
+    await turn('Going on. Is A fine?', first, waits)
+    await turn('Yes, A is done.', ISO(state.nowMs), works())
+    expect(news.slice(3)).toEqual(['Yes, A is done.'])
+    engine.stop()
+  })
+
+  it('the answer that a usage limit held back interrupts when the session goes on', async () => {
+    const { engine, state, news, set, turn, works } = await orchestrator()
+    await engine.start()
+    const first = ISO(state.nowMs)
+    await set(sess({ name: 'o', spawnedBy: 'user:web', status: 'idle', idleReason: 'limit', statusEnteredAt: first, userAt: first, notice: 'weekly limit' }))
+    await turn('Here it is.', first, works())
+    expect(news).toEqual(['weekly limit', 'Here it is.'])
+    engine.stop()
+  })
+
   it('the run of a schedule is a quiet row, and its question interrupts', async () => {
     const { engine, state, news, set } = await orchestrator()
     await engine.start()

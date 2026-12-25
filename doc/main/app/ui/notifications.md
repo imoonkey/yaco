@@ -104,7 +104,7 @@ reconciliation does not create a missing idle event for it, and the projector
 hides only the current interrupted idle generation. Older normal idle history for the same session remains visible.
 
 **Usage limit.** An idle with `idleReason:'limit'` is silent in the same way. All sessions that stopped with the
-same text make one `needsYou` item (`limitItems`, subject `sessions`), which interrupts once: one toast and one push for the limit, no
+same text and day of the reset make one `needsYou` item (`limitItems`, subject `sessions`), which interrupts once: one toast and one push for the limit, no
 speech. More sessions that stop, or one that stops again after a continue too early, change only the number. The row has
 **Continue all** (`POST /api/sessions/continue-stopped`). It counts in the global badge only, and goes when no session is
 stopped. It comes after the questions. A stopped agent makes no "Agents finished" for its parent; the last turn
