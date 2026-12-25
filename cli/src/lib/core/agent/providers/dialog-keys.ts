@@ -5,20 +5,33 @@
 import type { PromptQuestion, QuestionAnswer } from "../prompts.ts";
 import type { Dialog, QuestionDialog, ReviewDialog } from "./dialog.ts";
 import type { PermissionDialog } from "./permission.ts";
-import { showsText } from "./screen-text.ts";
+import type { PlanDialog } from "./plan.ts";
+import { showsText, type Wrapped } from "./screen-text.ts";
 
 export type DialogKey = "Up" | "Down" | "Space" | "Tab" | "Enter" | "Escape" | PermissionDialog["allowKey"];
 
 export type DialogStep = ({ key: DialogKey } | { paste: string }) & {
   commit: boolean;
-  isDone(next: Dialog): boolean;
+  isDone(next: Dialog | PermissionDialog): boolean;
 };
 
 /** It does not depend on the current row: Enter would, and that row can be "always allow". */
 export const permissionKey = ({ allowKey }: PermissionDialog, decision: "allow" | "deny"): DialogKey =>
   (decision === "allow" ? allowKey : "Escape");
 
-const step = (key: DialogKey, isDone: (next: Dialog) => boolean): DialogStep => ({ key, commit: false, isDone });
+const step = (key: DialogKey, isDone: (next: Dialog) => boolean): DialogStep => ({ key, commit: false, isDone: (next) => "kind" in next && isDone(next) });
+
+const planOf = (next: Dialog | PermissionDialog): PlanDialog | null => ("shown" in next && next.shown.kind === "plan" ? next.shown : null);
+
+export function refusePlanKey(plan: PlanDialog, text: string): DialogStep | null {
+  const { cursor, textRow } = plan;
+  if (cursor !== textRow) {
+    return plan.text === null ? { key: "Down", commit: false, isDone: (next) => planOf(next)?.cursor === cursor + 1 } : null;
+  }
+  if (plan.text !== null && showsText(plan.text, text)) return { key: "Enter", commit: true, isDone: () => false };
+  const next = nextPaste(plan.text, text);
+  return next && { paste: next.paste, commit: false, isDone: (dialog) => next.isShown(planOf(dialog)?.text ?? null) };
+}
 
 export function nextKey(dialog: Dialog, questions: PromptQuestion[], answers: QuestionAnswer[]): DialogStep | null {
   return dialog.kind === "review" ? reviewKey(dialog, questions, answers) : questionKey(dialog, answers[dialog.index]!);
@@ -56,7 +69,6 @@ function questionKey(dialog: QuestionDialog, goal: QuestionAnswer): DialogStep |
   return dialog.cursor === row ? enterKey(dialog, row) : moveTo(dialog, row);
 }
 
-/** Line by line: Claude folds a paste of several lines into a block. */
 function textKey(dialog: QuestionDialog, text: string): DialogStep | null {
   const { index, cursor } = dialog;
   const textRow = dialog.options.length;
@@ -64,13 +76,17 @@ function textKey(dialog: QuestionDialog, text: string): DialogStep | null {
   if (dialog.headers === null && !dialog.notesOpen) {
     return dialog.hints.includes("tab to add notes") ? step("Tab", (next) => isAt(next, index) && next.notesOpen) : null;
   }
+  const next = nextPaste(dialog.text, text);
+  return next && { paste: next.paste, commit: false, isDone: (shown) => "kind" in shown && isAt(shown, index) && shown.cursor === cursor && next.isShown(shown.text) };
+}
+
+/** The next line: Claude folds a paste of several lines into a block. */
+function nextPaste(held: Wrapped | null, text: string): { paste: string; isShown(shown: Wrapped | null): boolean } | null {
   const parts = text.match(/\n*[^\n]+/g)!;
-  const upTo = (count: number) => parts.slice(0, count).join("");
-  const shows = (shown: QuestionDialog, count: number) =>
-    (count === 0 ? shown.text === null : shown.text !== null && showsText(shown.text, upTo(count)));
-  const count = parts.findIndex((_, i) => shows(dialog, i));
-  if (count === -1) return null;
-  return { paste: parts[count]!, commit: false, isDone: (next) => isAt(next, index) && next.cursor === cursor && shows(next, count + 1) };
+  const shows = (shown: Wrapped | null, count: number) =>
+    (count === 0 ? shown === null : shown !== null && showsText(shown, parts.slice(0, count).join("")));
+  const count = parts.findIndex((_, i) => shows(held, i));
+  return count === -1 ? null : { paste: parts[count]!, isShown: (shown) => shows(shown, count + 1) };
 }
 
 function enterKey(dialog: QuestionDialog, row: number): DialogStep | null {
@@ -84,7 +100,7 @@ function enterKey(dialog: QuestionDialog, row: number): DialogStep | null {
   const { index } = dialog;
   return {
     key: "Enter", commit,
-    isDone: (next) => (isLast ? next.kind === "review" : isAt(next, index + 1) && next.answered === index + 1),
+    isDone: (next) => "kind" in next && (isLast ? next.kind === "review" : isAt(next, index + 1) && next.answered === index + 1),
   };
 }
 

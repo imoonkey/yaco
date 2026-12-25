@@ -1,0 +1,40 @@
+ [1mChange: [0mAdd the route for the cart and
+   the checkout page
+ [1mWhy: [0mThe user asked for it, and the old
+   one does not work
+ ───────────────────────────────────────
+ [1mFile: [0m[38;5;27msrc/db.ts[39m
+ [1mChange: [0mUse Postgres
+ [1mWhy: [0mFiles are slow
+
+ [2m▎ [0;3mA quote with [1mbold [0;3mtext[0m
+ [2m▎ [0;3mon two lines[0m
+
+ npm run build && npm [36mtest   [32m# 12 tests[39m
+ 1. not a list
+
+ [1m下一步：验证[0m
+
+ 运行 [38;5;27mnpm[39m
+ [38;5;27mtest[39m，然后打开页面。[1m完成。[0m下一步是部署。
+
+ - star bullet
+ - plus bullet
+
+ Port 8080 stays & A &amp; B, x < y,
+ *escaped*, "quotes" -- done.
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+[38;5;27m─────────────────────────────────────────────
+[39m Would you like to proceed?
+
+  [38;5;27m [38;5;240m1. [39mYes, and use auto mode
+   [38;5;240m2. [39mYes, manually approve edits
+ [38;5;27m❯[39m [38;5;240m3. [39mfirst line
+      second line 中文
+      [38;5;240mshift+tab to approve with this[39m
+[38;5;240m      feedback[39m
+ [38;5;130m↑ 32 more lines[39m
+ [38;5;240mctrl+g to edit in Vim · …be31b053.md · esc[39m
+[38;5;240m to cancel[39m
+

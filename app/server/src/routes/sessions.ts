@@ -351,11 +351,11 @@ app.get('/:handle/prompt', withState, async (c) => {
 app.post('/:handle/answer', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
-  const body = await c.req.json<{ id?: unknown; answers?: unknown; decision?: unknown } | null>().catch(() => null)
+  const body = await c.req.json<{ id?: unknown; answers?: unknown; decision?: unknown; text?: unknown } | null>().catch(() => null)
   if (!body) return fail(c, 400, 'id, and answers or a decision required')
   if (!await readSessionState(handle)) return fail(c, 404, `no agent session named "${handle}"`)
   try {
-    const already = await answerAgentSession(handle, { id: body.id, answers: body.answers, decision: body.decision })
+    const already = await answerAgentSession(handle, { id: body.id, answers: body.answers, decision: body.decision, text: body.text })
     return c.json(already ? { already } : {})
   } catch (e) {
     if (e instanceof YacoCommandError && e.code === 'USAGE') return fail(c, 400, e.reason)

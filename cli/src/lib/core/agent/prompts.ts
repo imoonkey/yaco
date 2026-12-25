@@ -29,7 +29,7 @@ export interface QuestionAnswer {
   text?: string;
 }
 
-export type PromptReply = { answers: QuestionAnswer[] } | { decision: "allow" | "deny" };
+export type PromptReply = { answers: QuestionAnswer[] } | { decision: "allow" | "deny"; text?: string };
 
 export type PromptResult = PromptReply & {
   id: string;
@@ -39,7 +39,8 @@ export type PromptResult = PromptReply & {
 export type PromptPermission =
   | { kind: "command"; command: string; description?: string; background?: true; timeoutMs?: number }
   | { kind: "write"; path: string; content: string }
-  | { kind: "edit"; path: string; before: string; after: string };
+  | { kind: "edit"; path: string; before: string; after: string }
+  | { kind: "plan"; path: string; plan: string };
 
 export interface PromptQuestion {
   header: string;

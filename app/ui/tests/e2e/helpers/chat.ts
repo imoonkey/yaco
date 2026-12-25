@@ -9,6 +9,7 @@ import { RECORDS, toLines, type Provider } from './providerLog.mjs'
 import type { PromptPermission, PromptQuestion } from '../../../src/types'
 import { LIVE_TEXT_COMMAND } from '../../../../../cli/src/lib/core/agent/live-text.ts'
 import { FakeDialog } from '../../../../../cli/test/helpers/fake-dialog.ts'
+import { FakePlan } from '../../../../../cli/test/helpers/fake-plan.ts'
 import { FakePermission } from '../../../../../cli/test/helpers/fake-permission.ts'
 import {
   activityPanel, requireEphemeralHome, runTag, sectionHeader, seedSession, selectProject, waitForAppReady, type FixtureProject, type SeedSessionOpts,
@@ -150,7 +151,7 @@ export class FakeSession {
    *  `replaces` another comes while the session is still blocked on that. */
   request(permission: PromptPermission, { replaces = false, agent }: { replaces?: boolean; agent?: { id: string; type: string } } = {}): void {
     if (!replaces) this.setStatus('processing')
-    const { tool, input } = new FakePermission(this.provider, permission).call
+    const { tool, input } = (permission.kind === 'plan' ? new FakePlan(permission.plan) : new FakePermission(this.provider, permission)).call
     const payload = { tool_name: tool, tool_input: input, tool_use_id: `call-${this.n++}`, cwd: this.path, ...(agent && { agent_id: agent.id, agent_type: agent.type }) }
     this.fire('PreToolUse', payload)
     this.fire('PermissionRequest', { ...payload, tool_use_id: undefined })

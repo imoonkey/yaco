@@ -1,0 +1,132 @@
+[38;5;27m────────────────────────────────────────────────────────────────────────────────────────────────────
+ [1mReady to code?[0m
+[1m[38;5;27m [0m[38;5;240mHere is Claude's plan:[39m
+
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ [1;3;4m[39mShop v2 — plan 🛒[0m
+
+ [1mContext & goal[0m
+
+ The shop has [38;5;27m3 [39mpages; it needs [3mfive[0m. See [34m]8;id=1x6burv;https://example.com/a/b?c=1\the guide[39m]8;;\ and [34m]8;id=16tks2i;https://example.org/x\https://example.org/x[39m]8;;\, or
+ [34m]8;id=16ssyac;https://example.net/y\https://example.net/y[39m]8;;\.
+ A second line of the same paragraph with a_snake_name, 2 * 3 = 6, [38;5;27mcode with | pipe [39mand ~~old
+ words~~.
+
+ ---
+
+ 1. First step, with a long text that has to wrap on each narrow pane because it goes on and on,
+    etc. and then ends
+    a. nested one
+    b. nested two
+       i. deep one
+       ii. deep two
+ 2. Second step
+    - bullet in a number
+      - [ ] open task
+      - [x] done task
+ 3. Third step
+
+ ┌────────────┬──────────────────────────────────────┬───────────────────────────────────────┐
+ │    File    │                Change                │                  Why                  │
+ ├────────────┼──────────────────────────────────────┼───────────────────────────────────────┤
+ │ [38;5;27msrc/app.ts [39m│ Add the route for the cart and the   │ The user asked for it, and the old    │
+ │            │ checkout page                        │ one does not work                     │
+ ├────────────┼──────────────────────────────────────┼───────────────────────────────────────┤
+ │ [38;5;27msrc/db.ts  [39m│ Use Postgres                         │ Files are slow                        │
+ └────────────┴──────────────────────────────────────┴───────────────────────────────────────┘
+
+ [2m▎ [0;3mA quote with [1mbold [0;3mtext
+[0m [2m▎ [0;3mon two lines[0m
+
+ npm run build && npm [36mtest   [32m# 12 tests[39m
+ 1. not a list
+
+ [1m下一步：验证[0m
+
+ 运行 [38;5;27mnpm test[39m，然后打开页面。[1m完成。[0m下一步是部署。
+
+ - star bullet
+ - plus bullet
+
+ Port 8080 stays & A &amp; B, x < y, *escaped*, "quotes" -- done.
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+[38;5;27m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m Would you like to proceed?
+
+ [38;5;27m❯ [38;5;240m1. [38;5;27mYes, and use auto mode[39m
+   [38;5;240m2. [39mYes, manually approve edits
+   [38;5;240m3. Tell Claude what to change[39m
+      [38;5;240mshift+tab to approve with this feedback[39m
+
+ [38;5;240mctrl+g to edit in Vim · …listening-pony-of-46358a59-73e1-4aca-9639-b1efe10a836f.md · esc to cancel[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

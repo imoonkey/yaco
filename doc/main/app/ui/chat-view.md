@@ -24,7 +24,7 @@ The chat of a live agent session: its provider log as native text, and a compose
 
 ## Related Code
 
-`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `server/src/lib/live-text-lease.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-async-question.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-status-bar.spec.ts`, `ui/tests/e2e/chat-live-text.spec.ts`, `ui/tests/e2e/chat-rewind.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`, `ui/tests/e2e/chat-prompt-nav.spec.ts`, `ui/tests/e2e/chat-agent-message.spec.ts`, `ui/tests/e2e/chat-subagents.spec.ts`
+`ui/src/chat/`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/GroupTabBar.tsx`, `server/src/lib/chat-watch.ts`, `server/src/lib/live-text-lease.ts`, `ui/tests/e2e/chat-view.spec.ts`, `ui/tests/e2e/chat-switch.spec.ts`, `ui/tests/e2e/chat-pickers.spec.ts`, `ui/tests/e2e/chat-images.spec.ts`, `ui/tests/e2e/chat-push.spec.ts`, `ui/tests/e2e/chat-async-question.spec.ts`, `ui/tests/e2e/chat-parity.spec.ts`, `ui/tests/e2e/chat-progress.spec.ts`, `ui/tests/e2e/chat-status-bar.spec.ts`, `ui/tests/e2e/chat-live-text.spec.ts`, `ui/tests/e2e/chat-rewind.spec.ts`, `ui/tests/e2e/chat-voice.spec.ts`, `ui/tests/e2e/chat-prompt-nav.spec.ts`, `ui/tests/e2e/chat-agent-message.spec.ts`, `ui/tests/e2e/chat-subagents.spec.ts`, `ui/tests/e2e/chat-plan.spec.ts`
 
 ## View Setting
 
@@ -237,7 +237,7 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 - Without `answerable`, the questions are shown but disabled, with the reason: somebody began in the terminal, a subagent asks, or the screen does not match. When it is not known what the screen shows, the card has the notice of the session.
 - Codex goes on without an answer after 2 minutes. In the last one the card says how much time is left. When a narrow terminal cuts that time off, the question needs Terminal.
 - The card is at most 60% of the visible height and scrolls inside; its buttons stay in view. Rows are at least 44 px high. No key is bound to Send.
-- Plans and trust questions are answered in Terminal. The chat has the plan as text, so its card does not repeat it.
+- Trust questions are answered in Terminal.
 - A patch of Codex is answered in Terminal, too. The card shows it, because no record of the log does before the approval.
 
 ## Questions beside the work
@@ -260,6 +260,14 @@ Codex by default asks with a tool that does not stop it (`request_user_input_asy
 - "Deny stops the current turn" is not there for a subagent: only its one call is denied.
 - Without `answerable` the card has the text, the reason and "Open Terminal": for example, a small terminal hides a part of the command. A kind that Chat does not know has the notice of the session and the reason; all file edits of Codex are of that kind.
 - Sending, refusals and doubts are as for a question (`useReply.ts`). -> See: [prompts.md](../../cli/prompts.md#permissions)
+
+### Plans
+
+`PlanCard` is the card of a plan of Claude. The chat above has the plan as text, so the card does not repeat it.
+
+- **Approve**: Claude then asks before each edit. The rows of the terminal that let the edits run are for Terminal.
+- **Refuse** stops the turn. With a text in the field, "Ask for changes" is the only answer: it refuses the plan and gives Claude the text, at most 500 characters. The text is kept as the choices of a question are.
+- Without `answerable` the card has the reason and "Open Terminal". -> See: [prompts.md](../../cli/prompts.md#plans)
 
 ## Pickers
 

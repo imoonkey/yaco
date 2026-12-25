@@ -4,7 +4,7 @@ import { showHidden } from './showHidden'
 import type { PromptChoice } from './sessionStore'
 
 /** The limit of `yaco agent answer`. */
-const MAX_TEXT = 500
+export const MAX_ANSWER = 500
 
 interface QuestionFieldsProps {
   question: PromptQuestion
@@ -49,15 +49,15 @@ export function QuestionFields({ question: { header, question, options, multiSel
         <textarea
           rows={1}
           value={choice.text}
-          maxLength={MAX_TEXT}
+          maxLength={MAX_ANSWER}
           placeholder={options.length > 0 ? 'Something else' : 'Your answer'}
           aria-label={`Your own answer: ${withHeader && header ? `${header}, ` : ''}${question}`}
           onChange={e => setOther(e.target.value !== '', e.target.value)}
           className="chat-question-input flex-1 min-w-0 resize-none bg-transparent text-ui-xl outline-none"
         />
       </div>
-      {choice.text.length >= MAX_TEXT && (
-        <p role="status" className="text-ui-md" style={{ color: 'var(--sol-status-warning)' }}>An answer has at most {MAX_TEXT} characters. Check its end.</p>
+      {choice.text.length >= MAX_ANSWER && (
+        <p role="status" className="text-ui-md" style={{ color: 'var(--sol-status-warning)' }}>An answer has at most {MAX_ANSWER} characters. Check its end.</p>
       )}
     </fieldset>
   )

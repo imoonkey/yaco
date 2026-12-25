@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { AgentSession, BlockReason, PromptAnswer, PromptQuestion } from '../types'
 import { PermissionCard } from './PermissionCard'
+import { PlanCard } from './PlanCard'
 import { FromSubagent, OpenTerminal, Reason, type OpenAgent } from './promptParts'
 import { QuestionFields } from './QuestionFields'
 import { isComplete, NO_CHOICE, updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
@@ -28,6 +29,7 @@ export function PromptCard({ session, visible, onOpenAgent }: { session: AgentSe
   const [answeredId, setAnsweredId] = useState<string | null>(null)
   const { unsureAnswer } = useChatSession(session.name)
   if (prompt?.id && prompt.id === answeredId) return null // Its agent goes on in a moment.
+  const permission = prompt?.permission
   return (
     <>
       {unsureAnswer !== null && prompt !== null && unsureAnswer !== prompt.id && <UnsureAnswer />}
@@ -38,14 +40,16 @@ export function PromptCard({ session, visible, onOpenAgent }: { session: AgentSe
             onAnswered={setAnsweredId} reload={reload} onOpenAgent={onOpenAgent}
           />
         )
-        : prompt?.id && prompt.permission
-        ? (
+        : !prompt?.id || !permission
+        ? <ReasonCard session={session} reason={prompt?.reason} patch={prompt?.patch} />
+        : permission.kind === 'plan'
+        ? <PlanCard key={prompt.id} handle={session.name} id={prompt.id} prompt={prompt} onAnswered={setAnsweredId} reload={reload} />
+        : (
           <PermissionCard
-            key={prompt.id} handle={session.name} id={prompt.id} permission={prompt.permission} prompt={prompt}
+            key={prompt.id} handle={session.name} id={prompt.id} permission={permission} prompt={prompt}
             onAnswered={setAnsweredId} reload={reload} onOpenAgent={onOpenAgent}
           />
-        )
-        : <ReasonCard session={session} reason={prompt?.reason} patch={prompt?.patch} />}
+        )}
     </>
   )
 }

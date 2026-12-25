@@ -2,7 +2,7 @@
 
 > The question or permission request that an agent has open: the records of the hooks, the parser that compares them with the screen, and `yaco agent answer`.
 
-Last updated: 2026-12-24 · Code: `cli/src/lib/core/agent/{prompts,prompt-store,prompt-view,prompt-read,asking-screen}.ts`, `providers/{dialog,permission,screen-text,dialog-keys,question-response}.ts`, `commands/agent/answer.ts` · Parent: [README.md](README.md)
+Last updated: 2026-12-24 · Code: `cli/src/lib/core/agent/{prompts,prompt-store,prompt-view,prompt-read,asking-screen}.ts`, `providers/{dialog,permission,plan,screen-text,dialog-keys,question-response}.ts`, `commands/agent/answer.ts` · Parent: [README.md](README.md)
 
 The state file says that a session is `blocked`. It does not say on what: with two agents that ask at once, it has the last hook and the screen shows the first. So an answer needs both: the **record** has the full text, and only the **screen** says which prompt is open.
 
@@ -80,6 +80,17 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 - A warning of Claude between the command and the question ("A variable in this command can't be checked before it runs") is not compared. The view gives it as `note`, and Chat shows it.
 - `permissionOf` gives the request of a call. It gives none, so the prompt needs Terminal, for each other tool, for an input field that is not known, for `replace_all`, for another sandbox of Codex, and for text with a character that does not show, a tab, a space that is not the plain one, or a space or blank line that the screen drops.
 
+### Plans
+
+The plan of Claude (`ExitPlanMode`) is a permission of the kind `plan`. `readPlan` reads its dialog (`plan.ts`, recorded with 2.1.358): "Ready to code?", the plan, "Would you like to proceed?", the rows that approve, a row for a text, and a footer with the end of the path of the plan file.
+
+- **Allow** takes the row "Yes, manually approve edits", with its number. The rows above it let the edits run, or bypass the permissions: they are for Terminal.
+- **Deny** is Escape and ends the turn. **Deny with a `text`** goes down to the last row, pastes the text line by line and presses Enter: the agent changes its plan, and the turn goes on. An empty line in the text is dropped.
+- When the cursor is in the last row, or a text is there, somebody began to answer.
+- The file name must be that of the record, and the rows that the pane shows must be the end of its plan. A low pane hides the start of the plan, but the record has all of it. Only letters and digits are compared, because the TUI draws Markdown: it drops marks, and gives nested lists letters. A table with a frame is not compared. Markdown that is drawn in another way needs Terminal.
+- `yaco agent ask-parent` refuses a plan: it is for the user.
+- Codex has no such request. After a plan its turn is over, the session is `idle`, and "Implement this plan?" is a menu of the TUI with no hook.
+
 ### A dialog without a hook
 
 A hook can be lost: `yaco` was missing in an install, or the process was killed. So a stale `processing` session (no write for 15 s) whose screen shows a dialog becomes `blocked`, with the reason and, when a reader above knows it, the text (`asking-screen.ts`). It has no record: the answer is for Terminal.
@@ -102,9 +113,10 @@ A hook can be lost: `yaco` was missing in an install, or the process was killed.
 yaco agent answer <name> --stdin --json
 { "id": "…", "answers": [{ "options": [0, 2], "text": "…" }] }
 { "id": "…", "decision": "allow" }
+{ "id": "…", "decision": "deny", "text": "…" }
 ```
 
-A permission request takes `allow` (once) or `deny`. There is no "always allow".
+A permission request takes `allow` (once) or `deny`. There is no "always allow". Only the denial of a [plan](#plans) takes a `text`.
 
 One answer for each question: option indexes, and up to 500 characters of text with no hidden characters. A single select takes one option **or** a text. The command holds the send lock from start to end, so no send, Stop or second answer comes between.
 
@@ -114,7 +126,7 @@ One answer for each question: option indexes, and up to 500 characters of text w
 4. The result `unknown` is written, then one more look, then the last key.
 5. The proof is the `PostToolUse` of the call. That hook compares the answers that the provider reports (`hasAnswers`) with the result, and makes it `confirmed` only when they are equal. It also removes the record and sets the status. The command waits 5 s for it. The screen is no proof: a cancel closes the dialog too.
 
-**The proof of a decision** is another one: the hook after Allow comes only when the command ends, and a denial has no hook. The dialog must be gone for 300 ms, with something that is known in its place: the open input box, or the dialog of another record. Then the command itself makes the result `confirmed`, removes the record and sets the status: `idle` after a denial for the main agent, because that ends the turn, else `processing`. A `PostToolUse` that comes first confirms an Allow, but never a Deny.
+**The proof of a decision** is another one: the hook after Allow comes only when the command ends, and a denial has no hook. The dialog must be gone for 300 ms, with something that is known in its place: the open input box, or the dialog of another record. Then the command itself makes the result `confirmed`, removes the record and sets the status: `idle` after a denial without a text for the main agent, because that ends the turn, else `processing`. A `PostToolUse` that comes first confirms an Allow, but never a Deny.
 
 | Result | Exit |
 |---|---|
@@ -136,7 +148,7 @@ It refuses, with nothing sent, when the parent is gone or another session has it
 
 ### Keys
 
-A permission takes one key: `1` (Claude) or `y` (Codex) allows once, and Escape denies. None of them depends on the current row, which can be "always allow"; Enter does. A question never gets a digit: in a permission dialog, 2 or 3 is "always allow". Rows are reached with Up and Down. Space, Tab and Enter go out only when the footer names them.
+A permission takes one key: `1` (Claude), `y` (Codex) or the number of its row (a plan) allows once, and Escape denies. None of them depends on the current row, which can be "always allow"; Enter does. A question never gets a digit: in a permission dialog, 2 or 3 is "always allow". Rows are reached with Up and Down. Space, Tab and Enter go out only when the footer names them.
 
 ## Limits
 

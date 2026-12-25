@@ -477,6 +477,16 @@ describe('GET /:handle/prompt and POST /:handle/answer', () => {
     expect((await get()).body).toEqual({ prompt: expect.objectContaining({ answerable: false, reason: expect.stringContaining('hides a part') }) })
   })
 
+  it('returns the plan that the screen shows', async () => {
+    const input = (JSON.parse(readFileSync(join(fixtures, 'prompt-hooks/claude-plans.json'), 'utf-8')) as Record<string, { plan: string; planFilePath: string }>).long!
+    writeFiles({ tool: 'ExitPlanMode', input })
+    show('claude-plan-long-narrow')
+    const permission = { kind: 'plan', plan: input.plan, path: input.planFilePath }
+    expect((await get()).body).toEqual({ prompt: { id: 'p1', permission, cwd: CWD, answerable: true } })
+    show('claude-plan-text-narrow')
+    expect((await get()).body).toEqual({ prompt: expect.objectContaining({ permission, answerable: false, reason: expect.stringContaining('began to answer') }) })
+  })
+
   it('is null and spawns nothing when the session is not blocked; 404 and 500 as for the others', async () => {
     writeState('worker', 'processing')
     expect(await get()).toEqual({ status: 200, body: { prompt: null } })
@@ -492,8 +502,8 @@ describe('GET /:handle/prompt and POST /:handle/answer', () => {
     expect(res.status).toBe(200)
     expect(recorded('yaco.argv')).toBe('agent\nanswer\nworker\n--stdin\n--json\n')
     expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p1', answers })
-    await post('/worker/answer', { id: 'p2', decision: 'deny' })
-    expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p2', decision: 'deny' })
+    await post('/worker/answer', { id: 'p2', decision: 'deny', text: 'why' })
+    expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p2', decision: 'deny', text: 'why' })
   })
 
   it.each([

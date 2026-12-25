@@ -3,8 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { permissionOf, readPermission, showsPermission } from "../../src/lib/core/agent/providers/permission.ts";
-import type { PromptPermission } from "../../src/lib/core/agent/prompts.ts";
-import { FakePermission } from "../helpers/fake-permission.ts";
+import { FakePermission, type CallPermission } from "../helpers/fake-permission.ts";
 
 interface Call { tool: string; input: Record<string, unknown>; cwd: string; agentType?: string }
 
@@ -79,7 +78,7 @@ describe("a recorded screen", () => {
     }
   });
 
-  it.each(all.filter((name) => !(name in SHOWN)))("%s is no request that Chat can answer", (name) => {
+  it.each(all.filter((name) => !(name in SHOWN) && !name.startsWith("claude-plan-")))("%s is no request that Chat can answer", (name) => {
     expect(readPermission(screen(name), provider(name))).toBeNull();
   });
 
@@ -120,7 +119,7 @@ describe("a recorded screen", () => {
   });
 });
 
-const COMMAND: PromptPermission = { kind: "command", command: "rm -rf /tmp/a b", description: "Clean up" };
+const COMMAND: CallPermission = { kind: "command", command: "rm -rf /tmp/a b", description: "Clean up" };
 const matches = (tui: FakePermission, call: Partial<Call> = {}) => shows(tui.screen(), tui.provider, { ...tui.call, cwd: "/tmp", agentType: tui.agentType, ...call });
 
 describe.each(["claude", "codex"] as const)("a request of %s", (id) => {
@@ -189,8 +188,8 @@ it("a reason that looks like a command does not take its place", () => {
 });
 
 describe("a file of Claude", () => {
-  const write: PromptPermission = { kind: "write", path: "/tmp/w.txt", content: "a\n\n  b\n" };
-  const edit: PromptPermission = { kind: "edit", path: "/tmp/w.txt", before: "one\ntwo", after: "one\nTWO" };
+  const write: CallPermission = { kind: "write", path: "/tmp/w.txt", content: "a\n\n  b\n" };
+  const edit: CallPermission = { kind: "edit", path: "/tmp/w.txt", before: "one\ntwo", after: "one\nTWO" };
 
   it("its path and all its lines count", () => {
     const tui = new FakePermission("claude", write);

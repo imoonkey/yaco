@@ -27,6 +27,7 @@ function openPermission({ handle, createdAt, provider }: SessionState): Permissi
   const match = matchPrompt(readOpenPromptsSync(handle, createdAt), screen, provider);
   if (typeof match === "string") throw new CliError(ErrCode.CONFLICT, match);
   if (!("permission" in match)) throw new CliError(ErrCode.CONFLICT, "the session does not ask for a permission");
+  if (match.permission.kind === "plan") throw new CliError(ErrCode.CONFLICT, "a plan is for the user");
   return match;
 }
 

@@ -11,10 +11,9 @@ import { interrupt } from "../../../src/commands/agent/interrupt.ts";
 import { markCrashed } from "../../../src/commands/agent/mark-crashed.ts";
 import { runHookEventForSession } from "../../../src/lib/core/agent/hook-event.ts";
 import { applyPromptEvent, readOpenPromptsSync, readResultsSync } from "../../../src/lib/core/agent/prompt-store.ts";
-import type { PromptPermission } from "../../../src/lib/core/agent/prompts.ts";
 import { viewPrompt } from "../../../src/lib/core/agent/prompt-view.ts";
 import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
-import { FakePermission } from "../../helpers/fake-permission.ts";
+import { FakePermission, type CallPermission } from "../../helpers/fake-permission.ts";
 
 type Provider = "claude" | "codex";
 
@@ -35,7 +34,7 @@ const STATE: SessionState = {
   handle: "worker", provider: "claude", sessionPath: "/tmp/answer", pid: 0, sessionId: "s",
   status: "processing", createdAt: "2026-12-23T00:00:00.000Z",
 };
-const command = (text: string): PromptPermission => ({ kind: "command", command: text, description: `Run ${text}` });
+const command = (text: string): CallPermission => ({ kind: "command", command: text, description: `Run ${text}` });
 const ENV = { ...process.env };
 let dir: string;
 let tui: FakePermission;
@@ -102,6 +101,11 @@ describe.each<[Provider, string]>([["claude", "1"], ["codex", "y"]])("%s", (prov
     expect(tui).toMatchObject({ keys: ["Escape"], taken: "denied" });
     expect(open()).toEqual([]);
     expect(readState("worker")!.status).toBe("idle"); // The turn is over.
+  });
+
+  it("a refusal with a text is only for a plan", async () => {
+    await expect(answer("worker", { id: open()[0]!.id, decision: "deny", text: "why" })).rejects.toThrow("only a plan");
+    expect(tui.keys).toEqual([]);
   });
 
   it("the denial of a subagent does not end the turn", async () => {
@@ -358,7 +362,7 @@ it.each(["claude", "codex"] as const)("%s: two agents with one reason and differ
   expect(agents[1]!.taken).toBe("once");
 });
 
-it.each<[string, PromptPermission]>([
+it.each<[string, CallPermission]>([
   ["a new file", { kind: "write", path: "/tmp/w.txt", content: "a\nb\n" }],
   ["an edit", { kind: "edit", path: "/tmp/w.txt", before: "a", after: "b" }],
 ])("Claude: %s", async (_, permission) => {

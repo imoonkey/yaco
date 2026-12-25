@@ -2,7 +2,7 @@
  *  so that the user gets it. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { askParent } from "../../../src/commands/agent/ask-parent.ts";
@@ -130,4 +130,13 @@ describe("yaco agent ask-parent", () => {
     await expect(askParent("worker")).rejects.toMatchObject({ code: "CONFLICT" });
     expect(m.sent).toEqual([]);
   });
+});
+
+it("a plan is for the user", async () => {
+  const fixture = (path: string) => readFileSync(new URL(`../../fixtures/${path}`, import.meta.url), "utf-8");
+  m.screens["worker"] = () => fixture("screens/dialog/claude-plan-short-wide.ansi");
+  const call = { tool_name: "ExitPlanMode", tool_input: JSON.parse(fixture("prompt-hooks/claude-plans.json")).short, tool_use_id: "call-1", cwd: "/tmp/ask" };
+  for (const event of ["PreToolUse", "PermissionRequest"]) await runHookEventForSession(readState("worker")!, event, call);
+  await expect(askParent("worker")).rejects.toThrow("a plan is for the user");
+  expect(m.sent).toEqual([]);
 });

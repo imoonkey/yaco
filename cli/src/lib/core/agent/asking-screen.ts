@@ -11,7 +11,7 @@ function readAsked(rawScreen: string, provider: string): { reason: "question" | 
   if (dialog) return { reason: "question", text: dialog.kind === "question" ? dialog.question.rows.join(" ") : "" };
   if (!asksPermission(rawScreen, provider)) return null;
   const shown = readPermission(rawScreen, provider)?.shown;
-  return { reason: "permission", text: !shown ? "" : shown.kind === "command" ? shown.command.rows.join(" ") : shown.path };
+  return { reason: "permission", text: !shown || shown.kind === "plan" ? "" : shown.kind === "command" ? shown.command.rows.join(" ") : shown.path };
 }
 
 export function blockedOnScreen(state: SessionState, rawScreen: string): SessionState | null {

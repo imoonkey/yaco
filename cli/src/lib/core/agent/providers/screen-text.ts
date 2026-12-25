@@ -38,6 +38,11 @@ export function showsText({ rows, limit }: Wrapped, text: string): boolean {
   return rest === "";
 }
 
+export const CLAUDE_RULE = /^───.*─$/;
+export const CLAUDE_FRAME = /^╌+$/;
+export const CLAUDE_ROW = /^ ([❯ ]) (\d)\. (.*)$/;
+export const CLAUDE_HIDDEN_PART = /^ ↑ \d+ more lines$/;
+
 export const isBlank = (line: string) => line === "";
 
 export function trimBlank(lines: string[]): string[] {

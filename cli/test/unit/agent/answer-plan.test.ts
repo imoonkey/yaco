@@ -1,0 +1,109 @@
+/** `yaco agent answer` for a plan of Claude, against a terminal that takes keys. */
+
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { answer, parseAnswerRequest } from "../../../src/commands/agent/answer.ts";
+import { runHookEventForSession } from "../../../src/lib/core/agent/hook-event.ts";
+import { readOpenPromptsSync, readResultsSync } from "../../../src/lib/core/agent/prompt-store.ts";
+import { viewPrompt } from "../../../src/lib/core/agent/prompt-view.ts";
+import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
+import { FakePlan } from "../../helpers/fake-plan.ts";
+
+const m = vi.hoisted(() => ({ slept: 0, screen: (): string => "", press: (_key: string) => {}, paste: (_text: string) => {} }));
+vi.mock("../../../src/lib/core/sleep.ts", () => {
+  const now = Date.now.bind(Date);
+  Date.now = () => now() + m.slept;
+  return { sleepSync: (ms: number) => { m.slept += ms; } };
+});
+vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => ({
+  ...(await original<typeof import("../../../src/lib/core/agent/tmux.ts")>()),
+  hasSession: () => true,
+  captureScreen: () => m.screen(),
+  sendRawKeys: (_: string, key: string) => m.press(key),
+  pasteText: (_: string, [text]: string[], before: () => void) => { before(); m.paste(text!); },
+}));
+
+const STATE: SessionState = {
+  handle: "worker", provider: "claude", sessionPath: "/tmp/plan", pid: 0, sessionId: "s",
+  status: "processing", createdAt: "2026-12-25T00:00:00.000Z",
+};
+const PLAN = "# Add a file\n\n1. Create `hello.txt`.\n";
+
+const ENV = { ...process.env };
+let dir: string;
+let tui: FakePlan;
+const fire = (event: string) => runHookEventForSession(readState("worker")!, event, {
+  tool_name: "ExitPlanMode", tool_input: tui.call.input, cwd: "/tmp", ...(event === "PermissionRequest" ? {} : { tool_use_id: "call-1" }),
+});
+const prompts = () => readOpenPromptsSync("worker", STATE.createdAt);
+const id = () => prompts().open[0]!.id;
+const view = () => viewPrompt(prompts(), readResultsSync("worker"), m.screen(), "claude");
+const CONFLICT = expect.objectContaining({ code: "CONFLICT" });
+
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), "yaco-plan-"));
+  delete process.env["YACO_AGENT_SESSIONS_DIR"];
+  process.env["YACO_HOME"] = dir;
+  for (const key of ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]) delete process.env[key]; // The tests can run in the terminal of an agent.
+  m.slept = 0;
+  tui = new FakePlan(PLAN);
+  m.screen = () => tui.screen();
+  m.press = (key) => tui.press(key);
+  m.paste = (text) => tui.paste(text);
+  writeState(STATE);
+  await fire("PreToolUse");
+  await fire("PermissionRequest");
+});
+afterEach(() => {
+  process.env = { ...ENV };
+  rmSync(dir, { recursive: true, force: true });
+});
+
+it.each([0, 1])("approves with the row that asks for each edit, from row %i", async (cursor) => {
+  tui.cursor = cursor;
+  expect(view()).toEqual({ id: id(), permission: { kind: "plan", plan: PLAN, path: tui.path }, cwd: "/tmp", answerable: true });
+  await answer("worker", { id: id(), decision: "allow" });
+  expect(tui).toMatchObject({ keys: ["2"], taken: "row 2" });
+  expect(readState("worker")!.status).toBe("processing");
+});
+
+it("refuses without a text by Escape, which ends the turn", async () => {
+  await answer("worker", { id: id(), decision: "deny" });
+  expect(tui).toMatchObject({ keys: ["Escape"], taken: "denied" });
+  expect(readState("worker")!.status).toBe("idle");
+});
+
+it("refuses with a text, line by line, and the turn goes on", async () => {
+  const request = { id: id(), decision: "deny" as const, text: "use Postgres\n2 files" };
+  await answer("worker", request);
+  expect(tui).toMatchObject({ keys: ["Down", "Down", "use Postgres", "\n2 files", "Enter"], taken: "refused: use Postgres\n2 files" });
+  expect(readState("worker")!.status).toBe("processing");
+  expect(prompts().open).toEqual([]);
+  expect(await answer("worker", request)).toBe(false);
+  await expect(answer("worker", { ...request, text: "other" })).rejects.toEqual(CONFLICT);
+  expect(readFileSync(join(dir, "answers.jsonl"), "utf-8")).not.toContain("Postgres");
+});
+
+it.each(["allow", "deny"] as const)("%s sends no key when somebody is at the row for a text", async (decision) => {
+  tui.cursor = 2;
+  expect(view()).toMatchObject({ answerable: false, reason: expect.stringContaining("Somebody began") });
+  await expect(answer("worker", { id: id(), decision })).rejects.toEqual(CONFLICT);
+  tui.text = "my words";
+  await expect(answer("worker", { id: id(), decision, ...(decision === "deny" && { text: "other" }) })).rejects.toEqual(CONFLICT);
+  expect(tui.keys).toEqual([]);
+});
+
+it("stops when somebody types between its keys", async () => {
+  m.paste = (text) => tui.paste(`${text} and mine`);
+  await expect(answer("worker", { id: id(), decision: "deny", text: "one" })).rejects.toEqual(expect.objectContaining({ details: { partial: true } }));
+  expect(tui.taken).toBeNull();
+  expect(view().answerable).toBe(false);
+});
+
+it("only a refusal takes a text", () => {
+  expect(() => parseAnswerRequest(JSON.stringify({ id: "p", decision: "allow", text: "x" }))).toThrow("only a refusal");
+  expect(() => parseAnswerRequest(JSON.stringify({ id: "p", decision: "deny", text: "Tell Claude what to change" }))).toThrow("empty field");
+  expect(parseAnswerRequest(JSON.stringify({ id: "p", decision: "deny", text: " a \n\n b\n" }))).toEqual({ id: "p", decision: "deny", text: "a\n b" });
+});

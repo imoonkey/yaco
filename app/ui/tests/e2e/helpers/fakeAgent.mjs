@@ -13,6 +13,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { FakeDialog } from '../../../../../cli/test/helpers/fake-dialog.ts'
 import { FakePermission } from '../../../../../cli/test/helpers/fake-permission.ts'
+import { FakePlan } from '../../../../../cli/test/helpers/fake-plan.ts'
 import { RECORDS, toLines } from './providerLog.mjs'
 
 const [provider, log] = process.argv.slice(2)
@@ -57,8 +58,8 @@ function answer(data) {
     else if (KEYS[part]) asked.press(KEYS[part])
   }
   if (asked.open) return
-  append(records.user(n++, asked instanceof FakePermission ? `TOOK ${asked.taken}` : `ANSWERED ${asked.submitted.join(' | ')}`))
-  if (hook && asked.taken !== 'denied') {
+  append(records.user(n++, !(asked instanceof FakeDialog) ? `TOOK ${asked.taken}` : `ANSWERED ${asked.submitted.join(' | ')}`))
+  if (hook && !/^(denied|refused)/.test(asked.taken)) {
     const { args, home, payload } = hook
     const child = spawn(process.execPath, args, { env: { ...process.env, YACO_HOME: home }, stdio: ['pipe', 'ignore', 'ignore'] })
     child.stdin.end(JSON.stringify({ ...payload, tool_response: asked.response }))
@@ -110,7 +111,8 @@ process.stdin.on('data', (data) => {
         hook = request.hook
       } else if (input.startsWith('request:')) {
         const { permission, agentType, hook: after } = JSON.parse(input.slice(8))
-        asked = new FakePermission(provider, permission, { agentType, width: process.stdout.columns })
+        const width = process.stdout.columns
+        asked = permission.kind === 'plan' ? new FakePlan(permission.plan, width) : new FakePermission(provider, permission, { agentType, width })
         hook = after
       } else if (input.startsWith('wait:')) queue.push(input)
       else if (images.length > 0) append(records.userWithImages(n++, input, images))
