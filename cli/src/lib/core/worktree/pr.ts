@@ -4,7 +4,7 @@ import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 
 import { CliError, ErrCode } from "../errors.ts";
 
-const PR_URL_RE = /https:\/\/github\.com\/[A-Za-z0-9_.\-]+\/[A-Za-z0-9_.\-]+\/pull\/\d+/;
+const PR_URL_RE = /https:\/\/[A-Za-z0-9.\-]+\/[A-Za-z0-9_.\-]+\/[A-Za-z0-9_.\-]+\/pull\/\d+/;
 
 interface PRCreateArgs {
   cwd: string;
@@ -12,7 +12,7 @@ interface PRCreateArgs {
   branch: string;
 }
 
-export function createPullRequest(args: PRCreateArgs): string {
+export function createPullRequest(args: PRCreateArgs): { url: string; existed: boolean } {
   const r: SpawnSyncReturns<string> = spawnSync(
     "gh",
     ["pr", "create", "--base", args.base, "--head", args.branch, "--fill"],
@@ -31,18 +31,20 @@ export function createPullRequest(args: PRCreateArgs): string {
     }
     throw new CliError(ErrCode.IO, `gh pr create spawn failed: ${r.error.message}`);
   }
+  const url = (stdout.match(PR_URL_RE) ?? stderr.match(PR_URL_RE))?.[0];
   if (r.status !== 0) {
+    // The push before this gave it the new commits.
+    if (url && stderr.includes("already exists")) return { url, existed: true };
     throw new CliError(
       ErrCode.IO,
       `gh pr create failed (exit ${r.status}): ${(stderr.trim() || stdout.trim() || "no output")}`,
     );
   }
-  const match = stdout.match(PR_URL_RE) ?? stderr.match(PR_URL_RE);
-  if (!match) {
+  if (!url) {
     throw new CliError(
       ErrCode.INVALID,
       `gh pr create succeeded but no PR URL was found in its output`,
     );
   }
-  return match[0];
+  return { url, existed: false };
 }

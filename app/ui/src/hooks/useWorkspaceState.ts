@@ -45,7 +45,7 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
   const {
     files, filesRef, filesByWorktree, filesByWorktreeRef, dirtyTabs, conflictTabs,
     gcBuffers,
-    fetchForTab, retargetFile, removeFilesUnder,
+    fetchForTab, retargetFile, removeFilesUnder, dropDraft,
     updateDraft, updateViewport,
     save, forceSave, acceptDisk,
   } = useFileState(projectName, projectPath, worktree, initialDraftsByWorktree, initialOpenTabs, openTabsRef)
@@ -223,6 +223,8 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     setPanelLayout: ls.setPanelLayout,
     files,
     filesRef,
+    filesByWorktree,
+    dropDraft,
     dirtyTabs,
     conflictTabs,
     recentFiles: ls.recentFiles,

@@ -63,10 +63,9 @@ A new worktree gets two things:
 | `main` | `yaco worktree merge <slug> --mode pr --json` — push + open a PR |
 | `main` | `yaco worktree merge <slug> --mode local --json` — rebase + fast-forward |
 
-- **Never use `yaco worktree merge` for a milestone target.** It is built for `main`: `--mode local`
-  checks out the base *in the primary*, and git refuses a branch that is live in another worktree.
-- **`--mode local` needs the primary parked on a clean base.** If you can't guarantee that, use
-  `--mode pr`, or merge the leaves into a root integration branch/worktree that later goes to `main`.
+- **`yaco worktree merge` goes to the base that the worktree began at**, or to `--base`. `--mode local` rebases the
+  leaf, so for a milestone prefer native git. It needs a clean checkout of the base; when no checkout has the base, it
+  switches the primary to it. If you can't guarantee that, use `--mode pr`.
 - **An open PR is not integrated.** The leaf is terminal only after the PR **merges**.
 - A `cancelled` leaf does not merge.
 - **A milestone** goes up by the same rule, one level higher, once all its children are integrated
@@ -105,6 +104,6 @@ yaco worktree cleanup <slug> [--base <target> | --force] --json # one worktree; 
   **Read the preview before `--yes`.**
 - `cleanup <slug>` refuses a worktree with a session, changes, local ignored files (`.env*`,
   a plan folder, a git repository), commits that no ref has, or a branch that is not merged into the
-  base, and says why. A refusal deletes nothing. After a merged PR, first `git pull` in the main checkout;
-  a squash or rebase merge needs `--force`.
+  base (by default the one that it began at), and says why. A refusal deletes nothing. After a merged PR, first `git pull`
+  in the main checkout.
 - **`--force` discards local state, unmerged commits and the folder of a session.** Use it only deliberately.

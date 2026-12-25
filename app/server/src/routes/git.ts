@@ -1,7 +1,8 @@
 import { Hono, type Context } from 'hono'
 import { existsSync } from 'fs'
-import { realpath } from 'fs/promises'
-import { join, dirname, basename, relative, sep } from 'path'
+import { readFile, realpath } from 'fs/promises'
+import { BASE_FILE } from 'yaco-cli/core/worktree'
+import { join, dirname, basename, relative, resolve, sep } from 'path'
 import { readGit, type GitRead } from '../lib/read-git'
 import { editorText } from '../lib/line-ends'
 import { argumentName, diskNames, indexName } from '../lib/disk-names'
@@ -12,7 +13,8 @@ import { withProject, type ProjectEnv } from '../middleware/project'
 
 export interface GitChange {
   path: string
-  status: 'M' | 'A' | 'D' | 'U'
+  /** U: git does not have it. C: a merge or a rebase stopped at it. */
+  status: 'M' | 'A' | 'D' | 'U' | 'C'
   /** The old path of a renamed file. */
   from?: string
 }
@@ -32,6 +34,7 @@ async function git(cwd: string, args: string[]): Promise<GitOutput> {
 
 function parseStatus(xy: string): GitChange['status'] {
   if (xy === '??') return 'U'
+  if (xy.includes('U') || xy === 'AA' || xy === 'DD') return 'C'
   if (xy[0] === 'A') return 'A'
   if (xy[0] === 'D' || xy[1] === 'D') return 'D'
   return 'M'
@@ -53,7 +56,9 @@ const WORKING_TREE = 'Working Tree'
 /** `git init` still makes `master` unless its config says another name. The short name of git is
  * `heads/main` when a tag is named `main` too, because `main` is then the tag. */
 async function defaultBase(cwd: string): Promise<string> {
-  const known = ['refs/heads/main', 'refs/remotes/origin/main', 'refs/heads/master']
+  const baseFile = (await git(cwd, ['rev-parse', '--git-path', BASE_FILE])).stdout.trim()
+  const began = (await readFile(resolve(cwd, baseFile), 'utf-8').catch(() => '')).trim()
+  const known = [...(began ? [`refs/heads/${began}`, `refs/remotes/origin/${began}`] : []), 'refs/heads/main', 'refs/remotes/origin/main', 'refs/heads/master']
   const { stdout } = await git(cwd, ['for-each-ref', '--format=%(refname) %(refname:short)', ...known])
   const names = new Map(stdout.split('\n').map(line => line.split(' ') as [string, string]))
   return known.map(ref => names.get(ref)).find(Boolean) ?? 'main'

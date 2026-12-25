@@ -244,6 +244,34 @@ describe('GET /:project/status — colocated repos', () => {
   })
 })
 
+describe('GET /:project/status — a merge with conflicts', () => {
+  it('marks the files that both sides changed, and no others', async () => {
+    testProjectPath = await mkdtemp(join(tmpdir(), 'git-conflict-test-'))
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: testProjectPath, stdio: 'pipe' })
+    const write = (name: string, text: string) => writeFile(join(testProjectPath, name), text)
+    try {
+      gitInit(testProjectPath)
+      for (const name of ['both', 'gone']) await write(name, 'base\n')
+      commitAll(testProjectPath)
+      git('checkout', '-qb', 'side')
+      await write('both', 'side\n')
+      git('rm', '-q', 'gone')
+      await write('new', 'side\n')
+      commitAll(testProjectPath, 'side')
+      git('checkout', '-q', '-')
+      for (const name of ['both', 'gone', 'new']) await write(name, 'main\n')
+      await write('fine', 'x\n')
+      commitAll(testProjectPath, 'main')
+      await write('fine', 'y\n')
+      expect(() => git('merge', 'side')).toThrow()
+      const { changes } = await (await gitRoutes.request('/test-project/status')).json() as StatusResponse
+      expect(Object.fromEntries(changes.map(({ path, status }) => [path, status]))).toEqual({ both: 'C', gone: 'C', new: 'C', fine: 'M' })
+    } finally {
+      await rm(testProjectPath, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('GET /:project/status — requests during a run', () => {
   const { PATH } = process.env
   let bin: string

@@ -1,3 +1,14 @@
+## 2026-12-25: From "the agent is done" to merged and cleaned up
+
+- **Fix:** `yaco worktree merge` of a worktree that began at a milestone went to `main`, with the half milestone. A worktree now keeps the branch that it began at: merge, cleanup and "Show changes" use it. The merge is in the checkout that has that branch.
+- **Fix:** a commit or a merge in a worktree was in the worktree list and the task badges after up to 60 s. Now at once.
+- **Fix:** a rebase that stopped at a conflict showed as "(detached)" with a modified file. The list has its branch and "rebasing", and the file has a `C`.
+- **Fix:** an unsaved edit of a file in a worktree went out of sight with the worktree. The page offers it with Copy, and says that it shows the main folder now.
+- A conflict of a local merge names the files and the next step. A second `--mode pr` gives the URL of the open pull request. A merge says how many commits it brought and when the primary checkout left another branch.
+- `yaco worktree cleanup <slug>` takes a squash merge as merged. It needed `--force`, which also deletes changes that are not committed.
+- A command in a folder that was deleted says so.
+- -> See: [worktree.md](main/cli/worktree.md), [libs.md](main/app/backend/libs.md#project-watcherts), [persistence.md](main/app/data-model/persistence.md)
+
 ## 2026-12-25: A file from a chat does not cover the chat
 
 - **Fix:** a file name in a chat opened over that chat, also when another group showed documents. It opens in that group now, the last used one if there are several. With one group it opens there, as before.

@@ -24,6 +24,7 @@ import {
 } from './panelLayoutModel'
 import { toast } from 'sonner'
 import { offerCopy } from '../lib/offerCopy'
+import { useGoneDrafts } from './useGoneDrafts'
 import { toastFailure } from '../lib/write'
 import { newRequestKey } from '../lib/takeRequest'
 import { isTyping } from '../lib/typing'
@@ -54,6 +55,7 @@ export type WorkspaceProviderProps = {
   projectPath: string
   worktree?: string | null
   worktrees: WorktreeInfo[]
+  isListCurrent: boolean
   activeWorktree: string | null
   onWorktreeSelect: (id: string | null) => void
   refreshWorktrees: () => Promise<void>
@@ -100,7 +102,7 @@ function visibleTerminalIds(node: LayoutNode, out: string[] = []): string[] {
 
 export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const {
-    projectName, projectPath, worktree, worktrees, activeWorktree, onWorktreeSelect, refreshWorktrees,
+    projectName, projectPath, worktree, worktrees, isListCurrent, activeWorktree, onWorktreeSelect, refreshWorktrees,
     projects, activeProject, badgesByProject, badgesBySession, sessionWaits,
     attentionTaskIds, projectSessionCounts,
     onProjectSelect, onProjectReorder, onProjectRemove, onAddProject, onOpenSchedules, onMarkAllRead,
@@ -132,7 +134,9 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     setMobilePane, updateLayout,
     saveFile, forceSave, acceptDisk, updateFileDraft, updateFileViewport,
     retargetPaths: retargetTabPaths, onDeletePath,
+    filesByWorktree, dropDraft,
   } = ws
+  useGoneDrafts({ filesByWorktree, projectPath, worktrees, isListCurrent, forget: dropDraft })
   const focusTarget = focusedPane.kind
 
   const [selectedFilePath, setSelectedFilePath] = useState<string | null>(() => (

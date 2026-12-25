@@ -41,6 +41,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Chat** shows your answers to a question, the reason of a refusal, and the patch that Codex asks for.
 - **Several agents side by side** get panes of equal width; a divider that you drag stays. `⌘ ⌃ 0` opens the next
   session that needs you, and `⌘ K ⌘ ←/→` goes to the pane beside.
+- **Finish work in a worktree.** `yaco worktree merge` goes to the branch that the worktree began at, and a conflict names its files.
+  After a squash merge on GitHub, `yaco worktree cleanup` needs no `--force`. The page shows a commit, a merge
+  and a stopped rebase at once, and gives you an unsaved edit back when its worktree was removed.
 - **Phone.** Back goes one step and stays in the app, small controls are easier to touch, and the lists
   show more rows on a screen. A notice of another agent is one line that covers no button, Send stays
   above the keyboard, and a half-made answer is there after a reload.
