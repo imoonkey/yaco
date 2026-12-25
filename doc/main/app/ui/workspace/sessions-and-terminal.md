@@ -46,7 +46,7 @@ Each session row shows:
 - The state mark (`StateMark`), a shape and a color: an orange disk is `blocked`, a red cross `crashed`, an open cyan ring `processing` (yellow: `starting`), a yellow check mark is a result that the user has not read ("Your turn"), a thin ring is quiet.
 - The name on one line, bold while the session waits. A long one is cut, and the tooltip has it.
 - What it says: the reason of a wait ("Needs approval", "Has a question", "Needs trust review", "Needs you", "Crashed (exit N)") with the `notice` of the agent, or the notice of an unread result. Else the summary: the first *meaningful* user message of the log.
-- At the right: a pin when it is pinned, a folder when the name has the worktree in it (else the name of the worktree is before the summary), the provider, and the time in this state.
+- At the right: a pin when it is pinned, a folder when the session is in a worktree, the provider, and the time in this state. The name of the worktree is before the folder, unless the name of the session has it; it is cut at about 14 characters, and the tooltip has it. A search hit in it is always in the visible part.
 - Pin and kill take the place of these on hover, and when the Tab key reaches them. They are transparent and not absent. A touch has them in the menu of a long press.
 
 **Name and summary are on one line, in each group.** A second line is always for the user: a permission, a question, a crash, the last answer of "Your turn", or the question of a child below a folded parent. A long question has a third line (`PlacedRow.lines`). The layout gives it, not the live state.

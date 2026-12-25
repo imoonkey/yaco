@@ -12,7 +12,7 @@ import { shortAge } from '../lib/shortAge'
 import { sanitizeSummary } from './sanitizeSummary'
 import { STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
 import { SearchHighlightedText } from './SearchHighlightedText'
-import { fieldMatch, type SearchMatch } from './sessionSearch'
+import { fieldMatch, startAtHit, type SearchMatch } from './sessionSearch'
 import { namesWorktree } from './sessionGroups'
 import type { AgentSession, BlockReason, SessionStatus } from '../types'
 import type { AttentionBadge } from '../hooks/useAttention'
@@ -159,7 +159,6 @@ export function SessionItem({
   const extraSnippet = snippet && !summarySnippet && !worktreeSnippet ? snippet : null
   const summaryText = summarySnippet?.text ?? summary
   const summaryPositions = summarySnippet?.positions ?? summaryMatch?.positions
-  const worktreeText = worktreeSnippet?.text ?? session.worktree ?? ''
 
   const companionColor = 'var(--sol-text-faint)'
 
@@ -168,7 +167,7 @@ export function SessionItem({
   const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? session.notice : undefined
   const since = waitSince ?? Date.parse(session.statusEnteredAt ?? '')
   const compact = lines === 1
-  const worktreeHit = worktreeSnippet ?? worktreeMatch
+  const worktreeName = startAtHit(worktreeSnippet?.text ?? session.worktree ?? '', (worktreeSnippet ?? worktreeMatch)?.positions)
   const summaryNode = summaryText && (
     <SearchHighlightedText text={summaryText} positions={summaryPositions} />
   )
@@ -273,9 +272,9 @@ export function SessionItem({
                     {pinned && <Pin size={10} aria-label="Pinned" style={PIN_ICON_STYLE} />}
                     {session.worktree && (
                       <span className="flex items-center gap-1" title={session.worktree}>
-                        {(worktreeHit || !namesWorktree(session)) && (
-                          <span aria-hidden="true" className={`truncate ${worktreeHit ? 'max-w-[50cqi]' : 'max-w-[min(14ch,30cqi)]'}`}>
-                            <SearchHighlightedText text={worktreeText} positions={worktreeHit?.positions} />
+                        {!namesWorktree(session) && (
+                          <span aria-hidden="true" className="truncate max-w-[min(14ch,30cqi)]">
+                            <SearchHighlightedText {...worktreeName} />
                           </span>
                         )}
                         <FolderGit2 size={11} className="shrink-0" aria-label={`worktree ${session.worktree}`} />

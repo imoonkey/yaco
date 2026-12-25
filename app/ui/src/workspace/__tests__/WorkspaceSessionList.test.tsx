@@ -151,12 +151,25 @@ describe('SessionItem — the worktree', () => {
     expect(row({}).querySelector('[aria-label^="worktree"]')).toBeNull()
   })
 
-  it('shows a search hit in its name at the same place, also when the session name says it', () => {
-    const session = makeSession({ name: 'w-agent-flow', worktree: 'agent-flow' })
-    const searchMatch = matchAgentSessions([session], 'flow')[0]!.match
-    const container = render(<SessionItem {...baseProps()} session={session} searchMatch={searchMatch} />).container
-    const mark = within(meta(container) as HTMLElement).getByTitle('agent-flow')
-    expect(mark.textContent).toBe('agent-flow')
-    expect(mark.querySelector('.font-semibold')!.textContent).toBe('flow')
+  const found = (over: Partial<AgentSession>, query: string) => {
+    const session = makeSession(over)
+    return row(over, { searchMatch: matchAgentSessions([session], query)[0]!.match })
+  }
+
+  it('shows a search hit in its name at the same place, in the first characters', () => {
+    const early = within(meta(found({ name: 'other', worktree: 'agent-flow' }, 'gent')) as HTMLElement).getByTitle('agent-flow')
+    expect(early.textContent).toBe('agent-flow')
+    expect(early.querySelector('.font-semibold')!.textContent).toBe('gent')
+    cleanup()
+    const long = 'a-very-long-worktree-name-of-pills'
+    const late = within(meta(found({ name: 'other', worktree: long }, 'pills')) as HTMLElement).getByTitle(long)
+    expect(late.textContent).toBe('…f-pills')
+    expect(late.querySelector('.font-semibold')!.textContent).toBe('pills')
+  })
+
+  it('leaves the search hit to the session name that says it', () => {
+    const container = found({ name: 'w-agent-flow', worktree: 'agent-flow' }, 'flow')
+    expect(within(meta(container) as HTMLElement).getByTitle('agent-flow').textContent).toBe('')
+    expect(screen.getByTitle('w-agent-flow').querySelector('.text-\\[var\\(--sol-blue\\)\\]')!.textContent).toBe('flow')
   })
 })
