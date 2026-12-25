@@ -73,7 +73,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const setSpan = useCallback((next: (span: Span) => Span) => setFrozen(held => held && { ...held, span: next(held.span ?? NEWEST) }), [])
   const items = useMemo(() => visibleItems(page.items, frozen?.end), [page.items, frozen?.end])
   const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
-  const blocks = useMemo(() => toBlocks(items), [items])
+  const blocks = useMemo(() => toBlocks(items, page.items), [items, page.items])
   const drawn = useMemo(() => blocksIn(blocks, span), [blocks, span])
   const hasUndrawn = blocks.length > span.from
   // It stays in what the user reads, but an answer that is not shown yet closes it.
@@ -103,7 +103,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const nav = usePromptNav({
     scrollerRef, prompts, drawn: tail, hasOlder, onWantAll,
     freezeAt: (key) => {
-      const around = spanAround(toBlocks(visibleItems(page.items, page.end)), key)
+      const around = spanAround(toBlocks(visibleItems(page.items, page.end), page.items), key)
       if (!around) return
       flushSync(() => setFrozen(held => (
         { end: page.end, sent, preview, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity), span: around }

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSession, ChatPrompt } from '../../types'
 import { ApiError } from '../../lib/apiError'
 import { PromptCard } from '../PromptCard'
-import { updateChatSession } from '../sessionStore'
+import { getChatSession, updateChatSession } from '../sessionStore'
 
 const api = vi.hoisted(() => ({ fetchPrompt: vi.fn(), answerPrompt: vi.fn() }))
 vi.mock('../../hooks/useApi', () => api)
@@ -15,7 +15,7 @@ const session: AgentSession = {
   name: 'a-1', provider: 'claude', status: 'blocked', blockReason: 'permission', notice: 'Bash: ls', statusEnteredAt: 't0', project: 'p', summary: '',
 }
 const onOpenAgent = vi.fn()
-const onSendDraft = vi.fn()
+const onSendWords = vi.fn()
 const COMMAND = 'cat > a <<EOF\nrow\nEOF'
 const prompt = (extra: Partial<ChatPrompt> = {}): ChatPrompt => ({
   id: 'p1', permission: { kind: 'command', command: COMMAND, description: 'Write a' }, cwd: '/work', answerable: true, ...extra,
@@ -33,7 +33,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
 
 async function mount() {
-  render(<PromptCard onSendDraft={onSendDraft} session={session} onOpenAgent={onOpenAgent} focused visible />)
+  render(<PromptCard onSendWords={onSendWords} session={session} onOpenAgent={onOpenAgent} focused visible />)
   await tick()
 }
 
@@ -129,43 +129,49 @@ it.each([
 
 describe('words that are typed while the card is open', () => {
   const type = (draft: string) => act(async () => updateChatSession('a-1', () => ({ draft })))
-  beforeEach(() => { updateChatSession('a-1', () => ({ draft: '' })); onSendDraft.mockReset() })
+  const draft = () => getChatSession('a-1').draft
+  beforeEach(() => { updateChatSession('a-1', () => ({ draft: '', images: [] })); onSendWords.mockReset() })
 
-  it('go out after the denial, and the button says so', async () => {
+  it('go out after the denial, as they were at the tap, and the button says so', async () => {
     let finish = () => {}
     api.answerPrompt.mockReturnValue(new Promise<void>(resolve => { finish = resolve }))
     await mount()
     await tick(600)
-    await type('use python')
+    await type(' use python ')
     expect(buttons()).toEqual(['Open Terminal', 'Deny and send', 'Allow once'])
     fireEvent.click(button('Deny and send'))
-    await tick()
-    expect(onSendDraft).not.toHaveBeenCalled()
+    await type('private note')
+    expect(onSendWords).not.toHaveBeenCalled()
     finish()
     await tick()
     expect(api.answerPrompt.mock.calls).toEqual([['a-1', 'p1', { decision: 'deny' }]])
-    expect(onSendDraft).toHaveBeenCalledTimes(1)
+    expect(onSendWords.mock.calls).toEqual([['use python', { name: 'a-1' }]])
+    expect(draft()).toBe('private note')
   })
 
-  it('stay when the denial did not arrive, and with Allow', async () => {
+  it('come back when the denial did not arrive, and stay with Allow', async () => {
     api.answerPrompt.mockRejectedValueOnce(new ApiError(409, { error: 'busy' }))
     await mount()
     await tick(600)
     await type('use python')
     fireEvent.click(button('Deny and send'))
     await tick()
+    expect(draft()).toBe('use python')
     fireEvent.click(button('Allow once'))
     await tick()
-    expect(onSendDraft).not.toHaveBeenCalled()
+    expect(onSendWords).not.toHaveBeenCalled()
+    expect(draft()).toBe('use python')
   })
 
-  it('a draft from before the card stays a draft', async () => {
-    await type('for later')
+  it.each([{ draft: 'for later' }, { images: ['a.png'] }])('a draft from before the card stays, also when the user goes on with it: %j', async (before) => {
+    updateChatSession('a-1', () => before)
     await mount()
     await tick(600)
+    await type('for later, and more')
     fireEvent.click(button('Deny'))
     await tick()
-    expect(onSendDraft).not.toHaveBeenCalled()
+    expect(onSendWords).not.toHaveBeenCalled()
+    expect(draft()).toBe('for later, and more')
   })
 })
 

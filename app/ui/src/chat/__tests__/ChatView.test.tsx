@@ -213,6 +213,45 @@ describe('session status', () => {
     await tick()
     expect(screen.queryByRole('alert')).toBeNull()
   })
+  describe('words with a denial', () => {
+    const PERMISSION = { id: 'p1', answerable: true, cwd: '/w', permission: { kind: 'command', command: 'ls' } }
+    const deny = async () => {
+      let finish = () => {}
+      api.answerPrompt.mockReset().mockReturnValue(new Promise<void>(resolve => { finish = resolve }))
+      api.fetchPrompt.mockResolvedValue(PERMISSION)
+      const view = mount({ status: 'blocked', blockReason: 'permission' })
+      await tick(700)
+      type('use python')
+      fireEvent.click(button('Deny and send'))
+      return { ...view, finish: async () => { finish(); await tick() } }
+    }
+
+    it('go out alone, and what is typed meanwhile stays', async () => {
+      const { finish } = await deny()
+      type('private note')
+      await finish()
+      expect(api.sendToSession.mock.calls).toEqual([['a-1', 'use python', []]])
+      expect(input().value).toBe('private note')
+    })
+
+    it('come back into the draft when the terminal refuses them', async () => {
+      const { finish } = await deny()
+      api.sendToSession.mockRejectedValue(new ApiError(409, { error: 'busy' }))
+      await finish()
+      expect(input().value).toBe('use python')
+      expect(screen.getByText('Not sent: busy')).toBeTruthy()
+    })
+
+    it('go to the session under its new name', async () => {
+      const { finish, unmount } = await deny()
+      const renames = new Map([['a-1', 'b-1']])
+      renameChatSessions(renames, renames)
+      unmount()
+      await finish()
+      expect(api.sendToSession.mock.calls).toEqual([['b-1', 'use python', []]])
+    })
+  })
+
   it('a crashed session takes no text', async () => {
     mount({ status: 'crashed', exitCode: 3 })
     await tick()

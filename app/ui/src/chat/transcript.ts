@@ -179,7 +179,8 @@ const isInvalidCall = (result: ToolResultItem) => result.isError && result.text.
 
 const TURN_END_MIN_MS = 10_000
 
-export function toBlocks(items: ChatItem[]): ChatBlock[] {
+/** `logged`: all items, also those after a list that is held. Only they say if a question is open. */
+export function toBlocks(items: ChatItem[], logged: ChatItem[] = items): ChatBlock[] {
   const results = new Map<string, ToolResultItem>()
   for (const item of items) if (item.kind === 'tool_result') results.set(item.callId, item)
 
@@ -188,7 +189,7 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
     if (item.kind === 'tool_result' || item.kind === 'branch' || item.kind === 'subagent_state') continue
     if (item.kind === 'turn_end' && item.durationMs < TURN_END_MIN_MS) continue
     if (item.kind === 'assistant' && item.asks !== undefined) {
-      const result = results.get(item.asks)
+      const result = logged.find((other): other is ToolResultItem => other.kind === 'tool_result' && other.callId === item.asks)
       if (!result || !isInvalidCall(result)) blocks.push({ kind: 'message', key: item.key, item, ...(!result && { isOpenQuestion: true }) })
       continue
     }

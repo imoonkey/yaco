@@ -407,6 +407,10 @@ describe('a question in a dialog', () => {
     expect(toBlocks([asked, answered('The user answered', false)])[0]).not.toHaveProperty('isOpenQuestion')
     expect(toBlocks([asked, answered("The user doesn't want to proceed", true)])).toHaveLength(1)
   })
+  it('a list that is held knows of a later result', () => {
+    expect(toBlocks([asked], [asked, answered('The user answered', false)])[0]).not.toHaveProperty('isOpenQuestion')
+    expect(toBlocks([asked], [asked, answered('<tool_use_error>no</tool_use_error>', true)])).toEqual([])
+  })
   it('is not there when the agent could not ask it', () => {
     expect(toBlocks([asked, answered('<tool_use_error>InputValidationError: no previews</tool_use_error>', true)])).toEqual([])
   })

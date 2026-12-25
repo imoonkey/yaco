@@ -103,7 +103,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       test('a question that somebody began in the terminal is finished there', async ({ page }) => {
         await openChat(page, project, session, device)
         session.ask([question('Size', false, ['Small', 'Large']), question('Extras', false, ['Lid', 'Bag'])])
-        await expect(send(page)).toBeVisible()
+        await expect(card(page).getByRole('button', { name: 'Next' })).toBeVisible()
         session.press('Enter')
         await expect(card(page)).toContainText('Finish it there')
         await expect(send(page)).toHaveCount(0)

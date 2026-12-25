@@ -81,6 +81,12 @@ export function Composer({
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     const composing = isImeKey(e.nativeEvent)
+    if (e.key === 'Enter' && e.altKey && !composing) {
+      e.preventDefault()
+      const { selectionStart, selectionEnd } = e.currentTarget
+      setDraftAt(handle, `${draft.slice(0, selectionStart)}\n${draft.slice(selectionEnd)}`, selectionStart + 1)
+      return
+    }
     if (!composing && (pickerInput.onKeyDown(e) || recallPrompt(e))) return
     if (e.key === 'Tab' && !e.shiftKey && !composing && onTab) {
       e.preventDefault()
@@ -90,12 +96,6 @@ export function Composer({
     if (e.key === 'Escape' && !composing && !e.repeat && onStop && !stopDisabled && voice.session === null) {
       e.preventDefault()
       onStop()
-      return
-    }
-    if (e.key === 'Enter' && e.altKey && !composing) {
-      e.preventDefault()
-      const { selectionStart, selectionEnd } = e.currentTarget
-      setDraftAt(handle, `${draft.slice(0, selectionStart)}\n${draft.slice(selectionEnd)}`, selectionStart + 1)
       return
     }
     if (e.key !== 'Enter' || e.shiftKey || composing || !enterSends) return

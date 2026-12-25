@@ -183,6 +183,11 @@ describe("what a dialog holds", () => {
   });
 });
 
+it.each(["  Warning", "  other.md", "  Warning\n  other.md"])("other rows below the path of a plan are not skipped: %j", (rows) => {
+  const path = /^.*Planning:.*\n/m;
+  expect(readDialog(screen("claude-planning-wide").replace(path, (line) => `${line}${rows}\n`), "claude")).toBeNull();
+});
+
 describe("text in rows", () => {
   it("a space counts, but for the one at the end of a full row", () => {
     expect(showsText({ rows: ["rm -rf /tmp/a b"], limit: 40 }, "rm -rf /tmp/ab")).toBe(false);
